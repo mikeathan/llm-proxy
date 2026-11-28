@@ -70,6 +70,13 @@ export class NewsroomService {
     return ((await res.json()) as { cleared: number }).cleared
   }
 
+  /** Empties the "Read today" list and nothing else: the alerts and the memory of what was already sent stay. Returns how many rows went. */
+  static async clearReadToday(): Promise<number> {
+    const res = await apiFetch(`${BASE}/feed/read-today/clear`, { method: 'POST' })
+    if (!res.ok) throw await failureReason(res, 'clear the read list')
+    return ((await res.json()) as { cleared: number }).cleared
+  }
+
   /** How many alerts wait unread, and how many items the model left out are kept. A value the page cannot read counts as none. */
   static async alertCounts(): Promise<AlertCounts> {
     const res = await apiFetch(`${BASE}/feed/unread`)

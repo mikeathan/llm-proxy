@@ -3,7 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { StorageReport } from '../../../types/storage'
 
 const service = vi.hoisted(() => ({ storage: vi.fn() }))
+const newsroom = vi.hoisted(() => ({ clearReadToday: vi.fn(), clear: vi.fn() }))
 vi.mock('../../../services/admin/adminService', () => ({ AdminApiService: service }))
+vi.mock('../../../services/newsroom/newsroomService', () => ({ NewsroomService: newsroom }))
 
 import StorageReportCard from '../../../components/settings/StorageReportCard.vue'
 
@@ -19,7 +21,11 @@ const report = (over: Partial<StorageReport> = {}): StorageReport => ({
 })
 
 describe('StorageReportCard', () => {
-  beforeEach(() => service.storage.mockReset())
+  beforeEach(() => {
+    service.storage.mockReset()
+    newsroom.clearReadToday.mockReset()
+    newsroom.clear.mockReset()
+  })
 
   it('lists every store with its size, a stack file with its cap, and what it does not recognise', async () => {
     service.storage.mockResolvedValue(report())
@@ -30,6 +36,43 @@ describe('StorageReportCard', () => {
     expect(w.get('[data-test="storage-row-stack:radio:radio.db"]').text()).toContain('at most 64 MB · 12 records')
     expect(w.get('[data-test="storage-row-other:mystery.bin"]').find('[data-test="storage-unknown"]').exists()).toBe(true)
     expect(w.get('[data-test="storage-row-workspaces"]').find('[data-test="storage-clean"]').exists()).toBe(false)
+  })
+
+  it('offers to clear the Newsroom read list on its own file, asks once, and keeps everything else', async () => {
+    const withNewsroom = report()
+    withNewsroom.rows.push({ id: 'stack:newsroom:watches.json', title: 'Newsroom stack: watches.json', owner: 'newsroom', entries: ['watches.json'], bytes: 4096, described: true })
+    service.storage.mockResolvedValue(withNewsroom)
+    newsroom.clearReadToday.mockResolvedValue(143)
+    const w = mount(StorageReportCard)
+    await flushPromises()
+    expect(w.find('[data-test="storage-row-runs"] [data-test="storage-clear-read-list"]').exists()).toBe(false)
+    const row = w.get('[data-test="storage-row-stack:newsroom:watches.json"]')
+    await row.get('[data-test="storage-clear-read-list"]').trigger('click')
+    expect(newsroom.clearReadToday).not.toHaveBeenCalled()
+    expect(row.text()).toContain('your alerts and what was already sent are kept')
+    await row.get('[data-test="storage-clear-read-list-confirm"]').trigger('click')
+    await flushPromises()
+    expect(newsroom.clearReadToday).toHaveBeenCalledOnce()
+    expect(service.storage).toHaveBeenCalledTimes(2)
+    expect(w.get('[data-test="storage-clear-read-list-done"]').text()).toContain('143')
+  })
+
+  it('offers a second, separate clear for the feed, which asks first and clears every alert', async () => {
+    const withNewsroom = report()
+    withNewsroom.rows.push({ id: 'stack:newsroom:watches.json', title: 'Newsroom stack: watches.json', owner: 'newsroom', entries: ['watches.json'], bytes: 4096, described: true })
+    service.storage.mockResolvedValue(withNewsroom)
+    newsroom.clear.mockResolvedValue(7)
+    const w = mount(StorageReportCard)
+    await flushPromises()
+    const row = w.get('[data-test="storage-row-stack:newsroom:watches.json"]')
+    await row.get('[data-test="storage-clear-feed"]').trigger('click')
+    expect(newsroom.clear).not.toHaveBeenCalled()
+    expect(row.text()).toContain('nothing comes back as new')
+    await row.get('[data-test="storage-clear-feed-confirm"]').trigger('click')
+    await flushPromises()
+    expect(newsroom.clear).toHaveBeenCalledWith({ scope: 'all' })
+    expect(newsroom.clearReadToday).not.toHaveBeenCalled()
+    expect(w.get('[data-test="storage-clear-feed-done"]').text()).toContain('7 alerts')
   })
 
   it('says when the disk is getting full', async () => {
