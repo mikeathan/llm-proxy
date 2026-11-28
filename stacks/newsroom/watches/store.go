@@ -32,6 +32,8 @@ type document struct {
 	NextEntry int64                          `json:"next_entry,omitempty"`
 	Watches   []Watch                        `json:"watches"`
 	Seen      map[int64]map[string]SeenEntry `json:"seen,omitempty"`
+	// ReadLog is the look-back list of what runs read (readlog.go); it is not the dedup memory.
+	ReadLog []ReadEntry `json:"read_log,omitempty"`
 }
 
 // Store keeps watches and each watch's seen ledger in one file, written atomically through the stack's DataDir. Every method is safe for concurrent
@@ -157,6 +159,13 @@ func (s *Store) Delete(id int64) error {
 		}
 	}
 	s.doc.Entries = kept
+	keptLog := s.doc.ReadLog[:0]
+	for _, e := range s.doc.ReadLog {
+		if e.WatchID != id {
+			keptLog = append(keptLog, e)
+		}
+	}
+	s.doc.ReadLog = keptLog
 	return s.saveLocked()
 }
 

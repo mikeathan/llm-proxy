@@ -17,6 +17,15 @@ export interface StorageRow {
   keep_for?: number
 }
 
+/** One button the Storage card offers on the Newsroom's file: the words, the question it asks first, and the line it says afterwards. */
+export interface StorageAction {
+  id: 'read-list' | 'feed'
+  label: string
+  ask: string
+  confirm: string
+  done: (n: number) => string
+}
+
 /** The data management report: the rows under the data folder, the workspace folders (size only) and the volume's free space. */
 export interface StorageReport {
   root: string

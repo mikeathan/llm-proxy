@@ -93,12 +93,13 @@ func (r *Runner) Run(ctx context.Context, t Watch) Outcome {
 	r.keepProblems(t.ID, failures)
 	detail := ""
 	recent, stale := t.Fresh(r.Store.Unseen(t.ID, items, at), at)
-	fresh, skipped := t.Gate(recent)
-	skipped = append(skipped, stale...)
+	fresh, gated := t.Gate(recent)
+	skipped := append(append([]sources.Item{}, gated...), stale...)
 	// What the keywords and skip words drop is recorded as seen, so it is not looked at again on every run.
 	if err := r.Store.Record(t.ID, skipped, at); err != nil {
 		return r.finish(t, at, StatusFailing, "could not save what was skipped: "+err.Error(), 0, false)
 	}
+	r.logRead(t.ID, at, ReadGroup{Reason: ReasonSkipped, Items: gated}, ReadGroup{Reason: ReasonTooOld, Items: stale})
 	if !t.Baselined {
 		return r.baseline(ctx, t, at, fresh, detail)
 	}
@@ -106,6 +107,29 @@ func (r *Runner) Run(ctx context.Context, t Watch) Outcome {
 		return r.finish(t, at, StatusNothingNew, detail, 0, false)
 	}
 	return r.deliver(ctx, t, at, fresh, detail)
+}
+
+// logRead adds what a run read to the read log. The log is a look-back aid, so a failed save is not the run's failure: the next run writes its own.
+func (r *Runner) logRead(watchID int64, at time.Time, groups ...ReadGroup) {
+	for _, g := range groups {
+		if len(g.Items) > 0 {
+			_ = r.Store.RecordRead(watchID, at, groups...)
+			return
+		}
+	}
+}
+
+// logVerdicts logs a judged batch: the items in the notice under shown (sent, or in the feed when nothing is sent), the ones the model called repeats,
+// and the ones it left out. It is called only once the notice is delivered or when no delivery was needed, as settle is.
+func (r *Runner) logVerdicts(watchID int64, at time.Time, in Input, n Notice, repeated, unmatched []int, shown ReadReason) {
+	pick := func(idx []int) []sources.Item {
+		out := make([]sources.Item, 0, len(idx))
+		for _, i := range idx {
+			out = append(out, in.Items[i-1])
+		}
+		return out
+	}
+	r.logRead(watchID, at, ReadGroup{Reason: shown, Items: n.Items}, ReadGroup{Reason: ReasonRepeat, Items: pick(repeated)}, ReadGroup{Reason: ReasonLeftOut, Items: pick(unmatched)})
 }
 
 // keepProblems stores which sources this run could not read (none clears the list). A failed save (or a watch deleted meanwhile) is not the run's
@@ -118,6 +142,7 @@ func (r *Runner) baseline(ctx context.Context, t Watch, at time.Time, fresh []so
 	if err := r.Store.Record(t.ID, fresh, at); err != nil {
 		return r.finish(t, at, StatusFailing, "could not save the baseline: "+err.Error(), 0, false)
 	}
+	r.logRead(t.ID, at, ReadGroup{Reason: ReasonFirstLook, Items: fresh})
 	note := joinDetail(fmt.Sprintf("%d items already there were recorded, not announced", len(fresh)), r.firstFindings(ctx, t, at, fresh))
 	return r.finish(t, at, StatusBaseline, firstNonEmpty(detail, note), 0, true)
 }
@@ -194,6 +219,7 @@ func (r *Runner) deliver(ctx context.Context, t Watch, at time.Time, fresh []sou
 	r.foldRepeats(t.ID, at, in, a, repeated)
 	detail = joinDetail(detail, r.keepAside(t.ID, at, in, a, unmatched))
 	if len(notice.Items) == 0 {
+		r.logVerdicts(t.ID, at, in, notice, repeated, unmatched, ReasonInFeed)
 		return r.settle(t, at, fresh, a, StatusNothingNew, detail, 0)
 	}
 	// The feed always records a change, so the owner sees it even when no message could be sent.
@@ -201,6 +227,7 @@ func (r *Runner) deliver(ctx context.Context, t Watch, at time.Time, fresh []sou
 		return r.finish(t, at, StatusFailing, "could not save to the feed: "+err.Error(), len(notice.Items), false)
 	}
 	if t.Channel == "" {
+		r.logVerdicts(t.ID, at, in, notice, repeated, unmatched, ReasonInFeed)
 		return r.settle(t, at, fresh, a, StatusInFeed, detail, len(notice.Items))
 	}
 	switch err := r.Notify(ctx, t, notice); {
@@ -210,6 +237,7 @@ func (r *Runner) deliver(ctx context.Context, t Watch, at time.Time, fresh []sou
 		return r.finish(t, at, StatusSendFailed, err.Error(), len(notice.Items), false)
 	}
 	_ = r.Store.MarkSent(t.ID, identities(notice.Items))
+	r.logVerdicts(t.ID, at, in, notice, repeated, unmatched, ReasonSent)
 	return r.settle(t, at, fresh, a, StatusSent, detail, len(notice.Items))
 }
 

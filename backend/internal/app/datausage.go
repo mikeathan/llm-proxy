@@ -12,8 +12,8 @@ import (
 )
 
 // The data management page (plan cross-cutting/data-management-page.md, D1 and D2): every top-level entry of the data folder as one row of
-// its kind, the stacks' files with what each stack says of them, the workspace folders as a size only, and the volume's free space. It only
-// reads; deleting stays where it was (the Clean words point there).
+// its kind, the stacks' files with what each stack says of them, the workspace folders as a size only, and the volume's free space. The report
+// only reads; deleting stays where it was (the Clean words point there), except that the Newsroom file's two clear buttons call the Newsroom's own routes.
 
 // coreStoreKinds names the core's own stores under the data folder, by what they are for. Anything else under the folder is listed under its
 // own name (datausage.Measure), so a new store cannot hide.

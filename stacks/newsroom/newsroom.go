@@ -45,6 +45,9 @@ const (
 	RouteKeep    = "/admin/api/newsroom/feed/keep"
 	// RouteSkip takes alerts out of the feed: the owner says they are not for them ("Not for me").
 	RouteSkip = "/admin/api/newsroom/feed/skip"
+	// RouteReadToday lists what the watches read (with a count per reason); RouteReadTodayClear empties that list and nothing else.
+	RouteReadToday      = "/admin/api/newsroom/feed/read-today"
+	RouteReadTodayClear = "/admin/api/newsroom/feed/read-today/clear"
 
 	ToolFollow = "newsroom_follow"
 	ToolList   = "newsroom_watches"
@@ -135,6 +138,8 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodGet, Path: RouteUnread},
 			{Method: http.MethodPost, Path: RouteKeep},
 			{Method: http.MethodPost, Path: RouteSkip},
+			{Method: http.MethodGet, Path: RouteReadToday},
+			{Method: http.MethodPost, Path: RouteReadTodayClear},
 			{Method: http.MethodGet, Path: RouteSourceLookup},
 			{Method: http.MethodGet, Path: RouteSourceSuggest},
 			{Method: http.MethodGet, Path: RouteBriefTopics},
@@ -506,6 +511,9 @@ func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Resp
 	if err != nil {
 		return stacksdk.Response{}, err
 	}
+	if resp, ok, err := s.handleFeedActions(ctx, store, req); ok {
+		return resp, err
+	}
 	switch req.Method + " " + req.Path {
 	case "GET " + RouteWatches:
 		return jsonResponse(http.StatusOK, views(store.List()))
@@ -513,23 +521,38 @@ func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Resp
 		return save(req, func(t watches.Watch) (watches.Watch, error) { return store.Create(t, time.Now()) }, http.StatusCreated)
 	case "GET " + RouteFeed:
 		return s.feed(ctx, store, req.Query)
-	case "POST " + RouteRead:
-		return markRead(store, req.Body)
-	case "POST " + RouteClear:
-		return clearFeed(store, req.Body)
 	case "GET " + RouteUnread:
 		return jsonResponse(http.StatusOK, struct {
 			Count   int `json:"count"`
 			LeftOut int `json:"left_out"`
 		}{store.UnreadCount(), store.LeftOutCount()})
-	case "POST " + RouteKeep:
-		return teach(store, req.Body, true)
-	case "POST " + RouteSkip:
-		return teach(store, req.Body, false)
 	case "GET " + RouteSourceLookup, "GET " + RouteSourceSuggest:
 		return s.handleSources(ctx, req)
 	}
 	return s.handleWatch(ctx, store, runner, req)
+}
+
+// handleFeedActions answers the routes that act on the feed and its read list: mark read, clear, keep, skip and "Read today". ok is false for any
+// other route.
+func (s *Stack) handleFeedActions(ctx context.Context, store *watches.Store, req stacksdk.Request) (resp stacksdk.Response, ok bool, err error) {
+	ok = true
+	switch req.Method + " " + req.Path {
+	case "POST " + RouteRead:
+		resp, err = markRead(store, req.Body)
+	case "POST " + RouteClear:
+		resp, err = clearFeed(store, req.Body)
+	case "POST " + RouteKeep:
+		resp, err = teach(store, req.Body, true)
+	case "POST " + RouteSkip:
+		resp, err = teach(store, req.Body, false)
+	case "GET " + RouteReadToday:
+		resp, err = s.readToday(ctx, store, req.Query)
+	case "POST " + RouteReadTodayClear:
+		resp, err = clearReadToday(store)
+	default:
+		ok = false
+	}
+	return resp, ok, err
 }
 
 // handleWatch answers the routes that name one watch.
