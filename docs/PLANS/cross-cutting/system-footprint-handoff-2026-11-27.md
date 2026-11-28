@@ -12,8 +12,8 @@ specs: [SPEC-003]
 
 ## Built
 - **Four `models.visual` baselines regenerated** (desktop `models-list-editor`; mobile `models-cards`, `models-provider`, `models-this-computer`). Cause measured: `html { scrollbar-gutter: stable }` reserves 11 px in this Chrome. Why those four were taken without it is unknown.
-- **`GET /admin/api/metrics/footprint`** (`backend/internal/platform/metrics/footprint.go`, handler `AdminFootprintHandler`): the service and the active model server, CPU / RSS / threads / open files / uptime / GPU memory, plus Go runtime figures. Read only while the panel is open; cached 2 s; two pids, no process-table walk.
-- **Panel section "This service"** (`HostStats.vue`, `useFootprint.ts`, `summariseFootprint`); `PopoverPanel` now scrolls inside itself when taller than the screen.
+- **`GET /admin/api/metrics/footprint`** (`backend/internal/platform/metrics/footprint.go`, handler `AdminFootprintHandler`): the service and the active model server, CPU / RSS / threads / open files / uptime / GPU memory, plus Go runtime figures. Read only while the panel is open **and** the section is expanded ("This service · Show details", folded by default); cached 2 s; two pids, no process-table walk.
+- **Panel section "This service"** (moved to the bottom, behind a Show details toggle; `showService` lives in `HostStats.vue` so it survives closing the panel) (`HostStats.vue`, `useFootprint.ts`, `summariseFootprint`); `PopoverPanel` now scrolls inside itself when taller than the screen.
 - SPEC-003 2.80, learnings entry in `docs/learnings/admin-ui.md`.
 
 ## Checks run (macOS arm64)

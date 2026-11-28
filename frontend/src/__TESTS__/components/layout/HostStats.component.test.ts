@@ -200,21 +200,50 @@ describe('HostStats (header strip)', () => {
   })
 
   describe('this service (footprint)', () => {
-    const section = (w: VueWrapper) => panelOf(w).get('[data-test="service-footprint"]')
+    const section = (w: VueWrapper) => panelOf(w).get('[data-test="service-footprint-block"]')
+    const toggle = (w: VueWrapper) => panelOf(w).get('[data-test="service-toggle"]')
+    // Opens the panel, then the "This service" disclosure: the section is read only once both are open.
+    const openService = async (w: VueWrapper) => {
+      await stripOf(w).trigger('click')
+      await toggle(w).trigger('click')
+      await flushPromises()
+    }
 
-    it('reads the footprint only while the panel is open', async () => {
+    it('reads nothing while the panel is closed or the service section is folded', async () => {
       const w = await mountStrip()
       expect(fetchFootprint).not.toHaveBeenCalled()
       await stripOf(w).trigger('click')
       await flushPromises()
-      expect(fetchFootprint).toHaveBeenCalledTimes(1)
+      expect(fetchFootprint).not.toHaveBeenCalled()
+      expect(toggle(w).attributes('aria-expanded')).toBe('false')
+      expect(panelOf(w).find('[data-test="service-footprint"]').exists()).toBe(false)
       w.unmount()
+    })
+
+    it('reads once when the section is expanded and stops when it is folded or the panel is closed', async () => {
+      vi.useFakeTimers()
+      const w = await mountStrip()
+      await openService(w)
+      expect(fetchFootprint).toHaveBeenCalledTimes(1)
+      expect(toggle(w).attributes('aria-expanded')).toBe('true')
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(fetchFootprint).toHaveBeenCalledTimes(2)
+      await toggle(w).trigger('click')
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(fetchFootprint).toHaveBeenCalledTimes(2)
+      await toggle(w).trigger('click')
+      await flushPromises()
+      expect(fetchFootprint).toHaveBeenCalledTimes(3)
+      await stripOf(w).trigger('click') // panel closed while the section is still expanded
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(fetchFootprint).toHaveBeenCalledTimes(3)
+      w.unmount()
+      vi.useRealTimers()
     })
 
     it('shows the service and the model server with CPU, memory, GPU memory and the Go runtime', async () => {
       const w = await mountStrip()
-      await stripOf(w).trigger('click')
-      await flushPromises()
+      await openService(w)
       const text = section(w).text()
       expect(text).toContain('This service')
       expect(text).toContain(`${PRODUCT_NAME} service`)
@@ -230,8 +259,7 @@ describe('HostStats (header strip)', () => {
     it('says so when the footprint cannot be read', async () => {
       const w = await mountStrip()
       fetchFootprint.mockRejectedValue(new Error('down'))
-      await stripOf(w).trigger('click')
-      await flushPromises()
+      await openService(w)
       expect(section(w).text()).toContain('Could not read the service figures')
       w.unmount()
     })

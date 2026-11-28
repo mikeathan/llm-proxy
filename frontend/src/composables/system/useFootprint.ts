@@ -2,8 +2,8 @@ import { onScopeDispose, ref, watch, type Ref } from 'vue'
 import { MetricsApiService } from '../../services/monitoring/metricsService'
 import type { ServiceFootprint } from '../../types/metrics'
 
-// The service footprint (the System stats panel's "This service" section): read only while `open` is true, so a closed panel
-// costs the server nothing. The first read fires when the panel opens; CPU % is a delta on the server, so it shows "measuring" until
+// The service footprint (the System stats panel's "This service" section): read only while `open` is true (the caller passes the panel being
+// open AND the section being expanded), so a closed panel or a folded section costs the server nothing. The first read fires when the panel opens; CPU % is a delta on the server, so it shows "measuring" until
 // the second read, FOOTPRINT_POLL_MS later. The poll pauses on a hidden tab, like useMetrics.
 export const FOOTPRINT_POLL_MS = 5000
 

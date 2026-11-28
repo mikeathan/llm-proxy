@@ -36,8 +36,11 @@ const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 useDismissable(root, open)
 
-// What this service and its model server cost the machine: read only while the panel is open (its own endpoint, not the strip's poll).
-const { footprint, failed: footprintFailed } = useFootprint(open)
+// What this service and its model server cost the machine (its own endpoint, not the strip's poll).
+// It is behind "This service · Show details": read only while the panel is open AND that section is expanded (kept here, not in the panel, so the
+// choice survives closing and reopening).
+const showService = ref(false)
+const { footprint, failed: footprintFailed } = useFootprint(computed(() => open.value && showService.value))
 
 // The local model that is loaded, read from the model catalogue (/state) each time the panel opens: the strip is on every page, so it
 // does not poll the catalogue itself.
@@ -105,29 +108,6 @@ const running = computed(() => {
         <p v-else class="m-0 text-[length:var(--text-small)] text-muted">{{ NO_MODEL }}</p>
       </section>
 
-      <section class="flex flex-col gap-3 border-b border-hairline p-3" data-test="service-footprint">
-        <MicroLabel>This service</MicroLabel>
-        <template v-if="service">
-          <div v-for="row in service.rows" :key="row.key" class="flex flex-col gap-1.5" :data-footprint="row.key">
-            <p class="m-0 truncate font-medium text-primary" :title="row.title">{{ row.title }}</p>
-            <dl class="m-0 flex flex-col gap-1 text-[length:var(--text-small)]">
-              <div class="flex justify-between gap-2"><dt class="text-muted">CPU</dt><dd class="m-0 font-mono tabular-nums text-secondary">{{ row.cpu }}</dd></div>
-              <div class="flex justify-between gap-2"><dt class="text-muted">Memory</dt><dd class="m-0 font-mono tabular-nums text-secondary">{{ row.memory }}</dd></div>
-              <div class="flex justify-between gap-2"><dt class="text-muted">GPU memory</dt><dd class="m-0 font-mono tabular-nums text-secondary">{{ row.gpu }}</dd></div>
-              <div class="flex justify-between gap-2">
-                <dt class="text-muted">Threads{{ row.openFiles === null ? "" : " · files" }}</dt>
-                <dd class="m-0 font-mono tabular-nums text-secondary">{{ row.threads }}{{ row.openFiles === null ? "" : ` · ${row.openFiles}` }}</dd>
-              </div>
-              <div class="flex justify-between gap-2"><dt class="text-muted">Up</dt><dd class="m-0 font-mono tabular-nums text-secondary">{{ row.uptime }}</dd></div>
-            </dl>
-          </div>
-          <p class="m-0 font-mono text-[length:var(--text-small)] text-muted" data-test="go-runtime">
-            Go heap {{ service.go.heap }} of {{ service.go.total }} · {{ service.go.goroutines }} goroutines · {{ service.go.gcCycles }} GC cycles
-          </p>
-        </template>
-        <p v-else class="m-0 text-[length:var(--text-small)] text-muted">{{ footprintFailed ? "Could not read the service figures" : "Reading…" }}</p>
-      </section>
-
       <section class="flex flex-col gap-3 border-b border-hairline p-3">
         <MicroLabel>Host resources</MicroLabel>
         <Meter label="CPU load" :value="host.cpuPercent" :text="formatPercent(host.cpuPercent)" :state="loadMeterState(host.cpuPercent)" />
@@ -154,6 +134,44 @@ const running = computed(() => {
           <Sparkline :values="tpsHistory" label="Tokens per second" unit="tok/s" state="success" />
         </StatCard>
       </div>
+
+      <!-- Folded by default: nothing about the service is read or shown until the owner asks, and the choice outlives the panel (not a reload). -->
+      <section class="flex flex-col gap-3 border-b border-hairline p-3" data-test="service-footprint-block">
+        <div class="flex items-center justify-between gap-2">
+          <MicroLabel>This service</MicroLabel>
+          <button
+            type="button"
+            data-test="service-toggle"
+            :aria-expanded="showService"
+            aria-controls="host-stats-service"
+            class="-my-3 min-h-[44px] rounded-[var(--radius-md)] px-2 font-mono text-[length:var(--text-small)] text-accent-info-text hover:underline focus-visible:outline-none focus-visible:ring-2"
+            @click="showService = !showService"
+          >
+            {{ showService ? "Hide details" : "Show details" }}
+          </button>
+        </div>
+        <div v-if="showService" id="host-stats-service" class="flex flex-col gap-3" data-test="service-footprint">
+          <template v-if="service">
+            <div v-for="row in service.rows" :key="row.key" class="flex flex-col gap-1.5" :data-footprint="row.key">
+              <p class="m-0 truncate font-medium text-primary" :title="row.title">{{ row.title }}</p>
+              <dl class="m-0 flex flex-col gap-1 text-[length:var(--text-small)]">
+                <div class="flex justify-between gap-2"><dt class="text-muted">CPU</dt><dd class="m-0 font-mono tabular-nums text-secondary">{{ row.cpu }}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-muted">Memory</dt><dd class="m-0 font-mono tabular-nums text-secondary">{{ row.memory }}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-muted">GPU memory</dt><dd class="m-0 font-mono tabular-nums text-secondary">{{ row.gpu }}</dd></div>
+                <div class="flex justify-between gap-2">
+                  <dt class="text-muted">Threads{{ row.openFiles === null ? "" : " · files" }}</dt>
+                  <dd class="m-0 font-mono tabular-nums text-secondary">{{ row.threads }}{{ row.openFiles === null ? "" : ` · ${row.openFiles}` }}</dd>
+                </div>
+                <div class="flex justify-between gap-2"><dt class="text-muted">Up</dt><dd class="m-0 font-mono tabular-nums text-secondary">{{ row.uptime }}</dd></div>
+              </dl>
+            </div>
+            <p class="m-0 font-mono text-[length:var(--text-small)] text-muted" data-test="go-runtime">
+              Go heap {{ service.go.heap }} of {{ service.go.total }} · {{ service.go.goroutines }} goroutines · {{ service.go.gcCycles }} GC cycles
+            </p>
+          </template>
+          <p v-else class="m-0 text-[length:var(--text-small)] text-muted">{{ footprintFailed ? "Could not read the service figures" : "Reading…" }}</p>
+        </div>
+      </section>
 
       <RouterLink :to="toDashboard()" class="px-3 py-2.5 font-mono text-[length:var(--text-small)] text-accent-info-text hover:underline focus-visible:outline-none focus-visible:ring-2" @click="open = false">
         Open Overview
