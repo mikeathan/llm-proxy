@@ -7,7 +7,8 @@ export const NEWSROOM_TITLE = 'Newsroom'
 export const NEWSROOM_SUBTITLE = 'The news you choose, written up once or twice a day, and alerts the moment something you watch changes.'
 export const NEWSROOM_TAB_LABELS = { following: 'Following', settings: 'Settings' } as const
 /** The feed: what the watches found, on the dashboard's Newsroom tab (ADR-0089). Named Feed by the owner (2026-11-25), not Alerts. */
-export const FEED_LABEL = 'Feed'
+// The first choice of the feed's own switch: what the model judged to match the watch (the other is what it left out). Named for the model's sort, so "Should have matched" moves a post here.
+export const MATCHED_LABEL = 'Matched'
 /** The two kinds of thing you follow, on the Following tab: topics that go in the brief, and watches that alert you. */
 export const FOLLOWING_KIND_LABELS = { brief: 'In your brief', alerts: 'Feed watches' } as const
 export const FOLLOWING_VIEW_LABEL = 'What you follow'

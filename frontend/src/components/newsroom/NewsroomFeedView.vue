@@ -13,7 +13,7 @@ import { useNewsroom } from "../../composables/newsroom/useNewsroom"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
 import {
-  clearedWords, clearMessage, clearTitle, FEED_EMPTY_BODY, FEED_EMPTY_TITLE, FEED_LABEL, NEWSROOM_RELOAD_HINT, NO_WATCHES_ACTION, NO_WATCHES_BODY, NO_WATCHES_TITLE,
+  clearedWords, clearMessage, clearTitle, FEED_EMPTY_BODY, FEED_EMPTY_TITLE, MATCHED_LABEL, NEWSROOM_RELOAD_HINT, NO_WATCHES_ACTION, NO_WATCHES_BODY, NO_WATCHES_TITLE,
   ALERTS_VIEW_LABEL, ALERT_PROBLEMS_LINK, ALERTS_SETUP_LINK, KEPT_TOAST, NOT_FOR_ME_TOAST, leftOutViewWords,
 } from "../../constants/newsroom"
 import { toFollow, toFollowing } from "../../router/routes"
@@ -55,7 +55,7 @@ const feedView = computed({
   // The feed's filters (watch, unread, period) have no controls on the left-out list, so switching starts from no filter rather than a hidden one.
   set: (v: string) => (filter.value = { watch: null, unreadOnly: false, days: null, leftOut: v === "left_out" }),
 })
-const feedViews = computed(() => [{ value: "alerts", label: FEED_LABEL }, { value: "left_out", label: leftOutViewWords(leftOutCount.value) }])
+const feedViews = computed(() => [{ value: "alerts", label: MATCHED_LABEL }, { value: "left_out", label: leftOutViewWords(leftOutCount.value) }])
 // Only what needs a look: nothing is said while every watch reads, compares and sends.
 const problems = computed(() => alertProblems(watches.value))
 // "Not for me": the alert leaves the feed and the watch learns from it; it can be put back from "Left out by the model".

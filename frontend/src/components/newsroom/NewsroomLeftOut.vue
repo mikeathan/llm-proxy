@@ -20,9 +20,12 @@ const nameOf = (watchId: number): string | undefined => (manyWatches.value ? pro
     <p class="m-0 text-[length:var(--text-small)] text-muted">{{ LEFT_OUT_HINT }}</p>
     <p v-if="!entries.length" class="m-0 text-muted">{{ LEFT_OUT_EMPTY }}</p>
     <ul v-else class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
-      <li v-for="entry in entries" :key="entry.id" class="flex items-start gap-2">
-        <div class="min-w-0 flex-1"><NewsroomEntryItem :entry="{ ...entry, read: true }" :watch-name="nameOf(entry.watch_id)" /></div>
-        <BaseButton size="sm" variant="ghost" class-name="mt-2 flex-none" :disabled="busy" :data-test="`keep-${entry.id}`" @click="emit('keep', entry.id)">{{ KEEP_LABEL }}</BaseButton>
+      <li v-for="entry in entries" :key="entry.id">
+        <NewsroomEntryItem :entry="{ ...entry, read: true }" :watch-name="nameOf(entry.watch_id)">
+          <template #actions>
+            <BaseButton size="sm" variant="ghost" :disabled="busy" :data-test="`keep-${entry.id}`" @click="emit('keep', entry.id)">{{ KEEP_LABEL }}</BaseButton>
+          </template>
+        </NewsroomEntryItem>
       </li>
     </ul>
   </div>
