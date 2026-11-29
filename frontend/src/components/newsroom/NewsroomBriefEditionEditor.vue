@@ -29,7 +29,7 @@ const enabled = ref(props.edition?.enabled ?? true)
 const watches = ref(props.edition?.watches ?? false)
 const home = ref(props.edition?.home ?? false)
 const day = ref(props.edition?.day ?? false)
-const weather = ref(props.edition?.weather ?? false)
+const weather = ref(!props.edition?.no_weather)
 // The one connector a summary can go to for now; the edition stores its type, so another connector is a value here, not a new screen.
 const SEND_TYPE = "telegram"
 const send = ref((props.edition?.send_to ?? "") === SEND_TYPE)
@@ -49,7 +49,7 @@ const ageOptions = computed(() => withCurrent(READING_AGE_HOURS, reading.value.a
 const news = computed(() => picked.value.length > 0)
 const topicIds = computed(() => topicIdsOf(picked.value, groups.value))
 const tooMany = computed(() => topicIds.value.length > MAX_EDITION_TOPICS)
-const hasSomething = computed(() => news.value || watches.value || home.value || day.value || weather.value)
+const hasSomething = computed(() => news.value || watches.value || home.value || day.value)
 const canSave = computed(() => !props.saving && name.value.trim() !== "" && days.value.length > 0 && hasSomething.value && !tooMany.value)
 
 const setNews = (on: boolean) => (picked.value = on ? groups.value.map((g) => g.key) : [])

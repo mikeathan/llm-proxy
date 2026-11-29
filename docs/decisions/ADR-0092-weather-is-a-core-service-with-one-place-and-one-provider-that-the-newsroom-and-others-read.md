@@ -49,6 +49,9 @@ Easier: one cache and one setting however many places read the weather; the News
 port and an egress entry to maintain; the brief now depends on a service that can be down (handled: the block is left out). Must stay true: the
 service returns "unknown", never a measured zero, for a value the provider did not give.
 
+## Amendment 2026-11-29: the brief's weather is on by default
+The owner merged the opt-in flag, ran a new brief and saw no weather: nothing said why. The block is now on unless the edition turns it off (`no_weather`, so an edition stored before has no value and reads as on), and it is made only while weather is set up. Not set up makes no block (the owner has not asked for weather anywhere, so the brief is silent); set up but unreadable makes a gentle note with links to Settings → Weather and the brief settings. A missing key for a keyed service counts as not set up (the owner has not finished setting it up); a refused key is unreadable.
+
 ## Alternatives considered
 - **A Newsroom setting that holds the place and fetches inside the stack** — a second "where am I", and every future reader would copy it.
 - **Weather through web search** — a model reading search text is wrong more often and spends tokens; a forecast call returns numbers and costs none.

@@ -42,7 +42,8 @@ export function reconcile(stored: DashboardLayout, knownCards: ReadonlySet<strin
 }
 
 function pruned(layout: DashboardLayout, known: ReadonlySet<string>): DashboardLayout {
-  return { boards: layout.boards.map((b) => ({ ...b, cards: b.cards.filter((c) => known.has(c.id)).map((c) => ({ ...c })) })) }
+  // A board that shows a view has no cards (ADR-0089); a layout saved before that may still list some, which would only confuse the rest of the screen.
+  return { boards: layout.boards.map((b) => ({ ...b, cards: viewOf(b.id) ? [] : b.cards.filter((c) => known.has(c.id)).map((c) => ({ ...c })) })) }
 }
 
 const replaceBoard = (layout: DashboardLayout, id: string, edit: (b: DashboardBoard) => DashboardBoard): DashboardLayout => ({
@@ -124,11 +125,19 @@ export function renameBoard(layout: DashboardLayout, boardId: string, name: stri
   return replaceBoard(layout, boardId, (b) => ({ ...b, name: trimmed }))
 }
 
-/** Which stacks the cards of a board come from, for what the stacks' cards share above the board. */
+/**
+ * Which stacks the cards of a board come from, for what the stacks' cards share above the board. A board that shows a view (the Newsroom's brief and feed) has
+ * no cards: whatever an older saved layout still lists on it is not shown, so it shares nothing.
+ */
 export function stackSourcesOf(board: DashboardBoard, defs: ReadonlyMap<string, DashboardCardDef>): { network: boolean; radio: boolean } {
+  if (viewOf(board.id)) return { network: false, radio: false }
   const sources = new Set(board.cards.map((c) => defs.get(c.id)?.source))
   return { network: sources.has('network'), radio: sources.has('radio') }
 }
+
+/** Whether anything on the board changes with Simple or Advanced, so the switch is worth showing: no card that does, no switch. */
+export const boardHasDetail = (board: DashboardBoard, defs: ReadonlyMap<string, DashboardCardDef>): boolean =>
+  !viewOf(board.id) && board.cards.some((c) => defs.get(c.id)?.detail === true)
 
 const STACK_SOURCES: ReadonlySet<string> = new Set(STACK_IDS)
 

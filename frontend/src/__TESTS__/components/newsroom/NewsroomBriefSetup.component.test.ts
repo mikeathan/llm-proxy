@@ -54,6 +54,28 @@ describe('NewsroomBriefSetup', () => {
     expect(p.saveEdition).toHaveBeenCalledWith(null, expect.objectContaining({ name: 'Home', home: true, watches: false, sections: [] }))
   })
 
+  it('has weather on for a new brief and for one saved without a choice, and saves the owner turning it off', async () => {
+    const p = props({ topics: [], editions: [] })
+    const w = mount(NewsroomBriefSetup, { props: p })
+    await w.findAll('button').find((b) => b.text() === 'Add an edition')!.trigger('click')
+    await w.get('[data-test="edition-name"]').setValue('Home')
+    const switches = w.findAll('[data-test="edition-blocks"] input[role="switch"]')
+    await switches[2]!.setValue(true)
+    expect((switches[4]!.element as HTMLInputElement).checked).toBe(true)
+    await editionForm(w).trigger('submit')
+    await flushPromises()
+    expect(p.saveEdition).toHaveBeenLastCalledWith(null, expect.objectContaining({ name: 'Home', no_weather: false }))
+    const again = mount(NewsroomBriefSetup, { props: p })
+    await again.findAll('button').find((b) => b.text() === 'Add an edition')!.trigger('click')
+    await again.get('[data-test="edition-name"]').setValue('Home')
+    const off = again.findAll('[data-test="edition-blocks"] input[role="switch"]')
+    await off[2]!.setValue(true)
+    await off[4]!.setValue(false)
+    await editionForm(again).trigger('submit')
+    await flushPromises()
+    expect(p.saveEdition).toHaveBeenLastCalledWith(null, expect.objectContaining({ no_weather: true }))
+  })
+
   it('lets a brief be only your day, and sends a short summary to Telegram only when that is switched on', async () => {
     const p = props({ topics: [], editions: [] })
     const w = mount(NewsroomBriefSetup, { props: p })

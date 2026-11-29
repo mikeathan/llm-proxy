@@ -324,6 +324,55 @@ func TestBriefRoutes_DayAndSendToRoundTripAndFillTheEdition(t *testing.T) {
 	}
 }
 
+type fakeWeather struct{ err error }
+
+func (f fakeWeather) NextHours(_ context.Context, n int) (stacksdk.WeatherView, error) {
+	if f.err != nil {
+		return stacksdk.WeatherView{}, f.err
+	}
+	return stacksdk.WeatherView{Place: "Leeds", Hours: []stacksdk.WeatherHour{{Time: "2026-11-29T09:00:00Z", Condition: "rain"}}}, nil
+}
+
+// Weather is on for an edition that says nothing (and for one stored before the flag existed); turning it off is saved, read back and honoured, and turning it
+// on again clears the opt-out.
+func TestBriefRoutes_WeatherIsOnUnlessTheEditionTurnedItOffAndTheChoiceRoundTrips(t *testing.T) {
+	s := New()
+	s.tick = time.Hour
+	h := stacksdk.Host{DataDir: &memDir{files: map[string][]byte{}}, Config: &fakeConfig{}, Fetch: &rssFetch{}, Schedule: cronSchedule{}, Weather: fakeWeather{}}
+	if err := s.Start(context.Background(), h); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Stop(context.Background()) })
+	resp, _ := call(t, s, "POST", RouteBriefTopics, topicBody)
+	var topic struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.Unmarshal(resp.Body, &topic)
+	resp, err := call(t, s, "POST", RouteBriefEditions, editionBody(topic.ID))
+	if err != nil || strings.Contains(string(resp.Body), "no_weather") {
+		t.Fatalf("a new edition says nothing about weather: %s %v", resp.Body, err)
+	}
+	var ed struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.Unmarshal(resp.Body, &ed)
+	made, err := writeNow(t, s, ed.ID)
+	if err != nil || !strings.Contains(string(made.Body), `"weather":{"view":`) {
+		t.Fatalf("the issue carries the weather by default: %s %v", made.Body, err)
+	}
+	path := strings.Replace(RouteBriefEdition, "{id}", strconv.FormatInt(ed.ID, 10), 1)
+	off := strings.Replace(editionBody(topic.ID), `"enabled":true,`, `"enabled":true,"no_weather":true,`, 1)
+	if resp, err = call(t, s, "PUT", path, off); err != nil || !strings.Contains(string(resp.Body), `"no_weather":true`) {
+		t.Fatalf("turning weather off is saved: %s %v", resp.Body, err)
+	}
+	if made, err = writeNow(t, s, ed.ID); err != nil || strings.Contains(string(made.Body), `"weather"`) {
+		t.Fatalf("an edition with weather off has no block: %s %v", made.Body, err)
+	}
+	if resp, err = call(t, s, "PUT", path, editionBody(topic.ID)); err != nil || strings.Contains(string(resp.Body), "no_weather") {
+		t.Fatalf("turning it on again clears the opt-out: %s %v", resp.Body, err)
+	}
+}
+
 // The latest issue of each edition and whether it was read: marking reads is kept, and a missing issue is not found.
 func TestBriefRoutes_LatestAndMarkRead(t *testing.T) {
 	s := startBriefs(t, "", &rssFetch{}, time.Hour)

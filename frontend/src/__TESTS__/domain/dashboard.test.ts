@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { addBoard, addCard, applyPreset, boardsToOffer, cardsToOffer, sourceIsOn, isOnBoard, moveCard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf } from '../../domain/dashboard'
+import { addBoard, addCard, applyPreset, boardHasDetail, boardsToOffer, cardsToOffer, stackSourcesOf, sourceIsOn, isOnBoard, moveCard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf } from '../../domain/dashboard'
 import { BOARD_TEMPLATES, HOME_BOARD_ID, MAX_BOARDS, MAX_CARDS_PER_BOARD } from '../../constants/dashboard'
+import { CARD_DEFS } from '../../components/dashboard/cardRegistry'
 import type { DashboardBoard, DashboardCardDef, DashboardLayout } from '../../types/dashboard'
 
 const everyCard = new Set(BOARD_TEMPLATES.flatMap((t) => t.cards.map((c) => c.id)))
@@ -270,5 +271,37 @@ describe('boards offered when a group is on the layout', () => {
     const without = { boards: shippedLayout().boards.filter((b) => !b.id.startsWith('network')) }
     expect(boardsToOffer(without).filter((t) => t.group === 'network').map((t) => t.id)).toEqual(['network'])
     expect(boardsToOffer({ boards: shippedLayout().boards.filter((b) => b.id !== 'network-traffic') }).some((t) => t.group === 'network')).toBe(false)
+  })
+})
+
+describe('what a board shares: Simple or Advanced only where something changes with it', () => {
+  const defs = new Map(CARD_DEFS.map((d) => [d.id, d]))
+  const board = (id: string, cards: string[]): DashboardBoard => ({ id, name: id, cards: cards.map((c) => ({ id: c, cols: 12, rows: 1 })) })
+
+  it('marks exactly the cards whose content changes with the mode', () => {
+    expect(CARD_DEFS.filter((d) => d.detail).map((d) => d.id).sort()).toEqual([
+      'network-audits', 'network-devices', 'network-findings', 'network-timeline', 'network-traffic', 'radio-around', 'radio-devices', 'radio-findings', 'radio-networks',
+    ])
+  })
+
+  it('offers the switch on a board with such a card and not on one without', () => {
+    expect(boardHasDetail(board('network-devices', ['network-devices']), defs)).toBe(true)
+    expect(boardHasDetail(board('network', ['network-overview']), defs)).toBe(false)
+    expect(boardHasDetail(board('host', ['host-health']), defs)).toBe(false)
+  })
+
+  it('shares nothing on the Newsroom boards, even when a layout saved long ago lists network cards on them', () => {
+    const stale = board('newsroom', ['newsroom-brief', 'network-findings'])
+    expect(stackSourcesOf(stale, defs)).toEqual({ network: false, radio: false })
+    expect(boardHasDetail(stale, defs)).toBe(false)
+    expect(stackSourcesOf(board('network-devices', ['network-devices']), defs)).toEqual({ network: true, radio: false })
+  })
+
+  it('empties a view board of the cards an older layout kept on it, and leaves other boards alone', () => {
+    const stored: DashboardLayout = { boards: [board('home', ['newsroom-today']), board('newsroom', ['newsroom-latest', 'network-findings']), board('newsroom-feed', ['network-findings'])] }
+    const out = reconcile(stored, new Set(CARD_DEFS.map((d) => d.id)))
+    expect(ids(out, 'newsroom')).toEqual([])
+    expect(ids(out, 'newsroom-feed')).toEqual([])
+    expect(ids(out, 'home')).toEqual(['newsroom-today'])
   })
 })

@@ -120,7 +120,7 @@ func (p *Publisher) make(ctx context.Context, editionID int64, readyFor time.Tim
 	if edition.Day && p.Day != nil {
 		is.Day = dayBlock(ctx, p.Day, *edition)
 	}
-	if edition.Weather && p.Weather != nil {
+	if !edition.NoWeather && p.Weather != nil {
 		is.Weather = weatherBlock(ctx, p.Weather)
 	}
 	if edition.Watches && p.Watches != nil {
