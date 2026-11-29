@@ -42,6 +42,11 @@ describe('NewsroomEditionWeather', () => {
     expect(w.findAll('[data-test="weather-hour"]')[1]!.find('svg[data-scene="clear"]').exists()).toBe(true)
   })
 
+  it('keeps the full place in a title so a phone can cut the label line short', () => {
+    const w = mountW({ view: { place: 'Sheffield, England, United Kingdom', attribution: '', hours: [hour()] } })
+    expect(w.get('[data-test="weather-place"]').attributes('title')).toBe('Sheffield, England, United Kingdom')
+  })
+
   it('marks an old forecast', () => {
     expect(mountW({ view: { place: 'x', attribution: '', stale: true, age_minutes: 95, hours: [hour()] } }).get('[data-test="weather-old"]').text()).toContain('95 minutes')
   })

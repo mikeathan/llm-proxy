@@ -28,17 +28,20 @@ const rain = (h: BriefWeatherHour): string => (h.has_rain_chance ? `${Math.round
       </p>
     </div>
     <template v-else>
-      <div class="flex flex-col gap-3 p-3 md:flex-row md:items-center md:gap-6">
-        <div v-if="first" class="flex min-w-0 flex-none items-center gap-4" data-test="weather-now">
-          <NewsroomWeatherArt :condition="first.condition" class="h-[72px] w-[144px] flex-none" />
-          <div class="min-w-0">
-            <p class="m-0 font-mono text-[length:var(--text-small)] uppercase tracking-wider text-muted"><span data-test="weather-title">{{ WEATHER_BLOCK_LABEL }}</span> · <span class="normal-case" data-test="weather-place">{{ view.place }}</span></p>
+      <div class="flex flex-col gap-3 p-3 max-md:gap-2 md:flex-row md:items-center md:gap-6">
+        <div v-if="first" class="flex min-w-0 flex-none items-center gap-4 max-md:gap-3" data-test="weather-now">
+          <NewsroomWeatherArt :condition="first.condition" class="h-[72px] w-[144px] flex-none max-md:h-10 max-md:w-20" />
+          <div class="min-w-0 max-md:flex-1">
+            <!-- On a phone the label line is cut to one line (the full place stays in the title and in the page text); the temperature and the words share the next line. -->
+            <p class="m-0 font-mono text-[length:var(--text-small)] uppercase tracking-wider text-muted max-md:truncate"><span data-test="weather-title">{{ WEATHER_BLOCK_LABEL }}</span> · <span class="normal-case" data-test="weather-place" :title="view.place">{{ view.place }}</span></p>
+            <div class="max-md:flex max-md:flex-wrap max-md:items-baseline max-md:gap-x-2">
             <p v-if="first.has_temperature" class="m-0 text-[length:var(--text-display,2.5rem)] font-bold leading-none text-primary max-sm:text-[length:var(--text-title)]">{{ temp(first) }}</p>
             <p class="m-0 text-[length:var(--text-small)] text-secondary">{{ words(first) }}<template v-if="first.has_rain_chance"> · {{ rain(first) }}</template></p>
+            </div>
           </div>
         </div>
-        <ul class="m-0 grid min-w-0 flex-1 list-none grid-cols-3 gap-x-2 gap-y-4 p-0 md:flex md:justify-end md:gap-4 md:overflow-x-auto">
-          <li v-for="h in view.hours" :key="h.time" class="flex min-w-0 flex-col items-center gap-0.5 text-center font-mono text-[length:var(--text-small)] md:w-16 md:flex-none" data-test="weather-hour">
+        <ul class="m-0 flex min-w-0 flex-1 list-none gap-2 overflow-x-auto p-0 max-md:snap-x max-md:snap-mandatory md:justify-end md:gap-4">
+          <li v-for="h in view.hours" :key="h.time" class="flex min-w-0 flex-col items-center gap-0.5 w-16 flex-none text-center font-mono md:w-20 text-[length:var(--text-small)] max-md:snap-start" data-test="weather-hour">
             <span class="text-muted">{{ clock(h.time) }}</span>
             <NewsroomWeatherArt :condition="h.condition" class="h-8 w-16" />
             <span class="tabular-nums text-primary">{{ temp(h) }}</span>
@@ -48,7 +51,7 @@ const rain = (h: BriefWeatherHour): string => (h.has_rain_chance ? `${Math.round
         </ul>
       </div>
       <p v-if="view.stale" class="m-0 border-t border-hairline px-3 py-2 text-[length:var(--text-small)] text-state-running" data-test="weather-old">{{ weatherOld(view.age_minutes ?? 0) }}</p>
-      <p v-if="view.attribution" class="m-0 border-t border-hairline px-3 py-2 text-[length:var(--text-small)] text-faint" data-test="weather-attribution">{{ view.attribution }}</p>
+      <p v-if="view.attribution" class="m-0 border-t border-hairline px-3 py-2 text-[length:var(--text-small)] text-faint max-md:py-1.5" data-test="weather-attribution">{{ view.attribution }}</p>
     </template>
   </section>
 </template>
