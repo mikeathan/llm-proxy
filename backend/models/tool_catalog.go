@@ -86,6 +86,8 @@ var toolCatalog = []ToolSpec{
 	{Name: ToolNewsroomWatches, Category: CategoryNewsroom, Effect: EffectReadOnly},
 	{Name: ToolAutomationJournal, Category: CategoryAutomation, Effect: EffectHousekeeping},
 	{Name: ToolSystemError, Category: CategorySystem},
+	// capabilities reads the registry's own list: no network, no gate, nothing it can change.
+	{Name: ToolCapabilities, Category: CategorySystem, Effect: EffectReadOnly},
 	{Name: ToolDelegate, Category: CategoryDelegation},
 }
 

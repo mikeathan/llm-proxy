@@ -101,6 +101,8 @@ const (
 
 	// System
 	ToolSystemError = "system_error"
+	// ToolCapabilities lists every tool with whether it is on and how to turn it on; it only reads (Feature Builder Tier A).
+	ToolCapabilities = "capabilities"
 
 	// Delegation: hand questions to sub-agents that run on a cloud model and return a summary
 	ToolDelegate = "delegate_task"

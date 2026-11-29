@@ -14,18 +14,18 @@ evidence: Written 2026-11-29 after A1 (read only). No code, build or test was ru
 
 ## Branch and commit state
 
-- Branch `feature-builder-tier-a`, from `origin/main` at `ff96fe9e`, in the worktree `/Users/mikeathan/dev/llm-proxy-feature-builder` (made so the Mastodon work stayed untouched). Docs only. Pull request: see the PR for this branch; merge order: any.
-- **Not on this branch:** the uncommitted Mastodon account source (v0.146.0) in `/Users/mikeathan/dev/llm-proxy` on `newsroom-x-search-source` (already merged as #330). It needs its own branch off `main` and its own review; its files were not touched. I removed the Mastodon claim from `sources-and-more-connectors.md` here, so that plan says the account is not built until that PR lands (then restore the row).
+- #331 (docs, A1) is merged. A2 is on branch `feature-builder-a2-catalog` (worktree `/Users/mikeathan/dev/llm-proxy-feature-builder`), from `origin/main` at `ecdae97a`; see its PR. VERSION 0.146.0 (the uncommitted Mastodon work in `/Users/mikeathan/dev/llm-proxy` also claims 0.146.0: bump one of them when both are ready).
+- **Not on this branch:** the uncommitted Mastodon account source on `newsroom-x-search-source`. It needs its own branch and review.
 
 ## What is built
 
-Plans only: the parent plan, the design with A1 findings, 34 examples. Checks run: `./scripts/check-agent-harness.sh` (see the PR). **Not run:** any build or test (no code changed).
+A1 findings (design). **A2:** `backend/internal/core/capabilities` (pure: `Build`, `Check`, `Render`, tests), `LocalToolRegistry.Offers`, `Module.Fix` and a fix text on the scoped tools (reminders, journal, session search, radio digest), tool `capabilities` (`models.ToolCapabilities`, category `system`, read-only, manifest in `system.json`). Checks run: `cd backend && go build ./... && go test ./...` (pass), `go run ./tools/check-complexity/` (no new violations), `./scripts/check-agent-harness.sh`. **Not run:** the live service on vertex, `-race`, any frontend check (no frontend change).
 
 ## What is left, in order
 
-1. **Owner checkpoint (G5):** removing `python3` from the default allow-list breaks `data/templates/sandbox-conformance-probe.md:124` and any "run a script" task; removing `bash`/`sh` breaks `smoke-test.md:47`. Confirm, or keep them when no folder is granted.
+1. **G5 is OPEN, deferred by the owner to A4 (2026-11-29); do not treat it as settled and do not ask before A4.**
 2. **A1 leftovers (read only):** per host check, can it run on demand and what root it needs (`core/netaudit/hostprivilege.go`, `hostwatch.go`, `flaws.go`, `agentwatch/scan.go`, helper catalogue `platform/privhelper/catalog/host.go`); how the passphrase is asked mid-chat; a harmless probe of `python3 -c` and `find` reaching outside a grant on macOS and Linux (needs the owner's okay).
-3. **A2** catalog and `capabilities` tool, test first. **A3** scan profiles = new rows in the mode table (`core/netaudit/mode.go`, `nmap/argv.go`) plus a vetted script list; no scripts first. **A4** granted folders: write the III.3 ADR first, owner accepts it before code; unify `FileSystem.AllowedPaths` and the terminal's `AllowedExternalPaths` (`models/config.go:324`). **A5** host checks as tools. **A6** draft and request log. **A7** assistant cards (extend `GuardrailBanner.vue`), capability panel, Automations page: mocks and sign-off first. **A8** docs.
+3. **A2 leftovers:** show tools hidden by a gate, run network scope or profile as unavailable with the fix (see the learnings line in `docs/learnings/tool-registry.md`); stack tools. **A3** scan profiles = new rows in the mode table (`core/netaudit/mode.go`, `nmap/argv.go`) plus a vetted script list; no scripts first. **A4** granted folders: write the III.3 ADR first, owner accepts it before code; unify `FileSystem.AllowedPaths` and the terminal's `AllowedExternalPaths` (`models/config.go:324`). **A5** host checks as tools. **A6** draft and request log. **A7** assistant cards (extend `GuardrailBanner.vue`), capability panel, Automations page: mocks and sign-off first. **A8** docs.
 
 ## What each item needs from the owner
 

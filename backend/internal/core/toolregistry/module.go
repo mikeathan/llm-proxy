@@ -21,6 +21,8 @@ type Module struct {
 	// Available hides the family's tools — from the schema, the manual and argument validation —
 	// while it returns false. Nil means always available.
 	Available func(ctx context.Context) bool
+	// Fix tells the owner how to turn the family on; the capabilities tool shows it while Available is false.
+	Fix string
 }
 
 // Handle adapts a typed function to a ToolHandler: the arguments are decoded into T first.
@@ -47,7 +49,7 @@ func (r *LocalToolRegistry) Use(m Module) *LocalToolRegistry {
 		r.addDefinition(name, desc, params)
 		r.handlers[name] = handler
 		if m.Available != nil {
-			r.hideWhenUnavailable(name, m.Available)
+			r.hideWhenUnavailable(name, m.Available, m.Fix)
 		}
 	}
 	return r

@@ -13,6 +13,7 @@ import (
 
 	"llm-proxy/internal/core"
 	"llm-proxy/internal/core/assistant/guardrails"
+	"llm-proxy/internal/core/capabilities"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/tools"
 	"llm-proxy/internal/core/tools/searchproviders"
@@ -110,7 +111,9 @@ type LocalToolRegistry struct {
 	handlers        map[string]ToolHandler
 	// scoped holds tools that are listed and callable only while their
 	// predicate accepts the run context (see registerScopedTool).
-	scoped        map[string]func(context.Context) bool
+	scoped map[string]func(context.Context) bool
+	// fixes says how to turn a scoped tool on; the capabilities tool shows it while the tool is hidden.
+	fixes         map[string]string
 	Terminal      *tools.TerminalTools
 	Communication *tools.CommunicationTools
 	Search        *tools.InternetTools
@@ -535,11 +538,26 @@ func (r *LocalToolRegistry) addDefinition(toolName, desc string, params map[stri
 }
 
 // hideWhenUnavailable drops a tool from ListTools while available(ctx) is false.
-func (r *LocalToolRegistry) hideWhenUnavailable(toolName string, available func(context.Context) bool) {
+func (r *LocalToolRegistry) hideWhenUnavailable(toolName string, available func(context.Context) bool, fix string) {
 	if r.scoped == nil {
 		r.scoped = make(map[string]func(context.Context) bool)
+		r.fixes = make(map[string]string)
 	}
 	r.scoped[toolName] = available
+	r.fixes[toolName] = fix
+}
+
+// Offers lists every tool the registry holds, hidden ones included, with whether each is on for this run and how to turn it on.
+func (r *LocalToolRegistry) Offers(ctx context.Context) []capabilities.Offer {
+	offers := make([]capabilities.Offer, 0, len(r.toolDefinitions))
+	for _, t := range r.toolDefinitions {
+		o := capabilities.Offer{Name: t.Function.Name, Description: t.Function.Description, Available: true}
+		if available, scoped := r.scoped[o.Name]; scoped && !available(ctx) {
+			o.Available, o.Fix = false, r.fixes[o.Name]
+		}
+		offers = append(offers, o)
+	}
+	return offers
 }
 
 func (r *LocalToolRegistry) registerAll() {
@@ -656,8 +674,8 @@ func (r *LocalToolRegistry) registerNetworkTools() {
 // registerScopedTool registers a tool that exists only for runs whose context
 // satisfies available: it is left out of ListTools (so out of the schema, the
 // tool manual and argument validation) and its handler refuses other contexts.
-func registerScopedTool[T any](r *LocalToolRegistry, toolName string, available func(context.Context) bool, fn func(context.Context, T) (any, error)) {
-	r.hideWhenUnavailable(toolName, available)
+func registerScopedTool[T any](r *LocalToolRegistry, toolName string, available func(context.Context) bool, fix string, fn func(context.Context, T) (any, error)) {
+	r.hideWhenUnavailable(toolName, available, fix)
 	registerTool(r, toolName, func(ctx context.Context, args T) (any, error) {
 		if !available(ctx) {
 			return nil, ErrToolNotInternal
@@ -671,7 +689,7 @@ func registerScopedTool[T any](r *LocalToolRegistry, toolName string, available 
 // construction so the constructor's signature does not grow.
 func (r *LocalToolRegistry) WithJournal(store tools.JournalStore) *LocalToolRegistry {
 	r.Journal = tools.NewAutomationJournalTools(store)
-	registerScopedTool(r, models.ToolAutomationJournal, models.IsJournalRun, r.Journal.Write)
+	registerScopedTool(r, models.ToolAutomationJournal, models.IsJournalRun, "Only runs of an automation that keeps a journal can write to it.", r.Journal.Write)
 	return r
 }
 
@@ -683,7 +701,7 @@ func (r *LocalToolRegistry) WithSessions(store tools.SessionReader) *LocalToolRe
 	ownerChat := func(ctx context.Context) bool {
 		return !models.IsUnattendedRun(ctx) && models.OriginConnector(ctx) == ""
 	}
-	registerScopedTool(r, models.ToolSessionSearch, ownerChat, r.Sessions.Search)
+	registerScopedTool(r, models.ToolSessionSearch, ownerChat, "Past conversations are searched from the owner's own chat only.", r.Sessions.Search)
 	return r
 }
 
@@ -696,9 +714,9 @@ func (r *LocalToolRegistry) WithSessions(store tools.SessionReader) *LocalToolRe
 func (r *LocalToolRegistry) WithReminders(svc tools.ReminderService, on func() bool) *LocalToolRegistry {
 	r.Reminders = tools.NewReminderTools(svc)
 	attended := func(ctx context.Context) bool { return !models.IsUnattendedRun(ctx) && on() }
-	registerScopedTool(r, models.ToolScheduleReminder, attended, r.Reminders.Schedule)
-	registerScopedTool(r, models.ToolListReminders, attended, r.Reminders.List)
-	registerScopedTool(r, models.ToolCancelReminder, attended, r.Reminders.Cancel)
+	registerScopedTool(r, models.ToolScheduleReminder, attended, remindersFix, r.Reminders.Schedule)
+	registerScopedTool(r, models.ToolListReminders, attended, remindersFix, r.Reminders.List)
+	registerScopedTool(r, models.ToolCancelReminder, attended, remindersFix, r.Reminders.Cancel)
 	return r
 }
 
@@ -711,7 +729,13 @@ func (r *LocalToolRegistry) registerMemoryTools() {
 	registerTool(r, models.ToolMemoryForget, r.Memory.Forget)
 }
 
+// remindersFix is shown for the reminder tools while they are hidden: they are offered in chat only, and only while Reminders is on.
+const remindersFix = "Reminders are off, or this is an unattended run: they work in chat while Reminders is switched on."
+
 func (r *LocalToolRegistry) registerSystemTools() {
+	registerTool(r, models.ToolCapabilities, func(ctx context.Context, _ struct{}) (any, error) {
+		return capabilities.Render(capabilities.Build(r.Offers(ctx))), nil
+	})
 	registerTool(r, models.ToolSystemError, func(ctx context.Context, args struct {
 		Error string `json:"error"`
 	}) (any, error) {

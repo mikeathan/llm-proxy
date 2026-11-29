@@ -3,6 +3,13 @@
   "description": "System-level tools for error reporting.",
   "version": "1.0",
   "runtime": {
+    "capabilities": {
+      "description": "List every tool you have, one line each, and say which are not available right now and how the owner can turn them on. Use it when asked what you can do, or before you promise something. You cannot turn anything on yourself: tell the owner what to switch on.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
     "system_error": {
       "description": "Internal tool used by the system to report malformed tool calls back to the agent.",
       "parameters": {

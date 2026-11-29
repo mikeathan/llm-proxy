@@ -162,6 +162,7 @@ func Module(src Source, available func(ctx context.Context) bool) toolregistry.M
 			}),
 		},
 		Available: available,
+		Fix:       "Switch the Radio module on (Settings, Stacks).",
 	}
 }
 
