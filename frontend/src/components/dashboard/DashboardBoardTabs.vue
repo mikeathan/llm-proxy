@@ -55,7 +55,7 @@ function rename(event: Event) {
     </div>
     <div v-if="subTabs.length" class="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch" data-test="sub-tabs">
       <ScrollStrip :label="SUB_TABS_LABEL(GROUP_LABELS[activeGroup!])" :current="activeId" class="min-w-0 flex-1">
-        <button v-for="s in subTabs" :key="s.id" type="button" :aria-current="s.id === activeId ? 'page' : undefined" class="dash-pill" data-test="sub-tab" @click="emit('open', s.id)">{{ s.label }}<template v-if="dots[s.id]"><span class="dash-tab-dot" aria-hidden="true" data-test="sub-tab-dot" /><span class="sr-only">, {{ dots[s.id] }}</span></template></button>
+        <button v-for="s in subTabs" :key="s.id" type="button" :aria-current="s.id === activeId ? 'page' : undefined" class="sub-tab" data-test="sub-tab" @click="emit('open', s.id)">{{ s.label }}<template v-if="dots[s.id]"><span class="dash-tab-dot" aria-hidden="true" data-test="sub-tab-dot" /><span class="sr-only">, {{ dots[s.id] }}</span></template></button>
       </ScrollStrip>
       <!-- empty:hidden: a toolbar that has nothing to show leaves no blank band (and no gap) under the sub-tabs on a phone. -->
       <div class="flex flex-none justify-end empty:hidden"><slot name="trailing" /></div>
@@ -78,11 +78,5 @@ function rename(event: Event) {
 }
 .dash-tab-dot {
   @apply ml-2 inline-block h-2 w-2 flex-none rounded-full bg-accent-brand;
-}
-.dash-pill {
-  @apply inline-flex h-11 flex-none items-center rounded-full border border-hairline bg-transparent px-3.5 text-[length:var(--text-small)] text-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 sm:h-8;
-}
-.dash-pill[aria-current="page"] {
-  @apply border-accent-brand bg-surface-hover font-medium text-primary;
 }
 </style>

@@ -63,6 +63,15 @@ html {
     @apply py-2;
   }
 
+  /* The second level of navigation (a tab's sub-tabs, a page's groups): plain words, the open one softly filled, no frame and no brand colour, so the one
+     underline of the row above stays the only strong mark. The same look as SegmentedControl variant="compact". 44 px on a phone. */
+  .sub-tab {
+    @apply inline-flex h-11 flex-none items-center rounded-[var(--radius-sm)] bg-transparent px-2.5 text-[length:var(--text-small)] text-muted no-underline transition-colors duration-fast hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 sm:h-8;
+  }
+  .sub-tab[aria-current="page"] {
+    @apply bg-surface-active font-medium text-primary;
+  }
+
   .offset-brand {
     box-shadow: var(--offset-control) var(--offset-control) 0 rgb(var(--accent-brand));
   }

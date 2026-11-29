@@ -119,6 +119,8 @@ const print = () => window.print()
       </p>
     </header>
 
+    <NewsroomEditionWeather v-if="issue.weather" :weather="issue.weather" class="print:break-inside-avoid" />
+
     <!-- The sections as one row of links that stays in view, at every width: a column of its own left most of the page empty. -->
     <nav v-if="issue.sections.length > 1" class="sticky top-0 z-10 -mx-1 flex items-center gap-0 overflow-x-auto border-b border-hairline bg-canvas print:hidden" :aria-label="BRIEF_INDEX_LABEL" data-test="index-row">
       <a v-if="lead" href="#brief-top" class="flex-none whitespace-nowrap px-3 py-3 text-[length:var(--text-small)] text-muted hover:text-primary">{{ TOP_STORIES_LABEL }}</a>
@@ -176,7 +178,6 @@ const print = () => window.print()
       <aside class="order-2 flex min-w-0 flex-col gap-4 lg:order-none print:mt-3" data-test="edition-side" :aria-label="BRIEF_BESIDE_LABEL">
         <NewsroomBriefAttention :lines="home.critical" stacked />
         <NewsroomBriefChips />
-        <NewsroomEditionWeather v-if="issue.weather" :weather="issue.weather" />
         <NewsroomEditionDay v-if="issue.day" :day="issue.day" />
         <NewsroomEditionWatches v-if="issue.watches?.length" :lines="issue.watches" />
         <NewsroomEditionHome v-if="homeRest.length" :lines="homeRest" />

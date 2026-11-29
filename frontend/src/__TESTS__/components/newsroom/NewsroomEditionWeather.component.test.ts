@@ -36,6 +36,12 @@ describe('NewsroomEditionWeather', () => {
     expect(links[1]!.props('to')).toMatchObject({ query: { kind: 'brief' } })
   })
 
+  it('is a band: the first hour large with its scene, then a slot with art for every hour', () => {
+    const w = mountW({ view: { place: 'Leeds', attribution: '', hours: [hour(), hour({ time: '2026-11-29T10:00:00Z', condition: 'clear' })] } })
+    expect(w.get('[data-test="weather-now"]').find('svg[data-scene="rain"]').exists()).toBe(true)
+    expect(w.findAll('[data-test="weather-hour"]')[1]!.find('svg[data-scene="clear"]').exists()).toBe(true)
+  })
+
   it('marks an old forecast', () => {
     expect(mountW({ view: { place: 'x', attribution: '', stale: true, age_minutes: 95, hours: [hour()] } }).get('[data-test="weather-old"]').text()).toContain('95 minutes')
   })

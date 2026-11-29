@@ -15,6 +15,7 @@ import type { NewsroomEntry } from "../../types/newsroom"
 // out says why on the row itself: that reason is what the owner checks.
 // canSkip shows "Not for me" on the row: the owner's verdict that the alert is not what the watch is for (it teaches the watch's model).
 const props = defineProps<{ entry: NewsroomEntry; watchName?: string; selectable?: boolean; selected?: boolean; canSkip?: boolean }>()
+defineSlots<{ actions?(): unknown }>()
 const emit = defineEmits<{ (e: "toggle-select"): void; (e: "open"): void; (e: "skip"): void }>()
 const link = computed(() => safeWebLink(props.entry.link))
 const changed = computed(() => Boolean(props.entry.was && props.entry.now))
@@ -78,16 +79,19 @@ function toggle() {
           </template>
         </p>
       </div>
+      <!-- Under the text, at every width: a column of its own beside it took a third of a phone's width and squeezed the headline. Said in words on every alert, so the way to teach the watch is seen, not known; a 44 px box, clear of the headline link. The actions slot holds the page's own action for the row (Left out by the model: Should have matched). -->
+      <div v-if="canSkip || $slots.actions" class="-ml-2 flex flex-wrap items-center gap-x-1">
+        <button
+          v-if="canSkip"
+          type="button"
+          class="flex min-h-11 items-center border-0 bg-transparent px-2 text-[length:var(--text-small)] text-faint hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2"
+          :aria-label="notForMeAria(headline)"
+          data-test="not-for-me"
+          @click="emit('skip')"
+        >{{ NOT_FOR_ME_LABEL }}</button>
+        <slot name="actions" />
+      </div>
     </div>
-    <!-- Said in words on every alert, so the way to teach the watch is seen, not known; its own 44 px box beside the chevron, clear of the headline link. -->
-    <button
-      v-if="canSkip"
-      type="button"
-      class="flex min-h-11 flex-none items-center self-center border-0 bg-transparent px-2 text-[length:var(--text-small)] text-faint hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2"
-      :aria-label="notForMeAria(headline)"
-      data-test="not-for-me"
-      @click="emit('skip')"
-    >{{ NOT_FOR_ME_LABEL }}</button>
     <button
       v-if="hasDetails"
       type="button"
