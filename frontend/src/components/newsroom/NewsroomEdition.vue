@@ -11,6 +11,7 @@ import NewsroomEditionDay from "./NewsroomEditionDay.vue"
 import NewsroomEditionHome from "./NewsroomEditionHome.vue"
 import NewsroomEditionModelUse from "./NewsroomEditionModelUse.vue"
 import NewsroomEditionWatches from "./NewsroomEditionWatches.vue"
+import NewsroomEditionWeather from "./NewsroomEditionWeather.vue"
 import NewsroomPlate from "./NewsroomPlate.vue"
 import { useStoryKeys } from "../../composables/newsroom/useStoryKeys"
 import { useToast } from "../../composables/useToast"
@@ -175,6 +176,7 @@ const print = () => window.print()
       <aside class="order-2 flex min-w-0 flex-col gap-4 lg:order-none print:mt-3" data-test="edition-side" :aria-label="BRIEF_BESIDE_LABEL">
         <NewsroomBriefAttention :lines="home.critical" stacked />
         <NewsroomBriefChips />
+        <NewsroomEditionWeather v-if="issue.weather" :weather="issue.weather" />
         <NewsroomEditionDay v-if="issue.day" :day="issue.day" />
         <NewsroomEditionWatches v-if="issue.watches?.length" :lines="issue.watches" />
         <NewsroomEditionHome v-if="homeRest.length" :lines="homeRest" />

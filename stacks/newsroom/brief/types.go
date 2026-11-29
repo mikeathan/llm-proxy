@@ -116,6 +116,8 @@ type Edition struct {
 	Home bool `json:"home,omitempty"`
 	// Day adds a "Your day" block: the owner's own reminders for today, or for tomorrow when the edition is ready from noon on (ADR-0083). Off by default.
 	Day bool `json:"day,omitempty"`
+	// Weather adds a weather block: the next hours at the place the owner set in Settings → Connectors → Weather (ADR-0092). Off by default.
+	Weather bool `json:"weather,omitempty"`
 	// SendTo is the connector type (such as "telegram") a short summary of each scheduled issue is sent to; "" sends none. Off by default (ADR-0083).
 	SendTo string `json:"send_to,omitempty"`
 	// Reading settings: how many stories a section and the top stories carry, how long a shown story is not shown again (unless more outlets report
@@ -250,11 +252,14 @@ func (e Edition) Normalize(topics func(id int64) bool) (Edition, error) {
 	if e.SendTo = strings.TrimSpace(e.SendTo); e.SendTo != "" && !sendToRe.MatchString(e.SendTo) {
 		return Edition{}, fmt.Errorf("%w: send to is a connector type such as telegram", ErrInvalid)
 	}
-	if e.Sections, err = cleanSections(e.Sections, topics, e.Watches || e.Home || e.Day); err != nil {
+	if e.Sections, err = cleanSections(e.Sections, topics, e.hasBlock()); err != nil {
 		return Edition{}, err
 	}
 	return e, nil
 }
+
+// hasBlock says whether the edition carries a block besides its news sections (watches, home, day or weather).
+func (e Edition) hasBlock() bool { return e.Watches || e.Home || e.Day || e.Weather }
 
 // Reading is the edition's reading settings with the defaults in place of zero, for an edition stored before they existed.
 func (e Edition) Reading() Edition {

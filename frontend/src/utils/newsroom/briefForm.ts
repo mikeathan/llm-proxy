@@ -71,6 +71,7 @@ export function editionEdit(f: {
   watches: boolean
   home: boolean
   day: boolean
+  weather: boolean
   sendTo: string
   reading: BriefReading
 }): BriefEditionEdit {
@@ -82,6 +83,7 @@ export function editionEdit(f: {
     watches: f.watches,
     home: f.home,
     day: f.day,
+    weather: f.weather,
     send_to: f.sendTo,
     collect_every: hoursToDuration(f.every),
     collect_for: hoursToDuration(f.forHours),
@@ -172,6 +174,7 @@ export const editionBlocks = (e: BriefEdition, groups: readonly SectionGroup[]):
   ...(e.watches ? ['Watches'] : []),
   ...(e.home ? ['Home'] : []),
   ...(e.day ? ['Your day'] : []),
+  ...(e.weather ? ['Weather'] : []),
 ]
 
 /**
@@ -185,7 +188,7 @@ export function editionJoining(e: BriefEdition, topics: readonly BriefTopic[], a
   const reads = topics.some((t) => ids.has(t.id) && t.category && categoryKey(t.category) === categoryKey(category))
   if (!reads || ids.has(added.id)) return null
   return {
-    name: e.name, ready_by: e.ready_by, days: e.days, enabled: e.enabled, watches: !!e.watches, home: !!e.home, day: !!e.day, send_to: e.send_to ?? '',
+    name: e.name, ready_by: e.ready_by, days: e.days, enabled: e.enabled, watches: !!e.watches, home: !!e.home, day: !!e.day, weather: !!e.weather, send_to: e.send_to ?? '',
     collect_every: e.collect_every, collect_for: e.collect_for,
     sections: [...e.sections, { kind: 'news', topic_id: added.id }],
     stories_per_section: e.stories_per_section, top_stories: e.top_stories, repeat_after: e.repeat_after, max_story_age: e.max_story_age,

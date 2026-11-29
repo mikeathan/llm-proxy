@@ -50,8 +50,8 @@ describe('briefForm', () => {
   })
 
   it('sends an edition with durations as strings and sections in the order chosen', () => {
-    expect(editionEdit({ name: ' Morning ', readyBy: '07:00', days: [1, 2], topics: [5, 4], enabled: true, every: 2, forHours: 12, watches: true, home: true, day: true, sendTo: 'telegram', reading: { stories: 7, top: 3, repeatHours: 48, ageHours: 24 } })).toEqual({
-      name: 'Morning', ready_by: '07:00', days: [1, 2], enabled: true, watches: true, home: true, day: true, send_to: 'telegram', collect_every: '2h', collect_for: '12h',
+    expect(editionEdit({ name: ' Morning ', readyBy: '07:00', days: [1, 2], topics: [5, 4], enabled: true, every: 2, forHours: 12, watches: true, home: true, day: true, weather: true, sendTo: 'telegram', reading: { stories: 7, top: 3, repeatHours: 48, ageHours: 24 } })).toEqual({
+      name: 'Morning', ready_by: '07:00', days: [1, 2], enabled: true, watches: true, home: true, day: true, weather: true, send_to: 'telegram', collect_every: '2h', collect_for: '12h',
       sections: [{ kind: 'news', topic_id: 5 }, { kind: 'news', topic_id: 4 }],
       stories_per_section: 7, top_stories: 3, repeat_after: '48h', max_story_age: '24h',
     })

@@ -755,6 +755,8 @@ func (s *AppServices) newNewsroomHost(policy newsroomPolicy, fetch stacksdk.Fetc
 		Home: s.homePort(),
 		// The Brief's Your day block reads the owner's own reminders for one day through the Reminders stack's list route (ADR-0083).
 		Day: s.dayPort(ownerZone),
+		// The Brief's weather block reads the next hours of the owner's saved place through the one weather service (ADR-0092).
+		Weather: stackport.Weather{Source: s.weather},
 	})
 	if err != nil {
 		return nil, err
