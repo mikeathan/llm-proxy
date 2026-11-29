@@ -48,11 +48,11 @@ Recommendation: A and B in v1, C only if the owner needs a channel neither can r
 | Source | Needs from the owner | Verified today | Notes |
 |---|---|---|---|
 | RSS / Atom (any site, GitHub releases) | The feed URL | GitHub releases feed: 200 | No key |
-| Hacker News search | Nothing | 200 | Keyless |
-| Mastodon hashtag or account | An instance name; a token only for private data | 200 (mastodon.social) | Per instance |
+| Hacker News search | Nothing | 200 | Keyless. **Built** (`sources/hn.go`) |
+| Mastodon hashtag or account | An instance name; a token only for private data | 200 (mastodon.social) | Per instance. **Built:** the tag (`sources/mastodon.go`); the account is not built yet |
 | **Reddit** | Reddit developer credentials: an app (client id and secret) created at reddit.com/prefs/apps, plus the account's login for a script app, and an approval under Reddit's Responsible Builder Policy | **No.** reddit.com and `.rss` returned 403 from this host; Reddit's policy pages were unreachable | Blogs say new public API access closed 2026-10-31 and the rest ends March 2027. **Unconfirmed.** First owner step: try creating the app and tell me what Reddit says. If it is refused, Reddit stays out and RSS from vertex's address is the only try |
 | **Bluesky** | A handle and an **app password** (Settings, App Passwords) | **No.** Public `searchPosts` returned 403 | Web reports: search needs a login and is flaky even with one; an account's own feed may work without search. Test from vertex with the app password before promising search |
-| X | A developer account and a bearer token; usage-based charges | No | Pay-per-use per search titles; terms and price not read; ask the owner before building |
+| X | **Built keyless 2026-11-29** (v0.145.0, #330, ADR-0093): an X search source reads public posts through the news search, no account, key or payment. The paid developer API (bearer token, usage-based charges) is still not built | Yes (fixture `stacks/newsroom/sources/testdata/x-search.rss`) | Posts reach the Newsroom as a source; terms and price of the paid API were not read |
 | Web search (Tavily and the others in the repo) | The existing provider key | Existing | Governed by `search_mode` and the global cap (topic-watch) |
 
 Every source host needs the operator's egress grant, and a request goes through the guarded dial. A source that fails is shown as "failing", never as "nothing new".
@@ -91,7 +91,7 @@ The existing Telegram webhook needs a public HTTPS address; a long-poll or socke
 | D3 | Add a second chat connector now? If yes, which (Discord, Slack, Matrix, email)? And may it need a public address? | None in v1; pick one after the watch works; prefer one that needs no public address |
 | D4 | Reddit: will you try to register the app first? | Yes; do not build until Reddit has answered |
 | D5 | Bluesky: will you create an app password for a test account? | Yes; test search from vertex |
-| D6 | X or other paid sources: now or never? | Later; needs a price check |
+| D6 | X or other paid sources: now or never? | X keyless search built (ADR-0093); paid sources later, needs a price check |
 
 ## What the owner needs to do (in order)
 
@@ -118,4 +118,4 @@ do (hence sealed storage and the vault port); a long-lived listener must be teth
 
 ## Remaining Work
 
-All of it. First owner step is the list above.
+The keyless source adapters are built (RSS/Atom, Hacker News, Mastodon tag, public Telegram preview, news search, X search), under `stacks/newsroom/sources` with the Newsroom's own look-up and watch form; this plan's `Source` interface and Sources settings UI exist there, not in the Communication tab. Not built: Telegram `channel_post` (way A), Reddit and Bluesky (need the owner's credentials, D4 and D5), a second chat connector (D3). First owner step is the list above.
