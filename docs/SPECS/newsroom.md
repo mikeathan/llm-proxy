@@ -83,7 +83,8 @@ supersedes:
 
 | Capability | Where |
 |---|---|
-| RSS/Atom, Hacker News, Mastodon tag, page change, Telegram preview and news-search sources; one reader registry | `stacks/newsroom/sources/` (`spec.go`, `news.go`) |
+| RSS/Atom, Hacker News, Mastodon tag, page change, Telegram preview, news-search and X-search sources; one reader registry | `stacks/newsroom/sources/` (`spec.go`, `news.go`, `x.go`) |
+| X search: follow public X posts by words with no account, key or payment, read through the Google News search (ADR-0093); Watches only | `sources/x.go`, `validate.go` (`CheckXWords`), `lookup.go` (`lookupX`); `frontend/.../utils/newsroom/sourceCheck.ts`, `constants/newsroom.ts` (`SOURCE_KIND_INFO`, `SOURCE_GUIDES`) |
 | Unread briefs: `read_at`, `/briefs/latest`, `/briefs/issues/{id}/read`, the tab dots and the dashboard Brief card | `stacks/newsroom/brief/issues.go`, `briefroutes.go`, `frontend/.../useBriefUnread.ts`, `StackTabs.vue`, `DashboardBoardTabs.vue`, `cards/NewsroomBriefCard.vue` |
 | Brief topics, editions, pool, collector, routes | `stacks/newsroom/brief/`, `briefroutes.go` |
 | Starter topics: suggestions in the topic form and a gallery on an empty page; the name comes from the first search | `frontend/.../NewsroomBriefTopicEditor.vue`, `NewsroomBriefStarterGallery.vue`, `constants/newsroom.ts` (`BRIEF_STARTERS`), `utils/newsroom/briefForm.ts` (`starterEdit`, `topicNameFrom`) |

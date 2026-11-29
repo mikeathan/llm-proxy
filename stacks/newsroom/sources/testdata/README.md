@@ -10,4 +10,5 @@ They pin how each adapter reads the source today; a source that changes shape fa
 | github-releases.atom | `https://github.com/ggml-org/llama.cpp/releases.atom` (first 3 entries) |
 | bbc-tech.rss | `https://feeds.bbci.co.uk/news/technology/rss.xml` (first 3 items) |
 | telegram-channel.html | `https://t.me/s/telegram` (3 messages with text) |
+| x-search.rss | `https://news.google.com/rss/search?q=site%3Ax.com+%22claude+code%22+when%3A2d&hl=en-US&gl=US&ceid=US%3Aen` (4 items, recorded 2026-11-29 from the dev Mac, not vertex; every title ends " - X") |
 | page-a.html | hand-written; the plain-page adapter hashes visible text |
