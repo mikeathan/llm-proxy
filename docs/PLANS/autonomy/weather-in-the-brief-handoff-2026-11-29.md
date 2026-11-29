@@ -12,7 +12,7 @@ under "Left" builds on it. Governing decision: [ADR-0092](../../decisions/ADR-00
 ## Built (the PR)
 - **The Newsroom takes the Weather port:** `stacks/newsroom/newsroom.go` requires `PortWeather`; `app/stacks.go` gives the host `stackport.Weather{Source: s.weather}`.
   `wireWeather` now runs **before** `wireNetaudit` in `app/bootstrap.go` (the Newsroom host is built inside `wireNetaudit` and would have got a nil service).
-- **Edition flag and issue block:** `Edition.Weather` (off by default, `brief/types.go`) and `Issue.Weather` (`brief/weather.go`: `WeatherBlock` = a `View`, `NotSetUp` or `Unavailable`;
+- **Edition flag and issue block:** `Edition.NoWeather` (on by default; `brief/types.go`) and `Issue.Weather` (`brief/weather.go`: `WeatherBlock` = a `View` or `Unavailable`; not set up makes no block;
   `WeatherHours` = 6). Read in `Publisher.MakeNow` after `Compose`, so no model call sees it. A weather-only edition is valid (`hasBlock`).
 - **Screen:** `NewsroomEditionWeather.vue` in the Brief's side column (above Your day); a Weather toggle in `NewsroomBriefEditionEditor.vue`; `editionEdit`/`editionJoining` carry the flag.
   Not set up links to Settings → Weather; unreadable is said in words; an unknown value is left out, never zero.
@@ -34,13 +34,14 @@ Frontend `npm test` (407 files, 3763 tests) and `npm run build`; backend `go tes
    core (the service has a 30-minute cache, `Forecast(ctx, false)`), not a new fetch. It must show not set up / unavailable in words and link to Settings → Weather. Add it to the registry and its test.
 4. **An assistant weather tool.** Tools of the Newsroom live in `backend/internal/app/newsroom_tools.go`; a core tool (not a stack tool) is the better home because weather is a core service.
    Read-only, `NextHours` shaped, same "not set up"/"unavailable" words, no key or coordinates in the answer. Add to the tool registry docs and the capability list the way the other tools do.
-5. **Default for new editions.** The flag is off; an existing edition needs the toggle once. Decide whether a new edition starts with it on when weather is set up (**owner call**).
+5. ~~Default for new editions~~ **Decided 2026-11-29 (owner): on by default while weather is set up** (SPEC-013 1.38, ADR-0092 amendment). A weather-only edition is no longer valid.
 6. **Measure on vertex:** a real brief with the block, and the first live forecast through each service the owner uses.
 
 ## Traps found
 - The Newsroom host is built inside `wireNetaudit`; anything it needs from the core must be wired before it (the weather service was not, until this PR).
 - `editionJoining` rebuilds an edit field by field: a new edition flag not copied there is silently switched off when a topic is added (this PR copies `weather`).
-- A `stacksdk.Weather` error with the message `WeatherNotSetUp` is "not set up"; any other CodeUnavailable is "unavailable". The block keeps them apart; keep them apart in the Telegram line, the card and the tool.
+- A `stacksdk.Weather` error with the message `WeatherNotSetUp` is "not set up" (the brief makes **no block**); any other CodeUnavailable is "unavailable" (a gentle note with links). Keep them apart in the Telegram line, the card and the tool.
+- An opt-out field is the only shape that reads an edition stored before the flag as "on"; a field-by-field rebuild of an edition (`editionJoining`) that leaves `no_weather` out turns weather back on.
 - The stack modules are not in `go.work`: run their tests with `GOWORK=off` from `stacks/newsroom`.
 
 **First file to open:** `stacks/newsroom/brief/send.go` (item 1), then `docs/decisions/ADR-0083-*.md`.

@@ -321,9 +321,8 @@ export interface BriefWeatherHour {
   rain_chance?: number
 }
 
-/** The weather block: a forecast (`view`), nothing set up yet, or a service that could not be read. The last two are never drawn as fine weather. */
+/** The weather block: a forecast (`view`), or `unavailable` when weather is set up but could not be read this time (never drawn as fine weather). Weather that is not set up makes no block. */
 export interface BriefWeather {
-  not_set_up?: boolean
   unavailable?: boolean
   view?: { place: string; hours: BriefWeatherHour[]; attribution: string; stale?: boolean; age_minutes?: number }
 }
@@ -346,8 +345,8 @@ export interface BriefEdition {
   home?: boolean
   /** Adds the Your day block: the owner's reminders for the day. */
   day?: boolean
-  /** Adds the weather block: the next hours at the place set in Settings → Weather. */
-  weather?: boolean
+  /** Leaves out the weather block, which is otherwise on (while Settings → Weather is set up); absent means on. */
+  no_weather?: boolean
   /** The connector type a short summary of each scheduled brief goes to ("telegram"); absent sends none. */
   send_to?: string
   /** Reading settings, with the server's defaults filled in: stories in a section, top stories, how long a shown story stays out and how old a story may be
@@ -479,7 +478,8 @@ export interface BriefEditionEdit {
   watches: boolean
   home: boolean
   day: boolean
-  weather: boolean
+  /** True leaves the weather block out; false (the default) keeps it. */
+  no_weather: boolean
   /** "telegram", or "" to send nothing. */
   send_to: string
   collect_every: string

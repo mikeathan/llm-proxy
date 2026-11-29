@@ -26,14 +26,14 @@ describe('NewsroomEditionWeather', () => {
     expect(w.get('[data-test="weather-hour"]').text()).toContain('Not known')
   })
 
-  it('says not set up with a way to fix it, and unreadable without one, never as fine weather', () => {
-    const none = mountW({ not_set_up: true })
-    expect(none.get('[data-test="weather-not-set-up"]').text()).toContain('not set up')
-    expect(none.getComponent(RouterLinkStub).props('to')).toMatchObject({ name: 'settings', params: { section: 'weather' } })
-    expect(none.find('[data-test="weather-hour"]').exists()).toBe(false)
+  it('says gently that it could not be read, with a link to the weather service and to the brief settings, never as fine weather', () => {
     const down = mountW({ unavailable: true })
     expect(down.get('[data-test="weather-unavailable"]').text()).toContain('could not be read')
-    expect(down.find('[data-test="weather-not-set-up"]').exists()).toBe(false)
+    expect(down.find('[data-test="weather-hour"]').exists()).toBe(false)
+    const links = down.findAllComponents(RouterLinkStub)
+    expect(links).toHaveLength(2)
+    expect(links[0]!.props('to')).toMatchObject({ name: 'settings', params: { section: 'weather' } })
+    expect(links[1]!.props('to')).toMatchObject({ query: { kind: 'brief' } })
   })
 
   it('marks an old forecast', () => {

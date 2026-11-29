@@ -37,6 +37,8 @@ export interface DashboardCardDef {
   rows: DashboardRows
   /** The control or settings page that acts on what the card shows; the card's arrow opens it. */
   control: () => RouteLocationRaw
+  /** True when what the card shows changes with Simple or Advanced, so a board with such a card offers the switch; a card without it has nothing to switch. */
+  detail?: boolean
 }
 
 /** A stack whose shipped boards are shown as one tab with a row of sub-tabs under it, not one tab each. */

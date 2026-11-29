@@ -57,7 +57,8 @@ function rename(event: Event) {
       <ScrollStrip :label="SUB_TABS_LABEL(GROUP_LABELS[activeGroup!])" :current="activeId" class="min-w-0 flex-1">
         <button v-for="s in subTabs" :key="s.id" type="button" :aria-current="s.id === activeId ? 'page' : undefined" class="dash-pill" data-test="sub-tab" @click="emit('open', s.id)">{{ s.label }}<template v-if="dots[s.id]"><span class="dash-tab-dot" aria-hidden="true" data-test="sub-tab-dot" /><span class="sr-only">, {{ dots[s.id] }}</span></template></button>
       </ScrollStrip>
-      <div class="flex flex-none justify-end"><slot name="trailing" /></div>
+      <!-- empty:hidden: a toolbar that has nothing to show leaves no blank band (and no gap) under the sub-tabs on a phone. -->
+      <div class="flex flex-none justify-end empty:hidden"><slot name="trailing" /></div>
     </div>
     <div v-if="arrange && activeId !== HOME_BOARD_ID && active() && renameable" class="flex flex-wrap items-center gap-2" data-test="board-edit">
       <label v-if="renameable" class="flex items-center gap-2 text-[length:var(--text-small)] text-secondary">{{ RENAME_BOARD_LABEL }}
