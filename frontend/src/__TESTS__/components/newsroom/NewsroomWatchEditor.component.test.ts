@@ -39,3 +39,20 @@ describe('NewsroomWatchEditor, news search source', () => {
     expect(w.find('input[placeholder="en-US"]').attributes('aria-invalid')).toBe('true')
   })
 })
+
+describe('NewsroomWatchEditor, X search source', () => {
+  const xWatch = (target: string): NewsroomWatch => ({ ...watch(), sources: [{ kind: 'xsearch', target }] })
+
+  it('has no region, says where the posts come from, and saves the words as typed', async () => {
+    const w = mountEditor(xWatch('"claude code"'))
+    expect(w.find('input[placeholder="en-US"]').exists()).toBe(false)
+    expect(w.text()).toContain("Google's index of public X posts")
+    await w.get('form').trigger('submit')
+    expect(w.emitted('save')![0]![0]).toMatchObject({ sources: [{ kind: 'xsearch', target: '"claude code"' }] })
+  })
+
+  it('shows the operator problem under the search words', () => {
+    const w = mountEditor(xWatch('claude site:reuters.com'))
+    expect(w.text()).toContain('Leave out site: and when:')
+  })
+})

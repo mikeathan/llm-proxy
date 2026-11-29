@@ -2,6 +2,7 @@ package sources
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -67,6 +68,20 @@ func CheckNewsQuery(q string) error {
 	q = strings.TrimSpace(q)
 	if q == "" || len([]rune(q)) > MaxQueryRunes {
 		return errors.New("a news search is 1 to 200 characters of words, such as inflation or site:reuters.com")
+	}
+	return nil
+}
+
+// MaxXWordsRunes bounds the words of an X search so that the whole query (the site and the time window are added) stays inside MaxQueryRunes.
+const MaxXWordsRunes = MaxQueryRunes - len(xSite) - len(xWindow) - 2
+
+// CheckXWords says whether words are a usable X search. The source adds the site and the time window itself, so words that carry one of those operators
+// are refused: a second one would change what is read.
+func CheckXWords(words string) error {
+	words = strings.TrimSpace(words)
+	lower := strings.ToLower(words)
+	if words == "" || len([]rune(words)) > MaxXWordsRunes || strings.Contains(lower, "site:") || strings.Contains(lower, "when:") {
+		return fmt.Errorf("an X search is 1 to %d characters of words, such as \"claude code\"; leave out site: and when:, they are added for you", MaxXWordsRunes)
 	}
 	return nil
 }
