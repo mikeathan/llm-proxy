@@ -40,25 +40,25 @@ func TestEnrichLocalIgnoresBudgetFields(t *testing.T) {
 		{
 			name: "openai + local base url",
 			req: modelFormRequest{
-				Provider:      "openai",
-				Name:          "llama-alias",
-				MaxTokens:     9999,
-				ContextBudget: 99999,
+				Provider:        "openai",
+				Name:            "llama-alias",
+				MaxTokens:       9999,
+				ContextBudget:   99999,
 				ReasoningBudget: 29127,
-				ProviderConfig: models.ProviderConfig{BaseURL: "http://127.0.0.1:8080"},
-				Pricing:       &models.ModelPricing{Prompt: "0.0000025", Completion: "0.00001"},
+				ProviderConfig:  models.ProviderConfig{BaseURL: "http://127.0.0.1:8080"},
+				Pricing:         &models.ModelPricing{Prompt: "0.0000025", Completion: "0.00001"},
 			},
 			wantLocalClear: true,
 		},
 		{
 			name: "openai cloud keeps pricing weight",
 			req: modelFormRequest{
-				Provider:      "openai",
-				Name:          "gpt-4o",
-				MaxTokens:     4096,
-				ContextBudget: 50000,
+				Provider:       "openai",
+				Name:           "gpt-4o",
+				MaxTokens:      4096,
+				ContextBudget:  50000,
 				ProviderConfig: models.ProviderConfig{BaseURL: "https://api.openai.com/v1"},
-				Pricing:       &models.ModelPricing{Prompt: "0.0000025", Completion: "0.00001"},
+				Pricing:        &models.ModelPricing{Prompt: "0.0000025", Completion: "0.00001"},
 			},
 			wantLocalClear: false,
 		},
@@ -74,12 +74,12 @@ func TestEnrichLocalIgnoresBudgetFields(t *testing.T) {
 				if req.ProviderConfig.InternalCreditWeight != 0 {
 					t.Fatalf("local workload must not receive pricing-derived ICU weight, got %f", req.ProviderConfig.InternalCreditWeight)
 				}
-		} else {
-			if req.ProviderConfig.InternalCreditWeight == 0 {
-				t.Fatal("cloud workload should receive pricing-derived ICU weight")
+			} else {
+				if req.ProviderConfig.InternalCreditWeight == 0 {
+					t.Fatal("cloud workload should receive pricing-derived ICU weight")
+				}
 			}
-		}
-	})
+		})
 	}
 }
 
@@ -90,13 +90,13 @@ func TestEnrichLocalIgnoresBudgetFields(t *testing.T) {
 // forwarded into the classification so the runtime can hydrate the credential.
 func TestEnrichHydratedCredentialLoopback(t *testing.T) {
 	req := &modelFormRequest{
-		Provider:    "openai",
-		Name:        "llama-alias",
-		ModelID:     "llama-alias",
-		MaxTokens:   9999,
-		ContextBudget: 99999,
+		Provider:       "openai",
+		Name:           "llama-alias",
+		ModelID:        "llama-alias",
+		MaxTokens:      9999,
+		ContextBudget:  99999,
 		ProviderConfig: models.ProviderConfig{APIKeyName: "loopback-key"},
-		Pricing:     &models.ModelPricing{Prompt: "0.0000025", Completion: "0.00001"},
+		Pricing:        &models.ModelPricing{Prompt: "0.0000025", Completion: "0.00001"},
 	}
 	classify := func(cfg models.ModelConfig) models.WorkloadClass {
 		if cfg.ProviderConfig == nil || cfg.ProviderConfig.APIKeyName != "loopback-key" {
@@ -400,7 +400,6 @@ func TestHasModelOverrides_LoopStrategy(t *testing.T) {
 		t.Error("expected empty config to have no overrides")
 	}
 }
-
 
 // A model chosen from a listing whose entry identified a llama.cpp server is a
 // local workload even behind an OpenAI-style URL: the fingerprint is classified

@@ -90,8 +90,27 @@ func Measure(root string, kinds []Kind, size Sizer, now time.Time) ([]Row, error
 	return out, nil
 }
 
-// kindOf finds the kind that names a top-level entry.
+// sidecars are the suffixes a database's own side files carry (SQLite's write-ahead log, shared memory and rollback journal). Such a file is
+// part of its database: it takes the kind of the file it sits beside, never a row of its own.
+var sidecars = []string{"-wal", "-shm", "-journal"}
+
+// kindOf finds the kind that names a top-level entry, or the one that names the database a side file belongs to.
 func kindOf(kinds []Kind, name string) (Kind, bool) {
+	if k, ok := kindNamed(kinds, name); ok {
+		return k, true
+	}
+	for _, s := range sidecars {
+		if base, cut := strings.CutSuffix(name, s); cut && base != "" {
+			if k, ok := kindNamed(kinds, base); ok {
+				return k, true
+			}
+		}
+	}
+	return Kind{}, false
+}
+
+// kindNamed finds the kind whose names include this exact entry.
+func kindNamed(kinds []Kind, name string) (Kind, bool) {
 	for _, k := range kinds {
 		for _, n := range k.Names {
 			if n == name || (strings.HasSuffix(n, "*") && strings.HasPrefix(name, strings.TrimSuffix(n, "*"))) {

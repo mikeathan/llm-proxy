@@ -19,7 +19,7 @@ The single root contains:
 
 ```
 {root}/
-├── settings.yml, registry.json, secrets.json, master.key(.hash), orchestrator.db, model-stats.json (calls per day and per model, 14 days; ADR-0085)
+├── settings.yml, registry.json (holds the weather service and place, the place rounded to 0.1°), secrets.json (holds the weather key as `weather:<service>`), master.key(.hash), orchestrator.db, model-stats.json (calls per day and per model, 14 days; ADR-0085)
 ├── vulnindex.json      the downloaded vulnerability data (network audit; Network → Settings; deletable there)
 ├── decoys.json         who connected to a decoy service: source, port, count, times; no bytes (network audit; a factory reset deletes it)
 ├── identities.json     the SSH host key and TLS certificate fingerprints each service presented (network audit; fingerprints only; a factory reset deletes it)
@@ -36,9 +36,9 @@ An older install may still have a `templates/` directory (and a `.shipped.json` 
 ## What is stored (the data management page)
 
 Settings → Storage & logging → What is stored lists every top-level entry of the data root as a row of its kind, with its size, and where it can
-be removed; a stack's file is a row owned by the stack; an entry the service does not recognise is listed under its own name. The workspace
-folders are shown as a size only. `GET /admin/api/system/storage` (`internal/app/datausage.go`, `internal/platform/datausage`). A new store
-under the root must be added to `coreStoreKinds`, or it shows as "Not described".
+be removed; a stack's file is a row in the stack's group; an entry the service does not recognise is listed under its own name in the folded "Other files" group.
+A database's `-wal`, `-shm` and `-journal` files count in its row. The workspace folders are shown as a size only, once. `GET /admin/api/system/storage` (`internal/app/datausage.go`, `internal/platform/datausage`). A new store
+under the root must be added to `coreStoreKinds`, or it shows under "Other files".
 
 ## workspaces/ — agent working files
 

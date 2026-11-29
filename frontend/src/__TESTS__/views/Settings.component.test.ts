@@ -88,14 +88,14 @@ describe('Settings (global)', () => {
     expect(tabs.findAll('a').map((a) => a.text())).toEqual(['General', 'Safety', 'Connectors', 'Appearance'])
     expect(tabs.findAll('a[aria-current="page"]').map((a) => a.text())).toEqual(['Connectors'])
     const sections = w.get('nav[aria-label="Connectors sections"]')
-    expect(sections.findAll('a').map((a) => a.attributes('href'))).toEqual(['/settings/communication', '/settings/search'])
+    expect(sections.findAll('a').map((a) => a.attributes('href'))).toEqual(['/settings/communication', '/settings/search', '/settings/weather'])
     expect(sections.findAll('a[aria-current="page"]').map((a) => a.attributes('href'))).toEqual(['/settings/search'])
   })
 
   it('splits General into short sections, each its own page', async () => {
     const { w } = await mountSettings('/settings/memory')
     const row = w.get('nav[aria-label="General sections"]')
-    expect(row.findAll('a').map((a) => a.text())).toEqual(['Agents', 'Memory & reminders', 'Storage & logging'])
+    expect(row.findAll('a').map((a) => a.text())).toEqual(['Agents', 'Memory & reminders', 'Storage & logging', 'Stacks'])
     expect(row.get('a[aria-current="page"]').attributes('href')).toBe('/settings/memory')
     const visible = w.findAll('section').filter((p) => p.isVisible()).map((p) => p.text())
     expect(visible.some((t) => /reminders/i.test(t))).toBe(true)

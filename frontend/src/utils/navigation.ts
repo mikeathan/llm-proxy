@@ -1,11 +1,10 @@
 import type { RouteLocationNamedRaw } from 'vue-router'
-import { toActivity, toAgents, toAutomations, toDashboard, toModels, toNetwork, toNewsroom, toRadio, toReminders, toSettings, toStacks, toWorkspaceAssistant, toWorkspaceFile, toWorkspaces } from '../router/routes'
+import { toActivity, toAgents, toAutomations, toDashboard, toModels, toNetwork, toNewsroom, toRadio, toReminders, toSettings, toWorkspaceAssistant, toWorkspaceFile, toWorkspaces } from '../router/routes'
 import { ROUTE_NAMES } from '../types/routes'
 import { HOME_BOARD_ID } from '../constants/dashboard'
 import type { Destination, NavEntry, NavGroup, NavGroupId, NavId, NavItem } from '../types/routes'
 import type { NotificationItem } from '../types/notifications'
 import { STACKS_GROUP_LABEL } from '../constants/stacks'
-import { STACK_IDS } from '../types/stacks'
 import type { StackId } from '../types/stacks'
 
 // The shell's destinations (plan frontend-redesign-v2, V1/V6), built once for both
@@ -65,17 +64,13 @@ const SPECS: readonly NavSpec[] = [
   { id: 'radio', label: 'Radio', icon: 'nav-radio', tab: false, group: 'stacks', stack: 'radio', to: () => toRadio(), current: onDestination('radio') },
   { id: 'reminders', label: 'Reminders', icon: 'nav-reminders', tab: false, group: 'stacks', stack: 'reminders', to: () => toReminders(), current: onDestination('reminders') },
   { id: 'newsroom', label: 'Newsroom', icon: 'nav-newsroom', tab: false, group: 'stacks', stack: 'newsroom', to: () => toNewsroom(), current: onDestination('newsroom') },
-  { id: 'stacks', label: 'Add a stack', icon: 'nav-stacks', tab: false, group: 'stacks', to: () => toStacks(), current: onDestination('stacks') },
   { id: 'models', label: 'Models', icon: 'nav-models', tab: false, to: () => toModels(), current: onDestination('models') },
   { id: 'activity', label: 'Activity', icon: 'nav-activity', tab: false, to: () => toActivity(), current: onDestination('activity') },
   { id: 'settings', label: 'Settings', icon: 'nav-settings', tab: false, to: () => toSettings(), current: onDestination('settings') },
 ]
 
-/** The entry that switches a stack on shows only while one is off (and the list is known). */
-const stackIsOff = (on: ReadonlySet<string> | null | undefined): boolean => !!on && STACK_IDS.some((id) => !on.has(id))
-
 export function buildNavigation(ctx: NavContext): NavItem[] {
-  return SPECS.filter((spec) => spec.id === 'stacks' ? stackIsOff(ctx.stacksOn) : !spec.stack || !ctx.stacksOn || ctx.stacksOn.has(spec.stack)).map((spec) => ({
+  return SPECS.filter((spec) => !spec.stack || !ctx.stacksOn || ctx.stacksOn.has(spec.stack)).map((spec) => ({
     id: spec.id,
     label: spec.label,
     icon: spec.icon,

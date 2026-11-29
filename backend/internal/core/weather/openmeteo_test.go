@@ -34,7 +34,37 @@ func serve(t *testing.T, status int, body string, seen *url.URL) *OpenMeteo {
 		io.WriteString(w, body)
 	}))
 	t.Cleanup(srv.Close)
-	return &OpenMeteo{Client: srv.Client(), ForecastURL: srv.URL, GeocodeURL: srv.URL}
+	return &OpenMeteo{Opener: clientOpener{srv.Client()}, ForecastURL: srv.URL, GeocodeURL: srv.URL}
+}
+
+// clientOpener is the tests' Opener: a plain client talking to a test server. The app's own is NetworkTools (app/weather.go).
+type clientOpener struct{ c *http.Client }
+
+func (o clientOpener) Open(ctx context.Context, r Request) (*http.Response, error) {
+	u := r.URL
+	if len(r.Secret) > 0 {
+		sep := "?"
+		if strings.Contains(u, "?") {
+			sep = "&"
+		}
+		u += sep + r.Secret.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range r.Header {
+		req.Header.Set(k, v)
+	}
+	resp, err := o.c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, &StatusError{Code: resp.StatusCode}
+	}
+	return resp, nil
 }
 
 func TestPlaceIsRoundedToATenthOfADegree(t *testing.T) {
@@ -155,7 +185,7 @@ func TestForecastNeverSendsAnythingForAPlaceOutsideTheWorld(t *testing.T) {
 	called := false
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
 	defer srv.Close()
-	om := &OpenMeteo{Client: srv.Client(), ForecastURL: srv.URL, GeocodeURL: srv.URL}
+	om := &OpenMeteo{Opener: clientOpener{srv.Client()}, ForecastURL: srv.URL, GeocodeURL: srv.URL}
 	for _, p := range []Place{{Latitude: 91, Longitude: 0}, {Latitude: 0, Longitude: 181}, {}} {
 		if _, err := om.Forecast(context.Background(), p); err == nil {
 			t.Errorf("%+v must be refused", p)

@@ -21,6 +21,8 @@ export const SETTINGS_SECTION_LABELS: Record<SettingsTab, string> = {
   guardrails: "Agent Guardrails",
   communication: "Communication",
   search: "Search",
+  stacks: "Stacks",
+  weather: "Weather",
 }
 
 // General is short sections (plan frontend-redesign-v2); each panel of GlobalSettings belongs to one.
@@ -32,9 +34,9 @@ export const GENERAL_PANEL_SECTION: Record<GeneralPanel, SettingsTab> = {
 }
 
 export const SETTINGS_GROUP_SECTIONS: Record<SettingsGroupId, readonly SettingsTab[]> = {
-  general: ["agents", "memory", "storage"],
+  general: ["agents", "memory", "storage", "stacks"],
   safety: ["security", "sign-in", "limits", "guardrails"],
-  connectors: ["communication", "search"],
+  connectors: ["communication", "search", "weather"],
   appearance: ["appearance"],
 }
 

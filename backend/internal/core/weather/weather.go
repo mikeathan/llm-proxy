@@ -8,6 +8,7 @@ package weather
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"time"
 )
@@ -32,6 +33,10 @@ const (
 // ErrUnavailable wraps every failure to get a usable forecast (no network, a refusal, a rate limit, an answer that cannot be read). The brief shows
 // "weather unavailable" and carries on; it never falls back to another kind of lookup.
 var ErrUnavailable = errors.New("weather unavailable")
+
+// ErrCredential is a forecast service refusing the key (or the account's quota): waiting does not help, the owner has to act. It is also ErrUnavailable,
+// so a reader that only needs "no weather now" handles both with one check.
+var ErrCredential = fmt.Errorf("%w: the service refused the key", ErrUnavailable)
 
 // ErrInvalidPlace is a place outside the world's coordinates; nothing is sent for it.
 var ErrInvalidPlace = errors.New("invalid place")
@@ -102,9 +107,13 @@ func (f Forecast) NextHours(from time.Time, n int) []Hour {
 	return out
 }
 
-// Provider is one weather service: it finds places by name and reads a forecast for one. The Open-Meteo provider is the first; a keyed one is a
-// second implementation and a row in whatever table lists providers.
-type Provider interface {
+// Geocoder finds places by name or postcode. It is separate from the forecast service on purpose: one geocoder (Open-Meteo's) serves every forecast
+// provider, because some (the Met Office) have none, and the owner is told which host receives what they type.
+type Geocoder interface {
 	Search(ctx context.Context, text string) ([]Place, error)
+}
+
+// Forecaster reads a forecast for one place. Each weather service is one implementation and one row of the table in registry.go.
+type Forecaster interface {
 	Forecast(ctx context.Context, p Place) (Forecast, error)
 }

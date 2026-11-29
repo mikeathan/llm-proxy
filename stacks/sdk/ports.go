@@ -50,6 +50,8 @@ type Host struct {
 	Home Home
 	// Day reads the owner's own reminders for one day, as a time and the owner's own words; nil unless the manifest requires PortDay.
 	Day Day
+	// Weather reads the next hours of the owner's weather, as plain values; nil unless the manifest requires PortWeather.
+	Weather Weather
 }
 
 // Stack is what a stack package implements. It is called through this interface, in process, with plain data.
@@ -799,6 +801,44 @@ type Day interface {
 	Items(ctx context.Context, tomorrow bool) ([]DayItem, error)
 }
 
+// MaxWeatherHours bounds one answer of the Weather port; the core sends no more and a stack takes no more.
+const MaxWeatherHours = 12
+
+// WeatherNotSetUp is the message of the CodeUnavailable error the Weather port gives while the owner has chosen no place or service (or a service that
+// needs a key has none yet). A stack shows "not set up" with a way to fix it for this one, and "unavailable" for any other CodeUnavailable.
+const WeatherNotSetUp = "weather is not set up"
+
+// WeatherHour is the weather for one hour. Time is RFC 3339 in UTC; Condition is one of the core's words (clear, partly_cloudy, cloudy, fog, drizzle,
+// rain, showers, snow, thunderstorm, unknown). A value the service did not give is not known: its Has flag is false and the number beside it is zero and
+// must not be shown (port types are plain data, so unknown is a flag and not a missing pointer).
+type WeatherHour struct {
+	Time           string  `json:"time"`
+	Condition      string  `json:"condition"`
+	HasTemperature bool    `json:"has_temperature,omitempty"`
+	Temperature    float64 `json:"temperature,omitempty"`
+	HasRainChance  bool    `json:"has_rain_chance,omitempty"`
+	RainChance     float64 `json:"rain_chance,omitempty"`
+	HasWind        bool    `json:"has_wind,omitempty"`
+	WindKmh        float64 `json:"wind_kmh,omitempty"`
+}
+
+// WeatherView is the answer of the Weather port: the place's name as the owner picked it, the next hours (temperatures in °C), the service's attribution,
+// and, when a refresh failed and this is the last good forecast, Stale with its age in minutes.
+type WeatherView struct {
+	Place       string        `json:"place"`
+	Hours       []WeatherHour `json:"hours"`
+	Attribution string        `json:"attribution"`
+	Stale       bool          `json:"stale,omitempty"`
+	AgeMinutes  int           `json:"age_minutes,omitempty"`
+}
+
+// Weather is the one way a stack reads the weather (ADR-0092). It is pulled (the core never pushes), read-only and bounded by MaxWeatherHours: the next
+// hours from the moment of asking. A failure is an *Error: CodeUnavailable, with the message WeatherNotSetUp while nothing is set up, and any other text
+// for a service that cannot be reached, which a stack must show as such and never as fine weather.
+type Weather interface {
+	NextHours(ctx context.Context, n int) (WeatherView, error)
+}
+
 // The bounds of one model call (ADR-0071): a call over either is refused with CodeInvalid, never truncated.
 const (
 	MaxModelPromptBytes = 64 * 1024
@@ -930,5 +970,5 @@ type ToolSource interface {
 // PortTypes are the request, result and event types that cross a port. A test checks that each is plain data and survives a JSON
 // round trip (Constitution IV.6).
 func PortTypes() []any {
-	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, BriefNoticeHome{}, BriefNoticeRequest{}}
+	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeRequest{}}
 }

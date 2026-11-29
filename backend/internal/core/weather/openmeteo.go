@@ -2,10 +2,7 @@ package weather
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -38,10 +35,10 @@ const (
 	maxWind        = 500.0
 )
 
-// OpenMeteo reads forecasts and places from Open-Meteo. Client must be the guarded client the caller hands every outbound request; the URLs default to
+// OpenMeteo reads forecasts and places from Open-Meteo. Opener must be the guarded opener the caller hands every outbound request; the URLs default to
 // the public hosts and are set only by tests.
 type OpenMeteo struct {
-	Client      *http.Client
+	Opener      Opener
 	ForecastURL string
 	GeocodeURL  string
 }
@@ -71,35 +68,9 @@ func (o *OpenMeteo) geocodeBase() string {
 	return openMeteoGeocodeURL
 }
 
-// get reads one bounded JSON answer. Any failure is ErrUnavailable; the status is in the words so a log says why, and the body never is.
+// get reads one bounded JSON answer; nothing it sends is a secret.
 func (o *OpenMeteo) get(ctx context.Context, endpoint string, into any) error {
-	if o.Client == nil {
-		return fmt.Errorf("%w: no network client", ErrUnavailable)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUnavailable, err)
-	}
-	req.Header.Set("Accept", "application/json")
-	resp, err := o.Client.Do(req)
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUnavailable, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%w: the service answered HTTP %d", ErrUnavailable, resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUnavailable, err)
-	}
-	if len(body) > maxResponseBytes {
-		return fmt.Errorf("%w: the answer was too large", ErrUnavailable)
-	}
-	if err := json.Unmarshal(body, into); err != nil {
-		return fmt.Errorf("%w: the answer could not be read", ErrUnavailable)
-	}
-	return nil
+	return fetchJSON(ctx, o.Opener, Request{URL: endpoint, Header: map[string]string{"Accept": "application/json"}}, into)
 }
 
 type openMeteoForecast struct {

@@ -985,6 +985,32 @@ func TestAdminStateHandler_LoopStrategyOptions(t *testing.T) {
 	}
 }
 
+// The state names the forecast services with their region and whether each needs a key, so the Settings screen hardcodes none of it.
+func TestAdminStateHandler_WeatherProviders(t *testing.T) {
+	handler := newAdminHandlers(&mocks.MockManager{}, &mocks.MockAdminService{
+		GetGuardrailsFunc: func() models.AgentGuardrailsConfig { return models.AgentGuardrailsConfig{} },
+	})
+	rr := httptest.NewRecorder()
+	handler.AdminStateHandler(rr, httptest.NewRequest(http.MethodGet, "/admin/api/state", nil))
+	var resp struct {
+		Config struct {
+			WeatherProviders []struct {
+				ID          string `json:"id"`
+				Label       string `json:"label"`
+				Region      string `json:"region"`
+				RequiresKey bool   `json:"requires_key"`
+			} `json:"weather_providers"`
+		} `json:"config"`
+	}
+	if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	got := resp.Config.WeatherProviders
+	if len(got) != 3 || got[0].ID != "open_meteo" || got[0].RequiresKey || got[1].ID != "weatherapi" || !got[1].RequiresKey || got[2].ID != "met_office" || got[2].Region != "UK only" || got[2].Label != "Met Office" {
+		t.Fatalf("weather_providers = %+v", got)
+	}
+}
+
 // TestAdminStateHandler_SearchProviders verifies the backend-driven search
 // provider option list is surfaced (canonical enum order) so the frontend
 // dropdown never hardcodes it.

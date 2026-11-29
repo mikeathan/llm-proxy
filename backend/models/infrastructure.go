@@ -419,6 +419,7 @@ type SystemUpdatePayload struct {
 	FallbackModel        string                  `json:"fallback_model,omitempty"`
 	Communication        *CommunicationConfig    `json:"communication,omitempty"`
 	Search               *SearchConfig           `json:"search,omitempty"`
+	Weather              *WeatherConfig          `json:"weather,omitempty"`
 	Providers            map[string]ProviderItem `json:"providers,omitempty"`
 	Guardrails           *AgentGuardrailsConfig  `json:"guardrails,omitempty"`
 	Bind                 string                  `json:"bind,omitempty"` // For AdminSystemHandler specifically

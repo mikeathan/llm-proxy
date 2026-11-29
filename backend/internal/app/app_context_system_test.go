@@ -261,6 +261,49 @@ func TestApplySystemUpdate_RejectsAnInvalidSearchBeforeSavingAnything(t *testing
 	}
 }
 
+// The weather block is saved with the other registry settings, the place rounded to a tenth of a degree (nothing more exact is kept), and read back.
+func TestApplySystemUpdate_SavesWeatherWithTheRoundedPlace(t *testing.T) {
+	srv := newSystemTestServer(t)
+	w := models.WeatherConfig{Provider: models.WeatherProviderMetOffice, Place: &models.WeatherPlace{Name: " Bristol, England ", Latitude: 51.4545, Longitude: -2.5879}}
+	if err := srv.ApplySystemUpdate(context.Background(), models.SystemUpdatePayload{Weather: &w}); err != nil {
+		t.Fatalf("ApplySystemUpdate: %v", err)
+	}
+	got := srv.GetRegistry().Weather
+	if got.Provider != models.WeatherProviderMetOffice || got.Place == nil || got.Place.Latitude != 51.5 || got.Place.Longitude != -2.6 || got.Place.Name != "Bristol, England" {
+		t.Errorf("weather not saved rounded: %+v %+v", got, got.Place)
+	}
+	// A request without the block leaves it alone; an empty block clears it.
+	if err := srv.ApplySystemUpdate(context.Background(), models.SystemUpdatePayload{Bind: "127.0.0.1:1"}); err != nil {
+		t.Fatal(err)
+	}
+	if srv.GetRegistry().Weather.Place == nil {
+		t.Error("an update that does not carry the weather block must not clear it")
+	}
+	empty := models.WeatherConfig{}
+	if err := srv.ApplySystemUpdate(context.Background(), models.SystemUpdatePayload{Weather: &empty}); err != nil {
+		t.Fatal(err)
+	}
+	if reg := srv.GetRegistry().Weather; reg.Provider != "" || reg.Place != nil {
+		t.Errorf("an empty block clears it: %+v", reg)
+	}
+}
+
+func TestApplySystemUpdate_RejectsAnInvalidWeatherBeforeSavingAnything(t *testing.T) {
+	srv := newSystemTestServer(t)
+	for name, bad := range map[string]models.WeatherConfig{
+		"unknown service": {Provider: "accuweather"},
+		"off the globe":   {Provider: models.WeatherProviderOpenMeteo, Place: &models.WeatherPlace{Name: "x", Latitude: 99, Longitude: 1}},
+	} {
+		err := srv.ApplySystemUpdate(context.Background(), models.SystemUpdatePayload{Weather: &bad, Bind: "0.0.0.0:2"})
+		if !models.IsWeatherConfigError(err) {
+			t.Fatalf("%s: got %v, want a weather config error", name, err)
+		}
+	}
+	if srv.GetSystem().Server.Bind == "0.0.0.0:2" {
+		t.Error("a rejected update must not save the fields that came with it")
+	}
+}
+
 func TestApplySystemUpdate_ExportsServiceCredentials(t *testing.T) {
 	srv := newSystemTestServer(t)
 	t.Setenv("SERVICE_CLIENT_ID", "")

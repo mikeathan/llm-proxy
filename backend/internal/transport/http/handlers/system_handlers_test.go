@@ -95,6 +95,23 @@ func TestAdminRestartHandler_ExitsNonZeroSoSupervisorRelaunches(t *testing.T) {
 	}
 }
 
+// An invalid weather block is a 400 too, not a 500.
+func TestAdminConfigUpdateHandler_WeatherValidationIsBadRequest(t *testing.T) {
+	admin := &mocks.MockAdminService{
+		ApplySystemUpdateFunc: func(context.Context, models.SystemUpdatePayload) error {
+			return fmt.Errorf("%w: unknown service %q", models.ErrInvalidWeather, "bogus")
+		},
+	}
+	h := NewSystemHandlers(admin, &mocks.MockLogger{}, &buildinfo.Info{})
+	req := httptest.NewRequest(http.MethodPut, "/admin/api/config", strings.NewReader(`{"weather":{"provider":"bogus"}}`))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	h.AdminConfigUpdateHandler(rr, req)
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for a weather validation error, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
 // TestAdminConfigUpdateHandler_SearchValidationIsBadRequest verifies an invalid
 // search config surfaces as 400 (boundary validation), not 500.
 func TestAdminConfigUpdateHandler_SearchValidationIsBadRequest(t *testing.T) {

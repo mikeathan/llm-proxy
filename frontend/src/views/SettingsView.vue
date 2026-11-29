@@ -27,6 +27,8 @@ import AgentsSettings from "../components/settings/AgentsSettings.vue"
 import SignInSettings from "../components/settings/SignInSettings.vue"
 import SearchSettings from "../components/settings/SearchSettings.vue"
 import AppearanceSettings from "../components/settings/AppearanceSettings.vue"
+import StacksSettings from "../components/settings/StacksSettings.vue"
+import WeatherSettings from "../components/settings/WeatherSettings.vue"
 
 // Settings · global (plan Phase 5): one route per category (/settings/:section),
 // the long forms split into numbered panels, and one save model for the shared
@@ -43,7 +45,7 @@ const RESTART_PROMPT = {
   confirmText: "Restart",
 } as const
 // Sections with a draft of their own (not part of the shared configuration).
-type DraftSection = "appearance" | "security" | "communication" | "search" | "agents"
+type DraftSection = "appearance" | "security" | "communication" | "search" | "agents" | "weather"
 
 const { config, isLoading, isSaving, isDirty: configDirty, error: configError, fetchConfig, updateConfig, discardChanges } = useConfig()
 const { logLevel, updateLogLevel } = useLogLevel()
@@ -62,7 +64,7 @@ const isSecuritySection = computed(() => activeTab.value === 'security' || activ
 // ── Saving the shared configuration ───────────────────────────────────────
 const saveError = ref("")
 const loadFailed = ref(false)
-const draftDirty = reactive<Record<DraftSection, boolean>>({ appearance: false, security: false, communication: false, search: false, agents: false })
+const draftDirty = reactive<Record<DraftSection, boolean>>({ appearance: false, security: false, communication: false, search: false, agents: false, weather: false })
 const anyDirty = computed(() => configDirty.value || Object.values(draftDirty).some(Boolean))
 
 async function saveConfig() {
@@ -113,7 +115,7 @@ const updateConfigValue = (value: GlobalConfig) => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader eyebrow="Configuration" title="Settings" subtitle="Global configuration · workspace settings live under each workspace">
+    <PageHeader eyebrow="Configuration" title="Settings" info="Global configuration. Workspace settings live under each workspace.">
       <template #actions>
         <UnsavedTag v-if="anyDirty" />
         <BaseButton variant="secondary" icon="refresh" @click="restartBackend">Restart backend</BaseButton>
@@ -155,6 +157,10 @@ const updateConfigValue = (value: GlobalConfig) => {
             <AgentsSettings @dirty-change="draftDirty.agents = $event" />
           </div>
 
+          <div v-show="activeTab === 'stacks'">
+            <StacksSettings />
+          </div>
+
           <div v-show="activeTab === 'sign-in'">
             <SignInSettings />
           </div>
@@ -191,6 +197,19 @@ const updateConfigValue = (value: GlobalConfig) => {
               @update-config="saveConfig"
               @discard="discardConfig"
               @dirty-change="draftDirty.search = $event"
+            />
+          </div>
+
+          <div v-show="activeTab === 'weather'">
+            <WeatherSettings
+              :edit-config="config"
+              :config-dirty="configDirty"
+              :saving="isSaving"
+              :config-error="saveError"
+              @update:edit-config="updateConfigValue"
+              @update-config="saveConfig"
+              @discard="discardConfig"
+              @dirty-change="draftDirty.weather = $event"
             />
           </div>
 

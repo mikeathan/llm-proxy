@@ -13,10 +13,10 @@ const report = (over: Partial<StorageReport> = {}): StorageReport => ({
   root: '/data', total: 3 * 1024 * 1024, free: 40 * 1024 ** 3, size: 100 * 1024 ** 3, level: 'ok',
   rows: [
     { id: 'runs', title: 'Run history and recordings', owner: 'core', entries: ['runs'], bytes: 2 * 1024 * 1024, described: true, clean: 'Clear runtime data (Settings → Security).' },
-    { id: 'stack:radio:radio.db', title: 'Radio stack: radio.db', owner: 'radio', entries: ['radio.db'], bytes: 1024 * 1024, described: true, cap_bytes: 64 * 1024 * 1024, records: 12 },
+    { id: 'stack:radio:radio.db', title: 'radio.db', owner: 'radio', entries: ['radio.db'], bytes: 1024 * 1024, described: true, cap_bytes: 64 * 1024 * 1024, records: 12 },
     { id: 'other:mystery.bin', title: 'mystery.bin', owner: '', entries: ['mystery.bin'], bytes: 10, described: false },
   ],
-  workspaces: { id: 'workspaces', title: 'Workspace folders (your own work: size only)', owner: 'people', entries: ['/ws'], bytes: 2048, described: true },
+  workspaces: { id: 'workspaces', title: 'Workspaces', owner: 'people', entries: ['/ws'], bytes: 2048, described: true },
   ...over,
 })
 
@@ -27,20 +27,44 @@ describe('StorageReportCard', () => {
     newsroom.clear.mockReset()
   })
 
-  it('lists every store with its size, a stack file with its cap, and what it does not recognise', async () => {
+  it('groups the stores by who keeps them, one line each, with the cap and records beside a stack file', async () => {
     service.storage.mockResolvedValue(report())
     const w = mount(StorageReportCard)
     await flushPromises()
     expect(w.get('[data-test="storage-total"]').text()).toBe('3 MB in the data folder · 40 GB free of 100 GB')
-    expect(w.get('[data-test="storage-row-runs"]').text()).toContain('Clear runtime data')
+    expect(w.findAll('[data-test^="storage-group-"]').map((g) => g.attributes('data-test'))).toEqual(['storage-group-core', 'storage-group-radio', 'storage-group-people', 'storage-group-other'])
+    expect(w.get('[data-test="storage-group-core"]').text()).toContain('This service')
+    expect(w.get('[data-test="storage-group-radio"]').text()).toContain('Radio')
     expect(w.get('[data-test="storage-row-stack:radio:radio.db"]').text()).toContain('at most 64 MB · 12 records')
-    expect(w.get('[data-test="storage-row-other:mystery.bin"]').find('[data-test="storage-unknown"]').exists()).toBe(true)
+    expect(w.get('[data-test="storage-group-people"]').text()).toContain('Your workspaces')
+  })
+
+  it('keeps where a store can be removed behind its (i), not as a line of its own', async () => {
+    service.storage.mockResolvedValue(report())
+    const w = mount(StorageReportCard)
+    await flushPromises()
+    const row = w.get('[data-test="storage-row-runs"]')
+    expect(row.text()).not.toContain('Clear runtime data')
+    await row.get('[data-test="info-tip-button"]').trigger('click')
+    expect(row.get('[role="tooltip"]').text()).toContain('Clear runtime data')
     expect(w.get('[data-test="storage-row-workspaces"]').find('[data-test="storage-clean"]').exists()).toBe(false)
+  })
+
+  it('folds the files nothing describes into one quiet group that opens on a press, never hiding them', async () => {
+    service.storage.mockResolvedValue(report())
+    const w = mount(StorageReportCard)
+    await flushPromises()
+    const other = w.get('[data-test="storage-group-other"]')
+    expect(other.text()).toContain('Other files (1)')
+    expect(w.find('[data-test="storage-row-other:mystery.bin"]').exists()).toBe(false)
+    await other.get('button').trigger('click')
+    expect(w.get('[data-test="storage-row-other:mystery.bin"]').text()).toContain('mystery.bin')
+    expect(w.text()).not.toContain('Not described')
   })
 
   it('offers to clear the Newsroom read list on its own file, asks once, and keeps everything else', async () => {
     const withNewsroom = report()
-    withNewsroom.rows.push({ id: 'stack:newsroom:watches.json', title: 'Newsroom stack: watches.json', owner: 'newsroom', entries: ['watches.json'], bytes: 4096, described: true })
+    withNewsroom.rows.push({ id: 'stack:newsroom:watches.json', title: 'watches.json', owner: 'newsroom', entries: ['watches.json'], bytes: 4096, described: true })
     service.storage.mockResolvedValue(withNewsroom)
     newsroom.clearReadToday.mockResolvedValue(143)
     const w = mount(StorageReportCard)
@@ -59,7 +83,7 @@ describe('StorageReportCard', () => {
 
   it('offers a second, separate clear for the feed, which asks first and clears every alert', async () => {
     const withNewsroom = report()
-    withNewsroom.rows.push({ id: 'stack:newsroom:watches.json', title: 'Newsroom stack: watches.json', owner: 'newsroom', entries: ['watches.json'], bytes: 4096, described: true })
+    withNewsroom.rows.push({ id: 'stack:newsroom:watches.json', title: 'watches.json', owner: 'newsroom', entries: ['watches.json'], bytes: 4096, described: true })
     service.storage.mockResolvedValue(withNewsroom)
     newsroom.clear.mockResolvedValue(7)
     const w = mount(StorageReportCard)

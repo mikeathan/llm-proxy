@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -761,6 +762,87 @@ func DefaultSearchConfig() SearchConfig {
 		MaxResults: DefaultSearchMaxResults,
 	}
 }
+
+// WeatherProvider is a fixed-value enum of the supported forecast services (backend core/weather registry.go keeps the same list; a test holds them
+// equal). Persisted in registry.json as the JSON string.
+type WeatherProvider string
+
+const (
+	WeatherProviderOpenMeteo  WeatherProvider = "open_meteo"
+	WeatherProviderWeatherAPI WeatherProvider = "weatherapi"
+	WeatherProviderMetOffice  WeatherProvider = "met_office"
+	// SecretCategoryWeather is the tool-secret category a forecast service's key is stored under (weather:<provider>).
+	SecretCategoryWeather = "weather"
+	// weatherNameMax bounds the saved place's label.
+	weatherNameMax = 120
+)
+
+// ErrInvalidWeather is a weather block the save boundary refuses.
+var ErrInvalidWeather = errors.New("invalid weather settings")
+
+// WeatherProviderIDs returns the canonical, ordered service list (Open-Meteo first, the one that needs no key).
+func WeatherProviderIDs() []WeatherProvider {
+	return []WeatherProvider{WeatherProviderOpenMeteo, WeatherProviderWeatherAPI, WeatherProviderMetOffice}
+}
+
+// Valid reports whether p is a supported service; the empty string means "not chosen".
+func (p WeatherProvider) Valid() bool {
+	if p == "" {
+		return true
+	}
+	for _, id := range WeatherProviderIDs() {
+		if p == id {
+			return true
+		}
+	}
+	return false
+}
+
+// WeatherPlace is where the weather is for. Coordinates are stored rounded to a tenth of a degree (about 10 km): nothing more exact is kept or sent.
+type WeatherPlace struct {
+	Name      string  `json:"name"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+}
+
+// WeatherConfig is the one place and the one forecast service the whole app reads weather for (ADR-0092). It lives in registry.json beside Search; the
+// service's key is a stored secret (weather:<provider>), never part of this block.
+type WeatherConfig struct {
+	Provider WeatherProvider `json:"provider,omitempty"`
+	Place    *WeatherPlace   `json:"place,omitempty"`
+}
+
+// Validate enforces the save boundary: an unset block is valid; an unknown service, a place that is not a point on Earth (the origin is the unset
+// value) or an over-long label is refused.
+func (c WeatherConfig) Validate() error {
+	if !c.Provider.Valid() {
+		return fmt.Errorf("%w: unknown service %q", ErrInvalidWeather, c.Provider)
+	}
+	if p := c.Place; p != nil {
+		if (p.Latitude == 0 && p.Longitude == 0) || p.Latitude < -90 || p.Latitude > 90 || p.Longitude < -180 || p.Longitude > 180 {
+			return fmt.Errorf("%w: the place is not a point on Earth", ErrInvalidWeather)
+		}
+		if len(p.Name) > weatherNameMax {
+			return fmt.Errorf("%w: the place name is too long", ErrInvalidWeather)
+		}
+	}
+	return nil
+}
+
+// Normalized returns the block with the place rounded to a tenth of a degree, the form that is stored.
+func (c WeatherConfig) Normalized() WeatherConfig {
+	if c.Place != nil {
+		p := *c.Place
+		p.Latitude = math.Round(p.Latitude*10) / 10
+		p.Longitude = math.Round(p.Longitude*10) / 10
+		p.Name = strings.TrimSpace(p.Name)
+		c.Place = &p
+	}
+	return c
+}
+
+// IsWeatherConfigError reports whether err is a weather validation failure, so handlers map it to a 400.
+func IsWeatherConfigError(err error) bool { return errors.Is(err, ErrInvalidWeather) }
 
 type AgentDefinition struct {
 	ID           string   `json:"id"`

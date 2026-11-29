@@ -226,10 +226,12 @@ type adminConfigView struct {
 	Guardrails           models.AgentGuardrailsConfig   `json:"guardrails"`
 	Communication        models.CommunicationConfig     `json:"communication"`
 	Search               models.SearchConfig            `json:"search"`
+	Weather              models.WeatherConfig           `json:"weather"`
 	AgentDefaults        adminTuningDefaults            `json:"agent_defaults"`
 	ProviderDefaults     map[string]adminTuningDefaults `json:"provider_defaults"`
 	LoopStrategyOptions  []string                       `json:"loop_strategy_options"`
 	SearchProviders      []string                       `json:"search_providers"`
+	WeatherProviders     []weatherProviderView          `json:"weather_providers"`
 	RunLogging           *models.RunLoggingConfig       `json:"run_logging,omitempty"`
 	Scheduler            *models.SchedulerConfig        `json:"scheduler,omitempty"`
 	Memory               models.MemoryHotDefaults       `json:"memory"`
@@ -366,6 +368,7 @@ func (h *AdminHandlers) AdminStateHandler(w http.ResponseWriter, r *http.Request
 			Guardrails:    h.admin.GetGuardrails(),
 			Communication: reg.Communication.MaskedWebhookSecrets(),
 			Search:        reg.Search,
+			Weather:       reg.Weather,
 			AgentDefaults: func() adminTuningDefaults {
 				d := baseAdminTuningDefaults()
 				d.MaxSteps = assistant.DefaultMaxSteps
@@ -379,12 +382,13 @@ func (h *AdminHandlers) AdminStateHandler(w http.ResponseWriter, r *http.Request
 			// UI edit.
 			LoopStrategyOptions: assistant.RegisteredLoopStrategyNames(),
 			// Backend-driven search-provider option list (canonical enum order).
-			SearchProviders: searchProviderOptions(),
-			Scheduler:       settings.Scheduler,
-			Memory:          settings.Memory.HotDefaults(),
-			Reminders:       settings.Reminders.Effective(),
-			Agent:           settings.Agent.Effective(),
-			RunLogging:      &models.RunLoggingConfig{Enabled: h.admin.RunLoggingEnabled()},
+			SearchProviders:  searchProviderOptions(),
+			WeatherProviders: weatherProviderOptions(),
+			Scheduler:        settings.Scheduler,
+			Memory:           settings.Memory.HotDefaults(),
+			Reminders:        settings.Reminders.Effective(),
+			Agent:            settings.Agent.Effective(),
+			RunLogging:       &models.RunLoggingConfig{Enabled: h.admin.RunLoggingEnabled()},
 		},
 	}
 

@@ -217,9 +217,13 @@ const (
 	// PortDay lets a stack read, and only read, the owner's own reminders for today or tomorrow: a time and the owner's own words (ADR-0083). The titles are
 	// the owner's text beside a stack that reads the web, so the stack must never pass them to a fetch, a model or a connector.
 	PortDay = "briefday"
+	// PortWeather lets a stack read, and only read, the next hours of the owner's weather for the one place and service they set in Settings (ADR-0092): a
+	// condition word, a temperature, a chance of rain and a wind speed for each hour, and the service's attribution. The core fetches and caches it; the stack
+	// never holds a network address, a key or the coordinates for it.
+	PortWeather = "weather"
 )
 
-var portNames = []string{PortConfig, PortEvents, PortLog, PortDataDir, PortGuard, PortFetch, PortGateway, PortIsolation, PortPrivileged, PortScopedGuard, PortSecretScan, PortVault, PortLAN, PortMeshClients, PortOwnNetworks, PortNotify, PortSchedule, PortHTTP, PortModel, PortNotice, PortHome, PortDay}
+var portNames = []string{PortConfig, PortEvents, PortLog, PortDataDir, PortGuard, PortFetch, PortGateway, PortIsolation, PortPrivileged, PortScopedGuard, PortSecretScan, PortVault, PortLAN, PortMeshClients, PortOwnNetworks, PortNotify, PortSchedule, PortHTTP, PortModel, PortNotice, PortHome, PortDay, PortWeather}
 
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 

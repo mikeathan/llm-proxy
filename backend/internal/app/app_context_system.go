@@ -158,6 +158,11 @@ func validateSystemUpdate(req models.SystemUpdatePayload) error {
 			return err
 		}
 	}
+	if req.Weather != nil {
+		if err := req.Weather.Validate(); err != nil {
+			return err
+		}
+	}
 	if req.Scheduler != nil {
 		if err := req.Scheduler.Validate(); err != nil {
 			return err
@@ -253,7 +258,7 @@ func applySettingsFields(set *models.UserSettings, req models.SystemUpdatePayloa
 // A request that carries neither leaves the registry untouched.
 func (s *AppContext) applyRegistryUpdate(req models.SystemUpdatePayload) error {
 	touchesRegistry := req.Providers != nil || req.PrimaryModel != "" || req.FallbackModel != "" ||
-		req.Communication != nil || req.Search != nil
+		req.Communication != nil || req.Search != nil || req.Weather != nil
 	if !touchesRegistry {
 		return nil
 	}
@@ -307,6 +312,9 @@ func applyRegistryFields(reg *models.RegistryData, req models.SystemUpdatePayloa
 	}
 	if req.Search != nil {
 		reg.Search = *req.Search
+	}
+	if req.Weather != nil {
+		reg.Weather = req.Weather.Normalized()
 	}
 	return nil
 }

@@ -121,6 +121,8 @@ export const API_ENDPOINTS = {
   testConnection: `${API_BASE}/providers/test`,
   secretsKeys: `${API_BASE}/secrets/keys`,
   secretsTools: `${API_BASE}/secrets/tools`,
+  weatherSearch: `${API_BASE}/weather/search`,
+  weatherTest: `${API_BASE}/weather/test`,
   restart: `${API_BASE}/system/restart`,
   factoryReset: `${API_BASE}/system/factory-reset`,
   clearRuntimeData: `${API_BASE}/system/clear-runtime-data`,

@@ -1,11 +1,16 @@
 // Settings · Storage & logging · What is stored: the words of the data management card.
 import type { StorageAction } from '../types/storage'
 export const STORAGE_TITLE = 'What is stored'
-export const STORAGE_INTRO = 'Everything this service keeps in its data folder, with its size. Something it does not recognise is listed under its own name. Sizes are measured at most once a minute.'
+export const STORAGE_INFO = 'Everything this service keeps in its data folder, with its size, grouped by what keeps it. A file this version does not recognise is listed under Other files, so nothing hides. Sizes are measured at most once a minute. Press the (i) on a row to see where it can be removed.'
+export const STORAGE_GROUP_SERVICE = 'This service'
+export const STORAGE_GROUP_PEOPLE = 'Your workspaces'
+export const STORAGE_GROUP_OTHER = 'Other files'
+/** The words of a stack's group; a stack not listed here is named by its id. */
+export const STORAGE_STACK_LABELS: Record<string, string> = { network: 'Network', agents: 'Agents', radio: 'Radio', reminders: 'Reminders', newsroom: 'Newsroom' }
+export const STORAGE_PEOPLE_NOTE = 'Your own work: only its size is shown here.'
+export const STORAGE_OTHER_NOTE = 'No part of this version names these. They may be left by an older version or another program; nothing here removes them.'
 export const STORAGE_LOADING = 'Measuring the data folder'
 export const STORAGE_FAILED = 'The data folder could not be measured.'
-export const STORAGE_NOT_DESCRIBED = 'Not described: a file this version does not know'
-export const STORAGE_STACK = 'Kept by the stack'
 /** The Newsroom stack's file: it holds the watches, the feed, the dedup memory and the read list; two of those can be cleared here. */
 export const STORAGE_NEWSROOM_ROW = 'stack:newsroom:watches.json'
 const items = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`

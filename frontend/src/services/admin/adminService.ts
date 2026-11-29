@@ -8,6 +8,8 @@ import type {
   ProcessKillResponse,
   TerminalSessionView,
   WebhookInfo,
+  WeatherPlace,
+  WeatherTestResult,
 } from '../../types/admin'
 import type { StorageReport } from '../../types/storage'
 import type { Model, ProviderManifest, ProviderModelInfo } from '../../types/model'
@@ -73,6 +75,12 @@ export const AdminApiService = {
   deleteToolSecret: (category: string, provider: string): Promise<string> =>
     del<{ secret: string }>(`${API_ENDPOINTS.secretsTools}?category=${encodeURIComponent(category)}&provider=${encodeURIComponent(provider)}`)
       .then(r => r.secret),
+
+  // Settings · Weather: places for what was typed (sent to Open-Meteo's place search only), and a fresh read of the saved setup.
+  weatherSearch: (text: string): Promise<WeatherPlace[]> =>
+    get<{ places: WeatherPlace[] }>(`${API_ENDPOINTS.weatherSearch}?q=${encodeURIComponent(text)}`).then((r) => r.places),
+
+  weatherTest: (): Promise<WeatherTestResult> => post<WeatherTestResult>(API_ENDPOINTS.weatherTest, {}),
 
   createConnectorWebhook: (name: string, url: string): Promise<{ status: string; url: string }> =>
     post<{ status: string; url: string }>(API_ENDPOINTS.connectorWebhook(name), { action: 'create', url }),
