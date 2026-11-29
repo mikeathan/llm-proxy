@@ -1,23 +1,26 @@
 ---
-status: proposed
+status: approved
 date: 2026-11-20
-last_reviewed: 2026-11-20
-related_specs: [SPEC-006, SPEC-008, SPEC-001]
+last_reviewed: 2026-11-29
+related_specs: [SPEC-006, SPEC-008, SPEC-001, SPEC-007]
 constitution_references: [I.1, II.3, III.3, IV.6, V.2]
-related_plans: [mcp-in-agents-stack.md, standing-goals.md, ../autonomy/autonomy-roadmap.md]
-evidence: Read 2026-11-20 - CONSTITUTION II.3 (sandbox isolation, guarded programs), III.3 (workspace jail), ADR-0006, ADR-0028, ADR-0032 (rejects in-process plugins and parks a process boundary), ADR-0051, ADR-0069 (MCP, stdio out of scope), stacks/sdk manifest, delegation.json. Nothing was run or built.
+related_plans: [feature-builder-tier-a-design.md, feature-builder-examples.md, ../automation/chat-to-automation.md, mcp-in-agents-stack.md, standing-goals.md, ../autonomy/autonomy-roadmap.md]
+evidence: Read 2026-11-20 - CONSTITUTION II.3 (sandbox isolation, guarded programs), III.3 (workspace jail), ADR-0006, ADR-0028, ADR-0032 (rejects Go plugin and WASM as in-process plugins, parks a process boundary), ADR-0051, ADR-0069 (MCP, stdio out of scope), stacks/sdk manifest, delegation.json. 2026-11-29 - owner decisions D1 and D6 (below); ADR-0032 re-read for the Tier D wording. Nothing was run or built.
 ---
 
-# Feature Builder — the service builds a feature and adds it as a plugin
+# Feature Builder — the owner asks, the service builds a feature for itself
 
-**Status:** proposed (2026-11-20). **This is a research and options plan, not a build plan.** The owner said it "needs more thinking" and "a lot
-of planning". Its first deliverable is a decision, not code.
+**Status:** approved for **Tier A only** (2026-11-29). Tier D is a design direction, **not approved to build**: see "When to ask the owner again".
 
 ## What the owner asked for
 
-A user asks for a feature; the service builds it with whichever model is configured (local or a provider), and it is added to the running system as a
-plugin, so features can be added live. Answers already given: finished work lands as a **branch and pull request for review**; requests and
-progress live in a **backlog list in the UI**, started from the UI, chat or Telegram; the build host is **vertex**.
+A user asks the assistant for a feature; the service builds it with whichever model is configured (local or a provider), and the result is
+reloaded in the UI and used in the service. Earlier answers: requests and progress live in a **backlog list in the UI**, started from the UI,
+chat or Telegram; the build host is **vertex**.
+
+**Owner decision 2026-11-29 (D1):** do **Tier A** now. A feature the agent builds for the service is an **internal plugin that runs inside the
+service** (Tier D), not a separate program and not a pull request. The two earlier options (a plugin as its own process, a code change proposed as
+a PR on a clone) are **dropped** from this plan; if either is wanted later it is a new proposal, not a revival of this one.
 
 ## Ground truth: why this is hard here
 
@@ -25,69 +28,96 @@ progress live in a **backlog list in the UI**, started from the UI, chat or Tele
 |---|---|
 | Agent file access is jailed to the workspace; the repo is outside it | Constitution III.3 |
 | No raw `os/exec` for agent work; code runs in the sandbox. A *guarded program* is a **known binary** with arguments built in code | Constitution II.3 |
-| Stacks are **compiled in**; the SDK is the only thing they import. **In-process plugins (Go `plugin`, WASM) were rejected**; a process boundary is "parked" | ADR-0032 |
-| A stack can offer tools learned at run time (`DynamicTools`); MCP servers are such a source, over HTTP, trust Ask by default; **stdio (starting a program) is out of scope** | ADR-0069, `stacks/sdk/manifest.go` |
+| Stacks are **compiled in**; the SDK is the only thing they import. **Go `plugin` and WASM were rejected as in-process plugins** (Go plugins need identical toolchains and cannot unload; WASM cannot do raw sockets); a process boundary is "parked" | ADR-0032 |
+| A stack can offer tools learned at run time (`DynamicTools`); MCP servers are such a source, over HTTP, trust Ask by default | ADR-0069, `stacks/sdk/manifest.go` |
 | Helper agents have no file access | ADR-0006 |
-| Dashboard cards are frontend code (`frontend/src/constants/dashboard.ts`); a plugin cannot add one without a build | repo (file listed, not read in depth) |
-| The local model overflowed at 16k on breadth tasks; multi-file Go work is untested | ADR-0006 evidence; **assumption** for code |
+| Dashboard cards are frontend code (`frontend/src/constants/dashboard.ts`); a plugin cannot add a new kind of card without a build, but can feed an existing kind | repo (file read in part) |
+| The local model overflowed at 16k on breadth tasks; whether it writes working plugin code is untested | ADR-0006 evidence; **assumption** for code |
 | The repo rule: no commit, push, branch or PR without the owner's approval | AGENTS.md |
+| `CreateAutomation` → `validateAutomation` → `MutateConfig` → `dispatcher.Register` is the one create path; its duplicate-name bug was fixed (Phase 0 of chat-to-automation) | `../automation/chat-to-automation.md` |
 
-## Three different things the owner may mean
+## The two tiers that remain
 
-| Tier | What it is | Live without a rebuild? | New constitutional ground? |
-|---|---|---|---|
-| **A. Declarative feature** | The service writes an automation, a task file, a playbook or a watch topic (no code) | Yes | No: uses today's create-automation path with the owner's review |
-| **B. Plugin process** | The service generates a small program (a tool server) in a sandbox workspace and runs it as a separate process; the Agents stack's MCP client adds its tools live | Yes (tools); no UI of its own | **Yes.** Today only *known binaries* are guarded programs; generated code is untrusted. Needs an ADR reopening ADR-0032's parked process boundary and an amendment of II.3 |
-| **C. Core change** | A real code change to llm-proxy (a new stack, a route, a card) built in a throwaway clone on vertex and proposed as a PR | No: needs review, merge, build, restart | Smaller: a guarded program runs a coding agent on a clone; needs a repo credential and a toolchain on vertex |
+| Tier | What it is | Live without a rebuild? | New constitutional ground? | Status |
+|---|---|---|---|---|
+| **A. Declarative feature** | The assistant turns a request into a draft automation, task file, playbook or watch topic (no code). The owner reviews it before anything is saved | Yes | No: today's create path plus the owner's review | **Approved: build now** |
+| **D. Internal plugin** | The assistant writes a small plugin (a manifest plus scripts in a restricted language the service interprets); the service validates, tests and loads it live; its tools join the assistant's and its card appears in the UI | Yes | **Yes** (an ADR and a Constitution amendment) | **Design only; not approved to build** |
 
-The owner's picture ("added as a plugin, live") is **B**. The owner's words ("build new features for llm-proxy") are **C**. **A** is the part that
-needs no new trust and could ship first.
+## Tier A — what to build
 
-## Design sketch for B (the plugin process), to be decided
+"Build this" in chat, the UI or Telegram becomes a **draft**, never a saved thing: the assistant picks the right kind (automation, task file,
+playbook, watch topic), fills it, shows it, and the owner saves it through the existing create calls. It shares the trace extraction and
+least-privilege defaults of `../automation/chat-to-automation.md` (build once). It also writes one line per request it **could not serve as
+data** (what was asked, why no declarative kind fits) to a small log: that log is the evidence the Tier D gate below needs.
 
-- **Shape.** One plugin = a folder of source + a manifest (name, tools, the hosts it may reach, the files it may touch). Built and tested in the sandbox,
-  run as a child process under Landlock with no network unless granted, no unix sockets (II.3), a memory and CPU cap, and a private data folder.
-- **Contract.** Tools are exposed over the MCP client already built (HTTP on loopback), so a plugin is "an MCP server the service started". Every call
-  goes through the guardrail engine with trust **Ask** until the owner promotes it (ADR-0069 item 4).
-- **Install gate.** The owner sees the source diff, the manifest and the test result, and approves once. A change to the code needs approval again.
-- **Rollback.** Switch off or remove = stop the process and drop its tools; the data folder is kept until the owner deletes it.
-- **Limits.** A plugin cannot add a dashboard card, a route or a setting (those are compiled code). If that matters, it needs C or a generic card type
-  (a plugin returns a table or text card; the UI already renders those kinds, unverified).
-- **Model quality.** Whether the local model can write a working plugin is unmeasured. A small eval (ten requests, pass/fail by tests) comes before any
-  build, as the other plans did.
+Phases (each ends with its own acceptance check; details are settled in a task plan before code, per AGENTS.md):
 
-## Design sketch for C (PR on a clone)
+A0. **Plan the slice** (written and rewritten 2026-11-29 after the owner's review: [`feature-builder-tier-a-design.md`](feature-builder-tier-a-design.md) and [`feature-builder-examples.md`](feature-builder-examples.md); they widen Tier A from drafts to an assistant that acts, shows what it may do and asks for grants; the owner approved them and answered G1 to G5 on 2026-11-29; handoff: [`feature-builder-tier-a-handoff-2026-11-29.md`](feature-builder-tier-a-handoff-2026-11-29.md)). Read `chat-to-automation.md`, the automation create path and the Newsroom watch path; pick the kinds Tier A covers first and the
+    smallest shape (draft endpoint, assistant tool, UI entry). *Accept:* a short plan in this folder; no code.
+A1. **Draft and review.** A tool or endpoint that returns a draft and writes nothing; the UI shows it in the existing form. *Accept:* a request produces a
+    draft the owner can edit and save; a refused or unclear request says why.
+A2. **Request log.** Requests Tier A cannot serve are recorded with a reason. *Accept:* the owner can read the list; it holds no secrets (V.2).
+A3. **Docs.** SPEC row, hub capability row, learnings line.
 
-A queued request makes a fresh clone on vertex; a guarded program runs the coding agent with a fixed argument table and a clean environment; tests run in
-the same clone; the result is a branch plus a PR description following `pr-commit-message`. The agent never sees secrets, never pushes to the main branch, and the
-owner merges. Needs: the toolchain on vertex, a scoped repository token, and the egress grant for the code host and the model provider.
+## Tier D — the direction (design only)
 
-## Decisions for the owner
+The plugin is data plus scripts, never a compiled or OS-level program:
 
-| # | Decision | Recommendation |
+- **Shape.** A folder in the data directory: a manifest (name, tools, settings, card layout, the **capabilities it asks for**, such as "fetch from
+  one named host", "store up to N MB") and scripts in a restricted language run by an interpreter inside the service (Starlark or a vetted WASM
+  runtime; either is a **new dependency and needs the owner's approval first**).
+- **No ambient access.** The interpreter has no file, process or socket functions. A plugin can call only the host API the service hands it
+  (for example `http_get`, `store.read/write`, `log`, `emit_card`). `http_get` goes through the guarded dial and the operator's egress grants;
+  everything fetched is untrusted text (V.2). A plugin can never widen its own permissions.
+- **Limits.** CPU time, memory and call count per run; a runaway plugin is stopped. Storage is a private folder with a size cap.
+- **UI.** The card is drawn by a generic renderer the frontend already ships (table, list, text, number); the plugin supplies data, not frontend code.
+  A new kind of UI is a core change, not something the agent invents.
+- **Install gate.** The owner sees the manifest (the capability list), the source and the test result, and approves once; a code change needs approval
+  again. Plugin tools go through the guardrail engine with trust **Ask** until the owner promotes them (ADR-0069).
+- **Load and unload.** Loaded live, unloaded on switch-off; its data folder is kept until the owner deletes it.
+- **What the owner accepts.** Plugins can do only what the host API allows. The interpreter and the host functions become the attack surface. An ADR
+  and a Constitution II.3 amendment are needed. Whether our models write correct plugins is **unmeasured**.
+
+## When to ask the owner again (the gate for Tier D)
+
+**Do not start Tier D work, including its ADR, a dependency choice or an eval harness, on the strength of this plan alone.** Stop and ask the owner
+for a decision when **any** of these is true, and bring the evidence:
+
+1. Tier A has shipped and has run for a while: show the request log (A2): how many requests it served, how many it could not and why. Ask whether
+   the unserved ones justify D.
+2. The owner asks for a feature Tier A cannot serve (a new tool, a new data source, a card).
+3. Someone proposes adding a dependency (an interpreter or runtime) or amending Constitution II.3 for plugins.
+4. An investigation turns up something this plan did not foresee (a new kind of plugin need, a security finding, a cheaper way). The owner decides
+   whether to investigate further or change the plan; the agent does not decide alone.
+
+When asked, offer: (a) the evidence, (b) the cheap next step (the eval below, which needs no service code), (c) what each choice commits the owner to.
+
+## Decisions
+
+| # | Decision | Answer |
 |---|---|---|
-| D1 | Which tier is the goal: A, B, C, or A then B then C? | A first (cheap, no new trust), then measure C, then decide B |
-| D2 | May we reopen ADR-0032's parked process boundary for B? | Only after an eval shows the model can write working plugins |
-| D3 | Whose model builds: the configured one, or always the cloud one? | Cloud model for code; local for the rest |
-| D4 | May a plugin reach the network? | No by default; one named host at a time, with the owner's grant |
-| D5 | Is a PR (C) enough, or must something go live without a restart? | PR for core changes; live only for B plugins |
+| D1 | Which tier is the goal? | **A now (2026-11-29).** The target for the rest is an internal plugin (Tier D), gated as above. Separate-process plugins and PR-on-a-clone are dropped |
+| D2 | May the process-boundary park in ADR-0032 be reopened? | Not asked: no tier here needs it |
+| D3 | Whose model builds? | Open; recommendation: a cloud model for plugin code, local for Tier A drafts. Decide at the gate |
+| D4 | May a plugin reach the network? | Recommendation: no by default; one named host at a time, by the owner's grant. Decide at the gate |
+| D5 | Live reload or restart? | Live, for Tier D (data and scripts, no rebuild) |
+| D6 | Is Tier D approved to build? | **No.** Needs the gate above |
 
-## Phases (only after D1-D5)
+## Phases if the gate is passed (not scheduled)
 
-0. **Evidence**: an eval of the configured models on ten small plugin and ten small core requests, scored by tests. *Accept:* a numbers table in `docs/audits/`.
-1. **Tier A**: "build this" turns a request into a draft automation, task file or watch topic, reviewed before saving (builds on `chat-to-automation.md`).
-2. **Backlog**: request list, statuses (queued, building, ready, failed), logs, cancel. *Accept:* a failed build leaves nothing running.
-3. **Tier C**: clone, guarded coding run, tests, PR text. *Accept:* a run on vertex produces a PR; the main branch is untouched.
-4. **Tier B**: ADR + II.3 amendment, the plugin runner, install gate, rollback. *Accept:* an escape test (a plugin tries a write outside its folder, a socket, a
-   network call) fails every time.
-5. **Docs**: SPEC, hub, ADRs, learnings.
+D0. **Eval**: ten small plugin requests scored by tests, with each configured model. *Accept:* a numbers table in `docs/audits/`.
+D1. **Design**: an ADR (restricted-language plugins), the Constitution II.3 amendment, the host API and capability list, the dependency choice. *Accept:* the owner accepts the ADR.
+D2. **Runner**: manifest validation, interpreter, host API, limits, load and unload. *Accept:* escape tests (read a file, run a program, open a socket, call a host not granted, loop forever, allocate without limit) fail every time.
+D3. **Install gate and UI**: approval screen, generic card, backlog, switch off, remove.
+D4. **Docs**: SPEC, hub, ADRs, learnings.
 
 ## Risks
 
-Generated code runs with the service's host as its neighbour (the sandbox is the only barrier; a flaw in it is now reachable by model output). Supply chain: a plugin
-that pulls dependencies. Prompt injection: a web page that steers the builder. Cost: a coding run is long and uses cloud tokens. The service editing its own
-source while running (C writes only to a clone, never the live tree).
+Model-written code runs inside the service's own process: a flaw in the interpreter or a host function is reachable by model output, so the host API
+stays small and every function is tested as hostile input. Prompt injection: a fetched page steers the builder, so fetched text never becomes plugin
+instructions. A plugin that fetches code or data it then evals is blocked by the missing `eval`/import of remote text. Cost: a coding run is long and
+uses cloud tokens. Tier A's risk is small: a draft the owner reads, saved by the existing path.
 
 ## Remaining Work
 
-All of it. First step is D1, then Phase 0 (the eval), which needs no code in the service.
+Tier A: A0 to A3 above; first step A0. Tier D: nothing until the gate. Owner decisions waiting: none for Tier A; D3 and D4 at the gate.
