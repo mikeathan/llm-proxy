@@ -18,7 +18,7 @@ const (
 	RouteSourceSuggest = "/admin/api/newsroom/sources/suggest"
 )
 
-var lookupKinds = map[string]bool{"feed": true, "hackernews": true, "mastodon": true, "page": true, "telegram": true, "newssearch": true}
+var lookupKinds = map[string]bool{"feed": true, "hackernews": true, "mastodon": true, "page": true, "telegram": true, "newssearch": true, "xsearch": true}
 
 // ErrLookupOff is the refusal of a look-up while both modules are switched off.
 var ErrLookupOff = stacksdk.Errorf(stacksdk.CodeUnavailable, "Watches and Briefs are both switched off: switch one on under Stacks")
@@ -40,7 +40,7 @@ func (s *Stack) handleSources(ctx context.Context, req stacksdk.Request) (stacks
 	q, err := url.ParseQuery(req.Query)
 	kind := q.Get("kind")
 	if err != nil || !lookupKinds[kind] {
-		return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeInvalid, "kind must be one of feed, hackernews, mastodon, newssearch, page or telegram")
+		return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeInvalid, "kind must be one of feed, hackernews, mastodon, newssearch, page, telegram or xsearch")
 	}
 	target, instance := strings.TrimSpace(q.Get("target")), strings.TrimSpace(q.Get("instance"))
 	if req.Path == RouteSourceSuggest {

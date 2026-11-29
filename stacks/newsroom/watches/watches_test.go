@@ -146,6 +146,7 @@ func TestNormalize(t *testing.T) {
 			x.Sources[0] = sources.Spec{Kind: sources.KindMastodon, Instance: "mastodon.social:8080/x", Target: "go"}
 		},
 		"empty search":      func(x *Watch) { x.Sources[0] = sources.Spec{Kind: sources.KindHN, Target: "  "} },
+		"x with operator":   func(x *Watch) { x.Sources[0] = sources.Spec{Kind: sources.KindX, Target: "claude site:reuters.com"} },
 		"feed no host":      func(x *Watch) { x.Sources[0].Target = "https:///feed" },
 		"under the floor":   func(x *Watch) { x.Interval = time.Minute },
 		"look for too long": func(x *Watch) { x.LookFor = strings.Repeat("a", MaxLookForRunes+1) },

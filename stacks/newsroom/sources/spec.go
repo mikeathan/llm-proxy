@@ -20,11 +20,13 @@ const (
 	KindPage     Kind = "page"
 	KindTelegram Kind = "telegram"
 	KindNews     Kind = "newssearch"
+	KindX        Kind = "xsearch"
 )
 
 // Spec is one source an owner configured, as plain data. Param meaning by kind: feed and page: Target is the URL; hackernews: Target is the query;
 // mastodon: Instance is the host and Target the hashtag (no #); telegram: Target is the channel name (no @); newssearch: Target is the query and
-// Instance the region (en-GB), which defaults to DefaultNewsLocale.
+// Instance the region (en-GB), which defaults to DefaultNewsLocale; xsearch: Target is the words to find in public X posts (the source adds the
+// site and the time window) and there is no Instance.
 type Spec struct {
 	Kind     Kind   `json:"kind"`
 	Label    string `json:"label,omitempty"`
@@ -54,6 +56,8 @@ func (s Spec) Canonical() Spec {
 		if s.Instance == "" {
 			s.Instance = DefaultNewsLocale
 		}
+	case KindX:
+		s.Instance = ""
 	}
 	return s
 }
@@ -75,6 +79,8 @@ func (s Spec) Validate() error {
 			return err
 		}
 		return CheckLocale(s.Instance)
+	case KindX:
+		return CheckXWords(s.Target)
 	case KindMastodon:
 		if s.Instance == "" {
 			return errors.New("a Mastodon source needs a server")
@@ -103,6 +109,8 @@ func Build(spec Spec, f stacksdk.Fetch) Source {
 		return &TelegramChannel{Label: name, Channel: ChannelName(spec.Target), Fetcher: f}
 	case KindNews:
 		return NewsSearch{Label: name, Query: spec.Target, Locale: spec.Instance, Fetcher: f}
+	case KindX:
+		return XSearch{Label: name, Words: spec.Target, Fetcher: f}
 	}
 	return failing{name: name, kind: string(spec.Kind)}
 }

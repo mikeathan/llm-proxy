@@ -178,6 +178,7 @@ export const SOURCE_KIND_INFO: Record<SourceKind, SourceKindInfo> = {
   newssearch: { label: 'News search (many publishers)', targetLabel: 'Search words', hint: 'Headlines from many outlets. Try inflation, or site:reuters.com when:1d' },
   page: { label: 'Web page (told when it changes)', targetLabel: 'Address', hint: 'The page is read and compared by its visible text' },
   telegram: { label: 'Telegram public channel', targetLabel: 'Channel name', hint: 'The name or the link, such as aipost or t.me/aipost. Adding it is your opt-in' },
+  xsearch: { label: 'X search (public posts)', targetLabel: 'Search words', hint: 'Posts on X that match these words, such as "claude code". No X account is used' },
 }
 export const SOURCE_KIND_OPTIONS: ChoiceOption[] = (Object.keys(SOURCE_KIND_INFO) as SourceKind[]).map((k) => ({ value: k, label: SOURCE_KIND_INFO[k].label }))
 export const SOURCE_TARGET_MAX = 500
@@ -190,8 +191,11 @@ export const SOURCE_PROBLEMS = {
   instance: 'The server is a host name such as mastodon.social.',
   instanceMissing: 'Type the Mastodon server, such as mastodon.social.',
   region: 'A region is a language and a country such as en-GB or en-US.',
+  xwords: 'Type 1 to 181 characters of search words, such as "claude code". Leave out site: and when:, they are added for you.',
 } as const
 export const HN_QUERY_MAX = 200
+/** The longest X search (stacks/newsroom/sources/validate.go MaxXWordsRunes): the site and the time window are added to it. */
+export const X_WORDS_MAX = 181
 
 /** What a watch's last run says, in plain words. */
 export const WATCH_STATUS_TAG: Record<WatchStatus, { state: StatusState; label: string }> = {
@@ -265,6 +269,17 @@ export const SOURCE_GUIDES: Record<SourceKind, SourceGuide> = {
     example: 't.me/aipost',
     note: 'A private channel, or one that has turned the web preview off, cannot be read. A channel is read at most every 10 minutes.',
   },
+  xsearch: {
+    name: 'X search',
+    goodFor: 'Public posts on X that mention words you choose, with no X account.',
+    steps: [
+      'Type the words you care about, such as claude code. Put quote marks round a phrase.',
+      'Do not type site: or when:. They are added for you, and the last two days are read.',
+      'Use specific words. A broad word finds new posts at almost every check.',
+    ],
+    example: '"claude code"',
+    note: 'Read from Google\'s index of public X posts, so it may miss posts and runs some hours late. You get the post text (cut at about 200 characters) and a link, with no author, counts or replies. This is an unofficial service and can change.',
+  },
 }
 
 /** The look-up under each source of the watch form: see what a source would read before saving it. */
@@ -280,6 +295,7 @@ export const LOOKUP_HINTS: Record<SourceKind, string> = {
   hackernews: 'Shows the stories this search finds right now.',
   mastodon: 'Shows the latest posts of this tag on this server.',
   newssearch: 'Shows the latest headlines this search finds.',
+  xsearch: 'Shows the latest posts this search finds.',
   page: 'Shows the title and the text that will be compared.',
   telegram: 'Checks that the channel has a public preview and shows its latest posts. A few look-ups a minute are allowed.',
 }

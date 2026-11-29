@@ -41,6 +41,24 @@ func lookupReq(query string) stacksdk.Request {
 	return stacksdk.Request{Method: "GET", Path: RouteSourceLookup, Query: query}
 }
 
+func TestLookupRouteReadsAnXSearchThroughTheNewsFeed(t *testing.T) {
+	f := &pageFetch{body: `<rss><channel><item><title>A post about go - X</title><link>https://news.google.com/rss/articles/abc</link><pubDate>Sat, 28 Nov 2026 07:25:09 GMT</pubDate><source url="https://x.com">X</source></item></channel></rss>`}
+	s := start(t, "", f)
+	got, err := s.Handle(context.Background(), lookupReq("kind=xsearch&target=go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got.Body), `"found":true`) || !strings.Contains(string(got.Body), "A post about go") || strings.Contains(string(got.Body), "- X") {
+		t.Fatalf("preview = %s", got.Body)
+	}
+	if len(f.reads) != 1 || !strings.Contains(f.reads[0], "site%3Ax.com+go+when%3A2d") {
+		t.Errorf("one read of the built query, got %v", f.reads)
+	}
+	if got, _ := s.Handle(context.Background(), lookupReq("kind=xsearch&target=site%3Areuters.com")); !strings.Contains(string(got.Body), "problem") || f.count() != 1 {
+		t.Errorf("an operator is a problem with no request: %s (%d reads)", got.Body, f.count())
+	}
+}
+
 func TestLookupRouteAnswersAPreview(t *testing.T) {
 	f := &pageFetch{body: channelPage}
 	s := start(t, "", f)

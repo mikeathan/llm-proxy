@@ -28,6 +28,14 @@ describe('sourceProblem', () => {
     expect(regionProblem({ kind: 'newssearch', target: 'x', instance: 'en-gb' })).not.toBe('')
     expect(regionProblem({ kind: 'newssearch', target: 'x' })).toBe('')
   })
+  it('accepts plain words for an X search and refuses the operators the source adds itself', () => {
+    expect(p({ kind: 'xsearch', target: '"claude code"' })).toBe('')
+    expect(p({ kind: 'xsearch', target: 'claude site:reuters.com' })).not.toBe('')
+    expect(p({ kind: 'xsearch', target: 'Claude WHEN:1d' })).not.toBe('')
+    expect(p({ kind: 'xsearch', target: 'x'.repeat(181) })).toBe('')
+    expect(p({ kind: 'xsearch', target: 'x'.repeat(182) })).not.toBe('')
+    expect(p({ kind: 'xsearch', target: '' })).toBe('')
+  })
   it('says nothing about an empty field', () => {
     expect(p({ kind: 'feed', target: '' })).toBe('')
   })

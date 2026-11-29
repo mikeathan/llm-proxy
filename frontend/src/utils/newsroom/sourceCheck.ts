@@ -1,4 +1,4 @@
-import { HN_QUERY_MAX, SOURCE_PROBLEMS } from '../../constants/newsroom'
+import { HN_QUERY_MAX, SOURCE_PROBLEMS, X_WORDS_MAX } from '../../constants/newsroom'
 import type { NewsroomSource } from '../../types/newsroom'
 
 // The same rules the server applies to a source (stacks/newsroom/sources/validate.go), so a mistake shows while typing. The server still decides.
@@ -45,6 +45,7 @@ export function regionProblem(source: NewsroomSource): string {
 
 const addressProblem = (t: string): string => (isHttps(t) ? '' : SOURCE_PROBLEMS.address)
 const queryProblem = (t: string): string => ([...t].length <= HN_QUERY_MAX ? '' : SOURCE_PROBLEMS.query)
+const xWordsProblem = (t: string): string => ([...t].length <= X_WORDS_MAX && !/site:|when:/i.test(t) ? '' : SOURCE_PROBLEMS.xwords)
 const channelProblem = (t: string): string => (CHANNEL.test(channelName(t)) ? '' : SOURCE_PROBLEMS.channel)
 
 /** The problem with a source's target (or server), in words, or '' when it is fine or still empty. */
@@ -55,5 +56,6 @@ export function sourceProblem(source: NewsroomSource): string {
   if (source.kind === 'hackernews') return queryProblem(target)
   if (source.kind === 'newssearch') return queryProblem(target) || regionProblem(source)
   if (source.kind === 'telegram') return channelProblem(target)
+  if (source.kind === 'xsearch') return xWordsProblem(target)
   return addressProblem(target)
 }

@@ -2,7 +2,7 @@ import type { RouteLocationNamedRaw } from 'vue-router'
 
 // The Newsroom as /admin/api/newsroom/* reports it (stacks/newsroom: watches, the watch view and the feed view model).
 
-export const SOURCE_KINDS = ['feed', 'hackernews', 'mastodon', 'newssearch', 'page', 'telegram'] as const
+export const SOURCE_KINDS = ['feed', 'hackernews', 'mastodon', 'newssearch', 'page', 'telegram', 'xsearch'] as const
 export type SourceKind = (typeof SOURCE_KINDS)[number]
 
 export interface NewsroomSource {

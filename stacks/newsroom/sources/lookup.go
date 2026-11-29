@@ -68,6 +68,8 @@ func Lookup(ctx context.Context, f stacksdk.Fetch, kind, target, instance string
 		return lookupPage(ctx, f, target)
 	case "newssearch":
 		return lookupNews(ctx, f, target, instance)
+	case "xsearch":
+		return lookupX(ctx, f, target)
 	}
 	return Preview{Problem: "this kind of source cannot be looked up"}
 }
@@ -125,6 +127,18 @@ func lookupNews(ctx context.Context, f stacksdk.Fetch, target, instance string) 
 		return unread("newssearch", err)
 	}
 	return Preview{Found: true, Target: spec.Target, Instance: spec.Instance, Title: "News: " + spec.Target, Sample: samples(items)}
+}
+
+func lookupX(ctx context.Context, f stacksdk.Fetch, target string) Preview {
+	spec := Spec{Kind: KindX, Target: target}.Canonical()
+	if err := spec.Validate(); err != nil {
+		return problem(err.Error())
+	}
+	items, err := XSearch{Label: spec.Target, Words: spec.Target, Fetcher: f}.Fetch(ctx)
+	if err != nil {
+		return unread("xsearch", err)
+	}
+	return Preview{Found: true, Target: spec.Target, Title: "X: " + spec.Target, Sample: samples(items)}
 }
 
 func lookupHN(ctx context.Context, f stacksdk.Fetch, target string) Preview {
