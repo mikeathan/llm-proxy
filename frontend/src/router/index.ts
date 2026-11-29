@@ -14,7 +14,6 @@ const WorkspacesView = () => import('../views/WorkspacesView.vue')
 const AutomationsView = () => import('../views/AutomationsView.vue')
 const NetworkView = () => import('../views/NetworkView.vue')
 const AgentsView = () => import('../views/AgentsView.vue')
-const StacksView = () => import('../views/StacksView.vue')
 const RadioView = () => import('../views/RadioView.vue')
 const RadioDeviceView = () => import('../views/RadioDeviceView.vue')
 const RemindersView = () => import('../views/RemindersView.vue')
@@ -87,7 +86,6 @@ export const routes: RouteRecordRaw[] = [
   { path: '/radio/devices', redirect: (to) => toBoardCard('radio', 'radio-devices', to.query) },
   { path: '/radio/sensors', redirect: (to) => toBoardCard('radio', 'radio-sensors', to.query) },
   { path: `/network/:tab(${NETWORK_TAB_PATTERN})?`, name: ROUTE_NAMES.network, component: NetworkView, meta: { destination: 'network', title: 'Network' } },
-  { path: '/stacks', name: ROUTE_NAMES.stacks, component: StacksView, meta: { destination: 'stacks', title: 'Stacks' } },
   { path: `/agents/:tab(${AGENTS_TAB_PATTERN})?`, name: ROUTE_NAMES.agents, component: AgentsView, meta: { destination: 'agents', title: 'Agents' } },
   { path: `/radio/:tab(${RADIO_TAB_PATTERN})?`, name: ROUTE_NAMES.radio, component: RadioView, meta: { destination: 'radio', title: 'Radio' } },
   // One device in full. Its own segment ("device"), so the tab pattern above never captures it.

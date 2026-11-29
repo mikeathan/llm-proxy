@@ -4,7 +4,7 @@ import type { LoopStrategy, Model, AvailableModel, ActiveModel } from './model'
 export type ProviderType = 'local' | 'gemini' | 'openai' | 'openrouter' | 'nvidia' | 'opencode-go'
 // The sections of Settings. Everything about models (the models, providers and keys, the local engine, routing and the model
 // processes) is on the Models page (Constitution III.8 as amended 2026-11-26).
-export type SettingsTab = 'appearance' | 'memory' | 'storage' | 'limits' | 'guardrails' | 'security' | 'communication' | 'search' | 'agents' | 'sign-in'
+export type SettingsTab = 'appearance' | 'memory' | 'storage' | 'limits' | 'guardrails' | 'security' | 'communication' | 'search' | 'agents' | 'sign-in' | 'stacks' | 'weather'
 
 export interface APIKeyItem {
   id: string
@@ -184,6 +184,49 @@ export interface SearchConfig {
   max_results?: number
 }
 
+// The one place and forecast service the whole app reads weather for (backend models.WeatherConfig, ADR-0092). The service's key is a stored secret
+// (category "weather"), never part of this block. Coordinates are stored rounded to 0.1 degree.
+export interface WeatherPlace {
+  name: string
+  latitude: number
+  longitude: number
+}
+
+export interface WeatherConfig {
+  provider?: string
+  place?: WeatherPlace
+}
+
+// One forecast service as the backend describes it (config.weather_providers), so the screen hardcodes no list, region or key rule.
+export interface WeatherProviderInfo {
+  id: string
+  label: string
+  region?: string
+  requires_key: boolean
+  key_help?: string
+}
+
+export interface WeatherTestHour {
+  time: string
+  condition: string
+  temperature?: number
+  precipitation_probability?: number
+  wind?: number
+}
+
+export interface WeatherTestDay {
+  date: string
+  condition: string
+  high?: number
+  low?: number
+  precipitation_probability?: number
+}
+
+// What POST /admin/api/weather/test answers: the forecast the app would show, or why it cannot (state names the kind of problem).
+export type WeatherTestResult =
+  | { ok: true; place: string; timezone: string; hours: WeatherTestHour[]; days: WeatherTestDay[]; attribution: string; stale: boolean; problem?: string }
+  | { ok: false; state: 'not_set_up' | 'no_key' | 'key_refused' | 'unavailable'; problem: string }
+
 export interface WebhookInfo {
   url: string
   pending_updates: number
@@ -257,6 +300,8 @@ export interface GlobalConfig {
   // Backend-driven search-provider option list (mirrors loop_strategy_options).
   // The Settings dropdown is driven by this; constants/search.ts is a fallback.
   search_providers?: string[]
+  weather?: WeatherConfig
+  weather_providers?: WeatherProviderInfo[]
   agent_defaults: AgentDefaults
   provider_defaults?: Record<string, AgentDefaults>
   loop_strategy_options?: string[]

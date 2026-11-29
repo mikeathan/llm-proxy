@@ -12,12 +12,12 @@ describe('buildNavigation', () => {
     expect(buildNavigation(base).map((i) => i.label)).toEqual(['Dashboard', 'Assistant', 'Workspace', 'Automations', 'Network', 'Agents', 'Radio', 'Reminders', 'Newsroom', 'Models', 'Activity', 'Settings'])
   })
 
-  it('shows a stack only while it has a module on, and offers "Add a stack" only while one is off', () => {
+  it('shows a stack only while it has a module on, and has no "Add a stack" entry (Settings → Stacks switches one back on)', () => {
     const ids = (stacksOn?: Set<string> | null) => buildNavigation({ ...base, stacksOn }).map((i) => i.id)
     expect(ids(null)).toEqual(['dashboard', 'assistant', 'workspace', 'automations', 'network', 'agents', 'radio', 'reminders', 'newsroom', 'models', 'activity', 'settings']) // unknown: everything
     expect(ids(new Set(['network', 'agents', 'radio', 'reminders', 'newsroom']))).not.toContain('stacks')
-    expect(ids(new Set(['agents']))).toEqual(['dashboard', 'assistant', 'workspace', 'automations', 'agents', 'stacks', 'models', 'activity', 'settings'])
-    expect(ids(new Set())).toEqual(['dashboard', 'assistant', 'workspace', 'automations', 'stacks', 'models', 'activity', 'settings'])
+    expect(ids(new Set(['agents']))).toEqual(['dashboard', 'assistant', 'workspace', 'automations', 'agents', 'models', 'activity', 'settings'])
+    expect(ids(new Set())).toEqual(['dashboard', 'assistant', 'workspace', 'automations', 'models', 'activity', 'settings'])
   })
 
   it('opens Network and Radio on their own page, never on a board of the dashboard', () => {

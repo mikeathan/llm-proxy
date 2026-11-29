@@ -488,4 +488,3 @@ func TestWorkspaceService_DeleteRunByID_LegacyRunPurgesHistory(t *testing.T) {
 		t.Errorf("expected legacy run to be purged from history, got %d entries", len(loaded.History))
 	}
 }
-

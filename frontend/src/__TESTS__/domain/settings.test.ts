@@ -12,9 +12,9 @@ describe('getSettingsTabGroups', () => {
   it('places each section where the operator would look for it', () => {
     const bySection = Object.fromEntries(getSettingsTabGroups().map((g) => [g.id, g.sections]))
     expect(bySection).toEqual({
-      general: ['agents', 'memory', 'storage'],
+      general: ['agents', 'memory', 'storage', 'stacks'],
       safety: ['security', 'sign-in', 'limits', 'guardrails'],
-      connectors: ['communication', 'search'],
+      connectors: ['communication', 'search', 'weather'],
       appearance: ['appearance'],
     })
   })

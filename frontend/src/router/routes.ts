@@ -80,9 +80,6 @@ export const toAgents = (tab?: AgentsTab): RouteLocationNamedRaw => ({
   params: tab ? { tab } : {},
 })
 
-/** The list of stacks, where one that is off is switched on. */
-export const toStacks = (): RouteLocationNamedRaw => ({ name: ROUTE_NAMES.stacks })
-
 /** The Radio page; without a tab it opens on Listening. */
 export const toRadio = (tab?: RadioTab): RouteLocationNamedRaw => ({
   name: ROUTE_NAMES.radio,

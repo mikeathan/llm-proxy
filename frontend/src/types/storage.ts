@@ -17,6 +17,16 @@ export interface StorageRow {
   keep_for?: number
 }
 
+/** A group of rows on the Storage card: the core's own stores, one stack's files, the workspaces, or the files nothing describes (`other`). */
+export interface StorageGroup {
+  id: string
+  label: string
+  rows: StorageRow[]
+  /** The rows' sizes added up. */
+  bytes: number
+  other: boolean
+}
+
 /** One button the Storage card offers on the Newsroom's file: the words, the question it asks first, and the line it says afterwards. */
 export interface StorageAction {
   id: 'read-list' | 'feed'

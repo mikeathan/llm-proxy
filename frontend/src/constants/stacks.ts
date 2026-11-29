@@ -6,7 +6,7 @@ export const STACK_LOAD_FAILED = 'The modules could not be read. Check that the 
 export const STACK_SWITCH_FAILED = 'The switch could not be changed. Try again.'
 
 export const STACKS_GROUP_LABEL = 'Stacks'
-export const STACKS_INTRO = 'Every stack and whether anything of it is on. A stack with nothing on has no menu entry and no board on the dashboard; open its modules to switch one on.'
+export const STACKS_INFO = 'Every stack and whether anything of it is on. A stack with nothing on has no menu entry and no board on the dashboard; open its modules to switch one on.'
 export const STACKS_MODULES_LINK = 'Open its modules'
 export const stackStateLine = (on: number, total: number): string => (on === 0 ? `Off: none of its ${total} modules is on` : `On: ${on} of ${total} modules`)
 
@@ -41,13 +41,13 @@ export const STACK_ALL_OFF_LABEL = 'Switch stack off'
 export const STACK_ALL_LABEL = 'Switch this stack on or off, which switches all of its modules'
 export const stackOffTitle = (title: string): string => `Switch ${title} off?`
 export const STACK_OFF_MESSAGE =
-  'Switching the stack off switches off every module of it that is on, so it stops watching and sending. Your settings and what it already found are kept, and its menu entry and dashboard board are hidden until a module is switched on again.'
+  'Switching the stack off switches off every module of it that is on, so it stops watching and sending. Your settings and what it already found are kept, and its menu entry and dashboard board are hidden until a module is switched on again. To bring the stack back, open Settings → Stacks.'
 export const STACK_OFF_CONFIRM = 'Switch off'
 export const stackOnTitle = (title: string): string => `Switch every ${title} module on?`
 export const STACK_ON_MESSAGE =
   'Switching the stack on switches on every module of it that is off, including the ones that scan, listen or send. Each module says what it does under About, and a module the Guardrails block stays blocked. You can switch any of them off again one by one, or the whole stack off at once.'
 export const STACK_ON_CONFIRM = 'Switch stack on'
-export const STACK_IS_OFF_LINE = 'Off: no module of this stack is on. Switch one on below to bring the stack back.'
+export const STACK_IS_OFF_LINE = 'Off: no module of this stack is on. Switch one on below to bring the stack back. This page stays reachable from Settings → Stacks.'
 
 export const LEFT_BLOCKED_PREFIX = 'Now waiting for it: '
 

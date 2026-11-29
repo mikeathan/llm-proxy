@@ -141,6 +141,56 @@ func (n *NetworkTools) OpenAccepting(ctx context.Context, targetURL, accept stri
 // OpenWith is OpenAccepting for a service that needs request headers of its own (an API key). The guard path is the same;
 // the caller must never put a header it would not want a log to hold, and the failure log names the URL only.
 func (n *NetworkTools) OpenWith(ctx context.Context, targetURL, accept string, headers map[string]string) (*http.Response, error) {
+	return n.open(ctx, targetURL, targetURL, accept, headers, n.httpClient)
+}
+
+// OpenCredentialed is OpenWith for a request that carries a credential, in a header or in the address (secret is added to publicURL's query). The
+// credential is kept out of every log line and error (the address is shown without it), and a redirect is not followed, so a key is never sent to
+// whatever address an answer points at. The guard path is otherwise the same.
+func (n *NetworkTools) OpenCredentialed(ctx context.Context, publicURL string, secret url.Values, accept string, headers map[string]string) (*http.Response, error) {
+	target := publicURL
+	if len(secret) > 0 {
+		sep := "?"
+		if strings.Contains(publicURL, "?") {
+			sep = "&"
+		}
+		target += sep + secret.Encode()
+	}
+	client := *n.httpClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := n.open(ctx, target, publicURL, accept, headers, &client)
+	if err != nil {
+		return nil, scrubSecrets(err, target, publicURL, secret, headers)
+	}
+	return resp, nil
+}
+
+// scrubSecrets rewrites an error so it names publicURL, never the address with its key, and holds no secret value (as typed or percent-encoded).
+func scrubSecrets(err error, target, publicURL string, secret url.Values, headers map[string]string) error {
+	var se *StatusError
+	if errors.As(err, &se) {
+		return err
+	}
+	text := strings.ReplaceAll(err.Error(), target, publicURL)
+	var values []string
+	for _, vs := range secret {
+		values = append(values, vs...)
+	}
+	for name, v := range headers {
+		if !strings.EqualFold(name, "Accept") {
+			values = append(values, v)
+		}
+	}
+	for _, v := range values {
+		if v != "" {
+			text = strings.ReplaceAll(strings.ReplaceAll(text, v, "***"), url.QueryEscape(v), "***")
+		}
+	}
+	return errors.New(text)
+}
+
+// open is the guarded GET behind OpenWith and OpenCredentialed. logURL is what a log line or error may name.
+func (n *NetworkTools) open(ctx context.Context, targetURL, logURL, accept string, headers map[string]string, client *http.Client) (*http.Response, error) {
 	cfg := n.configProvider(ctx)
 	if !cfg.Enabled {
 		return nil, ErrNetworkDisabled
@@ -174,10 +224,10 @@ func (n *NetworkTools) OpenWith(ctx context.Context, targetURL, accept string, h
 		req.Header.Set(name, value)
 	}
 
-	resp, err := n.httpClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		n.logger.Error("Network fetch failed", "url", targetURL, "error", err)
-		return nil, fmt.Errorf("failed to fetch content from '%s': %s", targetURL, err.Error())
+		n.logger.Error("Network fetch failed", "url", logURL, "error", strings.ReplaceAll(err.Error(), targetURL, logURL))
+		return nil, fmt.Errorf("failed to fetch content from '%s': %s", logURL, strings.ReplaceAll(err.Error(), targetURL, logURL))
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()

@@ -547,3 +547,23 @@ func TestNetworkTools_DialContext_NamesWhyAPrivateAddressIsRefused(t *testing.T)
 		t.Errorf("an address that is blocked by name is not 'LAN access is off': %v", err)
 	}
 }
+
+// A request that carries a credential must never put it in an error: the address is named without its key, and a key sent in a header is removed too.
+func TestScrubSecrets_NamesTheAddressWithoutItsKey(t *testing.T) {
+	secret := url.Values{"key": {"s3cr/t key"}}
+	public := "https://api.example.test/v1/forecast.json?q=51.5,-0.1"
+	target := public + "&" + secret.Encode()
+	err := scrubSecrets(fmt.Errorf("failed to fetch content from '%s': Get %q: dial tcp: no route; header apikey-123 sent", target, target), target, public, secret, map[string]string{"apikey": "apikey-123", "Accept": "application/json"})
+	for _, leaked := range []string{"s3cr/t key", "s3cr%2Ft+key", "apikey-123"} {
+		if strings.Contains(err.Error(), leaked) {
+			t.Errorf("%q leaked into %q", leaked, err.Error())
+		}
+	}
+	if !strings.Contains(err.Error(), "api.example.test/v1/forecast.json?q=51.5,-0.1") {
+		t.Errorf("the address without its key should still be named: %q", err.Error())
+	}
+	status := &StatusError{Code: 401, Status: "401 Unauthorized"}
+	if got := scrubSecrets(status, target, public, secret, nil); got != error(status) {
+		t.Error("a status error passes through unchanged, so a caller can still act on the code")
+	}
+}

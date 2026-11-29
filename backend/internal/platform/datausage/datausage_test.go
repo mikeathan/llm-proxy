@@ -66,6 +66,32 @@ func TestMeasure_NamesWhatItKnowsAndHidesNothing(t *testing.T) {
 	}
 }
 
+// A database's side files (-wal, -shm, -journal) are counted in the database's row, so a stack's database is one row, not four. A side file of
+// something no kind names stays its own row.
+func TestMeasure_SideFilesJoinTheirDatabase(t *testing.T) {
+	root := t.TempDir()
+	touch(t, filepath.Join(root, "radio.db"), 100)
+	touch(t, filepath.Join(root, "radio.db-shm"), 32)
+	touch(t, filepath.Join(root, "radio.db-wal"), 4)
+	touch(t, filepath.Join(root, "radio.db-journal"), 1)
+	touch(t, filepath.Join(root, "stray.db-wal"), 9)
+	kinds := []Kind{{ID: "radio", Title: "radio.db", Owner: "radio", Names: []string{"radio.db"}}}
+	rows, err := Measure(root, kinds, dirSize, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]Row{}
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	if r := byID["radio"]; r.Bytes != 137 || len(r.Entries) != 4 || !r.Described {
+		t.Errorf("the database and its three side files are one described row: %+v", r)
+	}
+	if r := byID["other:stray.db-wal"]; r.Described {
+		t.Errorf("a side file of an unknown database is not described: %+v", r)
+	}
+}
+
 // A folder that cannot be read is an error, never an empty report.
 func TestMeasure_AnUnreadableRootIsAnError(t *testing.T) {
 	if _, err := Measure(filepath.Join(t.TempDir(), "absent"), nil, nil, time.Now()); err == nil {

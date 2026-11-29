@@ -11,7 +11,7 @@ import (
 // under the folder appears as its own row until it is added here (datausage.Measure).
 func TestCoreStoreKinds_DescribeEveryDocumentedName(t *testing.T) {
 	documented := []string{"settings.yml", "registry.json", "secrets.json", "master.key", "master.key.hash", "orchestrator.db", "orchestrator.db-wal",
-		"vulnindex.json", "decoys.json", "identities.json", "devices.json", "profiles", "meta", "runs", "logs", "templates", "auth.json",
+		"vulnindex.json", "dashboard.json", "topics.json", "netaudit-web-templates", ".setup-paths", "decoys.json", "identities.json", "devices.json", "profiles", "meta", "runs", "logs", "templates", "auth.json",
 		"router-history.json", "network-history.json", "ubuntu-security.json", "destination-owners.bin", "destination-places.bin"}
 	for _, name := range documented {
 		found := false
@@ -39,6 +39,21 @@ func TestStackStoreKinds_NameEveryHostedStacksFiles(t *testing.T) {
 		}
 	}
 	t.Fatalf("no kind names reminders.db for the Reminders stack: %+v", kinds)
+}
+
+// The workspaces folder is one row, the people's, never also a file nobody described; its size is still in the total.
+func TestWithoutWorkspaces(t *testing.T) {
+	rows := []datausage.Row{{ID: "settings"}, {ID: "other:workspaces", Bytes: 5}}
+	kept, inside := withoutWorkspaces(rows, "/data", "/data/workspaces")
+	if !inside || len(kept) != 1 || kept[0].ID != "settings" {
+		t.Errorf("a workspaces folder in the data folder leaves the rows: %+v %v", kept, inside)
+	}
+	if kept, inside := withoutWorkspaces(rows, "/data", "/elsewhere/workspaces"); inside || len(kept) != 2 {
+		t.Errorf("a workspaces folder elsewhere changes nothing: %+v %v", kept, inside)
+	}
+	if kept, inside := withoutWorkspaces(rows, "/data", ""); inside || len(kept) != 2 {
+		t.Errorf("no workspaces folder changes nothing: %+v %v", kept, inside)
+	}
 }
 
 func TestLevelWord(t *testing.T) {

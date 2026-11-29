@@ -99,7 +99,7 @@ func TestValidateAutomation_LoopStrategy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := handlers.validateAutomation(&models.Automation{				Name:         "ok-name",
+			err := handlers.validateAutomation(&models.Automation{Name: "ok-name",
 				TaskFile:     "task.md",
 				LoopStrategy: tc.loopStrategy,
 			})
@@ -423,7 +423,7 @@ func TestValidateAutomation_TaskFile(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := handlers.validateAutomation(&models.Automation{				Name:     "ok-name",
+			err := handlers.validateAutomation(&models.Automation{Name: "ok-name",
 				TaskFile: tc.taskFile,
 			})
 			if tc.wantErr && err == nil {
@@ -478,7 +478,7 @@ func TestValidateAutomation_NetworkGrant(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := handlers.validateAutomation(&models.Automation{				Name:         "ok-name",
+			err := handlers.validateAutomation(&models.Automation{Name: "ok-name",
 				TaskFile:     "task.md",
 				NetworkGrant: tc.grant,
 			})

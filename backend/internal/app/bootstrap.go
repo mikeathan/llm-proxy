@@ -28,6 +28,7 @@ import (
 	"llm-proxy/internal/core/runlane"
 	"llm-proxy/internal/core/toolregistry"
 	"llm-proxy/internal/core/tools"
+	"llm-proxy/internal/core/weather"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/memory"
 	"llm-proxy/internal/platform/metrics"
@@ -253,6 +254,7 @@ func (c *Container) BuildAppServices() *AppServices {
 		},
 	)
 	s.wireNetaudit(c.Core.AppCtx.dataMgr)
+	s.wireWeather(c.Core.AppCtx.dataMgr)
 	s.wireAuth(c.Core.AppCtx.dataMgr.RootDir())
 	c.watchConnectorConfig(s)
 	c.initReminders(s)
@@ -520,6 +522,8 @@ type AppServices struct {
 	netaudit *netauditServices
 	// auth is the operator's sign-in; the middleware around the router and the /admin/api/auth routes use it.
 	auth *auth.Service
+	// weather is the one weather reader (ADR-0092): the Settings test reads it now, the Newsroom and others through a port.
+	weather *weather.Service
 }
 
 // flushNetaudit writes now, synchronously, what the Network module holds in memory: the router's refused attempts of the last

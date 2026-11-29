@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"path/filepath"
 	"time"
 
 	"llm-proxy-stacks/sdk"
@@ -33,7 +34,10 @@ var coreStoreKinds = []datausage.Kind{
 	{ID: "network", Title: "Network module records", Owner: "core", Clean: "A factory reset removes the device list, the fingerprints and the decoy record (Settings → Security).",
 		Names: []string{"devices.json", "device-*", "identities.json", "decoys.json", "nearby.json", "phone-home.json", "router-history.json",
 			"hostwatch.json", "footprint-results.json", "testssl.json", "network-*"}},
-	{ID: "templates", Title: "Old playbook folder (no longer read; it can be deleted)", Owner: "core", Names: []string{"templates"}},
+	{ID: "dashboard", Title: "Dashboard boards", Owner: "core", Names: []string{"dashboard.json"}},
+	// Left behind by older versions and read by nothing now: the playbook folder, the Newsroom's first topics file (replaced by watches.json),
+	// the web-check templates (the nuclei checks were removed, v0.51.0) and the setup script's old saved choices (setup.sh keeps them outside this folder).
+	{ID: "legacy", Title: "Old files no version reads now; they can be deleted", Owner: "core", Names: []string{"templates", "topics.json", "netaudit-web-templates", ".setup-paths"}},
 }
 
 // storageSizes measures folders at most once a minute.
@@ -49,15 +53,35 @@ func (s *AppServices) StorageReport(ctx context.Context) (datausage.Report, erro
 		return datausage.Report{}, err
 	}
 	withStackUse(rows, uses)
+	ws := s.AppCtx.WorkspacesDir()
+	rows, inside := withoutWorkspaces(rows, root, ws)
 	r := datausage.Report{Root: root, Rows: rows, Total: datausage.Total(rows), Level: datausage.LevelUnknown}
-	if ws := s.AppCtx.WorkspacesDir(); ws != "" {
-		r.Workspaces = &datausage.Row{ID: "workspaces", Title: "Workspace folders (your own work: size only)", Owner: "people",
-			Entries: []string{ws}, Bytes: storageSizes.Bytes(ws, now), Described: true}
+	if ws != "" {
+		r.Workspaces = &datausage.Row{ID: "workspaces", Title: "Workspaces", Owner: "people", Entries: []string{ws}, Bytes: storageSizes.Bytes(ws, now), Described: true}
+		if inside {
+			r.Total += r.Workspaces.Bytes // the folder sits in the data folder, so it is part of what the folder holds
+		}
 	}
 	if free, size, err := hostwatch.VolumeSpace(root); err == nil {
 		r.Free, r.Size, r.Level = free, size, levelWord(hostwatch.DiskLevel(free, size))
 	}
 	return r, nil
+}
+
+// withoutWorkspaces takes the workspaces folder out of the rows when it sits directly in the data folder: it is shown once, as the people's row, not
+// again as a file nobody described. inside says it was there, so the total still counts it.
+func withoutWorkspaces(rows []datausage.Row, root, ws string) ([]datausage.Row, bool) {
+	if ws == "" || filepath.Clean(filepath.Dir(ws)) != filepath.Clean(root) {
+		return rows, false
+	}
+	name := filepath.Base(ws)
+	kept := make([]datausage.Row, 0, len(rows))
+	for _, r := range rows {
+		if r.ID != "other:"+name {
+			kept = append(kept, r)
+		}
+	}
+	return kept, len(kept) != len(rows)
 }
 
 func levelWord(l int) string {
@@ -81,7 +105,7 @@ func (s *AppServices) stackStoreKinds(ctx context.Context) ([]datausage.Kind, ma
 	for _, h := range s.netaudit.hosts() {
 		m := h.stack.Manifest()
 		for _, f := range m.Storage {
-			kinds = append(kinds, datausage.Kind{ID: "stack:" + m.ID + ":" + f, Title: m.Title + " stack: " + f, Owner: m.ID, Names: []string{f}})
+			kinds = append(kinds, datausage.Kind{ID: "stack:" + m.ID + ":" + f, Title: f, Owner: m.ID, Names: []string{f}})
 		}
 		rep, ok := h.stack.(stacksdk.StorageReporter)
 		if !ok {

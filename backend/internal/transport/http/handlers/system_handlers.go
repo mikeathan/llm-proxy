@@ -57,6 +57,7 @@ func (h *SystemHandlers) AdminConfigHandler(w http.ResponseWriter, r *http.Reque
 		Guardrails:    h.admin.GetGuardrails(),
 		Communication: reg.Communication.MaskedWebhookSecrets(),
 		Search:        reg.Search,
+		Weather:       reg.Weather,
 		RunLogging:    &models.RunLoggingConfig{Enabled: h.admin.RunLoggingEnabled()},
 		Memory:        settings.Memory.HotDefaults(),
 		Reminders:     settings.Reminders.Effective(),
@@ -133,7 +134,7 @@ func writeSystemUpdateError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &notFound):
 		writeJSONError(w, http.StatusBadRequest, notFound.Error())
-	case models.IsSearchConfigError(err) || models.IsSchedulerConfigError(err) || models.IsAgentConfigError(err) || models.IsRemindersConfigError(err):
+	case models.IsSearchConfigError(err) || models.IsWeatherConfigError(err) || models.IsSchedulerConfigError(err) || models.IsAgentConfigError(err) || models.IsRemindersConfigError(err):
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 	default:
 		writeJSONError(w, http.StatusInternalServerError, "failed to update config: "+err.Error())

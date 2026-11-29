@@ -97,7 +97,7 @@ func TestNetauditHandlers_PutScopeLeavesOmittedFieldsAlone(t *testing.T) {
 type stubReadiness struct{ reqs, notices []models.Requirement }
 
 func (s stubReadiness) Check(context.Context) []models.Requirement { return s.reqs }
-func (s stubReadiness) Notices() []models.Requirement                { return s.notices }
+func (s stubReadiness) Notices() []models.Requirement              { return s.notices }
 
 func TestNetauditHandlers_GetReadiness(t *testing.T) {
 	get := func(r NetauditReadiness) map[string]any {
