@@ -253,8 +253,9 @@ func (c *Container) BuildAppServices() *AppServices {
 			EgressEnv:    egressEnv,
 		},
 	)
-	s.wireNetaudit(c.Core.AppCtx.dataMgr)
+	// The weather service comes first: the Newsroom host that wireNetaudit builds hands it to the brief as a port (ADR-0092).
 	s.wireWeather(c.Core.AppCtx.dataMgr)
+	s.wireNetaudit(c.Core.AppCtx.dataMgr)
 	s.wireAuth(c.Core.AppCtx.dataMgr.RootDir())
 	c.watchConnectorConfig(s)
 	c.initReminders(s)

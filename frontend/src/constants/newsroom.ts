@@ -451,6 +451,17 @@ export const watchNewWords = (n: number): string => `${n} new`
 export const WATCH_SOURCE_PROBLEM = 'Source not read'
 export const EDITION_DAY_LABEL = 'My day: reminders'
 export const EDITION_DAY_HINT = 'Your own reminders for today, or for tomorrow in a brief that is ready from noon. Shown only to you, here.'
+export const EDITION_WEATHER_LABEL = 'Weather'
+export const EDITION_WEATHER_HINT = 'The next few hours at the place you chose in Settings → Weather. Shown only here, not in the Telegram summary.'
+export const WEATHER_BLOCK_LABEL = 'Weather'
+export const WEATHER_NOT_SET_UP = 'Weather is not set up.'
+export const WEATHER_SET_UP_LINK = 'Set it up'
+export const WEATHER_UNAVAILABLE = 'The weather could not be read just now, so nothing is said about it.'
+export const weatherOld = (minutes: number): string => `Last forecast, ${minutes} minutes old`
+export const WEATHER_CONDITIONS: Record<string, string> = {
+  clear: 'Clear', partly_cloudy: 'Partly cloudy', cloudy: 'Cloudy', fog: 'Fog', drizzle: 'Drizzle', rain: 'Rain', showers: 'Showers', snow: 'Snow', thunderstorm: 'Thunderstorm',
+}
+export const WEATHER_CONDITION_UNKNOWN = 'Not known'
 export const EDITION_SEND_LABEL = 'Send a short summary to Telegram'
 export const EDITION_SEND_HINT = 'The top stories and the home counts, written to fit a phone. Never your reminders, device names or addresses. Needs Telegram set up as a connector; it carries a link only when Telegram is reached over https.'
 export const DAY_BLOCK_LABEL = 'Your day'

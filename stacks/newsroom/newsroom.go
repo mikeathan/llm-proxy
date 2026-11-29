@@ -169,7 +169,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
 		Storage:  []string{WatchesFile, BriefsFile, BriefPoolFile},
-		Requires: []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortFetch, stacksdk.PortModel, stacksdk.PortNotice, stacksdk.PortSchedule, stacksdk.PortHome, stacksdk.PortDay},
+		Requires: []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortFetch, stacksdk.PortModel, stacksdk.PortNotice, stacksdk.PortSchedule, stacksdk.PortHome, stacksdk.PortDay, stacksdk.PortWeather},
 	}
 }
 
@@ -217,7 +217,7 @@ func (s *Stack) Start(ctx context.Context, h stacksdk.Host) error {
 	if h.Schedule != nil {
 		timing := brief.Timing{Schedule: h.Schedule, Location: func() *time.Location { return s.feedZone(run, "") }}
 		s.collector = &brief.Collector{Timing: timing, Store: briefs, Readers: readers}
-		s.publisher = &brief.Publisher{Timing: timing, Store: briefs, Model: model, Watches: func(since, until time.Time) []brief.WatchLine { return watchLines(store, since, until) }, Home: homeLines(h.Home), Day: dayReader(h.Day), Send: briefSender(h.Notice)}
+		s.publisher = &brief.Publisher{Timing: timing, Store: briefs, Model: model, Watches: func(since, until time.Time) []brief.WatchLine { return watchLines(store, since, until) }, Home: homeLines(h.Home), Day: dayReader(h.Day), Weather: weatherReader(h.Weather), Send: briefSender(h.Notice)}
 	}
 	s.cancel, s.run, s.bg = cancel, run, &sync.WaitGroup{}
 	// The watches and the briefs each have their own loop, so writing an edition (minutes on a local model) never holds up a watch's check.

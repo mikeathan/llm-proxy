@@ -48,6 +48,15 @@ func dayReader(p stacksdk.Day) func(context.Context, bool) ([]stacksdk.DayItem, 
 	return p.Items
 }
 
+// weatherReader hands the publisher the Weather port, or nil when the host gave none; the weather block is then left out. The forecast is stored with the
+// issue and shown as text: not a model prompt and not part of a message to a connector (ADR-0092).
+func weatherReader(p stacksdk.Weather) func(context.Context, int) (stacksdk.WeatherView, error) {
+	if p == nil {
+		return nil
+	}
+	return p.NextHours
+}
+
 // homeLines reads the Home port for an edition that asks for it, or is nil when the host gave none. The answer is kept as it came, bounded to
 // stacksdk.MaxHomeLines, and goes nowhere but the stored edition: not to a model, not to a fetch, not to a notice (ADR-0077). A port that fails leaves
 // the block out; it never fails the edition.

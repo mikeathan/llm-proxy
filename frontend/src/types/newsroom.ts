@@ -268,6 +268,8 @@ export interface BriefIssue {
   home?: BriefHomeLine[]
   /** The owner's own reminders for the day; absent when the edition does not ask. */
   day?: BriefDay
+  /** The next hours at the owner's place; absent when the edition does not ask. */
+  weather?: BriefWeather
   /** How many different outlets reported the stories the edition could choose from; absent on older editions. */
   outlets_read?: number
   model_calls: number
@@ -309,6 +311,23 @@ export interface BriefDay {
   items: BriefDayItem[]
 }
 
+/** One hour of the weather: `condition` is one of the core's words; a value the service did not give has its `has_` flag off and must not be shown. */
+export interface BriefWeatherHour {
+  time: string
+  condition: string
+  has_temperature?: boolean
+  temperature?: number
+  has_rain_chance?: boolean
+  rain_chance?: number
+}
+
+/** The weather block: a forecast (`view`), nothing set up yet, or a service that could not be read. The last two are never drawn as fine weather. */
+export interface BriefWeather {
+  not_set_up?: boolean
+  unavailable?: boolean
+  view?: { place: string; hours: BriefWeatherHour[]; attribution: string; stale?: boolean; age_minutes?: number }
+}
+
 export interface BriefEdition {
   id: number
   name: string
@@ -327,6 +346,8 @@ export interface BriefEdition {
   home?: boolean
   /** Adds the Your day block: the owner's reminders for the day. */
   day?: boolean
+  /** Adds the weather block: the next hours at the place set in Settings → Weather. */
+  weather?: boolean
   /** The connector type a short summary of each scheduled brief goes to ("telegram"); absent sends none. */
   send_to?: string
   /** Reading settings, with the server's defaults filled in: stories in a section, top stories, how long a shown story stays out and how old a story may be
@@ -458,6 +479,7 @@ export interface BriefEditionEdit {
   watches: boolean
   home: boolean
   day: boolean
+  weather: boolean
   /** "telegram", or "" to send nothing. */
   send_to: string
   collect_every: string

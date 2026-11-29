@@ -95,6 +95,9 @@ type Issue struct {
 	// Day is the owner's own reminders for the day, when the edition asks for them (ADR-0083): read after the model has written the sections, so no model call
 	// ever sees a title, and never sent on to a connector.
 	Day *DayBlock `json:"day,omitempty"`
+	// Weather is the next hours at the owner's place, when the edition asks for them (ADR-0092): read after the model has written the sections, so no model
+	// call sees it, and kept as the forecast was when the edition was made.
+	Weather *WeatherBlock `json:"weather,omitempty"`
 	// SentAt is when the short summary of this issue went to the edition's connector; zero while it has not (or the edition sends none).
 	SentAt time.Time `json:"sent_at,omitzero"`
 	// SendState is why the summary has not gone out, as one of the fixed Send* words and never the connector's own text: it was refused (the connector is not

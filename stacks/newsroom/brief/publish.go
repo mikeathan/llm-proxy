@@ -30,6 +30,8 @@ type Publisher struct {
 	// Day reads the owner's reminders for today or tomorrow; nil leaves the "Your day" block out. It is called after Compose and its answer is only stored:
 	// a title is the owner's own words and never reaches a model, a fetch or a connector (ADR-0083).
 	Day func(ctx context.Context, tomorrow bool) ([]stacksdk.DayItem, error)
+	// Weather reads the next hours of the owner's weather; nil leaves the weather block out. It is called after Compose and its answer is only stored.
+	Weather func(ctx context.Context, n int) (stacksdk.WeatherView, error)
 	// Send tells a connector the short summary of a scheduled issue; nil sends nothing. The core words the message.
 	Send func(ctx context.Context, channel string, req stacksdk.BriefNoticeRequest) error
 
@@ -117,6 +119,9 @@ func (p *Publisher) make(ctx context.Context, editionID int64, readyFor time.Tim
 	}
 	if edition.Day && p.Day != nil {
 		is.Day = dayBlock(ctx, p.Day, *edition)
+	}
+	if edition.Weather && p.Weather != nil {
+		is.Weather = weatherBlock(ctx, p.Weather)
 	}
 	if edition.Watches && p.Watches != nil {
 		is.Watches = p.Watches(p.since(editionID, now), now)
