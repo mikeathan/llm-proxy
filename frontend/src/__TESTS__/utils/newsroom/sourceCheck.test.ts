@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { channelName, regionProblem, sourceProblem } from '../../../utils/newsroom/sourceCheck'
+import { accountRef, channelName, regionProblem, sourceProblem } from '../../../utils/newsroom/sourceCheck'
 import type { NewsroomSource } from '../../../types/newsroom'
 
 const p = (s: NewsroomSource) => sourceProblem(s)
@@ -35,6 +35,19 @@ describe('sourceProblem', () => {
     expect(p({ kind: 'xsearch', target: 'x'.repeat(181) })).toBe('')
     expect(p({ kind: 'xsearch', target: 'x'.repeat(182) })).not.toBe('')
     expect(p({ kind: 'xsearch', target: '' })).toBe('')
+  })
+  it('reduces a pasted Mastodon account and checks the user name and the server', () => {
+    expect(accountRef('@Mastodon@Mastodon.social', '')).toEqual({ user: 'Mastodon', host: 'mastodon.social' })
+    expect(accountRef('https://fosstodon.org/@fosstodon/117?x=1', 'mastodon.social')).toEqual({ user: 'fosstodon', host: 'fosstodon.org' })
+    expect(accountRef('https://mastodon.social/users/Mastodon', '')).toEqual({ user: 'Mastodon', host: 'mastodon.social' })
+    expect(accountRef(' @Mastodon ', 'https://Mastodon.social/')).toEqual({ user: 'Mastodon', host: 'mastodon.social' })
+    expect(p({ kind: 'mastodonuser', target: '@Mastodon@mastodon.social' })).toBe('')
+    expect(p({ kind: 'mastodonuser', target: 'Mastodon', instance: 'mastodon.social' })).toBe('')
+    expect(p({ kind: 'mastodonuser', target: 'Mastodon' })).not.toBe('')
+    expect(p({ kind: 'mastodonuser', target: 'a b', instance: 'mastodon.social' })).not.toBe('')
+    expect(p({ kind: 'mastodonuser', target: '../x', instance: 'mastodon.social' })).not.toBe('')
+    expect(p({ kind: 'mastodonuser', target: 'Mastodon', instance: 'nothost' })).not.toBe('')
+    expect(p({ kind: 'mastodonuser', target: '' })).toBe('')
   })
   it('says nothing about an empty field', () => {
     expect(p({ kind: 'feed', target: '' })).toBe('')

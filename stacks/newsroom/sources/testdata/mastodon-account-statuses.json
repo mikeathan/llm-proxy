@@ -1,0 +1,47 @@
+[
+ {
+  "id": "117625790631441803",
+  "created_at": "2026-11-16T11:05:27.567Z",
+  "in_reply_to_id": null,
+  "sensitive": false,
+  "spoiler_text": "",
+  "visibility": "public",
+  "language": "en",
+  "url": "https://mastodon.social/@Mastodon/117625790631441803",
+  "content": "<p>Update on <a href=\"https://mastodon.social/tags/Plushtodon\" class=\"mention hashtag\" rel=\"tag\">#<span>Plushtodon</span></a> pre-orders: The plushies are going through German customs on the way to our warehouse, after which they’ll start getting shipped out. Unfortunately we could not meet the early November deadline that we promised due to delays outside our control. You will get an email once your order is dispatched. You can still pre-order if you haven’t yet!</p><p><a href=\"https://shop.joinmastodon.org/products/pre-order-mastodon-plushie-20cm-plushtodon\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">shop.joinmastodon.org/products</span><span class=\"invisible\">/pre-order-mastodon-plushie-20cm-plushtodon</span></a></p>",
+  "reblog": null,
+  "account": {
+   "acct": "Mastodon"
+  }
+ },
+ {
+  "id": "117466985005297414",
+  "created_at": "2026-10-19T09:59:05.999Z",
+  "in_reply_to_id": "117466983307949301",
+  "sensitive": false,
+  "spoiler_text": "",
+  "visibility": "public",
+  "language": "en",
+  "url": "https://mastodon.social/@Mastodon/117466985005297414",
+  "content": "<p>We didn’t want to require you to have a GitHub profile to report issues or suggest ideas, so starting now you can do it on our new community forum. </p><p>You can also vote for other people’s ideas to keep things manageable. It’s the main place we’ll be looking for feedback!</p><p><a href=\"https://community.joinmastodon.org/\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"\">community.joinmastodon.org/</span><span class=\"invisible\"></span></a></p>",
+  "reblog": null,
+  "account": {
+   "acct": "Mastodon"
+  }
+ },
+ {
+  "id": "117466983307949301",
+  "created_at": "2026-10-19T09:58:40.113Z",
+  "in_reply_to_id": null,
+  "sensitive": false,
+  "spoiler_text": "",
+  "visibility": "public",
+  "language": "en",
+  "url": "https://mastodon.social/@Mastodon/117466983307949301",
+  "content": "<p><a href=\"https://mastodon.social/tags/Mastodon\" class=\"mention hashtag\" rel=\"tag\">#<span>Mastodon</span></a> is getting a new look in our upcoming 5.0 release.</p><p>We wrote a bit more about our design process and how we approach community input. If you’re on mastodon.social you will see the new design tomorrow, on Tuesday. We rely on your feedback!</p><p><a href=\"https://blog.joinmastodon.org/2026/10/5.0-a-closer-look/\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">blog.joinmastodon.org/2026/10/</span><span class=\"invisible\">5.0-a-closer-look/</span></a></p>",
+  "reblog": null,
+  "account": {
+   "acct": "Mastodon"
+  }
+ }
+]

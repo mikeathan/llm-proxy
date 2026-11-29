@@ -59,6 +59,19 @@ func TestLookupRouteReadsAnXSearchThroughTheNewsFeed(t *testing.T) {
 	}
 }
 
+func TestLookupRouteTakesAMastodonAccountAndRefusesABadNameWithNoRequest(t *testing.T) {
+	f := &pageFetch{body: `{"error":"not here"}`}
+	s := start(t, "", f)
+	got, err := s.Handle(context.Background(), lookupReq("kind=mastodonuser&target=a%20b&instance=mastodon.social"))
+	if err != nil || !strings.Contains(string(got.Body), "problem") || f.count() != 0 {
+		t.Fatalf("a bad name is a problem with no request: %s, %v (%d reads)", got.Body, err, f.count())
+	}
+	got, err = s.Handle(context.Background(), lookupReq("kind=mastodonuser&target=%40Mastodon%40Mastodon.social"))
+	if err != nil || !strings.Contains(string(got.Body), "problem") || f.count() != 1 || f.reads[0] != "https://mastodon.social/api/v1/accounts/lookup?acct=Mastodon" {
+		t.Errorf("a pasted account is read on its own server: %s, %v, %v", got.Body, err, f.reads)
+	}
+}
+
 func TestLookupRouteAnswersAPreview(t *testing.T) {
 	f := &pageFetch{body: channelPage}
 	s := start(t, "", f)

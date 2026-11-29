@@ -4,7 +4,7 @@
   "description": "Newsroom tools: follow a watch (a name and the sources to read) and list the watches being followed.",
   "runtime": {
     "newsroom_follow": {
-      "description": "Follow a new watch in the Newsroom: the Newsroom reads its sources on a timer and keeps what is new in the owner's feed. Use it when the user says 'keep an eye on …', 'follow …' or 'tell me when … has news'. A watch made here only fills the feed; it never sends a message and has no channel (the user picks one in the Newsroom screen). Each source is a kind and a target: 'feed' (an RSS or Atom URL, or a GitHub releases feed), 'hackernews' (a search word), 'mastodon' (a tag, with the instance), 'page' (a web page URL, watched for changes) or 'telegram' (a public channel name). Pass only sources the user named or that you know are real; do not invent URLs. 'interval' is optional (for example '1h'; the default and the shortest allowed are applied). The result describes the watch made: repeat its name and sources to the user. If this tool returns an error, the watch was NOT saved: tell the user.",
+      "description": "Follow a new watch in the Newsroom: the Newsroom reads its sources on a timer and keeps what is new in the owner's feed. Use it when the user says 'keep an eye on …', 'follow …' or 'tell me when … has news'. A watch made here only fills the feed; it never sends a message and has no channel (the user picks one in the Newsroom screen). Each source is a kind and a target: 'feed' (an RSS or Atom URL, or a GitHub releases feed), 'hackernews' (a search word), 'mastodon' (a tag, with the instance), 'mastodonuser' (one account's posts: the user name, with the instance), 'newssearch' (news headlines for search words), 'xsearch' (public X posts for search words), 'page' (a web page URL, watched for changes) or 'telegram' (a public channel name). Pass only sources the user named or that you know are real; do not invent URLs. 'interval' is optional (for example '1h'; the default and the shortest allowed are applied). The result describes the watch made: repeat its name and sources to the user. If this tool returns an error, the watch was NOT saved: tell the user.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -42,17 +42,20 @@
                     "feed",
                     "hackernews",
                     "mastodon",
+                    "mastodonuser",
+                    "newssearch",
                     "page",
-                    "telegram"
+                    "telegram",
+                    "xsearch"
                   ]
                 },
                 "target": {
                   "type": "string",
-                  "description": "The URL, search word, tag or channel name."
+                  "description": "The URL, search word, tag, user name or channel name."
                 },
                 "instance": {
                   "type": "string",
-                  "description": "For mastodon only: the instance host, e.g. 'mastodon.social'."
+                  "description": "For mastodon and mastodonuser only: the instance host, e.g. 'mastodon.social'."
                 },
                 "label": {
                   "type": "string",

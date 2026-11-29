@@ -34,6 +34,16 @@ func CheckTag(tag string) error {
 	return nil
 }
 
+var accountRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,59}$`)
+
+// CheckAccount says whether user is a Mastodon user name as it is written in an address: letters, digits, underscores, dots and dashes, with no server.
+func CheckAccount(user string) error {
+	if !accountRe.MatchString(user) {
+		return errors.New("a Mastodon account is a user name such as Mastodon (or Mastodon@mastodon.social), with no spaces")
+	}
+	return nil
+}
+
 // InstanceName reduces what an owner types to a bare host: "https://Mastodon.social/" gives "mastodon.social".
 func InstanceName(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))

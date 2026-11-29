@@ -175,6 +175,7 @@ export const SOURCE_KIND_INFO: Record<SourceKind, SourceKindInfo> = {
   feed: { label: 'News feed or site (RSS, Atom, GitHub releases)', targetLabel: 'Address', hint: 'For example https://go.dev/blog/feed.atom' },
   hackernews: { label: 'Hacker News search', targetLabel: 'Search words', hint: 'Stories matching these words' },
   mastodon: { label: 'Mastodon tag', targetLabel: 'Tag', hint: 'The tag without the #' },
+  mastodonuser: { label: 'Mastodon account', targetLabel: 'Account', hint: 'The user name, such as Mastodon, or the whole address, such as @Mastodon@mastodon.social' },
   newssearch: { label: 'News search (many publishers)', targetLabel: 'Search words', hint: 'Headlines from many outlets. Try inflation, or site:reuters.com when:1d' },
   page: { label: 'Web page (told when it changes)', targetLabel: 'Address', hint: 'The page is read and compared by its visible text' },
   telegram: { label: 'Telegram public channel', targetLabel: 'Channel name', hint: 'The name or the link, such as aipost or t.me/aipost. Adding it is your opt-in' },
@@ -190,6 +191,7 @@ export const SOURCE_PROBLEMS = {
   tag: 'A tag is letters, digits or underscores with no spaces, such as golang.',
   instance: 'The server is a host name such as mastodon.social.',
   instanceMissing: 'Type the Mastodon server, such as mastodon.social.',
+  account: 'An account is a user name with letters, digits, dots, dashes or underscores and no spaces, such as Mastodon.',
   region: 'A region is a language and a country such as en-GB or en-US.',
   xwords: 'Type 1 to 181 characters of search words, such as "claude code". Leave out site: and when:, they are added for you.',
 } as const
@@ -229,6 +231,17 @@ export const SOURCE_GUIDES: Record<SourceKind, SourceGuide> = {
     goodFor: 'New stories on Hacker News about words you choose.',
     steps: ['Type one to three words that describe what you care about.', 'Pick specific words. A broad word such as ai finds new stories at almost every check.'],
     example: 'rust async',
+  },
+  mastodonuser: {
+    name: 'Mastodon account',
+    goodFor: 'The posts one person or organisation writes on Mastodon, with no Mastodon login.',
+    steps: [
+      'Open the account\'s profile in a browser. Its address looks like https://mastodon.social/@Mastodon.',
+      'Paste that address, or type the user name and put the server in Server.',
+      'The account\'s own posts are read. Replies and boosts are left out.',
+    ],
+    example: '@Mastodon@mastodon.social',
+    note: 'A server that hides its posts from visitors cannot be read; the source then shows as failing.',
   },
   newssearch: {
     name: 'News search',
@@ -294,6 +307,7 @@ export const LOOKUP_HINTS: Record<SourceKind, string> = {
   feed: 'Paste a site address and the look-up finds its feed.',
   hackernews: 'Shows the stories this search finds right now.',
   mastodon: 'Shows the latest posts of this tag on this server.',
+  mastodonuser: 'Shows the latest posts of this account.',
   newssearch: 'Shows the latest headlines this search finds.',
   xsearch: 'Shows the latest posts this search finds.',
   page: 'Shows the title and the text that will be compared.',

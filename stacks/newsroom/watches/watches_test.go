@@ -145,7 +145,11 @@ func TestNormalize(t *testing.T) {
 		"bad instance": func(x *Watch) {
 			x.Sources[0] = sources.Spec{Kind: sources.KindMastodon, Instance: "mastodon.social:8080/x", Target: "go"}
 		},
-		"empty search":      func(x *Watch) { x.Sources[0] = sources.Spec{Kind: sources.KindHN, Target: "  "} },
+		"empty search":             func(x *Watch) { x.Sources[0] = sources.Spec{Kind: sources.KindHN, Target: "  "} },
+		"mastodon account no host": func(x *Watch) { x.Sources[0] = sources.Spec{Kind: sources.KindMastodonUser, Target: "Mastodon"} },
+		"mastodon account bad name": func(x *Watch) {
+			x.Sources[0] = sources.Spec{Kind: sources.KindMastodonUser, Instance: "mastodon.social", Target: "../x"}
+		},
 		"x with operator":   func(x *Watch) { x.Sources[0] = sources.Spec{Kind: sources.KindX, Target: "claude site:reuters.com"} },
 		"feed no host":      func(x *Watch) { x.Sources[0].Target = "https:///feed" },
 		"under the floor":   func(x *Watch) { x.Interval = time.Minute },
@@ -170,6 +174,11 @@ func TestNormalize(t *testing.T) {
 	got, err := Normalize(y)
 	if err != nil || got.Sources[0].Target != "aipost" || got.Sources[1].Target != "golang" || got.Sources[1].Instance != "mastodon.social" {
 		t.Errorf("pasted forms must reduce to bare names: %+v, %v", got.Sources, err)
+	}
+	y.Sources = []sources.Spec{{Kind: sources.KindMastodonUser, Target: "@Mastodon@Mastodon.social"}}
+	got, err = Normalize(y)
+	if err != nil || got.Sources[0].Target != "Mastodon" || got.Sources[0].Instance != "mastodon.social" {
+		t.Errorf("a pasted account must reduce to a user name and a server: %+v, %v", got.Sources, err)
 	}
 }
 

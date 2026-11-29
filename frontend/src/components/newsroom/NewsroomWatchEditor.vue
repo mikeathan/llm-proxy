@@ -74,7 +74,7 @@ function applyPick(source: NewsroomSource, picked: { target: string; instance?: 
 
 function setKind(source: NewsroomSource, kind: string) {
   source.kind = kind as SourceKind
-  if (source.kind !== "mastodon" && source.kind !== "newssearch") delete source.instance
+  if (source.kind !== "mastodon" && source.kind !== "mastodonuser" && source.kind !== "newssearch") delete source.instance
 }
 
 // A suggestion fills in what to look for, and the name when none was typed yet; both stay editable.
@@ -128,7 +128,7 @@ function submit() {
         <div class="flex flex-wrap items-end gap-2">
           <SelectInput :model-value="source.kind" :options="SOURCE_KIND_OPTIONS" :label="SOURCE_KIND_LABEL" @update:model-value="setKind(source, $event)" />
         </div>
-        <FormField :label="SOURCE_KIND_INFO[source.kind].targetLabel" :hint="SOURCE_KIND_INFO[source.kind].hint" :error="source.kind === 'mastodon' || (source.kind === 'newssearch' && regionProblem(source)) ? '' : problems[i]">
+        <FormField :label="SOURCE_KIND_INFO[source.kind].targetLabel" :hint="SOURCE_KIND_INFO[source.kind].hint" :error="source.kind === 'mastodon' || source.kind === 'mastodonuser' || (source.kind === 'newssearch' && regionProblem(source)) ? '' : problems[i]">
           <template #default="{ id, describedBy, invalid }">
             <input :id="id" v-model="source.target" :aria-describedby="describedBy" :aria-invalid="invalid" type="text" :maxlength="SOURCE_TARGET_MAX" class="form-control" />
           </template>
@@ -137,7 +137,7 @@ function submit() {
           <summary class="cursor-pointer text-accent-brand">{{ GUIDE_SHOW_LABEL }}</summary>
           <div class="mt-2"><NewsroomSourceGuide :kind="source.kind" /></div>
         </details>
-        <FormField v-if="source.kind === 'mastodon'" :label="SOURCE_INSTANCE_LABEL" :hint="SOURCE_INSTANCE_HINT" :error="problems[i]">
+        <FormField v-if="source.kind === 'mastodon' || source.kind === 'mastodonuser'" :label="SOURCE_INSTANCE_LABEL" :hint="SOURCE_INSTANCE_HINT" :error="problems[i]">
           <template #default="{ id, describedBy, invalid }">
             <input :id="id" v-model="source.instance" :aria-describedby="describedBy" :aria-invalid="invalid" type="text" class="form-control" />
           </template>
