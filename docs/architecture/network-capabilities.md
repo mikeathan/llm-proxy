@@ -8,6 +8,7 @@ Verified against the code on 2026-11-09 (v0.68.0); the platform column comes fro
 
 | Capability | Code | Platform | Where it shows |
 |---|---|---|---|
+| **Scan profiles** (Feature Builder A3: the four ordinary modes as named profiles with a purpose and what each sends; the operator can switch one off in `profiles_off`, refused for chat, audit and recheck; listed by the `capabilities` tool; no free-form flag or script) | `core/netaudit/mode.go` (`Profiles`), `scan.go` (`WithProfileGate`), `scope.go` (`ProfileOn`), `app/scanprofiles.go` | both | the assistant (read-only list) |
 | Device discovery, scan modes `discover` / `ports` / `services` / `checks` / `deep` | `core/netaudit/nmap/`, `scan.go`, `mode.go`; a limited Go prober when nmap is absent | both | Findings, Devices |
 | **Deep check of one device** (intrusive, operator only): **TLS protocol versions and cipher grade** (`tls_weak_protocol`, `tls_weak_cipher`), SSH password login | `deep.go`, `scandeep.go` (`DeepScan`), `encryptionfindings.go` (a closer look with `testssl.sh` when installed, replacing nmap's answer for a port it judged), `DeepCheckDialog.vue`, `DeepCheckResult.vue` | both (needs nmap) | the device's deep-check dialog and Findings |
 | Safe nmap script checks: SMBv1, SMB signing, anonymous FTP, open Redis/Mongo/MQTT/RTSP/VNC/RDP/X11/NFS/rsync/memcached/etcd/kubelet/Docker/ADB/Elasticsearch, Telnet, open proxy, weak SSH algorithms and host keys | `checks.go` (`CheckScriptNames`) | both | Findings |

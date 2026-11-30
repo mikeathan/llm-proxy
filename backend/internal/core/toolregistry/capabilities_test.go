@@ -66,3 +66,23 @@ func hasTool(list []proxy.Tool, name string) bool {
 	}
 	return false
 }
+
+func TestCapabilitiesTool_ListsScanProfilesAndWhichAreOff(t *testing.T) {
+	r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil)
+	r.ScanProfiles = func() []capabilities.Profile {
+		return []capabilities.Profile{
+			{Name: "ports", Purpose: "Open TCP ports.", Sends: "One connection attempt per port.", On: true},
+			{Name: "checks", On: false, Fix: "Ask the operator to switch it on."},
+		}
+	}
+	out, err := r.handlers[models.ToolCapabilities](context.Background(), "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, _ := out.(string)
+	for _, want := range []string{"ports: Open TCP ports. Sends: One connection attempt per port.", "checks: off. Ask the operator to switch it on."} {
+		if !strings.Contains(text, want) {
+			t.Errorf("capabilities output lacks %q:\n%s", want, text)
+		}
+	}
+}

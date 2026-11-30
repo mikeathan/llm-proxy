@@ -5,6 +5,26 @@ import (
 	"testing"
 )
 
+// The profiles are the modes an ordinary scan accepts, in the order a person would reach for them; each says what it is for and
+// what it sends. A profile that cannot be explained does not ship (Feature Builder A3).
+func TestProfiles_AreTheOrdinaryModesEachExplained(t *testing.T) {
+	var got []Mode
+	for _, p := range Profiles(nil) {
+		got = append(got, p.Mode)
+		if p.Label == "" || p.Purpose == "" || p.Sends == "" || !p.On {
+			t.Errorf("%s: a profile needs a label, a purpose, what it sends, and is on unless switched off: %+v", p.Mode, p)
+		}
+	}
+	if !slices.Equal(got, []Mode{ModeDiscover, ModePorts, ModeServices, ModeChecks}) {
+		t.Errorf("profiles = %v", got)
+	}
+	for _, p := range Profiles(func(m Mode) bool { return m != ModeChecks }) {
+		if p.On != (p.Mode != ModeChecks) {
+			t.Errorf("%s: On = %v after only checks was switched off", p.Mode, p.On)
+		}
+	}
+}
+
 func TestMode(t *testing.T) {
 	if !slices.Equal(Modes(), []Mode{ModeChecks, ModeDiscover, ModePorts, ModeServices}) {
 		t.Errorf("Modes() = %v", Modes())

@@ -109,6 +109,7 @@ func TestTool_OnlyOperatorFixableRefusalsStopTheLoop(t *testing.T) {
 	}{
 		{scanscope.ErrScanningOff, true},
 		{netaudit.ErrNmapRequired, true},
+		{netaudit.ErrProfileOff, true},
 		{scanscope.ErrOutOfScope, true},
 		{scanscope.ErrBadEntry, false},
 		{netaudit.ErrBadPorts, false},

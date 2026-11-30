@@ -26,6 +26,18 @@ func (m *memStore) Update(fn func(*models.NetauditConfig) error) error {
 	return nil
 }
 
+func TestScope_ProfileOnFollowsTheStoredList(t *testing.T) {
+	store := &memStore{}
+	scope := NewScope(store, noNames{}, nil)
+	if !scope.ProfileOn(ModeChecks) || !scope.ProfileOn(ModeDiscover) {
+		t.Error("every profile is on until the operator switches one off")
+	}
+	store.cfg.ProfilesOff = []string{"checks"}
+	if scope.ProfileOn(ModeChecks) || !scope.ProfileOn(ModePorts) {
+		t.Errorf("only checks should be off: %v", store.cfg.ProfilesOff)
+	}
+}
+
 type noNames struct{}
 
 func (noNames) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {

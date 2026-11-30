@@ -28,6 +28,24 @@ func find(t *testing.T, entries []Entry, tool string) Entry {
 	return Entry{}
 }
 
+func TestRenderProfiles_NameWhatEachSendsAndWhyOneIsOff(t *testing.T) {
+	out := RenderProfiles([]Profile{
+		{Name: "ports", Label: "Open ports", Purpose: "Which TCP ports answer.", Sends: "A connection attempt per port.", On: true},
+		{Name: "checks", Label: "Safe checks", Purpose: "Weak settings.", Sends: "Service probes and 8 reviewed scripts.", On: false, Fix: "Switch it on in the scan settings."},
+	})
+	for _, want := range []string{"ports: Which TCP ports answer. Sends: A connection attempt per port.", "checks: off. Switch it on in the scan settings."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if !strings.Contains(out, "mode") || strings.Contains(out, "--script") {
+		t.Errorf("the list says to pass a profile as the mode and never shows a flag:\n%s", out)
+	}
+	if RenderProfiles(nil) != "" {
+		t.Error("no profiles, nothing to say")
+	}
+}
+
 func TestBuild_UnavailableToolCarriesItsFix(t *testing.T) {
 	entries := Build(fixture())
 	radio := find(t, entries, models.ToolRadioDigest)

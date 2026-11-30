@@ -71,6 +71,11 @@ func (s *Scope) Policy() scanscope.Policy {
 	return scanscope.PolicyFromCIDRs(s.store.Get().ScanRanges)
 }
 
+// ProfileOn says whether a scan profile is switched on: every one is, until the operator lists it in profiles_off.
+func (s *Scope) ProfileOn(m Mode) bool {
+	return !slices.Contains(s.store.Get().ProfilesOff, string(m))
+}
+
 // View returns the stored scope.
 func (s *Scope) View() ScopeView {
 	cfg := s.store.Get()
