@@ -86,3 +86,25 @@ func TestCapabilitiesTool_ListsScanProfilesAndWhichAreOff(t *testing.T) {
 		}
 	}
 }
+
+// The tool answers "what folders may you use" from the granted folders of the workspace in its context, and says nothing when there are none.
+func TestCapabilitiesTool_ListsTheGrantedFolders(t *testing.T) {
+	r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil)
+	r.GrantedFolders = func(ctx context.Context) []models.FolderGrant {
+		if models.GetWorkspaceID(ctx) != "workspace-1" {
+			return nil
+		}
+		return []models.FolderGrant{{Path: "/home/me/Documents", Mode: models.GrantRead}}
+	}
+	out, err := r.handlers[models.ToolCapabilities](models.WithWorkspaceID(context.Background(), "workspace-1"), "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := out.(string); !strings.Contains(text, "/home/me/Documents: read only") {
+		t.Errorf("the granted folder is missing:\n%s", text)
+	}
+	other, _ := r.handlers[models.ToolCapabilities](models.WithWorkspaceID(context.Background(), "workspace-2"), "{}")
+	if text, _ := other.(string); strings.Contains(text, "Folders the owner granted") {
+		t.Errorf("another workspace must not read the folder section:\n%s", text)
+	}
+}

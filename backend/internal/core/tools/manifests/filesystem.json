@@ -10,7 +10,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Single path to list. Paths are automatically resolved relative to your workspace root. This tool does NOT support native batching; for multiple paths, emit multiple tool call tags."
+            "description": "Single path to list. Relative to your workspace root, or a full path in a granted folder (see capabilities). This tool does NOT support native batching; for multiple paths, emit multiple tool call tags."
           }
         },
         "required": ["path"]
@@ -23,7 +23,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Single path to read. Paths are automatically resolved relative to your workspace root. This tool does NOT support native batching; for multiple files, emit multiple tool call tags."
+            "description": "Single path to read. Relative to your workspace root, or a full path in a granted folder (see capabilities). This tool does NOT support native batching; for multiple files, emit multiple tool call tags."
           },
           "offset": {
             "type": "integer",
@@ -44,7 +44,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Single path to save. Paths are automatically resolved relative to your workspace root. This tool does NOT support native batching; for multiple files, emit multiple tool call tags."
+            "description": "Single path to save. Relative to your workspace root, or a full path in a granted folder (see capabilities). This tool does NOT support native batching; for multiple files, emit multiple tool call tags."
           },
           "content": {
             "type": "string",
@@ -82,7 +82,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Single path to append to. The file must already exist. Paths are automatically resolved relative to your workspace root."
+            "description": "Single path to append to. The file must already exist. Relative to your workspace root, or a full path in a granted folder (see capabilities)."
           },
           "content": {
             "type": "string",

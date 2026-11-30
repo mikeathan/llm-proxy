@@ -28,6 +28,8 @@ type ActiveRunsResponse struct {
 	// admitted to the run scheduler (assistant_running stays true while it
 	// waits), so the UI can show "waiting" instead of a running glow.
 	AssistantQueued bool `json:"assistant_queued"`
+	// AssistantModel is the model the running chat turn was asked to run (the primary when it named none), "" when none is running.
+	AssistantModel string `json:"assistant_model,omitempty"`
 }
 
 // GlobalActiveRunsResponse is the workspace-independent slice of the active
@@ -76,6 +78,7 @@ type ActiveRunsSources struct {
 	AutomationRunning       func(workspaceID string) bool
 	AssistantConversationID func(workspaceID string) string
 	AssistantQueued         func(workspaceID string) bool
+	AssistantModel          func(workspaceID string) string
 	LaneSnapshot            func() runlane.Snapshot
 	// PromoteModelWait serves a queued inbound caller by cancelling the run that
 	// holds the model it waits for (the waiter is granted once that run
@@ -110,6 +113,7 @@ func (h *ActiveRunsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		AutomationRunning:       callBool(h.sources.AutomationRunning, workspaceID),
 		AssistantConversationID: callString(h.sources.AssistantConversationID, workspaceID),
 		AssistantQueued:         callBool(h.sources.AssistantQueued, workspaceID),
+		AssistantModel:          callString(h.sources.AssistantModel, workspaceID),
 	}
 
 	respondJSON(w, resp)

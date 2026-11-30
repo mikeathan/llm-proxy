@@ -206,6 +206,8 @@ export interface ActiveRunsResponse {
   // assistant_queued is true while a chat run is registered but not yet
   // admitted to the run scheduler (assistant_running stays true while waiting).
   assistant_queued?: boolean
+  // assistant_model is the model the running chat turn was asked to run (the primary when it named none); absent when none runs.
+  assistant_model?: string
 }
 
 // GlobalActiveRunsResponse is the workspace-independent slice of the active
@@ -248,6 +250,8 @@ export interface QueuedMessage {
   /** The conversation it was written in; null for a first message whose conversation has no id yet. */
   conversationId: string | null
   runToken: number
+  /** The model the picker showed when it was written ('' = the default), so the message runs on it whatever the picker says later. */
+  model: string
 }
 
 // SessionLifecyclePayload is the parsed payload of a session lifecycle SSE

@@ -27,6 +27,7 @@ import SetupCard from "./SetupCard.vue";
 import FolderSetupCard from "./FolderSetupCard.vue";
 import { useCapabilityPanel } from "../../../composables/assistant/useCapabilityPanel";
 import { useAssistantModel } from "../../../composables/assistant/useAssistantModel";
+import { runningActivitySnapshot } from "../../../composables/assistant/useRunningActivity";
 import { useProfiles } from "../../../composables/assistant/useProfiles";
 import { useHelpers } from "../../../composables/assistant/useHelpers";
 import { useWorkspaceProfile } from "../../../composables/assistant/useWorkspaceProfile";
@@ -73,7 +74,7 @@ const {
 // What the next message runs with. The model is remembered per browser (empty = the primary). The profile belongs to
 // the conversation: a new chat starts with the workspace's (else the default for chats) until one is picked here, and
 // nothing is sent while none was, so a conversation keeps the profile it already has.
-const { model, options: modelOptions } = useAssistantModel();
+const { model, options: modelOptions, primary: primaryModel } = useAssistantModel();
 const { profiles } = useProfiles();
 const { profile: workspaceProfile } = useWorkspaceProfile(toRef(props, "workspaceId"));
 const startProfile = computed(() => defaultProfile(profiles.value, "assistant", workspaceProfile.value));
@@ -112,7 +113,7 @@ const status = computed<{ state: StatusState; label: string }>(() => {
   if (pendingDecision.value) return { state: "running", label: "Waiting for your approval" };
   if (modelBusy.value) return { state: "queued", label: "Waiting for the model" };
   if (loading.value && !sseConnected.value) return { state: "error", label: "Reconnecting to the run" };
-  if (loading.value) return { state: "running", label: "Working" };
+  if (loading.value) return { state: "running", label: liveRunModel.value ? `Working · ${liveRunModel.value}` : "Working" };
   return { state: "neutral", label: "Ready" };
 });
 
@@ -130,9 +131,23 @@ const messageQueue = useMessageQueue({
   runToken, runEnd, loading,
   conversation: currentSessionId,
   workspaceId: () => props.workspaceId,
-  send: (text) => submitText(text),
+  send: (text, queuedModel) => submitText(text, queuedModel),
   restoreDraft,
 });
+// The model the live run is on. A run keeps it whatever the picker says after. This page knows it when it started the run (the picker's
+// value then, "" = the primary); after a reload or on another device it comes from the server's active-runs answer.
+const { assistantModel: serverRunModel, polledWorkspaceId } = runningActivitySnapshot();
+const startedHere = ref<string | null>(null);
+watch(loading, (running) => { if (!running) startedHere.value = null; });
+const liveRunModel = computed(() => {
+  if (!loading.value) return "";
+  if (startedHere.value !== null) return startedHere.value || primaryModel.value;
+  return polledWorkspaceId.value === props.workspaceId ? serverRunModel.value : "";
+});
+const pickedModel = computed(() => model.value || primaryModel.value);
+const modelNote = computed(() =>
+  liveRunModel.value && pickedModel.value && liveRunModel.value !== pickedModel.value ? `${pickedModel.value} applies from your next message.` : "",
+);
 const queuedText = computed(() => messageQueue.queued.value?.text ?? null);
 // Whether the conversation list is open is a per-browser preference on a roomy
 // screen (closed until the operator opens it); on a phone it is a drawer that always
@@ -180,11 +195,12 @@ async function scrollToLatest() {
 // bleed the new run's live reasoning into it), send, then scroll to the new
 // output after the DOM updates. A turn command's turn brings its own agent and
 // helpers, for this message only; the model and the conversation's profile stay.
-async function launchRun(text: string, turn?: CommandTurn) {
+async function launchRun(text: string, turn?: CommandTurn, modelOverride?: string) {
   collapseAllInsets();
+  startedHere.value = modelOverride ?? model.value;
   const helpers = turn ? turn.use_helpers === true : helpersToSend.value;
   await sendMessage(props.workspaceId, text, {
-    model: model.value, profile: profileToSend.value, ...(turn?.agent ? { agent: turn.agent } : {}), ...(helpers && { useHelpers: true }),
+    model: modelOverride ?? model.value, profile: profileToSend.value, ...(turn?.agent ? { agent: turn.agent } : {}), ...(helpers && { useHelpers: true }),
   });
   await scrollToLatest();
 }
@@ -308,15 +324,15 @@ const confirmDelete = (title: string, message: string) =>
 
   // The one way a written message is acted on: a command is answered by the backend, anything else starts a run. A
   // refused command is given back to the box so it can be corrected.
-  async function submitText(text: string) {
+  async function submitText(text: string, modelOverride?: string) {
     if (CAPABILITIES_COMMAND.test(text)) {
       openCapabilities();
       return;
     }
     const command: CommandOutcome = text.startsWith("/") ? await runCommand(text) : { kind: "none" };
     if (command.kind === "refused") restoreDraft(text);
-    else if (command.kind === "turn") await launchRun(command.turn.message, command.turn);
-    else if (command.kind === "none") await launchRun(text);
+    else if (command.kind === "turn") await launchRun(command.turn.message, command.turn, modelOverride);
+    else if (command.kind === "none") await launchRun(text, undefined, modelOverride);
   }
 
   const handleSend = async () => {
@@ -333,7 +349,7 @@ const confirmDelete = (title: string, message: string) =>
   // Sending would replace the live run, so the message is queued behind it. One message waits: a second asks first.
   const queueBehindRun = async (text: string) => {
     if (queuedText.value !== null && !(await confirm({ title: "Replace the queued message?", message: `“${queuedText.value}” has not been sent yet.`, type: "warning", confirmText: "Replace" }))) return;
-    if (messageQueue.enqueue(text)) {
+    if (messageQueue.enqueue(text, model.value)) {
       inputMessage.value = "";
       return;
     }
@@ -571,9 +587,9 @@ const handleDeleteGroup = async (ids: string[]) => {
         :compact="isMobile"
         :can-review="!!currentSessionId"
         :loading="loading"
-        :paused="paused"
         :input-message="inputMessage"
         :queued="queuedText"
+        :model-note="modelNote"
         :workspace-id="workspaceId"
         @send="handleSend"
         @unqueue="messageQueue.remove()"

@@ -2,6 +2,7 @@ package capabilities
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -107,5 +108,28 @@ func TestRender_MarksWhatIsNotAvailableAndSaysHow(t *testing.T) {
 	}
 	if !strings.Contains(out, "network_scan: Scan hosts you own.") {
 		t.Errorf("render lacks the scan line:\n%s", out)
+	}
+}
+
+func TestRenderFolders(t *testing.T) {
+	if got := RenderFolders(nil); got != "" {
+		t.Errorf("no grants must read nothing, got %q", got)
+	}
+	got := RenderFolders([]models.FolderGrant{{Path: "/data/a", Mode: models.GrantRead}, {Path: "/data/b", Mode: models.GrantWrite}})
+	for _, want := range []string{"/data/a: read only", "/data/b: read and change", "full path"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
+	}
+}
+
+func TestRenderFolders_CapsTheList(t *testing.T) {
+	var grants []models.FolderGrant
+	for i := 0; i < maxFoldersListed+3; i++ {
+		grants = append(grants, models.FolderGrant{Path: fmt.Sprintf("/data/%d", i), Mode: models.GrantRead})
+	}
+	got := RenderFolders(grants)
+	if strings.Contains(got, fmt.Sprintf("/data/%d", maxFoldersListed)) || !strings.Contains(got, "and 3 more") {
+		t.Errorf("the cut was not said: %q", got)
 	}
 }

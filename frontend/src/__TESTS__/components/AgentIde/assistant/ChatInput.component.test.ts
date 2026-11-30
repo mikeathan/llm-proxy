@@ -9,7 +9,7 @@ import ChatInput from '../../../../components/AgentIde/assistant/ChatInput.vue'
 const mounted: VueWrapper[] = []
 function mountInput(inputMessage = '', compact = false, canReview = true) {
   const w = mount(ChatInput, {
-    props: { loading: false, paused: false, inputMessage, compact, canReview },
+    props: { loading: false, inputMessage, compact, canReview },
     global: { stubs: { Icon: true, teleport: true } },
     attachTo: document.body,
   })
@@ -32,7 +32,7 @@ afterEach(() => {
 describe('ChatInput tools slot', () => {
   it('shows what the owner puts in the tools group, beside Commands and Memory', () => {
     const w = mount(ChatInput, {
-      props: { loading: false, paused: false, inputMessage: '' },
+      props: { loading: false, inputMessage: '' },
       slots: { tools: '<button data-test="extra-tool">Settings</button>' },
       global: { stubs: { Icon: true, teleport: true } },
       attachTo: document.body,
@@ -64,7 +64,9 @@ describe('ChatInput capabilities', () => {
     const w = mountInput('', true)
     expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count')).toBe('1')
     await w.setProps({ loading: true })
-    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count')).toBe('2')
+    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count'), 'stop alone while the box is empty').toBe('1')
+    await w.setProps({ inputMessage: 'next' })
+    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count'), 'queue beside stop once something is written').toBe('2')
     await w.setProps({ inputMessage: LONG_DRAFT })
     expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count')).toBe('3')
   })
@@ -105,7 +107,7 @@ describe('ChatInput', () => {
 
   it('drops the tools row on a phone while a run streams, and keeps send/stop', () => {
     const w = mount(ChatInput, {
-      props: { loading: true, paused: false, inputMessage: '', compact: true },
+      props: { loading: true, inputMessage: '', compact: true },
       global: { stubs: { Icon: true, teleport: true } },
       attachTo: document.body,
     })
@@ -116,7 +118,7 @@ describe('ChatInput', () => {
 
   it('keeps the tools row on a roomy screen while a run streams', () => {
     const w = mount(ChatInput, {
-      props: { loading: true, paused: false, inputMessage: '', compact: false },
+      props: { loading: true, inputMessage: '', compact: false },
       global: { stubs: { Icon: true, teleport: true } },
       attachTo: document.body,
     })
@@ -166,9 +168,24 @@ describe('ChatInput', () => {
       expect(w.emitted('send')).toHaveLength(1)
     })
 
-    it('keeps send and stop at a touch-sized target', () => {
+    it('draws send round and small, and answers a touch over a 44px area', () => {
       const w = mountInput('hi', true)
-      expect(w.get('button[aria-label="Send"]').classes().join(' ')).toContain('h-11')
+      expect(w.get('button[aria-label="Send"]').classes()).toContain('composer-circle')
+    })
+
+    it('uses the short placeholders', async () => {
+      const w = mountInput('', true)
+      expect(w.get('textarea').attributes('placeholder')).toBe('Message')
+      await w.setProps({ loading: true })
+      expect(w.get('textarea').attributes('placeholder')).toBe('Queue a message')
+    })
+
+    it('shows stop alone while a run goes with an empty box, and not in red', async () => {
+      const w = mountInput('', true)
+      await w.setProps({ loading: true })
+      const stop = w.get('button[aria-label="Stop the run"]')
+      expect(stop.attributes('data-variant')).toBe('secondary')
+      expect(w.find('button[aria-label="Send"]').exists()).toBe(false)
     })
   })
 
@@ -220,7 +237,7 @@ describe('ChatInput toolbar', () => {
   })
 
   it('keeps the box editable while a run is going, and Enter queues the message instead of being ignored', async () => {
-    const w = mount(ChatInput, { props: { loading: true, paused: false, inputMessage: 'next question', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
+    const w = mount(ChatInput, { props: { loading: true, inputMessage: 'next question', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
     const box = w.get('textarea')
     expect(box.attributes('disabled')).toBeUndefined()
     expect(box.attributes('placeholder')).toMatch(/goes next/i)
@@ -231,14 +248,13 @@ describe('ChatInput toolbar', () => {
     expect(w.emitted('send'), 'the owner decides: a live run queues it').toHaveLength(1)
 
     await w.setProps({ loading: false })
-    expect(w.get('textarea').attributes('placeholder')).toBe('Ask the workspace agent…')
+    expect(w.get('textarea').attributes('placeholder')).toBe('Ask the workspace agent')
   })
 
   it('offers to queue beside stop while a run is going, and only when something is written', async () => {
-    const w = mount(ChatInput, { props: { loading: true, paused: false, inputMessage: '', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
+    const w = mount(ChatInput, { props: { loading: true, inputMessage: '', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
     const row = w.get('[data-test="composer-actions"]')
-    const queue = row.get('button[aria-label="Queue message to send when the run finishes"]')
-    expect(queue.attributes('disabled')).toBeDefined()
+    expect(row.find('button[aria-label="Queue message to send when the run finishes"]').exists(), 'nothing to queue yet').toBe(false)
     expect(row.find('button[aria-label="Stop the run"]').exists()).toBe(true)
     expect(row.find('button[aria-label="Send"]').exists()).toBe(false)
     await w.setProps({ inputMessage: 'next' })
@@ -247,8 +263,15 @@ describe('ChatInput toolbar', () => {
     expect(w.emitted('send')).toHaveLength(1)
   })
 
+  it('says which model applies when the picker changed during a run', async () => {
+    const w = mount(ChatInput, { props: { loading: true, inputMessage: '', canReview: false, modelNote: 'Qwen3.6 35B A3B applies from your next message.' }, global: { stubs: { Icon: true, teleport: true } } })
+    expect(w.get('[data-test="model-note"]').text()).toContain('applies from your next message')
+    await w.setProps({ modelNote: '' })
+    expect(w.find('[data-test="model-note"]').exists()).toBe(false)
+  })
+
   it('shows the queued message under the box and lets it be removed', async () => {
-    const w = mount(ChatInput, { props: { loading: true, paused: false, inputMessage: '', canReview: false, queued: 'what about Leeds' }, global: { stubs: { Icon: true, teleport: true } } })
+    const w = mount(ChatInput, { props: { loading: true, inputMessage: '', canReview: false, queued: 'what about Leeds' }, global: { stubs: { Icon: true, teleport: true } } })
     const line = w.get('[data-test="queued-message"]')
     expect(line.text()).toContain('Queued')
     expect(line.text()).toContain('what about Leeds')
@@ -259,12 +282,12 @@ describe('ChatInput toolbar', () => {
   })
 
   it('puts stop in the same row while a run is going', () => {
-    const w = mount(ChatInput, { props: { loading: true, paused: false, inputMessage: '', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
+    const w = mount(ChatInput, { props: { loading: true, inputMessage: '', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
     expect(w.get('[data-test="composer-actions"]').find('button[aria-label="Stop the run"]').exists()).toBe(true)
   })
 
   it('keeps the toolbar while a run is going, with commands unavailable', () => {
-    const w = mount(ChatInput, { props: { loading: true, paused: false, inputMessage: '', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
+    const w = mount(ChatInput, { props: { loading: true, inputMessage: '', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
     expect(w.findAll('button').some((b) => /memory/i.test(b.text()))).toBe(true)
   })
 })

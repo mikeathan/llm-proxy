@@ -30,5 +30,7 @@ export function useAssistantModel() {
     set: (value: string) => { stored!.value = value },
   })
 
-  return { model, options }
+  const primary = computed(() => state.value?.config?.primary_model ?? '')
+
+  return { model, options, primary }
 }

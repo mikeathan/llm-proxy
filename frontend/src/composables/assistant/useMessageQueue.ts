@@ -20,7 +20,7 @@ interface Deps {
   workspaceId: () => string
   /** Where the waiting message is kept; module-level in the app so it outlives the chat's page. */
   store: Ref<QueuedMessage | null>
-  send: (text: string) => Promise<void>
+  send: (text: string, model: string) => Promise<void>
   /** Whether the server has no live chat run in this workspace. */
   isIdle: () => Promise<boolean>
   /** How long to wait for it: the server records a run as over a moment after the run says it completed. */
@@ -44,10 +44,10 @@ export function createMessageQueue(deps: Deps) {
   }
 
   /** Queues the text behind the live run; false when no run is live (the caller sends it) or it is empty. */
-  function enqueue(text: string): boolean {
+  function enqueue(text: string, model: string): boolean {
     const trimmed = text.trim()
     if (!trimmed || !deps.loading.value) return false
-    deps.store.value = { text: trimmed, workspaceId: deps.workspaceId(), conversationId: deps.conversation.value, runToken: deps.runToken.value }
+    deps.store.value = { text: trimmed, workspaceId: deps.workspaceId(), conversationId: deps.conversation.value, runToken: deps.runToken.value, model }
     return true
   }
 
@@ -83,7 +83,7 @@ export function createMessageQueue(deps: Deps) {
     if (deps.workspaceId() !== item.workspaceId) return giveBack(item, `${NOT_SENT}: you moved to another workspace.`)
     if (!(await idleSoon())) return giveBack(item, `${NOT_SENT}: a run is still running.`)
     try {
-      await deps.send(item.text)
+      await deps.send(item.text, item.model)
     } catch {
       giveBack(item, `${NOT_SENT}: it could not be sent.`)
     }
@@ -115,7 +115,7 @@ interface ChatDeps {
   loading: Readonly<Ref<boolean>>
   conversation: Readonly<Ref<string | null>>
   workspaceId: () => string
-  send: (text: string) => Promise<void>
+  send: (text: string, model: string) => Promise<void>
   restoreDraft: (text: string) => void
 }
 

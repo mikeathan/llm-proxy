@@ -254,10 +254,11 @@ func (a *Agent) notifyStepStart(step int) {
 
 // noteSetupNeeded offers the owner the card for a refusal only they can fix. Only an attended web chat gets it: an unattended run and a
 // connector chat have nobody to click, and keep the plain refusal text. The same block is offered once per run.
-func (a *Agent) noteSetupNeeded(ctx context.Context, err error) {
+// It reports whether the owner has a card for it (now or earlier in the run), so the refusal the model reads can say so.
+func (a *Agent) noteSetupNeeded(ctx context.Context, err error) bool {
 	var need *models.SetupNeeded
 	if !errors.As(err, &need) || a.config.Channel != ChannelAssistant || models.IsUnattendedRun(ctx) || models.OriginConnector(ctx) != "" {
-		return
+		return false
 	}
 	targets := need.Targets
 	if len(targets) == 0 {
@@ -269,6 +270,7 @@ func (a *Agent) noteSetupNeeded(ctx context.Context, err error) {
 		}
 		a.notify(EventSetupNeeded, SetupNeededPayload{Kind: string(need.Kind), Target: target, Mode: string(need.Mode), WorkspaceID: a.config.WorkspaceID})
 	}
+	return true
 }
 
 // resetSetupOffered forgets the cards offered, at the start of a run (beside the tool-failure state), so a later run offers its own.

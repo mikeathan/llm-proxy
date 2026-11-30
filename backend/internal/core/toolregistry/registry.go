@@ -137,6 +137,9 @@ type LocalToolRegistry struct {
 	Sessions      *tools.SessionSearchTools
 	// ScanProfiles lists the network scan profiles with whether each is on; the capabilities tool shows them. Nil when scanning is not wired.
 	ScanProfiles func() []capabilities.Profile
+	// GrantedFolders lists the folders the owner granted the workspace in the context, for the capabilities tool. Nil when not wired. It is
+	// read only when the model asks, so the list costs nothing in a chat that never does.
+	GrantedFolders func(ctx context.Context) []models.FolderGrant
 }
 
 func NewLocalToolRegistry(
@@ -747,6 +750,9 @@ func (r *LocalToolRegistry) registerSystemTools() {
 		out := capabilities.Render(capabilities.Build(r.Offers(ctx)))
 		if r.ScanProfiles != nil {
 			out += capabilities.RenderProfiles(r.ScanProfiles())
+		}
+		if r.GrantedFolders != nil {
+			out += capabilities.RenderFolders(r.GrantedFolders(ctx))
 		}
 		return out, nil
 	})

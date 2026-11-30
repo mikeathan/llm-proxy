@@ -49,6 +49,7 @@ type runningTurn struct {
 	cancel         context.CancelFunc
 	done           chan struct{}
 	conversationID string
+	model          string      // the model the turn was asked to run (the primary when it named none), for /active-runs
 	granted        atomic.Bool // true once the run lane admitted the turn
 }
 
@@ -75,7 +76,7 @@ func (s *Service) Run(ctx context.Context, req *Request, log logging.Logger) (Ex
 	req.ConversationID = NormalizeConversationID(req.ConversationID)
 
 	execCtx, cancel := context.WithCancel(context.Background())
-	turn := &runningTurn{cancel: cancel, done: make(chan struct{}), conversationID: req.ConversationID}
+	turn := &runningTurn{cancel: cancel, done: make(chan struct{}), conversationID: req.ConversationID, model: s.modelName(req)}
 	s.replaceTurn(req.WorkspaceID, turn, log)
 	defer s.finishTurn(req.WorkspaceID, turn)
 
@@ -197,6 +198,17 @@ func (s *Service) RunningConversation(workspaceID string) string {
 	if v, ok := s.running.Load(workspaceID); ok {
 		if t, ok := v.(*runningTurn); ok {
 			return t.conversationID
+		}
+	}
+	return ""
+}
+
+// RunningModel is the model the workspace's running turn was asked to run, "" when none is running. It backs /active-runs, so a page
+// opened (or reloaded) mid-run can say which model that run is on instead of guessing from its own picker.
+func (s *Service) RunningModel(workspaceID string) string {
+	if v, ok := s.running.Load(workspaceID); ok {
+		if t, ok := v.(*runningTurn); ok {
+			return t.model
 		}
 	}
 	return ""

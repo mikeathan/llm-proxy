@@ -490,10 +490,12 @@ func (a *Agent) executeSingleToolStep(
 
 	result, err := a.executeTool(toolCtx, tc)
 
+	// The card goes out before the result is written, so the refusal the model reads can say the owner has a button for it.
+	cardShown := err != nil && errors.Is(err, models.ErrToolUnavailable) && a.noteSetupNeeded(ctx, err)
 	mu.Lock()
 	var finalResult any
 	if err != nil {
-		finalResult = toolErrorResult(tc.Function.Name, err, result)
+		finalResult = withSetupNote(toolErrorResult(tc.Function.Name, err, result), cardShown)
 	} else {
 		finalResult = result
 	}
@@ -511,7 +513,6 @@ func (a *Agent) executeSingleToolStep(
 	}
 	if errors.Is(err, models.ErrToolUnavailable) {
 		a.noteTerminalToolFailure(tc.Function.Name, models.UnavailableReason(err))
-		a.noteSetupNeeded(ctx, err)
 		if toolpolicy.FailurePolicyFor(tc.Function.Name) == toolpolicy.WarnOnTerminalError {
 			return false, nil // delivery failure: recorded as a warning, run continues
 		}
@@ -687,12 +688,13 @@ func (a *Agent) resolveGuardrail(ctx context.Context, tc proxy.ToolCall, history
 		}
 		a.deps.Logger.Warn("guardrail check rejected tool call", "name", tc.Function.Name, "error", err)
 		a.notifyGuardrailViolation(tc.Function.Name, err)
-		a.noteSetupNeeded(ctx, err) // a file path outside the granted folders is a card for the owner, never a retry for the model
+		// A file path outside the granted folders is a card for the owner, never a retry for the model.
+		cardShown := a.noteSetupNeeded(ctx, err)
 
 		// Security boundary violations (path outside workspace, blocked system files)
 		// are denied immediately — no approval dialog.
 		if isGuardrailSecurityBoundary(err) {
-			a.appendGuardrailDenial(history, mu, tc, err, denialSecurity)
+			a.appendDenial(history, mu, tc, formatGuardrailError(err, denialSecurity), cardShown)
 			return false, true
 		}
 
@@ -779,9 +781,25 @@ func (a *Agent) awaitGuardrailApproval(ctx context.Context, tc proxy.ToolCall, e
 // the caller's lock, so every denial path reports the outcome the same way and
 // the run continues without the tool.
 func (a *Agent) appendGuardrailDenial(history *[]proxy.Message, mu *sync.Mutex, tc proxy.ToolCall, err error, reason guardrailDenialReason) {
+	a.appendDenial(history, mu, tc, formatGuardrailError(err, reason), false)
+}
+
+// appendDenial records a denial as the tool result; cardShown adds the note that the owner has a button for it.
+func (a *Agent) appendDenial(history *[]proxy.Message, mu *sync.Mutex, tc proxy.ToolCall, denial map[string]string, cardShown bool) {
+	if cardShown {
+		denial["error"] = withSetupNote(denial["error"], true).(string)
+	}
 	mu.Lock()
-	a.appendToolResult(history, tc, formatGuardrailError(err, reason))
+	a.appendToolResult(history, tc, denial)
 	mu.Unlock()
+}
+
+// withSetupNote adds prompts.SetupCardShownNote to a refusal text when the owner was shown a card for it; any other result is unchanged.
+func withSetupNote(result any, cardShown bool) any {
+	if text, ok := result.(string); ok && cardShown {
+		return text + " " + prompts.SetupCardShownNote
+	}
+	return result
 }
 
 func isGuardrailSecurityBoundary(err error) bool {
