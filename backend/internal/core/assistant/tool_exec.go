@@ -687,6 +687,7 @@ func (a *Agent) resolveGuardrail(ctx context.Context, tc proxy.ToolCall, history
 		}
 		a.deps.Logger.Warn("guardrail check rejected tool call", "name", tc.Function.Name, "error", err)
 		a.notifyGuardrailViolation(tc.Function.Name, err)
+		a.noteSetupNeeded(ctx, err) // a file path outside the granted folders is a card for the owner, never a retry for the model
 
 		// Security boundary violations (path outside workspace, blocked system files)
 		// are denied immediately — no approval dialog.

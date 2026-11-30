@@ -44,7 +44,7 @@ build`; `e2e/assistant-capabilities.visual.spec.ts` (new) and `e2e/assistant.vis
 
 ## Remaining Work
 
-1. **The setup card for a scan range is built** (second slice, same branch): see SPEC-003 2.86. The passphrase is asked in the chat (the app's one confirm dialog opens over it); `mode` stays the tool argument (owner: whatever is consistent). **Left for the card:** the same shape for a granted folder (a refused file read or write outside the workspace), the vertex check, and restoring a card after a reload (it is live-only).
+1. **The setup card for a scan range is built** (second slice, same branch): see SPEC-003 2.86. The passphrase is asked in the chat (the app's one confirm dialog opens over it); `mode` stays the tool argument (owner: whatever is consistent). **Left for the card:** the vertex check, and restoring a card after a reload (it is live-only). **The same card for a granted folder is built** (SPEC discovery-panel 2.87, branch `feature-builder-folder-setup-card`).
 2. **The panel reflects the General agent.** A selected agent profile can hide more tools (`AllowedTools`, `excludedTools` in
    `assistant/agent.go`); the panel does not yet take a profile.
 3. Run it on vertex: the panel for a workspace with a real grant and real scan ranges; `/can` from Telegram.

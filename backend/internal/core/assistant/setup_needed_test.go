@@ -103,3 +103,26 @@ func TestNoteSetupNeeded_OrdinaryRefusalsAreNotCards(t *testing.T) {
 		t.Fatalf("events = %+v", events)
 	}
 }
+
+func folderRefusal(mode models.GrantMode, folder string) error {
+	return fmt.Errorf("guardrail: %w", &models.SetupNeeded{Kind: models.SetupFolder, Targets: []string{folder}, Mode: mode, Cause: errors.New("path access denied")})
+}
+
+// A refused file call becomes a folder card that says what it needs (read or write); read and write of one folder are two cards.
+func TestNoteSetupNeeded_AFolderCardCarriesTheMode(t *testing.T) {
+	var events []AgentEvent
+	a := setupAgent(ChannelAssistant, &events)
+	a.noteSetupNeeded(context.Background(), folderRefusal(models.GrantRead, "/data/a"))
+	a.noteSetupNeeded(context.Background(), folderRefusal(models.GrantRead, "/data/a"))
+	a.noteSetupNeeded(context.Background(), folderRefusal(models.GrantWrite, "/data/a"))
+	if len(events) != 2 {
+		t.Fatalf("events = %+v", events)
+	}
+	p := events[0].Payload.(SetupNeededPayload)
+	if p.Kind != "folder" || p.Target != "/data/a" || p.Mode != "read" {
+		t.Errorf("payload = %+v", p)
+	}
+	if events[1].Payload.(SetupNeededPayload).Mode != "write" {
+		t.Errorf("second = %+v", events[1].Payload)
+	}
+}

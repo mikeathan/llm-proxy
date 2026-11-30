@@ -24,6 +24,7 @@ import ChatMessages from "./ChatMessages.vue";
 import ChatInput from "./ChatInput.vue";
 import CapabilitySheet from "./CapabilitySheet.vue";
 import SetupCard from "./SetupCard.vue";
+import FolderSetupCard from "./FolderSetupCard.vue";
 import { useCapabilityPanel } from "../../../composables/assistant/useCapabilityPanel";
 import { useAssistantModel } from "../../../composables/assistant/useAssistantModel";
 import { useProfiles } from "../../../composables/assistant/useProfiles";
@@ -296,6 +297,13 @@ const confirmDelete = (title: string, message: string) =>
     if (homeShown.value) void loadCapabilities();
     capabilitiesOpen.value = true;
   };
+  // A capability line was chosen: its sentence goes in the message box, never straight to the assistant, so the owner reads it and presses
+  // Enter or finishes it. A draft already typed is kept: the sentence goes after it on a new line.
+  const useCapability = (text: string) => {
+    inputMessage.value = inputMessage.value.trim() ? `${inputMessage.value.trimEnd()}\n${text}` : text;
+    capabilitiesOpen.value = false;
+    void nextTick(() => chatInputRef.value?.focus());
+  };
   const CAPABILITIES_COMMAND = /^\/can\s*$/i;
 
   // The one way a written message is acted on: a command is answered by the backend, anything else starts a run. A
@@ -542,12 +550,14 @@ const handleDeleteGroup = async (ids: string[]) => {
         :phase="phase"
         @retry="handleRetry"
         @open-capabilities="openCapabilities"
+        @use-capability="useCapability"
         @toggle-inset="toggleInset"
         @toggle-segment="toggleSegment"
       />
 
       <div v-if="setupCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="setup-cards">
-        <SetupCard
+        <component
+          :is="card.kind === 'folder' ? FolderSetupCard : SetupCard"
           v-for="card in setupCards"
           :key="card.key"
           :card="card"
@@ -593,7 +603,7 @@ const handleDeleteGroup = async (ids: string[]) => {
       </ChatInput>
     </div>
 
-    <CapabilitySheet :open="capabilitiesOpen" :panel="capabilityPanel" :loading="capabilityLoading" :error="capabilityError" :compact="compact" :workspace-id="workspaceId" @close="capabilitiesOpen = false" />
+    <CapabilitySheet @use="useCapability" :open="capabilitiesOpen" :panel="capabilityPanel" :loading="capabilityLoading" :error="capabilityError" :compact="compact" :workspace-id="workspaceId" @close="capabilitiesOpen = false" />
 
     <MemoryReviewDialog
       :open="reviewOpen"

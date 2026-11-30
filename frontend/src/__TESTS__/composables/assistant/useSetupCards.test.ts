@@ -32,4 +32,12 @@ describe('useSetupCards', () => {
     offer('a', payload())
     expect(cards.value).toHaveLength(0)
   })
+
+  it('read and write of one folder are two cards', () => {
+    const { offer, cards } = useSetupCards(ref('c1'))
+    offer('c1', { kind: 'folder', target: '/data/a', mode: 'read', workspace_id: 'ws' })
+    offer('c1', { kind: 'folder', target: '/data/a', mode: 'write', workspace_id: 'ws' })
+    offer('c1', { kind: 'folder', target: '/data/a', mode: 'write', workspace_id: 'ws' })
+    expect(cards.value).toHaveLength(2)
+  })
 })

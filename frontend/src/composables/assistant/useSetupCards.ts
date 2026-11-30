@@ -10,7 +10,7 @@ export function useSetupCards(currentConversationId: Readonly<Ref<string | null>
   const cards = ref<SetupCard[]>([])
   const dismissed = new Set<string>()
 
-  const keyOf = (conversationId: string, p: SetupNeededPayload) => `${conversationId}|${p.kind}|${p.target ?? ''}`
+  const keyOf = (conversationId: string, p: SetupNeededPayload) => `${conversationId}|${p.kind}|${p.mode ?? ''}|${p.target ?? ''}`
 
   function offer(conversationId: string, payload: SetupNeededPayload): void {
     const key = keyOf(conversationId, payload)
