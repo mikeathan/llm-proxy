@@ -562,7 +562,7 @@ const handleDeleteGroup = async (ids: string[]) => {
           :key="card.key"
           :card="card"
           @dismiss="dismissSetup(card.key)"
-          @retry="(text: string) => { inputMessage = text; chatInputRef?.focus(); }"
+          @retry="(text: string) => { inputMessage = text; dismissSetup(card.key); chatInputRef?.focus(); }"
         />
       </div>
 
