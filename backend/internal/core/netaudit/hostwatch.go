@@ -304,7 +304,17 @@ type HostLook struct {
 	ModulesUnread    bool
 	SetIDIncomplete  bool
 	PrivilegeLearned bool
+	// IntegritySkipped is true for a quick check, which leaves out the slow pass over the program files: a check says "not checked", never
+	// "no program file changed".
+	IntegritySkipped bool
+	// PrivilegeNoStart is true for a quick check of a computer whose accounts, admin groups, kernel modules or raised-rights programs the audit never
+	// recorded: a check does not learn them, so they were not compared, which is said and never read as "nothing added".
+	PrivilegeNoStart bool
 }
+
+// ErrNoHostBaseline is what a quick check returns on a computer the audit has not looked at yet. A check never learns, so without a first
+// look it has nothing to compare with, and "nothing found" would read as a quiet computer.
+var ErrNoHostBaseline = errors.New("this computer has no first look yet; the next audit run takes it")
 
 // Look takes one look. The first builds the baseline and reports nothing. A look that could not be taken, or whose baseline
 // could not be saved, is an error and reports nothing: a computer that could not be read is never reported as a quiet one.
@@ -314,18 +324,50 @@ func (w *HostWatcher) Look(ctx context.Context) (HostLook, error) {
 	if err != nil {
 		return HostLook{}, fmt.Errorf("failed to read the host watch baseline: %w", err)
 	}
-	listeners, err := w.src.Listeners()
+	look, changed, err := w.take(ctx, &base, false)
+	if err != nil {
+		return HostLook{}, err
+	}
+	if changed {
+		if err := w.store.Write(base); err != nil {
+			return HostLook{}, fmt.Errorf("failed to save the host watch baseline: %w", err)
+		}
+	}
+	return look, nil
+}
+
+// Check is a quick look for a person who asks now (the host_check tool). It compares with the first look the audit took and changes
+// nothing: it never writes the baseline, never learns a list, and skips the slow pass over the program files (the look says so in
+// IntegritySkipped). Without a first look it is ErrNoHostBaseline, not a quiet computer.
+func (w *HostWatcher) Check(ctx context.Context) (HostLook, error) {
+	base, err := w.store.Read()
+	if err != nil {
+		return HostLook{}, fmt.Errorf("failed to read the host watch baseline: %w", err)
+	}
+	if base.ListenersAt.IsZero() && len(base.Files) == 0 {
+		return HostLook{}, ErrNoHostBaseline
+	}
+	look, _, err := w.take(ctx, &base, true)
+	return look, err
+}
+
+// take compares this computer with base and updates base in memory; it reports whether base changed. quick leaves out what a check
+// must not do (the slow pass, learning a list that has no starting point), and the caller then never saves base.
+func (w *HostWatcher) take(ctx context.Context, base *models.HostWatch, quick bool) (HostLook, bool, error) {
 	var look HostLook
 	changed := false
+	listeners, err := w.src.Listeners()
 	switch {
 	case errors.Is(err, hostwatch.ErrUnavailable):
 		look.PortsUnchecked = true
 	case err != nil:
-		return HostLook{}, fmt.Errorf("failed to list the open ports: %w", err)
+		return HostLook{}, false, fmt.Errorf("failed to list the open ports: %w", err)
+	case quick && base.ListenersAt.IsZero(): // the audit never listed the ports, so there is nothing to compare with
+		look.PortsUnchecked = true
 	default:
-		changed = w.compareListeners(&base, listeners, &look)
+		changed = w.compareListeners(base, listeners, &look)
 	}
-	if w.compareFiles(&base, w.src.Files(), &look) {
+	if w.compareFiles(base, w.src.Files(), &look) {
 		changed = true
 	}
 	hardening := w.src.Hardening()
@@ -334,24 +376,29 @@ func (w *HostWatcher) Look(ctx context.Context) (HostLook, error) {
 	patches := w.src.Patches()
 	look.Unreadable += patches.Unreadable
 	look.Findings = append(look.Findings, patchFindings(patches)...)
-	passCtx, endPass := untilStopped(ctx)
-	integrity := w.src.Integrity(passCtx)
-	endPass()
-	if w.compareIntegrity(&base, integrity, &look) {
+	if quick {
+		look.IntegritySkipped = true
+	} else if w.passOverProgramFiles(ctx, base, &look) {
 		changed = true
 	}
-	if w.compareFlaws(&base, &look) {
+	if w.compareFlaws(base, &look) {
 		changed = true
 	}
 	if comparePrivilege(&base.Privilege, w.src.Privilege(), &look) {
 		changed = true
 	}
-	if changed {
-		if err := w.store.Write(base); err != nil {
-			return HostLook{}, fmt.Errorf("failed to save the host watch baseline: %w", err)
-		}
+	if quick {
+		look.PrivilegeNoStart, look.PrivilegeLearned = look.PrivilegeLearned, false // learned in memory only, nothing is saved
 	}
-	return look, nil
+	return look, changed, nil
+}
+
+// passOverProgramFiles runs the slow comparison of the packaged program files and reports whether the stored outcome changed.
+func (w *HostWatcher) passOverProgramFiles(ctx context.Context, base *models.HostWatch, look *HostLook) bool {
+	passCtx, endPass := untilStopped(ctx)
+	integrity := w.src.Integrity(passCtx)
+	endPass()
+	return w.compareIntegrity(base, integrity, look)
 }
 
 // untilStopped is ctx without its deadline: it ends when ctx is cancelled (the operator stopped the run, or the application is

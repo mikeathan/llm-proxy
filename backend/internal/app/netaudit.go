@@ -27,6 +27,7 @@ import (
 	"llm-proxy/internal/core/netaudit/findingstool"
 	"llm-proxy/internal/core/netaudit/findingsview"
 	"llm-proxy/internal/core/netaudit/footprint"
+	"llm-proxy/internal/core/netaudit/hostchecktool"
 	"llm-proxy/internal/core/netaudit/knownbad"
 	"llm-proxy/internal/core/netaudit/names"
 	"llm-proxy/internal/core/netaudit/nmap"
@@ -300,6 +301,14 @@ func (s AppServices) NetauditPorts() netaudit.PortRecorder {
 		return nil
 	}
 	return s.netaudit.Ports
+}
+
+// hostCheck is the quick, read-only look at this computer behind the host_check tool. Without the host watch it is an error, never a quiet computer.
+func (s AppServices) hostCheck(ctx context.Context) (netaudit.HostLook, error) {
+	if s.netaudit == nil || s.netaudit.Host == nil {
+		return netaudit.HostLook{}, errors.New("the host watch is not set up")
+	}
+	return s.netaudit.Host.Check(ctx)
 }
 
 // NetauditHost is where the run reporter compares this computer's open ports and startup files; nil until the services are wired.
@@ -874,6 +883,7 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 		registry.ScanProfiles = scanProfiles(scope)
 		registry.Use(scantool.Module(scan.Service, s.Persistence(), func(context.Context) bool { return len(scan.Readiness.Blocking()) == 0 }, s.digestSource().Digest))
 		registry.Use(findingstool.Module(s.findingsReader(), s.auditNames))
+		registry.Use(hostchecktool.Module(s.hostCheck, s.auditNames))
 		registry.Use(radiodigest.Module(s.radioDigest, s.radioOn))
 		if newsroomHost != nil {
 			registry.Use(newsroomToolModule(newsroomHost))
