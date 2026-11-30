@@ -18,7 +18,7 @@ const (
 	RouteSourceSuggest = "/admin/api/newsroom/sources/suggest"
 )
 
-var lookupKinds = map[string]bool{"feed": true, "hackernews": true, "mastodon": true, "page": true, "telegram": true, "newssearch": true, "xsearch": true}
+var lookupKinds = map[string]bool{"feed": true, "hackernews": true, "mastodon": true, "page": true, "telegram": true, "newssearch": true, "xsearch": true, "mastodonuser": true}
 
 // ErrLookupOff is the refusal of a look-up while both modules are switched off.
 var ErrLookupOff = stacksdk.Errorf(stacksdk.CodeUnavailable, "Watches and Briefs are both switched off: switch one on under Stacks")
@@ -40,7 +40,7 @@ func (s *Stack) handleSources(ctx context.Context, req stacksdk.Request) (stacks
 	q, err := url.ParseQuery(req.Query)
 	kind := q.Get("kind")
 	if err != nil || !lookupKinds[kind] {
-		return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeInvalid, "kind must be one of feed, hackernews, mastodon, newssearch, page, telegram or xsearch")
+		return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeInvalid, "kind must be one of feed, hackernews, mastodon, mastodonuser, newssearch, page, telegram or xsearch")
 	}
 	target, instance := strings.TrimSpace(q.Get("target")), strings.TrimSpace(q.Get("instance"))
 	if req.Path == RouteSourceSuggest {
@@ -56,6 +56,9 @@ func lookupKey(route, kind, target, instance string) string {
 		target = strings.ToLower(sources.ChannelName(target))
 	case "mastodon":
 		target, instance = strings.ToLower(sources.TagName(target)), sources.InstanceName(instance)
+	case "mastodonuser":
+		target, instance = sources.AccountRef(target, instance)
+		target = strings.ToLower(target)
 	}
 	return route + "\x00" + kind + "\x00" + target + "\x00" + instance
 }

@@ -56,3 +56,28 @@ describe('NewsroomWatchEditor, X search source', () => {
     expect(w.text()).toContain('Leave out site: and when:')
   })
 })
+
+describe('NewsroomWatchEditor, Mastodon account source', () => {
+  const accountWatch = (target: string, instance?: string): NewsroomWatch => ({
+    ...watch(),
+    sources: [{ kind: 'mastodonuser', target, ...(instance === undefined ? {} : { instance }) }],
+  })
+
+  it('asks for the server, keeps it on save, and has no region', async () => {
+    const w = mountEditor(accountWatch('Mastodon', 'mastodon.social'))
+    expect(w.text()).toContain('Server')
+    expect(w.find('input[placeholder="en-US"]').exists()).toBe(false)
+    await w.get('form').trigger('submit')
+    expect(w.emitted('save')![0]![0]).toMatchObject({ sources: [{ kind: 'mastodonuser', target: 'Mastodon', instance: 'mastodon.social' }] })
+  })
+
+  it('takes a whole pasted address with no server field filled in', async () => {
+    const w = mountEditor(accountWatch('@Mastodon@mastodon.social'))
+    await w.get('form').trigger('submit')
+    expect(w.emitted('save')![0]![0]).toMatchObject({ sources: [{ kind: 'mastodonuser', target: '@Mastodon@mastodon.social' }] })
+  })
+
+  it('shows a missing server under the server field', () => {
+    expect(mountEditor(accountWatch('Mastodon')).text()).toContain('Type the Mastodon server')
+  })
+})

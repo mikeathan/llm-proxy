@@ -14,8 +14,8 @@ evidence: Written 2026-11-29 after A1 (read only). No code, build or test was ru
 
 ## Branch and commit state
 
-- #331 (docs, A1) is merged. A2 is on branch `feature-builder-a2-catalog` (worktree `/Users/mikeathan/dev/llm-proxy-feature-builder`), from `origin/main` at `ecdae97a`; see its PR. VERSION 0.146.0 (the uncommitted Mastodon work in `/Users/mikeathan/dev/llm-proxy` also claims 0.146.0: bump one of them when both are ready).
-- **Not on this branch:** the uncommitted Mastodon account source on `newsroom-x-search-source`. It needs its own branch and review.
+- #331 (docs, A1) and #332 (A2, catalog and `capabilities` tool, v0.146.0) are merged. Next is A3 (scan profiles) on a fresh branch off `main`.
+- The Mastodon account source is its own branch, `mastodon-account-source` (v0.147.0), with its own PR; it is not part of Feature Builder.
 
 ## What is built
 

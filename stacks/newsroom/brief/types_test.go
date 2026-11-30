@@ -23,6 +23,7 @@ func TestTopicNormalize(t *testing.T) {
 		"nothing to read":  {Name: "x"},
 		"bad region":       {Name: "x", Queries: []string{"x"}, Region: "uk"},
 		"telegram":         {Name: "x", Sources: []sources.Spec{{Kind: sources.KindTelegram, Target: "aipost"}}},
+		"mastodon account": {Name: "x", Sources: []sources.Spec{{Kind: sources.KindMastodonUser, Instance: "mastodon.social", Target: "Mastodon"}}},
 		"page":             {Name: "x", Sources: []sources.Spec{{Kind: sources.KindPage, Target: "https://e.example/"}}},
 		"bad feed address": {Name: "x", Sources: []sources.Spec{{Kind: sources.KindFeed, Target: "http://e.example/f"}}},
 		"too many queries": {Name: "x", Queries: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}},

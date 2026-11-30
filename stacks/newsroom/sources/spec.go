@@ -21,12 +21,14 @@ const (
 	KindTelegram Kind = "telegram"
 	KindNews     Kind = "newssearch"
 	KindX        Kind = "xsearch"
+	// KindMastodonUser follows one Mastodon account.
+	KindMastodonUser Kind = "mastodonuser"
 )
 
 // Spec is one source an owner configured, as plain data. Param meaning by kind: feed and page: Target is the URL; hackernews: Target is the query;
 // mastodon: Instance is the host and Target the hashtag (no #); telegram: Target is the channel name (no @); newssearch: Target is the query and
 // Instance the region (en-GB), which defaults to DefaultNewsLocale; xsearch: Target is the words to find in public X posts (the source adds the
-// site and the time window) and there is no Instance.
+// site and the time window) and there is no Instance; mastodonuser: Instance is the host and Target the account's user name (no @ and no server).
 type Spec struct {
 	Kind     Kind   `json:"kind"`
 	Label    string `json:"label,omitempty"`
@@ -51,6 +53,8 @@ func (s Spec) Canonical() Spec {
 	case KindMastodon:
 		s.Target = TagName(s.Target)
 		s.Instance = InstanceName(s.Instance)
+	case KindMastodonUser:
+		s.Target, s.Instance = AccountRef(s.Target, s.Instance)
 	case KindNews:
 		s.Instance = strings.TrimSpace(s.Instance)
 		if s.Instance == "" {
@@ -81,16 +85,26 @@ func (s Spec) Validate() error {
 		return CheckLocale(s.Instance)
 	case KindX:
 		return CheckXWords(s.Target)
-	case KindMastodon:
-		if s.Instance == "" {
-			return errors.New("a Mastodon source needs a server")
+	case KindMastodonUser:
+		if err := s.checkServer("account"); err != nil {
+			return err
 		}
-		if err := CheckInstance(s.Instance); err != nil {
+		return CheckAccount(s.Target)
+	case KindMastodon:
+		if err := s.checkServer("source"); err != nil {
 			return err
 		}
 		return CheckTag(s.Target)
 	}
 	return fmt.Errorf("unknown source kind %q", s.Kind)
+}
+
+// checkServer says whether a Mastodon spec names a usable server; what is "source" or "account", for the words of the refusal.
+func (s Spec) checkServer(what string) error {
+	if s.Instance == "" {
+		return fmt.Errorf("a Mastodon %s needs a server", what)
+	}
+	return CheckInstance(s.Instance)
 }
 
 // Build makes the reader for one spec. The spec was validated; an unknown kind reads as a source that always fails.
@@ -103,6 +117,8 @@ func Build(spec Spec, f stacksdk.Fetch) Source {
 		return HackerNews{Label: name, Query: spec.Target, Fetcher: f}
 	case KindMastodon:
 		return MastodonTag{Label: name, Instance: spec.Instance, Tag: spec.Target, Fetcher: f}
+	case KindMastodonUser:
+		return MastodonAccount{Label: name, Instance: spec.Instance, User: spec.Target, Fetcher: f}
 	case KindPage:
 		return Page{Label: name, URL: spec.Target, Fetcher: f}
 	case KindTelegram:

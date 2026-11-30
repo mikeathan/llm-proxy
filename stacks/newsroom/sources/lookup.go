@@ -60,6 +60,8 @@ func Lookup(ctx context.Context, f stacksdk.Fetch, kind, target, instance string
 		return lookupTelegram(ctx, f, target)
 	case "mastodon":
 		return lookupMastodon(ctx, f, target, instance)
+	case "mastodonuser":
+		return lookupMastodonUser(ctx, f, target, instance)
 	case "hackernews":
 		return lookupHN(ctx, f, target)
 	case "feed":
@@ -115,6 +117,18 @@ func lookupMastodon(ctx context.Context, f stacksdk.Fetch, target, instance stri
 		return unread("mastodon", err)
 	}
 	return Preview{Found: true, Target: tag, Instance: host, Title: "#" + tag + " on " + host, Sample: samples(items)}
+}
+
+func lookupMastodonUser(ctx context.Context, f stacksdk.Fetch, target, instance string) Preview {
+	spec := Spec{Kind: KindMastodonUser, Target: target, Instance: instance}.Canonical()
+	if err := spec.Validate(); err != nil {
+		return problem(err.Error())
+	}
+	items, err := MastodonAccount{Label: spec.Target, Instance: spec.Instance, User: spec.Target, Fetcher: f}.Fetch(ctx)
+	if err != nil {
+		return unread("mastodonuser", err)
+	}
+	return Preview{Found: true, Target: spec.Target, Instance: spec.Instance, Title: "@" + spec.Target + "@" + spec.Instance, Sample: samples(items)}
 }
 
 func lookupNews(ctx context.Context, f stacksdk.Fetch, target, instance string) Preview {
