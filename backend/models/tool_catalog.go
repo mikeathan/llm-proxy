@@ -73,6 +73,8 @@ var toolCatalog = []ToolSpec{
 	// radio_digest asks the Radio stack for its digest, a read of what it already kept: it listens to nothing, sends nothing and reaches no network.
 	{Name: ToolRadioDigest, Category: CategoryNetFindings, Effect: EffectReadOnly},
 	{Name: ToolHostCheck, Category: CategoryNetFindings, Effect: EffectReadOnly},
+	// agent_secrets_check reads files in the run's own workspace and never shows a value; it reaches no network.
+	{Name: ToolAgentSecrets, Category: CategoryNetFindings, Effect: EffectReadOnly},
 	{Name: ToolApplyGuardrails, Category: CategoryGlobal},
 	{Name: ToolMemorySearch, Category: CategoryMemory, Effect: EffectReadOnly},
 	{Name: ToolMemoryUpdate, Category: CategoryMemory, Effect: EffectHousekeeping},

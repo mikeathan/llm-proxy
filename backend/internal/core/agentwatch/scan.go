@@ -41,6 +41,19 @@ var errScanBudget = errors.New("scan budget used")
 // Scan reads the files agents wrote in every workspace (not the program's own dot-folders, not dependency folders, not links, not files over
 // maxScanFile) and reports each place that holds a secret-shaped string, by workspace, place and kind only. The value never leaves the file.
 func (s Scanner) Scan(ctx context.Context) ([]stacksdk.SecretHit, error) {
+	return s.scan(ctx, "")
+}
+
+// ScanWorkspace is Scan for one workspace (the assistant's own, never another), with the same limits. An unknown id reads nothing.
+func (s Scanner) ScanWorkspace(ctx context.Context, id string) ([]stacksdk.SecretHit, error) {
+	if id == "" {
+		return nil, nil
+	}
+	return s.scan(ctx, id)
+}
+
+// scan reads every workspace, or only the one named when only is not empty.
+func (s Scanner) scan(ctx context.Context, only string) ([]stacksdk.SecretHit, error) {
 	if s.Workspaces == nil {
 		return nil, nil
 	}
@@ -53,6 +66,9 @@ func (s Scanner) Scan(ctx context.Context) ([]stacksdk.SecretHit, error) {
 	for _, d := range dirs {
 		if ctx.Err() != nil || budget <= 0 {
 			break
+		}
+		if only != "" && d.ID != only {
+			continue
 		}
 		for _, f := range secretsIn(ctx, d.Dir, &budget) {
 			out = append(out, stacksdk.SecretHit{Workspace: d.ID, Where: f.where, Kind: f.kind})

@@ -81,6 +81,24 @@ func TestScan_ANilListOrAFailureReadsNothingAndStatesAFixedSentence(t *testing.T
 	}
 }
 
+func TestScanWorkspace_ReadsOnlyTheNamedWorkspace(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	token := "lp_" + strings.Repeat("f", 52)
+	writeFile(t, filepath.Join(a, "one.md"), token)
+	writeFile(t, filepath.Join(b, "two.md"), token)
+	s := scanner(WorkspaceDir{ID: "a", Dir: a}, WorkspaceDir{ID: "b", Dir: b})
+	got, err := s.ScanWorkspace(t.Context(), "b")
+	if err != nil || len(got) != 1 || got[0].Workspace != "b" || got[0].Where != "two.md" {
+		t.Fatalf("hits = %+v err %v, want only workspace b", got, err)
+	}
+	if got, _ := s.ScanWorkspace(t.Context(), "nope"); len(got) != 0 {
+		t.Errorf("an unknown workspace reads nothing: %+v", got)
+	}
+	if got, err := (Scanner{}).ScanWorkspace(t.Context(), "a"); got != nil || err != nil {
+		t.Errorf("no workspace list turns the pass off: %+v %v", got, err)
+	}
+}
+
 func TestScan_StopsWhenTheContextEnds(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "a.md"), "lp_"+strings.Repeat("e", 52))
