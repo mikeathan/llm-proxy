@@ -166,6 +166,16 @@ describe('AssistantChat', () => {
     expect(a.dismissSetup).toHaveBeenCalledWith('k1')
   })
 
+  it('drops the card when its retry button fills the composer, so it cannot be pressed twice', async () => {
+    service_preview_default()
+    a.setupCards.value = [{ kind: 'scan_range', target: '10.0.0.0/24', workspace_id: 'ws', key: 'k1', conversationId: 'c' }]
+    const { w } = mountChat()
+    await flushPromises()
+    w.findComponent({ name: 'SetupCard' }).vm.$emit('retry', 'Scan 10.0.0.0/24 again')
+    await flushPromises()
+    expect(a.dismissSetup).toHaveBeenCalledWith('k1')
+  })
+
   it('names its header controls and toggles the conversation list', async () => {
     const { w, button } = mountChat()
     await button(/^show conversations$/i)!.trigger('click')
