@@ -437,3 +437,28 @@ func TestNewClientFactory_CountsCallsWhenGivenASinkAndStaysLocalWhenTheModelIs(t
 		t.Error("the wrapped client no longer reads as local")
 	}
 }
+
+// The client the provider hands out is the factory's wrapped one (counter, recorder); the session header OpenCode Go
+// demands must still reach the inner client. A test on a bare client missed this (400 MissingSessionID in the assistant).
+func TestClientFactory_SessionHeaderSurvivesTheWrappers(t *testing.T) {
+	var got string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("x-opencode-session")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`))
+	}))
+	defer server.Close()
+	c := &Container{}
+	client := c.newClientFactory(models.NewWorkloadClassifier("", nil), &countSink{})(server.URL, "glm", nil, false)
+	s, ok := client.(interface{ SetSessionHeader(string) })
+	if !ok {
+		t.Fatal("the wrapped client cannot take a session header")
+	}
+	s.SetSessionHeader("x-opencode-session")
+	if _, err := client.Chat(context.Background(), proxy.ChatRequest{Messages: []proxy.Message{{Role: "user", Content: "hi"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got == "" {
+		t.Fatal("no x-opencode-session header reached the provider")
+	}
+}
