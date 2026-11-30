@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **1.10 (2026-11-30)** — `host_check` joins the `netfindings` category (v0.149.0): a quick, read-only look at the computer the service runs on, compared with an audit's first look. It writes nothing, is hidden in an unattended run and in a connector chat, and is offered by `general` and `operator` like `network_findings`. The category's label in the profile editor now says so.
+
 - **1.9 (2026-11-18)** — The **Radio reporter** built-in and the daily radio report it ran are removed: the report could only
   restate the digest (counts and fixed words). `radio_digest` stays in the `netfindings` category, offered in a chat by `general`
   and `operator`. Eight built-ins ship again.

@@ -72,6 +72,7 @@ var toolCatalog = []ToolSpec{
 	{Name: ToolNetworkFindings, Category: CategoryNetFindings, Effect: EffectReadOnly},
 	// radio_digest asks the Radio stack for its digest, a read of what it already kept: it listens to nothing, sends nothing and reaches no network.
 	{Name: ToolRadioDigest, Category: CategoryNetFindings, Effect: EffectReadOnly},
+	{Name: ToolHostCheck, Category: CategoryNetFindings, Effect: EffectReadOnly},
 	{Name: ToolApplyGuardrails, Category: CategoryGlobal},
 	{Name: ToolMemorySearch, Category: CategoryMemory, Effect: EffectReadOnly},
 	{Name: ToolMemoryUpdate, Category: CategoryMemory, Effect: EffectHousekeeping},

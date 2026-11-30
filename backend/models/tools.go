@@ -85,6 +85,9 @@ const (
 	ToolNetworkFindings = "network_findings"
 	// ToolRadioDigest reads what the Radio stack's listening has found: counts and fixed wording, no address and no name (the netfindings category).
 	ToolRadioDigest = "radio_digest"
+	// ToolHostCheck is a quick, read-only look at the computer the service runs on, compared with the first look an audit took. It changes
+	// nothing and is offered in attended chat only (the netfindings category).
+	ToolHostCheck = "host_check"
 
 	// Security/Admin
 	ToolApplyGuardrails = "security_guardrails"
@@ -116,7 +119,7 @@ const (
 	CategoryFileSystem    = "filesystem"
 	CategoryNetwork       = "network"
 	CategoryNetaudit      = "netaudit"
-	// CategoryNetFindings is reading what the network audit saved. It is apart from CategoryNetaudit (scanning) so the
+	// CategoryNetFindings is reading what the network audit saved (and, for host_check, a quick read-only look at this computer). It is apart from CategoryNetaudit (scanning) so the
 	// unattended auditor, whose job is to scan, is not handed the read tool and its schema.
 	CategoryNetFindings = "netfindings"
 	CategoryGlobal      = "security"
