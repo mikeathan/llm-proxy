@@ -31,7 +31,7 @@ func Resolve(base Provider, gr *guardrails.GuardrailEngine, workspaceID string, 
 	if gr != nil {
 		excluded = append(excluded, gr.DisabledToolNames(workspaceID)...)
 	}
-	return applyFilter(base, allowed, excluded)
+	return inWorkspace(applyFilter(base, allowed, excluded), workspaceID)
 }
 
 // ResolveForScope resolves schema availability for a run carrying an explicitly
@@ -42,8 +42,27 @@ func ResolveForScope(base Provider, gr *guardrails.GuardrailEngine, workspaceID 
 		return Resolve(base, gr, workspaceID, allowed, excluded)
 	}
 	excluded = append(excluded, gr.DisabledToolNamesForScope(workspaceID, scope)...)
-	return applyFilter(base, allowed, excluded)
+	return inWorkspace(applyFilter(base, allowed, excluded), workspaceID)
 }
+
+// inWorkspace lists the tools with the run's workspace on the context, as a tool call has it. The schema is listed
+// once per turn from the turn's own context, which names no workspace; a tool whose availability depends on the
+// workspace (host_check, agent_secrets_check, network_findings: an audit exists) was hidden from the model while the
+// capabilities tool, run as a tool call, said it was on.
+func inWorkspace(inner Provider, workspaceID string) Provider {
+	return &workspaceProvider{inner: inner, workspaceID: workspaceID}
+}
+
+type workspaceProvider struct {
+	inner       Provider
+	workspaceID string
+}
+
+func (w *workspaceProvider) ListTools(ctx context.Context) ([]proxy.Tool, error) {
+	return w.inner.ListTools(models.WithWorkspaceID(ctx, w.workspaceID))
+}
+
+func (w *workspaceProvider) UseNativeTools() bool { return w.inner.UseNativeTools() }
 
 // applyFilter wraps base in a filteredProvider when the allowed or excluded
 // sets are non-empty; otherwise it returns base unwrapped so the common case

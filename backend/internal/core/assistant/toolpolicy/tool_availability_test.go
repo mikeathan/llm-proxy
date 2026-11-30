@@ -73,9 +73,6 @@ func TestResolve_GuardrailDisabledOnly(t *testing.T) {
 	}, storage.NewPathResolver("", "", ""), nil, nil)
 
 	resolved := Resolve(base, gr, "ws-1", nil, nil)
-	if _, ok := resolved.(*filteredProvider); !ok {
-		t.Fatal("expected a filtered provider when guardrails disable a tool")
-	}
 	tools, err := resolved.ListTools(context.Background())
 	if err != nil {
 		t.Fatalf("ListTools failed: %v", err)
@@ -89,7 +86,7 @@ func TestResolve_GuardrailDisabledOnly(t *testing.T) {
 	}
 }
 
-func TestResolve_NoFilteringReturnsBase(t *testing.T) {
+func TestResolve_NoFilteringKeepsEveryTool(t *testing.T) {
 	base := &stubProvider{tools: []proxy.Tool{{Type: "function", Function: proxy.FunctionSchema{Name: "test_tool"}}}}
 	gr := guardrails.NewGuardrailEngine(func() models.AgentGuardrailsConfig {
 		return models.AgentGuardrailsConfig{
@@ -99,9 +96,9 @@ func TestResolve_NoFilteringReturnsBase(t *testing.T) {
 		}
 	}, storage.NewPathResolver("", "", ""), nil, nil)
 
-	resolved := Resolve(base, gr, "ws-1", nil, nil)
-	if resolved != base {
-		t.Error("expected the base provider unwrapped when nothing needs filtering")
+	tools, err := Resolve(base, gr, "ws-1", nil, nil).ListTools(context.Background())
+	if err != nil || len(tools) != 1 {
+		t.Errorf("expected the base tools untouched when nothing needs filtering, got %v (err %v)", tools, err)
 	}
 }
 
