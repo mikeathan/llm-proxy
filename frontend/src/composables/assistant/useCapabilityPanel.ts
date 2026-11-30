@@ -6,10 +6,11 @@ import type { CapabilityPanel } from '../../types/capabilities'
 const LOAD_ERROR = 'What the assistant can do could not be loaded.'
 
 /**
- * What the assistant can do in this workspace. Loaded when the workspace changes and again whenever `load` is called (the sheet
- * does when it opens, since a grant made meanwhile changes the answer). A late answer for a workspace the chat has left is dropped.
+ * What the assistant can do in this workspace. It is fetched only while something shows it (`wanted`: the home screen or the open
+ * sheet), and again each time it becomes wanted, so a grant made meanwhile (a folder, a scan range) is never shown stale. `load` asks
+ * again on demand. A late answer for a workspace the chat has left is dropped.
  */
-export function useCapabilityPanel(workspaceId: Readonly<Ref<string>>) {
+export function useCapabilityPanel(workspaceId: Readonly<Ref<string>>, wanted: Readonly<Ref<boolean>>) {
   const panel = ref<CapabilityPanel | null>(null)
   const loading = ref(false)
   const error = ref('')
@@ -30,9 +31,13 @@ export function useCapabilityPanel(workspaceId: Readonly<Ref<string>>) {
   }
 
   watch(workspaceId, () => {
+    latest++
     panel.value = null
-    void load()
-  }, { immediate: true })
+    error.value = ''
+    loading.value = false
+    if (wanted.value) void load()
+  })
+  watch(wanted, (now) => { if (now) void load() }, { immediate: true })
 
   return { panel, loading, error, load }
 }

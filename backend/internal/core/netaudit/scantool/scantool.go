@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -141,37 +142,56 @@ func explain(err error, targets []string) error {
 		return err
 	}
 	cause := err
-	if target, ok := rangeToAdd(err, targets); ok {
-		cause = &models.SetupNeeded{Kind: models.SetupScanRange, Target: target, Cause: err}
+	if blocks, ok := rangeToAdd(err, targets); ok {
+		cause = &models.SetupNeeded{Kind: models.SetupScanRange, Targets: blocks, Cause: err}
 	}
 	return &models.ToolUnavailableError{Reason: err.Error(), Cause: cause}
 }
 
-// rangeToAdd says whether a refusal is one the owner fixes by adding a scan range, and which block: the one the request was refused
-// for, or, when scanning is off, the first literal address or block the request named (a name or a range names nothing to add).
-// What it returns is parsed, so a hostile page cannot make the model's words a target.
-func rangeToAdd(err error, targets []string) (string, bool) {
+// MaxSetupCards caps how many blocks one refusal offers, so a long target list cannot make a wall of cards.
+const MaxSetupCards = 5
+
+// rangeToAdd says whether a refusal is one the owner fixes by adding a scan range, and which blocks. Only blocks the request named
+// literally (an address or a block) are offered: a host name resolves to an address the model did not choose, and an offer built from
+// it would put text the model wrote behind the owner's button. When a block was refused, only the literal target for that block is
+// offered; when scanning is off, every literal target is. What it returns is parsed, so a hostile page cannot make the model's words a
+// target.
+func rangeToAdd(err error, targets []string) ([]string, bool) {
 	var out *scanscope.OutOfScopeError
 	switch {
 	case errors.As(err, &out):
-		return out.Prefix.String(), true
+		return literalBlocks(targets, func(p netip.Prefix) bool { return p == out.Prefix }), true
 	case errors.Is(err, scanscope.ErrScanningOff):
-		return firstLiteralBlock(targets), true
+		return literalBlocks(targets, func(netip.Prefix) bool { return true }), true
 	}
-	return "", false
+	return nil, false
 }
 
-func firstLiteralBlock(targets []string) string {
+// literalBlocks parses the targets that are a literal address or block, keeps the ones want accepts, and returns them canonical,
+// without repeats, at most MaxSetupCards.
+func literalBlocks(targets []string, want func(netip.Prefix) bool) []string {
+	var blocks []string
 	for _, t := range targets {
-		t = strings.TrimSpace(t)
-		if prefix, err := netip.ParsePrefix(t); err == nil {
-			return prefix.Masked().String()
+		prefix, ok := literalBlock(strings.TrimSpace(t))
+		if !ok || !want(prefix) || slices.Contains(blocks, prefix.String()) {
+			continue
 		}
-		if addr, err := netip.ParseAddr(t); err == nil {
-			return netip.PrefixFrom(addr.Unmap(), addr.Unmap().BitLen()).String()
+		if blocks = append(blocks, prefix.String()); len(blocks) == MaxSetupCards {
+			break
 		}
 	}
-	return ""
+	return blocks
+}
+
+func literalBlock(t string) (netip.Prefix, bool) {
+	if prefix, err := netip.ParsePrefix(t); err == nil {
+		return prefix.Masked(), true
+	}
+	if addr, err := netip.ParseAddr(t); err == nil {
+		addr = addr.Unmap()
+		return netip.PrefixFrom(addr, addr.BitLen()), true
+	}
+	return netip.Prefix{}, false
 }
 
 // render writes a short header, the compact view of the result as JSON inside the fenced block, and the rule for reading the

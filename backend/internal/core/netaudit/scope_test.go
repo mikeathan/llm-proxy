@@ -44,13 +44,23 @@ func (noNames) LookupNetIP(context.Context, string, string) ([]netip.Addr, error
 	return nil, errors.New("no resolver in this test")
 }
 
-func TestScope_SetRangesStoresCanonicalCIDRs(t *testing.T) {
+// setRanges saves what the entries stand for the way the scope handler does: plan them, then store that plan. One bad entry refuses the
+// whole save.
+func setRanges(s *Scope, entries []string) (ScopeView, error) {
+	plan, err := s.Plan(context.Background(), entries)
+	if err != nil {
+		return ScopeView{}, err
+	}
+	return s.SetResolved(plan)
+}
+
+func TestScope_PlanThenSetResolvedStoresCanonicalCIDRs(t *testing.T) {
 	store := &memStore{}
 	s := NewScope(store, noNames{}, nil)
 
-	view, err := s.SetRanges(context.Background(), []string{"192.168.1.9/24", "10.0.0.5", "192.168.1.0/24"})
+	view, err := setRanges(s, []string{"192.168.1.9/24", "10.0.0.5", "192.168.1.0/24"})
 	if err != nil {
-		t.Fatalf("SetRanges: %v", err)
+		t.Fatalf("setRanges: %v", err)
 	}
 	want := []string{"10.0.0.5/32", "192.168.1.0/24"}
 	if !reflect.DeepEqual(store.cfg.ScanRanges, want) {
@@ -65,7 +75,7 @@ func TestScope_ABadEntryRefusesTheWholeSave(t *testing.T) {
 	store := &memStore{cfg: models.NetauditConfig{ScanRanges: []string{"10.0.0.0/24"}}}
 	s := NewScope(store, noNames{}, nil)
 
-	if _, err := s.SetRanges(context.Background(), []string{"192.168.1.0/24", "8.8.8.0/24"}); !errors.Is(err, scanscope.ErrNotScannable) {
+	if _, err := setRanges(s, []string{"192.168.1.0/24", "8.8.8.0/24"}); !errors.Is(err, scanscope.ErrNotScannable) {
 		t.Fatalf("a public range must be refused, got %v", err)
 	}
 	if !reflect.DeepEqual(store.cfg.ScanRanges, []string{"10.0.0.0/24"}) {
@@ -79,7 +89,7 @@ func TestScope_PolicyFollowsTheStoredRanges(t *testing.T) {
 	if _, err := s.Policy().Authorize(context.Background(), nil, []string{"192.168.1.5"}); !errors.Is(err, scanscope.ErrScanningOff) {
 		t.Fatalf("an empty scope is off, got %v", err)
 	}
-	if _, err := s.SetRanges(context.Background(), []string{"192.168.1.0/24"}); err != nil {
+	if _, err := setRanges(s, []string{"192.168.1.0/24"}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := s.Policy().Authorize(context.Background(), nil, []string{"192.168.1.5"}); err != nil || len(got) != 1 {

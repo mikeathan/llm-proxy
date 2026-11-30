@@ -284,11 +284,17 @@ const confirmDelete = (title: string, message: string) =>
 
   // What the assistant can do here: the home screen's button, the + menu, the tools row and /can all open this one sheet. /can typed in
   // the web chat opens it instead of printing the list into a toast; a connector chat gets the same list as text from the command.
-  const { panel: capabilityPanel, loading: capabilityLoading, error: capabilityError, load: loadCapabilities } = useCapabilityPanel(toRef(props, "workspaceId"));
+  // It is fetched only while the home screen (an empty, idle chat) or the sheet shows it, and again each time either appears.
   const capabilitiesOpen = ref(false);
+  const homeShown = computed(() => messages.value.length === 0 && !loading.value);
+  const { panel: capabilityPanel, loading: capabilityLoading, error: capabilityError, load: loadCapabilities } = useCapabilityPanel(
+    toRef(props, "workspaceId"),
+    computed(() => capabilitiesOpen.value || homeShown.value),
+  );
   const openCapabilities = () => {
+    // The home screen already asked; opening the sheet over it asks again, since a grant may have been made since.
+    if (homeShown.value) void loadCapabilities();
     capabilitiesOpen.value = true;
-    void loadCapabilities();
   };
   const CAPABILITIES_COMMAND = /^\/can\s*$/i;
 

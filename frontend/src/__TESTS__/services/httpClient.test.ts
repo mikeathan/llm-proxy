@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiFetch, del, get, post, put, setReauthHandler, setUnauthorizedHandler, signalUnauthorized } from '../../services/httpClient'
+import { apiFetch, del, get, isPassphraseRefused, post, put, setReauthHandler, setUnauthorizedHandler, signalUnauthorized } from '../../services/httpClient'
 
 const reply = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -94,6 +94,16 @@ describe('httpClient', () => {
       setReauthHandler(null)
       fetchMock.mockImplementation(async () => needsReauth())
       expect((await apiFetch('/admin/api/x', { method: 'POST' })).status).toBe(403)
+    })
+
+    it('names only the closed passphrase dialog as a passphrase refusal', async () => {
+      fetchMock.mockImplementation(async () => needsReauth())
+      const closed = await get('/admin/api/x').catch((e: unknown) => e)
+      expect(isPassphraseRefused(closed)).toBe(true)
+      fetchMock.mockImplementation(async () => reply(403, { error: 'cross-site request refused' }))
+      const other = await get('/admin/api/x').catch((e: unknown) => e)
+      expect(isPassphraseRefused(other)).toBe(false)
+      expect(isPassphraseRefused(new Error('reauth_required'))).toBe(false)
     })
 
     it('sends a file body once more too: a file can be read again', async () => {

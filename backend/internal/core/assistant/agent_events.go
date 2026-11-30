@@ -170,7 +170,8 @@ type GuardrailBlockedPayload struct {
 }
 
 // SetupNeededPayload is sent with EventSetupNeeded. Every field comes from the tool's typed refusal (models.SetupNeeded), never from text the
-// model wrote; Target is a canonical block, or empty when the request named nothing that could be added.
+// model wrote; Target is a canonical block, or empty when the request named nothing that could be added. A refusal that names several
+// blocks is several events.
 type SetupNeededPayload struct {
 	Kind        string `json:"kind"`
 	Target      string `json:"target,omitempty"`
@@ -256,10 +257,16 @@ func (a *Agent) noteSetupNeeded(ctx context.Context, err error) {
 	if !errors.As(err, &need) || a.config.Channel != ChannelAssistant || models.IsUnattendedRun(ctx) || models.OriginConnector(ctx) != "" {
 		return
 	}
-	if _, offered := a.setupOffered.LoadOrStore(string(need.Kind)+" "+need.Target, true); offered {
-		return
+	targets := need.Targets
+	if len(targets) == 0 {
+		targets = []string{""}
 	}
-	a.notify(EventSetupNeeded, SetupNeededPayload{Kind: string(need.Kind), Target: need.Target, WorkspaceID: a.config.WorkspaceID})
+	for _, target := range targets {
+		if _, offered := a.setupOffered.LoadOrStore(string(need.Kind)+" "+target, true); offered {
+			continue
+		}
+		a.notify(EventSetupNeeded, SetupNeededPayload{Kind: string(need.Kind), Target: target, WorkspaceID: a.config.WorkspaceID})
+	}
 }
 
 // resetSetupOffered forgets the cards offered, at the start of a run (beside the tool-failure state), so a later run offers its own.

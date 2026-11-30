@@ -125,24 +125,43 @@ func TestTool_OnlyOperatorFixableRefusalsStopTheLoop(t *testing.T) {
 // A refusal only the owner can fix says what would fix it, as typed data: the block the model asked for, parsed, never its own words.
 func TestTool_AScanOutsideTheRangesCarriesTheBlockToAdd(t *testing.T) {
 	for name, c := range map[string]struct {
-		err    error
-		args   string
-		target string
+		err     error
+		args    string
+		targets []string
 	}{
-		"out of scope":             {&scanscope.OutOfScopeError{Prefix: netip.MustParsePrefix("10.0.0.0/24")}, `{"targets":["10.0.0.9"]}`, "10.0.0.0/24"},
-		"scanning off, a block":    {scanscope.ErrScanningOff, `{"targets":["10.0.0.7/24"]}`, "10.0.0.0/24"},
-		"scanning off, an address": {scanscope.ErrScanningOff, `{"targets":["10.0.0.5"]}`, "10.0.0.5/32"},
-		"scanning off, no target":  {scanscope.ErrScanningOff, `{}`, ""},
-		"scanning off, a name":     {scanscope.ErrScanningOff, `{"targets":["nas.local"]}`, ""},
+		"out of scope, an address":                  {&scanscope.OutOfScopeError{Prefix: netip.MustParsePrefix("10.0.0.9/32")}, `{"targets":["10.0.0.9"]}`, []string{"10.0.0.9/32"}},
+		"out of scope, a block":                     {&scanscope.OutOfScopeError{Prefix: netip.MustParsePrefix("10.0.0.0/24")}, `{"targets":["10.0.0.7/24"]}`, []string{"10.0.0.0/24"}},
+		"out of scope, only the refused block":      {&scanscope.OutOfScopeError{Prefix: netip.MustParsePrefix("10.0.0.9/32")}, `{"targets":["10.0.0.5","10.0.0.9"]}`, []string{"10.0.0.9/32"}},
+		"out of scope, a name that resolved to it":  {&scanscope.OutOfScopeError{Prefix: netip.MustParsePrefix("10.0.0.9/32")}, `{"targets":["nas.local"]}`, nil},
+		"out of scope, a name beside another block": {&scanscope.OutOfScopeError{Prefix: netip.MustParsePrefix("10.0.0.9/32")}, `{"targets":["nas.local","10.0.0.5"]}`, nil},
+		"scanning off, a block":                     {scanscope.ErrScanningOff, `{"targets":["10.0.0.7/24"]}`, []string{"10.0.0.0/24"}},
+		"scanning off, an address":                  {scanscope.ErrScanningOff, `{"targets":["10.0.0.5"]}`, []string{"10.0.0.5/32"}},
+		"scanning off, every literal target":        {scanscope.ErrScanningOff, `{"targets":["10.0.0.5","nas.local","192.168.1.0/24","10.0.0.5"]}`, []string{"10.0.0.5/32", "192.168.1.0/24"}},
+		"scanning off, no target":                   {scanscope.ErrScanningOff, `{}`, nil},
+		"scanning off, a name":                      {scanscope.ErrScanningOff, `{"targets":["nas.local"]}`, nil},
 	} {
 		_, err := call(t, &fakeScanner{err: c.err}, nil, context.Background(), c.args)
 		var need *models.SetupNeeded
-		if !errors.As(err, &need) || need.Kind != models.SetupScanRange || need.Target != c.target {
-			t.Errorf("%s: need = %+v, want scan_range %q (err %v)", name, need, c.target, err)
+		if !errors.As(err, &need) || need.Kind != models.SetupScanRange || !slices.Equal(need.Targets, c.targets) {
+			t.Errorf("%s: need = %+v, want scan_range %q (err %v)", name, need, c.targets, err)
 		}
 		if !errors.Is(err, models.ErrToolUnavailable) || !errors.Is(err, c.err) {
 			t.Errorf("%s: the refusal must still stop the loop and match its sentinel: %v", name, err)
 		}
+	}
+}
+
+// A model that lists many addresses cannot make a wall of cards.
+func TestTool_ManyLiteralTargetsOfferAFewCards(t *testing.T) {
+	var targets []string
+	for i := 1; i <= 20; i++ {
+		targets = append(targets, fmt.Sprintf("10.0.0.%d", i))
+	}
+	raw, _ := json.Marshal(map[string]any{"targets": targets})
+	_, err := call(t, &fakeScanner{err: scanscope.ErrScanningOff}, nil, context.Background(), string(raw))
+	var need *models.SetupNeeded
+	if !errors.As(err, &need) || len(need.Targets) != MaxSetupCards {
+		t.Fatalf("targets = %v, want %d", need, MaxSetupCards)
 	}
 }
 

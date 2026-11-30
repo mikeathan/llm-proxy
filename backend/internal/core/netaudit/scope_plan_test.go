@@ -66,7 +66,7 @@ func TestScope_PlanListsWhatWouldBeAddedAndStoresNothing(t *testing.T) {
 	}
 }
 
-func TestScope_PlanRefusesWhatSetRangesRefuses(t *testing.T) {
+func TestScope_PlanRefusesAPublicAddressAndNonsense(t *testing.T) {
 	store := &memStore{}
 	for _, bad := range []string{"8.8.8.8", "not a target"} {
 		if _, err := NewScope(store, nasResolver{}, nil).Plan(context.Background(), []string{bad}); err == nil {

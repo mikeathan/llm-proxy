@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"llm-proxy/models"
@@ -16,8 +17,8 @@ func setupAgent(channel EventChannel, events *[]AgentEvent) *Agent {
 	}
 }
 
-func refusal(target string) error {
-	cause := &models.SetupNeeded{Kind: models.SetupScanRange, Target: target, Cause: errors.New("outside the declared scan ranges")}
+func refusal(targets ...string) error {
+	cause := &models.SetupNeeded{Kind: models.SetupScanRange, Targets: targets, Cause: errors.New("outside the declared scan ranges")}
 	return fmt.Errorf("scan: %w", &models.ToolUnavailableError{Reason: "outside", Cause: cause})
 }
 
@@ -38,6 +39,21 @@ func TestNoteSetupNeeded_AnAttendedWebChatIsOfferedTheCard(t *testing.T) {
 }
 
 // An automation (unattended) or a connector chat (Telegram) has nobody to click: it keeps the plain refusal text.
+// A refusal that names several blocks is a card for each; one that names none is one card with nothing filled in.
+func TestNoteSetupNeeded_EachBlockIsACardAndNoneIsOneEmptyCard(t *testing.T) {
+	var events []AgentEvent
+	a := setupAgent(ChannelAssistant, &events)
+	a.noteSetupNeeded(context.Background(), refusal("10.0.0.0/24", "10.1.0.0/24"))
+	a.noteSetupNeeded(context.Background(), refusal())
+	var got []string
+	for _, ev := range events {
+		got = append(got, ev.Payload.(SetupNeededPayload).Target)
+	}
+	if !slices.Equal(got, []string{"10.0.0.0/24", "10.1.0.0/24", ""}) {
+		t.Fatalf("targets offered = %q", got)
+	}
+}
+
 func TestNoteSetupNeeded_NobodyToClickNoCard(t *testing.T) {
 	for name, ctx := range map[string]context.Context{
 		"unattended": models.WithUnattendedRun(context.Background()),
