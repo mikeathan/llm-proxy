@@ -204,7 +204,7 @@ func ValidateTerminalCommand(command string, cfg models.TerminalGuardrailsConfig
 	}
 
 	// 4. Block Absolute Paths and Parent Traversal (Jail Escape Prevention)
-	if err := checkPathSecurity(cleanCmd, jailPath, cfg.AllowedExternalPaths, cwd); err != nil {
+	if err := checkPathSecurity(cleanCmd, jailPath, cfg.AllowedExternalPaths, cfg.GrantedReadPaths, cwd); err != nil {
 		logging.Debug("guardrail blocked", "rule", "path_security", "error", err.Error())
 		return err
 	}
@@ -356,7 +356,7 @@ var alwaysSafeAbsolutePaths = []string{"/dev/null"}
 
 // checkPathSecurity blocks absolute paths outside the jail and parent
 // traversal.
-func checkPathSecurity(command string, jailPath string, allowedExternal []string, effectiveCwd string) error {
+func checkPathSecurity(command string, jailPath string, allowedExternal, grantedRead []string, effectiveCwd string) error {
 	// 1. Block Absolute Paths unless they're within the workspace jail or explicitly allowed.
 	//    buildAllowedRoots includes jailPath + allowedExternal, ensuring the workspace
 	//    root is always trusted without requiring explicit AllowedExternalPaths config.
@@ -371,6 +371,10 @@ func checkPathSecurity(command string, jailPath string, allowedExternal []string
 				continue
 			}
 			if _, err := IsSecurePath(absPath, roots); err != nil {
+				if inAnyRoot(absPath, grantedRead) {
+					// Granted for reading, but the parser cannot tell a read from a change, so it does not name the folder (ADR-0094).
+					return fmt.Errorf("security violation: '%s' is in a folder granted for reading only; the terminal does not name granted folders, use a file tool (list_directory, read_file) to read it", absPath)
+				}
 				return fmt.Errorf("security violation: absolute path '%s' is outside allowed paths", absPath)
 			}
 		}
@@ -415,6 +419,16 @@ func checkPathSecurity(command string, jailPath string, allowedExternal []string
 		}
 	}
 	return nil
+}
+
+// inAnyRoot reports whether p is one of roots or lies under one, by plain path comparison (the refusal wording only; it grants nothing).
+func inAnyRoot(p string, roots []string) bool {
+	for _, r := range roots {
+		if r != "" && within(filepath.Clean(p), filepath.Clean(r)) {
+			return true
+		}
+	}
+	return false
 }
 
 func buildAllowedRoots(jailPath string, allowedExternal []string) []string {

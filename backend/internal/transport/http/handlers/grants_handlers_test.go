@@ -30,7 +30,7 @@ func newGrantsFixture(t *testing.T) grantsFixture {
 		}
 	}
 	notice := filepath.Join(tmp, "grants-moved.json")
-	h := NewGrantHandlers(ws, func() tools.GrantRules { return tools.GrantRules{Home: home} }, notice)
+	h := NewGrantHandlers(ws, func() tools.GrantRules { return tools.GrantRules{Homes: []string{home}} }, notice)
 	return grantsFixture{h: h, ws: ws, home: home, a: a, b: b, notice: notice}
 }
 

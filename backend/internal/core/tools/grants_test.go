@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,7 +20,7 @@ func rulesFor(t *testing.T) (r GrantRules, home, data string) {
 			t.Fatal(err)
 		}
 	}
-	return GrantRules{Home: home, Protected: []string{data}, BlockedNames: []string{".env", "id_rsa"}}, home, data
+	return GrantRules{Homes: []string{home}, Protected: []string{data}, BlockedNames: []string{".env", "id_rsa"}}, home, data
 }
 
 func TestCheckGrant_RefusesWhatCanNeverBeGranted(t *testing.T) {
@@ -152,7 +153,7 @@ func TestFileToolsAndTerminalAgreeOnGrantedPaths(t *testing.T) {
 	for _, c := range cases {
 		cfg := models.FileSystemGuardrailsConfig{Enabled: true, AllowedPaths: []string{ws, app, home, string(filepath.Separator)}}
 		_, fsErr := ValidateFileSystemPath(c.path, false, cfg)
-		termErr := checkPathSecurity("cat "+c.path, ws, []string{app, home, string(filepath.Separator)}, ws)
+		termErr := checkPathSecurity("cat "+c.path, ws, []string{app, home, string(filepath.Separator)}, nil, ws)
 		if (fsErr == nil) != c.ok || (termErr == nil) != c.ok {
 			t.Errorf("%s: want ok=%v, file tools %v, terminal %v", c.path, c.ok, fsErr, termErr)
 		}
@@ -200,5 +201,30 @@ func TestGrantsEpoch_ChangesWithTheGrantsAndOnlyThen(t *testing.T) {
 	}
 	if grantsEpoch(a) == grantsEpoch(moved) || grantsEpoch(a) == grantsEpoch(models.TerminalGuardrailsConfig{}) {
 		t.Error("a changed grant must change the epoch")
+	}
+}
+
+// The service often runs as its own user, so the owner's home is not the service's: every home on the machine is protected, not one
+// (found live on vertex: /home/mikeathan and its .ssh were grantable while the service ran as llm-proxy).
+func TestCheckGrant_RefusesEveryHomeNotJustTheFirst(t *testing.T) {
+	serviceHome, ownerHome := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(ownerHome, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rules := GrantRules{Homes: []string{serviceHome, ownerHome}}
+	for _, p := range []string{ownerHome, filepath.Join(ownerHome, ".ssh"), serviceHome} {
+		if _, err := rules.CheckGrant(p); !errors.Is(err, ErrGrantRefused) {
+			t.Errorf("%s: want a refusal, got %v", p, err)
+		}
+		if !rules.Excluded(p) {
+			t.Errorf("%s: want it excluded as a root", p)
+		}
+	}
+	other := filepath.Join(ownerHome, "temp")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rules.CheckGrant(other); err != nil {
+		t.Errorf("a folder under a home stays grantable: %v", err)
 	}
 }

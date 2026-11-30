@@ -510,6 +510,28 @@ func TestValidateTerminalCommand_AllowedExternalPaths(t *testing.T) {
 	}
 }
 
+// A folder granted for reading only is still not named by the terminal's parser (it cannot tell a read from a change, ADR-0094), but the
+// refusal must say what to do instead of calling the folder "outside allowed paths", which is false.
+func TestValidateTerminalCommand_ReadGrantRefusalSaysWhy(t *testing.T) {
+	cfg := models.TerminalGuardrailsConfig{
+		Enabled:          true,
+		AllowedCommands:  []string{"ls", "cat"},
+		GrantedReadPaths: []string{"/home/user/Downloads"},
+	}
+	err := ValidateTerminalCommand("ls /home/user/Downloads/sub", cfg, nil, nil, "/workspace/123", "/workspace/123")
+	if err == nil || !strings.Contains(err.Error(), "granted for reading") || !strings.Contains(err.Error(), "file tool") {
+		t.Fatalf("want a read-grant refusal naming the file tools, got %v", err)
+	}
+	if strings.Contains(err.Error(), "outside allowed paths") {
+		t.Errorf("a granted folder must not be called outside allowed paths: %v", err)
+	}
+	// A path that is not granted keeps the old wording.
+	err = ValidateTerminalCommand("ls /home/user/Documents", cfg, nil, nil, "/workspace/123", "/workspace/123")
+	if err == nil || !strings.Contains(err.Error(), "outside allowed paths") {
+		t.Fatalf("an ungranted path keeps the old refusal, got %v", err)
+	}
+}
+
 // TestValidateTerminalCommand_DevNullSafePath verifies /dev/null is treated as
 // an implicit always-safe absolute path (the standard output sink) even when no
 // allowedexternalpaths are configured, while sibling /dev/* paths stay blocked.

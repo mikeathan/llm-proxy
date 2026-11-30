@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"llm-proxy/internal/core/tools"
@@ -35,5 +36,19 @@ func TestGrantRulesFor_KeepsWorkspacesReachableAndTheDataRootClosed(t *testing.T
 				}
 			}
 		})
+	}
+}
+
+func TestPasswdHomes_KeepsPeopleNotSystemAccounts(t *testing.T) {
+	data := "root:x:0:0:root:/root:/bin/bash\n" +
+		"daemon:x:1:1::/usr/sbin:/usr/sbin/nologin\n" +
+		"llm-proxy:x:998:998::/var/lib/llm-proxy:/usr/sbin/nologin\n" +
+		"mikeathan:x:1000:1000:Mike:/home/mikeathan:/bin/bash\n" +
+		"nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\n" +
+		"bad line\n" +
+		"guest:x:1001:1001::relative/home:/bin/sh\n"
+	got := passwdHomes(data)
+	if !slices.Equal(got, []string{"/home/mikeathan"}) {
+		t.Errorf("got %v, want only /home/mikeathan", got)
 	}
 }

@@ -13,10 +13,10 @@ import (
 )
 
 // GrantRules say which places can never be granted and are refused even inside a granted folder (ADR-0094). They are built in code from
-// the machine, never from a request: Home is the owner's home folder, Protected the service's own data, settings and secrets folders,
+// the machine, never from a request: Homes are the home folders of every person on the computer (the service often runs as its own user), Protected the service's own data, settings and secrets folders,
 // and BlockedNames the shared blocked-filenames list (ADR-0008), matched on every path segment.
 type GrantRules struct {
-	Home         string
+	Homes        []string
 	Protected    []string
 	BlockedNames []string
 }
@@ -30,9 +30,12 @@ var keyPlaces = []string{".ssh", ".gnupg", ".aws", filepath.Join("Library", "Key
 // protectedPlaces are the real paths of everything that may be neither granted nor reached through a grant.
 func (r GrantRules) protectedPlaces() []string {
 	var out []string
-	if r.Home != "" {
+	for _, h := range r.Homes {
+		if h == "" {
+			continue
+		}
 		for _, k := range keyPlaces {
-			out = append(out, resolveCanonical(filepath.Join(r.Home, k)))
+			out = append(out, resolveCanonical(filepath.Join(h, k)))
 		}
 	}
 	for _, p := range r.Protected {
@@ -56,7 +59,7 @@ func (r GrantRules) CheckGrant(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if home := resolveCanonical(r.Home); r.Home != "" && within(home, real) {
+	if r.holdsHome(real) {
 		return "", fmt.Errorf("%w: the home folder itself, and every folder that holds it, is never grantable", ErrGrantRefused)
 	}
 	for _, place := range r.protectedPlaces() {
@@ -87,6 +90,16 @@ func currentGrantRules() GrantRules {
 	return GrantRules{}
 }
 
+// holdsHome reports whether real is a home folder or a parent of one.
+func (r GrantRules) holdsHome(real string) bool {
+	for _, h := range r.Homes {
+		if h != "" && within(resolveCanonical(h), real) {
+			return true
+		}
+	}
+	return false
+}
+
 // rootExcluded reports whether a root named in a list may not serve as one: the system root, the home folder or a parent of it, or a
 // folder that holds or lies under a protected place. It does not need the folder to exist (a workspace is made on first use) and it
 // applies at read time, so a hand-edited list cannot bring an excluded folder back (ADR-0094).
@@ -95,7 +108,7 @@ func (r GrantRules) rootExcluded(root string) bool {
 	if real == filepath.Dir(real) {
 		return true
 	}
-	if r.Home != "" && within(resolveCanonical(r.Home), real) {
+	if r.holdsHome(real) {
 		return true
 	}
 	for _, place := range r.protectedPlaces() {

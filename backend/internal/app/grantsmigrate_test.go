@@ -36,7 +36,7 @@ func TestMigrateGrants(t *testing.T) {
 	write(filepath.Join(meta, "w1", "config.yaml"), "model: x\nguardrails:\n  filesystem:\n    readonly: true\n    allowedpaths: ["+proj+", /, "+home+", "+gone+", rel/path]\n  terminal:\n    allowedexternalpaths: ["+proj+"]\n")
 	write(filepath.Join(meta, "w2", "config.yaml"), "model: y\n")
 	write(filepath.Join(meta, "w3", "config.yaml"), "")
-	rules := tools.GrantRules{Home: home}
+	rules := tools.GrantRules{Homes: []string{home}}
 
 	run := func() GrantsMoved {
 		n := GrantsMoved{}
