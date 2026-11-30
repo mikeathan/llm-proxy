@@ -47,12 +47,13 @@ type SetupKind string
 const SetupScanRange SetupKind = "scan_range"
 
 // SetupNeeded is a refusal the owner alone can fix, as data the chat can offer a button for. It carries what a tool parsed from the
-// request, never text the model wrote: Target is a canonical block, or empty when the request named nothing that could be added. It
-// wraps the refusal, so errors.Is still matches the sentinel. Only the owner's own click, with the passphrase, widens anything.
+// request, never text the model wrote: Targets are canonical blocks the request named literally (an address or a block, never a name
+// it asked to be resolved), or none when the request named nothing that could be added. It wraps the refusal, so errors.Is still
+// matches the sentinel. Only the owner's own click, with the passphrase, widens anything.
 type SetupNeeded struct {
-	Kind   SetupKind
-	Target string
-	Cause  error
+	Kind    SetupKind
+	Targets []string
+	Cause   error
 }
 
 func (e *SetupNeeded) Error() string { return e.Cause.Error() }

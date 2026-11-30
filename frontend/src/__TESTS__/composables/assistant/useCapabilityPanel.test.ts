@@ -15,7 +15,7 @@ describe('useCapabilityPanel', () => {
 
   it('loads for the workspace and again when asked', async () => {
     service.get.mockResolvedValue(panelFor(3))
-    const { panel, load } = useCapabilityPanel(ref('ws'))
+    const { panel, load } = useCapabilityPanel(ref('ws'), ref(true))
     await flushPromises()
     expect(service.get).toHaveBeenCalledWith('ws')
     expect(panel.value?.ready).toBe(3)
@@ -28,7 +28,7 @@ describe('useCapabilityPanel', () => {
     let resolveOld: (p: CapabilityPanel) => void = () => {}
     service.get.mockImplementationOnce(() => new Promise<CapabilityPanel>((r) => { resolveOld = r }))
     const ws = ref('old')
-    const { panel } = useCapabilityPanel(ws)
+    const { panel } = useCapabilityPanel(ws, ref(true))
     service.get.mockResolvedValueOnce(panelFor(9))
     ws.value = 'new'
     await flushPromises()
@@ -40,10 +40,33 @@ describe('useCapabilityPanel', () => {
 
   it('says so when the list cannot be loaded, and keeps nothing stale', async () => {
     service.get.mockRejectedValue(new Error('boom'))
-    const { panel, error, loading } = useCapabilityPanel(ref('ws'))
+    const { panel, error, loading } = useCapabilityPanel(ref('ws'), ref(true))
     await flushPromises()
     expect(panel.value).toBeNull()
     expect(error.value).toContain('boom')
     expect(loading.value).toBe(false)
+  })
+
+  it('fetches nothing while nothing shows it, and again each time it is wanted', async () => {
+    service.get.mockResolvedValue(panelFor(3))
+    const wanted = ref(false)
+    const ws = ref('a')
+    const { panel } = useCapabilityPanel(ws, wanted)
+    await flushPromises()
+    expect(service.get).not.toHaveBeenCalled()
+    wanted.value = true
+    await flushPromises()
+    expect(service.get).toHaveBeenCalledTimes(1)
+    expect(panel.value?.ready).toBe(3)
+    wanted.value = false
+    ws.value = 'b'
+    await flushPromises()
+    expect(service.get).toHaveBeenCalledTimes(1)
+    expect(panel.value).toBeNull()
+    service.get.mockResolvedValue(panelFor(7))
+    wanted.value = true
+    await flushPromises()
+    expect(service.get).toHaveBeenLastCalledWith('b')
+    expect(panel.value?.ready).toBe(7)
   })
 })

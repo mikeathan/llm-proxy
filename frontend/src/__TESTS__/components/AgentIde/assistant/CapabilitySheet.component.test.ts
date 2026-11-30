@@ -49,6 +49,26 @@ describe('CapabilitySheet', () => {
     expect(w.emitted('close')).toHaveLength(1)
   })
 
+  it('keeps Tab inside: the last control wraps to the first, Shift+Tab from the first to the last', async () => {
+    const w = mountSheet()
+    const close = w.get('[data-test="capability-close"]').element as HTMLElement
+    const summaries = w.findAll('summary').map((s) => s.element as HTMLElement)
+    const lastStop = summaries[summaries.length - 1]!
+    const dialog = w.get('[role="dialog"]')
+    lastStop.focus()
+    await dialog.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(close)
+    await dialog.trigger('keydown', { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(lastStop)
+  })
+
+  it('pulls focus back in when it was outside', async () => {
+    const w = mountSheet()
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    await w.get('[role="dialog"]').trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(w.get('[data-test="capability-close"]').element)
+  })
+
   it('says when it is loading, and when it failed', () => {
     expect(mountSheet({ panel: null, loading: true }).text()).toContain('Loading')
     expect(mountSheet({ panel: null, error: 'The list could not be loaded.' }).get('[role="alert"]').text()).toContain('could not be loaded')

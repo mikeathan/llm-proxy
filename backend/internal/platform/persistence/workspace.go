@@ -268,6 +268,12 @@ func (m *WorkspaceManager) WriteTaskFile(workspaceID, filename, content string) 
 	})
 }
 
+// WorkspaceExists says whether the workspace has a directory. It reads only; unlike the lock, it never creates one.
+func (m *WorkspaceManager) WorkspaceExists(workspaceID string) bool {
+	info, err := os.Stat(m.resolver.WorkspaceDir(workspaceID))
+	return err == nil && info.IsDir()
+}
+
 func (m *WorkspaceManager) ListWorkspaces() ([]*models.Workspace, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

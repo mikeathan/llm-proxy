@@ -137,16 +137,6 @@ func (s *Scope) Plan(ctx context.Context, entries []string) (ScopePlan, error) {
 	return plan, nil
 }
 
-// SetRanges replaces the declared ranges with what the entries stand for. One bad entry refuses the whole save and
-// the stored scope is unchanged. An empty list turns scanning off.
-func (s *Scope) SetRanges(ctx context.Context, entries []string) (ScopeView, error) {
-	plan, err := s.Plan(ctx, entries)
-	if err != nil {
-		return ScopeView{}, err
-	}
-	return s.SetResolved(plan)
-}
-
 // SetResolved stores exactly the blocks a plan resolved. A caller that asked about a widening (the passphrase) saves the plan it asked
 // about, not the entries again: a name can resolve to another address the second time, and the block saved would then not be the one
 // that was checked.

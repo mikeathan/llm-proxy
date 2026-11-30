@@ -24,7 +24,7 @@ func TestCapabilityHandlerAsksForTheWorkspacesFactsAndServesThePanel(t *testing.
 	h := NewCapabilityHandlers(func(_ context.Context, ws string) (capabilities.Facts, error) {
 		asked = ws
 		return capabilities.Facts{Workspace: ws, Visible: map[string]bool{models.ToolHostCheck: true}}, nil
-	})
+	}, func(string) bool { return true })
 	rec := panelRequest(t, h, "?workspace=workspace-1")
 	if rec.Code != http.StatusOK || asked != "workspace-1" {
 		t.Fatalf("code %d, asked %q", rec.Code, asked)
@@ -41,7 +41,7 @@ func TestCapabilityHandlerAsksForTheWorkspacesFactsAndServesThePanel(t *testing.
 func TestCapabilityHandlerRefusesABadWorkspaceAndReportsAFailure(t *testing.T) {
 	h := NewCapabilityHandlers(func(context.Context, string) (capabilities.Facts, error) {
 		return capabilities.Facts{}, errors.New("boom")
-	})
+	}, func(string) bool { return true })
 	for _, q := range []string{"", "?workspace=", "?workspace=../x"} {
 		if rec := panelRequest(t, h, q); rec.Code != http.StatusBadRequest {
 			t.Errorf("%q: code %d, want 400", q, rec.Code)
@@ -49,5 +49,16 @@ func TestCapabilityHandlerRefusesABadWorkspaceAndReportsAFailure(t *testing.T) {
 	}
 	if rec := panelRequest(t, h, "?workspace=ws"); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("code %d, want 500", rec.Code)
+	}
+}
+
+func TestCapabilityHandlerAnUnknownWorkspaceIsNotFoundAndGathersNothing(t *testing.T) {
+	gathered := false
+	h := NewCapabilityHandlers(func(context.Context, string) (capabilities.Facts, error) {
+		gathered = true
+		return capabilities.Facts{}, errors.New("must not be asked")
+	}, func(ws string) bool { return ws == "known" })
+	if rec := panelRequest(t, h, "?workspace=ghost"); rec.Code != http.StatusNotFound || gathered {
+		t.Fatalf("code %d, gathered %v, want 404 and nothing gathered", rec.Code, gathered)
 	}
 }

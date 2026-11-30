@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import Icon from '../../icons/Icon.vue'
 import CapabilityItems from './CapabilityItems.vue'
@@ -13,6 +13,27 @@ const props = defineProps<{ open: boolean; panel: CapabilityPanel | null; loadin
 const emit = defineEmits<{ close: [] }>()
 
 let opener: HTMLElement | null = null
+const dialog = ref<HTMLElement | null>(null)
+
+// It says aria-modal, so Tab must stay inside it: from the last control it goes to the first, and Shift+Tab from the first to the last. A
+// control inside a folded area is not reachable, so it is skipped (the area's own summary is).
+const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+function keepFocusInside(e: KeyboardEvent) {
+  const root = dialog.value
+  if (!root) return
+  const stops = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+    const folded = el.closest('details:not([open])')
+    return !folded || (el.tagName === 'SUMMARY' && el.parentElement === folded)
+  })
+  const first = stops[0]
+  const last = stops[stops.length - 1]
+  if (!first || !last) return
+  const at = document.activeElement
+  if (!root.contains(at) || (e.shiftKey && at === first) || (!e.shiftKey && at === last)) {
+    e.preventDefault()
+    ;(e.shiftKey ? last : first).focus()
+  }
+}
 
 const firstNeedingYou = computed(() => props.panel?.areas.find((a) => a.items.some((i) => i.status === 'needs_you'))?.id ?? '')
 const summary = computed(() => (props.panel ? `${props.panel.ready} ready · ${props.panel.needs_you} need you` : ''))
@@ -37,9 +58,11 @@ watch(
     <div v-if="open" class="fixed inset-0 z-50" data-test="capability-sheet" @keydown.escape.stop="emit('close')">
       <div class="absolute inset-0 bg-scrim/50" aria-hidden="true" @click="emit('close')"></div>
       <section
+        ref="dialog"
         role="dialog"
         aria-modal="true"
         :aria-label="CAPABILITY_TITLE"
+        @keydown.tab="keepFocusInside"
         :class="[
           'absolute flex flex-col border-hairline bg-surface',
           compact ? 'inset-x-0 bottom-0 mx-auto h-[78%] max-w-[32rem] rounded-t-[var(--radius-lg)] border-t' : 'inset-y-0 right-0 w-[24rem] max-w-full border-l',

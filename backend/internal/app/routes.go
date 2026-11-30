@@ -144,7 +144,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.Grants = handlers.NewGrantHandlers(handlers.NewWorkspaceService(s.Persistence()), func() tools.GrantRules {
 		return grantRulesFor(storage.NewPathResolver(s.AppCtx.RootDir(), s.AppCtx.WorkspacesDir(), s.AppCtx.MetadataDir()), nil)
 	}, filepath.Join(s.AppCtx.RootDir(), GrantsMovedFile))
-	hs.Capability = handlers.NewCapabilityHandlers(capabilityFacts(s, handlers.NewWorkspaceService(s.Persistence())))
+	hs.Capability = handlers.NewCapabilityHandlers(capabilityFacts(s, handlers.NewWorkspaceService(s.Persistence())), s.Persistence().WorkspaceExists)
 	hs.Profiles = handlers.NewProfileHandlers(s.Profiles())
 	hs.Helpers = handlers.NewHelpersHandlers(s)
 	hs.Netaudit = handlers.NewNetauditHandlers(s.netaudit.Scope, s.netaudit.Readiness, s.Persistence(), s.netaudit.Acks).WithFixes(s.netaudit.Fixes).WithExpectations(s.netaudit.Expectations).WithDeepChecks(s.netaudit.Deep).WithLife(s.Persistence()).WithRecheck(s.netaudit.Recheck).WithGuides(s.netauditGuides())

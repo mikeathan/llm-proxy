@@ -18,7 +18,6 @@ import (
 // NetauditScope is the part of the scan-scope service the handlers use.
 type NetauditScope interface {
 	View() netaudit.ScopeView
-	SetRanges(ctx context.Context, entries []string) (netaudit.ScopeView, error)
 	Plan(ctx context.Context, entries []string) (netaudit.ScopePlan, error)
 	SetResolved(plan netaudit.ScopePlan) (netaudit.ScopeView, error)
 	SetAllowUnconfined(allow bool) error

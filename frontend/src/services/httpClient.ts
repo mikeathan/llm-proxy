@@ -55,8 +55,12 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
   return res
 }
 
-/** True for the answer a passphrase-protected change gets when the person closed the passphrase dialog: nothing was changed. */
-export const isPassphraseRefused = (error: unknown): boolean => error instanceof HttpError && error.status === FORBIDDEN
+/**
+ * True for the answer a passphrase-protected change gets when the person closed the passphrase dialog: nothing was changed. Only that
+ * answer (403 "reauth_required"); any other 403 (a cross-site refusal, a token that cannot give the passphrase) says what it says.
+ */
+export const isPassphraseRefused = (error: unknown): boolean =>
+  error instanceof HttpError && error.status === FORBIDDEN && error.message === REAUTH_REQUIRED
 
 // A failed request. `field` is the setting a server-side validation refused, when the server says so; `status` is the HTTP
 // status the server answered with (0 for an error made without a response).
