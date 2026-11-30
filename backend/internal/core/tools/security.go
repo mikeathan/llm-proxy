@@ -83,8 +83,15 @@ func IsSecurePath(path string, allowedRoots []string) (string, error) {
 	}
 
 	absLocal := resolveCanonical(path)
+	rules := currentGrantRules()
+	if rules.CheckAccess(absLocal) != nil {
+		return "", fmt.Errorf("path access denied: it lies in a place that keeps keys or the service's own data")
+	}
 
 	for _, root := range allowedRoots {
+		if rules.rootExcluded(root) {
+			continue
+		}
 		absRoot := resolveCanonical(root)
 
 		// Robust prefix check: handle same path or subpath correctly
@@ -140,6 +147,9 @@ var secretFilenames = []string{models.MasterKeyFilename}
 // effectiveBlockedFilenames returns the user-configured blocked filenames plus
 // the internal invariant paths — the single merged list every guardrail
 // surface enforces.
+// EffectiveBlockedFilenames is the blocked-names list every guardrail surface enforces: the owner's own names and the internal ones.
+func EffectiveBlockedFilenames(user []string) []string { return effectiveBlockedFilenames(user) }
+
 func effectiveBlockedFilenames(user []string) []string {
 	if len(internalBlockedPaths) == 0 {
 		return user

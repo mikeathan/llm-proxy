@@ -21,6 +21,7 @@ The single root contains:
 {root}/
 ├── settings.yml, registry.json (holds the weather service and place, the place rounded to 0.1°), secrets.json (holds the weather key as `weather:<service>`), master.key(.hash), orchestrator.db, model-stats.json (calls per day and per model, 14 days; ADR-0085)
 ├── vulnindex.json      the downloaded vulnerability data (network audit; Network → Settings; deletable there)
+├── grants-moved.json   the one-time notice of the move from the two old folder lists to each workspace's granted_folders (shown on Workspace → Settings until the folders are saved; deletable)
 ├── decoys.json         who connected to a decoy service: source, port, count, times; no bytes (network audit; a factory reset deletes it)
 ├── identities.json     the SSH host key and TLS certificate fingerprints each service presented (network audit; fingerprints only; a factory reset deletes it)
 ├── devices.json        the devices seen on the network, by MAC address (network audit; names, approval, router MAC; a factory reset deletes it)

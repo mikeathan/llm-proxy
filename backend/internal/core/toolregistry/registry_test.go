@@ -209,11 +209,9 @@ func TestInitializeAgentStack_ContextualSecurity(t *testing.T) {
 				Enabled:        true,
 				TimeoutSeconds: customTimeout,
 			},
-			FileSystem: models.FileSystemGuardrailsConfig{
-				Enabled:      true,
-				AllowedPaths: []string{"/tmp/custom-authorized-path"},
-			},
+			FileSystem: models.FileSystemGuardrailsConfig{Enabled: true},
 		},
+		Grants: []models.FolderGrant{{Path: "/tmp/custom-authorized-path", Mode: models.GrantWrite}},
 	}
 
 	// Write the config to the workspace's .internal directory

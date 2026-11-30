@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"llm-proxy-stacks/sdk"
 
@@ -14,6 +15,7 @@ import (
 	"llm-proxy/internal/core/tools"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/ratelimiter"
+	"llm-proxy/internal/platform/storage"
 	api "llm-proxy/internal/transport/http"
 	handlers "llm-proxy/internal/transport/http/handlers"
 	"llm-proxy/models"
@@ -59,6 +61,7 @@ type HandlerSet struct {
 	FollowUp    *handlers.NetauditSwitchHandlers
 	CheckIn     *handlers.NetauditSwitchHandlers
 	Decoys      *handlers.NetauditDecoyHandlers
+	Grants      *handlers.GrantHandlers
 	RouterLog   *handlers.NetauditRouterLogHandlers
 	Wifi        *handlers.NetauditWifiHandlers
 	OutsideLook *handlers.NetauditOutsideLookupHandlers
@@ -137,6 +140,9 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 		wsSvc := handlers.NewWorkspaceService(s.Persistence())
 		hs.Dispatcher = handlers.NewDispatcherHandlers(disp, wsSvc, s.logger).WithProfiles(s.Profiles())
 	}
+	hs.Grants = handlers.NewGrantHandlers(handlers.NewWorkspaceService(s.Persistence()), func() tools.GrantRules {
+		return grantRulesFor(storage.NewPathResolver(s.AppCtx.RootDir(), s.AppCtx.WorkspacesDir(), s.AppCtx.MetadataDir()), nil)
+	}, filepath.Join(s.AppCtx.RootDir(), GrantsMovedFile))
 	hs.Profiles = handlers.NewProfileHandlers(s.Profiles())
 	hs.Helpers = handlers.NewHelpersHandlers(s)
 	hs.Netaudit = handlers.NewNetauditHandlers(s.netaudit.Scope, s.netaudit.Readiness, s.Persistence(), s.netaudit.Acks).WithFixes(s.netaudit.Fixes).WithExpectations(s.netaudit.Expectations).WithDeepChecks(s.netaudit.Deep).WithLife(s.Persistence()).WithRecheck(s.netaudit.Recheck).WithGuides(s.netauditGuides())
@@ -490,6 +496,10 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Delete("/admin/api/netaudit/devices/{mac}", hs.Devices.Forget, jsonMethodNotAllowed)
 	router.Post("/admin/api/netaudit/devices/{mac}/dismiss-suggestion", hs.Devices.DismissSuggestion, jsonMethodNotAllowed)
 	router.Post("/admin/api/netaudit/devices/gateway/confirm", hs.Devices.ConfirmGateway, jsonMethodNotAllowed)
+	router.Get("/admin/api/grants", hs.Grants.Get, jsonMethodNotAllowed)
+	router.Post("/admin/api/grants/preview", hs.Grants.Preview, jsonMethodNotAllowed)
+	router.Put("/admin/api/grants", hs.Grants.Put, jsonMethodNotAllowed)
+	router.Post("/admin/api/grants/narrow", hs.Grants.Narrow, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/decoys", hs.Decoys.Get, jsonMethodNotAllowed)
 	router.Put("/admin/api/netaudit/decoys", hs.Decoys.Put, jsonMethodNotAllowed)
 	router.Delete("/admin/api/netaudit/decoys/touches", hs.Decoys.Clear, jsonMethodNotAllowed)

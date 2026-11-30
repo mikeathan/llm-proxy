@@ -26,14 +26,18 @@ type Terminal interface {
 // per (workspaceID, NetworkOn) — network state is a process-level OS property,
 // so two scopes need two shells (≤2 per workspace; the stale scope is idle-
 // reaped). Epoch is reserved for recycling same-key shells when non-scope
-// policy (filesystem jail, capabilities) changes; no producer increments it
-// yet, so it stays 0 (the recycle branch is exercised by tests only).
+// policy (filesystem jail, capabilities) changes; the terminal tool sets it from the
+// granted folders (tools.grantsEpoch), so a changed grant replaces the shell.
 type WorkspacePolicy struct {
 	AllowedEnvVars []string // env allowlist for prepareShellEnv
 	PathExtensions []string // PATH extensions (workspace-relative or absolute)
 	NetworkOn      bool     // OS network state for child processes (D8 key)
-	Epoch          int64    // policy epoch; 0 until a producer wires increments
-	IdleTimeout    time.Duration
+	// ReadPaths and WritePaths are the folders the owner granted beyond the workspace, as the kernel jail sees them (ADR-0094).
+	// A change of either must change Epoch, so a long-lived shell is replaced and never keeps an old grant.
+	ReadPaths   []string
+	WritePaths  []string
+	Epoch       int64 // policy epoch; 0 until a producer wires increments
+	IdleTimeout time.Duration
 	// ProxyEnv holds HTTP(S)_PROXY/NO_PROXY entries when the host egress proxy
 	// is enabled; they override the env floor for shells whose NetworkOn is true.
 	ProxyEnv []string

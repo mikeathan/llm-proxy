@@ -184,8 +184,18 @@ Each tool manifest (`manifests/*.json`) defines default guardrails:
 
 ### 5. External Path Access (Terminal)
 
-`TerminalGuardrailsConfig.AllowedExternalPaths` lets a workspace-level override grant the agent
-access to absolute paths outside the workspace jail. Constrained to workspace-level config only.
+**Granted folders (ADR-0094).** A workspace's folders beyond its own are one list, `granted_folders` (`[{path, mode}]`, `mode` `read` or `write`), at the top of the workspace
+config and **not** in its guardrail layer (a layer is merged over the global policy with its zero values, so a grant must never create one). The file tools and the terminal both read it; neither has a list of its own.
+The file tools may read a `read` folder and change a `write` folder (and the workspace); the terminal's parser may name `write`
+folders only, because it cannot tell a read from a change. `TerminalGuardrailsConfig.AllowedExternalPaths`,
+`FileSystemGuardrailsConfig.AllowedPaths` and `ReadOnlyPaths` still exist but are **derived** on every read
+(`AgentGuardrailsConfig.WithRoots`) and never stored. The roots pass through `tools.IsSecurePath`, which skips a root that is the system
+root, the home folder, a parent of it, or holds or lies under the service's settings, secrets, keys, database, profiles or metadata, and
+refuses a path in those places inside any root (`GrantRules`, built by `app/grantrules.go`). Only the owner widens the list: `PUT
+/admin/api/grants` is a step-up route, `POST /admin/api/grants/narrow` accepts only a narrower list, and the generic workspace-config and
+settings writes keep the stored grants whatever they are sent. "Allow and remember" remembers a file type and never a folder. On Linux the
+grants are also Landlock rules for the shells (`read` read-only, `write` read-write); on macOS the list is a rule on literal paths and a
+path built at run time is not stopped.
 
 A small **implicit always-safe set** is exempt from the absolute-path jail without any
 configuration: currently `/dev/null` (the universal output sink — writes are discarded, reads

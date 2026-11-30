@@ -9,7 +9,6 @@ import BaseToggle from "../../common/buttons/BaseToggle.vue";
 import FormField from "../../common/forms/FormField.vue";
 import ListField from "../../common/forms/ListField.vue";
 import StatusTag from "../../common/display/StatusTag.vue";
-import Callout from "../../common/feedback/Callout.vue";
 import Disclosure from "../../common/layout/Disclosure.vue";
 
 // The guardrail policy form, in two modes. Without `inherited` it edits a whole
@@ -31,7 +30,6 @@ const emit = defineEmits<{
 
 const SESSION_IDLE = "session_idle_timeout_seconds";
 const SESSION_IDLE_DEFAULT = 1800;
-const EXTERNAL_PATHS = "allowed_external_paths";
 
 const SECTIONS: GuardrailSectionSpec[] = [
   {
@@ -51,7 +49,6 @@ const SECTIONS: GuardrailSectionSpec[] = [
       { field: "blocked_patterns", label: "Blocked command patterns", control: "list", placeholder: "rm -rf" },
       { field: "allowed_env_vars", label: "Allowed environment variables", control: "list", placeholder: "PATH\nLANG" },
       { field: "path_extensions", label: "Workspace PATH extensions", control: "list", placeholder: "node_modules/.bin\n.venv/bin" },
-      { field: EXTERNAL_PATHS, label: "Allowed external paths", control: "list", hint: "Paths outside the workspace directory the agent may reach.", placeholder: "/mnt/data" },
       { field: "timeout_seconds", label: "Command timeout (sec)", control: "number" },
       { field: "max_output_size_chars", label: "Max output (chars)", control: "number" },
     ],
@@ -62,7 +59,6 @@ const SECTIONS: GuardrailSectionSpec[] = [
     switchField: "enabled",
     fields: [
       { field: "read_only", label: "Read-only access", control: "toggle" },
-      { field: "allowed_paths", label: "Allowed paths", control: "list", placeholder: "." },
       { field: "allowed_extensions", label: "Allowed extensions", control: "list", placeholder: ".md" },
       { field: "blocked_filenames", label: "Blocked file names", control: "list", placeholder: ".env" },
       { field: "max_file_size_kb", label: "Max file size (KB)", control: "number" },
@@ -192,7 +188,6 @@ function fieldHint(section: GuardrailSection, spec: GuardrailFieldSpec): string 
 const sessionIdle = computed(() => Number(own("terminal", SESSION_IDLE) ?? 0));
 const setSessionIdle = (on: boolean) => set("terminal", SESSION_IDLE, on ? SESSION_IDLE_DEFAULT : 0);
 
-const externalPaths = computed(() => asList(shown("terminal", EXTERNAL_PATHS)));
 const networkPosture = computed(() =>
   networkPostureLabel(
     shown("network", "allow_lan_access") === true,
@@ -335,11 +330,6 @@ const tagOf = (section: GuardrailSection, field: string) => {
           </template>
         </FormField>
       </div>
-
-      <Callout v-if="spec.section === 'terminal' && externalPaths.length" tone="warning" title="External file system access">
-        The agent can reach paths outside its workspace directory:
-        <span class="font-mono text-primary">{{ externalPaths.join(", ") }}</span>. This weakens isolation — keep it for trusted work only.
-      </Callout>
     </Disclosure>
   </div>
 </template>

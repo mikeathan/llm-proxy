@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { GrantsService } from '../../../../services/admin/grantsService'
 import { DispatcherService } from '../../../../services/automation/dispatcherService'
 import { DEFAULT_CONFIG } from '../../../../composables/models/useConfig'
 import { fieldByLabel } from '../../../helpers/fieldByLabel'
@@ -7,6 +8,9 @@ import type { AgentGuardrailsConfig } from '../../../../types/admin'
 
 vi.mock('../../../../services/automation/dispatcherService', () => ({
   DispatcherService: { getWorkspaceConfig: vi.fn(), updateWorkspaceConfig: vi.fn() },
+}))
+vi.mock('../../../../services/admin/grantsService', () => ({
+  GrantsService: { get: vi.fn().mockResolvedValue({ grants: [], platform: '' }), preview: vi.fn(), save: vi.fn(), narrow: vi.fn() },
 }))
 vi.mock('../../../../services/profile/profileService', () => ({ ProfileService: { list: vi.fn().mockResolvedValue([]) } }))
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() }
@@ -104,12 +108,12 @@ describe('WorkspaceSettings', () => {
     expect(w.text()).toMatch(/uses the global policy/i)
   })
 
-  it('warns when the workspace reaches paths outside its directory', async () => {
-    const guardrails = structuredClone(GLOBAL)
-    guardrails.terminal.allowed_external_paths = ['/mnt/data']
-    const { w } = await mountSettings({ guardrails })
-    expect(w.text()).toMatch(/external/i)
+  it('shows the folders granted to the workspace, apart from the policy form', async () => {
+    vi.mocked(GrantsService.get).mockResolvedValueOnce({ grants: [{ path: '/mnt/data', mode: 'read' }], platform: 'About grants.' })
+    const { w } = await mountSettings({ guardrails: structuredClone(GLOBAL) })
+    expect(w.text()).toContain('Folders the assistant may use')
     expect(w.text()).toContain('/mnt/data')
+    expect(GrantsService.get).toHaveBeenCalledWith('ws')
   })
 
   it('offers a retry when the configuration cannot be loaded', async () => {

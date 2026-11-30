@@ -1,7 +1,7 @@
 ---
 id: ADR-0094
 title: The assistant may touch the workspace and the folders the owner grants, and nothing else
-status: proposed
+status: accepted
 date: 2026-11-30
 subsystems: [guardrails, platform]
 supersedes:
@@ -22,7 +22,7 @@ We will amend III.3 to: **the workspace, plus folders the owner has granted; nev
 2. **Read-only by default.** A new grant is `read` unless the owner chooses `write`. The global `ReadOnly` flag stays as a ceiling.
 3. **Fixed exclusions, in code, not config.** A grant is refused, and a path under an excluded place is refused even inside a granted folder, for: the filesystem root and the home folder itself; the service's data, settings and secrets folders (`LLM_PROXY_HOME`, the XDG paths, `master.key`, `secrets.json`); `~/.ssh`, `~/.gnupg`, `~/.aws`, the macOS Keychains folder and the platform's equivalents; and everything the shared `blocked_filenames` list names (ADR-0008). The check canonicalises symlinks first (`resolveCanonical`), so a link into an excluded place does not pass.
 4. **Only the owner widens, by a button the model cannot press.** Adding a folder, changing `read` to `write` or granting a larger folder is a signed-in UI action with a preview of exactly what changes, and it needs the passphrase step-up (G2). "Allow and remember" for a path goes through the same plan and the same step-up and the same exclusions; it no longer saves a bare path. Narrowing (removing a folder, `write` to `read`) may be done from chat and needs no step-up. A test proves that no tool call can add, widen or re-mode a grant.
-5. **Say what is enforced.** The can/cannot page and the grant preview state, per platform, what the list is: on Linux the same list is the Landlock wall for the shells; on macOS it is a rule the parser applies to **literal paths** and a command that builds a path at run time is not stopped. We will not describe a macOS grant as a jail. `bash`, `sh` and `python3` stay in the default allow-list (G5, decided 2026-11-30); a macOS file sandbox is a separate piece of work and, if it is built, a new ADR.
+5. **Say what is enforced.** The can/cannot page and the grant preview state, per platform, what the list is. **Corrected 2026-11-30 (code read):** the Landlock profile is built from the workspace, the toolchain and support paths only (`platform/sandbox/profile.go`); `AllowedExternalPaths` never reaches it. So today a granted folder is read by the parser and the file tools, and a shell child on Linux is still kept out of it by the kernel. Built the same day: a `read` grant is a read-only Landlock rule and a `write` grant a read-write rule (`WorkspaceView.ReadPaths`/`WritePaths`), and a pooled shell is replaced when a grant changes (checked by compiling and vetting for Linux, not yet run on a Linux kernel). The intended text: on Linux the same list is the Landlock wall for the shells; on macOS it is a rule the parser applies to **literal paths** and a command that builds a path at run time is not stopped. We will not describe a macOS grant as a jail. `bash`, `sh` and `python3` stay in the default allow-list (G5, decided 2026-11-30); a macOS file sandbox is a separate piece of work and, if it is built, a new ADR.
 
 ## Consequences
 - The file tools and the terminal agree on every path (tested on one table of paths).

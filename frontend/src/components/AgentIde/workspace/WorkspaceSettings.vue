@@ -14,6 +14,7 @@ import LoadingState from "../../common/feedback/LoadingState.vue";
 import ErrorState from "../../common/feedback/ErrorState.vue";
 import SettingsActions from "../../settings/SettingsActions.vue";
 import WorkspaceProfileField from "./WorkspaceProfileField.vue";
+import WorkspaceGrants from "./WorkspaceGrants.vue";
 
 // Workspace · Settings: the profile its chats start with (saved on its own), and the workspace's own guardrail layer over the global
 // policy. Without a layer the workspace simply uses the global policy; with one
@@ -153,6 +154,10 @@ watch(() => props.workspaceId, load);
     <template v-else>
       <Panel title="Assistant">
         <WorkspaceProfileField :workspace-id="workspaceId" />
+      </Panel>
+
+      <Panel title="Folders the assistant may use">
+        <WorkspaceGrants :workspace-id="workspaceId" />
       </Panel>
 
       <Panel title="Guardrail policy">

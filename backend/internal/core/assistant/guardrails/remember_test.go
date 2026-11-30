@@ -1,6 +1,7 @@
 package guardrails
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -84,14 +85,22 @@ func TestPreviewRemember_OtherStepsHaveNothingToRemember(t *testing.T) {
 	}
 }
 
-// Every file tool remembers its path; the category comes from models' one table. edit_file_block was once labelled
-// "general" by a hand-written copy, so remembering its approval saved nothing.
-func TestPreviewRemember_EveryFileToolRemembersItsPath(t *testing.T) {
-	e := rememberEngine(t, models.AgentGuardrailsConfig{}, &models.WorkspaceConfig{})
-	for _, tool := range models.ToolsInCategory(models.CategoryFileSystem) {
-		got := e.PreviewRemember("ws", models.CategoryOf(tool), `{"path":"notes/plan.md"}`)
-		if !slices.Contains(got.Lines, "Allow the path: notes/plan.md") {
-			t.Errorf("%s: lines = %v, want the path remembered", tool, got.Lines)
+// Every file tool remembers its file type and never its folder; the category comes from models' one table. edit_file_block was once
+// labelled "general" by a hand-written copy, so remembering its approval saved nothing. No approval can grant a folder (ADR-0094).
+func TestPreviewRemember_EveryFileToolRemembersTheTypeAndNeverTheFolder(t *testing.T) {
+	ws := &models.WorkspaceConfig{}
+	e := rememberEngine(t, models.AgentGuardrailsConfig{}, ws)
+	for i, tool := range models.ToolsInCategory(models.CategoryFileSystem) {
+		cat, ext := models.CategoryOf(tool), fmt.Sprintf(".zz%d", i) // a new type each time: the last approval is remembered
+		got := e.PreviewRemember("ws", cat, `{"path":"/home/owner/projects/notes/plan`+ext+`"}`)
+		if !slices.Equal(got.Lines, []string{"Allow the file type: " + ext}) {
+			t.Errorf("%s: lines = %v, want only the file type", tool, got.Lines)
+		}
+		if err := e.PersistOverride("ws", cat, tool, `{"path":"/home/owner/projects/notes/plan`+ext+`"}`); err != nil {
+			t.Fatal(err)
+		}
+		if len(ws.Grants) != 0 {
+			t.Fatalf("%s: an approval granted a folder: %v", tool, ws.Grants)
 		}
 	}
 }

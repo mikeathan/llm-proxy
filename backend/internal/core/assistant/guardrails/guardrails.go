@@ -175,6 +175,17 @@ func (e *GuardrailEngine) networkDenied(ctx context.Context) bool {
 // merged (settings default + {workspace}/config.yaml overrides). Single source
 // for validation, schema resolution, and run-scope resolution so they never
 // diverge.
+// grantsOf are the granted folders of a workspace: its own list, apart from the guardrail layers.
+func (e *GuardrailEngine) grantsOf(workspaceID string) []models.FolderGrant {
+	if workspaceID == "" || e.readConfig == nil {
+		return nil
+	}
+	if wsCfg, err := e.readConfig(workspaceID); err == nil && wsCfg != nil {
+		return wsCfg.Grants
+	}
+	return nil
+}
+
 func (e *GuardrailEngine) mergedCfg(workspaceID string) models.AgentGuardrailsConfig {
 	cfg := e.configProvider()
 	if workspaceID != "" && e.readConfig != nil {
@@ -281,6 +292,11 @@ func (e *GuardrailEngine) securityHardGates(ctx context.Context, call proxy.Tool
 // validateCategory dispatches a call to its category validator against the
 // merged (workspace-tier) config.
 func (e *GuardrailEngine) validateCategory(ctx context.Context, call proxy.ToolCall, cfg models.AgentGuardrailsConfig, workspaceID string) error {
+	wsDir := ""
+	if workspaceID != "" {
+		wsDir = e.resolver.WorkspaceDir(workspaceID)
+	}
+	cfg = cfg.WithRoots(wsDir, e.grantsOf(workspaceID))
 	switch call.Function.Name {
 	case models.ToolTerminalExecute:
 		return e.validateTerminal(call, cfg.Terminal, workspaceID, cfg.FileSystem.BlockedFilenames)
@@ -289,7 +305,7 @@ func (e *GuardrailEngine) validateCategory(ctx context.Context, call proxy.ToolC
 	case models.ToolNotifyUser:
 		return e.validateCommunication(call, cfg.Communication)
 	case models.ToolDirectoryList, models.ToolFileRead, models.ToolFileWrite, models.ToolFileAppend, models.ToolFileEditBlock:
-		return e.validateFileSystem(call, cfg.FileSystem, workspaceID)
+		return e.validateFileSystem(call, cfg.FileSystem)
 	}
 	if models.GateOf(call.Function.Name) == models.GateNetwork {
 		// An explicitly stamped run scope (automation grant) replaces the
@@ -403,7 +419,8 @@ func (e *GuardrailEngine) validateCommunication(call proxy.ToolCall, cfg models.
 	return nil
 }
 
-func (e *GuardrailEngine) validateFileSystem(call proxy.ToolCall, cfg models.FileSystemGuardrailsConfig, workspaceID string) error {
+// validateFileSystem judges a file call against cfg, whose roots validateCategory has already derived (workspace first, then the grants).
+func (e *GuardrailEngine) validateFileSystem(call proxy.ToolCall, cfg models.FileSystemGuardrailsConfig) error {
 	if strings.TrimSpace(call.Function.Arguments) == "" {
 		return fmt.Errorf("missing tool arguments: 'path' field is required")
 	}
@@ -413,13 +430,6 @@ func (e *GuardrailEngine) validateFileSystem(call proxy.ToolCall, cfg models.Fil
 	}
 	if err := proxy.DecodeToolArgs(call.Function.Arguments, &args); err != nil {
 		return fmt.Errorf("failed to parse path: %w", err)
-	}
-
-	// Dynamic Root: Ensure the specific workspace directory is always in the allowed roots
-	if workspaceID != "" {
-		wsPath := e.resolver.WorkspaceDir(workspaceID)
-		// Ensure it's at the beginning of the slice so relative paths resolve against it
-		cfg.AllowedPaths = append([]string{wsPath}, cfg.AllowedPaths...)
 	}
 
 	isWrite := call.Function.Name == models.ToolFileWrite || call.Function.Name == models.ToolFileAppend || call.Function.Name == models.ToolFileEditBlock

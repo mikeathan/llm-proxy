@@ -486,6 +486,7 @@ func (h *DispatcherHandlers) UpdateWorkspaceConfig(w http.ResponseWriter, r *htt
 		if cfg.Automations == nil {
 			cfg.Automations = existing.Automations
 		}
+		keepGrants(&cfg, existing)
 		*existing = cfg
 		return nil
 	}); err != nil {

@@ -17,7 +17,7 @@ function state(overrides: Partial<AdminState['config']> = {}, models: string[] =
         terminal: { enabled: false, allowed_commands: [], timeout_seconds: 0, session_idle_timeout_seconds: 0, max_output_size_chars: 0 },
         search: { enabled: false, max_query_len: 0, blocked_sites: [] },
         communication: { enabled: false, require_review: false, max_messages_per_task: 0 },
-        filesystem: { enabled: false, allowed_paths: [], read_only: false, max_file_size_kb: 0 },
+        filesystem: { enabled: false, read_only: false, max_file_size_kb: 0 },
         network: { enabled: false, allow_lan_access: false, allow_internet_access: false, max_fetch_size_kb: 0, timeout_seconds: 0 },
       },
       communication: { connectors: {} },

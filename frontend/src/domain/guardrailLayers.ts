@@ -24,13 +24,11 @@ export const GUARDRAIL_RULES: Readonly<Record<GuardrailSection, Readonly<Record<
     allowed_env_vars: union(true),
     blocked_patterns: union(false),
     path_extensions: union(true),
-    allowed_external_paths: union(true),
   },
   filesystem: {
     enabled: on(true),
     read_only: on(false),
     max_file_size_kb: positive,
-    allowed_paths: union(true),
     allowed_extensions: union(true),
     blocked_filenames: union(false),
   },

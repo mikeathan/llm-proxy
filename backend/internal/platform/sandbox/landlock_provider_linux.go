@@ -175,10 +175,13 @@ func (lp landlockProvider) Wrap(cmd *exec.Cmd, ws WorkspaceView) error {
 	support := make([]string, 0, len(linuxSupportPaths)+8)
 	support = append(support, linuxSupportPaths...)
 	support = append(support, loaderDirs()...)
-	support = append(support, ws.ReadPaths...)
+	support = append(support, existing(ws.ReadPaths)...)
 	p := DefaultProfile(ws.RootPath, toolchainDirs(cmd.Env), support)
 	for _, dev := range linuxWritableDevices {
 		p.Add(dev, PermRead|PermWrite)
+	}
+	for _, w := range existing(ws.WritePaths) {
+		p.Add(w, PermRead|PermWrite)
 	}
 	p.NeedTraverse()
 
@@ -243,4 +246,16 @@ func newFilesystemProvider(cfg Config) (Provider, string) {
 		return nil, fmt.Sprintf("Landlock unavailable: %v; filesystem jail not enforced", err)
 	}
 	return landlockProvider{maxFileSizeBytes: units.GiB(cfg.MaxStorageGB), allowUnixSockets: cfg.AllowUnixSockets}, ""
+}
+
+// existing keeps the paths that exist now. A granted folder may be on a drive that is not mounted; Landlock cannot add a rule for a path
+// it cannot open, and one missing folder must not stop every shell in the workspace from starting.
+func existing(paths []string) []string {
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
 }

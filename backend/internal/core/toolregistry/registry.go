@@ -98,6 +98,18 @@ func getEffectiveConfig[T any](
 	return getSpecific(&defaults)
 }
 
+// wsGrants are the granted folders of the run's workspace (none without one).
+func wsGrants(ctx context.Context, readConfig readConfigFunc) []models.FolderGrant {
+	wsID := models.GetWorkspaceID(ctx)
+	if wsID == "" || readConfig == nil {
+		return nil
+	}
+	if cfg, err := readConfig(wsID); err == nil && cfg != nil {
+		return cfg.Grants
+	}
+	return nil
+}
+
 // registerTool simplifies the addition of a local tool and its handler to the registry. The tool's manifest is the
 // file named after its category, taken from the one table in models.
 func registerTool[T any](r *LocalToolRegistry, toolName string, fn func(context.Context, T) (any, error)) {
@@ -203,7 +215,7 @@ func initTerminalTools(s stackCtx) *tools.TerminalTools {
 	return tools.NewTerminalTools(tools.TerminalToolsDeps{
 		ConfigProvider: func(ctx context.Context) models.TerminalGuardrailsConfig {
 			return getEffectiveConfig(ctx, s.readConfig, s.defaults, func(c *models.AgentGuardrailsConfig) models.TerminalGuardrailsConfig {
-				return c.Terminal
+				return c.WithRoots("", wsGrants(ctx, s.readConfig)).Terminal
 			})
 		},
 		PathResolver: func(workspaceID string) string {
@@ -389,17 +401,13 @@ func initMemoryTools(store *memory.Store, retention func() time.Duration) *tools
 
 func initFileSystemTools(s stackCtx) *tools.FileSystemTools {
 	return tools.NewFileSystemTools(func(ctx context.Context) models.FileSystemGuardrailsConfig {
-		cfg := getEffectiveConfig(ctx, s.readConfig, s.defaults, func(c *models.AgentGuardrailsConfig) models.FileSystemGuardrailsConfig {
-			return c.FileSystem
-		})
-		allowed := make([]string, 0, len(cfg.AllowedPaths)+1)
+		wsPath := ""
 		if wsID := models.GetWorkspaceID(ctx); wsID != "" {
-			wsPath := s.resolver.WorkspaceDir(wsID)
-			allowed = append(allowed, wsPath)
+			wsPath = s.resolver.WorkspaceDir(wsID)
 		}
-		allowed = append(allowed, cfg.AllowedPaths...)
-		cfg.AllowedPaths = allowed
-		return cfg
+		return getEffectiveConfig(ctx, s.readConfig, s.defaults, func(c *models.AgentGuardrailsConfig) models.FileSystemGuardrailsConfig {
+			return c.WithRoots(wsPath, wsGrants(ctx, s.readConfig)).FileSystem
+		})
 	})
 }
 func InitializeAgentStack(

@@ -109,6 +109,11 @@ func Startup(ctx context.Context, opts Flags, info *buildinfo.Info) (*Booted, er
 	}
 	logging.SetGlobalLogger(logger)
 
+	// The two old folder lists become one list per workspace before any store reads them (ADR-0094).
+	if err := app.MigrateGrants(p); err != nil {
+		logging.Error("granted folders: the move did not finish; the old lists stay and the move is tried again at the next start", "error", err)
+	}
+
 	dataMgr, err := storage.NewDataManager(p)
 	if err != nil {
 		logging.Error("failed to initialize data manager", "error", err)
