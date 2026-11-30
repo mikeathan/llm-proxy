@@ -27,13 +27,19 @@ function isHttps(addr: string): boolean {
   }
 }
 
+/** The tags typed in a Mastodon source: split on spaces or commas, the # dropped, repeats removed. Each one becomes its own source on save. */
+export function tagList(target: string): string[] {
+  const tags = target.split(/[\s,]+/).map((t) => t.replace(/^#/, '')).filter((t) => t !== '')
+  return [...new Set(tags)]
+}
+
 function mastodonProblem(source: NewsroomSource): string {
   const target = source.target.trim()
   const instance = (source.instance ?? '').trim()
   if (target === '' && instance === '') return ''
   if (instance === '') return SOURCE_PROBLEMS.instanceMissing
   if (!HOST.test(hostName(instance))) return SOURCE_PROBLEMS.instance
-  return TAG.test(target.replace(/^#/, '')) ? '' : SOURCE_PROBLEMS.tag
+  return tagList(target).every((t) => TAG.test(t)) ? '' : SOURCE_PROBLEMS.tag
 }
 
 /** A pasted Mastodon account reduced to a user name and a server, as the server does (sources/mastodon_account.go AccountRef). */

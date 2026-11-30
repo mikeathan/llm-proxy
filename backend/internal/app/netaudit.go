@@ -871,6 +871,7 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 	s.netaudit.Stacks = registry
 
 	if registry := localRegistry(s.toolProvider); registry != nil {
+		registry.ScanProfiles = scanProfiles(scope)
 		registry.Use(scantool.Module(scan.Service, s.Persistence(), func(context.Context) bool { return len(scan.Readiness.Blocking()) == 0 }, s.digestSource().Digest))
 		registry.Use(findingstool.Module(s.findingsReader(), s.auditNames))
 		registry.Use(radiodigest.Module(s.radioDigest, s.radioOn))
@@ -896,7 +897,7 @@ func (s *AppServices) newScanning(store netaudit.PolicyStore, scope *netaudit.Sc
 	authorizer := netaudit.PolicyAuthorizer{Policy: scope.Policy, Resolver: net.DefaultResolver}
 	// testssl.sh gives the deep check a closer look at TLS ports. It opens its own sockets, so the scan scope is checked in the core before it runs
 	// (ADR-0039); a host without the program has the deep check of nmap alone.
-	service := netaudit.NewService(authorizer, nmapEngine, probe).WithDeviceTimeout(scope.DeviceTimeout).WithTLSLooker(testssl.New(runner, authorizer))
+	service := netaudit.NewService(authorizer, nmapEngine, probe).WithDeviceTimeout(scope.DeviceTimeout).WithProfileGate(scope.ProfileOn).WithTLSLooker(testssl.New(runner, authorizer))
 
 	// The vulnerability data is downloaded only when the operator asks. It lives beside the settings, outside what a
 	// factory reset replaces, so a reset clears it too.

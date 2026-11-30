@@ -52,7 +52,7 @@ data** (what was asked, why no declarative kind fits) to a small log: that log i
 
 Phases (each ends with its own acceptance check; details are settled in a task plan before code, per AGENTS.md):
 
-A0. **Plan the slice** (written and rewritten 2026-11-29 after the owner's review: [`feature-builder-tier-a-design.md`](feature-builder-tier-a-design.md) and [`feature-builder-examples.md`](feature-builder-examples.md); they widen Tier A from drafts to an assistant that acts, shows what it may do and asks for grants; the owner approved them and answered G1 to G5 on 2026-11-29; handoff: [`feature-builder-tier-a-handoff-2026-11-29.md`](feature-builder-tier-a-handoff-2026-11-29.md)). Read `chat-to-automation.md`, the automation create path and the Newsroom watch path; pick the kinds Tier A covers first and the
+A0. **Plan the slice** (written and rewritten 2026-11-29 after the owner's review: [`feature-builder-tier-a-design.md`](feature-builder-tier-a-design.md) and [`feature-builder-examples.md`](feature-builder-examples.md); they widen Tier A from drafts to an assistant that acts, shows what it may do and asks for grants; the owner approved them and answered G1 to G5 on 2026-11-29; handoff: [`feature-builder-tier-a-handoff-2026-11-30.md`](feature-builder-tier-a-handoff-2026-11-30.md)). Read `chat-to-automation.md`, the automation create path and the Newsroom watch path; pick the kinds Tier A covers first and the
     smallest shape (draft endpoint, assistant tool, UI entry). *Accept:* a short plan in this folder; no code.
 A1. **Draft and review.** A tool or endpoint that returns a draft and writes nothing; the UI shows it in the existing form. *Accept:* a request produces a
     draft the owner can edit and save; a refused or unclear request says why.

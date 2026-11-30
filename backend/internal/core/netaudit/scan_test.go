@@ -89,6 +89,11 @@ func TestService_RefusesBeforeAnyEngineRuns(t *testing.T) {
 		want error
 	}{
 		{"unknown mode", newAuth(), Request{Mode: "vuln"}, ErrBadMode},
+		// The model picks a profile by name and nothing else: a flag, a script name or two modes in the mode field is no profile.
+		{"a flag as the mode", newAuth(), Request{Mode: "--script vuln"}, ErrBadMode},
+		{"a script as the mode", newAuth(), Request{Mode: "smb-vuln-ms17-010"}, ErrBadMode},
+		{"two modes in one", newAuth(), Request{Mode: "checks,deep"}, ErrBadMode},
+		{"a profile name in capitals", newAuth(), Request{Mode: "Checks"}, ErrBadMode},
 		{"bad ports", newAuth(), Request{Mode: ModePorts, Ports: "22;rm"}, ErrBadPorts},
 		{"port zero", newAuth(), Request{Mode: ModePorts, Ports: "0"}, ErrBadPorts},
 		{"port too high", newAuth(), Request{Mode: ModePorts, Ports: "70000"}, ErrBadPorts},
@@ -382,6 +387,26 @@ func TestService_ADeviceNmapGaveUpOnIsRetriedAndOneWithNothingOpenIsNotFlagged(t
 		if strings.Contains(w, "not scanned to completion") {
 			t.Errorf("nothing is left to warn about: %v", res.Warnings)
 		}
+	}
+}
+
+// A profile the operator switched off is refused before the network or the authorizer is touched, for a chat, an audit and a
+// recheck alike (they all come through Scan); the others still run.
+func TestScan_RefusesAProfileSwitchedOff(t *testing.T) {
+	primary := &fakeEngine{name: "nmap", modes: []Mode{ModeChecks, ModeServices}}
+	auth := &fixedAuth{addrs: []netip.Addr{netip.MustParseAddr("10.0.0.5")}}
+	svc := NewService(auth, primary, nil).WithProfileGate(func(m Mode) bool { return m != ModeChecks })
+	for _, unattended := range []bool{false, true} {
+		_, err := svc.Scan(context.Background(), Request{Targets: []string{"10.0.0.5"}, Mode: ModeChecks, Unattended: unattended})
+		if !errors.Is(err, ErrProfileOff) {
+			t.Errorf("unattended=%v: err = %v, want ErrProfileOff", unattended, err)
+		}
+	}
+	if primary.calls != 0 || auth.got != nil {
+		t.Errorf("a refused profile must not reach the engine (%d calls) or the authorizer (%v)", primary.calls, auth.got)
+	}
+	if _, err := svc.Scan(context.Background(), Request{Targets: []string{"10.0.0.5"}, Mode: ModeServices}); errors.Is(err, ErrProfileOff) {
+		t.Errorf("services was not switched off: %v", err)
 	}
 }
 

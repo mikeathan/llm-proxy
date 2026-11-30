@@ -1,6 +1,9 @@
 package netaudit
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+)
 
 // Mode is a kind of scan. The model picks one by name; the arguments each mode stands for are built in code, so
 // a mode is the whole of what the model can ask a scan program to do.
@@ -26,6 +29,9 @@ const (
 type ModeSpec struct {
 	// Description is the one-line meaning shown to people.
 	Description string
+	// Label is the short name of the mode as a scan profile, and Sends says what it puts on the network (Feature Builder A3).
+	// The model asks for a profile by the mode's name; the arguments each stands for are built in code (nmap/argv.go).
+	Label, Sends string
 	// Intrusive modes send probes beyond a connection attempt (Constitution II.3, "Intrusive runs"): the ordinary scan
 	// path refuses them and they never run unattended.
 	Intrusive bool
@@ -34,10 +40,10 @@ type ModeSpec struct {
 }
 
 var modeTable = map[Mode]ModeSpec{
-	ModeDiscover: {Description: "Find which addresses answer"},
-	ModePorts:    {Description: "Find open TCP ports"},
-	ModeServices: {Description: "Identify the service and version on each open port", NeedsNmap: true},
-	ModeChecks:   {Description: "Identify services, then run a short fixed list of safe checks on them", NeedsNmap: true},
+	ModeDiscover: {Label: "Quick look", Description: "Find which addresses answer", Sends: "A few connection attempts and ARP or ping per address."},
+	ModePorts:    {Label: "Open ports", Description: "Find open TCP ports", Sends: "One TCP connection attempt per port per live device; no data is sent."},
+	ModeServices: {Label: "Services and versions", Description: "Identify the service and version on each open port", NeedsNmap: true, Sends: "Open ports, then light service probes (version intensity 2) on each."},
+	ModeChecks:   {Label: "Safe weak-settings checks", Description: "Identify services, then run a short fixed list of safe checks on them", NeedsNmap: true},
 	ModeDeep:     {Description: "Deep check of one device: TLS versions and ciphers, SSH password login", Intrusive: true, NeedsNmap: true},
 }
 
@@ -59,5 +65,33 @@ func Modes() []Mode {
 		}
 	}
 	slices.Sort(out)
+	return out
+}
+
+// Profile is an ordinary mode as the owner and the model see it: what it is for, what it sends, and whether it is switched on.
+type Profile struct {
+	Mode      Mode
+	Label     string
+	Purpose   string
+	Sends     string
+	NeedsNmap bool
+	On        bool
+}
+
+// profileOrder is the order a person reaches for them: lightest first.
+var profileOrder = []Mode{ModeDiscover, ModePorts, ModeServices, ModeChecks}
+
+// Profiles lists the modes an ordinary scan accepts as profiles, lightest first. on says whether the operator has left a profile
+// switched on; nil means all are. There is no profile that is not a mode in the table, and no way to add one at run time.
+func Profiles(on func(Mode) bool) []Profile {
+	out := make([]Profile, 0, len(profileOrder))
+	for _, m := range profileOrder {
+		spec := m.Spec()
+		p := Profile{Mode: m, Label: spec.Label, Purpose: spec.Description, Sends: spec.Sends, NeedsNmap: spec.NeedsNmap, On: on == nil || on(m)}
+		if m == ModeChecks {
+			p.Sends = fmt.Sprintf("The services profile, then %d reviewed nmap scripts by name (no brute force, no exploit, no denial of service).", len(CheckScriptNames()))
+		}
+		out = append(out, p)
+	}
 	return out
 }

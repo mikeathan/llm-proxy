@@ -10,7 +10,7 @@ evidence: A1 added 2026-11-29 (see A1 findings). Read 2026-11-29 - CONSTITUTION 
 
 # Tier A design: an assistant that can do things, say what it can and cannot do, and ask for more
 
-**Status:** approved 2026-11-29: the owner reviewed the rewrite and answered "yes" to G1 to G5 and to starting A1 (decisions below). A1 to A8 are ready to build in a new session; the handoff is [`feature-builder-tier-a-handoff-2026-11-29.md`](feature-builder-tier-a-handoff-2026-11-29.md). The first version was drafts-of-automations only and missed the point.
+**Status:** approved 2026-11-29: the owner reviewed the rewrite and answered "yes" to G1 to G5 and to starting A1 (decisions below). A1 to A8 are ready to build in a new session; the handoff is [`feature-builder-tier-a-handoff-2026-11-30.md`](feature-builder-tier-a-handoff-2026-11-30.md). The first version was drafts-of-automations only and missed the point.
 Worked examples: [`feature-builder-examples.md`](feature-builder-examples.md). Parent plan: [`feature-builder-plugins.md`](feature-builder-plugins.md) (Tier A approved; Tier D gated).
 
 ## What the owner wants
@@ -132,4 +132,4 @@ A grant path the model can reach (prompt injection): the principle and a test th
 
 ## Remaining Work
 
-**A1 done; A2 built 2026-11-29** (branch `feature-builder-a2-catalog`): `core/capabilities` (Build, Check, Render), `LocalToolRegistry.Offers`, `Module.Fix`, and the read-only `capabilities` tool (category `system`). **A2 gaps:** tools hidden by a guardrail gate or run network scope, by a profile, or offered by a stack at run time still show as available; no catalog of scan profiles, folders or connectors yet (those arrive with A3, A4); no panel (A7). `Check` is ready for A6 drafts. **G5 is open** (owner deferred to A4). Next: A3 (profiles as rows in the mode table), A4 (ADR for III.3 first), A5 to A8. See [the handoff](feature-builder-tier-a-handoff-2026-11-29.md).
+**A1 done; A2 built 2026-11-29** (branch `feature-builder-a2-catalog`): `core/capabilities` (Build, Check, Render), `LocalToolRegistry.Offers`, `Module.Fix`, and the read-only `capabilities` tool (category `system`). **A2 gaps:** tools hidden by a guardrail gate or run network scope, by a profile, or offered by a stack at run time still show as available; no catalog of scan profiles, folders or connectors yet (those arrive with A3, A4); no panel (A7). `Check` is ready for A6 drafts. **G5 is open** (owner deferred to A4). **A3 slice 1 built 2026-11-30** (branch `newsroom-multi-tag-input`): `netaudit.Profiles`, `profiles_off`, `Service.WithProfileGate`, profiles in the `capabilities` tool; no new scan and no script; the toggle control (step-up) and the script list wait on the owner. Next: A4 (ADR for III.3 first), A5 to A8. See [the handoff](feature-builder-tier-a-handoff-2026-11-30.md).

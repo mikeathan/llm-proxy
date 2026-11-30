@@ -6,6 +6,10 @@ type NetauditConfig struct {
 	// ScanRanges are the CIDR blocks the operator allows scans to touch, in canonical form. Empty means scanning is
 	// off. The operator may type an address, a range or a name; the server stores the CIDR blocks they stand for.
 	ScanRanges []string `yaml:"scan_ranges,omitempty" json:"scan_ranges"`
+	// ProfilesOff lists the scan profiles (netaudit modes: discover, ports, services, checks) the operator has switched off. Empty
+	// means every profile is on. A profile that is off is refused for a chat, an audit and a recheck alike. It is set in the file; a
+	// settings control for it waits on the owner's choice of step-up (Feature Builder A3).
+	ProfilesOff []string `yaml:"profiles_off,omitempty" json:"profiles_off,omitempty"`
 	// AllowUnconfined lets a scan program run on a host with no OS file confinement. Development only: without it
 	// such a host refuses to run guarded programs.
 	AllowUnconfined bool `yaml:"allow_unconfined,omitempty" json:"allow_unconfined"`

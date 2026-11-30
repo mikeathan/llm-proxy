@@ -81,6 +81,35 @@ func Render(entries []Entry) string {
 	return b.String()
 }
 
+// Profile is one scan profile as the model reads it. Fix says how to turn it on when it is off.
+type Profile struct {
+	Name, Label, Purpose, Sends string
+	On                          bool
+	Fix                         string
+}
+
+// RenderProfiles is the scans the model may ask network_scan for: one line each, the off ones saying how to turn them on. It never
+// shows a flag or a script name beyond the count, because the model cannot supply either: it picks a profile by name as the mode.
+func RenderProfiles(ps []Profile) string {
+	if len(ps) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nScan profiles (pass the name as the mode of network_scan; nothing else about a scan can be chosen):\n")
+	for _, p := range ps {
+		if p.On {
+			fmt.Fprintf(&b, "%s: %s Sends: %s\n", p.Name, p.Purpose, p.Sends)
+			continue
+		}
+		fmt.Fprintf(&b, "%s: off.", p.Name)
+		if p.Fix != "" {
+			b.WriteString(" " + p.Fix)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
 // summarize is the first sentence of a description, cut to maxSummary runes.
 func summarize(description string) string {
 	s := strings.Join(strings.Fields(description), " ")

@@ -17,6 +17,8 @@ var (
 	ErrBadMode = errors.New("unknown scan mode")
 	// ErrScanBusy means another scan is already running; scans run one at a time.
 	ErrScanBusy = errors.New("another scan is already running")
+	// ErrProfileOff means the operator has switched this scan profile off (netaudit.json, profiles_off).
+	ErrProfileOff = errors.New("this scan profile is switched off")
 	// ErrIntrusiveRefused means the ordinary scan path was asked for an intrusive mode. Only the operator's own deep-check
 	// request may run one (Constitution II.3, "Intrusive runs").
 	ErrIntrusiveRefused = errors.New("this mode is intrusive and cannot be started this way")
@@ -104,7 +106,9 @@ type Service struct {
 
 	// deviceTimeout is the operator's per-device time limit (zero = each depth's standard); nil means standard.
 	deviceTimeout func() time.Duration
-	now           func() time.Time
+	// profileOn says whether the operator left a profile switched on; nil means all are.
+	profileOn func(Mode) bool
+	now       func() time.Time
 
 	running sync.Mutex
 }
@@ -132,6 +136,13 @@ func NewService(authorizer Authorizer, primary, fallback Engine) *Service {
 // the next one.
 func (s *Service) WithDeviceTimeout(limit func() time.Duration) *Service {
 	s.deviceTimeout = limit
+	return s
+}
+
+// WithProfileGate makes scans refuse a profile the operator switched off, read for every scan so a change applies to the next
+// one. It sits in the service, not in the tool, so a chat, a scheduled audit and a recheck all obey it.
+func (s *Service) WithProfileGate(on func(Mode) bool) *Service {
+	s.profileOn = on
 	return s
 }
 
@@ -195,6 +206,9 @@ func (s *Service) prepare(ctx context.Context, req Request) (ScanRequest, error)
 	}
 	if req.Mode.Spec().Intrusive {
 		return ScanRequest{}, fmt.Errorf("%w: %q (use one of %v)", ErrIntrusiveRefused, req.Mode, Modes())
+	}
+	if s.profileOn != nil && !s.profileOn(req.Mode) {
+		return ScanRequest{}, fmt.Errorf("%w: %q (switch it on in the scan settings, or use another mode)", ErrProfileOff, req.Mode)
 	}
 	ports, err := ValidatePorts(req.Ports)
 	if err != nil {

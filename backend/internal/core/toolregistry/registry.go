@@ -123,6 +123,8 @@ type LocalToolRegistry struct {
 	Journal       *tools.AutomationJournalTools
 	Reminders     *tools.ReminderTools
 	Sessions      *tools.SessionSearchTools
+	// ScanProfiles lists the network scan profiles with whether each is on; the capabilities tool shows them. Nil when scanning is not wired.
+	ScanProfiles func() []capabilities.Profile
 }
 
 func NewLocalToolRegistry(
@@ -734,7 +736,11 @@ const remindersFix = "Reminders are off, or this is an unattended run: they work
 
 func (r *LocalToolRegistry) registerSystemTools() {
 	registerTool(r, models.ToolCapabilities, func(ctx context.Context, _ struct{}) (any, error) {
-		return capabilities.Render(capabilities.Build(r.Offers(ctx))), nil
+		out := capabilities.Render(capabilities.Build(r.Offers(ctx)))
+		if r.ScanProfiles != nil {
+			out += capabilities.RenderProfiles(r.ScanProfiles())
+		}
+		return out, nil
 	})
 	registerTool(r, models.ToolSystemError, func(ctx context.Context, args struct {
 		Error string `json:"error"`

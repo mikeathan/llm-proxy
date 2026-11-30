@@ -125,6 +125,7 @@ export const FIRST_CHECK_LABEL = 'First check'
 export const whyWords = (why: string): string => `Why: ${why}`
 export const lookingForWords = (what: string): string => `Looking for: ${what}`
 export const MAX_SOURCES = 10
+export const tooManySourcesWords = (n: number): string => `These make ${n} sources; a watch keeps at most ${MAX_SOURCES}. Remove some tags or sources.`
 export const ADD_SOURCE_LABEL = 'Add a source'
 export const NEW_SOURCE_WORDS = 'not filled in yet'
 export const REMOVE_SOURCE_LABEL = 'Remove source'
@@ -174,7 +175,7 @@ export const postedWords = (when: string): string => `posted ${when}`
 export const SOURCE_KIND_INFO: Record<SourceKind, SourceKindInfo> = {
   feed: { label: 'News feed or site (RSS, Atom, GitHub releases)', targetLabel: 'Address', hint: 'For example https://go.dev/blog/feed.atom' },
   hackernews: { label: 'Hacker News search', targetLabel: 'Search words', hint: 'Stories matching these words' },
-  mastodon: { label: 'Mastodon tag', targetLabel: 'Tag', hint: 'The tag without the #' },
+  mastodon: { label: 'Mastodon tag', targetLabel: 'Tags', hint: 'The tag without the #. Type several with a space between: each is read as its own source' },
   mastodonuser: { label: 'Mastodon account', targetLabel: 'Account', hint: 'The user name, such as Mastodon, or the whole address, such as @Mastodon@mastodon.social' },
   newssearch: { label: 'News search (many publishers)', targetLabel: 'Search words', hint: 'Headlines from many outlets. Try inflation, or site:reuters.com when:1d' },
   page: { label: 'Web page (told when it changes)', targetLabel: 'Address', hint: 'The page is read and compared by its visible text' },
@@ -188,7 +189,7 @@ export const SOURCE_PROBLEMS = {
   address: 'Use a full https:// address, such as https://example.com/feed.',
   query: 'Type 1 to 200 characters of search words, such as rust async.',
   channel: 'A channel name is 4 to 32 letters, digits or underscores, starting with a letter, such as aipost.',
-  tag: 'A tag is letters, digits or underscores with no spaces, such as golang.',
+  tag: 'A tag is letters, digits or underscores, such as golang. Put a space between tags.',
   instance: 'The server is a host name such as mastodon.social.',
   instanceMissing: 'Type the Mastodon server, such as mastodon.social.',
   account: 'An account is a user name with letters, digits, dots, dashes or underscores and no spaces, such as Mastodon.',
@@ -257,7 +258,7 @@ export const SOURCE_GUIDES: Record<SourceKind, SourceGuide> = {
   mastodon: {
     name: 'Mastodon tag',
     goodFor: 'Public posts that use a tag on one Mastodon server.',
-    steps: ['In Server, type the Mastodon site you want to read, such as mastodon.social.', 'In Tag, type the tag without the #.'],
+    steps: ['In Server, type the Mastodon site you want to read, such as mastodon.social.', 'In Tags, type the tag without the #. Several tags with a space between each become one source apiece.'],
     example: 'Server mastodon.social, tag golang',
   },
   page: {

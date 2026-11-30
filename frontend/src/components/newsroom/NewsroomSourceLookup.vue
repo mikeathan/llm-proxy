@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { useSourceLookup } from "../../composables/newsroom/useSourceLookup"
-import { sourceProblem } from "../../utils/newsroom/sourceCheck"
+import { sourceProblem, tagList } from "../../utils/newsroom/sourceCheck"
 import { safeWebLink } from "../../utils/newsroom/safeLink"
 import { LOOKUP_BUSY, LOOKUP_HINTS, LOOKUP_LABEL, LOOKUP_LATEST_LABEL, LOOKUP_NOTHING_YET, LOOKUP_PICK_LABEL, lookupSavedAs, matchingLabel, trendingLabel } from "../../constants/newsroom"
 import type { NewsroomSource } from "../../types/newsroom"
@@ -15,9 +15,11 @@ const emit = defineEmits<{ (e: "pick", value: { target: string; instance?: strin
 
 const { preview, loading, choices, suggestProblem, lookUp, suggest, clearPreview, clearSuggestions } = useSourceLookup()
 
-const ready = computed(() => props.source.target.trim() !== "" && sourceProblem(props.source) === "")
+// A preview reads one tag; with several typed there is nothing single to look up.
+const ready = computed(() => props.source.target.trim() !== "" && sourceProblem(props.source) === "" && (props.source.kind !== "mastodon" || tagList(props.source.target).length === 1))
 const mastodonHost = computed(() => (props.source.instance ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").split(/[/?#]/)[0] ?? "")
-const typedTag = computed(() => props.source.target.trim().replace(/^#/, ""))
+// The suggestions follow the tag being typed, the last one.
+const typedTag = computed(() => tagList(props.source.target).slice(-1)[0] ?? "")
 const suggestLabel = computed(() => (typedTag.value ? matchingLabel(typedTag.value) : trendingLabel(mastodonHost.value)))
 const showSuggestions = computed(() => props.source.kind === "mastodon" && (choices.value.length > 0 || suggestProblem.value !== ""))
 
@@ -30,8 +32,10 @@ async function run() {
   }
 }
 
+// A picked tag replaces the one being typed and keeps the tags typed before it.
 function pick(value: string) {
-  emit("pick", { target: value })
+  const before = props.source.kind === "mastodon" ? tagList(props.source.target).slice(0, -1) : []
+  emit("pick", { target: [...before, value].join(" ") })
   clearPreview()
 }
 

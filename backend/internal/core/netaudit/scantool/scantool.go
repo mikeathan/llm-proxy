@@ -135,7 +135,7 @@ func scanBudget(capChars int, withDigest bool) int {
 // other error is model-actionable (a bad target, a bad port list) and stays plain.
 func explain(err error) error {
 	operatorFixable := errors.Is(err, scanscope.ErrScanningOff) || errors.Is(err, netaudit.ErrNmapRequired) ||
-		errors.Is(err, isolation.ErrUnconfined) || errors.Is(err, scanscope.ErrOutOfScope)
+		errors.Is(err, isolation.ErrUnconfined) || errors.Is(err, scanscope.ErrOutOfScope) || errors.Is(err, netaudit.ErrProfileOff)
 	if !operatorFixable {
 		return err
 	}

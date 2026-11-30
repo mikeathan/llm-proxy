@@ -9,9 +9,9 @@ import NewsroomSourceGuide from "./NewsroomSourceGuide.vue"
 import NewsroomSourceLookup from "./NewsroomSourceLookup.vue"
 import NewsroomWatchExamples from "./NewsroomWatchExamples.vue"
 import { compactInterval } from "../../utils/newsroom/interval"
-import { regionProblem, sourceProblem } from "../../utils/newsroom/sourceCheck"
+import { regionProblem, sourceProblem, tagList } from "../../utils/newsroom/sourceCheck"
 import {
-  ADD_SOURCE_LABEL, NEW_SOURCE_WORDS, DEFAULT_INTERVAL, DEFAULT_MAX_AGE, MAX_AGE_OPTIONS, WATCH_MAX_AGE_HINT, WATCH_MAX_AGE_LABEL, WATCH_KEYWORDS_HINT, WATCH_KEYWORDS_LABEL, WATCH_LOOK_FOR_HINT, WATCH_LOOK_FOR_LABEL, WATCH_LOOK_FOR_MAX, WATCH_SKIP_HINT, WATCH_SKIP_LABEL, WATCH_SUGGESTIONS_LABEL, WATCH_TEMPLATES, GUIDE_SHOW_LABEL, INTERVAL_OPTIONS, MAX_SOURCES, REMOVE_SOURCE_LABEL, SOURCE_INSTANCE_HINT, SOURCE_REGION_HINT, SOURCE_REGION_LABEL, SOURCE_INSTANCE_LABEL, SOURCE_KIND_INFO,
+  ADD_SOURCE_LABEL, NEW_SOURCE_WORDS, tooManySourcesWords, DEFAULT_INTERVAL, DEFAULT_MAX_AGE, MAX_AGE_OPTIONS, WATCH_MAX_AGE_HINT, WATCH_MAX_AGE_LABEL, WATCH_KEYWORDS_HINT, WATCH_KEYWORDS_LABEL, WATCH_LOOK_FOR_HINT, WATCH_LOOK_FOR_LABEL, WATCH_LOOK_FOR_MAX, WATCH_SKIP_HINT, WATCH_SKIP_LABEL, WATCH_SUGGESTIONS_LABEL, WATCH_TEMPLATES, GUIDE_SHOW_LABEL, INTERVAL_OPTIONS, MAX_SOURCES, REMOVE_SOURCE_LABEL, SOURCE_INSTANCE_HINT, SOURCE_REGION_HINT, SOURCE_REGION_LABEL, SOURCE_INSTANCE_LABEL, SOURCE_KIND_INFO,
   SOURCE_KIND_LABEL, SOURCE_KIND_OPTIONS, SOURCE_TARGET_MAX, WATCH_CHANNEL_HINT, WATCH_CHANNEL_LABEL, WATCH_INTERVAL_LABEL, WATCH_NAME_LABEL, WATCH_NAME_HINT, WATCH_FORM_INTRO, WATCH_NAME_MAX,
   WATCH_ON_LABEL, WATCH_SOURCES_LABEL,
 } from "../../constants/newsroom"
@@ -64,7 +64,13 @@ const channelOptions = computed<ChoiceOption[]>(() =>
 
 const filled = computed(() => sources.value.filter((s) => s.target.trim() !== ""))
 const problems = computed(() => sources.value.map(sourceProblem))
-const canSave = computed(() => !props.saving && name.value.trim() !== "" && filled.value.length > 0 && problems.value.every((p) => p === ""))
+// Several tags typed in one Mastodon source are saved as one source per tag, so what is saved is the expanded list.
+const expanded = computed<NewsroomSource[]>(() =>
+  filled.value.flatMap((s) => (s.kind === "mastodon" ? tagList(s.target).map((t) => ({ ...s, target: t })) : [s])),
+)
+const canSave = computed(
+  () => !props.saving && name.value.trim() !== "" && filled.value.length > 0 && expanded.value.length <= MAX_SOURCES && problems.value.every((p) => p === ""),
+)
 
 // A look-up picked or cleaned up a value: it fills the source the owner is editing.
 function applyPick(source: NewsroomSource, picked: { target: string; instance?: string }) {
@@ -97,7 +103,7 @@ function submit() {
     keywords: words(keywords.value),
     skip: words(skip.value),
     ...(props.watch ? { examples: examples.value } : {}),
-    sources: filled.value.map((s) => ({ kind: s.kind, target: s.target.trim(), ...(s.instance?.trim() ? { instance: s.instance.trim() } : {}), ...(s.label ? { label: s.label } : {}) })),
+    sources: expanded.value.map((s) => ({ kind: s.kind, target: s.target.trim(), ...(s.instance?.trim() ? { instance: s.instance.trim() } : {}), ...(s.label ? { label: s.label } : {}) })),
   })
 }
 </script>
@@ -150,6 +156,7 @@ function submit() {
         <NewsroomSourceLookup :source="source" @pick="applyPick(source, $event)" />
         </div>
       </div>
+      <p v-if="expanded.length > MAX_SOURCES" role="alert" data-test="too-many-sources" class="m-0 text-[length:var(--text-small)] text-state-error">{{ tooManySourcesWords(expanded.length) }}</p>
       <BaseButton v-if="sources.length < MAX_SOURCES" variant="secondary" size="sm" icon="plus" class-name="self-start" @click="addSource">{{ ADD_SOURCE_LABEL }}</BaseButton>
     </fieldset>
 
