@@ -11,7 +11,7 @@ import NewsroomWatchExamples from "./NewsroomWatchExamples.vue"
 import { compactInterval } from "../../utils/newsroom/interval"
 import { regionProblem, sourceProblem, tagList } from "../../utils/newsroom/sourceCheck"
 import {
-  ADD_SOURCE_LABEL, NEW_SOURCE_WORDS, DEFAULT_INTERVAL, DEFAULT_MAX_AGE, MAX_AGE_OPTIONS, WATCH_MAX_AGE_HINT, WATCH_MAX_AGE_LABEL, WATCH_KEYWORDS_HINT, WATCH_KEYWORDS_LABEL, WATCH_LOOK_FOR_HINT, WATCH_LOOK_FOR_LABEL, WATCH_LOOK_FOR_MAX, WATCH_SKIP_HINT, WATCH_SKIP_LABEL, WATCH_SUGGESTIONS_LABEL, WATCH_TEMPLATES, GUIDE_SHOW_LABEL, INTERVAL_OPTIONS, MAX_SOURCES, REMOVE_SOURCE_LABEL, SOURCE_INSTANCE_HINT, SOURCE_REGION_HINT, SOURCE_REGION_LABEL, SOURCE_INSTANCE_LABEL, SOURCE_KIND_INFO,
+  ADD_SOURCE_LABEL, NEW_SOURCE_WORDS, tooManySourcesWords, DEFAULT_INTERVAL, DEFAULT_MAX_AGE, MAX_AGE_OPTIONS, WATCH_MAX_AGE_HINT, WATCH_MAX_AGE_LABEL, WATCH_KEYWORDS_HINT, WATCH_KEYWORDS_LABEL, WATCH_LOOK_FOR_HINT, WATCH_LOOK_FOR_LABEL, WATCH_LOOK_FOR_MAX, WATCH_SKIP_HINT, WATCH_SKIP_LABEL, WATCH_SUGGESTIONS_LABEL, WATCH_TEMPLATES, GUIDE_SHOW_LABEL, INTERVAL_OPTIONS, MAX_SOURCES, REMOVE_SOURCE_LABEL, SOURCE_INSTANCE_HINT, SOURCE_REGION_HINT, SOURCE_REGION_LABEL, SOURCE_INSTANCE_LABEL, SOURCE_KIND_INFO,
   SOURCE_KIND_LABEL, SOURCE_KIND_OPTIONS, SOURCE_TARGET_MAX, WATCH_CHANNEL_HINT, WATCH_CHANNEL_LABEL, WATCH_INTERVAL_LABEL, WATCH_NAME_LABEL, WATCH_NAME_HINT, WATCH_FORM_INTRO, WATCH_NAME_MAX,
   WATCH_ON_LABEL, WATCH_SOURCES_LABEL,
 } from "../../constants/newsroom"
@@ -156,6 +156,7 @@ function submit() {
         <NewsroomSourceLookup :source="source" @pick="applyPick(source, $event)" />
         </div>
       </div>
+      <p v-if="expanded.length > MAX_SOURCES" role="alert" data-test="too-many-sources" class="m-0 text-[length:var(--text-small)] text-state-error">{{ tooManySourcesWords(expanded.length) }}</p>
       <BaseButton v-if="sources.length < MAX_SOURCES" variant="secondary" size="sm" icon="plus" class-name="self-start" @click="addSource">{{ ADD_SOURCE_LABEL }}</BaseButton>
     </fieldset>
 

@@ -125,6 +125,7 @@ export const FIRST_CHECK_LABEL = 'First check'
 export const whyWords = (why: string): string => `Why: ${why}`
 export const lookingForWords = (what: string): string => `Looking for: ${what}`
 export const MAX_SOURCES = 10
+export const tooManySourcesWords = (n: number): string => `These make ${n} sources; a watch keeps at most ${MAX_SOURCES}. Remove some tags or sources.`
 export const ADD_SOURCE_LABEL = 'Add a source'
 export const NEW_SOURCE_WORDS = 'not filled in yet'
 export const REMOVE_SOURCE_LABEL = 'Remove source'

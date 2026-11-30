@@ -101,5 +101,6 @@ describe('NewsroomWatchEditor, several Mastodon tags', () => {
     const w = mountEditor(tagWatch('a b c d e f g h i j k'))
     await w.get('form').trigger('submit')
     expect(w.emitted('save')).toBeUndefined()
+    expect(w.get('[data-test="too-many-sources"]').text()).toContain('These make 11 sources; a watch keeps at most 10.')
   })
 })
