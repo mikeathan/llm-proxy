@@ -81,3 +81,25 @@ describe('NewsroomWatchEditor, Mastodon account source', () => {
     expect(mountEditor(accountWatch('Mastodon')).text()).toContain('Type the Mastodon server')
   })
 })
+
+describe('NewsroomWatchEditor, several Mastodon tags', () => {
+  const tagWatch = (target: string): NewsroomWatch => ({ ...watch(), sources: [{ kind: 'mastodon', target, instance: 'mastodon.social' }] })
+
+  it('saves tags typed with spaces or commas as one source per tag, on the same server', async () => {
+    const w = mountEditor(tagWatch('#go rust, go vue'))
+    await w.get('form').trigger('submit')
+    expect(w.emitted('save')![0]![0]).toMatchObject({
+      sources: [
+        { kind: 'mastodon', target: 'go', instance: 'mastodon.social' },
+        { kind: 'mastodon', target: 'rust', instance: 'mastodon.social' },
+        { kind: 'mastodon', target: 'vue', instance: 'mastodon.social' },
+      ],
+    })
+  })
+
+  it('refuses to save when the tags would pass the source limit', async () => {
+    const w = mountEditor(tagWatch('a b c d e f g h i j k'))
+    await w.get('form').trigger('submit')
+    expect(w.emitted('save')).toBeUndefined()
+  })
+})

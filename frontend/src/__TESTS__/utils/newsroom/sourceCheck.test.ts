@@ -16,7 +16,9 @@ describe('sourceProblem', () => {
   })
   it('checks the Mastodon server and tag together, accepting a leading #', () => {
     expect(p({ kind: 'mastodon', target: '#golang', instance: 'Mastodon.social' })).toBe('')
-    expect(p({ kind: 'mastodon', target: 'go lang', instance: 'mastodon.social' })).not.toBe('')
+    expect(p({ kind: 'mastodon', target: 'go lang', instance: 'mastodon.social' })).toBe('')
+    expect(p({ kind: 'mastodon', target: '#go, #rust  vue', instance: 'mastodon.social' })).toBe('')
+    expect(p({ kind: 'mastodon', target: 'go la-ng', instance: 'mastodon.social' })).not.toBe('')
     expect(p({ kind: 'mastodon', target: 'golang', instance: 'nothost' })).not.toBe('')
     expect(p({ kind: 'mastodon', target: 'golang' })).not.toBe('')
   })
