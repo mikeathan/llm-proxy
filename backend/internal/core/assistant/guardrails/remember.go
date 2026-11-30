@@ -32,6 +32,7 @@ const (
 	reasonUnreadableCommand = "This command can't be read, so nothing can be remembered."
 	reasonAlreadyAllowed    = "Every command in it is already allowed, so another rule blocked it. Nothing to remember."
 	reasonNothingToRemember = "Nothing can be remembered for this kind of step."
+	reasonFolderIsGranted   = "A folder is granted in the workspace settings, with your passphrase, not by approving a step. Nothing to remember."
 )
 
 func nothingToRemember(reason string) rememberPlan {
@@ -135,7 +136,8 @@ func planTerminal(args string, effective models.AgentGuardrailsConfig) rememberP
 	}
 }
 
-// planFilesystem remembers the path, and its extension when that is not allowed yet.
+// planFilesystem remembers the file type, when that is not allowed yet, and never a folder: a granted folder is the owner's to give,
+// from the signed-in grants screen with the passphrase (ADR-0094), so no approval of a step can widen where the files tools may go.
 func planFilesystem(args string, effective models.AgentGuardrailsConfig) rememberPlan {
 	var a struct {
 		Path string `json:"path"`
@@ -144,19 +146,14 @@ func planFilesystem(args string, effective models.AgentGuardrailsConfig) remembe
 		return nothingToRemember(reasonNothingToRemember)
 	}
 	ext := filepath.Ext(a.Path)
-	newExt := ext != "" && !slices.ContainsFunc(effective.FileSystem.AllowedExtensions, func(e string) bool { return strings.EqualFold(e, ext) })
-	lines := []string{"Allow the path: " + a.Path}
-	if newExt {
-		lines = append(lines, "Allow the file type: "+ext)
+	if ext == "" || slices.ContainsFunc(effective.FileSystem.AllowedExtensions, func(e string) bool { return strings.EqualFold(e, ext) }) {
+		return nothingToRemember(reasonFolderIsGranted)
 	}
 	return rememberPlan{
-		preview: RememberPreview{Lines: lines},
+		preview: RememberPreview{Lines: []string{"Allow the file type: " + ext}},
 		apply: func(cfg *models.WorkspaceConfig) {
 			fs := &cfg.Guardrails.FileSystem
-			if !slices.Contains(fs.AllowedPaths, a.Path) {
-				fs.AllowedPaths = append(fs.AllowedPaths, a.Path)
-			}
-			if newExt && !slices.Contains(fs.AllowedExtensions, ext) {
+			if !slices.Contains(fs.AllowedExtensions, ext) {
 				fs.AllowedExtensions = append(fs.AllowedExtensions, ext)
 			}
 		},

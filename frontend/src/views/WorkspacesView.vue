@@ -295,7 +295,7 @@ async function refreshExternalAccess() {
     const configs = await DispatcherService.getAllWorkspaceConfigs()
     const access: Record<string, boolean> = {}
     for (const [wsId, cfg] of Object.entries(configs)) {
-      const paths: unknown = cfg?.guardrails?.terminal?.allowed_external_paths
+      const paths: unknown = cfg?.granted_folders
       if (Array.isArray(paths) && paths.length > 0) access[wsId] = true
     }
     workspaceExternalAccess.value = access

@@ -570,6 +570,9 @@ func (t *TerminalTools) executeShell(ctx context.Context, command string, cfg mo
 		PathExtensions: cfg.PathExtensions,
 		NetworkOn:      t.networkOnValue(),
 		IdleTimeout:    time.Duration(cfg.SessionIdleTimeoutSeconds) * time.Second,
+		ReadPaths:      cfg.GrantedReadPaths,
+		WritePaths:     cfg.AllowedExternalPaths,
+		Epoch:          grantsEpoch(cfg),
 	}
 	// A stamped run scope (automation grant, D8) is authoritative for the shell
 	// pool key; absent (chat) falls back to the configured provider (host).
@@ -681,7 +684,7 @@ func (t *TerminalTools) executeLocal(ctx context.Context, shellName, command, cw
 	// OS confinement for one-shots: Landlock on Linux (workspace-rooted
 	// one-shots); no-op elsewhere or for rootless one-shots.
 	if t.sandboxProv != nil {
-		if err := t.sandboxProv.Wrap(cmd, isolation.WorkspaceView{RootPath: workspaceRoot, NetworkOn: t.networkOnValue()}); err != nil {
+		if err := t.sandboxProv.Wrap(cmd, isolation.WorkspaceView{RootPath: workspaceRoot, NetworkOn: t.networkOnValue(), ReadPaths: cfg.GrantedReadPaths, WritePaths: cfg.AllowedExternalPaths}); err != nil {
 			return "", fmt.Errorf("failed to sandbox local command: %w", err)
 		}
 	}

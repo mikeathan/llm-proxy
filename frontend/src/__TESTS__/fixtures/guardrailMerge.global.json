@@ -18,7 +18,6 @@
       "rm -rf"
     ],
     "path_extensions": [],
-    "allowed_external_paths": [],
     "timeout_seconds": 30,
     "session_idle_timeout_seconds": 1800,
     "max_output_size_chars": 10000
@@ -35,9 +34,6 @@
   },
   "filesystem": {
     "enabled": true,
-    "allowed_paths": [
-      "."
-    ],
     "read_only": false,
     "max_file_size_kb": 1024,
     "allowed_extensions": [

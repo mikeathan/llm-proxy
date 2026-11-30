@@ -644,17 +644,6 @@ func TestResolveCwd_NonExistentCwdFallsBack(t *testing.T) {
 	})
 }
 
-func TestHasExternalAccess(t *testing.T) {
-	cfg := models.TerminalGuardrailsConfig{}
-	if cfg.HasExternalAccess() {
-		t.Error("expected HasExternalAccess to be false for empty config")
-	}
-	cfg.AllowedExternalPaths = []string{"/home/user/projects"}
-	if !cfg.HasExternalAccess() {
-		t.Error("expected HasExternalAccess to be true with external paths configured")
-	}
-}
-
 func TestAssertAllowedCommand(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -679,30 +668,6 @@ func TestAssertAllowedCommand(t *testing.T) {
 				t.Errorf("unexpected error: %v", err)
 			}
 		})
-	}
-}
-
-func TestMergeWithAllowedExternalPaths(t *testing.T) {
-	base := &models.AgentGuardrailsConfig{
-		Terminal: models.TerminalGuardrailsConfig{
-			AllowedExternalPaths: []string{"/existing/path"},
-		},
-	}
-	override := &models.AgentGuardrailsConfig{
-		Terminal: models.TerminalGuardrailsConfig{
-			AllowedExternalPaths: []string{"/new/path", "/existing/path"},
-		},
-	}
-	base.MergeWith(override)
-	if len(base.Terminal.AllowedExternalPaths) != 2 {
-		t.Errorf("expected 2 merged paths, got %d: %v", len(base.Terminal.AllowedExternalPaths), base.Terminal.AllowedExternalPaths)
-	}
-	found := make(map[string]bool)
-	for _, p := range base.Terminal.AllowedExternalPaths {
-		found[p] = true
-	}
-	if !found["/existing/path"] || !found["/new/path"] {
-		t.Errorf("expected both paths after merge, got %v", base.Terminal.AllowedExternalPaths)
 	}
 }
 

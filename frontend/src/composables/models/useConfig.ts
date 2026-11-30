@@ -39,7 +39,6 @@ export const DEFAULT_CONFIG: GlobalConfig = {
     },
     filesystem: {
       enabled: false,
-      allowed_paths: [],
       read_only: true,
       max_file_size_kb: 1024,
     },

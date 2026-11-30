@@ -48,9 +48,11 @@ func newPersistentShell(ctx context.Context, hostPath string, env []string, poli
 	// no-op elsewhere (plan Phase 2).
 	if policy.Sandbox != nil {
 		if err := policy.Sandbox.Wrap(cmd, isolation.WorkspaceView{
-			RootPath:  hostPath,
-			NetworkOn: policy.NetworkOn,
-			Epoch:     policy.Epoch,
+			RootPath:   hostPath,
+			NetworkOn:  policy.NetworkOn,
+			Epoch:      policy.Epoch,
+			ReadPaths:  policy.ReadPaths,
+			WritePaths: policy.WritePaths,
 		}); err != nil {
 			return nil, fmt.Errorf("failed to sandbox persistent shell: %w", err)
 		}

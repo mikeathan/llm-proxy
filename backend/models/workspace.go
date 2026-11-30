@@ -172,6 +172,10 @@ type WorkspaceConfig struct {
 	Automations []*Automation `yaml:"automations" json:"automations"`
 	// per-workspace guardrail overrides
 	Guardrails *AgentGuardrailsConfig `yaml:"guardrails,omitempty" json:"guardrails,omitempty"`
+	// Grants are the folders the owner granted beyond the workspace (ADR-0094): the one list the file tools and the terminal read. They are
+	// not part of the guardrail layer: a workspace with grants and no layer still uses the global policy as it is. Only the grants routes
+	// change them.
+	Grants []FolderGrant `yaml:"granted_folders,omitempty" json:"granted_folders,omitempty"`
 	// Heartbeat is the workspace's frequent low-cost check; nil or disabled schedules nothing.
 	Heartbeat *HeartbeatConfig `yaml:"heartbeat,omitempty" json:"heartbeat,omitempty"`
 	// AssistantMemory overrides the global assistant hot-memory default for this workspace's chats; empty inherits it.

@@ -147,6 +147,9 @@ func validateFilePath(path string, isWrite bool, cfg models.FileSystemGuardrails
 	if err != nil {
 		return "", err
 	}
+	if isWrite && !writableUnder(absPath, cfg.AllowedPaths, cfg.ReadOnlyPaths) {
+		return "", fmt.Errorf("path access denied: this folder is granted for reading only")
+	}
 	// The resolved path too: a link with another name that points at AGENTS.md is still AGENTS.md.
 	if isWrite && isInstructionFile(absPath) {
 		return "", ErrInstructionFileReadOnly

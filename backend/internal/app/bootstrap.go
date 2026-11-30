@@ -203,6 +203,7 @@ func withNetauditChecks(reporter *netaudit.RunReporter, svc handlers.AssistantSe
 
 func (c *Container) BuildAppServices() *AppServices {
 	resolver := storage.NewPathResolver(c.Core.AppCtx.RootDir(), c.Core.AppCtx.WorkspacesDir(), c.Core.AppCtx.MetadataDir())
+	tools.SetGrantRules(grantRulesFor(resolver, nil))
 	s := &AppServices{
 		Runtime:        c.Core.Runtime,
 		AppCtx:         c.Core.AppCtx,

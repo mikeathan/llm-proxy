@@ -35,6 +35,8 @@ var coreStoreKinds = []datausage.Kind{
 		Names: []string{"devices.json", "device-*", "identities.json", "decoys.json", "nearby.json", "phone-home.json", "router-history.json",
 			"hostwatch.json", "footprint-results.json", "testssl.json", "network-*"}},
 	{ID: "dashboard", Title: "Dashboard boards", Owner: "core", Names: []string{"dashboard.json"}},
+	{ID: "grants-moved", Title: "Notice of the folder-list move", Owner: "core", Names: []string{GrantsMovedFile},
+		Clean: "Shown on a workspace's Settings until you save its folders; it can be deleted."},
 	// Left behind by older versions and read by nothing now: the playbook folder, the Newsroom's first topics file (replaced by watches.json),
 	// the web-check templates (the nuclei checks were removed, v0.51.0) and the setup script's old saved choices (setup.sh keeps them outside this folder).
 	{ID: "legacy", Title: "Old files no version reads now; they can be deleted", Owner: "core", Names: []string{"templates", "topics.json", "netaudit-web-templates", ".setup-paths"}},

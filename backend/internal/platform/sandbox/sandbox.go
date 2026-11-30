@@ -79,6 +79,8 @@ type WorkspaceView struct {
 	// ReadPaths are extra directories the child may read (a guarded program's own data files), granted read-only on
 	// top of the default profile.
 	ReadPaths []string
+	// WritePaths are extra directories the child may read and change: the folders the owner granted for writing (ADR-0094).
+	WritePaths []string
 	// AllowUnixSockets lets this child make Unix sockets. The zero value is "denied": a spawn site that talks to a local daemon over
 	// one (a program that reads NetworkManager over D-Bus) says so for itself, in code.
 	AllowUnixSockets bool

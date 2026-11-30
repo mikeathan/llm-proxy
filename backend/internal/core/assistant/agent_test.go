@@ -3882,17 +3882,13 @@ func TestAgent_Execute_EventOrder_ToolCallBeforeEventMessage(t *testing.T) {
 	engine := &MockEngine{Result: "ok"}
 
 	gr := guardrails.NewGuardrailEngine(func() models.AgentGuardrailsConfig {
-		return models.AgentGuardrailsConfig{
-			FileSystem: models.FileSystemGuardrailsConfig{
-				Enabled:      true,
-				AllowedPaths: []string{"."},
-			},
-		}
-	}, storage.NewPathResolver("", "", ""), nil, nil)
+		return models.AgentGuardrailsConfig{FileSystem: models.FileSystemGuardrailsConfig{Enabled: true}}
+	}, storage.NewPathResolver(t.TempDir(), t.TempDir(), t.TempDir()), nil, nil)
 
 	agent := NewAgent(client, provider, engine, AgentOptions{
-		MaxSteps:   5,
-		Guardrails: gr,
+		MaxSteps:    5,
+		Guardrails:  gr,
+		WorkspaceID: "w",
 		Observer: func(ev AgentEvent) {
 			mu.Lock()
 			defer mu.Unlock()
