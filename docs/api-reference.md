@@ -258,7 +258,7 @@ A workspace's `assistant_profile` (workspace config `PUT`) and an automation's `
 | GET | `/admin/api/runtime/processes` | List processes |
 | POST | `/admin/api/runtime/processes/{pid}/stop` | Kill process |
 | GET | `/admin/api/active-runs` | Global run state: `lane_holders`, `queued`, and `lanes` (per lane `lane`, `limit`, `running`, `waiting`, `holder_keys`). A chat (`kind: interactive`) holder also carries `conversation_id` (omitted while unknown, and for automations and inbound callers) so the UI can link straight to the running conversation |
-| GET | `/admin/api/workspaces/{ws}/active-runs` | A workspace's assistant / automation running flags |
+| GET | `/admin/api/workspaces/{ws}/active-runs` | A workspace's assistant / automation running flags, and `assistant_model` (the model the running chat turn was asked to run; absent when idle) |
 | POST | `/admin/api/queue/{queue_key}/promote` | Serve a queued inbound caller now (cancels the run holding its model) |
 | POST | `/admin/api/queue/{queue_key}/cancel` | Drop a queued inbound caller |
 

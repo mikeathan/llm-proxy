@@ -2,7 +2,6 @@
 import { computed, ref, toRef, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { formatDraftSize } from '../../../utils/assistant/draftSize'
 import BaseButton from '../../common/buttons/BaseButton.vue'
-import ArcOrbitLoader from '../../common/layout/ArcOrbitLoader.vue'
 import SlashHelper from './SlashHelper.vue'
 import ComposeSheet from './ComposeSheet.vue'
 import { useSlashCommands } from '../../../composables/assistant/useSlashCommands'
@@ -21,7 +20,6 @@ import type { CommandInfo } from '../../../types/commands'
 
 const props = defineProps<{
   loading: boolean
-  paused: boolean
   inputMessage: string
   /** A small screen: expanding opens the full-screen editor instead of growing the box. */
   compact?: boolean
@@ -29,6 +27,8 @@ const props = defineProps<{
   canReview?: boolean
   /** The message waiting behind the live run, if any. */
   queued?: string | null
+  /** Said under the box while a run is live and the picker no longer matches the model that run uses. */
+  modelNote?: string
   /** The chat's workspace: a command's preview names what it would do there (/run). */
   workspaceId?: string
 }>()
@@ -54,16 +54,19 @@ const LINE_BREAK = '\n'
 const START_ROWS = 3
 const COMPACT_START_ROWS = 1
 // While a run is going the box stays editable: a message written meanwhile is queued and sent once the run completes.
-const IDLE_PLACEHOLDER = 'Ask the workspace agent…'
-const WORKING_PLACEHOLDER = 'Working… send a message and it goes next, when this run finishes'
-// The one-line box on a phone has no room for the long one.
-const COMPACT_WORKING_PLACEHOLDER = 'Queue the next message…'
+const IDLE_PLACEHOLDER = 'Ask the workspace agent'
+const WORKING_PLACEHOLDER = 'Send a message and it goes next, when this run finishes'
+// The one-line box on a phone has no room for the long ones.
+const COMPACT_IDLE_PLACEHOLDER = 'Message'
+const COMPACT_WORKING_PLACEHOLDER = 'Queue a message'
 // Primary actions grow to a 44px target on a touch screen.
 // The toolbar buttons are text buttons: they grow in height only.
 const TOOL_TOUCH = '[@media(pointer:coarse)]:h-11'
 const TOUCH_TARGET = '[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11'
 // A send button that cannot send is flat: the brand offset under a dimmed ink block reads as a smudge.
 const SEND_TARGET = `${TOUCH_TARGET} disabled:shadow-none`
+// A phone's round actions are drawn 32px and answer a 44px touch (the ::after in the style block).
+const CIRCLE = 'composer-circle'
 
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 
@@ -103,7 +106,13 @@ const isLongDraft = computed(() => lineCount.value > LONG_DRAFT_LINES || props.i
 const draftSize = computed(() => formatDraftSize(props.inputMessage))
 
 // The buttons on the right of the box: send, stop while a run goes, and expand for a long draft. The compact box leaves room for them.
-const buttonCount = computed(() => 1 + (props.loading ? 1 : 0) + (isLongDraft.value ? 1 : 0))
+// One action at a time: send when idle; stop alone while a run goes; queue beside stop once something is written.
+const hasText = computed(() => props.inputMessage.trim().length > 0)
+const buttonCount = computed(() => (props.loading && hasText.value ? 2 : 1) + (isLongDraft.value ? 1 : 0))
+const placeholder = computed(() => {
+  if (props.compact) return props.loading ? COMPACT_WORKING_PLACEHOLDER : COMPACT_IDLE_PLACEHOLDER
+  return props.loading ? WORKING_PLACEHOLDER : IDLE_PLACEHOLDER
+})
 
 const expandLabel = computed(() => (props.compact ? 'Open the full-screen editor' : expanded.value ? 'Shrink the message box' : 'Expand the message box'))
 function toggleExpand() {
@@ -178,7 +187,7 @@ onUnmounted(() => {
         icon-only
         label="Commands and memory"
         :aria-expanded="moreOpen"
-        :class-name="TOUCH_TARGET"
+        :class-name="CIRCLE"
         @click="moreOpen = !moreOpen"
       />
       <Teleport to="body">
@@ -201,7 +210,6 @@ onUnmounted(() => {
       </Teleport>
     </div>
     <div class="input-wrap">
-      <ArcOrbitLoader :active="loading && paused" :thickness="1" />
       <textarea
         ref="inputRef"
         aria-label="Message the assistant"
@@ -210,14 +218,15 @@ onUnmounted(() => {
         @keydown="onKeydown"
         @focus="onFocus"
         @blur="onBlur"
-        :placeholder="loading ? (compact ? COMPACT_WORKING_PLACEHOLDER : WORKING_PLACEHOLDER) : IDLE_PLACEHOLDER"
+        :placeholder="placeholder"
         class="chat-input"
-        :class="{ 'is-loading': loading, 'is-expanded': expanded }"
+        :class="{ 'is-expanded': expanded }"
         :rows="compact ? COMPACT_START_ROWS : START_ROWS"
       ></textarea>
     </div>
     <!-- A long draft says how big it is on its own line, so it never crowds the controls below. -->
     <span v-if="isLongDraft" data-test="draft-size" class="self-end font-mono text-[length:var(--text-micro)] tabular-nums text-muted">{{ draftSize }}</span>
+    <p v-if="modelNote" data-test="model-note" class="m-0 font-mono text-[length:var(--text-small)] text-muted">{{ modelNote }}</p>
     <div v-if="queued" data-test="queued-message" class="flex min-w-0 items-center gap-2 font-mono text-[length:var(--text-small)] text-muted">
       <span class="flex-none uppercase tracking-[var(--tracking-micro)]">Queued</span>
       <span class="min-w-0 flex-1 truncate text-secondary">{{ queued }}</span>
@@ -246,18 +255,27 @@ onUnmounted(() => {
           @click="toggleExpand"
         />
         <BaseButton
-          v-if="loading"
+          v-if="loading && hasText"
           variant="primary"
           size="lg"
           icon="arrow-up"
           icon-only
           label="Queue message to send when the run finishes"
-          :class-name="SEND_TARGET"
-          :disabled="!inputMessage.trim()"
+          :class-name="compact ? CIRCLE : SEND_TARGET"
           @click="emit('send')"
         />
-        <BaseButton v-if="loading" variant="danger" size="lg" icon="stop" icon-only label="Stop the run" :class-name="TOUCH_TARGET" @click="emit('cancel')" />
-        <BaseButton v-else variant="primary" size="lg" icon="arrow-up" icon-only label="Send" :class-name="SEND_TARGET" :disabled="!inputMessage.trim()" @click="emit('send')" />
+        <BaseButton v-if="loading" variant="secondary" size="lg" icon="stop" icon-only label="Stop the run" :class-name="compact ? CIRCLE : TOUCH_TARGET" @click="emit('cancel')" />
+        <BaseButton
+          v-else
+          :variant="hasText ? 'primary' : 'ghost'"
+          size="lg"
+          icon="arrow-up"
+          icon-only
+          label="Send"
+          :class-name="compact ? CIRCLE : SEND_TARGET"
+          :disabled="!hasText"
+          @click="emit('send')"
+        />
       </div>
     </div>
     <ComposeSheet
@@ -276,21 +294,24 @@ onUnmounted(() => {
 /* The + and the send/stop buttons sit inside the message box, on its left and right edge: all three share one grid cell, and the box's
    padding leaves their room (--btn-count counts the buttons on the right). */
 .input-area.is-compact > .input-wrap, .input-area.is-compact .composer-more, .input-area.is-compact .composer-buttons { grid-area: 2 / 1; }
-.input-area.is-compact .composer-more { @apply z-10 self-end justify-self-start; }
-.input-area.is-compact .composer-buttons { @apply z-10 self-end justify-self-end; }
+.input-area.is-compact .composer-more { @apply z-10 m-1.5 self-end justify-self-start; }
+.input-area.is-compact .composer-buttons { @apply z-10 m-1.5 gap-1.5 self-end justify-self-end; }
 /* The command menu, draft size, queued line and tools take the full width above and below. */
 .input-area.is-compact > [data-test='composer-actions'] { display: contents; }
 .input-area.is-compact > [data-test='slash-helper'] { grid-row: 1; }
 .input-area.is-compact > [data-test='draft-size'] { grid-row: 3; }
 .input-area.is-compact > [data-test='queued-message'] { grid-row: 4; }
 .input-area.is-compact .composer-tools { grid-row: 5; }
-.input-area.is-compact .chat-input { max-height: min(30vh, 9rem); padding-left: 2.75rem; padding-right: calc(2.75rem * var(--btn-count, 1) + 0.5rem * (var(--btn-count, 1) - 1) + 0.25rem); }
+.input-area.is-compact .chat-input { max-height: min(30vh, 9rem); border-radius: 1.375rem; padding-left: 2.75rem; padding-right: calc(2rem * var(--btn-count, 1) + 0.375rem * var(--btn-count, 1) + 0.75rem); }
+/* The round actions: 32px drawn, a 44px touch, flat (the brand offset reads as a smudge under a small circle). */
+.composer-circle { @apply relative h-8 w-8 rounded-full; }
+.composer-circle.composer-circle { box-shadow: none; }
+.composer-circle::after { content: ''; position: absolute; inset: -7px; } /* the 1px border sits outside the box the inset counts from */
 .input-area { @apply p-3 sm:p-4 bg-canvas flex min-w-0 flex-col gap-1.5 shrink-0; }
 .input-wrap { @apply relative; isolation: isolate; }
 .chat-input { @apply block w-full rounded-[var(--radius-md)] border border-control bg-canvas px-3 py-2.5 text-[length:var(--text-body)] text-primary placeholder:text-faint resize-none transition-colors focus-visible:outline-none focus-visible:ring-2; position: relative; z-index: 0; max-height: min(40vh, 18rem); overflow-y: auto; }
 /* The chat panel is 100vh - 10rem tall: leave room for its header and the latest messages. */
 .chat-input.is-expanded { max-height: min(55vh, calc(100vh - 22rem)); }
-.chat-input.is-loading { @apply border-transparent; }
 /* 16px on a touch screen: below that the browser zooms the page when the box is focused. */
 @media (pointer: coarse) { .chat-input { font-size: 16px; } }
 .more-item { @apply flex min-h-[52px] w-full items-center gap-3 border-0 bg-transparent px-4 py-2 text-left text-primary hover:bg-surface-hover disabled:opacity-50; cursor: pointer; }

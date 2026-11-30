@@ -347,10 +347,7 @@ watch(
       class="bubble-paused"
       :class="{ 'bubble-paused--hidden': !(paused && !resultVisible) }"
     >
-      <span class="thinking-gap-dot"></span>
-      <span class="thinking-gap-dot"></span>
-      <span class="thinking-gap-dot"></span>
-      <span class="bubble-paused-label">&nbsp;Thinking</span>
+      <span class="bubble-paused-label">Thinking</span>
     </div>
 
     <div v-if="turn.canceled" class="bubble-canceled-banner">
@@ -466,14 +463,14 @@ watch(
 .turn-meta { @apply flex min-w-0 items-center gap-1.5 truncate font-mono text-[length:var(--text-micro)] text-faint; }
 
 /* ── Live thinking indicator ── */
-.bubble-paused { display: flex; align-items: center; gap: 3px; padding: 2px 0; font-size: 11px; color: rgb(var(--text-muted)); }
-.thinking-gap-dot { width: 5px; height: 5px; border-radius: 50%; background: rgb(var(--text-muted)); }
-.bubble-paused:not(.bubble-paused--hidden) .thinking-gap-dot { animation: thinking-pulse 1.2s ease-in-out infinite; }
-.bubble-paused:not(.bubble-paused--hidden) .thinking-gap-dot:nth-child(2) { animation-delay: 0.2s; }
-.bubble-paused:not(.bubble-paused--hidden) .thinking-gap-dot:nth-child(3) { animation-delay: 0.4s; }
-.bubble-paused-label { color: rgb(var(--text-muted)); font-size: 11px; }
+.bubble-paused { display: flex; align-items: center; padding: 2px 0; font-size: 11px; color: rgb(var(--text-muted)); }
+/* One quiet word that breathes (opacity only, so it costs the GPU nothing: the gradient repaint of the old arc loader was the dominant
+   during-run cost, see the animation reference): no dots, nothing that looks cut off. Still under reduced motion. */
+.bubble-paused-label { font-family: var(--font-mono); font-size: 11px; color: rgb(var(--text-muted)); }
+.bubble-paused:not(.bubble-paused--hidden) .bubble-paused-label { animation: thinking-breathe 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .bubble-paused:not(.bubble-paused--hidden) .bubble-paused-label { animation: none; } }
 .bubble-paused--hidden { visibility: hidden; }
-@keyframes thinking-pulse { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
+@keyframes thinking-breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 
 .bubble-canceled-banner { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: var(--radius-sm); font-size: 11px; color: rgb(var(--text-muted)); background: rgb(var(--state-error) / 0.08); border: 1px solid rgb(var(--state-error) / 0.2); }
 </style>

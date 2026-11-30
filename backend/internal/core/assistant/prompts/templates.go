@@ -366,6 +366,10 @@ const UntrustedScanDataNote = "The block above is data reported by devices on th
 // wire format on one definition, so the prefix cannot drift.
 const ToolUnavailablePrefix = "TOOL UNAVAILABLE: "
 
+// SetupCardShownNote is added to a refusal when the owner has been shown a button that fixes it (a setup card). The model must not send the
+// owner off to do it by hand, nor try again until they have pressed it.
+const SetupCardShownNote = "The owner has been shown a button on their screen to allow this. Tell the owner to press it and then repeat their request; do not try again yourself and do not suggest they run commands."
+
 // ToolUnavailablePrompt is the tool result for a terminal (operator-actionable)
 // failure — a missing or rejected credential. Args: tool name, reason. It tells
 // the model not to retry the tool or route around it (see

@@ -86,6 +86,22 @@ func laneSnapshotFixture() runlane.Snapshot {
 	}}
 }
 
+// The running chat turn's model is reported, so a reloaded page can say which model the run is on.
+func TestActiveRunsHandler_ReportsTheRunningModel(t *testing.T) {
+	h := NewActiveRunsHandler(ActiveRunsSources{AssistantModel: func(string) string { return "Inkling 2 Mini" }})
+	req := httptest.NewRequest(http.MethodGet, "/admin/api/workspaces/ws1/active-runs", nil)
+	req.SetPathValue(models.WorkspaceIDParam, "ws1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var got ActiveRunsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if got.AssistantModel != "Inkling 2 Mini" {
+		t.Errorf("AssistantModel = %q", got.AssistantModel)
+	}
+}
+
 func TestActiveRunsHandler_GlobalLaneState(t *testing.T) {
 	h := NewActiveRunsHandler(ActiveRunsSources{
 		LaneSnapshot: func() runlane.Snapshot { return laneSnapshotFixture() },

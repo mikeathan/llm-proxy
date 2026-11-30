@@ -11,7 +11,6 @@ const MarkdownViewerStub = {
 const stubs = {
   MarkdownViewer: MarkdownViewerStub,
   Icon: true,
-  ArcOrbitLoader: true,
   ToolCallSegment: true,
 }
 

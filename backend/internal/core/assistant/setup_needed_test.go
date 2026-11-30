@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"llm-proxy/models"
@@ -109,6 +111,32 @@ func folderRefusal(mode models.GrantMode, folder string) error {
 }
 
 // A refused file call becomes a folder card that says what it needs (read or write); read and write of one folder are two cards.
+// noteSetupNeeded says whether the owner has a card, even for a block already offered this run, so the model's refusal can say so.
+func TestNoteSetupNeeded_ReportsWhetherThereIsACard(t *testing.T) {
+	var events []AgentEvent
+	a := setupAgent(ChannelAssistant, &events)
+	if !a.noteSetupNeeded(context.Background(), refusal("10.0.0.0/24")) || !a.noteSetupNeeded(context.Background(), refusal("10.0.0.0/24")) {
+		t.Error("an attended chat has a card, offered now or before")
+	}
+	if a.noteSetupNeeded(context.Background(), errors.New("bad")) || a.noteSetupNeeded(models.WithUnattendedRun(context.Background()), refusal("10.0.0.0/24")) {
+		t.Error("no card was shown")
+	}
+}
+
+// The refusal the model reads says the owner has a button, once a card was shown, and keeps its guardrail text.
+func TestWithSetupNote(t *testing.T) {
+	if got := withSetupNote("Guardrail violation: path access denied", true); !strings.Contains(got.(string), "press it") || !strings.HasPrefix(got.(string), "Guardrail violation") {
+		t.Errorf("got %q", got)
+	}
+	if got := withSetupNote("plain", false); got != "plain" {
+		t.Errorf("no card, changed: %q", got)
+	}
+	m := map[string]string{"x": "y"}
+	if got := withSetupNote(m, true); !reflect.DeepEqual(got, m) {
+		t.Errorf("a non-text result must not change: %v", got)
+	}
+}
+
 func TestNoteSetupNeeded_AFolderCardCarriesTheMode(t *testing.T) {
 	var events []AgentEvent
 	a := setupAgent(ChannelAssistant, &events)

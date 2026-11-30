@@ -260,6 +260,7 @@ func (c *Container) BuildAppServices() *AppServices {
 	s.wireAuth(c.Core.AppCtx.dataMgr.RootDir())
 	c.watchConnectorConfig(s)
 	c.initReminders(s)
+	c.initGrantedFolders(s)
 	// The sub-agent runner gets a copy of the services taken now, before it is set: a child run's own services have
 	// no runner, so delegation is one level deep by construction.
 	s.subRunner = delegation.New(*s)

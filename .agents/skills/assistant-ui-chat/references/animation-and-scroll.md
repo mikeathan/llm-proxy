@@ -6,13 +6,12 @@ Reference for the [`assistant-ui-chat`](../SKILL.md) skill, loaded on demand. Yo
 
 | Element | Loading | Not Loading |
 |---------|---------|-------------|
-| Arc-orbit loader (message input only; the assistant turn has no box to ring since 2026-10-01) | Static accent ring **only while `.is-active`** (thinking-gaps) | Inert (`opacity: 0`) |
-| Thinking-gap dots | `thinking-pulse` opacity animation **only while visible** (`.bubble-paused:not(.bubble-paused--hidden)`) | Inert (`visibility: hidden`, animation stopped) |
+| Thinking label | `thinking-breathe` opacity animation **only while visible** (`.bubble-paused:not(.bubble-paused--hidden)`) | Inert (`visibility: hidden`, animation stopped) |
 | Generating pulse-dots | Only rendered while `phase === 'generating'` | Not in DOM |
 
 **GPU / compositing rules (see the consolidated `docs/audits/gpu-performance-audit.md` and
 forward-looking `docs/PLANS/gpu-performance.md`):**
-- **Never leave a CSS animation running on a hidden/invisible element.** CSS animations run even at `opacity: 0` / `visibility: hidden`. Every animation is gated to its visible state — the arc-orbit animation lives on `.arc-orbit-loader.is-active::before`, and the thinking-gap dots animate only under `.bubble-paused:not(.bubble-paused--hidden)`.
+- **Never leave a CSS animation running on a hidden/invisible element.** CSS animations run even at `opacity: 0` / `visibility: hidden`. Every animation is gated to its visible state — the thinking label breathes (opacity only) only under `.bubble-paused:not(.bubble-paused--hidden)`.
 - **`content-visibility: auto` on non-live turns** (`.message-wrapper--virtualized`, applied when `!(loading && isLastTurn)`) skips paint/composite of offscreen history so a growing session doesn't re-composite the whole pane. `contain-intrinsic-size: auto 120px` keeps scroll heights stable.
 - **Avoid `backdrop-blur` on always-visible elements** — each layer is a constant macOS compositing cost. Always-visible chrome (the sidebar rail, the top strip) uses solid token backgrounds (`bg-canvas`) instead.
 - The live reasoning box renders via `MarkdownViewer`, throttled to a 100ms flush and 250ms outer

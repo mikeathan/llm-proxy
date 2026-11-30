@@ -42,6 +42,11 @@ const review = {
   start: vi.fn(), toggle: vi.fn(), save: vi.fn().mockResolvedValue(0), close: vi.fn(),
 }
 vi.mock('../../../../composables/memory/useMemoryReview', () => ({ useMemoryReview: () => review }))
+// The picker (empty = the primary) and what the server says the live run is on.
+const picker = { model: ref(''), options: ref([]), primary: ref('Qwen3.6 35B A3B') }
+vi.mock('../../../../composables/assistant/useAssistantModel', () => ({ useAssistantModel: () => picker }))
+const active = { assistantModel: ref(''), assistantConversationId: ref(''), polledWorkspaceId: ref<string | null>(null) }
+vi.mock('../../../../composables/assistant/useRunningActivity', () => ({ runningActivitySnapshot: () => active }))
 const confirm = vi.fn()
 vi.mock('../../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
 
@@ -103,6 +108,9 @@ describe('AssistantChat', () => {
     a.setupCards.value = []
     a.modelBusy.value = null
     a.sseConnected.value = true
+    picker.model.value = ''
+    active.assistantModel.value = ''
+    active.polledWorkspaceId.value = null
     confirm.mockResolvedValue(true)
     commandService.list.mockResolvedValue([])
     commandService.run.mockResolvedValue({ handled: false, reply: '', failed: false })
@@ -174,6 +182,20 @@ describe('AssistantChat', () => {
     w.findComponent({ name: 'SetupCard' }).vm.$emit('retry', 'Scan 10.0.0.0/24 again')
     await flushPromises()
     expect(a.dismissSetup).toHaveBeenCalledWith('k1')
+  })
+
+  it('names the model a run that was already live is on, and says when the picker names another', async () => {
+    // A reload mid-run: this page did not start it, so the server says which model it is on.
+    a.loading.value = true
+    active.assistantModel.value = 'Inkling 2 Mini'
+    active.polledWorkspaceId.value = 'ws'
+    const { w, status } = mountChat()
+    await flushPromises()
+    expect(status()).toContain('Working · Inkling 2 Mini')
+    expect(w.find('[data-test="model-note"]').text()).toBe('Qwen3.6 35B A3B applies from your next message.')
+    picker.model.value = 'Inkling 2 Mini'
+    await flushPromises()
+    expect(w.find('[data-test="model-note"]').exists(), 'the picker agrees with the run').toBe(false)
   })
 
   it('names its header controls and toggles the conversation list', async () => {

@@ -110,6 +110,31 @@ func RenderProfiles(ps []Profile) string {
 	return b.String()
 }
 
+// maxFoldersListed caps the folders the tool lists, so a long grant list cannot fill the context; the cut is said.
+const maxFoldersListed = 10
+
+// RenderFolders is the places outside the workspace the owner granted, one line each with what the file tools may do there. Empty when
+// there are none: a chat with no grants reads nothing about them.
+func RenderFolders(grants []models.FolderGrant) string {
+	if len(grants) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nFolders the owner granted, besides the workspace (use the full path with the file tools):\n")
+	for i, g := range grants {
+		if i == maxFoldersListed {
+			fmt.Fprintf(&b, "and %d more.\n", len(grants)-maxFoldersListed)
+			break
+		}
+		what := "read only"
+		if g.Mode == models.GrantWrite {
+			what = "read and change"
+		}
+		fmt.Fprintf(&b, "%s: %s\n", g.Path, what)
+	}
+	return b.String()
+}
+
 // summarize is the first sentence of a description, cut to maxSummary runes.
 func summarize(description string) string {
 	s := strings.Join(strings.Fields(description), " ")

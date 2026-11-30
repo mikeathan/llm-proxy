@@ -117,6 +117,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 		AutomationRunning:       disp.IsAutomationRunning,
 		AssistantConversationID: hs.Turns.RunningConversation,
 		AssistantQueued:         hs.Turns.Queued,
+		AssistantModel:          hs.Turns.RunningModel,
 		LaneSnapshot:            disp.LaneSnapshot,
 		PromoteModelWait:        promoteModelWait,
 		CancelModelWait:         cancelModelWait,

@@ -28,6 +28,8 @@ const assistantConversationId = ref('')
 // assistantQueued is true while the chat run is registered but not yet admitted
 // to the run scheduler, so the UI can show "waiting" instead of a running glow.
 const assistantQueued = ref(false)
+// assistantModel is the model the running chat turn is on ("" when none runs), so a page opened mid-run can say which one without guessing from its picker.
+const assistantModel = ref('')
 // The workspace the fields above describe (the last successfully polled one), so
 // a consumer never attributes a conversation id to the wrong workspace.
 const polledWorkspaceId = ref<string | null>(null)
@@ -41,6 +43,7 @@ async function refresh(workspaceId: string | null) {
     automationRunning.value = data.automation_running
     assistantConversationId.value = data.assistant_conversation_id || ''
     assistantQueued.value = data.assistant_queued ?? false
+    assistantModel.value = data.assistant_model ?? ''
     polledWorkspaceId.value = workspaceId
     error.value = null
   } catch (e) {
@@ -55,7 +58,7 @@ async function refresh(workspaceId: string | null) {
  * that must not bind the single interval to a workspace (run notifications).
  */
 export function runningActivitySnapshot() {
-  return { assistantConversationId: readonly(assistantConversationId), polledWorkspaceId: readonly(polledWorkspaceId) }
+  return { assistantConversationId: readonly(assistantConversationId), assistantModel: readonly(assistantModel), polledWorkspaceId: readonly(polledWorkspaceId) }
 }
 
 /**
@@ -72,5 +75,5 @@ export function useRunningActivity(workspaceId: Readonly<Ref<string | null>>) {
   // always reflects the workspace being viewed.
   watch(workspaceId, (ws) => refresh(ws))
 
-  return { assistantRunning, automationRunning, assistantConversationId, assistantQueued, polledWorkspaceId, loading, error }
+  return { assistantRunning, automationRunning, assistantConversationId, assistantQueued, assistantModel, polledWorkspaceId, loading, error }
 }

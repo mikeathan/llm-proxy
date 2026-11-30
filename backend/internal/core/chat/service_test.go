@@ -57,6 +57,21 @@ func TestAssistant_CancelAgent_Running(t *testing.T) {
 	}
 }
 
+// A page opened mid-run learns which model the run is on from the server, not from its own picker.
+func TestAssistant_RunningModel(t *testing.T) {
+	svc := New(mocks.NewMockAssistantService(nil, nil, nil, nil), nil)
+	if got := svc.RunningModel("ws-1"); got != "" {
+		t.Errorf("no running turn = %q, want \"\"", got)
+	}
+	svc.running.Store("ws-1", &runningTurn{cancel: func() {}, done: make(chan struct{}), conversationID: "c", model: "Inkling 2 Mini"})
+	if got := svc.RunningModel("ws-1"); got != "Inkling 2 Mini" {
+		t.Errorf("RunningModel = %q", got)
+	}
+	if got := svc.RunningModel("ws-2"); got != "" {
+		t.Errorf("another workspace = %q, want \"\"", got)
+	}
+}
+
 func TestAssistant_RunningConversationID(t *testing.T) {
 	service := mocks.NewMockAssistantService(nil, nil, nil, nil)
 	svc := New(service, nil)
