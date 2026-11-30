@@ -269,6 +269,14 @@ func (rc *RecordingClient) ReasoningField() string {
 	return rc.underlying.ReasoningField()
 }
 
+// SetSessionHeader reaches the underlying client: the provider sets it on whatever the factory returned, and a wrapper
+// that swallowed it would leave OpenCode Go answering 400 MissingSessionID.
+func (rc *RecordingClient) SetSessionHeader(header string) {
+	if s, ok := rc.underlying.(interface{ SetSessionHeader(string) }); ok {
+		s.SetSessionHeader(header)
+	}
+}
+
 // IsLocal delegates to the underlying client, so a local-only run sees the real upstream, not the wrapper.
 func (rc *RecordingClient) IsLocal() bool {
 	return proxy.IsLocalClient(rc.underlying)

@@ -39,6 +39,14 @@ func (c *Client) call(req proxy.ChatRequest) modelstats.Call {
 // ReasoningField is the wrapped client's: the agent asks the real upstream which wire field the reasoning budget uses.
 func (c *Client) ReasoningField() string { return c.inner.ReasoningField() }
 
+// SetSessionHeader reaches the wrapped client, so a provider that wants a per-conversation header still gets it through
+// the wrappers the client factory adds.
+func (c *Client) SetSessionHeader(header string) {
+	if s, ok := c.inner.(interface{ SetSessionHeader(string) }); ok {
+		s.SetSessionHeader(header)
+	}
+}
+
 // IsLocal is the wrapped client's, so a local-only run sees the real upstream and not this wrapper.
 func (c *Client) IsLocal() bool { return c.local }
 
