@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.11 (2026-11-30)** — `agent_secrets_check` joins the `netfindings` category: a read-only look in the run's own workspace for key- or token-shaped text agents wrote, by place and kind only (the value is never shown). Hidden in an unattended run and in a connector chat; offered by `general` and `operator` like `host_check`.
 - **1.10 (2026-11-30)** — `host_check` joins the `netfindings` category (v0.149.0): a quick, read-only look at the computer the service runs on, compared with an audit's first look. It writes nothing, is hidden in an unattended run and in a connector chat, and is offered by `general` and `operator` like `network_findings`. The category's label in the profile editor now says so.
 
 - **1.9 (2026-11-18)** — The **Radio reporter** built-in and the daily radio report it ran are removed: the report could only

@@ -88,6 +88,9 @@ const (
 	// ToolHostCheck is a quick, read-only look at the computer the service runs on, compared with the first look an audit took. It changes
 	// nothing and is offered in attended chat only (the netfindings category).
 	ToolHostCheck = "host_check"
+	// ToolAgentSecrets looks in the run's own workspace for key- or token-shaped text that agents wrote, by place and kind only. It changes
+	// nothing and is offered in attended chat only (the netfindings category).
+	ToolAgentSecrets = "agent_secrets_check"
 
 	// Security/Admin
 	ToolApplyGuardrails = "security_guardrails"

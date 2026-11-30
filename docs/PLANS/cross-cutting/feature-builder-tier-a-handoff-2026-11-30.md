@@ -14,8 +14,9 @@ evidence: Written 2026-11-30 after A3 (profile table, off-switch, catalog). Chec
 
 ## Branch and commit state
 
-- Merged: #331 (docs, A1), #332 (A2), #333 (Mastodon account), #334 (several tags and A3 slice 1, v0.148.0).
-- Branch `feature-builder-a5-host-look` (off `main` at e1aac8e6, **uncommitted, not pushed**, owner has not approved a commit): A5 slice 1, v0.149.0, plus the A1 (c) and (d) findings and a repair of a damaged learnings line. A stash named `stale-newsroom-x-search-source-2026-11-30` holds old copies of work already on `main`; drop it when you agree.
+- Merged: #331 (docs, A1), #332 (A2), #333 (Mastodon account), #334 (several tags and A3 slice 1, v0.148.0), #335 (A5 host_check, v0.149.0), #336 (A4 ADR-0094, docs), #337 (A4 granted folders, v0.150.0).
+- Branch `feature-builder-a5-agents-secrets-tool` (off `main` at 03cd36df, **uncommitted, not pushed**, owner has not approved a commit): the `agent_secrets_check` tool (v0.151.0 when the owner bumps it; `VERSION` still says 0.150.0). A stash named `stale-newsroom-x-search-source-2026-11-30` may still hold old copies of work already on `main`; drop it when you agree.
+- **A5 slice 2 (this branch):** `agent_secrets_check` (`core/agentwatch/secretstool`, `netfindings` category, read-only) over the new `agentwatch.Scanner.ScanWorkspace`: the run's own workspace only, place and kind only (the value never leaves the file), places inside the untrusted-data fence because an agent chose the file name, the limits (1 MiB, no hidden folders, node_modules or links, 5000 files) said every time and an empty list worded as "does not prove there is none". Attended chat only (not an unattended run, not a connector chat). Checks run: `cd backend && go build ./... && go test ./...` (pass), `go run ./tools/check-complexity/` (no new violation), `./scripts/check-agent-harness.sh` (pass). **Not run:** the live service on vertex, `-race`, frontend (untouched).
 
 ## What is built
 
@@ -29,7 +30,7 @@ Checks run: `cd backend && go build ./... && go test ./...` (pass), `go run ./to
 
 1. **G5 is OPEN, deferred by the owner to A4; the probe changes its footing:** removing bash/sh/python3 does not stop a path built at run time (see the design, A1 (d)). Show the owner the table before A4.
 2. **A3 slice 2, needs the owner:** (a) a settings control to switch a profile on or off. Turning one **on** is a widening (G2) and needs the passphrase step-up the decoys and router-log switches use (`DecoysEnabled` in `models/netaudit_config.go` and its handler); turning one off needs none. Until then `profiles_off` is set by editing the file. (b) The **vetted-script list**: Shares, Web server look and TLS look all need scripts, and G3 says the owner reviews the list before any script beyond `CheckScriptNames` is allowed. No profile was added for them. (c) Whether to rename the tool argument `mode` to `profile`.
-3. **A5 leftovers:** start an audit on demand (route or tool: not read); the Agents secrets pass as a tool (`core/agentwatch/scan.go`, no root); the Linux probe on vertex (needs the owner's okay); how the passphrase is asked mid-chat.
+3. **A5 leftovers:** start an audit on demand (route or tool: not read); the Agents secrets pass as a tool is built on this branch (`agent_secrets_check`); the Linux probe on vertex (needs the owner's okay); how the passphrase is asked mid-chat.
 4. **A2 leftovers:** tools hidden by a gate or network scope; stack tools. **A4** granted folders (ADR first; owner accepts it before code; unify `FileSystem.AllowedPaths` and `AllowedExternalPaths`, `models/config.go:324`). **A5** host checks as tools. **A6** draft and request log. **A7** assistant cards, capability panel, Automations page: mocks and sign-off first. **A8** docs.
 
 ## Traps found

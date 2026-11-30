@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"llm-proxy/internal/core/agentwatch"
+	"llm-proxy/internal/core/agentwatch/secretstool"
 	assistantPkg "llm-proxy/internal/core/assistant"
 	"llm-proxy/internal/core/automation"
 	"llm-proxy/internal/core/devicejoin"
@@ -884,6 +885,7 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 		registry.Use(scantool.Module(scan.Service, s.Persistence(), func(context.Context) bool { return len(scan.Readiness.Blocking()) == 0 }, s.digestSource().Digest))
 		registry.Use(findingstool.Module(s.findingsReader(), s.auditNames))
 		registry.Use(hostchecktool.Module(s.hostCheck, s.auditNames))
+		registry.Use(secretstool.Module(agentwatch.Scanner{Workspaces: s.workspaceDirs}.ScanWorkspace))
 		registry.Use(radiodigest.Module(s.radioDigest, s.radioOn))
 		if newsroomHost != nil {
 			registry.Use(newsroomToolModule(newsroomHost))
