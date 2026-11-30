@@ -1,6 +1,8 @@
 import { ref, shallowRef, computed, watch, getCurrentScope, onScopeDispose } from 'vue'
 import { AssistantService } from '../../services/assistant/assistantService'
 import { useAssistantSSE } from './useAssistantSSE'
+import { useSetupCards } from './useSetupCards'
+import type { SetupNeededPayload } from '../../types/setup'
 import { useMessageBuilder } from '../../utils/message/messageBuilder'
 import { buildSegmentsFromHistory } from '../../utils/message/turnGrouper'
 import type { SessionLifecyclePayload } from '../../types/assistant'
@@ -104,6 +106,9 @@ export function useAssistant() {
   // automation share one completion path and the answer is never lost.
   const builder = useMessageBuilder(messages, { finalizeOn: 'lifecycle' })
 
+  // A refusal only the owner can fix is offered as a card in this conversation (see useSetupCards).
+  const setup = useSetupCards(currentSessionId)
+
   const sse = useAssistantSSE(
     () => activeWorkspaceId.value || '',
     (ev) => {
@@ -117,6 +122,10 @@ export function useAssistant() {
       const cid = (ev as { conversation_id?: string }).conversation_id
       if (cid && currentSessionId.value && cid !== currentSessionId.value) return
       if (cid && !currentSessionId.value && ev.type !== 'lifecycle') return
+      if (ev.type === 'setup_needed') {
+        if (currentSessionId.value) setup.offer(currentSessionId.value, ev.payload as SetupNeededPayload)
+        return
+      }
       // An early run failure (e.g. no model configured) is terminal on the SSE
       // bus — no lifecycle{completed} will follow, so clear the loading state
       // that sendMessage() set, otherwise the UI hangs on a spinner forever.
@@ -576,6 +585,8 @@ export function useAssistant() {
     liveEvents,
     pendingDecision,
     submitDecision,
+    setupCards: setup.visible,
+    dismissSetup: setup.dismiss,
     sseConnected,
     connectSSE,
     thinking,

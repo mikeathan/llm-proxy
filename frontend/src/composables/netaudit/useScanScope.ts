@@ -2,7 +2,8 @@ import { computed, ref } from 'vue'
 import { NetauditService } from '../../services/netaudit/netauditService'
 import { useConfirm } from '../ui/useConfirm'
 import { useNetauditReadiness } from './useNetauditReadiness'
-import { errorMessage } from '../../utils/errors'
+import { errorMessage, PASSPHRASE_NOT_ENTERED } from '../../utils/errors'
+import { isPassphraseRefused } from '../../services/httpClient'
 import { ACTION_ALLOW_UNCONFINED } from '../../constants/netaudit'
 import type { ScanScope, ScanSuggestion, ScopeUpdate } from '../../types/netaudit'
 
@@ -51,7 +52,7 @@ export function useScanScope() {
       await readiness.refresh()
       return true
     } catch (err) {
-      saveError.value = errorMessage(err, SAVE_FAILED)
+      saveError.value = isPassphraseRefused(err) ? PASSPHRASE_NOT_ENTERED : errorMessage(err, SAVE_FAILED)
       return false
     } finally {
       saving.value = false

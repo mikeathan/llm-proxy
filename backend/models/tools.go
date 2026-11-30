@@ -40,6 +40,24 @@ func (e *ToolUnavailableError) Unwrap() []error {
 	return []error{ErrToolUnavailable, e.Cause}
 }
 
+// SetupKind says what the owner could grant to let a refused tool call go through.
+type SetupKind string
+
+// SetupScanRange: the call named addresses outside the declared scan ranges (or none are declared).
+const SetupScanRange SetupKind = "scan_range"
+
+// SetupNeeded is a refusal the owner alone can fix, as data the chat can offer a button for. It carries what a tool parsed from the
+// request, never text the model wrote: Target is a canonical block, or empty when the request named nothing that could be added. It
+// wraps the refusal, so errors.Is still matches the sentinel. Only the owner's own click, with the passphrase, widens anything.
+type SetupNeeded struct {
+	Kind   SetupKind
+	Target string
+	Cause  error
+}
+
+func (e *SetupNeeded) Error() string { return e.Cause.Error() }
+func (e *SetupNeeded) Unwrap() error { return e.Cause }
+
 // UnavailableReason is the short reason a ToolUnavailableError in err's chain carries, or err's own text when there is
 // none. Warnings shown to the operator use it.
 func UnavailableReason(err error) string {

@@ -511,6 +511,7 @@ func (a *Agent) executeSingleToolStep(
 	}
 	if errors.Is(err, models.ErrToolUnavailable) {
 		a.noteTerminalToolFailure(tc.Function.Name, models.UnavailableReason(err))
+		a.noteSetupNeeded(ctx, err)
 		if toolpolicy.FailurePolicyFor(tc.Function.Name) == toolpolicy.WarnOnTerminalError {
 			return false, nil // delivery failure: recorded as a warning, run continues
 		}

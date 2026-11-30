@@ -4,6 +4,8 @@ import type { Turn } from '../../../types/message'
 import type { AssistantMessage } from '../../../types/assistant'
 import { useAutoScroll } from '../../../composables/ui/useAutoScroll'
 import ChatBubble from './ChatBubble.vue'
+import AssistantHome from './AssistantHome.vue'
+import type { CapabilityPanel } from '../../../types/capabilities'
 import UserMessage from './UserMessage.vue'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import type { InsetPhase } from '../../../types/inset'
@@ -22,6 +24,10 @@ const props = defineProps<{
   isSegExpanded: (turnIdx: number, segIdx: number) => boolean
   phase: InsetPhase
   mode?: 'chat' | 'automation'
+  /** What the assistant can do here, for the empty state. */
+  panel?: CapabilityPanel | null
+  /** A small screen: the empty state is one button, not the list. */
+  compact?: boolean
 }>()
 
 // In automation mode there is no chat prompt, so the welcome/retry affordances
@@ -30,7 +36,7 @@ const isAutomation = computed(() => props.mode === 'automation')
 
 const emit = defineEmits<{
   retry: [text: string]
-  suggest: [text: string]
+  openCapabilities: []
   toggleInset: [idx: number]
   toggleSegment: [turnIdx: number, segIdx: number]
   "scroll-update": [atBottom: boolean]
@@ -127,9 +133,6 @@ function settleAtBottom() {
 }
 onBeforeUnmount(() => stopSettling?.())
 
-// Starter prompts for a new chat: they fill the message box, they do not send.
-const STARTERS = ['What changed in this workspace today?', 'Remind me tomorrow at 9 to check the backups', 'Summarise the last automation report']
-
 defineExpose({
   scrollToBottom: (behavior: ScrollBehavior = "smooth") => scrollToBottom(container.value, behavior),
   settleAtBottom,
@@ -140,16 +143,8 @@ defineExpose({
    <div class="message-container" ref="container" @scroll="onContainerScroll">
     <slot name="run-header" :phase="phase" :is-automation="isAutomation" />
 
-    <!-- Empty state (plan D14): says what the agent will do, and frames the
-         guardrail approval as an expected step rather than an error. -->
-    <div v-if="messages.length === 0 && !loading && !isAutomation" class="chat-empty" data-test="chat-empty">
-      <h3 class="chat-empty-title">Ask about this workspace</h3>
-      <p>It reads and changes files in <span class="font-mono text-primary">{{ workspaceId }}</span> and asks you before a step its guardrails block.</p>
-      <div class="chat-empty-starters">
-        <button v-for="s in STARTERS" :key="s" type="button" class="chat-empty-starter" @click="emit('suggest', s)">{{ s }}</button>
-      </div>
-      <p class="chat-empty-hint">Enter sends · Shift+Enter adds a line · Ctrl / ⌘ K focuses the message box.</p>
-    </div>
+    <!-- Empty state: on a roomy screen what the assistant can do here, by area; on a phone one button that opens the same list. -->
+    <AssistantHome v-if="messages.length === 0 && !loading && !isAutomation" :panel="panel ?? null" :compact="!!compact" @open="emit('openCapabilities')" />
 
     <!-- One reading column per turn: long answers read as a document, not a
          full-width wall of text. -->
@@ -196,15 +191,5 @@ defineExpose({
 /* The chat uses the width of the page, as every other page does (owner, 2026-11-26). */
 .turn-group { @apply flex w-full flex-col gap-6; }
 .turn-group--wide { @apply w-full; }
-/* A new chat sits at the bottom, by the message box, where the eye already is. */
-.chat-empty { @apply mt-auto flex max-w-[60ch] flex-col gap-3 text-[length:var(--text-body)] text-muted; }
-.chat-empty p { @apply m-0; }
-.chat-empty-title { @apply m-0 text-[length:var(--text-heading)] font-semibold text-primary; }
-.chat-empty-starters { @apply flex flex-wrap gap-2; }
-.chat-empty-starter { @apply min-h-9 rounded-[var(--radius-sm)] border border-control bg-transparent px-3 text-left text-[length:var(--text-small)] text-secondary transition-colors duration-fast hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2; cursor: pointer; }
-@media (pointer: coarse) { .chat-empty-starter { @apply min-h-11; } }
-.chat-empty-hint { @apply font-mono text-[length:var(--text-micro)] text-faint; }
-/* Keyboard shortcuts mean nothing on a touch screen. */
-@media (pointer: coarse) { .chat-empty-hint { display: none; } }
 :deep(.scroll-to-bottom) { @apply sticky bottom-0 ml-auto z-10 bg-surface; }
 </style>

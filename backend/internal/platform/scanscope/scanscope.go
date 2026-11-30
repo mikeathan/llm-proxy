@@ -100,7 +100,7 @@ func (p Policy) Authorize(ctx context.Context, r Resolver, targets []string) ([]
 	var out []netip.Addr
 	for _, prefix := range wanted {
 		if !p.contains(prefix) {
-			return nil, fmt.Errorf("%s: %w", prefix, ErrOutOfScope)
+			return nil, &OutOfScopeError{Prefix: prefix}
 		}
 		if HostCount(prefix) > uint64(maxHosts) {
 			return nil, fmt.Errorf("%s: %w (limit %d)", prefix, ErrTooManyHosts, maxHosts)
@@ -132,6 +132,16 @@ func (p Policy) Check(a netip.Addr) error {
 	}
 	return nil
 }
+
+// OutOfScopeError is ErrOutOfScope with the block the request wanted, so a caller can offer to add exactly that block. It matches
+// ErrOutOfScope with errors.Is and reads as it always did: "<block>: target is outside the declared scan ranges".
+type OutOfScopeError struct{ Prefix netip.Prefix }
+
+func (e *OutOfScopeError) Error() string { return fmt.Sprintf("%s: %s", e.Prefix, ErrOutOfScope) }
+func (e *OutOfScopeError) Unwrap() error { return ErrOutOfScope }
+
+// Covers reports whether prefix lies wholly inside one declared range.
+func (p Policy) Covers(prefix netip.Prefix) bool { return p.contains(prefix) }
 
 // contains reports whether prefix lies wholly inside one declared range.
 func (p Policy) contains(prefix netip.Prefix) bool {

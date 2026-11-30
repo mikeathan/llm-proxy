@@ -44,6 +44,32 @@ describe('ChatInput tools slot', () => {
   })
 })
 
+describe('ChatInput capabilities', () => {
+  it('asks for the capability list from the tools row on a roomy screen', async () => {
+    const w = mountInput('', false)
+    await w.get('[data-test="tools-capabilities"]').trigger('click')
+    expect(w.emitted('capabilities')).toHaveLength(1)
+  })
+
+  it('asks for it from the + menu on a phone, and the menu closes', async () => {
+    const w = mountInput('', true)
+    expect(w.find('[data-test="tools-capabilities"]').exists()).toBe(false)
+    await w.get('[data-test="composer-more"] button').trigger('click')
+    await w.get('[data-test="more-capabilities"]').trigger('click')
+    expect(w.emitted('capabilities')).toHaveLength(1)
+    expect(w.find('[data-test="more-capabilities"]').exists()).toBe(false)
+  })
+
+  it('leaves room in the box for every button on its right edge', async () => {
+    const w = mountInput('', true)
+    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count')).toBe('1')
+    await w.setProps({ loading: true })
+    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count')).toBe('2')
+    await w.setProps({ inputMessage: LONG_DRAFT })
+    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count')).toBe('3')
+  })
+})
+
 describe('ChatInput', () => {
   it('grows with the text it holds, and shrinks back once cleared', async () => {
     const w = mountInput()

@@ -3,6 +3,7 @@ import type { LoopStrategy } from './model'
 import type { NetworkGrant } from './admin'
 import type { MemoryMode, NotifyConfig } from './automation'
 import type { ScanSettings } from './netaudit'
+import type { SetupNeededPayload } from './setup'
 
 export interface AutomationRun {
   id: string
@@ -116,7 +117,7 @@ export interface TriggerResponse {
   automation: string
 }
 
-export type AgentEventType = 'step_start' | 'message' | 'tool_call' | 'tool_result' | 'guardrail_violation' | 'guardrail_blocked' | 'guardrail_invalidated' | 'error' | 'tool_stream' | 'reasoning' | 'lifecycle' | 'upstream' | 'subagent'
+export type AgentEventType = 'step_start' | 'message' | 'tool_call' | 'tool_result' | 'guardrail_violation' | 'guardrail_blocked' | 'guardrail_invalidated' | 'error' | 'tool_stream' | 'reasoning' | 'lifecycle' | 'upstream' | 'subagent' | 'setup_needed'
 
 // One coarse step of a delegated sub-agent, nested under the delegate_task step that started it
 // (backend assistant.SubagentEvent). Kind values mirror SubagentEventKind.
@@ -210,7 +211,7 @@ export interface AgentEvent {
   // The automation that produced the event (automation channel only); the stream is
   // routed per automation, so a console only receives its own automation's events.
   automation?: string
-  payload: AgentStepStartPayload | AgentMessagePayload | AgentToolCallPayload | AgentToolResultPayload | AgentGuardrailViolationPayload | GuardrailBlockedPayload | UpstreamEventPayload | string
+  payload: AgentStepStartPayload | AgentMessagePayload | AgentToolCallPayload | AgentToolResultPayload | AgentGuardrailViolationPayload | GuardrailBlockedPayload | SetupNeededPayload | UpstreamEventPayload | string
   timestamp?: string
 }
 

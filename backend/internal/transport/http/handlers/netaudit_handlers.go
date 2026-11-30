@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
 	"llm-proxy/internal/core/netaudit"
 	"llm-proxy/internal/core/netaudit/findingsview"
 	"llm-proxy/internal/platform/scanscope"
+	api "llm-proxy/internal/transport/http"
 	"llm-proxy/models"
 )
 
@@ -17,6 +19,8 @@ import (
 type NetauditScope interface {
 	View() netaudit.ScopeView
 	SetRanges(ctx context.Context, entries []string) (netaudit.ScopeView, error)
+	Plan(ctx context.Context, entries []string) (netaudit.ScopePlan, error)
+	SetResolved(plan netaudit.ScopePlan) (netaudit.ScopeView, error)
 	SetAllowUnconfined(allow bool) error
 	SetDeviceTimeout(minutes int) error
 	Suggestions() ([]netaudit.Suggestion, error)
@@ -190,14 +194,17 @@ func (h *NetauditHandlers) PutScope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := h.scope.View()
-	if req.Entries != nil {
-		updated, err := h.scope.SetRanges(r.Context(), *req.Entries)
+	// A wider scope needs the passphrase (Feature Builder G2): more addresses that may be scanned, or scans on a host with no file
+	// confinement. Both are decided before anything is saved, and what is saved is the very plan that was judged. Narrowing and a time
+	// limit need nothing.
+	plan, ok := h.scopeChangeAllowed(w, r, req, view)
+	if !ok {
+		return
+	}
+	if plan != nil {
+		updated, err := h.scope.SetResolved(*plan)
 		if err != nil {
-			status := http.StatusInternalServerError
-			if isScopeRefusal(err) {
-				status = http.StatusBadRequest
-			}
-			writeJSONError(w, status, err.Error())
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		view = updated
@@ -221,6 +228,78 @@ func (h *NetauditHandlers) PutScope(w http.ResponseWriter, r *http.Request) {
 		view = h.scope.View()
 	}
 	h.respondScope(w, view)
+}
+
+// scopePreviewRequest asks what adding one entry to the declared ranges would do.
+type scopePreviewRequest struct {
+	Add string `json:"add"`
+}
+
+type scopePreviewBlock struct {
+	CIDR  string `json:"cidr"`
+	Hosts uint64 `json:"hosts"`
+}
+
+// scopePreviewResponse is what the setup card shows before the owner adds a range: the blocks that would be new (exactly what was
+// asked for, never rounded up) and how many addresses each holds, or why it cannot be added at all.
+type scopePreviewResponse struct {
+	Ranges  []string            `json:"ranges"`
+	Added   []scopePreviewBlock `json:"added"`
+	Widens  bool                `json:"widens"`
+	Refused string              `json:"refused,omitempty"`
+}
+
+// PreviewScope handles POST /admin/api/netaudit/scope/preview. It reads and stores nothing; the save is PUT, which asks for the
+// passphrase when it widens.
+func (h *NetauditHandlers) PreviewScope(w http.ResponseWriter, r *http.Request) {
+	var req scopePreviewRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	resp := scopePreviewResponse{Ranges: []string{}, Added: []scopePreviewBlock{}}
+	for _, held := range h.scope.View().Ranges {
+		resp.Ranges = append(resp.Ranges, held.CIDR)
+	}
+	plan, err := h.scope.Plan(r.Context(), append(slices.Clone(resp.Ranges), req.Add))
+	if err != nil {
+		if !isScopeRefusal(err) {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		resp.Refused = err.Error()
+		respondJSON(w, resp)
+		return
+	}
+	for _, p := range plan.Added {
+		resp.Added = append(resp.Added, scopePreviewBlock{CIDR: p.String(), Hosts: scanscope.HostCount(p)})
+	}
+	resp.Widens = plan.Widens()
+	respondJSON(w, resp)
+}
+
+// scopeChangeAllowed answers a refusal (a bad entry, or the passphrase) and returns false when the request may not go on. It returns the
+// plan of the new ranges, or nil when the request leaves them alone.
+func (h *NetauditHandlers) scopeChangeAllowed(w http.ResponseWriter, r *http.Request, req scopeRequest, now netaudit.ScopeView) (*netaudit.ScopePlan, bool) {
+	widens := req.AllowUnconfined != nil && *req.AllowUnconfined && !now.AllowUnconfined
+	var planned *netaudit.ScopePlan
+	if req.Entries != nil {
+		plan, err := h.scope.Plan(r.Context(), *req.Entries)
+		if err != nil {
+			status := http.StatusInternalServerError
+			if isScopeRefusal(err) {
+				status = http.StatusBadRequest
+			}
+			writeJSONError(w, status, err.Error())
+			return nil, false
+		}
+		planned = &plan
+		widens = widens || plan.Widens()
+	}
+	if widens && !api.StepUpGranted(r.Context()) {
+		api.RefuseStepUp(w, r)
+		return nil, false
+	}
+	return planned, true
 }
 
 // checkTargetsRequest is the targets of an audit as it is being set up.

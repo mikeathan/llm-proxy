@@ -1,0 +1,53 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"llm-proxy/internal/core/capabilities"
+	"llm-proxy/models"
+)
+
+func panelRequest(t *testing.T, h *CapabilityHandlers, query string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.Get(rec, httptest.NewRequest(http.MethodGet, "/admin/api/capabilities"+query, nil))
+	return rec
+}
+
+func TestCapabilityHandlerAsksForTheWorkspacesFactsAndServesThePanel(t *testing.T) {
+	var asked string
+	h := NewCapabilityHandlers(func(_ context.Context, ws string) (capabilities.Facts, error) {
+		asked = ws
+		return capabilities.Facts{Workspace: ws, Visible: map[string]bool{models.ToolHostCheck: true}}, nil
+	})
+	rec := panelRequest(t, h, "?workspace=workspace-1")
+	if rec.Code != http.StatusOK || asked != "workspace-1" {
+		t.Fatalf("code %d, asked %q", rec.Code, asked)
+	}
+	var p capabilities.Panel
+	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || len(p.Areas) != 4 {
+		t.Fatalf("panel = %+v, err %v", p, err)
+	}
+	if p.Areas[0].Summary != "workspace-1 only" {
+		t.Fatalf("summary = %q", p.Areas[0].Summary)
+	}
+}
+
+func TestCapabilityHandlerRefusesABadWorkspaceAndReportsAFailure(t *testing.T) {
+	h := NewCapabilityHandlers(func(context.Context, string) (capabilities.Facts, error) {
+		return capabilities.Facts{}, errors.New("boom")
+	})
+	for _, q := range []string{"", "?workspace=", "?workspace=../x"} {
+		if rec := panelRequest(t, h, q); rec.Code != http.StatusBadRequest {
+			t.Errorf("%q: code %d, want 400", q, rec.Code)
+		}
+	}
+	if rec := panelRequest(t, h, "?workspace=ws"); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("code %d, want 500", rec.Code)
+	}
+}

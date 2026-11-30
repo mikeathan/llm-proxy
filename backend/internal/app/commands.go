@@ -23,6 +23,9 @@ func buildCommands(s *AppServices, disp *automation.Dispatcher) *commands.Regist
 	if disp != nil {
 		cmds = append(cmds, commands.Run(automationStarter{disp}))
 	}
+	if s.toolProvider != nil {
+		cmds = append(cmds, commands.Can(canDescriber(s)))
+	}
 	return commands.New(cmds...)
 }
 

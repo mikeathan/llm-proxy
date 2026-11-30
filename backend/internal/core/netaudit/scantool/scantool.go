@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -85,7 +86,7 @@ func run(ctx context.Context, scanner Scanner, acks AckSource, digest func(conte
 	req.Unattended = models.IsUnattendedRun(ctx)
 	res, err := scanner.Scan(ctx, req)
 	if err != nil {
-		return nil, explain(err)
+		return nil, explain(err, args.Targets)
 	}
 	// An automation run builds the observed part of its report from these, not from what the model says it saw.
 	if collector := netaudit.CollectorFrom(ctx); collector != nil {
@@ -133,13 +134,44 @@ func scanBudget(capChars int, withDigest bool) int {
 
 // explain turns a refusal that only the operator can fix into ErrToolUnavailable, so the loop stops retrying; every
 // other error is model-actionable (a bad target, a bad port list) and stays plain.
-func explain(err error) error {
+func explain(err error, targets []string) error {
 	operatorFixable := errors.Is(err, scanscope.ErrScanningOff) || errors.Is(err, netaudit.ErrNmapRequired) ||
 		errors.Is(err, isolation.ErrUnconfined) || errors.Is(err, scanscope.ErrOutOfScope) || errors.Is(err, netaudit.ErrProfileOff)
 	if !operatorFixable {
 		return err
 	}
-	return &models.ToolUnavailableError{Reason: err.Error(), Cause: err}
+	cause := err
+	if target, ok := rangeToAdd(err, targets); ok {
+		cause = &models.SetupNeeded{Kind: models.SetupScanRange, Target: target, Cause: err}
+	}
+	return &models.ToolUnavailableError{Reason: err.Error(), Cause: cause}
+}
+
+// rangeToAdd says whether a refusal is one the owner fixes by adding a scan range, and which block: the one the request was refused
+// for, or, when scanning is off, the first literal address or block the request named (a name or a range names nothing to add).
+// What it returns is parsed, so a hostile page cannot make the model's words a target.
+func rangeToAdd(err error, targets []string) (string, bool) {
+	var out *scanscope.OutOfScopeError
+	switch {
+	case errors.As(err, &out):
+		return out.Prefix.String(), true
+	case errors.Is(err, scanscope.ErrScanningOff):
+		return firstLiteralBlock(targets), true
+	}
+	return "", false
+}
+
+func firstLiteralBlock(targets []string) string {
+	for _, t := range targets {
+		t = strings.TrimSpace(t)
+		if prefix, err := netip.ParsePrefix(t); err == nil {
+			return prefix.Masked().String()
+		}
+		if addr, err := netip.ParseAddr(t); err == nil {
+			return netip.PrefixFrom(addr.Unmap(), addr.Unmap().BitLen()).String()
+		}
+	}
+	return ""
 }
 
 // render writes a short header, the compact view of the result as JSON inside the fenced block, and the rule for reading the

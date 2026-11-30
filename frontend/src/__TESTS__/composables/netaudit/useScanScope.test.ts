@@ -7,6 +7,7 @@ const confirmMock = vi.hoisted(() => vi.fn())
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
 
 import { useScanScope } from '../../../composables/netaudit/useScanScope'
+import { HttpError } from '../../../services/httpClient'
 
 const lan = { interface: 'en0', cidr: '192.168.1.0/24', devices: 254 }
 const empty: ScanScope = { ranges: [], allow_unconfined: false, device_timeout_minutes: 0, suggestions: [lan] }
@@ -29,6 +30,16 @@ describe('useScanScope', () => {
     expect(scope.ranges.value).toHaveLength(1)
     expect(scope.unusedSuggestions.value).toHaveLength(0)
     expect(await scope.useMyNetwork()).toBe(false)
+  })
+
+  it('says in a plain sentence that nothing changed when the passphrase dialog was closed on a widening, not the raw code', async () => {
+    service.scope.mockResolvedValue(withLan)
+    service.updateScope.mockRejectedValue(new HttpError('reauth_required', '', 403))
+    const scope = useScanScope()
+    await scope.load()
+    expect(await scope.addRange('10.0.0.0/24')).toBe(false)
+    expect(scope.saveError.value).toMatch(/nothing was changed.*passphrase/i)
+    expect(scope.saveError.value).not.toContain('reauth_required')
   })
 
   it('removes a range by replacing the list without it', async () => {

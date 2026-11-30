@@ -122,6 +122,40 @@ func TestTool_OnlyOperatorFixableRefusalsStopTheLoop(t *testing.T) {
 	}
 }
 
+// A refusal only the owner can fix says what would fix it, as typed data: the block the model asked for, parsed, never its own words.
+func TestTool_AScanOutsideTheRangesCarriesTheBlockToAdd(t *testing.T) {
+	for name, c := range map[string]struct {
+		err    error
+		args   string
+		target string
+	}{
+		"out of scope":             {&scanscope.OutOfScopeError{Prefix: netip.MustParsePrefix("10.0.0.0/24")}, `{"targets":["10.0.0.9"]}`, "10.0.0.0/24"},
+		"scanning off, a block":    {scanscope.ErrScanningOff, `{"targets":["10.0.0.7/24"]}`, "10.0.0.0/24"},
+		"scanning off, an address": {scanscope.ErrScanningOff, `{"targets":["10.0.0.5"]}`, "10.0.0.5/32"},
+		"scanning off, no target":  {scanscope.ErrScanningOff, `{}`, ""},
+		"scanning off, a name":     {scanscope.ErrScanningOff, `{"targets":["nas.local"]}`, ""},
+	} {
+		_, err := call(t, &fakeScanner{err: c.err}, nil, context.Background(), c.args)
+		var need *models.SetupNeeded
+		if !errors.As(err, &need) || need.Kind != models.SetupScanRange || need.Target != c.target {
+			t.Errorf("%s: need = %+v, want scan_range %q (err %v)", name, need, c.target, err)
+		}
+		if !errors.Is(err, models.ErrToolUnavailable) || !errors.Is(err, c.err) {
+			t.Errorf("%s: the refusal must still stop the loop and match its sentinel: %v", name, err)
+		}
+	}
+}
+
+func TestTool_OtherRefusalsAskNothingOfTheOwner(t *testing.T) {
+	for _, e := range []error{scanscope.ErrBadEntry, scanscope.ErrTooManyHosts, netaudit.ErrNmapRequired, netaudit.ErrProfileOff} {
+		_, err := call(t, &fakeScanner{err: e}, nil, context.Background(), `{"targets":["10.0.0.5"]}`)
+		var need *models.SetupNeeded
+		if errors.As(err, &need) {
+			t.Errorf("%v must not offer a range to add: %+v", e, need)
+		}
+	}
+}
+
 func TestTool_IsHiddenWhileUnavailable(t *testing.T) {
 	ready := false
 	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(&fakeScanner{}, nil, func(context.Context) bool { return ready }, nil))
