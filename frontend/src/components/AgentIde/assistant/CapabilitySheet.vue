@@ -1,0 +1,80 @@
+<script setup lang="ts">
+import { computed, nextTick, watch } from 'vue'
+import BaseButton from '../../common/buttons/BaseButton.vue'
+import Icon from '../../icons/Icon.vue'
+import CapabilityItems from './CapabilityItems.vue'
+import { CAPABILITY_AREA_ICON, CAPABILITY_AREA_ICON_FALLBACK, CAPABILITY_NOTE, CAPABILITY_TITLE } from '../../../constants/capabilities'
+import type { CapabilityPanel } from '../../../types/capabilities'
+
+// What the assistant can do here, opened from the home screen's button, the + menu, the header or the /can command: a bottom sheet on a
+// phone, a panel on the right on a roomy screen. The four areas start closed except the first one that waits on the owner. It only reads.
+// It is teleported to <body>: a fixed ancestor (the phone's chat box) is a stacking context, so a sheet left inside would sit under the bars.
+const props = defineProps<{ open: boolean; panel: CapabilityPanel | null; loading: boolean; error: string; compact: boolean; workspaceId: string }>()
+const emit = defineEmits<{ close: [] }>()
+
+let opener: HTMLElement | null = null
+
+const firstNeedingYou = computed(() => props.panel?.areas.find((a) => a.items.some((i) => i.status === 'needs_you'))?.id ?? '')
+const summary = computed(() => (props.panel ? `${props.panel.ready} ready · ${props.panel.needs_you} need you` : ''))
+
+watch(
+  () => props.open,
+  async (open) => {
+    if (open) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      await nextTick()
+      document.querySelector<HTMLElement>('[data-test="capability-close"]')?.focus()
+    } else {
+      opener?.focus()
+      opener = null
+    }
+  },
+)
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="open" class="fixed inset-0 z-50" data-test="capability-sheet" @keydown.escape.stop="emit('close')">
+      <div class="absolute inset-0 bg-scrim/50" aria-hidden="true" @click="emit('close')"></div>
+      <section
+        role="dialog"
+        aria-modal="true"
+        :aria-label="CAPABILITY_TITLE"
+        :class="[
+          'absolute flex flex-col border-hairline bg-surface',
+          compact ? 'inset-x-0 bottom-0 mx-auto h-[78%] max-w-[32rem] rounded-t-[var(--radius-lg)] border-t' : 'inset-y-0 right-0 w-[24rem] max-w-full border-l',
+        ]"
+      >
+        <header class="flex flex-none items-center gap-2 py-1 pl-4 pr-2">
+          <h2 class="m-0 text-[length:var(--text-body)] font-semibold text-primary">{{ CAPABILITY_TITLE }}</h2>
+          <span class="min-w-0 flex-1 truncate font-mono text-[length:var(--text-micro)] text-muted">{{ summary }}</span>
+          <BaseButton data-test="capability-close" variant="ghost" size="lg" icon="close" icon-only label="Close" class-name="[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" @click="emit('close')" />
+        </header>
+        <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4">
+          <p v-if="loading && !panel" role="status" class="m-0 text-muted">Loading…</p>
+          <p v-else-if="error" role="alert" class="m-0 text-state-error">{{ error }}</p>
+          <template v-else-if="panel">
+            <details v-for="area in panel.areas" :key="area.id" :open="area.id === firstNeedingYou" class="capability-area" data-test="capability-area">
+              <summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3 py-2">
+                <Icon :name="CAPABILITY_AREA_ICON[area.id] ?? CAPABILITY_AREA_ICON_FALLBACK" size="md" class-name="flex-none text-secondary" />
+                <span class="flex min-w-0 flex-1 flex-col">
+                  <span class="font-semibold text-primary">{{ area.title }}</span>
+                  <span class="truncate text-[length:var(--text-small)] text-muted">{{ area.summary }}</span>
+                </span>
+                <Icon name="chevron-down" size="sm" class-name="chevron flex-none text-muted" />
+              </summary>
+              <div class="px-3 pb-1"><CapabilityItems :items="area.items" :workspace-id="workspaceId" @navigate="emit('close')" /></div>
+            </details>
+            <p class="m-0 pt-2 text-[length:var(--text-small)] text-muted">{{ CAPABILITY_NOTE }}</p>
+          </template>
+        </div>
+      </section>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.capability-area { @apply rounded-[var(--radius-md)] border border-strong; }
+.capability-area > summary::-webkit-details-marker { display: none; }
+.capability-area[open] .chevron { transform: rotate(180deg); }
+</style>

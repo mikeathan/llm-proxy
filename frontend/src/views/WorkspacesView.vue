@@ -19,7 +19,7 @@ import { useTemplates } from "../composables/assistant/useTemplates"
 import { useAssistant } from "../composables/assistant/useAssistant"
 import { useRunningActivity } from "../composables/assistant/useRunningActivity"
 import { useGlobalRunActivity } from "../composables/assistant/useGlobalRunActivity"
-import { DispatcherService } from "../services/automation/dispatcherService"
+import { useExternalAccess } from "../composables/assistant/useExternalAccess"
 import { isPathWithin } from "../utils/workspace/fileTree"
 import {
   toWorkspace,
@@ -288,17 +288,12 @@ const { handleInjectTemplate } = useTemplates(ws, selectedFile, fileContent, fet
 const startAutomationFrom = (playbook: string) => router.push(toAutomationNew({ workspace: ws.value ?? undefined, playbook }))
 
 // ── External-access flags for the explorer ───────────────────────────────
-const workspaceExternalAccess = ref<Record<string, boolean>>({})
+// Shared with the granted-folders panel, which updates them on every change.
+const { flags: workspaceExternalAccess, refresh: loadExternalAccess } = useExternalAccess()
 
 async function refreshExternalAccess() {
   try {
-    const configs = await DispatcherService.getAllWorkspaceConfigs()
-    const access: Record<string, boolean> = {}
-    for (const [wsId, cfg] of Object.entries(configs)) {
-      const paths: unknown = cfg?.granted_folders
-      if (Array.isArray(paths) && paths.length > 0) access[wsId] = true
-    }
-    workspaceExternalAccess.value = access
+    await loadExternalAccess()
   } catch (err) {
     console.error("Failed to refresh external access flags", err)
   }

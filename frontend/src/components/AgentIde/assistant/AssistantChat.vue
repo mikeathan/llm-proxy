@@ -22,6 +22,9 @@ import {
 import ChatSessionList from "./ChatSessionList.vue";
 import ChatMessages from "./ChatMessages.vue";
 import ChatInput from "./ChatInput.vue";
+import CapabilitySheet from "./CapabilitySheet.vue";
+import SetupCard from "./SetupCard.vue";
+import { useCapabilityPanel } from "../../../composables/assistant/useCapabilityPanel";
 import { useAssistantModel } from "../../../composables/assistant/useAssistantModel";
 import { useProfiles } from "../../../composables/assistant/useProfiles";
 import { useHelpers } from "../../../composables/assistant/useHelpers";
@@ -60,7 +63,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -279,9 +282,23 @@ const confirmDelete = (title: string, message: string) =>
     return { kind: "done" };
   };
 
+  // What the assistant can do here: the home screen's button, the + menu, the tools row and /can all open this one sheet. /can typed in
+  // the web chat opens it instead of printing the list into a toast; a connector chat gets the same list as text from the command.
+  const { panel: capabilityPanel, loading: capabilityLoading, error: capabilityError, load: loadCapabilities } = useCapabilityPanel(toRef(props, "workspaceId"));
+  const capabilitiesOpen = ref(false);
+  const openCapabilities = () => {
+    capabilitiesOpen.value = true;
+    void loadCapabilities();
+  };
+  const CAPABILITIES_COMMAND = /^\/can\s*$/i;
+
   // The one way a written message is acted on: a command is answered by the backend, anything else starts a run. A
   // refused command is given back to the box so it can be corrected.
   async function submitText(text: string) {
+    if (CAPABILITIES_COMMAND.test(text)) {
+      openCapabilities();
+      return;
+    }
     const command: CommandOutcome = text.startsWith("/") ? await runCommand(text) : { kind: "none" };
     if (command.kind === "refused") restoreDraft(text);
     else if (command.kind === "turn") await launchRun(command.turn.message, command.turn);
@@ -510,16 +527,28 @@ const handleDeleteGroup = async (ids: string[]) => {
         :live-reasoning="liveReasoning"
         :paused="paused"
         :workspace-id="workspaceId"
+        :panel="capabilityPanel"
+        :compact="compact"
         :turns-collapsed="insetCollapsed"
         :expanded-segments="expandedSegments"
         :is-inset-collapsed="isInsetCollapsed"
         :is-seg-expanded="isSegExpanded"
         :phase="phase"
         @retry="handleRetry"
-        @suggest="(text: string) => { inputMessage = text; chatInputRef?.focus(); }"
+        @open-capabilities="openCapabilities"
         @toggle-inset="toggleInset"
         @toggle-segment="toggleSegment"
       />
+
+      <div v-if="setupCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="setup-cards">
+        <SetupCard
+          v-for="card in setupCards"
+          :key="card.key"
+          :card="card"
+          @dismiss="dismissSetup(card.key)"
+          @retry="(text: string) => { inputMessage = text; chatInputRef?.focus(); }"
+        />
+      </div>
 
       <ChatInput
         ref="chatInputRef"
@@ -534,6 +563,7 @@ const handleDeleteGroup = async (ids: string[]) => {
         @unqueue="messageQueue.remove()"
         @cancel="cancel"
         @review="startReview()"
+        @capabilities="openCapabilities"
         @update:input-message="inputMessage = $event"
       >
         <template #tools>
@@ -556,6 +586,8 @@ const handleDeleteGroup = async (ids: string[]) => {
         </template>
       </ChatInput>
     </div>
+
+    <CapabilitySheet :open="capabilitiesOpen" :panel="capabilityPanel" :loading="capabilityLoading" :error="capabilityError" :compact="compact" :workspace-id="workspaceId" @close="capabilitiesOpen = false" />
 
     <MemoryReviewDialog
       :open="reviewOpen"

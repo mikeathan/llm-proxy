@@ -106,14 +106,6 @@ test('the chat uses the width of the page on a desktop', async ({ page }, info) 
   await lookAt(page, info, 'assistant-desktop')
 })
 
-test('a new chat offers starter prompts that fill the message box', async ({ page }) => {
-  await open(page, 'workspaces/workspace-1/assistant')
-  const starter = page.locator('.chat-empty-starter').first()
-  const text = (await starter.textContent())!.trim()
-  await starter.click()
-  await expect(page.getByRole('textbox', { name: 'Message the assistant' })).toHaveValue(text)
-})
-
 // Tapping Send blurs the message box first and the tab bar comes back after it; the tap must still send. (Chrome's touch
 // emulation lands the tap even with no delay before the bar returns, so this proves the tap works, not that the delay in
 // useComposerFocus is needed; the delay is kept as a guard for real devices.)

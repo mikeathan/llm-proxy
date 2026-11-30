@@ -88,21 +88,73 @@ func (s *Scope) View() ScopeView {
 	return view
 }
 
-// SetRanges replaces the declared ranges with what the entries stand for. One bad entry refuses the whole save and
-// the stored scope is unchanged. An empty list turns scanning off.
-func (s *Scope) SetRanges(ctx context.Context, entries []string) (ScopeView, error) {
+// ScopePlan is what saving a list of entries would do to the declared ranges: the blocks they resolve to, and the ones among them that
+// no declared range covers yet. It is worked out before anything is stored, so a widening can be refused (or asked for the passphrase)
+// without having been saved.
+type ScopePlan struct {
+	Ranges []netip.Prefix
+	Added  []netip.Prefix
+}
+
+// Widens reports whether the list makes any address scannable that is not scannable now.
+func (p ScopePlan) Widens() bool { return len(p.Added) > 0 }
+
+// resolve turns entries (an address, a block, a range or a name) into canonical blocks, sorted and without duplicates. One bad entry
+// refuses the whole list.
+func (s *Scope) resolve(ctx context.Context, entries []string) ([]string, error) {
 	var cidrs []string
 	for _, entry := range entries {
 		prefixes, err := scanscope.Parse(ctx, s.resolver, entry)
 		if err != nil {
-			return ScopeView{}, err
+			return nil, err
 		}
 		for _, p := range prefixes {
 			cidrs = append(cidrs, p.String())
 		}
 	}
 	slices.Sort(cidrs)
-	cidrs = slices.Compact(cidrs)
+	return slices.Compact(cidrs), nil
+}
+
+// Plan says what saving entries would change, and changes nothing.
+func (s *Scope) Plan(ctx context.Context, entries []string) (ScopePlan, error) {
+	cidrs, err := s.resolve(ctx, entries)
+	if err != nil {
+		return ScopePlan{}, err
+	}
+	held := s.Policy()
+	var plan ScopePlan
+	for _, c := range cidrs {
+		prefix, err := netip.ParsePrefix(c)
+		if err != nil {
+			continue
+		}
+		plan.Ranges = append(plan.Ranges, prefix)
+		if !held.Covers(prefix) {
+			plan.Added = append(plan.Added, prefix)
+		}
+	}
+	return plan, nil
+}
+
+// SetRanges replaces the declared ranges with what the entries stand for. One bad entry refuses the whole save and
+// the stored scope is unchanged. An empty list turns scanning off.
+func (s *Scope) SetRanges(ctx context.Context, entries []string) (ScopeView, error) {
+	plan, err := s.Plan(ctx, entries)
+	if err != nil {
+		return ScopeView{}, err
+	}
+	return s.SetResolved(plan)
+}
+
+// SetResolved stores exactly the blocks a plan resolved. A caller that asked about a widening (the passphrase) saves the plan it asked
+// about, not the entries again: a name can resolve to another address the second time, and the block saved would then not be the one
+// that was checked.
+func (s *Scope) SetResolved(plan ScopePlan) (ScopeView, error) {
+	cidrs := make([]string, 0, len(plan.Ranges))
+	for _, p := range plan.Ranges {
+		cidrs = append(cidrs, p.String())
+	}
 	if err := s.store.Update(func(c *models.NetauditConfig) error {
 		c.ScanRanges = cidrs
 		return nil

@@ -4,12 +4,14 @@ package assistant
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"sync/atomic"
 	"time"
 
 	"llm-proxy/internal/core/proxy"
+	"llm-proxy/models"
 )
 
 // eventIDCounter is a process-global monotonic counter for AgentEvent IDs.
@@ -28,11 +30,14 @@ const (
 	EventGuardrailViolation   AgentEventType = "guardrail_violation"
 	EventGuardrailBlocked     AgentEventType = "guardrail_blocked"
 	EventGuardrailInvalidated AgentEventType = "guardrail_invalidated"
-	EventError                AgentEventType = "error"
-	EventReasoning            AgentEventType = "reasoning"
-	EventToolStream           AgentEventType = "tool_stream"
-	EventLifecycle            AgentEventType = "lifecycle"
-	EventUpstream             AgentEventType = "upstream"
+	// EventSetupNeeded offers the owner a button for something a tool refused until they grant it (SetupNeededPayload). Only an
+	// attended web chat gets it; the owner's own click, with the passphrase, is the only thing that widens anything.
+	EventSetupNeeded AgentEventType = "setup_needed"
+	EventError       AgentEventType = "error"
+	EventReasoning   AgentEventType = "reasoning"
+	EventToolStream  AgentEventType = "tool_stream"
+	EventLifecycle   AgentEventType = "lifecycle"
+	EventUpstream    AgentEventType = "upstream"
 	// EventSubagent is one coarse step of a delegated sub-agent (SubagentEvent), nested under the parent's turn. It is
 	// none of the types a chat checkpoints or counts as a step, so a child never lands in the parent's saved history.
 	EventSubagent AgentEventType = "subagent"
@@ -164,6 +169,14 @@ type GuardrailBlockedPayload struct {
 	RememberReason string   `json:"remember_reason,omitempty"`
 }
 
+// SetupNeededPayload is sent with EventSetupNeeded. Every field comes from the tool's typed refusal (models.SetupNeeded), never from text the
+// model wrote; Target is a canonical block, or empty when the request named nothing that could be added.
+type SetupNeededPayload struct {
+	Kind        string `json:"kind"`
+	Target      string `json:"target,omitempty"`
+	WorkspaceID string `json:"workspace_id"`
+}
+
 // GuardrailDecision is the user's response to a guardrail block.
 type GuardrailDecision struct {
 	Allow   bool `json:"allow"`   // false = cancel this tool call
@@ -234,6 +247,24 @@ func (a *Agent) notifySystemf(format string, args ...any) {
 
 func (a *Agent) notifyStepStart(step int) {
 	a.notify(EventStepStart, map[string]int{"step": step})
+}
+
+// noteSetupNeeded offers the owner the card for a refusal only they can fix. Only an attended web chat gets it: an unattended run and a
+// connector chat have nobody to click, and keep the plain refusal text. The same block is offered once per run.
+func (a *Agent) noteSetupNeeded(ctx context.Context, err error) {
+	var need *models.SetupNeeded
+	if !errors.As(err, &need) || a.config.Channel != ChannelAssistant || models.IsUnattendedRun(ctx) || models.OriginConnector(ctx) != "" {
+		return
+	}
+	if _, offered := a.setupOffered.LoadOrStore(string(need.Kind)+" "+need.Target, true); offered {
+		return
+	}
+	a.notify(EventSetupNeeded, SetupNeededPayload{Kind: string(need.Kind), Target: need.Target, WorkspaceID: a.config.WorkspaceID})
+}
+
+// resetSetupOffered forgets the cards offered, at the start of a run (beside the tool-failure state), so a later run offers its own.
+func (a *Agent) resetSetupOffered() {
+	a.setupOffered.Range(func(k, _ any) bool { a.setupOffered.Delete(k); return true })
 }
 
 func (a *Agent) notifyToolCall(tc proxy.ToolCall) {

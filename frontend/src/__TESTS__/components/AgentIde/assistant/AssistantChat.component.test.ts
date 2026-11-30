@@ -16,6 +16,8 @@ const a = {
   helpersOn: ref(false),
   pendingDecision: ref<unknown>(null),
   submitDecision: vi.fn(),
+  setupCards: ref<unknown[]>([]),
+  dismissSetup: vi.fn(),
   thinking: ref(false),
   liveReasoning: ref(''),
   paused: ref(false),
@@ -55,6 +57,10 @@ vi.mock('../../../../services/helpers/helpersService', () => ({ HelpersService: 
 const dispatcher = vi.hoisted(() => ({ getWorkspaceConfig: vi.fn() }))
 vi.mock('../../../../services/automation/dispatcherService', () => ({ DispatcherService: dispatcher }))
 
+const netaudit = vi.hoisted(() => ({ previewScope: vi.fn(), scope: vi.fn(), updateScope: vi.fn() }))
+vi.mock('../../../../services/netaudit/netauditService', () => ({ NetauditService: netaudit }))
+const service_preview_default = () => netaudit.previewScope.mockResolvedValue({ ranges: [], added: [{ cidr: '10.0.0.0/24', hosts: 254 }], widens: true })
+
 const commandService = vi.hoisted(() => ({ list: vi.fn(), run: vi.fn(), preview: vi.fn() }))
 vi.mock('../../../../services/commands/commandService', () => ({ CommandService: commandService }))
 
@@ -69,7 +75,7 @@ function track<W extends Pick<VueWrapper, 'find' | 'unmount'>>(wrapper: W): W {
 }
 
 function mountChat() {
-  const w = track(mount(AssistantChat, { props: { workspaceId: 'ws' }, global: { stubs: { Icon: true, teleport: true, ChatMessages: { template: '<div />', methods: { scrollToBottom() {} } }, GuardrailBanner: true } } }))
+  const w = track(mount(AssistantChat, { props: { workspaceId: 'ws' }, global: { stubs: { Icon: true, teleport: true, ChatMessages: { template: '<div />', methods: { scrollToBottom() {} } }, GuardrailBanner: true, RouterLink: { template: '<a><slot /></a>' } } } }))
   const button = (name: RegExp) => w.findAll('button').find((b) => name.test(b.attributes('aria-label') ?? '') || name.test(b.text()))
   const status = () => w.get('[data-test="chat-status"]').text()
   return { w, button, status }
@@ -94,6 +100,7 @@ describe('AssistantChat', () => {
     vi.stubGlobal('localStorage', memoryStorage())
     a.loading.value = false
     a.pendingDecision.value = null
+    a.setupCards.value = []
     a.modelBusy.value = null
     a.sseConnected.value = true
     confirm.mockResolvedValue(true)
@@ -147,6 +154,16 @@ describe('AssistantChat', () => {
     a.pendingDecision.value = { decision_id: 'd1' }
     await flushPromises()
     expect(status()).toBe('Waiting for your approval')
+  })
+
+  it('shows a setup card above the message box, and "Not now" asks to drop that card', async () => {
+    service_preview_default()
+    a.setupCards.value = [{ kind: 'scan_range', target: '10.0.0.0/24', workspace_id: 'ws', key: 'k1', conversationId: 'c' }]
+    const { w } = mountChat()
+    await flushPromises()
+    expect(w.find('[data-test="setup-cards"] [data-test="setup-card"]').exists()).toBe(true)
+    await w.get('[data-test="setup-dismiss"]').trigger('click')
+    expect(a.dismissSetup).toHaveBeenCalledWith('k1')
   })
 
   it('names its header controls and toggles the conversation list', async () => {

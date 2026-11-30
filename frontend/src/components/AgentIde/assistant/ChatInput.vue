@@ -42,6 +42,7 @@ const emit = defineEmits<{
   send: []
   cancel: []
   review: []
+  capabilities: []
   unqueue: []
   'update:inputMessage': [value: string]
 }>()
@@ -61,6 +62,8 @@ const COMPACT_WORKING_PLACEHOLDER = 'Queue the next message…'
 // The toolbar buttons are text buttons: they grow in height only.
 const TOOL_TOUCH = '[@media(pointer:coarse)]:h-11'
 const TOUCH_TARGET = '[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11'
+// A send button that cannot send is flat: the brand offset under a dimmed ink block reads as a smudge.
+const SEND_TARGET = `${TOUCH_TARGET} disabled:shadow-none`
 
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 
@@ -98,6 +101,9 @@ const pickExample = (command: CommandInfo, example: string) => fill(withExample(
 const lineCount = computed(() => props.inputMessage.split(LINE_BREAK).length)
 const isLongDraft = computed(() => lineCount.value > LONG_DRAFT_LINES || props.inputMessage.length > LONG_DRAFT_CHARS)
 const draftSize = computed(() => formatDraftSize(props.inputMessage))
+
+// The buttons on the right of the box: send, stop while a run goes, and expand for a long draft. The compact box leaves room for them.
+const buttonCount = computed(() => 1 + (props.loading ? 1 : 0) + (isLongDraft.value ? 1 : 0))
 
 const expandLabel = computed(() => (props.compact ? 'Open the full-screen editor' : expanded.value ? 'Shrink the message box' : 'Expand the message box'))
 function toggleExpand() {
@@ -162,7 +168,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="input-area" :class="{ 'is-compact': compact }">
+  <div class="input-area" :class="{ 'is-compact': compact }" :style="{ '--btn-count': buttonCount }">
     <SlashHelper :suggestions="suggestions" :active="active" :preview="preview" @pick="pickCommand" @example="pickExample" />
     <div v-if="compact" ref="moreRoot" data-test="composer-more" class="composer-more">
       <BaseButton
@@ -181,6 +187,10 @@ onUnmounted(() => {
             <button type="button" class="more-item" :disabled="!canStartCommand || loading" @click="fromMore(startCommand)">
               <span class="more-glyph" aria-hidden="true">/</span>
               <span><span class="more-title">Start a command</span><span class="more-hint">/remind, /memory, /run …</span></span>
+            </button>
+            <button type="button" class="more-item" data-test="more-capabilities" @click="fromMore(() => emit('capabilities'))">
+              <Icon name="tool" size="sm" class-name="more-glyph" />
+              <span><span class="more-title">What I can do here</span><span class="more-hint">Ready, needs you, not available</span></span>
             </button>
             <button type="button" class="more-item" :disabled="!canReview || loading" @click="fromMore(() => emit('review'))">
               <Icon name="memory" size="sm" class-name="more-glyph" />
@@ -219,6 +229,7 @@ onUnmounted(() => {
         <BaseButton variant="ghost" size="sm" aria-label="Commands" title="Start a command, such as /remind" :disabled="!canStartCommand || loading" :class-name="TOOL_TOUCH" @click="startCommand">
           <span aria-hidden="true">/</span><span>Commands</span>
         </BaseButton>
+        <BaseButton variant="ghost" size="sm" icon="tool" data-test="tools-capabilities" title="What the assistant can do in this workspace" :class-name="TOOL_TOUCH" @click="emit('capabilities')">What I can do</BaseButton>
         <BaseButton variant="ghost" size="sm" icon="memory" title="Ask the model which facts in this conversation are worth remembering" :disabled="!canReview || loading" :class-name="TOOL_TOUCH" @click="emit('review')">Memory</BaseButton>
         <slot name="tools" />
       </div>
@@ -241,12 +252,12 @@ onUnmounted(() => {
           icon="arrow-up"
           icon-only
           label="Queue message to send when the run finishes"
-          :class-name="TOUCH_TARGET"
+          :class-name="SEND_TARGET"
           :disabled="!inputMessage.trim()"
           @click="emit('send')"
         />
         <BaseButton v-if="loading" variant="danger" size="lg" icon="stop" icon-only label="Stop the run" :class-name="TOUCH_TARGET" @click="emit('cancel')" />
-        <BaseButton v-else variant="primary" size="lg" icon="arrow-up" icon-only label="Send" :class-name="TOUCH_TARGET" :disabled="!inputMessage.trim()" @click="emit('send')" />
+        <BaseButton v-else variant="primary" size="lg" icon="arrow-up" icon-only label="Send" :class-name="SEND_TARGET" :disabled="!inputMessage.trim()" @click="emit('send')" />
       </div>
     </div>
     <ComposeSheet
@@ -260,18 +271,20 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* A phone: the box and its send/stop buttons share one row (the action row's two groups become grid items); the
-   command menu, draft size, queued line and tools take the full width above and below. */
-.input-area.is-compact { @apply grid items-end gap-x-1.5 gap-y-1.5 p-2; grid-template-columns: auto minmax(0, 1fr) auto; }
-.input-area.is-compact > :not(.input-wrap):not([data-test='composer-actions']):not(.composer-more) { grid-column: 1 / -1; }
+/* A phone: the message box is one row with the + and the send/stop buttons inside its border (the action row's groups become grid items). */
+.input-area.is-compact { @apply grid gap-y-1.5 p-2; grid-template-columns: minmax(0, 1fr); }
+/* The + and the send/stop buttons sit inside the message box, on its left and right edge: all three share one grid cell, and the box's
+   padding leaves their room (--btn-count counts the buttons on the right). */
+.input-area.is-compact > .input-wrap, .input-area.is-compact .composer-more, .input-area.is-compact .composer-buttons { grid-area: 2 / 1; }
+.input-area.is-compact .composer-more { @apply z-10 self-end justify-self-start; }
+.input-area.is-compact .composer-buttons { @apply z-10 self-end justify-self-end; }
+/* The command menu, draft size, queued line and tools take the full width above and below. */
 .input-area.is-compact > [data-test='composer-actions'] { display: contents; }
-.input-area.is-compact .composer-more { order: 0; }
-.input-area.is-compact .input-wrap { order: 0; }
-.input-area.is-compact .composer-buttons { order: 1; }
-.input-area.is-compact > [data-test='draft-size'], .input-area.is-compact > [data-test='queued-message'] { order: 2; }
-.input-area.is-compact .composer-tools { order: 3; grid-column: 1 / -1; }
-.input-area.is-compact > [data-test='slash-helper'] { order: -1; }
-.input-area.is-compact .chat-input { max-height: min(30vh, 9rem); }
+.input-area.is-compact > [data-test='slash-helper'] { grid-row: 1; }
+.input-area.is-compact > [data-test='draft-size'] { grid-row: 3; }
+.input-area.is-compact > [data-test='queued-message'] { grid-row: 4; }
+.input-area.is-compact .composer-tools { grid-row: 5; }
+.input-area.is-compact .chat-input { max-height: min(30vh, 9rem); padding-left: 2.75rem; padding-right: calc(2.75rem * var(--btn-count, 1) + 0.5rem * (var(--btn-count, 1) - 1) + 0.25rem); }
 .input-area { @apply p-3 sm:p-4 bg-canvas flex min-w-0 flex-col gap-1.5 shrink-0; }
 .input-wrap { @apply relative; isolation: isolate; }
 .chat-input { @apply block w-full rounded-[var(--radius-md)] border border-control bg-canvas px-3 py-2.5 text-[length:var(--text-body)] text-primary placeholder:text-faint resize-none transition-colors focus-visible:outline-none focus-visible:ring-2; position: relative; z-index: 0; max-height: min(40vh, 18rem); overflow-y: auto; }

@@ -1,0 +1,84 @@
+import { describe, expect, it, afterEach } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
+
+import CapabilitySheet from '../../../../components/AgentIde/assistant/CapabilitySheet.vue'
+import AssistantHome from '../../../../components/AgentIde/assistant/AssistantHome.vue'
+import type { CapabilityPanel } from '../../../../types/capabilities'
+
+const PANEL: CapabilityPanel = {
+  ready: 2, needs_you: 1, off: 1,
+  areas: [
+    { id: 'files', title: 'Files', summary: 'ws only', items: [{ label: 'Read files', status: 'ready', tool: 'read_file' }] },
+    { id: 'network', title: 'Network', summary: 'no scan ranges yet', items: [
+      { label: 'Scan a device', status: 'needs_you', fix: 'Add a scan range in Network settings.', fix_to: 'scan_ranges' },
+      { label: 'Shares checks', status: 'off', fix: 'Not built yet.' },
+    ] },
+  ],
+}
+
+const mounted: VueWrapper[] = []
+afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()); document.body.innerHTML = '' })
+
+function mountSheet(props: Partial<InstanceType<typeof CapabilitySheet>['$props']> = {}) {
+  const w = mount(CapabilitySheet, {
+    props: { open: true, panel: PANEL, loading: false, error: '', compact: true, workspaceId: 'ws', ...props },
+    global: { stubs: { Icon: true, teleport: true, RouterLink: { props: ['to'], template: '<a data-test="capability-fix-link"><slot /></a>' } } },
+    attachTo: document.body,
+  })
+  mounted.push(w)
+  return w
+}
+
+describe('CapabilitySheet', () => {
+  it('opens the first area that waits on the owner and folds the rest', () => {
+    const w = mountSheet()
+    const open = w.findAll('[data-test="capability-area"]').map((d) => (d.element as HTMLDetailsElement).open)
+    expect(open).toEqual([false, true])
+    expect(w.text()).toContain('2 ready · 1 need you')
+  })
+
+  it('links a line to the place where it is fixed, and closes when followed', async () => {
+    const w = mountSheet()
+    await w.get('[data-test="capability-fix-link"]').trigger('click')
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('closes on Escape and on the scrim', async () => {
+    const w = mountSheet()
+    await w.get('[data-test="capability-sheet"]').trigger('keydown', { key: 'Escape' })
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('says when it is loading, and when it failed', () => {
+    expect(mountSheet({ panel: null, loading: true }).text()).toContain('Loading')
+    expect(mountSheet({ panel: null, error: 'The list could not be loaded.' }).get('[role="alert"]').text()).toContain('could not be loaded')
+  })
+
+  it('renders nothing while closed', () => {
+    expect(mountSheet({ open: false }).find('[data-test="capability-sheet"]').exists()).toBe(false)
+  })
+})
+
+describe('AssistantHome', () => {
+  it('on a phone shows one button and lists nothing', async () => {
+    const w = mount(AssistantHome, { props: { panel: PANEL, compact: true }, global: { stubs: { Icon: true } } })
+    expect(w.find('[data-test="home-area"]').exists()).toBe(false)
+    expect(w.get('[data-test="home-open"]').text()).toContain('2 ready')
+    await w.get('[data-test="home-open"]').trigger('click')
+    expect(w.emitted('open')).toHaveLength(1)
+  })
+
+  it('on a roomy screen lists every area with each line\'s state, in words for a screen reader too', () => {
+    const w = mount(AssistantHome, { props: { panel: PANEL, compact: false }, global: { stubs: { Icon: true } } })
+    expect(w.findAll('[data-test="home-area"]')).toHaveLength(2)
+    expect(w.text()).toContain('Scan a device')
+    expect(w.text()).toContain('needs you')
+    expect(w.text()).toContain('not available')
+  })
+
+  it('shows no list while the panel has not loaded', () => {
+    const w = mount(AssistantHome, { props: { panel: null, compact: false }, global: { stubs: { Icon: true } } })
+    expect(w.find('[data-test="home-areas"]').exists()).toBe(false)
+  })
+})
+

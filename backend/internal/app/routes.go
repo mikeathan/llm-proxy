@@ -62,6 +62,7 @@ type HandlerSet struct {
 	CheckIn     *handlers.NetauditSwitchHandlers
 	Decoys      *handlers.NetauditDecoyHandlers
 	Grants      *handlers.GrantHandlers
+	Capability  *handlers.CapabilityHandlers
 	RouterLog   *handlers.NetauditRouterLogHandlers
 	Wifi        *handlers.NetauditWifiHandlers
 	OutsideLook *handlers.NetauditOutsideLookupHandlers
@@ -143,6 +144,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.Grants = handlers.NewGrantHandlers(handlers.NewWorkspaceService(s.Persistence()), func() tools.GrantRules {
 		return grantRulesFor(storage.NewPathResolver(s.AppCtx.RootDir(), s.AppCtx.WorkspacesDir(), s.AppCtx.MetadataDir()), nil)
 	}, filepath.Join(s.AppCtx.RootDir(), GrantsMovedFile))
+	hs.Capability = handlers.NewCapabilityHandlers(capabilityFacts(s, handlers.NewWorkspaceService(s.Persistence())))
 	hs.Profiles = handlers.NewProfileHandlers(s.Profiles())
 	hs.Helpers = handlers.NewHelpersHandlers(s)
 	hs.Netaudit = handlers.NewNetauditHandlers(s.netaudit.Scope, s.netaudit.Readiness, s.Persistence(), s.netaudit.Acks).WithFixes(s.netaudit.Fixes).WithExpectations(s.netaudit.Expectations).WithDeepChecks(s.netaudit.Deep).WithLife(s.Persistence()).WithRecheck(s.netaudit.Recheck).WithGuides(s.netauditGuides())
@@ -470,6 +472,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Post("/admin/api/stacks/{stack}/on", hs.Stacks.PostOn, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/scope", hs.Netaudit.GetScope, jsonMethodNotAllowed)
 	router.Put("/admin/api/netaudit/scope", hs.Netaudit.PutScope, jsonMethodNotAllowed)
+	router.Post("/admin/api/netaudit/scope/preview", hs.Netaudit.PreviewScope, jsonMethodNotAllowed)
 	router.Post("/admin/api/netaudit/targets/check", hs.Netaudit.CheckTargets, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/readiness", hs.Netaudit.GetReadiness, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/vulndata", hs.VulnData.Get, jsonMethodNotAllowed)
@@ -496,6 +499,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Delete("/admin/api/netaudit/devices/{mac}", hs.Devices.Forget, jsonMethodNotAllowed)
 	router.Post("/admin/api/netaudit/devices/{mac}/dismiss-suggestion", hs.Devices.DismissSuggestion, jsonMethodNotAllowed)
 	router.Post("/admin/api/netaudit/devices/gateway/confirm", hs.Devices.ConfirmGateway, jsonMethodNotAllowed)
+	router.Get("/admin/api/capabilities", hs.Capability.Get, jsonMethodNotAllowed)
 	router.Get("/admin/api/grants", hs.Grants.Get, jsonMethodNotAllowed)
 	router.Post("/admin/api/grants/preview", hs.Grants.Preview, jsonMethodNotAllowed)
 	router.Put("/admin/api/grants", hs.Grants.Put, jsonMethodNotAllowed)

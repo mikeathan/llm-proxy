@@ -3,6 +3,7 @@ import { del, get, post, postFile, put } from '../httpClient'
 import type { KnownBadState,
   DestinationDataState, AcceptRequest, DeepCheck, DeviceExpectation, DecoyState, RouterLogState, OutsideLookupState, OutsideLookupUpdate, DnsCheckState, DnsCheckUpdate, DeviceInventory, IPv6DiscoveryState, PresenceState, PresenceUpdate, ExpectationRequest, FixRequest, FootprintCommand, FootprintState, RecheckResult, FindingsReport, NetworkActivity, NetworkOverview, Readiness, TimelineSummary, UbuntuDataStatus, ScanAck, ScanScope, ScopeUpdate, TargetProblem, VulnDataStatus, VulnImportSource, NetauditSwitch, NearbyState, WifiState, HelperStatus, HelperRunResult, CaptureRunResult, CaptureSummary, HostTraffic, HostTrafficRunResult, RouteTracesState, DeviceLookupsState, RouterConnState } from '../../types/netaudit'
 import type { NetworkAlertEvents } from '../../types/notifications'
+import type { ScopePreview } from '../../types/setup'
 
 const query = (params: Record<string, string>) => `?${new URLSearchParams(params).toString()}`
 
@@ -13,6 +14,11 @@ export class NetauditService {
 
   static scope(): Promise<ScanScope> {
     return get<ScanScope>(API_ENDPOINTS.netauditScope)
+  }
+
+  /** What adding one block to the scan ranges would do. It reads and changes nothing. */
+  static previewScope(add: string): Promise<ScopePreview> {
+    return post<ScopePreview>(API_ENDPOINTS.netauditScopePreview, { add })
   }
 
   static updateScope(update: ScopeUpdate): Promise<ScanScope> {

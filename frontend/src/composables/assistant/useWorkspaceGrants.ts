@@ -1,4 +1,5 @@
 import { ref, type Ref } from 'vue'
+import { useExternalAccess } from './useExternalAccess'
 import { GrantsService } from '../../services/admin/grantsService'
 import { errorMessage } from '../../utils/errors'
 import type { FolderGrant, GrantMode, GrantPlan, GrantsMoved } from '../../types/grants'
@@ -15,11 +16,13 @@ export function useWorkspaceGrants(workspaceId: Readonly<Ref<string>>) {
   const busy = ref(false)
   const error = ref('')
   const plan = ref<GrantPlan | null>(null)
+  const externalAccess = useExternalAccess()
 
   const apply = (state: { grants: FolderGrant[]; platform: string; moved?: GrantsMoved }) => {
     grants.value = state.grants ?? []
     platform.value = state.platform
     moved.value = state.moved ?? null
+    externalAccess.setGranted(workspaceId.value, grants.value.length > 0)
   }
 
   async function load(): Promise<void> {
