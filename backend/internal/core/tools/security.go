@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -76,6 +77,9 @@ func RedactSecrets(s string) string {
 	return s
 }
 
+// errOutsideRoots is the refusal for a path outside every allowed root; validateFilePath recognises it to offer the owner a grant.
+var errOutsideRoots = errors.New("path access denied: outside of authorized workspaces")
+
 // IsSecurePath checks if a path is within the allowed roots, resolving symlinks to prevent jail escape.
 func IsSecurePath(path string, allowedRoots []string) (string, error) {
 	if len(allowedRoots) == 0 {
@@ -100,7 +104,7 @@ func IsSecurePath(path string, allowedRoots []string) (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("path access denied: outside of authorized workspaces")
+	return "", errOutsideRoots
 }
 
 // blockedFilename returns the first blocked-filename entry that matches the

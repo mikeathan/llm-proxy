@@ -1,11 +1,13 @@
 /** What the owner could grant to let a refused tool call go through (backend models.SetupKind). */
-export type SetupKind = 'scan_range'
+export type SetupKind = 'scan_range' | 'folder'
 
 /** The live event payload (backend assistant.SetupNeededPayload): typed data from the tool's refusal, never the model's own words. */
 export interface SetupNeededPayload {
   kind: SetupKind
-  /** A canonical block such as 10.0.0.0/24; absent when the request named nothing that could be added. */
+  /** A canonical block such as 10.0.0.0/24, or for a folder the real folder the server found; absent when the request named nothing that could be added. */
   target?: string
+  /** What a folder card asks for; absent for a scan range. */
+  mode?: 'read' | 'write'
   workspace_id: string
 }
 
@@ -33,3 +35,6 @@ export interface ScopePreview {
 
 /** Where a scan-range card stands. */
 export type SetupState = 'loading' | 'offered' | 'refused' | 'added' | 'scanning-off' | 'error'
+
+/** Where a folder card stands: already allowed (a replayed card, or granted since), offered, refused for good, or failed to load. */
+export type FolderSetupState = 'loading' | 'offered' | 'refused' | 'added' | 'error'

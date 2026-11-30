@@ -37,6 +37,7 @@ const isAutomation = computed(() => props.mode === 'automation')
 const emit = defineEmits<{
   retry: [text: string]
   openCapabilities: []
+  useCapability: [text: string]
   toggleInset: [idx: number]
   toggleSegment: [turnIdx: number, segIdx: number]
   "scroll-update": [atBottom: boolean]
@@ -144,7 +145,7 @@ defineExpose({
     <slot name="run-header" :phase="phase" :is-automation="isAutomation" />
 
     <!-- Empty state: on a roomy screen what the assistant can do here, by area; on a phone one button that opens the same list. -->
-    <AssistantHome v-if="messages.length === 0 && !loading && !isAutomation" :panel="panel ?? null" :compact="!!compact" @open="emit('openCapabilities')" />
+    <AssistantHome v-if="messages.length === 0 && !loading && !isAutomation" :panel="panel ?? null" :compact="!!compact" :workspace-id="workspaceId" @open="emit('openCapabilities')" @use="emit('useCapability', $event)" />
 
     <!-- One reading column per turn: long answers read as a document, not a
          full-width wall of text. -->

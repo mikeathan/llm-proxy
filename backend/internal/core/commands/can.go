@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"errors"
+	"strings"
 )
 
 const (
@@ -20,6 +21,9 @@ func Can(describe func(ctx context.Context, workspaceID string) (string, error))
 		Summary:  "What I can do here",
 		Examples: []string{},
 		Run: func(ctx context.Context, req Request) (string, error) {
+			if strings.TrimSpace(req.Args) != "" {
+				return "", errors.New("/can takes nothing after it: it lists everything I can do here. Type just /can")
+			}
 			if req.WorkspaceID == "" {
 				return "", errors.New("this chat has no workspace to describe")
 			}

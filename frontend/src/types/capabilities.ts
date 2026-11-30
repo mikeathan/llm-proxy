@@ -11,6 +11,8 @@ export interface CapabilityItem {
   status: CapabilityStatus
   detail?: string
   fix?: string
+  /** A sentence to send as it stands, or to finish when it ends in a space; only a ready line has one. */
+  try?: string
   fix_to?: CapabilityFixTo
 }
 

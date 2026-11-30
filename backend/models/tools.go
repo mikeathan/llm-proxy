@@ -46,13 +46,18 @@ type SetupKind string
 // SetupScanRange: the call named addresses outside the declared scan ranges (or none are declared).
 const SetupScanRange SetupKind = "scan_range"
 
+// SetupFolder: a file tool named a place outside the workspace and the granted folders, or wrote where a folder is granted for reading.
+const SetupFolder SetupKind = "folder"
+
 // SetupNeeded is a refusal the owner alone can fix, as data the chat can offer a button for. It carries what a tool parsed from the
 // request, never text the model wrote: Targets are canonical blocks the request named literally (an address or a block, never a name
 // it asked to be resolved), or none when the request named nothing that could be added. It wraps the refusal, so errors.Is still
-// matches the sentinel. Only the owner's own click, with the passphrase, widens anything.
+// matches the sentinel. Only the owner's own click, with the passphrase, widens anything. For a folder, Targets is the one real folder
+// found on disk (never the model's own spelling) and Mode is what the refused call needed: read or write.
 type SetupNeeded struct {
 	Kind    SetupKind
 	Targets []string
+	Mode    GrantMode
 	Cause   error
 }
 

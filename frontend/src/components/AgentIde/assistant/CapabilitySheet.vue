@@ -10,9 +10,16 @@ import type { CapabilityPanel } from '../../../types/capabilities'
 // phone, a panel on the right on a roomy screen. The four areas start closed except the first one that waits on the owner. It only reads.
 // It is teleported to <body>: a fixed ancestor (the phone's chat box) is a stacking context, so a sheet left inside would sit under the bars.
 const props = defineProps<{ open: boolean; panel: CapabilityPanel | null; loading: boolean; error: string; compact: boolean; workspaceId: string }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; use: [text: string] }>()
 
 let opener: HTMLElement | null = null
+// A line was used: the message box gets the focus, not the control that opened the sheet.
+let used = false
+function useLine(text: string) {
+  used = true
+  emit('use', text)
+  emit('close')
+}
 const dialog = ref<HTMLElement | null>(null)
 
 // It says aria-modal, so Tab must stay inside it: from the last control it goes to the first, and Shift+Tab from the first to the last. A
@@ -46,7 +53,8 @@ watch(
       await nextTick()
       document.querySelector<HTMLElement>('[data-test="capability-close"]')?.focus()
     } else {
-      opener?.focus()
+      if (!used) opener?.focus()
+      used = false
       opener = null
     }
   },
@@ -86,7 +94,7 @@ watch(
                 </span>
                 <Icon name="chevron-down" size="sm" class-name="chevron flex-none text-muted" />
               </summary>
-              <div class="px-3 pb-1"><CapabilityItems :items="area.items" :workspace-id="workspaceId" @navigate="emit('close')" /></div>
+              <div class="px-3 pb-1"><CapabilityItems :items="area.items" :workspace-id="workspaceId" @navigate="emit('close')" @use="useLine" /></div>
             </details>
             <p class="m-0 pt-2 text-[length:var(--text-small)] text-muted">{{ CAPABILITY_NOTE }}</p>
           </template>

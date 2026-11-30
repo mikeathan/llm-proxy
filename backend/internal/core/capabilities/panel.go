@@ -41,6 +41,9 @@ type Item struct {
 	Status Status `json:"status"`
 	Detail string `json:"detail,omitempty"`
 	Fix    string `json:"fix,omitempty"`
+	// Try is a sentence the owner can send as it stands (or finish: it ends in a space when it wants more), fixed wording in code and never
+	// model text. Only a ready line has one.
+	Try string `json:"try,omitempty"`
 	// FixTo says where the fix is made (one of the FixTo constants), so the screen can offer a link; empty when there is nowhere to go.
 	FixTo string `json:"fix_to,omitempty"`
 }
@@ -80,6 +83,7 @@ type itemDef struct {
 	tools       []string
 	scope       func(Facts) (detail, fix string)
 	fixTo       string // where the owner makes what scope asks for
+	try         string // what to say to use it; ends in a space when the owner finishes it
 }
 
 const (
@@ -90,13 +94,13 @@ const (
 )
 
 var panelTable = []itemDef{
-	{area: areaFiles, label: "Read and change files in the workspace", tools: []string{models.ToolFileRead, models.ToolFileWrite, models.ToolFileEditBlock}},
-	{area: areaFiles, label: "Look in a folder you granted", tools: []string{models.ToolFileRead}, scope: foldersScope, fixTo: FixToGrants},
-	{area: areaNetwork, label: "Scan a device or address", tools: []string{models.ToolNetworkScan}, scope: rangesScope, fixTo: FixToScanRanges},
-	{area: areaNetwork, label: "Read what the last audit found", tools: []string{models.ToolNetworkFindings}},
-	{area: areaComputer, label: "Check this computer for changes", tools: []string{models.ToolHostCheck}},
-	{area: areaComputer, label: "Look for secrets in agent files", tools: []string{models.ToolAgentSecrets}},
-	{area: areaReminders, label: "Remind me at a time", tools: []string{models.ToolScheduleReminder}},
+	{area: areaFiles, label: "Read and change files in the workspace", tools: []string{models.ToolFileRead, models.ToolFileWrite, models.ToolFileEditBlock}, try: "List the files in my workspace"},
+	{area: areaFiles, label: "Look in a folder you granted", tools: []string{models.ToolFileRead}, scope: foldersScope, fixTo: FixToGrants, try: "What files are in my granted folders?"},
+	{area: areaNetwork, label: "Scan a device or address", tools: []string{models.ToolNetworkScan}, scope: rangesScope, fixTo: FixToScanRanges, try: "Scan my network for devices"},
+	{area: areaNetwork, label: "Read what the last audit found", tools: []string{models.ToolNetworkFindings}, try: "What did the last network audit find?"},
+	{area: areaComputer, label: "Check this computer for changes", tools: []string{models.ToolHostCheck}, try: "Check this computer for changes"},
+	{area: areaComputer, label: "Look for secrets in agent files", tools: []string{models.ToolAgentSecrets}, try: "Look for secrets in agent files"},
+	{area: areaReminders, label: "Remind me at a time", tools: []string{models.ToolScheduleReminder}, try: "Remind me in 10 minutes to "},
 }
 
 var areaTitles = []struct{ id, title string }{
@@ -169,6 +173,9 @@ func RenderPanel(p Panel, brief bool) string {
 			if it.Fix != "" {
 				b.WriteString(". " + it.Fix)
 			}
+			if it.Try != "" {
+				fmt.Fprintf(&b, ". Say: %q", strings.TrimSpace(it.Try))
+			}
 			b.WriteString("\n")
 		}
 	}
@@ -200,6 +207,7 @@ func (d itemDef) item(f Facts) Item {
 		}
 		it.Detail = detail
 	}
+	it.Try = d.try
 	return it
 }
 

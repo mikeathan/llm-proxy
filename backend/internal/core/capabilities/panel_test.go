@@ -140,3 +140,32 @@ func countItems(p Panel) int {
 	}
 	return n
 }
+
+// Every line that is ready says what to type to use it, and no other line does: a line waiting on the owner points at its fix instead.
+func TestBuildPanel_OnlyAReadyLineHasASentenceToSay(t *testing.T) {
+	all := map[string]bool{}
+	for _, d := range panelTable {
+		for _, tool := range d.tools {
+			all[tool] = true
+		}
+	}
+	ready := BuildPanel(Facts{Workspace: "w", Visible: all, GrantedFolders: []string{"/a"}, DeclaredRanges: []string{"10.0.0.0/24"}})
+	for _, a := range ready.Areas {
+		for _, it := range a.Items {
+			if it.Status != StatusReady || strings.TrimSpace(it.Try) == "" {
+				t.Errorf("%q: status %s, try %q", it.Label, it.Status, it.Try)
+			}
+		}
+	}
+	waiting := BuildPanel(Facts{Workspace: "w", Visible: all})
+	for _, a := range waiting.Areas {
+		for _, it := range a.Items {
+			if it.Status != StatusReady && it.Try != "" {
+				t.Errorf("%q waits on the owner but has a sentence: %q", it.Label, it.Try)
+			}
+		}
+	}
+	if out := RenderPanel(ready, false); !strings.Contains(out, `Say: "Look for secrets in agent files"`) {
+		t.Errorf("connector text has no sentence to say:\n%s", out)
+	}
+}

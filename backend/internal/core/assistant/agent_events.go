@@ -173,8 +173,10 @@ type GuardrailBlockedPayload struct {
 // model wrote; Target is a canonical block, or empty when the request named nothing that could be added. A refusal that names several
 // blocks is several events.
 type SetupNeededPayload struct {
-	Kind        string `json:"kind"`
-	Target      string `json:"target,omitempty"`
+	Kind   string `json:"kind"`
+	Target string `json:"target,omitempty"`
+	// Mode is what a folder card asks for ("read" or "write"); empty for a scan range.
+	Mode        string `json:"mode,omitempty"`
 	WorkspaceID string `json:"workspace_id"`
 }
 
@@ -262,10 +264,10 @@ func (a *Agent) noteSetupNeeded(ctx context.Context, err error) {
 		targets = []string{""}
 	}
 	for _, target := range targets {
-		if _, offered := a.setupOffered.LoadOrStore(string(need.Kind)+" "+target, true); offered {
+		if _, offered := a.setupOffered.LoadOrStore(string(need.Kind)+" "+string(need.Mode)+" "+target, true); offered {
 			continue
 		}
-		a.notify(EventSetupNeeded, SetupNeededPayload{Kind: string(need.Kind), Target: target, WorkspaceID: a.config.WorkspaceID})
+		a.notify(EventSetupNeeded, SetupNeededPayload{Kind: string(need.Kind), Target: target, Mode: string(need.Mode), WorkspaceID: a.config.WorkspaceID})
 	}
 }
 

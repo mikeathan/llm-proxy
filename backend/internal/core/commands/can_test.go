@@ -37,3 +37,13 @@ func TestCanNeedsAWorkspaceAndReportsAFailure(t *testing.T) {
 		t.Fatalf("failure: %+v", reply)
 	}
 }
+
+// Words after /can are not ignored: the owner typed a tool name and would otherwise get the whole list with no hint it was not read.
+func TestCanRefusesWordsAfterItInsteadOfIgnoringThem(t *testing.T) {
+	called := false
+	reg := New(Can(func(context.Context, string) (string, error) { called = true; return "all", nil }))
+	reply, _ := reg.Execute(context.Background(), "/can network_findings", Env{WorkspaceID: "ws"})
+	if !reply.Failed || called || !strings.Contains(reply.Text, "just /can") {
+		t.Fatalf("reply %+v, described %v", reply, called)
+	}
+}

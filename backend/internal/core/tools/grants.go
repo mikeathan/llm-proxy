@@ -191,3 +191,38 @@ func grantsEpoch(cfg models.TerminalGuardrailsConfig) int64 {
 	}
 	return int64(h.Sum64() >> 1)
 }
+
+func grantModeFor(isWrite bool) models.GrantMode {
+	if isWrite {
+		return models.GrantWrite
+	}
+	return models.GrantRead
+}
+
+// offerFolder wraps a refusal in the folder the owner could grant to let the call through (models.SetupNeeded), or returns the refusal
+// unchanged when there is nothing to offer. The folder is found on disk: the nearest folder that exists above the path (links resolved),
+// never the model's own spelling, and only one the grant check would accept, so no card is offered for home, a key place or the
+// service's data. The card is only an offer: the owner's click with the passphrase goes through the grants route, which checks again.
+func offerFolder(refusal error, path string, mode models.GrantMode) error {
+	dir := nearestFolder(resolveCanonical(path))
+	if dir == "" {
+		return refusal
+	}
+	real, err := currentGrantRules().CheckGrant(dir)
+	if err != nil {
+		return refusal
+	}
+	return &models.SetupNeeded{Kind: models.SetupFolder, Targets: []string{real}, Mode: mode, Cause: refusal}
+}
+
+// nearestFolder is path when it is a folder, else the nearest folder above it, or "" when none is found.
+func nearestFolder(path string) string {
+	for p := path; ; p = filepath.Dir(p) {
+		if info, err := os.Stat(p); err == nil && info.IsDir() {
+			return p
+		}
+		if filepath.Dir(p) == p {
+			return ""
+		}
+	}
+}
