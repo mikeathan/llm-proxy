@@ -66,7 +66,7 @@ func answer(ctx context.Context, check Checker) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to encode the check of this computer: %w", err)
 	}
-	return header(look, more) + "\n" + prompts.FenceScanData(string(body)), nil
+	return header(look, more) + "\n" + prompts.FenceData(string(body), prompts.SourceHost), nil
 }
 
 // cut keeps the worst findings first and states how many were left out.

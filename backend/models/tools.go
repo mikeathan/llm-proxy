@@ -80,6 +80,21 @@ type DraftResult struct {
 	Draft SetupDraft
 }
 
+// NextStep is one follow-up the owner is offered under the answer after a tool ran. Label is what the chip says; Prompt is what a tap
+// puts in the message box (never sent by itself). Both are the tool's own fixed sentences filled with typed values only (an address,
+// a port number, a scan mode), never text a device, a page or the model wrote.
+type NextStep struct {
+	Label  string `json:"label"`
+	Prompt string `json:"prompt"`
+}
+
+// StepsResult is a tool result with next steps: the text the model reads and the steps the owner is offered as chips. The loop sends
+// the chips (an attended web chat only) and gives the model only the text. Any tool may return it.
+type StepsResult struct {
+	Text  string
+	Steps []NextStep
+}
+
 // UnavailableReason is the short reason a ToolUnavailableError in err's chain carries, or err's own text when there is
 // none. Warnings shown to the operator use it.
 func UnavailableReason(err error) string {

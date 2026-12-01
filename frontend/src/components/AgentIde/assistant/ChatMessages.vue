@@ -6,6 +6,8 @@ import { useAutoScroll } from '../../../composables/ui/useAutoScroll'
 import ChatBubble from './ChatBubble.vue'
 import AssistantHome from './AssistantHome.vue'
 import type { CapabilityPanel } from '../../../types/capabilities'
+import type { NextStep } from '../../../types/setup'
+import NextSteps from './NextSteps.vue'
 import UserMessage from './UserMessage.vue'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import type { InsetPhase } from '../../../types/inset'
@@ -28,6 +30,8 @@ const props = defineProps<{
   panel?: CapabilityPanel | null
   /** A small screen: the empty state is one button, not the list. */
   compact?: boolean
+  /** What a tool offered to do next, shown under the last answer once the run is over. */
+  nextSteps?: NextStep[]
 }>()
 
 // In automation mode there is no chat prompt, so the welcome/retry affordances
@@ -173,6 +177,8 @@ defineExpose({
         @retry="emit('retry', turn.userMessage)"
       />
     </section>
+
+    <NextSteps v-if="nextSteps?.length && !loading && !isAutomation" :steps="nextSteps" @use="emit('useCapability', $event)" />
 
     <BaseButton
       v-if="!atBottom"

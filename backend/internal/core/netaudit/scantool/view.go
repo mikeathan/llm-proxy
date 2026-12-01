@@ -24,7 +24,8 @@ type viewPort struct {
 // viewHost is one device that answered. Unscanned marks one the engine did not finish: its ports are unknown, not none.
 type viewHost struct {
 	Addr string `json:"addr"`
-	// Device and Kind are the program's own words about it (netaudit.DeviceFact): "known" or "new", and its kind.
+	// Device and Kind are the program's own words about it (netaudit.DeviceFact): "known" or "new", and its kind; "unlisted" when the
+	// inventory was read and does not hold the address.
 	Device    string     `json:"device,omitempty"`
 	Kind      string     `json:"kind,omitempty"`
 	Ports     []viewPort `json:"ports,omitempty"`
@@ -51,6 +52,8 @@ func viewOf(res netaudit.Result, facts map[string]netaudit.DeviceFact) scanView 
 		vh := viewHost{Addr: h.Addr.String(), Unscanned: h.Unscanned}
 		if f, ok := facts[vh.Addr]; ok {
 			vh.Device, vh.Kind = deviceWord(f.Known), string(f.Kind)
+		} else if facts != nil {
+			vh.Device = deviceUnlisted
 		}
 		for _, p := range h.Ports {
 			if p.State == "open" {
@@ -68,12 +71,19 @@ func viewOf(res netaudit.Result, facts map[string]netaudit.DeviceFact) scanView 
 	return v
 }
 
+// The device words: approved, not approved yet, and not on the device list at all (the inventory never saw it, so it has no kind).
+const (
+	deviceKnown    = "known"
+	deviceNew      = "new"
+	deviceUnlisted = "unlisted"
+)
+
 // deviceWord is how the view says whether the operator approved a device.
 func deviceWord(known bool) string {
 	if known {
-		return "known"
+		return deviceKnown
 	}
-	return "new"
+	return deviceNew
 }
 
 func viewPortOf(p netaudit.Port) viewPort {

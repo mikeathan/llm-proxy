@@ -86,3 +86,17 @@ func TestRegistry_List(t *testing.T) {
 		t.Errorf("List() = %+v, want registration order", list)
 	}
 }
+
+func TestRegistry_UnknownNamesOnlyACommandWordThatDoesNotExist(t *testing.T) {
+	r := New(echoCommand("remind"))
+	for msg, want := range map[string]string{"/new": "new", " /help me ": "help", "/new-chat": "new-chat"} {
+		if got, ok := r.Unknown(msg); !ok || got != want {
+			t.Errorf("Unknown(%q) = %q, %v; want %q", msg, got, ok, want)
+		}
+	}
+	for _, msg := range []string{"/remind x", "/REMIND", "/etc/hosts", "/", "/ x", "/1st", "hello /new", "/new/thing"} {
+		if got, ok := r.Unknown(msg); ok {
+			t.Errorf("Unknown(%q) = %q, want none", msg, got)
+		}
+	}
+}

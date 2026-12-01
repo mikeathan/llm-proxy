@@ -1,11 +1,15 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 
 	"llm-proxy/internal/core/commands"
 	"llm-proxy/models"
 )
+
+// unknownCommandReply refuses a command word that does not exist; the text stays in the box to be corrected.
+const unknownCommandReply = "There is no /%s command. Type / to see the commands; a new chat is the New button."
 
 // CommandHandlers serves the slash commands to the web chat: the list for its
 // menu, a live preview of what the text typed so far would do, and running one.
@@ -58,10 +62,15 @@ func (h *CommandHandlers) List(w http.ResponseWriter, _ *http.Request) {
 
 // Run handles POST /admin/api/commands/run. handled is false for text that is not
 // a command, which the chat then sends to the assistant as usual; a turn command
-// answers with the turn to send instead.
+// answers with the turn to send instead. A command word that does not exist
+// ("/new") is refused here, so it is never sent to the model as a message.
 func (h *CommandHandlers) Run(w http.ResponseWriter, r *http.Request) {
 	var req commandRequest
 	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	if name, unknown := h.registry.Unknown(req.Message); unknown {
+		respondJSON(w, commandRunResponse{Handled: true, Failed: true, Reply: fmt.Sprintf(unknownCommandReply, name)})
 		return
 	}
 	reply, handled := h.registry.Execute(r.Context(), req.Message, h.env(req))

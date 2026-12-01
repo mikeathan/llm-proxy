@@ -180,7 +180,7 @@ func summarize(ctx context.Context, src Source) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to encode the radio digest: %w", err)
 	}
-	return header(t) + "\n" + prompts.FenceScanData(string(body)), nil
+	return header(t) + "\n" + prompts.FenceData(string(body), prompts.SourceRadio), nil
 }
 
 func clamp(n int) int { return max(0, min(n, maxCount)) }
