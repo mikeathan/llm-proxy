@@ -91,6 +91,8 @@ var toolCatalog = []ToolSpec{
 	{Name: ToolSystemError, Category: CategorySystem},
 	// capabilities reads the registry's own list: no network, no gate, nothing it can change.
 	{Name: ToolCapabilities, Category: CategorySystem, Effect: EffectReadOnly},
+	// draft_setup only checks and describes: it writes no automation, grants nothing and reaches nothing.
+	{Name: ToolDraftSetup, Category: CategorySystem, Effect: EffectReadOnly},
 	{Name: ToolDelegate, Category: CategoryDelegation},
 }
 

@@ -6,7 +6,7 @@ import (
 )
 
 // profileOffFix is what the capabilities tool says for a scan profile the operator switched off.
-const profileOffFix = "The operator switched this profile off (profiles_off in the network audit settings file); ask them to switch it on."
+const profileOffFix = "The owner switched this scan type off: it is switched on in Network, Settings, Scanning (it asks for their passphrase)."
 
 // scanProfiles is the scan profiles as the capabilities tool lists them: the closed table in the core, each with whether the
 // operator left it on. The list is read for every call, so a change applies at once.

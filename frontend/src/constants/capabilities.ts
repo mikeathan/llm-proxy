@@ -23,4 +23,6 @@ export const CAPABILITY_AREA_ICON: Record<string, string> = {
 export const CAPABILITY_AREA_ICON_FALLBACK = 'tool'
 
 export const CAPABILITY_TITLE = 'What I can do here'
+export const CAPABILITY_ASKED_TITLE = 'Asked for, not set up'
+export const CAPABILITY_ASKED_HINT = 'What you asked the assistant to set up that it could not. It is kept as counts, never your words.'
 export const CAPABILITY_NOTE = 'Only you widen access. I can narrow things, never widen them.'

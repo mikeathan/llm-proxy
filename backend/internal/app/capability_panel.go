@@ -16,7 +16,7 @@ const guardrailOffFix = "A guardrail setting turns this off. You can change it i
 func canDescriber(s *AppServices) func(context.Context, string) (string, error) {
 	facts := capabilityFacts(s, handlers.NewWorkspaceService(s.Persistence()))
 	return func(ctx context.Context, id string) (string, error) {
-		f, err := facts(ctx, id)
+		f, err := facts(ctx, id, "")
 		if err != nil {
 			return "", err
 		}
@@ -28,10 +28,10 @@ func canDescriber(s *AppServices) func(context.Context, string) (string, error) 
 // capabilityFacts gathers what the capability panel shows for one workspace. Which tools are available comes from the same list the chat
 // is shown (the registry's own gates, then the workspace's guardrails), so a line can never say ready for a tool the model cannot use. The
 // context is an ordinary attended chat: no connector origin, not an unattended run.
-func capabilityFacts(s *AppServices, workspaces handlers.WorkspaceService) func(context.Context, string) (capabilities.Facts, error) {
-	return func(ctx context.Context, id string) (capabilities.Facts, error) {
+func capabilityFacts(s *AppServices, workspaces handlers.WorkspaceService) func(context.Context, string, string) (capabilities.Facts, error) {
+	return func(ctx context.Context, id, profileID string) (capabilities.Facts, error) {
 		ctx = models.WithWorkspaceID(ctx, id)
-		shown, err := toolpolicy.Resolve(s.toolProvider, s.guardrailEngine, id, nil, nil).ListTools(ctx)
+		shown, err := toolpolicy.Resolve(s.toolProvider, s.guardrailEngine, id, nil, s.profileExclusions(profileID)).ListTools(ctx)
 		if err != nil {
 			return capabilities.Facts{}, err
 		}
@@ -44,8 +44,25 @@ func capabilityFacts(s *AppServices, workspaces handlers.WorkspaceService) func(
 			return capabilities.Facts{}, err
 		}
 		s.addScanScope(&facts)
+		// The request log is a read of counts; a failure to read it leaves the panel without it rather than failing the panel.
+		if store := s.Persistence(); store != nil {
+			if rows, err := store.ReadDraftRefusals(id); err == nil {
+				facts.Refusals = rows
+			}
+		}
 		return facts, nil
 	}
+}
+
+// profileExclusions is the tools an agent profile hides from its chat; the default (no id, or an id that is not a profile) hides none.
+func (s *AppServices) profileExclusions(id string) []string {
+	if id == "" || s.profiles == nil {
+		return nil
+	}
+	if p, ok := s.profiles.Get(id); ok {
+		return p.ExcludedTools()
+	}
+	return nil
 }
 
 // addHiddenToolFixes says how to turn on a tool the chat is not shown: the registry's own text for a gate (no audit yet), and for a tool

@@ -24,58 +24,59 @@ import (
 
 // HandlerSet bundles all constructed HTTP handler types.
 type HandlerSet struct {
-	Admin       *handlers.AdminHandlers
-	System      *handlers.SystemHandlers
-	Storage     *handlers.StorageHandlers
-	Secrets     *handlers.SecretsHandlers
-	Process     *handlers.ProcessHandlers
-	Model       *handlers.ModelHandlers
-	Proxy       *handlers.ProxyHandlers
-	Turns       *chat.Service
-	Assistant   *handlers.AssistantMessageHandler
-	ActiveRuns  *handlers.ActiveRunsHandler
-	Dispatcher  *handlers.DispatcherHandlers
-	Recordings  *handlers.RecordingHandlers
-	ModelStats  *handlers.ModelStatsHandlers
-	Memory      *handlers.MemoryHandlers
-	Profiles    *handlers.ProfileHandlers
-	Helpers     *handlers.HelpersHandlers
-	Netaudit    *handlers.NetauditHandlers
-	Stacks      *handlers.StackHandlers
-	KnownBad    *handlers.NetauditKnownBadHandlers
-	DestOwners  *handlers.NetauditDestinationDataHandlers
-	DestPlaces  *handlers.NetauditDestinationDataHandlers
-	RouteTrace  *handlers.NetauditRouteTraceHandlers
-	Lookups     *handlers.NetauditLookupsHandlers
-	RouterConn  *handlers.NetauditRouterConnHandlers
-	Footprint   *handlers.NetauditFootprintHandlers
-	Weather     *handlers.WeatherHandlers
-	VulnData    *handlers.VulnDataHandlers
-	Devices     *handlers.NetauditDevicesHandlers
-	Overview    *handlers.NetauditOverviewHandlers
-	Activity    *handlers.NetauditActivityHandlers
-	UbuntuData  *handlers.UbuntuDataHandlers
-	Timeline    *handlers.NetauditSummaryHandlers
-	Summary     *handlers.NetauditSwitchHandlers
-	DeviceNames *handlers.NetauditSwitchHandlers
-	FollowUp    *handlers.NetauditSwitchHandlers
-	CheckIn     *handlers.NetauditSwitchHandlers
-	Decoys      *handlers.NetauditDecoyHandlers
-	Grants      *handlers.GrantHandlers
-	Capability  *handlers.CapabilityHandlers
-	RouterLog   *handlers.NetauditRouterLogHandlers
-	Wifi        *handlers.NetauditWifiHandlers
-	OutsideLook *handlers.NetauditOutsideLookupHandlers
-	Nearby      *handlers.NetauditNearbyHandlers
-	Alerts      *handlers.NetauditAlertHandlers
-	Lockdown    *handlers.LockdownHandlers
-	Dashboard   *handlers.DashboardHandlers
-	Discovery6  *handlers.NetauditDiscovery6Handlers
-	Commands    *handlers.CommandHandlers
-	Webhook     *handlers.WebhookHandler
-	Auth        *handlers.AuthHandlers
-	Exposure    *handlers.ExposureHandlers
-	Helper      *helperRoutes
+	Admin        *handlers.AdminHandlers
+	System       *handlers.SystemHandlers
+	Storage      *handlers.StorageHandlers
+	Secrets      *handlers.SecretsHandlers
+	Process      *handlers.ProcessHandlers
+	Model        *handlers.ModelHandlers
+	Proxy        *handlers.ProxyHandlers
+	Turns        *chat.Service
+	Assistant    *handlers.AssistantMessageHandler
+	ActiveRuns   *handlers.ActiveRunsHandler
+	Dispatcher   *handlers.DispatcherHandlers
+	Recordings   *handlers.RecordingHandlers
+	ModelStats   *handlers.ModelStatsHandlers
+	Memory       *handlers.MemoryHandlers
+	Profiles     *handlers.ProfileHandlers
+	Helpers      *handlers.HelpersHandlers
+	Netaudit     *handlers.NetauditHandlers
+	Stacks       *handlers.StackHandlers
+	KnownBad     *handlers.NetauditKnownBadHandlers
+	DestOwners   *handlers.NetauditDestinationDataHandlers
+	DestPlaces   *handlers.NetauditDestinationDataHandlers
+	RouteTrace   *handlers.NetauditRouteTraceHandlers
+	Lookups      *handlers.NetauditLookupsHandlers
+	RouterConn   *handlers.NetauditRouterConnHandlers
+	Footprint    *handlers.NetauditFootprintHandlers
+	Weather      *handlers.WeatherHandlers
+	VulnData     *handlers.VulnDataHandlers
+	Devices      *handlers.NetauditDevicesHandlers
+	Overview     *handlers.NetauditOverviewHandlers
+	Activity     *handlers.NetauditActivityHandlers
+	UbuntuData   *handlers.UbuntuDataHandlers
+	Timeline     *handlers.NetauditSummaryHandlers
+	Summary      *handlers.NetauditSwitchHandlers
+	DeviceNames  *handlers.NetauditSwitchHandlers
+	FollowUp     *handlers.NetauditSwitchHandlers
+	CheckIn      *handlers.NetauditSwitchHandlers
+	Decoys       *handlers.NetauditDecoyHandlers
+	ScanProfiles *handlers.NetauditProfileHandlers
+	Grants       *handlers.GrantHandlers
+	Capability   *handlers.CapabilityHandlers
+	RouterLog    *handlers.NetauditRouterLogHandlers
+	Wifi         *handlers.NetauditWifiHandlers
+	OutsideLook  *handlers.NetauditOutsideLookupHandlers
+	Nearby       *handlers.NetauditNearbyHandlers
+	Alerts       *handlers.NetauditAlertHandlers
+	Lockdown     *handlers.LockdownHandlers
+	Dashboard    *handlers.DashboardHandlers
+	Discovery6   *handlers.NetauditDiscovery6Handlers
+	Commands     *handlers.CommandHandlers
+	Webhook      *handlers.WebhookHandler
+	Auth         *handlers.AuthHandlers
+	Exposure     *handlers.ExposureHandlers
+	Helper       *helperRoutes
 	// Hosted are the stacks running in the service; each declares its routes as data and the core mounts them (plan P3b D5).
 	Hosted []stacksdk.Stack
 }
@@ -165,6 +166,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.Stacks = handlers.NewStackHandlers(s.netaudit.Stacks, s.stalledMonitors)
 	hs.VulnData = handlers.NewVulnDataHandlers(s.netaudit.Vulns)
 	hs.Decoys = handlers.NewNetauditDecoyHandlers(s.netaudit.DecoyConfig, s.netaudit.Decoys, s.netaudit.DecoyStore)
+	hs.ScanProfiles = handlers.NewNetauditProfileHandlers(s.netaudit.Scope)
 	hs.RouterLog = handlers.NewNetauditRouterLogHandlers(s.netaudit.RouterLogConfig, s.netaudit.RouterLog)
 	hs.Wifi = handlers.NewNetauditWifiHandlers(s.netaudit.Wifi, s.netaudit.Wifi, s.netaudit.WifiReady)
 	hs.OutsideLook = handlers.NewNetauditOutsideLookupHandlers(s.netaudit.OutsideLookupConfig, s.netaudit.Exposure)
@@ -505,6 +507,8 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Post("/admin/api/grants/preview", hs.Grants.Preview, jsonMethodNotAllowed)
 	router.Put("/admin/api/grants", hs.Grants.Put, jsonMethodNotAllowed)
 	router.Post("/admin/api/grants/narrow", hs.Grants.Narrow, jsonMethodNotAllowed)
+	router.Get("/admin/api/netaudit/profiles", hs.ScanProfiles.Get, jsonMethodNotAllowed)
+	router.Put("/admin/api/netaudit/profiles", hs.ScanProfiles.Put, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/decoys", hs.Decoys.Get, jsonMethodNotAllowed)
 	router.Put("/admin/api/netaudit/decoys", hs.Decoys.Put, jsonMethodNotAllowed)
 	router.Delete("/admin/api/netaudit/decoys/touches", hs.Decoys.Clear, jsonMethodNotAllowed)

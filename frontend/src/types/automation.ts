@@ -41,6 +41,8 @@ export interface AutomationPayload {
   profile: string
   // A network audit's settings; only sent for an audit.
   scan?: ScanSettings
+  // The tools an unattended run may use; absent means every tool. A draft from the assistant sets it to the tools it named.
+  allowed_tools?: string[]
 }
 
 // AutomationFormData is the editable shape of the automation form. See

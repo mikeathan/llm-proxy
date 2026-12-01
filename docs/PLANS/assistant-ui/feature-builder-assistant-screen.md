@@ -9,10 +9,10 @@ evidence: Mocks approved by the owner 2026-11-30 (option B, with a quiet phone);
 
 # The assistant screen for the Feature Builder (A7, first slice)
 
-**Status:** partial — the capability home, the phone's quiet first screen, the panel, `/can` and the setup card for a scan range are
+**Status:** partial (the A7 slices are merged; A6's draft card is built on branch `feature-builder-a6-draft`, see the handoff) — the capability home, the phone's quiet first screen, the panel, `/can` and the setup card for a scan range are
 built on branch `feature-builder-assistant-screen` (uncommitted; the owner has not approved a commit). The same card for a granted folder is next.
 
-Mocks: [`assistant-feature-builder-mocks/`](assistant-feature-builder-mocks/README.md) (option B chosen; A and C were not).
+Mocks: option B (capability home, quiet phone) was chosen by the owner on 2026-11-30 and built; the static mock files were deleted once the work was built (the visual specs in `frontend/e2e/` are the record).
 
 ## Problem
 
@@ -45,8 +45,7 @@ build`; `e2e/assistant-capabilities.visual.spec.ts` (new) and `e2e/assistant.vis
 ## Remaining Work
 
 1. **The setup card for a scan range is built** (second slice, same branch): see SPEC-003 2.86. The passphrase is asked in the chat (the app's one confirm dialog opens over it); `mode` stays the tool argument (owner: whatever is consistent). **Left for the card:** the vertex check, and restoring a card after a reload (it is live-only). **The same card for a granted folder is built** (SPEC discovery-panel 2.87, branch `feature-builder-folder-setup-card`).
-2. **The panel reflects the General agent.** A selected agent profile can hide more tools (`AllowedTools`, `excludedTools` in
-   `assistant/agent.go`); the panel does not yet take a profile.
+2. **The panel reflects the agent profile: built** (SPEC-003 2.92): `GET /admin/api/capabilities?profile=`.
 3. Run it on vertex: the panel for a workspace with a real grant and real scan ranges; `/can` from Telegram.
 4. The rest of Tier A, in [the handoff](../cross-cutting/feature-builder-tier-a-handoff-2026-11-30.md): A3 slice 2, A6, the
    Automations page grouping, A8.

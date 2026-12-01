@@ -2,7 +2,8 @@ import { ref, shallowRef, computed, watch, getCurrentScope, onScopeDispose } fro
 import { AssistantService } from '../../services/assistant/assistantService'
 import { useAssistantSSE } from './useAssistantSSE'
 import { useSetupCards } from './useSetupCards'
-import type { SetupNeededPayload } from '../../types/setup'
+import { useDraftCards } from './useDraftCards'
+import type { DraftReadyPayload, SetupNeededPayload } from '../../types/setup'
 import { useMessageBuilder } from '../../utils/message/messageBuilder'
 import { buildSegmentsFromHistory } from '../../utils/message/turnGrouper'
 import type { SessionLifecyclePayload } from '../../types/assistant'
@@ -108,6 +109,8 @@ export function useAssistant() {
 
   // A refusal only the owner can fix is offered as a card in this conversation (see useSetupCards).
   const setup = useSetupCards(currentSessionId)
+  // A checked draft of an automation is offered the same way, for the owner to save (see useDraftCards).
+  const drafts = useDraftCards(currentSessionId)
 
   const sse = useAssistantSSE(
     () => activeWorkspaceId.value || '',
@@ -124,6 +127,10 @@ export function useAssistant() {
       if (cid && !currentSessionId.value && ev.type !== 'lifecycle') return
       if (ev.type === 'setup_needed') {
         if (currentSessionId.value) setup.offer(currentSessionId.value, ev.payload as SetupNeededPayload)
+        return
+      }
+      if (ev.type === 'draft_ready') {
+        if (currentSessionId.value) drafts.offer(currentSessionId.value, ev.payload as DraftReadyPayload)
         return
       }
       // An early run failure (e.g. no model configured) is terminal on the SSE
@@ -587,6 +594,9 @@ export function useAssistant() {
     submitDecision,
     setupCards: setup.visible,
     dismissSetup: setup.dismiss,
+    draftCards: drafts.visible,
+    dismissDraft: drafts.dismiss,
+    markDraftSaved: drafts.markSaved,
     sseConnected,
     connectSSE,
     thinking,

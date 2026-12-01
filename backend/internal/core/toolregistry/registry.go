@@ -137,6 +137,15 @@ type LocalToolRegistry struct {
 	Sessions      *tools.SessionSearchTools
 	// ScanProfiles lists the network scan profiles with whether each is on; the capabilities tool shows them. Nil when scanning is not wired.
 	ScanProfiles func() []capabilities.Profile
+	// ValidTrigger is the scheduler's own check of a schedule; draft_setup uses it so a draft carries only a trigger Save will accept.
+	// Nil makes draft_setup refuse every call.
+	ValidTrigger func(models.TriggerConfig) error
+	// DraftOffers is what an unattended run of the chat's workspace is offered, for the draft check: the registry's own offers under an
+	// unattended context with the workspace's guardrails applied. Nil uses the registry's offers alone.
+	DraftOffers func(ctx context.Context) []capabilities.Offer
+	// DraftRefused counts a refused draft_setup request (the tool's name and the kind of refusal, never the request's words) so the owner
+	// can see what keeps being asked for that cannot be set up. Nil records nothing.
+	DraftRefused func(ctx context.Context, tool, kind string)
 	// GrantedFolders lists the folders the owner granted the workspace in the context, for the capabilities tool. Nil when not wired. It is
 	// read only when the model asks, so the list costs nothing in a chat that never does.
 	GrantedFolders func(ctx context.Context) []models.FolderGrant
@@ -756,6 +765,7 @@ func (r *LocalToolRegistry) registerSystemTools() {
 		}
 		return out, nil
 	})
+	r.registerDraftSetup()
 	registerTool(r, models.ToolSystemError, func(ctx context.Context, args struct {
 		Error string `json:"error"`
 	}) (any, error) {

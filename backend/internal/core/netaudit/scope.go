@@ -76,6 +76,24 @@ func (s *Scope) ProfileOn(m Mode) bool {
 	return !slices.Contains(s.store.Get().ProfilesOff, string(m))
 }
 
+// ErrUnknownProfile means a name is not one of the ordinary scan profiles.
+var ErrUnknownProfile = errors.New("unknown scan profile")
+
+// SetProfile switches one scan profile on or off. Only the profiles handler calls it (turning one on asks for the passphrase there).
+func (s *Scope) SetProfile(m Mode, on bool) error {
+	if !slices.Contains(profileOrder, m) {
+		return fmt.Errorf("%w: %q", ErrUnknownProfile, m)
+	}
+	return s.store.Update(func(cfg *models.NetauditConfig) error {
+		off := slices.DeleteFunc(slices.Clone(cfg.ProfilesOff), func(p string) bool { return p == string(m) })
+		if !on {
+			off = append(off, string(m))
+		}
+		cfg.ProfilesOff = off
+		return nil
+	})
+}
+
 // View returns the stored scope.
 func (s *Scope) View() ScopeView {
 	cfg := s.store.Get()

@@ -31,7 +31,7 @@ func (grantsWorkspaces) GetConfig(string) (*models.WorkspaceConfig, error) {
 // The panel must say what the chat is shown, not what the registry holds: the chat lists tools with the run's workspace on the context.
 func TestCapabilityFacts_AreWhatTheChatIsShownForThatWorkspace(t *testing.T) {
 	s := &AppServices{toolProvider: workspaceOnlyProvider{}}
-	facts, err := capabilityFacts(s, grantsWorkspaces{})(context.Background(), "workspace-1")
+	facts, err := capabilityFacts(s, grantsWorkspaces{})(context.Background(), "workspace-1", "")
 	if err != nil {
 		t.Fatal(err)
 	}

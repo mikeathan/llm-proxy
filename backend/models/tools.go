@@ -64,6 +64,22 @@ type SetupNeeded struct {
 func (e *SetupNeeded) Error() string { return e.Cause.Error() }
 func (e *SetupNeeded) Unwrap() error { return e.Cause }
 
+// SetupDraft is a checked proposal for an automation, as the card shows it. Every field was validated by the tool before it got here.
+type SetupDraft struct {
+	Name    string        `json:"name"`
+	Task    string        `json:"task"`
+	Trigger TriggerConfig `json:"trigger"`
+	Tools   []string      `json:"tools"`
+	Notes   []string      `json:"notes,omitempty"`
+}
+
+// DraftResult is what draft_setup returns: the text the model reads and the draft the owner is offered as a card. The loop sends the
+// card (an attended web chat only) and gives the model only the text.
+type DraftResult struct {
+	Text  string
+	Draft SetupDraft
+}
+
 // UnavailableReason is the short reason a ToolUnavailableError in err's chain carries, or err's own text when there is
 // none. Warnings shown to the operator use it.
 func UnavailableReason(err error) string {
@@ -133,6 +149,9 @@ const (
 	ToolSystemError = "system_error"
 	// ToolCapabilities lists every tool with whether it is on and how to turn it on; it only reads (Feature Builder Tier A).
 	ToolCapabilities = "capabilities"
+	// ToolDraftSetup checks a proposed automation against what an unattended run may do and returns it as a draft. It saves nothing: only the
+	// owner's own Save does (Feature Builder Tier A, A6).
+	ToolDraftSetup = "draft_setup"
 
 	// Delegation: hand questions to sub-agents that run on a cloud model and return a summary
 	ToolDelegate = "delegate_task"

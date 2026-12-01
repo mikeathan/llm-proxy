@@ -1,7 +1,7 @@
 import { API_ENDPOINTS } from '../../constants/api'
 import { del, get, post, postFile, put } from '../httpClient'
 import type { KnownBadState,
-  DestinationDataState, AcceptRequest, DeepCheck, DeviceExpectation, DecoyState, RouterLogState, OutsideLookupState, OutsideLookupUpdate, DnsCheckState, DnsCheckUpdate, DeviceInventory, IPv6DiscoveryState, PresenceState, PresenceUpdate, ExpectationRequest, FixRequest, FootprintCommand, FootprintState, RecheckResult, FindingsReport, NetworkActivity, NetworkOverview, Readiness, TimelineSummary, UbuntuDataStatus, ScanAck, ScanScope, ScopeUpdate, TargetProblem, VulnDataStatus, VulnImportSource, NetauditSwitch, NearbyState, WifiState, HelperStatus, HelperRunResult, CaptureRunResult, CaptureSummary, HostTraffic, HostTrafficRunResult, RouteTracesState, DeviceLookupsState, RouterConnState } from '../../types/netaudit'
+  DestinationDataState, AcceptRequest, DeepCheck, DeviceExpectation, DecoyState, ScanProfile, RouterLogState, OutsideLookupState, OutsideLookupUpdate, DnsCheckState, DnsCheckUpdate, DeviceInventory, IPv6DiscoveryState, PresenceState, PresenceUpdate, ExpectationRequest, FixRequest, FootprintCommand, FootprintState, RecheckResult, FindingsReport, NetworkActivity, NetworkOverview, Readiness, TimelineSummary, UbuntuDataStatus, ScanAck, ScanScope, ScopeUpdate, TargetProblem, VulnDataStatus, VulnImportSource, NetauditSwitch, NearbyState, WifiState, HelperStatus, HelperRunResult, CaptureRunResult, CaptureSummary, HostTraffic, HostTrafficRunResult, RouteTracesState, DeviceLookupsState, RouterConnState } from '../../types/netaudit'
 import type { NetworkAlertEvents } from '../../types/notifications'
 import type { ScopePreview } from '../../types/setup'
 
@@ -332,6 +332,15 @@ export class NetauditService {
   /** The last capture summary the server kept, or null when there has been none. */
   static async lastCapture(): Promise<CaptureSummary | null> {
     return (await get<{ summary: CaptureSummary | null }>(API_ENDPOINTS.netauditCaptureWindow)).summary
+  }
+
+  static scanProfiles(): Promise<ScanProfile[]> {
+    return get<ScanProfile[]>(API_ENDPOINTS.netauditProfiles)
+  }
+
+  /** Switches one scan profile on or off. Turning one on asks for the passphrase (the client asks, then repeats the request). */
+  static setScanProfile(profile: string, on: boolean): Promise<ScanProfile[]> {
+    return put<ScanProfile[]>(API_ENDPOINTS.netauditProfiles, { profile, on })
   }
 
   static decoys(): Promise<DecoyState> {

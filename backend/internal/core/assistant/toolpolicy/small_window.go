@@ -37,8 +37,10 @@ func IsSmallWindow(workload models.WorkloadClass, contextBudget int) bool {
 }
 
 // KeptOnSmallWindow reports whether a small-window run keeps the named tool.
+// draft_setup is dropped: its schema alone would push the first request of an 8192-token window over its limit, and drafting a
+// schedule is not an everyday-core job for a model on that window.
 func KeptOnSmallWindow(name string) bool {
-	return slices.Contains(SmallWindowCategories, models.CategoryOf(name))
+	return name != models.ToolDraftSetup && slices.Contains(SmallWindowCategories, models.CategoryOf(name))
 }
 
 // SmallWindowTools keeps only the small-window tools of base. A run decides once, when it is built, whether it is on

@@ -1,3 +1,0 @@
-# The assistant screen for the Feature Builder: static mocks
-
-Open `index.html` in a browser. It links the app's own `frontend/src/styles/tokens.css` and `fonts.css`; `?theme=retro-paper` shows another preset. The owner chose **option B** (capability home) on 2026-11-30, with a quiet phone: desktop lists the four areas on the first screen; a phone shows one heading, one line and one button, and the list opens from the button, the + menu or `/can`. `index.html` holds the chosen option; the three first-round options (A centred calm, B capability home, C three-step guide) are in `mock-A-*.png`, `mock-B-*.png` and `mock-C-*.png`. `mock-B-phone-quiet.png` is the chosen phone. Plan: [`../feature-builder-assistant-screen.md`](../feature-builder-assistant-screen.md).

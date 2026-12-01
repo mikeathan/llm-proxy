@@ -169,3 +169,26 @@ func TestBuildPanel_OnlyAReadyLineHasASentenceToSay(t *testing.T) {
 		t.Errorf("connector text has no sentence to say:\n%s", out)
 	}
 }
+
+// The request log reaches the panel as plain lines, the most refused first, a few at most, and nothing refused adds nothing.
+func TestBuildPanel_AskedButNotSetUpIsPlainLines(t *testing.T) {
+	f := Facts{Workspace: "ws", Refusals: []models.DraftRefusal{
+		{Tool: "radio_digest", Kind: RefusedToolOff, Count: 3},
+		{Kind: RefusedSchedule, Count: 2},
+		{Tool: "no_such_tool", Kind: RefusedToolUnknown, Count: 1},
+		{Tool: "a", Kind: RefusedToolOff, Count: 1}, {Tool: "b", Kind: RefusedToolOff, Count: 1}, {Tool: "c", Kind: RefusedToolOff, Count: 1},
+	}}
+	p := BuildPanel(f)
+	if len(p.Asked) != maxAsked {
+		t.Fatalf("asked = %d lines, want at most %d: %+v", len(p.Asked), maxAsked, p.Asked)
+	}
+	if p.Asked[0].Count != 3 || !strings.Contains(p.Asked[0].Text, "radio_digest") || !strings.Contains(p.Asked[0].Text, "off") {
+		t.Errorf("first line = %+v", p.Asked[0])
+	}
+	if !strings.Contains(p.Asked[1].Text, "schedule") {
+		t.Errorf("second line = %+v", p.Asked[1])
+	}
+	if got := BuildPanel(Facts{Workspace: "ws"}).Asked; len(got) != 0 {
+		t.Errorf("nothing refused, nothing asked: %+v", got)
+	}
+}

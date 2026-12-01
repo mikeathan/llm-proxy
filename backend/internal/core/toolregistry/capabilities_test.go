@@ -2,6 +2,7 @@ package toolregistry
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -65,6 +66,70 @@ func hasTool(list []proxy.Tool, name string) bool {
 		}
 	}
 	return false
+}
+
+// draft_setup writes nothing: it returns the draft text, refuses what an unattended run cannot do, and is hidden in an unattended run.
+func TestDraftSetupTool_ReturnsADraftAndSavesNothing(t *testing.T) {
+	r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil)
+	r.ValidTrigger = func(models.TriggerConfig) error { return nil }
+	args := `{"name":"nightly","task":"Look at findings.","trigger_type":"cron","trigger_value":"0 2 * * *","tools":["capabilities"],"when":"when a device joins"}`
+	out, err := r.handlers[models.ToolDraftSetup](context.Background(), args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, ok := out.(models.DraftResult)
+	if !ok || res.Draft.Name != "nightly" || len(res.Draft.Tools) != 1 {
+		t.Fatalf("result = %#v, want a DraftResult carrying the draft", out)
+	}
+	text := res.Text
+	for _, want := range []string{"Draft (not saved)", "nightly", "cannot save it", "when a device joins"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("draft lacks %q:\n%s", want, text)
+		}
+	}
+	if _, err := r.handlers[models.ToolDraftSetup](context.Background(), `{"name":"x","task":"y","trigger_type":"cron","trigger_value":"0 2 * * *","tools":["no_such_tool"]}`); err == nil {
+		t.Error("a draft naming an unknown tool must be refused")
+	}
+	if _, err := r.handlers[models.ToolDraftSetup](models.WithUnattendedRun(context.Background()), args); err == nil {
+		t.Error("an unattended run must not draft a setup")
+	}
+	// A refused draft is a plain error the model can fix, never the terminal "operator action required" that stops the loop calling the tool.
+	_, err = r.handlers[models.ToolDraftSetup](context.Background(), `{"name":"x","task":"y","trigger_type":"cron","trigger_value":"bad","tools":["capabilities"]}`)
+	r.ValidTrigger = func(tc models.TriggerConfig) error {
+		if tc.Value == "bad" {
+			return errors.New("bad cron")
+		}
+		return nil
+	}
+	if _, err = r.handlers[models.ToolDraftSetup](context.Background(), `{"name":"x","task":"y","trigger_type":"cron","trigger_value":"bad","tools":["capabilities"]}`); err == nil || errors.Is(err, models.ErrToolUnavailable) {
+		t.Errorf("a bad schedule: err = %v, want a plain error", err)
+	}
+	if _, err = r.handlers[models.ToolDraftSetup](context.Background(), `{"name":"x","task":"y","trigger_type":"cron","trigger_value":"0 2 * * *","tools":["capabilities"]}`); err != nil {
+		t.Errorf("a corrected draft in the same run must succeed: %v", err)
+	}
+	var counted []string
+	r.DraftRefused = func(_ context.Context, tool, kind string) { counted = append(counted, tool+"/"+kind) }
+	_, _ = r.handlers[models.ToolDraftSetup](context.Background(), `{"name":"x","task":"y","trigger_type":"cron","trigger_value":"0 2 * * *","tools":["radio_digest"]}`)
+	if len(counted) != 1 || counted[0] != "radio_digest/tool_unknown" {
+		t.Errorf("a refusal is counted by tool and kind: %v", counted)
+	}
+	r.ValidTrigger = nil
+	if _, err := r.handlers[models.ToolDraftSetup](context.Background(), args); err == nil {
+		t.Error("with no scheduler check wired, nothing is drafted")
+	}
+}
+
+// A draft is checked against what an unattended run of this workspace is offered, so a tool its guardrails switch off cannot be put in one.
+func TestDraftSetupTool_UsesTheAppsUnattendedOffers(t *testing.T) {
+	r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil)
+	r.ValidTrigger = func(models.TriggerConfig) error { return nil }
+	r.DraftOffers = func(context.Context) []capabilities.Offer {
+		return []capabilities.Offer{{Name: models.ToolCapabilities, Available: false, Fix: "Switched off in guardrails."}}
+	}
+	_, err := r.handlers[models.ToolDraftSetup](context.Background(), `{"name":"x","task":"y","trigger_type":"manual","tools":["capabilities"]}`)
+	if err == nil || !strings.Contains(err.Error(), "Switched off in guardrails") {
+		t.Errorf("err = %v, want the guardrail fix", err)
+	}
 }
 
 func TestCapabilitiesTool_ListsScanProfilesAndWhichAreOff(t *testing.T) {
