@@ -10,6 +10,21 @@
         "properties": {}
       }
     },
+    "draft_setup": {
+      "description": "Draft something to run on a schedule for the owner to review. It checks that the tools can run unattended and that the schedule is valid. It saves nothing and you cannot save it: say plainly that nothing exists until the owner creates it. Only cron, interval and manual schedules exist: for 'when X happens' pick a schedule and put their wording in when.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Letters, digits, - and _ only, such as nightly-scan." },
+          "task": { "type": "string", "description": "Instructions for each run, written for an agent that has only the tools you name." },
+          "trigger_type": { "type": "string", "enum": ["cron", "interval", "manual"] },
+          "trigger_value": { "type": "string", "description": "A cron expression or a duration such as 6h. Empty for manual." },
+          "tools": { "type": "array", "items": { "type": "string" } },
+          "when": { "type": "string", "description": "The owner's own event wording, if they gave one." }
+        },
+        "required": ["name", "task", "trigger_type", "tools"]
+      }
+    },
     "system_error": {
       "description": "Internal tool used by the system to report malformed tool calls back to the agent.",
       "parameters": {

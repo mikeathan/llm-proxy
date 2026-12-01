@@ -56,6 +56,54 @@ func TestNoteSetupNeeded_EachBlockIsACardAndNoneIsOneEmptyCard(t *testing.T) {
 	}
 }
 
+// A checked draft becomes a card in an attended web chat, carrying the tool's draft and nothing else; nobody else gets one.
+func TestNoteDraft_OnlyAnAttendedWebChatGetsTheCard(t *testing.T) {
+	d := models.SetupDraft{Name: "nightly", Task: "Scan.", Trigger: models.TriggerConfig{Type: models.TriggerCron, Value: "0 2 * * *"}, Tools: []string{"network_scan"}}
+	var events []AgentEvent
+	setupAgent(ChannelAssistant, &events).noteDraft(context.Background(), d)
+	if len(events) != 1 || events[0].Type != EventDraftReady {
+		t.Fatalf("events = %+v", events)
+	}
+	if p, ok := events[0].Payload.(DraftReadyPayload); !ok || p.Name != "nightly" || p.WorkspaceID != "workspace-1" || p.Trigger.Value != "0 2 * * *" {
+		t.Fatalf("payload = %+v", events[0].Payload)
+	}
+	for name, ctx := range map[string]context.Context{
+		"unattended": models.WithUnattendedRun(context.Background()),
+		"connector":  models.WithOriginConnector(context.Background(), "telegram"),
+	} {
+		var got []AgentEvent
+		setupAgent(ChannelAssistant, &got).noteDraft(ctx, d)
+		if len(got) != 0 {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	var got []AgentEvent
+	setupAgent(ChannelAutomation, &got).noteDraft(context.Background(), d)
+	if len(got) != 0 {
+		t.Errorf("the automation channel got a card: %+v", got)
+	}
+}
+
+// The model reads only the draft's text, never the structure; a failed call and any other result pass through untouched.
+func TestOfferDraft_TheModelGetsTheTextOnly(t *testing.T) {
+	var events []AgentEvent
+	a := setupAgent(ChannelAssistant, &events)
+	got := a.offerDraft(context.Background(), models.DraftResult{Text: "Draft (not saved)", Draft: models.SetupDraft{Name: "nightly"}}, nil)
+	if s, _ := got.(string); !strings.HasPrefix(s, "Draft (not saved)") || !strings.Contains(s, "Save button") || len(events) != 1 {
+		t.Errorf("got %#v with %d events, want the text, a line about the Save button and one card", got, len(events))
+	}
+	if quiet := setupAgent(ChannelAssistant, new([]AgentEvent)).offerDraft(models.WithUnattendedRun(context.Background()), models.DraftResult{Text: "Draft"}, nil); quiet != "Draft" {
+		t.Errorf("with nobody to click, the model reads the text alone: %#v", quiet)
+	}
+	if other := a.offerDraft(context.Background(), "plain", nil); other != "plain" || len(events) != 1 {
+		t.Errorf("another result must pass through: %#v", other)
+	}
+	failed := models.DraftResult{Text: "x"}
+	if got := a.offerDraft(context.Background(), failed, errors.New("boom")); !reflect.DeepEqual(got, failed) || len(events) != 1 {
+		t.Errorf("a failed call offers no card: %#v", got)
+	}
+}
+
 func TestNoteSetupNeeded_NobodyToClickNoCard(t *testing.T) {
 	for name, ctx := range map[string]context.Context{
 		"unattended": models.WithUnattendedRun(context.Background()),

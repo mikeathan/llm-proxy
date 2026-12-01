@@ -17,11 +17,22 @@ describe('useCapabilityPanel', () => {
     service.get.mockResolvedValue(panelFor(3))
     const { panel, load } = useCapabilityPanel(ref('ws'), ref(true))
     await flushPromises()
-    expect(service.get).toHaveBeenCalledWith('ws')
+    expect(service.get).toHaveBeenCalledWith('ws', '')
     expect(panel.value?.ready).toBe(3)
     service.get.mockResolvedValue(panelFor(5))
     await load()
     expect(panel.value?.ready).toBe(5)
+  })
+
+  it('reads the panel again for the agent profile the chat runs with', async () => {
+    service.get.mockResolvedValue(panelFor(3))
+    const profile = ref('general')
+    useCapabilityPanel(ref('ws'), ref(true), profile)
+    await flushPromises()
+    expect(service.get).toHaveBeenLastCalledWith('ws', 'general')
+    profile.value = 'operator'
+    await flushPromises()
+    expect(service.get).toHaveBeenLastCalledWith('ws', 'operator')
   })
 
   it('drops a late answer for a workspace the chat has left', async () => {
@@ -66,7 +77,7 @@ describe('useCapabilityPanel', () => {
     service.get.mockResolvedValue(panelFor(7))
     wanted.value = true
     await flushPromises()
-    expect(service.get).toHaveBeenLastCalledWith('b')
+    expect(service.get).toHaveBeenLastCalledWith('b', '')
     expect(panel.value?.ready).toBe(7)
   })
 })

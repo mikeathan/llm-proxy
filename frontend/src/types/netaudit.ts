@@ -670,6 +670,15 @@ export interface DnsCheckUpdate {
 }
 
 /** The decoy services: the switch, which ports listen, any trouble, and who touched them. */
+/** One scan profile (backend netaudit.Profile) and whether the owner left it on for chats and automations. */
+export interface ScanProfile {
+  profile: 'discover' | 'ports' | 'services' | 'checks'
+  label: string
+  purpose: string
+  sends: string
+  on: boolean
+}
+
 export interface DecoyState {
   enabled: boolean
   listening: number[]

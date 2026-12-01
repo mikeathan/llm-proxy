@@ -21,7 +21,7 @@ func panelRequest(t *testing.T, h *CapabilityHandlers, query string) *httptest.R
 
 func TestCapabilityHandlerAsksForTheWorkspacesFactsAndServesThePanel(t *testing.T) {
 	var asked string
-	h := NewCapabilityHandlers(func(_ context.Context, ws string) (capabilities.Facts, error) {
+	h := NewCapabilityHandlers(func(_ context.Context, ws, _ string) (capabilities.Facts, error) {
 		asked = ws
 		return capabilities.Facts{Workspace: ws, Visible: map[string]bool{models.ToolHostCheck: true}}, nil
 	}, func(string) bool { return true })
@@ -39,7 +39,7 @@ func TestCapabilityHandlerAsksForTheWorkspacesFactsAndServesThePanel(t *testing.
 }
 
 func TestCapabilityHandlerRefusesABadWorkspaceAndReportsAFailure(t *testing.T) {
-	h := NewCapabilityHandlers(func(context.Context, string) (capabilities.Facts, error) {
+	h := NewCapabilityHandlers(func(context.Context, string, string) (capabilities.Facts, error) {
 		return capabilities.Facts{}, errors.New("boom")
 	}, func(string) bool { return true })
 	for _, q := range []string{"", "?workspace=", "?workspace=../x"} {
@@ -52,9 +52,24 @@ func TestCapabilityHandlerRefusesABadWorkspaceAndReportsAFailure(t *testing.T) {
 	}
 }
 
+// The conversation's agent profile reaches the facts; one that is not shaped like an id is refused.
+func TestCapabilityHandlerPassesTheAgentProfile(t *testing.T) {
+	var got string
+	h := NewCapabilityHandlers(func(_ context.Context, _, profile string) (capabilities.Facts, error) {
+		got = profile
+		return capabilities.Facts{}, nil
+	}, func(string) bool { return true })
+	if rec := panelRequest(t, h, "?workspace=ws&profile=operator"); rec.Code != http.StatusOK || got != "operator" {
+		t.Fatalf("code %d, profile %q, want 200 and operator", rec.Code, got)
+	}
+	if rec := panelRequest(t, h, "?workspace=ws&profile=../x"); rec.Code != http.StatusBadRequest {
+		t.Errorf("code %d, want 400", rec.Code)
+	}
+}
+
 func TestCapabilityHandlerAnUnknownWorkspaceIsNotFoundAndGathersNothing(t *testing.T) {
 	gathered := false
-	h := NewCapabilityHandlers(func(context.Context, string) (capabilities.Facts, error) {
+	h := NewCapabilityHandlers(func(context.Context, string, string) (capabilities.Facts, error) {
 		gathered = true
 		return capabilities.Facts{}, errors.New("must not be asked")
 	}, func(ws string) bool { return ws == "known" })

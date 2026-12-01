@@ -76,7 +76,7 @@ export const API_ENDPOINTS = {
   grantsPreview: `${API_BASE}/grants/preview`,
   grantsNarrow: `${API_BASE}/grants/narrow`,
   netauditDecoys: `${API_BASE}/netaudit/decoys`,
-  helper: `${API_BASE}/helper`,
+  netauditProfiles: `${API_BASE}/netaudit/profiles`,  helper: `${API_BASE}/helper`,
   helperScanUdp: `${API_BASE}/helper/scan_udp`,
   helperOsDetect: `${API_BASE}/helper/os_detect`,
   helperCaptureWindow: `${API_BASE}/helper/capture_window`,

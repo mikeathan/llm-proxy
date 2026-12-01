@@ -18,6 +18,9 @@ const a = {
   submitDecision: vi.fn(),
   setupCards: ref<unknown[]>([]),
   dismissSetup: vi.fn(),
+  draftCards: ref<unknown[]>([]),
+  dismissDraft: vi.fn(),
+  markDraftSaved: vi.fn(),
   thinking: ref(false),
   liveReasoning: ref(''),
   paused: ref(false),
@@ -106,6 +109,7 @@ describe('AssistantChat', () => {
     a.loading.value = false
     a.pendingDecision.value = null
     a.setupCards.value = []
+    a.draftCards.value = []
     a.modelBusy.value = null
     a.sseConnected.value = true
     picker.model.value = ''
@@ -172,6 +176,15 @@ describe('AssistantChat', () => {
     expect(w.find('[data-test="setup-cards"] [data-test="setup-card"]').exists()).toBe(true)
     await w.get('[data-test="setup-dismiss"]').trigger('click')
     expect(a.dismissSetup).toHaveBeenCalledWith('k1')
+  })
+
+  it('shows a draft card above the message box, and "Not now" asks to drop that draft', async () => {
+    a.draftCards.value = [{ name: 'nightly-scan', task: 'Scan.', trigger: { type: 'cron', value: '0 2 * * *' }, tools: ['network_scan'], workspace_id: 'ws', key: 'd1', conversationId: 'c' }]
+    const { w } = mountChat()
+    await flushPromises()
+    expect(w.find('[data-test="draft-cards"] [data-test="draft-card"]').exists()).toBe(true)
+    await w.get('[data-test="draft-dismiss"]').trigger('click')
+    expect(a.dismissDraft).toHaveBeenCalledWith('d1')
   })
 
   it('drops the card when its retry button fills the composer, so it cannot be pressed twice', async () => {

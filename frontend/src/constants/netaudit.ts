@@ -270,6 +270,10 @@ export const FORGET_CONFIRM = {
 
 /** Network · Settings · Decoy services: the words the card uses. */
 export const DECOYS_TITLE = 'Decoy services'
+export const SCAN_PROFILES_TITLE = 'Scan types the assistant may use'
+export const SCAN_PROFILES_HINT = 'The scans a chat or an automation can ask for, lightest first. Turning one off stops it everywhere at once. Turning one on asks for your passphrase, because it lets scans send more.'
+export const SCAN_PROFILES_LOAD_FAILED = 'The scan types could not be read.'
+export const SCAN_PROFILES_SAVE_FAILED = 'The scan type could not be changed.'
 export const DECOYS_LOAD_FAILED = 'The decoy services could not be read.'
 export const DECOYS_CLEAR_FAILED = 'The list could not be cleared.'
 export const DECOYS_CLEAR_LABEL = 'Clear list'

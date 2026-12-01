@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import Icon from '../../icons/Icon.vue'
 import CapabilityItems from './CapabilityItems.vue'
-import { CAPABILITY_AREA_ICON, CAPABILITY_AREA_ICON_FALLBACK, CAPABILITY_NOTE, CAPABILITY_TITLE } from '../../../constants/capabilities'
+import { CAPABILITY_AREA_ICON, CAPABILITY_AREA_ICON_FALLBACK, CAPABILITY_ASKED_HINT, CAPABILITY_ASKED_TITLE, CAPABILITY_NOTE, CAPABILITY_TITLE } from '../../../constants/capabilities'
 import type { CapabilityPanel } from '../../../types/capabilities'
 
 // What the assistant can do here, opened from the home screen's button, the + menu, the header or the /can command: a bottom sheet on a
@@ -95,6 +95,21 @@ watch(
                 <Icon name="chevron-down" size="sm" class-name="chevron flex-none text-muted" />
               </summary>
               <div class="px-3 pb-1"><CapabilityItems :items="area.items" :workspace-id="workspaceId" @navigate="emit('close')" @use="useLine" /></div>
+            </details>
+            <details v-if="panel.asked?.length" class="capability-area" data-test="capability-asked">
+              <summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3 py-2">
+                <span class="flex min-w-0 flex-1 flex-col">
+                  <span class="font-semibold text-primary">{{ CAPABILITY_ASKED_TITLE }}</span>
+                  <span class="truncate text-[length:var(--text-small)] text-muted">{{ panel.asked.length }} {{ panel.asked.length === 1 ? 'thing' : 'things' }}</span>
+                </span>
+                <Icon name="chevron-down" size="sm" class-name="chevron flex-none text-muted" />
+              </summary>
+              <div class="flex flex-col gap-2 px-3 pb-3">
+                <p class="m-0 text-[length:var(--text-small)] text-muted">{{ CAPABILITY_ASKED_HINT }}</p>
+                <ul class="m-0 flex list-none flex-col gap-1 p-0">
+                  <li v-for="a in panel.asked" :key="a.text" class="flex justify-between gap-3 text-[length:var(--text-small)]"><span class="text-secondary">{{ a.text }}</span><span class="font-mono text-muted">×{{ a.count }}</span></li>
+                </ul>
+              </div>
             </details>
             <p class="m-0 pt-2 text-[length:var(--text-small)] text-muted">{{ CAPABILITY_NOTE }}</p>
           </template>

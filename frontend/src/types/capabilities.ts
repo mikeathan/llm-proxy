@@ -29,4 +29,11 @@ export interface CapabilityPanel {
   ready: number
   needs_you: number
   off: number
+  /** What was asked of the assistant to set up that it could not, most often first (the request log in plain words). */
+  asked?: CapabilityAsked[]
+}
+
+export interface CapabilityAsked {
+  text: string
+  count: number
 }

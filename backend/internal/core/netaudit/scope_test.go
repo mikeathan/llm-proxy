@@ -14,6 +14,27 @@ import (
 	"llm-proxy/models"
 )
 
+func TestScope_SetProfileSwitchesOneProfileAndKeepsTheOthers(t *testing.T) {
+	store := &memStore{}
+	s := NewScope(store, nil, nil)
+	if err := s.SetProfile(ModeChecks, false); err != nil {
+		t.Fatal(err)
+	}
+	if s.ProfileOn(ModeChecks) || !s.ProfileOn(ModePorts) {
+		t.Errorf("only checks is off: %v", store.cfg.ProfilesOff)
+	}
+	_ = s.SetProfile(ModeChecks, false)
+	if len(store.cfg.ProfilesOff) != 1 {
+		t.Errorf("switching off twice lists it once: %v", store.cfg.ProfilesOff)
+	}
+	if err := s.SetProfile(ModeChecks, true); err != nil || !s.ProfileOn(ModeChecks) || len(store.cfg.ProfilesOff) != 0 {
+		t.Errorf("switching on removes it from the list: %v, %v", err, store.cfg.ProfilesOff)
+	}
+	if err := s.SetProfile(Mode("deep"), true); !errors.Is(err, ErrUnknownProfile) {
+		t.Errorf("a mode that is not an ordinary profile is refused: %v", err)
+	}
+}
+
 type memStore struct{ cfg models.NetauditConfig }
 
 func (m *memStore) Get() models.NetauditConfig { return m.cfg }

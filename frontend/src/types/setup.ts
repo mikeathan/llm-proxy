@@ -18,6 +18,28 @@ export interface SetupCard extends SetupNeededPayload {
   conversationId: string
 }
 
+/** The live event payload of a checked draft (backend assistant.DraftReadyPayload): the tool's own draft, never the model's words. */
+export interface DraftReadyPayload {
+  name: string
+  task: string
+  trigger: { type: 'cron' | 'interval' | 'manual'; value: string }
+  tools: string[]
+  notes?: string[]
+  workspace_id: string
+}
+
+/** One draft offered in a conversation. */
+export interface DraftCard extends DraftReadyPayload {
+  /** Stable for the same conversation and name, so a replayed event is the same card. */
+  key: string
+  conversationId: string
+  /** The owner saved it: the automation exists, and a later draft of the same name no longer replaces this card. */
+  saved?: boolean
+}
+
+/** Where a draft card stands. */
+export type DraftState = 'offered' | 'saving' | 'saved' | 'error'
+
 /** One new block a preview lists, with how many addresses it holds. */
 export interface ScopePreviewBlock {
   cidr: string

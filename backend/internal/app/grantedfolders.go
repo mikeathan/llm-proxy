@@ -2,7 +2,14 @@ package app
 
 import (
 	"context"
+	"slices"
+	"time"
 
+	"llm-proxy/internal/core/assistant/guardrails"
+	"llm-proxy/internal/core/automation"
+	"llm-proxy/internal/core/capabilities"
+	"llm-proxy/internal/core/toolregistry"
+	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/transport/http/handlers"
 	"llm-proxy/models"
 )
@@ -16,6 +23,51 @@ func (c *Container) initGrantedFolders(s *AppServices) {
 		return
 	}
 	registry.GrantedFolders = grantedFoldersOf(handlers.NewWorkspaceService(s.Persistence()))
+}
+
+// initDraftSetup gives draft_setup the scheduler's own trigger check, so a draft never carries a schedule that Save would then refuse.
+func (c *Container) initDraftSetup(s *AppServices) {
+	if registry := localRegistry(s.toolProvider); registry != nil {
+		registry.ValidTrigger = func(t models.TriggerConfig) error {
+			_, err := automation.New(t)
+			return err
+		}
+		registry.DraftOffers = unattendedOffers(registry, s.guardrailEngine)
+		store := s.Persistence()
+		registry.DraftRefused = func(ctx context.Context, tool, kind string) {
+			if ws := models.GetWorkspaceID(ctx); ws != "" {
+				if err := store.RecordDraftRefusal(ws, tool, kind, time.Now()); err != nil {
+					logging.Warn("could not count a refused draft", "error", err)
+				}
+			}
+		}
+	}
+}
+
+// unattendedOffers is what an automation of the chat's workspace would be offered: the registry's offers under an unattended context, with
+// the tools that workspace's guardrails switch off marked unavailable (the registry does not know the guardrails). A draft that named such a
+// tool would save and then fail every run, so the draft check refuses it with where the switch is.
+func unattendedOffers(registry *toolregistry.LocalToolRegistry, engine *guardrails.GuardrailEngine) func(context.Context) []capabilities.Offer {
+	return func(ctx context.Context) []capabilities.Offer {
+		offers := registry.Offers(models.WithUnattendedRun(ctx))
+		if engine == nil {
+			return offers
+		}
+		return markGuardrailOff(offers, engine.DisabledToolNames(models.GetWorkspaceID(ctx)))
+	}
+}
+
+// markGuardrailOff marks the offers a guardrail switches off as unavailable, keeping a fix the registry already gave.
+func markGuardrailOff(offers []capabilities.Offer, disabled []string) []capabilities.Offer {
+	for i := range offers {
+		if slices.Contains(disabled, offers[i].Name) {
+			offers[i].Available = false
+			if offers[i].Fix == "" {
+				offers[i].Fix = guardrailOffFix
+			}
+		}
+	}
+	return offers
 }
 
 func grantedFoldersOf(workspaces handlers.WorkspaceService) func(context.Context) []models.FolderGrant {

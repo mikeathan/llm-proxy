@@ -62,6 +62,42 @@ type Panel struct {
 	Ready    int    `json:"ready"`
 	NeedsYou int    `json:"needs_you"`
 	Off      int    `json:"off"`
+	// Asked is what the owner asked the assistant to set up that it could not, most often first: the request log in plain words.
+	Asked []Asked `json:"asked,omitempty"`
+}
+
+// Asked is one line of the request log.
+type Asked struct {
+	Text  string `json:"text"`
+	Count int    `json:"count"`
+}
+
+// maxAsked is how many lines of the request log the panel carries.
+const maxAsked = 5
+
+// askedLine is a refusal in words for a person. The tool name is shaped like one (RefusalOf), never the request's own text.
+func askedLine(r models.DraftRefusal) (string, bool) {
+	switch r.Kind {
+	case RefusedToolOff:
+		return fmt.Sprintf("Needed %s, which is off or only works in your own chat", r.Tool), true
+	case RefusedToolUnknown:
+		return fmt.Sprintf("Needed %s, which does not exist", r.Tool), true
+	case RefusedSchedule:
+		return "Needed a schedule it could not read: only cron, interval and manual exist", true
+	case RefusedName, RefusedIncomplete:
+		return "A setup was left without a usable name, task or tool", true
+	}
+	return "", false
+}
+
+func askedOf(refusals []models.DraftRefusal) []Asked {
+	var out []Asked
+	for _, r := range refusals {
+		if text, ok := askedLine(r); ok && len(out) < maxAsked {
+			out = append(out, Asked{Text: text, Count: r.Count})
+		}
+	}
+	return out
 }
 
 // Facts is everything the panel is built from. Visible is the set of tools this workspace's chat is actually shown (after every gate and
@@ -74,6 +110,8 @@ type Facts struct {
 	GrantedFolders []string
 	DeclaredRanges []string
 	Profiles       []Profile
+	// Refusals is the request log, most refused first.
+	Refusals []models.DraftRefusal
 }
 
 // itemDef is one row of the table. A row with tools is ready when any of them is visible; scope, when set, is the owner's own part (a
@@ -144,7 +182,7 @@ func BuildPanel(f Facts) Panel {
 			items[areaNetwork] = append(items[areaNetwork], Item{Label: p.Label, Status: StatusOff, Fix: p.Fix, FixTo: FixToProfiles})
 		}
 	}
-	var panel Panel
+	panel := Panel{Asked: askedOf(f.Refusals)}
 	for _, a := range areaTitles {
 		panel.Areas = append(panel.Areas, Area{ID: a.id, Title: a.title, Summary: summaryOf(a.id, f), Items: items[a.id]})
 		for _, it := range items[a.id] {

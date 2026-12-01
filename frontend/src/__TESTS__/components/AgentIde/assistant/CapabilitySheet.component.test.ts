@@ -30,6 +30,15 @@ function mountSheet(props: Partial<InstanceType<typeof CapabilitySheet>['$props'
 }
 
 describe('CapabilitySheet', () => {
+  it('shows what was asked for and could not be set up, folded, only when there is something', () => {
+    expect(mountSheet().find('[data-test="capability-asked"]').exists()).toBe(false)
+    const w = mountSheet({ panel: { ...PANEL, asked: [{ text: 'Needed radio_digest, which is off or only works in your own chat', count: 3 }] } })
+    const asked = w.get('[data-test="capability-asked"]')
+    expect((asked.element as HTMLDetailsElement).open).toBe(false)
+    expect(asked.text()).toContain('radio_digest')
+    expect(asked.text()).toContain('×3')
+  })
+
   it('opens the first area that waits on the owner and folds the rest', () => {
     const w = mountSheet()
     const open = w.findAll('[data-test="capability-area"]').map((d) => (d.element as HTMLDetailsElement).open)

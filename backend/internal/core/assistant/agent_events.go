@@ -33,11 +33,13 @@ const (
 	// EventSetupNeeded offers the owner a button for something a tool refused until they grant it (SetupNeededPayload). Only an
 	// attended web chat gets it; the owner's own click, with the passphrase, is the only thing that widens anything.
 	EventSetupNeeded AgentEventType = "setup_needed"
-	EventError       AgentEventType = "error"
-	EventReasoning   AgentEventType = "reasoning"
-	EventToolStream  AgentEventType = "tool_stream"
-	EventLifecycle   AgentEventType = "lifecycle"
-	EventUpstream    AgentEventType = "upstream"
+	// EventDraftReady offers the owner a checked draft of an automation to save (DraftReadyPayload). Only an attended web chat gets it.
+	EventDraftReady AgentEventType = "draft_ready"
+	EventError      AgentEventType = "error"
+	EventReasoning  AgentEventType = "reasoning"
+	EventToolStream AgentEventType = "tool_stream"
+	EventLifecycle  AgentEventType = "lifecycle"
+	EventUpstream   AgentEventType = "upstream"
 	// EventSubagent is one coarse step of a delegated sub-agent (SubagentEvent), nested under the parent's turn. It is
 	// none of the types a chat checkpoints or counts as a step, so a child never lands in the parent's saved history.
 	EventSubagent AgentEventType = "subagent"
@@ -180,6 +182,13 @@ type SetupNeededPayload struct {
 	WorkspaceID string `json:"workspace_id"`
 }
 
+// DraftReadyPayload is sent with EventDraftReady. It is the draft_setup tool's checked draft, never text the model wrote around it; the
+// card's Save goes through the same route as the Automations page.
+type DraftReadyPayload struct {
+	models.SetupDraft
+	WorkspaceID string `json:"workspace_id"`
+}
+
 // GuardrailDecision is the user's response to a guardrail block.
 type GuardrailDecision struct {
 	Allow   bool `json:"allow"`   // false = cancel this tool call
@@ -271,6 +280,33 @@ func (a *Agent) noteSetupNeeded(ctx context.Context, err error) bool {
 		a.notify(EventSetupNeeded, SetupNeededPayload{Kind: string(need.Kind), Target: target, Mode: string(need.Mode), WorkspaceID: a.config.WorkspaceID})
 	}
 	return true
+}
+
+// noteDraft offers the owner the card for a draft the tool built. It follows noteSetupNeeded's rule: an unattended run, a connector chat
+// and a non-web channel have nobody to click and send nothing.
+// It reports whether a card was sent, so the text the model reads can say the owner has a Save button.
+func (a *Agent) noteDraft(ctx context.Context, d models.SetupDraft) bool {
+	if a.config.Channel != ChannelAssistant || models.IsUnattendedRun(ctx) || models.OriginConnector(ctx) != "" {
+		return false
+	}
+	a.notify(EventDraftReady, DraftReadyPayload{SetupDraft: d, WorkspaceID: a.config.WorkspaceID})
+	return true
+}
+
+// draftCardNote is added to the model's text when the owner has a card: without it the model sends them to the Automations page.
+const draftCardNote = "\nThe owner has a Save button for this draft on a card in this chat; you cannot press it."
+
+// offerDraft is the tool result the model reads. A draft_setup result also becomes the owner's card (noteDraft); the model gets only the
+// text, never the structure, and a failed call is passed through as it is.
+func (a *Agent) offerDraft(ctx context.Context, result any, err error) any {
+	draft, ok := result.(models.DraftResult)
+	if !ok || err != nil {
+		return result
+	}
+	if a.noteDraft(ctx, draft.Draft) {
+		return draft.Text + draftCardNote
+	}
+	return draft.Text
 }
 
 // resetSetupOffered forgets the cards offered, at the start of a run (beside the tool-failure state), so a later run offers its own.
