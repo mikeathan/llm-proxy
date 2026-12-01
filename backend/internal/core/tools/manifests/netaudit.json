@@ -26,6 +26,20 @@
     },
     "required": ["mode"]
   },
+  "runtime": {
+    "audit_start": {
+      "description": "Start one of the operator's own network audits now: the same run as the Run button, with the settings and scan ranges it already has. It scans nothing new and takes no target from you. It can take minutes and queues behind other work; its findings come to network_findings when it ends. Use it only when the operator asks to run or start the audit; to read what the last one found use network_findings.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The audit's name. Leave out when the workspace has one audit; with several, the error lists them."
+          }
+        }
+      }
+    }
+  },
   "guardrails": {
     "enabled": true,
     "allow_lan_access": true

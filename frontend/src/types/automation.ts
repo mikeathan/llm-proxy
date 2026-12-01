@@ -75,3 +75,6 @@ export interface AutomationFormData {
   scanKnownVulns: boolean
   scanWindow: ScanWindow
 }
+
+// Where an automation sits on the Automations page: what needs a look comes first, Quiet last.
+export type AutomationGroupId = 'needs' | 'failing' | 'running' | 'quiet'

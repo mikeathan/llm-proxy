@@ -2,7 +2,7 @@
 import { computed, ref } from "vue"
 import { useConfirm } from "../../../composables/ui/useConfirm"
 import { toAutomation, toAutomationEdit, toAutomationNew, toWorkspaceSection } from "../../../router/routes"
-import { automationStatus, lastRunSummary, nextRunLabel, triggerLabel } from "../../../utils/automation/automationDisplay"
+import { automationGroup, AUTOMATION_GROUPS, automationStatus, lastRunSummary, nextRunLabel, triggerLabel } from "../../../utils/automation/automationDisplay"
 import { formatDuration, formatRelativeTime } from "../../../utils/format/time"
 import { HEARTBEAT_NAME } from "../../../utils/automation/heartbeat"
 import type { Automation } from "../../../types/dispatcher"
@@ -54,6 +54,15 @@ const rows = computed(() => {
     .filter((a) => !workspace.value || a.workspace === workspace.value)
     .filter((a) => !query || [a.name, a.workspace, a.model ?? "", a.task_file].some((f) => f.toLowerCase().includes(query)))
     .sort((a, b) => a.workspace.localeCompare(b.workspace) || a.name.localeCompare(b.name))
+})
+
+// ── Groups by need ────────────────────────────────────────────────────────
+// Needs you, Failing, Running, then Quiet (folded while anything above it is showing). An empty group is not drawn.
+const quietOpen = ref(false)
+const groups = computed(() => {
+  const grouped = AUTOMATION_GROUPS.map((g) => ({ ...g, rows: rows.value.filter((a) => automationGroup(a) === g.id) })).filter((g) => g.rows.length)
+  const busy = grouped.some((g) => g.id !== "quiet")
+  return grouped.map((g) => ({ ...g, folded: g.id === "quiet" && busy && !quietOpen.value && !selecting.value }))
 })
 
 // ── Select mode ──────────────────────────────────────────────────────────
@@ -171,7 +180,73 @@ const rowKey = (a: Automation) => a.id
       @done="stopSelecting"
     />
 
-    <DataTable :columns="columns" :rows="rows" :row-key="rowKey" caption="Automations" :loading="loading && !props.automations.length">
+    <section v-for="g in groups" :key="g.id" :data-test="`group-${g.id}`" :class="['mx-4 mb-3 overflow-hidden rounded-[var(--radius-md)] border border-subtle border-l-4', g.accent]">
+      <component :is="g.id === 'quiet' && groups.length > 1 ? 'button' : 'div'" :type="g.id === 'quiet' && groups.length > 1 ? 'button' : undefined" class="flex w-full min-h-11 items-center justify-between gap-2 px-3 py-2 text-left font-semibold text-primary" :aria-expanded="g.id === 'quiet' && groups.length > 1 ? !g.folded : undefined" @click="g.id === 'quiet' ? (quietOpen = !quietOpen) : undefined">
+        <span>{{ g.label }}</span>
+        <span class="font-mono text-[length:var(--text-small)] font-normal text-muted">{{ g.rows.length }}<template v-if="g.id === 'quiet' && groups.length > 1"> {{ g.folded ? "▸" : "▾" }}</template></span>
+      </component>
+      <DataTable v-if="!g.folded" :columns="columns" :rows="g.rows" :row-key="rowKey" :caption="`Automations: ${g.label}`">
+        <template #mobile-row="{ row }">
+          <div data-test="automation-row" class="flex min-w-0 items-center gap-3 py-1">
+            <span :class="['h-2.5 w-2.5 flex-none rounded-full', DOT_CLASS[lastRun(row).state]]" aria-hidden="true" />
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+              <RouterLink :to="toAutomation(row.id)" class="truncate font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ row.name }}</RouterLink>
+              <span class="text-[length:var(--text-small)] text-muted">
+                {{ triggerLabel(row) }} · <span :class="lastRun(row).state === 'error' ? 'text-state-error' : lastRun(row).state === 'success' ? 'text-state-success' : ''">{{ lastRun(row).text }}</span>
+              </span>
+            </div>
+            <BaseButton v-if="selecting" variant="ghost" size="sm" class-name="min-h-11" :disabled="!isDeletable(row)" :aria-pressed="selected.has(row.id)" @click="toggle(row, !selected.has(row.id))">{{ selected.has(row.id) ? "Selected" : "Select" }}</BaseButton>
+            <BaseButton v-else-if="row.is_running" variant="secondary" size="sm" icon="stop" class-name="min-h-11" :aria-label="`Stop ${row.name}`" @click="emit('stop', row)">Stop</BaseButton>
+            <BaseButton v-else variant="secondary" size="sm" icon="play" class-name="min-h-11" :aria-label="`Run ${row.name}`" :disabled="lockedBy(row)" @click="emit('run', row)">Run</BaseButton>
+          </div>
+        </template>
+        <template #cell-last_run="{ row }">
+          <span class="whitespace-nowrap text-[length:var(--text-small)]" :class="lastRun(row).state === 'error' ? 'text-state-error' : 'text-muted'">{{ lastRun(row).text }}</span>
+        </template>
+        <template #cell-select="{ row }">
+          <input
+            type="checkbox"
+            :aria-label="`Select ${row.name}`"
+            :title="isDeletable(row) ? undefined : `${row.name} cannot be deleted while ${row.is_running ? 'it is running' : 'another automation runs in this workspace'}`"
+            :checked="selected.has(row.id) && isDeletable(row)"
+            :disabled="!isDeletable(row)"
+            class="h-5 w-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed sm:h-3.5 sm:w-3.5"
+            @change="toggle(row, ($event.target as HTMLInputElement).checked)"
+          />
+        </template>
+        <template #cell-name="{ row }">
+          <RouterLink :to="toAutomation(row.id)" class="block text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ row.name }}</RouterLink>
+          <span class="block font-mono text-[length:var(--text-micro)] text-muted">{{ row.workspace }}</span>
+        </template>
+        <template #cell-status="{ row }">
+          <StatusTag v-bind="automationStatus(row)" />
+        </template>
+        <template #cell-actions="{ row }">
+          <span class="inline-flex items-center gap-1">
+            <BaseButton v-if="row.is_running" variant="ghost" size="sm" icon="stop" icon-only :label="`Stop ${row.name}`" @click="emit('stop', row)" />
+            <BaseButton v-else variant="ghost" size="sm" icon="play" icon-only :label="`Run ${row.name}`" :disabled="lockedBy(row)" @click="emit('run', row)" />
+            <BaseButton v-if="row.queued && !row.is_running" variant="ghost" size="sm" icon="close" icon-only :label="`Cancel queued run of ${row.name}`" @click="cancelQueued(row)" />
+            <RouterLink
+              v-if="isHeartbeat(row)"
+              :to="toWorkspaceSection(row.workspace, 'heartbeat')"
+              :aria-label="`Heartbeat settings of ${row.workspace}`"
+              :title="`Heartbeat settings of ${row.workspace}`"
+              class="inline-flex h-[26px] w-[26px] items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2"
+            ><Icon name="edit" size="sm" /></RouterLink>
+            <RouterLink
+              v-else-if="!lockedBy(row) && !row.is_running"
+              :to="toAutomationEdit(row.id)"
+              :aria-label="`Edit ${row.name}`"
+              :title="`Edit ${row.name}`"
+              class="inline-flex h-[26px] w-[26px] items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2"
+            ><Icon name="edit" size="sm" /></RouterLink>
+            <BaseButton v-if="!isHeartbeat(row)" variant="ghost" size="sm" icon="trash" icon-only :label="`Delete ${row.name}`" :disabled="lockedBy(row) || !!row.is_running" @click="remove(row)" />
+          </span>
+        </template>
+      </DataTable>
+    </section>
+
+    <DataTable v-if="!groups.length" :columns="columns" :rows="[]" :row-key="rowKey" caption="Automations" :loading="loading && !props.automations.length">
       <template #empty>
         <EmptyState
           v-if="!props.automations.length"
@@ -185,64 +260,6 @@ const rowKey = (a: Automation) => a.id
         <EmptyState v-else title="No automations match" body="Clear the search or pick another workspace." />
       </template>
 
-      <!-- A phone: one line per automation, its schedule and how it last went, and Run. -->
-      <template #mobile-row="{ row }">
-        <div data-test="automation-row" class="flex min-w-0 items-center gap-3 py-1">
-          <span :class="['h-2.5 w-2.5 flex-none rounded-full', DOT_CLASS[lastRun(row).state]]" aria-hidden="true" />
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
-            <RouterLink :to="toAutomation(row.id)" class="truncate font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ row.name }}</RouterLink>
-            <span class="text-[length:var(--text-small)] text-muted">
-              {{ triggerLabel(row) }} · <span :class="lastRun(row).state === 'error' ? 'text-state-error' : lastRun(row).state === 'success' ? 'text-state-success' : ''">{{ lastRun(row).text }}</span>
-            </span>
-          </div>
-          <BaseButton v-if="selecting" variant="ghost" size="sm" class-name="min-h-11" :disabled="!isDeletable(row)" :aria-pressed="selected.has(row.id)" @click="toggle(row, !selected.has(row.id))">{{ selected.has(row.id) ? "Selected" : "Select" }}</BaseButton>
-          <BaseButton v-else-if="row.is_running" variant="secondary" size="sm" icon="stop" class-name="min-h-11" :aria-label="`Stop ${row.name}`" @click="emit('stop', row)">Stop</BaseButton>
-          <BaseButton v-else variant="secondary" size="sm" icon="play" class-name="min-h-11" :aria-label="`Run ${row.name}`" :disabled="lockedBy(row)" @click="emit('run', row)">Run</BaseButton>
-        </div>
-      </template>
-      <template #cell-last_run="{ row }">
-        <span class="whitespace-nowrap text-[length:var(--text-small)]" :class="lastRun(row).state === 'error' ? 'text-state-error' : 'text-muted'">{{ lastRun(row).text }}</span>
-      </template>
-      <template #cell-select="{ row }">
-        <input
-          type="checkbox"
-          :aria-label="`Select ${row.name}`"
-          :title="isDeletable(row) ? undefined : `${row.name} cannot be deleted while ${row.is_running ? 'it is running' : 'another automation runs in this workspace'}`"
-          :checked="selected.has(row.id) && isDeletable(row)"
-          :disabled="!isDeletable(row)"
-          class="h-5 w-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed sm:h-3.5 sm:w-3.5"
-          @change="toggle(row, ($event.target as HTMLInputElement).checked)"
-        />
-      </template>
-      <template #cell-name="{ row }">
-        <RouterLink :to="toAutomation(row.id)" class="block text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ row.name }}</RouterLink>
-        <span class="block font-mono text-[length:var(--text-micro)] text-muted">{{ row.workspace }}</span>
-      </template>
-      <template #cell-status="{ row }">
-        <StatusTag v-bind="automationStatus(row)" />
-      </template>
-      <template #cell-actions="{ row }">
-        <span class="inline-flex items-center gap-1">
-          <BaseButton v-if="row.is_running" variant="ghost" size="sm" icon="stop" icon-only :label="`Stop ${row.name}`" @click="emit('stop', row)" />
-          <BaseButton v-else variant="ghost" size="sm" icon="play" icon-only :label="`Run ${row.name}`" :disabled="lockedBy(row)" @click="emit('run', row)" />
-          <BaseButton v-if="row.queued && !row.is_running" variant="ghost" size="sm" icon="close" icon-only :label="`Cancel queued run of ${row.name}`" @click="cancelQueued(row)" />
-          <RouterLink
-            v-if="isHeartbeat(row)"
-            :to="toWorkspaceSection(row.workspace, 'heartbeat')"
-            :aria-label="`Heartbeat settings of ${row.workspace}`"
-            :title="`Heartbeat settings of ${row.workspace}`"
-            class="inline-flex h-[26px] w-[26px] items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2"
-          ><Icon name="edit" size="sm" /></RouterLink>
-          <RouterLink
-            v-else-if="!lockedBy(row) && !row.is_running"
-            :to="toAutomationEdit(row.id)"
-            :aria-label="`Edit ${row.name}`"
-            :title="`Edit ${row.name}`"
-            class="inline-flex h-[26px] w-[26px] items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2"
-          ><Icon name="edit" size="sm" /></RouterLink>
-          <BaseButton v-if="!isHeartbeat(row)" variant="ghost" size="sm" icon="trash" icon-only :label="`Delete ${row.name}`" :disabled="lockedBy(row) || !!row.is_running" @click="remove(row)" />
-        </span>
-      </template>
-    </DataTable>
+      </DataTable>
   </div>
 </template>

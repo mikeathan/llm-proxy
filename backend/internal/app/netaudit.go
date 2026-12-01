@@ -24,6 +24,7 @@ import (
 	"llm-proxy/internal/core/devicejoin"
 	"llm-proxy/internal/core/lockdown"
 	"llm-proxy/internal/core/netaudit"
+	"llm-proxy/internal/core/netaudit/audittool"
 	"llm-proxy/internal/core/netaudit/decoy"
 	"llm-proxy/internal/core/netaudit/findingstool"
 	"llm-proxy/internal/core/netaudit/findingsview"
@@ -885,6 +886,7 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 		registry.Use(scantool.Module(scan.Service, s.Persistence(), func(context.Context) bool { return len(scan.Readiness.Blocking()) == 0 }, s.digestSource().Digest))
 		registry.Use(findingstool.Module(s.findingsReader(), s.auditNames))
 		registry.Use(hostchecktool.Module(s.hostCheck, s.auditNames))
+		registry.Use(audittool.Module(s.startAudit, s.auditNames))
 		registry.Use(secretstool.Module(agentwatch.Scanner{Workspaces: s.workspaceDirs}.ScanWorkspace))
 		registry.Use(radiodigest.Module(s.radioDigest, s.radioOn))
 		if newsroomHost != nil {
@@ -1164,6 +1166,19 @@ func (s *AppServices) auditNames(workspaceID string) []string {
 		}
 	}
 	return names
+}
+
+// startAudit is audit_start's way into the dispatcher: a manual trigger, the same one the Run button uses. The tool has already checked
+// that the name is one of the run's own workspace's audits.
+func (s *AppServices) startAudit(workspaceID, name string) (string, int, error) {
+	if s.dispatcher == nil {
+		return "", 0, errors.New("automations are not running")
+	}
+	result, err := s.dispatcher.Trigger(workspaceID, name, automation.RunOptions{})
+	if err != nil {
+		return "", 0, err
+	}
+	return result.Status, result.Position, nil
 }
 
 // newDestinationOwners builds the table of address owners. It is public data downloaded only when the operator presses the button; a stored copy

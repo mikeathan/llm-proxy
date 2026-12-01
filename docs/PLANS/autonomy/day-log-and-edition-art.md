@@ -14,7 +14,7 @@ evidence: Code read on 2026-11-27 (stacks/newsroom/watches/store.go, runner.go, 
 
 ## 1. "Read today": what the watches read, to tune them
 
-Mocks: [`day-log-mocks/index.html`](day-log-mocks/index.html). **Chosen:** A's place with a different weight.
+Mocks: day-log-mocks/index.html (deleted). **Chosen:** A's place with a different weight.
 
 - **Name:** "Read today" (the watches read feeds; they do not search). Reasons: Sent · In the feed · Left out by the model · Repeat · Skipped by your words · Too old · First look.
 - **Not the focus.** The feed stays the page. Under it sits one muted line, "Read today · 143 — 6 sent, 118 left out, 19 repeats · View". **View** opens the list in its own view (a drawer on a phone). No inline expander: opening 100+ rows in the page turns the page into the list, and the repo's `<details>` look is what the owner finds unclean. "Left out by the model" (ADR-0087) is one reason of the list and keeps its own tab for the Should-have-matched action.
@@ -24,7 +24,7 @@ Mocks: [`day-log-mocks/index.html`](day-log-mocks/index.html). **Chosen:** A's p
 
 ## 2. The brief as a newspaper, with weather
 
-Mocks: [`paper-edition-mocks/index.html`](paper-edition-mocks/index.html). **Chosen:** A (broadsheet masthead and double rules) with B's weather band, showing **the next 4 to 6 hours** from when the edition is built.
+Mocks: paper-edition-mocks/index.html (deleted). **Chosen:** A (broadsheet masthead and double rules) with B's weather band, showing **the next 4 to 6 hours** from when the edition is built.
 
 - **A's left ear was the weather.** With B's band it becomes the date and edition line (on a phone, ears are dropped).
 - **Hours.** Plain rule for both editions: the next hours after the build time. The "tonight and tomorrow" evening variant is not confirmed and is not built.

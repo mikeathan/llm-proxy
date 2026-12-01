@@ -111,7 +111,7 @@ var stepChecks = map[string]bool{
 	CheckRedisNoAuth: true, CheckNFSExports: true, CheckRDPNoNLA: true, CheckMemcachedOpen: true, CheckMongoNoAuth: true,
 	CheckMQTTAnonymous: true, CheckDockerAPI: true, CheckADBExposed: true, CheckOpenProxy: true, CheckElasticsearchExposed: true,
 	CheckRsyncExposed: true, CheckKubeletExposed: true, CheckEtcdExposed: true, CheckRTSPNoAuth: true, CheckAIAPIExposed: true,
-	CheckOwnModelServerOpen: true, CheckAdminServiceOpen: true, CheckKnownVulns: true, CheckUPnPForward: true,
+	CheckOwnModelServerOpen: true, CheckAdminServiceOpen: true, CheckKnownVulns: true, CheckUPnPForward: true, CheckHeartbleed: true,
 }
 
 // isStep says whether a finding is a weakness a path may pass through. A known-flaw finding counts only when one of its flaws is

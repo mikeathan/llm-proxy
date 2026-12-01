@@ -109,7 +109,7 @@ Ordered by value for effort; each is a proposal for the owner, none is agreed.
 
 ## 6. Design proposal
 
-Mocks: [`newsroom-redesign-mocks/newsroom.html`](newsroom-redesign-mocks/newsroom.html). Open the file in a browser; `?theme=light`,
+Mocks: newsroom-redesign-mocks/newsroom.html (deleted). Open the file in a browser; `?theme=light`,
 `?view=reader|cards|follow|phone` and `?notes=0` select the variant. There are PNG renders beside it. All text is sample data.
 
 **The question: what is the focus point?** Today the same brief is drawn three times: the Today card on Home, the big Brief card on the

@@ -131,7 +131,7 @@ func TestCheck_RDPWithoutNetworkLevelAuthentication(t *testing.T) {
 }
 
 func TestCheckScriptNames_AreTheFixedSortedList(t *testing.T) {
-	want := []string{"ftp-anon", "memcached-info", "mongodb-info", "mqtt-subscribe", "nfs-showmount", "rdp-enum-encryption", "redis-info", "smb-protocols", "smb2-security-mode", "ssh-hostkey", "ssh2-enum-algos", "ssl-cert", "vnc-info"}
+	want := []string{"ftp-anon", "memcached-info", "mongodb-info", "mqtt-subscribe", "nfs-showmount", "rdp-enum-encryption", "redis-info", "smb-protocols", "smb2-security-mode", "ssh-hostkey", "ssh2-enum-algos", "ssl-cert", "ssl-heartbleed", "sslv2", "vnc-info"}
 	got := CheckScriptNames()
 	if !slices.Equal(got, want) {
 		t.Errorf("the scripts a scan may run are a reviewed list, got %v want %v", got, want)
@@ -238,6 +238,14 @@ func TestCheck_SSHHostKey(t *testing.T) {
 func TestCheck_MemcachedWithoutAPassword(t *testing.T) {
 	open := "\n  Process ID: 18568\n  Uptime: 6950 seconds\n  Current connections: 10\n  TCP Port: 11211\n  Authentication: no"
 	onlyHit(t, "memcached-info", open, CheckMemcachedOpen, SeverityMedium)
+	onlyHit(t, "sslv2", "SSLv2 supported\n  ciphers:\n    SSL2_RC4_128_WITH_MD5", CheckSSLv2Enabled, SeverityHigh)
+	if hits := hitsOf(t, "sslv2", "No SSLv2 support"); len(hits) != 0 {
+		t.Errorf("a server without SSLv2 is fine: %+v", hits)
+	}
+	onlyHit(t, "ssl-heartbleed", "  VULNERABLE:\n  The Heartbleed Bug...\n    State: VULNERABLE\n    Risk factor: High", CheckHeartbleed, SeverityCritical)
+	if hits := hitsOf(t, "ssl-heartbleed", "  NOT VULNERABLE:\n    State: NOT VULNERABLE"); len(hits) != 0 {
+		t.Errorf("a patched server is fine: %+v", hits)
+	}
 	if hits := hitsOf(t, "memcached-info", strings.Replace(open, "Authentication: no", "Authentication: yes", 1)); len(hits) != 0 {
 		t.Errorf("a memcached that asks for authentication is fine: %+v", hits)
 	}

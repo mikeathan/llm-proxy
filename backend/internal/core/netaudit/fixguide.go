@@ -216,6 +216,27 @@ var guides = map[string]FixGuide{
 	},
 	CheckTLSWeakKey:       weakCertificateGuide,
 	CheckTLSWeakSignature: weakCertificateGuide,
+	CheckSSLv2Enabled: {
+		Steps: []string{
+			"Find the program that answers on this port (the scan names the service) and open its TLS settings.",
+			"Turn SSLv2 off and allow TLS 1.2 or newer only.",
+			"Restart the service and run the scan again to confirm.",
+		},
+		Risk: "A program or device old enough to speak only SSLv2 can no longer connect; none made in the last twenty years needs it.",
+		Undo: "Turn the old protocol setting back on in the service's TLS settings (not advised).",
+	},
+	CheckHeartbleed: {
+		Steps: []string{
+			"Update OpenSSL, or the product that carries it, to a current release, then restart the service.",
+			"Replace the certificate and its private key on this service, because the flaw let anyone read them without a trace.",
+			"Change passwords and tokens that were used through this service, and run the scan again to confirm.",
+		},
+		Commands: []GuideCommand{
+			{platformLinux, "openssl version\nsudo apt update && sudo apt upgrade openssl libssl3\n# restart the service that uses it, for example:\n#   sudo systemctl restart nginx"},
+		},
+		Risk: "Restarting the service drops its open connections for a moment; a replaced certificate must be installed on every place that uses it.",
+		Undo: "An update is not undone; if a program breaks, ask the vendor for a fixed build rather than going back to the flawed one.",
+	},
 	CheckMemcachedOpen: {
 		Steps: []string{
 			"Make Memcached listen on this computer only, unless other computers really need it.",

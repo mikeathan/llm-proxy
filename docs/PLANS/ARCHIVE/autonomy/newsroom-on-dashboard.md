@@ -10,7 +10,7 @@ evidence: ADR-0064, ADR-0066, ADR-0070, ADR-0081, ADR-0086 read 2026-11-25; fron
 
 # Newsroom on the dashboard: Brief and Feed as sub-tabs, like Network
 
-**Status:** complete. Built in v0.141.0 on branch `newsroom-on-dashboard`; ADR-0089, SPEC-003 2.76 and SPEC-013 1.35 hold the result. Mocks: [`newsroom-on-dashboard-mocks/index.html`](newsroom-on-dashboard-mocks/index.html).
+**Status:** complete. Built in v0.141.0 on branch `newsroom-on-dashboard`; ADR-0089, SPEC-003 2.76 and SPEC-013 1.35 hold the result. Mocks: newsroom-on-dashboard-mocks/index.html (deleted).
 
 ## Why
 

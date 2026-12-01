@@ -16,7 +16,7 @@ Up to v0.141.0 models were set up in four places: the sidebar's Models page (a l
 engine, idle unload, GPU reading, run lanes and the helper model) and Settings › System (the model processes). Constitution III.8 put model
 and provider management "exclusively in Settings" to end an older split between keys and models. The owner called the result "messy, noisy and
 not clean" (2026-11-26), and editing a local model could not even be saved (the browser refused a reasoning budget the server had filled in,
-pitfall 78). From mocks (`docs/PLANS/ARCHIVE/cross-cutting/models-redesign-mocks/`) the owner chose option A, a list whose rows open a side panel,
+pitfall 78). From mocks (since deleted; the choice is recorded here) the owner chose option A, a list whose rows open a side panel,
 with option C's cards as a view; asked for the whole Models area to be rethought; asked whether Models could be a stack (answered: not as code,
 since stacks use models through the core's `model` port and can be switched off, but yes as a screen shape); and chose to amend III.8.
 
