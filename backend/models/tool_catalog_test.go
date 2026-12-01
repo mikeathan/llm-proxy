@@ -36,7 +36,7 @@ func TestEffectOf(t *testing.T) {
 }
 
 func TestGateOf(t *testing.T) {
-	if got := ToolsWithGate(GateNetwork); !slices.Equal(got, []string{ToolNetworkFetch, ToolNetworkInfo, ToolNetworkScan}) {
+	if got := ToolsWithGate(GateNetwork); !slices.Equal(got, []string{ToolNetworkFetch, ToolNetworkInfo, ToolNetworkScan, ToolAuditStart}) {
 		t.Errorf("network gate tools = %v", got)
 	}
 	if GateOf(ToolTerminalExecute) != GateNone {
@@ -45,14 +45,14 @@ func TestGateOf(t *testing.T) {
 }
 
 func TestScopeForbiddenTools(t *testing.T) {
-	all := []string{ToolNetworkFetch, ToolNetworkScan, ToolNetworkInfo, ToolInternetSearch, ToolNotifyUser}
+	all := []string{ToolNetworkFetch, ToolNetworkScan, ToolNetworkInfo, ToolInternetSearch, ToolNotifyUser, ToolAuditStart}
 	cases := []struct {
 		scope NetworkScope
 		want  []string
 	}{
 		{NetworkScopeNone, all},
 		{NetworkScopeLan, []string{ToolInternetSearch, ToolNotifyUser}},
-		{NetworkScopeInternetOnly, []string{ToolNetworkScan, ToolNetworkInfo}},
+		{NetworkScopeInternetOnly, []string{ToolNetworkScan, ToolNetworkInfo, ToolAuditStart}},
 		{NetworkScopeInternet, nil},
 		{NetworkScopeInherit, nil},
 	}

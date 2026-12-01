@@ -136,6 +136,7 @@ var panelTable = []itemDef{
 	{area: areaFiles, label: "Look in a folder you granted", tools: []string{models.ToolFileRead}, scope: foldersScope, fixTo: FixToGrants, try: "What files are in my granted folders?"},
 	{area: areaNetwork, label: "Scan a device or address", tools: []string{models.ToolNetworkScan}, scope: rangesScope, fixTo: FixToScanRanges, try: "Scan my network for devices"},
 	{area: areaNetwork, label: "Read what the last audit found", tools: []string{models.ToolNetworkFindings}, try: "What did the last network audit find?"},
+	{area: areaNetwork, label: "Start my network audit now", tools: []string{models.ToolAuditStart}, try: "Start my network audit now"},
 	{area: areaComputer, label: "Check this computer for changes", tools: []string{models.ToolHostCheck}, try: "Check this computer for changes"},
 	{area: areaComputer, label: "Look for secrets in agent files", tools: []string{models.ToolAgentSecrets}, try: "Look for secrets in agent files"},
 	{area: areaReminders, label: "Remind me at a time", tools: []string{models.ToolScheduleReminder}, try: "Remind me in 10 minutes to "},

@@ -10,7 +10,7 @@ evidence: docs/audits/2026-11-26-assistant-automations-service-review.md
 # A calmer assistant and automations, phone first
 
 **Status:** partial — owner approved the mocks on 2026-11-26 ("go ahead"), with one change: desktop chat full width.
-Phases 1–4 built on branch `assistant-calm-mobile` (v0.145.0, with the service fixes B1–B4); what is left is below. Mocks: [`assistant-calm-mobile-mocks/`](assistant-calm-mobile-mocks/README.md). Frames that need new behaviour are listed below.
+Phases 1–4 built on branch `assistant-calm-mobile` (v0.145.0, with the service fixes B1–B4); what is left is below. Mocks: assistant-calm-mobile-mocks/ (deleted). Frames that need new behaviour are listed below.
 
 ## Problem
 

@@ -44,6 +44,8 @@ const (
 	CheckRsyncExposed         = "rsync_exposed"
 	CheckKubeletExposed       = "kubelet_exposed"
 	CheckEtcdExposed          = "etcd_exposed"
+	CheckSSLv2Enabled         = "sslv2_enabled"
+	CheckHeartbleed           = "tls_heartbleed"
 
 	SeverityLow      = "low"
 	SeverityMedium   = "medium"
@@ -74,6 +76,8 @@ var checkTable = map[string]func(output string, now time.Time) []checkHit{
 	"memcached-info":      evalMemcached,
 	"mongodb-info":        evalMongo,
 	"mqtt-subscribe":      evalMQTT,
+	"sslv2":               evalSSLv2,
+	"ssl-heartbleed":      evalHeartbleed,
 }
 
 // CheckScriptNames lists the scripts a checks scan runs, sorted.
@@ -295,6 +299,25 @@ func evalSSHHostKey(out string, _ time.Time) []checkHit {
 		if m[2] == "DSA" || (m[2] == "RSA" && bits < minRSAKeyBits) {
 			return one(CheckSSHWeakHostKey, SeverityLow, "The SSH server offers a weak host key (DSA, or RSA shorter than 2048 bits)")
 		}
+	}
+	return nil
+}
+
+// evalSSLv2 reads only whether the script says the server speaks SSLv2 (it prints nothing when it does not); the cipher names it lists
+// are not copied.
+func evalSSLv2(out string, _ time.Time) []checkHit {
+	if strings.Contains(out, "SSLv2 supported") {
+		return one(CheckSSLv2Enabled, SeverityHigh, "The server still accepts SSLv2, a broken protocol from the 1990s")
+	}
+	return nil
+}
+
+var heartbleedVulnerable = regexp.MustCompile(`(?m)^\s*State:\s+VULNERABLE\b`)
+
+// evalHeartbleed reads only the script's verdict line; "NOT VULNERABLE" does not match it, and none of the advisory text is copied.
+func evalHeartbleed(out string, _ time.Time) []checkHit {
+	if heartbleedVulnerable.MatchString(out) {
+		return one(CheckHeartbleed, SeverityCritical, "The server has the Heartbleed flaw: anyone who can reach it can read its memory, including keys and passwords")
 	}
 	return nil
 }

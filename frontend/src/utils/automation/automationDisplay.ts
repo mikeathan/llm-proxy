@@ -1,4 +1,5 @@
 import type { Automation, AutomationRun } from '../../types/dispatcher'
+import type { AutomationGroupId } from '../../types/automation'
 import type { StatusState } from '../../types/ui'
 import { describeSchedule, fromTrigger } from './schedule'
 import { formatRunTime } from './runTime'
@@ -64,4 +65,24 @@ export function lastRunSummary(auto: Automation, relative: (iso: string) => stri
   if (run.error) return { state: 'error', text: `failed ${relative(run.timestamp)}` }
   if (run.warnings?.length) return { state: 'warning', text: `worked with warnings ${relative(run.timestamp)}${took}` }
   return { state: 'success', text: `worked ${relative(run.timestamp)}${took}` }
+}
+
+/** The groups of the Automations page, in the order they are drawn: what needs a look comes first. */
+export const AUTOMATION_GROUPS: ReadonlyArray<{ id: AutomationGroupId; label: string; accent: string }> = [
+  { id: 'needs', label: 'Needs you', accent: 'border-l-state-running' },
+  { id: 'failing', label: 'Failing', accent: 'border-l-state-error' },
+  { id: 'running', label: 'Running', accent: 'border-l-state-success' },
+  { id: 'quiet', label: 'Quiet', accent: 'border-l-transparent' },
+]
+
+/**
+ * Which group an automation sits in, from what the list already knows: a running or queued one is Running; one whose
+ * last run failed is Failing; one whose last run worked with warnings needs a look; the rest are Quiet.
+ */
+export function automationGroup(auto: Automation): AutomationGroupId {
+  if (auto.is_running || auto.queued) return 'running'
+  const run = latestRun(auto)
+  if (run ? run.error : auto.last_error) return 'failing'
+  if (run?.warnings?.length) return 'needs'
+  return 'quiet'
 }

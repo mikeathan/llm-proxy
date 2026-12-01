@@ -13,7 +13,7 @@ evidence: Screens of the Providers tab on 2026-11-26 (OpenRouter key dev ••5
 **Status:** partial. Option A was chosen and built (v0.146.0, ADR-0091, SPEC-003 2.79); the items under Remaining Work were drawn in the mocks and not built. The owner called the Providers tab "an ugly mess": one folding section per provider, an always-open
 "Add a key" form, "Remove all" buttons in the main flow, no sight of which models a key serves. Asked for options (rail, cards, tabs),
 whether a provider should show its models, and whether the Models tab becomes redundant. Open
-[`models-providers-mocks/index.html`](models-providers-mocks/index.html) (`?theme=light` for paper).
+models-providers-mocks/index.html (deleted) (`?theme=light` for paper).
 
 ## What is wrong today
 - `ApiKeySettings.vue`: the "Add a key" block is always open; "Remove all keys" sits in its header; the base-URL placeholder is the literal

@@ -26,7 +26,7 @@ var scanChecks = map[string]bool{
 	CheckSMBv1: true, CheckSMBSigning: true, CheckFTPAnonymous: true, CheckVNCNoAuth: true, CheckRedisNoAuth: true, CheckNFSExports: true,
 	CheckCertExpired: true, CheckCertExpiring: true, CheckSSHWeakAlgorithms: true, CheckRDPNoNLA: true, CheckSSHWeakHostKey: true,
 	CheckTLSWeakKey: true, CheckTLSWeakSignature: true, CheckMemcachedOpen: true, CheckMongoNoAuth: true, CheckMQTTAnonymous: true,
-	CheckTelnetOpen: true, CheckDockerAPI: true, CheckADBExposed: true, CheckOpenProxy: true, CheckElasticsearchExposed: true,
+	CheckSSLv2Enabled: true, CheckHeartbleed: true, CheckTelnetOpen: true, CheckDockerAPI: true, CheckADBExposed: true, CheckOpenProxy: true, CheckElasticsearchExposed: true,
 	CheckX11Exposed: true, CheckRsyncExposed: true, CheckKubeletExposed: true, CheckEtcdExposed: true,
 }
 

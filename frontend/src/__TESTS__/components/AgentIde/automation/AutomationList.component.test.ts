@@ -68,6 +68,7 @@ describe('AutomationList', () => {
 
   it('runs or stops, and locks the rest of a busy workspace', async () => {
     const w = await mountList([auto('a', { is_running: true }), auto('b'), auto('c', { workspace: 'lab', id: 'lab/c' })])
+    await w.find('[data-test="group-quiet"] button').trigger('click')
     await named(w, 'Stop a').trigger('click')
     expect(w.emitted('stop')).toEqual([[expect.objectContaining({ name: 'a' })]])
     expect(named(w, 'Run b').attributes('disabled')).toBeDefined()
@@ -184,11 +185,35 @@ describe('AutomationList', () => {
       auto('busy', { is_running: true }),
       auto('new'),
     ])
+    await w.find('[data-test="group-quiet"] button').trigger('click')
     const summary = (name: string) => w.findAll('[data-test="automation-row"]').find((r) => r.text().includes(name))!.text()
     expect(summary('ok')).toMatch(/Every hour · worked .* in 4m 7s/)
     expect(summary('bad')).toMatch(/failed /)
     expect(summary('busy')).toContain('running now')
     expect(summary('new')).toContain('not run yet')
     expect(row(w, 'ok').text()).toMatch(/worked .* in 4m 7s/)
+  })
+
+  describe('groups by need', () => {
+    const ran = (over: object) => ({ id: 'r', automation_name: 'x', timestamp: '2026-10-12T07:00:00Z', output: '', error: '', ...over })
+    it('puts each automation under Needs you, Failing, Running or Quiet and hides empty groups', async () => {
+      const w = await mountList([
+        auto('warned', { history: [ran({ warnings: ['no place to send'] }) as never] }),
+        auto('broke', { history: [ran({ error: 'search is not configured' }) as never], last_error: 'search is not configured' }),
+        auto('busy', { is_running: true }),
+        auto('fine', { history: [ran({}) as never] }),
+      ])
+      expect(w.find('[data-test="group-needs"]').text()).toContain('warned')
+      expect(w.find('[data-test="group-failing"]').text()).toContain('broke')
+      expect(w.find('[data-test="group-running"]').text()).toContain('busy')
+      expect(w.find('[data-test="group-quiet"]').text()).not.toContain('fine')
+      await w.find('[data-test="group-quiet"] button').trigger('click')
+      expect(w.find('[data-test="group-quiet"]').text()).toContain('fine')
+    })
+    it('draws only Quiet, open, when nothing needs a look', async () => {
+      const w = await mountList([auto('fine')])
+      expect(w.find('[data-test="group-needs"]').exists()).toBe(false)
+      expect(w.find('[data-test="group-quiet"]').text()).toContain('fine')
+    })
   })
 })

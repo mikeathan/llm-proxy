@@ -131,6 +131,9 @@ const (
 	// ToolAgentSecrets looks in the run's own workspace for key- or token-shaped text that agents wrote, by place and kind only. It changes
 	// nothing and is offered in attended chat only (the netfindings category).
 	ToolAgentSecrets = "agent_secrets_check"
+	// ToolAuditStart starts one of the owner's network audits now, with the settings and ranges it already has. It is offered in attended chat
+	// only (the netaudit category: it scans the local network).
+	ToolAuditStart = "audit_start"
 
 	// Security/Admin
 	ToolApplyGuardrails = "security_guardrails"

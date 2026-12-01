@@ -68,6 +68,8 @@ var toolCatalog = []ToolSpec{
 	// network_scan sends connection probes to other hosts, so it is not read-only: a failed call must not let the rest
 	// of a batch run on as if nothing happened.
 	{Name: ToolNetworkScan, Category: CategoryNetaudit, Reach: ReachLAN, Gate: GateNetwork},
+	// audit_start runs an audit the owner already set up: it probes the local network, so it is gated like network_scan and never read-only.
+	{Name: ToolAuditStart, Category: CategoryNetaudit, Reach: ReachLAN, Gate: GateNetwork},
 	// network_findings reads a saved file in the run's own workspace: no network reach, so no gate and not scope-forbidden.
 	{Name: ToolNetworkFindings, Category: CategoryNetFindings, Effect: EffectReadOnly},
 	// radio_digest asks the Radio stack for its digest, a read of what it already kept: it listens to nothing, sends nothing and reaches no network.

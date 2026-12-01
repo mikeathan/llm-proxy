@@ -12,7 +12,7 @@ evidence: Phone screenshots of the dashboard (Home) and the Newsroom brief at 39
 
 **Status:** complete. Built in v0.140.0 (PR #313) with the owner's picks below; SPEC-003 2.75 and SPEC-013 1.34 hold the result.
 
-Mocks: [`compact-page-head-mocks/index.html`](compact-page-head-mocks/index.html) (`?theme=light` for paper). Renders: `case-1.png`
+Mocks: compact-page-head-mocks/index.html (deleted) (`?theme=light` for paper). Renders: `case-1.png`
 to `case-5.png` (dark). The head-action variants: `head-actions.html` and `head-actions-1.png` to `-3.png`.
 
 ## The problem (measured in the mocks, 390 × 844, no callout above the page)

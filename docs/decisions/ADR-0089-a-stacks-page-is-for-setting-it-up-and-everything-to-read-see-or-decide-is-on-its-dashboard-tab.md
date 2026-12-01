@@ -15,7 +15,7 @@ ADR-0066 moved everything to see from the Network, Radio and Agents pages to the
 reader and its feed on its own page, as "an exception for reading" (ADR-0086), because the alternative then was a second reader inside a card. After
 v0.140.0 the owner asked why the Newsroom differs from the other stacks (2026-11-25) and set the rule for every stack, present and future: *"stack
 page is for any form of configuration, setup, tweaking and modules of course"*. They chose (mocks in
-`docs/PLANS/ARCHIVE/autonomy/newsroom-on-dashboard-mocks/`) that the menu's Newsroom opens the stack page like every other stack (option 1A, not a
+mocks since deleted) that the menu's Newsroom opens the stack page like every other stack (option 1A, not a
 menu entry that opens the dashboard), that the brief keeps its layout exactly, and that "Alerts" is called **Feed**.
 
 ## Decision

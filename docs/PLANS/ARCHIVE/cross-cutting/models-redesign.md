@@ -12,7 +12,7 @@ evidence: Screens of v0.141.0 rendered with vertex's /admin/api/state (12 models
 
 **Status:** complete (built in v0.142.0; ADR-0090, SPEC-003 2.77, Constitution III.8 amended). The owner asked for a redesign ("messy, noisy, not clean"), picked option A of the first mocks (a row opens a side
 panel), liked option C's cards, asked to rethink the whole Models area, and asked for the System stats panel to name the running model.
-Open [`models-redesign-mocks/index.html`](models-redesign-mocks/index.html) (`?theme=light` for paper); `v2-1.png` to `v2-7.png` and
+Open models-redesign-mocks/index.html (deleted) (`?theme=light` for paper); `v2-1.png` to `v2-7.png` and
 `system-stats.png` are dark renders; the first options are kept in `v1.html`.
 
 ## What is wrong today (v0.141.0)
