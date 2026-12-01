@@ -105,24 +105,15 @@ func ClassOf(e ClassEvidence) DeviceClass {
 // administration service open, in one finding that lists the services. It reads the open TCP ports of hosts the scan finished,
 // the maker from the registry and the service types Nearby kept; a host the scan did not finish says nothing.
 func ClassMismatchFindings(devices []models.NetworkDevice, hosts []Host, nearby models.NearbyState, vendors VendorLookup) []Finding {
-	macByIP := make(map[string]string, len(devices))
-	for _, d := range devices {
-		if d.IP != "" {
-			macByIP[d.IP] = d.MAC
-		}
-	}
-	servicesByIP := make(map[string][]string, len(nearby.Devices))
-	for _, d := range nearby.Devices {
-		servicesByIP[d.IP] = d.Services
-	}
+	judge := newClassJudge(devices, nearby, vendors)
 	var out []Finding
 	for _, h := range hosts {
 		if !h.Up || h.Unscanned {
 			continue
 		}
-		ip := h.Addr.String()
 		ports := openTCPPorts(h)
-		class := ClassOf(ClassEvidence{Vendor: vendors.of(macByIP[ip]), Services: servicesByIP[ip], Ports: ports})
+		ip := h.Addr.String()
+		class := judge.classOf(ip, ports)
 		if class == "" {
 			continue
 		}
@@ -137,6 +128,70 @@ func ClassMismatchFindings(devices []models.NetworkDevice, hosts []Host, nearby 
 		}
 	}
 	return out
+}
+
+// classJudge names the kind of the device at an address from its maker, what it announced and its open ports.
+type classJudge struct {
+	macByIP      map[string]string
+	servicesByIP map[string][]string
+	vendors      VendorLookup
+}
+
+func newClassJudge(devices []models.NetworkDevice, nearby models.NearbyState, vendors VendorLookup) classJudge {
+	j := classJudge{macByIP: make(map[string]string, len(devices)), servicesByIP: make(map[string][]string, len(nearby.Devices)), vendors: vendors}
+	for _, d := range devices {
+		if d.IP != "" {
+			j.macByIP[d.IP] = d.MAC
+		}
+	}
+	for _, d := range nearby.Devices {
+		j.servicesByIP[d.IP] = d.Services
+	}
+	return j
+}
+
+func (j classJudge) classOf(ip string, ports []int) DeviceClass {
+	return ClassOf(ClassEvidence{Vendor: j.vendors.of(j.macByIP[ip]), Services: j.servicesByIP[ip], Ports: ports})
+}
+
+// DeviceFact is what the program itself decided about the device at an address, in its own fixed words: whether the operator
+// approved it, and its kind from the closed table. It holds no name, maker or text a device sent, so the scan tool may show it
+// to a model (the operator's names for devices never go to one: models.NetworkDevice.Name).
+type DeviceFact struct {
+	Known bool
+	Kind  DeviceClass
+}
+
+// DeviceFactsOf returns the facts for each host the inventory holds, by address. A host the inventory does not hold has none.
+func DeviceFactsOf(devices []models.NetworkDevice, hosts []Host, nearby models.NearbyState, vendors VendorLookup) map[string]DeviceFact {
+	approved := make(map[string]bool, len(devices))
+	for _, d := range devices {
+		if d.IP != "" {
+			approved[d.IP] = d.Approved
+		}
+	}
+	judge := newClassJudge(devices, nearby, vendors)
+	out := map[string]DeviceFact{}
+	for _, h := range hosts {
+		ip := h.Addr.String()
+		known, held := approved[ip]
+		if !held {
+			continue
+		}
+		out[ip] = DeviceFact{Known: known, Kind: judge.classOf(ip, openTCPPorts(h))}
+	}
+	return out
+}
+
+// Facts reads the kept Nearby state (an empty one when it cannot) and returns DeviceFactsOf.
+func (c ClassChecks) Facts(devices []models.NetworkDevice, hosts []Host) map[string]DeviceFact {
+	var state models.NearbyState
+	if c.State != nil {
+		if s, err := c.State(); err == nil {
+			state = s
+		}
+	}
+	return DeviceFactsOf(devices, hosts, state, c.Vendors)
 }
 
 func openTCPPorts(h Host) []int {

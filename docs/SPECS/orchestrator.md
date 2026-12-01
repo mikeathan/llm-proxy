@@ -1,9 +1,9 @@
 ---
 id: SPEC-005
 title: Orchestrator / Budget
-version: "1.7"
+version: "1.8"
 status: stable
-last_updated: 2026-11-26
+last_updated: 2026-12-01
 constitution_references: [VI]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,13 @@ supersedes:
 
 ## Changelog
 
+- **1.8 (2026-12-01)** — A loading model is protected only while someone still wants it (v0.151.0). The two-minute
+  `loadingGrace` of 1.7 (3) now also needs a caller to have asked for the loading model within the last 15 seconds
+  (`loadingAskWindow`; `RunningModel.AskedAt`, set at the start and on every `GetInstance` for it). A waiting chat asks every
+  `ModelStartPollInterval` (3 s) and a `/v1` client after its `Retry-After: 1`; a chat stopped while its model loaded asks no
+  more, so a request for another model may stop that load instead of waiting out the grace (vertex 2026-12-01: a new chat
+  waited 90 s behind a stopped chat's model). `proxy.WaitForClient` returns the caller's own cancel as `context.Canceled`,
+  not as a model that did not become ready, so a Stop during the wait is a cancel, not "did not finish loading within 5m".
 - **1.7 (2026-11-26)** — Local model switching and a provider's session header (v0.145.0; review
   `audits/2026-11-26-assistant-automations-service-review.md` B1–B4). (1) A start of a local model waits until the last
   server told to stop has exited, so it never finds its port still held (`awaitStopLocked`). (2) `UpdateModel` restarts

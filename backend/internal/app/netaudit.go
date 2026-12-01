@@ -275,10 +275,28 @@ func (s AppServices) NetauditNearby() netaudit.NearbyFinder {
 
 // NetauditClasses is the device-kind check the run reporter runs over a scan; nil until the services are wired.
 func (s AppServices) NetauditClasses() netaudit.ClassFinder {
+	return s.classChecks()
+}
+
+// classChecks judges device kinds from the maker, the ports and, once Nearby runs, what devices announced.
+func (s AppServices) classChecks() netaudit.ClassChecks {
 	if s.netaudit == nil || s.netaudit.Nearby == nil {
 		return netaudit.ClassChecks{}
 	}
 	return netaudit.ClassChecks{State: s.netaudit.Nearby.Collector.State, Vendors: cardMakerOf}
+}
+
+// scanDeviceFacts is the program's own words about the devices a chat scan found (approved or new, kind); none when the inventory
+// is not running or cannot be read, and the scan is shown without them.
+func (s AppServices) scanDeviceFacts(_ context.Context, hosts []netaudit.Host) map[string]netaudit.DeviceFact {
+	if s.netaudit == nil || s.netaudit.Inventory == nil {
+		return nil
+	}
+	inv, err := s.netaudit.Inventory.View()
+	if err != nil {
+		return nil
+	}
+	return s.classChecks().Facts(inv.Devices, hosts)
 }
 
 // NetauditServices is the service checks the run reporter runs over a scan's open ports; nil until the services are wired.
@@ -883,7 +901,10 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 
 	if registry := localRegistry(s.toolProvider); registry != nil {
 		registry.ScanProfiles = scanProfiles(scope)
-		registry.Use(scantool.Module(scan.Service, s.Persistence(), func(context.Context) bool { return len(scan.Readiness.Blocking()) == 0 }, s.digestSource().Digest))
+		registry.Use(scantool.Module(scantool.Deps{
+			Scanner: scan.Service, Acks: s.Persistence(), Available: func(context.Context) bool { return len(scan.Readiness.Blocking()) == 0 },
+			Digest: s.digestSource().Digest, Facts: s.scanDeviceFacts,
+		}))
 		registry.Use(findingstool.Module(s.findingsReader(), s.auditNames))
 		registry.Use(hostchecktool.Module(s.hostCheck, s.auditNames))
 		registry.Use(audittool.Module(s.startAudit, s.auditNames))

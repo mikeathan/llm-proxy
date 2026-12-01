@@ -15,11 +15,13 @@ import { useModelUse } from "../../../composables/newsroom/useModelUse"
 import { speedOf } from "../../../utils/modelUse"
 import { MODEL_USE_FAILED, MODEL_USE_KIND, MODEL_USE_NONE_TODAY, MODEL_USE_TODAY_HEADING } from "../../../constants/modelStats"
 import { toModels } from "../../../router/routes"
+import StopRunningModelButton from "../../models/StopRunningModelButton.vue"
 
 // Dashboard card · Host health: whether a model is ready, how fast it answers and how loaded this computer is. Small shows the speed and
 // the model; medium adds the trend and the load; large shows every figure. Throughput and CPU history is the client's own (the backend
 // keeps none), so it reads "since page load". The large size also lists today's calls by model (the model stats the brief reads,
-// ADR-0085). Stopping the model is on the Models page, not here.
+// ADR-0085). The loaded model can be stopped from here too (the same Stop as the Models page, asked first), so freeing the slot does not
+// need a trip to Models.
 const MB_PER_GB = 1024
 const HISTORY_CAPTION = "since page load"
 const NO_VALUE = "—"
@@ -72,6 +74,7 @@ const gpu = computed(() => {
         <StatusTag :state="activeModel.ready ? 'success' : 'running'" :label="activeModel.ready ? 'Ready' : 'Loading'" />
         <span class="max-w-[24ch] truncate font-mono text-[length:var(--text-small)] text-primary" :title="activeModel.name">{{ activeModel.name }}</span>
         <span v-if="running && size !== 'xs'" class="font-mono text-[length:var(--text-small)] text-muted" data-test="host-model-running">{{ running }}</span>
+        <StopRunningModelButton class="ml-auto" :name="activeModel.name" />
       </template>
       <template v-else>
         <StatusTag state="neutral" label="No model loaded" />

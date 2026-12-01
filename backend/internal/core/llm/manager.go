@@ -425,6 +425,9 @@ func (m *LLMRuntimeManager) GetInstance(ctx context.Context, name string) (Model
 		if err := m.checkLocalEvictionLocked(ctx, name); err != nil {
 			return ModelInstance{}, err
 		}
+		if a := m.activeModel; a != nil && a.Cfg.Name == name {
+			a.AskedAt = time.Now()
+		}
 		for {
 			cfg = m.syncPortWithActiveLocked(cfg)
 			if inst, ok := m.readyInstanceLocked(name, cfg); ok {

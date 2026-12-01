@@ -23,7 +23,10 @@ type viewPort struct {
 
 // viewHost is one device that answered. Unscanned marks one the engine did not finish: its ports are unknown, not none.
 type viewHost struct {
-	Addr      string     `json:"addr"`
+	Addr string `json:"addr"`
+	// Device and Kind are the program's own words about it (netaudit.DeviceFact): "known" or "new", and its kind.
+	Device    string     `json:"device,omitempty"`
+	Kind      string     `json:"kind,omitempty"`
 	Ports     []viewPort `json:"ports,omitempty"`
 	Unscanned bool       `json:"unscanned,omitempty"`
 }
@@ -39,13 +42,16 @@ type scanView struct {
 // viewOf reduces a result. A service name that is only the usual name for that port number, and a product name nmap gave from the
 // shape of a reply alone ("Cloudflare public DNS" for a router's DNS port), are left out, wherever they appear: marked "(guess)" they
 // were still repeated as fact, and a port with no name gives the model nothing to repeat. The report's tables still show them.
-func viewOf(res netaudit.Result) scanView {
+func viewOf(res netaudit.Result, facts map[string]netaudit.DeviceFact) scanView {
 	v := scanView{Engine: res.Engine, Hosts: []viewHost{}, Findings: []netaudit.Finding{}, Warnings: res.Warnings}
 	for _, h := range res.Hosts {
 		if !h.Up && !h.Unscanned && len(h.Ports) == 0 {
 			continue
 		}
 		vh := viewHost{Addr: h.Addr.String(), Unscanned: h.Unscanned}
+		if f, ok := facts[vh.Addr]; ok {
+			vh.Device, vh.Kind = deviceWord(f.Known), string(f.Kind)
+		}
 		for _, p := range h.Ports {
 			if p.State == "open" {
 				vh.Ports = append(vh.Ports, viewPortOf(p))
@@ -60,6 +66,14 @@ func viewOf(res netaudit.Result) scanView {
 		}
 	}
 	return v
+}
+
+// deviceWord is how the view says whether the operator approved a device.
+func deviceWord(known bool) string {
+	if known {
+		return "known"
+	}
+	return "new"
 }
 
 func viewPortOf(p netaudit.Port) viewPort {

@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.93"
+version: "2.94"
 status: stable
 last_updated: 2026-12-01
 constitution_references: []
@@ -13,6 +13,17 @@ supersedes:
 
 ## Changelog
 
+- **2.94 (2026-12-01)** — **Stop the running model where it is shown; a waiting chat is listed (v0.151.0).** (1) The header's
+  System stats panel (Running model section) and the Dashboard's Host health card (LLM and host) carry a **Stop** button
+  for the loaded local model (`StopRunningModelButton`, the same `POST /admin/api/stop` as the Models page). It asks first,
+  naming the model, because a stop ends a chat or automation using it. (2) A chat message is saved before the turn waits
+  for the run lane or a loading model (`ConversationService.Hold`), so the conversation is in the list while it waits; a
+  Stop during the wait marks the message stopped (as a Stop mid-run does) and is not reported as a failure, and a turn
+  that could not get its model keeps the error under the message (`Drop`). (3) `network_scan` lists, per device the
+  inventory holds, `"device": "known"` (the owner approved it) or `"new"`, and `"kind"` from the closed device-kind
+  table (`netaudit.DeviceFact`); the owner's names and makers are never given to the model. (4) A port rule that knows its
+  service by name (Telnet, Docker, a proxy, X11, rsync) stays quiet when the scan identified a different service on that
+  port (Dropbear SSH on 23 is not "Telnet open"); a name from the port table or no name still fires on the number.
 - **2.93 (2026-12-01)** — **Automations grouped by need; the assistant can start an audit.** The Automations list draws four groups in this order and hides an empty one: *Needs you* (the last run worked with warnings), *Failing* (the last run failed), *Running* (running or queued), *Quiet* (everything else). Quiet is folded behind a count while any other group shows, and open when it is the only one or when Select is on; the rows, columns, Run and Select behave as before. `audit_start` (netaudit category, LAN-gated, not read-only) runs one of the run's own workspace's audits through the same manual trigger as the Run button; it is offered in attended chat only (not an unattended run, not a connector chat), takes no target, and a name that is not one of that workspace's audits is refused. Two reviewed nmap scripts join the checks list (`sslv2`, `ssl-heartbleed`).
 - **2.92 (2026-12-01)** — **The panel follows the agent profile; the draft check follows the guardrails (Feature Builder A7/A6 leftovers).** `GET /admin/api/capabilities` takes an optional `profile` (an id; an unknown one is the default, a malformed one is a 400): the chat's tools are resolved with that profile's `ExcludedTools()`, and the assistant screen sends the profile the conversation runs with and reads the panel again when it changes. `draft_setup` is checked against `unattendedOffers`: the registry's offers under an unattended context with the workspace's guardrails applied, so a tool a guardrail switches off is refused with where the switch is instead of saving an automation whose every run fails. Tests: `draft_offers_test.go`, `capability_handlers_test.go`, `useCapabilityPanel.test.ts`.
 - **2.91 (2026-12-01)** — **Scan types the assistant may use (Feature Builder A3, second slice).** `GET/PUT /admin/api/netaudit/profiles` list the four ordinary scan profiles and switch one on or off (`Scope.SetProfile`, stored in `profiles_off`). Turning one **on** needs the passphrase, decided from the request's own content (a profile already on, or being turned off, asks for nothing), so it is not in the middleware's static step-up table; an unknown name is a 400; only this handler may call `SetProfile` (`TestOnlyTheProfilesHandlerSwitchesProfiles`). Network, Settings, Scanning gets a card, **Scan types the assistant may use**: a switch per type, what it is for, and in Advanced what it sends; a closed passphrase dialog leaves the switch as it was and says nothing changed. Tests: `scope_test.go`, `netaudit_profile_handlers_test.go`, `scanProfilesCard.component.test.ts`, `e2e/netaudit-scanprofiles.visual.spec.ts`.

@@ -22,6 +22,10 @@ type exposure struct {
 	// yes or no; neither is copied into a finding. It is nil for a service nmap has no way to recognise (adb, etcd and
 	// the Kubelet: nmap 7.99's service-probes file has no match for them), where only the port can be judged.
 	confirmed func(Port) bool
+	// services are the names the scan gives the service when it identifies it. A port whose service the scan identified under
+	// another name is not this service, and the rule stays quiet (Dropbear SSH on 23 is not Telnet). Empty for a rule that
+	// recognises its service another way (a product name) or not at all.
+	services []string
 	// sureSeverity and sure are for a confirmed service; portSeverity and port (with the number in %d) are for the
 	// port alone.
 	sureSeverity, sure string
@@ -46,8 +50,10 @@ func productHas(text string) func(Port) bool {
 // judge applies the exposure to one open port.
 func (e exposure) judge(p Port) (severity, evidence string, ok bool) {
 	switch {
-	case e.confirmed != nil && e.confirmed(p):
+	case e.confirmed != nil && e.confirmed(p), len(e.services) > 0 && serviceIs(e.services...)(p):
 		return e.sureSeverity, e.sure, true
+	case len(e.services) > 0 && p.Service != "" && !p.Guessed:
+		return "", "", false
 	case slices.Contains(e.ports, p.Number):
 		return e.portSeverity, fmt.Sprintf(e.port, p.Number), true
 	}
@@ -56,12 +62,12 @@ func (e exposure) judge(p Port) (severity, evidence string, ok bool) {
 
 var exposures = []exposure{
 	{
-		check: CheckTelnetOpen, ports: []int{23, 2323}, confirmed: serviceIs("telnet"),
+		check: CheckTelnetOpen, ports: []int{23, 2323}, services: []string{"telnet"},
 		sureSeverity: SeverityHigh, sure: "Telnet is open: a remote login that sends passwords and everything else unencrypted",
 		portSeverity: SeverityHigh, port: "Port %d is open, which is normally Telnet: a remote login that sends passwords unencrypted",
 	},
 	{
-		check: CheckDockerAPI, ports: []int{2375}, confirmed: serviceIs("docker"),
+		check: CheckDockerAPI, ports: []int{2375}, services: []string{"docker"},
 		sureSeverity: SeverityCritical, sure: "Docker's remote control port is open with no password; anyone on the network can run programs on this machine",
 		portSeverity: SeverityHigh, port: "Port %d is open, which is normally Docker's remote control port with no password",
 	},
@@ -71,7 +77,7 @@ var exposures = []exposure{
 	},
 	{
 		check: CheckOpenProxy, ports: []int{1080, 3128},
-		confirmed:    serviceIs("socks", "socks4", "socks5", "http-proxy", "squid-http"),
+		services:     []string{"socks", "socks4", "socks5", "http-proxy", "squid-http"},
 		sureSeverity: SeverityHigh, sure: "A proxy is open to the network; anyone on it can send their traffic through this device, which hides where it really comes from",
 		portSeverity: SeverityMedium, port: "Port %d is open, which is normally a proxy: anyone on the network could send their traffic through this device",
 	},
@@ -81,12 +87,12 @@ var exposures = []exposure{
 		portSeverity: SeverityMedium, port: "Port %d is open, which is normally Elasticsearch; older versions have no login, so its data may be open to anyone",
 	},
 	{
-		check: CheckX11Exposed, ports: []int{6000}, confirmed: serviceIs("x11"),
+		check: CheckX11Exposed, ports: []int{6000}, services: []string{"x11"},
 		sureSeverity: SeverityCritical, sure: "A graphical display server is open to the network; anyone on it may be able to see the screen and read the keyboard",
 		portSeverity: SeverityHigh, port: "Port %d is open, which is normally a graphical display server (X11): anyone on the network may be able to see the screen",
 	},
 	{
-		check: CheckRsyncExposed, ports: []int{873}, confirmed: serviceIs("rsync"),
+		check: CheckRsyncExposed, ports: []int{873}, services: []string{"rsync"},
 		sureSeverity: SeverityHigh, sure: "The file-copy service rsync is open to the network; its shared folders may be readable without a password",
 		portSeverity: SeverityMedium, port: "Port %d is open, which is normally the file-copy service rsync; its shared folders may be readable without a password",
 	},

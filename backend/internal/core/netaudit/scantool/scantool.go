@@ -32,18 +32,29 @@ type AckSource interface {
 	ReadAcks(workspaceID string) ([]models.ScanAck, error)
 }
 
-// Module builds the tool module. available hides the tool while it returns false (see netaudit.Readiness.Blocking).
-// acks, when given, keeps the findings the operator accepted out of what the model is shown. digest, when given, returns the
-// record of the audit's window (netaudit.DigestSource.Digest); the tool adds it after the scan in its own fence, and a run it
-// returns "" for (an ordinary chat) gets the scan alone.
-func Module(scanner Scanner, acks AckSource, available func(context.Context) bool, digest func(context.Context, *netaudit.CurrentScan, int) string) toolregistry.Module {
+// Deps is what the tool is built from. Scanner is required; the rest are optional.
+type Deps struct {
+	Scanner Scanner
+	// Acks keeps the findings the operator accepted out of what the model is shown.
+	Acks AckSource
+	// Available hides the tool while it returns false (see netaudit.Readiness.Blocking).
+	Available func(context.Context) bool
+	// Digest returns the record of the audit's window (netaudit.DigestSource.Digest); the tool adds it after the scan in its own
+	// fence, and a run it returns "" for (an ordinary chat) gets the scan alone.
+	Digest func(context.Context, *netaudit.CurrentScan, int) string
+	// Facts returns the program's own words about the devices the scan found (approved or new, kind), by address.
+	Facts func(context.Context, []netaudit.Host) map[string]netaudit.DeviceFact
+}
+
+// Module builds the tool module.
+func Module(d Deps) toolregistry.Module {
 	return toolregistry.Module{
 		Handlers: map[string]toolregistry.ToolHandler{
 			models.ToolNetworkScan: toolregistry.Handle(func(ctx context.Context, args scanArgs) (any, error) {
-				return run(ctx, scanner, acks, digest, args)
+				return run(ctx, d, args)
 			}),
 		},
-		Available: available,
+		Available: d.Available,
 	}
 }
 
@@ -77,7 +88,8 @@ type scanArgs struct {
 	Thorough bool `json:"thorough"`
 }
 
-func run(ctx context.Context, scanner Scanner, acks AckSource, digest func(context.Context, *netaudit.CurrentScan, int) string, args scanArgs) (any, error) {
+func run(ctx context.Context, d Deps, args scanArgs) (any, error) {
+	scanner, acks, digest := d.Scanner, d.Acks, d.Digest
 	req := netaudit.Request{Targets: args.Targets, Mode: netaudit.Mode(args.Mode), Ports: args.Ports, Thorough: args.Thorough}
 	// A network audit has its own settings, kept with the automation: they decide what is scanned and how, and nothing
 	// the model passes changes them. A run without settings (an ordinary chat or automation) uses its arguments.
@@ -100,7 +112,11 @@ func run(ctx context.Context, scanner Scanner, acks AckSource, digest func(conte
 		}
 	}
 	capChars := resultCap(ctx)
-	text, err := render(req.Mode, shown, hidden, scanBudget(capChars, digest != nil), len(res.Hosts))
+	var facts map[string]netaudit.DeviceFact
+	if d.Facts != nil {
+		facts = d.Facts(ctx, shown.Hosts)
+	}
+	text, err := render(req.Mode, scanOutcome{res: shown, facts: facts}, hidden, scanBudget(capChars, digest != nil), len(res.Hosts))
 	if err != nil || digest == nil {
 		return text, err
 	}
@@ -111,6 +127,15 @@ func run(ctx context.Context, scanner Scanner, acks AckSource, digest func(conte
 	}
 	return text, nil
 }
+
+// scanOutcome is the scan result the model is shown and the program's own facts about its devices.
+type scanOutcome struct {
+	res   netaudit.Result
+	facts map[string]netaudit.DeviceFact
+}
+
+// factsRule tells the model how to read the device words; it is fixed text.
+const factsRule = `"device": "known" is one the operator approved, "new" one they have not yet; "kind" is judged from its maker, ports and announcements. Devices the operator named have names on the Network page; you are not given them.`
 
 // fenceMargin covers the separator and the header's own growth when the digest is added.
 const fenceMargin = 60
@@ -196,13 +221,17 @@ func literalBlock(t string) (netip.Prefix, bool) {
 
 // render writes a short header, the compact view of the result as JSON inside the fenced block, and the rule for reading the
 // block. looked is how many addresses were looked at; the view lists only the ones that answered.
-func render(mode netaudit.Mode, res netaudit.Result, hidden, budget, looked int) (string, error) {
-	view, left := viewOf(res).fit(budget)
+func render(mode netaudit.Mode, out scanOutcome, hidden, budget, looked int) (string, error) {
+	res := out.res
+	view, left := viewOf(res, out.facts).fit(budget)
 	body, err := json.Marshal(view)
 	if err != nil {
 		return "", fmt.Errorf("failed to encode the scan result: %w", err)
 	}
 	header := fmt.Sprintf("network_scan %s finished with %s: %d device(s) answered of %d address(es) looked at; only the devices that answered are listed, with their open ports. %s", mode, res.Engine, devicesUp(res.Hosts), looked, findingsview.Line(res.Findings))
+	if len(out.facts) > 0 {
+		header += " " + factsRule
+	}
 	if hidden > 0 {
 		header += fmt.Sprintf(" %d finding(s) the operator has accepted are left out.", hidden)
 	}

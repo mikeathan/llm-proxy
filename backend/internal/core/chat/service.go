@@ -80,6 +80,10 @@ func (s *Service) Run(ctx context.Context, req *Request, log logging.Logger) (Ex
 	s.replaceTurn(req.WorkspaceID, turn, log)
 	defer s.finishTurn(req.WorkspaceID, turn)
 
+	// Save the message before any wait (the lane, a loading model), so the chat is listed while it waits and a Stop
+	// during the wait keeps it.
+	held := s.hold(req, log)
+
 	runCtx := execCtx
 	if s.lane != nil {
 		// Every turn is admitted through the scheduler: an interactive chat preempts a running automation in its lane,
@@ -91,13 +95,39 @@ func (s *Service) Run(ctx context.Context, req *Request, log logging.Logger) (Ex
 			// Cancelled while waiting, or the preempted automation did not stop in time: the same as an explicit
 			// cancel, with no failed-run artifacts.
 			log.Info("assistant run not admitted to the run lane", "workspace", req.WorkspaceID, "error", err)
+			s.drop(req, held, context.Canceled, log)
 			return ExecuteResult{}, nil
 		}
 		defer release()
 		turn.granted.Store(true)
 		runCtx = claimed
 	}
-	return s.execute(runCtx, req, log)
+	return s.execute(runCtx, req, held, log)
+}
+
+// heldRequest is what Hold and Drop need of a turn.
+func (s *Service) heldRequest(req *Request, log logging.Logger) ExecuteRequest {
+	return ExecuteRequest{
+		WorkspaceID: req.WorkspaceID, ConversationID: req.ConversationID, Message: req.Message,
+		ContextVersion: req.ContextVersion, Timezone: s.zone(req.Timezone), Log: log, Events: s.deps.Events(),
+	}
+}
+
+// hold saves the turn's message before it waits and reports whether it did; a failed save is logged and the turn runs
+// as before (Execute saves the message itself).
+func (s *Service) hold(req *Request, log logging.Logger) bool {
+	if err := s.exec.Hold(s.heldRequest(req, log)); err != nil {
+		log.Warn("could not save the message before the run waits", "workspace", req.WorkspaceID, "error", err)
+		return false
+	}
+	return true
+}
+
+// drop ends a held turn that never reached Execute (see ConversationService.Drop).
+func (s *Service) drop(req *Request, held bool, cause error, log logging.Logger) {
+	if held {
+		s.exec.Drop(s.heldRequest(req, log), cause)
+	}
 }
 
 // ErrNotAdmitted is a lease the run lane did not grant: the call was cancelled or timed out while it waited.
@@ -214,11 +244,17 @@ func (s *Service) RunningModel(workspaceID string) string {
 	return ""
 }
 
-func (s *Service) execute(ctx context.Context, req *Request, log logging.Logger) (ExecuteResult, error) {
+func (s *Service) execute(ctx context.Context, req *Request, held bool, log logging.Logger) (ExecuteResult, error) {
 	client, err := s.acquireClient(ctx, log, req)
+	if errors.Is(err, context.Canceled) {
+		// Stopped while its model was loading: a cancel, not a failure.
+		s.drop(req, held, err, log)
+		return ExecuteResult{}, nil
+	}
 	if err != nil {
 		// Surface on the event bus so the client renders a visible error instead of hanging.
 		s.publishRunError(req, err.Error())
+		s.drop(req, held, err, log)
 		return ExecuteResult{}, err
 	}
 
@@ -252,7 +288,7 @@ func (s *Service) execute(ctx context.Context, req *Request, log logging.Logger)
 	result, execErr := s.exec.Execute(ctx, ExecuteRequest{
 		WorkspaceID: req.WorkspaceID, ConversationID: req.ConversationID, Message: req.Message, ContextVersion: req.ContextVersion,
 		Timezone: s.zone(req.Timezone), Agent: req.Agent, ExcludeTools: req.ExcludeTools, Log: procLog, Provider: s.deps.ToolProvider(),
-		Client: client, Engine: s.deps.Engine(), Events: s.deps.Events(), Recorder: recorder,
+		Client: client, Engine: s.deps.Engine(), Events: s.deps.Events(), Recorder: recorder, Held: held,
 	})
 	if execErr != nil {
 		if errors.Is(execErr, context.Canceled) {
@@ -309,8 +345,8 @@ func (s *Service) acquireClient(ctx context.Context, log logging.Logger, req *Re
 		Timeout:      models.ModelStartWaitTimeout,
 		OnStarting:   func() { s.publishModelStarting(req) },
 	})
-	if err == nil {
-		return client, nil
+	if err == nil || errors.Is(err, context.Canceled) {
+		return client, err
 	}
 	if errors.Is(err, models.ErrModelStarting) {
 		return nil, fmt.Errorf("the model did not finish loading within %v; try again", models.ModelStartWaitTimeout)

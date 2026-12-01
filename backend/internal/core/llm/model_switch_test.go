@@ -238,3 +238,56 @@ func TestGetInstance_AnOpenPortIsNotALoadedModel(t *testing.T) {
 		t.Fatal("a model whose port is open but whose window was never reported is still loading; it must not be stopped")
 	}
 }
+
+// A load whose caller went away (the chat was stopped while its model was loading) protects nothing: a request for
+// another model may stop it instead of waiting out the whole loading grace (vertex 2026-12-01: a stopped chat's model
+// held a new chat on another model for 90 s).
+func TestGetInstance_ALoadNobodyAsksForMayBeStopped(t *testing.T) {
+	defer utils.SetExecCommandContext(fakeCmd())()
+	defer utils.SetPortReady(func(int) bool { return false })()
+	setupModelFile(t, "/tmp/model-b3g.gguf")
+	setupModelFile(t, "/tmp/model-b3h.gguf")
+
+	m := llm.New([]models.ModelConfig{
+		{Name: "a", Path: "/tmp/model-b3g.gguf", Port: 9110},
+		{Name: "b", Path: "/tmp/model-b3h.gguf", Port: 9111},
+	}, "127.0.0.1", time.Minute)
+	defer m.Shutdown()
+
+	if _, err := m.EnsureModel(context.Background(), "a"); !errors.Is(err, models.ErrModelStarting) {
+		t.Fatalf("EnsureModel(a) = %v, want ErrModelStarting", err)
+	}
+	// a's caller stopped asking a while ago; the load itself is still young.
+	m.ActiveModel().AskedAt = time.Now().Add(-time.Minute)
+
+	if _, err := m.EnsureModel(context.Background(), "b"); !errors.Is(err, models.ErrModelStarting) {
+		t.Fatalf("EnsureModel(b) = %v, want ErrModelStarting (b starting)", err)
+	}
+	if a := m.ActiveModel(); a == nil || a.Cfg.Name != "b" {
+		t.Fatal("a load nobody asks for any more must give way to b")
+	}
+}
+
+// A caller still waiting for its model keeps asking, and each ask keeps the load protected.
+func TestGetInstance_AskingAgainKeepsALoadProtected(t *testing.T) {
+	defer utils.SetExecCommandContext(fakeCmd())()
+	defer utils.SetPortReady(func(int) bool { return false })()
+	setupModelFile(t, "/tmp/model-b3i.gguf")
+	setupModelFile(t, "/tmp/model-b3j.gguf")
+
+	m := llm.New([]models.ModelConfig{
+		{Name: "a", Path: "/tmp/model-b3i.gguf", Port: 9112},
+		{Name: "b", Path: "/tmp/model-b3j.gguf", Port: 9113},
+	}, "127.0.0.1", time.Minute)
+	defer m.Shutdown()
+
+	_, _ = m.EnsureModel(context.Background(), "a")
+	m.ActiveModel().AskedAt = time.Now().Add(-time.Minute)
+	if _, err := m.EnsureModel(context.Background(), "a"); !errors.Is(err, models.ErrModelStarting) {
+		t.Fatalf("EnsureModel(a) again = %v, want ErrModelStarting", err)
+	}
+	_, _ = m.EnsureModel(context.Background(), "b")
+	if a := m.ActiveModel(); a == nil || a.Cfg.Name != "a" {
+		t.Fatal("a load its caller is still asking for must be left to finish")
+	}
+}

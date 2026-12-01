@@ -20,6 +20,9 @@ type RunningModel struct {
 	Cancel     context.CancelFunc
 	Started    time.Time
 	LastUsed   time.Time
+	// AskedAt is the last time a caller asked for this model: its start, or a "still loading?" poll. A load nobody has
+	// asked about lately (its run was stopped) is not protected from a request for another model (stillLoadingLocked).
+	AskedAt    time.Time
 	Logs       *logging.BufferLogger
 	Throughput *metrics.TokenTracker
 
