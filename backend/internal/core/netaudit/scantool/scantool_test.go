@@ -38,7 +38,7 @@ func call(t *testing.T, s Scanner, available func(context.Context) bool, ctx con
 
 func callWithAcks(t *testing.T, s Scanner, acks AckSource, available func(context.Context) bool, ctx context.Context, args string) (any, error) {
 	t.Helper()
-	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(s, acks, available, nil))
+	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(Deps{Scanner: s, Acks: acks, Available: available, Digest: nil}))
 	return r.ExecuteTool(ctx, proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolNetworkScan, Arguments: args}})
 }
 
@@ -177,7 +177,7 @@ func TestTool_OtherRefusalsAskNothingOfTheOwner(t *testing.T) {
 
 func TestTool_IsHiddenWhileUnavailable(t *testing.T) {
 	ready := false
-	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(&fakeScanner{}, nil, func(context.Context) bool { return ready }, nil))
+	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(Deps{Scanner: &fakeScanner{}, Acks: nil, Available: func(context.Context) bool { return ready }, Digest: nil}))
 	has := func() bool {
 		tools, _ := r.ListTools(context.Background())
 		for _, tl := range tools {
@@ -203,7 +203,7 @@ func TestRender_HeaderSeparatesOpenPortsFromCheckFindings(t *testing.T) {
 		{Device: "192.168.1.5", Port: 22, Proto: "tcp", Check: netaudit.CheckOpenPort, Severity: netaudit.SeverityInfo},
 		{Device: "192.168.1.5", Port: 445, Proto: "tcp", Check: netaudit.CheckOpenPort, Severity: netaudit.SeverityInfo},
 	}
-	text, err := render(netaudit.ModeChecks, netaudit.Result{Engine: "nmap", Findings: ports}, 0, 10000, 0)
+	text, err := render(netaudit.ModeChecks, scanOutcome{res: netaudit.Result{Engine: "nmap", Findings: ports}}, 0, 10000, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestRender_HeaderSeparatesOpenPortsFromCheckFindings(t *testing.T) {
 	}
 
 	smb := netaudit.Finding{Device: "192.168.1.5", Port: 445, Proto: "tcp", Check: netaudit.CheckSMBv1, Severity: netaudit.SeverityHigh}
-	text, _ = render(netaudit.ModeChecks, netaudit.Result{Engine: "nmap", Findings: append(ports, smb, smb)}, 0, 10000, 0)
+	text, _ = render(netaudit.ModeChecks, scanOutcome{res: netaudit.Result{Engine: "nmap", Findings: append(ports, smb, smb)}}, 0, 10000, 0)
 	if strings.Contains(text, findingsview.NoCheckFindings) || !strings.Contains(text, "2 check finding(s): "+netaudit.CheckTitle(netaudit.CheckSMBv1)+" (2)") {
 		t.Errorf("the checks' findings must be counted and named once each:\n%s", text)
 	}
@@ -334,7 +334,7 @@ func TestRender_HeaderCountsTheDevicesThatAnsweredFromTheTypedHosts(t *testing.T
 		up("192.168.1.1", netaudit.Port{Number: 23, Proto: "tcp", State: "open"}), up("192.168.1.2"), up("192.168.1.3"),
 		{Addr: netip.MustParseAddr("192.168.1.4")}, {Addr: netip.MustParseAddr("192.168.1.5")},
 	}}
-	text, err := render(netaudit.ModeChecks, res, 0, 10000, len(res.Hosts))
+	text, err := render(netaudit.ModeChecks, scanOutcome{res: res}, 0, 10000, len(res.Hosts))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +345,7 @@ func TestRender_HeaderCountsTheDevicesThatAnsweredFromTheTypedHosts(t *testing.T
 
 func callWithDigest(t *testing.T, digest func(context.Context, *netaudit.CurrentScan, int) string) string {
 	t.Helper()
-	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(&fakeScanner{res: netaudit.Result{Engine: "nmap"}}, nil, nil, digest))
+	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(Deps{Scanner: &fakeScanner{res: netaudit.Result{Engine: "nmap"}}, Acks: nil, Available: nil, Digest: digest}))
 	out, err := r.ExecuteTool(context.Background(), proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolNetworkScan, Arguments: `{"mode":"checks"}`}})
 	if err != nil {
 		t.Fatal(err)
@@ -379,10 +379,10 @@ func TestTool_NoDigestMeansTheResultIsUnchanged(t *testing.T) {
 func TestTool_TheDigestIsGivenTheScanBeingMade(t *testing.T) {
 	var got *netaudit.CurrentScan
 	res := netaudit.Result{Engine: "nmap", Hosts: []netaudit.Host{{Addr: netip.MustParseAddr("10.0.0.1"), Up: true, Ports: []netaudit.Port{{Number: 80, Proto: "tcp", State: "open"}}}}}
-	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(&fakeScanner{res: res}, nil, nil, func(_ context.Context, c *netaudit.CurrentScan, _ int) string {
+	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(Deps{Scanner: &fakeScanner{res: res}, Digest: func(_ context.Context, c *netaudit.CurrentScan, _ int) string {
 		got = c
 		return "d"
-	}))
+	}}))
 	if _, err := r.ExecuteTool(context.Background(), proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolNetworkScan, Arguments: `{"mode":"checks"}`}}); err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +397,7 @@ func TestTool_OnlyTheDevicesThatAnsweredAreListed(t *testing.T) {
 		hosts = append(hosts, netaudit.Host{Addr: netip.MustParseAddr(fmt.Sprintf("10.0.0.%d", i)), Up: i == 7})
 	}
 	hosts = append(hosts, netaudit.Host{Addr: netip.MustParseAddr("10.0.1.1"), Unscanned: true})
-	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(&fakeScanner{res: netaudit.Result{Engine: "nmap", Hosts: hosts}}, nil, nil, nil))
+	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(Deps{Scanner: &fakeScanner{res: netaudit.Result{Engine: "nmap", Hosts: hosts}}, Acks: nil, Available: nil, Digest: nil}))
 	out, err := r.ExecuteTool(context.Background(), proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolNetworkScan, Arguments: `{"mode":"checks"}`}})
 	if err != nil {
 		t.Fatal(err)
@@ -437,7 +437,7 @@ func TestTool_AFullSubnetResultFitsTheResultCapWithNoCut(t *testing.T) {
 	digest := func(_ context.Context, _ *netaudit.CurrentScan, budget int) string {
 		return strings.Repeat("d", min(budget, 5000))
 	}
-	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(&fakeScanner{res: res}, nil, nil, digest))
+	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(Deps{Scanner: &fakeScanner{res: res}, Acks: nil, Available: nil, Digest: digest}))
 	const capChars = 10238 // the cap on the vertex run that was cut
 	ctx := models.WithResultCap(context.Background(), capChars)
 	out, err := r.ExecuteTool(ctx, proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolNetworkScan, Arguments: `{"mode":"checks"}`}})
@@ -464,7 +464,7 @@ func TestTool_AFullSubnetResultFitsTheResultCapWithNoCut(t *testing.T) {
 }
 
 func TestTool_ASmallCapStatesWhatItLeavesOutAndNeverCutsAnEntry(t *testing.T) {
-	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(&fakeScanner{res: vertexShapedResult()}, nil, nil, nil))
+	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(Deps{Scanner: &fakeScanner{res: vertexShapedResult()}}))
 	ctx := models.WithResultCap(context.Background(), 3000)
 	out, err := r.ExecuteTool(ctx, proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolNetworkScan, Arguments: `{"mode":"checks"}`}})
 	if err != nil {
@@ -494,7 +494,7 @@ func TestTool_NoGuessedNameReachesTheModelByAnyPath(t *testing.T) {
 	}}
 	finding := netaudit.Finding{Device: "10.0.0.1", Port: 7000, Proto: "tcp", Check: netaudit.CheckTelnetOpen, Severity: "high", Service: "afs3-fileserver (guess)", Version: "Cloudflare public DNS (guess)"}
 	res := netaudit.Result{Engine: "nmap", Hosts: []netaudit.Host{host}, Findings: append(netaudit.FindingsOf([]netaudit.Host{host}), finding)}
-	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(&fakeScanner{res: res}, nil, nil, nil))
+	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(Deps{Scanner: &fakeScanner{res: res}, Acks: nil, Available: nil, Digest: nil}))
 	out, err := r.ExecuteTool(context.Background(), proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolNetworkScan, Arguments: `{"mode":"checks"}`}})
 	if err != nil {
 		t.Fatal(err)
@@ -507,5 +507,30 @@ func TestTool_NoGuessedNameReachesTheModelByAnyPath(t *testing.T) {
 	}
 	if !strings.Contains(text, `"service":"ssh"`) || !strings.Contains(text, `"version":"9.6p1"`) && !strings.Contains(text, "OpenSSH") {
 		t.Errorf("a confirmed service stays:\n%s", text)
+	}
+}
+
+// The model reads whether the operator approved each listed device and its kind, as fixed words; the facts are asked for the hosts
+// the scan found.
+func TestTool_ListsTheProgramsOwnWordsAboutEachDevice(t *testing.T) {
+	hosts := []netaudit.Host{{Addr: netip.MustParseAddr("10.0.0.5"), Up: true}, {Addr: netip.MustParseAddr("10.0.0.6"), Up: true}, {Addr: netip.MustParseAddr("10.0.0.7"), Up: true}}
+	var asked int
+	facts := func(_ context.Context, hs []netaudit.Host) map[string]netaudit.DeviceFact {
+		asked = len(hs)
+		return map[string]netaudit.DeviceFact{"10.0.0.5": {Known: true, Kind: netaudit.ClassCamera}, "10.0.0.6": {}}
+	}
+	r := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module(Deps{Scanner: &fakeScanner{res: netaudit.Result{Engine: "portprobe", Hosts: hosts}}, Facts: facts}))
+	out, err := r.ExecuteTool(context.Background(), proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolNetworkScan, Arguments: `{"mode":"discover"}`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := out.(string)
+	for _, want := range []string{`{"addr":"10.0.0.5","device":"known","kind":"camera"}`, `{"addr":"10.0.0.6","device":"new"}`, `{"addr":"10.0.0.7"}`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("result lacks %s:\n%s", want, text)
+		}
+	}
+	if asked != 3 {
+		t.Errorf("facts asked for %d hosts, want 3", asked)
 	}
 }

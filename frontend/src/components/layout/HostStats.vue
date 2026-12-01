@@ -14,6 +14,7 @@ import Meter from "../common/display/Meter.vue"
 import MicroLabel from "../common/display/MicroLabel.vue"
 import Sparkline from "../common/display/Sparkline.vue"
 import StatCard from "../common/display/StatCard.vue"
+import StopRunningModelButton from "../models/StopRunningModelButton.vue"
 
 // Host stats in the top strip (every destination): CPU, memory, GPU core and
 // token throughput at a glance, with the detail one click away. The polling
@@ -96,10 +97,13 @@ const running = computed(() => {
       <section class="flex flex-col gap-2 border-b border-hairline p-3" data-test="running-model">
         <MicroLabel>Running model</MicroLabel>
         <template v-if="running">
-          <p class="m-0 flex items-center gap-2 text-primary">
-            <span class="size-2 flex-none rounded-full" :class="activeModel?.ready ? 'bg-state-success' : 'bg-state-running'" aria-hidden="true" />
-            <span class="min-w-0 truncate font-medium" :title="running.name">{{ running.name }}</span>
-          </p>
+          <div class="flex items-center gap-2">
+            <p class="m-0 flex min-w-0 flex-1 items-center gap-2 text-primary">
+              <span class="size-2 flex-none rounded-full" :class="activeModel?.ready ? 'bg-state-success' : 'bg-state-running'" aria-hidden="true" />
+              <span class="min-w-0 truncate font-medium" :title="running.name">{{ running.name }}</span>
+            </p>
+            <StopRunningModelButton :name="running.name" />
+          </div>
           <dl class="m-0 flex flex-col gap-1 font-mono text-[length:var(--text-small)] text-secondary">
             <div class="flex justify-between gap-2"><dt class="sr-only">Port and state</dt><dd class="m-0">{{ running.where }}</dd><dd v-if="running.up" class="m-0 tabular-nums">{{ running.up }}</dd></div>
             <div v-if="running.lastCall" class="flex justify-between gap-2"><dt class="text-muted">Last call</dt><dd class="m-0">{{ running.lastCall }}</dd></div>

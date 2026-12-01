@@ -136,12 +136,19 @@ func (m *LLMRuntimeManager) clearSlotLocked(ctx context.Context) (retry bool, er
 // another model. Without it two callers wanting different models stopped each other's server before either was ready.
 const loadingGrace = 2 * time.Minute
 
-// stillLoadingLocked reports whether the active local model is still loading and within loadingGrace. llama-server opens
+// loadingAskWindow is how long a load stays protected after the last time a caller asked for it. A waiting caller asks
+// every few seconds (a chat every models.ModelStartPollInterval, a /v1 client after its Retry-After of 1 s); a load
+// whose run was stopped is asked for by nobody, and must not hold back another model for the rest of loadingGrace.
+const loadingAskWindow = 15 * time.Second
+
+// stillLoadingLocked reports whether the active local model is still loading, within loadingGrace, and still wanted
+// (asked for within loadingAskWindow). llama-server opens
 // its port before the model has loaded, so "loaded" is the window the server has reported (servingCtxSynced), not an
 // open port.
 func (m *LLMRuntimeManager) stillLoadingLocked() bool {
 	a := m.activeModel
-	return a != nil && !a.Exited() && !m.servingCtxSynced[a.Cfg.Name] && time.Since(a.Started) < loadingGrace
+	return a != nil && !a.Exited() && !m.servingCtxSynced[a.Cfg.Name] && time.Since(a.Started) < loadingGrace &&
+		time.Since(a.AskedAt) < loadingAskWindow
 }
 
 type explicitStartKey struct{}

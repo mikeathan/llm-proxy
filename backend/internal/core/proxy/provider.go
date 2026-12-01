@@ -159,6 +159,10 @@ func WaitForClient(ctx context.Context, get func() (Client, error), w ModelWait)
 		}
 		select {
 		case <-waitCtx.Done():
+			if ctx.Err() != nil {
+				// The caller stopped waiting (a Stop): that is a cancel, not a model that failed to load.
+				return nil, ctx.Err()
+			}
 			return nil, fmt.Errorf("model %s did not become ready within %v: %w", w.ModelName, w.Timeout, err)
 		case <-time.After(w.PollInterval):
 		}

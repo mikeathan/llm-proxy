@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -429,6 +430,8 @@ func TestHandleAssistant_NoTargetModelPublishesErrorEvent(t *testing.T) {
 
 	service := mocks.NewMockAssistantService(mockClient, mockLimiter, engine, mocks.NewMockDynamicTools(nil))
 	service.EventBusRef = eventBus
+	tmp := t.TempDir()
+	service.PersistenceMgr = persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
 	// SelectModels() defaults to "" so the actionable "no primary model" path fires.
 
 	svc := New(service, nil)
@@ -477,6 +480,8 @@ func TestHandleAssistant_NoTargetModelPublishesErrorEvent_EmptyConversation(t *t
 
 	service := mocks.NewMockAssistantService(mockClient, mockLimiter, engine, mocks.NewMockDynamicTools(nil))
 	service.EventBusRef = eventBus
+	tmp := t.TempDir()
+	service.PersistenceMgr = persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
 
 	svc := New(service, nil)
 
@@ -612,7 +617,7 @@ func TestAssistant_UseHelpersReachesTheRun(t *testing.T) {
 			if err := json.Unmarshal([]byte(tc.body), &payload); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := svc.execute(context.Background(), &payload, logging.NewNopLogger()); err != nil {
+			if _, err := svc.execute(context.Background(), &payload, false, logging.NewNopLogger()); err != nil {
 				t.Fatalf("execute: %+v", err)
 			}
 			if capture.asked != tc.want {
@@ -632,7 +637,7 @@ func TestAssistant_AgentReachesTheRun(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"workspace_id":"ws","message":"compare A and B","agent":"research"}`), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.execute(context.Background(), &payload, logging.NewNopLogger()); err != nil {
+	if _, err := svc.execute(context.Background(), &payload, false, logging.NewNopLogger()); err != nil {
 		t.Fatalf("execute: %+v", err)
 	}
 	if capture.agent != "research" {
@@ -679,6 +684,10 @@ type ctxService struct {
 	agent string
 }
 
+func (s *ctxService) Hold(ExecuteRequest) error { return nil }
+
+func (s *ctxService) Drop(ExecuteRequest, error) {}
+
 func (s *ctxService) Execute(ctx context.Context, req ExecuteRequest) (ExecuteResult, error) {
 	s.asked = models.HelpersRequested(ctx)
 	s.agent = req.Agent
@@ -696,4 +705,101 @@ func (p *namedProvider) GetClient(context.Context) (proxy.Client, error) {
 func (p *namedProvider) GetClientForModel(_ context.Context, name string) (proxy.Client, error) {
 	p.asked = append(p.asked, name)
 	return &mocks.MockLLMClient{}, nil
+}
+
+// A chat waiting for its model is saved before it waits, so the conversation list shows it; stopping it then marks it
+// stopped instead of losing it, and is not reported as a failure (vertex 2026-12-01: a stopped chat vanished and the
+// log said "did not finish loading within 5m0s" 8 s in).
+func TestAssistant_AChatWaitingForItsModelIsSavedAndAStopKeepsIt(t *testing.T) {
+	restore := models.ModelStartPollInterval
+	models.ModelStartPollInterval = time.Millisecond
+	defer func() { models.ModelStartPollInterval = restore }()
+
+	bus := eventbus.NewBus()
+	defer bus.Stop()
+	service := mocks.NewMockAssistantService(nil, nil, nil, nil)
+	service.Client = &mocks.ColdStartProvider{Starting: 1 << 30}
+	service.EventBusRef = bus
+	tmp := t.TempDir()
+	service.PersistenceMgr = persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
+	svc := New(service, nil)
+	events, _ := bus.Subscribe("ws-wait", assistant.ChannelAssistant)
+
+	type outcome struct{ err error }
+	done := make(chan outcome, 1)
+	go func() {
+		_, err := svc.Run(context.Background(), &Request{WorkspaceID: "ws-wait", ConversationID: "conv-wait", Message: "scan my network"}, logging.NewNopLogger())
+		done <- outcome{err}
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		briefs, _ := service.PersistenceMgr.ListSessions("ws-wait")
+		if len(briefs) == 1 && briefs[0].ID == "conv-wait" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the waiting chat is not in the conversation list")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	svc.Cancel("ws-wait", logging.NewNopLogger())
+	if got := <-done; got.err != nil {
+		t.Fatalf("Run after Stop = %v, want no error (a stop is not a failure)", got.err)
+	}
+
+	session, err := service.PersistenceMgr.ReadSession("ws-wait", "conv-wait")
+	if err != nil || session == nil {
+		t.Fatalf("ReadSession = %v, %v; want the stopped chat kept", session, err)
+	}
+	users := 0
+	last := -1
+	for i, m := range session.History {
+		if m.Role == proxy.UserRole {
+			users++
+			last = i
+		}
+	}
+	if users != 1 || session.History[last].Content != "scan my network" {
+		t.Fatalf("history = %+v, want the one message", session.History)
+	}
+	if !slices.Contains(session.CancelledIndices, last) {
+		t.Errorf("cancelled = %v, want the message marked stopped (%d)", session.CancelledIndices, last)
+	}
+	for len(events) > 0 {
+		if ev := <-events; ev.Type == assistant.EventError {
+			t.Errorf("a stop published an error event: %+v", ev.Payload)
+		}
+	}
+}
+
+// A held message is not added a second time when the turn runs.
+func TestAssistant_AHeldMessageIsSavedOnce(t *testing.T) {
+	logger := logging.NewNopLogger()
+	mockMCP := mocks.NewMockDynamicTools(nil)
+	mockMCP.SetToolsResult(nil)
+	engine := toolregistry.NewEngine(mockMCP, logger)
+	reply := &mocks.MockLLMClient{Response: proxy.ChatResponse{Choices: []proxy.Choice{{Message: proxy.Message{Role: proxy.AssistantRole, Content: "hi"}}}}}
+	service := mocks.NewMockAssistantService(&mocks.MockLLMClientProvider{Client: reply}, &mocks.MockRateLimiter{}, engine, mockMCP)
+	tmp := t.TempDir()
+	service.PersistenceMgr = persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
+	svc := New(service, nil)
+
+	if _, err := svc.Run(context.Background(), &Request{WorkspaceID: "ws-once", ConversationID: "conv-once", Message: "hello"}, logger); err != nil {
+		t.Fatal(err)
+	}
+	session, err := service.PersistenceMgr.ReadSession("ws-once", "conv-once")
+	if err != nil || session == nil {
+		t.Fatalf("ReadSession = %v, %v", session, err)
+	}
+	users := 0
+	for _, m := range session.History {
+		if m.Role == proxy.UserRole {
+			users++
+		}
+	}
+	if users != 1 {
+		t.Fatalf("user messages = %d, want 1: %+v", users, session.History)
+	}
 }

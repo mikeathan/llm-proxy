@@ -250,6 +250,7 @@ func (p *LocalProvider) StartModel(ctx context.Context) error {
 		Cancel:     cancel,
 		Started:    time.Now(),
 		LastUsed:   time.Now(),
+		AskedAt:    time.Now(),
 		Logs:       logBuf,
 		Throughput: tokens,
 	}

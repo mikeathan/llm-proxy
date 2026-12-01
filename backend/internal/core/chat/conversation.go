@@ -33,10 +33,18 @@ type ExecuteRequest struct {
 	Engine       assistant.Engine
 	Events       assistant.EventPublisher
 	Recorder     assistant.EventRecorder // nil: the turn is not recorded
+	// Held means Hold already saved Message as the conversation's last message, so Execute does not add it again.
+	Held bool
 }
 
 // ConversationService encapsulates the stateful agent turn execution.
 // The chat service (core/chat) admits the turn and calls Execute; the HTTP handler only decodes and encodes.
 type ConversationService interface {
+	// Hold saves the turn's message before the turn waits for the run lane or a loading model, so the conversation is
+	// listed while it waits and a Stop during the wait does not lose it.
+	Hold(req ExecuteRequest) error
+	// Drop ends a held turn that never reached Execute: a cancel marks its message stopped, any other cause is saved
+	// under it as the turn's error.
+	Drop(req ExecuteRequest, cause error)
 	Execute(ctx context.Context, req ExecuteRequest) (ExecuteResult, error)
 }

@@ -60,7 +60,7 @@ func (s *conversationService) Execute(ctx context.Context, req ExecuteRequest) (
 	workspaceID, conversationID, message, timezone := req.WorkspaceID, req.ConversationID, req.Message, req.Timezone
 	log, events := req.Log, req.Events
 	if workspaceID == "" {
-		workspaceID = "default"
+		workspaceID = defaultWorkspaceID
 	}
 
 	// 1. Resolve or create session
@@ -79,7 +79,7 @@ func (s *conversationService) Execute(ctx context.Context, req ExecuteRequest) (
 
 	// 3. Build or update history under the run's prompt profile
 	runProfile := s.resolveProfile(ctx, workspaceID, session, req.Agent)
-	s.initSession(session, workspaceID, message, conversationSystemMessage(s.persistence, session, chatZone, runProfile, useNativeTools), log)
+	s.initSession(session, workspaceID, turnMessage{text: message, held: req.Held}, conversationSystemMessage(s.persistence, session, chatZone, runProfile, useNativeTools), log)
 
 	// The turn's run record rides on its user message: set now so mid-run
 	// checkpoints carry the model and start, finished when the agent returns.
@@ -219,9 +219,18 @@ func (s *conversationService) resolveProfile(ctx context.Context, workspaceID st
 	return s.deps.Profiles().Resolve(profile.KindAssistant, agent, session.Profile, workspaceDefault)
 }
 
-// initSession puts the turn's user message into the session, under the current system message, and saves it.
-func (s *conversationService) initSession(session *models.AssistantSession, workspaceID, message, system string, log logging.Logger) {
-	session.History = append(session.History, proxy.Message{Role: proxy.UserRole, Content: message})
+// turnMessage is the turn's user message; held means Hold already saved it as the session's last message.
+type turnMessage struct {
+	text string
+	held bool
+}
+
+// initSession puts the turn's user message into the session (unless Hold already did), under the current system
+// message, and saves it.
+func (s *conversationService) initSession(session *models.AssistantSession, workspaceID string, msg turnMessage, system string, log logging.Logger) {
+	if !msg.held || !endsWithUserMessage(session.History, msg.text) {
+		session.History = append(session.History, proxy.Message{Role: proxy.UserRole, Content: msg.text})
+	}
 	session.History = withSystemMessage(session.History, system)
 	// Only the stored file's last-resort ceiling: the model's prompt is bounded by the sieve (context_budget), so a
 	// smaller cap here would drop the conversation itself (it once kept only the first question and the newest turn).
@@ -230,6 +239,52 @@ func (s *conversationService) initSession(session *models.AssistantSession, work
 	// Persist early so the session appears in the conversation sidebar
 	if pErr := s.persistence.WriteSession(workspaceID, session); pErr != nil {
 		log.Warn("failed to persist session on user message", "error", pErr)
+	}
+}
+
+// defaultWorkspaceID is the workspace a turn that names none runs in.
+const defaultWorkspaceID = "default"
+
+// endsWithUserMessage reports whether history's last message is the user message text.
+func endsWithUserMessage(history []proxy.Message, text string) bool {
+	n := len(history)
+	return n > 0 && history[n-1].Role == proxy.UserRole && history[n-1].Content == text
+}
+
+// Hold saves the turn's message before the turn waits for the run lane or its model (Execute adds the system message
+// when it runs), so the conversation is listed while it waits and a Stop during the wait leaves it on disk.
+func (s *conversationService) Hold(req ExecuteRequest) error {
+	workspaceID := cmp.Or(req.WorkspaceID, defaultWorkspaceID)
+	session, err := s.resolveSession(workspaceID, req.ConversationID, req.ContextVersion, req.Timezone, req.Log)
+	if err != nil {
+		return fmt.Errorf("hold the message: %w", err)
+	}
+	session.History = append(session.History, proxy.Message{Role: proxy.UserRole, Content: req.Message})
+	if err := s.persistence.WriteSession(workspaceID, session); err != nil {
+		return fmt.Errorf("hold the message: %w", err)
+	}
+	return nil
+}
+
+// Drop ends a held turn that never reached Execute. A cancel (a Stop, or the run lane refusing the turn) marks the
+// message stopped, as a Stop mid-run does; any other cause is saved under it as the turn's error, so a reload shows why
+// it never ran. The run's end is published either way so the chat stops showing it as running.
+func (s *conversationService) Drop(req ExecuteRequest, cause error) {
+	workspaceID := cmp.Or(req.WorkspaceID, defaultWorkspaceID)
+	session, err := s.persistence.ReadSession(workspaceID, req.ConversationID)
+	if err != nil || session == nil || !endsWithUserMessage(session.History, req.Message) {
+		return
+	}
+	if errors.Is(cause, context.Canceled) {
+		session.CancelledIndices = append(session.CancelledIndices, len(session.History)-1)
+	} else {
+		session.History = append(session.History, proxy.Message{Role: proxy.AssistantRole, Error: cause.Error()})
+	}
+	if err := s.persistence.WriteSession(workspaceID, session); err != nil && req.Log != nil {
+		req.Log.Warn("failed to save a turn that never ran", "error", err, "session", session.ID)
+	}
+	if req.Events != nil {
+		endAssistantRun(req.Events, workspaceID, session.ID)
 	}
 }
 

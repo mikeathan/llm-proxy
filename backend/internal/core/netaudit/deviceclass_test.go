@@ -1,6 +1,7 @@
 package netaudit
 
 import (
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -124,5 +125,29 @@ func TestClassMismatchFindings_ReadsOnlyOpenTcpPortsOfHostsTheScanFinishedAndKno
 	}
 	if got := ClassMismatchFindings(nil, []Host{classHost("192.168.1.9", 22, 80, 443)}, models.NearbyState{}, hikvisionPrefix); len(got) != 0 {
 		t.Errorf("a computer with SSH is not a mismatch: %+v", got)
+	}
+}
+
+// The scan tool may tell the model only what the program itself decided about a device, in its own fixed words: whether the
+// operator approved it and its kind from the closed table. The operator's name for it and its maker never appear.
+func TestDeviceFactsOf_GivesApprovalAndKindAndNoText(t *testing.T) {
+	camera := classDevice("00:bc:99:00:00:01", "192.168.1.30")
+	camera.Name, camera.Approved = "Garden camera", true
+	stranger := classDevice("aa:bb:cc:00:00:02", "192.168.1.31")
+	hosts := []Host{classHost("192.168.1.30", 554), classHost("192.168.1.31", 22), classHost("192.168.1.32", 80)}
+
+	got := DeviceFactsOf([]models.NetworkDevice{camera, stranger}, hosts, models.NearbyState{}, hikvisionPrefix)
+
+	if f := got["192.168.1.30"]; !f.Known || f.Kind != ClassCamera {
+		t.Errorf("camera = %+v, want known camera", f)
+	}
+	if f, ok := got["192.168.1.31"]; !ok || f.Known || f.Kind != "" {
+		t.Errorf("stranger = %+v (listed %v), want listed, not known, no kind", f, ok)
+	}
+	if _, ok := got["192.168.1.32"]; ok {
+		t.Error("an address the inventory does not hold has no facts")
+	}
+	if text := fmt.Sprintf("%+v", got); strings.Contains(text, "Garden") || strings.Contains(text, "Hikvision") {
+		t.Errorf("facts carry a name or a maker: %s", text)
 	}
 }

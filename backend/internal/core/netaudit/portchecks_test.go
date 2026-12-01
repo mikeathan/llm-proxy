@@ -145,3 +145,27 @@ func TestDefaultScansIncludeThePortsTheRulesLookAt(t *testing.T) {
 		}
 	}
 }
+
+// A port rule that knows its service by name stays quiet when the scan identified a different service on that port: Dropbear
+// SSH on 23 is not Telnet (vertex 2026-12-01: a chat scan flagged it "Telnet open", high). A name from the port table, or no
+// name (the Go engine names nothing), still fires on the number.
+func TestPortCheck_AnotherIdentifiedServiceIsNotTheRulesService(t *testing.T) {
+	cases := []struct {
+		name string
+		port Port
+		want int
+	}{
+		{"ssh identified on 23", servicePort(23, "ssh", false), 0},
+		{"http identified on 2375", servicePort(2375, "http", false), 0},
+		{"guessed ssh on 23", servicePort(23, "ssh", true), 1},
+		{"no name on 23", servicePort(23, "", false), 1},
+		{"telnet identified on 23", servicePort(23, "telnet", false), 1},
+		{"http identified on 9200 (named by product only)", servicePort(9200, "http", false), 1},
+		{"identified service on a port nmap cannot recognise", servicePort(10250, "ssl/http", false), 1},
+	}
+	for _, c := range cases {
+		if got := portChecks(t, c.port); len(got) != c.want {
+			t.Errorf("%s: %d finding(s), want %d: %+v", c.name, len(got), c.want, got)
+		}
+	}
+}

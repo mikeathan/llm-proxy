@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
+import { DEFAULT_CONFIG } from '../src/composables/models/useConfig'
 
 // The dashboard: boards of cards. Home ships minimal (nothing a stack board repeats; the person adds more), a stack ships its own board, and a board re-flows from its
 // layout menu. On a phone every card is one full-width block, one after another. The screenshots are for looking at.
@@ -141,4 +142,26 @@ test('the stack pages link to their own board', async ({ page }) => {
   await page.goto('network/modules')
   await page.locator('[data-test="open-board"]').click()
   await expect(page.locator('[data-test="board-tab"][aria-current="page"]')).toHaveText('Network')
+})
+
+// The loaded model can be stopped where it is shown: the LLM and host card and the header's System stats panel. Both ask first.
+test('the running model has a Stop on the host card and in System stats', async ({ page }, testInfo) => {
+  const now = new Date().toISOString()
+  const active = { name: 'Qwen3.6 35B A3B', provider: 'local', endpoint: 'http://127.0.0.1:8081', port: 8081, ready: true, started_at: now, last_used_at: now }
+  await mockAdminApi(page, { answers: { '/metrics': METRICS, '/dashboard': { boards: [] }, '/state': { config: DEFAULT_CONFIG, models: [], available_models: [], active } } })
+  await page.goto('dashboard?board=host')
+  const card = page.locator('[data-test="host-health-card"]')
+  await expect(card.locator('[data-test="stop-running-model"]')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await lookAt(card, testInfo, 'dashboard-host-card-stop')
+  await card.locator('[data-test="stop-running-model"]').click()
+  await expect(page.getByText('Stop the running model?')).toBeVisible()
+  await lookAt(page, testInfo, 'dashboard-host-stop-confirm')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  if (testInfo.project.name === 'desktop') {
+    await page.locator('button[aria-controls="host-stats-panel"]').click()
+    const panel = page.locator('#host-stats-panel')
+    await expect(panel.locator('[data-test="stop-running-model"]')).toBeVisible()
+    await lookAt(panel, testInfo, 'host-stats-stop')
+  }
 })
