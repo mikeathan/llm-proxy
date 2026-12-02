@@ -126,7 +126,9 @@ type State struct {
 	Status  Status
 	Problem Problem
 	Tools   []ToolInfo
-	Info    Info
+	// Guide is the server's text resources (guide.go), empty for a server that publishes none.
+	Guide []GuideDoc
+	Info  Info
 }
 
 type conn struct {
@@ -140,6 +142,7 @@ type conn struct {
 	state     State
 	cli       *client.Client
 	legacy    bool // the server answered only the old transport; reconnects go straight to it
+	resources bool // the server said it has resources, so its guide is read
 	lostCh    chan struct{}
 	refreshCh chan struct{}
 	cancel    context.CancelFunc
@@ -198,6 +201,7 @@ func (c *conn) snapshot() State {
 	defer c.mu.RUnlock()
 	st := c.state
 	st.Tools = slices.Clone(st.Tools)
+	st.Guide = slices.Clone(st.Guide)
 	return st
 }
 
@@ -205,7 +209,7 @@ func (c *conn) set(status Status, problem Problem) {
 	c.mu.Lock()
 	c.state.Status, c.state.Problem = status, problem
 	if status != StatusReady {
-		c.state.Tools = nil
+		c.state.Tools, c.state.Guide = nil, nil
 	}
 	c.mu.Unlock()
 }
@@ -306,6 +310,7 @@ func (c *conn) connect(ctx context.Context) (*client.Client, context.CancelFunc,
 	c.mu.Lock()
 	c.cli = cli
 	c.state.Info = infoOf(res, transportName(c.legacy))
+	c.resources = res.Capabilities.Resources != nil
 	c.mu.Unlock()
 	return cli, cancel, nil
 }
@@ -378,7 +383,7 @@ func (c *conn) dial(connCtx context.Context, srv Server, headers map[string]stri
 	}
 	cli.OnConnectionLost(func(error) { signal(c.lostCh) })
 	cli.OnNotification(func(n mcp.JSONRPCNotification) {
-		if n.Method == mcp.MethodNotificationToolsListChanged {
+		if n.Method == mcp.MethodNotificationToolsListChanged || n.Method == mcp.MethodNotificationResourcesListChanged {
 			signal(c.refreshCh)
 		}
 	})
@@ -492,10 +497,31 @@ func (c *conn) refresh(ctx context.Context, cli *client.Client) error {
 	if more {
 		problem = ProblemTooMany
 	}
+	guide, keep := c.refreshGuide(ctx, cli)
 	c.mu.Lock()
 	c.state.Status, c.state.Problem, c.state.Tools = StatusReady, problem, tools
+	if !keep {
+		c.state.Guide = guide
+	}
 	c.mu.Unlock()
 	return nil
+}
+
+// refreshGuide reads the guide of a server that has resources. A guide that cannot be listed keeps the copy the client holds (keep is true):
+// the tools still work without it.
+func (c *conn) refreshGuide(ctx context.Context, cli *client.Client) (guide []GuideDoc, keep bool) {
+	c.mu.RLock()
+	has := c.resources
+	c.mu.RUnlock()
+	if !has {
+		return nil, false
+	}
+	docs, err := c.readGuide(ctx, cli)
+	if err != nil {
+		c.logf(stacksdk.LevelWarn, "MCP guide could not be read", "problem", string(classify(err)))
+		return nil, true
+	}
+	return docs, false
 }
 
 // toolInfo cleans one tool's text and renders its schema; a tool that carries none gets an empty object schema so the model can still call it.

@@ -26,6 +26,7 @@ import CapabilitySheet from "./CapabilitySheet.vue";
 import SetupCard from "./SetupCard.vue";
 import FolderSetupCard from "./FolderSetupCard.vue";
 import DraftCard from "./DraftCard.vue";
+import PanelDraftCard from "./PanelDraftCard.vue";
 import { useCapabilityPanel } from "../../../composables/assistant/useCapabilityPanel";
 import { useAssistantModel } from "../../../composables/assistant/useAssistantModel";
 import { runningActivitySnapshot } from "../../../composables/assistant/useRunningActivity";
@@ -66,7 +67,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, nextSteps, nextStepsWaiting,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -577,6 +578,10 @@ const handleDeleteGroup = async (ids: string[]) => {
 
       <div v-if="draftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="draft-cards">
         <DraftCard v-for="card in draftCards" :key="card.key" :card="card" @dismiss="dismissDraft(card.key)" @saved="markDraftSaved(card.key)" />
+      </div>
+
+      <div v-if="panelDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="panel-draft-cards">
+        <PanelDraftCard v-for="card in panelDraftCards" :key="card.key" :card="card" @dismiss="dismissPanelDraft(card.key)" @added="markPanelDraftAdded(card.key)" />
       </div>
 
       <div v-if="setupCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="setup-cards">

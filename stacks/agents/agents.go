@@ -34,7 +34,7 @@ const ProblemDropped = "the queue was full and some events were not recorded"
 type Stack struct {
 	mu      sync.Mutex
 	mcpMu   sync.Mutex // serialises the Tools layer read-modify-write of the server list
-	mcp     *mcpState
+	tools   *toolsState
 	w       *watch
 	now     func() time.Time
 	started bool
@@ -56,6 +56,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 		Layers: []stacksdk.Layer{
 			{ID: "tools", Title: "Tools", Purpose: "Tool servers the agents can call"},
 			{ID: "watch", Title: "Watch", Purpose: "What the agents did"},
+			{ID: "panels", Title: "Panels", Purpose: "Cards on your dashboard from your tools"},
 		},
 		Modules: []stacksdk.ModuleSpec{
 			{ID: MCPModuleID, Title: "MCP servers", Purpose: "Let agents use the tools of the MCP servers you list.", Layer: "tools", Sends: stacksdk.SendsInternet, StepUp: true,
@@ -63,6 +64,18 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 					Watches: "The MCP servers you list, and the tools each one offers.",
 					Never:   "No server is contacted until you add one and switch it on, and a tool asks you first unless you set its server to Allow.",
 					ShowsUp: "Under Tools on the Agents page, and as steps in a run.",
+				}},
+			{ID: SourcesModuleID, Title: "HTTP sources", Purpose: "Let agents and panels read addresses you save, such as a Pi-hole or Home Assistant API.", Layer: "tools", Sends: stacksdk.SendsInternet, StepUp: true,
+				About: stacksdk.About{
+					Watches: "The addresses you save, each read with one GET when a chat or a panel asks, at most every 30 seconds.",
+					Never:   "Nothing is read until you save a source. A key goes in a header, sealed, never in the address, and the model cannot change the request.",
+					ShowsUp: "As tools the assistant can read without asking, and in panels.",
+				}},
+			{ID: PanelsModuleID, Title: "Panels", Purpose: "Dashboard cards made from your MCP tools and HTTP sources.", Layer: "panels", Sends: stacksdk.SendsInternet, StepUp: true,
+				About: stacksdk.About{
+					Watches: "The tools each saved panel names, called with the arguments you saved, while the panel is on screen.",
+					Never:   "A panel only reads: it calls nothing you did not save with the passphrase, and shows what it gets as text.",
+					ShowsUp: "As cards on the dashboard, and as a draft card when the assistant proposes one.",
 				}},
 			{ID: ActivityModuleID, Title: "Agent activity", Purpose: "Refused tool calls, approvals and new destinations.", Layer: "watch", Sends: stacksdk.SendsMessage, StepUp: true,
 				About: stacksdk.About{
@@ -85,6 +98,17 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPut, Path: RouteMCPServers, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodDelete, Path: RouteMCPServers, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RouteMCPTest, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodGet, Path: RouteSources},
+			{Method: http.MethodPost, Path: RouteSources, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodPut, Path: RouteSources, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodDelete, Path: RouteSources, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodPost, Path: RouteSourcesTest, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodGet, Path: RoutePanels},
+			{Method: http.MethodGet, Path: RoutePanelData},
+			{Method: http.MethodPost, Path: RoutePanels, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodPut, Path: RoutePanels, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodDelete, Path: RoutePanels, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodPost, Path: RoutePanelPreview, Access: stacksdk.AccessStepUp},
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
 		Storage:  []string{File},
@@ -163,7 +187,7 @@ func (s *Stack) Status(ctx context.Context) ([]stacksdk.ModuleStatus, error) {
 	if w.dropped.Load() > 0 {
 		activity.Problem = ProblemDropped
 	}
-	return []stacksdk.ModuleStatus{activity, pass, s.mcpStatus(ctx)}, nil
+	return []stacksdk.ModuleStatus{activity, pass, s.mcpStatus(ctx), {ID: SourcesModuleID, Enabled: !set.SourcesOff}, {ID: PanelsModuleID, Enabled: !set.PanelsOff}}, nil
 }
 
 // CallTool: the stack declares no tools.
@@ -177,8 +201,10 @@ func (s *Stack) Findings(context.Context) ([]stacksdk.StackFinding, error) { ret
 // Handle answers the one route: the newest entries first, and what each automation's destinations look like. A record that cannot be read is
 // an error, never an empty record.
 func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Response, error) {
-	if resp, found := s.handleMCP(ctx, req); found {
-		return resp, nil
+	for _, handle := range []func(context.Context, stacksdk.Request) (stacksdk.Response, bool){s.handleMCP, s.handleSources, s.handlePanels} {
+		if resp, found := handle(ctx, req); found {
+			return resp, nil
+		}
 	}
 	if req.Method != http.MethodGet || req.Path != RoutePath {
 		return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeNotFound, "no route "+req.Method+" "+req.Path)

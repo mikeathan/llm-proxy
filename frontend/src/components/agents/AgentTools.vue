@@ -8,6 +8,8 @@ import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import McpServerCard from "./McpServerCard.vue"
 import McpServerForm from "./McpServerForm.vue"
+import AgentSources from "./AgentSources.vue"
+import AgentPanels from "./AgentPanels.vue"
 import { NEW_ENTRY, useMcpServers } from "../../composables/agents/useMcpServers"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
@@ -18,7 +20,7 @@ import {
 import { toAgents } from "../../router/routes"
 import type { McpServer, McpServerForm as ServerForm } from "../../types/mcp"
 
-// Agents · Tools: the MCP servers the agents may use (ADR-0069). The page only controls; what the agents did with a tool is in the run's steps and the
+// Agents · Tools: the MCP servers the agents may use (ADR-0069), then the HTTP sources and the dashboard panels made from them all. The page only controls; what the agents did with a tool is in the run's steps and the
 // Agent activity card. Every change here needs the passphrase (the shared client asks) and takes effect at once, with no Save for the card's own switches.
 const m = useMcpServers()
 const { confirm } = useConfirm()
@@ -116,5 +118,8 @@ async function quietly(change: Promise<boolean>): Promise<void> {
         </li>
       </ul>
     </Panel>
+
+    <AgentSources />
+    <AgentPanels />
   </div>
 </template>

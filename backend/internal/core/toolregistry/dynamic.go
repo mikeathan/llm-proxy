@@ -170,6 +170,9 @@ func (s *StackTools) CallTool(ctx context.Context, name string, args map[string]
 	if res.IsError {
 		return res.Text, fmt.Errorf("tool execution error: %s", res.Text)
 	}
+	if res.Card.Kind != "" {
+		return models.ToolCardResult{Text: res.Text, Kind: res.Card.Kind, Data: res.Card.Data}, nil
+	}
 	return structuredOrText(res.Text), nil
 }
 

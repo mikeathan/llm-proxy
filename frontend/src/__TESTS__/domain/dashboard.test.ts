@@ -305,3 +305,12 @@ describe('what a board shares: Simple or Advanced only where something changes w
     expect(ids(out, 'home')).toEqual(['newsroom-today'])
   })
 })
+
+// A panel's card is the owner's own: it is kept even when the screen has not read the panels yet (or could not), so the next edit never saves it away.
+it('reconcile keeps panel cards it has no definition for', () => {
+  const stored: DashboardLayout = { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'panel-tv', cols: 6, rows: 1 }, { id: 'gone', cols: 4, rows: 1 }] }] }
+  const out = reconcile(stored, new Set())
+  expect(out.boards.find((b) => b.id === 'home')!.cards.map((c) => c.id)).toEqual(['panel-tv'])
+  const edited = resizeCard(out, 'home', 'panel-tv', { cols: 12 })
+  expect(edited.boards.find((b) => b.id === 'home')!.cards).toEqual([{ id: 'panel-tv', cols: 12, rows: 1 }])
+})

@@ -935,6 +935,15 @@ type ToolResult struct {
 	Text      string `json:"text"`
 	IsError   bool   `json:"is_error,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
+	// Card is a card the tool asks the chat to show the owner beside the answer; the model never sees it. An empty Kind is no card.
+	Card ToolCard `json:"card,omitzero"`
+}
+
+// ToolCard is a card for the owner: a kind the screen knows (it draws nothing for a kind it does not) and that kind's data, checked by the
+// stack that made it. The core shows it only in a web chat someone is watching, never in an unattended run or a connector chat.
+type ToolCard struct {
+	Kind string          `json:"kind"`
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 // CleanText makes a piece of text from outside fit for a prompt or a screen: bytes that are not UTF-8 become a question mark, control characters other
@@ -970,5 +979,5 @@ type ToolSource interface {
 // PortTypes are the request, result and event types that cross a port. A test checks that each is plain data and survives a JSON
 // round trip (Constitution IV.6).
 func PortTypes() []any {
-	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeRequest{}}
+	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ToolCard{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeRequest{}}
 }

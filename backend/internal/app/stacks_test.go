@@ -186,7 +186,7 @@ func TestStackRegistry_AgentsHoldsItsPartsAndLockDownIsItsAction(t *testing.T) {
 		}
 	}
 	slices.Sort(ids)
-	if !slices.Equal(ids, []string{"agent_activity", "mcp_servers", "secrets_pass"}) {
+	if !slices.Equal(ids, []string{"agent_activity", "http_sources", "mcp_servers", "panels", "secrets_pass"}) {
 		t.Fatalf("agents modules = %v", ids)
 	}
 	if len(v.Actions) != 1 || v.Actions[0].ID != "lockdown" {

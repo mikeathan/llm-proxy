@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/panels"
+	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -89,6 +91,12 @@ type settings struct {
 	MCPOff bool `json:"mcp_off"`
 	// MCPServers are the MCP servers the owner listed; a value to sign in with is kept sealed and never in the clear.
 	MCPServers []mcpclient.Server `json:"mcp_servers"`
+	// SourcesOff switches the HTTP sources off; Sources are the ones the owner saved, each sign-in value sealed.
+	SourcesOff bool             `json:"sources_off"`
+	Sources    []sources.Source `json:"http_sources"`
+	// PanelsOff switches the panels off; Panels are the ones the owner saved.
+	PanelsOff bool           `json:"panels_off"`
+	Panels    []panels.Panel `json:"panels"`
 }
 
 // watch is the agent security record and its alerts.

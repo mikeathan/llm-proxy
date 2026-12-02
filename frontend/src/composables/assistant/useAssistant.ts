@@ -3,6 +3,8 @@ import { AssistantService } from '../../services/assistant/assistantService'
 import { useAssistantSSE } from './useAssistantSSE'
 import { useSetupCards } from './useSetupCards'
 import { useDraftCards } from './useDraftCards'
+import { usePanelDrafts } from './usePanelDrafts'
+import type { ToolCardPayload } from '../../types/panels'
 import { useNextSteps } from './useNextSteps'
 import type { DraftReadyPayload, NextStepsPayload, SetupNeededPayload } from '../../types/setup'
 import { useMessageBuilder } from '../../utils/message/messageBuilder'
@@ -112,6 +114,8 @@ export function useAssistant() {
   const setup = useSetupCards(currentSessionId)
   // A checked draft of an automation is offered the same way, for the owner to save (see useDraftCards).
   const drafts = useDraftCards(currentSessionId)
+  // A card a stack's tool asked for (only a proposed panel today; see usePanelDrafts).
+  const panelDrafts = usePanelDrafts(currentSessionId)
   // What to do next after a capability chat, as chips under the last answer (see useNextSteps).
   const nextSteps = useNextSteps(currentSessionId)
 
@@ -134,6 +138,10 @@ export function useAssistant() {
       }
       if (ev.type === 'draft_ready') {
         if (currentSessionId.value) drafts.offer(currentSessionId.value, ev.payload as DraftReadyPayload)
+        return
+      }
+      if (ev.type === 'tool_card') {
+        if (currentSessionId.value) panelDrafts.offer(currentSessionId.value, ev.payload as ToolCardPayload)
         return
       }
       if (ev.type === 'next_steps') {
@@ -606,6 +614,9 @@ export function useAssistant() {
     draftCards: drafts.visible,
     dismissDraft: drafts.dismiss,
     markDraftSaved: drafts.markSaved,
+    panelDraftCards: panelDrafts.visible,
+    dismissPanelDraft: panelDrafts.dismiss,
+    markPanelDraftAdded: panelDrafts.markAdded,
     nextSteps: nextSteps.visible,
     nextStepsWaiting: nextSteps.waiting,
     sseConnected,

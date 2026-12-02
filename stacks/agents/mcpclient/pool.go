@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"sync"
@@ -176,18 +177,44 @@ func (p *Pool) Tools() []stacksdk.DynamicTool {
 			continue
 		}
 		srv := c.server()
+		guide := hasGuide(st, srv)
+		if guide && len(out) < stacksdk.MaxDynamicTools {
+			out = append(out, guideTool(srv.Name))
+			seen[GuideToolName(srv.Name)] = true
+		}
 		for _, t := range st.Tools {
 			name := ToolName(srv.Name, t.Name, stacksdk.MaxDynamicToolName)
 			if slices.Contains(srv.DisabledTools, t.Name) || seen[name] || len(out) >= stacksdk.MaxDynamicTools {
 				continue
 			}
 			seen[name] = true
+			desc := t.Description
+			if guide {
+				desc = withGuidePointer(desc, GuideToolName(srv.Name))
+			}
 			out = append(out, stacksdk.DynamicTool{
-				Name: name, Title: Text(t.Name, 120), Source: srv.Name, Description: t.Description, Schema: t.Schema, Ask: srv.Trust != TrustAllow,
+				Name: name, Title: Text(t.Name, 120), Source: srv.Name, Description: desc, Schema: t.Schema, Ask: srv.Trust != TrustAllow,
 			})
 		}
 	}
 	return out
+}
+
+// hasGuide reports whether a ready server's guide is offered: it has one and the owner has not switched it off.
+func hasGuide(st State, srv Server) bool {
+	return len(st.Guide) > 0 && !slices.Contains(srv.DisabledTools, GuideToolID)
+}
+
+// guideFor answers a guide tool's name from the copy a ready server's connection holds.
+func (p *Pool) guideFor(name string) (stacksdk.ToolResult, bool) {
+	for _, c := range p.sorted() {
+		st, srv := c.snapshot(), c.server()
+		if st.Status == StatusReady && GuideToolName(srv.Name) == name && hasGuide(st, srv) {
+			text, cut := bound(guideText(srv.Name, st.Guide), stacksdk.MaxDynamicResult)
+			return stacksdk.ToolResult{Text: text, Truncated: cut}, true
+		}
+	}
+	return stacksdk.ToolResult{}, false
 }
 
 // find resolves a model-facing name to the connection and the server's own tool name.
@@ -212,6 +239,9 @@ const maxErrorText = 300
 
 // Call runs one tool by the name Tools gave it.
 func (p *Pool) Call(ctx context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+	if res, ok := p.guideFor(name); ok {
+		return res, nil
+	}
 	c, tool, ok := p.find(name)
 	if !ok {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "no such tool is offered now: "+oneLine(name, 80))
@@ -290,9 +320,20 @@ func viewOf(s Server) View {
 func (v *View) apply(st State, s Server) {
 	v.Status, v.Problem, v.ProblemCode = string(st.Status), st.Problem.Words(), string(st.Problem)
 	v.ServerName, v.ServerVersion, v.Protocol, v.Transport, v.Instructions = st.Info.Name, st.Info.Version, st.Info.Protocol, st.Info.Transport, st.Info.Instructions
+	if len(st.Guide) > 0 {
+		v.Tools = append(v.Tools, ToolView{Name: GuideToolID, Description: guideViewText(st.Guide), Disabled: slices.Contains(s.DisabledTools, GuideToolID)})
+	}
 	for _, t := range st.Tools {
 		v.Tools = append(v.Tools, ToolView{Name: t.Name, Description: t.Description, Disabled: slices.Contains(s.DisabledTools, t.Name)})
 	}
+}
+
+// guideViewText is the guide's line on the screen: what it is and how many texts it holds.
+func guideViewText(docs []GuideDoc) string {
+	if len(docs) == 1 {
+		return "The server's guide for the model (1 text: " + docs[0].Name + "). Reading it changes nothing and never asks."
+	}
+	return fmt.Sprintf("The server's guide for the model (%d texts). Reading it changes nothing and never asks.", len(docs))
 }
 
 // Test connects once, lists the tools and closes: it answers "does this work" for an entry that may not be saved. It holds no connection afterwards.

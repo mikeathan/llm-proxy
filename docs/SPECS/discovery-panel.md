@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.100"
+version: "2.101"
 status: stable
 last_updated: 2026-12-02
 constitution_references: []
@@ -13,6 +13,17 @@ supersedes:
 
 ## Changelog
 
+- **2.101 (2026-12-02, v0.157.0)** — **HTTP sources and dashboard panels (ADR-0097, SPEC-008 2.1).** (1) *Agents · Tools* gains two sections
+  under the MCP servers: **HTTP sources** (add, edit, test, turn off, remove; the test shows the values picked out and the start of the
+  answer; the key box is empty on an edit and keeps the stored key) and **Panels** (listed with their tools; Put on Home and Remove). Every
+  write, test and preview asks for the passphrase through the shared client. (2) *Panel cards.* A saved panel is a dashboard card
+  `panel-<id>` (source Agents, 6 columns), drawn by one renderer (`components/panels/PanelPieces.vue`) as text, numbers, a table and an
+  SVG line, never HTML; a piece that failed says why in its place. It reads `GET /admin/api/panels/data` every 30 s while on screen and
+  the tab is in front (`usePolling`). `reconcile` keeps `panel-*` cards it has no definition for, so a layout read before the panel list
+  is never saved without them; a card whose panel was removed says so. Saved panels are offered in Add card. (3) *Chat.* A `tool_card`
+  event of kind `panel_draft` is a card above the message box (`PanelDraftCard.vue`, kept per conversation like the automation draft):
+  the pieces and their tools as text, **Preview** (reads once, saves nothing), **Add to Home** (saves the panel, then puts its card on
+  Home) and Not now. Other card kinds and data that is not a panel are dropped.
 - **2.100 (2026-12-02, v0.156.0)** — **"Change it" on a draft, an automation's tool limit survives an edit (and lifting it asks for
   the passphrase), the capabilities tool answers for the chat, offers survive a reload, and device names show on screen.** (1) *Change it.* The draft card (2.90) has a third button, "Change it", between Save and Not now. It hands the
   draft's own checked fields to the new-automation form through a one-shot in-memory store (`useDraftHandoff`; the route carries only a

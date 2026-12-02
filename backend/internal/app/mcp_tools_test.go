@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 
 	"llm-proxy-stacks/sdk"
 
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/toolregistry"
 	"llm-proxy/internal/platform/paths"
 	"llm-proxy/internal/platform/storage"
@@ -65,7 +67,7 @@ func TestMCPTools_AServerAddedThroughTheRouteReachesTheRunPathAndTheSwitchTakesI
 	}
 	waitUntil(t, "the tool reaches the run path", func() bool {
 		got, _ := tools.ListTools(context.Background())
-		return len(got) == 1 && got[0].Function.Name == "mcp__files__echo"
+		return slices.ContainsFunc(got, func(tl proxy.Tool) bool { return tl.Function.Name == "mcp__files__echo" })
 	})
 	if managed, ask := tools.Policy("mcp__files__echo"); !managed || !ask {
 		t.Fatalf("a new server asks first: managed=%v ask=%v", managed, ask)

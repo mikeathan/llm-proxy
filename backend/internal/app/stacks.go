@@ -125,6 +125,7 @@ func stackDefinitions() []stack.Stack {
 			Layers: []stack.Layer{
 				{ID: "tools", Title: "Tools", Purpose: "Tool servers the agents can call"},
 				{ID: "watch", Title: "Watch", Purpose: "What the agents did"},
+				{ID: "panels", Title: "Panels", Purpose: "Cards on your dashboard from your tools"},
 			},
 			Actions: []stack.Action{{ID: "lockdown", Title: "Lock down", Purpose: "Stop the agents and sign out every other session."}},
 		},
@@ -218,6 +219,10 @@ func agentModules(d stackDeps) []stack.Module {
 	return []stack.Module{
 		{ID: agents.MCPModuleID, Title: "MCP servers", Purpose: "Let agents use the tools of the MCP servers you list.", Stack: stack.Agents, Layer: "tools", Sends: stack.SendsInternet, StepUp: true,
 			Switch: mcpSwitch{store: d.Agents, host: d.AgentsHost}},
+		{ID: agents.SourcesModuleID, Title: "HTTP sources", Purpose: "Let agents and panels read addresses you save, such as a Pi-hole or Home Assistant API.", Stack: stack.Agents, Layer: "tools", Sends: stack.SendsInternet, StepUp: true,
+			Switch: agentPart{d.Agents, func(c *models.AgentsConfig) *bool { return &c.SourcesOff }}},
+		{ID: agents.PanelsModuleID, Title: "Panels", Purpose: "Dashboard cards made from your MCP tools and HTTP sources.", Stack: stack.Agents, Layer: "panels", Sends: stack.SendsInternet, StepUp: true,
+			Switch: agentPart{d.Agents, func(c *models.AgentsConfig) *bool { return &c.PanelsOff }}},
 		{ID: "agent_activity", Title: "Agent activity", Purpose: "Refused tool calls, approvals and new destinations.", Stack: stack.Agents, Layer: "watch", Sends: stack.SendsMessage, StepUp: true,
 			Switch: agentActivitySwitch(d.Agents)},
 		{ID: "secrets_pass", Title: "Secrets pass", Purpose: "A nightly look through workspace files for credentials.", Stack: stack.Agents, Layer: "watch", Sends: stack.SendsMessage, StepUp: true,

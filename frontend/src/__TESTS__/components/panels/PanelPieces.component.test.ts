@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+import PanelPieces from '../../../components/panels/PanelPieces.vue'
+import type { PieceView } from '../../../types/panels'
+
+describe('PanelPieces', () => {
+  it('draws each kind as text, and a piece that failed says why while the others still show', () => {
+    const pieces: PieceView[] = [
+      { kind: 'number', title: 'Power', number: 41.257, unit: 'W' },
+      { kind: 'status', title: 'Door', value: '<img src=x onerror=alert(1)>', ok: false },
+      { kind: 'text', title: 'Note', problem: 'The source did not answer (HTTP 500).' },
+      { kind: 'list', title: 'Top', items: [{ label: 'a', value: '1' }], more: 3 },
+      { kind: 'table', title: 'Rooms', columns: ['Room', 'C'], rows: [['Hall', '20']] },
+      { kind: 'chart', title: 'Energy', points: [{ x: 'mon', y: 1 }, { x: 'tue', y: 3 }] },
+    ]
+    const w = mount(PanelPieces, { props: { pieces } })
+    const all = w.findAll('[data-test="panel-piece"]')
+    expect(all).toHaveLength(6)
+    expect(all[0]!.text()).toContain('41.26')
+    expect(all[1]!.text()).toContain('<img src=x onerror=alert(1)>')
+    expect(w.find('img').exists()).toBe(false)
+    expect(w.get('[data-test="piece-problem"]').text()).toBe('The source did not answer (HTTP 500).')
+    expect(all[3]!.text()).toContain('and 3 more')
+    expect(all[4]!.find('td').text()).toBe('Hall')
+    expect(all[5]!.get('svg').attributes('aria-label')).toBe('Energy: 2 points, from 1 at mon to 3 at tue')
+  })
+})

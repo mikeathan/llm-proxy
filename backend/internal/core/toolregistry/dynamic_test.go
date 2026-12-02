@@ -163,3 +163,16 @@ func TestStackTools_CallsAndTheirResults(t *testing.T) {
 		t.Errorf("a stack's refusal is its message, without the code: %v", err)
 	}
 }
+
+// A stack tool that asks for a card hands the loop the card beside the text; the loop decides who sees it.
+func TestStackTools_ACardComesBackBesideTheText(t *testing.T) {
+	src := &fakeSource{tools: []stacksdk.DynamicTool{dyn("propose_panel", `{"type":"object"}`)},
+		result: stacksdk.ToolResult{Text: "checked", Card: stacksdk.ToolCard{Kind: "panel_draft", Data: json.RawMessage(`{"id":"a"}`)}}}
+	tools := NewStackTools()
+	tools.Set(src)
+	got, err := tools.CallTool(context.Background(), "propose_panel", map[string]any{})
+	card, ok := got.(models.ToolCardResult)
+	if err != nil || !ok || card.Text != "checked" || card.Kind != "panel_draft" || string(card.Data) != `{"id":"a"}` {
+		t.Fatalf("got %#v %v", got, err)
+	}
+}

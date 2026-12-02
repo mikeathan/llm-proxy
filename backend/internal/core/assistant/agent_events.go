@@ -4,6 +4,7 @@ package assistant
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -35,6 +36,9 @@ const (
 	EventSetupNeeded AgentEventType = "setup_needed"
 	// EventDraftReady offers the owner a checked draft of an automation to save (DraftReadyPayload). Only an attended web chat gets it.
 	EventDraftReady AgentEventType = "draft_ready"
+	// EventToolCard offers the owner a card a stack's tool asked for (ToolCardPayload), such as a panel draft. Only an attended web chat
+	// gets it; the screen draws only the kinds it knows.
+	EventToolCard AgentEventType = "tool_card"
 	// EventNextSteps offers the owner follow-ups after an attended web chat is answered (NextStepsPayload, ADR-0095).
 	EventNextSteps  AgentEventType = "next_steps"
 	EventError      AgentEventType = "error"
@@ -191,6 +195,13 @@ type DraftReadyPayload struct {
 	WorkspaceID string `json:"workspace_id"`
 }
 
+// ToolCardPayload is sent with EventToolCard: the kind and the data the stack's tool checked, never text the model wrote around them.
+type ToolCardPayload struct {
+	Kind        string          `json:"kind"`
+	Data        json.RawMessage `json:"data"`
+	WorkspaceID string          `json:"workspace_id"`
+}
+
 // NextStepsPayload is sent with EventNextSteps after an attended chat is answered: steps the code wrote from the model's checked picks
 // (ADR-0095), never text the model wrote. Pending is the first of the two events a pick sends, when it starts: the chat shows that steps
 // are coming. The second always follows, with the steps or none, so the wait always ends.
@@ -318,6 +329,23 @@ func (a *Agent) offerDraft(ctx context.Context, result any, err error) any {
 		return draft.Text + draftCardNote
 	}
 	return draft.Text
+}
+
+// toolCardNote is added to the model's text when the owner has the card.
+const toolCardNote = "\nThe owner has this on a card in this chat, with its own buttons; you cannot press them."
+
+// offerCard is the tool result the model reads for a stack tool that asked for a card: the card goes to the owner of an attended web chat,
+// and the model gets only the text. Any other result, and a failed call, passes through as it is.
+func (a *Agent) offerCard(ctx context.Context, result any, err error) any {
+	card, ok := result.(models.ToolCardResult)
+	if !ok || err != nil {
+		return result
+	}
+	if !a.attendedWebChat(ctx) {
+		return card.Text
+	}
+	a.notify(EventToolCard, ToolCardPayload{Kind: card.Kind, Data: card.Data, WorkspaceID: a.config.WorkspaceID})
+	return card.Text + toolCardNote
 }
 
 // attendedWebChat reports whether someone is watching this run in the web chat and can press a button: not an unattended run, not a
