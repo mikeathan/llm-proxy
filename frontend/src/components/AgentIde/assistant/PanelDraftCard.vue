@@ -4,6 +4,7 @@ import { useRouter } from "vue-router"
 import BaseButton from "../../common/buttons/BaseButton.vue"
 import PanelPieces from "../../panels/PanelPieces.vue"
 import { usePanelDraftActions } from "../../../composables/panels/usePanelDraftActions"
+import { argsText } from "../../../domain/panels"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
 import { toDashboard } from "../../../router/routes"
 import type { PanelDraftCard } from "../../../types/panels"
@@ -37,12 +38,13 @@ const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status",
     </template>
 
     <template v-else>
-      <p class="m-0 text-secondary">It only reads. Nothing is saved until you add it, and the assistant cannot add it for you.</p>
+      <p class="m-0 text-secondary">Once added, it makes these calls on its own while it is on screen, without asking. Nothing is saved until you add it, and the assistant cannot add it for you.</p>
       <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-small)]" data-test="panel-draft-pieces">
         <li v-for="(p, i) in card.panel.pieces" :key="i" class="flex flex-wrap gap-x-2">
           <span class="text-primary break-words">{{ p.title }}</span>
           <span class="text-muted">{{ KIND_WORDS[p.kind] ?? p.kind }} from</span>
           <span class="font-mono text-secondary break-all">{{ p.tool }}</span>
+          <span v-if="argsText(p.args)" class="w-full font-mono text-muted break-all" data-test="panel-draft-args">with {{ argsText(p.args) }}</span>
         </li>
       </ul>
       <PanelPieces v-if="preview" :pieces="preview.pieces" />

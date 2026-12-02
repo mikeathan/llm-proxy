@@ -3,6 +3,8 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 
 	"llm-proxy-stacks/agents/mcpclient"
@@ -59,15 +61,32 @@ func dataTools(t *toolsState, set settings) []stacksdk.DynamicTool {
 	return out
 }
 
-// readable is the names a panel piece may read: every data tool but a guide, which is words for the model and not data.
+// readable is the names a panel piece may read. A saved panel calls its tools without asking, so only tools that never ask qualify: an HTTP
+// source, or a tool of an MCP server set to Allow. A guide is words for the model, not data.
 func readable(tools []stacksdk.DynamicTool) map[string]bool {
 	names := map[string]bool{}
 	for _, tl := range tools {
-		if !strings.HasPrefix(tl.Name, mcpclient.GuideToolName("")) {
+		if !tl.Ask && !strings.HasPrefix(tl.Name, mcpclient.GuideToolName("")) {
 			names[tl.Name] = true
 		}
 	}
 	return names
+}
+
+// panelProblem is why p cannot be proposed, previewed or saved against the data tools offered now, or "" when it can. A tool of a server that
+// asks first gets the way to allow it, not "not offered".
+func panelProblem(p panels.Panel, data []stacksdk.DynamicTool) string {
+	for _, pc := range p.Pieces {
+		at := slices.IndexFunc(data, func(d stacksdk.DynamicTool) bool { return d.Name == pc.Tool })
+		if at >= 0 && data[at].Ask {
+			return fmt.Sprintf("%s is on an MCP server that asks before each call, and a panel calls its tools without asking: the owner must set that server to Allow under Agents, Tools first", pc.Tool)
+		}
+	}
+	names := readable(data)
+	if err := p.Validate(func(n string) bool { return names[n] }); err != nil {
+		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
+	}
+	return ""
 }
 
 // CallDynamic runs one tool by the name ListTools gave it.

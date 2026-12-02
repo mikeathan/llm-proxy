@@ -192,13 +192,15 @@ describe('AssistantChat', () => {
   })
 
   it('shows a proposed panel as text with its tools, and "Not now" asks to drop it', async () => {
-    a.panelDraftCards.value = [{ key: 'p1', conversationId: 'c', workspace_id: 'ws', panel: { id: 'tv', title: '<b>TV</b>', pieces: [{ kind: 'number', title: 'Power', tool: 'mcp__nh__query' }] } }]
+    a.panelDraftCards.value = [{ key: 'p1', conversationId: 'c', workspace_id: 'ws', panel: { id: 'tv', title: '<b>TV</b>', pieces: [{ kind: 'number', title: 'Power', tool: 'mcp__nh__query', args: { q: '<img src=x>' } }] } }]
     const { w } = mountChat()
     await flushPromises()
     const card = w.get('[data-test="panel-draft-cards"] [data-test="panel-draft-card"]')
     expect(card.get('[data-test="panel-draft-title"]').text()).toBe('<b>TV</b>')
     expect(card.find('b').exists()).toBe(false)
     expect(card.get('[data-test="panel-draft-pieces"]').text()).toContain('mcp__nh__query')
+    expect(card.get('[data-test="panel-draft-args"]').text()).toContain('{"q":"<img src=x>"}')
+    expect(card.find('img').exists()).toBe(false)
     await w.get('[data-test="panel-draft-dismiss"]').trigger('click')
     expect(a.dismissPanelDraft).toHaveBeenCalledWith('p1')
   })

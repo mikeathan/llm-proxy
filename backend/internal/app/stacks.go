@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/netip"
 	"slices"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"llm-proxy/internal/core/agentwatch"
 	"llm-proxy/internal/core/automation"
 	"llm-proxy/internal/core/commands"
+	"llm-proxy/internal/core/lockdown"
 	"llm-proxy/internal/core/netaudit"
 	"llm-proxy/internal/core/radiowatch"
 	"llm-proxy/internal/core/stack"
@@ -437,7 +439,7 @@ func (s *AppServices) newAgentsHost(policy agentsPolicy, notify func(ctx context
 		SecretScan: agentwatch.Scanner{Workspaces: s.workspaceDirs},
 		// The Tools layer (ADR-0069): the owner's sign-in values are sealed with the vault, and every connection to a tool server is dialled through the guard.
 		Vault: ports.Vault,
-		HTTP:  stackport.HTTP{Dial: ports.Dial},
+		HTTP:  stackport.HTTP{Dial: refuseWhileLockedDown(ports.Dial, s.AppCtx.LockedDown)},
 	}
 	h, err := newStackHost(st, host)
 	if err != nil {
@@ -445,6 +447,17 @@ func (s *AppServices) newAgentsHost(policy agentsPolicy, notify func(ctx context
 	}
 	s.AppCtx.AfterFactoryReset("The agent security record", func() error { return stackport.Remove(dir, files) })
 	return h, nil
+}
+
+// refuseWhileLockedDown is dial, refused while lock down is on. Lock down is the core's switch and the stacks cannot see it, so the dial the Agents
+// stack is given carries it: MCP servers, HTTP sources, and the panels and previews that read them all go out through here.
+func refuseWhileLockedDown(dial stackport.Dial, locked func() bool) stackport.Dial {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if locked() {
+			return nil, lockdown.ErrLockedDown
+		}
+		return dial(ctx, network, addr)
+	}
 }
 
 // agentsPorts are the core services the Agents stack's Tools layer is given: the vault its sign-in values are sealed with, and the guarded dial its

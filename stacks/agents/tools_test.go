@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -172,4 +174,32 @@ func TestPanels_WritesAreStepUp(t *testing.T) {
 func mustJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// A panel calls its tools without asking, so it may read only tools that never ask: an HTTP source, or a tool of a server set to Allow. A guide
+// is words for the model, not data.
+func TestReadable_OnlyToolsThatNeverAsk(t *testing.T) {
+	got := readable([]stacksdk.DynamicTool{
+		{Name: "mcp__files__read", Ask: true},
+		{Name: "mcp__home__query"},
+		{Name: "source__pihole"},
+		{Name: mcpclient.GuideToolName("home")},
+	})
+	if len(got) != 2 || !got["mcp__home__query"] || !got["source__pihole"] {
+		t.Fatalf("readable = %v", got)
+	}
+}
+
+// A panel that names a tool of a server that asks first is refused with the way to allow it, not as a tool that does not exist.
+func TestPanelProblem_AnAskToolSaysHowToAllowIt(t *testing.T) {
+	data := []stacksdk.DynamicTool{{Name: "mcp__files__read", Ask: true, Source: "files"}, {Name: "source__pihole"}}
+	p := panels.Panel{Title: "Files", Pieces: []panels.Piece{{Kind: panels.KindText, Title: "Read", Tool: "mcp__files__read"}}}.Normalize()
+	msg := panelProblem(p, data)
+	if !strings.Contains(msg, "mcp__files__read") || !strings.Contains(msg, "Allow") {
+		t.Fatalf("message = %q", msg)
+	}
+	p.Pieces[0].Tool = "source__pihole"
+	if msg := panelProblem(p, data); msg != "" {
+		t.Fatalf("a source is readable: %q", msg)
+	}
 }

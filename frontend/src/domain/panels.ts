@@ -45,6 +45,16 @@ export function chartPoints(points: readonly PanelPoint[], w: number, h: number)
 
 const round = (n: number) => Math.round(n * 10) / 10
 
+/** The longest a piece's arguments are shown; the rest is cut with an ellipsis. */
+const MAX_ARGS_TEXT = 160
+
+/** A piece's fixed arguments as the owner reads them before approving the call: compact JSON, cut, or '' when there are none. */
+export function argsText(args: Record<string, unknown> | undefined): string {
+  if (!args || Object.keys(args).length === 0) return ''
+  const text = JSON.stringify(args)
+  return text.length > MAX_ARGS_TEXT ? text.slice(0, MAX_ARGS_TEXT - 1) + '…' : text
+}
+
 /** A number as a panel shows it: whole numbers as they are, others to at most two places. */
 export function formatNumber(n: number): string {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100)

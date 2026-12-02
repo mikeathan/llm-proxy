@@ -22,7 +22,7 @@ supersedes:
   the tab is in front (`usePolling`). `reconcile` keeps `panel-*` cards it has no definition for, so a layout read before the panel list
   is never saved without them; a card whose panel was removed says so. Saved panels are offered in Add card. (3) *Chat.* A `tool_card`
   event of kind `panel_draft` is a card above the message box (`PanelDraftCard.vue`, kept per conversation like the automation draft):
-  the pieces and their tools as text, **Preview** (reads once, saves nothing), **Add to Home** (saves the panel, then puts its card on
+  the pieces, their tools and each call's exact arguments as text, **Preview** (reads once, saves nothing), **Add to Home** (saves the panel, then puts its card on
   Home) and Not now. Other card kinds and data that is not a panel are dropped.
 - **2.100 (2026-12-02, v0.156.0)** — **"Change it" on a draft, an automation's tool limit survives an edit (and lifting it asks for
   the passphrase), the capabilities tool answers for the chat, offers survive a reload, and device names show on screen.** (1) *Change it.* The draft card (2.90) has a third button, "Change it", between Save and Not now. It hands the

@@ -167,11 +167,7 @@ func (s *Stack) decodePanel(ctx context.Context, t *toolsState, req stacksdk.Req
 		return p, "the request must be a JSON panel"
 	}
 	p = p.Normalize()
-	names := readable(dataTools(t, s.w.settings(ctx)))
-	if err := p.Validate(func(n string) bool { return names[n] }); err != nil {
-		return p, strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
-	}
-	return p, ""
+	return p, panelProblem(p, dataTools(t, s.w.settings(ctx)))
 }
 
 func (s *Stack) panelsAdd(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
@@ -267,7 +263,7 @@ const proposePanelDescription = "Draft a dashboard panel from the tools of the o
 	"The draft is checked and shown to the owner on a card with Preview and Add; nothing is saved by this tool."
 
 // proposePanelSchema is the tool's argument schema.
-const proposePanelSchema = `{"type":"object","required":["title","pieces"],"properties":{"title":{"type":"string","description":"the panel's title, at most 60 characters"},"every":{"type":"integer","description":"seconds between refreshes, 30 to 86400; default 60"},"pieces":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","required":["kind","title","tool"],"properties":{"kind":{"type":"string","enum":["number","status","text","list","table","chart"]},"title":{"type":"string"},"tool":{"type":"string","description":"the name of an MCP tool or an HTTP source tool"},"args":{"type":"object","description":"the arguments the tool is always called with"},"path":{"type":"string","description":"where the value (or, for list, table and chart, the list) is in the answer"},"unit":{"type":"string"},"good":{"type":"array","items":{"type":"string"},"description":"status: the values that mean OK"},"label":{"type":"string","description":"list: the path of each item's label"},"value":{"type":"string","description":"list and chart: the path of each item's value"},"x":{"type":"string","description":"chart: the path of each point's time or label"},"columns":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}}}}`
+const proposePanelSchema = `{"type":"object","required":["title","pieces"],"properties":{"title":{"type":"string","description":"the panel's title, at most 60 characters"},"every":{"type":"integer","description":"seconds between refreshes, 30 to 86400; default 60"},"pieces":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","required":["kind","title","tool"],"properties":{"kind":{"type":"string","enum":["number","status","text","list","table","chart"]},"title":{"type":"string"},"tool":{"type":"string","description":"the name of an HTTP source tool, or of an MCP tool whose server is set to Allow (a panel never asks before a call)"},"args":{"type":"object","description":"the arguments the tool is always called with"},"path":{"type":"string","description":"where the value (or, for list, table and chart, the list) is in the answer"},"unit":{"type":"string"},"good":{"type":"array","items":{"type":"string"},"description":"status: the values that mean OK"},"label":{"type":"string","description":"list: the path of each item's label"},"value":{"type":"string","description":"list and chart: the path of each item's value"},"x":{"type":"string","description":"chart: the path of each point's time or label"},"columns":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}}}}`
 
 func proposePanelTool() stacksdk.DynamicTool {
 	return stacksdk.DynamicTool{
@@ -286,9 +282,8 @@ func (s *Stack) proposePanel(_ context.Context, t *toolsState, set settings, arg
 	p.ID = ""
 	p = p.Normalize()
 	p.ID = freeID(p.ID, set.Panels)
-	names := readable(dataTools(t, set))
-	if err := p.Validate(func(n string) bool { return names[n] }); err != nil {
-		return stacksdk.ToolResult{IsError: true, Text: strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")}
+	if msg := panelProblem(p, dataTools(t, set)); msg != "" {
+		return stacksdk.ToolResult{IsError: true, Text: msg}
 	}
 	data, err := json.Marshal(p)
 	if err != nil {

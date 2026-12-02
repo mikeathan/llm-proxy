@@ -10,6 +10,7 @@ import { placeOnHome } from "../../composables/panels/usePanelDraftActions"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
 import { errorMessage } from "../../utils/errors"
+import { argsText } from "../../domain/panels"
 import { PANEL_REMOVE_MESSAGE, PANELS_EMPTY, PANELS_INTRO, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_TITLE, panelPieceCount, panelRemoveTitle } from "../../constants/panels"
 import { toAgents } from "../../router/routes"
 import type { PanelDef, PanelsAnswer } from "../../types/panels"
@@ -70,7 +71,8 @@ async function askRemove(p: PanelDef) {
         <li v-for="p in answer.panels" :key="p.id" class="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0" data-test="panel-row">
           <p class="m-0 flex min-w-0 flex-col">
             <span class="font-semibold text-primary break-words">{{ p.title }}</span>
-            <span class="text-[length:var(--text-small)] text-muted">{{ panelPieceCount(p.pieces.length) }} · {{ [...new Set(p.pieces.map((x) => x.tool))].join(", ") }}</span>
+            <span class="text-[length:var(--text-small)] text-muted">{{ panelPieceCount(p.pieces.length) }}</span>
+            <span v-for="(x, i) in p.pieces" :key="i" class="font-mono text-[length:var(--text-small)] text-secondary break-all" data-test="panel-row-call">{{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template></span>
           </p>
           <div class="flex flex-wrap gap-1">
             <BaseButton variant="ghost" size="sm" :disabled="busy === p.id" @click="pin(p)">Put on Home</BaseButton>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartPoints, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef } from '../../domain/panels'
+import { argsText, chartPoints, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -38,4 +38,13 @@ describe('chartPoints', () => {
 it('formatNumber keeps whole numbers and rounds the rest', () => {
   expect(formatNumber(42)).toBe('42')
   expect(formatNumber(3.14159)).toBe('3.14')
+})
+
+it('argsText shows the exact call compactly, cut when long, and nothing for no arguments', () => {
+  expect(argsText({ device: 'TV power socket', metric: 'power' })).toBe('{"device":"TV power socket","metric":"power"}')
+  expect(argsText(undefined)).toBe('')
+  expect(argsText({})).toBe('')
+  const long = argsText({ q: 'x'.repeat(400) })
+  expect(long).toHaveLength(160)
+  expect(long.endsWith('…')).toBe(true)
 })

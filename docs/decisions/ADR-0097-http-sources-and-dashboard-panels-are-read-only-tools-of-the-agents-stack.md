@@ -34,7 +34,12 @@ Saving, testing or previewing a source or a panel is a step-up action (Constitut
 - The owner can add a useful card by asking, without a new stack or new code per device.
 - Text from an MCP guide or a source is the device's own text and may name devices. ADR-0096 (device names never reach a model) covers only the
   core's network inventory; this text reaches the model as tool output and is treated as untrusted (V.2).
-- Calls a saved panel makes never ask, even for an Ask server: the owner chose the exact call when they saved it with the passphrase.
+- A saved panel calls its tools without asking, so a panel may read only tools that never ask: HTTP sources and tools of MCP servers set to
+  Allow. A tool of a server that asks first is refused with the way to allow it (`panelProblem`), and a saved panel stops reading it if the
+  server is set back to Ask. The draft card and the Agents list show each call's exact arguments, so the owner sees what they approve.
+  **Open for the owner:** whether an Ask server's tools may be on a panel (marked as such on the card) instead of refused.
+- Lock down is the core's switch; the stacks cannot see it. The Agents stack's dial refuses while it is on (`refuseWhileLockedDown`), so no
+  MCP server, source, panel refresh or preview is reached during lock down.
 - Dynamic tools are in the "general" category, so a local model on a window under 16k tokens is not offered them (as MCP tools already were).
 - No stack-to-stack call: a panel cannot show the Network or Radio stack's data (P2).
 
