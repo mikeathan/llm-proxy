@@ -15,7 +15,8 @@ import { triggerLabel } from "../../../utils/automation/automationDisplay";
 import { memoryModeLabel } from "../../../utils/automation/memoryMode";
 import { defaultProfile, profileLabel } from "../../../utils/assistant/profileChoice";
 import { useProfiles } from "../../../composables/assistant/useProfiles";
-import { AGENT_LABEL, AUTOMATION_JOURNAL_DETAILS, AUTOMATION_JOURNAL_HINT, AUTOMATION_SKIP_BUSY_DETAILS, AUTOMATION_SKIP_BUSY_HINT, NETWORK_GRANT_LABEL } from "../../../constants/labels";
+import { takeDraft } from "../../../composables/assistant/useDraftHandoff";
+import { AGENT_LABEL, MAY_USE_LABEL, AUTOMATION_JOURNAL_DETAILS, AUTOMATION_JOURNAL_HINT, AUTOMATION_SKIP_BUSY_DETAILS, AUTOMATION_SKIP_BUSY_HINT, NETWORK_GRANT_LABEL } from "../../../constants/labels";
 import AuditSetupCheck from "../../netaudit/AuditSetupCheck.vue";
 import ScanSettingsFields from "../../netaudit/ScanSettingsFields.vue";
 import { AUDITOR_PROFILE } from "../../../constants/netaudit";
@@ -92,20 +93,59 @@ watch(writingTask, (on) => {
   if (on) void authoring.loadPlaybooks();
 });
 // Opened from a playbook ("Create automation" in the library): workspace chosen, task started from it, named after it.
-// Applied once per link, and never when editing.
+// Opened from a draft card ("Change it"): the draft's own name, task, schedule and tools. Applied once per link, and never
+// when editing.
 watch(
-  () => `${props.start?.workspace ?? ""}|${props.start?.playbook ?? ""}`,
+  () => `${props.start?.workspace ?? ""}|${props.start?.playbook ?? ""}|${props.start?.draft ?? ""}`,
   () => void applyStart(),
   { immediate: true },
 );
 async function applyStart() {
-  const { workspace, playbook } = props.start ?? {};
-  if (!playbook || props.editAutomation) return;
+  const { workspace, playbook, draft } = props.start ?? {};
+  if (props.editAutomation) return;
+  if (draft) {
+    applyDraft(draft);
+    return;
+  }
+  if (!playbook) return;
   if (workspace) selectedWorkspace.value = workspace;
   form.value.name ||= playbook;
   authoring.mode.value = "new";
   await authoring.loadPlaybooks();
   await onChoosePlaybook(playbook);
+}
+
+// ── Tool limit ───────────────────────────────────────────────────────────
+// An automation saved from a draft may use only the tools the draft named. Lifting the limit widens what its runs can do,
+// so saving that edit asks for the passphrase (the server decides; the app's passphrase dialog opens and the save is sent
+// again). The list itself is not edited here. limitRemoved keeps the lifted list so it can be put back before saving.
+const LIFT_LIMIT_LABEL = "Let it use every tool";
+const KEEP_LIMIT_LABEL = "Keep the limit";
+const EVERY_TOOL = "Every tool";
+const LIMIT_LIFTED_NOTE = "Its runs may use every tool.";
+const LIMIT_LIFTED_EDIT_NOTE = "Its runs may use every tool. Saving asks for your passphrase.";
+const limitRemoved = ref<string[] | null>(null);
+watch(() => props.editAutomation?.id, () => (limitRemoved.value = null));
+function liftLimit() {
+  limitRemoved.value = [...form.value.allowedTools];
+  form.value.allowedTools = [];
+}
+function keepLimit() {
+  if (limitRemoved.value) form.value.allowedTools = limitRemoved.value;
+  limitRemoved.value = null;
+}
+
+// The draft the card handed off, once. Its tools stay the automation's limit: the card said "May use" them.
+function applyDraft(key: string) {
+  const d = takeDraft(key);
+  if (!d) return;
+  selectedWorkspace.value = d.workspace_id;
+  form.value.name = d.name;
+  form.value.triggerType = d.trigger.type;
+  form.value.triggerValue = d.trigger.value;
+  form.value.allowedTools = [...d.tools];
+  authoring.mode.value = "new";
+  authoring.content.value = d.task;
 }
 
 // What the chosen playbook asks of the automation (its agent, network access, journal). Only what it declares is set,
@@ -256,6 +296,10 @@ const handleSubmit = async () => {
     skip_if_busy: data.triggerType !== "manual" && data.skipIfBusy,
     journal: data.journal,
     profile: data.profile,
+    // The update replaces the whole automation: a tool limit not sent back would be lost. None sent means every tool.
+    ...(data.allowedTools.length ? { allowed_tools: data.allowedTools } : {}),
+    // The recording a replay uses is set from the Recordings panel, not here; an edit keeps it.
+    ...(props.editAutomation?.recording_ref ? { recording_ref: props.editAutomation.recording_ref } : {}),
     // An audit's settings are kept with it and applied by the server; no other automation has any.
     ...(data.profile === AUDITOR_PROFILE ? { scan: scanFromForm(data) } : {}),
   };
@@ -283,6 +327,7 @@ const review = computed(() => [
   ["Delivery", deliveryLabel(notifyFromForm(form.value))],
   ["When busy", busyLabel(form.value.triggerType !== "manual" && form.value.skipIfBusy)],
   ["Journal", journalLabel(form.value.journal)],
+  ...(form.value.allowedTools.length ? [[MAY_USE_LABEL, form.value.allowedTools.join(", ")]] : limitRemoved.value ? [[MAY_USE_LABEL, EVERY_TOOL]] : []),
   ...(form.value.profile === AUDITOR_PROFILE ? [["Scans", scanSummary(scanFromForm(form.value))]] : []),
 ]);
 </script>
@@ -389,6 +434,16 @@ const review = computed(() => [
         :hint="AUTOMATION_JOURNAL_HINT"
         :details="AUTOMATION_JOURNAL_DETAILS"
       />
+      <div v-if="form.allowedTools.length || limitRemoved" data-test="tool-limit" class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-[length:var(--text-small)]">
+        <template v-if="form.allowedTools.length">
+          <p class="m-0 min-w-0 break-words text-secondary">{{ MAY_USE_LABEL }} only: <span class="font-mono">{{ form.allowedTools.join(", ") }}</span></p>
+          <BaseButton variant="secondary" size="sm" class-name="min-h-11" data-test="lift-limit" @click="liftLimit">{{ LIFT_LIMIT_LABEL }}</BaseButton>
+        </template>
+        <template v-else>
+          <p role="note" class="m-0 text-state-running">{{ editAutomation ? LIMIT_LIFTED_EDIT_NOTE : LIMIT_LIFTED_NOTE }}</p>
+          <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="keep-limit" @click="keepLimit">{{ KEEP_LIMIT_LABEL }}</BaseButton>
+        </template>
+      </div>
       <p v-if="wakeNotice" data-test="wake-notice" role="note" class="m-0 mt-3 text-[length:var(--text-small)] text-state-running">{{ wakeNotice }}</p>
       <p v-if="hostNetworkKnown && hostNetworkOff" role="note" class="m-0 mt-3 text-[length:var(--text-small)] text-state-running">
         The host network is off (Settings → Security &amp; Sandboxing), so runs resolve to "No network" until it is enabled. The grant is kept for then.

@@ -27,3 +27,23 @@ func TestGrantedFoldersOf(t *testing.T) {
 		t.Errorf("connector chat got %+v", got)
 	}
 }
+
+// The capabilities tool says where the switch is only for a tool the chat's own workspace guardrails turn off.
+func TestGuardrailFixOf_NamesTheSwitchForTheWorkspacesOwnGuardrails(t *testing.T) {
+	fix := guardrailFixOf(func(ws string) []string {
+		if ws == "home" {
+			return []string{models.ToolTerminalExecute}
+		}
+		return nil
+	})
+	home := models.WithWorkspaceID(context.Background(), "home")
+	if got := fix(home, models.ToolTerminalExecute); got != guardrailOffFix {
+		t.Errorf("guardrail-off tool: %q, want %q", got, guardrailOffFix)
+	}
+	if got := fix(home, models.ToolFileRead); got != "" {
+		t.Errorf("a tool no guardrail turns off has no fix: %q", got)
+	}
+	if got := fix(models.WithWorkspaceID(context.Background(), "other"), models.ToolTerminalExecute); got != "" {
+		t.Errorf("another workspace's guardrails do not apply: %q", got)
+	}
+}

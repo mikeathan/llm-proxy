@@ -64,6 +64,41 @@ func TestResultCapFor_SuccessiveResultsConvergeAndNeverOverflowTheRoom(t *testin
 	}
 }
 
+// shownEngine records the shown-tools list each call's context carries.
+type shownEngine struct {
+	shown map[string]map[string]bool
+}
+
+func (e *shownEngine) ExecuteTool(ctx context.Context, call proxy.ToolCall) (any, error) {
+	if list, ok := models.ShownToolsFrom(ctx); ok {
+		e.shown[call.Function.Name] = list
+	}
+	return "ok", nil
+}
+
+// The capabilities tool is handed the tools this agent's model is shown, after the agent's own allow list, so it can
+// say what the chat really has; no other tool pays for listing them.
+func TestExecuteTool_CapabilitiesIsHandedWhatTheModelIsShown(t *testing.T) {
+	eng := &shownEngine{shown: map[string]map[string]bool{}}
+	tool := func(name string) proxy.Tool {
+		return proxy.Tool{Type: "function", Function: proxy.FunctionSchema{Name: name, Description: name + " does a thing."}}
+	}
+	provider := &MockProvider{Tools: []proxy.Tool{tool(models.ToolCapabilities), tool("lookup_page"), tool("hidden_tool")}}
+	a := NewAgent(&MockClient{}, provider, eng, AgentOptions{MaxSteps: 5, AllowedTools: []string{models.ToolCapabilities, "lookup_page"}})
+	for _, name := range []string{models.ToolCapabilities, "lookup_page"} {
+		if _, err := a.executeTool(context.Background(), proxy.ToolCall{Function: proxy.FunctionCall{Name: name, Arguments: "{}"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := eng.shown[models.ToolCapabilities]
+	if len(got) != 2 || !got["lookup_page"] || !got[models.ToolCapabilities] || got["hidden_tool"] {
+		t.Errorf("capabilities must see exactly the shown tools, got %v", got)
+	}
+	if _, ok := eng.shown["lookup_page"]; ok {
+		t.Error("only the capabilities tool is handed the list")
+	}
+}
+
 type capEngine struct{ seen []int }
 
 func (e *capEngine) ExecuteTool(ctx context.Context, call proxy.ToolCall) (any, error) {

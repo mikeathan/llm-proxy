@@ -1,5 +1,5 @@
 ---
-status: partial
+status: complete
 date: 2026-12-02
 last_reviewed: 2026-12-02
 related_specs: [SPEC-003, SPEC-001]
@@ -10,7 +10,7 @@ evidence: Vertex spike 2026-12-02 (Qwen3.5 35B A3B, thinking off, 10 cases, tabl
 
 # Next steps the model picks, written by code
 
-**Status:** partial: built on branch `assistant-model-picked-next-steps` (SPEC-003 2.96); the live check on vertex is left. Owner's request (2026-12-02): suggestions after a chat should be dynamic, not a hard-coded rule table per tool, and
+**Status:** complete (2026-12-02): v0.152.0 to v0.155.0 merged and deployed (#352 to #355, SPEC-003 2.96 to 2.99); the owner checked v0.155.0 live and it works. Archived. Owner's request (2026-12-02): suggestions after a chat should be dynamic, not a hard-coded rule table per tool, and
 only for capability questions. The fixed `network_scan` rules (SPEC-003 2.95) are replaced, with no fallback (owner: less noise).
 
 ## Design (ADR-0095)

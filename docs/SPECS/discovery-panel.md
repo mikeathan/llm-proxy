@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.99"
+version: "2.100"
 status: stable
 last_updated: 2026-12-02
 constitution_references: []
@@ -13,6 +13,32 @@ supersedes:
 
 ## Changelog
 
+- **2.100 (2026-12-02, v0.156.0)** — **"Change it" on a draft, an automation's tool limit survives an edit (and lifting it asks for
+  the passphrase), the capabilities tool answers for the chat, offers survive a reload, and device names show on screen.** (1) *Change it.* The draft card (2.90) has a third button, "Change it", between Save and Not now. It hands the
+  draft's own checked fields to the new-automation form through a one-shot in-memory store (`useDraftHandoff`; the route carries only a
+  key, `/automations/new?workspace=…&draft=…`, never the task text) and the form opens with the workspace, the name, the schedule and the
+  task (as a new task file, `<name>.md`) filled in, the draft's tools shown in the review as "May use" and sent as `allowed_tools` on
+  Create. Nothing is saved until the owner presses Create. A reload loses the key and the form opens blank, as a reload loses the card.
+  Test: `e2e/assistant-draft-card.visual.spec.ts`. (2) *Tool limit kept.* `GET /admin/api/dispatcher/automations` now returns
+  `allowed_tools`, and the automation form keeps it (and `recording_ref`) through an edit: an update replaces the whole automation, so
+  an automation saved from a draft was allowed every tool after its first edit, and an edit cleared its recording. The form shows the
+  limit in the review ("May use") and does not edit it. (3) *What the chat is shown.* The `capabilities` tool now lists what this
+  chat's model is shown (the agent hands it the same list each turn uses, after the allow list, the guardrails, the agent profile and
+  the small-window fit; `models.WithShownTools`): a registry tool the chat does not show reads "not available" with where the
+  guardrail switch is, or "Not available in this chat."; a tool from outside the registry the chat is shown (an MCP server, a stack,
+  `delegate`) is listed as available by name with a fixed summary (never its own description, which may be an MCP server's text).
+  (4) *Lifting a tool limit asks for the passphrase.* `PUT …/automations/{name}` that removes an automation's `allowed_tools` or adds
+  a tool to it answers 403 `reauth_required` without a fresh passphrase (checked under the config lock against the stored automation);
+  keeping or narrowing the list, or an automation with none, asks nothing. The form shows the limit in Model & access with "Let it use
+  every tool" (and "Keep the limit" to undo before saving); the app's passphrase dialog opens on save and the request is sent again.
+  (5) *Offers survive a reload.* Next-step chips, setup cards and draft cards (with their saved state) and every "Not now" are kept in
+  this browser (`useOfferState` over `usePersistedState`, keys `assistant.next-steps`, `assistant.setup-cards`,
+  `assistant.draft-cards` and the two `-dismissed` lists; capped at 30 conversations, 30 setup cards, 20 drafts, 100 dismissals;
+  anything that does not parse is dropped). A saved draft reads saved after a reload. The "Finding next steps…" wait is not kept.
+  (6) *Device names on screen* (ADR-0096): an answer shows the owner's name for a device after the first mention of its address,
+  muted, from the device inventory (`useChatDeviceLabels`, read at most every 5 minutes; `labelAddresses` on the rendered HTML,
+  escaped, never in code). The model, the stored chat and copies keep the address alone. Test:
+  `e2e/assistant-device-labels.visual.spec.ts`. Outside an agent run the tool keeps the registry's own view.
 - **2.99 (2026-12-02, v0.155.0)** — **Next steps scroll into view, the log names the kept actions, and more chats get steps.** Live check of
   2.98 on vertex (conv_20261202111317): the log said `picks 2 kept 2 dropped []` after "What did the last network audit find?", but the
   owner saw one chip: the chat followed new content only when the turns, the reasoning or the thinking flag changed, so steps that came

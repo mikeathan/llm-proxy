@@ -9,6 +9,7 @@ vi.mock('../../../../composables/editor/useWorkspaceFileWriter', () => ({ useWor
 vi.mock('vue-router', () => ({ useRouter: () => router }))
 
 import DraftCard from '../../../../components/AgentIde/assistant/DraftCard.vue'
+import { takeDraft } from '../../../../composables/assistant/useDraftHandoff'
 import type { DraftCard as Card } from '../../../../types/setup'
 
 const card = (over: Partial<Card> = {}): Card => ({
@@ -55,6 +56,23 @@ describe('DraftCard', () => {
     expect(w.get('[data-test="draft-saved"]').text()).toContain('nightly-scan is on')
     expect(payload.skip_if_busy).toBe(false)
     expect(w.emitted('saved')).toHaveLength(1)
+  })
+
+  it('a card saved before a reload shows as saved, with no Save button', async () => {
+    const w = await mountCard(card({ saved: true }))
+    expect(w.get('[data-test="draft-saved"]').text()).toContain('nightly-scan is on')
+    expect(w.find('[data-test="draft-save"]').exists()).toBe(false)
+    expect(w.emitted('saved')).toBeUndefined()
+  })
+
+  it('Change it opens the new-automation form with this draft, and saves nothing', async () => {
+    const w = await mountCard(card())
+    await w.get('[data-test="draft-change"]').trigger('click')
+    const [to] = router.push.mock.calls[0]!
+    expect(to).toMatchObject({ name: 'automation-new', query: { workspace: 'ws' } })
+    expect(takeDraft(to.query.draft)).toEqual({ name: 'nightly-scan', task: 'Scan 192.168.1.50 and report anything new.', trigger: { type: 'cron', value: '0 2 * * *' }, tools: ['network_scan', 'network_findings'], notes: ['It runs on a schedule, not "when a device joins".'], workspace_id: 'ws' })
+    expect(writer.writeFile).not.toHaveBeenCalled()
+    expect(dispatcher.createAutomation).not.toHaveBeenCalled()
   })
 
   it('a name already taken writes no file and says so', async () => {

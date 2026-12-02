@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,13 +29,30 @@ import (
 var (
 	errAutomationExists   = errors.New("automation already exists")
 	errAutomationNotFound = errors.New("automation not found")
+	// errToolLimitWidened means an update removes an automation's tool limit or adds a tool to it without the passphrase.
+	errToolLimitWidened = errors.New("widening an automation's tools needs the passphrase")
 )
 
+// widensTools reports whether next lets an automation's runs use a tool that stored did not: removing a limit (an empty
+// list means every tool) or adding a tool to it. An automation with no limit cannot be widened.
+func widensTools(stored, next []string) bool {
+	if len(stored) == 0 {
+		return false
+	}
+	if len(next) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(next, func(tool string) bool { return !slices.Contains(stored, tool) })
+}
+
 // respondAutomationMutationError maps an automation config-mutation failure to
-// its HTTP status: 409 for a duplicate name, 404 for a missing automation,
-// 500 for anything else (lock, read or write failures).
-func respondAutomationMutationError(w http.ResponseWriter, err error) {
+// its HTTP status: 409 for a duplicate name, 404 for a missing automation, the
+// passphrase request for a widened tool limit, 500 for anything else (lock,
+// read or write failures).
+func respondAutomationMutationError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, errToolLimitWidened):
+		api.RefuseStepUp(w, r)
 	case errors.Is(err, errAutomationExists):
 		respondError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, errAutomationNotFound):
@@ -221,11 +239,13 @@ type AutomationInfo struct {
 	Model        string `json:"model,omitempty"`
 	LoopStrategy string `json:"loop_strategy,omitempty"`
 	RecordingRef string `json:"recording_ref,omitempty"`
-	NetworkGrant string `json:"network_grant,omitempty"` // '' = inherit workspace scope
-	MemoryMode   string `json:"memory_mode,omitempty"`   // '' = off
-	Profile      string `json:"profile,omitempty"`       // '' = the default for automations
-	LastOutput   string `json:"last_output,omitempty"`
-	LastError    string `json:"last_error,omitempty"`
+	// AllowedTools is the tools an unattended run may use; absent means every tool. The form sends it back on update.
+	AllowedTools []string `json:"allowed_tools,omitempty"`
+	NetworkGrant string   `json:"network_grant,omitempty"` // '' = inherit workspace scope
+	MemoryMode   string   `json:"memory_mode,omitempty"`   // '' = off
+	Profile      string   `json:"profile,omitempty"`       // '' = the default for automations
+	LastOutput   string   `json:"last_output,omitempty"`
+	LastError    string   `json:"last_error,omitempty"`
 	// LastWarnings are the latest run's non-fatal problems, e.g. a report that could not be delivered.
 	LastWarnings []string `json:"last_warnings,omitempty"`
 	// LastReportPath is the workspace path of the latest run's saved final report, for a link to the file.
@@ -279,6 +299,7 @@ func (h *DispatcherHandlers) ListAutomations(w http.ResponseWriter, r *http.Requ
 			Model:        entry.Model,
 			LoopStrategy: string(entry.LoopStrategy),
 			RecordingRef: entry.RecordingRef,
+			AllowedTools: entry.AllowedTools,
 			NetworkGrant: string(entry.NetworkGrant),
 			MemoryMode:   string(entry.MemoryMode),
 			Profile:      entry.Profile,
@@ -740,6 +761,11 @@ func (h *DispatcherHandlers) UpdateAutomation(w http.ResponseWriter, r *http.Req
 	if err := h.workspace.MutateConfig(workspaceID, func(cfg *models.WorkspaceConfig) error {
 		for i, a := range cfg.Automations {
 			if strings.TrimSpace(a.Name) == automationName {
+				// Checked here, under the config lock, against what is stored now: the step-up is decided on the
+				// automation the update replaces.
+				if widensTools(a.AllowedTools, auto.AllowedTools) && !api.StepUpGranted(r.Context()) {
+					return errToolLimitWidened
+				}
 				newAuto := auto
 				cfg.Automations[i] = &newAuto
 				return nil
@@ -756,7 +782,7 @@ func (h *DispatcherHandlers) UpdateAutomation(w http.ResponseWriter, r *http.Req
 			"available", strings.Join(names, ", "))
 		return errAutomationNotFound
 	}); err != nil {
-		respondAutomationMutationError(w, err)
+		respondAutomationMutationError(w, r, err)
 		return
 	}
 
@@ -802,7 +828,7 @@ func (h *DispatcherHandlers) CreateAutomation(w http.ResponseWriter, r *http.Req
 		cfg.Automations = append(cfg.Automations, &newAuto)
 		return nil
 	}); err != nil {
-		respondAutomationMutationError(w, err)
+		respondAutomationMutationError(w, r, err)
 		return
 	}
 

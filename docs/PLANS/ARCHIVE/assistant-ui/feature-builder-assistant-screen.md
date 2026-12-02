@@ -1,15 +1,15 @@
 ---
-status: partial
+status: complete
 date: 2026-11-30
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-02
 related_specs: [SPEC-003, SPEC-006, SPEC-007]
-related_plans: [cross-cutting/feature-builder-tier-a-design.md, cross-cutting/feature-builder-tier-a-handoff-2026-11-30.md, assistant-ui/assistant-calm-mobile.md]
+related_plans: [cross-cutting/feature-builder-tier-a-design.md, cross-cutting/feature-builder-tier-a-handoff-2026-12-02.md, assistant-ui/assistant-calm-mobile.md]
 evidence: Mocks approved by the owner 2026-11-30 (option B, with a quiet phone); checks listed in Built.
 ---
 
 # The assistant screen for the Feature Builder (A7, first slice)
 
-**Status:** partial (the A7 slices are merged; A6's draft card is built on branch `feature-builder-a6-draft`, see the handoff) — the capability home, the phone's quiet first screen, the panel, `/can` and the setup card for a scan range are
+**Status:** complete (2026-12-02): the A7 slices, the panel per agent profile and the draft card are merged; "Change it" on the card is built (SPEC-003 2.100). The vertex look is in [the Tier A handoff](../../cross-cutting/feature-builder-tier-a-handoff-2026-12-02.md). Archived. Was: partial — the capability home, the phone's quiet first screen, the panel, `/can` and the setup card for a scan range are
 built on branch `feature-builder-assistant-screen` (uncommitted; the owner has not approved a commit). The same card for a granted folder is next.
 
 Mocks: option B (capability home, quiet phone) was chosen by the owner on 2026-11-30 and built; the static mock files were deleted once the work was built (the visual specs in `frontend/e2e/` are the record).

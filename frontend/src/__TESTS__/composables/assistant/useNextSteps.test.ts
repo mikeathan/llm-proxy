@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { useNextSteps } from '../../../composables/assistant/useNextSteps'
+import { nextTick } from 'vue'
+import { memoryStorage } from '../../helpers/memoryStorage'
 import type { NextStepsPayload } from '../../../types/setup'
 
 const payload = (...labels: string[]): NextStepsPayload => ({
@@ -69,5 +71,22 @@ describe('useNextSteps', () => {
       vi.advanceTimersByTime(1)
       expect(s.waiting.value).toBe(false)
     })
+  })
+
+  // A reload (a second instance on the same storage) shows the steps again under the answer; a step sent away stays gone.
+  it('keeps the steps on offer across a reload, and forgets them once the owner sends a message', async () => {
+    const storage = memoryStorage()
+    useNextSteps(ref('a'), storage).offer('a', 'e1', payload('Look closer'))
+    await nextTick()
+    const after = useNextSteps(ref('a'), storage)
+    expect(after.visible.value.map((s) => s.label)).toEqual(['Look closer'])
+    after.clear('a')
+    await nextTick()
+    expect(useNextSteps(ref('a'), storage).visible.value).toEqual([])
+  })
+
+  it('drops stored steps it cannot read', () => {
+    const storage = memoryStorage({ 'admin-ui:assistant.next-steps': JSON.stringify({ version: 1, data: { a: [{ label: 1 }], b: 'x' } }) })
+    expect(useNextSteps(ref('a'), storage).visible.value).toEqual([])
   })
 })

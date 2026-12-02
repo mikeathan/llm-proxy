@@ -116,6 +116,9 @@ export const MODEL_BUSY_WAIT_LABEL = 'Wait'
 export const MODEL_BUSY_CANCEL_LABEL = 'Cancel'
 export const TRANSPORT_ERROR_LABEL = 'transport error'
 
+/** The tools an automation's runs are limited to, on the draft card and in the automation form's review. */
+export const MAY_USE_LABEL = 'May use'
+
 // Settings · Agents (an agent is a prompt profile; the server calls it a profile).
 export const AGENT_LABEL = 'Agent'
 export const AGENT_FOR_NEW_CHATS_LABEL = 'Agent for new chats'

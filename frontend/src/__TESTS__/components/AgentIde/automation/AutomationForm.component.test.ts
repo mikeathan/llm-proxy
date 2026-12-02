@@ -37,12 +37,13 @@ vi.mock('../../../../composables/models/useModels', () => ({ useModels: () => ({
 const INITIAL_STATE = adminState.value
 
 import AutomationForm from '../../../../components/AgentIde/automation/AutomationForm.vue'
+import { handOffDraft } from '../../../../composables/assistant/useDraftHandoff'
 
 const PROPS = { workspaces: [{ id: 'ws' }], workspaceFiles: { ws: ['jobs/nightly.md', 'task.md'] } }
 const AUTO = { id: 'ws/nightly', workspace: 'ws', name: 'nightly', task_file: 'task.md', strategy: 'persistent', trigger: 'interval', trigger_value: '1h', model: 'qwen' } as Automation
 
 const mounted: VueWrapper[] = []
-async function mountForm(editAutomation: Automation | null = null, automations: Automation[] = [], start?: { workspace?: string; playbook?: string }) {
+async function mountForm(editAutomation: Automation | null = null, automations: Automation[] = [], start?: { workspace?: string; playbook?: string; draft?: string }) {
   const router = createAppRouter(createMemoryHistory())
   await router.push(editAutomation ? '/automations/ws%2Fnightly/edit' : '/automations/new')
   const w = mount(AutomationForm, { props: { ...PROPS, editAutomation, automations, start }, global: { plugins: [router], stubs: { Icon: true } }, attachTo: document.body })
@@ -350,6 +351,69 @@ describe('AutomationForm', () => {
       await flushPromises()
       expect((control(w, 'Task').element as HTMLTextAreaElement).value).toBe('')
       expect((control(w, 'Workspace').element as HTMLSelectElement).value).toBe('ws')
+    })
+
+    // "Change it" on the assistant's draft card: the form opens with the draft's own checked fields, and the automation it
+    // creates is still limited to the tools the draft named (the card's "May use" line stays true).
+    it('opens a draft from the chat already filled in, and keeps the draft\'s tools', async () => {
+      const key = handOffDraft({ name: 'nightly-scan', task: 'Scan and report.', trigger: { type: 'cron', value: '0 2 * * *' }, tools: ['network_scan', 'network_findings'], workspace_id: 'ws' })
+      const w = await mountForm(null, [], { workspace: 'ws', draft: key })
+      expect((control(w, 'Workspace').element as HTMLSelectElement).value).toBe('ws')
+      expect((control(w, 'Name').element as HTMLInputElement).value).toBe('nightly-scan')
+      expect((control(w, 'Task').element as HTMLTextAreaElement).value).toBe('Scan and report.')
+      const review = w.get('[data-test="review"]').text()
+      expect(review).toContain('network_scan, network_findings')
+      expect(review).toContain('nightly-scan.md (new file)')
+      await w.get('form').trigger('submit')
+      await flushPromises()
+      expect(writeFileMock).toHaveBeenCalledWith('ws', 'nightly-scan.md', 'Scan and report.')
+      expect((w.emitted('create-automation')![0] as unknown[])[1]).toMatchObject({ name: 'nightly-scan', trigger: { type: 'cron', value: '0 2 * * *' }, allowed_tools: ['network_scan', 'network_findings'] })
+    })
+
+    it('opens blank when the draft is gone (the page was reloaded)', async () => {
+      const w = await mountForm(null, [], { workspace: 'ws', draft: 'draft-gone' })
+      expect((control(w, 'Name').element as HTMLInputElement).value).toBe('')
+      expect(w.get('[data-test="review"]').text()).not.toContain('May use')
+    })
+
+    // The update replaces the whole automation, so a tool limit the form does not send back would be lost on every edit.
+    it('keeps an automation\'s tool limit and recording when it is edited, and sends none for one without', async () => {
+      const limited = await mountForm({ ...AUTO, allowed_tools: ['network_findings'] })
+      expect(limited.get('[data-test="review"]').text()).toContain('network_findings')
+      await limited.get('form').trigger('submit')
+      await flushPromises()
+      expect((limited.emitted('update-automation')![0] as unknown[])[2]).toMatchObject({ allowed_tools: ['network_findings'] })
+
+      const recorded = await mountForm({ ...AUTO, recording_ref: 'rec-1' })
+      await recorded.get('form').trigger('submit')
+      await flushPromises()
+      expect((recorded.emitted('update-automation')![0] as unknown[])[2]).toMatchObject({ recording_ref: 'rec-1' })
+
+      const open = await mountForm(AUTO)
+      await open.get('form').trigger('submit')
+      await flushPromises()
+      expect((open.emitted('update-automation')![0] as unknown[])[2]).not.toHaveProperty('allowed_tools')
+      expect((open.emitted('update-automation')![0] as unknown[])[2]).not.toHaveProperty('recording_ref')
+    })
+
+    // Lifting the limit is the owner's click; the server asks for the passphrase when the edit is saved.
+    it('lifts an automation\'s tool limit on request, and puts it back with Keep the limit', async () => {
+      const w = await mountForm({ ...AUTO, allowed_tools: ['network_findings'] })
+      expect(w.get('[data-test="tool-limit"]').text()).toContain('network_findings')
+      await w.get('[data-test="lift-limit"]').trigger('click')
+      expect(w.get('[data-test="tool-limit"]').text()).toContain('Saving asks for your passphrase')
+      expect(w.get('[data-test="review"]').text()).toContain('Every tool')
+      await w.get('[data-test="keep-limit"]').trigger('click')
+      expect(w.get('[data-test="tool-limit"]').text()).toContain('network_findings')
+      await w.get('[data-test="lift-limit"]').trigger('click')
+      await w.get('form').trigger('submit')
+      await flushPromises()
+      expect((w.emitted('update-automation')![0] as unknown[])[2]).not.toHaveProperty('allowed_tools')
+    })
+
+    it('shows no tool-limit line for an automation without one', async () => {
+      const w = await mountForm(AUTO)
+      expect(w.find('[data-test="tool-limit"]').exists()).toBe(false)
     })
 
     it('ignores a playbook link when editing', async () => {

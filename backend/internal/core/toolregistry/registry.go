@@ -149,6 +149,9 @@ type LocalToolRegistry struct {
 	// GrantedFolders lists the folders the owner granted the workspace in the context, for the capabilities tool. Nil when not wired. It is
 	// read only when the model asks, so the list costs nothing in a chat that never does.
 	GrantedFolders func(ctx context.Context) []models.FolderGrant
+	// HiddenFix says how to turn on a tool the chat is not shown for a reason the registry does not know (a guardrail), for
+	// the capabilities tool; "" when there is nothing the owner can switch. Nil says nothing beyond the default.
+	HiddenFix func(ctx context.Context, name string) string
 }
 
 func NewLocalToolRegistry(
@@ -582,6 +585,46 @@ func (r *LocalToolRegistry) Offers(ctx context.Context) []capabilities.Offer {
 	return offers
 }
 
+// notShownFix is said for a tool this chat is not shown when no switch for it is known (an agent profile or a small window
+// leaves it out).
+const notShownFix = "Not available in this chat."
+
+// outsideToolSummary describes a tool the chat is shown from outside the registry. Its own description may be an MCP
+// server's text, so the program's own answer never repeats it; the model already reads it in the tool's schema.
+const outsideToolSummary = "Offered to this chat from outside the built-in tools (an MCP server, a stack or a helper); its schema says what it does."
+
+// shownOffers is Offers as this chat has them. When the run handed over the tools its model is shown, a tool the registry
+// would offer but the chat does not show reads as not available with how to turn it on, and a tool the chat is shown from
+// outside the registry (an MCP server, a stack, delegate) is listed as available, by name with a fixed summary. Without that
+// list it is Offers.
+func (r *LocalToolRegistry) shownOffers(ctx context.Context) []capabilities.Offer {
+	offers := r.Offers(ctx)
+	shown, ok := models.ShownToolsFrom(ctx)
+	if !ok {
+		return offers
+	}
+	known := make(map[string]bool, len(offers))
+	for i := range offers {
+		o := &offers[i]
+		known[o.Name] = true
+		if !o.Available || shown[o.Name] {
+			continue
+		}
+		o.Available, o.Fix = false, notShownFix
+		if r.HiddenFix != nil {
+			if fix := r.HiddenFix(ctx, o.Name); fix != "" {
+				o.Fix = fix
+			}
+		}
+	}
+	for name := range shown {
+		if !known[name] {
+			offers = append(offers, capabilities.Offer{Name: name, Description: outsideToolSummary, Available: true})
+		}
+	}
+	return offers
+}
+
 func (r *LocalToolRegistry) registerAll() {
 	r.registerTerminalTools()
 	r.registerCommunicationTools()
@@ -756,7 +799,7 @@ const remindersFix = "Reminders are off, or this is an unattended run: they work
 
 func (r *LocalToolRegistry) registerSystemTools() {
 	registerTool(r, models.ToolCapabilities, func(ctx context.Context, _ struct{}) (any, error) {
-		out := capabilities.Render(capabilities.Build(r.Offers(ctx)))
+		out := capabilities.Render(capabilities.Build(r.shownOffers(ctx)))
 		if r.ScanProfiles != nil {
 			out += capabilities.RenderProfiles(r.ScanProfiles())
 		}

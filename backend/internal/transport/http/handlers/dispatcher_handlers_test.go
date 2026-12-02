@@ -11,6 +11,7 @@ import (
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/persistence"
 	"llm-proxy/internal/platform/storage"
+	api "llm-proxy/internal/transport/http"
 	"llm-proxy/models"
 	"net/http"
 	"net/http/httptest"
@@ -1115,6 +1116,23 @@ func TestListAutomations_ExposesJournalFlag(t *testing.T) {
 	}
 }
 
+// The form sends the whole automation back on update, so the list must carry its allowed tools: a field the list leaves
+// out is dropped by the next edit, and an automation saved from a draft would then be allowed every tool.
+func TestListAutomations_ExposesAllowedTools(t *testing.T) {
+	tmp := t.TempDir()
+	mgr := persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
+	entry := &automation.AutomationEntry{ID: "ws/a", Workspace: "ws", Name: "a", TaskFile: "t.md", AllowedTools: []string{"network_findings"}}
+	entry.Trigger, _ = automation.New(models.TriggerConfig{Type: models.TriggerManual})
+	entry.Strategy = &automation.IsolatedStrategy{}
+	h := NewDispatcherHandlers(&listDispatcher{testDispatcher: &testDispatcher{mgr: mgr}, entries: []*automation.AutomationEntry{entry}}, NewWorkspaceService(mgr), logging.NewNopLogger())
+
+	rr := httptest.NewRecorder()
+	h.ListAutomations(rr, httptest.NewRequest("GET", "/admin/api/dispatcher/automations", nil))
+	if !strings.Contains(rr.Body.String(), `"allowed_tools":["network_findings"]`) {
+		t.Errorf("allowed tools missing from the automation list: %s", rr.Body.String())
+	}
+}
+
 // newActivityTestHandlers seeds one workspace's persisted run history and
 // returns handlers backed by a real WorkspaceManager, so the activity feed is
 // read exactly as in production.
@@ -1370,6 +1388,56 @@ func TestUpdateWorkspaceConfig_StoredUnreadableTriggerDoesNotBlockASave(t *testi
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rr.Code, rr.Body.String())
+	}
+}
+
+// Removing an automation's tool limit, or adding a tool to it, widens what its runs may do, so the update needs the
+// passphrase (Feature Builder G2); keeping or narrowing the limit, or an automation that has none, asks for nothing.
+func TestUpdateAutomation_WideningTheToolLimitNeedsThePassphrase(t *testing.T) {
+	limited := []string{"network_findings", "capabilities"}
+	cases := []struct {
+		name   string
+		stored []string
+		sent   string // the allowed_tools part of the body
+		stepUp bool
+		want   int
+		kept   []string
+	}{
+		{"removing the limit without the passphrase is refused", limited, "", false, http.StatusForbidden, limited},
+		{"adding a tool without the passphrase is refused", limited, `,"allowed_tools":["network_findings","capabilities","execute_terminal_command"]`, false, http.StatusForbidden, limited},
+		{"removing the limit with the passphrase works", limited, "", true, http.StatusOK, nil},
+		{"keeping the limit asks nothing", limited, `,"allowed_tools":["capabilities","network_findings"]`, false, http.StatusOK, []string{"capabilities", "network_findings"}},
+		{"narrowing asks nothing", limited, `,"allowed_tools":["capabilities"]`, false, http.StatusOK, []string{"capabilities"}},
+		{"an automation with no limit asks nothing", nil, "", false, http.StatusOK, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			mgr := persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
+			if err := mgr.WriteConfig("ws", &models.WorkspaceConfig{Automations: []*models.Automation{
+				{Name: "a", TaskFile: "task.md", Trigger: models.TriggerConfig{Type: models.TriggerManual}, AllowedTools: c.stored},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			h := NewDispatcherHandlers(&testDispatcher{mgr: mgr}, NewWorkspaceService(mgr), logging.NewNopLogger())
+			body := `{"name":"a","task_file":"task.md","trigger":{"type":"manual"}` + c.sent + `}`
+			req := httptest.NewRequest("PUT", "/admin/api/dispatcher/workspaces/ws/automations/a", strings.NewReader(body))
+			req.SetPathValue(models.WorkspaceIDParam, "ws")
+			req.SetPathValue("automation", "a")
+			req = req.WithContext(api.WithStepUp(req.Context(), c.stepUp))
+			rr := httptest.NewRecorder()
+			h.UpdateAutomation(rr, req)
+			if rr.Code != c.want {
+				t.Fatalf("status = %d, want %d: %s", rr.Code, c.want, rr.Body.String())
+			}
+			cfg, err := mgr.ReadConfig("ws")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.Automations[0].AllowedTools; !slices.Equal(got, c.kept) {
+				t.Errorf("stored tools = %v, want %v", got, c.kept)
+			}
+		})
 	}
 }
 

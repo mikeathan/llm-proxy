@@ -43,6 +43,8 @@ export interface AutomationPayload {
   scan?: ScanSettings
   // The tools an unattended run may use; absent means every tool. A draft from the assistant sets it to the tools it named.
   allowed_tools?: string[]
+  // The recording a replay uses; set from the Recordings panel and only carried through an edit.
+  recording_ref?: string
 }
 
 // AutomationFormData is the editable shape of the automation form. See
@@ -67,6 +69,9 @@ export interface AutomationFormData {
   journal: boolean
   // Prompt profile id; '' runs the default for automations.
   profile: string
+  // The tools its runs may use, as stored (set by a draft from the assistant); empty means every tool. Not edited here: the
+  // form keeps it so an update, which replaces the whole automation, does not drop it.
+  allowedTools: string[]
   // A network audit's settings, as typed: networks as comma-separated text (empty = every allowed network).
   scanTargets: string
   scanDepth: ScanDepth

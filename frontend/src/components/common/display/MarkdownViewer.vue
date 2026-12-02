@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { renderMarkdown } from '../../../utils/markdown/renderMarkdown'
+import { labelAddresses } from '../../../utils/markdown/labelAddresses'
 import type { MarkdownVariant } from '../../../types/ui'
 
 // Model-written markdown. `document` (default) is for reading: answers and run
@@ -9,7 +10,9 @@ import type { MarkdownVariant } from '../../../types/ui'
 const props = withDefaults(defineProps<{
   content: string
   variant?: MarkdownVariant
-}>(), { variant: 'document' })
+  /** The owner's device names by address, shown beside an address on screen only (labelAddresses). */
+  labels?: ReadonlyMap<string, string>
+}>(), { variant: 'document', labels: undefined })
 
 const htmlContent = computed(() => {
   if (!props.content) return ''
@@ -27,7 +30,8 @@ const htmlContent = computed(() => {
 
   // Model-written text: rendered through the one safe markdown path (raw HTML
   // escaped, unsafe URL schemes dropped) before it reaches v-html.
-  return renderMarkdown(raw)
+  const html = renderMarkdown(raw)
+  return props.labels ? labelAddresses(html, props.labels) : html
 })
 </script>
 
@@ -41,6 +45,10 @@ const htmlContent = computed(() => {
 <style scoped lang="postcss">
 .markdown-body {
   @apply text-secondary antialiased;
+}
+/* The owner's name for a device, added on screen beside its address: the program's words, not the model's. */
+.markdown-body :deep(.device-label) {
+  @apply text-muted;
 }
 
 /* ── Document: answers and reports ── */

@@ -3,7 +3,9 @@ import { computed, toRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import { useDraftSetup } from '../../../composables/assistant/useDraftSetup'
-import { toAutomations } from '../../../router/routes'
+import { handOffDraft } from '../../../composables/assistant/useDraftHandoff'
+import { MAY_USE_LABEL } from '../../../constants/labels'
+import { toAutomationNew, toAutomations } from '../../../router/routes'
 import { describeSchedule, fromTrigger } from '../../../utils/automation/schedule'
 import type { DraftCard } from '../../../types/setup'
 
@@ -15,10 +17,13 @@ const emit = defineEmits<{ dismiss: []; saved: [] }>()
 const router = useRouter()
 const { state, message, save, runNow } = useDraftSetup(toRef(() => props.card))
 const when = computed(() => describeSchedule(fromTrigger(props.card.trigger.type, props.card.trigger.value)))
-const saved = computed(() => state.value === 'saved')
+// Saved here, or before a reload (the stored card says so): either way the automation exists and Save is not offered again.
+const saved = computed(() => state.value === 'saved' || !!props.card.saved)
 // The chat freezes a saved card, so a redraft of the same name cannot swap the text under an automation that already exists.
 watch(saved, (now) => { if (now) emit('saved') })
 const label = computed(() => (saved.value ? 'Saved' : 'Draft · not saved yet'))
+// "Change it": the new-automation form opens with this draft filled in; nothing is saved until the owner creates it there.
+const change = () => router.push(toAutomationNew({ workspace: props.card.workspace_id, draft: handOffDraft(props.card) }))
 </script>
 
 <template>
@@ -44,7 +49,7 @@ const label = computed(() => (saved.value ? 'Saved' : 'Draft · not saved yet'))
         <dd class="m-0" data-test="draft-when">{{ when }}</dd>
         <dt class="text-muted">Does</dt>
         <dd class="m-0 break-words" data-test="draft-task">{{ card.task }}</dd>
-        <dt class="text-muted">May use</dt>
+        <dt class="text-muted">{{ MAY_USE_LABEL }}</dt>
         <dd class="m-0 break-words font-mono" data-test="draft-tools">{{ card.tools.join(', ') }}</dd>
         <dt class="text-muted">Where</dt>
         <dd class="m-0">{{ card.workspace_id }}</dd>
@@ -53,6 +58,7 @@ const label = computed(() => (saved.value ? 'Saved' : 'Draft · not saved yet'))
       <p v-if="message" class="m-0 text-state-error" role="alert" data-test="draft-error">{{ message }}</p>
       <div class="flex flex-wrap gap-2">
         <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="state === 'saving'" data-test="draft-save" @click="save">Save automation</BaseButton>
+        <BaseButton variant="secondary" size="sm" class-name="min-h-11" :disabled="state === 'saving'" data-test="draft-change" @click="change">Change it</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" :disabled="state === 'saving'" data-test="draft-dismiss" @click="emit('dismiss')">Not now</BaseButton>
       </div>
     </template>

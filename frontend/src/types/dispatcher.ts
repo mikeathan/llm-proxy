@@ -40,6 +40,8 @@ export interface Automation {
   next_run_at?: string
   model?: string
   loop_strategy?: LoopStrategy
+  // The tools its runs may use; absent means every tool (a draft from the assistant sets it).
+  allowed_tools?: string[]
   recording_ref?: string
   last_output?: string
   last_error?: string
