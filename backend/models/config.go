@@ -32,6 +32,7 @@ const (
 	ModelOverrideKey     contextKey = "model_override"
 	ProfileRequestKey    contextKey = "profile_request"
 	HelpersRequestKey    contextKey = "helpers_request"
+	ShownToolsKey        contextKey = "shown_tools"
 )
 
 // GetWorkspaceID retrieves the workspace ID from the context.
@@ -121,6 +122,25 @@ func ResultCapFrom(ctx context.Context) (int, bool) {
 	}
 	n, ok := ctx.Value(ResultCapKey).(int)
 	return n, ok && n > 0
+}
+
+// WithShownTools hands a tool the names of the tools this run's model is shown, after every gate, guardrail, agent
+// profile and window fit, so the capabilities tool says what the chat really has rather than what the registry holds.
+// Names only: a description from outside the program (an MCP server) never rides along. A nil set sets nothing.
+func WithShownTools(ctx context.Context, tools map[string]bool) context.Context {
+	if tools == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, ShownToolsKey, tools)
+}
+
+// ShownToolsFrom returns the shown tool names set on the context, and false when none is (a caller outside an agent run).
+func ShownToolsFrom(ctx context.Context) (map[string]bool, bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	tools, ok := ctx.Value(ShownToolsKey).(map[string]bool)
+	return tools, ok
 }
 
 // runIDHexLen is the length of a run id: 8 random bytes in hex.

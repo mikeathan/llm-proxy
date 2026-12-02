@@ -59,6 +59,48 @@ func TestCapabilitiesTool_ReadsOnlyAndNamesWhatIsOff(t *testing.T) {
 	}
 }
 
+// In a chat the tool says what the model is shown, not what the registry holds: a tool a guardrail, the agent profile or
+// the window fit hides reads as not available with where to turn it on, and a tool from outside the registry (an MCP
+// server, a stack, delegate) that the chat is shown is listed as available, by name with a fixed summary (never its own
+// description, which may be an MCP server's text).
+func TestCapabilitiesTool_SaysWhatTheChatIsShown(t *testing.T) {
+	r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil)
+	r.HiddenFix = func(_ context.Context, name string) string {
+		if name == models.ToolTerminalExecute {
+			return "A guardrail setting turns this off."
+		}
+		return ""
+	}
+	shown := map[string]bool{models.ToolCapabilities: true, "mcp_weather": true}
+	out, err := r.handlers[models.ToolCapabilities](models.WithShownTools(context.Background(), shown), "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, _ := out.(string)
+	for _, want := range []string{
+		models.ToolTerminalExecute + ": not available. A guardrail setting turns this off.",
+		models.ToolNotifyUser + ": not available. Not available in this chat.",
+		"mcp_weather: Offered to this chat from outside the built-in tools",
+		models.ToolCapabilities + ": ",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("capabilities output lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, models.ToolCapabilities+": not available") {
+		t.Errorf("a tool the chat is shown must read as available:\n%s", text)
+	}
+}
+
+// Without the list (a caller outside an agent run) the tool keeps the registry's own view.
+func TestCapabilitiesTool_WithoutTheShownListKeepsTheRegistryView(t *testing.T) {
+	r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil)
+	out, _ := r.handlers[models.ToolCapabilities](context.Background(), "{}")
+	if text, _ := out.(string); strings.Contains(text, models.ToolNotifyUser+": not available") {
+		t.Errorf("with no shown list notify_user stays available:\n%s", text)
+	}
+}
+
 func hasTool(list []proxy.Tool, name string) bool {
 	for _, t := range list {
 		if t.Function.Name == name {

@@ -931,12 +931,32 @@ func (a *Agent) executePlan(ctx context.Context, history []proxy.Message, plan *
 	return "[Plan execution complete]", currentHistory, nil
 }
 
-// executeTool runs one tool call: the delegate tool here, every other tool through the engine.
+// executeTool runs one tool call: the delegate tool here, every other tool through the engine. The capabilities tool is
+// handed the tools this model is shown, so it answers for this chat and not for the registry.
 func (a *Agent) executeTool(ctx context.Context, tc proxy.ToolCall) (any, error) {
 	if tc.Function.Name == models.ToolDelegate && a.deps.SubRunner != nil {
 		return a.runDelegate(ctx, tc)
 	}
+	if tc.Function.Name == models.ToolCapabilities {
+		ctx = a.withShownTools(ctx)
+	}
 	return a.deps.Engine.ExecuteTool(ctx, tc)
+}
+
+// withShownTools puts the tools the model is shown on ctx: the same provider every turn lists from, so the allow list, the
+// guardrails, the agent profile and the window fit are all applied. A list that fails leaves ctx as it was, and the tool
+// falls back to the registry's own view.
+func (a *Agent) withShownTools(ctx context.Context) context.Context {
+	listed, err := a.deps.Provider.ListTools(ctx)
+	if err != nil {
+		a.deps.Logger.Warn("capabilities: could not list the tools this chat is shown", "error", err)
+		return ctx
+	}
+	shown := make(map[string]bool, len(listed))
+	for _, t := range listed {
+		shown[t.Function.Name] = true
+	}
+	return models.WithShownTools(ctx, shown)
 }
 
 // toolCtxWithTimeout wraps ctx with the per-tool timeout derived from

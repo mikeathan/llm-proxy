@@ -23,6 +23,20 @@ func (c *Container) initGrantedFolders(s *AppServices) {
 		return
 	}
 	registry.GrantedFolders = grantedFoldersOf(handlers.NewWorkspaceService(s.Persistence()))
+	if s.guardrailEngine != nil {
+		registry.HiddenFix = guardrailFixOf(s.guardrailEngine.DisabledToolNames)
+	}
+}
+
+// guardrailFixOf says where the switch is for a tool the chat's workspace guardrails turn off, so the capabilities tool, the
+// panel and the draft check all say the same thing; "" for a tool no guardrail turns off.
+func guardrailFixOf(disabled func(workspace string) []string) func(context.Context, string) string {
+	return func(ctx context.Context, name string) string {
+		if slices.Contains(disabled(models.GetWorkspaceID(ctx)), name) {
+			return guardrailOffFix
+		}
+		return ""
+	}
 }
 
 // initDraftSetup gives draft_setup the scheduler's own trigger check, so a draft never carries a schedule that Save would then refuse.

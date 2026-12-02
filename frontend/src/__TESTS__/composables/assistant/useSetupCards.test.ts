@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
 import { useSetupCards } from '../../../composables/assistant/useSetupCards'
+import { nextTick } from 'vue'
+import { memoryStorage } from '../../helpers/memoryStorage'
 import type { SetupNeededPayload } from '../../../types/setup'
 
 const payload = (target = '10.0.0.0/24'): SetupNeededPayload => ({ kind: 'scan_range', target, workspace_id: 'ws' })
@@ -39,5 +41,18 @@ describe('useSetupCards', () => {
     offer('c1', { kind: 'folder', target: '/data/a', mode: 'write', workspace_id: 'ws' })
     offer('c1', { kind: 'folder', target: '/data/a', mode: 'write', workspace_id: 'ws' })
     expect(cards.value).toHaveLength(2)
+  })
+
+  it('keeps the cards and Not now across a reload', async () => {
+    const storage = memoryStorage()
+    const before = useSetupCards(ref('a'), storage)
+    before.offer('a', payload())
+    before.offer('a', payload('10.0.1.0/24'))
+    before.dismiss(before.cards.value[1]!.key)
+    await nextTick()
+    const after = useSetupCards(ref('a'), storage)
+    expect(after.visible.value.map((c) => c.target)).toEqual(['10.0.0.0/24'])
+    after.offer('a', payload('10.0.1.0/24'))
+    expect(after.visible.value).toHaveLength(1)
   })
 })

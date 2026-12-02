@@ -31,6 +31,7 @@ async function open(page: Page) {
       [`/conversation/sessions/${WORKSPACE}`]: SESSIONS,
       [`/conversation/sessions/${WORKSPACE}/${CONV}`]: HISTORY,
       '/active-runs': { holders: [], queued: [], lanes: [] },
+      [`/dispatcher/workspaces/${WORKSPACE}/tree`]: { entries: [], truncated: false },
     },
   })
   await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody() }))
@@ -70,6 +71,20 @@ test('Save writes the task file, creates the automation limited to the named too
   await expect(page.locator('[data-test="draft-saved"]')).toContainText('nightly-scan is on')
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'draft-saved')
+})
+
+test('"Change it" opens the new-automation form with the draft filled in, and Create keeps its tools', async ({ page }, info) => {
+  await open(page)
+  await page.locator('[data-test="draft-change"]').click()
+  await expect(page).toHaveURL(/automations\/new/)
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('nightly-scan')
+  await expect(page.getByLabel('Task', { exact: true })).toHaveValue(TASK)
+  await expect(page.locator('[data-test="review"]')).toContainText('network_scan, network_findings')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'draft-changed-in-form')
+  const create = page.waitForRequest((r) => r.url().endsWith('/workspaces/' + WORKSPACE + '/automations') && r.method() === 'POST')
+  await page.getByRole('button', { name: 'Create automation' }).click()
+  expect((await create).postDataJSON()).toMatchObject({ name: 'nightly-scan', trigger: { type: 'cron', value: '0 2 * * *' }, task_file: 'nightly-scan.md', allowed_tools: ['network_scan', 'network_findings', 'network_scan_history_with_a_long_name'] })
 })
 
 test('"Not now" removes the card, and the replayed event does not bring it back', async ({ page }) => {

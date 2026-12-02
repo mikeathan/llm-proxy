@@ -8,6 +8,7 @@ import Icon from '../../icons/Icon.vue'
 import ToolCallSegment from './ToolCallSegment.vue'
 import { useElapsedTimer } from '../../../composables/useElapsedTimer'
 import { useAutoScroll } from '../../../composables/ui/useAutoScroll'
+import { useChatDeviceLabels } from '../../../composables/assistant/useChatDeviceLabels'
 import { activityLabel, helpersLabel, summarizeSteps, tokenUsageLabel } from '../../../constants/labels'
 import { formatElapsedSeconds } from '../../../utils/format/time'
 import { describeToolStep, toolDisplayName } from '../../../utils/assistant/toolSteps'
@@ -35,6 +36,9 @@ const props = defineProps<{
   isInsetCollapsed: boolean
   isSegExpanded: (turnIdx: number, segIdx: number) => boolean
 }>()
+
+// The owner's names for their devices, shown beside an address in the answer on screen only (never sent to a model).
+const { labels: deviceLabels } = useChatDeviceLabels()
 
 const emit = defineEmits<{
   toggleInset: [idx: number]
@@ -304,7 +308,7 @@ watch(
     </div>
 
     <div v-if="resultVisible && turn.finalAnswer" class="turn-answer">
-      <MarkdownViewer :content="turn.finalAnswer" variant="document" />
+      <MarkdownViewer :content="turn.finalAnswer" variant="document" :labels="deviceLabels" />
     </div>
 
     <!-- A failed run: what went wrong and what to do, with the raw error one tap away. -->

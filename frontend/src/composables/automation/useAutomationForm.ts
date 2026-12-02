@@ -41,6 +41,7 @@ export function useAutomationForm(
       skipIfBusy: false,
       journal: false,
       profile: "",
+      allowedTools: [],
       ...formFromScan(undefined),
     }
   }
@@ -140,6 +141,7 @@ export function useAutomationForm(
         skipIfBusy: !!target.skip_if_busy,
         journal: !!target.journal,
         profile: target.profile || "",
+        allowedTools: target.allowed_tools ?? [],
         ...formFromScan(target.scan),
       }
     },

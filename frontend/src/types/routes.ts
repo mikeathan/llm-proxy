@@ -182,4 +182,6 @@ export interface StaleChunkReloadDeps {
 export interface AutomationStart {
   workspace?: string
   playbook?: string
+  /** A draft card's hand-off key ("Change it"): the form takes the draft's own fields once (useDraftHandoff). */
+  draft?: string
 }

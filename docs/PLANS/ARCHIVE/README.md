@@ -35,7 +35,9 @@ Archiving: `git mv` the plan here under the same folder name, add a row below, a
 | [`assistant-ui/composer-queue-and-reminder-alerts.md`](assistant-ui/composer-queue-and-reminder-alerts.md) | Composer message queue while a run is live, and live web UI alerts when a reminder fires (owner phone testing, 2026-10-18) | complete | 2026-10-18 | SPEC-003, SPEC-011, SPEC-001 |
 | [`assistant-ui/consolidate-app-banner.md`](assistant-ui/consolidate-app-banner.md) | Consolidate banner logic into a single event-driven `AppBanner` | complete | 2026-08-14 | SPEC-003 |
 | [`assistant-ui/consolidated-streaming-bubbles.md`](assistant-ui/consolidated-streaming-bubbles.md) | Consolidated Streaming Bubbles | superseded | — | — |
+| [`assistant-ui/feature-builder-assistant-screen.md`](assistant-ui/feature-builder-assistant-screen.md) | The assistant screen for the Feature Builder (A7: capability home, quiet phone, panel, /can, setup cards, draft card) | complete | 2026-12-02 | SPEC-003, SPEC-006, SPEC-007 |
 | [`assistant-ui/knight-rider-arc-bubble.md`](assistant-ui/knight-rider-arc-bubble.md) | Knight rider arc on assistant bubble | complete | — | — |
+| [`assistant-ui/model-picked-next-steps.md`](assistant-ui/model-picked-next-steps.md) | Next steps the model picks from typed facts, written by code (ADR-0095; v0.152.0 to v0.155.0, checked live) | complete | 2026-12-02 | SPEC-003, SPEC-001 |
 | [`assistant-ui/overhaul-chat-history-layout.md`](assistant-ui/overhaul-chat-history-layout.md) | Assistant UI Overhaul | complete | 2026-09-30 | SPEC-003 |
 | [`assistant-ui/reasoning-inset-auto-collapse.md`](assistant-ui/reasoning-inset-auto-collapse.md) | Reasoning inset auto-expand while running, collapse on done | complete | 2026-08-14 | SPEC-003 |
 | [`assistant-ui/running-indicator-webhook.md`](assistant-ui/running-indicator-webhook.md) | Running-indicator for webhook-triggered assistant sessions | superseded | — | — |

@@ -21,6 +21,7 @@ const STATE = {
 const AUTO = {
   id: 'ws/nightly', workspace: 'ws', name: 'nightly', task_file: 'jobs/nightly.md', strategy: 'persistent',
   trigger: 'cron', trigger_value: '0 7 * * *', model: 'gpt-5', loop_strategy: 'react', network_grant: 'lan', memory_mode: 'on',
+  allowed_tools: ['network_findings'],
 } as Automation
 
 // Characterisation (plan D22) — and the tests the absorbed
@@ -39,6 +40,7 @@ describe('useAutomationForm', () => {
       name: 'nightly', triggerType: 'cron', triggerValue: '0 7 * * *', taskFile: 'jobs/nightly.md',
       strategy: 'persistent', model: 'gpt-5', loopStrategy: 'react', networkGrant: 'lan', memoryMode: 'on',
       notifyConnector: '', notifyDedup: false, notifyDedupDays: '', notifySendEmpty: false, skipIfBusy: false, journal: false, profile: '',
+      allowedTools: ['network_findings'],
       scanTargets: '', scanDepth: 'thorough', scanPorts: '', scanChecks: true, scanKnownVulns: true, scanWindow: 'day',
     })
   })

@@ -56,6 +56,6 @@ worse than none.
 - **Fixed rules as a fallback** — two sources of chips, more noise; the owner chose none.
 
 ## Links
-- Plan: [`assistant-ui/model-picked-next-steps.md`](../PLANS/assistant-ui/model-picked-next-steps.md) (spike results)
+- Plan: [`assistant-ui/model-picked-next-steps.md`](../PLANS/ARCHIVE/assistant-ui/model-picked-next-steps.md) (spike results)
 - SPEC-003 2.96 ([`discovery-panel.md`](../SPECS/discovery-panel.md))
 - [ADR-0003](ADR-0003-natural-completion.md)

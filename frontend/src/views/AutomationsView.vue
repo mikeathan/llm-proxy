@@ -44,10 +44,12 @@ const automationId = computed(() => {
   return typeof id === "string" ? id : null
 })
 
-// The workspace and playbook a new automation starts from (the playbook library's "Create automation").
+// Where a new automation starts: a workspace and a playbook (the playbook library's "Create automation"), or a draft the
+// assistant offered (its card's "Change it").
 const start = computed(() => {
-  const { workspace, playbook } = current.value.query
-  return { workspace: typeof workspace === "string" ? workspace : undefined, playbook: typeof playbook === "string" ? playbook : undefined }
+  const { workspace, playbook, draft } = current.value.query
+  const text = (v: unknown) => (typeof v === "string" ? v : undefined)
+  return { workspace: text(workspace), playbook: text(playbook), draft: text(draft) }
 })
 
 const {

@@ -21,6 +21,21 @@ export function namesByAddress(devices: readonly NetworkDevice[]): Record<string
 }
 
 /**
+ * The owner's own names, by every address the device holds (IPv4, and IPv6 in lower case), for the labels the chat adds on
+ * screen. Only a name the owner typed: a maker or a name the device announced is not the owner's word for it.
+ */
+export function ownerNamesByAddress(devices: readonly NetworkDevice[]): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const d of devices) {
+    const name = d.name?.trim()
+    if (!name) continue
+    if (d.ip) names.set(d.ip, name)
+    for (const a of d.ipv6 ?? []) names.set(a.toLowerCase(), name)
+  }
+  return names
+}
+
+/**
  * The address a device is known by: its IPv4 address, else its newest IPv6 one. An IPv6-only device with several addresses
  * says how many more there are in Simple and lists them all in Advanced.
  */
