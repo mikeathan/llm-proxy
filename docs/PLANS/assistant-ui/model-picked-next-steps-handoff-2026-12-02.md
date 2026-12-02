@@ -5,7 +5,7 @@ last_reviewed: 2026-12-02
 related_specs: [SPEC-003, SPEC-001]
 constitution_references: [V.2, V.3]
 related_plans: [model-picked-next-steps.md, ../cross-cutting/chat-scan-followups-handoff-2026-12-01.md]
-evidence: v0.152.0 (#352) and v0.153.0 merged and checked live on vertex 2026-12-02; v0.154.0 (pick log) uncommitted on next-steps-topics-and-pending; checks listed below.
+evidence: v0.152.0 (#352) and v0.153.0 merged and checked live on vertex 2026-12-02; v0.154.0 (pick log) in PR #354, branch next-steps-pick-log; checks listed below.
 ---
 
 # Next steps the model picks: handoff
@@ -16,8 +16,8 @@ evidence: v0.152.0 (#352) and v0.153.0 merged and checked live on vertex 2026-12
 ## Branch and commit state
 
 - Branch `next-steps-topics-and-pending` from `main` at #352 (v0.153.0), one commit, pushed; v0.153.0 merged and deployed.
-- v0.154.0 (log of each pick and why picks were dropped, SPEC-003 2.98) is **uncommitted** in the working tree of that same branch.
-  The owner moves it to a new branch and commits it.
+- v0.154.0 (log of each pick and why picks were dropped, SPEC-003 2.98): branch `next-steps-pick-log` from `main` at #353, one commit,
+  pushed, PR #354 open.
 
 ## Checks
 
@@ -30,7 +30,7 @@ vertex for v0.153.0; a cloud model.
 
 ## Left, in order
 
-0. **v0.154.0:** commit on a new branch, merge, deploy. On the next live check read the service log for "next steps picked": `picks` and
+0. **v0.154.0 (PR #354):** merge, deploy. On the next live check read the service log for "next steps picked": `picks` and
    `dropped` say whether one chip means the model picked one or its other picks failed the checks. Only then decide whether the
    prompt should ask for two or three steps when two or more actions fit (conv_20261202080319 got one chip after a computer check).
 1. **Owner:** merge, deploy, then on vertex: "What did the last network audit find?", then an "Explain" chip from it (the model should
