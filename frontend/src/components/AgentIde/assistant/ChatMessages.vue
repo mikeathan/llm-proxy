@@ -32,6 +32,8 @@ const props = defineProps<{
   compact?: boolean
   /** What a tool offered to do next, shown under the last answer once the run is over. */
   nextSteps?: NextStep[]
+  /** Steps were said to be coming and have not arrived yet (useNextSteps). */
+  nextStepsWaiting?: boolean
 }>()
 
 // In automation mode there is no chat prompt, so the welcome/retry affordances
@@ -178,7 +180,12 @@ defineExpose({
       />
     </section>
 
-    <NextSteps v-if="nextSteps?.length && !loading && !isAutomation" :steps="nextSteps" @use="emit('useCapability', $event)" />
+    <NextSteps
+      v-if="(nextSteps?.length || nextStepsWaiting) && !loading && !isAutomation"
+      :steps="nextSteps ?? []"
+      :waiting="!!nextStepsWaiting"
+      @use="emit('useCapability', $event)"
+    />
 
     <BaseButton
       v-if="!atBottom"

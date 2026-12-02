@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.96"
+version: "2.97"
 status: stable
 last_updated: 2026-12-02
 constitution_references: []
@@ -13,6 +13,27 @@ supersedes:
 
 ## Changelog
 
+- **2.97 (2026-12-02, v0.153.0)** — **Next steps stay on the topic of the chat, name only what the model read, and say they are coming.**
+  Live check of 2.96 on vertex: a secrets check offered "What did the last audit find?"; the audit's "Explain" chip named a finding the
+  model never read (the 7.4k-character result was cut in the middle by the agent's 3k cap) and its sentence did not say where the
+  finding came from; and the chips came seconds after an answer that looked final. (1) *Topics.* Each capability tool has topics
+  (`nextsteps.toolTopics`: network for `network_scan` and `audit_start`; network and this computer for `network_findings`; this computer
+  for `host_check`; workspace files for `agent_secrets_check`), and each action has its own; an action is shown only when a tool that
+  ran shares one. A run with no action left asks nothing (`nextsteps.Offerable`): a secrets check has no step today but itself.
+  `prompts.NextStepsPrompt` adds: pick only an action that follows from the owner's question or the tools' findings; an unrelated step is
+  worse than none. (2) *Facts the model read.* `network_findings` and `host_check` cut their lists, worst kept, to what fits the call's
+  result cap (`proxy.FitCount`, the one `proxy.ResultCap` and `proxy.EncodedLen`, which replace the copies in `tools` and `scantool`) and
+  count the rest; their facts are the listed findings only. Any tool whose text is still over the cap keeps no facts
+  (`Agent.noteFacts`, logged "next steps: facts dropped"). (3) *Where it came from.* `nextsteps.Run.Add` marks each port and check with
+  the tool that found it (`StepPort.From`, `StepCheck.From`), and an explain step says so: `Explain the finding "<title>" in my last
+  network audit and what I can do about it.` (`in my scan`, `in the check of this computer`). (4) *The wait.* When steps are
+  offerable the server publishes `next_steps` with `pending: true` first, and then always a second `next_steps` with the steps or none
+  (`steps` may be null), after a failure, a cancel or the timeout too. The chat shows "Finding next steps…" under the answer (role
+  status) until the second event, the next message, or 30 s (`useNextSteps.waiting`). Tests: `proxy/result_cap_test.go`,
+  `findingstool_test.go` (`TestNetworkFindings_FitsTheResultCap`), `hostchecktool_test.go` (`TestHostCheck_FitsTheResultCap`),
+  `assistant/next_steps_test.go` (`TestNoteFacts_ACutResultKeepsNoFacts`), `nextsteps/*_test.go`
+  (`TestPick_OffersOnlyStepsOnTheTopicOfWhatRan`), `chat/conversation_service_test.go`, `useNextSteps.test.ts`,
+  `NextSteps.component.test.ts`; visual `e2e/assistant-next-steps.visual.spec.ts` (the waiting line).
 - **2.96 (2026-12-02, v0.152.0)** — **Next steps are picked by the model and written by code (ADR-0095); the fixed scan rules are gone.** A
   capability tool returns `models.FactsResult` (the text the model reads, plus `models.StepFacts`: devices by address with
   known/new/unlisted and a class from the closed table, open ports and finding ports, check ids with the program's own title, a chat

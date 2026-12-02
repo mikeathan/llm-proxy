@@ -24,8 +24,25 @@ const (
 	noValuesLine  = "none"
 )
 
-// capabilityTools are the tools whose run makes a chat worth next steps. A chat that ran none of them is not asked about.
-var capabilityTools = []string{models.ToolNetworkScan, models.ToolNetworkFindings, models.ToolAuditStart, models.ToolHostCheck, models.ToolAgentSecrets}
+// topic is what a chat was about. An action is offered only when a tool that ran was about one of the action's topics.
+type topic int
+
+const (
+	topicNetwork topic = iota + 1
+	topicComputer
+	topicWorkspaceFiles
+)
+
+// toolTopics are the capability tools, the tools whose run makes a chat worth next steps, with what each is about. The network audit
+// reports on this computer as well as the network. A chat that ran none of them is not asked about. Adding a tool is a row here and the
+// actions that may follow it in actionTable.
+var toolTopics = map[string][]topic{
+	models.ToolNetworkScan:     {topicNetwork},
+	models.ToolNetworkFindings: {topicNetwork, topicComputer},
+	models.ToolAuditStart:      {topicNetwork},
+	models.ToolHostCheck:       {topicComputer},
+	models.ToolAgentSecrets:    {topicWorkspaceFiles},
+}
 
 // Run is what one chat turn left for its next steps: the tools it was offered, the tools that ran without error, and their facts.
 type Run struct {
@@ -34,14 +51,21 @@ type Run struct {
 	Facts   models.StepFacts
 }
 
-// Add records that tool ran and keeps its facts. A later scan's mode and scope replace an earlier one's.
+// Add records that tool ran and keeps its facts, each port and check marked as found by tool. A later scan's mode and scope replace an
+// earlier one's.
 func (r *Run) Add(tool string, f models.StepFacts) {
 	if !slices.Contains(r.Ran, tool) {
 		r.Ran = append(r.Ran, tool)
 	}
 	r.Facts.Devices = append(r.Facts.Devices, f.Devices...)
-	r.Facts.Ports = append(r.Facts.Ports, f.Ports...)
-	r.Facts.Checks = append(r.Facts.Checks, f.Checks...)
+	for _, p := range f.Ports {
+		p.From = tool
+		r.Facts.Ports = append(r.Facts.Ports, p)
+	}
+	for _, c := range f.Checks {
+		c.From = tool
+		r.Facts.Checks = append(r.Facts.Checks, c)
+	}
 	if f.Scan != nil {
 		r.Facts.Scan = f.Scan
 	}
@@ -49,7 +73,12 @@ func (r *Run) Add(tool string, f models.StepFacts) {
 
 // Wanted reports whether a capability tool ran.
 func (r Run) Wanted() bool {
-	return slices.ContainsFunc(r.Ran, func(t string) bool { return slices.Contains(capabilityTools, t) })
+	return slices.ContainsFunc(r.Ran, func(t string) bool { return len(toolTopics[t]) > 0 })
+}
+
+// about reports whether a tool that ran was about t.
+func (r Run) about(t topic) bool {
+	return slices.ContainsFunc(r.Ran, func(tool string) bool { return slices.Contains(toolTopics[tool], t) })
 }
 
 // Input is everything a pick is made from: the owner's own message and the run.
@@ -61,6 +90,12 @@ type Input struct {
 // Completer asks a model one tool-free question.
 type Completer interface {
 	Complete(ctx context.Context, system, user string) (string, error)
+}
+
+// Offerable reports whether Pick would ask the model: a capability tool ran and at least one action fits. A caller uses it to tell the
+// owner steps are coming before the call is made.
+func Offerable(in Input) bool {
+	return in.Run.Wanted() && len(menuOf(in).actions) > 0
 }
 
 // Pick asks the model for next steps and returns the ones that pass the checks. A run that ran no capability tool, or where no action
@@ -92,7 +127,7 @@ func menuOf(in Input) menu {
 	r := in.Run
 	r.Facts = f
 	for _, a := range actionTable {
-		if a.offered(r) && !a.justRan(r) && (a.fits == nil || a.fits(r)) {
+		if a.onTopic(r) && a.offered(r) && !a.justRan(r) && (a.fits == nil || a.fits(r)) {
 			m.actions = append(m.actions, a)
 		}
 	}

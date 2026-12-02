@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"llm-proxy/internal/core/netaudit"
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/models"
 )
 
@@ -104,22 +105,13 @@ func viewPortOf(p netaudit.Port) viewPort {
 // cut says what fitting left out.
 type cut struct{ Hosts, Findings int }
 
-// encodedSize is how long text is once JSON-encoded, which is how the agent measures a tool result against its cap.
-func encodedSize(s string) int {
-	b, err := json.Marshal(s)
-	if err != nil {
-		return len(s)
-	}
-	return len(b)
-}
-
 // fit leaves out whole devices (those with no open port first, then from the end) and then whole findings until the compact JSON
 // fits budget, and says how many. It never cuts inside an entry, so the model never reads half a record.
 func (v scanView) fit(budget int) (scanView, cut) {
 	var c cut
 	fits := func() bool {
 		b, err := json.Marshal(v)
-		return err != nil || encodedSize(string(b)) <= budget
+		return err != nil || proxy.EncodedLen(string(b)) <= budget
 	}
 	slices.SortStableFunc(v.Hosts, func(a, b viewHost) int { return len(b.Ports) - len(a.Ports) })
 	for !fits() && len(v.Hosts) > 0 {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/network"
 	"llm-proxy/internal/platform/units"
@@ -255,7 +256,7 @@ func (n *NetworkTools) FetchURL(ctx context.Context, targetURL string) (string, 
 		return "", err
 	}
 
-	capChars := resultCapOf(ctx)
+	capChars := proxy.ResultCap(ctx)
 	shown, full := fetchedText(resp.Header.Get("Content-Type"), data, lr.N <= 0, capChars)
 	out := fitHeadTail(shown, capChars)
 	n.reportCut(full, capChars, out)
@@ -267,7 +268,7 @@ func (n *NetworkTools) FetchURL(ctx context.Context, targetURL string) (string, 
 // sees it, so that cut never counted this one.
 func (n *NetworkTools) reportCut(full, capChars int, kept string) {
 	if full > capChars {
-		n.logger.Info("tool result cut", "tool", "fetch_url", "chars", full, "kept", encodedLen(kept))
+		n.logger.Info("tool result cut", "tool", "fetch_url", "chars", full, "kept", proxy.EncodedLen(kept))
 	}
 }
 
@@ -285,10 +286,10 @@ func fetchedText(contentType string, data []byte, cutShort bool, capChars int) (
 	}
 	if isHTML(contentType, data) {
 		text = htmlToText(text)
-		full = encodedLen(text) + encodedLen(note)
-		text = pageHead(text, encodedLen(note), capChars)
+		full = proxy.EncodedLen(text) + proxy.EncodedLen(note)
+		text = pageHead(text, proxy.EncodedLen(note), capChars)
 	} else {
-		full = encodedLen(text) + encodedLen(note)
+		full = proxy.EncodedLen(text) + proxy.EncodedLen(note)
 	}
 	return text + note, full
 }

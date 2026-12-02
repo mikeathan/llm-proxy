@@ -10,6 +10,7 @@ import (
 
 	"llm-proxy/internal/core/netaudit"
 	"llm-proxy/internal/core/netaudit/findingsview"
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/models"
 )
 
@@ -29,7 +30,8 @@ func ctxFor(ws string) context.Context { return models.WithWorkspaceID(context.B
 func run(t *testing.T, src Source, audits func(string) []string) (string, error) {
 	t.Helper()
 	m := Module(src, audits)
-	out, err := m.Handlers[models.ToolNetworkFindings](ctxFor("ws"), `{}`)
+	// A cap large enough for the whole list; TestNetworkFindings_FitsTheResultCap covers the cut.
+	out, err := m.Handlers[models.ToolNetworkFindings](models.WithResultCap(ctxFor("ws"), 1<<20), `{}`)
 	if err != nil {
 		return "", err
 	}
@@ -136,6 +138,41 @@ func TestNetworkFindings_ListIsBoundedWorstFirst(t *testing.T) {
 	}
 	if strings.Count(out, `"device"`) != maxListed {
 		t.Errorf("listed %d devices, want %d", strings.Count(out, `"device"`), maxListed)
+	}
+}
+
+// The agent cuts a result over the call's cap in the middle, so a finding there was never read: the list is cut, worst kept, to what
+// fits, and each fact a next step may name is a finding that was listed.
+func TestNetworkFindings_FitsTheResultCap(t *testing.T) {
+	var fs []findingsview.Finding
+	for i := range maxListed {
+		f := finding(netaudit.CheckSSHPasswordLogin, "medium", fmt.Sprintf("10.0.2.%d", i), 22)
+		f.Evidence = strings.Repeat("evidence that takes room ", 8)
+		fs = append(fs, f)
+	}
+	src := &fakeSource{reports: map[string]findingsview.Report{"a": report(time.Now(), fs...)}}
+	out, err := Module(src, func(string) []string { return []string{"a"} }).Handlers[models.ToolNetworkFindings](ctxFor("ws"), `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := out.(models.FactsResult)
+	if n := proxy.EncodedLen(res.Text); n > proxy.MaxReturnChars {
+		t.Fatalf("result is %d characters encoded, over the %d cap", n, proxy.MaxReturnChars)
+	}
+	listed := strings.Count(res.Text, `"device"`)
+	if listed == 0 || listed == maxListed {
+		t.Fatalf("listed %d findings; want some cut to fit", listed)
+	}
+	if !strings.Contains(res.Text, fmt.Sprintf(`"more": %d`, maxListed-listed)) {
+		t.Errorf("the cut must be counted: %q", res.Text)
+	}
+	if len(res.Facts.Ports) != listed {
+		t.Errorf("facts name %d ports, the model read %d findings", len(res.Facts.Ports), listed)
+	}
+	for _, p := range res.Facts.Ports {
+		if !strings.Contains(res.Text, `"`+p.Address+`"`) {
+			t.Errorf("fact %s was not in the result the model read", p.Address)
+		}
 	}
 }
 

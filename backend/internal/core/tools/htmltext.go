@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"llm-proxy/internal/core/proxy"
 )
 
 // A fetched web page is mostly markup. The result cap is a few thousand characters, so cutting the raw page keeps
@@ -106,10 +108,10 @@ const pageCutNote = "\n... [page text continues; the rest was cut]"
 // again to the JSON-encoded result (see fittingPrefix), so the cut is sized by the encoded length: the opening is then
 // never re-cut. reserve is the encoded length of text the caller appends afterwards, and capChars the cap for this call.
 func pageHead(text string, reserve, capChars int) string {
-	if encodedLen(text)+reserve <= capChars {
+	if proxy.EncodedLen(text)+reserve <= capChars {
 		return text
 	}
-	n := fittingPrefix(text, capChars-reserve-encodedLen(pageCutNote))
+	n := fittingPrefix(text, capChars-reserve-proxy.EncodedLen(pageCutNote))
 	return text[:n] + pageCutNote
 }
 

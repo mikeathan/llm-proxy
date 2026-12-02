@@ -192,9 +192,11 @@ type DraftReadyPayload struct {
 }
 
 // NextStepsPayload is sent with EventNextSteps after an attended chat is answered: steps the code wrote from the model's checked picks
-// (ADR-0095), never text the model wrote.
+// (ADR-0095), never text the model wrote. Pending is the first of the two events a pick sends, when it starts: the chat shows that steps
+// are coming. The second always follows, with the steps or none, so the wait always ends.
 type NextStepsPayload struct {
 	Steps       []models.NextStep `json:"steps"`
+	Pending     bool              `json:"pending,omitempty"`
 	WorkspaceID string            `json:"workspace_id"`
 }
 

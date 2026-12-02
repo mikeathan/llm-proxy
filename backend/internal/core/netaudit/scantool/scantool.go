@@ -111,7 +111,7 @@ func run(ctx context.Context, d Deps, args scanArgs) (any, error) {
 			shown, hidden = netaudit.HideAccepted(res, accepted, time.Now())
 		}
 	}
-	capChars := resultCap(ctx)
+	capChars := proxy.ResultCap(ctx)
 	var facts map[string]netaudit.DeviceFact
 	if d.Facts != nil {
 		facts = d.Facts(ctx, shown.Hosts)
@@ -123,7 +123,7 @@ func run(ctx context.Context, d Deps, args scanArgs) (any, error) {
 	// The digest gets what the scan left of the cap, so the agent never has to cut the result. The app always wires one; an ordinary
 	// chat gets "" from it.
 	if digest != nil {
-		left := capChars - encodedSize(text) - encodedSize(prompts.FenceScanData("")) - fenceMargin
+		left := capChars - proxy.EncodedLen(text) - proxy.EncodedLen(prompts.FenceScanData("")) - fenceMargin
 		if d := digest(ctx, netaudit.CurrentOf(res), left); d != "" {
 			text += "\n\n" + prompts.FenceScanData(d)
 		}
@@ -143,18 +143,10 @@ const factsRule = `"device": "known" is one the operator approved, "new" one the
 // fenceMargin covers the separator and the header's own growth when the digest is added.
 const fenceMargin = 60
 
-// resultCap is how many characters the agent keeps of this call's result (the turn's cap, or the default).
-func resultCap(ctx context.Context) int {
-	if n, ok := models.ResultCapFrom(ctx); ok {
-		return max(n, proxy.MaxReturnChars)
-	}
-	return proxy.MaxReturnChars
-}
-
 // scanBudget is the share of the cap the scan's own JSON may take: all of it but a third and the fence, kept for the digest when
 // there is one.
 func scanBudget(capChars int, withDigest bool) int {
-	room := capChars - encodedSize(prompts.FenceScanData("")) - 400 // the header line
+	room := capChars - proxy.EncodedLen(prompts.FenceScanData("")) - 400 // the header line
 	if withDigest {
 		room -= capChars / 3
 	}

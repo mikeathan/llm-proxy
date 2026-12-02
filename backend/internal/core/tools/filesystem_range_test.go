@@ -66,7 +66,7 @@ func TestReadFileRange_ReadsALargeFileEndToEndInChunks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("offset %d: %v", offset, err)
 		}
-		if n := encodedLen(got); n > proxy.MaxReturnChars {
+		if n := proxy.EncodedLen(got); n > proxy.MaxReturnChars {
 			t.Fatalf("chunk at offset %d encodes to %d, over the %d cap (it would be cut again)", offset, n, proxy.MaxReturnChars)
 		}
 		body, next, more := chunkBody(t, got)
@@ -154,7 +154,7 @@ func TestReadFileRange_QuoteHeavyTextStillFitsTheCapWhenEncoded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := encodedLen(got); n > proxy.MaxReturnChars {
+	if n := proxy.EncodedLen(got); n > proxy.MaxReturnChars {
 		t.Errorf("encodes to %d, over the cap", n)
 	}
 	if _, next, more := chunkBody(t, got); !more || next == 0 {
@@ -195,11 +195,11 @@ func TestFittingPrefix(t *testing.T) {
 		if !utf8.ValidString(c.text[:n]) {
 			t.Errorf("%s: cut inside a character", c.name)
 		}
-		if encodedLen(c.text[:n]) > c.budget {
-			t.Errorf("%s: prefix of %d bytes encodes to %d, over %d", c.name, n, encodedLen(c.text[:n]), c.budget)
+		if proxy.EncodedLen(c.text[:n]) > c.budget {
+			t.Errorf("%s: prefix of %d bytes encodes to %d, over %d", c.name, n, proxy.EncodedLen(c.text[:n]), c.budget)
 		}
 		if n < len(c.text) {
-			if next := nextRuneEnd(c.text, n); encodedLen(c.text[:next]) <= c.budget {
+			if next := nextRuneEnd(c.text, n); proxy.EncodedLen(c.text[:next]) <= c.budget {
 				t.Errorf("%s: not the longest prefix (%d would also fit)", c.name, next)
 			}
 		}
@@ -301,7 +301,7 @@ func TestReadFile_LongFileMarkerSitsAtTheGapAndSurvivesTheResultCap(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := encodedLen(got); n > proxy.MaxReturnChars {
+	if n := proxy.EncodedLen(got); n > proxy.MaxReturnChars {
 		t.Fatalf("encodes to %d, over the %d cap, so the marker would be cut off", n, proxy.MaxReturnChars)
 	}
 	encoded, _ := json.Marshal(got)
@@ -354,12 +354,12 @@ func TestReadFile_LongFileMarkerOffsetContinuesTheFile(t *testing.T) {
 func TestFittingSuffix(t *testing.T) {
 	for _, s := range []string{strings.Repeat("a", 500), strings.Repeat(`"`, 500), strings.Repeat("日", 200), "short"} {
 		n := fittingSuffix(s, 100)
-		if !utf8.ValidString(s[len(s)-n:]) || encodedLen(s[len(s)-n:]) > 100 {
+		if !utf8.ValidString(s[len(s)-n:]) || proxy.EncodedLen(s[len(s)-n:]) > 100 {
 			t.Errorf("suffix of %d bytes of %.10q is invalid or too long", n, s)
 		}
 		if n < len(s) {
 			_, size := utf8.DecodeLastRuneInString(s[:len(s)-n])
-			if encodedLen(s[len(s)-n-size:]) <= 100 {
+			if proxy.EncodedLen(s[len(s)-n-size:]) <= 100 {
 				t.Errorf("%.10q: not the longest suffix", s)
 			}
 		}
@@ -385,7 +385,7 @@ func TestReadFile_WholeFileWhenTheCallsCapAllowsIt(t *testing.T) {
 	if err != nil || whole != raw {
 		t.Errorf("with a cap of 8650 the whole file must come back unchanged: %v (len %d vs %d)", err, len(whole), len(raw))
 	}
-	if n := encodedLen(whole); n > 8650 {
+	if n := proxy.EncodedLen(whole); n > 8650 {
 		t.Errorf("encodes to %d, over the cap", n)
 	}
 }
@@ -398,7 +398,7 @@ func TestReadFile_LongerThanTheCallsCapKeepsTheMarkerSizedToIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := encodedLen(got); n > capChars {
+	if n := proxy.EncodedLen(got); n > capChars {
 		t.Errorf("encodes to %d, over the cap of %d, so it would be cut again", n, capChars)
 	}
 	m := notShownRe.FindStringSubmatch(got)
@@ -431,7 +431,7 @@ func TestReadFileRange_PieceSizeFollowsTheCallsCap(t *testing.T) {
 	if len(defBody) < 8000 {
 		t.Errorf("with no limit the piece fills the cap, got %d bytes", len(defBody))
 	}
-	if n := encodedLen(def); n > 8650 {
+	if n := proxy.EncodedLen(def); n > 8650 {
 		t.Errorf("encodes to %d, over the cap", n)
 	}
 	// without a cap on the context the piece is today's

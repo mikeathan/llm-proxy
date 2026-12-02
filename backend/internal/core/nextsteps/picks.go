@@ -94,10 +94,11 @@ func (m menu) checked(a action, p pick) (values, bool) {
 	address := strings.TrimSpace(p.Address)
 	switch {
 	case a.takes&valuePort != 0:
-		if !slices.Contains(m.facts.Ports, models.StepPort{Address: address, Port: int(p.Port)}) {
+		i := slices.IndexFunc(m.facts.Ports, func(f models.StepPort) bool { return f.Address == address && f.Port == int(p.Port) })
+		if i < 0 {
 			return v, false
 		}
-		v.address, v.port = address, int(p.Port)
+		v.address, v.port, v.from = address, int(p.Port), m.facts.Ports[i].From
 	case a.takes&valueAddress != 0:
 		if !slices.ContainsFunc(m.facts.Devices, func(d models.StepDevice) bool { return d.Address == address }) {
 			return v, false

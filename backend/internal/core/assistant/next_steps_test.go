@@ -5,9 +5,11 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"llm-proxy/internal/core/proxy"
+	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
 )
 
@@ -27,6 +29,7 @@ func stepsAgent(channel EventChannel) *Agent {
 	var events []AgentEvent
 	a := setupAgent(channel, &events)
 	a.deps.Provider = toolList{names: []string{models.ToolNetworkScan, models.ToolDraftSetup}}
+	a.deps.Logger = logging.NewNopLogger()
 	return a
 }
 
@@ -44,6 +47,20 @@ func TestNoteFacts_TheModelReadsTheTextAndTheRunKeepsTheFacts(t *testing.T) {
 	}
 	if !slices.Equal(r.Offered, []string{models.ToolNetworkScan, models.ToolDraftSetup}) {
 		t.Errorf("offered = %v", r.Offered)
+	}
+}
+
+// A result over the cap is cut in the middle when it is written, so its facts may name what the model never read: the tool is
+// recorded, its facts are not.
+func TestNoteFacts_ACutResultKeepsNoFacts(t *testing.T) {
+	a := stepsAgent(ChannelAssistant)
+	long := models.FactsResult{Text: strings.Repeat("x", proxy.MaxReturnChars), Facts: scanFacts.Facts}
+	if got := a.noteFacts(context.Background(), models.ToolNetworkScan, long, nil); got != long.Text {
+		t.Errorf("the model must still read the text")
+	}
+	r := a.StepsRun(context.Background())
+	if !slices.Equal(r.Ran, []string{models.ToolNetworkScan}) || !r.Facts.Empty() {
+		t.Fatalf("run = %+v, want the tool without its facts", r)
 	}
 }
 

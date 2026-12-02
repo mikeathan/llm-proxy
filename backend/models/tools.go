@@ -110,16 +110,19 @@ type StepDevice struct {
 	Class    string
 }
 
-// StepPort is an open port or a finding on one device's port.
+// StepPort is an open port or a finding on one device's port. From is the tool that found it, set by the code that records the run
+// (nextsteps.Run.Add), never by the tool.
 type StepPort struct {
 	Address string
 	Port    int
+	From    string
 }
 
-// StepCheck is a finding of a check, by its id and the program's own title for it.
+// StepCheck is a finding of a check, by its id and the program's own title for it. From is the tool that found it, set like StepPort's.
 type StepCheck struct {
 	ID    string
 	Title string
+	From  string
 }
 
 // StepScan is a chat scan's mode and its targets written back in canonical form (addresses and blocks only). ServicesRead is true for a

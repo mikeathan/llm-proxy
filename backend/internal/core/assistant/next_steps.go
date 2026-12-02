@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"llm-proxy/internal/core/nextsteps"
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/models"
 )
 
@@ -36,14 +37,22 @@ func (s *stepsState) snapshot() nextsteps.Run {
 }
 
 // noteFacts is the tool result the model reads. In an attended web chat a call that succeeded is recorded, with the facts a
-// models.FactsResult carries; the model gets only the text, and a failed call passes through as it is.
+// models.FactsResult carries; the model gets only the text, and a failed call passes through as it is. A text over the call's result
+// cap is cut in the middle when it is written (appendToolResult), so its facts may name what the model never read: the call is
+// recorded without them. A tool that fits its own output to the cap (proxy.FitCount) keeps them.
 func (a *Agent) noteFacts(ctx context.Context, tool string, result any, err error) any {
 	if err != nil {
 		return result
 	}
 	facts, isFacts := result.(models.FactsResult)
 	if a.attendedWebChat(ctx) {
-		a.steps.add(tool, facts.Facts)
+		kept := facts.Facts
+		if isFacts && proxy.EncodedLen(facts.Text) > a.currentResultCap() {
+			a.deps.Logger.Info("next steps: facts dropped, the result is cut",
+				"tool", tool, "chars", proxy.EncodedLen(facts.Text), "cap", a.currentResultCap())
+			kept = models.StepFacts{}
+		}
+		a.steps.add(tool, kept)
 	}
 	if isFacts {
 		return facts.Text
