@@ -21,6 +21,9 @@ const a = {
   draftCards: ref<unknown[]>([]),
   dismissDraft: vi.fn(),
   markDraftSaved: vi.fn(),
+  panelDraftCards: ref<unknown[]>([]),
+  dismissPanelDraft: vi.fn(),
+  markPanelDraftAdded: vi.fn(),
   thinking: ref(false),
   liveReasoning: ref(''),
   paused: ref(false),
@@ -110,6 +113,7 @@ describe('AssistantChat', () => {
     a.pendingDecision.value = null
     a.setupCards.value = []
     a.draftCards.value = []
+    a.panelDraftCards.value = []
     a.modelBusy.value = null
     a.sseConnected.value = true
     picker.model.value = ''
@@ -185,6 +189,20 @@ describe('AssistantChat', () => {
     expect(w.find('[data-test="draft-cards"] [data-test="draft-card"]').exists()).toBe(true)
     await w.get('[data-test="draft-dismiss"]').trigger('click')
     expect(a.dismissDraft).toHaveBeenCalledWith('d1')
+  })
+
+  it('shows a proposed panel as text with its tools, and "Not now" asks to drop it', async () => {
+    a.panelDraftCards.value = [{ key: 'p1', conversationId: 'c', workspace_id: 'ws', panel: { id: 'tv', title: '<b>TV</b>', pieces: [{ kind: 'number', title: 'Power', tool: 'mcp__nh__query', args: { q: '<img src=x>' } }] } }]
+    const { w } = mountChat()
+    await flushPromises()
+    const card = w.get('[data-test="panel-draft-cards"] [data-test="panel-draft-card"]')
+    expect(card.get('[data-test="panel-draft-title"]').text()).toBe('<b>TV</b>')
+    expect(card.find('b').exists()).toBe(false)
+    expect(card.get('[data-test="panel-draft-pieces"]').text()).toContain('mcp__nh__query')
+    expect(card.get('[data-test="panel-draft-args"]').text()).toContain('{"q":"<img src=x>"}')
+    expect(card.find('img').exists()).toBe(false)
+    await w.get('[data-test="panel-draft-dismiss"]').trigger('click')
+    expect(a.dismissPanelDraft).toHaveBeenCalledWith('p1')
   })
 
   it('drops the card when its retry button fills the composer, so it cannot be pressed twice', async () => {

@@ -259,7 +259,7 @@ func TestWatch_ObserveNeverBlocksAndRunDrains(t *testing.T) {
 	}
 	s := New()
 	s.w, s.started = w, true
-	if st, _ := s.Status(t.Context()); len(st) != 3 || st[0].Problem != ProblemDropped {
+	if st, _ := s.Status(t.Context()); len(st) != 5 || st[0].Problem != ProblemDropped {
 		t.Errorf("status = %+v; an event that did not fit the queue is reported", st)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -350,22 +350,22 @@ func TestStack_ManifestIsValidAndItsPortsArePinned(t *testing.T) {
 	if !m.DynamicTools {
 		t.Error("the Tools layer offers tools the core did not list at start")
 	}
-	if len(m.Routes) != 6 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
+	if len(m.Routes) != 17 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
 		t.Errorf("routes = %+v", m.Routes)
 	}
 	for _, rt := range m.Routes[1:] {
 		if rt.Method != http.MethodGet && rt.Level() != stacksdk.AccessStepUp {
-			t.Errorf("%s %s changes or tries a server, so it needs the passphrase again", rt.Method, rt.Path)
+			t.Errorf("%s %s changes or tries a server, a source or a panel, so it needs the passphrase again", rt.Method, rt.Path)
 		}
 	}
-	if len(m.Layers) != 2 || m.Layers[0].ID != "tools" || m.Layers[1].ID != "watch" {
-		t.Errorf("layers = %+v; Tools sits below Watch", m.Layers)
+	if len(m.Layers) != 3 || m.Layers[0].ID != "tools" || m.Layers[1].ID != "watch" || m.Layers[2].ID != "panels" {
+		t.Errorf("layers = %+v; Tools sits below Watch, Panels on top", m.Layers)
 	}
 	ids := map[string]bool{}
 	for _, mod := range m.Modules {
 		ids[mod.ID] = true
 	}
-	if !ids["agent_activity"] || !ids["secrets_pass"] || !ids["mcp_servers"] || len(ids) != 3 {
+	if !ids["agent_activity"] || !ids["secrets_pass"] || !ids["mcp_servers"] || !ids["http_sources"] || !ids["panels"] || len(ids) != 5 {
 		t.Errorf("modules = %v", ids)
 	}
 }
@@ -411,7 +411,7 @@ func TestStack_StatusSaysWhichPartsAreOnAndWhenThePassLastRan(t *testing.T) {
 	defer s.Stop(t.Context()) //nolint:errcheck // the stack's Stop never fails
 	f.settings = `{"activity_off":true}`
 	got, _ := s.Status(t.Context())
-	if len(got) != 3 || got[0].ID != ActivityModuleID || got[0].Enabled || got[1].ID != SecretsModuleID || !got[1].Enabled || !got[1].LastRun.IsZero() {
+	if len(got) != 5 || got[0].ID != ActivityModuleID || got[0].Enabled || got[1].ID != SecretsModuleID || !got[1].Enabled || !got[1].LastRun.IsZero() {
 		t.Fatalf("status = %+v", got)
 	}
 	s.w.scanSecrets(t.Context())

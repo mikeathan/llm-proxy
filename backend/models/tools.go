@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sort"
 )
@@ -72,6 +73,14 @@ type SetupDraft struct {
 	Trigger TriggerConfig `json:"trigger"`
 	Tools   []string      `json:"tools"`
 	Notes   []string      `json:"notes,omitempty"`
+}
+
+// ToolCardResult is what a stack's tool returns when it asks the chat to show the owner a card (stacksdk.ToolCard): the text the model reads,
+// and the card's kind and data, which the loop sends to an attended web chat only and never gives the model.
+type ToolCardResult struct {
+	Text string
+	Kind string
+	Data json.RawMessage
 }
 
 // DraftResult is what draft_setup returns: the text the model reads and the draft the owner is offered as a card. The loop sends the

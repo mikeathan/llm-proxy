@@ -1,4 +1,4 @@
-import { computed, ref, toRaw, type Ref } from 'vue'
+import { computed, ref, toRaw, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import { DashboardService } from '../../services/dashboard/dashboardService'
 import { useToast } from '../useToast'
 import { usePersistedState } from '../ui/usePersistedState'
@@ -12,9 +12,9 @@ const STORAGE_VERSION = 1
 /**
  * The dashboard's state: the layout the server keeps for the owner, the board that is open in this browser, and the edits.
  * An edit shows at once and is saved after the one before it; if the save fails the layout goes back to what was last saved,
- * and a toast says so. `knownCards` are the cards the screen can draw, so a card it cannot draw never reaches the grid; `enabledStacks` narrows the boards offered and shown.
+ * and a toast says so. `defs` may change (the owner's panels are read after the page opens). `knownCards` are the cards the screen can draw, so a card it cannot draw never reaches the grid; `enabledStacks` narrows the boards offered and shown.
  */
-export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref<ReadonlySet<string> | null> = ref(null), defs: ReadonlyMap<string, DashboardCardDef> = new Map()) {
+export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref<ReadonlySet<string> | null> = ref(null), defs: MaybeRefOrGetter<ReadonlyMap<string, DashboardCardDef>> = new Map()) {
   const toast = useToast()
   const layout = ref<DashboardLayout | null>(null)
   const loading = ref(true)
@@ -26,7 +26,7 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
   let queue: Promise<void> = Promise.resolve()
 
   // A stack that is off has no board and no cards on the screen; its saved boards are kept for when it is back on.
-  const boards = computed<DashboardBoard[]>(() => (layout.value ? visibleLayout(layout.value, defs, enabledStacks.value).boards : []))
+  const boards = computed<DashboardBoard[]>(() => (layout.value ? visibleLayout(layout.value, toValue(defs), enabledStacks.value).boards : []))
   // A board removed in another browser must not leave this one on a page that does not exist: it falls back to Home.
   const board = computed<DashboardBoard | null>(() => boards.value.find((b) => b.id === activeId.value) ?? boards.value.find((b) => b.id === HOME_BOARD_ID) ?? null)
   const offeredBoards = computed<DashboardBoardTemplate[]>(() => boardsToOffer({ boards: boards.value }, enabledStacks.value))

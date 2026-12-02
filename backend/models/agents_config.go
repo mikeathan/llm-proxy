@@ -14,21 +14,77 @@ type AgentsConfig struct {
 	// MCPServers are the MCP servers the owner listed (ADR-0069). The stack reads and writes them through its Config port, so this shape is the
 	// stack's own: a field the stack adds must be added here too, or a save would drop it (a test round-trips the two).
 	MCPServers []MCPServerSetting `yaml:"mcp_servers,omitempty" json:"mcp_servers"`
+	// SourcesOff switches the HTTP sources off; Sources are the ones the owner saved (plan sources-and-panels). Same rule as MCPServers: the
+	// shape is the stack's own, and a test round-trips the two.
+	SourcesOff bool                `yaml:"sources_off,omitempty" json:"sources_off"`
+	Sources    []HTTPSourceSetting `yaml:"http_sources,omitempty" json:"http_sources"`
+	// PanelsOff switches the dashboard panels off; Panels are the ones the owner saved.
+	PanelsOff bool           `yaml:"panels_off,omitempty" json:"panels_off"`
+	Panels    []PanelSetting `yaml:"panels,omitempty" json:"panels"`
+}
+
+// HTTPSourceSetting is one HTTP source as the Agents stack keeps it: an address read with one GET, its sign-in (the value sealed) and the
+// fields picked from the answer.
+type HTTPSourceSetting struct {
+	Name    string               `yaml:"name" json:"name"`
+	About   string               `yaml:"about,omitempty" json:"about,omitempty"`
+	URL     string               `yaml:"url" json:"url"`
+	Enabled bool                 `yaml:"enabled" json:"enabled"`
+	Auth    ToolAuthSetting      `yaml:"auth,omitempty" json:"auth,omitzero"`
+	Fields  []SourceFieldSetting `yaml:"fields,omitempty" json:"fields,omitempty"`
+}
+
+// SourceFieldSetting is one field of a source: its label, its path in the answer and its unit.
+type SourceFieldSetting struct {
+	Label string `yaml:"label" json:"label"`
+	Path  string `yaml:"path" json:"path"`
+	Unit  string `yaml:"unit,omitempty" json:"unit,omitempty"`
+}
+
+// PanelSetting is one dashboard panel as the Agents stack keeps it.
+type PanelSetting struct {
+	ID     string              `yaml:"id" json:"id"`
+	Title  string              `yaml:"title" json:"title"`
+	Every  int                 `yaml:"every,omitempty" json:"every,omitempty"`
+	Pieces []PanelPieceSetting `yaml:"pieces" json:"pieces"`
+}
+
+// PanelPieceSetting is one piece of a panel: the tool, the arguments it is always called with, and the paths of what it shows.
+type PanelPieceSetting struct {
+	Kind    string               `yaml:"kind" json:"kind"`
+	Title   string               `yaml:"title" json:"title"`
+	Tool    string               `yaml:"tool" json:"tool"`
+	Args    map[string]any       `yaml:"args,omitempty" json:"args,omitempty"`
+	Path    string               `yaml:"path,omitempty" json:"path,omitempty"`
+	Unit    string               `yaml:"unit,omitempty" json:"unit,omitempty"`
+	Good    []string             `yaml:"good,omitempty" json:"good,omitempty"`
+	Label   string               `yaml:"label,omitempty" json:"label,omitempty"`
+	Value   string               `yaml:"value,omitempty" json:"value,omitempty"`
+	X       string               `yaml:"x,omitempty" json:"x,omitempty"`
+	Columns []PanelColumnSetting `yaml:"columns,omitempty" json:"columns,omitempty"`
+}
+
+// PanelColumnSetting is one column of a table piece.
+type PanelColumnSetting struct {
+	Label string `yaml:"label" json:"label"`
+	Path  string `yaml:"path" json:"path"`
+	Unit  string `yaml:"unit,omitempty" json:"unit,omitempty"`
 }
 
 // MCPServerSetting is one MCP server as the Agents stack keeps it. The sign-in value is sealed by the stack's vault and never stored in the clear.
 type MCPServerSetting struct {
-	Name          string         `yaml:"name" json:"name"`
-	URL           string         `yaml:"url" json:"url"`
-	Enabled       bool           `yaml:"enabled" json:"enabled"`
-	Trust         string         `yaml:"trust,omitempty" json:"trust,omitempty"`
-	Auth          MCPAuthSetting `yaml:"auth,omitempty" json:"auth,omitzero"`
-	CACert        string         `yaml:"ca_cert,omitempty" json:"ca_cert,omitempty"`
-	DisabledTools []string       `yaml:"disabled_tools,omitempty" json:"disabled_tools,omitempty"`
+	Name          string          `yaml:"name" json:"name"`
+	URL           string          `yaml:"url" json:"url"`
+	Enabled       bool            `yaml:"enabled" json:"enabled"`
+	Trust         string          `yaml:"trust,omitempty" json:"trust,omitempty"`
+	Auth          ToolAuthSetting `yaml:"auth,omitempty" json:"auth,omitzero"`
+	CACert        string          `yaml:"ca_cert,omitempty" json:"ca_cert,omitempty"`
+	DisabledTools []string        `yaml:"disabled_tools,omitempty" json:"disabled_tools,omitempty"`
 }
 
-// MCPAuthSetting is how a server is signed in to: none, a bearer token, or one named header. Sealed is the value, encrypted.
-type MCPAuthSetting struct {
+// ToolAuthSetting is how an MCP server or an HTTP source is signed in to: none, a bearer token, or one named header. Sealed is the value,
+// encrypted.
+type ToolAuthSetting struct {
 	Kind   string `yaml:"kind,omitempty" json:"kind"`
 	Header string `yaml:"header,omitempty" json:"header,omitempty"`
 	Sealed string `yaml:"sealed,omitempty" json:"sealed,omitempty"`

@@ -1,0 +1,553 @@
+// Package panels is the Agents stack's panels (plan sources-and-panels): a card on the dashboard made of a few pieces, each the answer of one
+// tool the stack offers (an MCP server's tool or an HTTP source), called with arguments fixed when the owner saved the panel. A panel is data:
+// the screen draws it with one renderer, as text, and nothing in it runs.
+package panels
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"llm-proxy-stacks/agents/pick"
+	"llm-proxy-stacks/sdk"
+)
+
+// Kind is what a piece shows (owner decision P4).
+type Kind string
+
+// The kinds of piece.
+const (
+	KindNumber Kind = "number"
+	KindStatus Kind = "status"
+	KindText   Kind = "text"
+	KindList   Kind = "list"
+	KindTable  Kind = "table"
+	KindChart  Kind = "chart"
+)
+
+// Kinds lists every kind, in the order a form offers them.
+var Kinds = []Kind{KindNumber, KindStatus, KindText, KindList, KindTable, KindChart}
+
+// The bounds on a panel and on what a refresh keeps.
+const (
+	MaxPanels     = 24
+	MaxPieces     = 8
+	MaxIDLen      = 34 // the card id is "panel-" + id, at most the dashboard's 40
+	maxTitleLen   = 60
+	maxArgsBytes  = 4096
+	maxColumns    = 8
+	maxGood       = 8
+	MaxItems      = 50
+	MaxPoints     = 500
+	maxCellRunes  = 200
+	MinEvery      = 30
+	MaxEvery      = 24 * 60 * 60
+	DefaultEvery  = 60
+	CardPrefix    = "panel-"
+	maxTextRunes  = 2000
+	maxValueRunes = 200
+)
+
+// ErrInvalid starts every refusal of a panel.
+var ErrInvalid = errors.New("the panel is not valid")
+
+var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// Column is one column of a table: its heading, where its cell is in a row, and its unit.
+type Column struct {
+	Label string `json:"label"`
+	Path  string `json:"path"`
+	Unit  string `json:"unit,omitempty"`
+}
+
+// Piece is one part of a panel. Tool and Args are fixed when the panel is saved; the paths say what to show from the answer:
+// number, status and text read Path; list, table and chart read a list at Path and, in each item, Label and Value (list), the Columns
+// (table) or X and Value (chart).
+type Piece struct {
+	Kind    Kind            `json:"kind"`
+	Title   string          `json:"title"`
+	Tool    string          `json:"tool"`
+	Args    json.RawMessage `json:"args,omitempty"`
+	Path    string          `json:"path,omitempty"`
+	Unit    string          `json:"unit,omitempty"`
+	Good    []string        `json:"good,omitempty"`
+	Label   string          `json:"label,omitempty"`
+	Value   string          `json:"value,omitempty"`
+	X       string          `json:"x,omitempty"`
+	Columns []Column        `json:"columns,omitempty"`
+}
+
+// Panel is one saved panel.
+type Panel struct {
+	ID     string  `json:"id"`
+	Title  string  `json:"title"`
+	Every  int     `json:"every,omitempty"`
+	Pieces []Piece `json:"pieces"`
+}
+
+func invalid(format string, a ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
+}
+
+// CardID is the dashboard card that shows a panel.
+func CardID(id string) string { return CardPrefix + id }
+
+// IDFrom makes an id from a title: lower-case words joined by hyphens, cut to the bound.
+func IDFrom(title string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(title) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			dash = false
+		case b.Len() > 0 && !dash:
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	id := strings.Trim(b.String(), "-")
+	if len(id) > MaxIDLen {
+		id = strings.Trim(id[:MaxIDLen], "-")
+	}
+	if id == "" {
+		id = "panel"
+	}
+	return id
+}
+
+// Normalize trims what was typed, fills the id from the title and the period's default, and drops empty arguments.
+func (p Panel) Normalize() Panel {
+	p.Title = strings.Join(strings.Fields(p.Title), " ")
+	p.ID = strings.TrimSpace(p.ID)
+	if p.ID == "" {
+		p.ID = IDFrom(p.Title)
+	}
+	if p.Every == 0 {
+		p.Every = DefaultEvery
+	}
+	pieces := make([]Piece, len(p.Pieces))
+	for i, pc := range p.Pieces {
+		pc.Title = strings.Join(strings.Fields(pc.Title), " ")
+		pc.Tool = strings.TrimSpace(pc.Tool)
+		if s := strings.TrimSpace(string(pc.Args)); s == "" || s == "null" || s == "{}" {
+			pc.Args = nil
+		}
+		pieces[i] = pc
+	}
+	p.Pieces = pieces
+	return p
+}
+
+// Validate checks a panel against the tools a piece may call (offered says whether a name is one).
+func (p Panel) Validate(offered func(tool string) bool) error {
+	if len(p.ID) > MaxIDLen || !idPattern.MatchString(p.ID) {
+		return invalid("the id must be lower-case letters, digits and hyphens, at most %d characters", MaxIDLen)
+	}
+	if n := utf8.RuneCountInString(p.Title); n == 0 || n > maxTitleLen {
+		return invalid("the title must be 1 to %d characters", maxTitleLen)
+	}
+	if p.Every < MinEvery || p.Every > MaxEvery {
+		return invalid("the refresh period must be from %d seconds to a day", MinEvery)
+	}
+	if len(p.Pieces) == 0 || len(p.Pieces) > MaxPieces {
+		return invalid("a panel has 1 to %d pieces", MaxPieces)
+	}
+	for i, pc := range p.Pieces {
+		if err := pc.validate(offered); err != nil {
+			return fmt.Errorf("%w (piece %d)", err, i+1)
+		}
+	}
+	return nil
+}
+
+func (pc Piece) validate(offered func(string) bool) error {
+	if n := utf8.RuneCountInString(pc.Title); n == 0 || n > maxTitleLen {
+		return invalid("a piece needs a title of 1 to %d characters", maxTitleLen)
+	}
+	if pc.Tool == "" || !offered(pc.Tool) {
+		return invalid("%q is not a tool a panel can read; it must be a tool of an MCP server or an HTTP source that is offered now", cut(pc.Tool, 80))
+	}
+	if len(pc.Args) > maxArgsBytes {
+		return invalid("the arguments are larger than %d bytes", maxArgsBytes)
+	}
+	if pc.Args != nil {
+		var obj map[string]any
+		if json.Unmarshal(pc.Args, &obj) != nil {
+			return invalid("the arguments must be a JSON object")
+		}
+	}
+	if utf8.RuneCountInString(pc.Unit) > 16 {
+		return invalid("a unit is at most 16 characters")
+	}
+	if len(pc.Good) > maxGood {
+		return invalid("at most %d good values", maxGood)
+	}
+	return pc.validatePaths()
+}
+
+func (pc Piece) validatePaths() error {
+	paths, err := pc.kindPaths()
+	if err != nil {
+		return err
+	}
+	for _, raw := range paths {
+		if _, err := pick.Parse(raw); err != nil {
+			return fmt.Errorf("%w: %q: %s", ErrInvalid, cut(raw, 80), strings.TrimPrefix(err.Error(), pick.ErrInvalid.Error()+": "))
+		}
+	}
+	return nil
+}
+
+// kindPaths is every path the piece's kind reads, after the kind's own checks.
+func (pc Piece) kindPaths() ([]string, error) {
+	paths := []string{pc.Path}
+	switch pc.Kind {
+	case KindNumber, KindStatus, KindText:
+		return paths, nil
+	case KindList:
+		return append(paths, pc.Label, pc.Value), nil
+	case KindChart:
+		if pc.Value == "" {
+			return nil, invalid("a chart needs the value of each point")
+		}
+		return append(paths, pc.X, pc.Value), nil
+	case KindTable:
+		return pc.tablePaths(paths)
+	default:
+		return nil, invalid("%q is not a kind of piece; use one of number, status, text, list, table, chart", cut(string(pc.Kind), 20))
+	}
+}
+
+func (pc Piece) tablePaths(paths []string) ([]string, error) {
+	if len(pc.Columns) == 0 || len(pc.Columns) > maxColumns {
+		return nil, invalid("a table has 1 to %d columns", maxColumns)
+	}
+	for _, c := range pc.Columns {
+		if c.Label == "" || utf8.RuneCountInString(c.Label) > maxTitleLen {
+			return nil, invalid("a column needs a heading of 1 to %d characters", maxTitleLen)
+		}
+		paths = append(paths, c.Path)
+	}
+	return paths, nil
+}
+
+// Caller runs one tool of the stack.
+type Caller interface {
+	Call(ctx context.Context, tool string, args json.RawMessage) (stacksdk.ToolResult, error)
+}
+
+// Item is one line of a list.
+type Item struct {
+	Label string `json:"label"`
+	Value string `json:"value,omitempty"`
+}
+
+// Point is one point of a chart: X as the tool gave it (a time, a number or a label) and its value.
+type Point struct {
+	X any     `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// PieceView is what the screen draws for one piece. Every value is plain text or a number: nothing from a tool reaches the page as markup.
+type PieceView struct {
+	Kind    Kind       `json:"kind"`
+	Title   string     `json:"title"`
+	Value   string     `json:"value,omitempty"`
+	Number  *float64   `json:"number,omitempty"`
+	Unit    string     `json:"unit,omitempty"`
+	OK      *bool      `json:"ok,omitempty"`
+	Items   []Item     `json:"items,omitempty"`
+	Columns []string   `json:"columns,omitempty"`
+	Rows    [][]string `json:"rows,omitempty"`
+	Points  []Point    `json:"points,omitempty"`
+	More    int        `json:"more,omitempty"`
+	Problem string     `json:"problem,omitempty"`
+}
+
+// View is a panel's data at one time.
+type View struct {
+	ID        string      `json:"id"`
+	Title     string      `json:"title"`
+	Every     int         `json:"every"`
+	FetchedAt time.Time   `json:"fetched_at"`
+	Pieces    []PieceView `json:"pieces"`
+}
+
+// answer is one tool's answer, decoded.
+type answer struct {
+	body    any
+	problem string
+}
+
+// Resolve calls each distinct tool and arguments once and draws every piece from the answers.
+func Resolve(ctx context.Context, p Panel, call Caller, now time.Time) View {
+	answers := map[string]answer{}
+	view := View{ID: p.ID, Title: p.Title, Every: p.Every, FetchedAt: now, Pieces: make([]PieceView, 0, len(p.Pieces))}
+	for _, pc := range p.Pieces {
+		key := pc.Tool + "\x00" + string(pc.Args)
+		a, ok := answers[key]
+		if !ok {
+			a = ask(ctx, call, pc)
+			answers[key] = a
+		}
+		view.Pieces = append(view.Pieces, draw(pc, a))
+	}
+	return view
+}
+
+func ask(ctx context.Context, call Caller, pc Piece) answer {
+	res, err := call.Call(ctx, pc.Tool, pc.Args)
+	if err != nil {
+		var coded *stacksdk.Error
+		if errors.As(err, &coded) {
+			return answer{problem: cut(coded.Message, 200)}
+		}
+		return answer{problem: "the tool could not be called"}
+	}
+	if res.IsError {
+		return answer{problem: "the tool answered with an error: " + cut(oneLine(res.Text), 200)}
+	}
+	return answer{body: decode(res.Text)}
+}
+
+// decode reads a tool's text as JSON when it is JSON, else keeps the text. A JSON answer wrapped in one text block (as MCP servers send
+// it) is the same answer.
+func decode(text string) any {
+	trimmed := strings.TrimSpace(text)
+	var v any
+	if json.Unmarshal([]byte(trimmed), &v) == nil {
+		return v
+	}
+	return text
+}
+
+func draw(pc Piece, a answer) PieceView {
+	v := PieceView{Kind: pc.Kind, Title: pc.Title, Unit: pc.Unit}
+	if a.problem != "" {
+		v.Problem = a.problem
+		return v
+	}
+	got, ok := get(pc.Path, a.body)
+	if !ok {
+		v.Problem = "the answer has nothing at " + quotePath(pc.Path)
+		return v
+	}
+	switch pc.Kind {
+	case KindNumber:
+		drawNumber(&v, got)
+	case KindStatus:
+		drawStatus(&v, got, pc.Good)
+	case KindText:
+		v.Value = cut(display(got), maxTextRunes)
+	case KindList:
+		drawList(&v, got, pc)
+	case KindTable:
+		drawTable(&v, got, pc)
+	case KindChart:
+		drawChart(&v, got, pc)
+	}
+	return v
+}
+
+func quotePath(p string) string {
+	if p == "" {
+		return "the top"
+	}
+	return "\"" + cut(p, 80) + "\""
+}
+
+func get(path string, body any) (any, bool) {
+	p, err := pick.Parse(path)
+	if err != nil {
+		return nil, false
+	}
+	return p.Get(body)
+}
+
+func drawNumber(v *PieceView, got any) {
+	if n, ok := number(got); ok {
+		v.Number = &n
+		return
+	}
+	v.Value = cut(display(got), maxValueRunes)
+}
+
+// drawStatus is good when the value is one of the good values (any case), or, with none named, when it is true, "on", "ok" or a non-zero number.
+func drawStatus(v *PieceView, got any, good []string) {
+	text := display(got)
+	v.Value = cut(text, maxValueRunes)
+	ok := false
+	if len(good) > 0 {
+		for _, g := range good {
+			if strings.EqualFold(strings.TrimSpace(g), text) {
+				ok = true
+			}
+		}
+	} else {
+		switch t := got.(type) {
+		case bool:
+			ok = t
+		case float64:
+			ok = t != 0
+		case string:
+			ok = slicesContainsFold([]string{"on", "ok", "true", "up", "online", "open", "yes", "success"}, t)
+		}
+	}
+	v.OK = &ok
+}
+
+func slicesContainsFold(list []string, s string) bool {
+	for _, x := range list {
+		if strings.EqualFold(x, strings.TrimSpace(s)) {
+			return true
+		}
+	}
+	return false
+}
+
+func items(got any) ([]any, bool) {
+	list, ok := got.([]any)
+	return list, ok
+}
+
+func drawList(v *PieceView, got any, pc Piece) {
+	list, ok := items(got)
+	if !ok {
+		v.Problem = "the answer at " + quotePath(pc.Path) + " is not a list"
+		return
+	}
+	for i, it := range list {
+		if i >= MaxItems {
+			v.More = len(list) - MaxItems
+			break
+		}
+		label, _ := get(pc.Label, it)
+		item := Item{Label: cut(display(label), maxValueRunes)}
+		if pc.Value != "" {
+			val, _ := get(pc.Value, it)
+			item.Value = cut(display(val), maxValueRunes)
+		}
+		v.Items = append(v.Items, item)
+	}
+}
+
+func drawTable(v *PieceView, got any, pc Piece) {
+	list, ok := items(got)
+	if !ok {
+		v.Problem = "the answer at " + quotePath(pc.Path) + " is not a list"
+		return
+	}
+	for _, c := range pc.Columns {
+		h := c.Label
+		if c.Unit != "" {
+			h += " (" + c.Unit + ")"
+		}
+		v.Columns = append(v.Columns, h)
+	}
+	for i, it := range list {
+		if i >= MaxItems {
+			v.More = len(list) - MaxItems
+			break
+		}
+		row := make([]string, 0, len(pc.Columns))
+		for _, c := range pc.Columns {
+			cell, _ := get(c.Path, it)
+			row = append(row, cut(display(cell), maxCellRunes))
+		}
+		v.Rows = append(v.Rows, row)
+	}
+}
+
+func drawChart(v *PieceView, got any, pc Piece) {
+	list, ok := items(got)
+	if !ok {
+		v.Problem = "the answer at " + quotePath(pc.Path) + " is not a list"
+		return
+	}
+	for i, it := range list {
+		y, _ := get(pc.Value, it)
+		n, ok := number(y)
+		if !ok {
+			continue
+		}
+		var x any = i
+		if pc.X != "" {
+			if got, ok := get(pc.X, it); ok {
+				x = plainX(got)
+			}
+		}
+		v.Points = append(v.Points, Point{X: x, Y: n})
+	}
+	if len(v.Points) > MaxPoints {
+		v.More = len(v.Points) - MaxPoints
+		v.Points = v.Points[len(v.Points)-MaxPoints:]
+	}
+	if len(v.Points) == 0 {
+		v.Problem = "no point has a number at " + quotePath(pc.Value)
+	}
+}
+
+// plainX keeps a number or a short string as the x of a point; anything else becomes its text.
+func plainX(x any) any {
+	switch t := x.(type) {
+	case float64:
+		return t
+	case string:
+		return cut(t, 60)
+	}
+	return cut(display(x), 60)
+}
+
+// number reads a number, or a string that holds one.
+func number(v any) (float64, bool) {
+	switch t := v.(type) {
+	case float64:
+		return t, true
+	case string:
+		var n float64
+		if _, err := fmt.Sscan(strings.TrimSpace(t), &n); err == nil {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+// display is a value as plain text: a string as it is, a number without trailing zeros, a list or an object as compact JSON.
+func display(v any) string {
+	switch t := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return t
+	case bool:
+		if t {
+			return "true"
+		}
+		return "false"
+	case float64:
+		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.6f", t), "0"), ".")
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// cut keeps at most n characters, cleaned of control characters; a cut text ends with an ellipsis.
+func cut(s string, n int) string {
+	s = stacksdk.CleanText(s, len(s))
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:max(n-1, 0)]) + "…"
+}

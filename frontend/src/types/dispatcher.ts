@@ -119,7 +119,7 @@ export interface TriggerResponse {
   automation: string
 }
 
-export type AgentEventType = 'step_start' | 'message' | 'tool_call' | 'tool_result' | 'guardrail_violation' | 'guardrail_blocked' | 'guardrail_invalidated' | 'error' | 'tool_stream' | 'reasoning' | 'lifecycle' | 'upstream' | 'subagent' | 'setup_needed' | 'draft_ready' | 'next_steps'
+export type AgentEventType = 'step_start' | 'message' | 'tool_call' | 'tool_result' | 'guardrail_violation' | 'guardrail_blocked' | 'guardrail_invalidated' | 'error' | 'tool_stream' | 'reasoning' | 'lifecycle' | 'upstream' | 'subagent' | 'setup_needed' | 'draft_ready' | 'tool_card' | 'next_steps'
 
 // One coarse step of a delegated sub-agent, nested under the delegate_task step that started it
 // (backend assistant.SubagentEvent). Kind values mirror SubagentEventKind.

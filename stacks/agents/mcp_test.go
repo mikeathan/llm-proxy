@@ -161,7 +161,7 @@ func TestMCP_AddingAServerConnectsItAndItsToolsAreOfferedAndCallable(t *testing.
 	if status != http.StatusCreated || out["name"] != "files" || out["trust"] != "ask" {
 		t.Fatalf("add: %d %v", status, out)
 	}
-	waitFor(t, "the tool to be offered", func() bool { tools, _ := s.ListTools(t.Context()); return len(tools) == 1 })
+	waitFor(t, "the tool to be offered", func() bool { tools, _ := s.ListTools(t.Context()); return countMCP(tools) == 1 })
 	tools, _ := s.ListTools(t.Context())
 	if tools[0].Name != "mcp__files__echo" || !tools[0].Ask || tools[0].Source != "files" {
 		t.Fatalf("tool: %+v", tools[0])
@@ -187,7 +187,7 @@ func TestMCP_TheSignInValueIsSealedAndNeverComesBackOrIsLogged(t *testing.T) {
 	if status != http.StatusCreated || out["has_secret"] != true {
 		t.Fatalf("add: %d %v", status, out)
 	}
-	waitFor(t, "the tool", func() bool { tools, _ := s.ListTools(t.Context()); return len(tools) == 1 })
+	waitFor(t, "the tool", func() bool { tools, _ := s.ListTools(t.Context()); return countMCP(tools) == 1 })
 	doc := h.doc()
 	if strings.Contains(doc, "top-secret-token") && !strings.Contains(doc, "sealed[mcp]:top-secret-token") {
 		t.Errorf("the settings must hold the sealed value only: %s", doc)
@@ -261,7 +261,7 @@ func TestMCP_TheRoutesRefuseWhatIsWrong(t *testing.T) {
 			t.Errorf("%s: got %d %v, want %d", c.name, status, out, c.want)
 		}
 	}
-	if tools, _ := s.ListTools(t.Context()); len(tools) != 0 {
+	if tools, _ := s.ListTools(t.Context()); countMCP(tools) != 0 {
 		t.Error("a removed server offers nothing")
 	}
 }
@@ -291,7 +291,7 @@ func TestMCP_WithTheModuleOffNothingIsOfferedCalledOrDialled(t *testing.T) {
 	ts := startMCPServer(t, "")
 	s, h := startedStack(t)
 	call(t, s, http.MethodPost, RouteMCPServers, `{"name":"files","url":"`+ts.URL+`/mcp"}`)
-	waitFor(t, "the tool", func() bool { tools, _ := s.ListTools(t.Context()); return len(tools) == 1 })
+	waitFor(t, "the tool", func() bool { tools, _ := s.ListTools(t.Context()); return countMCP(tools) == 1 })
 
 	h.set("mcp_off", "true")
 	if err := s.ConfigChanged(t.Context()); err != nil {
@@ -304,7 +304,7 @@ func TestMCP_WithTheModuleOffNothingIsOfferedCalledOrDialled(t *testing.T) {
 		t.Fatalf("a call is refused in words: %v", err)
 	}
 	st, _ := s.Status(t.Context())
-	if mod := st[len(st)-1]; mod.ID != MCPModuleID || mod.Enabled {
+	if mod := moduleOf(st, MCPModuleID); mod.ID != MCPModuleID || mod.Enabled {
 		t.Errorf("status: %+v", mod)
 	}
 	_, list := call(t, s, http.MethodGet, RouteMCPServers, "")
@@ -314,7 +314,7 @@ func TestMCP_WithTheModuleOffNothingIsOfferedCalledOrDialled(t *testing.T) {
 
 	h.set("mcp_off", "false")
 	_ = s.ConfigChanged(t.Context())
-	waitFor(t, "the tool to return", func() bool { tools, _ := s.ListTools(t.Context()); return len(tools) == 1 })
+	waitFor(t, "the tool to return", func() bool { tools, _ := s.ListTools(t.Context()); return countMCP(tools) == 1 })
 }
 
 func TestMCP_AServerThatCannotBeReachedMakesTheModuleSayso(t *testing.T) {
@@ -325,7 +325,7 @@ func TestMCP_AServerThatCannotBeReachedMakesTheModuleSayso(t *testing.T) {
 	call(t, s, http.MethodPost, RouteMCPServers, `{"name":"files","url":"`+url+`"}`)
 	waitFor(t, "the problem", func() bool {
 		st, _ := s.Status(t.Context())
-		return st[len(st)-1].Problem == ProblemMCPServer
+		return moduleOf(st, MCPModuleID).Problem == ProblemMCPServer
 	})
 }
 
@@ -340,4 +340,24 @@ func TestMCP_BeforeStartAndAfterStopNothingIsOfferedAndRoutesSayNotRunning(t *te
 	if resp, _ := s.Handle(t.Context(), stacksdk.Request{Method: http.MethodGet, Path: RouteMCPServers}); resp.Status == http.StatusOK {
 		t.Error("the list route needs the running stack")
 	}
+}
+
+// countMCP counts the MCP servers' own tools among what the stack offers (sources and propose_panel are offered beside them).
+func countMCP(tools []stacksdk.DynamicTool) int {
+	n := 0
+	for _, tl := range tools {
+		if strings.HasPrefix(tl.Name, "mcp__") {
+			n++
+		}
+	}
+	return n
+}
+
+func moduleOf(st []stacksdk.ModuleStatus, id string) stacksdk.ModuleStatus {
+	for _, m := range st {
+		if m.ID == id {
+			return m
+		}
+	}
+	return stacksdk.ModuleStatus{}
 }

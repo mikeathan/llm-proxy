@@ -47,8 +47,8 @@ func TestAgentsStack_TheRegistryModulesMatchTheManifestSpecs(t *testing.T) {
 			t.Errorf("module %s is not in the registry", spec.ID)
 		}
 	}
-	if got := len(agentsStack().Manifest().Modules); got != 3 {
-		t.Errorf("the manifest has %d modules, the registry's Agents stack three", got)
+	if got := len(agentsStack().Manifest().Modules); got != 5 {
+		t.Errorf("the manifest has %d modules, the registry's Agents stack five", got)
 	}
 }
 

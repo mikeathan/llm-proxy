@@ -1,0 +1,61 @@
+package app
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/panels"
+	"llm-proxy-stacks/agents/sources"
+	"llm-proxy/models"
+)
+
+// The Agents stack saves its sources and panels through the core's AgentsConfig. A field the stack has and the core's copy lacks would be
+// dropped on the next save, so every field of both goes through the core's shape and back unchanged.
+func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
+	doc := map[string]any{
+		"sources_off": true,
+		"panels_off":  true,
+		"http_sources": []sources.Source{{
+			Name: "pihole", About: "Ad blocking", URL: "http://192.168.50.2/api", Enabled: true,
+			Auth:   mcpclient.Auth{Kind: mcpclient.AuthHeader, Header: "X-Api-Key", Sealed: "sealed"},
+			Fields: []sources.Field{{Label: "Blocked", Path: "a.b[0]", Unit: "q"}},
+		}},
+		"panels": []panels.Panel{{
+			ID: "garden", Title: "Garden", Every: 60, Pieces: []panels.Piece{{
+				Kind: panels.KindTable, Title: "All", Tool: "mcp__nh__query", Args: json.RawMessage(`{"a":1,"b":["x"]}`),
+				Path: "data", Unit: "u", Good: []string{"ok"}, Label: "l", Value: "v", X: "x",
+				Columns: []panels.Column{{Label: "Metric", Path: "expose", Unit: "c"}},
+			}},
+		}},
+	}
+	in, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var core models.AgentsConfig
+	if err := json.Unmarshal(in, &core); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type stackSide struct {
+		SourcesOff bool             `json:"sources_off"`
+		PanelsOff  bool             `json:"panels_off"`
+		Sources    []sources.Source `json:"http_sources"`
+		Panels     []panels.Panel   `json:"panels"`
+	}
+	var want, got stackSide
+	if err := json.Unmarshal(in, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("lost in the core's copy:\n got %+v\nwant %+v", got, want)
+	}
+}

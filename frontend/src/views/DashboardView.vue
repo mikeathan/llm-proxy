@@ -11,6 +11,8 @@ import CardCatalogue from "../components/dashboard/CardCatalogue.vue"
 import DashboardStackChrome from "../components/dashboard/DashboardStackChrome.vue"
 import DashboardStackToolbar from "../components/dashboard/DashboardStackToolbar.vue"
 import { CARD_DEFS, CARD_DEFS_BY_ID, KNOWN_CARD_IDS } from "../components/dashboard/cardRegistry"
+import { PANEL_FALLBACK_TITLE, panelCardDef, usePanelCards } from "../composables/panels/usePanelCards"
+import { isPanelCard, panelIdOf } from "../domain/panels"
 import { useEnabledStacks } from "../composables/stacks/useEnabledStacks"
 import { useDashboard } from "../composables/dashboard/useDashboard"
 import { cardsToOffer, groupOf, newShippedCards, templateOf, viewOf } from "../domain/dashboard"
@@ -26,9 +28,20 @@ import type { DashboardCardDef } from "../types/dashboard"
 // browser; the board that is open is remembered per browser, and `?board=` opens one (the stack pages link to theirs).
 const route = useRoute()
 const stacks = useEnabledStacks()
-const d = useDashboard(KNOWN_CARD_IDS, stacks.on, CARD_DEFS_BY_ID)
+const panelCards = usePanelCards()
+// The shipped cards and the owner's panels. A panel card on a board whose panel the list does not have (not read yet, or removed) still gets an entry,
+// so it draws and says so itself instead of vanishing.
+const defs = computed(() => {
+  const all = new Map(CARD_DEFS_BY_ID)
+  for (const def of panelCards.defs()) all.set(def.id, def)
+  for (const b of d.layout.value?.boards ?? []) {
+    for (const c of b.cards) if (isPanelCard(c.id) && !all.has(c.id)) all.set(c.id, panelCardDef(panelIdOf(c.id), PANEL_FALLBACK_TITLE))
+  }
+  return all
+})
+const d = useDashboard(KNOWN_CARD_IDS, stacks.on, () => defs.value)
 // A card or board of a stack with nothing switched on is not offered (one already on a board stays, and says it is off itself).
-const offeredCards = computed(() => cardsToOffer(CARD_DEFS, stacks.on.value))
+const offeredCards = computed(() => cardsToOffer([...CARD_DEFS, ...panelCards.defs()], stacks.on.value))
 const onBoard = computed(() => new Set(d.board.value?.cards.map((c) => c.id)))
 const canReset = computed(() => !!d.board.value && !!templateOf(d.board.value.id) && d.preset.value !== "default")
 // A board that is one page (the Newsroom's brief and feed, ADR-0089) shows its view in place of the grid: it has no cards to add, move or reset, and
@@ -75,7 +88,7 @@ function addCard(def: DashboardCardDef) {
 }
 
 onMounted(async () => {
-  await Promise.all([d.load(), stacks.load()])
+  await Promise.all([d.load(), stacks.load(), panelCards.load()])
   openFromAddress()
 })
 watch(() => route.query.board, openFromAddress)
@@ -125,7 +138,7 @@ function openFromAddress() {
         @remove="d.removeBoardById"
         @rename="d.rename"
       >
-        <template #trailing><DashboardStackToolbar :board="d.board.value" :defs="CARD_DEFS_BY_ID" /></template>
+        <template #trailing><DashboardStackToolbar :board="d.board.value" :defs="defs" /></template>
       </DashboardBoardTabs>
       <DashboardToolbar
         v-if="d.arrange.value"
@@ -148,11 +161,11 @@ function openFromAddress() {
       <div v-if="view" :class="['flex min-w-0 flex-col', view.wide ? '' : 'max-w-[1072px]']" :data-test="`board-view-${d.board.value.id}`">
         <component :is="view.component" />
       </div>
-      <DashboardStackChrome v-if="!view" :board="d.board.value" :defs="CARD_DEFS_BY_ID" :toolbar="!groupOf(d.board.value.id)" />
+      <DashboardStackChrome v-if="!view" :board="d.board.value" :defs="defs" :toolbar="!groupOf(d.board.value.id)" />
       <DashboardGrid
         v-if="!view"
         :board="d.board.value"
-        :defs="CARD_DEFS_BY_ID"
+        :defs="defs"
         :arrange="d.arrange.value"
         :pinned="d.pinned"
         @resize="d.resize"

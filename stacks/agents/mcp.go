@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -33,10 +34,13 @@ const (
 // errMCPOff is the refusal of a call while the module is switched off.
 var errMCPOff = stacksdk.Errorf(stacksdk.CodeUnavailable, "MCP servers are switched off: switch them on under Stacks")
 
-// mcpState is what the Tools layer holds while the stack runs.
-type mcpState struct {
-	pool *mcpclient.Pool
-	host stacksdk.Host
+// toolsState is what the Tools and Panels layers hold while the stack runs: the MCP connections, the reader of the HTTP sources and the
+// panels' kept data.
+type toolsState struct {
+	pool   *mcpclient.Pool
+	reader *sources.Reader
+	views  *panelViews
+	host   stacksdk.Host
 }
 
 // startMCP builds the pool over the host's ports under ctx and connects the servers the owner listed, unless the module is off. A host without the
@@ -51,8 +55,12 @@ func (s *Stack) startMCP(ctx context.Context, h stacksdk.Host) {
 	}
 	pool := mcpclient.NewPool(h.HTTP, open, h.Log, mcpclient.DefaultTiming())
 	pool.Start(ctx)
+	openSource := func(ctx context.Context, sealed string) (string, error) {
+		v, err := h.Vault.Open(ctx, sourcesVaultPurpose, []byte(sealed))
+		return string(v), err
+	}
 	s.mu.Lock()
-	s.mcp = &mcpState{pool: pool, host: h}
+	s.tools = &toolsState{pool: pool, reader: sources.NewReader(h.HTTP, openSource, func() time.Time { return s.now() }), views: newPanelViews(), host: h}
 	s.mu.Unlock()
 	s.reconcileMCP(ctx)
 }
@@ -60,8 +68,8 @@ func (s *Stack) startMCP(ctx context.Context, h stacksdk.Host) {
 // stopMCP ends every connection and waits for them.
 func (s *Stack) stopMCP() {
 	s.mu.Lock()
-	m := s.mcp
-	s.mcp = nil
+	m := s.tools
+	s.tools = nil
 	s.mu.Unlock()
 	if m != nil {
 		m.pool.Stop()
@@ -71,10 +79,10 @@ func (s *Stack) stopMCP() {
 func (s *Stack) mcpPool() *mcpclient.Pool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.mcp == nil {
+	if s.tools == nil {
 		return nil
 	}
-	return s.mcp.pool
+	return s.tools.pool
 }
 
 // reconcileMCP makes the connections match the settings, which are read afresh.
@@ -85,28 +93,6 @@ func (s *Stack) reconcileMCP(ctx context.Context) {
 	}
 	set := s.w.settings(ctx)
 	pool.Reconcile(set.MCPServers, !set.MCPOff)
-}
-
-// ListTools offers the tools of the ready servers. It answers from the caches and never waits on a server; with the module off, the stack stopped or
-// no server ready it offers nothing.
-func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
-	pool := s.mcpPool()
-	if pool == nil || s.mcpOff(ctx) {
-		return nil, nil
-	}
-	return pool.Tools(), nil
-}
-
-// CallDynamic runs one tool by the name ListTools gave it.
-func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
-	pool := s.mcpPool()
-	if pool == nil {
-		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeUnavailable, "the agents stack is not running")
-	}
-	if s.mcpOff(ctx) {
-		return stacksdk.ToolResult{}, errMCPOff
-	}
-	return pool.Call(ctx, name, args)
 }
 
 func (s *Stack) mcpOff(ctx context.Context) bool {
@@ -334,6 +320,11 @@ func (s *Stack) mcpTestSaved(ctx context.Context, pool *mcpclient.Pool, name str
 
 // sealSecret seals the typed value for a sign-in that carries one. A sign-in with none gives no value; one that needs it and got none is refused.
 func (s *Stack) sealSecret(ctx context.Context, auth mcpclient.Auth, secret *string) (sealed, msg string) {
+	return s.sealFor(ctx, vaultPurpose, auth, secret)
+}
+
+// sealFor seals a typed sign-in value under one vault purpose: the MCP servers' and the HTTP sources' values cannot open each other.
+func (s *Stack) sealFor(ctx context.Context, purpose string, auth mcpclient.Auth, secret *string) (sealed, msg string) {
 	if !auth.NeedsSecret() {
 		return "", ""
 	}
@@ -344,9 +335,9 @@ func (s *Stack) sealSecret(ctx context.Context, auth mcpclient.Auth, secret *str
 		return "", "the sign-in value is too long"
 	}
 	s.mu.Lock()
-	m := s.mcp
+	m := s.tools
 	s.mu.Unlock()
-	out, err := m.host.Vault.Seal(ctx, vaultPurpose, []byte(strings.TrimSpace(*secret)))
+	out, err := m.host.Vault.Seal(ctx, purpose, []byte(strings.TrimSpace(*secret)))
 	if err != nil {
 		return "", "the sign-in value could not be sealed"
 	}
