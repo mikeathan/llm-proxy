@@ -28,7 +28,8 @@ func (s *Stack) settingsNow(ctx context.Context) settings {
 }
 
 // ListTools offers, from what the stack already holds and without waiting on anything: the tools and guides of the ready MCP servers, one tool
-// for each HTTP source, and propose_panel when panels are on and there is something a panel could read. A module that is off offers nothing.
+// for each HTTP source, propose_panel when panels are on and there is something a panel could read, and propose_source when sources are on.
+// A module that is off offers nothing.
 func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	t := s.toolsNow()
 	if t == nil {
@@ -37,7 +38,10 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	set := s.settingsNow(ctx)
 	out := dataTools(t, set)
 	if !set.PanelsOff && len(readable(out)) > 0 && len(out) < stacksdk.MaxDynamicTools {
-		out = append(out, proposePanelTool())
+		out = append(out, proposePanelTool(set.Panels))
+	}
+	if !set.SourcesOff && len(out) < stacksdk.MaxDynamicTools {
+		out = append(out, proposeSourceTool())
 	}
 	return out, nil
 }
@@ -102,8 +106,13 @@ func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessa
 			return stacksdk.ToolResult{}, errPanelsOff
 		}
 		return s.proposePanel(ctx, t, set, args), nil
+	case name == ProposeSourceTool:
+		if set.SourcesOff {
+			return stacksdk.ToolResult{}, errSourcesOff
+		}
+		return s.proposeSource(set, args), nil
 	case strings.HasPrefix(name, sources.ToolPrefix):
-		return s.callSource(ctx, t, set, name)
+		return s.callSource(ctx, t, set, name, args)
 	}
 	if set.MCPOff {
 		return stacksdk.ToolResult{}, errMCPOff
@@ -111,16 +120,30 @@ func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessa
 	return t.pool.Call(ctx, name, args)
 }
 
-// callSource reads one source. Its failures are the reader's fixed phrases, never the address.
-func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, name string) (stacksdk.ToolResult, error) {
+// callSource makes one saved read of one source; the read's name is checked against the saved ones here, not only by the schema. Its
+// failures are the reader's fixed phrases, never the address.
+func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
 	if set.SourcesOff {
 		return stacksdk.ToolResult{}, errSourcesOff
 	}
+	var in struct {
+		Read string `json:"read"`
+	}
+	if len(args) > 0 && json.Unmarshal(args, &in) != nil {
+		return stacksdk.ToolResult{IsError: true, Text: "the arguments must be an object with the name of a read"}, nil
+	}
 	for _, src := range set.Sources {
-		if sources.ToolName(src.Name) != name || !src.Enabled {
+		if sources.ToolName(src.Name) != name || !src.Enabled || src.Validate() != nil {
 			continue
 		}
-		reading, err := t.reader.Read(ctx, src)
+		if _, found := src.ReadNamed(in.Read); !found {
+			names := make([]string, 0, len(src.Reads))
+			for _, r := range src.Reads {
+				names = append(names, r.Name)
+			}
+			return stacksdk.ToolResult{IsError: true, Text: fmt.Sprintf("%s has no read %q; its reads are: %s", name, stacksdk.CleanText(in.Read, 40), strings.Join(names, ", "))}, nil
+		}
+		reading, err := t.reader.Read(ctx, src, in.Read)
 		if err != nil {
 			return stacksdk.ToolResult{IsError: true, Text: err.Error()}, nil
 		}

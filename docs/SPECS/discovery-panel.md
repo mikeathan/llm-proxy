@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.101"
+version: "2.102"
 status: stable
 last_updated: 2026-12-02
 constitution_references: []
@@ -13,6 +13,22 @@ supersedes:
 
 ## Changelog
 
+- **2.102 (2026-12-02, v0.158.0)** — **Sources are services with reads; panels can be replaced and set from their card (ADR-0098, SPEC-008 2.2).**
+  (1) *Source form* (`SourceForm.vue`, `SourceReadEditor.vue`).
+  - The address is the service's base. Reads are listed under it, each with a name, a path, its own **Test this read**, and values to pick out.
+  - A test shows the answer as a tree (`AnswerTree.vue`). A click on a value adds it, labelled from its key (`domain/sources.ts`).
+  - A test with every value missing shows **Check** (warning), not **Read**.
+  - Testing an edit with the key box empty uses the stored key.
+  - The list shows each read with its own Test. A source with no reads, saved before v0.158.0, says to edit it.
+  (2) *Source draft card* (`SourceDraftCard.vue`, `useSourceDrafts`, kind `source_draft`). It shows the name, the base address in full and the reads. **Set it up** hands the draft to Agents · Tools in this tab only (`useSourceDraftHandoff`), and the form opens filled in. The card holds no key.
+  (3) *Panel draft card.*
+  - A draft that replaces a saved panel says so, and its button is **Replace**: a step-up PUT, so the card keeps its place.
+  - An added card is frozen. A later, different draft of the same panel gets a card of its own (`usePanelDrafts`).
+  (4) *Panel card* (`PanelCard.vue`).
+  - Its footer reads "Updated <relative time> · <refresh> · Refresh · Settings". Refresh asks for `fresh=1`.
+  - Settings offers the refresh (when I open it, 1 min, 5 min, 15 min, 1 h), saved as a step-up PUT, and **Delete panel**. Deleting asks first, then removes the panel and its card from every board (`DASHBOARD_PANEL_ACTIONS`, `removeCardEverywhere`).
+  - A piece with a `time` path shows "as of <relative time>". The card checks every 30 s whether its panel is due (`usePanelView`), so a manual panel is read only when shown and on Refresh.
+  Tests: `SourceForm.component.test.ts`, `PanelCard.component.test.ts`, `PanelDraftCard.component.test.ts`, `useSourceDrafts.test.ts`, `usePanelDrafts.test.ts`, `domain/sources.test.ts`, `domain/panels.test.ts`, `domain/dashboard.test.ts`.
 - **2.101 (2026-12-02, v0.157.0)** — **HTTP sources and dashboard panels (ADR-0097, SPEC-008 2.1).** (1) *Agents · Tools* gains two sections
   under the MCP servers: **HTTP sources** (add, edit, test, turn off, remove; the test shows the values picked out and the start of the
   answer; the key box is empty on an edit and keeps the stored key) and **Panels** (listed with their tools; Put on Home and Remove). Every

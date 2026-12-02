@@ -98,7 +98,8 @@ func TestMCPTools_AServerAddedThroughTheRouteReachesTheRunPathAndTheSwitchTakesI
 	if err := r.host.stack.ConfigChanged(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := tools.ListTools(context.Background()); len(got) != 0 {
+	// The sources module is still on, so its propose_source stays; none of the MCP module's tools may.
+	if got, _ := tools.ListTools(context.Background()); slices.ContainsFunc(got, func(tl proxy.Tool) bool { return strings.HasPrefix(tl.Function.Name, "mcp_") }) {
 		t.Fatalf("a switched-off module offers nothing: %v", got)
 	}
 	if _, err := tools.CallTool(context.Background(), "mcp__files__echo", map[string]any{"text": "x"}); err == nil || !strings.Contains(err.Error(), "switched off") {

@@ -1,23 +1,109 @@
 <script setup lang="ts">
-import { toRef } from "vue"
+import { computed, inject, ref, toRef } from "vue"
 import PanelPieces from "../../panels/PanelPieces.vue"
 import LoadingState from "../../common/feedback/LoadingState.vue"
+import BaseButton from "../../common/buttons/BaseButton.vue"
 import { usePanelView } from "../../../composables/panels/usePanelView"
+import { usePanelCards } from "../../../composables/panels/usePanelCards"
+import { PanelsService } from "../../../services/agents/panelsService"
+import { useConfirm } from "../../../composables/ui/useConfirm"
+import { useToast } from "../../../composables/useToast"
+import { refreshOf, withRefresh, panelCardId } from "../../../domain/panels"
+import { formatRelativeTime, formatAbsoluteTime } from "../../../utils/format/time"
+import { errorMessage } from "../../../utils/errors"
+import { DASHBOARD_PANEL_ACTIONS } from "../../../constants/dashboard"
+import {
+  PANEL_DELETE, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_REMOVE_MESSAGE, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT,
+  panelRemoveTitle,
+} from "../../../constants/panels"
+import type { PanelRefresh } from "../../../types/panels"
 
 // Dashboard card · a panel the owner saved (from the chat or the Agents page). It only reads: each piece is a tool or an HTTP source called
-// with the arguments saved with the passphrase, and what comes back is shown as text.
+// with the arguments saved with the passphrase, and what comes back is shown as text. Its footer says when it was read and how often, with
+// Refresh and Settings: how often it reads, and Delete, which removes the panel and its card from every board. Saving either asks for the
+// passphrase, like every panel change.
 const props = defineProps<{ panelId: string }>()
-const { view, state, problem } = usePanelView(toRef(props, "panelId"))
+const { view, state, problem, refreshing, refresh } = usePanelView(toRef(props, "panelId"))
+const { panels, load: loadPanels } = usePanelCards()
+const actions = inject(DASHBOARD_PANEL_ACTIONS, null)
+const { confirm } = useConfirm()
+const toast = useToast()
+
+const def = computed(() => panels.value.find((p) => p.id === props.panelId) ?? null)
+const open = ref(false)
+const choice = ref<PanelRefresh>("manual")
+const busy = ref(false)
+const choiceKey = (r: PanelRefresh) => String(r)
+
+const every = computed(() => (view.value ? PANEL_REFRESH_CHOICES.find((c) => c.value === refreshOf(view.value!))?.label ?? "" : ""))
+function toggleSettings() {
+  open.value = !open.value
+  if (open.value && def.value) choice.value = refreshOf(def.value)
+}
+async function saveRefresh() {
+  if (!def.value) return
+  busy.value = true
+  try {
+    await PanelsService.change(withRefresh(def.value, choice.value))
+    await (actions?.reloadPanels() ?? loadPanels())
+    await refresh()
+    open.value = false
+  } catch (err) {
+    toast.error(errorMessage(err, "The setting was not saved."))
+  } finally {
+    busy.value = false
+  }
+}
+async function deletePanel() {
+  const title = def.value?.title ?? view.value?.title ?? props.panelId
+  if (!(await confirm({ title: panelRemoveTitle(title), message: PANEL_REMOVE_MESSAGE, type: "warning", confirmText: PANEL_DELETE }))) return
+  busy.value = true
+  try {
+    await PanelsService.remove(props.panelId)
+    actions?.removeEverywhere(panelCardId(props.panelId))
+    await (actions?.reloadPanels() ?? loadPanels())
+    toast.success(`${title} is deleted`)
+  } catch (err) {
+    toast.error(errorMessage(err, "The panel was not deleted."))
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
   <div class="flex min-w-0 flex-col gap-2" data-test="panel-card" :data-state="state">
     <LoadingState v-if="state === 'loading'" label="Reading the panel" :rows="2" />
-    <p v-else-if="state === 'removed'" class="m-0 text-muted">This panel was removed. Remove the card while editing the board.</p>
+    <template v-else-if="state === 'removed'">
+      <p class="m-0 text-muted">This panel was deleted.</p>
+      <div><BaseButton v-if="actions" variant="ghost" size="sm" data-test="panel-card-drop" @click="actions.removeEverywhere(panelCardId(panelId))">Take the card off</BaseButton></div>
+    </template>
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
     <template v-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
       <PanelPieces :pieces="view.pieces" />
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-[length:var(--text-small)] text-muted" data-test="panel-card-footer">
+        <span :title="formatAbsoluteTime(view.fetched_at)">Updated {{ formatRelativeTime(view.fetched_at) }}</span>
+        <span v-if="every" aria-hidden="true">·</span>
+        <span v-if="every">{{ every }}</span>
+        <span class="ml-auto flex gap-1">
+          <BaseButton variant="ghost" size="sm" :loading="refreshing" :disabled="busy" data-test="panel-card-refresh" @click="refresh">{{ PANEL_REFRESH_NOW }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" :aria-expanded="open" :disabled="!def" data-test="panel-card-settings" @click="toggleSettings">{{ PANEL_SETTINGS }}</BaseButton>
+        </span>
+      </div>
+      <form v-if="open && def" class="flex flex-col gap-2 rounded-[var(--radius-md)] bg-canvas p-3" data-test="panel-card-settings-form" @submit.prevent="saveRefresh">
+        <label class="flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-secondary">
+          {{ PANEL_REFRESH_LABEL }}
+          <select v-model="choice" class="form-control w-auto" data-test="panel-card-refresh-choice">
+            <option v-for="c in PANEL_REFRESH_CHOICES" :key="choiceKey(c.value)" :value="c.value">{{ c.label }}</option>
+          </select>
+        </label>
+        <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ PANEL_SETTINGS_HINT }}</p>
+        <div class="flex flex-wrap gap-2">
+          <BaseButton type="submit" variant="primary" size="sm" :loading="busy" data-test="panel-card-save">{{ PANEL_SAVE_SETTINGS }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="panel-card-delete" @click="deletePanel">{{ PANEL_DELETE }}</BaseButton>
+        </div>
+      </form>
     </template>
   </div>
 </template>

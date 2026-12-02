@@ -4,6 +4,7 @@ import { useAssistantSSE } from './useAssistantSSE'
 import { useSetupCards } from './useSetupCards'
 import { useDraftCards } from './useDraftCards'
 import { usePanelDrafts } from './usePanelDrafts'
+import { useSourceDrafts } from './useSourceDrafts'
 import type { ToolCardPayload } from '../../types/panels'
 import { useNextSteps } from './useNextSteps'
 import type { DraftReadyPayload, NextStepsPayload, SetupNeededPayload } from '../../types/setup'
@@ -114,8 +115,9 @@ export function useAssistant() {
   const setup = useSetupCards(currentSessionId)
   // A checked draft of an automation is offered the same way, for the owner to save (see useDraftCards).
   const drafts = useDraftCards(currentSessionId)
-  // A card a stack's tool asked for (only a proposed panel today; see usePanelDrafts).
+  // A card a stack's tool asked for: a proposed panel (usePanelDrafts) or a drafted HTTP source (useSourceDrafts); each takes only its own kind.
   const panelDrafts = usePanelDrafts(currentSessionId)
+  const sourceDrafts = useSourceDrafts(currentSessionId)
   // What to do next after a capability chat, as chips under the last answer (see useNextSteps).
   const nextSteps = useNextSteps(currentSessionId)
 
@@ -141,7 +143,10 @@ export function useAssistant() {
         return
       }
       if (ev.type === 'tool_card') {
-        if (currentSessionId.value) panelDrafts.offer(currentSessionId.value, ev.payload as ToolCardPayload)
+        if (currentSessionId.value) {
+          panelDrafts.offer(currentSessionId.value, ev.payload as ToolCardPayload)
+          sourceDrafts.offer(currentSessionId.value, ev.payload as ToolCardPayload)
+        }
         return
       }
       if (ev.type === 'next_steps') {
@@ -617,6 +622,8 @@ export function useAssistant() {
     panelDraftCards: panelDrafts.visible,
     dismissPanelDraft: panelDrafts.dismiss,
     markPanelDraftAdded: panelDrafts.markAdded,
+    sourceDraftCards: sourceDrafts.visible,
+    dismissSourceDraft: sourceDrafts.dismiss,
     nextSteps: nextSteps.visible,
     nextStepsWaiting: nextSteps.waiting,
     sseConnected,

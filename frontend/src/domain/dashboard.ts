@@ -62,6 +62,11 @@ export function removeCard(layout: DashboardLayout, boardId: string, cardId: str
   return replaceCards(layout, boardId, (cards) => cards.filter((c) => c.id !== cardId))
 }
 
+/** Takes a card off every board (a deleted panel's card). */
+export function removeCardEverywhere(layout: DashboardLayout, cardId: string): DashboardLayout {
+  return { boards: layout.boards.map((b) => ({ ...b, cards: b.cards.filter((c) => c.id !== cardId).map((c) => ({ ...c })) })) }
+}
+
 /** Moves the card at `from` to `to` (an index in the same list). Out-of-range or equal indexes change nothing. */
 export function moveCard(layout: DashboardLayout, boardId: string, from: number, to: number): DashboardLayout {
   return replaceCards(layout, boardId, (cards) => {

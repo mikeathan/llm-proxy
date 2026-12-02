@@ -1,0 +1,60 @@
+import type { HttpSource, SourceBody, SourceDraft, SourceField, SourceForm, SourceReadForm } from '../types/panels'
+
+// The source form's shape and the paths the answer tree offers (ADR-0098). A path follows the stack's closed grammar: keys joined by dots,
+// [n] for a list position; a key that holds a dot or a bracket cannot be named, so the tree does not offer it.
+
+const UNNAMEABLE = /[.[\]\s]/
+
+/** Whether a key of an answer can be part of a path. */
+export const nameableKey = (key: string): boolean => key !== '' && !UNNAMEABLE.test(key)
+
+/** The path of a child: a key under the parent, or a list position. */
+export function childPath(parent: string, key: string | number): string {
+  if (typeof key === 'number') return `${parent}[${key}]`
+  return parent ? `${parent}.${key}` : key
+}
+
+/** A label for a picked value from the last key of its path: MovieCount becomes "Movie count", ads_blocked_today "Ads blocked today". */
+export function labelOf(path: string): string {
+  const last = path.replace(/\[\d+\]/g, '').split('.').pop() ?? path
+  const words = last.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase()
+  return words ? words[0]!.toUpperCase() + words.slice(1) : path
+}
+
+export const blankRead = (name = ''): SourceReadForm => ({ name, path: '', about: '', fields: [] })
+
+export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', secret: '', reads: [blankRead('main')] })
+
+const copyFields = (fields: SourceField[] | undefined): SourceField[] => (fields ?? []).map((f) => ({ ...f }))
+
+/** A saved source, or a drafted one, as the form edits it. */
+export const formOf = (s: HttpSource | SourceDraft): SourceForm => ({
+  name: s.name, about: s.about ?? '', url: s.url, auth_kind: s.auth_kind, auth_header: s.auth_header ?? '', secret: '',
+  reads: s.reads.length ? s.reads.map((r) => ({ name: r.name, path: r.path, about: r.about ?? '', fields: copyFields(r.fields) })) : [blankRead('main')],
+})
+
+/** A form's reads as the server takes them: values with no path are left out. */
+function readsOf(f: SourceForm) {
+  return f.reads.map((r) => {
+    const fields = r.fields
+      .map((x) => ({ label: x.label.trim(), path: x.path.trim(), ...(x.unit?.trim() ? { unit: x.unit.trim() } : {}) }))
+      .filter((x) => x.path !== '')
+    return { name: r.name.trim(), path: r.path.trim(), ...(r.about.trim() ? { about: r.about.trim() } : {}), ...(fields.length ? { fields } : {}) }
+  })
+}
+
+/** The body a form sends: the key only when one was typed (an empty box keeps the stored one). */
+export function bodyOf(f: SourceForm): SourceBody {
+  return {
+    name: f.name.trim(), about: f.about.trim(), url: f.url.trim(), auth_kind: f.auth_kind,
+    ...(f.auth_kind === 'header' ? { auth_header: f.auth_header.trim() } : {}),
+    ...(f.auth_kind !== 'none' && f.secret !== '' ? { secret: f.secret } : {}),
+    reads: readsOf(f),
+  }
+}
+
+/** A read as one line: its name, then what it answers. */
+export function readLine(r: { name: string; about?: string; fields?: SourceField[] }): string {
+  const what = r.fields?.length ? r.fields.map((f) => f.label || f.path).join(', ') : r.about ?? ''
+  return what ? `${r.name}: ${what}` : r.name
+}

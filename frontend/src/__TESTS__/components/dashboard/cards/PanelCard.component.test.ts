@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import PanelCard from '../../../../components/dashboard/cards/PanelCard.vue'
+import { usePanelCards } from '../../../../composables/panels/usePanelCards'
+import { DASHBOARD_PANEL_ACTIONS } from '../../../../constants/dashboard'
+import type { PanelDef, PanelView } from '../../../../types/panels'
+
+const service = vi.hoisted(() => ({ list: vi.fn(), data: vi.fn(), change: vi.fn(), remove: vi.fn(), add: vi.fn(), preview: vi.fn() }))
+vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: service }))
+const confirmMock = vi.fn()
+vi.mock('../../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
+const toast = { success: vi.fn(), error: vi.fn() }
+vi.mock('../../../../composables/useToast', () => ({ useToast: () => toast }))
+
+const def: PanelDef = { id: 'tv', title: 'TV', every: 60, pieces: [{ kind: 'number', title: 'Power', tool: 'source__tv', path: 'p' }] }
+const view = (over: Partial<PanelView> = {}): PanelView => ({
+  id: 'tv', title: 'TV', every: 60, fetched_at: new Date().toISOString(), pieces: [{ kind: 'number', title: 'Power', number: 116, unit: 'W', at: '2026-12-02T17:01:31Z' }], ...over,
+})
+
+function mountCard() {
+  const actions = { removeEverywhere: vi.fn(), reloadPanels: vi.fn(async () => {}) }
+  const w = mount(PanelCard, { props: { panelId: 'tv' }, global: { stubs: { Icon: true }, provide: { [DASHBOARD_PANEL_ACTIONS as symbol]: actions } } })
+  return { w, actions }
+}
+
+describe('PanelCard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    usePanelCards().panels.value = [def]
+    service.data.mockResolvedValue(view())
+    service.change.mockImplementation(async (p: PanelDef) => p)
+    service.remove.mockResolvedValue(undefined)
+  })
+
+  it('says when it was read, how often, and the reading time of a piece', async () => {
+    const { w } = mountCard()
+    await flushPromises()
+    expect(w.get('[data-test="panel-card-footer"]').text()).toContain('Every minute')
+    expect(w.get('[data-test="piece-at"]').text()).toMatch(/^as of /)
+  })
+
+  it('asks for a fresh read on Refresh', async () => {
+    const { w } = mountCard()
+    await flushPromises()
+    await w.get('[data-test="panel-card-refresh"]').trigger('click')
+    expect(service.data).toHaveBeenLastCalledWith('tv', true)
+  })
+
+  it('saves a refresh choice as a panel change', async () => {
+    const { w, actions } = mountCard()
+    await flushPromises()
+    await w.get('[data-test="panel-card-settings"]').trigger('click')
+    await w.get('[data-test="panel-card-refresh-choice"]').setValue('manual')
+    await w.get('[data-test="panel-card-settings-form"]').trigger('submit')
+    await flushPromises()
+    expect(service.change).toHaveBeenCalledWith(expect.objectContaining({ id: 'tv', manual: true }))
+    expect(actions.reloadPanels).toHaveBeenCalled()
+  })
+
+  it('deletes the panel and takes its card off every board, after asking', async () => {
+    confirmMock.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const { w, actions } = mountCard()
+    await flushPromises()
+    await w.get('[data-test="panel-card-settings"]').trigger('click')
+    await w.get('[data-test="panel-card-delete"]').trigger('click')
+    await flushPromises()
+    expect(service.remove).not.toHaveBeenCalled()
+    await w.get('[data-test="panel-card-delete"]').trigger('click')
+    await flushPromises()
+    expect(service.remove).toHaveBeenCalledWith('tv')
+    expect(actions.removeEverywhere).toHaveBeenCalledWith('panel-tv')
+  })
+})

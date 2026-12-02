@@ -80,13 +80,17 @@ type Piece struct {
 	Value   string          `json:"value,omitempty"`
 	X       string          `json:"x,omitempty"`
 	Columns []Column        `json:"columns,omitempty"`
+	// Time is the path of the reading's own time in the answer, shown as "as of" beside the piece; empty when the answer has none.
+	Time string `json:"time,omitempty"`
 }
 
-// Panel is one saved panel.
+// Panel is one saved panel. Every is the refresh period while the card is on screen; Manual reads it only when the card is first shown and
+// when the owner presses Refresh.
 type Panel struct {
 	ID     string  `json:"id"`
 	Title  string  `json:"title"`
 	Every  int     `json:"every,omitempty"`
+	Manual bool    `json:"manual,omitempty"`
 	Pieces []Piece `json:"pieces"`
 }
 
@@ -207,6 +211,9 @@ func (pc Piece) validatePaths() error {
 // kindPaths is every path the piece's kind reads, after the kind's own checks.
 func (pc Piece) kindPaths() ([]string, error) {
 	paths := []string{pc.Path}
+	if pc.Time != "" {
+		paths = append(paths, pc.Time)
+	}
 	switch pc.Kind {
 	case KindNumber, KindStatus, KindText:
 		return paths, nil
@@ -267,7 +274,9 @@ type PieceView struct {
 	Rows    [][]string `json:"rows,omitempty"`
 	Points  []Point    `json:"points,omitempty"`
 	More    int        `json:"more,omitempty"`
-	Problem string     `json:"problem,omitempty"`
+	// At is the reading's own time from the answer (Piece.Time), as the tool gave it.
+	At      string `json:"at,omitempty"`
+	Problem string `json:"problem,omitempty"`
 }
 
 // View is a panel's data at one time.
@@ -275,6 +284,7 @@ type View struct {
 	ID        string      `json:"id"`
 	Title     string      `json:"title"`
 	Every     int         `json:"every"`
+	Manual    bool        `json:"manual,omitempty"`
 	FetchedAt time.Time   `json:"fetched_at"`
 	Pieces    []PieceView `json:"pieces"`
 }
@@ -287,8 +297,15 @@ type answer struct {
 
 // Resolve calls each distinct tool and arguments once and draws every piece from the answers.
 func Resolve(ctx context.Context, p Panel, call Caller, now time.Time) View {
+	view, _ := resolve(ctx, p, call, now)
+	return view
+}
+
+// resolve is Resolve, with each piece's answer kept beside its view.
+func resolve(ctx context.Context, p Panel, call Caller, now time.Time) (View, []answer) {
 	answers := map[string]answer{}
-	view := View{ID: p.ID, Title: p.Title, Every: p.Every, FetchedAt: now, Pieces: make([]PieceView, 0, len(p.Pieces))}
+	each := make([]answer, 0, len(p.Pieces))
+	view := View{ID: p.ID, Title: p.Title, Every: p.Every, Manual: p.Manual, FetchedAt: now, Pieces: make([]PieceView, 0, len(p.Pieces))}
 	for _, pc := range p.Pieces {
 		key := pc.Tool + "\x00" + string(pc.Args)
 		a, ok := answers[key]
@@ -296,9 +313,39 @@ func Resolve(ctx context.Context, p Panel, call Caller, now time.Time) View {
 			a = ask(ctx, call, pc)
 			answers[key] = a
 		}
+		each = append(each, a)
 		view.Pieces = append(view.Pieces, draw(pc, a))
 	}
-	return view
+	return view, each
+}
+
+// Failure is one piece of a draft that showed nothing: why, and the start of what its tool answered, so the model can fix the draft.
+type Failure struct {
+	Piece   int    `json:"piece"`
+	Title   string `json:"title"`
+	Problem string `json:"problem"`
+	Excerpt string `json:"excerpt,omitempty"`
+}
+
+// maxExcerptRunes bounds the start of an answer a failure carries back to the model.
+const maxExcerptRunes = 600
+
+// Check resolves a draft once and lists the pieces that showed nothing. An empty list is a value, not a failure: a list of what is playing
+// may be empty now and full later.
+func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
+	view, answers := resolve(ctx, p, call, now)
+	var out []Failure
+	for i, pv := range view.Pieces {
+		if pv.Problem == "" {
+			continue
+		}
+		f := Failure{Piece: i + 1, Title: pv.Title, Problem: pv.Problem}
+		if answers[i].body != nil {
+			f.Excerpt = cut(display(answers[i].body), maxExcerptRunes)
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 func ask(ctx context.Context, call Caller, pc Piece) answer {
@@ -337,6 +384,11 @@ func draw(pc Piece, a answer) PieceView {
 	if !ok {
 		v.Problem = "the answer has nothing at " + quotePath(pc.Path)
 		return v
+	}
+	if pc.Time != "" {
+		if at, ok := get(pc.Time, a.body); ok {
+			v.At = cut(display(at), 40)
+		}
 	}
 	switch pc.Kind {
 	case KindNumber:

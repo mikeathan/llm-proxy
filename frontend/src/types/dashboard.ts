@@ -28,6 +28,12 @@ export interface DashboardLayout {
 }
 
 /** What the card catalogue knows about a card: where it comes from, its title, its default size and where its arrow goes. */
+/** What a panel card may ask of the dashboard it is on: drop its card from every board (its panel was deleted), and reload the panel list (its title or refresh changed). */
+export interface DashboardPanelActions {
+  removeEverywhere: (cardId: string) => void
+  reloadPanels: () => Promise<void>
+}
+
 export interface DashboardCardDef {
   id: string
   source: DashboardSource

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
 
-// HTTP sources and dashboard panels (ADR-0097): a panel card on Home drawn from typed pieces, the sources and panels sections of Agents · Tools,
+// HTTP sources and dashboard panels (ADR-0097; sources are services with reads, ADR-0098): a panel card on Home drawn from typed pieces, the sources and panels sections of Agents · Tools,
 // and the panel the assistant proposes in the chat. Text from a device is shown as text. The data is invented; the shape is the server's.
 const PANEL = {
   id: 'tv-energy', title: 'TV energy', every: 60,
@@ -24,9 +24,10 @@ const VIEW = {
 const SOURCES = {
   enabled: true,
   sources: [
-    { name: 'pihole', about: 'Ad blocker totals for today', url: 'http://pi.hole/api/stats/summary', host: 'pi.hole', enabled: true, auth_kind: 'bearer', has_secret: true,
-      fields: [{ label: 'Blocked', path: 'queries.blocked' }, { label: 'Share', path: 'queries.percent_blocked', unit: '%' }], tool: 'source__pihole' },
-    { name: 'home', url: 'http://homeassistant.local:8123/api/states', host: 'homeassistant.local:8123', enabled: false, auth_kind: 'none', has_secret: false, fields: [], tool: 'source__home' },
+    { name: 'pihole', about: 'Ad blocker totals for today', url: 'http://pi.hole', host: 'pi.hole', enabled: true, auth_kind: 'bearer', has_secret: true,
+      reads: [{ name: 'summary', path: '/api/stats/summary', fields: [{ label: 'Blocked', path: 'queries.blocked' }, { label: 'Share', path: 'queries.percent_blocked', unit: '%' }] }], tool: 'source__pihole' },
+    { name: 'home', url: 'http://homeassistant.local:8123', host: 'homeassistant.local:8123', enabled: false, auth_kind: 'none', has_secret: false,
+      reads: [{ name: 'states', path: '/api/states' }], tool: 'source__home' },
   ],
 }
 const PANELS = { enabled: true, panels: [PANEL], tools: [] }
@@ -50,7 +51,7 @@ test('a panel card on Home shows its pieces as text, and a piece that failed say
 
 test('Agents · Tools lists the sources and panels under the MCP servers, and the source form keeps the key out', async ({ page }, info) => {
   await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': SOURCES, '/panels': PANELS,
-    '/sources/test': { ok: true, values: [{ label: 'Blocked', value: 1234 }, { label: 'Share', value: 12.5, unit: '%' }], sample: '{"queries":{"blocked":1234}}' } } })
+    '/sources/test': { ok: true, read: 'summary', answer: { queries: { blocked: 1234, percent_blocked: 12.5 } }, values: [{ label: 'Blocked', value: 1234 }, { label: 'Share', value: 12.5, unit: '%' }], sample: '{"queries":{"blocked":1234}}' } } })
   await page.goto('agents/tools')
   await expect(page.locator('[data-test="source-row"]')).toHaveCount(2)
   await expect(page.locator('[data-test="panel-row"]')).toContainText('TV energy')

@@ -297,8 +297,8 @@ func TestMCP_WithTheModuleOffNothingIsOfferedCalledOrDialled(t *testing.T) {
 	if err := s.ConfigChanged(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if tools, _ := s.ListTools(t.Context()); len(tools) != 0 {
-		t.Fatalf("a switched-off module offers nothing: %v", tools)
+	if tools, _ := s.ListTools(t.Context()); countMCP(tools) != 0 || len(tools) != 1 || tools[0].Name != ProposeSourceTool {
+		t.Fatalf("a switched-off module offers nothing (propose_source is the sources module's): %v", toolNames(tools))
 	}
 	if _, err := s.CallDynamic(t.Context(), "mcp__files__echo", json.RawMessage(`{"text":"x"}`)); stacksdk.CodeOf(err) != stacksdk.CodeUnavailable || !strings.Contains(err.Error(), "switched off") {
 		t.Fatalf("a call is refused in words: %v", err)

@@ -23,18 +23,26 @@ type AgentsConfig struct {
 	Panels    []PanelSetting `yaml:"panels,omitempty" json:"panels"`
 }
 
-// HTTPSourceSetting is one HTTP source as the Agents stack keeps it: an address read with one GET, its sign-in (the value sealed) and the
-// fields picked from the answer.
+// HTTPSourceSetting is one HTTP source as the Agents stack keeps it (ADR-0098): a service's base address, its sign-in (the value sealed) and
+// its named reads.
 type HTTPSourceSetting struct {
-	Name    string               `yaml:"name" json:"name"`
-	About   string               `yaml:"about,omitempty" json:"about,omitempty"`
-	URL     string               `yaml:"url" json:"url"`
-	Enabled bool                 `yaml:"enabled" json:"enabled"`
-	Auth    ToolAuthSetting      `yaml:"auth,omitempty" json:"auth,omitzero"`
-	Fields  []SourceFieldSetting `yaml:"fields,omitempty" json:"fields,omitempty"`
+	Name    string              `yaml:"name" json:"name"`
+	About   string              `yaml:"about,omitempty" json:"about,omitempty"`
+	URL     string              `yaml:"url" json:"url"`
+	Enabled bool                `yaml:"enabled" json:"enabled"`
+	Auth    ToolAuthSetting     `yaml:"auth,omitempty" json:"auth,omitzero"`
+	Reads   []SourceReadSetting `yaml:"reads,omitempty" json:"reads,omitempty"`
 }
 
-// SourceFieldSetting is one field of a source: its label, its path in the answer and its unit.
+// SourceReadSetting is one read of a source: its name, its path under the base address, what it answers and the values picked from it.
+type SourceReadSetting struct {
+	Name   string               `yaml:"name" json:"name"`
+	Path   string               `yaml:"path" json:"path"`
+	About  string               `yaml:"about,omitempty" json:"about,omitempty"`
+	Fields []SourceFieldSetting `yaml:"fields,omitempty" json:"fields,omitempty"`
+}
+
+// SourceFieldSetting is one value of a read: its label, its path in the answer and its unit.
 type SourceFieldSetting struct {
 	Label string `yaml:"label" json:"label"`
 	Path  string `yaml:"path" json:"path"`
@@ -46,6 +54,7 @@ type PanelSetting struct {
 	ID     string              `yaml:"id" json:"id"`
 	Title  string              `yaml:"title" json:"title"`
 	Every  int                 `yaml:"every,omitempty" json:"every,omitempty"`
+	Manual bool                `yaml:"manual,omitempty" json:"manual,omitempty"`
 	Pieces []PanelPieceSetting `yaml:"pieces" json:"pieces"`
 }
 
@@ -62,6 +71,7 @@ type PanelPieceSetting struct {
 	Value   string               `yaml:"value,omitempty" json:"value,omitempty"`
 	X       string               `yaml:"x,omitempty" json:"x,omitempty"`
 	Columns []PanelColumnSetting `yaml:"columns,omitempty" json:"columns,omitempty"`
+	Time    string               `yaml:"time,omitempty" json:"time,omitempty"`
 }
 
 // PanelColumnSetting is one column of a table piece.

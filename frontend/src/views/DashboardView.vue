@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from "vue"
+import { computed, onMounted, provide, watch } from "vue"
 import { useRoute } from "vue-router"
 import PageHeader from "../components/common/layout/PageHeader.vue"
 import LoadingState from "../components/common/feedback/LoadingState.vue"
@@ -17,7 +17,7 @@ import { useEnabledStacks } from "../composables/stacks/useEnabledStacks"
 import { useDashboard } from "../composables/dashboard/useDashboard"
 import { cardsToOffer, groupOf, newShippedCards, templateOf, viewOf } from "../domain/dashboard"
 import { BOARD_VIEWS } from "../components/dashboard/boardViews"
-import { ARRANGE_DONE_LABEL, ARRANGE_LABEL, CARD_MISSING, CARD_MISSING_ADD, DASHBOARD_EYEBROW, DASHBOARD_SUBTITLE, DASHBOARD_TITLE, MAX_BOARDS, RESET_ALL_CONFIRM, NEW_CARDS_ADD, NEW_CARDS_DISMISS, NEW_CARDS_TITLE } from "../constants/dashboard"
+import { ARRANGE_DONE_LABEL, ARRANGE_LABEL, CARD_MISSING, CARD_MISSING_ADD, DASHBOARD_EYEBROW, DASHBOARD_PANEL_ACTIONS, DASHBOARD_SUBTITLE, DASHBOARD_TITLE, MAX_BOARDS, RESET_ALL_CONFIRM, NEW_CARDS_ADD, NEW_CARDS_DISMISS, NEW_CARDS_TITLE } from "../constants/dashboard"
 import { useConfirm } from "../composables/ui/useConfirm"
 import { usePersistedState } from "../composables/ui/usePersistedState"
 import BaseButton from "../components/common/buttons/BaseButton.vue"
@@ -40,6 +40,8 @@ const defs = computed(() => {
   return all
 })
 const d = useDashboard(KNOWN_CARD_IDS, stacks.on, () => defs.value)
+// A panel card deletes its panel from its own settings: its card then leaves every board, and the list of panels is read again.
+provide(DASHBOARD_PANEL_ACTIONS, { removeEverywhere: (cardId) => void d.removeEverywhere(cardId), reloadPanels: panelCards.load })
 // A card or board of a stack with nothing switched on is not offered (one already on a board stays, and says it is off itself).
 const offeredCards = computed(() => cardsToOffer([...CARD_DEFS, ...panelCards.defs()], stacks.on.value))
 const onBoard = computed(() => new Set(d.board.value?.cards.map((c) => c.id)))

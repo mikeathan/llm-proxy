@@ -15,10 +15,11 @@ const props = defineProps<{ card: PanelDraftCard }>()
 const emit = defineEmits<{ dismiss: []; added: [] }>()
 
 const router = useRouter()
-const { state, preview, message, showPreview, add } = usePanelDraftActions(toRef(() => props.card.panel))
+const replacing = computed(() => !!props.card.replaces)
+const { state, preview, message, showPreview, add } = usePanelDraftActions(toRef(() => props.card.panel), replacing)
 const added = computed(() => state.value === "added" || !!props.card.added)
 watch(added, (now) => { if (now) emit("added") })
-const label = computed(() => (added.value ? "Added" : "Panel draft · not saved yet"))
+const label = computed(() => (added.value ? (replacing.value ? "Replaced" : "Added") : replacing.value ? "Changed panel · not saved yet" : "Panel draft · not saved yet"))
 const busy = computed(() => state.value === "adding" || state.value === "previewing")
 const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status", text: "Text", list: "List", table: "Table", chart: "Line chart" }
 </script>
@@ -27,9 +28,10 @@ const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status",
   <section class="panel-draft" :class="{ 'is-added': added }" role="group" :aria-label="label" data-test="panel-draft-card" :data-state="state">
     <p class="m-0 font-mono text-[length:var(--text-micro)] font-medium uppercase tracking-[var(--tracking-micro)]" :class="added ? 'text-state-success' : 'text-state-running'">{{ label }}</p>
     <p class="m-0 text-[length:var(--text-body)] font-semibold text-primary break-words" data-test="panel-draft-title">{{ card.panel.title }}</p>
+    <p v-if="card.replaces && !added" class="m-0 text-secondary" data-test="panel-draft-replaces">Replaces your panel “{{ card.replaces.title }}” in place.</p>
 
     <template v-if="added">
-      <p class="m-0 text-secondary">It is on your Home board and refreshes while it is on screen.</p>
+      <p class="m-0 text-secondary">{{ replacing ? "Its card shows the new version where it was." : "It is on your Home board and refreshes while it is on screen." }}</p>
       <p v-if="message" class="m-0 text-state-error" role="alert">{{ message }}</p>
       <div class="flex flex-wrap gap-2">
         <BaseButton variant="primary" size="sm" class-name="min-h-11" data-test="panel-draft-open" @click="router.push(toDashboard(HOME_BOARD_ID))">Open the dashboard</BaseButton>
@@ -50,7 +52,7 @@ const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status",
       <PanelPieces v-if="preview" :pieces="preview.pieces" />
       <p v-if="message" class="m-0 text-state-error" role="alert" data-test="panel-draft-error">{{ message }}</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="busy" data-test="panel-draft-add" @click="add">Add to Home</BaseButton>
+        <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="busy" data-test="panel-draft-add" @click="add">{{ replacing ? "Replace" : "Add to Home" }}</BaseButton>
         <BaseButton variant="secondary" size="sm" class-name="min-h-11" :disabled="busy" data-test="panel-draft-preview" @click="showPreview">{{ preview ? "Preview again" : "Preview" }}</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" :disabled="busy" data-test="panel-draft-dismiss" @click="emit('dismiss')">Not now</BaseButton>
       </div>

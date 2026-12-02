@@ -1,4 +1,4 @@
-/** An HTTP source and a dashboard panel, as the Agents stack keeps them (plan sources-and-panels). */
+/** An HTTP source and a dashboard panel, as the Agents stack keeps them (plans sources-and-panels, services-and-panel-fixes; ADR-0098). */
 
 export type SourceAuthKind = 'none' | 'bearer' | 'header'
 
@@ -8,7 +8,15 @@ export interface SourceField {
   unit?: string
 }
 
-/** One saved source as the server shows it: never the sign-in value. */
+/** One named read of a source: a path (and query) under its base address, what it answers, and the values picked out of its answer. */
+export interface SourceRead {
+  name: string
+  path: string
+  about?: string
+  fields?: SourceField[]
+}
+
+/** One saved source (a service) as the server shows it: its base address, sign-in and reads; never the sign-in value. */
 export interface HttpSource {
   name: string
   about?: string
@@ -18,7 +26,7 @@ export interface HttpSource {
   auth_kind: SourceAuthKind
   auth_header?: string
   has_secret: boolean
-  fields: SourceField[]
+  reads: SourceRead[]
   tool: string
 }
 
@@ -36,7 +44,9 @@ export interface SourceBody {
   auth_kind?: SourceAuthKind
   auth_header?: string
   secret?: string
-  fields?: SourceField[]
+  reads?: SourceRead[]
+  /** The read the test route makes; the first when empty. */
+  read?: string
 }
 
 export interface SourceValue {
@@ -46,10 +56,15 @@ export interface SourceValue {
   missing?: boolean
 }
 
+/** One test of a read: whether it worked, a warning when it answered without any of its values, the values, and the answer to pick from. */
 export interface SourceTestAnswer {
   ok: boolean
+  read?: string
   problem?: string
+  warning?: string
   values?: SourceValue[]
+  /** The decoded answer when it is JSON and small enough to draw as a tree. */
+  answer?: unknown
   sample?: string
 }
 
@@ -73,12 +88,16 @@ export interface PanelPiece {
   value?: string
   x?: string
   columns?: PanelColumn[]
+  /** The path of the reading's own time in the answer. */
+  time?: string
 }
 
+/** A saved panel. `manual` reads it only when its card is shown and when the owner presses Refresh. */
 export interface PanelDef {
   id: string
   title: string
   every?: number
+  manual?: boolean
   pieces: PanelPiece[]
 }
 
@@ -118,6 +137,8 @@ export interface PieceView {
   rows?: string[][]
   points?: PanelPoint[]
   more?: number
+  /** The reading's own time, as the tool gave it. */
+  at?: string
   problem?: string
 }
 
@@ -125,6 +146,7 @@ export interface PanelView {
   id: string
   title: string
   every: number
+  manual?: boolean
   fetched_at: string
   pieces: PieceView[]
 }
@@ -136,13 +158,42 @@ export interface ToolCardPayload {
   workspace_id: string
 }
 
-/** A panel the assistant proposed, as the chat keeps it: the checked panel, whose chat it belongs to, and whether it was added. */
+/** A panel the assistant proposed, as the chat keeps it: the checked panel, the saved panel it replaces (if any), whose chat it belongs to, and whether it was added. */
 export interface PanelDraftCard {
   key: string
   conversationId: string
   workspace_id: string
   panel: PanelDef
+  replaces?: { id: string; title: string }
   added?: boolean
+}
+
+/** A source the assistant drafted (the source_draft card): the entry with no key, its host in full, and whether it changes a saved one. */
+export interface SourceDraft {
+  name: string
+  about?: string
+  url: string
+  host: string
+  auth_kind: SourceAuthKind
+  auth_header?: string
+  reads: SourceRead[]
+  changes?: boolean
+}
+
+/** A drafted source as the chat keeps it. */
+export interface SourceDraftCard {
+  key: string
+  conversationId: string
+  workspace_id: string
+  source: SourceDraft
+}
+
+/** One read as the form edits it. */
+export interface SourceReadForm {
+  name: string
+  path: string
+  about: string
+  fields: SourceField[]
 }
 
 /** What the source form edits. The key is typed only to set or change it. */
@@ -153,8 +204,11 @@ export interface SourceForm {
   auth_kind: SourceAuthKind
   auth_header: string
   secret: string
-  fields: SourceField[]
+  reads: SourceReadForm[]
 }
+
+/** How often a panel card reads its panel: only when shown and on Refresh, or every so many seconds. */
+export type PanelRefresh = 'manual' | 60 | 300 | 900 | 3600
 
 /** Where a dashboard panel card is: reading, showing, its panel gone, or a read that failed. */
 export type PanelState = 'loading' | 'ready' | 'removed' | 'failed'

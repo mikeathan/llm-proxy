@@ -21,8 +21,8 @@ We will keep three read-only pieces in the Agents stack (`stacks/agents`), all t
 - **MCP guide.** The client reads a server's text resources (at most 8, 32 KB) and offers them as `mcp_guide__<server>`, which never asks; each
   server tool's description points at it. Resources are read, never subscribed to or written.
 - **HTTP sources.** The owner saves an address, a sign-in (none, bearer or one named header, sealed like an MCP key; a key in the query is
-  refused) and optional value paths. Each becomes a tool `source__<name>` with no arguments: the model cannot change the address or the request.
-  One GET, 15 s, 1 MiB, shared for 30 s.
+  refused) and optional value paths. Each becomes a tool `source__<name>`: the model cannot change the address or the request.
+  One GET, 15 s, 1 MiB, shared for 30 s. *Amended by ADR-0098: a source is a service with named reads, and the tool's one argument picks a read.*
 - **Panels.** A panel is a list of pieces (number, status, text, list, table, line chart), each one call of an offered MCP tool or source with
   fixed arguments and a value path. The assistant proposes one with `propose_panel`, which only checks it; the chat shows the checked panel as a
   card (a new generic `tool_card` event, attended web chats only) and the owner previews or adds it with the passphrase. A saved panel's card reads
@@ -37,7 +37,8 @@ Saving, testing or previewing a source or a panel is a step-up action (Constitut
 - A saved panel calls its tools without asking, so a panel may read only tools that never ask: HTTP sources and tools of MCP servers set to
   Allow. A tool of a server that asks first is refused with the way to allow it (`panelProblem`), and a saved panel stops reading it if the
   server is set back to Ask. The draft card and the Agents list show each call's exact arguments, so the owner sees what they approve.
-  **Open for the owner:** whether an Ask server's tools may be on a panel (marked as such on the card) instead of refused.
+  **Recommended, not yet confirmed by the owner (2026-12-02):** an Ask server's tools stay off panels; a read-only server is set to Allow
+  (the owner set Nodeherder to Allow). A per-tool "panels may use this" switch would come only if a server that mixes reads and writes needs it.
 - Lock down is the core's switch; the stacks cannot see it. The Agents stack's dial refuses while it is on (`refuseWhileLockedDown`), so no
   MCP server, source, panel refresh or preview is reached during lock down.
 - Dynamic tools are in the "general" category, so a local model on a window under 16k tokens is not offered them (as MCP tools already were).
@@ -49,4 +50,4 @@ Saving, testing or previewing a source or a panel is a step-up action (Constitut
 - **Model-written HTML or charts on the card** — refused: cards draw only typed pieces as text.
 
 ## Links
-- Plan: [sources-and-panels.md](../PLANS/cross-cutting/sources-and-panels.md) · SPEC-008 2.1 · SPEC-003 2.101 · ADR-0069 (MCP in the Agents stack).
+- Plan: [sources-and-panels.md](../PLANS/cross-cutting/sources-and-panels.md) · SPEC-008 2.1 · SPEC-003 2.101 · ADR-0069 (MCP in the Agents stack) · ADR-0098 (sources are services with reads).

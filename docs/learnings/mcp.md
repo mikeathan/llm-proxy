@@ -21,3 +21,13 @@ _None recorded yet._
   Look for resources before assuming a server's tools are self-describing. (ADR-0097)
 - 2026-12-02 — MCP, source and panel tools are "general" tools, so `toolpolicy.KeptOnSmallWindow` drops them for a local model on a window
   under 16k tokens: a small-window chat cannot use them. Known limit, not changed (`backend/internal/core/assistant/toolpolicy/small_window.go`).
+- 2026-12-02 — A Nodeherder socket reports only when its reading changes, so `time_scope: last_hour` can return `values: []` while
+  `last_24_hours` has the last reading (17:01, 116 W). A panel piece that read "last hour" showed "nothing at data[0].values[0].value".
+  Fix: `propose_panel` runs the draft once (`panels.Check`) and returns an excerpt of any empty answer, so the model corrects the scope;
+  a piece may name its reading's `time` ("as of"). (ADR-0098, `stacks/agents/panels/panels.go`)
+- 2026-12-02 — Jellyfin 12.4 at its root address returns its HTML web page with status 200, and the v0.157.0 Test called it "It answered".
+  Jellyfin's API wants the header `Authorization: MediaBrowser Token="<key>"` (an API key from Dashboard → API Keys). The owner then
+  typed endpoint paths into the value paths, because one address per source hid where an endpoint goes. Fix: a source is a base address
+  plus named reads; an HTML answer is "a web page, not data"; a value path starting with `/` is refused. (ADR-0098)
+- 2026-12-02 — A redraft of a saved panel took a new id (`tv-2`) and was added beside the old one. `propose_panel` now takes
+  `replaces` and lists the saved panels in its description (kept under the 1024-byte description bound: `TestProposePanelTool_DescriptionFitsWithManyPanels`).

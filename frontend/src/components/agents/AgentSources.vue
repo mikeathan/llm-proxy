@@ -7,21 +7,32 @@ import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import SourceForm from "./SourceForm.vue"
 import SourceTestResult from "./SourceTestResult.vue"
-import { blankSourceForm, formOf, useHttpSources } from "../../composables/agents/useHttpSources"
+import { useHttpSources } from "../../composables/agents/useHttpSources"
+import { useSourceDraftHandoff } from "../../composables/agents/useSourceDraftHandoff"
+import { blankSourceForm, formOf, readLine } from "../../domain/sources"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
 import {
-  SOURCE_ADD, SOURCE_EDIT, SOURCE_EMPTY, SOURCE_REMOVE, SOURCE_REMOVE_MESSAGE, SOURCE_TEST, SOURCES_INTRO, SOURCES_OFF_BODY, SOURCES_OFF_TITLE, SOURCES_TITLE,
+  SOURCE_ADD, SOURCE_EDIT, SOURCE_EMPTY, SOURCE_NO_READS, SOURCE_REMOVE, SOURCE_REMOVE_MESSAGE, SOURCE_TEST, SOURCES_INTRO, SOURCES_OFF_BODY, SOURCES_OFF_TITLE, SOURCES_TITLE,
   sourceRemoveTitle,
 } from "../../constants/panels"
 import { toAgents } from "../../router/routes"
 import type { HttpSource, SourceForm as Form } from "../../types/panels"
 
-// Agents · Tools · HTTP sources: addresses the assistant and panels can read (plan sources-and-panels). Every change and test needs the passphrase.
+// Agents · Tools · HTTP sources: services the assistant and panels can read, each with its reads (ADR-0098). Every change and test needs the
+// passphrase. A source the assistant drafted in a chat opens here filled in.
 const m = useHttpSources()
 const { confirm } = useConfirm()
 const toast = useToast()
-onMounted(m.load)
+const handoff = useSourceDraftHandoff()
+onMounted(async () => {
+  await m.load()
+  const draft = handoff.take()
+  if (!draft) return
+  const saved = list.value.find((s) => s.name === draft.name)
+  open(saved)
+  form.value = { ...formOf(draft), secret: "" }
+})
 
 const ADD = "add" as const
 const editing = ref<string | typeof ADD | null>(null)
@@ -54,9 +65,9 @@ async function askRemove(s: HttpSource) {
   if (await m.remove(s.name)) toast.success(`${s.name} is removed`)
   else toast.error(m.actionError.value)
 }
-async function testRow(s: HttpSource) {
+async function testRow(s: HttpSource, read: string) {
   testedRow.value = s.name
-  await m.testSaved(s.name)
+  await m.testSaved(s.name, read)
 }
 async function toggle(s: HttpSource) {
   if (!(await m.setEnabled(s, !s.enabled))) toast.error(m.actionError.value)
@@ -80,16 +91,16 @@ async function toggle(s: HttpSource) {
       </template>
       <SourceForm
         v-if="editing === ADD"
-        v-model="form" :saving="m.saving.value" :testing="m.testing.value" :test="m.test.value" :error="m.actionError.value"
-        class="mb-4" @save="submit" @cancel="close" @test="m.testForm(form)"
+        v-model="form" :saving="m.saving.value" :testing="m.testing.value" :test="m.test.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"
+        class="mb-4" @save="submit" @cancel="close" @test="m.testForm(form, $event)"
       />
       <p v-if="!list.length && editing !== ADD" class="m-0 text-muted" data-test="sources-empty">{{ SOURCE_EMPTY }}</p>
       <ul v-else-if="list.length" class="m-0 flex list-none flex-col divide-y divide-hairline p-0" aria-label="HTTP sources">
         <li v-for="s in list" :key="s.name" class="py-4 first:pt-0 last:pb-0" data-test="source-row">
           <SourceForm
             v-if="editing === s.name"
-            v-model="form" :current="s" :saving="m.saving.value" :testing="m.testing.value" :test="m.test.value" :error="m.actionError.value"
-            @save="submit" @cancel="close" @test="m.testForm(form)"
+            v-model="form" :current="s" :saving="m.saving.value" :testing="m.testing.value" :test="m.test.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"
+            @save="submit" @cancel="close" @test="m.testForm(form, $event)"
           />
           <div v-else class="flex flex-col gap-2">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -99,16 +110,20 @@ async function toggle(s: HttpSource) {
                 <span v-if="!s.enabled" class="text-[length:var(--text-small)] text-state-running">off</span>
               </p>
               <div class="flex flex-wrap gap-1">
-                <BaseButton variant="ghost" size="sm" :loading="m.testing.value && testedRow === s.name" :disabled="m.testing.value" @click="testRow(s)">{{ SOURCE_TEST }}</BaseButton>
                 <BaseButton variant="ghost" size="sm" :disabled="m.saving.value" @click="toggle(s)">{{ s.enabled ? "Turn off" : "Turn on" }}</BaseButton>
                 <BaseButton variant="ghost" size="sm" @click="open(s)">{{ SOURCE_EDIT }}</BaseButton>
                 <BaseButton variant="ghost" size="sm" @click="askRemove(s)">{{ SOURCE_REMOVE }}</BaseButton>
               </div>
             </div>
             <p v-if="s.about" class="m-0 text-secondary break-words">{{ s.about }}</p>
-            <p class="m-0 text-[length:var(--text-small)] text-muted">
-              Tool <span class="font-mono">{{ s.tool }}</span><template v-if="s.fields.length"> · picks {{ s.fields.map((f) => f.label || f.path).join(", ") }}</template>
-            </p>
+            <p class="m-0 text-[length:var(--text-small)] text-muted">Tool <span class="font-mono">{{ s.tool }}</span></p>
+            <p v-if="!s.reads?.length" class="m-0 text-[length:var(--text-small)] text-state-running" data-test="source-no-reads">{{ SOURCE_NO_READS }}</p>
+            <ul v-else class="m-0 flex list-none flex-col gap-1 p-0" aria-label="Reads">
+              <li v-for="r in s.reads" :key="r.name" class="flex flex-wrap items-center gap-2 text-[length:var(--text-small)]" data-test="source-row-read">
+                <span class="font-mono text-secondary break-all">{{ readLine(r) }}</span>
+                <BaseButton variant="ghost" size="sm" :loading="m.testing.value && testedRow === s.name && m.tested.value?.read === r.name" :disabled="m.testing.value" @click="testRow(s, r.name)">{{ SOURCE_TEST }}</BaseButton>
+              </li>
+            </ul>
             <SourceTestResult v-if="testedRow === s.name && m.test.value" :test="m.test.value" />
           </div>
         </li>
