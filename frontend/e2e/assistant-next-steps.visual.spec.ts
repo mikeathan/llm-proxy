@@ -24,25 +24,33 @@ const STEPS = [
 const event = (id: string, type: string, payload: object) => `event: agent_update\ndata: ${JSON.stringify({ id, type, channel: 'assistant', conversation_id: CONV, payload })}\n\n`
 // The run as the server sends it: started, the answer, done, then "steps are coming" and the next steps, which are asked for after the
 // answer. A stream that ends before the steps shows the wait.
-const liveBody = (withSteps: boolean) => [
+const liveBody = (withSteps: boolean, answer = ANSWER) => [
   'event: ping\ndata: {}\n\n',
   event('ev-start-1', 'lifecycle', { phase: 'session_started', conversation_id: CONV, workspace_id: WORKSPACE, snippet: 'Scan my network for devices' }),
-  event('ev-answer-1', 'lifecycle', { phase: 'completed', content: ANSWER }),
+  event('ev-answer-1', 'lifecycle', { phase: 'completed', content: answer }),
   event('ev-done-1', 'lifecycle', { phase: 'session_completed', conversation_id: CONV, workspace_id: WORKSPACE }),
   event('ev-wait-1', 'next_steps', { steps: null, pending: true, workspace_id: WORKSPACE }),
   ...(withSteps ? [event('ev-steps-1', 'next_steps', { steps: STEPS, workspace_id: WORKSPACE })] : []),
 ].join('')
 
-async function open(page: Page, withSteps = true) {
+// An answer taller than the screen, so the chips land below the fold unless the chat follows them down.
+const LONG_ANSWER = Array.from({ length: 40 }, (_, i) => `${i + 1}. A line of the audit summary that fills the screen.`).join('\n\n')
+const LONG_HISTORY = { ...HISTORY, history: [...HISTORY.history.slice(0, 2), { role: 'assistant', content: LONG_ANSWER }] }
+
+// open shows the conversation; with delayMs the live events arrive that long after the page has settled, as steps do after an answer.
+async function open(page: Page, withSteps = true, { history = HISTORY, delayMs = 0 } = {}) {
   await mockAdminApi(page, {
     answers: {
       '/dispatcher/workspaces': [{ id: WORKSPACE }],
       [`/conversation/sessions/${WORKSPACE}`]: SESSIONS,
-      [`/conversation/sessions/${WORKSPACE}/${CONV}`]: HISTORY,
+      [`/conversation/sessions/${WORKSPACE}/${CONV}`]: history,
       '/active-runs': { holders: [], queued: [], lanes: [] },
     },
   })
-  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody(withSteps) }))
+  await page.route('**/dispatcher/workspaces/*/live*', async (route) => {
+    if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs))
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody(withSteps) })
+  })
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
   await page.evaluate(() => document.fonts.ready)
@@ -78,4 +86,26 @@ test('while the steps are picked a quiet line says so under the answer', async (
   expect((await wait.boundingBox())!.y).toBeGreaterThan(answer.y)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'next-steps-waiting')
+})
+
+test('steps that arrive after a long answer are scrolled into view while the reader is at the bottom', async ({ page }, info) => {
+  await open(page, false, { history: LONG_HISTORY })
+  // The browser reconnects when a stream ends; the second stream brings the steps, a few seconds after the answer as on the server.
+  let streams = 0
+  await page.unroute('**/dispatcher/workspaces/*/live*')
+  await page.route('**/dispatcher/workspaces/*/live*', (route) => {
+    streams++
+    const body = streams === 1
+      ? 'retry: 2500\n\n' + liveBody(false, LONG_ANSWER)
+      : 'retry: 60000\n\n' + event('ev-steps-1', 'next_steps', { steps: STEPS, workspace_id: WORKSPACE })
+    return route.fulfill({ status: 200, contentType: 'text/event-stream', body })
+  })
+  await page.reload()
+  const chips = page.locator('[data-test="next-step"]')
+  await expect(chips).toHaveCount(STEPS.length)
+  const input = (await box(page).boundingBox())!
+  await expect.poll(async () => {
+    const last = (await chips.last().boundingBox())!
+    return last.y + last.height <= input.y
+  }).toBe(true)
 })

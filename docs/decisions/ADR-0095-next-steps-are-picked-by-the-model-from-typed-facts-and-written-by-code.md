@@ -31,6 +31,13 @@ grow, and a chat that ran no capability tool pays nothing. The chips arrive a fe
 shows no chips. A new kind of suggestion needs a table row and facts from its tool. The request is after the answer, so ADR-0005 (no
 extra call in front of a run) is untouched.
 
+## Amendment 2026-12-02 (v0.155.0): file chats get fixed steps only, and more capability tools
+
+The owner chose fixed steps after a file chat: a file or folder name can be written by an agent, so it never reaches a chip.
+`list_directory` is a capability tool and `read_file` is not (it runs in many chats about something else, and each capability chat costs a
+pick call). The radio digest, reminders and newsroom tools and `get_network_info` joined with fixed steps of their own; a topic shared
+only by the two local checks lets each follow the other without the secrets check following the network audit (SPEC-003 2.99).
+
 ## Amendment 2026-12-02 (v0.153.0): topics, facts the model read, and a visible wait
 The first live use showed three gaps. A secrets check was followed by network steps, because the only actions left were off topic and
 the model picked the least bad. An "Explain" chip named an audit finding the model never read: the result was over the agent's result cap

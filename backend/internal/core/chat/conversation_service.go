@@ -153,7 +153,8 @@ type nextStepsCall struct {
 // ran in an attended web chat (Agent.StepsRun) and an action fits, after the answer is saved and published, inside the turn, so Stop or
 // the next message cancels it. The chat is told first that steps are coming, and then always gets the steps or none, so its wait ends
 // on a failure, a cancel or a timeout too. A failure is logged without the prompt; an answer is logged as the actions shown, the count of
-// picks and kept steps, and each dropped pick's reason with its action id when it was one shown, never text or a value the model wrote.
+// picks, the action id of each kept step, and each dropped pick's reason with its action id when it was one shown, never text or a value
+// the model wrote.
 func (s *conversationService) offerNextSteps(ctx context.Context, req ExecuteRequest, call nextStepsCall) {
 	in := nextsteps.Input{Message: req.Message, Run: call.run}
 	if req.Client == nil || req.Events == nil || !nextsteps.Offerable(in) {
@@ -185,7 +186,7 @@ func (s *conversationService) offerNextSteps(ctx context.Context, req ExecuteReq
 		req.Log.Warn("next steps were not offered", "error", err, "session", call.sessionID)
 	case err == nil:
 		req.Log.Info("next steps picked", "session", call.sessionID, "model", call.model, "shown", picked.Shown,
-			"picks", picked.Picks, "kept", len(picked.Steps), "dropped", picked.DropLines())
+			"picks", picked.Picks, "kept", picked.Kept, "dropped", picked.DropLines())
 	}
 	publish(assistant.NextStepsPayload{Steps: picked.Steps})
 }

@@ -53,12 +53,14 @@ type Drop struct {
 	Reason string
 }
 
-// Picked is what one next-steps call gave: the action ids the model was shown, how many picks it answered, the steps kept and the picks
-// dropped. Only Steps reach the owner; the rest is for the log.
+// Picked is what one next-steps call gave: the action ids the model was shown, how many picks it answered, the steps kept with the
+// action id of each, and the picks dropped. Only Steps reach the owner; the rest is for the log, so a log line can name every chip the
+// owner was offered without a value the model wrote.
 type Picked struct {
 	Shown   []string
 	Picks   int
 	Steps   []models.NextStep
+	Kept    []string
 	Dropped []Drop
 }
 
@@ -88,6 +90,7 @@ func (m menu) steps(answer string, in Input) Picked {
 			continue
 		}
 		out.Steps = append(out.Steps, step)
+		out.Kept = append(out.Kept, m.shownID(p.Action))
 	}
 	return out
 }

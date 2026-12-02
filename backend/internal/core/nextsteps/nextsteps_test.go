@@ -24,7 +24,8 @@ func (f *fakeModel) Complete(_ context.Context, _, user string) (string, error) 
 }
 
 var allTools = []string{models.ToolNetworkScan, models.ToolNetworkFindings, models.ToolAuditStart, models.ToolHostCheck,
-	models.ToolAgentSecrets, models.ToolDraftSetup, models.ToolFileRead}
+	models.ToolAgentSecrets, models.ToolDraftSetup, models.ToolFileRead, models.ToolDirectoryList, models.ToolNetworkInfo,
+	models.ToolRadioDigest, models.ToolScheduleReminder, models.ToolListReminders, models.ToolNewsroomFollow, models.ToolNewsroomWatches}
 
 // discoverRun is a chat discover scan of a block with three devices.
 func discoverRun() Run {
@@ -75,26 +76,23 @@ func TestPick_ShowsTheModelFactsAndFittingActionsOnly(t *testing.T) {
 	}
 }
 
-// A chat is followed only by steps about what its tools were about: a secrets check by no network or computer step, a computer check by
-// the audit's findings but no scan, and the audit's findings (which cover this computer too) by a computer check.
+// A chat is followed only by steps about what its tools were about: a secrets check by the check of this computer and no network step,
+// a computer check by the audit's findings and the secrets check but no scan, the audit's findings (which cover this computer too) by a
+// computer check and a scan but not the secrets check, a file listing by file steps only, and the radio, reminders and newsroom by their
+// own steps.
 func TestPick_OffersOnlyStepsOnTheTopicOfWhatRan(t *testing.T) {
-	secrets := Run{Offered: allTools}
-	secrets.Add(models.ToolAgentSecrets, models.StepFacts{})
-	m := &fakeModel{reply: `{"steps":[{"action":"audit_findings"}]}`}
-	in := Input{Message: "Look for secrets in agent files", Run: secrets}
-	if Offerable(in) {
-		t.Error("a secrets check has no step on its topic but itself, so nothing is offerable")
-	}
-	if picked, err := Pick(context.Background(), m, in); err != nil || picked.Steps != nil || m.called != 0 {
-		t.Fatalf("a secrets check must ask nothing: steps=%v err=%v calls=%d", picked.Steps, err, m.called)
-	}
-
 	cases := []struct {
 		tool            string
 		listed, missing []string
 	}{
-		{models.ToolHostCheck, []string{"audit_findings: ", "host_check_daily: "}, []string{"scan_", "audit_start", "agent_secrets", "host_check: "}},
-		{models.ToolNetworkFindings, []string{"host_check: ", "audit_start: "}, []string{"agent_secrets", "audit_findings"}},
+		{models.ToolAgentSecrets, []string{"host_check: "}, []string{"scan_", "audit_", "agent_secrets: ", "granted_folders"}},
+		{models.ToolHostCheck, []string{"audit_findings: ", "host_check_daily: ", "agent_secrets: "}, []string{"scan_", "audit_start", "host_check: "}},
+		{models.ToolNetworkFindings, []string{"host_check: ", "audit_start: ", "scan_network: "}, []string{"agent_secrets", "audit_findings"}},
+		{models.ToolNetworkInfo, []string{"scan_network: ", "audit_findings: ", "audit_start: "}, []string{"host_check", "agent_secrets"}},
+		{models.ToolDirectoryList, []string{"agent_secrets: ", "granted_folders: "}, []string{"scan_", "audit_", "host_check"}},
+		{models.ToolRadioDigest, []string{"radio_daily: ", "audit_findings: "}, []string{"scan_", "host_check", "agent_secrets"}},
+		{models.ToolScheduleReminder, []string{"reminders_list: "}, []string{"scan_", "audit_", "host_check", "news_"}},
+		{models.ToolNewsroomFollow, []string{"news_watches: "}, []string{"scan_", "audit_", "host_check", "reminders_"}},
 	}
 	for _, c := range cases {
 		r := Run{Offered: allTools}
@@ -181,5 +179,45 @@ func TestRunAdd_KeepsEachToolOnceAndTheLatestScan(t *testing.T) {
 	}
 	if !r.Wanted() {
 		t.Error("a scan is a capability tool")
+	}
+}
+
+// A chat whose only fitting step would run its own tool again asks nothing: listing reminders or listing news watches.
+func TestPick_ARunWhoseOnlyStepIsItselfAsksNothing(t *testing.T) {
+	for _, tool := range []string{models.ToolListReminders, models.ToolNewsroomWatches} {
+		r := Run{Offered: allTools}
+		r.Add(tool, models.StepFacts{})
+		m := &fakeModel{reply: `{"steps":[]}`}
+		in := Input{Run: r}
+		if Offerable(in) {
+			t.Errorf("%s: nothing should be offerable", tool)
+		}
+		if _, err := Pick(context.Background(), m, in); err != nil || m.called != 0 {
+			t.Errorf("%s: want no call, got %d (err %v)", tool, m.called, err)
+		}
+	}
+}
+
+// The new fixed steps are written by code, the same words every time.
+func TestSteps_FixedStepsAreWrittenByCode(t *testing.T) {
+	cases := []struct{ tool, action, label, prompt string }{
+		{models.ToolNetworkFindings, "scan_network", "Scan my network for devices", "Scan my network for devices."},
+		{models.ToolDirectoryList, "granted_folders", "What is in my granted folders?", "What files are in my granted folders?"},
+		{models.ToolDirectoryList, "agent_secrets", "Look for secrets in agent files", "Look for secrets in my agent files."},
+		{models.ToolAgentSecrets, "host_check", "Check this computer for changes", "Check this computer for changes."},
+		{models.ToolRadioDigest, "radio_daily", "Send me the radio digest every day", "Set up an automation that sends me the radio digest every day."},
+		{models.ToolScheduleReminder, "reminders_list", "Show my reminders", "Show my reminders."},
+		{models.ToolNewsroomFollow, "news_watches", "Show what I follow", "Show the news watches I follow."},
+	}
+	for _, c := range cases {
+		r := Run{Offered: allTools}
+		r.Add(c.tool, models.StepFacts{})
+		picked, err := Pick(context.Background(), &fakeModel{reply: `{"steps":[{"action":"` + c.action + `"}]}`}, Input{Run: r})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(picked.Steps) != 1 || picked.Steps[0] != (models.NextStep{Label: c.label, Prompt: c.prompt}) {
+			t.Errorf("%s after %s: steps = %+v, dropped = %+v", c.action, c.tool, picked.Steps, picked.Dropped)
+		}
 	}
 }

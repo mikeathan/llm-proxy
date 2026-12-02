@@ -1621,14 +1621,14 @@ func TestConversationService_APlainChatAsksForNoNextSteps(t *testing.T) {
 	}
 }
 
-// A run with no step on the topic of what ran (a secrets check, whose only step is itself) asks nothing and says nothing is coming.
+// A run with no step on the topic of what ran (a list of reminders, whose only step is itself) asks nothing and says nothing is coming.
 func TestOfferNextSteps_NothingOfferableSendsNothing(t *testing.T) {
 	var run nextsteps.Run
-	run.Offered = []string{models.ToolAgentSecrets, models.ToolNetworkFindings, models.ToolHostCheck}
-	run.Add(models.ToolAgentSecrets, models.StepFacts{})
+	run.Offered = []string{models.ToolListReminders, models.ToolNetworkFindings, models.ToolHostCheck}
+	run.Add(models.ToolListReminders, models.StepFacts{})
 	pub := &mockEventPublisher{}
 	svc := &conversationService{}
-	svc.offerNextSteps(context.Background(), ExecuteRequest{WorkspaceID: "ws", Client: replyClient{content: `{"steps":[{"action":"host_check"}]}`, field: proxy.ReasoningFieldBudget}, Events: pub, Log: logging.NewNopLogger()},
+	svc.offerNextSteps(context.Background(), ExecuteRequest{WorkspaceID: "ws", Client: replyClient{content: `{"steps":[{"action":"reminders_list"}]}`, field: proxy.ReasoningFieldBudget}, Events: pub, Log: logging.NewNopLogger()},
 		nextStepsCall{sessionID: "c", model: "m", run: run})
 	if len(pub.Published) != 0 {
 		t.Errorf("published %+v", pub.Published)
@@ -1668,7 +1668,7 @@ func TestOfferNextSteps_LogsWhatWasPickedAndDropped(t *testing.T) {
 	svc.offerNextSteps(context.Background(), ExecuteRequest{WorkspaceID: "ws", Client: replyClient{content: reply, field: proxy.ReasoningFieldBudget},
 		Events: &mockEventPublisher{}, Log: log}, nextStepsCall{sessionID: "c", model: "m", run: run})
 	out := strings.Join(log.lines, "\n")
-	for _, want := range []string{"next steps picked", "explain_check", "host_check_daily", "picks=2", "kept=1", nextsteps.ReasonNotAFact} {
+	for _, want := range []string{"next steps picked", "explain_check", "host_check_daily", "picks=2", "kept=[explain_check]", nextsteps.ReasonNotAFact} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log lacks %q:\n%s", want, out)
 		}

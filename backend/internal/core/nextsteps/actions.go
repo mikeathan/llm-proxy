@@ -112,8 +112,13 @@ var actionTable = []action{
 		},
 	},
 	{
+		id: "scan_network", about: "scan the owner's network for devices",
+		topics: []topic{topicNetwork}, tools: []string{models.ToolNetworkScan}, rerun: true,
+		label: fixed("Scan my network for devices"), prompt: fixed("Scan my network for devices."),
+	},
+	{
 		id: "audit_findings", about: "read what the last network audit found",
-		topics: []topic{topicNetwork, topicComputer}, tools: []string{models.ToolNetworkFindings}, rerun: true,
+		topics: []topic{topicNetwork, topicComputer, topicRadio}, tools: []string{models.ToolNetworkFindings}, rerun: true,
 		label: fixed("What did the last audit find?"), prompt: fixed("What did the last network audit find?"),
 	},
 	{
@@ -123,7 +128,7 @@ var actionTable = []action{
 	},
 	{
 		id: "host_check", about: "check this computer for changes",
-		topics: []topic{topicComputer}, tools: []string{models.ToolHostCheck}, rerun: true,
+		topics: []topic{topicComputer, topicLocalChecks}, tools: []string{models.ToolHostCheck}, rerun: true,
 		label: fixed("Check this computer for changes"), prompt: fixed("Check this computer for changes."),
 	},
 	{
@@ -144,8 +149,29 @@ var actionTable = []action{
 	},
 	{
 		id: "agent_secrets", about: "look for secrets in agent files",
-		topics: []topic{topicWorkspaceFiles}, tools: []string{models.ToolAgentSecrets}, rerun: true,
+		topics: []topic{topicWorkspaceFiles, topicLocalChecks}, tools: []string{models.ToolAgentSecrets}, rerun: true,
 		label: fixed("Look for secrets in agent files"), prompt: fixed("Look for secrets in my agent files."),
+	},
+	// A file chat's steps are fixed sentences: a file or folder name can be written by an agent, so it never reaches a chip.
+	{
+		id: "granted_folders", about: "list the files in the folders the owner granted",
+		topics: []topic{topicFolders}, tools: []string{models.ToolDirectoryList},
+		label: fixed("What is in my granted folders?"), prompt: fixed("What files are in my granted folders?"),
+	},
+	{
+		id: "radio_daily", about: "send the owner the radio digest every day as an automation",
+		topics: []topic{topicRadio}, tools: []string{models.ToolRadioDigest, models.ToolDraftSetup},
+		label: fixed("Send me the radio digest every day"), prompt: fixed("Set up an automation that sends me the radio digest every day."),
+	},
+	{
+		id: "reminders_list", about: "show the owner's reminders",
+		topics: []topic{topicReminders}, tools: []string{models.ToolListReminders}, rerun: true,
+		label: fixed("Show my reminders"), prompt: fixed("Show my reminders."),
+	},
+	{
+		id: "news_watches", about: "show the news watches the owner follows",
+		topics: []topic{topicNews}, tools: []string{models.ToolNewsroomWatches}, rerun: true,
+		label: fixed("Show what I follow"), prompt: fixed("Show the news watches I follow."),
 	},
 }
 
