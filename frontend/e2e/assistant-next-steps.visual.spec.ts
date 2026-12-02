@@ -1,0 +1,68 @@
+import { expect, test, type Page } from '@playwright/test'
+import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
+
+// Next steps after a chat scan (item 6, mock A): the scan tool offers up to three follow-ups in its own words, shown as chips under the
+// last answer once the run is over. A tap puts the sentence in the message box; nothing is sent until the owner presses Enter.
+const WORKSPACE = 'workspace-1'
+const CONV = 'conv_scan'
+const ANSWER = '16 devices answered. One is not on your device list: `192.168.50.60`. No problems were found.'
+const HISTORY = {
+  id: CONV, workspace_id: WORKSPACE, timezone: 'Europe/London', updated_at: '2026-12-01T09:00:00Z',
+  history: [
+    { role: 'system', content: 'You are a helpful assistant.' },
+    { role: 'user', content: 'Scan my network for devices', run: { model: 'Qwen3.6 35B A3B', duration_ms: 4100 } },
+    { role: 'assistant', content: '16 devices answered. One is not on your device list: `192.168.50.60`. No problems were found.' },
+  ],
+}
+const SESSIONS = [{ id: CONV, snippet: 'Scan my network for devices', updated_at: '2026-12-01T09:00:00Z', source: 'manual', running: true }]
+const STEPS = [
+  { label: 'Look closer at 192.168.50.60', prompt: 'Scan 192.168.50.60 for services and versions.' },
+  { label: 'Scan every device for services', prompt: 'Scan 192.168.50.0/24 for services and versions.' },
+  { label: 'Run this scan every night', prompt: 'Set up an automation that runs this discover scan of 192.168.50.0/24 every night.' },
+]
+
+const event = (id: string, type: string, payload: object) => `event: agent_update\ndata: ${JSON.stringify({ id, type, channel: 'assistant', conversation_id: CONV, payload })}\n\n`
+// The run as the server replays it to a page opened mid-run: started, the scan's steps, the answer, done.
+const liveBody = () => [
+  'event: ping\ndata: {}\n\n',
+  event('ev-start-1', 'lifecycle', { phase: 'session_started', conversation_id: CONV, workspace_id: WORKSPACE, snippet: 'Scan my network for devices' }),
+  event('ev-steps-1', 'next_steps', { tool: 'network_scan', steps: STEPS, workspace_id: WORKSPACE }),
+  event('ev-answer-1', 'lifecycle', { phase: 'completed', content: ANSWER }),
+  event('ev-done-1', 'lifecycle', { phase: 'session_completed', conversation_id: CONV, workspace_id: WORKSPACE }),
+].join('')
+
+async function open(page: Page) {
+  await mockAdminApi(page, {
+    answers: {
+      '/dispatcher/workspaces': [{ id: WORKSPACE }],
+      [`/conversation/sessions/${WORKSPACE}`]: SESSIONS,
+      [`/conversation/sessions/${WORKSPACE}/${CONV}`]: HISTORY,
+      '/active-runs': { holders: [], queued: [], lanes: [] },
+    },
+  })
+  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody() }))
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
+  await page.evaluate(() => document.fonts.ready)
+}
+
+const box = (page: Page) => page.getByRole('textbox', { name: 'Message the assistant' })
+
+test('the scan offers its next steps under the answer, and a tap fills the message box', async ({ page }, info) => {
+  await open(page)
+  const chips = page.locator('[data-test="next-step"]')
+  await expect(chips).toHaveText(STEPS.map((s) => s.label))
+  await expect(page.locator('[data-test="chat-empty"]')).toHaveCount(0)
+  const answer = (await page.getByText('16 devices answered').boundingBox())!
+  const first = (await chips.first().boundingBox())!
+  const input = (await box(page).boundingBox())!
+  expect(first.y).toBeGreaterThan(answer.y)
+  expect(first.y + first.height).toBeLessThanOrEqual(input.y)
+  if (info.project.name === 'mobile') expect(first.height).toBeGreaterThanOrEqual(44)
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'next-steps')
+
+  await chips.first().click()
+  await expect(box(page)).toHaveValue(STEPS[0]!.prompt)
+  await expect(box(page)).toBeFocused()
+})

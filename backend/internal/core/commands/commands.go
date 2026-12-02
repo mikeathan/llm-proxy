@@ -10,6 +10,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -122,6 +123,24 @@ func (r *Registry) Match(message string) (Command, string, bool) {
 		return Command{}, "", false
 	}
 	return cmd, strings.TrimSpace(args), true
+}
+
+// commandWord matches a message that is only a command-shaped word ("/new", "/help me"): a slash, a letter, then letters, digits,
+// "_" or "-", then the end or a space. A path ("/etc/hosts") or a slash inside text never matches.
+var commandWord = regexp.MustCompile(`^/([A-Za-z][A-Za-z0-9_-]*)(?:\s|$)`)
+
+// Unknown returns the name of a command the message asks for that does not exist ("new" for "/new"), so a chat can say so
+// instead of sending the word to the model as a message.
+func (r *Registry) Unknown(message string) (string, bool) {
+	message = strings.TrimSpace(message)
+	m := commandWord.FindStringSubmatch(message)
+	if m == nil {
+		return "", false
+	}
+	if _, _, ok := r.Match(message); ok {
+		return "", false
+	}
+	return m[1], true
 }
 
 func (e Env) request(args string) Request {

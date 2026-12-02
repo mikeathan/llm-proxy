@@ -106,7 +106,7 @@ func TestTheWordsAndTheLabelsAreTheCoresOwnWhateverTheStackSends(t *testing.T) {
 
 func TestTheDataIsFencedAndFollowedByTheUntrustedNote(t *testing.T) {
 	out, _ := run(t, source(digestJSON, nil))
-	open, closed, note := strings.Index(out, "<untrusted-scan-data>"), strings.Index(out, "</untrusted-scan-data>"), strings.Index(out, prompts.UntrustedScanDataNote)
+	open, closed, note := strings.Index(out, "<untrusted-scan-data>"), strings.Index(out, "</untrusted-scan-data>"), strings.Index(out, prompts.UntrustedNote(prompts.SourceRadio))
 	if open < 0 || closed < open || note < closed {
 		t.Errorf("the body must sit inside the fence with the note after it:\n%s", out)
 	}

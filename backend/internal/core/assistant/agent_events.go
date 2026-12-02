@@ -35,6 +35,8 @@ const (
 	EventSetupNeeded AgentEventType = "setup_needed"
 	// EventDraftReady offers the owner a checked draft of an automation to save (DraftReadyPayload). Only an attended web chat gets it.
 	EventDraftReady AgentEventType = "draft_ready"
+	// EventNextSteps offers the owner follow-ups a tool wrote from its own result (NextStepsPayload). Only an attended web chat gets it.
+	EventNextSteps  AgentEventType = "next_steps"
 	EventError      AgentEventType = "error"
 	EventReasoning  AgentEventType = "reasoning"
 	EventToolStream AgentEventType = "tool_stream"
@@ -189,6 +191,13 @@ type DraftReadyPayload struct {
 	WorkspaceID string `json:"workspace_id"`
 }
 
+// NextStepsPayload is sent with EventNextSteps: the steps a tool returned in a models.StepsResult, never text the model wrote.
+type NextStepsPayload struct {
+	Tool        string            `json:"tool"`
+	Steps       []models.NextStep `json:"steps"`
+	WorkspaceID string            `json:"workspace_id"`
+}
+
 // GuardrailDecision is the user's response to a guardrail block.
 type GuardrailDecision struct {
 	Allow   bool `json:"allow"`   // false = cancel this tool call
@@ -266,7 +275,7 @@ func (a *Agent) notifyStepStart(step int) {
 // It reports whether the owner has a card for it (now or earlier in the run), so the refusal the model reads can say so.
 func (a *Agent) noteSetupNeeded(ctx context.Context, err error) bool {
 	var need *models.SetupNeeded
-	if !errors.As(err, &need) || a.config.Channel != ChannelAssistant || models.IsUnattendedRun(ctx) || models.OriginConnector(ctx) != "" {
+	if !errors.As(err, &need) || !a.attendedWebChat(ctx) {
 		return false
 	}
 	targets := need.Targets
@@ -286,7 +295,7 @@ func (a *Agent) noteSetupNeeded(ctx context.Context, err error) bool {
 // and a non-web channel have nobody to click and send nothing.
 // It reports whether a card was sent, so the text the model reads can say the owner has a Save button.
 func (a *Agent) noteDraft(ctx context.Context, d models.SetupDraft) bool {
-	if a.config.Channel != ChannelAssistant || models.IsUnattendedRun(ctx) || models.OriginConnector(ctx) != "" {
+	if !a.attendedWebChat(ctx) {
 		return false
 	}
 	a.notify(EventDraftReady, DraftReadyPayload{SetupDraft: d, WorkspaceID: a.config.WorkspaceID})
@@ -307,6 +316,25 @@ func (a *Agent) offerDraft(ctx context.Context, result any, err error) any {
 		return draft.Text + draftCardNote
 	}
 	return draft.Text
+}
+
+// offerNextSteps is the tool result the model reads. A models.StepsResult also becomes the owner's chips, sent only to an attended web
+// chat (noteDraft's rule); the model gets only the text, and a failed call is passed through as it is.
+func (a *Agent) offerNextSteps(ctx context.Context, tool string, result any, err error) any {
+	steps, ok := result.(models.StepsResult)
+	if !ok || err != nil {
+		return result
+	}
+	if len(steps.Steps) > 0 && a.attendedWebChat(ctx) {
+		a.notify(EventNextSteps, NextStepsPayload{Tool: tool, Steps: steps.Steps, WorkspaceID: a.config.WorkspaceID})
+	}
+	return steps.Text
+}
+
+// attendedWebChat reports whether someone is watching this run in the web chat and can press a button: not an unattended run, not a
+// connector chat, not another channel.
+func (a *Agent) attendedWebChat(ctx context.Context) bool {
+	return a.config.Channel == ChannelAssistant && !models.IsUnattendedRun(ctx) && models.OriginConnector(ctx) == ""
 }
 
 // resetSetupOffered forgets the cards offered, at the start of a run (beside the tool-failure state), so a later run offers its own.

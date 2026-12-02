@@ -117,15 +117,27 @@ func run(ctx context.Context, d Deps, args scanArgs) (any, error) {
 		facts = d.Facts(ctx, shown.Hosts)
 	}
 	text, err := render(req.Mode, scanOutcome{res: shown, facts: facts}, hidden, scanBudget(capChars, digest != nil), len(res.Hosts))
-	if err != nil || digest == nil {
-		return text, err
+	if err != nil {
+		return nil, err
 	}
-	// The digest gets what the scan left of the cap, so the agent never has to cut the result.
-	left := capChars - encodedSize(text) - encodedSize(prompts.FenceScanData("")) - fenceMargin
-	if d := digest(ctx, netaudit.CurrentOf(res), left); d != "" {
-		text += "\n\n" + prompts.FenceScanData(d)
+	// The digest gets what the scan left of the cap, so the agent never has to cut the result. The app always wires one; an ordinary
+	// chat gets "" from it.
+	if digest != nil {
+		left := capChars - encodedSize(text) - encodedSize(prompts.FenceScanData("")) - fenceMargin
+		if d := digest(ctx, netaudit.CurrentOf(res), left); d != "" {
+			text += "\n\n" + prompts.FenceScanData(d)
+		}
 	}
-	return text, nil
+	return withSteps(ctx, text, nextSteps(req.Mode, req.Targets, viewOf(shown, facts))), nil
+}
+
+// withSteps adds the follow-ups for the owner to an attended chat scan's text. An audit (its own settings) and an unattended run have
+// nobody to offer them to, and keep the plain text.
+func withSteps(ctx context.Context, text string, steps []models.NextStep) any {
+	if _, audit := models.ScanSettingsFrom(ctx); audit || models.IsUnattendedRun(ctx) || len(steps) == 0 {
+		return text
+	}
+	return models.StepsResult{Text: text, Steps: steps}
 }
 
 // scanOutcome is the scan result the model is shown and the program's own facts about its devices.
@@ -135,7 +147,7 @@ type scanOutcome struct {
 }
 
 // factsRule tells the model how to read the device words; it is fixed text.
-const factsRule = `"device": "known" is one the operator approved, "new" one they have not yet; "kind" is judged from its maker, ports and announcements. Devices the operator named have names on the Network page; you are not given them.`
+const factsRule = `"device": "known" is one the operator approved, "new" one they have not yet, "unlisted" one not on their device list (nothing is known about it); "kind" is judged from its maker, ports and announcements. Devices the operator named have names on the Network page; you are not given them.`
 
 // fenceMargin covers the separator and the header's own growth when the digest is added.
 const fenceMargin = 60
@@ -229,7 +241,7 @@ func render(mode netaudit.Mode, out scanOutcome, hidden, budget, looked int) (st
 		return "", fmt.Errorf("failed to encode the scan result: %w", err)
 	}
 	header := fmt.Sprintf("network_scan %s finished with %s: %d device(s) answered of %d address(es) looked at; only the devices that answered are listed, with their open ports. %s", mode, res.Engine, devicesUp(res.Hosts), looked, findingsview.Line(res.Findings))
-	if len(out.facts) > 0 {
+	if out.facts != nil {
 		header += " " + factsRule
 	}
 	if hidden > 0 {

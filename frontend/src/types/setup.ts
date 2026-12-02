@@ -28,6 +28,19 @@ export interface DraftReadyPayload {
   workspace_id: string
 }
 
+/** One follow-up a tool offered after it ran (backend models.NextStep): the chip's words, and what a tap puts in the message box. */
+export interface NextStep {
+  label: string
+  prompt: string
+}
+
+/** The live event payload (backend assistant.NextStepsPayload): the tool's own steps, never the model's words. */
+export interface NextStepsPayload {
+  tool: string
+  steps: NextStep[]
+  workspace_id: string
+}
+
 /** One draft offered in a conversation. */
 export interface DraftCard extends DraftReadyPayload {
   /** Stable for the same conversation and name, so a replayed event is the same card. */

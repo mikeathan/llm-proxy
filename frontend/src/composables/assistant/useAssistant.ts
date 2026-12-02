@@ -3,7 +3,8 @@ import { AssistantService } from '../../services/assistant/assistantService'
 import { useAssistantSSE } from './useAssistantSSE'
 import { useSetupCards } from './useSetupCards'
 import { useDraftCards } from './useDraftCards'
-import type { DraftReadyPayload, SetupNeededPayload } from '../../types/setup'
+import { useNextSteps } from './useNextSteps'
+import type { DraftReadyPayload, NextStepsPayload, SetupNeededPayload } from '../../types/setup'
 import { useMessageBuilder } from '../../utils/message/messageBuilder'
 import { buildSegmentsFromHistory } from '../../utils/message/turnGrouper'
 import type { SessionLifecyclePayload } from '../../types/assistant'
@@ -111,6 +112,8 @@ export function useAssistant() {
   const setup = useSetupCards(currentSessionId)
   // A checked draft of an automation is offered the same way, for the owner to save (see useDraftCards).
   const drafts = useDraftCards(currentSessionId)
+  // What a tool offered to do next, as chips under the last answer (see useNextSteps).
+  const nextSteps = useNextSteps(currentSessionId)
 
   const sse = useAssistantSSE(
     () => activeWorkspaceId.value || '',
@@ -131,6 +134,10 @@ export function useAssistant() {
       }
       if (ev.type === 'draft_ready') {
         if (currentSessionId.value) drafts.offer(currentSessionId.value, ev.payload as DraftReadyPayload)
+        return
+      }
+      if (ev.type === 'next_steps') {
+        if (currentSessionId.value) nextSteps.offer(currentSessionId.value, ev.id ?? '', ev.payload as NextStepsPayload)
         return
       }
       // An early run failure (e.g. no model configured) is terminal on the SSE
@@ -370,6 +377,8 @@ export function useAssistant() {
     }
 
     messages.value.push({ role: 'user', content: text })
+    // The follow-ups were about the last answer; a new message moves on.
+    nextSteps.clear(currentSessionId.value)
 
     startRun()
     loading.value = true
@@ -597,6 +606,7 @@ export function useAssistant() {
     draftCards: drafts.visible,
     dismissDraft: drafts.dismiss,
     markDraftSaved: drafts.markSaved,
+    nextSteps: nextSteps.visible,
     sseConnected,
     connectSSE,
     thinking,

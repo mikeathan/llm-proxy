@@ -61,6 +61,24 @@ func TestCommandHandlers_RunLeavesPlainTextToTheAssistant(t *testing.T) {
 	}
 }
 
+// A command word that does not exist is refused, never sent to the model (vertex 2026-12-01: "/new" was answered by the model as if it
+// had started a new chat); a path or a slash inside text is still a message.
+func TestCommandHandlers_RunRefusesAnUnknownCommandWord(t *testing.T) {
+	h := NewCommandHandlers(commands.New(zoneEcho()), nil)
+	var got commandRunResponse
+	_ = json.Unmarshal(postCommand(t, h.Run, `{"message":"/new"}`).Body.Bytes(), &got)
+	if !got.Handled || !got.Failed || !strings.Contains(got.Reply, "There is no /new command") {
+		t.Errorf("/new: got %+v", got)
+	}
+	for _, msg := range []string{"/etc/hosts has a wrong line", "read /var/log/syslog", "/ what is this"} {
+		var plain commandRunResponse
+		_ = json.Unmarshal(postCommand(t, h.Run, `{"message":"`+msg+`"}`).Body.Bytes(), &plain)
+		if plain.Handled {
+			t.Errorf("%q must go to the assistant, got %+v", msg, plain)
+		}
+	}
+}
+
 // A turn command answers with the turn the chat then sends: its message, agent and helpers.
 func TestCommandHandlers_RunAnswersATurn(t *testing.T) {
 	h := NewCommandHandlers(commands.New(turnCommand()), nil)

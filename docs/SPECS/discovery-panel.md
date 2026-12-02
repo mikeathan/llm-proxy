@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.94"
+version: "2.95"
 status: stable
 last_updated: 2026-12-01
 constitution_references: []
@@ -13,6 +13,23 @@ supersedes:
 
 ## Changelog
 
+- **2.95 (2026-12-01)** — **Next steps under the answer; the new-chat home fits a laptop; unknown commands refused.** (1) *Next
+  steps (mock A).* Any tool may return `models.StepsResult` (the text the model reads, plus `models.NextStep`s: a label and the sentence a
+  tap puts in the message box). The loop gives the model the text only and, in an attended web chat, sends `next_steps`
+  (`NextStepsPayload`: tool, steps, workspace); an automation, a connector chat and another channel get nothing. The chat shows at
+  most three chips under the last answer once the run is over (the latest tool's first), keyed by conversation, gone on the next
+  message; a replayed event is shown once. Nothing is sent until the owner presses Enter. The first tool is `network_scan` in a chat
+  (not an audit, not unattended): after a discover or ports scan, "Look closer at <address>" for the first device that is new or not
+  on the device list, and "Scan every device for services"; after a services or checks scan, "Explain <address> port <n>" for the
+  first check finding; after any, "Run this scan every night" (the assistant then drafts it with `draft_setup`). Only addresses,
+  port numbers and the mode go in, never device text or names; a target that is not an address or a block leaves out the steps that
+  repeat it. (2) *Device word.* A scan with the inventory read marks an address the inventory does not hold `"device": "unlisted"`
+  (the header says what it means), so the model no longer guesses "new". (3) *Fence notes.* `prompts.FenceData` takes the source:
+  file, radio and this-computer checks no longer end with "data reported by devices on the network". (4) *Home fit.* The roomy
+  capability home has no padding of its own, the summary beside each area's title and 24 px lines; it fits 1440×900, 1366×768 and
+  1280×720 without scrolling. (5) *Unknown command.* `POST /admin/api/commands/run` refuses a command-shaped word that does not exist
+  ("/new"): "There is no /new command…", the text kept in the box; a path ("/etc/hosts") still goes to the assistant. Connector
+  chats are unchanged.
 - **2.94 (2026-12-01)** — **Stop the running model where it is shown; a waiting chat is listed (v0.151.0).** (1) The header's
   System stats panel (Running model section) and the Dashboard's Host health card (LLM and host) carry a **Stop** button
   for the loaded local model (`StopRunningModelButton`, the same `POST /admin/api/stop` as the Models page). It asks first,

@@ -50,7 +50,7 @@ func answer(ctx context.Context, scan Scanner) (string, error) {
 	for _, h := range shown {
 		fmt.Fprintf(&list, "%s: %s\n", h.Where, h.Kind)
 	}
-	return header(len(hits), more) + "\n" + prompts.FenceScanData(strings.TrimRight(list.String(), "\n")), nil
+	return header(len(hits), more) + "\n" + prompts.FenceData(strings.TrimRight(list.String(), "\n"), prompts.SourceAgentFiles), nil
 }
 
 // limits is said every time, so an empty list is never read as an all-clear.
