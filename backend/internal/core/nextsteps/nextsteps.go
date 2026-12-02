@@ -31,17 +31,33 @@ const (
 	topicNetwork topic = iota + 1
 	topicComputer
 	topicWorkspaceFiles
+	// topicLocalChecks is the two checks of this computer and its agent files, so each is offered after the other without the secrets
+	// check following the network audit, which reports on this computer too.
+	topicLocalChecks
+	// topicFolders is a chat that listed folders: the granted folders are offered after it, not after the secrets check of agent files.
+	topicFolders
+	topicRadio
+	topicReminders
+	topicNews
 )
 
 // toolTopics are the capability tools, the tools whose run makes a chat worth next steps, with what each is about. The network audit
 // reports on this computer as well as the network. A chat that ran none of them is not asked about. Adding a tool is a row here and the
-// actions that may follow it in actionTable.
+// actions that may follow it in actionTable. A folder listing counts and reading a file does not: files are read in many chats about
+// something else, and each capability chat costs a pick call.
 var toolTopics = map[string][]topic{
-	models.ToolNetworkScan:     {topicNetwork},
-	models.ToolNetworkFindings: {topicNetwork, topicComputer},
-	models.ToolAuditStart:      {topicNetwork},
-	models.ToolHostCheck:       {topicComputer},
-	models.ToolAgentSecrets:    {topicWorkspaceFiles},
+	models.ToolNetworkScan:      {topicNetwork},
+	models.ToolNetworkFindings:  {topicNetwork, topicComputer},
+	models.ToolNetworkInfo:      {topicNetwork},
+	models.ToolAuditStart:       {topicNetwork},
+	models.ToolHostCheck:        {topicComputer, topicLocalChecks},
+	models.ToolAgentSecrets:     {topicWorkspaceFiles, topicLocalChecks},
+	models.ToolDirectoryList:    {topicWorkspaceFiles, topicFolders},
+	models.ToolRadioDigest:      {topicRadio},
+	models.ToolScheduleReminder: {topicReminders},
+	models.ToolListReminders:    {topicReminders},
+	models.ToolNewsroomFollow:   {topicNews},
+	models.ToolNewsroomWatches:  {topicNews},
 }
 
 // Run is what one chat turn left for its next steps: the tools it was offered, the tools that ran without error, and their facts.

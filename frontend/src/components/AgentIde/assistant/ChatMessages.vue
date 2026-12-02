@@ -112,6 +112,16 @@ watch(() => props.thinking, maybeScroll)
 // Watched by reference (not deep) — deep-walking the whole history on every
 // flush is wasted work; a new turns array is enough to detect the change.
 watch(() => props.turns, maybeScroll)
+// The next steps (and the line saying they are coming) arrive seconds after the answer, with nothing else changing: follow them down
+// as new content, so a reader parked at the bottom sees them without scrolling. Not throttled: it fires once per offer, and a skipped
+// pass would leave the chips below the fold.
+watch(() => [props.nextSteps, props.nextStepsWaiting, props.loading] as const, () => {
+  notifyContent()
+  nextTick(() => {
+    const el = container.value
+    if (el && scrollIfNearBottom(el, 'smooth')) atBottom.value = true
+  })
+})
 
 // A conversation that has just opened lands on its latest message. Finished turns are drawn lazily
 // (content-visibility: auto) and their answers lay out after the first scroll, so the pane keeps growing for a moment:

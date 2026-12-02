@@ -27,7 +27,8 @@ const WAITING_TEXT = 'Finding next steps…'
 </template>
 
 <style scoped>
-.next-steps { @apply flex w-full flex-wrap items-center gap-2; }
+/* Pulled up into the chat's gap: the steps belong to the answer above them, whose footer row already spaces them from it. */
+.next-steps { @apply -mt-3 flex w-full flex-wrap items-center gap-2; }
 .next-lead { @apply font-mono text-[length:var(--text-micro)] uppercase tracking-wider text-muted; }
 .next-wait { @apply text-[length:var(--text-small)] text-muted; }
 /* A finger-sized chip on a phone, a compact one where there is a pointer. */

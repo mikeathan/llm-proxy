@@ -152,6 +152,9 @@ func TestPick_SaysWhyEachPickWasDropped(t *testing.T) {
 	if picked.Picks != 8 || len(picked.Steps) != 3 || !slices.Equal(picked.Dropped, want) {
 		t.Fatalf("picks=%d steps=%d dropped=%+v, want 8, 3, %+v", picked.Picks, len(picked.Steps), picked.Dropped, want)
 	}
+	if kept := []string{"explain_port", "explain_port", "audit_start"}; !slices.Equal(picked.Kept, kept) {
+		t.Errorf("kept = %v, want %v: the action id of each step offered, in order", picked.Kept, kept)
+	}
 	if !slices.Contains(picked.Shown, "explain_port") || !slices.Contains(picked.Shown, "audit_start") {
 		t.Errorf("shown = %v, want the action ids the model was shown", picked.Shown)
 	}

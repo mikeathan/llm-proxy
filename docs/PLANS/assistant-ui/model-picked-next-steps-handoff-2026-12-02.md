@@ -5,7 +5,7 @@ last_reviewed: 2026-12-02
 related_specs: [SPEC-003, SPEC-001]
 constitution_references: [V.2, V.3]
 related_plans: [model-picked-next-steps.md, ../cross-cutting/chat-scan-followups-handoff-2026-12-01.md]
-evidence: v0.152.0 (#352) and v0.153.0 merged and checked live on vertex 2026-12-02; v0.154.0 (pick log) in PR #354, branch next-steps-pick-log; checks listed below.
+evidence: v0.152.0 (#352), v0.153.0 and v0.154.0 merged and checked live on vertex 2026-12-02; v0.155.0 uncommitted on branch next-steps-pick-log; checks listed below.
 ---
 
 # Next steps the model picks: handoff
@@ -16,8 +16,10 @@ evidence: v0.152.0 (#352) and v0.153.0 merged and checked live on vertex 2026-12
 ## Branch and commit state
 
 - Branch `next-steps-topics-and-pending` from `main` at #352 (v0.153.0), one commit, pushed; v0.153.0 merged and deployed.
-- v0.154.0 (log of each pick and why picks were dropped, SPEC-003 2.98): branch `next-steps-pick-log` from `main` at #353, one commit,
-  pushed, PR #354 open.
+- v0.154.0 (log of each pick and why picks were dropped, SPEC-003 2.98): PR #354, merged and deployed.
+- v0.155.0 (SPEC-003 2.99: steps scroll into view, `kept` action ids in the log, fixed steps after file, radio, reminders, newsroom and
+  network-info chats): **uncommitted** on `next-steps-pick-log` (the owner asked not to commit yet). It needs its own branch from `main`
+  before a PR, since #354 is merged.
 
 ## Checks
 
@@ -30,14 +32,12 @@ vertex for v0.153.0; a cloud model.
 
 ## Left, in order
 
-0. **v0.154.0 (PR #354):** merge, deploy. On the next live check read the service log for "next steps picked": `picks` and
-   `dropped` say whether one chip means the model picked one or its other picks failed the checks. Only then decide whether the
-   prompt should ask for two or three steps when two or more actions fit (conv_20261202080319 got one chip after a computer check).
-1. **Owner:** merge, deploy, then on vertex: "What did the last network audit find?", then an "Explain" chip from it (the model should
-   explain without saying it lacks details); "Check this computer for changes"; "Look for secrets in agent files" (no chips, no waiting
-   line); after each capability answer "Finding next steps…" shows until the chips arrive.
-2. **Owner decision:** steps after file chats (`list_directory`, granted folders). File names can be agent-written, so a chip should not
-   carry one; fixed steps only (for example "Look for secrets in agent files")?
+1. **Owner:** commit v0.155.0 (new branch from `main`), merge, deploy. On vertex: "What did the last network audit find?" on the phone:
+   every chip in view without scrolling, and the log line `kept [...]` names each one; "List the files in my workspace" (fixed chips
+   only, no file name); "Look for secrets in agent files" (offers "Check this computer for changes"); "Remind me in 10 minutes to stretch"
+   (offers "Show my reminders"); a radio digest question with the Radio stack on.
+2. If a capability chat still shows one chip, read `picks` in the log first: one pick means the prompt's "at most 3" let the model stop;
+   only then consider asking for two when two or more actions fit.
 3. More actions when wanted: a row in `core/nextsteps/actions.go` with its topics, a `toolTopics` row in `nextsteps.go` for a new tool.
 
 ## Traps

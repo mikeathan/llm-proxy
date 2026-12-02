@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.98"
+version: "2.99"
 status: stable
 last_updated: 2026-12-02
 constitution_references: []
@@ -13,6 +13,21 @@ supersedes:
 
 ## Changelog
 
+- **2.99 (2026-12-02, v0.155.0)** — **Next steps scroll into view, the log names the kept actions, and more chats get steps.** Live check of
+  2.98 on vertex (conv_20261202111317): the log said `picks 2 kept 2 dropped []` after "What did the last network audit find?", but the
+  owner saw one chip: the chat followed new content only when the turns, the reasoning or the thinking flag changed, so steps that came
+  seconds after the answer stayed below the fold (the phone showed the first one). (1) *Scroll.* `ChatMessages.vue` watches the steps, the
+  wait and `loading` and follows them down while the reader is at the bottom (a reader scrolled up stays put); the chips sit 12 px
+  closer to the answer (`NextSteps.vue`, `-mt-3`). Test: `e2e/assistant-next-steps.visual.spec.ts` (steps on a later stream under a
+  long answer). (2) *Log.* "next steps picked" carries `kept` as the action id of each step offered (`Picked.Kept`), not a count; still no
+  value the model wrote. (3) *More steps, all fixed sentences.* New capability tools: `get_network_info` (network), `list_directory`
+  (workspace files and folders; `read_file` stays out, it runs in many chats about something else), `radio_digest` (radio),
+  `schedule_reminder`/`list_reminders` (reminders), `newsroom_follow`/`newsroom_watches` (news). New actions: `scan_network` ("Scan my
+  network for devices"), `granted_folders` ("What is in my granted folders?"), `radio_daily` ("Send me the radio digest every day", a
+  draft automation), `reminders_list` ("Show my reminders"), `news_watches` ("Show what I follow"). A new topic, local checks, is shared
+  by `host_check` and `agent_secrets_check` only, so each offers the other and the secrets check never follows the network audit; the
+  audit's findings are offered after the radio digest. A file chat's chip never carries a file or folder name (an agent can write one).
+  A run whose only step is its own tool (listing reminders or watches) still asks nothing.
 - **2.98 (2026-12-02, v0.154.0)** — **Each next-steps answer is logged with why picks were dropped.** Live check of 2.97 on vertex
   (conv_20261202080319): "Check this computer for changes" got one chip, and nothing showed whether the model picked one or picked more
   that the checks dropped. `nextsteps.Pick` now returns `Picked` (the action ids shown, the number of picks, the kept steps, and each
