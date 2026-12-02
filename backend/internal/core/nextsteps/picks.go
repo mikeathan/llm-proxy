@@ -1,6 +1,7 @@
 package nextsteps
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -34,24 +35,91 @@ func (p *flexPort) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// Why a pick was dropped, in fixed words: a log line says them, never a value the model wrote.
+const (
+	ReasonNotJSON       = "the answer is not a steps object"
+	ReasonNotShown      = "not an action the model was shown"
+	ReasonNotAFact      = "a value is not a fact the model was shown"
+	ReasonJustRan       = "repeats a tool that just ran"
+	ReasonOwnersMessage = "repeats the owner's message"
+	ReasonTwice         = "same as an earlier step"
+	ReasonOverLimit     = "over the limit of steps"
+)
+
+// Drop is a pick the code did not offer and why. Action is the id of an action the model was shown, or "" when it named none, so no
+// text the model wrote reaches a log.
+type Drop struct {
+	Action string
+	Reason string
+}
+
+// Picked is what one next-steps call gave: the action ids the model was shown, how many picks it answered, the steps kept and the picks
+// dropped. Only Steps reach the owner; the rest is for the log.
+type Picked struct {
+	Shown   []string
+	Picks   int
+	Steps   []models.NextStep
+	Dropped []Drop
+}
+
+// DropLines is each dropped pick as "action: reason", for a log line.
+func (p Picked) DropLines() []string {
+	lines := make([]string, len(p.Dropped))
+	for i, d := range p.Dropped {
+		lines[i] = cmp.Or(d.Action, "-") + ": " + d.Reason
+	}
+	return lines
+}
+
 // steps turns the model's answer into chips: only picks of an action the model was shown, with values that are facts it was shown, at
-// most maxSteps, none twice, none that repeats the owner's message or only runs again a tool that just ran.
-func (m menu) steps(answer string, in Input) []models.NextStep {
+// most maxSteps, none twice, none that repeats the owner's message or only runs again a tool that just ran. Every other pick is a Drop.
+func (m menu) steps(answer string, in Input) Picked {
+	out := Picked{Shown: m.ids()}
 	picks, ok := parsePicks(answer)
 	if !ok {
-		return nil
+		out.Dropped = []Drop{{Reason: ReasonNotJSON}}
+		return out
 	}
-	var out []models.NextStep
+	out.Picks = len(picks)
 	for _, p := range picks {
-		if len(out) == maxSteps {
-			break
+		step, reason := m.keep(p, in, out.Steps)
+		if reason != "" {
+			out.Dropped = append(out.Dropped, Drop{Action: m.shownID(p.Action), Reason: reason})
+			continue
 		}
-		step, ok := m.step(p, in)
-		if ok && !slices.ContainsFunc(out, func(s models.NextStep) bool { return s.Prompt == step.Prompt }) {
-			out = append(out, step)
-		}
+		out.Steps = append(out.Steps, step)
 	}
 	return out
+}
+
+// keep is the step a pick makes when it may join kept, or the reason it may not.
+func (m menu) keep(p pick, in Input, kept []models.NextStep) (models.NextStep, string) {
+	if len(kept) == maxSteps {
+		return models.NextStep{}, ReasonOverLimit
+	}
+	step, reason := m.step(p, in)
+	if reason == "" && slices.ContainsFunc(kept, func(s models.NextStep) bool { return s.Prompt == step.Prompt }) {
+		return models.NextStep{}, ReasonTwice
+	}
+	return step, reason
+}
+
+// shownID is the pick's action id when the model was shown that action, else "".
+func (m menu) shownID(id string) string {
+	id = strings.TrimSpace(id)
+	if slices.ContainsFunc(m.actions, func(a action) bool { return a.id == id }) {
+		return id
+	}
+	return ""
+}
+
+// ids is the action ids the model was shown.
+func (m menu) ids() []string {
+	ids := make([]string, len(m.actions))
+	for i, a := range m.actions {
+		ids[i] = a.id
+	}
+	return ids
 }
 
 // parsePicks reads the JSON object in the answer; a model may wrap it in a code fence or a sentence.
@@ -69,23 +137,27 @@ func parsePicks(answer string) ([]pick, bool) {
 	return parsed.Steps, true
 }
 
-func (m menu) step(p pick, in Input) (models.NextStep, bool) {
+// step is the chip a pick makes, or the reason it makes none.
+func (m menu) step(p pick, in Input) (models.NextStep, string) {
 	i := slices.IndexFunc(m.actions, func(a action) bool { return a.id == strings.TrimSpace(p.Action) })
 	if i < 0 {
-		return models.NextStep{}, false
+		return models.NextStep{}, ReasonNotShown
 	}
 	a := m.actions[i]
 	v, ok := m.checked(a, p)
-	if !ok || a.justRan(in.Run) {
-		return models.NextStep{}, false
+	if !ok {
+		return models.NextStep{}, ReasonNotAFact
+	}
+	if a.justRan(in.Run) {
+		return models.NextStep{}, ReasonJustRan
 	}
 	run := in.Run
 	run.Facts = m.facts
 	step := models.NextStep{Label: a.label(v, run), Prompt: a.prompt(v, run)}
 	if sameWords(step.Prompt, in.Message) {
-		return models.NextStep{}, false
+		return models.NextStep{}, ReasonOwnersMessage
 	}
-	return step, true
+	return step, ""
 }
 
 // checked keeps the values the action takes, each only when it is one of the facts shown.

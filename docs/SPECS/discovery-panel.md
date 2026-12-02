@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.97"
+version: "2.98"
 status: stable
 last_updated: 2026-12-02
 constitution_references: []
@@ -13,6 +13,12 @@ supersedes:
 
 ## Changelog
 
+- **2.98 (2026-12-02, v0.154.0)** — **Each next-steps answer is logged with why picks were dropped.** Live check of 2.97 on vertex
+  (conv_20261202080319): "Check this computer for changes" got one chip, and nothing showed whether the model picked one or picked more
+  that the checks dropped. `nextsteps.Pick` now returns `Picked` (the action ids shown, the number of picks, the kept steps, and each
+  dropped pick's fixed reason: not JSON, not shown, not a fact, just ran, the owner's message, twice, over the limit, with its action id
+  when it was one shown), and `offerNextSteps` logs one Info line "next steps picked" with them. No text or value the model wrote
+  (an unknown action, address, port, check id) is logged. Nothing the owner sees changed.
 - **2.97 (2026-12-02, v0.153.0)** — **Next steps stay on the topic of the chat, name only what the model read, and say they are coming.**
   Live check of 2.96 on vertex: a secrets check offered "What did the last audit find?"; the audit's "Explain" chip named a finding the
   model never read (the 7.4k-character result was cut in the middle by the agent's 3k cap) and its sentence did not say where the
