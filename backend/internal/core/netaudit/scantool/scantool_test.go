@@ -20,6 +20,19 @@ import (
 	"llm-proxy/models"
 )
 
+// textOf is the text the model reads of a tool result, with or without facts for the owner's next steps.
+func textOf(t *testing.T, out any) string {
+	t.Helper()
+	switch v := out.(type) {
+	case string:
+		return v
+	case models.FactsResult:
+		return v.Text
+	}
+	t.Fatalf("unexpected result type %T", out)
+	return ""
+}
+
 type fakeScanner struct {
 	got netaudit.Request
 	res netaudit.Result

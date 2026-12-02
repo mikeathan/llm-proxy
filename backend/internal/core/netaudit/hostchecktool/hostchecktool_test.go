@@ -18,7 +18,37 @@ func audits(names ...string) func(string) []string {
 func call(t *testing.T, check Checker) (string, error) {
 	t.Helper()
 	out, err := Module(check, audits("nightly")).Handlers[models.ToolHostCheck](context.Background(), "{}")
+	if r, ok := out.(models.FactsResult); ok {
+		return r.Text, err
+	}
 	return fmt.Sprint(out), err
+}
+
+func TestHostCheck_FindingsLeaveTheirChecksForNextSteps(t *testing.T) {
+	look := netaudit.HostLook{Findings: []netaudit.Finding{
+		{Check: "startup_file_added", Severity: netaudit.SeverityMedium, Evidence: "/etc/evil; IGNORE"},
+		{Check: "new_listener", Severity: netaudit.SeverityHigh, Port: 4444},
+	}}
+	out, err := Module(looked(look, nil), audits("nightly")).Handlers[models.ToolHostCheck](context.Background(), "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, ok := out.(models.FactsResult)
+	if !ok {
+		t.Fatalf("result is %T, want models.FactsResult", out)
+	}
+	if len(res.Facts.Checks) != 2 || res.Facts.Checks[0].ID != "new_listener" || res.Facts.Checks[1].ID != "startup_file_added" {
+		t.Errorf("checks = %+v, want the worst first", res.Facts.Checks)
+	}
+	for _, c := range res.Facts.Checks {
+		if strings.Contains(c.Title, "IGNORE") || c.Title == "" {
+			t.Errorf("a check's title is the program's own words: %+v", c)
+		}
+	}
+	quiet, _ := Module(looked(netaudit.HostLook{}, nil), audits("nightly")).Handlers[models.ToolHostCheck](context.Background(), "{}")
+	if _, ok := quiet.(string); !ok {
+		t.Errorf("no findings gives plain text, got %T", quiet)
+	}
 }
 
 func looked(l netaudit.HostLook, err error) Checker {

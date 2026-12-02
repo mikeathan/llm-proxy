@@ -295,6 +295,9 @@ type Agent struct {
 	// setupOffered is the setup cards already offered this run, so the same block is offered once (noteSetupNeeded).
 	setupOffered sync.Map
 
+	// steps is what this run leaves for the owner's next steps (noteFacts, StepsRun).
+	steps stepsState
+
 	// subagentsUsed counts the tasks this run has delegated (maxSubagentsPerRun bounds it). An agent runs one run.
 	subagentsUsed int
 }
@@ -757,6 +760,7 @@ func (a *Agent) Execute(ctx context.Context, history []proxy.Message) (string, [
 	execCtx = usage.WithTracker(execCtx)
 	a.toolFailure.reset()
 	a.resetSetupOffered()
+	a.steps.reset()
 	a.reasoningStepDown.Store(false) // a recovery armed by an earlier run must not leak into this one
 	execCtx = proxy.WithRetryObserver(execCtx, func(info proxy.RetryInfo) { a.notifyUpstream(info) })
 

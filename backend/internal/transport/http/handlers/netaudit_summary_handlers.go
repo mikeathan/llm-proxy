@@ -95,7 +95,7 @@ func (h *NetauditSummaryHandlers) Post(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusConflict, msgSummaryNotLocal)
 		return
 	}
-	reply, err := chatCompleter{client: client, model: model, maxTokens: summaryMaxTokens, temperature: summaryTemperature}.Complete(ctx, prompts.NetworkTimelineSummaryPrompt, prompt)
+	reply, err := chat.Completer{Client: client, Model: model, MaxTokens: summaryMaxTokens, Temperature: summaryTemperature}.Complete(ctx, prompts.NetworkTimelineSummaryPrompt, prompt)
 	summary := netaudit.CleanSummary(reply)
 	if err != nil || summary == "" {
 		writeJSONError(w, http.StatusBadGateway, msgSummaryFailed)

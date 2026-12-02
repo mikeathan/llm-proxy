@@ -31,7 +31,13 @@ type Checker func(ctx context.Context) (netaudit.HostLook, error)
 func Module(check Checker, audits func(workspaceID string) []string) toolregistry.Module {
 	return toolregistry.Module{
 		Handlers: map[string]toolregistry.ToolHandler{
-			models.ToolHostCheck: toolregistry.Handle(func(ctx context.Context, _ struct{}) (any, error) { return answer(ctx, check) }),
+			models.ToolHostCheck: toolregistry.Handle(func(ctx context.Context, _ struct{}) (any, error) {
+				text, facts, err := answer(ctx, check)
+				if err != nil {
+					return nil, err
+				}
+				return models.WithFacts(ctx, text, facts), nil
+			}),
 		},
 		Available: func(ctx context.Context) bool {
 			return !models.IsUnattendedRun(ctx) && models.OriginConnector(ctx) == "" && len(audits(models.GetWorkspaceID(ctx))) > 0
@@ -50,13 +56,14 @@ type listed struct {
 	Details  []models.FindingDetail `json:"details,omitempty"`
 }
 
-func answer(ctx context.Context, check Checker) (string, error) {
+// answer is the text the model reads and the findings' checks, for the owner's next steps (ADR-0095).
+func answer(ctx context.Context, check Checker) (string, models.StepFacts, error) {
 	look, err := check(ctx)
 	if errors.Is(err, netaudit.ErrNoHostBaseline) {
-		return "host_check: the audit has taken no first look at this computer yet, so there is nothing to compare it with. Nothing was checked. The next audit run takes the first look.", nil
+		return "host_check: the audit has taken no first look at this computer yet, so there is nothing to compare it with. Nothing was checked. The next audit run takes the first look.", models.StepFacts{}, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("failed to check this computer: %w", err)
+		return "", models.StepFacts{}, fmt.Errorf("failed to check this computer: %w", err)
 	}
 	shown, more := cut(look.Findings)
 	body, err := json.MarshalIndent(struct {
@@ -64,21 +71,41 @@ func answer(ctx context.Context, check Checker) (string, error) {
 		More     int      `json:"more"`
 	}{shown, more}, "", "  ")
 	if err != nil {
-		return "", fmt.Errorf("failed to encode the check of this computer: %w", err)
+		return "", models.StepFacts{}, fmt.Errorf("failed to encode the check of this computer: %w", err)
 	}
-	return header(look, more) + "\n" + prompts.FenceData(string(body), prompts.SourceHost), nil
+	return header(look, more) + "\n" + prompts.FenceData(string(body), prompts.SourceHost), factsOf(look.Findings), nil
+}
+
+// severityOrder is worst first.
+var severityOrder = []string{netaudit.SeverityCritical, netaudit.SeverityHigh, netaudit.SeverityMedium, netaudit.SeverityLow, netaudit.SeverityInfo}
+
+// worstFirst is the findings in severity order.
+func worstFirst(all []netaudit.Finding) []netaudit.Finding {
+	var out []netaudit.Finding
+	for _, sev := range severityOrder {
+		for _, f := range all {
+			if strings.EqualFold(f.Severity, sev) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// factsOf is each finding's check id and the program's own title, worst first. Evidence, paths and accounts stay out.
+func factsOf(all []netaudit.Finding) models.StepFacts {
+	var f models.StepFacts
+	for _, finding := range worstFirst(all) {
+		f.Checks = append(f.Checks, models.StepCheck{ID: finding.Check, Title: titleOr(finding)})
+	}
+	return f
 }
 
 // cut keeps the worst findings first and states how many were left out.
 func cut(all []netaudit.Finding) ([]listed, int) {
-	order := []string{netaudit.SeverityCritical, netaudit.SeverityHigh, netaudit.SeverityMedium, netaudit.SeverityLow, netaudit.SeverityInfo}
 	var out []listed
-	for _, sev := range order {
-		for _, f := range all {
-			if strings.EqualFold(f.Severity, sev) {
-				out = append(out, listed{Check: titleOr(f), Severity: f.Severity, Port: f.Port, Proto: f.Proto, Version: f.Version, Evidence: f.Evidence, Details: f.Details})
-			}
-		}
+	for _, f := range worstFirst(all) {
+		out = append(out, listed{Check: titleOr(f), Severity: f.Severity, Port: f.Port, Proto: f.Proto, Version: f.Version, Evidence: f.Evidence, Details: f.Details})
 	}
 	if len(out) > maxListed {
 		return out[:maxListed], len(out) - maxListed

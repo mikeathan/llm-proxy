@@ -1,0 +1,193 @@
+// Package nextsteps offers the owner a few things to do next after a capability chat (ADR-0095). The model picks from a table of actions
+// and from typed facts the tools found; this package builds what the model is shown, checks every pick against it, and writes each chip
+// from the action's own template. Nothing a device, a page, a file or the model wrote can reach a chip.
+package nextsteps
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"llm-proxy/internal/core/assistant/prompts"
+	"llm-proxy/models"
+)
+
+// Bounds on what the model is shown, so a big scan cannot fill the request. A pick is checked against what was shown.
+const (
+	maxSteps      = 3
+	maxMessage    = 500
+	maxDevices    = 20
+	maxPorts      = 30
+	maxChecks     = 15
+	maxLabelRunes = 60
+	noValuesLine  = "none"
+)
+
+// capabilityTools are the tools whose run makes a chat worth next steps. A chat that ran none of them is not asked about.
+var capabilityTools = []string{models.ToolNetworkScan, models.ToolNetworkFindings, models.ToolAuditStart, models.ToolHostCheck, models.ToolAgentSecrets}
+
+// Run is what one chat turn left for its next steps: the tools it was offered, the tools that ran without error, and their facts.
+type Run struct {
+	Offered []string
+	Ran     []string
+	Facts   models.StepFacts
+}
+
+// Add records that tool ran and keeps its facts. A later scan's mode and scope replace an earlier one's.
+func (r *Run) Add(tool string, f models.StepFacts) {
+	if !slices.Contains(r.Ran, tool) {
+		r.Ran = append(r.Ran, tool)
+	}
+	r.Facts.Devices = append(r.Facts.Devices, f.Devices...)
+	r.Facts.Ports = append(r.Facts.Ports, f.Ports...)
+	r.Facts.Checks = append(r.Facts.Checks, f.Checks...)
+	if f.Scan != nil {
+		r.Facts.Scan = f.Scan
+	}
+}
+
+// Wanted reports whether a capability tool ran.
+func (r Run) Wanted() bool {
+	return slices.ContainsFunc(r.Ran, func(t string) bool { return slices.Contains(capabilityTools, t) })
+}
+
+// Input is everything a pick is made from: the owner's own message and the run.
+type Input struct {
+	Message string
+	Run     Run
+}
+
+// Completer asks a model one tool-free question.
+type Completer interface {
+	Complete(ctx context.Context, system, user string) (string, error)
+}
+
+// Pick asks the model for next steps and returns the ones that pass the checks. A run that ran no capability tool, or where no action
+// fits, asks nothing and returns none.
+func Pick(ctx context.Context, c Completer, in Input) ([]models.NextStep, error) {
+	if !in.Run.Wanted() {
+		return nil, nil
+	}
+	m := menuOf(in)
+	if len(m.actions) == 0 {
+		return nil, nil
+	}
+	answer, err := c.Complete(ctx, prompts.NextStepsPrompt, m.question(in))
+	if err != nil {
+		return nil, fmt.Errorf("failed to pick next steps: %w", err)
+	}
+	return m.steps(answer, in), nil
+}
+
+// menu is what the model is shown: the actions that fit and the facts, bounded.
+type menu struct {
+	actions []action
+	facts   models.StepFacts
+}
+
+func menuOf(in Input) menu {
+	f := bounded(in.Run.Facts)
+	m := menu{facts: f}
+	r := in.Run
+	r.Facts = f
+	for _, a := range actionTable {
+		if a.offered(r) && !a.justRan(r) && (a.fits == nil || a.fits(r)) {
+			m.actions = append(m.actions, a)
+		}
+	}
+	return m
+}
+
+// bounded cuts the facts to what the model is shown, without repeats.
+func bounded(f models.StepFacts) models.StepFacts {
+	return models.StepFacts{
+		Devices: firstUnique(f.Devices, maxDevices, func(d models.StepDevice) string { return d.Address }),
+		Ports:   firstUnique(f.Ports, maxPorts, func(p models.StepPort) string { return fmt.Sprintf("%s:%d", p.Address, p.Port) }),
+		Checks:  firstUnique(f.Checks, maxChecks, func(c models.StepCheck) string { return c.ID }),
+		Scan:    f.Scan,
+	}
+}
+
+func firstUnique[T any](all []T, limit int, key func(T) string) []T {
+	var out []T
+	seen := map[string]bool{}
+	for _, v := range all {
+		if k := key(v); !seen[k] && len(out) < limit {
+			seen[k] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// question is the user message of the call: fixed wording, the owner's message, tool ids, typed values and the action table.
+func (m menu) question(in Input) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "The owner asked: %s\n", cut(strings.Join(strings.Fields(in.Message), " "), maxMessage))
+	fmt.Fprintf(&b, "Tools that ran: %s\n", strings.Join(in.Run.Ran, ", "))
+	b.WriteString("Values:\n")
+	lines := m.valueLines()
+	if len(lines) == 0 {
+		lines = []string{noValuesLine}
+	}
+	for _, l := range lines {
+		b.WriteString(l + "\n")
+	}
+	b.WriteString("\nActions:\n")
+	for _, a := range m.actions {
+		fmt.Fprintf(&b, "%s: %s\n", a.signature(), a.about)
+	}
+	return b.String()
+}
+
+func (m menu) valueLines() []string {
+	var lines []string
+	if len(m.facts.Devices) > 0 {
+		parts := make([]string, len(m.facts.Devices))
+		for i, d := range m.facts.Devices {
+			parts[i] = d.Address
+			if words := deviceWords(d); words != "" {
+				parts[i] += " (" + words + ")"
+			}
+		}
+		lines = append(lines, "devices: "+strings.Join(parts, "; "))
+	}
+	if len(m.facts.Ports) > 0 {
+		parts := make([]string, len(m.facts.Ports))
+		for i, p := range m.facts.Ports {
+			parts[i] = fmt.Sprintf("%s port %d", p.Address, p.Port)
+		}
+		lines = append(lines, "open ports and findings: "+strings.Join(parts, "; "))
+	}
+	if len(m.facts.Checks) > 0 {
+		parts := make([]string, len(m.facts.Checks))
+		for i, c := range m.facts.Checks {
+			parts[i] = c.ID + " (" + c.Title + ")"
+		}
+		lines = append(lines, "checks: "+strings.Join(parts, "; "))
+	}
+	if s := m.facts.Scan; s != nil {
+		lines = append(lines, fmt.Sprintf("last scan: %s of %s", s.Mode, s.Scope))
+	}
+	return lines
+}
+
+// deviceWords is a device's standing and class, as far as they are known.
+func deviceWords(d models.StepDevice) string {
+	var words []string
+	if d.Standing.Valid() {
+		words = append(words, string(d.Standing))
+	}
+	if d.Class != "" {
+		words = append(words, d.Class)
+	}
+	return strings.Join(words, ", ")
+}
+
+func cut(s string, limit int) string {
+	if r := []rune(s); len(r) > limit {
+		return string(r[:limit]) + "…"
+	}
+	return s
+}

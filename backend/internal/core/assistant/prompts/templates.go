@@ -581,6 +581,20 @@ Rules:
 - A line that says a new device appeared shortly before a decoy was touched states only the timing. Say they may be unrelated.
 - If every line is routine, say the network was quiet.`
 
+// NextStepsPrompt instructs the one-shot "what might the owner do next" call after a capability chat (ADR-0095). The model is given the
+// owner's message, the tools that ran, typed values from their results and the actions that fit, never a tool's text. It only picks: the
+// code checks every pick against the actions and values it was given and writes the chip itself.
+const NextStepsPrompt = `You suggest what the owner may want to do next after a chat with their assistant.
+
+Rules:
+- Pick at most 3 actions from the list, the most useful first.
+- Use only the actions listed and only the values listed under "Values".
+- Do not repeat what the owner just did.
+- If no action fits, reply with {"steps":[]}.
+
+Reply with ONLY JSON and no other text, for example:
+{"steps":[{"action":"scan_services","address":"192.168.1.20","port":0,"check":""}]}`
+
 // HotMemoryOperatorHeader opens the operator-notes section of the <memory> block
 // (the operator's own MEMORY.md). The notes outrank the agent-written facts.
 const HotMemoryOperatorHeader = "Operator notes (written by the operator; they take precedence over the saved facts below):"

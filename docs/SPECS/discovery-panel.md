@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.95"
+version: "2.96"
 status: stable
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,26 @@ supersedes:
 
 ## Changelog
 
+- **2.96 (2026-12-02, v0.152.0)** — **Next steps are picked by the model and written by code (ADR-0095); the fixed scan rules are gone.** A
+  capability tool returns `models.FactsResult` (the text the model reads, plus `models.StepFacts`: devices by address with
+  known/new/unlisted and a class from the closed table, open ports and finding ports, check ids with the program's own title, a chat
+  scan's mode and canonical scope). `network_scan` (chat only, not an audit), `network_findings` and `host_check` return facts;
+  `audit_start` and `agent_secrets_check` count as having run. The agent gives the model the text and, in an attended web chat, keeps
+  the tools that ran and their facts (`Agent.StepsRun`). After the answer is saved and `session_completed` is published,
+  `conversationService` asks the turn's model once (`nextsteps.Pick`; tool-free, thinking off on a local model, 2048 tokens at most, 20 s; system
+  `prompts.NextStepsPrompt`) when one of `network_scan`, `network_findings`, `audit_start`, `host_check`, `agent_secrets_check` ran.
+  The model is shown the owner's message, the tools that ran, the facts (at most 20 devices, 30 ports, 15 checks) and only the actions
+  that fit (every tool they need was offered, their facts are there, a rerun of a tool that just ran is left out), never a tool's text.
+  It answers `{"steps":[{"action","address","port","check"}]}`; a pick is kept only when the action was shown and every value is one of
+  the facts shown, and the code writes the chip from the action's template (`core/nextsteps` action table). At most three, none twice,
+  none that repeats the owner's message. `next_steps` (`NextStepsPayload`: steps, workspace; no `tool`) is published for the
+  conversation after the run's end; a failed or unusable answer publishes nothing. The call runs inside the turn, which still holds its
+  run-lane claim: Stop and the next message cancel it, and the turn is marked answered, so `/active-runs` (`Running`,
+  `RunningConversation`, `RunningModel`, `Queued`) no longer reports it. A chat that ran no capability tool asks nothing more.
+  `chat.Completer` is the one tool-free completion (the memory review and the timeline summary use it too). Tests:
+  `nextsteps/*_test.go`, `scantool/facts_test.go`, `findingstool_test.go`, `hostchecktool_test.go`, `assistant/next_steps_test.go`,
+  `chat/conversation_service_test.go` (`TestConversationService_ACapabilityChatIsFollowedByNextSteps`), `chat/completer_test.go`,
+  `chat/service_test.go`; visual `e2e/assistant-next-steps.visual.spec.ts` (steps after `session_completed`).
 - **2.95 (2026-12-01)** — **Next steps under the answer; the new-chat home fits a laptop; unknown commands refused.** (1) *Next
   steps (mock A).* Any tool may return `models.StepsResult` (the text the model reads, plus `models.NextStep`s: a label and the sentence a
   tap puts in the message box). The loop gives the model the text only and, in an attended web chat, sends `next_steps`

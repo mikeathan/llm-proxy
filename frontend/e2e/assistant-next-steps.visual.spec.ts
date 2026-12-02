@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
 
-// Next steps after a chat scan (item 6, mock A): the scan tool offers up to three follow-ups in its own words, shown as chips under the
-// last answer once the run is over. A tap puts the sentence in the message box; nothing is sent until the owner presses Enter.
+// Next steps after a chat scan (item 6, mock A; ADR-0095): after the answer the model picks up to three follow-ups and the server writes
+// them, shown as chips under the last answer. A tap puts the sentence in the message box; nothing is sent until the owner presses Enter.
 const WORKSPACE = 'workspace-1'
 const CONV = 'conv_scan'
 const ANSWER = '16 devices answered. One is not on your device list: `192.168.50.60`. No problems were found.'
@@ -22,13 +22,13 @@ const STEPS = [
 ]
 
 const event = (id: string, type: string, payload: object) => `event: agent_update\ndata: ${JSON.stringify({ id, type, channel: 'assistant', conversation_id: CONV, payload })}\n\n`
-// The run as the server replays it to a page opened mid-run: started, the scan's steps, the answer, done.
+// The run as the server sends it: started, the answer, done, and then the next steps, which are asked for after the answer.
 const liveBody = () => [
   'event: ping\ndata: {}\n\n',
   event('ev-start-1', 'lifecycle', { phase: 'session_started', conversation_id: CONV, workspace_id: WORKSPACE, snippet: 'Scan my network for devices' }),
-  event('ev-steps-1', 'next_steps', { tool: 'network_scan', steps: STEPS, workspace_id: WORKSPACE }),
   event('ev-answer-1', 'lifecycle', { phase: 'completed', content: ANSWER }),
   event('ev-done-1', 'lifecycle', { phase: 'session_completed', conversation_id: CONV, workspace_id: WORKSPACE }),
+  event('ev-steps-1', 'next_steps', { steps: STEPS, workspace_id: WORKSPACE }),
 ].join('')
 
 async function open(page: Page) {

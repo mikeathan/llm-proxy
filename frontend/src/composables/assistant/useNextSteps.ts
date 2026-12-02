@@ -5,10 +5,10 @@ import type { NextStep, NextStepsPayload } from '../../types/setup'
 const MAX_STEPS = 3
 
 /**
- * The follow-ups a tool offered after it ran (a chat scan: "Look closer at 10.0.0.5", "Run this scan every night"). They are the tool's
- * own fixed sentences, never the model's words. They belong to the conversation the event came from, show at most three, each once,
- * the latest tool's first (a second scan in the same run knows more than the first), and go when the owner sends the next message;
- * an event already seen (a replay after a reconnect) is never shown again.
+ * The follow-ups offered after a capability chat is answered ("Look closer at 10.0.0.5", "Explain port 22 on 10.0.0.5"). The model picks
+ * them and the server writes them in fixed sentences from checked values (ADR-0095), so they are never the model's words. They belong
+ * to the conversation the event came from, show at most three, each once, the latest offer's first, and go when the owner sends the
+ * next message; an event already seen (a replay after a reconnect) is never shown again.
  */
 export function useNextSteps(currentConversationId: Readonly<Ref<string | null>>) {
   const byConversation = ref<Record<string, NextStep[]>>({})

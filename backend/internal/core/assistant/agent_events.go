@@ -35,7 +35,7 @@ const (
 	EventSetupNeeded AgentEventType = "setup_needed"
 	// EventDraftReady offers the owner a checked draft of an automation to save (DraftReadyPayload). Only an attended web chat gets it.
 	EventDraftReady AgentEventType = "draft_ready"
-	// EventNextSteps offers the owner follow-ups a tool wrote from its own result (NextStepsPayload). Only an attended web chat gets it.
+	// EventNextSteps offers the owner follow-ups after an attended web chat is answered (NextStepsPayload, ADR-0095).
 	EventNextSteps  AgentEventType = "next_steps"
 	EventError      AgentEventType = "error"
 	EventReasoning  AgentEventType = "reasoning"
@@ -191,9 +191,9 @@ type DraftReadyPayload struct {
 	WorkspaceID string `json:"workspace_id"`
 }
 
-// NextStepsPayload is sent with EventNextSteps: the steps a tool returned in a models.StepsResult, never text the model wrote.
+// NextStepsPayload is sent with EventNextSteps after an attended chat is answered: steps the code wrote from the model's checked picks
+// (ADR-0095), never text the model wrote.
 type NextStepsPayload struct {
-	Tool        string            `json:"tool"`
 	Steps       []models.NextStep `json:"steps"`
 	WorkspaceID string            `json:"workspace_id"`
 }
@@ -316,19 +316,6 @@ func (a *Agent) offerDraft(ctx context.Context, result any, err error) any {
 		return draft.Text + draftCardNote
 	}
 	return draft.Text
-}
-
-// offerNextSteps is the tool result the model reads. A models.StepsResult also becomes the owner's chips, sent only to an attended web
-// chat (noteDraft's rule); the model gets only the text, and a failed call is passed through as it is.
-func (a *Agent) offerNextSteps(ctx context.Context, tool string, result any, err error) any {
-	steps, ok := result.(models.StepsResult)
-	if !ok || err != nil {
-		return result
-	}
-	if len(steps.Steps) > 0 && a.attendedWebChat(ctx) {
-		a.notify(EventNextSteps, NextStepsPayload{Tool: tool, Steps: steps.Steps, WorkspaceID: a.config.WorkspaceID})
-	}
-	return steps.Text
 }
 
 // attendedWebChat reports whether someone is watching this run in the web chat and can press a button: not an unattended run, not a

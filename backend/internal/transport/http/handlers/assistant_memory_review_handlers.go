@@ -1,18 +1,14 @@
 package handlers
 
 import (
-	"cmp"
 	"context"
 	"errors"
-	"llm-proxy/internal/core/assistant/reasoning"
 	"llm-proxy/internal/core/chat"
 	"net/http"
-	"strings"
 	"time"
 
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/memorycapture"
-	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/tools"
 )
 
@@ -72,7 +68,7 @@ func (h *AssistantMessageHandler) ReviewMemories(w http.ResponseWriter, r *http.
 		return
 	}
 	defer release()
-	reviewer := memorycapture.NewReviewer(chatCompleter{client: client, model: model}, chat.NewCaptureLibrary(h.svc.MemoryStore()), prompts.MemoryReviewPrompt, tools.ContainsSecret)
+	reviewer := memorycapture.NewReviewer(chat.Completer{Client: client, Model: model, MaxTokens: memoryReviewMaxTokens, Temperature: memoryReviewTemperature}, chat.NewCaptureLibrary(h.svc.MemoryStore()), prompts.MemoryReviewPrompt, tools.ContainsSecret)
 	suggestions, err := reviewer.Review(ctx, workspaceID, chat.ReviewTurns(session.History))
 	if err != nil {
 		h.logger.Warn("memory review failed", "workspace", workspaceID, "session", sessionID, "error", err)
@@ -95,41 +91,4 @@ func reviewItems(suggestions []memorycapture.Suggestion) []memoryReviewItem {
 		items = append(items, memoryReviewItem{Content: s.Content, Scope: string(s.Scope), Mode: string(s.Mode), Duplicate: s.Duplicate})
 	}
 	return items
-}
-
-// chatCompleter adapts a model client to memorycapture.Completer: one non-streaming, tool-free completion.
-type chatCompleter struct {
-	client proxy.Client
-	model  string
-	// maxTokens and temperature are the review's when zero.
-	maxTokens   int
-	temperature float64
-}
-
-func (c chatCompleter) Complete(ctx context.Context, system, user string) (string, error) {
-	req := proxy.ChatRequest{
-		Model:       c.model,
-		Messages:    []proxy.Message{{Role: proxy.SystemRole, Content: system}, {Role: proxy.UserRole, Content: user}},
-		MaxTokens:   cmp.Or(c.maxTokens, memoryReviewMaxTokens),
-		Temperature: cmp.Or(c.temperature, memoryReviewTemperature),
-	}
-	// Extracting a few facts needs no thinking; a local thinking model would
-	// spend the whole allowance on it and answer nothing.
-	if c.client.ReasoningField() == proxy.ReasoningFieldThinkTokens {
-		reasoning.DisableThinking(&req)
-	}
-	resp, err := c.client.Chat(ctx, req)
-	if err != nil {
-		return "", err
-	}
-	if len(resp.Choices) == 0 {
-		return "", errors.New("the model returned no choices")
-	}
-	content := resp.Choices[0].Message.Content
-	if strings.TrimSpace(content) == "" {
-		// A thinking model can spend the whole allowance reasoning. Report it as
-		// a failed review rather than as "no suggestions".
-		return "", errors.New("the model returned no answer")
-	}
-	return content, nil
 }

@@ -73,6 +73,28 @@ func TestAssistant_RunningModel(t *testing.T) {
 	}
 }
 
+// A turn that answered and only waits for its next steps no longer reads as running, but Stop still reaches it.
+func TestAssistant_AnAnsweredTurnIsNotRunningButStopReachesIt(t *testing.T) {
+	svc := New(mocks.NewMockAssistantService(nil, nil, nil, nil), nil)
+	canceled := make(chan struct{})
+	done := make(chan struct{})
+	turn := &runningTurn{cancel: func() { close(canceled); close(done) }, done: done, conversationID: "c", model: "m"}
+	turn.granted.Store(true)
+	svc.running.Store("ws-1", turn)
+	turn.answered.Store(true)
+	if svc.Running("ws-1") || svc.RunningConversation("ws-1") != "" || svc.RunningModel("ws-1") != "" || svc.Queued("ws-1") {
+		t.Error("an answered turn must not read as running or queued")
+	}
+	if !svc.Cancel("ws-1", logging.NewNopLogger()) {
+		t.Fatal("Stop must reach a turn that is asking for next steps")
+	}
+	select {
+	case <-canceled:
+	case <-time.After(time.Second):
+		t.Error("the turn was not cancelled")
+	}
+}
+
 func TestAssistant_RunningConversationID(t *testing.T) {
 	service := mocks.NewMockAssistantService(nil, nil, nil, nil)
 	svc := New(service, nil)
@@ -617,7 +639,7 @@ func TestAssistant_UseHelpersReachesTheRun(t *testing.T) {
 			if err := json.Unmarshal([]byte(tc.body), &payload); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := svc.execute(context.Background(), &payload, false, logging.NewNopLogger()); err != nil {
+			if _, err := svc.execute(context.Background(), turnInput{req: &payload, turn: &runningTurn{}}, logging.NewNopLogger()); err != nil {
 				t.Fatalf("execute: %+v", err)
 			}
 			if capture.asked != tc.want {
@@ -637,7 +659,7 @@ func TestAssistant_AgentReachesTheRun(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"workspace_id":"ws","message":"compare A and B","agent":"research"}`), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.execute(context.Background(), &payload, false, logging.NewNopLogger()); err != nil {
+	if _, err := svc.execute(context.Background(), turnInput{req: &payload, turn: &runningTurn{}}, logging.NewNopLogger()); err != nil {
 		t.Fatalf("execute: %+v", err)
 	}
 	if capture.agent != "research" {
