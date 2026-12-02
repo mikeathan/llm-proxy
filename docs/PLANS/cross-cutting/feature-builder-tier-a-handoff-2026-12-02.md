@@ -16,10 +16,8 @@ model-picked next steps). What is left is the owner's: review and merge v0.156.0
 
 ## Branch and commit state
 
-- v0.156.0 is **uncommitted** in the working tree of `next-steps-scroll-and-more-steps` (already merged as #355, so the tree is `main`
-  plus this change). Creating a branch was refused to the agent; the owner runs `git switch -c feature-builder-tier-a-finish origin/main` (the
-  uncommitted changes move with it; basing on `origin/main` leaves out the pre-squash commits of #355), stages with `git add -A` (five
-  files are new, among them `useDraftHandoff.ts`, which the card and the form import), reviews, commits with the built `frontend_dist/index.html`, and opens the PR.
+- v0.156.0 is committed on branch `feature-builder-tier-a-finish` (based on `origin/main`), pushed, with a PR open. Merge it on its own;
+  nothing else depends on it.
 - A stash named `stale-newsroom-x-search-source-2026-11-30` may still hold old copies of work already on `main`; drop it when you agree.
 
 ## Built in v0.156.0 (SPEC-003 2.100)
@@ -35,9 +33,9 @@ decisions of 2026-12-02. They are listed in the SPEC entry, not repeated here.
    (`models.WithShownTools`, `Agent.withShownTools`); a hidden tool says where the guardrail switch is (`LocalToolRegistry.HiddenFix`,
    wired with `guardrailFixOf`), and MCP, stack and `delegate` tools are listed.
 
-**Checks run:** `go vet ./...`, `go test -count=1 ./...` (pass), `go run ./tools/check-complexity/` (no new violation), `npm test`
-(426 files, 3891 tests pass; one earlier run beside `go test` had 2 failures that did not repeat in two runs), `npm run build`,
-`npx playwright test e2e/assistant-draft-card.visual.spec.ts e2e/automations.visual.spec.ts` (pass, desktop and phone),
+**Checks run (final, after all six items):** `go vet ./...`, `go test -count=1 ./...` (pass), `go run ./tools/check-complexity/` (no new
+violation), `npm test` (428 files, 3905 tests pass), `npm run build`, `npx playwright test` on `assistant-draft-card`, `automations`,
+`assistant-device-labels`, `assistant-next-steps` and `assistant` visual specs (28 pass, desktop and phone),
 `./scripts/check-agent-harness.sh`. **Not run:** the full `npm run test:visual` (about 20 specs already fail on a clean tree, see
 earlier handoffs), `-race` (no concurrency changed), the live service on vertex, a cloud model.
 
@@ -73,4 +71,4 @@ earlier handoffs), `-race` (no concurrency changed), the live service on vertex,
 
 ## First step
 
-`git status` and `git diff HEAD --stat` to see v0.156.0, then item 1.
+Open the PR for `feature-builder-tier-a-finish`, then item 1.
