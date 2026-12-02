@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { NextStep } from '../../../types/setup'
 
-// What a tool offered to do next, under the last answer: at most three chips in the tool's own words (never the model's). A tap puts the
-// step's sentence in the message box, as a capability line on the home screen does; the owner reads it and presses Enter.
+// What to do next, under the last answer: at most three chips the server wrote from the model's checked picks (never the model's words,
+// ADR-0095). A tap puts the step's sentence in the message box, as a capability line on the home screen does; the owner reads it and
+// presses Enter.
 defineProps<{ steps: NextStep[] }>()
 const emit = defineEmits<{ use: [text: string] }>()
 </script>

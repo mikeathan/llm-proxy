@@ -112,7 +112,7 @@ export function useAssistant() {
   const setup = useSetupCards(currentSessionId)
   // A checked draft of an automation is offered the same way, for the owner to save (see useDraftCards).
   const drafts = useDraftCards(currentSessionId)
-  // What a tool offered to do next, as chips under the last answer (see useNextSteps).
+  // What to do next after a capability chat, as chips under the last answer (see useNextSteps).
   const nextSteps = useNextSteps(currentSessionId)
 
   const sse = useAssistantSSE(

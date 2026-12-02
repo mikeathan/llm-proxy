@@ -51,6 +51,7 @@ type runningTurn struct {
 	conversationID string
 	model          string      // the model the turn was asked to run (the primary when it named none), for /active-runs
 	granted        atomic.Bool // true once the run lane admitted the turn
+	answered       atomic.Bool // true once the answer is out and only the next steps are being asked for (ADR-0095)
 }
 
 // New returns the lifecycle over the app's services. ownerZone may be nil.
@@ -102,7 +103,14 @@ func (s *Service) Run(ctx context.Context, req *Request, log logging.Logger) (Ex
 		turn.granted.Store(true)
 		runCtx = claimed
 	}
-	return s.execute(runCtx, req, held, log)
+	return s.execute(runCtx, turnInput{req: req, held: held, turn: turn}, log)
+}
+
+// turnInput is a registered turn's request and what Run learned before executing it.
+type turnInput struct {
+	req  *Request
+	held bool
+	turn *runningTurn
 }
 
 // heldRequest is what Hold and Drop need of a turn.
@@ -202,10 +210,24 @@ func (s *Service) Cancel(workspaceID string, log logging.Logger) bool {
 	return true
 }
 
-// Running reports whether a turn is registered for the workspace. It does not remove or cancel it.
+// Running reports whether a turn is registered for the workspace and not yet answered. It does not remove or cancel it.
 func (s *Service) Running(workspaceID string) bool {
-	_, ok := s.running.Load(workspaceID)
+	_, ok := s.activeTurn(workspaceID)
 	return ok
+}
+
+// activeTurn is the workspace's registered turn while it has not answered yet. A turn that answered and is only asking for next steps is
+// still registered, so Stop and the next message cancel it, but it no longer reads as running.
+func (s *Service) activeTurn(workspaceID string) (*runningTurn, bool) {
+	v, ok := s.running.Load(workspaceID)
+	if !ok {
+		return nil, false
+	}
+	t, ok := v.(*runningTurn)
+	if !ok || t.answered.Load() {
+		return nil, false
+	}
+	return t, true
 }
 
 // Queued reports whether the workspace has a turn registered but not yet admitted to the run lane, so the UI can show
@@ -214,10 +236,8 @@ func (s *Service) Queued(workspaceID string) bool {
 	if s.lane == nil {
 		return false
 	}
-	if v, ok := s.running.Load(workspaceID); ok {
-		if t, ok := v.(*runningTurn); ok {
-			return !t.granted.Load()
-		}
+	if t, ok := s.activeTurn(workspaceID); ok {
+		return !t.granted.Load()
 	}
 	return false
 }
@@ -225,10 +245,8 @@ func (s *Service) Queued(workspaceID string) bool {
 // RunningConversation is the conversation id of the workspace's running turn, "" when none is running. It backs
 // /active-runs, so the UI can reconcile per-session running state after a refresh without trusting client-side flags.
 func (s *Service) RunningConversation(workspaceID string) string {
-	if v, ok := s.running.Load(workspaceID); ok {
-		if t, ok := v.(*runningTurn); ok {
-			return t.conversationID
-		}
+	if t, ok := s.activeTurn(workspaceID); ok {
+		return t.conversationID
 	}
 	return ""
 }
@@ -236,15 +254,14 @@ func (s *Service) RunningConversation(workspaceID string) string {
 // RunningModel is the model the workspace's running turn was asked to run, "" when none is running. It backs /active-runs, so a page
 // opened (or reloaded) mid-run can say which model that run is on instead of guessing from its own picker.
 func (s *Service) RunningModel(workspaceID string) string {
-	if v, ok := s.running.Load(workspaceID); ok {
-		if t, ok := v.(*runningTurn); ok {
-			return t.model
-		}
+	if t, ok := s.activeTurn(workspaceID); ok {
+		return t.model
 	}
 	return ""
 }
 
-func (s *Service) execute(ctx context.Context, req *Request, held bool, log logging.Logger) (ExecuteResult, error) {
+func (s *Service) execute(ctx context.Context, in turnInput, log logging.Logger) (ExecuteResult, error) {
+	req, held := in.req, in.held
 	client, err := s.acquireClient(ctx, log, req)
 	if errors.Is(err, context.Canceled) {
 		// Stopped while its model was loading: a cancel, not a failure.
@@ -289,6 +306,7 @@ func (s *Service) execute(ctx context.Context, req *Request, held bool, log logg
 		WorkspaceID: req.WorkspaceID, ConversationID: req.ConversationID, Message: req.Message, ContextVersion: req.ContextVersion,
 		Timezone: s.zone(req.Timezone), Agent: req.Agent, ExcludeTools: req.ExcludeTools, Log: procLog, Provider: s.deps.ToolProvider(),
 		Client: client, Engine: s.deps.Engine(), Events: s.deps.Events(), Recorder: recorder, Held: held,
+		Answered: func() { in.turn.answered.Store(true) },
 	})
 	if execErr != nil {
 		if errors.Is(execErr, context.Canceled) {

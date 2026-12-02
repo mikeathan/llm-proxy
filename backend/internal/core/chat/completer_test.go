@@ -1,15 +1,14 @@
-package handlers
+package chat
 
 import (
 	"context"
-	"strings"
+	"errors"
 	"testing"
 
 	"llm-proxy/internal/core/proxy"
 )
 
-// replyClient answers every Chat with one fixed message; the rest of the client
-// interface is never used by the completer.
+// replyClient answers every Chat with one fixed message; the rest of the client interface is never used by the completer.
 type replyClient struct {
 	proxy.Client
 	content string
@@ -26,13 +25,8 @@ func (c replyClient) Chat(_ context.Context, req proxy.ChatRequest) (*proxy.Chat
 
 func (c replyClient) ReasoningField() string { return c.field }
 
-func completerWithReply(content, _ string) chatCompleter {
-	return chatCompleter{client: replyClient{content: content, field: proxy.ReasoningFieldBudget}, model: "m"}
-}
-
-// Pulling a few facts out of a chat needs no thinking, and a local thinking
-// model would otherwise spend the whole allowance on it and return nothing.
-func TestChatCompleter_LocalModelDoesNotThink(t *testing.T) {
+// A one-shot question needs no thinking, and a local thinking model would otherwise spend the whole allowance on it and return nothing.
+func TestCompleter_LocalModelDoesNotThink(t *testing.T) {
 	for _, tc := range []struct {
 		name, field string
 		wantOff     bool
@@ -42,7 +36,7 @@ func TestChatCompleter_LocalModelDoesNotThink(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got proxy.ChatRequest
-			c := chatCompleter{client: replyClient{content: "[]", field: tc.field, got: &got}, model: "m"}
+			c := Completer{Client: replyClient{content: "[]", field: tc.field, got: &got}, Model: "m", MaxTokens: 100, Temperature: 0.2}
 			if _, err := c.Complete(context.Background(), "sys", "user"); err != nil {
 				t.Fatalf("Complete: %v", err)
 			}
@@ -50,18 +44,21 @@ func TestChatCompleter_LocalModelDoesNotThink(t *testing.T) {
 			if off != tc.wantOff {
 				t.Errorf("thinking disabled = %v, want %v (request %+v)", off, tc.wantOff, got)
 			}
+			if got.MaxTokens != 100 || got.Temperature != 0.2 || len(got.Tools) != 0 {
+				t.Errorf("request = %+v, want the caller's limits and no tools", got)
+			}
 		})
 	}
 }
 
-// A thinking model can spend the whole token allowance reasoning and return no
-// answer; that is a failed review, not "no suggestions".
-func TestChatCompleter_EmptyAnswerIsAnError(t *testing.T) {
-	_, err := completerWithReply("", "length").Complete(context.Background(), "sys", "user")
-	if err == nil || !strings.Contains(err.Error(), "no answer") {
-		t.Fatalf("err = %v, want a no-answer error", err)
+// A thinking model can spend the whole token allowance reasoning and return no answer; that is a failure, not an empty answer.
+func TestCompleter_EmptyAnswerIsAnError(t *testing.T) {
+	c := Completer{Client: replyClient{field: proxy.ReasoningFieldBudget}, Model: "m"}
+	if _, err := c.Complete(context.Background(), "sys", "user"); !errors.Is(err, errNoAnswer) {
+		t.Fatalf("err = %v, want errNoAnswer", err)
 	}
-	if out, err := completerWithReply(`[]`, "stop").Complete(context.Background(), "sys", "user"); err != nil || out != "[]" {
+	c.Client = replyClient{content: "[]", field: proxy.ReasoningFieldBudget}
+	if out, err := c.Complete(context.Background(), "sys", "user"); err != nil || out != "[]" {
 		t.Errorf("a real answer must pass through, got %q, %v", out, err)
 	}
 }

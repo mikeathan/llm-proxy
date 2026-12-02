@@ -4,7 +4,6 @@ import { useNextSteps } from '../../../composables/assistant/useNextSteps'
 import type { NextStepsPayload } from '../../../types/setup'
 
 const payload = (...labels: string[]): NextStepsPayload => ({
-  tool: 'network_scan',
   workspace_id: 'workspace-1',
   steps: labels.map((label) => ({ label, prompt: label + '.' })),
 })

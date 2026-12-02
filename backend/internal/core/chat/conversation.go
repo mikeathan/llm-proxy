@@ -35,6 +35,9 @@ type ExecuteRequest struct {
 	Recorder     assistant.EventRecorder // nil: the turn is not recorded
 	// Held means Hold already saved Message as the conversation's last message, so Execute does not add it again.
 	Held bool
+	// Answered is called once the answer is saved and its end published, before the next steps are asked for (ADR-0095), so the turn
+	// no longer reads as running while it waits for them; nil when nobody tracks the turn.
+	Answered func()
 }
 
 // ConversationService encapsulates the stateful agent turn execution.

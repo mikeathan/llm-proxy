@@ -128,16 +128,7 @@ func run(ctx context.Context, d Deps, args scanArgs) (any, error) {
 			text += "\n\n" + prompts.FenceScanData(d)
 		}
 	}
-	return withSteps(ctx, text, nextSteps(req.Mode, req.Targets, viewOf(shown, facts))), nil
-}
-
-// withSteps adds the follow-ups for the owner to an attended chat scan's text. An audit (its own settings) and an unattended run have
-// nobody to offer them to, and keep the plain text.
-func withSteps(ctx context.Context, text string, steps []models.NextStep) any {
-	if _, audit := models.ScanSettingsFrom(ctx); audit || models.IsUnattendedRun(ctx) || len(steps) == 0 {
-		return text
-	}
-	return models.StepsResult{Text: text, Steps: steps}
+	return withFacts(ctx, text, factsOf(req.Mode, req.Targets, viewOf(shown, facts))), nil
 }
 
 // scanOutcome is the scan result the model is shown and the program's own facts about its devices.

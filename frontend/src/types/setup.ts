@@ -28,15 +28,14 @@ export interface DraftReadyPayload {
   workspace_id: string
 }
 
-/** One follow-up a tool offered after it ran (backend models.NextStep): the chip's words, and what a tap puts in the message box. */
+/** One follow-up offered after a capability chat (backend models.NextStep): the chip's words, and what a tap puts in the message box. */
 export interface NextStep {
   label: string
   prompt: string
 }
 
-/** The live event payload (backend assistant.NextStepsPayload): the tool's own steps, never the model's words. */
+/** The live event payload (backend assistant.NextStepsPayload): steps the server wrote from the model's checked picks (ADR-0095), never the model's words. */
 export interface NextStepsPayload {
-  tool: string
   steps: NextStep[]
   workspace_id: string
 }

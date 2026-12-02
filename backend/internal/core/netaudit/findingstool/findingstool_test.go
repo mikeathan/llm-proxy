@@ -33,7 +33,35 @@ func run(t *testing.T, src Source, audits func(string) []string) (string, error)
 	if err != nil {
 		return "", err
 	}
+	if r, ok := out.(models.FactsResult); ok {
+		return r.Text, nil
+	}
 	return fmt.Sprint(out), nil
+}
+
+func TestNetworkFindings_ListedFindingsLeaveTheirFactsForNextSteps(t *testing.T) {
+	src := &fakeSource{reports: map[string]findingsview.Report{"a": report(time.Now(),
+		finding("smb_signing_off", netaudit.SeverityHigh, "192.168.1.30", 445),
+		finding("upnp_exposed", netaudit.SeverityMedium, "192.168.1.1", 0),
+		finding("telnet", netaudit.SeverityMedium, "not an address", 23),
+	)}}
+	out, err := Module(src, func(string) []string { return []string{"a"} }).Handlers[models.ToolNetworkFindings](ctxFor("ws"), `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, ok := out.(models.FactsResult)
+	if !ok {
+		t.Fatalf("result is %T, want models.FactsResult", out)
+	}
+	if len(res.Facts.Ports) != 1 || res.Facts.Ports[0] != (models.StepPort{Address: "192.168.1.30", Port: 445}) {
+		t.Errorf("ports = %+v", res.Facts.Ports)
+	}
+	if len(res.Facts.Checks) != 1 || res.Facts.Checks[0].ID != "upnp_exposed" {
+		t.Errorf("checks = %+v (a finding with no port is offered by its check)", res.Facts.Checks)
+	}
+	if len(res.Facts.Devices) != 2 {
+		t.Errorf("devices = %+v (a device that is not an address is left out)", res.Facts.Devices)
+	}
 }
 
 func finding(check, sev, device string, port int) findingsview.Finding {

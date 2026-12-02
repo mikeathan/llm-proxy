@@ -1,0 +1,44 @@
+---
+id: ADR-0095
+title: Next steps are picked by the model from typed facts and written by code
+status: accepted
+date: 2026-12-02
+subsystems: [admin-ui, agent-loop]
+supersedes:
+superseded_by:
+---
+
+# ADR-0095: Next steps are picked by the model from typed facts and written by code
+
+## Context
+SPEC-003 2.95 put chips under a chat answer after `network_scan`, written by fixed rules in the tool. Live use (2026-12-02) showed the
+weak side of rules: after "Look closer" the only chip left was "Run this scan every night", and a computer check offered nothing. The
+owner asked for suggestions that follow the conversation, for capability questions only, without a rule table per tool. A chip's text
+becomes the owner's own instruction when sent, so text a device, a page or a file wrote must never reach it, through the model or not.
+
+## Decision
+We will let the model **pick** next steps and let code **write** them. A capability tool returns typed facts beside its text
+(`models.FactsResult`). After the turn is answered, in an attended web chat where such a tool ran, `chat.Service` makes one short,
+tool-free request: the owner's message, the tools that ran, the facts and the actions that fit. The model answers action ids with values;
+code keeps a pick only when the action was offered and every value is one of the facts, and writes the chip from the action's template.
+The request runs while the turn still holds its run-lane claim and is cancelled by Stop or the next message. There is no fallback to
+fixed rules.
+
+## Consequences
+Suggestions follow the conversation, and the only thing to maintain is the action table in `core/nextsteps`. A capability chat costs one
+extra request of about 300 to 400 prompt tokens (1.6 to 3.9 s on the owner's local Qwen, thinking off); the chat's own request does not
+grow, and a chat that ran no capability tool pays nothing. The chips arrive a few seconds after the answer. A failed or unusable answer
+shows no chips. A new kind of suggestion needs a table row and facts from its tool. The request is after the answer, so ADR-0005 (no
+extra call in front of a run) is untouched.
+
+## Alternatives considered
+- **More fixed rules per tool** — what 2.95 did; the owner rejected the upkeep and the lack of fit.
+- **A tool the model calls to end its turn with suggestions** — the repo removed a completion tool for the same reasons (ADR-0003):
+  models forget it, batch it or mangle it, and it costs another turn.
+- **Free text from the model as chips** — injected text from a tool result could become the owner's instruction.
+- **Fixed rules as a fallback** — two sources of chips, more noise; the owner chose none.
+
+## Links
+- Plan: [`assistant-ui/model-picked-next-steps.md`](../PLANS/assistant-ui/model-picked-next-steps.md) (spike results)
+- SPEC-003 2.96 ([`discovery-panel.md`](../SPECS/discovery-panel.md))
+- [ADR-0003](ADR-0003-natural-completion.md)

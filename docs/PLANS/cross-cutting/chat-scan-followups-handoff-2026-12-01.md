@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-01
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 related_specs: [SPEC-003, SPEC-005]
 constitution_references: [V.2]
 related_plans: [feature-builder-tier-a-design.md, feature-builder-tier-a-handoff-2026-11-30.md]
@@ -24,10 +24,12 @@ with the home-fit fix, the npm audit, and three fixes from the vertex chat (SPEC
 
 ## Left, in order
 
-1. **Owner:** merge, deploy, then on vertex: a chat discover scan shows the chips; "Look closer" fills the box; "/new" is refused.
+1. ~~Owner: merge, deploy, check the chips on vertex~~ — done 2026-12-02 (#350 merged and deployed; the owner saw the chips work).
 2. **Owner:** the #349 checks not yet done: Stop while a model loads, the stopped chat in the list, the Telnet false alarm (a services
    scan on .125).
-3. Next steps for other tools (`host_check`, `network_findings`, `agent_secrets_check`): each needs its own fixed sentences; ask first.
+3. ~~Next steps for other tools~~ — superseded 2026-12-02: the fixed rules ran dry after one tap, and the owner asked for suggestions
+   the model picks. See [model-picked-next-steps.md](../assistant-ui/model-picked-next-steps.md) (ADR-0095), which replaces
+   `scantool/next_steps.go`.
 4. **Owner decision:** device names in chat (UI-only labels need no amendment; names to a model do).
 5. Chips are live only: a reloaded chat does not show them again (not stored). Store them if the owner wants them after a reload.
 

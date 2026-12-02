@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"sort"
 	"strings"
 	"time"
@@ -36,7 +37,7 @@ func Module(src Source, audits func(workspaceID string) []string) toolregistry.M
 		Handlers: map[string]toolregistry.ToolHandler{
 			models.ToolNetworkFindings: toolregistry.Handle(func(ctx context.Context, _ struct{}) (any, error) {
 				ws := models.GetWorkspaceID(ctx)
-				return summarize(src, ws, audits(ws))
+				return summarize(ctx, src, ws, audits(ws))
 			}),
 		},
 		Available: func(ctx context.Context) bool { return len(audits(models.GetWorkspaceID(ctx))) > 0 },
@@ -69,7 +70,7 @@ type gone struct {
 	FixedAt string `json:"marked_fixed_at,omitempty"`
 }
 
-func summarize(src Source, workspaceID string, audits []string) (string, error) {
+func summarize(ctx context.Context, src Source, workspaceID string, audits []string) (any, error) {
 	if len(audits) == 0 {
 		return "", fmt.Errorf("no network audit is set up in this workspace")
 	}
@@ -80,7 +81,11 @@ func summarize(src Source, workspaceID string, audits []string) (string, error) 
 	if !scanned {
 		return "network_findings: the network audit has not scanned yet, so there is nothing to report.", nil
 	}
-	return render(latest, len(audits))
+	text, facts, err := render(latest, len(audits))
+	if err != nil {
+		return nil, err
+	}
+	return models.WithFacts(ctx, text, facts), nil
 }
 
 // latestOf reads every audit of the workspace and keeps the one scanned last. A store that cannot be read is an error: it must
@@ -105,9 +110,11 @@ func latestOf(src Source, workspaceID string, audits []string) (findingsview.Rep
 	return best, found, nil
 }
 
-func render(rep findingsview.Report, auditCount int) (string, error) {
+// render is the text the model reads and the facts of the findings it lists, for the owner's next steps (ADR-0095).
+func render(rep findingsview.Report, auditCount int) (string, models.StepFacts, error) {
 	open, accepted := openFindings(rep.Findings)
-	shown, more := rank(open)
+	picked, more := rank(open)
+	shown := listedOf(picked)
 	payload := struct {
 		ScannedAt string   `json:"scanned_at"`
 		FirstScan bool     `json:"first_scan,omitempty"`
@@ -119,9 +126,27 @@ func render(rep findingsview.Report, auditCount int) (string, error) {
 	}{rep.ScannedAt, rep.FirstScan, rep.DevicesUp, rep.Unscanned, shown, more, goneOf(rep.Resolved)}
 	body, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		return "", fmt.Errorf("failed to encode the network audit result: %w", err)
+		return "", models.StepFacts{}, fmt.Errorf("failed to encode the network audit result: %w", err)
 	}
-	return header(rep, open, accepted, auditCount) + "\n" + prompts.FenceScanData(string(body)), nil
+	return header(rep, open, accepted, auditCount) + "\n" + prompts.FenceScanData(string(body)), factsOf(picked), nil
+}
+
+// factsOf is what the listed findings leave for next steps: each device that is an address, the port a finding is on, and a finding with
+// no port by its check id and the program's own title. The evidence and any text a device sent stay out.
+func factsOf(picked []findingsview.Finding) models.StepFacts {
+	var f models.StepFacts
+	for _, finding := range picked {
+		if _, err := netip.ParseAddr(finding.Device); err != nil {
+			continue
+		}
+		f.Devices = append(f.Devices, models.StepDevice{Address: finding.Device})
+		if finding.Port > 0 {
+			f.Ports = append(f.Ports, models.StepPort{Address: finding.Device, Port: finding.Port})
+			continue
+		}
+		f.Checks = append(f.Checks, models.StepCheck{ID: finding.Check, Title: checkName(finding.Check)})
+	}
+	return f
 }
 
 // header is fixed wording and numbers only: nothing a device or the operator wrote can reach it.
@@ -166,7 +191,7 @@ func openFindings(all []findingsview.Finding) (open []findingsview.Finding, acce
 
 // rank keeps what needs the operator, worst first: every check finding, and an open port only when it is new. The rest is
 // counted in the header and cut at maxListed.
-func rank(open []findingsview.Finding) ([]listed, int) {
+func rank(open []findingsview.Finding) ([]findingsview.Finding, int) {
 	var pick []findingsview.Finding
 	for _, f := range open {
 		if f.Check != netaudit.CheckOpenPort || f.New {
@@ -183,6 +208,11 @@ func rank(open []findingsview.Finding) ([]listed, int) {
 	if len(pick) > maxListed {
 		more, pick = len(pick)-maxListed, pick[:maxListed]
 	}
+	return pick, more
+}
+
+// listedOf is each picked finding as the model sees it.
+func listedOf(pick []findingsview.Finding) []listed {
 	out := make([]listed, len(pick))
 	for i, f := range pick {
 		out[i] = listed{
@@ -191,7 +221,7 @@ func rank(open []findingsview.Finding) ([]listed, int) {
 			FirstSeen: f.FirstSeen, CameBack: f.CameBack,
 		}
 	}
-	return out, more
+	return out
 }
 
 func titleOr(f findingsview.Finding) string {

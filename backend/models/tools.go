@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 	"sort"
 )
@@ -80,19 +81,84 @@ type DraftResult struct {
 	Draft SetupDraft
 }
 
-// NextStep is one follow-up the owner is offered under the answer after a tool ran. Label is what the chip says; Prompt is what a tap
-// puts in the message box (never sent by itself). Both are the tool's own fixed sentences filled with typed values only (an address,
-// a port number, a scan mode), never text a device, a page or the model wrote.
+// NextStep is one follow-up the owner is offered under the answer after a chat. Label is what the chip says; Prompt is what a tap puts
+// in the message box (never sent by itself). Both are fixed sentences in code filled with typed values only (an address, a port number,
+// a scan mode, a check's own title), never text a device, a page or the model wrote (ADR-0095).
 type NextStep struct {
 	Label  string `json:"label"`
 	Prompt string `json:"prompt"`
 }
 
-// StepsResult is a tool result with next steps: the text the model reads and the steps the owner is offered as chips. The loop sends
-// the chips (an attended web chat only) and gives the model only the text. Any tool may return it.
-type StepsResult struct {
+// DeviceStanding is what the program knows of a device: approved by the operator, not yet approved, or not on the device list.
+type DeviceStanding string
+
+const (
+	StandingKnown    DeviceStanding = "known"
+	StandingNew      DeviceStanding = "new"
+	StandingUnlisted DeviceStanding = "unlisted"
+)
+
+// Valid reports whether s is one of the standings.
+func (s DeviceStanding) Valid() bool {
+	return s == StandingKnown || s == StandingNew || s == StandingUnlisted
+}
+
+// StepDevice is a device a tool's result named: an address that parsed, its standing and a class from the closed table (or none).
+type StepDevice struct {
+	Address  string
+	Standing DeviceStanding
+	Class    string
+}
+
+// StepPort is an open port or a finding on one device's port.
+type StepPort struct {
+	Address string
+	Port    int
+}
+
+// StepCheck is a finding of a check, by its id and the program's own title for it.
+type StepCheck struct {
+	ID    string
+	Title string
+}
+
+// StepScan is a chat scan's mode and its targets written back in canonical form (addresses and blocks only). ServicesRead is true for a
+// mode that read services (services, checks), so a services scan of the same targets would go no further.
+type StepScan struct {
+	Mode         string
+	Scope        string
+	ServicesRead bool
+}
+
+// StepFacts are the typed values a tool's result held that a next step may name. Each was parsed or comes from a table in code; none is
+// text a device, a page, a file or the model wrote.
+type StepFacts struct {
+	Devices []StepDevice
+	Ports   []StepPort
+	Checks  []StepCheck
+	// Scan is set after a chat scan whose targets were all addresses or blocks.
+	Scan *StepScan
+}
+
+// Empty reports whether f holds nothing.
+func (f StepFacts) Empty() bool {
+	return len(f.Devices) == 0 && len(f.Ports) == 0 && len(f.Checks) == 0 && f.Scan == nil
+}
+
+// FactsResult is a tool result with facts: the text the model reads and the values next steps may be built from. The loop gives the
+// model only the text and keeps the facts for the end of an attended web chat (ADR-0095). Any tool may return it.
+type FactsResult struct {
 	Text  string
-	Steps []NextStep
+	Facts StepFacts
+}
+
+// WithFacts is a tool's result with its facts when someone may be offered next steps: not an unattended run, not a connector chat, and
+// only when there are facts. Otherwise it is the plain text.
+func WithFacts(ctx context.Context, text string, facts StepFacts) any {
+	if facts.Empty() || IsUnattendedRun(ctx) || OriginConnector(ctx) != "" {
+		return text
+	}
+	return FactsResult{Text: text, Facts: facts}
 }
 
 // UnavailableReason is the short reason a ToolUnavailableError in err's chain carries, or err's own text when there is

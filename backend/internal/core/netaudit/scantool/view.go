@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"llm-proxy/internal/core/netaudit"
+	"llm-proxy/models"
 )
 
 // The model is not given the raw scan result. A /24 result run through the agent's tool-result cap lost its middle (the model saw 5
@@ -73,9 +74,9 @@ func viewOf(res netaudit.Result, facts map[string]netaudit.DeviceFact) scanView 
 
 // The device words: approved, not approved yet, and not on the device list at all (the inventory never saw it, so it has no kind).
 const (
-	deviceKnown    = "known"
-	deviceNew      = "new"
-	deviceUnlisted = "unlisted"
+	deviceKnown    = string(models.StandingKnown)
+	deviceNew      = string(models.StandingNew)
+	deviceUnlisted = string(models.StandingUnlisted)
 )
 
 // deviceWord is how the view says whether the operator approved a device.

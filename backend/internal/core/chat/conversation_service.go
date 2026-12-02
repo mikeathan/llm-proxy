@@ -12,6 +12,7 @@ import (
 	"llm-proxy/internal/core/assistant/profile"
 	"llm-proxy/internal/core/assistant/usage"
 	"llm-proxy/internal/core/memorycapture"
+	"llm-proxy/internal/core/nextsteps"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/run"
 	"llm-proxy/internal/core/tools"
@@ -127,8 +128,59 @@ func (s *conversationService) Execute(ctx context.Context, req ExecuteRequest) (
 		return s.handleErrorResult(session, workspaceID, reply, updatedHistory, llmHistory, events, log, agErr)
 	}
 
-	// 9. Persist final history
-	return s.handleSuccessResult(session, workspaceID, reply, updatedHistory, llmHistory, events, log), nil
+	// 9. Persist final history, then offer the owner next steps while the turn still holds its claim
+	result := s.handleSuccessResult(session, workspaceID, reply, updatedHistory, llmHistory, events, log)
+	s.offerNextSteps(execCtx, req, nextStepsCall{sessionID: session.ID, model: modelName, run: agent.StepsRun(execCtx)})
+	return result, nil
+}
+
+// Bounds of the next-steps call (ADR-0095): a short answer (thinking off on a local model), and a time limit so it never holds a turn
+// for long.
+const (
+	nextStepsTimeout     = 20 * time.Second
+	nextStepsMaxTokens   = 2048 // room for a cloud model that still reasons; a short answer costs nothing extra
+	nextStepsTemperature = 0.2
+	nextStepsEventPrefix = "sse_steps_"
+)
+
+// nextStepsCall is what one turn's next steps are asked from.
+type nextStepsCall struct {
+	sessionID, model string
+	run              nextsteps.Run
+}
+
+// offerNextSteps asks the turn's model which next steps fit and sends the checked steps to the chat. It runs only when a capability tool
+// ran in an attended web chat (Agent.StepsRun), after the answer is saved and published, inside the turn, so Stop or the next message
+// cancels it. A failure shows no steps and is logged without the prompt.
+func (s *conversationService) offerNextSteps(ctx context.Context, req ExecuteRequest, call nextStepsCall) {
+	if !call.run.Wanted() || req.Client == nil || req.Events == nil {
+		return
+	}
+	if req.Answered != nil {
+		req.Answered()
+	}
+	ctx, cancel := context.WithTimeout(ctx, nextStepsTimeout)
+	defer cancel()
+	model := Completer{Client: req.Client, Model: call.model, MaxTokens: nextStepsMaxTokens, Temperature: nextStepsTemperature}
+	steps, err := nextsteps.Pick(ctx, model, nextsteps.Input{Message: req.Message, Run: call.run})
+	if err != nil {
+		if !errors.Is(err, context.Canceled) && req.Log != nil {
+			req.Log.Warn("next steps were not offered", "error", err, "session", call.sessionID)
+		}
+		return
+	}
+	if len(steps) == 0 {
+		return
+	}
+	workspaceID := cmp.Or(req.WorkspaceID, defaultWorkspaceID)
+	req.Events.Publish(workspaceID, assistant.AgentEvent{
+		ID:             fmt.Sprintf("%s%d", nextStepsEventPrefix, time.Now().UnixNano()),
+		Type:           assistant.EventNextSteps,
+		Channel:        assistant.ChannelAssistant,
+		ConversationID: call.sessionID,
+		Payload:        assistant.NextStepsPayload{Steps: steps, WorkspaceID: workspaceID},
+		Timestamp:      time.Now(),
+	})
 }
 
 // startTurnRun attaches a run record to the turn's user message — the last
