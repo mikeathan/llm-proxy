@@ -22,16 +22,18 @@ const STEPS = [
 ]
 
 const event = (id: string, type: string, payload: object) => `event: agent_update\ndata: ${JSON.stringify({ id, type, channel: 'assistant', conversation_id: CONV, payload })}\n\n`
-// The run as the server sends it: started, the answer, done, and then the next steps, which are asked for after the answer.
-const liveBody = () => [
+// The run as the server sends it: started, the answer, done, then "steps are coming" and the next steps, which are asked for after the
+// answer. A stream that ends before the steps shows the wait.
+const liveBody = (withSteps: boolean) => [
   'event: ping\ndata: {}\n\n',
   event('ev-start-1', 'lifecycle', { phase: 'session_started', conversation_id: CONV, workspace_id: WORKSPACE, snippet: 'Scan my network for devices' }),
   event('ev-answer-1', 'lifecycle', { phase: 'completed', content: ANSWER }),
   event('ev-done-1', 'lifecycle', { phase: 'session_completed', conversation_id: CONV, workspace_id: WORKSPACE }),
-  event('ev-steps-1', 'next_steps', { steps: STEPS, workspace_id: WORKSPACE }),
+  event('ev-wait-1', 'next_steps', { steps: null, pending: true, workspace_id: WORKSPACE }),
+  ...(withSteps ? [event('ev-steps-1', 'next_steps', { steps: STEPS, workspace_id: WORKSPACE })] : []),
 ].join('')
 
-async function open(page: Page) {
+async function open(page: Page, withSteps = true) {
   await mockAdminApi(page, {
     answers: {
       '/dispatcher/workspaces': [{ id: WORKSPACE }],
@@ -40,7 +42,7 @@ async function open(page: Page) {
       '/active-runs': { holders: [], queued: [], lanes: [] },
     },
   })
-  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody() }))
+  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody(withSteps) }))
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
   await page.evaluate(() => document.fonts.ready)
@@ -65,4 +67,15 @@ test('the scan offers its next steps under the answer, and a tap fills the messa
   await chips.first().click()
   await expect(box(page)).toHaveValue(STEPS[0]!.prompt)
   await expect(box(page)).toBeFocused()
+})
+
+test('while the steps are picked a quiet line says so under the answer', async ({ page }, info) => {
+  await open(page, false)
+  const wait = page.locator('[data-test="next-steps-waiting"]')
+  await expect(wait).toHaveText('Finding next steps…')
+  await expect(page.locator('[data-test="next-step"]')).toHaveCount(0)
+  const answer = (await page.getByText('16 devices answered').boundingBox())!
+  expect((await wait.boundingBox())!.y).toBeGreaterThan(answer.y)
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'next-steps-waiting')
 })

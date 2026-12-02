@@ -607,6 +607,7 @@ export function useAssistant() {
     dismissDraft: drafts.dismiss,
     markDraftSaved: drafts.markSaved,
     nextSteps: nextSteps.visible,
+    nextStepsWaiting: nextSteps.waiting,
     sseConnected,
     connectSSE,
     thinking,

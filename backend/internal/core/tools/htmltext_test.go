@@ -199,8 +199,8 @@ func TestPageHead_CutsAtTheEndOnARuneBoundary(t *testing.T) {
 	}
 	long := strings.Repeat("é", proxy.MaxReturnChars)
 	got := pageHead(long, 0, proxy.MaxReturnChars)
-	if !utf8.ValidString(got) || !strings.HasSuffix(got, "the rest was cut]") || encodedLen(got) > proxy.MaxReturnChars {
-		t.Errorf("bad cut: valid=%v encoded=%d", utf8.ValidString(got), encodedLen(got))
+	if !utf8.ValidString(got) || !strings.HasSuffix(got, "the rest was cut]") || proxy.EncodedLen(got) > proxy.MaxReturnChars {
+		t.Errorf("bad cut: valid=%v encoded=%d", utf8.ValidString(got), proxy.EncodedLen(got))
 	}
 }
 
@@ -252,8 +252,8 @@ func TestFetchedText_FitsTheResultCapAfterJSONEscaping(t *testing.T) {
 func TestPageHead_ShortTextThatGrowsWhenEncodedDoesNotPanic(t *testing.T) {
 	text := strings.Repeat(`"<&>"`, 580) // 2900 characters, about 5500 once JSON-encoded
 	got := pageHead(text, 0, proxy.MaxReturnChars)
-	if encodedLen(got) > proxy.MaxReturnChars || !strings.HasSuffix(got, "the rest was cut]") {
-		t.Errorf("bad cut: encoded=%d", encodedLen(got))
+	if proxy.EncodedLen(got) > proxy.MaxReturnChars || !strings.HasSuffix(got, "the rest was cut]") {
+		t.Errorf("bad cut: encoded=%d", proxy.EncodedLen(got))
 	}
 }
 
@@ -275,7 +275,7 @@ func TestFetchedText_SizeLimitNoteKeepsTheResultUnderTheCap(t *testing.T) {
 	if !strings.HasSuffix(got, "(content truncated by network guardrails)") {
 		t.Fatalf("the size-limit note is missing: %q", got[len(got)-80:])
 	}
-	if n := encodedLen(got); n > proxy.MaxReturnChars {
+	if n := proxy.EncodedLen(got); n > proxy.MaxReturnChars {
 		t.Errorf("encodes to %d, over the %d cap, so the page opening would be cut again", n, proxy.MaxReturnChars)
 	}
 }
@@ -298,12 +298,12 @@ func TestFetchedText_PageHeadFollowsTheCallsCap(t *testing.T) {
 		text string
 		cap  int
 	}{{small, proxy.MaxReturnChars}, {big, 8650}} {
-		if n := encodedLen(c.text); n > c.cap {
+		if n := proxy.EncodedLen(c.text); n > c.cap {
 			t.Errorf("encodes to %d, over its cap of %d", n, c.cap)
 		}
 	}
 	withNote := shown("text/html", page, true, 8650)
-	if n := encodedLen(withNote); n > 8650 || !strings.HasSuffix(withNote, "(content truncated by network guardrails)") {
+	if n := proxy.EncodedLen(withNote); n > 8650 || !strings.HasSuffix(withNote, "(content truncated by network guardrails)") {
 		t.Errorf("the size-limit note stays inside a larger cap: %d", n)
 	}
 }

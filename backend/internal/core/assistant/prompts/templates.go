@@ -590,6 +590,7 @@ Rules:
 - Pick at most 3 actions from the list, the most useful first.
 - Use only the actions listed and only the values listed under "Values".
 - Do not repeat what the owner just did.
+- Pick only an action that follows from what the owner asked or what the tools found. An unrelated step is worse than none.
 - If no action fits, reply with {"steps":[]}.
 
 Reply with ONLY JSON and no other text, for example:

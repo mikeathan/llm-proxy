@@ -31,6 +31,16 @@ grow, and a chat that ran no capability tool pays nothing. The chips arrive a fe
 shows no chips. A new kind of suggestion needs a table row and facts from its tool. The request is after the answer, so ADR-0005 (no
 extra call in front of a run) is untouched.
 
+## Amendment 2026-12-02 (v0.153.0): topics, facts the model read, and a visible wait
+The first live use showed three gaps. A secrets check was followed by network steps, because the only actions left were off topic and
+the model picked the least bad. An "Explain" chip named an audit finding the model never read: the result was over the agent's result cap
+and was cut in the middle, while the facts came from the whole list. And the chips arrived seconds after an answer that looked final, so
+the owner thought there were none. Now each capability tool and each action has topics, and an action is shown only on the topic of a
+tool that ran (no action left, no request); a list tool fits its own output to the cap and reports facts only for what it listed, and the
+agent drops the facts of any result still over the cap; an explain step names where its finding came from; and the server says steps are
+coming before the request and always ends that wait. A model can still pick badly inside a topic; the prompt says an unrelated step is
+worse than none.
+
 ## Alternatives considered
 - **More fixed rules per tool** — what 2.95 did; the owner rejected the upkeep and the lack of fit.
 - **A tool the model calls to end its turn with suggestions** — the repo removed a completion tool for the same reasons (ADR-0003):

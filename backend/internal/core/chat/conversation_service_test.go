@@ -1572,12 +1572,19 @@ func TestConversationService_ACapabilityChatIsFollowedByNextSteps(t *testing.T) 
 			completedAt = i
 		}
 	}
-	if len(steps) != 1 || steps[0].ConversationID != "conv_steps" {
+	// Two events: steps are coming, then the steps.
+	if len(steps) != 2 || steps[0].ConversationID != "conv_steps" || steps[1].ConversationID != "conv_steps" {
 		t.Fatalf("next_steps events = %+v", steps)
 	}
-	p := steps[0].Payload.(assistant.NextStepsPayload)
-	want := models.NextStep{Label: "Explain New listening port", Prompt: "Explain the New listening port finding and what I can do about it."}
-	if len(p.Steps) != 1 || p.Steps[0] != want {
+	if wait := steps[0].Payload.(assistant.NextStepsPayload); !wait.Pending || len(wait.Steps) != 0 {
+		t.Errorf("the first event must say steps are coming: %+v", wait)
+	}
+	if steps[0].ID == steps[1].ID {
+		t.Errorf("the two events share the id %s, so a client that drops repeats would miss the steps", steps[0].ID)
+	}
+	p := steps[1].Payload.(assistant.NextStepsPayload)
+	want := models.NextStep{Label: "Explain New listening port", Prompt: `Explain the finding "New listening port" in the check of this computer and what I can do about it.`}
+	if p.Pending || len(p.Steps) != 1 || p.Steps[0] != want {
 		t.Errorf("steps = %+v (a check that was not found and a rerun of the check are dropped)", p.Steps)
 	}
 	if completedAt < 0 || stepsAt < completedAt {
@@ -1614,7 +1621,21 @@ func TestConversationService_APlainChatAsksForNoNextSteps(t *testing.T) {
 	}
 }
 
-// A model that fails or answers nonsense shows no steps; the turn still succeeds.
+// A run with no step on the topic of what ran (a secrets check, whose only step is itself) asks nothing and says nothing is coming.
+func TestOfferNextSteps_NothingOfferableSendsNothing(t *testing.T) {
+	var run nextsteps.Run
+	run.Offered = []string{models.ToolAgentSecrets, models.ToolNetworkFindings, models.ToolHostCheck}
+	run.Add(models.ToolAgentSecrets, models.StepFacts{})
+	pub := &mockEventPublisher{}
+	svc := &conversationService{}
+	svc.offerNextSteps(context.Background(), ExecuteRequest{WorkspaceID: "ws", Client: replyClient{content: `{"steps":[{"action":"host_check"}]}`, field: proxy.ReasoningFieldBudget}, Events: pub, Log: logging.NewNopLogger()},
+		nextStepsCall{sessionID: "c", model: "m", run: run})
+	if len(pub.Published) != 0 {
+		t.Errorf("published %+v", pub.Published)
+	}
+}
+
+// A model that fails or answers nonsense shows no steps, and the chat's wait still ends; the turn still succeeds.
 func TestOfferNextSteps_AFailedPickShowsNothing(t *testing.T) {
 	var run nextsteps.Run
 	run.Offered = []string{models.ToolNetworkScan}
@@ -1627,8 +1648,11 @@ func TestOfferNextSteps_AFailedPickShowsNothing(t *testing.T) {
 		svc := &conversationService{}
 		svc.offerNextSteps(context.Background(), ExecuteRequest{WorkspaceID: "ws", Client: client, Events: pub, Log: logging.NewNopLogger()},
 			nextStepsCall{sessionID: "c", model: "m", run: run})
-		if len(pub.Published) != 0 {
-			t.Errorf("%s: published %+v", name, pub.Published)
+		if len(pub.Published) != 2 {
+			t.Fatalf("%s: published %+v, want the wait and its end", name, pub.Published)
+		}
+		if end := pub.Published[1].Payload.(assistant.NextStepsPayload); end.Pending || len(end.Steps) != 0 {
+			t.Errorf("%s: the second event must end the wait with no steps: %+v", name, end)
 		}
 	}
 }

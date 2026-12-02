@@ -19,6 +19,12 @@ func TestActionTable_IDsAreUniqueAndEveryRowIsComplete(t *testing.T) {
 		if a.rerun && len(a.tools) == 0 {
 			t.Errorf("action %s reruns no tool", a.id)
 		}
+		if len(a.topics) == 0 {
+			t.Errorf("action %s has no topic, so it is never offered", a.id)
+		}
+		if a.rerun && len(toolTopics[a.tools[0]]) == 0 {
+			t.Errorf("action %s reruns %s, which is not a capability tool", a.id, a.tools[0])
+		}
 	}
 }
 

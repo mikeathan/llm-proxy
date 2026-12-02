@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { useNextSteps } from '../../../composables/assistant/useNextSteps'
 import type { NextStepsPayload } from '../../../types/setup'
@@ -29,5 +29,45 @@ describe('useNextSteps', () => {
     expect(s.visible.value).toEqual([])
     s.offer('conv-1', 'ev-2', payload('Run this scan every night'))
     expect(s.visible.value.map((x) => x.prompt)).toEqual(['Run this scan every night.'])
+  })
+
+  describe('the wait while steps are picked', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    const pending: NextStepsPayload = { workspace_id: 'workspace-1', steps: null, pending: true }
+
+    it('waits from the pending event until the steps arrive, in that conversation only', () => {
+      const current = ref<string | null>('conv-1')
+      const s = useNextSteps(current)
+      s.offer('conv-1', 'ev-1', pending)
+      expect(s.waiting.value).toBe(true)
+      current.value = 'conv-2'
+      expect(s.waiting.value).toBe(false)
+      current.value = 'conv-1'
+      s.offer('conv-1', 'ev-2', payload('Check this computer for changes'))
+      expect(s.waiting.value).toBe(false)
+      expect(s.visible.value.map((x) => x.label)).toEqual(['Check this computer for changes'])
+    })
+
+    it('an end with no steps (null from a failed pick) ends the wait and shows nothing', () => {
+      const s = useNextSteps(ref('conv-1'))
+      s.offer('conv-1', 'ev-1', pending)
+      s.offer('conv-1', 'ev-2', { workspace_id: 'workspace-1', steps: null })
+      expect(s.waiting.value).toBe(false)
+      expect(s.visible.value).toEqual([])
+    })
+
+    it('a new message ends the wait, and a lost end times out', () => {
+      const s = useNextSteps(ref('conv-1'))
+      s.offer('conv-1', 'ev-1', pending)
+      s.clear('conv-1')
+      expect(s.waiting.value).toBe(false)
+      s.offer('conv-1', 'ev-2', pending)
+      vi.advanceTimersByTime(29_999)
+      expect(s.waiting.value).toBe(true)
+      vi.advanceTimersByTime(1)
+      expect(s.waiting.value).toBe(false)
+    })
   })
 })

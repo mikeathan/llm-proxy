@@ -89,10 +89,25 @@ func TestSteps_AtMostThreeNoneTwiceNoRepeatOfTheOwner(t *testing.T) {
 func TestSteps_NoValueActionWhoseToolJustRanIsDropped(t *testing.T) {
 	var r Run
 	r.Offered = allTools
-	r.Add(models.ToolAgentSecrets, models.StepFacts{})
-	got := pickWith(t, r, "any secrets in my agent files?", `{"steps":[{"action":"agent_secrets"},{"action":"host_check"}]}`)
+	r.Add(models.ToolNetworkFindings, models.StepFacts{})
+	got := pickWith(t, r, "what did the audit find?", `{"steps":[{"action":"audit_findings"},{"action":"host_check"}]}`)
 	if len(got) != 1 || got[0].Label != "Check this computer for changes" {
 		t.Fatalf("steps = %+v, want only the computer check", got)
+	}
+}
+
+// A step's sentence says where its finding came from, so the model can look it up again when the result has left its context.
+func TestSteps_AnExplainedPortSaysWhereItWasFound(t *testing.T) {
+	var r Run
+	r.Offered = allTools
+	r.Add(models.ToolNetworkFindings, models.StepFacts{
+		Devices: []models.StepDevice{{Address: "192.168.1.1"}},
+		Ports:   []models.StepPort{{Address: "192.168.1.1", Port: 8443}},
+	})
+	got := pickWith(t, r, "what did the audit find?", `{"steps":[{"action":"explain_port","address":"192.168.1.1","port":8443}]}`)
+	want := "Explain what was found on 192.168.1.1 port 8443 in my last network audit and what I can do about it."
+	if len(got) != 1 || got[0].Prompt != want {
+		t.Fatalf("steps = %+v, want %q", got, want)
 	}
 }
 
@@ -102,7 +117,7 @@ func TestSteps_ComputerCheckFindingsAreExplainedByTheirTitle(t *testing.T) {
 	r.Add(models.ToolHostCheck, models.StepFacts{Checks: []models.StepCheck{{ID: "new_listener", Title: "New listening port"}}})
 	got := pickWith(t, r, "Check this computer", `{"steps":[{"action":"explain_check","check":"new_listener"},{"action":"host_check_daily"}]}`)
 	want := []models.NextStep{
-		{Label: "Explain New listening port", Prompt: "Explain the New listening port finding and what I can do about it."},
+		{Label: "Explain New listening port", Prompt: `Explain the finding "New listening port" in the check of this computer and what I can do about it.`},
 		{Label: "Check this computer every day", Prompt: "Set up an automation that checks this computer every day."},
 	}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {

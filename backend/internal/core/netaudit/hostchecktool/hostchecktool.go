@@ -14,6 +14,7 @@ import (
 
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/netaudit"
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/toolregistry"
 	"llm-proxy/models"
 )
@@ -65,15 +66,29 @@ func answer(ctx context.Context, check Checker) (string, models.StepFacts, error
 	if err != nil {
 		return "", models.StepFacts{}, fmt.Errorf("failed to check this computer: %w", err)
 	}
-	shown, more := cut(look.Findings)
-	body, err := json.MarshalIndent(struct {
-		Findings []listed `json:"findings"`
-		More     int      `json:"more"`
-	}{shown, more}, "", "  ")
-	if err != nil {
-		return "", models.StepFacts{}, fmt.Errorf("failed to encode the check of this computer: %w", err)
+	// Worst first, at most maxListed, and then only what fits the call's result cap: the agent cuts a longer result in the middle, and
+	// every check a next step may name must be one the model read.
+	ordered := worstFirst(look.Findings)
+	text := func(n int) (string, error) {
+		more := len(look.Findings) - n
+		body, err := json.MarshalIndent(struct {
+			Findings []listed `json:"findings"`
+			More     int      `json:"more"`
+		}{listedOf(ordered[:n]), more}, "", "  ")
+		if err != nil {
+			return "", fmt.Errorf("failed to encode the check of this computer: %w", err)
+		}
+		return header(look, more) + "\n" + prompts.FenceData(string(body), prompts.SourceHost), nil
 	}
-	return header(look, more) + "\n" + prompts.FenceData(string(body), prompts.SourceHost), factsOf(look.Findings), nil
+	n, err := proxy.FitCount(min(len(ordered), maxListed), proxy.ResultCap(ctx), text)
+	if err != nil {
+		return "", models.StepFacts{}, err
+	}
+	out, err := text(n)
+	if err != nil {
+		return "", models.StepFacts{}, err
+	}
+	return out, factsOf(ordered[:n]), nil
 }
 
 // severityOrder is worst first.
@@ -92,25 +107,22 @@ func worstFirst(all []netaudit.Finding) []netaudit.Finding {
 	return out
 }
 
-// factsOf is each finding's check id and the program's own title, worst first. Evidence, paths and accounts stay out.
-func factsOf(all []netaudit.Finding) models.StepFacts {
+// factsOf is each listed finding's check id and the program's own title, in the order listed. Evidence, paths and accounts stay out.
+func factsOf(listedFindings []netaudit.Finding) models.StepFacts {
 	var f models.StepFacts
-	for _, finding := range worstFirst(all) {
+	for _, finding := range listedFindings {
 		f.Checks = append(f.Checks, models.StepCheck{ID: finding.Check, Title: titleOr(finding)})
 	}
 	return f
 }
 
-// cut keeps the worst findings first and states how many were left out.
-func cut(all []netaudit.Finding) ([]listed, int) {
-	var out []listed
-	for _, f := range worstFirst(all) {
-		out = append(out, listed{Check: titleOr(f), Severity: f.Severity, Port: f.Port, Proto: f.Proto, Version: f.Version, Evidence: f.Evidence, Details: f.Details})
+// listedOf is each finding as the model sees it.
+func listedOf(fs []netaudit.Finding) []listed {
+	out := make([]listed, len(fs))
+	for i, f := range fs {
+		out[i] = listed{Check: titleOr(f), Severity: f.Severity, Port: f.Port, Proto: f.Proto, Version: f.Version, Evidence: f.Evidence, Details: f.Details}
 	}
-	if len(out) > maxListed {
-		return out[:maxListed], len(out) - maxListed
-	}
-	return out, 0
+	return out
 }
 
 func titleOr(f netaudit.Finding) string {

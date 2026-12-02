@@ -66,7 +66,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, nextSteps,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -562,6 +562,7 @@ const handleDeleteGroup = async (ids: string[]) => {
         :panel="capabilityPanel"
         :compact="compact"
         :next-steps="nextSteps"
+        :next-steps-waiting="nextStepsWaiting"
         :turns-collapsed="insetCollapsed"
         :expanded-segments="expandedSegments"
         :is-inset-collapsed="isInsetCollapsed"

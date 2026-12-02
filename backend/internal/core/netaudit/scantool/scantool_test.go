@@ -458,7 +458,7 @@ func TestTool_AFullSubnetResultFitsTheResultCapWithNoCut(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := textOf(t, out)
-	if n := encodedSize(text); n > capChars {
+	if n := proxy.EncodedLen(text); n > capChars {
 		t.Errorf("the result is %d encoded characters, over the cap %d: the agent would cut its middle", n, capChars)
 	}
 	for _, h := range res.Hosts {
@@ -484,7 +484,7 @@ func TestTool_ASmallCapStatesWhatItLeavesOutAndNeverCutsAnEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := textOf(t, out)
-	if n := encodedSize(text); n > 3000 {
+	if n := proxy.EncodedLen(text); n > 3000 {
 		t.Errorf("encoded %d over the cap", n)
 	}
 	if !strings.Contains(text, "are not listed: say that the list is partial") {

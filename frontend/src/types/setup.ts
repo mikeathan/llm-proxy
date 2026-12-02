@@ -34,9 +34,11 @@ export interface NextStep {
   prompt: string
 }
 
-/** The live event payload (backend assistant.NextStepsPayload): steps the server wrote from the model's checked picks (ADR-0095), never the model's words. */
+/** The live event payload (backend assistant.NextStepsPayload): steps the server wrote from the model's checked picks (ADR-0095), never the model's words.
+ * `pending` marks the first of a pick's two events: steps are coming. The second carries the steps, or none (`steps` may be null). */
 export interface NextStepsPayload {
-  steps: NextStep[]
+  steps: NextStep[] | null
+  pending?: boolean
   workspace_id: string
 }
 

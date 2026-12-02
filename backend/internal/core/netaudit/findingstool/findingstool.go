@@ -15,6 +15,7 @@ import (
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/netaudit"
 	"llm-proxy/internal/core/netaudit/findingsview"
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/toolregistry"
 	"llm-proxy/models"
 )
@@ -81,7 +82,7 @@ func summarize(ctx context.Context, src Source, workspaceID string, audits []str
 	if !scanned {
 		return "network_findings: the network audit has not scanned yet, so there is nothing to report.", nil
 	}
-	text, facts, err := render(latest, len(audits))
+	text, facts, err := render(latest, len(audits), proxy.ResultCap(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -110,25 +111,39 @@ func latestOf(src Source, workspaceID string, audits []string) (findingsview.Rep
 	return best, found, nil
 }
 
-// render is the text the model reads and the facts of the findings it lists, for the owner's next steps (ADR-0095).
-func render(rep findingsview.Report, auditCount int) (string, models.StepFacts, error) {
+// render is the text the model reads and the facts of the findings it lists, for the owner's next steps (ADR-0095). The list is cut,
+// worst kept, to what fits the call's result cap (capChars), so the agent never cuts the result in the middle: every finding a next
+// step may name is one the model read. The ones left out are counted in "more".
+func render(rep findingsview.Report, auditCount, capChars int) (string, models.StepFacts, error) {
 	open, accepted := openFindings(rep.Findings)
 	picked, more := rank(open)
-	shown := listedOf(picked)
-	payload := struct {
-		ScannedAt string   `json:"scanned_at"`
-		FirstScan bool     `json:"first_scan,omitempty"`
-		DevicesUp int      `json:"devices_up"`
-		Unscanned []string `json:"unscanned,omitempty"`
-		Findings  []listed `json:"findings"`
-		More      int      `json:"more"`
-		Resolved  []gone   `json:"resolved,omitempty"`
-	}{rep.ScannedAt, rep.FirstScan, rep.DevicesUp, rep.Unscanned, shown, more, goneOf(rep.Resolved)}
-	body, err := json.MarshalIndent(payload, "", "  ")
-	if err != nil {
-		return "", models.StepFacts{}, fmt.Errorf("failed to encode the network audit result: %w", err)
+	head := header(rep, open, accepted, auditCount) + "\n"
+	resolved := goneOf(rep.Resolved)
+	text := func(n int) (string, error) {
+		payload := struct {
+			ScannedAt string   `json:"scanned_at"`
+			FirstScan bool     `json:"first_scan,omitempty"`
+			DevicesUp int      `json:"devices_up"`
+			Unscanned []string `json:"unscanned,omitempty"`
+			Findings  []listed `json:"findings"`
+			More      int      `json:"more"`
+			Resolved  []gone   `json:"resolved,omitempty"`
+		}{rep.ScannedAt, rep.FirstScan, rep.DevicesUp, rep.Unscanned, listedOf(picked[:n]), more + len(picked) - n, resolved}
+		body, err := json.MarshalIndent(payload, "", " ")
+		if err != nil {
+			return "", fmt.Errorf("failed to encode the network audit result: %w", err)
+		}
+		return head + prompts.FenceScanData(string(body)), nil
 	}
-	return header(rep, open, accepted, auditCount) + "\n" + prompts.FenceScanData(string(body)), factsOf(picked), nil
+	n, err := proxy.FitCount(len(picked), capChars, text)
+	if err != nil {
+		return "", models.StepFacts{}, err
+	}
+	out, err := text(n)
+	if err != nil {
+		return "", models.StepFacts{}, err
+	}
+	return out, factsOf(picked[:n]), nil
 }
 
 // factsOf is what the listed findings leave for next steps: each device that is an address, the port a finding is on, and a finding with

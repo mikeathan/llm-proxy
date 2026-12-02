@@ -17,25 +17,49 @@ const (
 	valueCheck
 )
 
-// values is a pick's checked values.
+// values is a pick's checked values. from is the tool that found the port.
 type values struct {
 	address string
 	port    int
+	from    string
 	check   models.StepCheck
 }
 
-// action is one thing the owner may be offered. tools must all have been offered to the chat; fits says the facts it needs are there.
-// rerun marks an action that only runs its tool again, so it is never offered right after that tool ran. label and prompt are the chip's
-// words, filled with checked values only.
+// sources says where a finding came from, so a step's sentence tells the model where to look again when the result has left its
+// context. A tool that is not here adds nothing to the sentence.
+var sources = map[string]string{
+	models.ToolNetworkScan:     "my scan",
+	models.ToolNetworkFindings: "my last network audit",
+	models.ToolHostCheck:       "the check of this computer",
+}
+
+// inSource is " in <where it came from>" for a fact's tool, or "".
+func inSource(tool string) string {
+	if s := sources[tool]; s != "" {
+		return " in " + s
+	}
+	return ""
+}
+
+// action is one thing the owner may be offered. topics are what it is about: it is offered only after a tool of one of them ran, so a
+// chat about one thing is never followed by steps about another. tools must all have been offered to the chat; fits says the facts it
+// needs are there. rerun marks an action that only runs its tool again, so it is never offered right after that tool ran. label and
+// prompt are the chip's words, filled with checked values only.
 type action struct {
 	id     string
 	about  string
+	topics []topic
 	tools  []string
 	takes  value
 	rerun  bool
 	fits   func(Run) bool
 	label  func(values, Run) string
 	prompt func(values, Run) string
+}
+
+// onTopic reports whether the action is about something a tool of the run was about.
+func (a action) onTopic(r Run) bool {
+	return slices.ContainsFunc(a.topics, r.about)
 }
 
 // justRan reports whether the action would only repeat a tool the chat just ran.
@@ -49,33 +73,38 @@ func fixed(s string) func(values, Run) string { return func(values, Run) string 
 // actionTable is every next step there is. Adding one is a row here and, when it needs values, facts from its tool.
 var actionTable = []action{
 	{
-		id: "scan_services", about: "scan one device for services and versions", tools: []string{models.ToolNetworkScan}, takes: valueAddress,
+		id: "scan_services", about: "scan one device for services and versions",
+		topics: []topic{topicNetwork}, tools: []string{models.ToolNetworkScan}, takes: valueAddress,
 		fits:   hasDevices,
 		label:  func(v values, _ Run) string { return "Look closer at " + v.address },
 		prompt: func(v values, _ Run) string { return "Scan " + v.address + " for services and versions." },
 	},
 	{
-		id: "scan_checks", about: "run the safety checks scan on one device", tools: []string{models.ToolNetworkScan}, takes: valueAddress,
+		id: "scan_checks", about: "run the safety checks scan on one device",
+		topics: []topic{topicNetwork}, tools: []string{models.ToolNetworkScan}, takes: valueAddress,
 		fits:   hasDevices,
 		label:  func(v values, _ Run) string { return "Run the checks on " + v.address },
 		prompt: func(v values, _ Run) string { return "Run the checks scan on " + v.address + "." },
 	},
 	{
-		id: "scan_all_services", about: "scan every device of the last scan for services", tools: []string{models.ToolNetworkScan},
+		id: "scan_all_services", about: "scan every device of the last scan for services",
+		topics: []topic{topicNetwork}, tools: []string{models.ToolNetworkScan},
 		fits:   func(r Run) bool { return shallowScan(r) && len(r.Facts.Devices) > 1 },
 		label:  fixed("Scan every device for services"),
 		prompt: func(_ values, r Run) string { return "Scan " + r.Facts.Scan.Scope + " for services and versions." },
 	},
 	{
-		id: "explain_port", about: "explain an open port or a finding on it and what to do about it", takes: valueAddress | valuePort,
+		id: "explain_port", about: "explain an open port or a finding on it and what to do about it",
+		topics: []topic{topicNetwork}, takes: valueAddress | valuePort,
 		fits:  func(r Run) bool { return len(r.Facts.Ports) > 0 },
 		label: func(v values, _ Run) string { return fmt.Sprintf("Explain port %d on %s", v.port, v.address) },
 		prompt: func(v values, _ Run) string {
-			return fmt.Sprintf("Explain what was found on %s port %d and what I can do about it.", v.address, v.port)
+			return fmt.Sprintf("Explain what was found on %s port %d%s and what I can do about it.", v.address, v.port, inSource(v.from))
 		},
 	},
 	{
-		id: "scan_nightly", about: "run the last scan every night as an automation", tools: []string{models.ToolNetworkScan, models.ToolDraftSetup},
+		id: "scan_nightly", about: "run the last scan every night as an automation",
+		topics: []topic{topicNetwork}, tools: []string{models.ToolNetworkScan, models.ToolDraftSetup},
 		fits:  func(r Run) bool { return r.Facts.Scan != nil },
 		label: fixed("Run this scan every night"),
 		prompt: func(_ values, r Run) string {
@@ -83,33 +112,39 @@ var actionTable = []action{
 		},
 	},
 	{
-		id: "audit_findings", about: "read what the last network audit found", tools: []string{models.ToolNetworkFindings}, rerun: true,
+		id: "audit_findings", about: "read what the last network audit found",
+		topics: []topic{topicNetwork, topicComputer}, tools: []string{models.ToolNetworkFindings}, rerun: true,
 		label: fixed("What did the last audit find?"), prompt: fixed("What did the last network audit find?"),
 	},
 	{
-		id: "audit_start", about: "start the network audit now", tools: []string{models.ToolAuditStart}, rerun: true,
+		id: "audit_start", about: "start the network audit now",
+		topics: []topic{topicNetwork}, tools: []string{models.ToolAuditStart}, rerun: true,
 		label: fixed("Start my network audit now"), prompt: fixed("Start my network audit now."),
 	},
 	{
-		id: "host_check", about: "check this computer for changes", tools: []string{models.ToolHostCheck}, rerun: true,
+		id: "host_check", about: "check this computer for changes",
+		topics: []topic{topicComputer}, tools: []string{models.ToolHostCheck}, rerun: true,
 		label: fixed("Check this computer for changes"), prompt: fixed("Check this computer for changes."),
 	},
 	{
-		id: "explain_check", about: "explain a finding and what to do about it", takes: valueCheck,
+		id: "explain_check", about: "explain a finding and what to do about it",
+		topics: []topic{topicNetwork, topicComputer}, takes: valueCheck,
 		fits:  func(r Run) bool { return len(r.Facts.Checks) > 0 },
 		label: func(v values, _ Run) string { return cut("Explain "+v.check.Title, maxLabelRunes) },
 		prompt: func(v values, _ Run) string {
-			return "Explain the " + v.check.Title + " finding and what I can do about it."
+			return "Explain the finding \"" + v.check.Title + "\"" + inSource(v.check.From) + " and what I can do about it."
 		},
 	},
 	{
-		id: "host_check_daily", about: "check this computer every day as an automation", tools: []string{models.ToolHostCheck, models.ToolDraftSetup},
+		id: "host_check_daily", about: "check this computer every day as an automation",
+		topics: []topic{topicComputer}, tools: []string{models.ToolHostCheck, models.ToolDraftSetup},
 		fits:   func(r Run) bool { return slices.Contains(r.Ran, models.ToolHostCheck) },
 		label:  fixed("Check this computer every day"),
 		prompt: fixed("Set up an automation that checks this computer every day."),
 	},
 	{
-		id: "agent_secrets", about: "look for secrets in agent files", tools: []string{models.ToolAgentSecrets}, rerun: true,
+		id: "agent_secrets", about: "look for secrets in agent files",
+		topics: []topic{topicWorkspaceFiles}, tools: []string{models.ToolAgentSecrets}, rerun: true,
 		label: fixed("Look for secrets in agent files"), prompt: fixed("Look for secrets in my agent files."),
 	},
 }

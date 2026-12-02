@@ -150,37 +150,38 @@ type nextStepsCall struct {
 }
 
 // offerNextSteps asks the turn's model which next steps fit and sends the checked steps to the chat. It runs only when a capability tool
-// ran in an attended web chat (Agent.StepsRun), after the answer is saved and published, inside the turn, so Stop or the next message
-// cancels it. A failure shows no steps and is logged without the prompt.
+// ran in an attended web chat (Agent.StepsRun) and an action fits, after the answer is saved and published, inside the turn, so Stop or
+// the next message cancels it. The chat is told first that steps are coming, and then always gets the steps or none, so its wait ends
+// on a failure, a cancel or a timeout too. A failure is logged without the prompt.
 func (s *conversationService) offerNextSteps(ctx context.Context, req ExecuteRequest, call nextStepsCall) {
-	if !call.run.Wanted() || req.Client == nil || req.Events == nil {
+	in := nextsteps.Input{Message: req.Message, Run: call.run}
+	if req.Client == nil || req.Events == nil || !nextsteps.Offerable(in) {
 		return
 	}
 	if req.Answered != nil {
 		req.Answered()
 	}
+	workspaceID := cmp.Or(req.WorkspaceID, defaultWorkspaceID)
+	publish := func(p assistant.NextStepsPayload) {
+		p.WorkspaceID = workspaceID
+		req.Events.Publish(workspaceID, assistant.AgentEvent{
+			ID:             fmt.Sprintf("%s%t_%d", nextStepsEventPrefix, p.Pending, time.Now().UnixNano()),
+			Type:           assistant.EventNextSteps,
+			Channel:        assistant.ChannelAssistant,
+			ConversationID: call.sessionID,
+			Payload:        p,
+			Timestamp:      time.Now(),
+		})
+	}
+	publish(assistant.NextStepsPayload{Pending: true})
 	ctx, cancel := context.WithTimeout(ctx, nextStepsTimeout)
 	defer cancel()
 	model := Completer{Client: req.Client, Model: call.model, MaxTokens: nextStepsMaxTokens, Temperature: nextStepsTemperature}
-	steps, err := nextsteps.Pick(ctx, model, nextsteps.Input{Message: req.Message, Run: call.run})
-	if err != nil {
-		if !errors.Is(err, context.Canceled) && req.Log != nil {
-			req.Log.Warn("next steps were not offered", "error", err, "session", call.sessionID)
-		}
-		return
+	steps, err := nextsteps.Pick(ctx, model, in)
+	if err != nil && !errors.Is(err, context.Canceled) && req.Log != nil {
+		req.Log.Warn("next steps were not offered", "error", err, "session", call.sessionID)
 	}
-	if len(steps) == 0 {
-		return
-	}
-	workspaceID := cmp.Or(req.WorkspaceID, defaultWorkspaceID)
-	req.Events.Publish(workspaceID, assistant.AgentEvent{
-		ID:             fmt.Sprintf("%s%d", nextStepsEventPrefix, time.Now().UnixNano()),
-		Type:           assistant.EventNextSteps,
-		Channel:        assistant.ChannelAssistant,
-		ConversationID: call.sessionID,
-		Payload:        assistant.NextStepsPayload{Steps: steps, WorkspaceID: workspaceID},
-		Timestamp:      time.Now(),
-	})
+	publish(assistant.NextStepsPayload{Steps: steps})
 }
 
 // startTurnRun attaches a run record to the turn's user message — the last

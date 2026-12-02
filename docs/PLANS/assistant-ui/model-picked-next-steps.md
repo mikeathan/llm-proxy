@@ -52,6 +52,9 @@ repeat of the tool that just ran.
 
 ## Remaining Work
 
-- Live check on vertex after merge: a discover scan, a services scan, a computer check; chips arrive a few seconds after the answer.
-- More actions when wanted (files in granted folders, reminders, Newsroom): one row each in `core/nextsteps`, the tool returns facts.
+- Live check on vertex of v0.152.0 done 2026-12-02 (learnings, admin-ui); its three gaps are fixed in v0.153.0 (SPEC-003 2.97). Live
+  check again after that merge: an audit question, an "Explain" chip from it, a computer check, a secrets check (no chips), and the
+  "Finding next steps…" line.
+- More actions when wanted (files in granted folders, reminders, Newsroom): one row each in `core/nextsteps` with its topic, a
+  `toolTopics` row for the tool, and facts from the tool. File steps wait on the owner (file names may be agent-written: fixed steps only?).
 - Chips are live only (not stored); unchanged from 2.95.

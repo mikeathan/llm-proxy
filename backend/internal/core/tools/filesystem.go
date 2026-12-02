@@ -235,7 +235,7 @@ func (f *FileSystemTools) ReadFile(ctx context.Context, path string) (string, er
 		return "", fmt.Errorf("failed to read file '%s': %w", path, err)
 	}
 
-	return truncatedFileRead(string(content), resultCapOf(ctx)), nil
+	return truncatedFileRead(string(content), proxy.ResultCap(ctx)), nil
 }
 
 // fileMarkerReserve is the room, in the encoded result, kept for the marker that stands where a long read leaves the
@@ -249,7 +249,7 @@ const fileMarkerReserve = 200
 // this wording read the missing part in 5 of 5). The whole result is sized to the cap once encoded, so appendToolResult's
 // second cut, which drops the middle of an over-long result, cannot remove the marker; it holds no "<", ">" or "&".
 func truncatedFileRead(raw string, capChars int) string {
-	if encodedLen(raw) <= capChars {
+	if proxy.EncodedLen(raw) <= capChars {
 		return raw
 	}
 	half := (capChars - fileMarkerReserve) / 2
@@ -275,7 +275,7 @@ func (f *FileSystemTools) ReadFileRange(ctx context.Context, path string, offset
 	if offset == nil && limit == nil {
 		return f.ReadFile(ctx, path)
 	}
-	capChars := resultCapOf(ctx)
+	capChars := proxy.ResultCap(ctx)
 	start, want := 0, capChars
 	if offset != nil {
 		start = *offset

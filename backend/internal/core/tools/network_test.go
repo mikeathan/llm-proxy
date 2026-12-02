@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
 	"net"
@@ -396,8 +397,8 @@ func TestNetworkTools_FetchURL_ReportsItsOwnCut(t *testing.T) {
 			t.Fatalf("%s: %v", path, err)
 		}
 		// The result must fit the cap once JSON-encoded, or the agent cuts it a second time and logs a second line.
-		if encodedLen(out) > 3000 {
-			t.Errorf("%s: the result is %d characters encoded, over the 3000 cap", path, encodedLen(out))
+		if proxy.EncodedLen(out) > 3000 {
+			t.Errorf("%s: the result is %d characters encoded, over the 3000 cap", path, proxy.EncodedLen(out))
 		}
 		return log.lines
 	}

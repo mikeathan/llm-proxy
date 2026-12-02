@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"llm-proxy/internal/core/netaudit"
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/models"
 )
 
@@ -17,7 +18,8 @@ func audits(names ...string) func(string) []string {
 
 func call(t *testing.T, check Checker) (string, error) {
 	t.Helper()
-	out, err := Module(check, audits("nightly")).Handlers[models.ToolHostCheck](context.Background(), "{}")
+	// A cap large enough for the whole list; TestHostCheck_FitsTheResultCap covers the cut.
+	out, err := Module(check, audits("nightly")).Handlers[models.ToolHostCheck](models.WithResultCap(context.Background(), 1<<20), "{}")
 	if r, ok := out.(models.FactsResult); ok {
 		return r.Text, err
 	}
@@ -144,5 +146,33 @@ func TestHostCheck_ALongListIsCutAndTheCutIsStated(t *testing.T) {
 	out, _ := call(t, looked(netaudit.HostLook{Findings: many}, nil))
 	if !strings.Contains(out, "40 findings") || !strings.Contains(out, "15 more") {
 		t.Errorf("the count and the cut must be stated:\n%s", out)
+	}
+}
+
+// The agent cuts a result over the call's cap in the middle: the list is cut, worst kept, to what fits, and the checks a next step may
+// name are the ones listed.
+func TestHostCheck_FitsTheResultCap(t *testing.T) {
+	var many []netaudit.Finding
+	for i := range 40 {
+		many = append(many, netaudit.Finding{Device: netaudit.HostDevice, Check: fmt.Sprintf("check_%02d", i), Port: 1000 + i, Proto: "tcp",
+			Severity: netaudit.SeverityMedium, Evidence: strings.Repeat("evidence that takes room ", 4)})
+	}
+	out, err := Module(looked(netaudit.HostLook{Findings: many}, nil), audits("nightly")).Handlers[models.ToolHostCheck](context.Background(), "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := out.(models.FactsResult)
+	if n := proxy.EncodedLen(res.Text); n > proxy.MaxReturnChars {
+		t.Fatalf("result is %d characters encoded, over the %d cap", n, proxy.MaxReturnChars)
+	}
+	listed := strings.Count(res.Text, `"port"`)
+	if listed == 0 || listed >= maxListed {
+		t.Fatalf("listed %d findings; want some cut to fit", listed)
+	}
+	if len(res.Facts.Checks) != listed {
+		t.Errorf("facts name %d checks, the model read %d findings", len(res.Facts.Checks), listed)
+	}
+	if !strings.Contains(res.Text, fmt.Sprintf("%d more are left out", 40-listed)) {
+		t.Errorf("the cut must be stated:\n%s", res.Text)
 	}
 }
