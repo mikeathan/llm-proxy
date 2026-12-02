@@ -1,4 +1,4 @@
-import type { PanelDef, PanelPiece, PanelPoint, PieceKind } from '../types/panels'
+import type { PanelDef, PanelPiece, PanelPoint, PanelRefresh, PieceKind } from '../types/panels'
 
 /** A panel's card id on the dashboard: the prefix and the panel's own id (the server keeps ids within the dashboard's bound). */
 export const PANEL_CARD_PREFIX = 'panel-'
@@ -15,7 +15,7 @@ const optText = (v: unknown) => v === undefined || isText(v)
 function isPiece(p: unknown): p is PanelPiece {
   return isRecord(p) && KINDS.includes(p.kind as PieceKind) && isText(p.title) && isText(p.tool)
     && (p.args === undefined || isRecord(p.args))
-    && optText(p.path) && optText(p.unit) && optText(p.label) && optText(p.value) && optText(p.x)
+    && optText(p.path) && optText(p.unit) && optText(p.label) && optText(p.value) && optText(p.x) && optText(p.time)
     && (p.good === undefined || (Array.isArray(p.good) && p.good.every(isText)))
     && (p.columns === undefined || (Array.isArray(p.columns) && p.columns.every((c) => isRecord(c) && isText(c.label) && isText(c.path))))
 }
@@ -24,7 +24,32 @@ function isPiece(p: unknown): p is PanelPiece {
 export function parsePanelDef(data: unknown): PanelDef | null {
   if (!isRecord(data) || !isText(data.id) || !data.id || !isText(data.title) || !Array.isArray(data.pieces) || !data.pieces.every(isPiece)) return null
   if (data.every !== undefined && typeof data.every !== 'number') return null
+  if (data.manual !== undefined && typeof data.manual !== 'boolean') return null
   return data as unknown as PanelDef
+}
+
+/** The server's default refresh period, in seconds, for a panel saved without one. */
+export const DEFAULT_EVERY = 60
+/** The shortest refresh the server allows (owner decision P6). */
+export const MIN_EVERY = 30
+
+/** How a panel refreshes, as the card's settings offer it. A period that is not one of the choices reads as the nearest longer one. */
+export function refreshOf(p: Pick<PanelDef, 'every' | 'manual'>): PanelRefresh {
+  if (p.manual) return 'manual'
+  const every = p.every ?? DEFAULT_EVERY
+  const choices: PanelRefresh[] = [60, 300, 900, 3600]
+  return choices.find((c) => typeof c === 'number' && c >= every) ?? 3600
+}
+
+/** The panel with a refresh chosen in the card's settings. */
+export function withRefresh(p: PanelDef, r: PanelRefresh): PanelDef {
+  return r === 'manual' ? { ...p, manual: true } : { ...p, every: r, manual: false }
+}
+
+/** How long a card waits between reads of its panel, or null when it reads only when shown and on Refresh. */
+export function pollMs(p: Pick<PanelDef, 'every' | 'manual'>): number | null {
+  if (p.manual) return null
+  return Math.max(p.every ?? DEFAULT_EVERY, MIN_EVERY) * 1000
 }
 
 /** The SVG polyline points of a line chart in a w × h box: x evenly spaced in order, y scaled to the values' own range (a flat line sits in the middle). */
@@ -58,4 +83,20 @@ export function argsText(args: Record<string, unknown> | undefined): string {
 /** A number as a panel shows it: whole numbers as they are, others to at most two places. */
 export function formatNumber(n: number): string {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100)
+}
+
+const EPOCH_MS_DIGITS = 12
+const EPOCH_S_DIGITS = 9
+
+/** A reading's own time (a piece's `at`) as an ISO time: an ISO or date text, or a Unix time in seconds or milliseconds; null when it is none. */
+export function readingTime(at: string): string | null {
+  const text = at.trim()
+  if (/^\d+(\.\d+)?$/.test(text)) {
+    const digits = text.split('.')[0]!.length
+    if (digits < EPOCH_S_DIGITS) return null
+    const ms = digits >= EPOCH_MS_DIGITS ? Number(text) : Number(text) * 1000
+    return new Date(ms).toISOString()
+  }
+  const ms = Date.parse(text)
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString()
 }

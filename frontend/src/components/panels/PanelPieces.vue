@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { chartPoints, formatNumber } from "../../domain/panels"
+import { chartPoints, formatNumber, readingTime } from "../../domain/panels"
+import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
 import type { PieceView } from "../../types/panels"
 
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
 // drawn as text only (never as HTML), and a piece that could not be read says why in its own place while the others still show.
 defineProps<{ pieces: readonly PieceView[] }>()
+
+// The reading's own time, when the piece names one: "as of 5 min ago", the full time on hover; a time that cannot be read is shown as given.
+const asOf = (at: string) => {
+  const iso = readingTime(at)
+  return iso ? { text: formatRelativeTime(iso), title: formatAbsoluteTime(iso) } : { text: at, title: at }
+}
 
 const CHART_W = 100
 const CHART_H = 32
@@ -79,6 +86,7 @@ const chartLabel = (p: PieceView) => {
       </svg>
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
+      <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>
     </li>
   </ul>
 </template>

@@ -25,16 +25,27 @@ describe('usePanelDrafts', () => {
     expect(cards.value).toHaveLength(0)
   })
 
-  it('an added card is frozen, and Not now stays said for that draft', () => {
+  it('an added card is frozen; a later change gets its own card; Not now stays said for that draft', () => {
     const { offer, cards, markAdded, dismiss } = usePanelDrafts(ref('a'), memoryStorage())
     offer('a', card(panel()))
     markAdded(cards.value[0]!.key)
     offer('a', card(panel('Changed')))
-    expect(cards.value[0]!.panel.title).toBe('TV')
-    dismiss(cards.value[0]!.key)
+    expect(cards.value.map((c) => c.panel.title)).toEqual(['TV', 'Changed'])
+    expect(cards.value[1]!.added).toBeUndefined()
+    offer('a', card(panel('Changed')))
     offer('a', card(panel()))
-    expect(cards.value).toHaveLength(0)
-    offer('a', card(panel('Other')))
+    expect(cards.value).toHaveLength(2)
+    dismiss(cards.value[1]!.key)
+    offer('a', card(panel('Changed')))
     expect(cards.value).toHaveLength(1)
+    offer('a', card(panel('Other')))
+    expect(cards.value).toHaveLength(2)
+  })
+
+  it('keeps the saved panel a draft replaces, and saves the panel without it', () => {
+    const { offer, cards } = usePanelDrafts(ref('a'), memoryStorage())
+    offer('a', { kind: PANEL_DRAFT_KIND, workspace_id: 'ws', data: { ...panel('TV now'), replaces: 'tv', replaces_title: 'TV' } })
+    expect(cards.value[0]!.replaces).toEqual({ id: 'tv', title: 'TV' })
+    expect(cards.value[0]!.panel).not.toHaveProperty('replaces')
   })
 })

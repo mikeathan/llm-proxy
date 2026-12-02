@@ -1,0 +1,42 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import PanelDraftCard from '../../../../components/AgentIde/assistant/PanelDraftCard.vue'
+import type { PanelDraftCard as Card } from '../../../../types/panels'
+
+const service = vi.hoisted(() => ({ add: vi.fn(), change: vi.fn(), preview: vi.fn(), list: vi.fn(), data: vi.fn(), remove: vi.fn() }))
+vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: service }))
+const placeOnHome = vi.hoisted(() => vi.fn())
+vi.mock('../../../../composables/panels/usePanelDraftActions', async (orig) => ({ ...(await orig<object>()), placeOnHome }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+
+const card = (over: Partial<Card> = {}): Card => ({
+  key: 'k', conversationId: 'c', workspace_id: 'ws', panel: { id: 'tv', title: 'TV now', pieces: [{ kind: 'number', title: 'Power', tool: 'source__tv', args: { read: 'power' } }] }, ...over,
+})
+
+describe('PanelDraftCard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    service.add.mockImplementation(async (p: unknown) => p)
+    service.change.mockImplementation(async (p: unknown) => p)
+  })
+
+  it('adds a new panel to Home', async () => {
+    const w = mount(PanelDraftCard, { props: { card: card() }, global: { stubs: { Icon: true } } })
+    expect(w.get('[data-test="panel-draft-add"]').text()).toBe('Add to Home')
+    await w.get('[data-test="panel-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(service.add).toHaveBeenCalled()
+    expect(service.change).not.toHaveBeenCalled()
+  })
+
+  it('replaces the saved panel it names, in place', async () => {
+    const w = mount(PanelDraftCard, { props: { card: card({ replaces: { id: 'tv', title: 'TV' } }) }, global: { stubs: { Icon: true } } })
+    expect(w.get('[data-test="panel-draft-replaces"]').text()).toContain('TV')
+    expect(w.get('[data-test="panel-draft-add"]').text()).toBe('Replace')
+    await w.get('[data-test="panel-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(service.change).toHaveBeenCalledWith(expect.objectContaining({ id: 'tv' }))
+    expect(service.add).not.toHaveBeenCalled()
+    expect(w.text()).toContain('Replaced')
+  })
+})

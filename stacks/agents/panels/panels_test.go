@@ -154,3 +154,35 @@ func TestResolve_Bounds(t *testing.T) {
 		t.Errorf("list bound: %d items, %d more", len(v.Pieces[0].Items), v.Pieces[0].More)
 	}
 }
+
+func TestCheck_ListsOnlyPiecesThatShowNothing(t *testing.T) {
+	empty := `{"status":"success","data":[{"expose":"power","values":[]}]}`
+	call := &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: empty}}}
+	p := Panel{Title: "TV", Pieces: []Piece{
+		{Kind: KindNumber, Title: "Power", Tool: tool, Path: "data[0].values[0].value"},
+		{Kind: KindList, Title: "Readings", Tool: tool, Path: "data[0].values", Label: "value"},
+	}}.Normalize()
+	got := Check(t.Context(), p, call, time.Now())
+	if len(got) != 1 || got[0].Piece != 1 || got[0].Title != "Power" || !strings.Contains(got[0].Problem, "nothing at") || !strings.Contains(got[0].Excerpt, `"values":[]`) {
+		t.Fatalf("check = %+v", got)
+	}
+	if len(call.calls) != 1 {
+		t.Errorf("one call for one tool and arguments: %v", call.calls)
+	}
+}
+
+func TestResolve_TheReadingsOwnTime(t *testing.T) {
+	call := &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: nodeherder}}}
+	p := Panel{Title: "G", Pieces: []Piece{{Kind: KindNumber, Title: "T", Tool: tool, Path: "data[0].values[0].value", Time: "data[0].values[0].formatted_time"}}}.Normalize()
+	if err := p.Validate(offered); err != nil {
+		t.Fatal(err)
+	}
+	v := Resolve(t.Context(), p, call, time.Now())
+	if v.Pieces[0].At != "2026-12-02T12:50:47Z" {
+		t.Errorf("at = %q", v.Pieces[0].At)
+	}
+	p.Pieces[0].Time = "a..b"
+	if err := p.Validate(offered); !errors.Is(err, ErrInvalid) {
+		t.Errorf("the time path is checked like the others: %v", err)
+	}
+}

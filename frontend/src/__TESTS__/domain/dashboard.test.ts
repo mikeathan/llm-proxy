@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addBoard, addCard, applyPreset, boardHasDetail, boardsToOffer, cardsToOffer, stackSourcesOf, sourceIsOn, isOnBoard, moveCard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf } from '../../domain/dashboard'
+import { addBoard, addCard, applyPreset, boardHasDetail, boardsToOffer, cardsToOffer, stackSourcesOf, sourceIsOn, isOnBoard, moveCard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf, removeCardEverywhere } from '../../domain/dashboard'
 import { BOARD_TEMPLATES, HOME_BOARD_ID, MAX_BOARDS, MAX_CARDS_PER_BOARD } from '../../constants/dashboard'
 import { CARD_DEFS } from '../../components/dashboard/cardRegistry'
 import type { DashboardBoard, DashboardCardDef, DashboardLayout } from '../../types/dashboard'
@@ -313,4 +313,15 @@ it('reconcile keeps panel cards it has no definition for', () => {
   expect(out.boards.find((b) => b.id === 'home')!.cards.map((c) => c.id)).toEqual(['panel-tv'])
   const edited = resizeCard(out, 'home', 'panel-tv', { cols: 12 })
   expect(edited.boards.find((b) => b.id === 'home')!.cards).toEqual([{ id: 'panel-tv', cols: 12, rows: 1 }])
+})
+
+describe('removeCardEverywhere', () => {
+  it('takes a card off every board and leaves the rest', () => {
+    const layout = { boards: [
+      { id: 'home', name: 'Home', cards: [{ id: 'panel-tv', cols: 6, rows: 1 }, { id: 'x', cols: 6, rows: 1 }] },
+      { id: 'b', name: 'B', cards: [{ id: 'panel-tv', cols: 6, rows: 1 }] },
+    ] } as unknown as Parameters<typeof removeCardEverywhere>[0]
+    const out = removeCardEverywhere(layout, 'panel-tv')
+    expect(out.boards.map((b) => b.cards.map((c) => c.id))).toEqual([['x'], []])
+  })
 })

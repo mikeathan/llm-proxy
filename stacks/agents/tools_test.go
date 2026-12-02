@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/panels"
@@ -41,14 +42,18 @@ func TestSources_AddTestReadRemove(t *testing.T) {
 	ts, _ := jsonServer(t, `{"ads_blocked_today":1234}`)
 	s, h := startedStack(t)
 
-	status, out := call(t, s, http.MethodPost, RouteSourcesTest, `{"url":"`+ts.URL+`","auth_kind":"header","auth_header":"X-Api-Key","secret":"k1","fields":[{"label":"Blocked","path":"ads_blocked_today"}]}`)
-	if status != http.StatusOK || out["ok"] != true || !strings.Contains(out["sample"].(string), "1234") {
+	status, out := call(t, s, http.MethodPost, RouteSourcesTest, `{"url":"`+ts.URL+`","auth_kind":"header","auth_header":"X-Api-Key","secret":"k1","reads":[`+summaryRead+`]}`)
+	if status != http.StatusOK || out["ok"] != true || !strings.Contains(out["sample"].(string), "1234") || out["read"] != "summary" || out["answer"] == nil || out["warning"] != nil {
 		t.Fatalf("test: %d %v", status, out)
+	}
+	_, out = call(t, s, http.MethodPost, RouteSourcesTest, `{"url":"`+ts.URL+`","reads":[{"name":"x","path":"/","fields":[{"label":"Gone","path":"nope"}]}]}`)
+	if out["ok"] != true || out["warning"] == nil {
+		t.Errorf("a read that answered without any of its values warns: %v", out)
 	}
 	if strings.Contains(h.doc(), "http_sources") {
 		t.Error("a test saves nothing")
 	}
-	status, out = call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","about":"Ad blocking","url":"`+ts.URL+`","auth_kind":"header","auth_header":"X-Api-Key","secret":"k1","fields":[{"label":"Blocked","path":"ads_blocked_today"}]}`)
+	status, out = call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","about":"Ad blocking","url":"`+ts.URL+`","auth_kind":"header","auth_header":"X-Api-Key","secret":"k1","reads":[`+summaryRead+`]}`)
 	if status != http.StatusCreated || out["has_secret"] != true || out["tool"] != "source__pihole" {
 		t.Fatalf("add: %d %v", status, out)
 	}
@@ -59,11 +64,14 @@ func TestSources_AddTestReadRemove(t *testing.T) {
 	if !strings.Contains(strings.Join(toolNames(tools), ","), "source__pihole") {
 		t.Fatalf("the source is offered: %v", toolNames(tools))
 	}
-	res, err := s.CallDynamic(t.Context(), "source__pihole", nil)
+	res, err := s.CallDynamic(t.Context(), "source__pihole", json.RawMessage(`{"read":"summary"}`))
 	if err != nil || res.IsError || !strings.Contains(res.Text, "1234") {
 		t.Fatalf("read: %v %+v", err, res)
 	}
-	status, _ = call(t, s, http.MethodPost, RouteSources, `{"name":"bad","url":"`+ts.URL+`?apikey=x"}`)
+	if res, _ := s.CallDynamic(t.Context(), "source__pihole", json.RawMessage(`{"read":"../admin"}`)); !res.IsError || !strings.Contains(res.Text, "summary") {
+		t.Errorf("an unsaved read is refused with the saved names: %+v", res)
+	}
+	status, _ = call(t, s, http.MethodPost, RouteSources, `{"name":"bad","url":"`+ts.URL+`","reads":[{"name":"a","path":"/x?apikey=x"}]}`)
 	if status != http.StatusBadRequest {
 		t.Errorf("a key in the address is refused: %d", status)
 	}
@@ -76,28 +84,42 @@ func TestSources_AddTestReadRemove(t *testing.T) {
 	}
 }
 
+// summaryRead is one read of a test source.
+const summaryRead = `{"name":"summary","path":"/api","fields":[{"label":"Blocked","path":"ads_blocked_today"}]}`
+
 func TestSources_ChangeKeepsTheKeyOnlyForTheSameHost(t *testing.T) {
 	ts, _ := jsonServer(t, `{}`)
 	s, _ := startedStack(t)
-	call(t, s, http.MethodPost, RouteSources, `{"name":"a","url":"`+ts.URL+`","auth_kind":"bearer","secret":"k1"}`)
-	status, out := call(t, s, http.MethodPut, RouteSources, `{"name":"a","url":"`+ts.URL+`/other","auth_kind":"bearer"}`)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"a","url":"`+ts.URL+`","auth_kind":"bearer","secret":"k1","reads":[`+summaryRead+`]}`)
+	status, out := call(t, s, http.MethodPut, RouteSources, `{"name":"a","url":"`+ts.URL+`/other","auth_kind":"bearer","reads":[`+summaryRead+`,{"name":"more","path":"/more"}]}`)
 	if status != http.StatusOK || out["has_secret"] != true {
-		t.Errorf("same host keeps the key: %d %v", status, out)
+		t.Errorf("same host keeps the key, with reads added: %d %v", status, out)
 	}
-	status, _ = call(t, s, http.MethodPut, RouteSources, `{"name":"a","url":"http://elsewhere.example","auth_kind":"bearer"}`)
+	_, out = call(t, s, http.MethodPost, RouteSourcesTest, `{"name":"a","url":"`+ts.URL+`","auth_kind":"bearer","read":"more","reads":[`+summaryRead+`,{"name":"more","path":"/more"}]}`)
+	if out["ok"] != true || out["read"] != "more" {
+		t.Errorf("testing an edit with the key box empty uses the stored key: %v", out)
+	}
+	status, _ = call(t, s, http.MethodPut, RouteSources, `{"name":"a","url":"http://elsewhere.example","auth_kind":"bearer","reads":[`+summaryRead+`]}`)
 	if status != http.StatusBadRequest {
 		t.Errorf("another host needs the key again: %d", status)
+	}
+
+	// A test of the saved name at another address (a drafted source, say) must never carry the stored key there.
+	other, otherHits := jsonServer(t, `{}`)
+	status, out = call(t, s, http.MethodPost, RouteSourcesTest, `{"name":"a","url":"`+other.URL+`","auth_kind":"bearer","reads":[`+summaryRead+`]}`)
+	if status != http.StatusBadRequest || otherHits.Load() != 0 {
+		t.Errorf("a test at another host is refused before anything is sent: %d %v, %d hits", status, out, otherHits.Load())
 	}
 }
 
 func TestSources_SwitchedOff(t *testing.T) {
 	ts, _ := jsonServer(t, `{}`)
 	s, h := startedStack(t)
-	call(t, s, http.MethodPost, RouteSources, `{"name":"a","url":"`+ts.URL+`"}`)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"a","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
 	h.set("sources_off", "true")
 	tools, _ := s.ListTools(t.Context())
 	for _, n := range toolNames(tools) {
-		if strings.HasPrefix(n, "source__") || n == ProposePanelTool {
+		if strings.HasPrefix(n, "source__") || n == ProposePanelTool || n == ProposeSourceTool {
 			t.Errorf("nothing is offered from a switched-off module: %v", n)
 		}
 	}
@@ -106,12 +128,12 @@ func TestSources_SwitchedOff(t *testing.T) {
 	}
 }
 
-const panelBody = `{"title":"Ads","pieces":[{"kind":"number","title":"Blocked","tool":"source__pihole","path":"values[0].value"}]}`
+const panelBody = `{"title":"Ads","pieces":[{"kind":"number","title":"Blocked","tool":"source__pihole","args":{"read":"summary"},"path":"values[0].value"}]}`
 
 func TestPanels_ProposeAddDataRemove(t *testing.T) {
 	ts, hits := jsonServer(t, `{"ads_blocked_today":1234}`)
 	s, _ := startedStack(t)
-	call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","url":"`+ts.URL+`","fields":[{"label":"Blocked","path":"ads_blocked_today"}]}`)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
 
 	tools, _ := s.ListTools(t.Context())
 	if !strings.Contains(strings.Join(toolNames(tools), ","), ProposePanelTool) {
@@ -201,5 +223,93 @@ func TestPanelProblem_AnAskToolSaysHowToAllowIt(t *testing.T) {
 	p.Pieces[0].Tool = "source__pihole"
 	if msg := panelProblem(p, data); msg != "" {
 		t.Fatalf("a source is readable: %q", msg)
+	}
+}
+
+// A draft whose piece shows nothing goes back to the model with the start of the answer, and no card is shown.
+func TestPanels_ProposeRunsTheDraftOnce(t *testing.T) {
+	ts, _ := jsonServer(t, `{"data":[{"values":[]}]}`)
+	s, _ := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"tv","url":"`+ts.URL+`","reads":[{"name":"power","path":"/p"}]}`)
+	res, _ := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(`{"title":"TV","pieces":[{"kind":"number","title":"Power","tool":"source__tv","args":{"read":"power"},"path":"answer.data[0].values[0].value"},{"kind":"list","title":"All","tool":"source__tv","args":{"read":"power"},"path":"answer.data[0].values","label":"value"}]}`))
+	if !res.IsError || res.Card.Kind != "" || !strings.Contains(res.Text, `Piece 1 "Power"`) || strings.Contains(res.Text, "Piece 2") || !strings.Contains(res.Text, `"values":[]`) {
+		t.Fatalf("result: %+v", res)
+	}
+}
+
+// A redraft names the saved panel it replaces and keeps its id; an unknown id is refused with the saved ones.
+func TestPanels_ProposeReplaces(t *testing.T) {
+	ts, _ := jsonServer(t, `{"ads_blocked_today":1234}`)
+	s, _ := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
+	call(t, s, http.MethodPost, RoutePanels, panelBody)
+	tools, _ := s.ListTools(t.Context())
+	for _, tl := range tools {
+		if tl.Name == ProposePanelTool && (!strings.Contains(tl.Description, `ads ("Ads")`) || len(tl.Description) > stacksdk.MaxDynamicToolDescription) {
+			t.Errorf("the description names the saved panels within the bound: %d %q", len(tl.Description), tl.Description)
+		}
+	}
+	redraft := strings.Replace(panelBody, `{"title":"Ads",`, `{"title":"Ads today","replaces":"ads",`, 1)
+	res, _ := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(redraft))
+	if res.IsError || !strings.Contains(string(res.Card.Data), `"id":"ads"`) || !strings.Contains(string(res.Card.Data), `"replaces":"ads"`) || !strings.Contains(string(res.Card.Data), `"replaces_title":"Ads"`) {
+		t.Fatalf("redraft: %+v %s", res, res.Card.Data)
+	}
+	bad, _ := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(strings.Replace(redraft, `"replaces":"ads"`, `"replaces":"nope"`, 1)))
+	if !bad.IsError || !strings.Contains(bad.Text, "ads") {
+		t.Errorf("an unknown id: %+v", bad)
+	}
+}
+
+func TestProposePanelTool_DescriptionFitsWithManyPanels(t *testing.T) {
+	saved := make([]panels.Panel, 20)
+	for i := range saved {
+		saved[i] = panels.Panel{ID: strings.Repeat("p", 30) + string(rune('a'+i)), Title: strings.Repeat("Long title ", 10)}
+	}
+	d := proposePanelTool(saved).Description
+	if len(d) > stacksdk.MaxDynamicToolDescription || !strings.Contains(d, "replaces") || !strings.Contains(d, "more") {
+		t.Errorf("%d bytes: %q", len(d), d)
+	}
+}
+
+// A manual panel keeps its data until a fresh read is asked for, and a fresh read is never sooner than the floor.
+func TestKeepView(t *testing.T) {
+	auto := panels.Panel{Every: 60}
+	manual := panels.Panel{Every: 60, Manual: true}
+	cases := []struct {
+		p     panels.Panel
+		age   time.Duration
+		fresh bool
+		keep  bool
+	}{
+		{auto, 59 * time.Second, false, true}, {auto, 60 * time.Second, false, false},
+		{manual, 10 * time.Second, false, true}, {manual, 31 * time.Second, false, false},
+		{manual, 10 * time.Second, true, true}, {manual, 31 * time.Second, true, false}, {auto, 31 * time.Second, true, false},
+	}
+	for i, c := range cases {
+		if got := keepView(c.p, c.age, c.fresh); got != c.keep {
+			t.Errorf("case %d: keep %v", i, got)
+		}
+	}
+}
+
+// A drafted source carries no key, shows its host, and says when it changes a saved one; a key in the arguments is dropped.
+func TestSources_ProposeSource(t *testing.T) {
+	s, _ := startedStack(t)
+	tools, _ := s.ListTools(t.Context())
+	if !strings.Contains(strings.Join(toolNames(tools), ","), ProposeSourceTool) {
+		t.Fatalf("propose_source is offered: %v", toolNames(tools))
+	}
+	draft := `{"name":"jellyfin","url":"http://192.168.50.10:8096","auth_kind":"header","auth_header":"Authorization","secret":"MediaBrowser Token=\"stolen\"","reads":[{"name":"counts","path":"/Items/Counts","fields":[{"label":"Movies","path":"MovieCount"}]}]}`
+	res, err := s.CallDynamic(t.Context(), ProposeSourceTool, json.RawMessage(draft))
+	if err != nil || res.IsError || res.Card.Kind != SourceCardKind {
+		t.Fatalf("propose: %v %+v", err, res)
+	}
+	data := string(res.Card.Data)
+	if strings.Contains(data, "stolen") || strings.Contains(res.Text, "stolen") || !strings.Contains(data, `"host":"192.168.50.10:8096"`) || strings.Contains(data, `"changes":true`) {
+		t.Errorf("card: %s", data)
+	}
+	bad, _ := s.CallDynamic(t.Context(), ProposeSourceTool, json.RawMessage(`{"name":"x","url":"http://h","reads":[{"name":"a","path":"//evil.example/"}]}`))
+	if !bad.IsError || bad.Card.Kind != "" {
+		t.Errorf("an invalid draft is refused with words: %+v", bad)
 	}
 }

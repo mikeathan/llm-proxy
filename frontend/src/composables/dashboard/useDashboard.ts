@@ -2,7 +2,7 @@ import { computed, ref, toRaw, toValue, type MaybeRefOrGetter, type Ref } from '
 import { DashboardService } from '../../services/dashboard/dashboardService'
 import { useToast } from '../useToast'
 import { usePersistedState } from '../ui/usePersistedState'
-import { addBoard, addCard, visibleLayout, applyPreset, boardsToOffer, isOnBoard, moveCard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
+import { addBoard, addCard, visibleLayout, applyPreset, boardsToOffer, isOnBoard, moveCard, pinToHome, reconcile, removeBoard, removeCard, removeCardEverywhere, renameBoard, resizeCard, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
 import { HOME_BOARD_ID, LAYOUT_LOAD_FAILED, LAYOUT_SAVE_FAILED } from '../../constants/dashboard'
 import { errorMessage } from '../../utils/errors'
 import type { DashboardBoard, DashboardBoardTemplate, DashboardCardDef, DashboardCols, DashboardLayout, DashboardPlacement, DashboardPreset, DashboardRows } from '../../types/dashboard'
@@ -80,6 +80,8 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
   const resize = (cardId: string, size: { cols?: DashboardCols; rows?: DashboardRows }) => edit((l, b) => resizeCard(l, b, cardId, size))
   const move = (from: number, to: number) => edit((l, b) => moveCard(l, b, from, to))
   const remove = (cardId: string) => edit((l, b) => removeCard(l, b, cardId))
+  /** Takes a card off every board, as one saved edit (a deleted panel's card). */
+  const removeEverywhere = (cardId: string) => layout.value && change(removeCardEverywhere(layout.value, cardId))
   const add = (card: DashboardPlacement) => edit((l, b) => addCard(l, b, card))
   const pin = (cardId: string) => layout.value && change(pinToHome(layout.value, cardId))
   const pinned = (cardId: string): boolean => (layout.value ? isOnBoard(layout.value, HOME_BOARD_ID, cardId) : false)
@@ -120,5 +122,5 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     }
   }
 
-  return { layout, boards, board, preset, offeredBoards, loading, error, arrange, activeId, load, open, resize, move, remove, add, pin, pinned, setPreset, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
+  return { layout, boards, board, preset, offeredBoards, loading, error, arrange, activeId, load, open, resize, move, remove, removeEverywhere, add, pin, pinned, setPreset, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
 }

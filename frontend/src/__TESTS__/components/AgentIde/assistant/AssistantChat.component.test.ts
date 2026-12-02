@@ -24,6 +24,8 @@ const a = {
   panelDraftCards: ref<unknown[]>([]),
   dismissPanelDraft: vi.fn(),
   markPanelDraftAdded: vi.fn(),
+  sourceDraftCards: ref<unknown[]>([]),
+  dismissSourceDraft: vi.fn(),
   thinking: ref(false),
   liveReasoning: ref(''),
   paused: ref(false),

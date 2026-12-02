@@ -1,4 +1,4 @@
-import type { BoardHintKey, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardCols, DashboardPreset, DashboardRows, DashboardSource } from '../types/dashboard'
+import type { BoardHintKey, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardCols, DashboardPreset, DashboardRows, DashboardSource } from '../types/dashboard'
 import type { ChoiceOption } from '../types/ui'
 
 // The dashboard's words and shipped layouts. The limits match core/dashboard on the server, which refuses more.
@@ -15,6 +15,8 @@ export const CARD_LIST_SCROLL: Record<DashboardCardSize, string> = { xs: '', sm:
 export const DASHBOARD_CARD_SIZE: InjectionKey<Ref<DashboardCardSize>> = Symbol('dashboard-card-size')
 /** Provided by a dashboard card to everything inside it: whether the card is on screen now. Polling inside a card pauses while it is not, and catches up when it returns. */
 export const DASHBOARD_CARD_VISIBLE: InjectionKey<Ref<boolean>> = Symbol('dashboard-card-visible')
+/** What a panel card may ask of the dashboard (DashboardView provides it). */
+export const DASHBOARD_PANEL_ACTIONS: InjectionKey<DashboardPanelActions> = Symbol('dashboard-panel-actions')
 /** A card narrower than this is small; narrower than the next, medium; otherwise large (in pixels of the card's own width). */
 export const SMALL_CARD_BELOW_PX = 300
 export const LARGE_CARD_FROM_PX = 560

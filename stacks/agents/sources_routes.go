@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"llm-proxy-stacks/agents/mcpclient"
@@ -19,26 +20,37 @@ const (
 	SourcesModuleID = "http_sources"
 	// RouteSources lists (GET), adds (POST), changes (PUT, the name in the body) and removes (DELETE, the name in the query) a source.
 	RouteSources = "/admin/api/sources"
-	// RouteSourcesTest reads a source once and shows what it answered, so the owner can pick its fields: a saved one named in the body, or
-	// the entry as typed when the body holds an address.
+	// RouteSourcesTest makes one read of a source once and shows what it answered, so the owner can pick its values: a saved source named in
+	// the body, or the entry as typed when the body holds an address; "read" names the read (the first when empty).
 	RouteSourcesTest    = "/admin/api/sources/test"
 	sourcesVaultPurpose = "sources"
-	// maxSample bounds the answer the test route shows.
+	// maxSample bounds the answer the test route shows as text.
 	maxSample = 8 * 1024
+	// maxTree bounds the answer the test route hands the form to pick values from; a larger one is shown only as text.
+	maxTree = 64 * 1024
+)
+
+// ProposeSourceTool is the tool the model drafts a source with; the chat shows the draft on a card whose button opens the form, filled in.
+// SourceCardKind is the kind of that card.
+const (
+	ProposeSourceTool = "propose_source"
+	SourceCardKind    = "source_draft"
 )
 
 var errSourcesOff = stacksdk.Errorf(stacksdk.CodeUnavailable, "HTTP sources are switched off: switch them on under Stacks")
 
 // sourceBody is what a route reads: an entry, and the sign-in value in the clear, which is sealed at once and never kept or returned.
 type sourceBody struct {
-	Name       string          `json:"name"`
-	About      string          `json:"about"`
-	URL        string          `json:"url"`
-	Enabled    *bool           `json:"enabled"`
-	AuthKind   string          `json:"auth_kind"`
-	AuthHeader string          `json:"auth_header"`
-	Secret     *string         `json:"secret"`
-	Fields     []sources.Field `json:"fields"`
+	Name       string         `json:"name"`
+	About      string         `json:"about"`
+	URL        string         `json:"url"`
+	Enabled    *bool          `json:"enabled"`
+	AuthKind   string         `json:"auth_kind"`
+	AuthHeader string         `json:"auth_header"`
+	Secret     *string        `json:"secret"`
+	Reads      []sources.Read `json:"reads"`
+	// Read names the read the test route makes.
+	Read string `json:"read"`
 }
 
 func (b sourceBody) entryOf() sources.Source {
@@ -48,8 +60,8 @@ func (b sourceBody) entryOf() sources.Source {
 	}
 	return sources.Source{
 		Name: b.Name, About: b.About, URL: b.URL, Enabled: enabled,
-		Auth:   mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
-		Fields: b.Fields,
+		Auth:  mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
+		Reads: b.Reads,
 	}.Normalize()
 }
 
@@ -63,7 +75,7 @@ type sourceView struct {
 	AuthKind   mcpclient.AuthKind `json:"auth_kind"`
 	AuthHeader string             `json:"auth_header,omitempty"`
 	HasSecret  bool               `json:"has_secret"`
-	Fields     []sources.Field    `json:"fields"`
+	Reads      []sources.Read     `json:"reads"`
 	Tool       string             `json:"tool"`
 }
 
@@ -74,17 +86,24 @@ func viewOfSource(s sources.Source) sourceView {
 	}
 	return sourceView{
 		Name: s.Name, About: s.About, URL: s.URL, Host: s.Host(), Enabled: s.Enabled, AuthKind: kind, AuthHeader: s.Auth.Header,
-		HasSecret: s.Auth.Sealed != "", Fields: append([]sources.Field{}, s.Fields...), Tool: sources.ToolName(s.Name),
+		HasSecret: s.Auth.Sealed != "", Reads: append([]sources.Read{}, s.Reads...), Tool: sources.ToolName(s.Name),
 	}
 }
 
-// testAnswer is what the test route says: whether the read worked, the fields it picked and a sample of the answer to pick more from.
+// testAnswer is what the test route says: whether the read worked, a warning when it answered without any of the values asked of it, the
+// values it picked, and the answer to pick more from (Answer when it is small enough to draw as a tree, Sample as text).
 type testAnswer struct {
 	OK      bool            `json:"ok"`
+	Read    string          `json:"read,omitempty"`
 	Problem string          `json:"problem,omitempty"`
+	Warning string          `json:"warning,omitempty"`
 	Values  []sources.Value `json:"values,omitempty"`
+	Answer  any             `json:"answer,omitempty"`
 	Sample  string          `json:"sample,omitempty"`
 }
+
+// warnAllMissing is the test route's warning for a read that answered without any of its values.
+const warnAllMissing = "it answered, but none of the values is in the answer: check the read's path, or pick the values from the answer below"
 
 type sourceRoute func(context.Context, *toolsState, stacksdk.Request) stacksdk.Response
 
@@ -235,33 +254,76 @@ func (s *Stack) sourcesTest(ctx context.Context, t *toolsState, req stacksdk.Req
 	if msg != "" {
 		return failure(http.StatusBadRequest, msg)
 	}
-	var src sources.Source
+	src, code, msg := s.sourceToTest(ctx, b)
+	if msg != "" {
+		return failure(code, msg)
+	}
+	rd, found := src.ReadNamed(b.Read)
+	if !found && b.Read == "" && len(src.Reads) > 0 {
+		rd, found = src.Reads[0], true
+	}
+	if !found {
+		return failure(http.StatusNotFound, "the source has no read by that name")
+	}
+	reading, err := t.reader.Fetch(ctx, src, rd)
+	if err != nil {
+		return ok(testAnswer{Read: rd.Name, Problem: err.Error()})
+	}
+	out := testAnswer{OK: true, Read: rd.Name, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body)}
+	if reading.AllMissing() {
+		out.Warning = warnAllMissing
+	}
+	return ok(out)
+}
+
+// sourceToTest is the saved source named in b when b has no address, else b's typed entry checked and with its sign-in sealed in memory.
+// On failure it gives the status and the message.
+func (s *Stack) sourceToTest(ctx context.Context, b sourceBody) (sources.Source, int, string) {
 	if b.URL == "" {
 		list := s.w.settings(ctx).Sources
 		at := slices.IndexFunc(list, func(o sources.Source) bool { return o.Name == b.Name })
 		if at < 0 {
-			return failure(http.StatusNotFound, "no source with that name")
+			return sources.Source{}, http.StatusNotFound, "no source with that name"
 		}
-		src = list[at]
-	} else {
-		if b.Name == "" {
-			b.Name = "test"
-		}
-		src = b.entryOf()
-		if err := src.Validate(); err != nil {
-			return failure(http.StatusBadRequest, sourceMessage(err))
-		}
-		sealed, msg := s.sealFor(ctx, sourcesVaultPurpose, src.Auth, b.Secret)
-		if msg != "" {
-			return failure(http.StatusBadRequest, msg)
-		}
-		src.Auth.Sealed = sealed
+		return list[at], 0, ""
 	}
-	reading, err := t.reader.Fetch(ctx, src)
-	if err != nil {
-		return ok(testAnswer{Problem: err.Error()})
+	if b.Name == "" {
+		b.Name = "test"
 	}
-	return ok(testAnswer{OK: true, Values: reading.Values, Sample: sample(reading.Body)})
+	src := b.entryOf()
+	if err := src.Validate(); err != nil {
+		return sources.Source{}, http.StatusBadRequest, sourceMessage(err)
+	}
+	sealed, msg := s.testSecret(ctx, src, b.Secret)
+	if msg != "" {
+		return sources.Source{}, http.StatusBadRequest, msg
+	}
+	src.Auth.Sealed = sealed
+	return src, 0, ""
+}
+
+// tree is the decoded answer when it is JSON and small enough for the form to draw and pick from, else nil.
+func tree(body any) any {
+	if _, isText := body.(string); isText {
+		return nil
+	}
+	b, err := json.Marshal(body)
+	if err != nil || len(b) > maxTree {
+		return nil
+	}
+	return body
+}
+
+// testSecret is the sealed value a typed entry is tested with: the one typed, or, for an edit of a saved source with the box left empty, the
+// stored one under the same rule as a save (same host, same sign-in).
+func (s *Stack) testSecret(ctx context.Context, src sources.Source, typed *string) (string, string) {
+	if typed == nil {
+		list := s.w.settings(ctx).Sources
+		if at := slices.IndexFunc(list, func(o sources.Source) bool { return o.Name == src.Name }); at >= 0 {
+			return s.keptOrNewSecret(ctx, list[at], src, nil)
+		}
+	}
+	return s.sealFor(ctx, sourcesVaultPurpose, src.Auth, typed)
 }
 
 // sample is the answer as indented JSON (or its text), cut for the screen.
@@ -291,4 +353,53 @@ func (s *Stack) saveSources(ctx context.Context, t *toolsState, list []sources.S
 	}
 	t.reader.Forget(list)
 	return nil
+}
+
+// proposeSourceDescription tells the model what a source is and that it never holds the key.
+const proposeSourceDescription = "Draft an HTTP source for the owner to set up: a service on their network or the internet (such as a media server or an ad blocker) " +
+	"with one base address and named reads, each a GET path under it (with its query) and, optionally, the values to pick out of its JSON answer " +
+	"(paths: keys joined by dots, [n] for a position, [*] for every item). Never ask for, and never put, a key or token anywhere: the owner types it in the form. " +
+	"The draft is shown on a card that opens the form filled in; the owner tests it and saves it. Nothing is saved or read by this tool."
+
+// proposeSourceSchema is the tool's argument schema: a source as the form holds it, with no sign-in value.
+const proposeSourceSchema = `{"type":"object","required":["name","url","reads"],"properties":{"name":{"type":"string","description":"lower-case letters, digits and hyphens, such as jellyfin"},"about":{"type":"string","description":"one line saying what it answers"},"url":{"type":"string","description":"the base address, such as http://192.168.50.10:8096, with no path to a read and no query"},"auth_kind":{"type":"string","enum":["none","bearer","header"]},"auth_header":{"type":"string","description":"the header's name when auth_kind is header, such as Authorization"},"reads":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","required":["name","path"],"properties":{"name":{"type":"string"},"path":{"type":"string","description":"starts with /, such as /Items/Counts"},"about":{"type":"string"},"fields":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}}}}`
+
+func proposeSourceTool() stacksdk.DynamicTool {
+	return stacksdk.DynamicTool{
+		Name: ProposeSourceTool, Title: "Propose an HTTP source", Source: "sources",
+		Description: proposeSourceDescription, Schema: json.RawMessage(proposeSourceSchema),
+	}
+}
+
+// sourceDraft is what a source draft card carries: the entry (never a sign-in value), its host in full for the owner to check, and whether
+// it changes a saved source of the same name.
+type sourceDraft struct {
+	sourceView
+	Changes bool `json:"changes,omitempty"`
+}
+
+// proposeSource checks a drafted source and hands it to the chat as a card. A secret in the arguments is dropped, never kept or shown: the
+// key is typed by the owner in the form (ADR-0098). Nothing is read: the owner tests the draft before saving it.
+func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolResult {
+	var b sourceBody
+	if err := json.Unmarshal(args, &b); err != nil {
+		return stacksdk.ToolResult{IsError: true, Text: "the arguments must be a source: a name, a base address and its reads"}
+	}
+	b.Secret, b.Enabled = nil, nil
+	src := b.entryOf()
+	if err := src.Validate(); err != nil {
+		return stacksdk.ToolResult{IsError: true, Text: sourceMessage(err)}
+	}
+	changes := slices.ContainsFunc(set.Sources, func(o sources.Source) bool { return o.Name == src.Name })
+	view := viewOfSource(src)
+	view.HasSecret = false
+	data, err := json.Marshal(sourceDraft{sourceView: view, Changes: changes})
+	if err != nil {
+		return stacksdk.ToolResult{IsError: true, Text: "the draft could not be written"}
+	}
+	text := "The source " + strconv.Quote(src.Name) + " at " + src.Host() + " is checked and shown to the owner on a card. It is not saved and was not read: the owner opens it, types the key if it needs one, tests it and saves it."
+	if changes {
+		text += " Saving it changes the saved source of that name."
+	}
+	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: SourceCardKind, Data: data}}
 }

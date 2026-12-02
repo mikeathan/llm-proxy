@@ -42,5 +42,6 @@ source and a panel are data the owner saves with the passphrase.
 
 ## Remaining Work
 
-All five slices are built on branch `sources-panels-mcp-guide` (v0.157.0; ADR-0097, SPEC-008 2.1, SPEC-003 2.101). Left: the owner's live
-check on vertex (step-up), listed in [the handoff](sources-and-panels-handoff-2026-12-02.md). Harvest and archive this plan after it.
+All five slices are built on branch `sources-panels-mcp-guide` (v0.157.0; ADR-0097, SPEC-008 2.1, SPEC-003 2.101). Merged as #357. The owner's
+vertex check (2026-12-02) passed the guide and found the issues that [services-and-panel-fixes.md](services-and-panel-fixes.md) fixes (v0.158.0).
+Harvest and archive this plan together with that one.

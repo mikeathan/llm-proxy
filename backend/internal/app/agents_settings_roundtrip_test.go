@@ -18,14 +18,14 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 		"sources_off": true,
 		"panels_off":  true,
 		"http_sources": []sources.Source{{
-			Name: "pihole", About: "Ad blocking", URL: "http://192.168.50.2/api", Enabled: true,
-			Auth:   mcpclient.Auth{Kind: mcpclient.AuthHeader, Header: "X-Api-Key", Sealed: "sealed"},
-			Fields: []sources.Field{{Label: "Blocked", Path: "a.b[0]", Unit: "q"}},
+			Name: "pihole", About: "Ad blocking", URL: "http://192.168.50.2", Enabled: true,
+			Auth:  mcpclient.Auth{Kind: mcpclient.AuthHeader, Header: "X-Api-Key", Sealed: "sealed"},
+			Reads: []sources.Read{{Name: "summary", Path: "/api?x=1", About: "today", Fields: []sources.Field{{Label: "Blocked", Path: "a.b[0]", Unit: "q"}}}},
 		}},
 		"panels": []panels.Panel{{
-			ID: "garden", Title: "Garden", Every: 60, Pieces: []panels.Piece{{
+			ID: "garden", Title: "Garden", Every: 60, Manual: true, Pieces: []panels.Piece{{
 				Kind: panels.KindTable, Title: "All", Tool: "mcp__nh__query", Args: json.RawMessage(`{"a":1,"b":["x"]}`),
-				Path: "data", Unit: "u", Good: []string{"ok"}, Label: "l", Value: "v", X: "x",
+				Path: "data", Unit: "u", Good: []string{"ok"}, Label: "l", Value: "v", X: "x", Time: "t",
 				Columns: []panels.Column{{Label: "Metric", Path: "expose", Unit: "c"}},
 			}},
 		}},

@@ -1,24 +1,8 @@
 import { ref } from 'vue'
 import { SourcesService } from '../../services/agents/sourcesService'
 import { errorMessage } from '../../utils/errors'
+import { bodyOf, formOf } from '../../domain/sources'
 import type { HttpSource, SourceBody, SourceForm, SourcesAnswer, SourceTestAnswer } from '../../types/panels'
-
-export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', secret: '', fields: [] })
-
-export const formOf = (s: HttpSource): SourceForm => ({
-  name: s.name, about: s.about ?? '', url: s.url, auth_kind: s.auth_kind, auth_header: s.auth_header ?? '', secret: '', fields: s.fields.map((f) => ({ ...f })),
-})
-
-/** The body a form sends: rows with no path are left out, and the key only when one was typed (an empty box keeps the stored one). */
-export function bodyOf(f: SourceForm): SourceBody {
-  const fields = f.fields.map((x) => ({ label: x.label.trim(), path: x.path.trim(), ...(x.unit?.trim() ? { unit: x.unit.trim() } : {}) })).filter((x) => x.path !== '')
-  return {
-    name: f.name.trim(), about: f.about.trim(), url: f.url.trim(), auth_kind: f.auth_kind,
-    ...(f.auth_kind === 'header' ? { auth_header: f.auth_header.trim() } : {}),
-    ...(f.auth_kind !== 'none' && f.secret !== '' ? { secret: f.secret } : {}),
-    fields,
-  }
-}
 
 /** The HTTP sources of Agents · Tools. Every write and test needs the passphrase; the shared HTTP client asks for it. */
 export function useHttpSources() {
@@ -29,6 +13,8 @@ export function useHttpSources() {
   const saving = ref(false)
   const testing = ref(false)
   const test = ref<SourceTestAnswer | null>(null)
+  // The read the shown test answer is for: the source's name and the read's name.
+  const tested = ref<{ source: string; read: string } | null>(null)
 
   async function load(): Promise<void> {
     try {
@@ -62,10 +48,11 @@ export function useHttpSources() {
   const setEnabled = (s: HttpSource, enabled: boolean) => act(() => SourcesService.update({ ...bodyOf(formOf(s)), enabled }))
   const remove = (name: string) => act(() => SourcesService.remove(name))
 
-  /** Tests the form as typed (testForm), or a saved source by its name with its stored key (testSaved). */
+  /** Tests one read: of the form as typed (testForm), or of a saved source by its name with its stored key (testSaved). */
   async function runTest(body: SourceBody): Promise<void> {
     testing.value = true
     test.value = null
+    tested.value = { source: body.name, read: body.read ?? '' }
     try {
       test.value = await SourcesService.test(body)
     } catch (e) {
@@ -74,9 +61,12 @@ export function useHttpSources() {
       testing.value = false
     }
   }
-  const testForm = (f: SourceForm) => runTest(bodyOf(f))
-  const testSaved = (name: string) => runTest({ name })
-  const clearTest = () => { test.value = null }
+  const testForm = (f: SourceForm, read: string) => runTest({ ...bodyOf(f), read })
+  const testSaved = (name: string, read: string) => runTest({ name, read })
+  const clearTest = () => {
+    test.value = null
+    tested.value = null
+  }
 
-  return { answer, loading, error, actionError, saving, testing, test, load, add, save, setEnabled, remove, testForm, testSaved, clearTest }
+  return { answer, loading, error, actionError, saving, testing, test, tested, load, add, save, setEnabled, remove, testForm, testSaved, clearTest }
 }

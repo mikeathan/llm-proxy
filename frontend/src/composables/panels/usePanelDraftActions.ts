@@ -16,10 +16,11 @@ export async function placeOnHome(panelId: string): Promise<void> {
 
 /**
  * What the owner can do with a proposed panel: preview it (one read of its tools, with the passphrase, nothing saved) and add it (saved with
- * the passphrase, then placed on Home). The shared HTTP client asks for the passphrase. A panel that saved but could not be placed says so,
- * so the owner adds the card from the dashboard instead of saving it twice.
+ * the passphrase, then placed on Home). A draft that replaces a saved panel is saved over it (same id), so its card stays where it is. The
+ * shared HTTP client asks for the passphrase. A panel that saved but could not be placed says so, so the owner adds the card from the
+ * dashboard instead of saving it twice.
  */
-export function usePanelDraftActions(panel: Ref<PanelDef>) {
+export function usePanelDraftActions(panel: Ref<PanelDef>, replaces: Ref<boolean> = ref(false)) {
   const state = ref<PanelDraftState>('idle')
   const preview = ref<PanelView | null>(null)
   const message = ref('')
@@ -41,11 +42,15 @@ export function usePanelDraftActions(panel: Ref<PanelDef>) {
     message.value = ''
     let saved: PanelDef
     try {
-      saved = await PanelsService.add(panel.value)
+      saved = replaces.value ? await PanelsService.change(panel.value) : await PanelsService.add(panel.value)
     } catch (err) {
       message.value = errorMessage(err, 'The panel could not be saved.')
       state.value = 'idle'
       return false
+    }
+    if (replaces.value) {
+      state.value = 'added'
+      return true
     }
     try {
       await placeOnHome(saved.id)

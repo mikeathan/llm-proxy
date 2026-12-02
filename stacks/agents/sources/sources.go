@@ -1,6 +1,8 @@
-// Package sources is the Agents stack's HTTP sources (plan sources-and-panels): an address the owner saved, read with one GET through the
-// core's guard, and the fields picked out of its answer. Each source is one tool with no arguments, so the model can read it and cannot steer
-// it: the address, the sign-in and the fields are the owner's, saved with the passphrase.
+// Package sources is the Agents stack's HTTP sources (plan sources-and-panels, services-and-panel-fixes; ADR-0098): a service the owner
+// saved — one base address and one sign-in — and its named reads, each a path under the base read with one GET through the core's guard,
+// and the values picked out of its answer. Each source is one tool whose only argument is the name of a saved read, so the model chooses
+// which read and cannot steer where the key goes: the address, the paths, the sign-in and the values are the owner's, saved with the
+// passphrase.
 package sources
 
 import (
@@ -24,11 +26,14 @@ import (
 
 // The bounds on a source and on what a read keeps.
 const (
-	MaxSources   = 32
-	maxNameLen   = 24
-	maxAboutLen  = 200
-	maxURLLen    = 2048
-	MaxFields    = 16
+	MaxSources  = 32
+	maxNameLen  = 24
+	maxAboutLen = 200
+	maxURLLen   = 2048
+	MaxFields   = 16
+	// MaxReads bounds the reads of one source.
+	MaxReads     = 16
+	maxPathLen   = 1024
 	maxLabelLen  = 60
 	maxUnitLen   = 16
 	maxBodyBytes = 1 << 20
@@ -40,6 +45,8 @@ const (
 	readTimeout = 15 * time.Second
 	// ToolPrefix starts every source's tool name.
 	ToolPrefix = "source__"
+	// ReadArg is the tool's one argument: the name of a saved read.
+	ReadArg = "read"
 )
 
 // ErrInvalid starts every refusal of an entry.
@@ -58,14 +65,23 @@ type Field struct {
 	Unit  string `json:"unit,omitempty"`
 }
 
-// Source is one saved source. Auth is the Tools layer's sign-in (none, bearer, one named header), its value sealed by the vault.
+// Read is one named request of a source: a path (with its query, if any) under the source's base address, what it answers, and the values
+// picked out of its answer. With no values the whole answer is read.
+type Read struct {
+	Name   string  `json:"name"`
+	Path   string  `json:"path"`
+	About  string  `json:"about,omitempty"`
+	Fields []Field `json:"fields,omitempty"`
+}
+
+// Source is one saved service: its base address, its sign-in (none, bearer, one named header; the value sealed by the vault) and its reads.
 type Source struct {
 	Name    string         `json:"name"`
 	About   string         `json:"about,omitempty"`
 	URL     string         `json:"url"`
 	Enabled bool           `json:"enabled"`
 	Auth    mcpclient.Auth `json:"auth,omitzero"`
-	Fields  []Field        `json:"fields,omitempty"`
+	Reads   []Read         `json:"reads,omitempty"`
 }
 
 func invalid(format string, a ...any) error {
@@ -77,11 +93,19 @@ func (s Source) Normalize() Source {
 	s.Name = strings.TrimSpace(s.Name)
 	s.About = strings.Join(strings.Fields(s.About), " ")
 	s.URL = strings.TrimSpace(s.URL)
-	for i := range s.Fields {
-		s.Fields[i].Label = strings.TrimSpace(s.Fields[i].Label)
-		s.Fields[i].Path = strings.TrimSpace(s.Fields[i].Path)
-		s.Fields[i].Unit = strings.TrimSpace(s.Fields[i].Unit)
+	reads := make([]Read, len(s.Reads))
+	for i, r := range s.Reads {
+		r.Name = strings.TrimSpace(r.Name)
+		r.Path = strings.TrimSpace(r.Path)
+		r.About = strings.Join(strings.Fields(r.About), " ")
+		fields := make([]Field, len(r.Fields))
+		for j, f := range r.Fields {
+			fields[j] = Field{Label: strings.TrimSpace(f.Label), Path: strings.TrimSpace(f.Path), Unit: strings.TrimSpace(f.Unit)}
+		}
+		r.Fields = fields
+		reads[i] = r
 	}
+	s.Reads = reads
 	return s
 }
 
@@ -93,37 +117,118 @@ func (s Source) Validate() error {
 	if utf8.RuneCountInString(s.About) > maxAboutLen {
 		return invalid("what it answers must be at most %d characters", maxAboutLen)
 	}
-	if err := validateURL(s.URL); err != nil {
+	base, err := validateBase(s.URL)
+	if err != nil {
 		return err
 	}
 	if err := s.Auth.Validate(); err != nil {
 		return fmt.Errorf("%w: %s", ErrInvalid, strings.TrimPrefix(err.Error(), mcpclient.ErrInvalid.Error()+": "))
 	}
-	return validateFields(s.Fields)
+	return validateReads(base, s.Reads)
 }
 
-func validateURL(raw string) error {
+// validateBase checks the service's base address: http or https, a host, no user, query or fragment (a query belongs to a read).
+func validateBase(raw string) (*url.URL, error) {
 	if raw == "" || len(raw) > maxURLLen {
-		return invalid("the address is required and at most %d characters", maxURLLen)
+		return nil, invalid("the address is required and at most %d characters", maxURLLen)
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return invalid("the address must be an http or https URL with a host")
+		return nil, invalid("the address must be an http or https URL with a host")
 	}
 	if u.User != nil {
-		return invalid("the address must not hold a user name or password; use the sign-in setting")
+		return nil, invalid("the address must not hold a user name or password; use the sign-in setting")
 	}
-	if u.Fragment != "" {
-		return invalid("the address must not hold a fragment")
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, invalid("the address is the service's base, such as http://192.168.50.10:8096: put a path or a query in a read")
 	}
-	for name := range u.Query() {
-		for _, secret := range secretQueryNames {
-			if strings.EqualFold(name, secret) {
-				return invalid("the address must not hold a key (%q): put it in the sign-in setting, which sends it in a header and keeps it sealed", name)
-			}
+	return u, nil
+}
+
+func validateReads(base *url.URL, reads []Read) error {
+	if len(reads) == 0 || len(reads) > MaxReads {
+		return invalid("a source has 1 to %d reads: add a read, such as counts with the path /Items/Counts", MaxReads)
+	}
+	seen := map[string]bool{}
+	for _, r := range reads {
+		if !namePattern.MatchString(r.Name) {
+			return invalid("a read's name must be lower-case letters, digits and hyphens, start with a letter and be at most %d characters", maxNameLen)
+		}
+		if seen[r.Name] {
+			return invalid("two reads are called %q", r.Name)
+		}
+		seen[r.Name] = true
+		if utf8.RuneCountInString(r.About) > maxAboutLen {
+			return invalid("what a read answers must be at most %d characters", maxAboutLen)
+		}
+		if _, err := joinPath(base, r.Path); err != nil {
+			return fmt.Errorf("%w (read %q)", err, r.Name)
+		}
+		if err := validateFields(r.Fields); err != nil {
+			return fmt.Errorf("%w (read %q)", err, r.Name)
 		}
 	}
 	return nil
+}
+
+// joinPath is the address of a read: the base and the path joined as text, parsed again, and still on the base's scheme and host. A path
+// that starts with "//" would name another host, so it is refused, as is a key in its query.
+func joinPath(base *url.URL, path string) (*url.URL, error) {
+	if !pathShaped(path) {
+		return nil, invalid("a read's path starts with one / and holds no spaces or #, such as /Items/Counts or /api/stats?period=day")
+	}
+	u, err := url.Parse(strings.TrimRight(base.String(), "/") + path)
+	if err != nil || u.Scheme != base.Scheme || u.Host != base.Host || u.User != nil {
+		return nil, invalid("a read's path must stay on the source's address")
+	}
+	if name := secretInQuery(u); name != "" {
+		return nil, invalid("a read must not hold a key (%q): put it in the sign-in setting, which sends it in a header and keeps it sealed", name)
+	}
+	return u, nil
+}
+
+// pathShaped reports whether path starts with exactly one "/" and holds no whitespace, fragment or backslash.
+func pathShaped(path string) bool {
+	return path != "" && len(path) <= maxPathLen && strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") &&
+		!strings.ContainsAny(path, " \t\r\n#\\")
+}
+
+// secretInQuery is the first query name of u that looks like a key, or "".
+func secretInQuery(u *url.URL) string {
+	for name := range u.Query() {
+		for _, secret := range secretQueryNames {
+			if strings.EqualFold(name, secret) {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+// Address is the full address of a read of s.
+func (s Source) Address(r Read) (string, error) {
+	base, err := validateBase(s.URL)
+	if err != nil {
+		return "", err
+	}
+	u, err := joinPath(base, r.Path)
+	if err != nil {
+		return "", err
+	}
+	return u.String(), nil
+}
+
+// ReadNamed is the saved read called name. With one read, an empty name means it.
+func (s Source) ReadNamed(name string) (Read, bool) {
+	if name == "" && len(s.Reads) == 1 {
+		return s.Reads[0], true
+	}
+	for _, r := range s.Reads {
+		if r.Name == name {
+			return r, true
+		}
+	}
+	return Read{}, false
 }
 
 func validateFields(fields []Field) error {
@@ -133,7 +238,10 @@ func validateFields(fields []Field) error {
 	seen := map[string]bool{}
 	for _, f := range fields {
 		if f.Label == "" || utf8.RuneCountInString(f.Label) > maxLabelLen {
-			return invalid("a field needs a label of 1 to %d characters", maxLabelLen)
+			return invalid("a value needs a label of 1 to %d characters", maxLabelLen)
+		}
+		if strings.HasPrefix(f.Path, "/") {
+			return invalid("the value %q has a path that looks like an address: a value is a path inside the answer, such as MovieCount; put %s in a read's path", f.Label, cutText(f.Path, 60))
 		}
 		if seen[f.Label] {
 			return invalid("two fields are called %q", f.Label)
@@ -161,33 +269,62 @@ func (s Source) Host() string {
 	return u.Host
 }
 
-// Tool is the dynamic tool that reads a source. It takes no arguments and never asks: the owner saved the one request it makes.
+// Tool is the dynamic tool that reads a source. Its one argument is the name of a saved read; it never asks, because the owner saved every
+// request it can make.
 func (s Source) Tool() stacksdk.DynamicTool {
 	var b strings.Builder
 	if s.About != "" {
-		b.WriteString(s.About)
-		if !strings.HasSuffix(s.About, ".") {
-			b.WriteString(".")
-		}
-		b.WriteString(" ")
+		b.WriteString(strings.TrimSuffix(s.About, "."))
+		b.WriteString(". ")
 	}
-	fmt.Fprintf(&b, "Reads the owner's HTTP source %q at %s.", s.Name, s.Host())
-	if len(s.Fields) > 0 {
-		labels := make([]string, 0, len(s.Fields))
-		for _, f := range s.Fields {
+	fmt.Fprintf(&b, "Reads the owner's HTTP source %q at %s. Pass %q, one of:", s.Name, s.Host(), ReadArg)
+	names := make([]string, 0, len(s.Reads))
+	for _, r := range s.Reads {
+		names = append(names, r.Name)
+		b.WriteString(" " + r.Name)
+		if desc := readSummary(r); desc != "" {
+			b.WriteString(" (" + desc + ")")
+		}
+		b.WriteString(";")
+	}
+	schema, _ := json.Marshal(map[string]any{
+		"type": "object", "required": []string{ReadArg},
+		"properties": map[string]any{ReadArg: map[string]any{"type": "string", "enum": names, "description": "which of the owner's saved reads"}},
+	})
+	return stacksdk.DynamicTool{
+		Name: ToolName(s.Name), Title: s.Name, Source: "sources",
+		Description: stacksdk.CleanText(strings.TrimSuffix(b.String(), ";")+".", stacksdk.MaxDynamicToolDescription),
+		Schema:      schema,
+	}
+}
+
+// readSummary is what a read answers, for the tool's description: its own words, then its values.
+func readSummary(r Read) string {
+	parts := []string{}
+	if r.About != "" {
+		parts = append(parts, strings.TrimSuffix(r.About, "."))
+	}
+	if len(r.Fields) > 0 {
+		labels := make([]string, 0, len(r.Fields))
+		for _, f := range r.Fields {
 			l := f.Label
 			if f.Unit != "" {
-				l += " (" + f.Unit + ")"
+				l += " in " + f.Unit
 			}
 			labels = append(labels, l)
 		}
-		b.WriteString(" Answers: " + strings.Join(labels, ", ") + ".")
+		parts = append(parts, "answers "+strings.Join(labels, ", "))
 	}
-	return stacksdk.DynamicTool{
-		Name: ToolName(s.Name), Title: s.Name, Source: "sources",
-		Description: stacksdk.CleanText(b.String(), stacksdk.MaxDynamicToolDescription),
-		Schema:      []byte(`{"type":"object","properties":{}}`),
+	return strings.Join(parts, "; ")
+}
+
+// cutText keeps at most n characters of s, cleaned.
+func cutText(s string, n int) string {
+	s = stacksdk.CleanText(s, len(s))
+	if utf8.RuneCountInString(s) <= n {
+		return s
 	}
+	return string([]rune(s)[:n-1]) + "…"
 }
 
 // Value is one field of a reading. Missing says the path found nothing in this answer.
@@ -202,14 +339,28 @@ type Value struct {
 // screen and for a panel's own paths; it is never sent to the model when the source names fields.
 type Reading struct {
 	Source    string    `json:"source"`
+	Read      string    `json:"read"`
 	FetchedAt time.Time `json:"fetched_at"`
 	Values    []Value   `json:"values,omitempty"`
 	Body      any       `json:"-"`
 }
 
+// AllMissing says the read names values and none of them was in the answer: the read answered, but not with what was asked of it.
+func (r Reading) AllMissing() bool {
+	if len(r.Values) == 0 {
+		return false
+	}
+	for _, v := range r.Values {
+		if !v.Missing {
+			return false
+		}
+	}
+	return true
+}
+
 // ToolText is the reading as the model reads it: the fields, or the whole answer (bounded) when there are none.
 func (r Reading) ToolText() string {
-	out := map[string]any{"source": r.Source, "fetched_at": r.FetchedAt.UTC().Format(time.RFC3339)}
+	out := map[string]any{"source": r.Source, "read": r.Read, "fetched_at": r.FetchedAt.UTC().Format(time.RFC3339)}
 	if r.Values != nil {
 		out["values"] = r.Values
 	} else {
@@ -233,6 +384,10 @@ var (
 	ErrTimeout     = errors.New("the source did not answer in time")
 	ErrSecret      = errors.New("the sealed sign-in did not open")
 	ErrGuard       = errors.New("the network guard refused the address")
+	// ErrWebPage is an answer that is a web page: the read's path is the site, not its data. Its words tell the model to stop, not to hunt.
+	ErrWebPage = errors.New("the source answered with a web page, not data: the read's path is probably wrong; the owner must change it under Agents, Tools (do not look for another way in)")
+	// ErrNoRead is a read name that is not saved.
+	ErrNoRead = errors.New("the source has no read by that name")
 )
 
 // Opener opens a sealed sign-in value.
@@ -263,70 +418,92 @@ func NewReader(h stacksdk.HTTP, open Opener, now func() time.Time) *Reader {
 }
 
 // cacheKey changes whenever anything that shapes the request or the reading changes, so an edited source is read afresh.
-func cacheKey(s Source) string {
-	b, _ := json.Marshal(s)
+func cacheKey(s Source, rd Read) string {
+	b, _ := json.Marshal(struct {
+		URL  string
+		Auth mcpclient.Auth
+		Read Read
+	}{s.URL, s.Auth, rd})
 	return string(b)
 }
 
-func (r *Reader) lockFor(name string) *sync.Mutex {
+// slot is where one read of one source is kept and locked: two reads of a source never share a reading or wait on each other.
+func slot(source, read string) string { return source + "\x00" + read }
+
+func (r *Reader) lockFor(key string) *sync.Mutex {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	l, ok := r.locks[name]
+	l, ok := r.locks[key]
 	if !ok {
 		l = &sync.Mutex{}
-		r.locks[name] = l
+		r.locks[key] = l
 	}
 	return l
 }
 
-// Read returns a reading of s no older than MinEvery: the kept one, or a new one. Two callers at once make one request.
-func (r *Reader) Read(ctx context.Context, s Source) (Reading, error) {
-	l := r.lockFor(s.Name)
+// Read returns a reading of the read called name, no older than MinEvery: the kept one, or a new one. Two callers at once make one request.
+func (r *Reader) Read(ctx context.Context, s Source, name string) (Reading, error) {
+	rd, ok := s.ReadNamed(name)
+	if !ok {
+		return Reading{}, ErrNoRead
+	}
+	at := slot(s.Name, rd.Name)
+	l := r.lockFor(at)
 	l.Lock()
 	defer l.Unlock()
-	key := cacheKey(s)
+	key := cacheKey(s, rd)
 	r.mu.Lock()
-	c, ok := r.cache[s.Name]
+	c, ok := r.cache[at]
 	r.mu.Unlock()
 	if ok && c.key == key && r.now().Sub(c.reading.FetchedAt) < MinEvery {
 		return c.reading, nil
 	}
-	reading, err := r.Fetch(ctx, s)
+	reading, err := r.Fetch(ctx, s, rd)
 	if err != nil {
 		return Reading{}, err
 	}
 	r.mu.Lock()
-	r.cache[s.Name] = cached{key: key, reading: reading}
+	r.cache[at] = cached{key: key, reading: reading}
 	r.mu.Unlock()
 	return reading, nil
 }
 
-// Forget drops what is kept for sources no longer listed.
+// Forget drops what is kept for sources no longer listed, and for reads they no longer have.
 func (r *Reader) Forget(keep []Source) {
-	names := map[string]bool{}
+	slots := map[string]bool{}
 	for _, s := range keep {
-		names[s.Name] = true
+		for _, rd := range s.Reads {
+			slots[slot(s.Name, rd.Name)] = true
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for name := range r.cache {
-		if !names[name] {
-			delete(r.cache, name)
-			delete(r.locks, name)
+	for at := range r.cache {
+		if !slots[at] {
+			delete(r.cache, at)
+		}
+	}
+	for at := range r.locks {
+		if !slots[at] {
+			delete(r.locks, at)
 		}
 	}
 }
 
 // Fetch makes one request now, never from what is kept: the test route's answer.
-func (r *Reader) Fetch(ctx context.Context, s Source) (Reading, error) {
-	body, err := r.get(ctx, s)
+func (r *Reader) Fetch(ctx context.Context, s Source, rd Read) (Reading, error) {
+	addr, err := s.Address(rd)
 	if err != nil {
 		return Reading{}, err
 	}
-	reading := Reading{Source: s.Name, FetchedAt: r.now(), Body: body}
-	if len(s.Fields) > 0 {
-		reading.Values = make([]Value, 0, len(s.Fields))
-		for _, f := range s.Fields {
+	body, err := r.get(ctx, s, addr)
+	if err != nil {
+		return Reading{}, err
+	}
+	reading := Reading{Source: s.Name, Read: rd.Name, FetchedAt: r.now(), Body: body}
+	if len(rd.Fields) > 0 {
+		reading.Values = make([]Value, 0, len(rd.Fields))
+		for _, f := range rd.Fields {
 			reading.Values = append(reading.Values, pickValue(body, f))
 		}
 	}
@@ -345,8 +522,8 @@ func pickValue(body any, f Field) Value {
 	return v
 }
 
-// get sends the one GET and decodes the answer: JSON when it is JSON, else the text, cleaned.
-func (r *Reader) get(ctx context.Context, s Source) (any, error) {
+// get sends the one GET and decodes the answer: JSON when it is JSON, else the text, cleaned. A web page is refused (ErrWebPage).
+func (r *Reader) get(ctx context.Context, s Source, addr string) (any, error) {
 	headers, err := r.headers(ctx, s)
 	if err != nil {
 		return nil, err
@@ -357,7 +534,7 @@ func (r *Reader) get(ctx context.Context, s Source) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
 	if err != nil {
 		return nil, ErrUnreachable
 	}
@@ -384,7 +561,19 @@ func (r *Reader) get(ctx context.Context, s Source) (any, error) {
 	if json.Unmarshal(raw, &v) == nil {
 		return v, nil
 	}
+	if isWebPage(resp.Header.Get("Content-Type"), raw) {
+		return nil, ErrWebPage
+	}
 	return stacksdk.CleanText(string(raw), maxRawBytes), nil
+}
+
+// isWebPage says an answer is an HTML page: by its type, or by how it starts.
+func isWebPage(contentType string, raw []byte) bool {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(contentType)), "text/html") {
+		return true
+	}
+	head := strings.ToLower(strings.TrimSpace(string(raw[:min(len(raw), 512)])))
+	return strings.HasPrefix(head, "<!doctype html") || strings.HasPrefix(head, "<html")
 }
 
 func (r *Reader) headers(ctx context.Context, s Source) (map[string]string, error) {

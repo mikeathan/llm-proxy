@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { argsText, chartPoints, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef } from '../../domain/panels'
+import { argsText, chartPoints, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -47,4 +47,33 @@ it('argsText shows the exact call compactly, cut when long, and nothing for no a
   const long = argsText({ q: 'x'.repeat(400) })
   expect(long).toHaveLength(160)
   expect(long.endsWith('…')).toBe(true)
+})
+
+describe('a panel card refresh', () => {
+  it('reads the saved period as the nearest choice, and manual as manual', () => {
+    expect(refreshOf({})).toBe(60)
+    expect(refreshOf({ every: 30 })).toBe(60)
+    expect(refreshOf({ every: 600 })).toBe(900)
+    expect(refreshOf({ every: 86400 })).toBe(3600)
+    expect(refreshOf({ every: 60, manual: true })).toBe('manual')
+  })
+
+  it('writes a choice back, and polls only a panel that is not manual', () => {
+    const p = { id: 'tv', title: 'TV', every: 60, pieces: [] }
+    expect(withRefresh(p, 'manual')).toMatchObject({ manual: true, every: 60 })
+    expect(withRefresh({ ...p, manual: true }, 300)).toMatchObject({ manual: false, every: 300 })
+    expect(pollMs({ manual: true })).toBeNull()
+    expect(pollMs({ every: 10 })).toBe(30_000)
+    expect(pollMs({})).toBe(60_000)
+  })
+})
+
+describe('readingTime', () => {
+  it('reads ISO, seconds and milliseconds, and nothing else', () => {
+    expect(readingTime('2026-12-02T17:01:31Z')).toBe('2026-12-02T17:01:31.000Z')
+    expect(readingTime('1796230891045')).toBe('2026-12-02T17:01:31.045Z')
+    expect(readingTime('1796230891')).toBe('2026-12-02T17:01:31.000Z')
+    expect(readingTime('42')).toBeNull()
+    expect(readingTime('soon')).toBeNull()
+  })
 })
