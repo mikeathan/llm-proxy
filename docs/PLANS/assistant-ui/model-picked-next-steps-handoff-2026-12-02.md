@@ -5,7 +5,7 @@ last_reviewed: 2026-12-02
 related_specs: [SPEC-003, SPEC-001]
 constitution_references: [V.2, V.3]
 related_plans: [model-picked-next-steps.md, ../cross-cutting/chat-scan-followups-handoff-2026-12-01.md]
-evidence: v0.152.0 (#352), v0.153.0 and v0.154.0 merged and checked live on vertex 2026-12-02; v0.155.0 uncommitted on branch next-steps-pick-log; checks listed below.
+evidence: v0.152.0 (#352), v0.153.0 and v0.154.0 merged and checked live on vertex 2026-12-02; v0.155.0 in PR #355, branch next-steps-scroll-and-more-steps; checks listed below.
 ---
 
 # Next steps the model picks: handoff
@@ -18,8 +18,7 @@ evidence: v0.152.0 (#352), v0.153.0 and v0.154.0 merged and checked live on vert
 - Branch `next-steps-topics-and-pending` from `main` at #352 (v0.153.0), one commit, pushed; v0.153.0 merged and deployed.
 - v0.154.0 (log of each pick and why picks were dropped, SPEC-003 2.98): PR #354, merged and deployed.
 - v0.155.0 (SPEC-003 2.99: steps scroll into view, `kept` action ids in the log, fixed steps after file, radio, reminders, newsroom and
-  network-info chats): **uncommitted** on `next-steps-pick-log` (the owner asked not to commit yet). It needs its own branch from `main`
-  before a PR, since #354 is merged.
+  network-info chats): branch `next-steps-scroll-and-more-steps` from `main` at #354, pushed, PR #355 open.
 
 ## Checks
 
@@ -32,7 +31,7 @@ vertex for v0.153.0; a cloud model.
 
 ## Left, in order
 
-1. **Owner:** commit v0.155.0 (new branch from `main`), merge, deploy. On vertex: "What did the last network audit find?" on the phone:
+1. **Owner:** merge PR #355, deploy. On vertex: "What did the last network audit find?" on the phone:
    every chip in view without scrolling, and the log line `kept [...]` names each one; "List the files in my workspace" (fixed chips
    only, no file name); "Look for secrets in agent files" (offers "Check this computer for changes"); "Remind me in 10 minutes to stretch"
    (offers "Show my reminders"); a radio digest question with the Radio stack on.
