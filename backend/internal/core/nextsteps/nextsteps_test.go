@@ -45,9 +45,9 @@ func TestPick_AsksOnlyAfterACapabilityTool(t *testing.T) {
 	m := &fakeModel{reply: `{"steps":[{"action":"host_check"}]}`}
 	r := Run{Offered: allTools}
 	r.Add(models.ToolFileRead, models.StepFacts{})
-	steps, err := Pick(context.Background(), m, Input{Message: "read notes.md", Run: r})
-	if err != nil || steps != nil || m.called != 0 {
-		t.Fatalf("a chat with no capability tool must ask nothing: steps=%v err=%v calls=%d", steps, err, m.called)
+	picked, err := Pick(context.Background(), m, Input{Message: "read notes.md", Run: r})
+	if err != nil || picked.Steps != nil || m.called != 0 {
+		t.Fatalf("a chat with no capability tool must ask nothing: steps=%v err=%v calls=%d", picked.Steps, err, m.called)
 	}
 }
 
@@ -85,8 +85,8 @@ func TestPick_OffersOnlyStepsOnTheTopicOfWhatRan(t *testing.T) {
 	if Offerable(in) {
 		t.Error("a secrets check has no step on its topic but itself, so nothing is offerable")
 	}
-	if steps, err := Pick(context.Background(), m, in); err != nil || steps != nil || m.called != 0 {
-		t.Fatalf("a secrets check must ask nothing: steps=%v err=%v calls=%d", steps, err, m.called)
+	if picked, err := Pick(context.Background(), m, in); err != nil || picked.Steps != nil || m.called != 0 {
+		t.Fatalf("a secrets check must ask nothing: steps=%v err=%v calls=%d", picked.Steps, err, m.called)
 	}
 
 	cases := []struct {

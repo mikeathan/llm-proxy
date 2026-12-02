@@ -2,6 +2,8 @@ package nextsteps
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
 	"llm-proxy/models"
@@ -9,11 +11,11 @@ import (
 
 func pickWith(t *testing.T, r Run, message, reply string) []models.NextStep {
 	t.Helper()
-	steps, err := Pick(context.Background(), &fakeModel{reply: reply}, Input{Message: message, Run: r})
+	picked, err := Pick(context.Background(), &fakeModel{reply: reply}, Input{Message: message, Run: r})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return steps
+	return picked.Steps
 }
 
 func servicesRun() Run {
@@ -122,5 +124,52 @@ func TestSteps_ComputerCheckFindingsAreExplainedByTheirTitle(t *testing.T) {
 	}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("steps = %+v, want %+v", got, want)
+	}
+}
+
+// Every pick the model made and the code dropped is named with its reason in fixed words, so a log can tell "the model picked one"
+// from "the model picked three and two were dropped".
+func TestPick_SaysWhyEachPickWasDropped(t *testing.T) {
+	picked, err := Pick(context.Background(), &fakeModel{reply: `{"steps":[
+		{"action":"explain_port","address":"192.168.1.125","port":22},
+		{"action":"explain_port","address":"192.168.1.125","port":22},
+		{"action":"explain_port","address":"192.168.1.125","port":443},
+		{"action":"grant_folder"},
+		{"action":"scan_services","address":"192.168.1.125"},
+		{"action":"explain_port","address":"192.168.1.125","port":8080},
+		{"action":"audit_start"},
+		{"action":"scan_checks","address":"192.168.1.125"}]}`}, Input{Message: "Scan 192.168.1.125 for services and versions", Run: servicesRun()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Drop{
+		{Action: "explain_port", Reason: ReasonTwice},
+		{Action: "explain_port", Reason: ReasonNotAFact},
+		{Reason: ReasonNotShown},
+		{Action: "scan_services", Reason: ReasonOwnersMessage},
+		{Action: "scan_checks", Reason: ReasonOverLimit},
+	}
+	if picked.Picks != 8 || len(picked.Steps) != 3 || !slices.Equal(picked.Dropped, want) {
+		t.Fatalf("picks=%d steps=%d dropped=%+v, want 8, 3, %+v", picked.Picks, len(picked.Steps), picked.Dropped, want)
+	}
+	if !slices.Contains(picked.Shown, "explain_port") || !slices.Contains(picked.Shown, "audit_start") {
+		t.Errorf("shown = %v, want the action ids the model was shown", picked.Shown)
+	}
+}
+
+func TestPick_AnUnreadableAnswerIsOneDropAndAnUnknownActionIsNotRepeated(t *testing.T) {
+	picked, err := Pick(context.Background(), &fakeModel{reply: "Look closer at the printer."}, Input{Run: discoverRun()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if picked.Picks != 0 || len(picked.Steps) != 0 || !slices.Equal(picked.Dropped, []Drop{{Reason: ReasonNotJSON}}) {
+		t.Fatalf("picked = %+v, want one drop for an answer that is not JSON", picked)
+	}
+	picked, err = Pick(context.Background(), &fakeModel{reply: `{"steps":[{"action":"` + strings.Repeat("x", 500) + `"}]}`}, Input{Run: discoverRun()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(picked.Dropped, []Drop{{Reason: ReasonNotShown}}) {
+		t.Fatalf("dropped = %+v, want an action the model was not shown dropped without its words", picked.Dropped)
 	}
 }

@@ -1656,3 +1656,38 @@ func TestOfferNextSteps_AFailedPickShowsNothing(t *testing.T) {
 		}
 	}
 }
+
+// The log says which actions the model was shown, how many it picked and why each dropped pick was dropped, never a value it named.
+func TestOfferNextSteps_LogsWhatWasPickedAndDropped(t *testing.T) {
+	var run nextsteps.Run
+	run.Offered = []string{models.ToolHostCheck, models.ToolDraftSetup}
+	run.Add(models.ToolHostCheck, models.StepFacts{Checks: []models.StepCheck{{ID: "ssh_password", Title: "SSH accepts passwords"}}})
+	log := &infoLog{}
+	svc := &conversationService{}
+	reply := `{"steps":[{"action":"explain_check","check":"ssh_password"},{"action":"explain_check","check":"secret-value-9"}]}`
+	svc.offerNextSteps(context.Background(), ExecuteRequest{WorkspaceID: "ws", Client: replyClient{content: reply, field: proxy.ReasoningFieldBudget},
+		Events: &mockEventPublisher{}, Log: log}, nextStepsCall{sessionID: "c", model: "m", run: run})
+	out := strings.Join(log.lines, "\n")
+	for _, want := range []string{"next steps picked", "explain_check", "host_check_daily", "picks=2", "kept=1", nextsteps.ReasonNotAFact} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "secret-value-9") {
+		t.Errorf("the log names a value the model wrote:\n%s", out)
+	}
+}
+
+// infoLog keeps each Info line as its message and key=value pairs.
+type infoLog struct {
+	logging.NopLogger
+	lines []string
+}
+
+func (l *infoLog) Info(msg string, args ...any) {
+	line := msg
+	for i := 0; i+1 < len(args); i += 2 {
+		line += fmt.Sprintf(" %v=%v", args[i], args[i+1])
+	}
+	l.lines = append(l.lines, line)
+}

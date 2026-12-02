@@ -98,19 +98,19 @@ func Offerable(in Input) bool {
 	return in.Run.Wanted() && len(menuOf(in).actions) > 0
 }
 
-// Pick asks the model for next steps and returns the ones that pass the checks. A run that ran no capability tool, or where no action
-// fits, asks nothing and returns none.
-func Pick(ctx context.Context, c Completer, in Input) ([]models.NextStep, error) {
+// Pick asks the model for next steps and returns the ones that pass the checks, with the picks that did not and why. A run that ran no
+// capability tool, or where no action fits, asks nothing and returns an empty Picked.
+func Pick(ctx context.Context, c Completer, in Input) (Picked, error) {
 	if !in.Run.Wanted() {
-		return nil, nil
+		return Picked{}, nil
 	}
 	m := menuOf(in)
 	if len(m.actions) == 0 {
-		return nil, nil
+		return Picked{}, nil
 	}
 	answer, err := c.Complete(ctx, prompts.NextStepsPrompt, m.question(in))
 	if err != nil {
-		return nil, fmt.Errorf("failed to pick next steps: %w", err)
+		return Picked{Shown: m.ids()}, fmt.Errorf("failed to pick next steps: %w", err)
 	}
 	return m.steps(answer, in), nil
 }

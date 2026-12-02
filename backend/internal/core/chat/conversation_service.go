@@ -152,7 +152,8 @@ type nextStepsCall struct {
 // offerNextSteps asks the turn's model which next steps fit and sends the checked steps to the chat. It runs only when a capability tool
 // ran in an attended web chat (Agent.StepsRun) and an action fits, after the answer is saved and published, inside the turn, so Stop or
 // the next message cancels it. The chat is told first that steps are coming, and then always gets the steps or none, so its wait ends
-// on a failure, a cancel or a timeout too. A failure is logged without the prompt.
+// on a failure, a cancel or a timeout too. A failure is logged without the prompt; an answer is logged as the actions shown, the count of
+// picks and kept steps, and each dropped pick's reason with its action id when it was one shown, never text or a value the model wrote.
 func (s *conversationService) offerNextSteps(ctx context.Context, req ExecuteRequest, call nextStepsCall) {
 	in := nextsteps.Input{Message: req.Message, Run: call.run}
 	if req.Client == nil || req.Events == nil || !nextsteps.Offerable(in) {
@@ -177,11 +178,16 @@ func (s *conversationService) offerNextSteps(ctx context.Context, req ExecuteReq
 	ctx, cancel := context.WithTimeout(ctx, nextStepsTimeout)
 	defer cancel()
 	model := Completer{Client: req.Client, Model: call.model, MaxTokens: nextStepsMaxTokens, Temperature: nextStepsTemperature}
-	steps, err := nextsteps.Pick(ctx, model, in)
-	if err != nil && !errors.Is(err, context.Canceled) && req.Log != nil {
+	picked, err := nextsteps.Pick(ctx, model, in)
+	switch {
+	case req.Log == nil:
+	case err != nil && !errors.Is(err, context.Canceled):
 		req.Log.Warn("next steps were not offered", "error", err, "session", call.sessionID)
+	case err == nil:
+		req.Log.Info("next steps picked", "session", call.sessionID, "model", call.model, "shown", picked.Shown,
+			"picks", picked.Picks, "kept", len(picked.Steps), "dropped", picked.DropLines())
 	}
-	publish(assistant.NextStepsPayload{Steps: steps})
+	publish(assistant.NextStepsPayload{Steps: picked.Steps})
 }
 
 // startTurnRun attaches a run record to the turn's user message — the last
