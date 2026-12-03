@@ -40,6 +40,9 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	if !set.PanelsOff && len(readable(out, set.MCPServers)) > 0 && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposePanelTool(set.Panels))
 	}
+	if items := s.setupItems(t, set); len(items) > 0 && len(out) < stacksdk.MaxDynamicTools {
+		out = append(out, checkSetupTool(items))
+	}
 	if !set.SourcesOff && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposeSourceTool())
 	}
@@ -124,8 +127,15 @@ func schemaOf(data []stacksdk.DynamicTool, name string) json.RawMessage {
 	return nil
 }
 
-// CallDynamic runs one tool by the name ListTools gave it.
+// CallDynamic runs one tool by the name ListTools gave it, for a chat: a source's answer is fitted to the chat's result cap.
 func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+	return s.callTool(ctx, name, args, stacksdk.ResultChars(ctx))
+}
+
+// callTool is CallDynamic with the answer's limit given outright. A panel reads with limit 0, whatever the context carries: it decodes the
+// whole answer itself, and a chat's cap on the context (check_setup with fresh, a draft's check) must not shorten what a panel keeps for every
+// screen, or be taken for a chat's own call when a read's outcome is noted.
+func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage, limit int) (stacksdk.ToolResult, error) {
 	t := s.toolsNow()
 	if t == nil {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeUnavailable, "the agents stack is not running")
@@ -137,13 +147,15 @@ func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessa
 			return stacksdk.ToolResult{}, errPanelsOff
 		}
 		return s.proposePanel(ctx, t, set, args), nil
+	case name == CheckSetupTool:
+		return s.checkSetup(ctx, t, set, args), nil
 	case name == ProposeSourceTool:
 		if set.SourcesOff {
 			return stacksdk.ToolResult{}, errSourcesOff
 		}
 		return s.proposeSource(set, args), nil
 	case strings.HasPrefix(name, sources.ToolPrefix):
-		return s.callSource(ctx, t, set, name, args)
+		return s.callSource(ctx, t, set, name, args, limit)
 	}
 	if set.MCPOff {
 		return stacksdk.ToolResult{}, errMCPOff
@@ -151,9 +163,26 @@ func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessa
 	return t.pool.Call(ctx, name, args)
 }
 
+// noteFit remembers whether a chat's call of a read fitted: only a call with the chat's limit says so (a panel reads with the stack's larger
+// bound, which would hide that a read is too large for the chat).
+func noteFit(r *sources.Reader, src sources.Source, read string, limit int, cut bool, reading sources.Reading) {
+	rd, ok := src.ReadNamed(read)
+	if !ok || limit <= 0 {
+		return
+	}
+	switch {
+	case cut && reading.Values == nil:
+		r.Note(src, rd, sources.StateNeedsPicks, "")
+	case cut:
+		r.Note(src, rd, sources.StateTooBig, "")
+	case !reading.AllMissing():
+		r.Note(src, rd, sources.StateOK, "")
+	}
+}
+
 // callSource makes one saved read of one source; the read's name is checked against the saved ones here, not only by the schema. Its
 // failures are the reader's fixed phrases, never the address.
-func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage, limit int) (stacksdk.ToolResult, error) {
 	if set.SourcesOff {
 		return stacksdk.ToolResult{}, errSourcesOff
 	}
@@ -178,7 +207,9 @@ func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, nam
 		if err != nil {
 			return stacksdk.ToolResult{IsError: true, Text: err.Error()}, nil
 		}
-		return stacksdk.ToolResult{Text: reading.ToolText(stacksdk.ResultChars(ctx))}, nil
+		text, cut := reading.Fit(limit)
+		noteFit(t.reader, src, in.Read, limit, cut, reading)
+		return stacksdk.ToolResult{Text: text}, nil
 	}
 	return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "no such source is offered now")
 }
@@ -197,7 +228,7 @@ func (c stackCaller) Call(ctx context.Context, tool string, args json.RawMessage
 	if !readable(dataTools(t, set), set.MCPServers)[tool] {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the tool is not offered now: its server or source is off or gone")
 	}
-	return c.s.CallDynamic(ctx, tool, args)
+	return c.s.callTool(ctx, tool, args, 0)
 }
 
 var _ panels.Caller = stackCaller{}

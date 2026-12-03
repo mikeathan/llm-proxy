@@ -87,6 +87,7 @@ const chartLabel = (p: PieceView) => {
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
       <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>
+      <p v-if="p.kept" class="m-0 text-[length:var(--text-micro)] text-faint" data-test="piece-kept">Last reading kept. The latest refresh found nothing: {{ p.kept }}</p>
     </li>
   </ul>
 </template>

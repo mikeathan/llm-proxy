@@ -24,4 +24,12 @@ describe('PanelPieces', () => {
     expect(all[4]!.find('td').text()).toBe('Hall')
     expect(all[5]!.get('svg').attributes('aria-label')).toBe('Energy: 2 points, from 1 at mon to 3 at tue')
   })
+
+  it('keeps showing the last reading when a refresh found nothing, and says so beside it', () => {
+    const pieces: PieceView[] = [{ kind: 'number', title: 'Humidity', number: 86, unit: '%', kept: 'the answer has nothing at "data[0].values[0].value"' }]
+    const w = mount(PanelPieces, { props: { pieces } })
+    expect(w.text()).toContain('86')
+    expect(w.find('[data-test="piece-problem"]').exists()).toBe(false)
+    expect(w.get('[data-test="piece-kept"]').text()).toContain('nothing at')
+  })
 })

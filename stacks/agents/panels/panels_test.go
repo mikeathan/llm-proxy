@@ -235,3 +235,55 @@ func TestResolve_TheViewCarriesTheButtons(t *testing.T) {
 		t.Errorf("drawing a panel never presses a button: %v", f.calls)
 	}
 }
+
+// A refresh that finds nothing keeps the piece's last good reading and says why it did not refresh (a sensor that has not reported in the
+// window asked for answers with an empty list now and a value later).
+func TestKeepReadings_AFailedRefreshKeepsTheLastGoodValue(t *testing.T) {
+	good := Resolve(context.Background(), garden(), &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: nodeherder}}}, time.Now())
+	empty := `{"status":"success","data":[]}`
+	failed := Resolve(context.Background(), garden(), &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: empty}}}, time.Now())
+	if failed.Pieces[0].Problem == "" {
+		t.Fatal("setup: the empty answer should leave a problem")
+	}
+	kept := failed.KeepReadings(good)
+	first := kept.Pieces[0]
+	if first.Problem != "" || first.Number == nil || *first.Number != 9.1 || !strings.Contains(first.Kept, "nothing at") {
+		t.Errorf("the last good value is kept with the reason: %+v", first)
+	}
+	if kept.Pieces[2].Problem != "" || kept.Pieces[2].Kept != "" {
+		t.Errorf("a piece that read fine is untouched: %+v", kept.Pieces[2])
+	}
+	if again := failed.KeepReadings(kept); again.Pieces[0].Number == nil || again.Pieces[0].Kept == "" {
+		t.Errorf("a kept value is kept again on the next failed refresh: %+v", again.Pieces[0])
+	}
+	down := Resolve(context.Background(), garden(), &fakeCaller{errs: map[string]error{tool: stacksdk.Errorf(stacksdk.CodeUnavailable, "the server is not connected")}}, time.Now())
+	if got := down.KeepReadings(good); got.Pieces[0].Problem != "the server is not connected" || got.Pieces[0].Kept != "" {
+		t.Errorf("a failed call is shown, never hidden behind an old reading: %+v", got.Pieces[0])
+	}
+	if never := failed.KeepReadings(View{}); never.Pieces[0].Problem == "" {
+		t.Errorf("with no earlier reading the problem stays: %+v", never.Pieces[0])
+	}
+	changed := good
+	changed.Pieces = append([]PieceView{{Kind: KindNumber, Title: "Other", Number: good.Pieces[0].Number}}, good.Pieces[1:]...)
+	if other := failed.KeepReadings(changed); other.Pieces[0].Problem == "" {
+		t.Errorf("a piece of another title is not borrowed from: %+v", other.Pieces[0])
+	}
+}
+
+func TestView_Health(t *testing.T) {
+	ok := PieceView{Title: "a"}
+	cases := []struct {
+		name string
+		v    View
+		want string
+	}{
+		{"nothing wrong", View{Pieces: []PieceView{ok}}, HealthOK},
+		{"a kept reading is degraded", View{Pieces: []PieceView{ok, {Title: "b", Kept: "why"}}}, HealthDegraded},
+		{"a problem is failing, whatever else", View{Pieces: []PieceView{{Title: "b", Kept: "why"}, {Title: "c", Problem: "p"}}}, HealthFailing},
+	}
+	for _, c := range cases {
+		if got := c.v.Health(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

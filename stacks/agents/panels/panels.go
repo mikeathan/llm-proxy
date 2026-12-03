@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -345,6 +346,11 @@ type PieceView struct {
 	// At is the reading's own time from the answer (Piece.Time), as the tool gave it.
 	At      string `json:"at,omitempty"`
 	Problem string `json:"problem,omitempty"`
+	// gap marks a problem that is only "the answer has nothing at the path": the tool answered, but with nothing there yet. Only a gap keeps
+	// the last good reading; a call that failed, or a tool no longer offered, is a problem the owner must see.
+	gap bool
+	// Kept is why a refresh did not replace this reading: the piece shows its last good reading (with its own time in At) and the reason.
+	Kept string `json:"kept,omitempty"`
 }
 
 // View is a panel's data at one time.
@@ -357,6 +363,48 @@ type View struct {
 	Pieces    []PieceView `json:"pieces"`
 	// Actions are the panel's buttons with their exact calls, so the card's confirmation shows what a press runs.
 	Actions []Action `json:"actions,omitempty"`
+}
+
+// KeepReadings returns the view with each piece whose answer had nothing at its path replaced by the same piece's last good reading from prev, noting why it
+// was not refreshed. A tool that answers nothing for a while (a sensor silent for the window asked for) is a gap, not a broken panel; the
+// reading's own time (At) still tells how old it is. A piece is the same piece when its position, kind and title match. With no earlier
+// good reading the problem stays, so a draft or a new panel still says what is wrong.
+func (v View) KeepReadings(prev View) View {
+	out := v
+	out.Pieces = slices.Clone(v.Pieces)
+	for i, pv := range v.Pieces {
+		if !pv.gap || i >= len(prev.Pieces) {
+			continue
+		}
+		old := prev.Pieces[i]
+		if old.Problem != "" || old.Kind != pv.Kind || old.Title != pv.Title {
+			continue
+		}
+		old.Kept = pv.Problem
+		out.Pieces[i] = old
+	}
+	return out
+}
+
+// The health of a view, as one word.
+const (
+	HealthOK       = "ok"
+	HealthDegraded = "degraded" // a piece shows its last good reading because the latest refresh found nothing
+	HealthFailing  = "failing"  // a piece shows a problem
+)
+
+// Health is how the view stands: failing when any piece shows a problem, else degraded when any shows a kept reading, else ok.
+func (v View) Health() string {
+	health := HealthOK
+	for _, pv := range v.Pieces {
+		switch {
+		case pv.Problem != "":
+			return HealthFailing
+		case pv.Kept != "":
+			health = HealthDegraded
+		}
+	}
+	return health
 }
 
 // answer is one tool's answer, decoded.
@@ -452,7 +500,7 @@ func draw(pc Piece, a answer) PieceView {
 	}
 	got, ok := get(pc.Path, a.body)
 	if !ok {
-		v.Problem = "the answer has nothing at " + quotePath(pc.Path)
+		v.Problem, v.gap = "the answer has nothing at "+quotePath(pc.Path), true
 		return v
 	}
 	if pc.Time != "" {

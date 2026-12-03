@@ -438,9 +438,10 @@ type Reader struct {
 	open Opener
 	now  func() time.Time
 
-	mu    sync.Mutex
-	cache map[string]cached
-	locks map[string]*sync.Mutex
+	mu       sync.Mutex
+	cache    map[string]cached
+	locks    map[string]*sync.Mutex
+	outcomes map[string]outcome
 }
 
 type cached struct {
@@ -453,7 +454,7 @@ func NewReader(h stacksdk.HTTP, open Opener, now func() time.Time) *Reader {
 	if now == nil {
 		now = time.Now
 	}
-	return &Reader{http: h, open: open, now: now, cache: map[string]cached{}, locks: map[string]*sync.Mutex{}}
+	return &Reader{http: h, open: open, now: now, cache: map[string]cached{}, locks: map[string]*sync.Mutex{}, outcomes: map[string]outcome{}}
 }
 
 // cacheKey changes whenever anything that shapes the request or the reading changes, so an edited source is read afresh.
@@ -499,11 +500,13 @@ func (r *Reader) Read(ctx context.Context, s Source, name string) (Reading, erro
 	}
 	reading, err := r.Fetch(ctx, s, rd)
 	if err != nil {
+		r.Note(s, rd, StateError, err.Error())
 		return Reading{}, err
 	}
 	r.mu.Lock()
 	r.cache[at] = cached{key: key, reading: reading}
 	r.mu.Unlock()
+	r.noteReading(s, rd, reading)
 	return reading, nil
 }
 
@@ -517,6 +520,11 @@ func (r *Reader) Forget(keep []Source) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	for at := range r.outcomes {
+		if !slots[at] {
+			delete(r.outcomes, at)
+		}
+	}
 	for at := range r.cache {
 		if !slots[at] {
 			delete(r.cache, at)
