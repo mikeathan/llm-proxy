@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"llm-proxy/internal/core/nextsteps"
@@ -22,9 +23,10 @@ func (s *stepsState) reset() {
 	s.mu.Unlock()
 }
 
-func (s *stepsState) add(tool string, f models.StepFacts) {
+func (s *stepsState) add(call proxy.ToolCall, f models.StepFacts) {
 	s.mu.Lock()
-	s.run.Add(tool, f)
+	s.run.Add(call.Function.Name, f)
+	s.run.NoteCall(call.Function.Name, call.Function.Arguments)
 	s.mu.Unlock()
 }
 
@@ -33,14 +35,20 @@ func (s *stepsState) snapshot() nextsteps.Run {
 	defer s.mu.Unlock()
 	r := s.run
 	r.Ran = append([]string(nil), s.run.Ran...)
+	r.Reads = make(map[string][]string, len(s.run.Reads))
+	for tool, reads := range s.run.Reads {
+		r.Reads[tool] = slices.Clone(reads)
+	}
 	return r
 }
 
 // noteFacts is the tool result the model reads. In an attended web chat a call that succeeded is recorded, with the facts a
 // models.FactsResult carries; the model gets only the text, and a failed call passes through as it is. A text over the call's result
 // cap is cut in the middle when it is written (appendToolResult), so its facts may name what the model never read: the call is
-// recorded without them. A tool that fits its own output to the cap (proxy.FitCount) keeps them.
-func (a *Agent) noteFacts(ctx context.Context, tool string, result any, err error) any {
+// recorded without them. A tool that fits its own output to the cap (proxy.FitCount) keeps them. The call's arguments are noted too, so an
+// HTTP source's read just made is never offered again (nextsteps.Run.NoteCall).
+func (a *Agent) noteFacts(ctx context.Context, call proxy.ToolCall, result any, err error) any {
+	tool := call.Function.Name
 	if err != nil {
 		return result
 	}
@@ -52,7 +60,7 @@ func (a *Agent) noteFacts(ctx context.Context, tool string, result any, err erro
 				"tool", tool, "chars", proxy.EncodedLen(facts.Text), "cap", a.currentResultCap())
 			kept = models.StepFacts{}
 		}
-		a.steps.add(tool, kept)
+		a.steps.add(call, kept)
 	}
 	if isFacts {
 		return facts.Text
@@ -61,9 +69,13 @@ func (a *Agent) noteFacts(ctx context.Context, tool string, result any, err erro
 }
 
 // StepsRun is what this run left for the owner's next steps, with the tools the chat was offered. It is empty unless a capability tool
-// ran in an attended web chat, so a caller asks the model nothing otherwise.
-func (a *Agent) StepsRun(ctx context.Context) nextsteps.Run {
+// ran in an attended web chat, so a caller asks the model nothing otherwise. services looks up the owner's MCP servers and HTTP sources; it
+// is asked only when a tool that ran is none of the core's capability tools (ADR-0100), and may be nil.
+func (a *Agent) StepsRun(ctx context.Context, services nextsteps.ServiceLookup) nextsteps.Run {
 	r := a.steps.snapshot()
+	if services != nil && r.MayUseServices() {
+		r.Services = services(ctx)
+	}
 	if !r.Wanted() || a.deps.Provider == nil {
 		return nextsteps.Run{}
 	}

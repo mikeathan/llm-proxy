@@ -142,6 +142,28 @@ type StepScan struct {
 	ServicesRead bool
 }
 
+// StepServiceKind is what kind of the owner's services one is: an MCP server or an HTTP source (ADR-0099).
+type StepServiceKind string
+
+const (
+	StepServiceMCP  StepServiceKind = "mcp"
+	StepServiceHTTP StepServiceKind = "http"
+)
+
+// Valid reports whether k is one of the kinds.
+func (k StepServiceKind) Valid() bool { return k == StepServiceMCP || k == StepServiceHTTP }
+
+// StepService is one of the owner's services as next steps see it (ADR-0100): the name the owner saved, the tools the chat is offered for
+// it, an HTTP source's saved read names, and whether a dashboard panel may read it. Every name was typed by the owner and checked when it
+// was saved; a server's own text (a tool's description, a read's words) is never here.
+type StepService struct {
+	Kind  StepServiceKind
+	Name  string
+	Tools []string
+	Reads []string
+	Panel bool
+}
+
 // StepFacts are the typed values a tool's result held that a next step may name. Each was parsed or comes from a table in code; none is
 // text a device, a page, a file or the model wrote.
 type StepFacts struct {

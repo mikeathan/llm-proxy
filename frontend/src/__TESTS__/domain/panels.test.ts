@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { argsText, chartPoints, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
+import type { PanelPiece } from '../../types/panels'
+import { argsText, chartPoints, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -75,5 +76,30 @@ describe('readingTime', () => {
     expect(readingTime('1796230891')).toBe('2026-12-02T17:01:31.000Z')
     expect(readingTime('42')).toBeNull()
     expect(readingTime('soon')).toBeNull()
+  })
+})
+
+describe('panelCardCols', () => {
+  const piece = (kind: PanelPiece['kind'], columns = 0): PanelPiece => ({
+    kind, title: kind, tool: 'mcp__nodeherder__query_device', columns: columns ? Array.from({ length: columns }, (_, i) => ({ label: `c${i}`, path: `p${i}` })) : undefined,
+  })
+  it('gives one reading a quarter of the row, so a small number is not lost in a big card', () => {
+    expect(panelCardCols({ pieces: [piece('number')] })).toBe(3)
+    expect(panelCardCols({ pieces: [piece('status')] })).toBe(3)
+  })
+  it('grows with the readings, and with buttons', () => {
+    expect(panelCardCols({ pieces: [piece('number'), piece('status')] })).toBe(4)
+    expect(panelCardCols({ pieces: [piece('number')], actions: [{ label: 'TV off', tool: 'mcp__nodeherder__switch' }] })).toBe(4)
+    expect(panelCardCols({ pieces: [piece('number'), piece('number'), piece('text')] })).toBe(6)
+    expect(panelCardCols({ pieces: Array.from({ length: 6 }, () => piece('number')) })).toBe(8)
+  })
+  it('gives a list, a chart or a table half a row, and a wide table more', () => {
+    expect(panelCardCols({ pieces: [piece('number'), piece('list')] })).toBe(6)
+    expect(panelCardCols({ pieces: [piece('chart')] })).toBe(6)
+    expect(panelCardCols({ pieces: [piece('table', 3)] })).toBe(6)
+    expect(panelCardCols({ pieces: [piece('table', 5)] })).toBe(8)
+  })
+  it('is a quarter for a panel not read yet', () => {
+    expect(panelCardCols({ pieces: [] })).toBe(3)
   })
 })

@@ -6,6 +6,7 @@ import LoadingState from "../../common/feedback/LoadingState.vue"
 import BaseButton from "../../common/buttons/BaseButton.vue"
 import { usePanelView } from "../../../composables/panels/usePanelView"
 import { usePanelCards } from "../../../composables/panels/usePanelCards"
+import { useCardSize } from "../../../composables/dashboard/useCardSize"
 import { PanelsService } from "../../../services/agents/panelsService"
 import { useConfirm } from "../../../composables/ui/useConfirm"
 import { useToast } from "../../../composables/useToast"
@@ -22,13 +23,16 @@ import type { PanelRefresh } from "../../../types/panels"
 // Dashboard card · a panel the owner saved (from the chat or the Agents page). It only reads: each piece is a tool or an HTTP source called
 // with the arguments saved with the passphrase, and what comes back is shown as text. Its buttons, if any, run only when pressed (PanelActions). Its footer says when it was read and how often, with
 // Refresh and Settings: how often it reads, and Delete, which removes the panel and its card from every board. Saving either asks for the
-// passphrase, like every panel change.
+// passphrase, like every panel change. A narrow card (a single reading) keeps its footer to one line: when it was read, and Refresh and
+// Settings as named icons.
 const props = defineProps<{ panelId: string }>()
 const { view, state, problem, refreshing, refresh } = usePanelView(toRef(props, "panelId"))
 const { panels, load: loadPanels } = usePanelCards()
 const actions = inject(DASHBOARD_PANEL_ACTIONS, null)
 const { confirm } = useConfirm()
 const toast = useToast()
+const cardSize = useCardSize()
+const narrow = computed(() => cardSize.value === "xs")
 
 const def = computed(() => panels.value.find((p) => p.id === props.panelId) ?? null)
 const open = ref(false)
@@ -86,11 +90,11 @@ async function deletePanel() {
       <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-[length:var(--text-small)] text-muted" data-test="panel-card-footer">
         <span :title="formatAbsoluteTime(view.fetched_at)">Updated {{ formatRelativeTime(view.fetched_at) }}</span>
-        <span v-if="every" aria-hidden="true">·</span>
-        <span v-if="every">{{ every }}</span>
+        <span v-if="every && !narrow" aria-hidden="true">·</span>
+        <span v-if="every && !narrow">{{ every }}</span>
         <span class="ml-auto flex gap-1">
-          <BaseButton variant="ghost" size="sm" :loading="refreshing" :disabled="busy" data-test="panel-card-refresh" @click="refresh">{{ PANEL_REFRESH_NOW }}</BaseButton>
-          <BaseButton variant="ghost" size="sm" :aria-expanded="open" :disabled="!def" data-test="panel-card-settings" @click="toggleSettings">{{ PANEL_SETTINGS }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" :icon="narrow ? 'refresh' : undefined" :icon-only="narrow" :label="PANEL_REFRESH_NOW" :loading="refreshing" :disabled="busy" data-test="panel-card-refresh" @click="refresh">{{ PANEL_REFRESH_NOW }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" :icon="narrow ? 'nav-settings' : undefined" :icon-only="narrow" :label="PANEL_SETTINGS" :aria-expanded="open" :disabled="!def" data-test="panel-card-settings" @click="toggleSettings">{{ PANEL_SETTINGS }}</BaseButton>
         </span>
       </div>
       <form v-if="open && def" class="flex flex-col gap-2 rounded-[var(--radius-md)] bg-canvas p-3" data-test="panel-card-settings-form" @submit.prevent="saveRefresh">

@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import PanelCard from '../../../../components/dashboard/cards/PanelCard.vue'
 import { usePanelCards } from '../../../../composables/panels/usePanelCards'
-import { DASHBOARD_PANEL_ACTIONS } from '../../../../constants/dashboard'
+import { ref } from 'vue'
+import { DASHBOARD_CARD_SIZE, DASHBOARD_PANEL_ACTIONS } from '../../../../constants/dashboard'
+import type { DashboardCardSize } from '../../../../types/dashboard'
 import type { PanelDef, PanelView } from '../../../../types/panels'
 
 const service = vi.hoisted(() => ({ list: vi.fn(), data: vi.fn(), change: vi.fn(), remove: vi.fn(), add: vi.fn(), preview: vi.fn() }))
@@ -17,9 +19,10 @@ const view = (over: Partial<PanelView> = {}): PanelView => ({
   id: 'tv', title: 'TV', every: 60, fetched_at: new Date().toISOString(), pieces: [{ kind: 'number', title: 'Power', number: 116, unit: 'W', at: '2026-12-02T17:01:31Z' }], ...over,
 })
 
-function mountCard() {
+function mountCard(size: DashboardCardSize = 'lg') {
   const actions = { removeEverywhere: vi.fn(), reloadPanels: vi.fn(async () => {}) }
-  const w = mount(PanelCard, { props: { panelId: 'tv' }, global: { stubs: { Icon: true }, provide: { [DASHBOARD_PANEL_ACTIONS as symbol]: actions } } })
+  const provide = { [DASHBOARD_PANEL_ACTIONS as symbol]: actions, [DASHBOARD_CARD_SIZE as symbol]: ref(size) }
+  const w = mount(PanelCard, { props: { panelId: 'tv' }, global: { stubs: { Icon: true }, provide } })
   return { w, actions }
 }
 
@@ -37,6 +40,17 @@ describe('PanelCard', () => {
     await flushPromises()
     expect(w.get('[data-test="panel-card-footer"]').text()).toContain('Every minute')
     expect(w.get('[data-test="piece-at"]').text()).toMatch(/^as of /)
+  })
+
+  it('keeps a narrow card to its reading: the footer drops how often and its buttons become icons with names', async () => {
+    const { w } = mountCard('xs')
+    await flushPromises()
+    const footer = w.get('[data-test="panel-card-footer"]')
+    expect(footer.text()).not.toContain('Every minute')
+    expect(w.get('[data-test="panel-card-refresh"]').attributes('aria-label')).toBe('Refresh')
+    expect(w.get('[data-test="panel-card-settings"]').attributes('aria-label')).toBe('Settings')
+    await w.get('[data-test="panel-card-refresh"]').trigger('click')
+    expect(service.data).toHaveBeenLastCalledWith('tv', true)
   })
 
   it('asks for a fresh read on Refresh', async () => {

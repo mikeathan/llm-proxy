@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.103"
+version: "2.104"
 status: stable
 last_updated: 2026-12-03
 constitution_references: []
@@ -13,6 +13,14 @@ supersedes:
 
 ## Changelog
 
+- **2.104 (2026-12-03, v0.160.0)** — **Next steps after the owner's services, and panel cards that start as wide as what they show (ADR-0100, SPEC-008 2.4).**
+  (1) *Next steps.* A chat that used an HTTP source or an MCP server is followed by steps: read another of the source's saved reads (never the
+  read just made), draft a new read for it (`propose_source`), put it on a panel (`propose_panel`, when a panel can read it), and "What else
+  can <server> do?". The chips name only the saved names the model was shown (`nextsteps/services.go`). (2) *Panel card width.* A panel's card is
+  placed on Home, and offered in Add card, at a width from what it shows (`domain/panels.panelCardCols`): one reading 3 columns, two 4, up to
+  four 6, more 8, buttons as one reading; a list, chart or table 6, a table of more than 3 columns 8. Cards already placed keep the owner's
+  width (Edit, then S, M, M+, L or Full on the card). (3) *Narrow panel card.* Under 300 px the footer drops how often it reads, and Refresh and Settings are named icons.
+  Tests: `nextsteps/services_test.go`, `assistant/next_steps_test.go`, `domain/panels.test.ts`, `PanelCard.component.test.ts`.
 - **2.103 (2026-12-03, v0.159.0)** — **Panel buttons, a per-tool panel switch, Find reads, and your services on the capability panel (ADR-0099, SPEC-008 2.3).**
   (1) *Panel buttons* (`PanelActions.vue` on `PanelCard.vue`). Each button first shows a confirm dialog with the exact tool and arguments (`argsText`).
   The server then asks for the passphrase, and the answer is shown as one line of text. The card is then read again. A closed passphrase dialog shows nothing.

@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -36,7 +37,7 @@ const (
 // ProposeSourceTool is the tool the model drafts a source with; the chat shows the draft on a card whose button opens the form, filled in.
 // SourceCardKind is the kind of that card.
 const (
-	ProposeSourceTool = "propose_source"
+	ProposeSourceTool = stacksdk.ProposeSourceTool // the SDK holds the name: the core's next steps name it too
 	SourceCardKind    = "source_draft"
 )
 
@@ -395,7 +396,11 @@ func (s *Stack) saveSources(ctx context.Context, t *toolsState, list []sources.S
 const proposeSourceDescription = "Draft an HTTP source for the owner to set up: a service on their network or the internet (such as a media server or an ad blocker) " +
 	"with one base address and named reads, each a GET path under it (with its query) and, optionally, the values to pick out of its JSON answer " +
 	"(paths: keys joined by dots, [n] for a position, [*] for every item). Never ask for, and never put, a key or token anywhere: the owner types it in the form. " +
+	"To add a read to a saved source, draft it with that source's name and address and only the new reads: its other reads and its sign-in are kept. " +
 	"The draft is shown on a card that opens the form filled in; the owner tests it and saves it. Nothing is saved or read by this tool."
+
+// sourceFull is propose_source's answer when the reads it adds would take a saved source past its bound.
+const sourceFull = "the saved source %q would have more than %d reads with these: the owner removes a read in the form first, or the draft replaces a read of the same name"
 
 // proposeSourceSchema is the tool's argument schema: a source as the form holds it, with no sign-in value.
 const proposeSourceSchema = `{"type":"object","required":["name","url","reads"],"properties":{"name":{"type":"string","description":"lower-case letters, digits and hyphens, such as jellyfin"},"about":{"type":"string","description":"one line saying what it answers"},"url":{"type":"string","description":"the base address, such as http://192.168.50.10:8096, with no path to a read and no query"},"auth_kind":{"type":"string","enum":["none","bearer","header"]},"auth_header":{"type":"string","description":"the header's name when auth_kind is header, such as Authorization"},"reads":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","required":["name","path"],"properties":{"name":{"type":"string"},"path":{"type":"string","description":"starts with /, such as /Items/Counts"},"about":{"type":"string"},"fields":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}}}}`
@@ -423,10 +428,17 @@ func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolR
 	}
 	b.Secret, b.Enabled = nil, nil
 	src := b.entryOf()
+	saved := slices.IndexFunc(set.Sources, func(o sources.Source) bool { return o.Name == src.Name })
+	changes, merged := saved >= 0, false
+	if changes {
+		src, merged = set.Sources[saved].WithDraft(src)
+	}
+	if merged && len(src.Reads) > sources.MaxReads {
+		return stacksdk.ToolResult{IsError: true, Text: fmt.Sprintf(sourceFull, src.Name, sources.MaxReads)}
+	}
 	if err := src.Validate(); err != nil {
 		return stacksdk.ToolResult{IsError: true, Text: sourceMessage(err)}
 	}
-	changes := slices.ContainsFunc(set.Sources, func(o sources.Source) bool { return o.Name == src.Name })
 	view := viewOfSource(src)
 	view.HasSecret = false
 	data, err := json.Marshal(sourceDraft{sourceView: view, Changes: changes})
@@ -434,8 +446,11 @@ func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolR
 		return stacksdk.ToolResult{IsError: true, Text: "the draft could not be written"}
 	}
 	text := "The source " + strconv.Quote(src.Name) + " at " + src.Host() + " is checked and shown to the owner on a card. It is not saved and was not read: the owner opens it, types the key if it needs one, tests it and saves it."
-	if changes {
-		text += " Saving it changes the saved source of that name."
+	switch {
+	case merged:
+		text += " It changes the saved source of that name: it adds these reads to it and keeps its other reads and its sign-in."
+	case changes:
+		text += " It replaces the saved source of that name at a new address: its other reads and its sign-in are not kept, and the owner types the key again."
 	}
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: SourceCardKind, Data: data}}
 }

@@ -1,3 +1,4 @@
+import type { DashboardCols } from '../types/dashboard'
 import type { PanelRefresh, SourceAuthKind } from '../types/panels'
 
 // Words of the HTTP sources and panels sections on Agents · Tools, and of a panel card (plans sources-and-panels, services-and-panel-fixes).
@@ -86,3 +87,11 @@ export const sourceDiscoverFound = (n: number, title?: string, version?: string)
 export const sourceDiscoverNeed = (n: number) => `${n} more need a value (such as an id in the path), so they are not listed.`
 export const sourceDiscoverMore = (n: number) => `${n} more are not listed; type a filter or add them by hand.`
 export const sourceDiscoverAdd = (n: number) => (n === 1 ? 'Add 1 read' : `Add ${n} reads`)
+
+// The width a panel's card starts at on the dashboard (twelve columns), from what it shows (ADR-0100): one reading a quarter of the row, a
+// few readings more, a list, chart or table half, a table of more than a few columns two thirds. The owner can still change it under Edit.
+export const PANEL_CARD_COLS = { one: 3, two: 4, few: 6, many: 8, wide: 6, wideTable: 8 } as const satisfies Record<string, DashboardCols>
+/** The most readings (numbers, statuses, texts) a card of PANEL_CARD_COLS.few holds. */
+export const PANEL_FEW_READINGS = 4
+/** The most columns a table fits in a card of PANEL_CARD_COLS.wide. */
+export const PANEL_NARROW_TABLE_COLUMNS = 3

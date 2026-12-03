@@ -2,16 +2,16 @@ import { ref, type Ref } from 'vue'
 import { PanelsService } from '../../services/agents/panelsService'
 import { DashboardService } from '../../services/dashboard/dashboardService'
 import { addCard, reconcile } from '../../domain/dashboard'
-import { panelCardId } from '../../domain/panels'
+import { panelCardCols, panelCardId } from '../../domain/panels'
 import { KNOWN_CARD_IDS } from '../../components/dashboard/cardRegistry'
 import { HOME_BOARD_ID } from '../../constants/dashboard'
 import { errorMessage } from '../../utils/errors'
 import type { PanelDef, PanelDraftState, PanelView } from '../../types/panels'
 
-/** Puts a saved panel's card on Home, at half a row; a card already there is left as it is. */
-export async function placeOnHome(panelId: string): Promise<void> {
+/** Puts a saved panel's card on Home, as wide as what it shows (panelCardCols); a card already there is left as it is. */
+export async function placeOnHome(panel: PanelDef): Promise<void> {
   const stored = reconcile(await DashboardService.layout(), KNOWN_CARD_IDS)
-  await DashboardService.save(addCard(stored, HOME_BOARD_ID, { id: panelCardId(panelId), cols: 6, rows: 1 }))
+  await DashboardService.save(addCard(stored, HOME_BOARD_ID, { id: panelCardId(panel.id), cols: panelCardCols(panel), rows: 1 }))
 }
 
 /**
@@ -53,7 +53,7 @@ export function usePanelDraftActions(panel: Ref<PanelDef>, replaces: Ref<boolean
       return true
     }
     try {
-      await placeOnHome(saved.id)
+      await placeOnHome(saved)
     } catch {
       message.value = 'The panel is saved, but its card could not be put on Home. Add it from the dashboard: Edit, then Add card.'
     }

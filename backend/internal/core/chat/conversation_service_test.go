@@ -66,6 +66,7 @@ func (m *mockConvDeps) AgentSettings() *models.AgentConfig                      
 func (m *mockConvDeps) SubRunner() assistant.SubRunner                            { return m.subRunner }
 func (m *mockConvDeps) Events() assistant.EventPublisher                          { return m.events }
 func (m *mockConvDeps) RunLoggingEnabled() bool                                   { return false }
+func (m *mockConvDeps) StepServices(context.Context) []models.StepService         { return nil }
 func (m *mockConvDeps) RootDir() string                                           { return "" }
 
 type mockEventPublisher struct {
