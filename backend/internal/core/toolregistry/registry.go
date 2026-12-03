@@ -489,6 +489,10 @@ func InitializeAgentStack(
 	grEngine.SetLockedDown(appCtx.LockedDown)
 	// The tools a stack offers at run time (MCP servers) ask first unless the owner set their server to Allow (ADR-0069).
 	grEngine.SetDynamicToolPolicy(dynamic.Policy)
+	// The terminal does not reach the owner's saved services: their tools do (ADR-0104).
+	if hosts, ok := dynamic.(ServiceHostLister); ok {
+		grEngine.SetServiceHosts(hosts.ServiceHosts)
+	}
 	comm := initCommunicationTools(appCtx, network)
 	fsTools := initFileSystemTools(stack)
 	memTools := initMemoryTools(appCtx.MemoryStore(), appCtx.SessionRetention)

@@ -193,6 +193,21 @@ func (f *serviceSource) Services(context.Context) ([]stacksdk.Service, error) { 
 
 // The services a stack reports are cut to the bounds and cleaned, and a part whose name is not a valid tool name (for an MCP server) is left
 // out. A stack that reports none, or no stack, gives none.
+// The hosts of the owner's services reach the terminal guard, cleaned; a service with no host or a host that is not one is left out.
+func TestStackTools_ServiceHosts(t *testing.T) {
+	s := NewStackTools()
+	s.Set(&serviceSource{services: []stacksdk.Service{
+		{Kind: stacksdk.ServiceHTTP, Name: "jellyfin", Host: " 192.168.50.10 ", Tool: "source__jellyfin", Status: stacksdk.ServiceReady},
+		{Kind: stacksdk.ServiceMCP, Name: "nh", Host: "NAS.lan", Status: stacksdk.ServiceOff},
+		{Kind: stacksdk.ServiceMCP, Name: "bad", Host: "a b/c", Status: stacksdk.ServiceReady},
+		{Kind: stacksdk.ServiceHTTP, Name: "none", Status: stacksdk.ServiceReady},
+	}})
+	got := s.ServiceHosts(t.Context())
+	if len(got) != 2 || got[0].Host != "192.168.50.10" || got[0].Tool != "source__jellyfin" || got[1].Host != "nas.lan" || got[1].Name != "nh" {
+		t.Errorf("hosts = %+v", got)
+	}
+}
+
 func TestStackTools_ServicesAreBoundedAndCleaned(t *testing.T) {
 	s := NewStackTools()
 	if got := s.Services(t.Context()); len(got) != 0 {

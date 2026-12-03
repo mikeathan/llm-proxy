@@ -26,6 +26,9 @@ func TestServices_ListsServersAndSources(t *testing.T) {
 		mcp.Parts[0].Name != "mcp__files__echo" || mcp.Parts[0].About != "echo" || mcp.Panel {
 		t.Errorf("mcp: %+v", mcp)
 	}
+	if mcp.Host != "127.0.0.1" || httpSrc.Host != "127.0.0.1" {
+		t.Errorf("each service says its host, with no port, for the terminal guard: %q %q", mcp.Host, httpSrc.Host)
+	}
 	if httpSrc.Kind != stacksdk.ServiceHTTP || httpSrc.Name != "pihole" || httpSrc.Status != stacksdk.ServiceReady || len(httpSrc.Parts) != 1 ||
 		httpSrc.Parts[0].Name != "summary" || httpSrc.Parts[0].About != "" || !httpSrc.Panel || httpSrc.Tool != "source__pihole" {
 		t.Errorf("http: %+v", httpSrc)

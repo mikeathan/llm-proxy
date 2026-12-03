@@ -11,6 +11,7 @@ import (
 
 	"llm-proxy-stacks/sdk"
 
+	"llm-proxy/internal/core/assistant/guardrails"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
@@ -24,6 +25,11 @@ type DynamicTools interface {
 	UseNativeTools() bool
 	// Policy says whether name is a tool of a stack's, and whether its owner wants to approve each call.
 	Policy(name string) (managed, ask bool)
+}
+
+// ServiceHostLister lists the hosts of the owner's saved services (StackTools does); the terminal guard reads it (ADR-0104).
+type ServiceHostLister interface {
+	ServiceHosts(ctx context.Context) []guardrails.ServiceHost
 }
 
 // dynamicListTimeout bounds one look at what a stack offers. A stack answers from its caches; the bound only guards against one that does not.
@@ -242,6 +248,17 @@ func (s *StackTools) Services(ctx context.Context) []stacksdk.Service {
 	return out
 }
 
+// ServiceHosts are the hosts of the owner's saved services, for the guardrail that keeps the terminal from naming them (ADR-0104).
+func (s *StackTools) ServiceHosts(ctx context.Context) []guardrails.ServiceHost {
+	var out []guardrails.ServiceHost
+	for _, sv := range s.Services(ctx) {
+		if sv.Host != "" {
+			out = append(out, guardrails.ServiceHost{Host: sv.Host, Name: sv.Name, Tool: sv.Tool})
+		}
+	}
+	return out
+}
+
 func cleanService(sv stacksdk.Service) (stacksdk.Service, bool) {
 	switch {
 	case sv.Kind != stacksdk.ServiceMCP && sv.Kind != stacksdk.ServiceHTTP:
@@ -256,6 +273,7 @@ func cleanService(sv stacksdk.Service) (stacksdk.Service, bool) {
 	if stacksdk.ValidDynamicToolName(sv.Tool) {
 		out.Tool = sv.Tool
 	}
+	out.Host = cleanHost(sv.Host)
 	if out.Name == "" {
 		return stacksdk.Service{}, false
 	}
@@ -278,6 +296,18 @@ func cleanParts(kind string, parts []stacksdk.ServicePart) []stacksdk.ServicePar
 		}
 	}
 	return out
+}
+
+// maxHostLen is the longest host name DNS allows.
+const maxHostLen = 253
+
+// cleanHost keeps a service's host when it looks like one: lower case, no space or slash, at most maxHostLen bytes; else "".
+func cleanHost(h string) string {
+	h = strings.ToLower(strings.TrimSpace(h))
+	if h == "" || len(h) > maxHostLen || strings.ContainsAny(h, " \t\r\n/\\@") {
+		return ""
+	}
+	return h
 }
 
 // oneLine is a stack's text on one line, cleaned and cut to maxServiceText bytes.

@@ -90,6 +90,10 @@ type GuardrailEngine struct {
 	// dynamicPolicy says, for a tool a stack offers at run time, whether it is one and whether its server asks first (ADR-0069). nil ⇒ no such
 	// tools exist as far as this engine knows, and a call is judged as before.
 	dynamicPolicy func(name string) (managed, ask bool)
+
+	// serviceHosts lists the hosts of the owner's saved HTTP sources and MCP servers; a terminal command that names one is refused
+	// (ADR-0104). nil ⇒ no such guard.
+	serviceHosts func(ctx context.Context) []ServiceHost
 }
 
 // SetLockedDown installs the lock down switch (lockdown.Manager.On) from the composition root.
@@ -299,7 +303,10 @@ func (e *GuardrailEngine) validateCategory(ctx context.Context, call proxy.ToolC
 	cfg = cfg.WithRoots(wsDir, e.grantsOf(workspaceID))
 	switch call.Function.Name {
 	case models.ToolTerminalExecute:
-		return e.validateTerminal(call, cfg.Terminal, workspaceID, cfg.FileSystem.BlockedFilenames)
+		if err := e.validateTerminal(call, cfg.Terminal, workspaceID, cfg.FileSystem.BlockedFilenames); err != nil {
+			return err
+		}
+		return e.checkServiceHosts(ctx, call.Function.Arguments)
 	case models.ToolInternetSearch:
 		return e.validateSearch(call, cfg.Search)
 	case models.ToolNotifyUser:

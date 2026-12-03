@@ -1027,10 +1027,12 @@ const (
 // Service is one service as the owner saved it: its kind and name (the owner's own), how it stands, in fixed words when it fails, whether a chat
 // asks before each call (an MCP server set to Ask) and whether it publishes a guide; and its parts: the tools it offers (Name is the offered
 // tool name, About the server's own name for it) or the reads saved for it (Name the read's name, About what it answers). Tool is the one
-// tool an HTTP source is offered as; Panel says a panel may read the service (panels are on and a call would not ask).
+// tool an HTTP source is offered as; Panel says a panel may read the service (panels are on and a call would not ask). Host is the host name
+// or address the service is reached at, with no scheme, port or path; the core keeps the terminal from naming it (ADR-0104).
 type Service struct {
 	Kind    string        `json:"kind"`
 	Name    string        `json:"name"`
+	Host    string        `json:"host,omitempty"`
 	Status  string        `json:"status"`
 	Problem string        `json:"problem,omitempty"`
 	Ask     bool          `json:"ask,omitempty"`
