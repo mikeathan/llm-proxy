@@ -64,21 +64,21 @@ Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-00
 
 **Panel buttons, panel_tools, Find reads, your services (v0.159.0, #359)**
 
-12. **Your services.** Open the assistant and its "What I can do here" list. "Your services" should list each MCP server and HTTP source,
+11. **Your services.** Open the assistant and its "What I can do here" list. "Your services" should list each MCP server and HTTP source,
     with `jellyfin` ready and its reads as suggestions. Switch a source off: its line should say off. Its link should open Agents · Tools.
-13. **Find reads.** In the `jellyfin` source form press **Find reads in its API description** (passphrase). If nothing is found, try
+12. **Find reads.** In the `jellyfin` source form press **Find reads in its API description** (passphrase). If nothing is found, try
     `/api-docs/openapi.json` as the path. Tick two reads, add them, test them and save. Do the same for Immich or Pi-hole if they are
     connected. Pi-hole may publish YAML only, which says "add reads by hand".
-14. **Panels may read it.** On a server set to Ask, tick one read-only tool (passphrase). Then ask for a panel from that tool: the draft
+13. **Panels may read it.** On a server set to Ask, tick one read-only tool (passphrase). Then ask for a panel from that tool: the draft
     should no longer be refused, while a chat call still asks.
-15. **A panel button.** Ask the chat for a panel with a button that calls a harmless tool of an MCP server. The draft card should list the
+14. **A panel button.** Ask the chat for a panel with a button that calls a harmless tool of an MCP server. The draft card should list the
     button and its exact call. Add it, press the button: a confirm with the call, then the passphrase, then one line of answer, and the card
     reads again. Press it twice quickly: the second press should say to wait. Agents · Activity should show "You pressed a panel button".
-16. **Decisions to confirm:** B2 (a button may call an Ask server's tool) and O1 (the common description paths), in the plan.
+15. **Decisions to confirm:** B2 (a button may call an Ask server's tool) and O1 (the common description paths), in the plan.
 
 **Not a check**
 
-11. **G3:** no reviewed nmap script beyond the current 15 has been proposed. These are the 13 in `checkTable`, `sslv2` and
+16. **G3:** no reviewed nmap script beyond the current 15 has been proposed. These are the 13 in `checkTable`, `sslv2` and
     `ssl-heartbleed`, plus the two deep-check scripts. Name a script when you want one and it gets the same review.
 
 ## After the checks
