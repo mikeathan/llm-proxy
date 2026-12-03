@@ -1,7 +1,7 @@
 ---
 status: approved
 date: 2026-11-20
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-03
 related_specs: [SPEC-006, SPEC-008, SPEC-001, SPEC-007]
 constitution_references: [I.1, II.3, III.3, IV.6, V.2]
 related_plans: [feature-builder-tier-a-design.md, feature-builder-examples.md, ../automation/chat-to-automation.md, mcp-in-agents-stack.md, standing-goals.md, ../autonomy/autonomy-roadmap.md]
@@ -120,4 +120,4 @@ uses cloud tokens. Tier A's risk is small: a draft the owner reads, saved by the
 
 ## Remaining Work
 
-Tier A: A0 to A3 above; first step A0. Tier D: nothing until the gate. Owner decisions waiting: none for Tier A; D3 and D4 at the gate.
+Tier A is built and merged (A1 to A7, #356), and so is the step that replaced "Tier D first": sources and panels (#357, #358; [sources-and-panels.md](sources-and-panels.md)), where no model-written code runs. What is left is the owner's live checks, in [the handoff](feature-builder-tier-a-handoff-2026-12-02.md). Tier D: nothing until the gate. Owner decisions waiting: D3 and D4 at the gate.

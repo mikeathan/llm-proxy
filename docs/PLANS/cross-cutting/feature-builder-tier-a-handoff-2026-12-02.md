@@ -1,74 +1,91 @@
 ---
 status: partial
 date: 2026-12-02
-last_reviewed: 2026-12-02
-related_specs: [SPEC-003, SPEC-007, SPEC-006, SPEC-009, SPEC-001]
-constitution_references: [II.3, III.3, V.2]
-related_plans: [feature-builder-tier-a-design.md, feature-builder-examples.md, feature-builder-plugins.md]
-evidence: v0.156.0 built 2026-12-02 (SPEC-003 2.100); checks listed below. Replaces the Tier A handoff of 2026-11-30, the chat scan follow-ups handoff of 2026-12-01 and the next-steps handoff of 2026-12-02 (that work is merged and the owner checked it live).
+last_reviewed: 2026-12-03
+related_specs: [SPEC-003, SPEC-007, SPEC-006, SPEC-008, SPEC-009, SPEC-001]
+constitution_references: [I.5, II.3, III.3, V.2]
+related_plans: [feature-builder-tier-a-design.md, feature-builder-examples.md, feature-builder-plugins.md, sources-and-panels.md, services-and-panel-fixes.md]
+evidence: git log origin/main 2026-12-03 - dc442692 (#356, v0.156.0), 35fbef2a (#357, v0.157.0), a1e44421 (#358, v0.158.0) merged; the owner reports v0.158.0 deployed on vertex. Rewritten 2026-12-03 from the Tier A handoff of 2026-12-02 and the Remaining Work of services-and-panel-fixes.md, so one list holds every owner check.
 ---
 
-# Feature Builder, Tier A: handoff (what is left after v0.156.0)
+# Feature Builder, sources and panels: the owner's checks (handoff)
 
-**Status:** partial. Everything Tier A asked the code to do is built and, apart from v0.156.0, merged (A1 to A7, the draft card,
-model-picked next steps). What is left is the owner's: review and merge v0.156.0, the live checks below, and the G3 script list. Design:
-[feature-builder-tier-a-design.md](feature-builder-tier-a-design.md).
+**Status:** partial. Nothing is left to build without the owner. Tier A (A1 to A7, the draft card, model-picked next steps, Change it),
+the MCP guide, HTTP sources, dashboard panels and the service-with-reads rework are all merged and deployed. What is left is the owner's live
+checks below, the G3 script list, and the archive after them. Design: [feature-builder-tier-a-design.md](feature-builder-tier-a-design.md).
 
 ## Branch and commit state
 
-- v0.156.0 is committed on branch `feature-builder-tier-a-finish` (based on `origin/main`), pushed, with a PR open. Merge it on its own;
-  nothing else depends on it.
-- A stash named `stale-newsroom-x-search-source-2026-11-30` may still hold old copies of work already on `main`; drop it when you agree.
+- On `main`: #356 (v0.156.0, `dc442692`), #357 (v0.157.0, `35fbef2a`), #358 (v0.158.0, `a1e44421`). The owner reports v0.158.0
+  deployed on vertex.
+- This file was rewritten on branch `feature-builder-close-out` (docs only, off `a1e44421`).
+- A stash named `stale-newsroom-x-search-source-2026-11-30` may still hold old copies of work already on `main`. Drop it when you agree.
 
-## Built in v0.156.0 (SPEC-003 2.100)
+## Checks run
 
-Items 4 to 6 of SPEC-003 2.100 (the tool-limit step-up, offers kept across a reload, device-name labels) are the owner's three
-decisions of 2026-12-02. They are listed in the SPEC entry, not repeated here.
+Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-008 2.1 and later). For this close-out, only
+`./scripts/check-agent-harness.sh` ran. **Not run by an agent:** any check on vertex, a cloud model, or the full `npm run test:visual`
+(about 20 specs already fail on a clean tree).
 
-1. **"Change it" on the draft card**: the new-automation form opens with the draft filled in (`useDraftHandoff`, a one-shot key in the
-   route, never the task text); Create keeps the draft's tools as `allowed_tools`.
-2. **An automation's tool limit and recording survive an edit**: the list returns `allowed_tools`; the form carries it and
-   `recording_ref` through an update (pitfall 83). Before this, an automation saved from a draft was allowed every tool after one edit.
-3. **The `capabilities` tool answers for this chat** (the A2 gap): the agent hands it the tools its model is shown
-   (`models.WithShownTools`, `Agent.withShownTools`); a hidden tool says where the guardrail switch is (`LocalToolRegistry.HiddenFix`,
-   wired with `guardrailFixOf`), and MCP, stack and `delegate` tools are listed.
+## The owner's checks on vertex, in order
 
-**Checks run (final, after all six items):** `go vet ./...`, `go test -count=1 ./...` (pass), `go run ./tools/check-complexity/` (no new
-violation), `npm test` (428 files, 3905 tests pass), `npm run build`, `npx playwright test` on `assistant-draft-card`, `automations`,
-`assistant-device-labels`, `assistant-next-steps` and `assistant` visual specs (28 pass, desktop and phone),
-`./scripts/check-agent-harness.sh`. **Not run:** the full `npm run test:visual` (about 20 specs already fail on a clean tree, see
-earlier handoffs), `-race` (no concurrency changed), the live service on vertex, a cloud model.
+**Tier A (v0.156.0)**
 
-## Left, in order (each needs the owner)
+1. Draft in chat: "Scan my network every night at 2". Press **Change it**, change the hour, and Create. The automation's page should show
+   the draft's tools ("May use" in Edit's review). Edit it once more and check the tools are still there.
+2. In a workspace whose guardrails turn the terminal off, ask "What can you do?". `execute_terminal_command` should read "not available"
+   and name the Agent Guardrails switch.
+3. Name a device and ask about its address: "(name)" should appear beside it. Reload a chat that has chips and a draft card: both should
+   stay. Lift a draft automation's tool limit and save: the passphrase dialog should open.
 
-1. **Merge v0.156.0**, deploy, then on vertex: a draft in chat ("Scan my network every night at 2"), press **Change it**, change the
-   hour, Create; the automation's page shows the draft's tools ("May use" in Edit's review). Edit it once more and check the tools are
-   still there. Ask "What can you do?" in a workspace whose guardrails turn the terminal off: `execute_terminal_command` reads "not
-   available" with the Agent Guardrails switch.
-2. **Live checks still owed from earlier PRs:** #349: Stop while a model loads, the stopped chat in the list, the Telnet false alarm
-   (a services scan on .125). #348: `audit_start` in a chat; the grouped Automations page in a browser. A7: the folder setup card in
-   the browser (its preview route was checked).
-3. **Decisions taken 2026-12-02 ("yes to all") and built in v0.156.0:** device names in chat as screen labels only (ADR-0096);
-   chips and cards kept across a reload (this browser); "Let it use every tool" in the automation form, the server asking for the
-   passphrase. On vertex: name a device, ask about its address, see "(name)" beside it; reload a chat with chips and a draft card;
-   lift a draft automation's limit and save (the passphrase dialog opens).
-4. **G3, reviewed nmap scripts beyond the current 15** (13 in `checkTable`, `sslv2` and `ssl-heartbleed`, plus the two deep-check
-   scripts): none is proposed; name one when you want it and it gets the same review.
-5. When 1 to 4 are done, archive the Tier A design and the worked examples (harvest first) and delete this handoff. The plugins plan
-   (Tier D) stays: it is gated on asking you again.
+**Owed from earlier PRs**
+
+4. #349: Stop while a model loads; check the stopped chat in the list; check the Telnet false alarm (a services scan on .125).
+5. #348: `audit_start` in a chat; the grouped Automations page in a browser. A7: the folder setup card in the browser.
+
+**Sources and panels (v0.157.0 and v0.158.0)**
+
+6. **Jellyfin.** Edit the `jellyfin` source:
+   - set the base to `http://192.168.50.10:8096`;
+   - add the reads `counts` → `/Items/Counts`, `playing` → `/Sessions` and `info` → `/System/Info`;
+   - test each read and pick its values from the tree.
+   The sealed key is kept because the host is unchanged. A read of the root should say "a web page, not data".
+7. **TV panel.** Ask the chat to change it. Expect one draft saying "Replaces your panel", using `last_24_hours` with `time`. Press
+   Replace: the card should keep its place and show "as of".
+8. **Card settings.** Set the TV panel to "When I open it" and check that it reads only on Refresh. Delete a test panel from its card.
+9. **Draft a source.** Ask "set up a source for my Jellyfin". The card should show the host in full, and "Set it up" should open the form
+   filled in, with no key.
+10. **Optional, example 32** ([examples](feature-builder-examples.md)): a source on `https://api.github.com` with one read per repository
+    (`/repos/<owner>/<repo>/releases/latest`, value `tag_name`), then ask for a panel of release versions. No agent has tried this
+    live.
+
+**Not a check**
+
+11. **G3:** no reviewed nmap script beyond the current 15 has been proposed. These are the 13 in `checkTable`, `sslv2` and
+    `ssl-heartbleed`, plus the two deep-check scripts. Name a script when you want one and it gets the same review.
+
+## After the checks
+
+Harvest and archive `feature-builder-tier-a-design.md`, `feature-builder-examples.md`, `sources-and-panels.md` and
+`services-and-panel-fixes.md` (`documentation-stewardship`), then delete this handoff. The plugins plan (Tier D) stays: it is gated on asking
+the owner again.
+
+**Possible next builds** (none started; each needs the owner's yes):
+- panel buttons that act (P1, parked in ADR-0097; this adds a write path);
+- reads listed from a service's OpenAPI description (ADR-0098 alternatives);
+- a per-tool "panels may use" switch for a mixed MCP server (S1 says only if one needs it).
 
 ## Traps
 
-- An automation update replaces the whole automation (pitfall 83): a new field goes in the list, the form's data and its payload.
-- A new start field for the automation form goes in `AutomationStart`, `AutomationsView`'s `start` and the form; the component test
-  passes `start` straight in and cannot catch a view that drops it (learnings, admin-ui).
+- An automation update replaces the whole automation (pitfall 83): a new field goes in the list, in the form's data and in its payload.
+- A new start field for the automation form goes in `AutomationStart`, in `AutomationsView`'s `start` and in the form. The component test
+  passes `start` straight in, so it cannot catch a view that drops it (learnings, admin-ui).
 - A list tool fits its output to `proxy.ResultCap(ctx)` and draws facts only from what it listed (pitfall 82).
-- `host_check` is hidden in a connector chat as well as in an unattended run; a quick check and an audit `Look` share `take`, so
-  anything added there must say what a quick check does with it (write nothing, learn nothing).
-- The model never supplies an nmap flag (`nmap/argv.go` header); a profile is a mode-table row.
-- `stacks/newsroom` is not in `go.work`: `cd stacks/newsroom && GOWORK=off go test ./...`. A fresh worktree needs `npm ci` in
-  `frontend/`.
+- `host_check` is hidden in a connector chat as well as in an unattended run.
+- The model never supplies an nmap flag (`nmap/argv.go` header); a profile is a row in the mode table.
+- Test `stacks/agents` and `stacks/newsroom` with `GOWORK=off go test ./...`. A fresh worktree needs `npm ci` in `frontend/`.
+- A source with no reads (from v0.157.0) fails Validate and is not offered, by design (S3, no conversion code).
 
 ## First step
 
-Open the PR for `feature-builder-tier-a-finish`, then item 1.
+Item 1 on vertex.

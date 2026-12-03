@@ -64,7 +64,7 @@ The examples are the acceptance set for the catalog, the profiles and the draft 
 
 | # | The user says | Class | What happens |
 |---|---|---|---|
-| 32 | "Add a panel that shows my GitHub release versions" | TIER D | A plugin feeding an existing card type; not built. Logged as Tier D evidence |
+| 32 | "Add a panel that shows my GitHub release versions" | DRAFT (source + panel) | Was TIER D. Since v0.157.0/v0.158.0 (ADR-0097, ADR-0098): the owner saves an HTTP source on `https://api.github.com` with one read per repository (`/repos/<owner>/<repo>/releases/latest`, value `tag_name`), then `propose_panel` drafts the card. Not tried live |
 | 33 | "Add a map / a new chart type" | TIER D / core | New UI is a core change |
 | 34 | "Read the files inside that share and tell me if one changes" | TIER D | Not a tool today and widens trust; logged |
 
@@ -75,7 +75,7 @@ The examples are the acceptance set for the catalog, the profiles and the draft 
 3. **A refusal always shows the nearest thing that works** (item 5: the profile list; item 24: `fetch_url`).
 4. **Widening is always the owner's click** (items 1, 11, 15, 18): a card with the exact change and, for the strong kinds, the passphrase. Narrowing is free (item 20).
 5. **Unattended runs cannot ask** (items 11, 14, 30): a scheduled draft excludes passphrase-only actions and Ask-trust tools, and says what to do first.
-6. **Tier D evidence is small and specific** (items 32 to 34), so the gate stays honest.
+6. **Tier D evidence is small and specific** (items 33 and 34; item 32 moved to DRAFT once sources and panels existed), so the gate stays honest.
 
 ## Remaining Work
 
