@@ -23,7 +23,7 @@ checks below, the G3 script list, and the archive after them. Design: [feature-b
 - #360 (v0.160.0, `dac6de44`, ADR-0100): next steps after the owner's services, a source draft that adds reads, the source tool's
   words, and panel card widths. The owner reports it merged and deployed on 2026-12-03.
 - Branch `feature-builder-discoverability` (off `dac6de44`, #360's merge), v0.161.0: the Build area, the find box and folding lines, button
-  values typed at the press, YAML descriptions ([plan](feature-builder-discoverability.md), ADR-0099 amendment). Its PR is named in the plan.
+  values typed at the press, YAML descriptions ([plan](feature-builder-discoverability.md), ADR-0099 amendment). PR #361 (not merged).
 - A stash named `stale-newsroom-x-search-source-2026-11-30` may still hold old copies of work already on `main`. Drop it when you agree.
 
 ## Checks run

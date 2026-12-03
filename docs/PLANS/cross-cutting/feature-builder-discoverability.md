@@ -10,7 +10,7 @@ evidence: Owner request 2026-12-03 after #360 merged and deployed ("all that lef
 
 # Feature Builder: discoverability, typed button values and YAML API descriptions
 
-**Status:** built, not merged. Branch `feature-builder-discoverability`, off `origin/main` at `dac6de44` (#360). The owner's live checks 1 to 18 in the
+**Status:** built, not merged: PR #361, branch `feature-builder-discoverability`, off `origin/main` at `dac6de44` (#360). The owner's live checks 1 to 18 in the
 [handoff](feature-builder-tier-a-handoff-2026-12-02.md) are left for later, as the owner asked.
 
 ## Owner decisions (2026-12-03)
@@ -67,6 +67,6 @@ All seven slices are built on this branch (v0.161.0); phase 2 (slice 7, ADR-0101
 `GOWORK=off go test ./...` (stacks/agents, stacks/sdk), the complexity check, `npm test`, `npm run build`, the visual specs
 `assistant-capabilities`, `sources-panels` and `agents-tools`, `./scripts/check-agent-harness.sh`. Not run: anything on vertex, a live MCP
 server or a real YAML description from a named service. Left, all on the owner:
-1. Review I1 to D3 above, then commit and merge.
+1. Review I1 to D3 and C1 to C7 above, then merge PR #361.
 2. Checks 19 to 22 in the [handoff](feature-builder-tier-a-handoff-2026-12-02.md), with the earlier checks.
 3. G3: pick scripts from the suggestions in the PR, if any; each then gets the same review as the first 15.
