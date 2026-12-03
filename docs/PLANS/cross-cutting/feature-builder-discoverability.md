@@ -45,7 +45,7 @@ as needed"; "i dont like pill shapes"; "badly positioned in desktop"; then "ok d
 |---|---|---|
 | C1 | Where areas come from | The tool catalog's category, with a per-tool override (`host_check` and `agent_secrets_check` → This computer, `fetch_url` → The web). Every catalog tool is on a line or in `notOnPanel` with a reason, and a test holds it. New areas: Memory, Newsroom, The web, Messages, Terminal |
 | C2 | Empty areas | An area whose lines are all off with nowhere to fix them is left out |
-| C3 | Data suggestions | `more` becomes `{say, note}`. `say` uses addresses, counts and granted folder paths; `note` (a device name, a time) is shown only. Sources: new devices (unapproved, first seen in 7 days, 3 at most), the latest audit's new findings, granted folders (3 at most) |
+| C3 | Data suggestions | `more` becomes `{say, note}`. `say` uses addresses, counts and granted folder paths; `note` (a device name, a time) is shown only. Sources: new devices (`netaudit.NewDeviceIsNews`, the new-device finding's own test, 3 at most), the latest audit's new findings, granted folders (3 at most) |
 | C4 | "Worth a look" | Up to 3 items: failed latest runs in the last 7 days (link to Automations), new findings, new devices |
 | C5 | Cost | Read on the panel's request only: one `state.json` (≤30 runs), the inventory file, the latest findings view. No model call, no polling. A failed read drops its suggestions |
 | C6 | Connector `/can` | Brief mode drops look items and data suggestions |

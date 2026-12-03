@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"llm-proxy/internal/core/capabilities"
+	"llm-proxy/internal/core/netaudit"
 	"llm-proxy/internal/core/netaudit/findingsview"
 	"llm-proxy/internal/platform/persistence"
 	"llm-proxy/models"
@@ -16,7 +17,7 @@ import (
 // audit's findings. Nothing is polled and no model is
 // asked. A store that cannot be read leaves its part out rather than failing the panel.
 
-// recentWindow is how far back a failed run or a new device is worth a look; maxNewDevices caps the devices carried.
+// recentWindow is how far back a failed run is worth a look; maxNewDevices caps the devices carried.
 const (
 	recentWindow  = 7 * 24 * time.Hour
 	maxNewDevices = 3
@@ -58,15 +59,15 @@ func failedRuns(runs map[string]persistence.RunOutcome, now time.Time) []capabil
 	return out[:min(len(out), maxFailedRuns)]
 }
 
-// newDevices are the devices not approved and first seen within the window, with an IPv4 address, newest first. Before the first look
-// every device would be new, so none is.
+// newDevices are the devices the network audit reports as new (netaudit.NewDeviceIsNews, the test behind the new-device finding), with an
+// IPv4 address, newest first. Before the first look every device would be new, so none is.
 func newDevices(inv models.DeviceInventory, now time.Time) []capabilities.Device {
 	if !inv.Baselined {
 		return nil
 	}
 	var out []capabilities.Device
 	for _, d := range inv.Devices {
-		if !d.Approved && d.IP != "" && now.Sub(d.FirstSeen) <= recentWindow {
+		if d.IP != "" && netaudit.NewDeviceIsNews(d, now) {
 			out = append(out, capabilities.Device{Address: d.IP, Name: d.Name, Seen: d.FirstSeen})
 		}
 	}

@@ -21,7 +21,7 @@ const CAPABILITIES = {
       { label: 'Look in a folder you granted', tool: 'read_file', status: 'ready', detail: '/Users/me/Documents/notes' },
     ] },
     { id: 'network', title: 'Network', summary: 'ranges: 192.168.1.0/24', items: [
-      { label: 'Scan a device or address', tool: 'network_scan', status: 'ready', try: 'Scan my network for devices', detail: 'ranges: 192.168.1.0/24', more: [{ say: 'Scan 192.168.1.31', note: 'Doorbell · new Wed' }] },
+      { label: 'Scan a device or address', tool: 'network_scan', status: 'ready', try: 'Scan my network for devices', detail: 'ranges: 192.168.1.0/24', more: [{ say: 'Scan 192.168.1.31', note: 'Doorbell · first seen Wed' }] },
       { label: 'Read what the last audit found', tool: 'network_findings', status: 'ready' },
       { label: 'Services and versions', status: 'off', fix: 'Switch it on in the network audit settings.', fix_to: 'scan_profiles' },
     ] },
@@ -140,7 +140,7 @@ test('a phone lists nothing by default: one button opens the sheet, /can opens i
   await lookAt(page, info, 'sheet-phone')
   await sheet.locator('[data-test="capability-area"] summary', { hasText: 'Network' }).click()
   await sheet.locator('[data-test="capability-area"][open] [data-test="capability-expand"]').first().click()
-  await expect(sheet.locator('[data-test="capability-more-note"]')).toHaveText('Doorbell · new Wed')
+  await expect(sheet.locator('[data-test="capability-more-note"]')).toHaveText('Doorbell · first seen Wed')
   await lookAt(page, info, 'sheet-phone-open')
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)

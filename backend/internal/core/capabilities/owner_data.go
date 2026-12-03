@@ -29,7 +29,8 @@ type Look struct {
 // ToAutomations is the Automations page, where a failed run is read.
 const ToAutomations = "automations"
 
-// Device is a device first seen lately and not yet approved: its address, and the name the owner gave it (screen only).
+// Device is a device the network audit reports as new (netaudit.NewDeviceIsNews): its address, the name the owner gave it (screen only), and
+// when it was first seen.
 type Device struct {
 	Address string
 	Name    string
@@ -87,7 +88,7 @@ func deviceHints(f Facts) []Hint {
 }
 
 func deviceNote(d Device, now time.Time) string {
-	seen := "new " + day(d.Seen, now)
+	seen := "first seen " + day(d.Seen, now)
 	if d.Name == "" {
 		return seen
 	}
@@ -129,13 +130,17 @@ func lookOf(f Facts) []Look {
 	return out[:min(len(out), maxLook)]
 }
 
-// day is "today" for the same date as now, else the weekday; when adds the time. Both read in now's zone.
+// day is "today" for the same date as now, the weekday within the last six days, else the date; when adds the time. Both read in now's
+// zone.
 func day(t, now time.Time) string {
 	t = t.In(now.Location())
 	if y, m, d := t.Date(); y == now.Year() && m == now.Month() && d == now.Day() {
 		return "today"
 	}
-	return t.Format("Mon")
+	if now.Sub(t) < 6*24*time.Hour {
+		return t.Format("Mon")
+	}
+	return t.Format("2 Jan")
 }
 
 func when(t, now time.Time) string {

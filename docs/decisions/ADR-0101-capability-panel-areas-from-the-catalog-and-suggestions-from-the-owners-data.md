@@ -29,7 +29,8 @@ is described in the plan [feature-builder-discoverability.md](../PLANS/cross-cut
    in the message box: fixed words around addresses, counts and folder paths the owner granted. `note` is shown beside it and never sent: a
    device's name or when something happened. A device name never enters `say` (ADR-0096).
 4. **"Worth a look".** The panel carries up to three `look` items: the automations whose latest run failed in the last seven days (a link to
-   Automations), new findings in the last audit, and devices first seen in the last seven days and not yet approved. Each is either a
+   Automations), new findings in the last audit, and the devices the network audit reports as new (`netaudit.NewDeviceIsNews`, the test behind the
+   new-device finding and the Devices card, so they agree). Each is either a
    sentence to send or a screen to open.
 5. **Read only when shown, from stores already kept.** The facts come from the workspace's `state.json` (the latest run of each automation;
    the file holds at most 30 runs), the device inventory and the latest audit's findings view, read on the panel's own request. No model

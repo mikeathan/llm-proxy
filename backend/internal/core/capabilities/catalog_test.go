@@ -96,10 +96,10 @@ func dataFacts() Facts {
 func TestPanel_LinesSuggestFromTheOwnersData(t *testing.T) {
 	p := BuildPanel(dataFacts())
 	scan := item(t, p, "network", "Scan a device")
-	if len(scan.More) != 2 || scan.More[0].Say != "Scan 192.168.50.31" || scan.More[0].Note != "Doorbell · new Wed" {
+	if len(scan.More) != 2 || scan.More[0].Say != "Scan 192.168.50.31" || scan.More[0].Note != "Doorbell · first seen Wed" {
 		t.Fatalf("scan more = %+v", scan.More)
 	}
-	if scan.More[1].Note != "new today" {
+	if scan.More[1].Note != "first seen today" {
 		t.Fatalf("an unnamed device's note = %q", scan.More[1].Note)
 	}
 	folders := item(t, p, "files", "Look in a folder you granted")
@@ -116,6 +116,15 @@ func TestPanel_LinesSuggestFromTheOwnersData(t *testing.T) {
 					t.Errorf("a device name reached a sentence: %q", m.Say)
 				}
 			}
+		}
+	}
+}
+
+// A day reads "today", then a weekday within the week, then a date, so a device first seen weeks ago never reads as this week's.
+func TestDay_TodayWeekdayThenDate(t *testing.T) {
+	for at, want := range map[time.Time]string{now.Add(-time.Hour): "today", now.Add(-26 * time.Hour): "Wed", now.Add(-20 * 24 * time.Hour): "13 Nov"} {
+		if got := day(at, now); got != want {
+			t.Errorf("day(%s) = %q, want %q", at, got, want)
 		}
 	}
 }

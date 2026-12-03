@@ -19,10 +19,11 @@ supersedes:
   Messages, Terminal, besides Network, Files, This computer and Reminders (now with List and Cancel). Every catalog tool is on a line or in
   `notOnPanel` with a reason (`catalog_test.go`). An area whose lines are all off with no place to fix them is left out. (2) *The owner's
   data* (`capabilities/owner_data.go`, read by `app/capability_owner_data.go` on the panel's request): `more` is now `[{say, note}]`; a new
-  device (unapproved, first seen in 7 days, with an IPv4 address, 3 at most, none before the inventory's baseline) gives "Scan <address>"
-  with its name and day as the note; a granted folder gives "What is in <path>?"; the latest audit's new open findings
+  device (`netaudit.NewDeviceIsNews`, the test behind the new-device finding and the Devices card, exported for this; with an IPv4
+  address, 3 at most, none before the inventory's baseline) gives "Scan <address>" with its name and "first seen <day>" as the note; a granted folder gives "What is in <path>?"; the latest audit's new open findings
   (`findingsview.Latest`, `Report.NewOpen`) give "Explain the N new findings …". A name is never in `say` (ADR-0096). (3) `look`: up to
-  three things worth a look, an automation whose latest run failed in 7 days (`to: automations`), the new findings, the new devices. A
+  three things worth a look, an automation whose latest run failed in 7 days (`to: automations`), the new findings, the new devices.
+  An automation's latest outcome is read by `WorkspaceManager.LastRunOutcomes`, which skips the run event logs. A
   connector's `/can` leaves out `look` and every `more`; the chat's own `/can` lists `look` and `more` without notes. (4) *Home*
   (`AssistantHome`): a centred 720px column, its top fixed at 10vh, with the heading, the quiet line "N things worth a look · Show"
   (`CapabilityLook`), and one row of plain area names (no outline; the open one underlined; an amber dot where a line waits on the owner);

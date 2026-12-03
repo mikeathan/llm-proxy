@@ -85,7 +85,7 @@ func ViewOf(inv models.DeviceInventory, now time.Time, vendors VendorLookup) Inv
 	for _, d := range inv.Devices {
 		view.Devices = append(view.Devices, DeviceView{
 			MAC: d.MAC, IP: d.IP, IPv6: d.IPv6, Name: d.Name, FirstSeen: d.FirstSeen, LastSeen: d.LastSeen, RouterSeen: d.RouterSeen,
-			Approved: d.Approved, Important: d.Important, Randomized: d.Randomized, New: newDeviceIsNews(d, now), Vendor: vendors.of(d.MAC),
+			Approved: d.Approved, Important: d.Important, Randomized: d.Randomized, New: NewDeviceIsNews(d, now), Vendor: vendors.of(d.MAC),
 			UDPPorts: d.UDPPorts, UDPScannedAt: d.UDPScannedAt, OSGuesses: d.OSGuesses, OSDetectedAt: d.OSDetectedAt,
 		})
 	}

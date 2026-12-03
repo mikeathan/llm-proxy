@@ -310,8 +310,9 @@ func deviceByMAC(inv models.DeviceInventory, mac string) *models.NetworkDevice {
 	return nil
 }
 
-// newDeviceIsNews reports whether an unapproved device should still be reported.
-func newDeviceIsNews(d models.NetworkDevice, now time.Time) bool {
+// NewDeviceIsNews reports whether an unapproved device should still be reported: the one test behind the new-device finding, the alert,
+// the overview, the Devices card and the capability panel (ADR-0101), so they cannot disagree.
+func NewDeviceIsNews(d models.NetworkDevice, now time.Time) bool {
 	return !d.Approved && now.Sub(d.LastSeen) <= InventoryActiveWindow
 }
 
@@ -377,7 +378,7 @@ func InventoryFindings(inv models.DeviceInventory, now time.Time) []Finding {
 func newDeviceFindings(inv models.DeviceInventory, now time.Time) []Finding {
 	var out []Finding
 	for _, d := range inv.Devices {
-		if d.IP == "" || !newDeviceIsNews(d, now) {
+		if d.IP == "" || !NewDeviceIsNews(d, now) {
 			continue
 		}
 		f := Finding{Device: d.IP, Check: CheckNewDevice, Severity: SeverityMedium,
@@ -714,7 +715,7 @@ func (v *Inventory) Pending() (Pending, error) {
 func pendingOf(inv models.DeviceInventory, now time.Time) Pending {
 	var p Pending
 	for _, d := range inv.Devices {
-		if newDeviceIsNews(d, now) && !d.Alerted && worthTelling(d) {
+		if NewDeviceIsNews(d, now) && !d.Alerted && worthTelling(d) {
 			p.macs = append(p.macs, d.MAC)
 			p.newAddrs = append(p.newAddrs, whereIs(d))
 		}

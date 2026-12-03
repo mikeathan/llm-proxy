@@ -52,12 +52,12 @@ describe('CapabilityItems, a service line', () => {
 describe('CapabilityItems, a line with data suggestions', () => {
   const scan: CapabilityItem = {
     label: 'Scan a device or address', status: 'ready', try: 'Scan my network for devices',
-    more: [{ say: 'Scan 192.168.50.31', note: 'Doorbell · new Wed' }],
+    more: [{ say: 'Scan 192.168.50.31', note: 'Doorbell · first seen Wed' }],
   }
 
   it('sends the sentence only, and shows the note beside it', async () => {
     const w = mount(CapabilityItems, { props: { items: [scan], workspaceId: 'ws', expanded: true }, global: { stubs } })
-    expect(w.get('[data-test="capability-more-note"]').text()).toBe('Doorbell · new Wed')
+    expect(w.get('[data-test="capability-more-note"]').text()).toBe('Doorbell · first seen Wed')
     await w.get('[data-test="capability-more-use"]').trigger('click')
     expect(w.emitted('use')).toEqual([['Scan 192.168.50.31']])
   })

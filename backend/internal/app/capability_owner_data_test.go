@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"llm-proxy/internal/core/netaudit"
 	"llm-proxy/internal/platform/persistence"
 	"llm-proxy/models"
 )
@@ -27,21 +28,31 @@ func TestFailedRuns_LatestRunFailedLately(t *testing.T) {
 	}
 }
 
-// A new device is one not approved, first seen in the last week, with an address; newest first, three at most. Before the first look
-// (no baseline) every device would read as new, so none is.
-func TestNewDevices_UnapprovedAndRecent(t *testing.T) {
+// A new device is what the network audit reports as new (unapproved and seen in its active window), with an address; newest first, three at
+// most. Before the first look (no baseline) every device would read as new, so none is.
+func TestNewDevices_FollowTheAuditsOwnTest(t *testing.T) {
+	recent := panelNow.Add(-time.Hour)
 	inv := models.DeviceInventory{Baselined: true, Devices: []models.NetworkDevice{
-		{MAC: "a", IP: "192.168.50.31", Name: "Doorbell", FirstSeen: panelNow.Add(-26 * time.Hour)},
-		{MAC: "b", IP: "192.168.50.23", FirstSeen: panelNow.Add(-2 * time.Hour)},
-		{MAC: "c", IP: "192.168.50.9", FirstSeen: panelNow.Add(-time.Hour), Approved: true},
-		{MAC: "d", IP: "192.168.50.8", FirstSeen: panelNow.Add(-9 * 24 * time.Hour)},
-		{MAC: "e", FirstSeen: panelNow.Add(-time.Hour)},
-		{MAC: "f", IP: "192.168.50.7", FirstSeen: panelNow.Add(-3 * time.Hour)},
-		{MAC: "g", IP: "192.168.50.6", FirstSeen: panelNow.Add(-4 * time.Hour)},
+		{MAC: "a", IP: "192.168.50.31", Name: "Doorbell", FirstSeen: panelNow.Add(-26 * time.Hour), LastSeen: recent},
+		{MAC: "b", IP: "192.168.50.23", FirstSeen: panelNow.Add(-2 * time.Hour), LastSeen: recent},
+		{MAC: "c", IP: "192.168.50.9", FirstSeen: panelNow.Add(-time.Hour), LastSeen: recent, Approved: true},
+		{MAC: "d", IP: "192.168.50.8", FirstSeen: panelNow.Add(-30 * 24 * time.Hour), LastSeen: panelNow.Add(-9 * 24 * time.Hour)},
+		{MAC: "e", FirstSeen: panelNow.Add(-time.Hour), LastSeen: recent},
+		{MAC: "f", IP: "192.168.50.7", FirstSeen: panelNow.Add(-20 * 24 * time.Hour), LastSeen: recent},
 	}}
 	got := newDevices(inv, panelNow)
-	if len(got) != 3 || got[0].Address != "192.168.50.23" || got[1].Address != "192.168.50.7" || got[2].Address != "192.168.50.6" {
+	if len(got) != 3 || got[0].Address != "192.168.50.23" || got[1].Address != "192.168.50.31" || got[2].Address != "192.168.50.7" {
 		t.Fatalf("new = %+v", got)
+	}
+	// The panel and the Devices card count the same devices.
+	card := 0
+	for _, d := range netaudit.ViewOf(inv, panelNow, nil).Devices {
+		if d.New && d.IP != "" {
+			card++
+		}
+	}
+	if card != len(got) {
+		t.Fatalf("the panel has %d new devices, the Devices card %d", len(got), card)
 	}
 	inv.Baselined = false
 	if got := newDevices(inv, panelNow); len(got) != 0 {
