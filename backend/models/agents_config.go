@@ -60,11 +60,20 @@ type PanelSetting struct {
 	Actions []PanelActionSetting `yaml:"actions,omitempty" json:"actions,omitempty"`
 }
 
-// PanelActionSetting is one button of a panel: its label, the MCP tool it calls and the arguments it always calls it with.
+// PanelActionSetting is one button of a panel: its label, the MCP tool it calls, the arguments it always calls it with, and the values the
+// owner types at each press.
 type PanelActionSetting struct {
-	Label string         `yaml:"label" json:"label"`
-	Tool  string         `yaml:"tool" json:"tool"`
-	Args  map[string]any `yaml:"args,omitempty" json:"args,omitempty"`
+	Label  string              `yaml:"label" json:"label"`
+	Tool   string              `yaml:"tool" json:"tool"`
+	Args   map[string]any      `yaml:"args,omitempty" json:"args,omitempty"`
+	Inputs []PanelInputSetting `yaml:"inputs,omitempty" json:"inputs,omitempty"`
+}
+
+// PanelInputSetting is one value a button asks for at the press: the argument it fills, its label, and text or number.
+type PanelInputSetting struct {
+	Name  string `yaml:"name" json:"name"`
+	Label string `yaml:"label" json:"label"`
+	Kind  string `yaml:"kind" json:"kind"`
 }
 
 // PanelPieceSetting is one piece of a panel: the tool, the arguments it is always called with, and the paths of what it shows.

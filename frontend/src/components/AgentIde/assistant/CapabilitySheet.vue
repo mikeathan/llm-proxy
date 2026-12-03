@@ -3,11 +3,23 @@ import { computed, nextTick, ref, watch } from 'vue'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import Icon from '../../icons/Icon.vue'
 import CapabilityItems from './CapabilityItems.vue'
-import { CAPABILITY_AREA_ICON, CAPABILITY_AREA_ICON_FALLBACK, CAPABILITY_ASKED_HINT, CAPABILITY_ASKED_TITLE, CAPABILITY_NOTE, CAPABILITY_TITLE } from '../../../constants/capabilities'
-import type { CapabilityPanel } from '../../../types/capabilities'
+import CapabilityLook from './CapabilityLook.vue'
+import {
+  CAPABILITY_AREA_ICON,
+  CAPABILITY_AREA_ICON_FALLBACK,
+  CAPABILITY_ASKED_HINT,
+  CAPABILITY_ASKED_TITLE,
+  CAPABILITY_FIND,
+  CAPABILITY_NOTE,
+  CAPABILITY_TITLE,
+  capabilityFindNone,
+} from '../../../constants/capabilities'
+import type { CapabilityArea, CapabilityItem, CapabilityPanel } from '../../../types/capabilities'
 
 // What the assistant can do here, opened from the home screen's button, the + menu, the header or the /can command: a bottom sheet on a
-// phone, a panel on the right on a roomy screen. The four areas start closed except the first one that waits on the owner. It only reads.
+// phone, a panel on the right on a roomy screen. Above the areas, one quiet line says how many things are worth a look (ADR-0101). The areas
+// start closed, each with its count and a dot when one of its lines waits on the owner. A find box narrows every area to the lines that
+// match, opens them, and unfolds each line. It only reads.
 // It is teleported to <body>: a fixed ancestor (the phone's chat box) is a stacking context, so a sheet left inside would sit under the bars.
 const props = defineProps<{ open: boolean; panel: CapabilityPanel | null; loading: boolean; error: string; compact: boolean; workspaceId: string }>()
 const emit = defineEmits<{ close: []; use: [text: string] }>()
@@ -42,7 +54,22 @@ function keepFocusInside(e: KeyboardEvent) {
   }
 }
 
-const firstNeedingYou = computed(() => props.panel?.areas.find((a) => a.items.some((i) => i.status === 'needs_you'))?.id ?? '')
+
+// The find box. The panel is a few dozen lines, so matching runs on each key press without a delay.
+const query = ref('')
+const needle = computed(() => query.value.trim().toLowerCase())
+function matches(item: CapabilityItem, q: string): boolean {
+  const hints = (item.more ?? []).flatMap((m) => [m.say, m.note])
+  return [item.label, item.try, item.detail, item.fix, ...hints].some((t) => !!t && t.toLowerCase().includes(q))
+}
+const shownAreas = computed<CapabilityArea[]>(() => {
+  const areas = props.panel?.areas ?? []
+  const q = needle.value
+  if (!q) return areas
+  return areas.map((a) => ({ ...a, items: a.items.filter((i) => matches(i, q)) })).filter((a) => a.items.length > 0)
+})
+const readyIn = (a: CapabilityArea) => (a.items ?? []).filter((i) => i.status === 'ready').length
+const waitsIn = (a: CapabilityArea) => (a.items ?? []).some((i) => i.status === 'needs_you')
 const summary = computed(() => (props.panel ? `${props.panel.ready} ready · ${props.panel.needs_you} need you` : ''))
 
 watch(
@@ -53,6 +80,7 @@ watch(
       await nextTick()
       document.querySelector<HTMLElement>('[data-test="capability-close"]')?.focus()
     } else {
+      query.value = ''
       if (!used) opener?.focus()
       used = false
       opener = null
@@ -85,18 +113,28 @@ watch(
           <p v-if="loading && !panel" role="status" class="m-0 text-muted">Loading…</p>
           <p v-else-if="error" role="alert" class="m-0 text-state-error">{{ error }}</p>
           <template v-else-if="panel">
-            <details v-for="area in panel.areas" :key="area.id" :open="area.id === firstNeedingYou" class="capability-area" data-test="capability-area">
+            <input
+              v-model="query"
+              type="search"
+              class="form-control min-h-11 flex-none"
+              :placeholder="CAPABILITY_FIND"
+              :aria-label="CAPABILITY_FIND"
+              autocomplete="off"
+              data-test="capability-find"
+            />
+            <CapabilityLook v-if="!needle" :items="panel.look ?? []" @use="useLine" @navigate="emit('close')" />
+            <p v-if="needle && !shownAreas.length" role="status" class="m-0 text-muted" data-test="capability-find-none">{{ capabilityFindNone(query.trim()) }}</p>
+            <details v-for="area in shownAreas" :key="area.id" :open="!!needle" class="capability-area" data-test="capability-area">
               <summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3 py-2">
                 <Icon :name="CAPABILITY_AREA_ICON[area.id] ?? CAPABILITY_AREA_ICON_FALLBACK" size="md" class-name="flex-none text-secondary" />
-                <span class="flex min-w-0 flex-1 flex-col">
-                  <span class="font-semibold text-primary">{{ area.title }}</span>
-                  <span class="truncate text-[length:var(--text-small)] text-muted">{{ area.summary }}</span>
-                </span>
+                <span class="min-w-0 flex-1 truncate text-primary" :title="area.summary">{{ area.title }}</span>
+                <span v-if="waitsIn(area)" aria-hidden="true" class="h-1.5 w-1.5 flex-none rounded-full bg-state-running" data-test="capability-area-waits"></span>
+                <span class="flex-none font-mono text-[length:var(--text-micro)] text-muted" data-test="capability-area-count">{{ readyIn(area) }}<span class="sr-only"> ready</span></span>
                 <Icon name="chevron-down" size="sm" class-name="chevron flex-none text-muted" />
               </summary>
-              <div class="px-3 pb-1"><CapabilityItems :items="area.items" :workspace-id="workspaceId" @navigate="emit('close')" @use="useLine" /></div>
+              <div class="px-3 pb-1"><p class="m-0 text-[length:var(--text-small)] text-muted">{{ area.summary }}</p><CapabilityItems :items="area.items" :workspace-id="workspaceId" :expanded="!!needle" @navigate="emit('close')" @use="useLine" /></div>
             </details>
-            <details v-if="panel.asked?.length" class="capability-area" data-test="capability-asked">
+            <details v-if="panel.asked?.length && !needle" class="capability-area" data-test="capability-asked">
               <summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3 py-2">
                 <span class="flex min-w-0 flex-1 flex-col">
                   <span class="font-semibold text-primary">{{ CAPABILITY_ASKED_TITLE }}</span>

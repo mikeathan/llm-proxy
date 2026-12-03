@@ -20,6 +20,12 @@ export const CAPABILITY_AREA_ICON: Record<string, string> = {
   computer: 'computer',
   reminders: 'bell',
   services: 'tool',
+  build: 'lightning',
+  memory: 'memory',
+  newsroom: 'nav-newsroom',
+  web: 'search',
+  messages: 'message',
+  terminal: 'terminal',
 }
 export const CAPABILITY_AREA_ICON_FALLBACK = 'tool'
 
@@ -27,3 +33,14 @@ export const CAPABILITY_TITLE = 'What I can do here'
 export const CAPABILITY_ASKED_TITLE = 'Asked for, not set up'
 export const CAPABILITY_ASKED_HINT = 'What you asked the assistant to set up that it could not. It is kept as counts, never your words.'
 export const CAPABILITY_NOTE = 'Only you widen access. I can narrow things, never widen them.'
+// The sheet's find box and a line's fold (Feature Builder discoverability plan, D2).
+export const CAPABILITY_FIND = 'Find what I can do'
+export const capabilityFindNone = (q: string) => `Nothing matches “${q}”.`
+export const CAPABILITY_DETAILS = 'Details'
+export const capabilityMoreLabel = (n: number) => `${n} more to try`
+// The quiet line above the areas, when something is worth a look (ADR-0101), and its toggle.
+export const capabilityLookLine = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'} worth a look`
+export const CAPABILITY_LOOK_SHOW = 'Show'
+export const CAPABILITY_LOOK_HIDE = 'Hide'
+// A line's off neighbours, folded into one muted row on the home: "1 more is off · Deep check one device".
+export const capabilityOffLine = (labels: string[]) => `${labels.length} more ${labels.length === 1 ? 'is' : 'are'} off · ${labels.join(', ')}`

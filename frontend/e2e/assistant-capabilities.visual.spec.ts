@@ -1,17 +1,27 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
 
-// A new chat (Feature Builder, A7): on a roomy screen it is the capability home, by area; on a phone nothing is listed until the
-// owner asks, by the button, the + menu or /can. Geometry is read from the page: happy-dom cannot measure any of it.
+// A new chat (ADR-0101): on a roomy screen a centred column with the heading, the "worth a look" line and one row of area names, one area
+// opening beneath it; on a phone nothing is listed until the owner asks, by the button, the + menu or /can. Geometry is read from the page:
+// happy-dom cannot measure any of it.
 const CAPABILITIES = {
-  ready: 7, needs_you: 1, off: 2,
+  ready: 10, needs_you: 1, off: 2,
+  look: [
+    { text: 'nightly-scan failed', to: 'automations', note: 'today 02:00' },
+    { text: '3 new findings in the last audit', say: 'Explain the 3 new findings from the last network audit', note: 'today 02:10' },
+  ],
   areas: [
+    { id: 'build', title: 'Build with the assistant', summary: 'drafts you check before anything is saved', items: [
+      { label: 'Set up an automation', tool: 'draft_setup', status: 'ready', try: 'Set up an automation that ', more: [{ say: 'Scan my network every night at 2' }] },
+      { label: 'Make a dashboard panel', tool: 'propose_panel', status: 'ready', try: 'Make a dashboard panel that shows ' },
+      { label: 'Connect a service (HTTP source)', tool: 'propose_source', status: 'ready', try: 'Set up a source for my ' },
+    ] },
     { id: 'files', title: 'Files', summary: 'workspace-1 and 1 granted folder', items: [
       { label: 'Read and change files in the workspace', tool: 'read_file', status: 'ready' },
       { label: 'Look in a folder you granted', tool: 'read_file', status: 'ready', detail: '/Users/me/Documents/notes' },
     ] },
     { id: 'network', title: 'Network', summary: 'ranges: 192.168.1.0/24', items: [
-      { label: 'Scan a device or address', tool: 'network_scan', status: 'ready', detail: 'ranges: 192.168.1.0/24' },
+      { label: 'Scan a device or address', tool: 'network_scan', status: 'ready', try: 'Scan my network for devices', detail: 'ranges: 192.168.1.0/24', more: [{ say: 'Scan 192.168.1.31', note: 'Doorbell · first seen Wed' }] },
       { label: 'Read what the last audit found', tool: 'network_findings', status: 'ready' },
       { label: 'Services and versions', status: 'off', fix: 'Switch it on in the network audit settings.', fix_to: 'scan_profiles' },
     ] },
@@ -20,18 +30,23 @@ const CAPABILITIES = {
       { label: 'Look for secrets in agent files', tool: 'agent_secrets_check', status: 'ready' },
     ] },
     { id: 'reminders', title: 'Reminders', summary: 'in plain words', items: [{ label: 'Remind me at a time', tool: 'schedule_reminder', status: 'ready' }] },
+    { id: 'services', title: 'Your services', summary: '1 of 1 ready', items: [
+      { label: 'Read jellyfin (HTTP source)', status: 'ready', try: 'What does jellyfin say about counts?', detail: 'reads: counts, playing', more: [{ say: 'What does jellyfin say about playing?' }, { say: 'Make a dashboard panel from jellyfin' }] },
+    ] },
   ],
 }
 
 // Shaped like vertex's panel on 2026-12-01: every line ready, so every line is a button (the tallest kind of line).
 const ready = (label: string) => ({ label, status: 'ready', try: label })
 const LIVE_SHAPED = {
-  ready: 8, needs_you: 0, off: 0,
+  ready: 13, needs_you: 0, off: 0,
   areas: [
+    { id: 'build', title: 'Build with the assistant', summary: 'drafts you check before anything is saved', items: [ready('Set up an automation'), ready('Make a dashboard panel'), ready('Connect a service (HTTP source)')] },
     { id: 'files', title: 'Files', summary: 'workspace-1 and 1 granted folder', items: [ready('Read and change files in the workspace'), ready('Look in a folder you granted')] },
     { id: 'network', title: 'Network', summary: 'ranges: 10.99.99.5/32, 192.168.50.0/24', items: [ready('Scan a device or address'), ready('Read what the last audit found'), ready('Start my network audit now')] },
     { id: 'computer', title: 'This computer', summary: 'checks only, never changes', items: [ready('Check this computer for changes'), ready('Look for secrets in agent files')] },
     { id: 'reminders', title: 'Reminders', summary: 'in plain words', items: [ready('Remind me at a time')] },
+    { id: 'services', title: 'Your services', summary: '2 of 2 ready', items: [ready('Read jellyfin (HTTP source)'), ready('Ask nodeherder (MCP server)')] },
   ],
 }
 
@@ -50,18 +65,31 @@ async function open(page: Page, capabilities: object = CAPABILITIES) {
   await page.evaluate(() => document.fonts.ready)
 }
 
-test('a roomy screen opens on what the assistant can do, by area', async ({ page }, info) => {
+test('a roomy screen opens minimal and centred, and opens one area beneath the row', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'roomy layout')
   await open(page)
-  await expect(page.locator('[data-test="home-area"]')).toHaveCount(4)
-  await expect(page.locator('[data-test="chat-empty"]')).toContainText('Network')
-  // Centred, not parked at the bottom: the heading is well above the message box and below the top of the page.
+  await expect(page.locator('[data-test="home-area"]')).toHaveCount(6)
+  await expect(page.locator('[data-test="capability-item"]')).toHaveCount(0)
+  await expect(page.locator('[data-test="capability-look"]')).toContainText('2 things worth a look')
+  // One centred column: its middle is the chat area's middle, and it is no wider than 720px.
+  const column = (await page.locator('[data-test="chat-empty"]').boundingBox())!
+  const chat = (await page.locator('.message-container').boundingBox())!
+  expect(column.width).toBeLessThanOrEqual(720)
+  expect(Math.abs(column.x + column.width / 2 - (chat.x + chat.width / 2))).toBeLessThan(12)
   const heading = (await page.locator('[data-test="chat-empty"] h3').boundingBox())!
   const box = (await page.locator('textarea[aria-label="Message the assistant"]').boundingBox())!
   expect(heading.y).toBeGreaterThan(80)
   expect(heading.y + heading.height).toBeLessThan(box.y - 60)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'home-desktop')
+
+  // Opening an area adds its lines beneath the row and never moves the heading.
+  await page.locator('[data-test="home-area"]', { hasText: 'Network' }).click()
+  await expect(page.locator('[data-test="home-area-lines"] [data-test="capability-item"]')).toHaveCount(2)
+  await expect(page.locator('[data-test="capability-off"]')).toContainText('Services and versions')
+  expect((await page.locator('[data-test="chat-empty"] h3').boundingBox())!.y).toBe(heading.y)
+  await page.locator('[data-test="capability-look-toggle"]').click()
+  await lookAt(page, info, 'home-desktop-open')
 
   // The tools row opens the same list as a panel on the right, not a bottom sheet across the screen.
   await page.locator('[data-test="tools-capabilities"]').click()
@@ -74,14 +102,16 @@ test('a roomy screen opens on what the assistant can do, by area', async ({ page
 })
 
 // The owner's report (2026-12-01): on a laptop the empty chat scrolled. The home must fit the chat area on the default desktop and on a
-// 1366x768 and a 1280x720 laptop, with no scroll bar and no jump-to-bottom arrow.
+// 1366x768 and a 1280x720 laptop, with no scroll bar and no jump-to-bottom arrow, with its largest area (Network, three lines) open.
 for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1280, height: 720 }]) {
   test.describe(`a ${viewport.width}x${viewport.height} screen`, () => {
     test.use({ viewport })
     test('the capability home fits without scrolling', async ({ page }, info) => {
       test.skip(info.project.name !== 'desktop', 'roomy layout')
       await open(page, LIVE_SHAPED)
-      await expect(page.locator('[data-test="home-area"]')).toHaveCount(4)
+      await expect(page.locator('[data-test="home-area"]')).toHaveCount(6)
+      await page.locator('[data-test="home-area"]', { hasText: 'Network' }).click()
+      await lookAt(page, info, `home-${viewport.width}`)
       const area = page.locator('.message-container')
       const fit = await area.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
       expect(fit.scroll).toBeLessThanOrEqual(fit.client)
@@ -94,6 +124,7 @@ test('a phone lists nothing by default: one button opens the sheet, /can opens i
   test.skip(info.project.name !== 'mobile', 'phone layout')
   await open(page)
   await expect(page.locator('[data-test="home-area"]')).toHaveCount(0)
+  await expect(page.locator('[data-test="capability-look"]')).toContainText('2 things worth a look')
   const button = page.locator('[data-test="home-open"]')
   await expect(button).toContainText('What can I do here?')
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -102,11 +133,15 @@ test('a phone lists nothing by default: one button opens the sheet, /can opens i
 
   await button.click()
   const sheet = page.locator('[data-test="capability-sheet"]')
-  await expect(sheet.locator('[data-test="capability-area"]')).toHaveCount(4)
-  // The first area that waits on the owner starts open, the others folded.
-  await expect(sheet.locator('[data-test="capability-area"][open]')).toHaveCount(1)
-  await expect(sheet.locator('[data-test="capability-area"][open]')).toContainText('A guardrail setting turns this off')
+  await expect(sheet.locator('[data-test="capability-area"]')).toHaveCount(6)
+  // Every area starts closed; a dot marks the one waiting on the owner.
+  await expect(sheet.locator('[data-test="capability-area"][open]')).toHaveCount(0)
+  await expect(sheet.locator('[data-test="capability-area-waits"]')).toHaveCount(1)
   await lookAt(page, info, 'sheet-phone')
+  await sheet.locator('[data-test="capability-area"] summary', { hasText: 'Network' }).click()
+  await sheet.locator('[data-test="capability-area"][open] [data-test="capability-expand"]').first().click()
+  await expect(sheet.locator('[data-test="capability-more-note"]')).toHaveText('Doorbell · first seen Wed')
+  await lookAt(page, info, 'sheet-phone-open')
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
 

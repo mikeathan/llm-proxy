@@ -8,7 +8,10 @@ import (
 
 	assistantPkg "llm-proxy/internal/core/assistant"
 	"llm-proxy/internal/core/capabilities"
+	"llm-proxy/internal/core/netaudit/findingstool"
+	"llm-proxy/internal/core/netaudit/hostchecktool"
 	"llm-proxy/internal/core/proxy"
+	"llm-proxy/internal/core/toolregistry"
 	"llm-proxy/internal/transport/http/handlers"
 	"llm-proxy/models"
 )
@@ -54,6 +57,23 @@ func TestCapabilityFacts_AreWhatTheChatIsShownForThatWorkspace(t *testing.T) {
 	}
 	if read.Status == capabilities.StatusReady {
 		t.Fatalf("file tools are not shown to this chat, yet the panel says %+v", read)
+	}
+}
+
+// The Build area's automation examples follow what an unattended run is offered, the same offers draft_setup checks: the findings tool
+// runs unattended, host_check only in the owner's own chat, so its example would be refused every time.
+func TestCapabilityFacts_UnattendedIsWhatDraftSetupAccepts(t *testing.T) {
+	audits := func(string) []string { return []string{"home"} }
+	reg := toolregistry.NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(findingstool.Module(nil, audits)).Use(hostchecktool.Module(nil, audits))
+	facts, err := capabilityFacts(&AppServices{toolProvider: toolregistry.NewMultiToolProvider(true, reg)}, grantsWorkspaces{})(context.Background(), "workspace-1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !facts.Unattended[models.ToolNetworkFindings] || facts.Unattended[models.ToolHostCheck] {
+		t.Fatalf("unattended = %v", facts.Unattended)
+	}
+	if !facts.Visible[models.ToolHostCheck] {
+		t.Fatalf("the chat itself still has host_check: %v", facts.Visible)
 	}
 }
 

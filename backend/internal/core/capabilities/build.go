@@ -1,0 +1,76 @@
+package capabilities
+
+import (
+	"llm-proxy-stacks/sdk"
+
+	"llm-proxy/models"
+)
+
+// The Build area (Feature Builder discoverability plan, D1): what the assistant can draft for the owner to check before anything is saved, an
+// automation, a dashboard panel or a source. It comes first, so the Feature Builder is the first thing the owner sees. Each line is ready only
+// when the chat is shown the draft tool behind it, and every sentence is fixed wording in code around the owner's own service names.
+
+// AreaBuild is the Build area's id.
+const AreaBuild = "build"
+
+// maxPanelExamples caps the services named in the panel line's examples.
+const maxPanelExamples = 2
+
+// buildExample is a sentence worth trying on the automation line. It is offered only when an unattended run of the workspace is offered the
+// tool it needs (Facts.Unattended), which is what draft_setup checks: a chat-only tool such as host_check would be refused every time.
+type buildExample struct {
+	tool, text string
+}
+
+var automationExamples = []buildExample{
+	{models.ToolNetworkScan, "Scan my network every night at 2"},
+	{models.ToolNetworkFindings, "Every morning at 8, tell me what the last network audit found"},
+}
+
+func buildArea(f Facts) Area {
+	items := []Item{automationItem(f), panelItem(f), sourceItem(f)}
+	return Area{ID: AreaBuild, Title: "Build with the assistant", Summary: "drafts you check before anything is saved", Items: items}
+}
+
+func automationItem(f Facts) Item {
+	it := Item{Label: "Set up an automation", Tool: models.ToolDraftSetup}
+	if !f.Visible[models.ToolDraftSetup] {
+		it.Status, it.Fix, it.FixTo = hiddenStatus(itemDef{tools: []string{models.ToolDraftSetup}}, f)
+		return it
+	}
+	it.Status, it.Try = StatusReady, "Set up an automation that "
+	for _, ex := range automationExamples {
+		if f.Unattended[ex.tool] {
+			it.More = append(it.More, Hint{Say: ex.text})
+		}
+	}
+	return it
+}
+
+func panelItem(f Facts) Item {
+	it := Item{Label: "Make a dashboard panel", Tool: stacksdk.ProposePanelTool}
+	if !f.Visible[stacksdk.ProposePanelTool] {
+		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Connect a service a panel may read (an HTTP source, or an MCP server set to Allow) under Agents, Tools.", FixToAgentTools
+		return it
+	}
+	it.Status, it.Try = StatusReady, "Make a dashboard panel that shows "
+	for _, sv := range f.Services {
+		if len(it.More) == maxPanelExamples {
+			break
+		}
+		if sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
+			it.More = append(it.More, Hint{Say: "Make a dashboard panel from " + sv.Name})
+		}
+	}
+	return it
+}
+
+func sourceItem(f Facts) Item {
+	it := Item{Label: "Connect a service (HTTP source)", Tool: stacksdk.ProposeSourceTool}
+	if !f.Visible[stacksdk.ProposeSourceTool] {
+		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Switch HTTP sources on under Agents, Tools.", FixToAgentTools
+		return it
+	}
+	it.Status, it.Try = StatusReady, "Set up a source for my "
+	return it
+}

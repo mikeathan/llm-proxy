@@ -1,6 +1,6 @@
 import type { RouteLocationNamedRaw } from 'vue-router'
-import { toAgents, toNetworkSettings, toSettings, toWorkspaceSection } from '../router/routes'
-import type { CapabilityFixTo } from '../types/capabilities'
+import { toAgents, toAutomations, toNetworkSettings, toSettings, toWorkspaceSection } from '../router/routes'
+import type { CapabilityFixTo, CapabilityLookTo } from '../types/capabilities'
 
 /** The words on the link beside a line that waits on the owner, by where the fix is made. */
 export const CAPABILITY_FIX_LABEL: Record<CapabilityFixTo, string> = {
@@ -23,5 +23,13 @@ export function capabilityFixRoute(fixTo: CapabilityFixTo, workspace: string): R
       return toSettings('guardrails')
     case 'agent_tools':
       return toAgents('tools')
+  }
+}
+
+/** The screen a "worth a look" item opens. */
+export function capabilityLookRoute(to: CapabilityLookTo): RouteLocationNamedRaw {
+  switch (to) {
+    case 'automations':
+      return toAutomations()
   }
 }

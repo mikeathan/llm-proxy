@@ -116,7 +116,7 @@ func countDevices(inv models.DeviceInventory, now time.Time) DeviceCounts {
 		if d.Name == "" {
 			c.Unnamed++
 		}
-		if newDeviceIsNews(d, now) {
+		if NewDeviceIsNews(d, now) {
 			c.New++
 		}
 		if now.Sub(d.SeenAt()) <= 24*time.Hour {

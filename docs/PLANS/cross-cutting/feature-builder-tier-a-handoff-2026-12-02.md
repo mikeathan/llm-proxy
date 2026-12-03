@@ -20,8 +20,10 @@ checks below, the G3 script list, and the archive after them. Design: [feature-b
   deployed on vertex.
 - #359 (v0.159.0, `fbe3bcf9`): panel buttons, `panel_tools`, reads from an API description and services on the capability panel (ADR-0099,
   plan [panel-actions-and-service-discovery.md](panel-actions-and-service-discovery.md)). The owner reports it merged and deployed on 2026-12-03.
-- Branch `services-next-steps-and-card-sizes` (off `fbe3bcf9`), v0.160.0 (ADR-0100): next steps after the owner's services, a source
-  draft that adds reads, the source tool's words, and panel card widths. Its PR state is in the PR; it is not merged.
+- #360 (v0.160.0, `dac6de44`, ADR-0100): next steps after the owner's services, a source draft that adds reads, the source tool's
+  words, and panel card widths. The owner reports it merged and deployed on 2026-12-03.
+- Branch `feature-builder-discoverability` (off `dac6de44`, #360's merge), v0.161.0: the Build area, the find box and folding lines, button
+  values typed at the press, YAML descriptions ([plan](feature-builder-discoverability.md), ADR-0099 amendment). PR #361 (not merged).
 - A stash named `stale-newsroom-x-search-source-2026-11-30` may still hold old copies of work already on `main`. Drop it when you agree.
 
 ## Checks run
@@ -69,7 +71,7 @@ Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-00
     with `jellyfin` ready and its reads as suggestions. Switch a source off: its line should say off. Its link should open Agents · Tools.
 12. **Find reads.** In the `jellyfin` source form press **Find reads in its API description** (passphrase). If nothing is found, try
     `/api-docs/openapi.json` as the path. Tick two reads, add them, test them and save. Do the same for Immich or Pi-hole if they are
-    connected. Pi-hole may publish YAML only, which says "add reads by hand".
+    connected. Pi-hole may publish YAML only: from v0.161.0 that is read too (check 22).
 13. **Panels may read it.** On a server set to Ask, tick one read-only tool (passphrase). Then ask for a panel from that tool: the draft
     should no longer be refused, while a chat call still asks.
 14. **A panel button.** Ask the chat for a panel with a button that calls a harmless tool of an MCP server. The draft card should list the
@@ -89,9 +91,25 @@ Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-00
 18. **Panel width.** Add a one-reading panel (a Nodeherder reading) from the chat: its card should land on Home at a quarter of the row,
     with Refresh and Settings as icons. Cards already placed keep their width: set it once with Edit, then the S, M, M+, L, Full control on the card.
 
+**Build area, find box, typed button values, YAML descriptions (v0.161.0, branch `feature-builder-discoverability`)**
+
+19. **Build area and the minimal home (ADR-0101).** The empty chat on a laptop: the heading, "N things worth a look" when something failed
+    or is new, and one row of area names, centred above the message box; nothing else. Press Network: its lines open beneath, the heading does
+    not move, and a new device shows as "Scan <address>" with its name beside it in grey (never in the sentence). Press it again: it closes.
+    In "What I can do here" every area starts closed with a count. Open Build, press "1 more to try": the examples name only tools an
+    unattended run can use (never "check this computer"). Memory, Newsroom and The web appear when their tools are on.
+20. **Find box and worth a look.** Type "jellyfin" in the sheet: only matching lines stay, their areas open and their sentences show. Clear
+    it: everything folds back. Close and reopen the sheet: the box is empty. With an automation whose last run failed, "Show" lists it and
+    opens Automations.
+21. **A button that asks.** Ask the chat for a panel with a button that calls a harmless MCP tool and asks you for one value (for example
+    `echo`'s `text`). The draft card should say "asks you for: …". Add it, press the button: a small form, then the confirmation with your
+    value in the call, then the passphrase. Leave the field empty and press Next: it should say the value is needed, and nothing runs.
+22. **YAML Find reads.** On a service that publishes YAML only (Pi-hole may), press **Find reads**; or type the YAML path. Reads should be
+    listed. A YAML description over 2 MB says it is too large.
+
 **Not a check**
 
-19. **G3:** no reviewed nmap script beyond the current 15 has been proposed. These are the 13 in `checkTable`, `sslv2` and
+23. **G3:** no reviewed nmap script beyond the current 15 has been proposed. These are the 13 in `checkTable`, `sslv2` and
     `ssl-heartbleed`, plus the two deep-check scripts. Name a script when you want one and it gets the same review.
 
 ## After the checks
@@ -100,8 +118,8 @@ Harvest and archive `feature-builder-tier-a-design.md`, `feature-builder-example
 `services-and-panel-fixes.md` and `panel-actions-and-service-discovery.md` (`documentation-stewardship`), then delete this handoff. The plugins plan (Tier D) stays: it is gated on asking
 the owner again.
 
-**Possible next builds** (none started; each needs the owner's yes): reading YAML API descriptions (ADR-0099 left it out, since it needs a
-parser dependency); buttons with arguments typed at press time (ADR-0099 fixes them when the panel is saved).
+**Possible next builds:** both earlier ones (YAML API descriptions, button values typed at the press) are built in v0.161.0 on branch
+`feature-builder-discoverability` ([plan](feature-builder-discoverability.md)). None other is proposed.
 
 ## Traps
 

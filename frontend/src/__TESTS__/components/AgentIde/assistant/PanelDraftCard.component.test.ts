@@ -48,4 +48,10 @@ describe('PanelDraftCard', () => {
     expect(text).toContain('mcp__nh__restart')
     expect(text).toContain('plug')
   })
+
+  it('says which values a button asks for at the press', () => {
+    const panel = { ...card().panel, actions: [{ label: 'Say', tool: 'mcp__files__echo', inputs: [{ name: 'text', label: 'What to say', kind: 'text' as const }] }] }
+    const w = mount(PanelDraftCard, { props: { card: card({ panel }) }, global: { stubs: { Icon: true } } })
+    expect(w.get('[data-test="panel-draft-inputs"]').text()).toBe('asks you for: What to say')
+  })
 })

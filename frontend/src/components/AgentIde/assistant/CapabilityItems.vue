@@ -1,42 +1,52 @@
 <script setup lang="ts">
+import { computed, ref, useId } from 'vue'
 import { RouterLink } from 'vue-router'
 import StatusTag from '../../common/display/StatusTag.vue'
-import { CAPABILITY_STATUS_LABEL, CAPABILITY_STATUS_STATE } from '../../../constants/capabilities'
+import Icon from '../../icons/Icon.vue'
+import { CAPABILITY_DETAILS, CAPABILITY_STATUS_LABEL, CAPABILITY_STATUS_STATE, capabilityMoreLabel, capabilityOffLine } from '../../../constants/capabilities'
 import { CAPABILITY_FIX_LABEL, capabilityFixRoute } from '../../../utils/capabilities'
 import type { CapabilityItem } from '../../../types/capabilities'
 
 // One area's lines: what, how it stands, and for a line that waits on the owner (or is off) the one sentence that says what to do, with
 // a link to the place where it is done. Following the link is the owner's own step: nothing here widens anything. A ready line is a button
-// that puts its sentence in the message box for the owner to send or finish; nothing is sent from here. A service line may offer more such
-// sentences (its other reads, a panel from it), each worded by the server's code around the owner's own names.
-defineProps<{ items: CapabilityItem[]; workspaceId: string }>()
+// that puts its sentence in the message box for the owner to send or finish; nothing is sent from here. A line may offer more such
+// sentences (a service's other reads, a panel from it, an automation example), each worded by the server's code around the owner's own
+// names or data (a new device's address; its name is a note beside it, never sent). Those and the detail start folded, so the sheet stays
+// calm; the line's toggle opens them. While a search is on, everything shows. Quiet (the home) leaves out each ready line's sentence and
+// status, and folds the off lines into one muted row.
+const props = defineProps<{ items: CapabilityItem[]; workspaceId: string; expanded?: boolean; quiet?: boolean }>()
 const emit = defineEmits<{ navigate: []; use: [text: string] }>()
+
+const shownItems = computed(() => (props.quiet ? props.items.filter((i) => i.status !== 'off') : props.items))
+const offLabels = computed(() => (props.quiet ? props.items.filter((i) => i.status === 'off').map((i) => i.label) : []))
+const opened = ref(new Set<string>())
+const moreOf = (item: CapabilityItem) => (item.status === 'ready' ? (item.more ?? []) : [])
+const foldable = (item: CapabilityItem) => moreOf(item).length > 0 || !!item.detail
+const isOpen = (item: CapabilityItem) => props.expanded || opened.value.has(item.label)
+function toggle(item: CapabilityItem) {
+  const next = new Set(opened.value)
+  if (!next.delete(item.label)) next.add(item.label)
+  opened.value = next
+}
+// One id per list (each area has its own), so a line's region id is unique on the page.
+const listId = useId()
+const regionId = (i: number) => `${listId}-line-${i}`
 </script>
 
 <template>
   <ul class="m-0 flex list-none flex-col p-0">
-    <li v-for="item in items" :key="item.label" class="flex items-start justify-between gap-3 border-t border-hairline py-2.5 first:border-t-0" data-test="capability-item">
+    <li v-for="(item, i) in shownItems" :key="item.label" :class="['flex items-start justify-between gap-3 border-t border-hairline first:border-t-0', quiet ? 'py-1' : 'py-2.5']" data-test="capability-item">
       <span class="flex min-w-0 flex-col gap-0.5">
         <button
           v-if="item.try"
           type="button"
-          class="min-h-11 self-start text-left text-[length:var(--text-body)] text-primary underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
+          :class="['self-start', quiet ? 'min-h-8 [@media(pointer:coarse)]:min-h-11' : 'min-h-11']"
+          class="text-left text-[length:var(--text-body)] text-primary underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
           data-test="capability-use"
           @click="emit('use', item.try)"
         >{{ item.label }}</button>
         <span v-else class="text-[length:var(--text-body)] text-primary">{{ item.label }}</span>
-        <span v-if="item.try" class="text-[length:var(--text-small)] text-muted" data-test="capability-try">Says: “{{ item.try.trim() }}”</span>
-        <span v-if="item.status === 'ready' && item.more?.length" class="flex flex-wrap gap-x-3" data-test="capability-more">
-          <button
-            v-for="m in item.more"
-            :key="m"
-            type="button"
-            class="min-h-11 text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
-            data-test="capability-more-use"
-            @click="emit('use', m)"
-          >{{ m }}</button>
-        </span>
-        <span v-if="item.detail" class="break-words font-mono text-[length:var(--text-micro)] text-faint">{{ item.detail }}</span>
+        <span v-if="item.try && !quiet" class="text-[length:var(--text-small)] text-muted" data-test="capability-try">Says: “{{ item.try.trim() }}”</span>
         <span v-if="item.fix" class="text-[length:var(--text-small)] text-muted">{{ item.fix }}</span>
         <RouterLink
           v-if="item.fix_to"
@@ -45,8 +55,35 @@ const emit = defineEmits<{ navigate: []; use: [text: string] }>()
           data-test="capability-fix-link"
           @click="emit('navigate')"
         >{{ CAPABILITY_FIX_LABEL[item.fix_to] }}</RouterLink>
+        <button
+          v-if="foldable(item) && !expanded"
+          type="button"
+          :class="['inline-flex items-center gap-1 self-start text-[length:var(--text-small)] text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2', quiet ? 'min-h-7 [@media(pointer:coarse)]:min-h-11' : 'min-h-11']"
+          :aria-expanded="isOpen(item)"
+          :aria-controls="regionId(i)"
+          data-test="capability-expand"
+          @click="toggle(item)"
+        >
+          {{ moreOf(item).length ? capabilityMoreLabel(moreOf(item).length) : CAPABILITY_DETAILS }}
+          <Icon name="chevron-down" size="xs" :class-name="isOpen(item) ? 'rotate-180' : ''" />
+        </button>
+        <span v-if="foldable(item) && isOpen(item)" :id="regionId(i)" class="flex flex-col gap-0.5">
+          <span v-if="moreOf(item).length" class="flex flex-col" data-test="capability-more">
+            <span v-for="m in moreOf(item)" :key="m.say" class="flex flex-wrap items-baseline gap-x-2">
+              <button
+                type="button"
+                class="min-h-11 text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
+                data-test="capability-more-use"
+                @click="emit('use', m.say)"
+              >{{ m.say }}</button>
+              <span v-if="m.note" class="text-[length:var(--text-small)] text-faint" data-test="capability-more-note">{{ m.note }}</span>
+            </span>
+          </span>
+          <span v-if="item.detail" class="break-words font-mono text-[length:var(--text-micro)] text-faint">{{ item.detail }}</span>
+        </span>
       </span>
-      <StatusTag :state="CAPABILITY_STATUS_STATE[item.status]" :label="CAPABILITY_STATUS_LABEL[item.status]" class="flex-none" />
+      <StatusTag v-if="!quiet || item.status !== 'ready'" :state="CAPABILITY_STATUS_STATE[item.status]" :label="CAPABILITY_STATUS_LABEL[item.status]" class="flex-none" />
     </li>
+    <li v-if="offLabels.length" class="border-t border-hairline py-2 text-[length:var(--text-small)] text-faint first:border-t-0" data-test="capability-off">{{ capabilityOffLine(offLabels) }}</li>
   </ul>
 </template>

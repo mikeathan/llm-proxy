@@ -39,6 +39,9 @@ suggestion". The details below are this plan's choices (flagged), within ADR-009
 5. **Screens:** buttons on PanelCard (confirm, then passphrase, then the answer line) and on PanelDraftCard; the per-tool switch on McpServerForm; "Find reads" on SourceForm; the services area and its suggestion chips in CapabilityItems.
 6. **Docs:** an ADR (amends ADR-0097 P1 and S1, and ADR-0098 alternatives); SPEC-008, SPEC-003; Constitution I.5 step-up list; hub capability rows; learnings; VERSION 0.159.0.
 
+**Owner review (2026-12-03, after #360):** B2 accepted ("b2 yes"); O1 accepted as recommended, with YAML read too
+([feature-builder-discoverability.md](feature-builder-discoverability.md), ADR-0099 amendment).
+
 ## Remaining Work
 
 All six slices are built on branch `feature-builder-close-out` (PR #359, v0.159.0). Left, all on the owner:

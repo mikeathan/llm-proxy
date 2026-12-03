@@ -43,3 +43,9 @@ _None recorded yet._
   (not run against the server). An answer with no picked values is cut at 64 KB (`sources.maxRawBytes`). The tool now says the sign-in is
   sent and that a missing read is drafted, never fetched another way, and a redraft of a saved source adds reads instead of replacing them
   (ADR-0100, `Source.WithDraft`).
+- 2026-12-03 (v0.161.0) **YAML API descriptions:** `gopkg.in/yaml.v3` ignores `json` struct tags and lower-cases field names, so a struct
+  with only `json:"basePath"` silently misses `basePath` and `operationId`: give every field a `yaml` tag (`sources/discover.go`,
+  `TestParseSpec_SwaggerYAML`). yaml.v3 decodes an unquoted `swagger: 2.0` into a string field fine. Decoding is heavy: 2 MiB took 319 ms and
+  58 MB on an M4 (`BenchmarkParseSpec_YAML`), hence the 2 MiB YAML bound beside JSON's 8 MiB.
+- 2026-12-03 (v0.161.0) **Typed button values** are checked against the MCP tool's own input schema (`panels.Action.CheckInputs`), at save
+  and at press; a value refused at the press must not take the 5 s floor, or a typo makes the owner wait (`panelsPress` checks first).

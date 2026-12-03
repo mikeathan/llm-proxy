@@ -9,22 +9,73 @@ const stubs = { Icon: true, RouterLink: { props: ['to'], template: '<a data-test
 describe('CapabilityItems, a service line', () => {
   const ready: CapabilityItem = {
     label: 'Read jellyfin (HTTP source)', status: 'ready', detail: 'reads: counts, playing', try: 'What does jellyfin say about counts?',
-    more: ['What does jellyfin say about playing?', 'Make a dashboard panel from jellyfin'],
+    more: [{ say: 'What does jellyfin say about playing?' }, { say: 'Make a dashboard panel from jellyfin' }],
   }
 
-  it('offers each further sentence to put in the message box', async () => {
+  it('starts folded, and opens to offer each further sentence and the detail', async () => {
     const w = mount(CapabilityItems, { props: { items: [ready], workspaceId: 'ws' }, global: { stubs } })
+    const toggle = w.get('[data-test="capability-expand"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.text()).toContain('2 more')
+    expect(w.find('[data-test="capability-more"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('reads: counts')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(w.text()).toContain('reads: counts')
     const more = w.findAll('[data-test="capability-more-use"]')
-    expect(more.map((b) => b.text())).toEqual(ready.more)
+    expect(more.map((b) => b.text())).toEqual(ready.more!.map((m) => m.say))
     await more[1]!.trigger('click')
     expect(w.emitted('use')).toEqual([['Make a dashboard panel from jellyfin']])
   })
 
+  it('shows everything at once while a search is on', () => {
+    const w = mount(CapabilityItems, { props: { items: [ready], workspaceId: 'ws', expanded: true }, global: { stubs } })
+    expect(w.findAll('[data-test="capability-more-use"]')).toHaveLength(2)
+    expect(w.find('[data-test="capability-expand"]').exists()).toBe(false)
+  })
+
+  it('has no toggle on a line with nothing more to show', () => {
+    const plain: CapabilityItem = { label: 'Remind me at a time', status: 'ready', try: 'Remind me in 10 minutes to ' }
+    const w = mount(CapabilityItems, { props: { items: [plain], workspaceId: 'ws' }, global: { stubs } })
+    expect(w.find('[data-test="capability-expand"]').exists()).toBe(false)
+  })
+
   it('offers no sentence on a line that is not ready, and links it to Agents · Tools', () => {
-    const failing: CapabilityItem = { label: 'Ask files (MCP server)', status: 'needs_you', fix: 'Not working.', fix_to: 'agent_tools', more: ['x'] }
+    const failing: CapabilityItem = { label: 'Ask files (MCP server)', status: 'needs_you', fix: 'Not working.', fix_to: 'agent_tools', more: [{ say: 'x' }] }
     const w = mount(CapabilityItems, { props: { items: [failing], workspaceId: 'ws' }, global: { stubs } })
     expect(w.find('[data-test="capability-more"]').exists()).toBe(false)
     expect(w.get('[data-test="capability-fix-link"]').text()).toBe('Open Agents · Tools')
     expect(capabilityFixRoute('agent_tools', 'ws')).toMatchObject({ params: { tab: 'tools' } })
+  })
+})
+
+describe('CapabilityItems, a line with data suggestions', () => {
+  const scan: CapabilityItem = {
+    label: 'Scan a device or address', status: 'ready', try: 'Scan my network for devices',
+    more: [{ say: 'Scan 192.168.50.31', note: 'Doorbell · first seen Wed' }],
+  }
+
+  it('sends the sentence only, and shows the note beside it', async () => {
+    const w = mount(CapabilityItems, { props: { items: [scan], workspaceId: 'ws', expanded: true }, global: { stubs } })
+    expect(w.get('[data-test="capability-more-note"]').text()).toBe('Doorbell · first seen Wed')
+    await w.get('[data-test="capability-more-use"]').trigger('click')
+    expect(w.emitted('use')).toEqual([['Scan 192.168.50.31']])
+  })
+})
+
+describe('CapabilityItems, quiet (the home)', () => {
+  const items: CapabilityItem[] = [
+    { label: 'Scan a device or address', status: 'ready', try: 'Scan my network for devices' },
+    { label: 'Look in a folder you granted', status: 'needs_you', fix: 'Grant a folder.', fix_to: 'workspace_grants' },
+    { label: 'Deep check one device', status: 'off', fix: 'Not available in this chat.' },
+  ]
+
+  it('drops a ready line\'s sentence and status, keeps a waiting line\'s, and folds the off lines into one row', () => {
+    const w = mount(CapabilityItems, { props: { items, workspaceId: 'ws', quiet: true }, global: { stubs } })
+    expect(w.find('[data-test="capability-try"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="capability-item"]')).toHaveLength(2)
+    expect(w.text()).toContain('Needs you')
+    expect(w.text()).not.toContain('Ready')
+    expect(w.get('[data-test="capability-off"]').text()).toBe('1 more is off · Deep check one device')
   })
 })

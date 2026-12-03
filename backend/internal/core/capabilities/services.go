@@ -143,9 +143,9 @@ func serviceDetail(sv Service) string {
 }
 
 // suggestions is the sentence a ready line sends, and the others worth trying. They name the service and its reads, never a server's text.
-func suggestions(sv Service) (string, []string) {
+func suggestions(sv Service) (string, []Hint) {
 	var try string
-	var more []string
+	var more []Hint
 	switch {
 	case sv.Kind == ServiceHTTP && len(sv.Reads) > 0:
 		try = fmt.Sprintf("What does %s say about %s?", sv.Name, sv.Reads[0].Name)
@@ -153,7 +153,7 @@ func suggestions(sv Service) (string, []string) {
 			if i == maxReadSuggestions {
 				break
 			}
-			more = append(more, fmt.Sprintf("What does %s say about %s?", sv.Name, rd.Name))
+			more = append(more, Hint{Say: fmt.Sprintf("What does %s say about %s?", sv.Name, rd.Name)})
 		}
 	case sv.Kind == ServiceHTTP:
 		try = fmt.Sprintf("What can %s tell me?", sv.Name)
@@ -163,7 +163,7 @@ func suggestions(sv Service) (string, []string) {
 		try = fmt.Sprintf("What can you do with my %s tools?", sv.Name)
 	}
 	if sv.Panel {
-		more = append(more, "Make a dashboard panel from "+sv.Name)
+		more = append(more, Hint{Say: "Make a dashboard panel from " + sv.Name})
 	}
 	return try, more
 }

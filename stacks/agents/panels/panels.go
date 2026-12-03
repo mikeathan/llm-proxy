@@ -93,6 +93,8 @@ type Action struct {
 	Label string          `json:"label"`
 	Tool  string          `json:"tool"`
 	Args  json.RawMessage `json:"args,omitempty"`
+	// Inputs are values the owner types when pressing it (inputs.go); the fixed Args never hold them.
+	Inputs []Input `json:"inputs,omitempty"`
 }
 
 // Panel is one saved panel. Every is the refresh period while the card is on screen; Manual reads it only when the card is first shown and
@@ -158,7 +160,7 @@ func (p Panel) Normalize() Panel {
 	if len(p.Actions) > 0 {
 		actions := make([]Action, len(p.Actions))
 		for i, a := range p.Actions {
-			actions[i] = Action{Label: strings.Join(strings.Fields(a.Label), " "), Tool: strings.TrimSpace(a.Tool), Args: normalArgs(a.Args)}
+			actions[i] = Action{Label: strings.Join(strings.Fields(a.Label), " "), Tool: strings.TrimSpace(a.Tool), Args: normalArgs(a.Args), Inputs: normalInputs(a.Inputs)}
 		}
 		p.Actions = actions
 	}
@@ -208,6 +210,9 @@ func (p Panel) validateActions() error {
 			return invalid("button %d needs a tool", i+1)
 		}
 		if err := validArgs(a.Args); err != nil {
+			return fmt.Errorf("%w (button %d)", err, i+1)
+		}
+		if err := a.validateInputs(); err != nil {
 			return fmt.Errorf("%w (button %d)", err, i+1)
 		}
 	}

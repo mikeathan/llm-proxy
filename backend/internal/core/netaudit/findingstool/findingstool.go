@@ -10,7 +10,6 @@ import (
 	"net/netip"
 	"sort"
 	"strings"
-	"time"
 
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/netaudit"
@@ -27,9 +26,7 @@ const (
 )
 
 // Source reads one audit's report. findingsview.Reader satisfies it.
-type Source interface {
-	Read(workspaceID, automation string) (findingsview.Report, error)
-}
+type Source = findingsview.Source
 
 // Module builds the tool module. audits names the network audits of a workspace; it is resolved on the server for the run's
 // own workspace, so the model never names a workspace or an audit. The tool is offered only where an audit exists.
@@ -75,7 +72,7 @@ func summarize(ctx context.Context, src Source, workspaceID string, audits []str
 	if len(audits) == 0 {
 		return "", fmt.Errorf("no network audit is set up in this workspace")
 	}
-	latest, scanned, err := latestOf(src, workspaceID, audits)
+	latest, scanned, err := findingsview.Latest(src, workspaceID, audits)
 	if err != nil {
 		return "", err
 	}
@@ -87,28 +84,6 @@ func summarize(ctx context.Context, src Source, workspaceID string, audits []str
 		return nil, err
 	}
 	return models.WithFacts(ctx, text, facts), nil
-}
-
-// latestOf reads every audit of the workspace and keeps the one scanned last. A store that cannot be read is an error: it must
-// never read as a clean network.
-func latestOf(src Source, workspaceID string, audits []string) (findingsview.Report, bool, error) {
-	var best findingsview.Report
-	var bestAt time.Time
-	found := false
-	for _, name := range audits {
-		rep, err := src.Read(workspaceID, name)
-		if err != nil {
-			return best, false, fmt.Errorf("failed to read the network audit result: %w", err)
-		}
-		at, perr := time.Parse(time.RFC3339, rep.ScannedAt)
-		if !rep.Scanned || perr != nil {
-			continue
-		}
-		if !found || at.After(bestAt) {
-			best, bestAt, found = rep, at, true
-		}
-	}
-	return best, found, nil
 }
 
 // render is the text the model reads and the facts of the findings it lists, for the owner's next steps (ADR-0095). The list is cut,

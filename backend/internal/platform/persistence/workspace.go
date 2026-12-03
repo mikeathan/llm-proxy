@@ -127,6 +127,37 @@ func (m *WorkspaceManager) ReadState(workspaceID string) (*models.AgentState, er
 	return state, nil
 }
 
+// RunOutcome is when an automation last ran and its error, if it failed.
+type RunOutcome struct {
+	Timestamp time.Time `json:"timestamp"`
+	Error     string    `json:"error"`
+}
+
+// LastRunOutcomes reads only each automation's latest run time and error from state.json, so a caller that needs no more (the capability
+// panel, ADR-0101) does not build every run's event log. A missing file is no runs.
+func (m *WorkspaceManager) LastRunOutcomes(workspaceID string) (map[string]RunOutcome, error) {
+	data, err := os.ReadFile(m.resolver.State(workspaceID))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to read state.json: %w", err)
+	}
+	var state struct {
+		LastRuns map[string]*RunOutcome `json:"last_runs"`
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		return nil, fmt.Errorf("failed to decode state.json: %w", err)
+	}
+	out := make(map[string]RunOutcome, len(state.LastRuns))
+	for name, r := range state.LastRuns {
+		if r != nil {
+			out[name] = *r
+		}
+	}
+	return out, nil
+}
+
 // WriteState writes state.json atomically (temp file + rename + sync).
 func (m *WorkspaceManager) WriteState(workspaceID string, state *models.AgentState) error {
 	data, err := json.MarshalIndent(state, "", "  ")

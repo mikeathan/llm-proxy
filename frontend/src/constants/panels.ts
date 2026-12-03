@@ -76,6 +76,14 @@ export const panelActionMessage = (tool: string, args: string) =>
 export const PANEL_ACTION_DONE = 'Done'
 export const PANEL_ACTION_FAILED = 'It did not work'
 export const PANEL_DRAFT_ACTIONS = 'Buttons, each run only when you press it and give your passphrase:'
+// A button that asks for values when pressed (typed at the press, never by the assistant).
+export const PANEL_ACTION_NEXT = 'Next'
+export const PANEL_ACTION_CANCEL = 'Cancel'
+export const PANEL_INPUT_MAX = 200
+export const panelActionFormLabel = (label: string) => `Values for “${label}”`
+export const panelActionMissing = (label: string) => `${label} needs a value.`
+export const panelActionNotNumber = (label: string) => `${label} needs a number.`
+export const panelDraftAsks = (labels: string[]) => `asks you for: ${labels.join(', ')}`
 
 // Finding reads in a service's API description (ADR-0099).
 export const SOURCE_DISCOVER = 'Find reads in its API description'

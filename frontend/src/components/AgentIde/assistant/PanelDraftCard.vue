@@ -6,7 +6,7 @@ import PanelPieces from "../../panels/PanelPieces.vue"
 import { usePanelDraftActions } from "../../../composables/panels/usePanelDraftActions"
 import { argsText } from "../../../domain/panels"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
-import { PANEL_DRAFT_ACTIONS } from "../../../constants/panels"
+import { PANEL_DRAFT_ACTIONS, panelDraftAsks } from "../../../constants/panels"
 import { toDashboard } from "../../../router/routes"
 import type { PanelDraftCard } from "../../../types/panels"
 
@@ -58,6 +58,7 @@ const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status",
             <span class="text-muted">runs</span>
             <span class="font-mono text-secondary break-all">{{ a.tool }}</span>
             <span v-if="argsText(a.args)" class="w-full font-mono text-muted break-all">with {{ argsText(a.args) }}</span>
+            <span v-if="a.inputs?.length" class="w-full text-muted" data-test="panel-draft-inputs">{{ panelDraftAsks(a.inputs.map((x) => x.label)) }}</span>
           </li>
         </ul>
       </template>

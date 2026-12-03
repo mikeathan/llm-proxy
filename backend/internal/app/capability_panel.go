@@ -42,11 +42,13 @@ func capabilityFacts(s *AppServices, workspaces handlers.WorkspaceService) func(
 			facts.Visible[t.Function.Name] = true
 		}
 		s.addHiddenToolFixes(ctx, id, &facts)
+		s.addUnattended(ctx, &facts)
 		if err := addGrantedFolders(workspaces, id, &facts); err != nil {
 			return capabilities.Facts{}, err
 		}
 		s.addScanScope(&facts)
 		s.addServices(ctx, &facts)
+		s.addOwnerData(ctx, id, &facts)
 		// The request log is a read of counts; a failure to read it leaves the panel without it rather than failing the panel.
 		if store := s.Persistence(); store != nil {
 			if rows, err := store.ReadDraftRefusals(id); err == nil {
@@ -84,6 +86,20 @@ func (s *AppServices) addHiddenToolFixes(ctx context.Context, workspace string, 
 	for _, name := range s.guardrailEngine.DisabledToolNames(workspace) {
 		if facts.Fixes[name] == "" {
 			facts.Fixes[name], facts.FixTos[name] = guardrailOffFix, capabilities.FixToGuardrails
+		}
+	}
+}
+
+// addUnattended is what an unattended run of the workspace is offered, from the same offers draft_setup checks (unattendedOffers).
+func (s *AppServices) addUnattended(ctx context.Context, facts *capabilities.Facts) {
+	registry := localRegistry(s.toolProvider)
+	if registry == nil {
+		return
+	}
+	facts.Unattended = map[string]bool{}
+	for _, o := range unattendedOffers(registry, s.guardrailEngine)(ctx) {
+		if o.Available {
+			facts.Unattended[o.Name] = true
 		}
 	}
 }
