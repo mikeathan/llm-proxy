@@ -77,3 +77,14 @@ eval, audit or merged phase teaches something (newest last within each section).
   source's read just made is told apart from its others by the call's `read` argument (`Run.NoteCall`), since every read goes through the
   same `source__<name>` tool. A panel card's start width was a fixed 6 columns in two places (`placeOnHome`, `panelCardDef`); it is now
   `panelCardCols`. Width and height controls already existed under Edit (ADR-0065), so no drag-resize was built.
+- 2026-12-03 (v0.161.0) **The capability home fit (1280x720):** a sixth area (Build) pushed the roomy home 170px past the chat area in a
+  two-column grid. Three columns from `lg` brought it to 9px over; tighter card padding alone did not help (the cards' summaries wrap at
+  1280 wide). Leaving out the hint line under 740px tall fixed it. The visual spec's fixtures held only four areas, so it passed before its
+  fixtures matched the real panel: keep `CAPABILITIES`/`LIVE_SHAPED` in step with `BuildPanel`'s areas. A `type="search"` input inside the
+  sheet's flex column shrank to 16px on a phone: give it `min-h-11 flex-none`. A `v-model` on `type="number"` gives a number, not a string.
+- 2026-12-03 (v0.161.0) **The minimal capability home (ADR-0101):** the 1280x720 fit failed again once an area opened beneath the row (439px
+  in a 359px chat area): the sheet's lines are 44px buttons with 10px padding each. The home uses `CapabilityItems quiet` (32px rows on a
+  fine pointer, 44px on a coarse one) and a 10vh top margin; the spec now measures the fit with Network open. A child `no-underline` cannot
+  take off a parent button's underline: a note beside a sentence must be a sibling of the button. The visual spec's
+  `capability-expand` locator must be scoped to an open `details`: the first one in the page sat in a closed area and was never visible.
+  The first full `npm test` run beside `go test ./...` had 3 failures that did not repeat on two runs alone (load, not the change).

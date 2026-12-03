@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.104"
+version: "2.106"
 status: stable
 last_updated: 2026-12-03
 constitution_references: []
@@ -13,6 +13,40 @@ supersedes:
 
 ## Changelog
 
+- **2.106 (2026-12-03, v0.161.0)** — **The capability panel's areas come from the tool catalog, its suggestions from the owner's own data, and the empty chat opens minimal (ADR-0101).**
+  (1) *Areas from the catalog* (`capabilities/panel.go`): each line's area is its first tool's catalog category (`categoryArea`), with
+  `toolArea` for `host_check`, `agent_secrets_check` (This computer) and `fetch_url` (The web). New areas: Memory, Newsroom, The web,
+  Messages, Terminal, besides Network, Files, This computer and Reminders (now with List and Cancel). Every catalog tool is on a line or in
+  `notOnPanel` with a reason (`catalog_test.go`). An area whose lines are all off with no place to fix them is left out. (2) *The owner's
+  data* (`capabilities/owner_data.go`, read by `app/capability_owner_data.go` on the panel's request): `more` is now `[{say, note}]`; a new
+  device (unapproved, first seen in 7 days, with an IPv4 address, 3 at most, none before the inventory's baseline) gives "Scan <address>"
+  with its name and day as the note; a granted folder gives "What is in <path>?"; the latest audit's new open findings
+  (`findingsview.Latest`, `Report.NewOpen`) give "Explain the N new findings …". A name is never in `say` (ADR-0096). (3) `look`: up to
+  three things worth a look, an automation whose latest run failed in 7 days (`to: automations`), the new findings, the new devices. A
+  connector's `/can` leaves out `look` and every `more`; the chat's own `/can` lists `look` and `more` without notes. (4) *Home*
+  (`AssistantHome`): a centred 720px column, its top fixed at 10vh, with the heading, the quiet line "N things worth a look · Show"
+  (`CapabilityLook`), and one row of plain area names (no outline; the open one underlined; an amber dot where a line waits on the owner);
+  one area opens beneath it, quiet (`CapabilityItems quiet`: no "Says" and no Ready tag, off lines folded into "N more is off · …"); the
+  magnifier opens the sheet. The phone shows the heading, the quiet line and the button (no count). (5) *Sheet*: every area starts closed,
+  with its ready count and a dot; the area's summary shows when it opens; the quiet line sits above the areas. Cost: one `state.json`
+  (≤30 runs), the inventory file and the latest findings view per panel read; no model call, no polling. Tests: `catalog_test.go`,
+  `capability_owner_data_test.go`, `findingsview/latest_test.go`, `capability_handlers_test.go`; `CapabilityItems`,
+  `CapabilitySheet` (with `AssistantHome`) component tests; visual `assistant-capabilities` (centred column, heading stays put, the
+  three laptop fits with Network open, the phone sheet's notes).
+- **2.105 (2026-12-03, v0.161.0)** — **The Feature Builder is easier to find: a Build area, a find box and lines that open; buttons that ask for a value (ADR-0099 amendment, SPEC-008 2.5).**
+  (1) *Build with the assistant*, the first area of the capability panel (`capabilities/build.go`): "Set up an automation" (`draft_setup`, with
+  examples only for tools an unattended run of the workspace is offered, the same offers `draft_setup` checks: `Facts.Unattended`), "Make a dashboard panel" (`propose_panel`, with examples naming up to two ready services a panel may
+  read) and "Connect a service (HTTP source)" (`propose_source`). A line is ready only when the chat is shown its tool; otherwise it links to
+  Agents · Tools. The capability panel is not part of any prompt (only `/can`'s reply). `propose_panel`'s schema and description grow by about 380 bytes for `inputs` (SPEC-008 2.5), only where panels are offered. (2) The sheet opens Build and
+  the first area that waits on the owner. A find box filters every line (label, sentence, detail, fix, further sentences), opens the matching
+  areas and unfolds their lines; "Nothing matches" when none do; it is cleared when the sheet closes. A line's further sentences and detail
+  start folded behind "N more to try" or "Details" (`aria-expanded`); folded content is not in the page, so Tab never reaches it. (3) The roomy
+  home shows six cards, three columns from `lg`, with tighter cards; under 740px tall the hint line is left out, so it still fits 1280x720.
+  (4) A sheet opened while the home screen's read is on its way shares that read (`useCapabilityPanel`). (5) A panel button that asks for
+  values opens a small form under the buttons (Next, Cancel, Escape); the confirmation shows the call with the values; the draft card says
+  "asks you for: …". Tests: `build_test.go`, `inputs_test.go`, `actions_test.go`, `discover_test.go`, `agents_settings_roundtrip_test.go`;
+  `CapabilitySheet`, `CapabilityItems`, `useCapabilityPanel`, `PanelActions`, `PanelDraftCard` tests; `e2e/assistant-capabilities.visual.spec.ts`
+  (six areas, Build open on a phone, the 1280x720 fit).
 - **2.104 (2026-12-03, v0.160.0)** — **Next steps after the owner's services, and panel cards that start as wide as what they show (ADR-0100, SPEC-008 2.4).**
   (1) *Next steps.* A chat that used an HTTP source or an MCP server is followed by steps: read another of the source's saved reads (never the
   read just made), draft a new read for it (`propose_source`), put it on a panel (`propose_panel`, when a panel can read it), and "What else
