@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.106"
+version: "2.107"
 status: stable
 last_updated: 2026-12-03
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.107 (2026-12-03, v0.162.0)** — **"What is using my CPU and memory?" has a tool (ADR-0103).** `top_processes` (system category, read-only, `core/tools/processtool`, `platform/metrics/processes.go`) reads the whole process table twice one second apart, only when called, and answers the machine's CPU (all cores), memory and swap, and the processes using the most memory and the most CPU (at most 10 each, fewer to fit the call's result cap with `proxy.FitCount`), each by short name and id, never its command line; names are cleaned, at most 64 characters, fenced as this computer's data; processes it could not read are counted. Attended chat only (hidden in an unattended run and a connector chat), dropped on a small window like `draft_setup`. The capability panel lists it under This computer ("See what uses CPU and memory", try "What is using my memory?"); next steps: it is about `topicComputer`, and the action `top_processes` ("What is using CPU and memory?") may follow a computer topic. Tests: `metrics/processes_test.go`, `processtool/processtool_test.go`; `TestFirstChatRequest_FitsAnEightKWindow` holds the 8K first request.
 - **2.106 (2026-12-03, v0.161.0)** — **The capability panel's areas come from the tool catalog, its suggestions from the owner's own data, and the empty chat opens minimal (ADR-0101).**
   (1) *Areas from the catalog* (`capabilities/panel.go`): each line's area is its first tool's catalog category (`categoryArea`), with
   `toolArea` for `host_check`, `agent_secrets_check` (This computer) and `fetch_url` (The web). New areas: Memory, Newsroom, The web,
