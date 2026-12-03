@@ -19,12 +19,14 @@ type fakeSource struct {
 	callErr error
 	called  []string
 	args    []string
+	chars   []int
 }
 
 func (f *fakeSource) ListTools(context.Context) ([]stacksdk.DynamicTool, error) {
 	return f.tools, f.listErr
 }
-func (f *fakeSource) CallDynamic(_ context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+func (f *fakeSource) CallDynamic(ctx context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+	f.chars = append(f.chars, stacksdk.ResultChars(ctx))
 	f.called = append(f.called, name)
 	f.args = append(f.args, string(args))
 	return f.result, f.callErr
@@ -149,6 +151,11 @@ func TestStackTools_CallsAndTheirResults(t *testing.T) {
 	}
 	if src.args[0] != `{"text":"hi"}` {
 		t.Errorf("args = %s", src.args[0])
+	}
+	// The chat's limit rides on the call, so a stack fits its own answer instead of being cut in the middle.
+	_, _ = s.CallTool(models.WithResultCap(t.Context(), 3000), "mcp__files__echo", nil)
+	if src.chars[0] != 0 || src.chars[1] != 3000 {
+		t.Errorf("result chars seen by the stack = %v", src.chars)
 	}
 	src.result = stacksdk.ToolResult{Text: "plain words"}
 	if got, _ := s.CallTool(t.Context(), "mcp__files__echo", nil); got != "plain words" {

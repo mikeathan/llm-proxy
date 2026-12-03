@@ -119,7 +119,7 @@ func TestRead_PicksFieldsAndSendsTheSealedHeader(t *testing.T) {
 	if len(got.Values) != 3 || got.Values[0].Value != 1234.0 || got.Values[1].Value != 7.0 || !got.Values[2].Missing || got.AllMissing() {
 		t.Errorf("values: %+v", got.Values)
 	}
-	text := got.ToolText()
+	text := got.ToolText(0)
 	if !strings.Contains(text, "Blocked today") || strings.Contains(text, "answer") {
 		t.Errorf("with fields the model reads only the fields: %s", text)
 	}
@@ -142,8 +142,8 @@ func TestRead_NoFieldsHandsOnTheAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out map[string]any
-	if err := json.Unmarshal([]byte(got.ToolText()), &out); err != nil || out["answer"] == nil || out["read"] != "main" {
-		t.Errorf("tool text: %s (%v)", got.ToolText(), err)
+	if err := json.Unmarshal([]byte(got.ToolText(0)), &out); err != nil || out["answer"] == nil || out["read"] != "main" {
+		t.Errorf("tool text: %s (%v)", got.ToolText(0), err)
 	}
 }
 

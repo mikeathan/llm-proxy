@@ -159,6 +159,9 @@ func (s *StackTools) CallTool(ctx context.Context, name string, args map[string]
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode the tool arguments: %w", err)
 	}
+	if chars, ok := models.ResultCapFrom(ctx); ok {
+		ctx = stacksdk.WithResultChars(ctx, chars)
+	}
 	res, err := src.CallDynamic(ctx, name, raw)
 	if err != nil {
 		var coded *stacksdk.Error

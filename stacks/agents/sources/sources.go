@@ -353,7 +353,7 @@ func (s Source) Tool() stacksdk.DynamicTool {
 // noReadFits is what the source tool tells the model to do when none of the saved reads answers the question. It comes before the list
 // of reads, so the description's bound never cuts it.
 const noReadFits = "If none of the reads below answers the question, say which read is missing and offer to draft it with " + stacksdk.ProposeSourceTool +
-	"; never reach this address another way, such as with fetch_url."
+	" (draft it only when the owner says yes); never reach this address another way, such as with fetch_url or the terminal."
 
 // readSummary is what a read answers, for the tool's description: its own words, then its values.
 func readSummary(r Read) string {
@@ -413,24 +413,6 @@ func (r Reading) AllMissing() bool {
 		}
 	}
 	return true
-}
-
-// ToolText is the reading as the model reads it: the fields, or the whole answer (bounded) when there are none.
-func (r Reading) ToolText() string {
-	out := map[string]any{"source": r.Source, "read": r.Read, "fetched_at": r.FetchedAt.UTC().Format(time.RFC3339)}
-	if r.Values != nil {
-		out["values"] = r.Values
-	} else {
-		out["answer"] = r.Body
-	}
-	b, err := json.Marshal(out)
-	if err != nil {
-		return `{"error":"the answer could not be written"}`
-	}
-	if len(b) > maxRawBytes {
-		return string(b[:maxRawBytes]) + "\n[the answer was cut here]"
-	}
-	return string(b)
 }
 
 // The fixed phrases of a failed read. None names the address, so no key or path is ever shown.

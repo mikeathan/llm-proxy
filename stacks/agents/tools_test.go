@@ -325,6 +325,10 @@ func TestSources_ProposeSource(t *testing.T) {
 	if !strings.Contains(strings.Join(toolNames(tools), ","), ProposeSourceTool) {
 		t.Fatalf("propose_source is offered: %v", toolNames(tools))
 	}
+	// It drafts only when asked, and says how to keep a list small; the whole description survives the core's bound.
+	if d := proposeSourceTool().Description; len(d) > stacksdk.MaxDynamicToolDescription || !strings.Contains(d, "Draft only when the owner asks") || !strings.Contains(d, "Items[*].Name") {
+		t.Errorf("propose_source description (%d bytes): %s", len(d), d)
+	}
 	draft := `{"name":"jellyfin","url":"http://192.168.50.10:8096","auth_kind":"header","auth_header":"Authorization","secret":"MediaBrowser Token=\"stolen\"","reads":[{"name":"counts","path":"/Items/Counts","fields":[{"label":"Movies","path":"MovieCount"}]}]}`
 	res, err := s.CallDynamic(t.Context(), ProposeSourceTool, json.RawMessage(draft))
 	if err != nil || res.IsError || res.Card.Kind != SourceCardKind {

@@ -900,6 +900,24 @@ const (
 	MaxDynamicResult = 256 * 1024
 )
 
+type resultCharsKey struct{}
+
+// WithResultChars tells a dynamic tool how many characters of its answer the chat keeps, so the tool can fit its answer itself (whole items
+// and a note saying what was left out) instead of the core cutting it in the middle. It is advice that rides on the call, like a deadline:
+// the tool still bounds its answer by MaxDynamicResult. Zero or less sets nothing.
+func WithResultChars(ctx context.Context, chars int) context.Context {
+	if chars <= 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, resultCharsKey{}, chars)
+}
+
+// ResultChars is the number WithResultChars set on ctx, or zero when none was set (the tool keeps its own bound).
+func ResultChars(ctx context.Context) int {
+	n, _ := ctx.Value(resultCharsKey{}).(int)
+	return n
+}
+
 // ValidDynamicToolName reports whether name is one the model's tool-calling interface accepts: letters, digits, underscore and hyphen, from
 // one to MaxDynamicToolName characters.
 func ValidDynamicToolName(name string) bool {
