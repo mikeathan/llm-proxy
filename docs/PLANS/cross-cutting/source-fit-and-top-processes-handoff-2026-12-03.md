@@ -11,7 +11,7 @@ evidence: vertex conv_20261203161436 and conv_20261203163101 and their run recor
 # Source answers that fit the chat, and top_processes (handoff)
 
 ## Branch and commit state
-Branch `source-fit-and-top-processes`, from `origin/main` at 2c9a83b7 (#361). **Not committed, not pushed.** v0.162.0.
+Branch `source-fit-and-top-processes`, from `origin/main` at 2c9a83b7 (#361), pushed as PR #362. v0.162.0.
 
 ## Built, and the checks run
 - **Source answers fit the chat** (ADR-0102, SPEC-008 2.6): `stacksdk.WithResultChars`/`ResultChars` (`stacks/sdk/ports.go`), set by
@@ -29,7 +29,7 @@ Branch `source-fit-and-top-processes`, from `origin/main` at 2c9a83b7 (#361). **
    like its path guard; (B) the egress proxy denies those hosts to shells (needs `sandboxing.egress_proxy` on; only programs that honour
    `HTTP_PROXY`); (C) the terminal has no network in chat unless the owner turns it on; (D) words only (done in this branch).
    Recommendation: A. Needs the owner's choice (a network/guardrail change, AGENTS.md).
-2. **Owner: review, commit, PR, merge, deploy.**
+2. **Owner: review and merge PR #362, then deploy.**
 3. **Vertex checks:** (a) "list all movies from jellyfin" with the current `movies` read: the answer says "n of N items of Items" and the model
    offers a redraft and does not use the terminal; (b) after a redraft with `Items[*].Name`, the whole list; (c) "what is using my memory?"
    names real processes: check that the service account can read other users' processes (systemd `ProtectProc`/`hidepid` would hide them,
