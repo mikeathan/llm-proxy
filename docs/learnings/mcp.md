@@ -54,8 +54,8 @@ _None recorded yet._
   `proposeSourceDescription` never says "only when the owner asks". The lean answer needs picked values with `[*]` (`Items[*].Name`,
   `Items[*].ProductionYear`, `TotalRecordCount`), which `pick` already supports. Built in v0.162.0 (ADR-0102): the source answer is fitted to the
   run's result cap in whole items with a note that says redraft with picked values and never fetch another way, and propose_source says
-  "only when asked" with a list example. A terminal guard for a saved source's host is the owner's call (handoff
-  `source-fit-and-top-processes-handoff-2026-12-03.md`).
+  "only when asked" with a list example. The terminal now refuses a command that names a saved service's host (ADR-0104; the owner chose that over an
+  egress-proxy deny or no terminal network).
 - 2026-12-03 (v0.161.0) **YAML API descriptions:** `gopkg.in/yaml.v3` ignores `json` struct tags and lower-cases field names, so a struct
   with only `json:"basePath"` silently misses `basePath` and `operationId`: give every field a `yaml` tag (`sources/discover.go`,
   `TestParseSpec_SwaggerYAML`). yaml.v3 decodes an unquoted `swagger: 2.0` into a string field fine. Decoding is heavy: 2 MiB took 319 ms and
