@@ -109,6 +109,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPut, Path: RoutePanels, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodDelete, Path: RoutePanels, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RoutePanelPreview, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodPost, Path: RoutePanelAction, Access: stacksdk.AccessStepUp},
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
 		Storage:  []string{File},

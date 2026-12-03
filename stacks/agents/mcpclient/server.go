@@ -194,6 +194,9 @@ func (s Server) sameConnection(o Server) bool {
 	return s.URL == o.URL && s.Auth == o.Auth && s.CACert == o.CACert && s.Enabled == o.Enabled
 }
 
+// IsToolName says name is shaped like a server tool's offered name (never a guide's, which has its own prefix).
+func IsToolName(name string) bool { return strings.HasPrefix(name, toolNamePrefix) }
+
 // ToolName is the name the model sees for one tool of one server: mcp__<server>__<tool>, at most limit characters. A tool name with characters the
 // model's interface refuses, or one that makes the name too long, is cleaned and gets a short hash of the original so two different tools never
 // share a name.

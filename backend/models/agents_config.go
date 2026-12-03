@@ -56,6 +56,15 @@ type PanelSetting struct {
 	Every  int                 `yaml:"every,omitempty" json:"every,omitempty"`
 	Manual bool                `yaml:"manual,omitempty" json:"manual,omitempty"`
 	Pieces []PanelPieceSetting `yaml:"pieces" json:"pieces"`
+	// Actions are the panel's buttons (ADR-0099).
+	Actions []PanelActionSetting `yaml:"actions,omitempty" json:"actions,omitempty"`
+}
+
+// PanelActionSetting is one button of a panel: its label, the MCP tool it calls and the arguments it always calls it with.
+type PanelActionSetting struct {
+	Label string         `yaml:"label" json:"label"`
+	Tool  string         `yaml:"tool" json:"tool"`
+	Args  map[string]any `yaml:"args,omitempty" json:"args,omitempty"`
 }
 
 // PanelPieceSetting is one piece of a panel: the tool, the arguments it is always called with, and the paths of what it shows.

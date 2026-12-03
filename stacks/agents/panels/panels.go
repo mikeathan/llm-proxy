@@ -51,6 +51,9 @@ const (
 	CardPrefix    = "panel-"
 	maxTextRunes  = 2000
 	maxValueRunes = 200
+	// MaxActions bounds a panel's buttons; maxActionLabel each button's label (ADR-0099).
+	MaxActions     = 4
+	maxActionLabel = 30
 )
 
 // ErrInvalid starts every refusal of a panel.
@@ -84,14 +87,23 @@ type Piece struct {
 	Time string `json:"time,omitempty"`
 }
 
+// Action is one button of a panel (ADR-0099): one MCP tool and the arguments it is always called with, fixed when the owner saved the panel.
+// It runs only when the owner presses it and confirms with the passphrase; drawing the panel never runs it.
+type Action struct {
+	Label string          `json:"label"`
+	Tool  string          `json:"tool"`
+	Args  json.RawMessage `json:"args,omitempty"`
+}
+
 // Panel is one saved panel. Every is the refresh period while the card is on screen; Manual reads it only when the card is first shown and
 // when the owner presses Refresh.
 type Panel struct {
-	ID     string  `json:"id"`
-	Title  string  `json:"title"`
-	Every  int     `json:"every,omitempty"`
-	Manual bool    `json:"manual,omitempty"`
-	Pieces []Piece `json:"pieces"`
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Every   int      `json:"every,omitempty"`
+	Manual  bool     `json:"manual,omitempty"`
+	Pieces  []Piece  `json:"pieces"`
+	Actions []Action `json:"actions,omitempty"`
 }
 
 func invalid(format string, a ...any) error {
@@ -139,13 +151,26 @@ func (p Panel) Normalize() Panel {
 	for i, pc := range p.Pieces {
 		pc.Title = strings.Join(strings.Fields(pc.Title), " ")
 		pc.Tool = strings.TrimSpace(pc.Tool)
-		if s := strings.TrimSpace(string(pc.Args)); s == "" || s == "null" || s == "{}" {
-			pc.Args = nil
-		}
+		pc.Args = normalArgs(pc.Args)
 		pieces[i] = pc
 	}
 	p.Pieces = pieces
+	if len(p.Actions) > 0 {
+		actions := make([]Action, len(p.Actions))
+		for i, a := range p.Actions {
+			actions[i] = Action{Label: strings.Join(strings.Fields(a.Label), " "), Tool: strings.TrimSpace(a.Tool), Args: normalArgs(a.Args)}
+		}
+		p.Actions = actions
+	}
 	return p
+}
+
+// normalArgs drops arguments that say nothing (empty, null or an empty object).
+func normalArgs(args json.RawMessage) json.RawMessage {
+	if s := strings.TrimSpace(string(args)); s == "" || s == "null" || s == "{}" {
+		return nil
+	}
+	return args
 }
 
 // Validate checks a panel against the tools a piece may call (offered says whether a name is one).
@@ -167,6 +192,50 @@ func (p Panel) Validate(offered func(tool string) bool) error {
 			return fmt.Errorf("%w (piece %d)", err, i+1)
 		}
 	}
+	return p.validateActions()
+}
+
+// validateActions holds the buttons to their shape; CheckActionTools says whether each one's tool may act.
+func (p Panel) validateActions() error {
+	if len(p.Actions) > MaxActions {
+		return invalid("a panel has at most %d buttons", MaxActions)
+	}
+	for i, a := range p.Actions {
+		if n := utf8.RuneCountInString(a.Label); n == 0 || n > maxActionLabel {
+			return invalid("button %d needs a label of 1 to %d characters", i+1, maxActionLabel)
+		}
+		if a.Tool == "" {
+			return invalid("button %d needs a tool", i+1)
+		}
+		if err := validArgs(a.Args); err != nil {
+			return fmt.Errorf("%w (button %d)", err, i+1)
+		}
+	}
+	return nil
+}
+
+// CheckActionTools refuses a button whose tool cannot act: a button calls a tool of an MCP server the stack offers now, never a guide or an
+// HTTP source read (a read changes nothing). actable says whether a name is such a tool.
+func (p Panel) CheckActionTools(actable func(tool string) bool) error {
+	for i, a := range p.Actions {
+		if !actable(a.Tool) {
+			return invalid("button %d: %q is not a tool a button can call; it must be a tool of an MCP server that is offered now", i+1, cut(a.Tool, 80))
+		}
+	}
+	return nil
+}
+
+// validArgs checks fixed arguments: a JSON object of bounded size, or none.
+func validArgs(args json.RawMessage) error {
+	if len(args) > maxArgsBytes {
+		return invalid("the arguments are larger than %d bytes", maxArgsBytes)
+	}
+	if args != nil {
+		var obj map[string]any
+		if json.Unmarshal(args, &obj) != nil {
+			return invalid("the arguments must be a JSON object")
+		}
+	}
 	return nil
 }
 
@@ -177,14 +246,8 @@ func (pc Piece) validate(offered func(string) bool) error {
 	if pc.Tool == "" || !offered(pc.Tool) {
 		return invalid("%q is not a tool a panel can read; it must be a tool of an MCP server or an HTTP source that is offered now", cut(pc.Tool, 80))
 	}
-	if len(pc.Args) > maxArgsBytes {
-		return invalid("the arguments are larger than %d bytes", maxArgsBytes)
-	}
-	if pc.Args != nil {
-		var obj map[string]any
-		if json.Unmarshal(pc.Args, &obj) != nil {
-			return invalid("the arguments must be a JSON object")
-		}
+	if err := validArgs(pc.Args); err != nil {
+		return err
 	}
 	if utf8.RuneCountInString(pc.Unit) > 16 {
 		return invalid("a unit is at most 16 characters")
@@ -287,6 +350,8 @@ type View struct {
 	Manual    bool        `json:"manual,omitempty"`
 	FetchedAt time.Time   `json:"fetched_at"`
 	Pieces    []PieceView `json:"pieces"`
+	// Actions are the panel's buttons with their exact calls, so the card's confirmation shows what a press runs.
+	Actions []Action `json:"actions,omitempty"`
 }
 
 // answer is one tool's answer, decoded.
@@ -305,7 +370,7 @@ func Resolve(ctx context.Context, p Panel, call Caller, now time.Time) View {
 func resolve(ctx context.Context, p Panel, call Caller, now time.Time) (View, []answer) {
 	answers := map[string]answer{}
 	each := make([]answer, 0, len(p.Pieces))
-	view := View{ID: p.ID, Title: p.Title, Every: p.Every, Manual: p.Manual, FetchedAt: now, Pieces: make([]PieceView, 0, len(p.Pieces))}
+	view := View{ID: p.ID, Title: p.Title, Every: p.Every, Manual: p.Manual, FetchedAt: now, Pieces: make([]PieceView, 0, len(p.Pieces)), Actions: p.Actions}
 	for _, pc := range p.Pieces {
 		key := pc.Tool + "\x00" + string(pc.Args)
 		a, ok := answers[key]

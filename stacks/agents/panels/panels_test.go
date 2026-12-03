@@ -186,3 +186,52 @@ func TestResolve_TheReadingsOwnTime(t *testing.T) {
 		t.Errorf("the time path is checked like the others: %v", err)
 	}
 }
+
+func actable(name string) bool { return name == "mcp__nodeherder__restart" }
+
+func TestValidate_Actions(t *testing.T) {
+	p := garden()
+	p.Actions = []Action{{Label: " Restart  it ", Tool: "mcp__nodeherder__restart", Args: json.RawMessage(`{"target":"plug"}`)}}
+	p = p.Normalize()
+	if p.Actions[0].Label != "Restart it" {
+		t.Errorf("normalize: %+v", p.Actions)
+	}
+	if err := p.Validate(offered); err != nil {
+		t.Fatalf("valid: %v", err)
+	}
+	if err := p.CheckActionTools(actable); err != nil {
+		t.Fatalf("tools: %v", err)
+	}
+	cases := map[string]func(*Panel){
+		"too many":     func(p *Panel) { p.Actions = append(p.Actions, p.Actions[0], p.Actions[0], p.Actions[0], p.Actions[0]) },
+		"no label":     func(p *Panel) { p.Actions[0].Label = "" },
+		"long label":   func(p *Panel) { p.Actions[0].Label = strings.Repeat("x", 31) },
+		"args not obj": func(p *Panel) { p.Actions[0].Args = json.RawMessage(`"x"`) },
+		"no tool":      func(p *Panel) { p.Actions[0].Tool = "" },
+	}
+	for what, mutate := range cases {
+		q := p
+		q.Actions = append([]Action{}, p.Actions...)
+		mutate(&q)
+		if err := q.Validate(offered); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: want a refusal, got %v", what, err)
+		}
+	}
+	p.Actions[0].Tool = tool
+	if err := p.CheckActionTools(actable); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "MCP") {
+		t.Errorf("a button on a tool that cannot act is refused: %v", err)
+	}
+}
+
+func TestResolve_TheViewCarriesTheButtons(t *testing.T) {
+	p := garden()
+	p.Actions = []Action{{Label: "Restart", Tool: "mcp__nodeherder__restart", Args: json.RawMessage(`{"target":"plug"}`)}}
+	f := &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: nodeherder}}}
+	v := Resolve(context.Background(), p, f, time.Now())
+	if len(v.Actions) != 1 || v.Actions[0].Tool != "mcp__nodeherder__restart" || string(v.Actions[0].Args) != `{"target":"plug"}` {
+		t.Fatalf("actions: %+v", v.Actions)
+	}
+	if len(f.calls) != 1 {
+		t.Errorf("drawing a panel never presses a button: %v", f.calls)
+	}
+}

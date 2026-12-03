@@ -33,6 +33,7 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 				Path: "data", Unit: "u", Good: []string{"ok"}, Label: "l", Value: "v", X: "x", Time: "t",
 				Columns: []panels.Column{{Label: "Metric", Path: "expose", Unit: "c"}},
 			}},
+			Actions: []panels.Action{{Label: "Restart", Tool: "mcp__nh__restart", Args: json.RawMessage(`{"target":"plug"}`)}},
 		}},
 	}
 	in, err := json.Marshal(doc)
