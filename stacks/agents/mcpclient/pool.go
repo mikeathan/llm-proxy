@@ -18,6 +18,8 @@ type ToolView struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Disabled    bool   `json:"disabled,omitempty"`
+	// PanelRead says panels may read this tool of a server set to Ask without asking (Server.PanelTools).
+	PanelRead bool `json:"panel_read,omitempty"`
 }
 
 // View is one server as the screen shows it: what the owner set (never the sign-in value) and how the connection is doing.
@@ -41,6 +43,8 @@ type View struct {
 	Tools         []ToolView `json:"tools"`
 	// DisabledTools are the tools the owner switched off, kept here so a screen can send them back while the server is down and lists none.
 	DisabledTools []string `json:"disabled_tools"`
+	// PanelTools are the tools of a server set to Ask that panels may read, kept for the same reason.
+	PanelTools []string `json:"panel_tools"`
 }
 
 // StatusOff is the status of a server the owner switched off: it has no connection.
@@ -314,6 +318,7 @@ func viewOf(s Server) View {
 	return View{
 		Name: s.Name, URL: s.URL, Enabled: s.Enabled, Trust: s.Trust, AuthKind: s.Auth.Kind, AuthHeader: s.Auth.Header,
 		HasSecret: s.Auth.Sealed != "", CACert: s.CACert, Tools: []ToolView{}, DisabledTools: append([]string{}, s.DisabledTools...),
+		PanelTools: append([]string{}, s.PanelTools...),
 	}
 }
 
@@ -324,7 +329,9 @@ func (v *View) apply(st State, s Server) {
 		v.Tools = append(v.Tools, ToolView{Name: GuideToolID, Description: guideViewText(st.Guide), Disabled: slices.Contains(s.DisabledTools, GuideToolID)})
 	}
 	for _, t := range st.Tools {
-		v.Tools = append(v.Tools, ToolView{Name: t.Name, Description: t.Description, Disabled: slices.Contains(s.DisabledTools, t.Name)})
+		v.Tools = append(v.Tools, ToolView{
+			Name: t.Name, Description: t.Description, Disabled: slices.Contains(s.DisabledTools, t.Name), PanelRead: slices.Contains(s.PanelTools, t.Name),
+		})
 	}
 }
 

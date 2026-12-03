@@ -49,6 +49,9 @@ type Server struct {
 	Auth          Auth     `json:"auth,omitzero"`
 	CACert        string   `json:"ca_cert,omitempty"`
 	DisabledTools []string `json:"disabled_tools,omitempty"`
+	// PanelTools are the tools of a server set to Ask that panels may read without asking (ADR-0099). A chat still asks before each call;
+	// on a server set to Allow the list changes nothing.
+	PanelTools []string `json:"panel_tools,omitempty"`
 }
 
 // The bounds on what a server entry may hold.
@@ -111,12 +114,20 @@ func (s Server) validateLimits() error {
 	if len(s.CACert) > maxPathLen || (s.CACert != "" && !strings.HasPrefix(s.CACert, "/")) {
 		return invalid("the certificate authority file must be an absolute path")
 	}
-	if len(s.DisabledTools) > maxDisabledTools {
-		return invalid("at most %d tools can be switched off", maxDisabledTools)
+	if err := validToolNames(s.DisabledTools, "switched off"); err != nil {
+		return err
 	}
-	for _, t := range s.DisabledTools {
+	return validToolNames(s.PanelTools, "read by panels")
+}
+
+// validToolNames holds one list of a server's tool names to its bounds; what says what the list is for, in the refusal.
+func validToolNames(names []string, what string) error {
+	if len(names) > maxDisabledTools {
+		return invalid("at most %d tools can be %s", maxDisabledTools, what)
+	}
+	for _, t := range names {
 		if t == "" || len(t) > maxToolNameLen {
-			return invalid("a switched-off tool needs a name of at most %d characters", maxToolNameLen)
+			return invalid("a tool %s needs a name of at most %d characters", what, maxToolNameLen)
 		}
 	}
 	return nil

@@ -90,6 +90,7 @@ type MCPServerSetting struct {
 	Auth          ToolAuthSetting `yaml:"auth,omitempty" json:"auth,omitzero"`
 	CACert        string          `yaml:"ca_cert,omitempty" json:"ca_cert,omitempty"`
 	DisabledTools []string        `yaml:"disabled_tools,omitempty" json:"disabled_tools,omitempty"`
+	PanelTools    []string        `yaml:"panel_tools,omitempty" json:"panel_tools,omitempty"`
 }
 
 // ToolAuthSetting is how an MCP server or an HTTP source is signed in to: none, a bearer token, or one named header. Sealed is the value,

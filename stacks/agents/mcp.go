@@ -125,6 +125,7 @@ type serverBody struct {
 	Secret        *string  `json:"secret"`
 	CACert        string   `json:"ca_cert"`
 	DisabledTools []string `json:"disabled_tools"`
+	PanelTools    []string `json:"panel_tools"`
 }
 
 // listAnswer is the answer of the list route: the module's switch, so the page can say why nothing runs, and the servers.
@@ -188,7 +189,7 @@ func (b serverBody) entryOf() mcpclient.Server {
 	return mcpclient.Server{
 		Name: b.Name, URL: b.URL, Enabled: enabled, Trust: mcpclient.Trust(b.Trust),
 		Auth:   mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
-		CACert: b.CACert, DisabledTools: b.DisabledTools,
+		CACert: b.CACert, DisabledTools: b.DisabledTools, PanelTools: b.PanelTools,
 	}.Normalize()
 }
 

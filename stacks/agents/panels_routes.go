@@ -143,7 +143,7 @@ func (s *Stack) panelsList(ctx context.Context, t *toolsState, _ stacksdk.Reques
 	set := s.w.settings(ctx)
 	choices := []toolChoice{}
 	data := dataTools(t, set)
-	names := readable(data)
+	names := readable(data, set.MCPServers)
 	for _, tl := range data {
 		if names[tl.Name] {
 			choices = append(choices, toolChoice{Name: tl.Name, Title: tl.Title, Source: tl.Source, Description: tl.Description, Schema: tl.Schema})
@@ -183,7 +183,8 @@ func (s *Stack) decodePanel(ctx context.Context, t *toolsState, req stacksdk.Req
 		return p, "the request must be a JSON panel"
 	}
 	p = p.Normalize()
-	return p, panelProblem(p, dataTools(t, s.w.settings(ctx)))
+	set := s.w.settings(ctx)
+	return p, panelProblem(p, dataTools(t, set), set.MCPServers)
 }
 
 func (s *Stack) panelsAdd(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
@@ -314,7 +315,7 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	if msg := placeDraft(&d, set.Panels); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
 	}
-	if msg := panelProblem(d.Panel, dataTools(t, set)); msg != "" {
+	if msg := panelProblem(d.Panel, dataTools(t, set), set.MCPServers); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
 	}
 	if msg := s.dryRun(ctx, d.Panel); msg != "" {
