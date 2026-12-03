@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"llm-proxy-stacks/agents/mcpclient"
 )
@@ -67,14 +68,111 @@ func TestParseSpec_SwaggerBasePathAndForeignServer(t *testing.T) {
 
 func TestParseSpec_Refusals(t *testing.T) {
 	base, _ := url.Parse("http://x")
-	if _, err := ParseSpec([]byte("openapi: 3.0.0\npaths: {}\n"), base); !errors.Is(err, ErrSpecNotJSON) {
-		t.Errorf("YAML: %v", err)
+	if _, err := ParseSpec([]byte("openapi: 3.0.0\ninfo: {title: x}\n"), base); !errors.Is(err, ErrNoSpec) {
+		t.Errorf("YAML with no paths is not a description: %v", err)
+	}
+	if _, err := ParseSpec([]byte("openapi: [unclosed\n"), base); !errors.Is(err, ErrNoSpec) {
+		t.Errorf("broken YAML: %v", err)
 	}
 	if _, err := ParseSpec([]byte(`{"hello":"world"}`), base); !errors.Is(err, ErrNoSpec) {
 		t.Errorf("JSON that is not a description: %v", err)
 	}
 	if _, err := ParseSpec([]byte(`{"openapi":"3","paths":{"/a?apikey=1":{"get":{}}}}`), base); err != nil {
 		t.Errorf("a path holding a key is left out, not an error: %v", err)
+	}
+}
+
+const openAPI3YAML = `openapi: 3.0.1
+info:
+  title: Immich
+  version: 1.120.0
+servers:
+  - url: /api
+paths:
+  /server/about:
+    get:
+      summary: Get server information
+  /albums/{id}:
+    get:
+      summary: An album
+  /search:
+    get:
+      parameters:
+        - name: q
+          in: query
+          required: true
+  /jobs:
+    put:
+      summary: Run a job
+`
+
+// A YAML description is read like a JSON one (O1, accepted 2026-12-03): the same reads, the same counts.
+func TestParseSpec_YAML(t *testing.T) {
+	base, _ := url.Parse("http://192.168.50.10:2283")
+	d, err := ParseSpec([]byte(openAPI3YAML), base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Title != "Immich" || d.Version != "1.120.0" || len(d.Reads) != 1 || d.Reads[0].Path != "/api/server/about" || d.Reads[0].About != "Get server information" {
+		t.Fatalf("yaml: %+v", d)
+	}
+	if d.NeedValues != 2 {
+		t.Errorf("a {part} and a required query are counted: %d", d.NeedValues)
+	}
+}
+
+// Swagger 2 in YAML: an unquoted version is a number to YAML, and basePath and operationId keep their capitals (yaml.v3 does not read json
+// tags, so a field without a yaml tag would silently miss them).
+func TestParseSpec_SwaggerYAML(t *testing.T) {
+	base, _ := url.Parse("http://pi.hole")
+	raw := "swagger: 2.0\ninfo:\n  title: FTL\n  version: 6.0\nbasePath: /api\npaths:\n  /stats/summary:\n    get:\n      operationId: getSummary\n"
+	d, err := ParseSpec([]byte(raw), base)
+	if err != nil || len(d.Reads) != 1 || d.Reads[0].Path != "/api/stats/summary" || d.Reads[0].About != "getSummary" || d.Version != "6.0" {
+		t.Fatalf("swagger yaml: %+v %v", d, err)
+	}
+}
+
+// A YAML description is held to its own, smaller bound: decoding it builds a whole tree in memory.
+func TestParseSpec_YAMLBound(t *testing.T) {
+	base, _ := url.Parse("http://x")
+	raw := "openapi: 3.0.0\npaths:\n  /a:\n    get: {}\n# " + strings.Repeat("x", maxYAMLBytes) + "\n"
+	if _, err := ParseSpec([]byte(raw), base); !errors.Is(err, ErrSpecTooLarge) {
+		t.Errorf("over the YAML bound: %v", err)
+	}
+}
+
+// A YAML alias bomb (each level names the one below ten times) must fail fast, not expand into gigabytes: the description is outside input.
+func TestParseSpec_YAMLAliasBomb(t *testing.T) {
+	base, _ := url.Parse("http://x")
+	var sb strings.Builder
+	sb.WriteString("openapi: 3.0.0\na0: &a0 [x, x, x, x, x, x, x, x, x, x]\n")
+	for i := 1; i < 12; i++ {
+		fmt.Fprintf(&sb, "a%d: &a%d [*a%d, *a%d, *a%d, *a%d, *a%d, *a%d, *a%d, *a%d, *a%d, *a%d]\n", i, i, i-1, i-1, i-1, i-1, i-1, i-1, i-1, i-1, i-1, i-1)
+	}
+	sb.WriteString("paths:\n  /a:\n    get: *a11\n")
+	start := time.Now()
+	if _, err := ParseSpec([]byte(sb.String()), base); err == nil {
+		t.Error("an alias bomb is refused")
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("refused, but only after %s", took)
+	}
+}
+
+func BenchmarkParseSpec_YAML(b *testing.B) {
+	base, _ := url.Parse("http://x")
+	var sb strings.Builder
+	sb.WriteString("openapi: 3.0.0\ninfo:\n  title: big\npaths:\n")
+	for i := 0; sb.Len() < maxYAMLBytes-200; i++ {
+		fmt.Fprintf(&sb, "  /things/item%d:\n    get:\n      summary: Item number %d of a long list\n      parameters:\n        - name: limit\n          in: query\n", i, i)
+	}
+	raw := []byte(sb.String())
+	b.ReportAllocs()
+	b.SetBytes(int64(len(raw)))
+	for b.Loop() {
+		if _, err := ParseSpec(raw, base); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 

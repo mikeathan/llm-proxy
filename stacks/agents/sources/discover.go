@@ -12,11 +12,13 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Finding a service's reads from its API description (ADR-0099). The owner presses "Find reads" on the source form; the stack fetches the
-// service's OpenAPI (or Swagger) description through the guard with the source's own sign-in, and lists the GET operations that need no
-// value, for the owner to pick into the form. Nothing is saved and the model never sees it.
+// service's OpenAPI (or Swagger) description, in JSON or YAML, through the guard with the source's own sign-in, and lists the GET operations
+// that need no value, for the owner to pick into the form. Nothing is saved and the model never sees it.
 const (
 	// MaxCandidates bounds the reads a description offers; the rest are counted.
 	MaxCandidates = 300
@@ -26,19 +28,19 @@ const (
 	specTimeout = 20 * time.Second
 	// maxSpecHead is how much of an answer is looked at to tell a YAML description.
 	maxSpecHead = 1024
+	// maxYAMLBytes bounds a YAML description, below maxSpecBytes: decoding YAML builds a whole node tree first (BenchmarkParseSpec_YAML).
+	maxYAMLBytes = 2 << 20
 )
 
-// SpecPaths are the usual places of a description, tried in order when the owner names none. Which one a given service uses is not checked
-// here; the owner can type the path.
-var SpecPaths = []string{"/openapi.json", "/swagger.json", "/api-docs/openapi.json", "/api/openapi.json", "/v3/api-docs", "/swagger/v1/swagger.json"}
+// SpecPaths are the usual places of a description, tried in order when the owner names none: the JSON ones first, then the two usual YAML
+// ones (O1, accepted by the owner 2026-12-03). Which one a given service uses is not checked here; the owner can type the path.
+var SpecPaths = []string{"/openapi.json", "/swagger.json", "/api-docs/openapi.json", "/api/openapi.json", "/v3/api-docs", "/swagger/v1/swagger.json", "/openapi.yaml", "/swagger.yaml"}
 
 var (
 	// ErrNoSpec is no description where it was looked for.
 	ErrNoSpec = errors.New("no API description was found there: type its path if you know it, or add reads by hand")
-	// ErrSpecNotJSON is a description written in YAML, which is not read.
-	ErrSpecNotJSON = errors.New("the API description is not JSON (it looks like YAML), which is not read: add reads by hand")
-	// ErrSpecTooLarge is a description over the bound.
-	ErrSpecTooLarge = errors.New("the API description is larger than 8 MB")
+	// ErrSpecTooLarge is a description over the bound (8 MB in JSON, 2 MB in YAML).
+	ErrSpecTooLarge = errors.New("the API description is too large to read (8 MB in JSON, 2 MB in YAML)")
 )
 
 // Candidate is one read a description offers: the path under the base address, a name the form can save, and what it answers.
@@ -59,28 +61,33 @@ type Description struct {
 	More       int         `json:"more,omitempty"`
 }
 
-// spec holds only what is used of a description, so a large one is not kept whole in memory.
+// spec holds only what is used of a description, so a large one is not kept whole in memory. Every field carries a yaml tag as well:
+// yaml.v3 does not read json tags, and without one it would look for "basepath", not "basePath".
 type spec struct {
-	OpenAPI string `json:"openapi"`
-	Swagger string `json:"swagger"`
+	OpenAPI string `json:"openapi" yaml:"openapi"`
+	Swagger string `json:"swagger" yaml:"swagger"`
 	Info    struct {
-		Title   string `json:"title"`
-		Version string `json:"version"`
-	} `json:"info"`
+		Title   string `json:"title" yaml:"title"`
+		Version string `json:"version" yaml:"version"`
+	} `json:"info" yaml:"info"`
 	Servers []struct {
-		URL string `json:"url"`
-	} `json:"servers"`
-	BasePath string                       `json:"basePath"`
-	Paths    map[string]struct{ Get *op } `json:"paths"`
+		URL string `json:"url" yaml:"url"`
+	} `json:"servers" yaml:"servers"`
+	BasePath string              `json:"basePath" yaml:"basePath"`
+	Paths    map[string]pathItem `json:"paths" yaml:"paths"`
+}
+
+type pathItem struct {
+	Get *op `json:"get" yaml:"get"`
 }
 
 type op struct {
-	Summary     string `json:"summary"`
-	OperationID string `json:"operationId"`
+	Summary     string `json:"summary" yaml:"summary"`
+	OperationID string `json:"operationId" yaml:"operationId"`
 	Parameters  []struct {
-		In       string `json:"in"`
-		Required bool   `json:"required"`
-	} `json:"parameters"`
+		In       string `json:"in" yaml:"in"`
+		Required bool   `json:"required" yaml:"required"`
+	} `json:"parameters" yaml:"parameters"`
 }
 
 func (o *op) needsValue() bool {
@@ -130,14 +137,20 @@ func ParseSpec(raw []byte, base *url.URL) (Description, error) {
 	return d, nil
 }
 
-// decodeSpec reads an OpenAPI 3 or Swagger 2 description in JSON; a YAML one is told apart so the owner learns why nothing was read.
+// decodeSpec reads an OpenAPI 3 or Swagger 2 description, in JSON first and then, when it looks like one, in YAML under its own bound.
 func decodeSpec(raw []byte) (spec, error) {
 	var sp spec
 	if err := json.Unmarshal(raw, &sp); err != nil {
-		if looksLikeYAMLSpec(raw) {
-			return spec{}, ErrSpecNotJSON
+		if !looksLikeYAMLSpec(raw) {
+			return spec{}, ErrNoSpec
 		}
-		return spec{}, ErrNoSpec
+		if len(raw) > maxYAMLBytes {
+			return spec{}, ErrSpecTooLarge
+		}
+		sp = spec{}
+		if yaml.Unmarshal(raw, &sp) != nil {
+			return spec{}, ErrNoSpec
+		}
 	}
 	if (sp.OpenAPI == "" && sp.Swagger == "") || sp.Paths == nil {
 		return spec{}, ErrNoSpec
