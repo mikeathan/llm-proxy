@@ -36,7 +36,7 @@ const (
 // ProposeSourceTool is the tool the model drafts a source with; the chat shows the draft on a card whose button opens the form, filled in.
 // SourceCardKind is the kind of that card.
 const (
-	ProposeSourceTool = "propose_source"
+	ProposeSourceTool = stacksdk.ProposeSourceTool // the SDK holds the name: the core's next steps name it too
 	SourceCardKind    = "source_draft"
 )
 
@@ -395,6 +395,7 @@ func (s *Stack) saveSources(ctx context.Context, t *toolsState, list []sources.S
 const proposeSourceDescription = "Draft an HTTP source for the owner to set up: a service on their network or the internet (such as a media server or an ad blocker) " +
 	"with one base address and named reads, each a GET path under it (with its query) and, optionally, the values to pick out of its JSON answer " +
 	"(paths: keys joined by dots, [n] for a position, [*] for every item). Never ask for, and never put, a key or token anywhere: the owner types it in the form. " +
+	"To add a read to a saved source, draft it with that source's name and address and only the new reads: its other reads and its sign-in are kept. " +
 	"The draft is shown on a card that opens the form filled in; the owner tests it and saves it. Nothing is saved or read by this tool."
 
 // proposeSourceSchema is the tool's argument schema: a source as the form holds it, with no sign-in value.
@@ -423,10 +424,14 @@ func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolR
 	}
 	b.Secret, b.Enabled = nil, nil
 	src := b.entryOf()
+	saved := slices.IndexFunc(set.Sources, func(o sources.Source) bool { return o.Name == src.Name })
+	changes := saved >= 0
+	if changes {
+		src = set.Sources[saved].WithDraft(src)
+	}
 	if err := src.Validate(); err != nil {
 		return stacksdk.ToolResult{IsError: true, Text: sourceMessage(err)}
 	}
-	changes := slices.ContainsFunc(set.Sources, func(o sources.Source) bool { return o.Name == src.Name })
 	view := viewOfSource(src)
 	view.HasSecret = false
 	data, err := json.Marshal(sourceDraft{sourceView: view, Changes: changes})
@@ -435,7 +440,7 @@ func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolR
 	}
 	text := "The source " + strconv.Quote(src.Name) + " at " + src.Host() + " is checked and shown to the owner on a card. It is not saved and was not read: the owner opens it, types the key if it needs one, tests it and saves it."
 	if changes {
-		text += " Saving it changes the saved source of that name."
+		text += " It changes the saved source of that name: it adds these reads to it and keeps its other reads and its sign-in."
 	}
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: SourceCardKind, Data: data}}
 }

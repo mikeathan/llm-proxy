@@ -594,7 +594,7 @@ Rules:
 - If no action fits, reply with {"steps":[]}.
 
 Reply with ONLY JSON and no other text, for example:
-{"steps":[{"action":"scan_services","address":"192.168.1.20","port":0,"check":""}]}`
+{"steps":[{"action":"scan_services","address":"192.168.1.20","port":0,"check":"","service":"","read":""}]}`
 
 // HotMemoryOperatorHeader opens the operator-notes section of the <memory> block
 // (the operator's own MEMORY.md). The notes outrank the agent-written facts.

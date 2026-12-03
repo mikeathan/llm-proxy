@@ -48,7 +48,7 @@ async function run(p: PanelDef, work: () => Promise<unknown>, done: string) {
     busy.value = ""
   }
 }
-const pin = (p: PanelDef) => run(p, () => placeOnHome(p.id), `${p.title} is on Home`)
+const pin = (p: PanelDef) => run(p, () => placeOnHome(p), `${p.title} is on Home`)
 async function askRemove(p: PanelDef) {
   if (!(await confirm({ title: panelRemoveTitle(p.title), message: PANEL_REMOVE_MESSAGE, type: "warning", confirmText: "Remove" }))) return
   await run(p, () => PanelsService.remove(p.id), `${p.title} is removed`)

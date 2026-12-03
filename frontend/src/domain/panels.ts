@@ -1,3 +1,5 @@
+import { PANEL_CARD_COLS, PANEL_FEW_READINGS, PANEL_NARROW_TABLE_COLUMNS } from '../constants/panels'
+import type { DashboardCols } from '../types/dashboard'
 import type { PanelDef, PanelPiece, PanelPoint, PanelRefresh, PieceKind } from '../types/panels'
 
 /** A panel's card id on the dashboard: the prefix and the panel's own id (the server keeps ids within the dashboard's bound). */
@@ -6,6 +8,23 @@ export const PANEL_CARD_PREFIX = 'panel-'
 export const panelCardId = (panelId: string): string => PANEL_CARD_PREFIX + panelId
 export const isPanelCard = (cardId: string): boolean => cardId.startsWith(PANEL_CARD_PREFIX) && cardId.length > PANEL_CARD_PREFIX.length
 export const panelIdOf = (cardId: string): string => cardId.slice(PANEL_CARD_PREFIX.length)
+
+/** The pieces that need room of their own: a panel with one starts at half a row. */
+const WIDE_KINDS: readonly PieceKind[] = ['list', 'table', 'chart']
+
+/**
+ * The width a panel's card starts at, from what it shows, so a single reading is not lost in a half-row card. Its buttons count as one
+ * more reading. The owner's own width (Edit) is never changed by this: it only picks the width a card is placed at.
+ */
+export function panelCardCols(panel: Pick<PanelDef, 'pieces' | 'actions'>): DashboardCols {
+  const wide = panel.pieces.filter((p) => WIDE_KINDS.includes(p.kind))
+  if (wide.some((p) => p.kind === 'table' && (p.columns?.length ?? 0) > PANEL_NARROW_TABLE_COLUMNS)) return PANEL_CARD_COLS.wideTable
+  if (wide.length) return PANEL_CARD_COLS.wide
+  const readings = panel.pieces.length + (panel.actions?.length ? 1 : 0)
+  if (readings <= 1) return PANEL_CARD_COLS.one
+  if (readings === 2) return PANEL_CARD_COLS.two
+  return readings <= PANEL_FEW_READINGS ? PANEL_CARD_COLS.few : PANEL_CARD_COLS.many
+}
 
 const KINDS: readonly PieceKind[] = ['number', 'status', 'text', 'list', 'table', 'chart']
 const isText = (v: unknown): v is string => typeof v === 'string'

@@ -261,3 +261,33 @@ func TestTool(t *testing.T) {
 		t.Errorf("schema: %s %v", tool.Schema, err)
 	}
 }
+
+// A draft for a saved source at the same host adds its reads to the saved ones (a read of the same name is replaced in its place) and
+// keeps the saved sign-in; a draft for another host is taken as it is, with no sign-in, so a key never follows a draft to a new host.
+func TestWithDraft(t *testing.T) {
+	saved := Source{
+		Name: "jellyfin", About: "My media server", URL: "http://192.168.50.10:8096", Enabled: true,
+		Auth:  mcpclient.Auth{Kind: mcpclient.AuthHeader, Header: "Authorization", Sealed: "sealed"},
+		Reads: []Read{{Name: "items", Path: "/Items"}, {Name: "counts", Path: "/Items/Counts"}},
+	}
+	draft := Source{
+		Name: "jellyfin", URL: "http://192.168.50.10:8096/", Auth: mcpclient.Auth{Kind: mcpclient.AuthNone},
+		Reads: []Read{{Name: "movies", Path: "/Items?IncludeItemTypes=Movie&Recursive=true"}, {Name: "counts", Path: "/Items/Counts?x=1"}},
+	}
+	got := saved.WithDraft(draft)
+	names := make([]string, len(got.Reads))
+	for i, r := range got.Reads {
+		names[i] = r.Name
+	}
+	if strings.Join(names, ",") != "items,counts,movies" || got.Reads[1].Path != "/Items/Counts?x=1" {
+		t.Errorf("reads = %+v", got.Reads)
+	}
+	if got.Auth.Kind != mcpclient.AuthHeader || got.Auth.Header != "Authorization" || got.Auth.Sealed != "" || got.About != "My media server" || !got.Enabled {
+		t.Errorf("merged = %+v: the sign-in kind, the words and the switch are kept, never the sealed key", got)
+	}
+	elsewhere := draft
+	elsewhere.URL = "http://203.0.113.9:8096"
+	if got := saved.WithDraft(elsewhere); len(got.Reads) != 2 || got.Auth.Kind != mcpclient.AuthNone || got.Reads[0].Name != "movies" {
+		t.Errorf("a draft for another host is taken as it is: %+v", got)
+	}
+}

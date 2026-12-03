@@ -127,6 +127,33 @@ func serviceFact(sv stacksdk.Service) capabilities.Service {
 	return out
 }
 
+// StepServices are the owner's services that are ready, as next steps see them (ADR-0100): their saved names, the tools the chat is offered
+// for them, a source's saved read names, and whether a panel may read them. A service that is off or failing offers no step.
+func (s AppServices) StepServices(ctx context.Context) []models.StepService {
+	if s.dynamicTools == nil {
+		return nil
+	}
+	var out []models.StepService
+	for _, sv := range s.dynamicTools.Services(ctx) {
+		if sv.Status != stacksdk.ServiceReady {
+			continue
+		}
+		step := models.StepService{Kind: models.StepServiceKind(sv.Kind), Name: sv.Name, Panel: sv.Panel}
+		for _, p := range sv.Parts {
+			if sv.Kind == stacksdk.ServiceHTTP {
+				step.Reads = append(step.Reads, p.Name)
+			} else {
+				step.Tools = append(step.Tools, p.Name)
+			}
+		}
+		if sv.Kind == stacksdk.ServiceHTTP && sv.Tool != "" {
+			step.Tools = []string{sv.Tool}
+		}
+		out = append(out, step)
+	}
+	return out
+}
+
 // addScanScope adds the declared scan ranges and the scan profiles, when the Network module is there.
 func (s *AppServices) addScanScope(facts *capabilities.Facts) {
 	if s.netaudit == nil || s.netaudit.Scope == nil {

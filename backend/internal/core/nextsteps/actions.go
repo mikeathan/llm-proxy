@@ -15,6 +15,9 @@ const (
 	valueAddress value = 1 << iota
 	valuePort
 	valueCheck
+	// valueService is the name of one of the owner's services the chat used, and valueRead one of its saved reads (ADR-0100).
+	valueService
+	valueRead
 )
 
 // values is a pick's checked values. from is the tool that found the port.
@@ -23,6 +26,9 @@ type values struct {
 	port    int
 	from    string
 	check   models.StepCheck
+	service string
+	kind    models.StepServiceKind
+	read    string
 }
 
 // sources says where a finding came from, so a step's sentence tells the model where to look again when the result has left its
@@ -51,6 +57,8 @@ type action struct {
 	topics []topic
 	tools  []string
 	takes  value
+	// serves says which of the services the chat used the action can name; set only on an action that takes valueService.
+	serves func(usedService) bool
 	rerun  bool
 	fits   func(Run) bool
 	label  func(values, Run) string
@@ -70,8 +78,11 @@ func (a action) justRan(r Run) bool {
 // fixed is a label or sentence that takes no value.
 func fixed(s string) func(values, Run) string { return func(values, Run) string { return s } }
 
-// actionTable is every next step there is. Adding one is a row here and, when it needs values, facts from its tool.
-var actionTable = []action{
+// actionTable is every next step there is: the core's capability steps and the steps after a chat used one of the owner's services.
+var actionTable = slices.Concat(coreActions, serviceActions)
+
+// coreActions are the steps after the core's capability tools. Adding one is a row here and, when it needs values, facts from its tool.
+var coreActions = []action{
 	{
 		id: "scan_services", about: "scan one device for services and versions",
 		topics: []topic{topicNetwork}, tools: []string{models.ToolNetworkScan}, takes: valueAddress,
@@ -204,6 +215,12 @@ func (a action) signature() string {
 	}
 	if a.takes&valueCheck != 0 {
 		names = append(names, "check")
+	}
+	if a.takes&valueService != 0 {
+		names = append(names, "service")
+	}
+	if a.takes&valueRead != 0 {
+		names = append(names, "read")
 	}
 	if len(names) == 0 {
 		return a.id

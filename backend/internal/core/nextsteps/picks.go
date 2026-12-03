@@ -16,6 +16,8 @@ type pick struct {
 	Address string   `json:"address"`
 	Port    flexPort `json:"port"`
 	Check   string   `json:"check"`
+	Service string   `json:"service"`
+	Read    string   `json:"read"`
 }
 
 // flexPort reads a port given as a number or as a string of digits; anything else is zero, which no fact has.
@@ -186,6 +188,9 @@ func (m menu) checked(a action, p pick) (values, bool) {
 			return v, false
 		}
 		v.check = m.facts.Checks[i]
+	}
+	if a.takes&valueService != 0 && !m.checkedService(a, p, &v) {
+		return v, false
 	}
 	return v, true
 }

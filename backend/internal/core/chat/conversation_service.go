@@ -34,6 +34,8 @@ type ConversationDeps interface {
 	ProcessLogger(workspaceID string) logging.Logger
 	Events() assistant.EventPublisher
 	RunLoggingEnabled() bool
+	// StepServices are the owner's MCP servers and HTTP sources that are ready, for the next steps after a chat used one (ADR-0100).
+	StepServices(ctx context.Context) []models.StepService
 }
 
 // ConversationStore is what a conversation turn reads and writes: its session, the workspace config and the task
@@ -130,7 +132,7 @@ func (s *conversationService) Execute(ctx context.Context, req ExecuteRequest) (
 
 	// 9. Persist final history, then offer the owner next steps while the turn still holds its claim
 	result := s.handleSuccessResult(session, workspaceID, reply, updatedHistory, llmHistory, events, log)
-	s.offerNextSteps(execCtx, req, nextStepsCall{sessionID: session.ID, model: modelName, run: agent.StepsRun(execCtx)})
+	s.offerNextSteps(execCtx, req, nextStepsCall{sessionID: session.ID, model: modelName, run: agent.StepsRun(execCtx, s.deps.StepServices)})
 	return result, nil
 }
 

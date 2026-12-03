@@ -35,7 +35,7 @@ const defs = computed(() => {
   const all = new Map(CARD_DEFS_BY_ID)
   for (const def of panelCards.defs()) all.set(def.id, def)
   for (const b of d.layout.value?.boards ?? []) {
-    for (const c of b.cards) if (isPanelCard(c.id) && !all.has(c.id)) all.set(c.id, panelCardDef(panelIdOf(c.id), PANEL_FALLBACK_TITLE))
+    for (const c of b.cards) if (isPanelCard(c.id) && !all.has(c.id)) all.set(c.id, panelCardDef({ id: panelIdOf(c.id), title: PANEL_FALLBACK_TITLE, pieces: [] }))
   }
   return all
 })

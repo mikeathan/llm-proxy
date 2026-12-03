@@ -11,6 +11,7 @@ import (
 
 	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/panels"
+	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -335,5 +336,52 @@ func TestSources_ProposeSource(t *testing.T) {
 	bad, _ := s.CallDynamic(t.Context(), ProposeSourceTool, json.RawMessage(`{"name":"x","url":"http://h","reads":[{"name":"a","path":"//evil.example/"}]}`))
 	if !bad.IsError || bad.Card.Kind != "" {
 		t.Errorf("an invalid draft is refused with words: %+v", bad)
+	}
+}
+
+// A draft that names a saved source at its host adds its reads to the saved ones and keeps its sign-in, so "add a read" never drops the
+// owner's other reads or their key's kind when the form opens filled in.
+func TestSources_ProposeSourceForASavedSourceAddsItsReads(t *testing.T) {
+	s, _ := startedStack(t)
+	status, _ := call(t, s, http.MethodPost, RouteSources, `{"name":"jellyfin","url":"http://192.168.50.10:8096","auth_kind":"header","auth_header":"Authorization","secret":"k1","reads":[{"name":"items","path":"/Items"}]}`)
+	if status != http.StatusOK && status != http.StatusCreated {
+		t.Fatalf("save: %d", status)
+	}
+	draft := `{"name":"jellyfin","url":"http://192.168.50.10:8096","reads":[{"name":"movies","path":"/Items?IncludeItemTypes=Movie&Recursive=true"}]}`
+	res, err := s.CallDynamic(t.Context(), ProposeSourceTool, json.RawMessage(draft))
+	if err != nil || res.IsError {
+		t.Fatalf("propose: %v %+v", err, res)
+	}
+	var card struct {
+		Reads      []sources.Read `json:"reads"`
+		AuthKind   string         `json:"auth_kind"`
+		AuthHeader string         `json:"auth_header"`
+		HasSecret  bool           `json:"has_secret"`
+		Changes    bool           `json:"changes"`
+	}
+	if err := json.Unmarshal(res.Card.Data, &card); err != nil {
+		t.Fatal(err)
+	}
+	if len(card.Reads) != 2 || card.Reads[0].Name != "items" || card.Reads[1].Name != "movies" || card.AuthKind != "header" ||
+		card.AuthHeader != "Authorization" || card.HasSecret || !card.Changes {
+		t.Errorf("card = %+v", card)
+	}
+	if !strings.Contains(res.Text, "keeps its other reads and its sign-in") {
+		t.Errorf("text = %s", res.Text)
+	}
+}
+
+// The source tool tells the model, before the list of reads (which the description bound may cut), that the sign-in is sent and that a
+// missing read is drafted, never fetched another way.
+func TestSourceTool_SaysTheSignInIsSentAndAMissingReadIsDrafted(t *testing.T) {
+	src := sources.Source{Name: "jellyfin", URL: "http://192.168.50.10:8096", Enabled: true, Reads: []sources.Read{{Name: "items", Path: "/Items"}}}
+	d := src.Tool().Description
+	for _, want := range []string{"sign-in", "propose_source", "fetch_url"} {
+		if !strings.Contains(d, want) {
+			t.Errorf("description lacks %q: %s", want, d)
+		}
+	}
+	if strings.Index(d, "propose_source") > strings.Index(d, "one of:") {
+		t.Errorf("the rule must come before the read list: %s", d)
 	}
 }

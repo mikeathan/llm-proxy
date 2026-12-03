@@ -39,6 +39,9 @@ const (
 	topicRadio
 	topicReminders
 	topicNews
+	// topicServices is a chat that used one of the owner's MCP servers or HTTP sources (ADR-0100). Their tools are not in toolTopics: a
+	// tool is about it when it is a tool of a service in Run.Services.
+	topicServices
 )
 
 // toolTopics are the capability tools, the tools whose run makes a chat worth next steps, with what each is about. The network audit
@@ -60,11 +63,15 @@ var toolTopics = map[string][]topic{
 	models.ToolNewsroomWatches:  {topicNews},
 }
 
-// Run is what one chat turn left for its next steps: the tools it was offered, the tools that ran without error, and their facts.
+// Run is what one chat turn left for its next steps: the tools it was offered, the tools that ran without error, and their facts. Services
+// are the owner's services, as the caller looked them up when a tool that ran may be one of theirs (MayUseServices); Reads are the saved
+// reads each tool was called for (NoteCall).
 type Run struct {
-	Offered []string
-	Ran     []string
-	Facts   models.StepFacts
+	Offered  []string
+	Ran      []string
+	Facts    models.StepFacts
+	Services []models.StepService
+	Reads    map[string][]string
 }
 
 // Add records that tool ran and keeps its facts, each port and check marked as found by tool. A later scan's mode and scope replace an
@@ -87,14 +94,25 @@ func (r *Run) Add(tool string, f models.StepFacts) {
 	}
 }
 
-// Wanted reports whether a capability tool ran.
+// Wanted reports whether a capability tool ran: one of the core's, or a tool of one of the owner's services.
 func (r Run) Wanted() bool {
-	return slices.ContainsFunc(r.Ran, func(t string) bool { return len(toolTopics[t]) > 0 })
+	return slices.ContainsFunc(r.Ran, func(t string) bool { return len(r.topicsOf(t)) > 0 })
 }
 
 // about reports whether a tool that ran was about t.
 func (r Run) about(t topic) bool {
-	return slices.ContainsFunc(r.Ran, func(tool string) bool { return slices.Contains(toolTopics[tool], t) })
+	return slices.ContainsFunc(r.Ran, func(tool string) bool { return slices.Contains(r.topicsOf(tool), t) })
+}
+
+// topicsOf is what a tool is about: its row in toolTopics, or the owner's services for a tool one of them offers.
+func (r Run) topicsOf(tool string) []topic {
+	if topics := toolTopics[tool]; len(topics) > 0 {
+		return topics
+	}
+	if r.serviceOf(tool) != nil {
+		return []topic{topicServices}
+	}
+	return nil
 }
 
 // Input is everything a pick is made from: the owner's own message and the run.
@@ -131,15 +149,16 @@ func Pick(ctx context.Context, c Completer, in Input) (Picked, error) {
 	return m.steps(answer, in), nil
 }
 
-// menu is what the model is shown: the actions that fit and the facts, bounded.
+// menu is what the model is shown: the actions that fit, the facts, bounded, and the services the chat used.
 type menu struct {
-	actions []action
-	facts   models.StepFacts
+	actions  []action
+	facts    models.StepFacts
+	services []usedService
 }
 
 func menuOf(in Input) menu {
 	f := bounded(in.Run.Facts)
-	m := menu{facts: f}
+	m := menu{facts: f, services: in.Run.usedServices()}
 	r := in.Run
 	r.Facts = f
 	for _, a := range actionTable {
@@ -220,6 +239,9 @@ func (m menu) valueLines() []string {
 	}
 	if s := m.facts.Scan; s != nil {
 		lines = append(lines, fmt.Sprintf("last scan: %s of %s", s.Mode, s.Scope))
+	}
+	if len(m.services) > 0 {
+		lines = append(lines, serviceLine(m.services))
 	}
 	return lines
 }

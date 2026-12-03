@@ -491,7 +491,7 @@ func (a *Agent) executeSingleToolStep(
 	result, err := a.executeTool(toolCtx, tc)
 	result = a.offerDraft(ctx, result, err)
 	result = a.offerCard(ctx, result, err)
-	result = a.noteFacts(ctx, tc.Function.Name, result, err)
+	result = a.noteFacts(ctx, tc, result, err)
 
 	// The card goes out before the result is written, so the refusal the model reads can say the owner has a button for it.
 	cardShown := err != nil && errors.Is(err, models.ErrToolUnavailable) && a.noteSetupNeeded(ctx, err)

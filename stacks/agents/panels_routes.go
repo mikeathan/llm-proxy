@@ -23,8 +23,9 @@ const (
 	RoutePanels       = "/admin/api/panels"
 	RoutePanelData    = "/admin/api/panels/data"
 	RoutePanelPreview = "/admin/api/panels/preview"
-	// ProposePanelTool is the tool the model drafts a panel with; the chat shows the draft on a card with Preview and Add.
-	ProposePanelTool = "propose_panel"
+	// ProposePanelTool is the tool the model drafts a panel with; the chat shows the draft on a card with Preview and Add. Its name lives in
+	// the SDK because the core's next steps name it too.
+	ProposePanelTool = stacksdk.ProposePanelTool
 	// PanelCardKind is the kind of the chat card a proposed panel becomes.
 	PanelCardKind = "panel_draft"
 	// resolveTimeout bounds one refresh of a panel.

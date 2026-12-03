@@ -916,6 +916,13 @@ func ValidDynamicToolName(name string) bool {
 	return true
 }
 
+// The Agents stack's draft tools, named here because the core offers next steps that use them (ADR-0100): propose_panel drafts a dashboard
+// panel and propose_source drafts an HTTP source. Neither saves anything.
+const (
+	ProposePanelTool  = "propose_panel"
+	ProposeSourceTool = "propose_source"
+)
+
 // DynamicTool is one tool a stack offers at run time. Name is the name the model sees; the core refuses a name that is not valid, that a built-in
 // or a declared tool has, or that appears twice. Description and Schema are text from outside and the core cuts and cleans them. Source is who
 // provides it (an MCP server's name), shown on the approval prompt and in the step timeline; Title is the tool's own short name. Ask says the owner

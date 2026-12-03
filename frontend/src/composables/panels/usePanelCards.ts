@@ -1,7 +1,7 @@
 import { h, defineComponent, markRaw, ref, type Component } from 'vue'
 import PanelCard from '../../components/dashboard/cards/PanelCard.vue'
 import { PanelsService } from '../../services/agents/panelsService'
-import { panelCardId } from '../../domain/panels'
+import { panelCardCols, panelCardId } from '../../domain/panels'
 import { toAgents } from '../../router/routes'
 import type { DashboardCardDef } from '../../types/dashboard'
 import type { PanelDef } from '../../types/panels'
@@ -20,9 +20,12 @@ function componentFor(id: string): Component {
   return c
 }
 
-/** The catalogue entry of one panel's card: an Agents card, half a row by default, whose arrow opens where panels are listed. */
-export function panelCardDef(panelId: string, title: string): DashboardCardDef {
-  return { id: panelCardId(panelId), source: 'agents', title, component: componentFor(panelId), cols: 6, rows: 1, control: () => toAgents('tools') }
+/** The catalogue entry of one panel's card: an Agents card, as wide as what it shows (panelCardCols), whose arrow opens where panels are listed. */
+export function panelCardDef(panel: Pick<PanelDef, 'id' | 'title' | 'pieces' | 'actions'>): DashboardCardDef {
+  return {
+    id: panelCardId(panel.id), source: 'agents', title: panel.title, component: componentFor(panel.id), cols: panelCardCols(panel), rows: 1,
+    control: () => toAgents('tools'),
+  }
 }
 
 const panels = ref<PanelDef[]>([])
@@ -39,6 +42,6 @@ export function usePanelCards() {
       // The placed cards still show; the catalogue just has no panels to offer.
     }
   }
-  const defs = (): DashboardCardDef[] => panels.value.map((p) => panelCardDef(p.id, p.title))
+  const defs = (): DashboardCardDef[] => panels.value.map(panelCardDef)
   return { panels, load, defs }
 }
