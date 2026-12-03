@@ -64,3 +64,20 @@ func TestProposePanelTool_SchemaFitsTheCoreBound(t *testing.T) {
 		t.Fatalf("the schema is JSON and offers buttons: %v", err)
 	}
 }
+
+// The discover route reads the description of an entry that has no read yet, with the key typed in the form, and saves nothing.
+func TestSources_DiscoverListsReadsAndSavesNothing(t *testing.T) {
+	ts, _ := jsonServer(t, `{"openapi":"3.0.0","info":{"title":"Thing"},"paths":{"/stats":{"get":{"summary":"Stats."}}}}`)
+	s, h := startedStack(t)
+	status, out := call(t, s, http.MethodPost, RouteSourcesDiscover, `{"name":"thing","url":"`+ts.URL+`","auth_kind":"header","auth_header":"X-Api-Key","secret":"k1"}`)
+	if status != http.StatusOK || out["ok"] != true || !strings.Contains(mustJSON(out["found"]), `"path":"/stats"`) {
+		t.Fatalf("discover: %d %v", status, out)
+	}
+	if strings.Contains(h.doc(), "http_sources") {
+		t.Error("discover saves nothing")
+	}
+	_, out = call(t, s, http.MethodPost, RouteSourcesDiscover, `{"name":"thing","url":"`+ts.URL+`","auth_kind":"header","auth_header":"X-Api-Key","secret":"wrong"}`)
+	if out["ok"] != false || !strings.Contains(mustJSON(out["problem"]), "401") {
+		t.Errorf("a refused key stops the search and says so: %v", out)
+	}
+}

@@ -184,8 +184,8 @@ func TestPanels_WritesAreStepUp(t *testing.T) {
 	want := map[string]bool{
 		"POST " + RouteSources: true, "PUT " + RouteSources: true, "DELETE " + RouteSources: true, "POST " + RouteSourcesTest: true,
 		"POST " + RoutePanels: true, "PUT " + RoutePanels: true, "DELETE " + RoutePanels: true, "POST " + RoutePanelPreview: true,
-		"POST " + RoutePanelAction: true,
-		"GET " + RouteSources:      false, "GET " + RoutePanels: false, "GET " + RoutePanelData: false,
+		"POST " + RoutePanelAction: true, "POST " + RouteSourcesDiscover: true,
+		"GET " + RouteSources: false, "GET " + RoutePanels: false, "GET " + RoutePanelData: false,
 	}
 	for _, r := range m.Routes {
 		if stepUp, ok := want[r.Method+" "+r.Path]; ok && stepUp != (r.Access == stacksdk.AccessStepUp) {
