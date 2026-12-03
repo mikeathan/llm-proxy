@@ -7,7 +7,7 @@ import (
 	"llm-proxy/models"
 )
 
-// The panel is what the owner reads on the assistant screen: the same facts the capabilities tool gives the model, grouped into four areas
+// The panel is what the owner reads on the assistant screen: the same facts the capabilities tool gives the model, grouped into five areas
 // a person recognises, each line ready, waiting on the owner, or off. It reads and grants nothing: a line that waits on the owner says what
 // to do and where, and only the owner's own click, with the passphrase, widens anything (Feature Builder Tier A, G2).
 
@@ -44,6 +44,8 @@ type Item struct {
 	// Try is a sentence the owner can send as it stands (or finish: it ends in a space when it wants more), fixed wording in code and never
 	// model text. Only a ready line has one.
 	Try string `json:"try,omitempty"`
+	// More are other sentences worth trying on a ready line, worded like Try (the services area offers them).
+	More []string `json:"more,omitempty"`
 	// FixTo says where the fix is made (one of the FixTo constants), so the screen can offer a link; empty when there is nowhere to go.
 	FixTo string `json:"fix_to,omitempty"`
 }
@@ -56,7 +58,7 @@ type Area struct {
 	Items   []Item `json:"items"`
 }
 
-// Panel is the four areas and how many lines stand where.
+// Panel is the five areas (the fifth is the owner's services) and how many lines stand where.
 type Panel struct {
 	Areas    []Area `json:"areas"`
 	Ready    int    `json:"ready"`
@@ -112,6 +114,8 @@ type Facts struct {
 	Profiles       []Profile
 	// Refusals is the request log, most refused first.
 	Refusals []models.DraftRefusal
+	// Services are the owner's MCP servers and HTTP sources, as the Agents stack reports them (ADR-0099).
+	Services []Service
 }
 
 // itemDef is one row of the table. A row with tools is ready when any of them is visible; scope, when set, is the owner's own part (a
@@ -172,7 +176,7 @@ func rangesScope(f Facts) (string, string) {
 	return "ranges: " + strings.Join(f.DeclaredRanges, ", "), ""
 }
 
-// BuildPanel groups the facts into the four areas. It is pure: the same facts give the same panel.
+// BuildPanel groups the facts into the five areas. It is pure: the same facts give the same panel.
 func BuildPanel(f Facts) Panel {
 	items := map[string][]Item{}
 	for _, d := range panelTable {
@@ -186,7 +190,10 @@ func BuildPanel(f Facts) Panel {
 	panel := Panel{Asked: askedOf(f.Refusals)}
 	for _, a := range areaTitles {
 		panel.Areas = append(panel.Areas, Area{ID: a.id, Title: a.title, Summary: summaryOf(a.id, f), Items: items[a.id]})
-		for _, it := range items[a.id] {
+	}
+	panel.Areas = append(panel.Areas, servicesArea(f))
+	for _, a := range panel.Areas {
+		for _, it := range a.Items {
 			panel.count(it.Status)
 		}
 	}

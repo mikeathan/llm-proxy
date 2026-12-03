@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 
+	"llm-proxy-stacks/sdk"
+
 	"llm-proxy/internal/core/assistant/toolpolicy"
 	"llm-proxy/internal/core/capabilities"
 	"llm-proxy/internal/transport/http/handlers"
@@ -44,6 +46,7 @@ func capabilityFacts(s *AppServices, workspaces handlers.WorkspaceService) func(
 			return capabilities.Facts{}, err
 		}
 		s.addScanScope(&facts)
+		s.addServices(ctx, &facts)
 		// The request log is a read of counts; a failure to read it leaves the panel without it rather than failing the panel.
 		if store := s.Persistence(); store != nil {
 			if rows, err := store.ReadDraftRefusals(id); err == nil {
@@ -94,6 +97,34 @@ func addGrantedFolders(workspaces handlers.WorkspaceService, id string, facts *c
 		facts.GrantedFolders = append(facts.GrantedFolders, g.Path)
 	}
 	return nil
+}
+
+// addServices adds the owner's MCP servers and HTTP sources, as the Agents stack reports them (ADR-0099). Which of them this chat can use is
+// still decided by Visible: the panel shows a service as ready only when the chat is shown one of its tools.
+func (s *AppServices) addServices(ctx context.Context, facts *capabilities.Facts) {
+	if s.dynamicTools == nil {
+		return
+	}
+	for _, sv := range s.dynamicTools.Services(ctx) {
+		facts.Services = append(facts.Services, serviceFact(sv))
+	}
+}
+
+func serviceFact(sv stacksdk.Service) capabilities.Service {
+	out := capabilities.Service{Kind: sv.Kind, Name: sv.Name, Status: sv.Status, Problem: sv.Problem, Ask: sv.Ask, Guide: sv.Guide, Panel: sv.Panel}
+	parts := make([]capabilities.Part, 0, len(sv.Parts))
+	for _, p := range sv.Parts {
+		parts = append(parts, capabilities.Part{Name: p.Name, About: p.About})
+	}
+	if sv.Kind == stacksdk.ServiceHTTP {
+		out.Reads = parts
+		if sv.Tool != "" {
+			out.Tools = []capabilities.Part{{Name: sv.Tool}}
+		}
+		return out
+	}
+	out.Tools = parts
+	return out
 }
 
 // addScanScope adds the declared scan ranges and the scan profiles, when the Network module is there.

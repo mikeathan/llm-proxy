@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"llm-proxy-stacks/sdk"
+
 	assistantPkg "llm-proxy/internal/core/assistant"
 	"llm-proxy/internal/core/capabilities"
 	"llm-proxy/internal/core/proxy"
@@ -52,5 +54,17 @@ func TestCapabilityFacts_AreWhatTheChatIsShownForThatWorkspace(t *testing.T) {
 	}
 	if read.Status == capabilities.StatusReady {
 		t.Fatalf("file tools are not shown to this chat, yet the panel says %+v", read)
+	}
+}
+
+// An HTTP source's parts are its reads, behind its one tool; an MCP server's parts are its tools.
+func TestServiceFact_SourcesAndServers(t *testing.T) {
+	src := serviceFact(stacksdk.Service{Kind: stacksdk.ServiceHTTP, Name: "jellyfin", Status: stacksdk.ServiceReady, Tool: "source__jellyfin", Parts: []stacksdk.ServicePart{{Name: "counts"}}})
+	if len(src.Tools) != 1 || src.Tools[0].Name != "source__jellyfin" || len(src.Reads) != 1 || src.Reads[0].Name != "counts" {
+		t.Fatalf("source: %+v", src)
+	}
+	srv := serviceFact(stacksdk.Service{Kind: stacksdk.ServiceMCP, Name: "nh", Status: stacksdk.ServiceReady, Ask: true, Parts: []stacksdk.ServicePart{{Name: "mcp__nh__q", About: "q"}}})
+	if len(srv.Tools) != 1 || srv.Tools[0].About != "q" || len(srv.Reads) != 0 || !srv.Ask {
+		t.Fatalf("server: %+v", srv)
 	}
 }

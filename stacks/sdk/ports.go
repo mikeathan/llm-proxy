@@ -976,8 +976,53 @@ type ToolSource interface {
 	CallDynamic(ctx context.Context, name string, args json.RawMessage) (ToolResult, error)
 }
 
+// ServiceSource is implemented by a stack that connects the owner's services (ADR-0099): the MCP servers and HTTP sources of the Agents stack.
+// The core calls it to show each service on the assistant's capability panel. Like ListTools it answers at once from what the stack already
+// holds and never waits on a service.
+type ServiceSource interface {
+	Services(ctx context.Context) ([]Service, error)
+}
+
+// The kinds and statuses of a service.
+const (
+	ServiceMCP  = "mcp"
+	ServiceHTTP = "http"
+
+	ServiceReady   = "ready"
+	ServiceFailing = "failing"
+	ServiceOff     = "off"
+)
+
+// Bounds on what a stack reports about its services; the core cuts anything beyond them.
+const (
+	MaxServices     = 48
+	MaxServiceParts = 24
+)
+
+// Service is one service as the owner saved it: its kind and name (the owner's own), how it stands, in fixed words when it fails, whether a chat
+// asks before each call (an MCP server set to Ask) and whether it publishes a guide; and its parts: the tools it offers (Name is the offered
+// tool name, About the server's own name for it) or the reads saved for it (Name the read's name, About what it answers). Tool is the one
+// tool an HTTP source is offered as; Panel says a panel may read the service (panels are on and a call would not ask).
+type Service struct {
+	Kind    string        `json:"kind"`
+	Name    string        `json:"name"`
+	Status  string        `json:"status"`
+	Problem string        `json:"problem,omitempty"`
+	Ask     bool          `json:"ask,omitempty"`
+	Guide   bool          `json:"guide,omitempty"`
+	Panel   bool          `json:"panel,omitempty"`
+	Tool    string        `json:"tool,omitempty"`
+	Parts   []ServicePart `json:"parts,omitempty"`
+}
+
+// ServicePart is one tool or read of a service.
+type ServicePart struct {
+	Name  string `json:"name"`
+	About string `json:"about,omitempty"`
+}
+
 // PortTypes are the request, result and event types that cross a port. A test checks that each is plain data and survives a JSON
 // round trip (Constitution IV.6).
 func PortTypes() []any {
-	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ToolCard{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeRequest{}}
+	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ToolCard{}, Service{}, ServicePart{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeRequest{}}
 }

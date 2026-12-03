@@ -176,3 +176,44 @@ func TestStackTools_ACardComesBackBesideTheText(t *testing.T) {
 		t.Fatalf("got %#v %v", got, err)
 	}
 }
+
+type serviceSource struct {
+	fakeSource
+	services []stacksdk.Service
+}
+
+func (f *serviceSource) Services(context.Context) ([]stacksdk.Service, error) { return f.services, nil }
+
+// The services a stack reports are cut to the bounds and cleaned, and a part whose name is not a valid tool name (for an MCP server) is left
+// out. A stack that reports none, or no stack, gives none.
+func TestStackTools_ServicesAreBoundedAndCleaned(t *testing.T) {
+	s := NewStackTools()
+	if got := s.Services(t.Context()); len(got) != 0 {
+		t.Fatalf("no stack: %v", got)
+	}
+	s.Set(&fakeSource{})
+	if got := s.Services(t.Context()); len(got) != 0 {
+		t.Fatalf("a stack without services: %v", got)
+	}
+	many := make([]stacksdk.ServicePart, stacksdk.MaxServiceParts+5)
+	for i := range many {
+		many[i] = stacksdk.ServicePart{Name: "mcp__nh__t" + strings.Repeat("x", i), About: "line\nbreak"}
+	}
+	many[0].Name = "bad name!"
+	list := []stacksdk.Service{{Kind: stacksdk.ServiceMCP, Name: "nh", Status: stacksdk.ServiceReady, Parts: many}}
+	for range stacksdk.MaxServices + 3 {
+		list = append(list, stacksdk.Service{Kind: stacksdk.ServiceHTTP, Name: "src", Status: stacksdk.ServiceReady})
+	}
+	list = append(list, stacksdk.Service{Kind: "weird", Name: "x", Status: stacksdk.ServiceReady})
+	s.Set(&serviceSource{services: list})
+	got := s.Services(t.Context())
+	if len(got) != stacksdk.MaxServices {
+		t.Fatalf("bounded to %d: %d", stacksdk.MaxServices, len(got))
+	}
+	if n := len(got[0].Parts); n != stacksdk.MaxServiceParts || got[0].Parts[0].Name == "bad name!" {
+		t.Errorf("parts bounded and the bad one dropped: %d %q", n, got[0].Parts[0].Name)
+	}
+	if strings.Contains(got[0].Parts[0].About, "\n") {
+		t.Errorf("text is cleaned: %q", got[0].Parts[0].About)
+	}
+}

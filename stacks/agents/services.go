@@ -1,0 +1,87 @@
+package agents
+
+import (
+	"context"
+	"strings"
+
+	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/sources"
+	"llm-proxy-stacks/sdk"
+)
+
+// Services reports the owner's MCP servers and HTTP sources for the assistant's capability panel (ADR-0099), from what the stack already
+// holds: the saved settings and each connection's last state. It never dials.
+func (s *Stack) Services(ctx context.Context) ([]stacksdk.Service, error) {
+	t := s.toolsNow()
+	if t == nil {
+		return nil, nil
+	}
+	set := s.settingsNow(ctx)
+	var out []stacksdk.Service
+	for _, v := range t.pool.Views() {
+		sv := serverService(v, set.MCPOff)
+		sv.Panel = !set.PanelsOff && sv.Status == stacksdk.ServiceReady && (!sv.Ask || len(v.PanelTools) > 0)
+		out = append(out, sv)
+	}
+	for _, src := range set.Sources {
+		sv := sourceService(src, set.SourcesOff)
+		sv.Panel = !set.PanelsOff && sv.Status == stacksdk.ServiceReady
+		out = append(out, sv)
+	}
+	if len(out) > stacksdk.MaxServices {
+		out = out[:stacksdk.MaxServices]
+	}
+	return out, nil
+}
+
+var _ stacksdk.ServiceSource = (*Stack)(nil)
+
+func serverService(v mcpclient.View, off bool) stacksdk.Service {
+	sv := stacksdk.Service{Kind: stacksdk.ServiceMCP, Name: v.Name, Ask: v.Trust != mcpclient.TrustAllow}
+	switch {
+	case off || !v.Enabled || v.Status == mcpclient.StatusOff:
+		sv.Status, sv.Problem = stacksdk.ServiceOff, "switched off"
+		return sv
+	case v.Status == string(mcpclient.StatusConnecting):
+		sv.Status, sv.Problem = stacksdk.ServiceFailing, "still connecting"
+		return sv
+	case v.Status != string(mcpclient.StatusReady):
+		sv.Status, sv.Problem = stacksdk.ServiceFailing, firstNonEmpty(v.Problem, "not connected")
+		return sv
+	}
+	sv.Status = stacksdk.ServiceReady
+	for _, tl := range v.Tools {
+		switch {
+		case tl.Disabled:
+		case tl.Name == mcpclient.GuideToolID:
+			sv.Guide = true
+		case len(sv.Parts) < stacksdk.MaxServiceParts:
+			sv.Parts = append(sv.Parts, stacksdk.ServicePart{Name: mcpclient.ToolName(v.Name, tl.Name, stacksdk.MaxDynamicToolName), About: tl.Name})
+		}
+	}
+	return sv
+}
+
+func sourceService(src sources.Source, off bool) stacksdk.Service {
+	sv := stacksdk.Service{Kind: stacksdk.ServiceHTTP, Name: src.Name, Status: stacksdk.ServiceReady, Tool: sources.ToolName(src.Name)}
+	switch {
+	case off || !src.Enabled:
+		sv.Status, sv.Problem = stacksdk.ServiceOff, "switched off"
+	case src.Validate() != nil:
+		sv.Status, sv.Problem = stacksdk.ServiceFailing, "it needs a fix before it can be read, such as a read to add"
+	}
+	for _, rd := range src.Reads {
+		if len(sv.Parts) == stacksdk.MaxServiceParts {
+			break
+		}
+		sv.Parts = append(sv.Parts, stacksdk.ServicePart{Name: rd.Name, About: rd.About})
+	}
+	return sv
+}
+
+func firstNonEmpty(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
+}
