@@ -13,9 +13,26 @@ export interface CapabilityItem {
   fix?: string
   /** A sentence to send as it stands, or to finish when it ends in a space; only a ready line has one. */
   try?: string
-  /** Other sentences worth trying on a ready line, worded like `try` (the services area offers them). */
-  more?: string[]
+  /** Other sentences worth trying on a ready line: fixed ones, a service's, and ones built from the owner's own data (ADR-0101). */
+  more?: CapabilityHint[]
   fix_to?: CapabilityFixTo
+}
+
+/** One more sentence for a line: `say` goes in the message box, `note` (a device's name, when) is shown beside it and never sent. */
+export interface CapabilityHint {
+  say: string
+  note?: string
+}
+
+/** Where a "worth a look" item opens, when it is a screen rather than a sentence. */
+export type CapabilityLookTo = 'automations'
+
+/** One thing worth a look now, from the owner's own data: a sentence to send, or a screen to open. */
+export interface CapabilityLookItem {
+  text: string
+  say?: string
+  to?: CapabilityLookTo
+  note?: string
 }
 
 export interface CapabilityArea {
@@ -31,6 +48,8 @@ export interface CapabilityPanel {
   ready: number
   needs_you: number
   off: number
+  /** What is worth a look now: a failed run, new findings, new devices (ADR-0101). */
+  look?: CapabilityLookItem[]
   /** What was asked of the assistant to set up that it could not, most often first (the request log in plain words). */
   asked?: CapabilityAsked[]
 }

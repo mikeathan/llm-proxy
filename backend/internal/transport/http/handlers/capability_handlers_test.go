@@ -23,18 +23,18 @@ func TestCapabilityHandlerAsksForTheWorkspacesFactsAndServesThePanel(t *testing.
 	var asked string
 	h := NewCapabilityHandlers(func(_ context.Context, ws, _ string) (capabilities.Facts, error) {
 		asked = ws
-		return capabilities.Facts{Workspace: ws, Visible: map[string]bool{models.ToolHostCheck: true}}, nil
+		return capabilities.Facts{Workspace: ws, Visible: map[string]bool{models.ToolHostCheck: true, models.ToolFileRead: true}}, nil
 	}, func(string) bool { return true })
 	rec := panelRequest(t, h, "?workspace=workspace-1")
 	if rec.Code != http.StatusOK || asked != "workspace-1" {
 		t.Fatalf("code %d, asked %q", rec.Code, asked)
 	}
 	var p capabilities.Panel
-	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || len(p.Areas) != 5 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || len(p.Areas) != 4 || p.Areas[0].ID != capabilities.AreaBuild || p.Areas[2].ID != "computer" {
 		t.Fatalf("panel = %+v, err %v", p, err)
 	}
-	if p.Areas[0].Summary != "workspace-1 only" {
-		t.Fatalf("summary = %q", p.Areas[0].Summary)
+	if p.Areas[1].Summary != "workspace-1 only" {
+		t.Fatalf("summary = %q", p.Areas[1].Summary)
 	}
 }
 

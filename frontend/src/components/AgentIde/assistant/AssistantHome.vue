@@ -1,62 +1,86 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import { computed, ref, useId, watch } from 'vue'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import Icon from '../../icons/Icon.vue'
-import { CAPABILITY_AREA_ICON, CAPABILITY_AREA_ICON_FALLBACK } from '../../../constants/capabilities'
-import { CAPABILITY_FIX_LABEL, capabilityFixRoute } from '../../../utils/capabilities'
-import type { CapabilityPanel } from '../../../types/capabilities'
+import CapabilityItems from './CapabilityItems.vue'
+import CapabilityLook from './CapabilityLook.vue'
+import { CAPABILITY_AREA_ICON, CAPABILITY_AREA_ICON_FALLBACK, CAPABILITY_FIND } from '../../../constants/capabilities'
+import type { CapabilityArea, CapabilityPanel } from '../../../types/capabilities'
 
-// The empty chat. On a roomy screen it is the capability home: what the assistant can do here, by area, each line ready, waiting on you,
-// or off. On a phone nothing is listed: one heading, one line and one button, so the first screen stays calm; the list opens from the
-// button, the + menu or /can. It only reads and never changes anything.
+// The empty chat (ADR-0101). It opens minimal and the owner opens what they need. A roomy screen shows one centred column: the heading,
+// one quiet line when something is worth a look, and one row of plain area names (the open one underlined). Pressing a name opens that
+// area's lines beneath the row, one area at a time; the magnifier opens the sheet with its find box. A phone shows the heading, the quiet
+// line and one button that opens the sheet. It only reads and never changes anything.
 const HEADING = 'What would you like to do?'
 const HEADING_COMPACT = 'Ask the assistant'
-const SUBTITLE = 'Tap a green line to put it in the message box, then press Enter. Amber needs something from you first: tap it to go and set it up.'
-const SUBTITLE_COMPACT = 'Your workspace, your network and this computer.'
 
-defineProps<{ panel: CapabilityPanel | null; compact: boolean; workspaceId?: string }>()
+const props = defineProps<{ panel: CapabilityPanel | null; compact: boolean; workspaceId?: string }>()
 const emit = defineEmits<{ open: []; use: [text: string] }>()
+
+const openId = ref('')
+const listId = useId()
+// The areas may be missing from a reply the screen did not expect; the home then shows the heading only, and never breaks the chat.
+const areas = computed<CapabilityArea[]>(() => props.panel?.areas ?? [])
+const openArea = computed<CapabilityArea | undefined>(() => areas.value.find((a) => a.id === openId.value))
+const waits = (a: CapabilityArea) => (a.items ?? []).some((i) => i.status === 'needs_you')
+function toggle(id: string) {
+  openId.value = openId.value === id ? '' : id
+}
+// A panel read again (another workspace) may no longer have the open area.
+watch(
+  () => props.panel,
+  () => {
+    if (openId.value && !openArea.value) openId.value = ''
+  },
+)
 </script>
 
 <template>
-  <div :class="['assistant-home', compact ? 'mt-auto' : 'my-auto']" data-test="chat-empty">
+  <div :class="['assistant-home', compact ? 'mt-auto' : 'home-roomy']" data-test="chat-empty">
     <template v-if="compact">
       <h3 class="m-0 text-[length:var(--text-heading)] font-semibold text-primary">{{ HEADING_COMPACT }}</h3>
-      <p class="m-0 text-muted">{{ SUBTITLE_COMPACT }}</p>
-      <BaseButton variant="secondary" size="lg" icon="tool" data-test="home-open" class-name="self-start min-h-11" @click="emit('open')">
-        What can I do here?<span v-if="panel" class="ml-2 font-mono text-[length:var(--text-micro)] text-state-success">{{ panel.ready }} ready</span>
-      </BaseButton>
+      <CapabilityLook v-if="panel" :items="panel.look ?? []" @use="emit('use', $event)" />
+      <BaseButton variant="secondary" size="lg" icon="tool" data-test="home-open" class-name="self-start min-h-11" @click="emit('open')">What can I do here?</BaseButton>
     </template>
     <template v-else>
       <h3 class="m-0 text-[length:var(--text-title)] font-semibold text-primary">{{ HEADING }}</h3>
-      <p class="m-0 text-muted">{{ SUBTITLE }}</p>
-      <div v-if="panel" class="mt-1 grid grid-cols-2 gap-2" data-test="home-areas">
-        <section v-for="area in panel.areas" :key="area.id" class="rounded-[var(--radius-md)] border border-strong px-4 py-2" data-test="home-area">
-          <header class="mb-0.5 flex flex-wrap items-baseline gap-x-3">
-            <h4 class="m-0 flex items-center gap-2 text-[length:var(--text-body)] font-semibold text-primary">
-              <Icon :name="CAPABILITY_AREA_ICON[area.id] ?? CAPABILITY_AREA_ICON_FALLBACK" size="sm" class-name="text-secondary" />{{ area.title }}
-            </h4>
-            <p class="m-0 min-w-0 text-[length:var(--text-small)] text-muted">{{ area.summary }}</p>
-          </header>
-          <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-small)] text-secondary">
-            <li v-for="item in area.items" :key="item.label" class="flex items-center gap-2">
-              <span aria-hidden="true" :class="['h-2 w-2 flex-none rounded-full', item.status === 'ready' ? 'bg-state-success' : item.status === 'needs_you' ? 'bg-state-running' : 'bg-text-decorative']"></span>
-              <button v-if="item.try" type="button" class="home-line min-h-6 min-w-0 text-left" data-test="home-use" :title="item.try.trim()" @click="emit('use', item.try)">{{ item.label }}</button>
-              <RouterLink v-else-if="item.fix_to && workspaceId" :to="capabilityFixRoute(item.fix_to, workspaceId)" class="home-line min-w-0" data-test="home-fix" :title="item.fix">{{ item.label }} · {{ CAPABILITY_FIX_LABEL[item.fix_to] }}</RouterLink>
-              <span v-else class="min-w-0">{{ item.label }}</span>
-              <span class="sr-only">{{ item.status === 'ready' ? 'ready' : item.status === 'needs_you' ? 'needs you' : 'not available' }}</span>
-            </li>
-          </ul>
-        </section>
-      </div>
+      <template v-if="panel">
+        <CapabilityLook :items="panel.look ?? []" @use="emit('use', $event)" />
+        <div class="mt-2 flex items-end gap-x-5 border-b border-hairline" data-test="home-areas">
+          <div class="flex min-w-0 flex-1 flex-wrap gap-x-5">
+            <button
+              v-for="area in areas"
+              :key="area.id"
+              type="button"
+              :class="['home-area', { 'home-area--open': openId === area.id }]"
+              :aria-expanded="openId === area.id"
+              :aria-controls="listId"
+              data-test="home-area"
+              @click="toggle(area.id)"
+            >
+              <Icon :name="CAPABILITY_AREA_ICON[area.id] ?? CAPABILITY_AREA_ICON_FALLBACK" size="xs" class-name="flex-none text-faint" />
+              {{ area.title }}
+              <span v-if="waits(area)" aria-hidden="true" class="h-1.5 w-1.5 flex-none rounded-full bg-state-running" data-test="home-area-waits"></span>
+              <span v-if="waits(area)" class="sr-only">, something needs you</span>
+            </button>
+          </div>
+          <BaseButton variant="ghost" size="sm" icon="search" icon-only :label="CAPABILITY_FIND" data-test="home-find" class-name="mb-1 flex-none" @click="emit('open')" />
+        </div>
+        <div v-if="openArea" :id="listId" data-test="home-area-lines">
+          <CapabilityItems :items="openArea.items ?? []" :workspace-id="workspaceId ?? ''" quiet @use="emit('use', $event)" />
+        </div>
+      </template>
     </template>
   </div>
 </template>
 
 <style scoped>
-/* A phone's new chat sits at the bottom, by the message box, where the eye already is; a roomy screen centres it. The roomy home must
-   fit a 1280x720 laptop without scrolling (e2e/assistant-capabilities.visual.spec.ts): the chat area already pads it, so it adds no
-   padding of its own, an area's summary sits beside its title, and its lines are 24px tall (a phone never shows them; it has the 44px button). */
-.home-line { @apply text-secondary underline decoration-dotted underline-offset-4 hover:text-primary hover:decoration-solid focus-visible:outline-none focus-visible:ring-2; }
-.assistant-home { @apply mx-auto flex w-full max-w-[64rem] flex-col gap-2; }
+/* A phone's new chat sits at the bottom, by the message box, where the eye already is. A roomy screen keeps one centred column whose top
+   stays put: an area opened beneath the row adds lines below it and never moves the heading (owner, 2026-12-03). */
+.assistant-home { @apply mx-auto flex w-full max-w-[45rem] flex-col gap-2; }
+.home-roomy { @apply mb-auto mt-[max(1.5rem,10vh)]; }
+.home-area {
+  @apply -mb-px inline-flex min-h-9 items-center gap-1.5 border-b-2 border-transparent pb-1.5 pt-1 text-[length:var(--text-small)] text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2;
+}
+.home-area--open { @apply border-accent-brand text-primary; }
 </style>

@@ -24,6 +24,21 @@ describe('useCapabilityPanel', () => {
     expect(panel.value?.ready).toBe(5)
   })
 
+  it('shares a read already on its way instead of asking twice (the home screen and the sheet at once)', async () => {
+    let resolve: (p: CapabilityPanel) => void = () => {}
+    service.get.mockImplementationOnce(() => new Promise<CapabilityPanel>((r) => { resolve = r }))
+    const { panel, load } = useCapabilityPanel(ref('ws'), ref(true))
+    const second = load()
+    resolve(panelFor(4))
+    await second
+    expect(service.get).toHaveBeenCalledTimes(1)
+    expect(panel.value?.ready).toBe(4)
+    service.get.mockResolvedValue(panelFor(6))
+    await load()
+    expect(service.get).toHaveBeenCalledTimes(2)
+    expect(panel.value?.ready).toBe(6)
+  })
+
   it('reads the panel again for the agent profile the chat runs with', async () => {
     service.get.mockResolvedValue(panelFor(3))
     const profile = ref('general')

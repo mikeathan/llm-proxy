@@ -39,15 +39,56 @@ describe('CapabilitySheet', () => {
     expect(asked.text()).toContain('×3')
   })
 
-  it('opens the first area that waits on the owner and folds the rest', () => {
+  it('starts with every area closed, each with its ready count and a dot where something waits on the owner', () => {
     const w = mountSheet()
-    const open = w.findAll('[data-test="capability-area"]').map((d) => (d.element as HTMLDetailsElement).open)
-    expect(open).toEqual([false, true])
+    const areas = w.findAll('[data-test="capability-area"]')
+    expect(areas.map((d) => (d.element as HTMLDetailsElement).open)).toEqual([false, false])
+    expect(areas.map((a) => a.get('[data-test="capability-area-count"]').text())).toEqual(['1 ready', '0 ready'])
+    expect(areas.map((a) => a.find('[data-test="capability-area-waits"]').exists())).toEqual([false, true])
     expect(w.text()).toContain('2 ready · 1 need you')
+  })
+
+  it('says how many things are worth a look, and opens them on Show: a sentence is used, a screen is a link', async () => {
+    const look = [
+      { text: 'nightly-scan failed', to: 'automations' as const, note: 'today 02:00' },
+      { text: '2 new devices on the network', say: 'Scan 192.168.50.31', note: 'Doorbell' },
+    ]
+    const w = mountSheet({ panel: { ...PANEL, look } })
+    expect(w.get('[data-test="capability-look"]').text()).toContain('2 things worth a look')
+    expect(w.find('[data-test="capability-look-list"]').exists()).toBe(false)
+    await w.get('[data-test="capability-look-toggle"]').trigger('click')
+    expect(w.get('[data-test="capability-look-link"]').text()).toBe('nightly-scan failed')
+    await w.get('[data-test="capability-look-use"]').trigger('click')
+    expect(w.emitted('use')).toEqual([['Scan 192.168.50.31']])
+    expect(mountSheet().find('[data-test="capability-look"]').exists()).toBe(false)
+  })
+
+  it('finds lines across the areas, opens the areas that match and hides the rest', async () => {
+    const w = mountSheet()
+    const find = w.get('[data-test="capability-find"]')
+    await find.setValue('scan')
+    const areas = w.findAll('[data-test="capability-area"]')
+    expect(areas).toHaveLength(1)
+    expect((areas[0]!.element as HTMLDetailsElement).open).toBe(true)
+    expect(w.findAll('[data-test="capability-item"]').map((i) => i.text())).toEqual([expect.stringContaining('Scan a device')])
+    await find.setValue('nothing like it')
+    expect(w.findAll('[data-test="capability-area"]')).toHaveLength(0)
+    expect(w.get('[data-test="capability-find-none"]').text()).toContain('nothing like it')
+    await find.setValue('')
+    expect(w.findAll('[data-test="capability-area"]')).toHaveLength(2)
+  })
+
+  it('finds a line by one of its further sentences, not only by its label', async () => {
+    const svc = { id: 'services', title: 'Your services', summary: '1 of 1 ready', items: [{ label: 'Read jellyfin (HTTP source)', status: 'ready' as const, try: 'What does jellyfin say about counts?', more: [{ say: 'Make a dashboard panel from jellyfin' }] }] }
+    const w = mountSheet({ panel: { ...PANEL, areas: [...PANEL.areas, svc] } })
+    await w.get('[data-test="capability-find"]').setValue('dashboard')
+    expect(w.findAll('[data-test="capability-item"]')).toHaveLength(1)
+    expect(w.findAll('[data-test="capability-more-use"]')).toHaveLength(1)
   })
 
   it('links a line to the place where it is fixed, and closes when followed', async () => {
     const w = mountSheet()
+    await w.get('[data-test="capability-find"]').setValue('scan')
     await w.get('[data-test="capability-fix-link"]').trigger('click')
     expect(w.emitted('close')).toHaveLength(1)
   })
@@ -91,6 +132,7 @@ describe('CapabilitySheet', () => {
 describe('using a line', () => {
   it('a ready line says what it will say, never shows the tool id, and hands the sentence up and closes', async () => {
     const w = mountSheet()
+    await w.get('[data-test="capability-find"]').setValue('files')
     expect(w.text()).not.toContain('read_file')
     expect(w.get('[data-test="capability-try"]').text()).toContain('List the files in my workspace')
     await w.get('[data-test="capability-use"]').trigger('click')
@@ -98,41 +140,66 @@ describe('using a line', () => {
     expect(w.emitted('close')).toHaveLength(1)
   })
 
-  it('a line waiting on the owner is a link to its fix, not a sentence', () => {
+  it('a line waiting on the owner is a link to its fix, not a sentence', async () => {
     const w = mountSheet()
+    await w.get('[data-test="capability-find"]').setValue('a')
     expect(w.findAll('[data-test="capability-use"]')).toHaveLength(1)
     expect(w.find('[data-test="capability-fix-link"]').exists()).toBe(true)
   })
 })
 
 describe('AssistantHome', () => {
-  it('on a roomy screen a ready line hands its sentence up and a waiting line links to its fix', async () => {
-    const w = mount(AssistantHome, { props: { panel: PANEL, compact: false, workspaceId: 'ws' }, global: { stubs: { Icon: true, RouterLink: { props: ['to'], template: '<a data-test="home-fix"><slot /></a>' } } } })
-    await w.get('[data-test="home-use"]').trigger('click')
-    expect(w.emitted('use')).toEqual([['List the files in my workspace']])
-    expect(w.find('[data-test="home-fix"]').exists()).toBe(true)
+  const stubs = { Icon: true, RouterLink: { props: ['to'], template: '<a data-test="home-fix"><slot /></a>' } }
+
+  it('on a roomy screen opens minimal: the heading and one row of area names, no lines', () => {
+    const w = mount(AssistantHome, { props: { panel: PANEL, compact: false, workspaceId: 'ws' }, global: { stubs } })
+    expect(w.findAll('[data-test="home-area"]').map((a) => a.text())).toEqual(['Files', expect.stringContaining('Network')])
+    expect(w.find('[data-test="home-area-lines"]').exists()).toBe(false)
+    expect(w.find('[data-test="capability-item"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="home-area-waits"]')).toHaveLength(1)
     expect(w.find('[data-test="home-open"]').exists()).toBe(false)
   })
 
-  it('on a phone shows one button and lists nothing', async () => {
-    const w = mount(AssistantHome, { props: { panel: PANEL, compact: true }, global: { stubs: { Icon: true, RouterLink: { props: ['to'], template: '<a data-test="home-fix-stub"><slot /></a>' } } } })
+  it('opens one area at a time beneath the row; a ready line hands its sentence up and a waiting line links to its fix', async () => {
+    const w = mount(AssistantHome, { props: { panel: PANEL, compact: false, workspaceId: 'ws' }, global: { stubs } })
+    const [files, network] = w.findAll('[data-test="home-area"]')
+    await files!.trigger('click')
+    expect(files!.attributes('aria-expanded')).toBe('true')
+    await w.get('[data-test="capability-use"]').trigger('click')
+    expect(w.emitted('use')).toEqual([['List the files in my workspace']])
+    await network!.trigger('click')
+    expect(files!.attributes('aria-expanded')).toBe('false')
+    expect(w.find('[data-test="capability-fix-link"]').exists()).toBe(true)
+    expect(w.get('[data-test="capability-off"]').text()).toContain('Shares checks')
+    await network!.trigger('click')
+    expect(w.find('[data-test="home-area-lines"]').exists()).toBe(false)
+  })
+
+  it('the magnifier opens the sheet', async () => {
+    const w = mount(AssistantHome, { props: { panel: PANEL, compact: false, workspaceId: 'ws' }, global: { stubs } })
+    await w.get('[data-test="home-find"]').trigger('click')
+    expect(w.emitted('open')).toHaveLength(1)
+  })
+
+  it('on a phone shows the quiet line and one button, and lists nothing', async () => {
+    const look = [{ text: '3 new findings in the last audit', say: 'Explain the 3 new findings from the last network audit' }]
+    const w = mount(AssistantHome, { props: { panel: { ...PANEL, look }, compact: true }, global: { stubs } })
     expect(w.find('[data-test="home-area"]').exists()).toBe(false)
-    expect(w.get('[data-test="home-open"]').text()).toContain('2 ready')
+    expect(w.get('[data-test="capability-look"]').text()).toContain('1 thing worth a look')
     await w.get('[data-test="home-open"]').trigger('click')
     expect(w.emitted('open')).toHaveLength(1)
   })
 
-  it('on a roomy screen lists every area with each line\'s state, in words for a screen reader too', () => {
-    const w = mount(AssistantHome, { props: { panel: PANEL, compact: false }, global: { stubs: { Icon: true, RouterLink: { props: ['to'], template: '<a data-test="home-fix-stub"><slot /></a>' } } } })
-    expect(w.findAll('[data-test="home-area"]')).toHaveLength(2)
-    expect(w.text()).toContain('Scan a device')
-    expect(w.text()).toContain('needs you')
-    expect(w.text()).toContain('not available')
+  it('a reply without areas shows the heading only and never breaks the chat', async () => {
+    const w = mount(AssistantHome, { props: { panel: {} as CapabilityPanel, compact: false }, global: { stubs } })
+    expect(w.get('h3').text()).toBe('What would you like to do?')
+    expect(w.findAll('[data-test="home-area"]')).toHaveLength(0)
+    await w.setProps({ panel: { ...PANEL, areas: [{ id: 'x', title: 'X', summary: '', items: undefined as never }] } })
+    expect(w.findAll('[data-test="home-area"]')).toHaveLength(1)
   })
 
-  it('shows no list while the panel has not loaded', () => {
-    const w = mount(AssistantHome, { props: { panel: null, compact: false }, global: { stubs: { Icon: true, RouterLink: { props: ['to'], template: '<a data-test="home-fix-stub"><slot /></a>' } } } })
+  it('shows no row while the panel has not loaded', () => {
+    const w = mount(AssistantHome, { props: { panel: null, compact: false }, global: { stubs } })
     expect(w.find('[data-test="home-areas"]').exists()).toBe(false)
   })
 })
-

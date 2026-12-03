@@ -1,0 +1,73 @@
+package capabilities
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"llm-proxy-stacks/sdk"
+
+	"llm-proxy/models"
+)
+
+// The Build area comes first and lists what the assistant can draft for the owner to check: an automation, a dashboard panel, a source.
+// Each line is ready only when the chat is shown the tool behind it.
+func TestBuildArea_FirstAndFollowsTheDraftTools(t *testing.T) {
+	v := visibleAll()
+	v[models.ToolDraftSetup] = true
+	v[stacksdk.ProposePanelTool] = true
+	v[stacksdk.ProposeSourceTool] = true
+	unattended := map[string]bool{models.ToolNetworkScan: true, models.ToolNetworkFindings: true}
+	p := BuildPanel(Facts{Workspace: "ws", Visible: v, DeclaredRanges: []string{"10.0.0.0/24"}, Unattended: unattended})
+	if p.Areas[0].ID != AreaBuild {
+		t.Fatalf("the Build area comes first: %s", p.Areas[0].ID)
+	}
+	for _, label := range []string{"Set up an automation", "Make a dashboard panel", "Connect a service"} {
+		if it := item(t, p, AreaBuild, label); it.Status != StatusReady || it.Try == "" {
+			t.Errorf("%s: %+v", label, it)
+		}
+	}
+	auto := item(t, p, AreaBuild, "Set up an automation")
+	if !slices.Contains(says(auto.More), "Scan my network every night at 2") || len(auto.More) != 2 {
+		t.Errorf("examples follow what an unattended run is offered: %v", auto.More)
+	}
+
+	delete(v, stacksdk.ProposePanelTool)
+	delete(v, stacksdk.ProposeSourceTool)
+	delete(unattended, models.ToolNetworkScan)
+	p = BuildPanel(Facts{Workspace: "ws", Visible: v, Unattended: unattended})
+	panel := item(t, p, AreaBuild, "Make a dashboard panel")
+	if panel.Status != StatusNeedsYou || panel.FixTo != FixToAgentTools || panel.Try != "" || !strings.Contains(panel.Fix, "Agents, Tools") {
+		t.Errorf("no panel tool: say where a service is connected: %+v", panel)
+	}
+	if src := item(t, p, AreaBuild, "Connect a service"); src.Status != StatusNeedsYou || src.FixTo != FixToAgentTools {
+		t.Errorf("no source tool: %+v", src)
+	}
+	if auto := item(t, p, AreaBuild, "Set up an automation"); slices.Contains(says(auto.More), "Scan my network every night at 2") {
+		t.Errorf("no scan example when an unattended run cannot scan: %v", auto.More)
+	}
+}
+
+// Every example names a tool, and none names a tool that only works in the owner's own chat: draft_setup would refuse it every time.
+func TestBuildArea_ExamplesNeverNameAChatOnlyTool(t *testing.T) {
+	for _, ex := range automationExamples {
+		if ex.tool == models.ToolHostCheck || ex.tool == models.ToolAuditStart || ex.tool == models.ToolScheduleReminder {
+			t.Errorf("%q needs %s, which an unattended run is never offered", ex.text, ex.tool)
+		}
+	}
+}
+
+// A panel example names each ready service a panel may read, never more than two.
+func TestBuildArea_PanelExamplesNameTheOwnersServices(t *testing.T) {
+	v := map[string]bool{stacksdk.ProposePanelTool: true, "source__pihole": true, "mcp__nh__query": true, "source__off": true}
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceHTTP, Name: "pihole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}},
+		{Kind: ServiceHTTP, Name: "off", Status: ServiceOff, Panel: false, Tools: []Part{{Name: "source__off"}}},
+		{Kind: ServiceMCP, Name: "nh", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "mcp__nh__query"}}},
+		{Kind: ServiceMCP, Name: "third", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "mcp__third__x"}}},
+	}}
+	got := item(t, BuildPanel(f), AreaBuild, "Make a dashboard panel").More
+	if strings.Join(says(got), "|") != "Make a dashboard panel from pihole|Make a dashboard panel from nh" {
+		t.Errorf("more = %v", got)
+	}
+}

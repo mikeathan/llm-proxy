@@ -3,11 +3,12 @@ package capabilities
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"llm-proxy/models"
 )
 
-// The panel is what the owner reads on the assistant screen: the same facts the capabilities tool gives the model, grouped into five areas
+// The panel is what the owner reads on the assistant screen: the same facts the capabilities tool gives the model, grouped into areas
 // a person recognises, each line ready, waiting on the owner, or off. It reads and grants nothing: a line that waits on the owner says what
 // to do and where, and only the owner's own click, with the passphrase, widens anything (Feature Builder Tier A, G2).
 
@@ -44,8 +45,9 @@ type Item struct {
 	// Try is a sentence the owner can send as it stands (or finish: it ends in a space when it wants more), fixed wording in code and never
 	// model text. Only a ready line has one.
 	Try string `json:"try,omitempty"`
-	// More are other sentences worth trying on a ready line, worded like Try (the services area offers them).
-	More []string `json:"more,omitempty"`
+	// More are other sentences worth trying on a ready line, worded like Try: fixed ones, the services area's, and ones built from the
+	// owner's own data (ADR-0101).
+	More []Hint `json:"more,omitempty"`
 	// FixTo says where the fix is made (one of the FixTo constants), so the screen can offer a link; empty when there is nowhere to go.
 	FixTo string `json:"fix_to,omitempty"`
 }
@@ -58,12 +60,15 @@ type Area struct {
 	Items   []Item `json:"items"`
 }
 
-// Panel is the five areas (the fifth is the owner's services) and how many lines stand where.
+// Panel is the areas (the first is what the assistant can build, then those of the tool catalog that have something to offer, the last the
+// owner's services) and how many lines stand where.
 type Panel struct {
 	Areas    []Area `json:"areas"`
 	Ready    int    `json:"ready"`
 	NeedsYou int    `json:"needs_you"`
 	Off      int    `json:"off"`
+	// Look is what is worth a look now, from the owner's own data: a failed run, new findings, new devices (ADR-0101).
+	Look []Look `json:"look,omitempty"`
 	// Asked is what the owner asked the assistant to set up that it could not, most often first: the request log in plain words.
 	Asked []Asked `json:"asked,omitempty"`
 }
@@ -116,16 +121,27 @@ type Facts struct {
 	Refusals []models.DraftRefusal
 	// Services are the owner's MCP servers and HTTP sources, as the Agents stack reports them (ADR-0099).
 	Services []Service
+	// Now and the three below are the owner's own data the panel suggests from (ADR-0101): devices first seen lately and not approved
+	// (newest first), the latest audit's new findings, and the automations whose latest run failed lately.
+	Now        time.Time
+	NewDevices []Device
+	Findings   *Findings
+	FailedRuns []Run
+	// Unattended is the tools an unattended run of the workspace is offered: what draft_setup accepts, so the Build area's automation
+	// examples never suggest a draft it would refuse.
+	Unattended map[string]bool
 }
 
 // itemDef is one row of the table. A row with tools is ready when any of them is visible; scope, when set, is the owner's own part (a
-// folder granted, a range declared) and returns the detail to show, or the fix when it is missing.
+// folder granted, a range declared) and returns the detail to show, or the fix when it is missing. The row's area comes from its first
+// tool's catalog category (areaOf). more, when set, adds sentences built from the owner's own data to a ready line (ADR-0101).
 type itemDef struct {
-	area, label string
-	tools       []string
-	scope       func(Facts) (detail, fix string)
-	fixTo       string // where the owner makes what scope asks for
-	try         string // what to say to use it; ends in a space when the owner finishes it
+	label string
+	tools []string
+	scope func(Facts) (detail, fix string)
+	fixTo string // where the owner makes what scope asks for
+	try   string // what to say to use it; ends in a space when the owner finishes it
+	more  func(Facts) []Hint
 }
 
 const (
@@ -133,24 +149,88 @@ const (
 	areaNetwork   = "network"
 	areaComputer  = "computer"
 	areaReminders = "reminders"
+	areaMemory    = "memory"
+	areaNewsroom  = "newsroom"
+	areaWeb       = "web"
+	areaMessages  = "messages"
+	areaTerminal  = "terminal"
 )
 
+// panelTable is every line of the catalog areas, in the order they are shown within an area. Words are fixed in code: a tool's
+// description is written for the model and is never a line.
 var panelTable = []itemDef{
-	{area: areaFiles, label: "Read and change files in the workspace", tools: []string{models.ToolFileRead, models.ToolFileWrite, models.ToolFileEditBlock}, try: "List the files in my workspace"},
-	{area: areaFiles, label: "Look in a folder you granted", tools: []string{models.ToolFileRead}, scope: foldersScope, fixTo: FixToGrants, try: "What files are in my granted folders?"},
-	{area: areaNetwork, label: "Scan a device or address", tools: []string{models.ToolNetworkScan}, scope: rangesScope, fixTo: FixToScanRanges, try: "Scan my network for devices"},
-	{area: areaNetwork, label: "Read what the last audit found", tools: []string{models.ToolNetworkFindings}, try: "What did the last network audit find?"},
-	{area: areaNetwork, label: "Start my network audit now", tools: []string{models.ToolAuditStart}, try: "Start my network audit now"},
-	{area: areaComputer, label: "Check this computer for changes", tools: []string{models.ToolHostCheck}, try: "Check this computer for changes"},
-	{area: areaComputer, label: "Look for secrets in agent files", tools: []string{models.ToolAgentSecrets}, try: "Look for secrets in agent files"},
-	{area: areaReminders, label: "Remind me at a time", tools: []string{models.ToolScheduleReminder}, try: "Remind me in 10 minutes to "},
+	{label: "Read and change files in the workspace", tools: []string{models.ToolFileRead, models.ToolFileWrite, models.ToolFileEditBlock, models.ToolFileAppend, models.ToolDirectoryList}, try: "List the files in my workspace"},
+	{label: "Look in a folder you granted", tools: []string{models.ToolFileRead}, scope: foldersScope, fixTo: FixToGrants, try: "What files are in my granted folders?", more: folderHints},
+	{label: "Scan a device or address", tools: []string{models.ToolNetworkScan}, scope: rangesScope, fixTo: FixToScanRanges, try: "Scan my network for devices", more: deviceHints},
+	{label: "Read what the last audit found", tools: []string{models.ToolNetworkFindings}, try: "What did the last network audit find?", more: findingHints},
+	{label: "Start my network audit now", tools: []string{models.ToolAuditStart}, try: "Start my network audit now"},
+	{label: "Show this computer's network", tools: []string{models.ToolNetworkInfo}, try: "What is my network setup?"},
+	{label: "Hear what the radio picked up", tools: []string{models.ToolRadioDigest}, try: "What has the radio heard lately?"},
+	{label: "Check this computer for changes", tools: []string{models.ToolHostCheck}, try: "Check this computer for changes"},
+	{label: "Look for secrets in agent files", tools: []string{models.ToolAgentSecrets}, try: "Look for secrets in agent files"},
+	{label: "Remind me at a time", tools: []string{models.ToolScheduleReminder}, try: "Remind me in 10 minutes to ", more: fixedHints("Remind me tomorrow at 9 to ", "Remind me every Monday at 9 to ")},
+	{label: "List my reminders", tools: []string{models.ToolListReminders}, try: "List my reminders"},
+	{label: "Cancel a reminder", tools: []string{models.ToolCancelReminder}, try: "Cancel my reminder about "},
+	{label: "Recall what I remember", tools: []string{models.ToolMemorySearch}, try: "What do you remember about "},
+	{label: "Find an earlier chat", tools: []string{models.ToolSessionSearch}, try: "Find the chat where we talked about "},
+	{label: "Forget something", tools: []string{models.ToolMemoryForget}, try: "Forget that "},
+	{label: "List the news you follow", tools: []string{models.ToolNewsroomWatches}, try: "What news am I following?"},
+	{label: "Follow news about a topic", tools: []string{models.ToolNewsroomFollow}, try: "Follow the news about "},
+	{label: "Search the web", tools: []string{models.ToolInternetSearch}, try: "Search the web for "},
+	{label: "Read a web page", tools: []string{models.ToolNetworkFetch}, try: "Read the page at "},
+	{label: "Send me a message", tools: []string{models.ToolNotifyUser}, try: "Send me a message saying "},
+	{label: "Run a command on this computer", tools: []string{models.ToolTerminalExecute}, try: "Run the command "},
+}
+
+// notOnPanel are the built-in tools no line names, each with why. A test fails for a catalog tool that is neither on a line nor here.
+var notOnPanel = map[string]string{
+	models.ToolApplyGuardrails:   "it only narrows what the assistant may do; the owner's own guardrails are in Settings",
+	models.ToolAutomationJournal: "an automation's own bookkeeping",
+	models.ToolSystemError:       "the assistant reporting a fault, never something to ask for",
+	models.ToolCapabilities:      "this panel is its view for the owner",
+	models.ToolDraftSetup:        "the Build area's automation line",
+	models.ToolDelegate:          "a helper agent the assistant hands work to, set by an agent profile",
+	models.ToolMemoryUpdate:      "the assistant saving what it learned; Recall and Forget are the owner's side",
+}
+
+// categoryArea is the area of each catalog category the panel shows; toolArea overrides it for a tool whose category spans two areas.
+var categoryArea = map[string]string{
+	models.CategoryFileSystem:    areaFiles,
+	models.CategoryNetwork:       areaNetwork,
+	models.CategoryNetaudit:      areaNetwork,
+	models.CategoryNetFindings:   areaNetwork,
+	models.CategoryReminders:     areaReminders,
+	models.CategoryMemory:        areaMemory,
+	models.CategoryNewsroom:      areaNewsroom,
+	models.CategorySearch:        areaWeb,
+	models.CategoryCommunication: areaMessages,
+	models.CategoryTerminal:      areaTerminal,
+}
+
+var toolArea = map[string]string{
+	models.ToolHostCheck:    areaComputer,
+	models.ToolAgentSecrets: areaComputer,
+	models.ToolNetworkFetch: areaWeb,
+}
+
+// areaOf is where a row is shown: its first tool's override, else its category's area.
+func (d itemDef) areaOf() string {
+	if a, ok := toolArea[d.tools[0]]; ok {
+		return a
+	}
+	return categoryArea[models.CategoryOf(d.tools[0])]
 }
 
 var areaTitles = []struct{ id, title string }{
-	{areaFiles, "Files"},
 	{areaNetwork, "Network"},
+	{areaFiles, "Files"},
 	{areaComputer, "This computer"},
 	{areaReminders, "Reminders"},
+	{areaMemory, "Memory"},
+	{areaNewsroom, "Newsroom"},
+	{areaWeb, "The web"},
+	{areaMessages, "Messages"},
+	{areaTerminal, "Terminal"},
 }
 
 func foldersScope(f Facts) (string, string) {
@@ -176,20 +256,23 @@ func rangesScope(f Facts) (string, string) {
 	return "ranges: " + strings.Join(f.DeclaredRanges, ", "), ""
 }
 
-// BuildPanel groups the facts into the five areas. It is pure: the same facts give the same panel.
+// BuildPanel groups the facts into the areas. It is pure: the same facts give the same panel.
 func BuildPanel(f Facts) Panel {
 	items := map[string][]Item{}
 	for _, d := range panelTable {
-		items[d.area] = append(items[d.area], d.item(f))
+		area := d.areaOf()
+		items[area] = append(items[area], d.item(f))
 	}
 	for _, p := range f.Profiles {
 		if !p.On {
 			items[areaNetwork] = append(items[areaNetwork], Item{Label: p.Label, Status: StatusOff, Fix: p.Fix, FixTo: FixToProfiles})
 		}
 	}
-	panel := Panel{Asked: askedOf(f.Refusals)}
+	panel := Panel{Asked: askedOf(f.Refusals), Areas: []Area{buildArea(f)}, Look: lookOf(f)}
 	for _, a := range areaTitles {
-		panel.Areas = append(panel.Areas, Area{ID: a.id, Title: a.title, Summary: summaryOf(a.id, f), Items: items[a.id]})
+		if worthShowing(items[a.id]) {
+			panel.Areas = append(panel.Areas, Area{ID: a.id, Title: a.title, Summary: summaryOf(a.id, f), Items: items[a.id]})
+		}
 	}
 	panel.Areas = append(panel.Areas, servicesArea(f))
 	for _, a := range panel.Areas {
@@ -208,6 +291,9 @@ var statusWords = map[Status]string{StatusReady: "Ready", StatusNeedsYou: "Needs
 // number of granted folders.
 func RenderPanel(p Panel, brief bool) string {
 	var b strings.Builder
+	if !brief {
+		renderLook(&b, p.Look)
+	}
 	for _, a := range p.Areas {
 		if brief {
 			fmt.Fprintf(&b, "%s\n", a.Title)
@@ -254,7 +340,20 @@ func (d itemDef) item(f Facts) Item {
 		it.Detail = detail
 	}
 	it.Try = d.try
+	if d.more != nil {
+		it.More = d.more(f)
+	}
 	return it
+}
+
+// worthShowing is false for an area whose every line is off with nowhere to fix it (ADR-0101): it would only say "not available".
+func worthShowing(items []Item) bool {
+	for _, it := range items {
+		if it.Status != StatusOff || it.FixTo != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (d itemDef) anyVisible(f Facts) bool {
@@ -290,6 +389,16 @@ func summaryOf(area string, f Facts) string {
 		return "ranges: " + strings.Join(f.DeclaredRanges, ", ")
 	case areaComputer:
 		return "checks only, never changes"
+	case areaMemory:
+		return "what you asked it to keep, and earlier chats"
+	case areaNewsroom:
+		return "the news you follow"
+	case areaWeb:
+		return "searches and pages"
+	case areaMessages:
+		return "to you, through your connectors"
+	case areaTerminal:
+		return "commands on this computer, each one checked"
 	default:
 		return "in plain words"
 	}

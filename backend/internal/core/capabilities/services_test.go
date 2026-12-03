@@ -32,7 +32,7 @@ func TestBuildPanel_ServicesArea(t *testing.T) {
 	if jf.Status != StatusReady || jf.Detail != "reads: counts, playing, info, logs" || jf.Try != "What does jellyfin say about counts?" {
 		t.Fatalf("jellyfin: %+v", jf)
 	}
-	if len(jf.More) != 3 || jf.More[0] != "What does jellyfin say about playing?" || jf.More[2] != "Make a dashboard panel from jellyfin" {
+	if len(jf.More) != 3 || jf.More[0].Say != "What does jellyfin say about playing?" || jf.More[2].Say != "Make a dashboard panel from jellyfin" {
 		t.Errorf("more: %v", jf.More)
 	}
 	files := item(t, p, areaServices, "Ask files")
@@ -70,11 +70,20 @@ func TestBuildPanel_NoServicesSaysHowToConnectOne(t *testing.T) {
 	}
 }
 
-func containsText(list []string, part string) bool {
-	for _, s := range list {
-		if strings.Contains(s, part) {
+func containsText(list []Hint, part string) bool {
+	for _, h := range list {
+		if strings.Contains(h.Say, part) {
 			return true
 		}
 	}
 	return false
+}
+
+// says is the sentences of a line's hints, in order.
+func says(list []Hint) []string {
+	out := make([]string, 0, len(list))
+	for _, h := range list {
+		out = append(out, h.Say)
+	}
+	return out
 }
