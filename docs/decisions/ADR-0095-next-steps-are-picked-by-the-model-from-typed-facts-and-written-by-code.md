@@ -56,6 +56,7 @@ worse than none.
 - **Fixed rules as a fallback** — two sources of chips, more noise; the owner chose none.
 
 ## Links
+- Amended by [ADR-0100](ADR-0100-next-steps-follow-the-owners-services-and-a-source-draft-adds-reads.md) (2026-12-03)
 - Plan: [`assistant-ui/model-picked-next-steps.md`](../PLANS/ARCHIVE/assistant-ui/model-picked-next-steps.md) (spike results)
 - SPEC-003 2.96 ([`discovery-panel.md`](../SPECS/discovery-panel.md))
 - [ADR-0003](ADR-0003-natural-completion.md)

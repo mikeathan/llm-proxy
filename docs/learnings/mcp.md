@@ -1,6 +1,6 @@
 ---
 subsystem: mcp
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 ---
 
 # Learnings — MCP integration (SPEC-008)
@@ -36,3 +36,10 @@ _None recorded yet._
   Traps: `panelViews.stale` must clear the kept key after a press, or the card shows the view from before it; the press floor is keyed by
   panel id and button index, and `savePanels` forgets it (`stacks/agents/panel_actions.go`). `CleanText` keeps newlines, so service text
   sent to the capability panel goes through `oneLine` (`core/toolregistry/dynamic.go`).
+- 2026-12-03 — "List all movies in jellyfin" (vertex, conv_20261203073509) failed because no saved read listed movies (`items` at `/Items`
+  returns only the 4 library folders). The model chose sensibly among the reads, then tried `fetch_url` on the LAN address (401) and told the
+  owner the source "doesn't support authentication", which was false. Not a model or prompt fault: a read is a fixed path by design
+  (ADR-0098). The fix for the owner is a read such as `movies` at `/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&EnableImages=false&EnableUserData=false`
+  (not run against the server). An answer with no picked values is cut at 64 KB (`sources.maxRawBytes`). The tool now says the sign-in is
+  sent and that a missing read is drafted, never fetched another way, and a redraft of a saved source adds reads instead of replacing them
+  (ADR-0100, `Source.WithDraft`).

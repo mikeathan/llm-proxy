@@ -58,4 +58,5 @@ the key, tests it and saves it with the passphrase (Constitution I.5, unchanged)
 - **A conversion of stored v0.157.0 sources** — refused as legacy code for one stored entry. The owner edits it.
 
 ## Links
+- Amended by [ADR-0100](ADR-0100-next-steps-follow-the-owners-services-and-a-source-draft-adds-reads.md) (2026-12-03)
 - ADR-0097 (sources and panels) · SPEC-008 2.2 · SPEC-003 2.102 · plan [services-and-panel-fixes.md](../PLANS/cross-cutting/services-and-panel-fixes.md)

@@ -1,6 +1,6 @@
 ---
 subsystem: admin-ui
-last_updated: 2026-11-26
+last_updated: 2026-12-03
 ---
 
 # Learnings — Admin UI and chat rendering (SPEC-003)
@@ -72,3 +72,8 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-02 (v0.156.0, test trap): **the form's unit test passed and the real page opened blank.** "Change it" passed the draft key in the query, but `AutomationsView` builds the form's `start` from a fixed list of query fields (`workspace`, `playbook`), so the key never reached the form; the component test passes `start` straight to `AutomationForm`. Only the browser test from the card through the router caught it (`e2e/assistant-draft-card.visual.spec.ts`). A new start field goes in `AutomationStart`, the view's `start` and the form.
 - 2026-12-02 (v0.156.0, A2 gap): **the `capabilities` tool said a tool was available that the chat never showed** (a guardrail, the agent profile or the small-window fit hid it), because it read the registry's `Offers` and the registry knows none of those. Re-deriving the filters in the tool (as `DraftOffers` does for guardrails) would still miss the profile, the window fit and `delegate`; the agent now hands the tool the list its model was shown (`Agent.withShownTools`, only when `capabilities` runs).
 - 2026-12-02 (model-picked next steps, closed): while the pick runs the turn is already answered, so `/active-runs` says neither running nor queued; harmless, the pick writes nothing. The owner checked v0.155.0 live ("it works"); the plan is archived.
+- 2026-12-03 (v0.160.0, ADR-0100): **next steps after an MCP server or HTTP source.** Their tools are named at run time, so they cannot be
+  rows of `toolTopics`; the chat looks the owner's services up only when a tool that ran is none of the core's (`Run.MayUseServices`), and a
+  source's read just made is told apart from its others by the call's `read` argument (`Run.NoteCall`), since every read goes through the
+  same `source__<name>` tool. A panel card's start width was a fixed 6 columns in two places (`placeOnHome`, `panelCardDef`); it is now
+  `panelCardCols`. Width and height controls already existed under Edit (ADR-0065), so no drag-resize was built.

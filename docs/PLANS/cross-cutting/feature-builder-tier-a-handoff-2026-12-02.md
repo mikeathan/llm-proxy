@@ -18,9 +18,10 @@ checks below, the G3 script list, and the archive after them. Design: [feature-b
 
 - On `main`: #356 (v0.156.0, `dc442692`), #357 (v0.157.0, `35fbef2a`), #358 (v0.158.0, `a1e44421`). The owner reports v0.158.0
   deployed on vertex.
-- Branch `feature-builder-close-out` (off `a1e44421`, pushed, PR #359 open, not merged): this handoff, plus v0.159.0, which adds panel
-  buttons, `panel_tools`, reads from an API description and services on the capability panel (ADR-0099, plan
-  [panel-actions-and-service-discovery.md](panel-actions-and-service-discovery.md)).
+- #359 (v0.159.0, `fbe3bcf9`): panel buttons, `panel_tools`, reads from an API description and services on the capability panel (ADR-0099,
+  plan [panel-actions-and-service-discovery.md](panel-actions-and-service-discovery.md)). The owner reports it merged and deployed on 2026-12-03.
+- Branch `services-next-steps-and-card-sizes` (off `fbe3bcf9`), v0.160.0 (ADR-0100): next steps after the owner's services, a source
+  draft that adds reads, the source tool's words, and panel card widths. Its PR state is in the PR; it is not merged.
 - A stash named `stale-newsroom-x-search-source-2026-11-30` may still hold old copies of work already on `main`. Drop it when you agree.
 
 ## Checks run
@@ -76,9 +77,21 @@ Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-00
     reads again. Press it twice quickly: the second press should say to wait. Agents · Activity should show "You pressed a panel button".
 15. **Decisions to confirm:** B2 (a button may call an Ask server's tool) and O1 (the common description paths), in the plan.
 
+**Next steps after services, source drafts, panel widths (v0.160.0, ADR-0100)**
+
+16. **Next steps after a source.** Ask "What does jellyfin say about items?". After the answer, chips should offer another saved read
+    (never `items` again), "Add a read to jellyfin" and, with panels on, "Put jellyfin on a panel". The log line "next steps picked" names
+    them. After a Nodeherder question: "What else can nodeherder do?".
+17. **A read for movies.** Press "Add a read to jellyfin" (or ask "list all movies in jellyfin"). The model should say which read is missing
+    and draft it, without trying `fetch_url`. The card should say "Change to a source". "Set it up" should open the form with the old
+    reads, the new one and the same sign-in, and no key typed. Test the new read and save. Expected path:
+    `/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&EnableImages=false&EnableUserData=false` (not run against the server).
+18. **Panel width.** Add a one-reading panel (a Nodeherder reading) from the chat: its card should land on Home at a quarter of the row,
+    with Refresh and Settings as icons. Cards already placed keep their width: set it once with Edit, then the S, M, M+, L, Full control on the card.
+
 **Not a check**
 
-16. **G3:** no reviewed nmap script beyond the current 15 has been proposed. These are the 13 in `checkTable`, `sslv2` and
+19. **G3:** no reviewed nmap script beyond the current 15 has been proposed. These are the 13 in `checkTable`, `sslv2` and
     `ssl-heartbleed`, plus the two deep-check scripts. Name a script when you want one and it gets the same review.
 
 ## After the checks
