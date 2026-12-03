@@ -18,13 +18,16 @@ checks below, the G3 script list, and the archive after them. Design: [feature-b
 
 - On `main`: #356 (v0.156.0, `dc442692`), #357 (v0.157.0, `35fbef2a`), #358 (v0.158.0, `a1e44421`). The owner reports v0.158.0
   deployed on vertex.
-- This file was rewritten on branch `feature-builder-close-out` (docs only, off `a1e44421`).
+- Branch `feature-builder-close-out` (off `a1e44421`, pushed, PR #359 open, not merged): this handoff, plus v0.159.0, which adds panel
+  buttons, `panel_tools`, reads from an API description and services on the capability panel (ADR-0099, plan
+  [panel-actions-and-service-discovery.md](panel-actions-and-service-discovery.md)).
 - A stash named `stale-newsroom-x-search-source-2026-11-30` may still hold old copies of work already on `main`. Drop it when you agree.
 
 ## Checks run
 
-Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-008 2.1 and later). For this close-out, only
-`./scripts/check-agent-harness.sh` ran. **Not run by an agent:** any check on vertex, a cloud model, or the full `npm run test:visual`
+Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-008 2.1 and later). For #359 (v0.159.0): `go test ./...` in `backend`, and
+`GOWORK=off go test ./...` in `stacks/agents` and `stacks/sdk`; `npm test`, `npm run build`, the visual specs `agents-tools`,
+`assistant-capabilities` and `sources-panels`; the complexity check; `./scripts/check-agent-harness.sh`. **Not run by an agent:** any check on vertex, a cloud model, or the full `npm run test:visual`
 (about 20 specs already fail on a clean tree).
 
 ## The owner's checks on vertex, in order
@@ -59,6 +62,20 @@ Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-00
     (`/repos/<owner>/<repo>/releases/latest`, value `tag_name`), then ask for a panel of release versions. No agent has tried this
     live.
 
+**Panel buttons, panel_tools, Find reads, your services (v0.159.0, #359)**
+
+12. **Your services.** Open the assistant and its "What I can do here" list. "Your services" should list each MCP server and HTTP source,
+    with `jellyfin` ready and its reads as suggestions. Switch a source off: its line should say off. Its link should open Agents · Tools.
+13. **Find reads.** In the `jellyfin` source form press **Find reads in its API description** (passphrase). If nothing is found, try
+    `/api-docs/openapi.json` as the path. Tick two reads, add them, test them and save. Do the same for Immich or Pi-hole if they are
+    connected. Pi-hole may publish YAML only, which says "add reads by hand".
+14. **Panels may read it.** On a server set to Ask, tick one read-only tool (passphrase). Then ask for a panel from that tool: the draft
+    should no longer be refused, while a chat call still asks.
+15. **A panel button.** Ask the chat for a panel with a button that calls a harmless tool of an MCP server. The draft card should list the
+    button and its exact call. Add it, press the button: a confirm with the call, then the passphrase, then one line of answer, and the card
+    reads again. Press it twice quickly: the second press should say to wait. Agents · Activity should show "You pressed a panel button".
+16. **Decisions to confirm:** B2 (a button may call an Ask server's tool) and O1 (the common description paths), in the plan.
+
 **Not a check**
 
 11. **G3:** no reviewed nmap script beyond the current 15 has been proposed. These are the 13 in `checkTable`, `sslv2` and
@@ -66,14 +83,12 @@ Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-00
 
 ## After the checks
 
-Harvest and archive `feature-builder-tier-a-design.md`, `feature-builder-examples.md`, `sources-and-panels.md` and
-`services-and-panel-fixes.md` (`documentation-stewardship`), then delete this handoff. The plugins plan (Tier D) stays: it is gated on asking
+Harvest and archive `feature-builder-tier-a-design.md`, `feature-builder-examples.md`, `sources-and-panels.md`,
+`services-and-panel-fixes.md` and `panel-actions-and-service-discovery.md` (`documentation-stewardship`), then delete this handoff. The plugins plan (Tier D) stays: it is gated on asking
 the owner again.
 
-**Possible next builds** (none started; each needs the owner's yes):
-- panel buttons that act (P1, parked in ADR-0097; this adds a write path);
-- reads listed from a service's OpenAPI description (ADR-0098 alternatives);
-- a per-tool "panels may use" switch for a mixed MCP server (S1 says only if one needs it).
+**Possible next builds** (none started; each needs the owner's yes): reading YAML API descriptions (ADR-0099 left it out, since it needs a
+parser dependency); buttons with arguments typed at press time (ADR-0099 fixes them when the panel is saved).
 
 ## Traps
 

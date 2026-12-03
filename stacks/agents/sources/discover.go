@@ -95,15 +95,9 @@ func (o *op) needsValue() bool {
 // ParseSpec reads a description and lists its reads under base. Every offered path passes the same check a saved read does (joinPath), so a
 // server named in the description can never move a read to another host.
 func ParseSpec(raw []byte, base *url.URL) (Description, error) {
-	var sp spec
-	if err := json.Unmarshal(raw, &sp); err != nil {
-		if looksLikeYAMLSpec(raw) {
-			return Description{}, ErrSpecNotJSON
-		}
-		return Description{}, ErrNoSpec
-	}
-	if (sp.OpenAPI == "" && sp.Swagger == "") || sp.Paths == nil {
-		return Description{}, ErrNoSpec
+	sp, err := decodeSpec(raw)
+	if err != nil {
+		return Description{}, err
 	}
 	d := Description{Title: clean(sp.Info.Title, 120), Version: clean(sp.Info.Version, 40), Reads: []Candidate{}}
 	prefix := specPrefix(sp, base)
@@ -134,6 +128,21 @@ func ParseSpec(raw []byte, base *url.URL) (Description, error) {
 	}
 	sort.SliceStable(d.Reads, func(i, j int) bool { return d.Reads[i].Path < d.Reads[j].Path })
 	return d, nil
+}
+
+// decodeSpec reads an OpenAPI 3 or Swagger 2 description in JSON; a YAML one is told apart so the owner learns why nothing was read.
+func decodeSpec(raw []byte) (spec, error) {
+	var sp spec
+	if err := json.Unmarshal(raw, &sp); err != nil {
+		if looksLikeYAMLSpec(raw) {
+			return spec{}, ErrSpecNotJSON
+		}
+		return spec{}, ErrNoSpec
+	}
+	if (sp.OpenAPI == "" && sp.Swagger == "") || sp.Paths == nil {
+		return spec{}, ErrNoSpec
+	}
+	return sp, nil
 }
 
 func looksLikeYAMLSpec(raw []byte) bool {

@@ -256,20 +256,25 @@ func cleanService(sv stacksdk.Service) (stacksdk.Service, bool) {
 	if out.Name == "" {
 		return stacksdk.Service{}, false
 	}
-	for _, p := range sv.Parts {
-		if len(out.Parts) == stacksdk.MaxServiceParts {
+	out.Parts = cleanParts(sv.Kind, sv.Parts)
+	return out, true
+}
+
+// cleanParts keeps at most MaxServiceParts parts with a name; an MCP server's part is a tool, so its name must be a valid tool name.
+func cleanParts(kind string, parts []stacksdk.ServicePart) []stacksdk.ServicePart {
+	var out []stacksdk.ServicePart
+	for _, p := range parts {
+		if len(out) == stacksdk.MaxServiceParts {
 			break
 		}
-		if sv.Kind == stacksdk.ServiceMCP && !stacksdk.ValidDynamicToolName(p.Name) {
+		if kind == stacksdk.ServiceMCP && !stacksdk.ValidDynamicToolName(p.Name) {
 			continue
 		}
-		name := oneLine(p.Name)
-		if name == "" {
-			continue
+		if name := oneLine(p.Name); name != "" {
+			out = append(out, stacksdk.ServicePart{Name: name, About: oneLine(p.About)})
 		}
-		out.Parts = append(out.Parts, stacksdk.ServicePart{Name: name, About: oneLine(p.About)})
 	}
-	return out, true
+	return out
 }
 
 // oneLine is a stack's text on one line, cleaned and cut to maxServiceText bytes.

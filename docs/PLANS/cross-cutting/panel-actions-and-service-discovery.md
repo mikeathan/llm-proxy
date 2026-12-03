@@ -1,5 +1,5 @@
 ---
-status: active
+status: partial
 date: 2026-12-03
 last_reviewed: 2026-12-03
 related_specs: [SPEC-008, SPEC-003, SPEC-006]
@@ -41,4 +41,8 @@ suggestion". The details below are this plan's choices (flagged), within ADR-009
 
 ## Remaining Work
 
-All slices.
+All six slices are built on branch `feature-builder-close-out` (PR #359, v0.159.0). Left, all on the owner:
+1. Review decisions B2 (a button may call an Ask server's tool, because the press is step-up) and O1 (the common description paths are not
+   verified per service) in the PR, then merge.
+2. The vertex checks 12 to 16 in the [handoff](feature-builder-tier-a-handoff-2026-12-02.md).
+3. After them, harvest into ADR-0099 and archive this plan.
