@@ -178,7 +178,7 @@ func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, nam
 		if err != nil {
 			return stacksdk.ToolResult{IsError: true, Text: err.Error()}, nil
 		}
-		return stacksdk.ToolResult{Text: reading.ToolText()}, nil
+		return stacksdk.ToolResult{Text: reading.ToolText(stacksdk.ResultChars(ctx))}, nil
 	}
 	return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "no such source is offered now")
 }

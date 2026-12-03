@@ -900,6 +900,24 @@ const (
 	MaxDynamicResult = 256 * 1024
 )
 
+type resultCharsKey struct{}
+
+// WithResultChars tells a dynamic tool how many characters of its answer the chat keeps, so the tool can fit its answer itself (whole items
+// and a note saying what was left out) instead of the core cutting it in the middle. It is advice that rides on the call, like a deadline:
+// the tool still bounds its answer by MaxDynamicResult. Zero or less sets nothing.
+func WithResultChars(ctx context.Context, chars int) context.Context {
+	if chars <= 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, resultCharsKey{}, chars)
+}
+
+// ResultChars is the number WithResultChars set on ctx, or zero when none was set (the tool keeps its own bound).
+func ResultChars(ctx context.Context) int {
+	n, _ := ctx.Value(resultCharsKey{}).(int)
+	return n
+}
+
 // ValidDynamicToolName reports whether name is one the model's tool-calling interface accepts: letters, digits, underscore and hyphen, from
 // one to MaxDynamicToolName characters.
 func ValidDynamicToolName(name string) bool {
@@ -1009,10 +1027,12 @@ const (
 // Service is one service as the owner saved it: its kind and name (the owner's own), how it stands, in fixed words when it fails, whether a chat
 // asks before each call (an MCP server set to Ask) and whether it publishes a guide; and its parts: the tools it offers (Name is the offered
 // tool name, About the server's own name for it) or the reads saved for it (Name the read's name, About what it answers). Tool is the one
-// tool an HTTP source is offered as; Panel says a panel may read the service (panels are on and a call would not ask).
+// tool an HTTP source is offered as; Panel says a panel may read the service (panels are on and a call would not ask). Host is the host name
+// or address the service is reached at, with no scheme, port or path; the core keeps the terminal from naming it (ADR-0104).
 type Service struct {
 	Kind    string        `json:"kind"`
 	Name    string        `json:"name"`
+	Host    string        `json:"host,omitempty"`
 	Status  string        `json:"status"`
 	Problem string        `json:"problem,omitempty"`
 	Ask     bool          `json:"ask,omitempty"`

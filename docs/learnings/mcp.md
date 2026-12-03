@@ -43,6 +43,19 @@ _None recorded yet._
   (not run against the server). An answer with no picked values is cut at 64 KB (`sources.maxRawBytes`). The tool now says the sign-in is
   sent and that a missing read is drafted, never fetched another way, and a redraft of a saved source adds reads instead of replacing them
   (ADR-0100, `Source.WithDraft`).
+- 2026-12-03 — The `movies` read did not fix "list all movies" (vertex, conv_20261203161436 on Qwen 3.6 local, conv_20261203163101 on
+  DeepSeek cloud). The drafted read kept `Fields=PrimaryImage,MediaSources` and named no values, so each movie carried its whole
+  MediaStreams blob: the answer was about 74 KB, cut at 64 KB by `sources.ToolText` and then cut again by the agent's result cap (3000 chars
+  head+tail on Qwen, "SYSTEM TRUNCATED 71020 CHARACTERS"; 11.7 K on DeepSeek, about 2 movies and no `TotalRecordCount`). The 64 KB bound
+  means nothing against a 3 K cap, and neither marker says what to do next ("Use targeted tools" sent Qwen to the terminal). Qwen then
+  curl'd the source host from the terminal (no sign-in, empty answer), tried `/tmp/jellyfin_movies.json` (refused by the jail, correctly;
+  the next relative write landed in the workspace) and POSTed `AuthenticateByName` with `admin` and an empty password. In the first chat
+  Qwen also drafted a source card unasked, primed by an earlier "draft a read" turn: `noReadFits` says *offer*, but
+  `proposeSourceDescription` never says "only when the owner asks". The lean answer needs picked values with `[*]` (`Items[*].Name`,
+  `Items[*].ProductionYear`, `TotalRecordCount`), which `pick` already supports. Built in v0.162.0 (ADR-0102): the source answer is fitted to the
+  run's result cap in whole items with a note that says redraft with picked values and never fetch another way, and propose_source says
+  "only when asked" with a list example. The terminal now refuses a command that names a saved service's host (ADR-0104; the owner chose that over an
+  egress-proxy deny or no terminal network).
 - 2026-12-03 (v0.161.0) **YAML API descriptions:** `gopkg.in/yaml.v3` ignores `json` struct tags and lower-cases field names, so a struct
   with only `json:"basePath"` silently misses `basePath` and `operationId`: give every field a `yaml` tag (`sources/discover.go`,
   `TestParseSpec_SwaggerYAML`). yaml.v3 decodes an unquoted `swagger: 2.0` into a string field fine. Decoding is heavy: 2 MiB took 319 ms and

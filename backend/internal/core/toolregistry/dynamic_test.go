@@ -19,12 +19,14 @@ type fakeSource struct {
 	callErr error
 	called  []string
 	args    []string
+	chars   []int
 }
 
 func (f *fakeSource) ListTools(context.Context) ([]stacksdk.DynamicTool, error) {
 	return f.tools, f.listErr
 }
-func (f *fakeSource) CallDynamic(_ context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+func (f *fakeSource) CallDynamic(ctx context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+	f.chars = append(f.chars, stacksdk.ResultChars(ctx))
 	f.called = append(f.called, name)
 	f.args = append(f.args, string(args))
 	return f.result, f.callErr
@@ -150,6 +152,11 @@ func TestStackTools_CallsAndTheirResults(t *testing.T) {
 	if src.args[0] != `{"text":"hi"}` {
 		t.Errorf("args = %s", src.args[0])
 	}
+	// The chat's limit rides on the call, so a stack fits its own answer instead of being cut in the middle.
+	_, _ = s.CallTool(models.WithResultCap(t.Context(), 3000), "mcp__files__echo", nil)
+	if src.chars[0] != 0 || src.chars[1] != 3000 {
+		t.Errorf("result chars seen by the stack = %v", src.chars)
+	}
 	src.result = stacksdk.ToolResult{Text: "plain words"}
 	if got, _ := s.CallTool(t.Context(), "mcp__files__echo", nil); got != "plain words" {
 		t.Errorf("text stays text: %#v", got)
@@ -186,6 +193,21 @@ func (f *serviceSource) Services(context.Context) ([]stacksdk.Service, error) { 
 
 // The services a stack reports are cut to the bounds and cleaned, and a part whose name is not a valid tool name (for an MCP server) is left
 // out. A stack that reports none, or no stack, gives none.
+// The hosts of the owner's services reach the terminal guard, cleaned; a service with no host or a host that is not one is left out.
+func TestStackTools_ServiceHosts(t *testing.T) {
+	s := NewStackTools()
+	s.Set(&serviceSource{services: []stacksdk.Service{
+		{Kind: stacksdk.ServiceHTTP, Name: "jellyfin", Host: " 192.168.50.10 ", Tool: "source__jellyfin", Status: stacksdk.ServiceReady},
+		{Kind: stacksdk.ServiceMCP, Name: "nh", Host: "NAS.lan", Status: stacksdk.ServiceOff},
+		{Kind: stacksdk.ServiceMCP, Name: "bad", Host: "a b/c", Status: stacksdk.ServiceReady},
+		{Kind: stacksdk.ServiceHTTP, Name: "none", Status: stacksdk.ServiceReady},
+	}})
+	got := s.ServiceHosts(t.Context())
+	if len(got) != 2 || got[0].Host != "192.168.50.10" || got[0].Tool != "source__jellyfin" || got[1].Host != "nas.lan" || got[1].Name != "nh" {
+		t.Errorf("hosts = %+v", got)
+	}
+}
+
 func TestStackTools_ServicesAreBoundedAndCleaned(t *testing.T) {
 	s := NewStackTools()
 	if got := s.Services(t.Context()); len(got) != 0 {

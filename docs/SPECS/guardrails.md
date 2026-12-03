@@ -1,9 +1,9 @@
 ---
 id: SPEC-006
 title: Guardrail Engine
-version: "1.12"
+version: "1.13"
 status: stable
-last_updated: 2026-11-30
+last_updated: 2026-12-03
 constitution_references: [II.3]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.13 (2026-12-03, v0.162.0)** — **The terminal does not name the owner's saved services (ADR-0104).** After the terminal's own rules, a command that names the host of a saved HTTP source or MCP server as a whole host (case-insensitive; the characters around it are not letters, digits, `.`, `-` or `_`) is refused with `ErrServiceHost`, naming the service and pointing at its tool. The hosts come from the stack's services (`stacksdk.Service.Host`, cleaned by the core) at every call (`GuardrailEngine.SetServiceHosts`, wired in `toolregistry.InitializeAgentStack`). `localhost`, `*.localhost` and loopback addresses are not guarded. An approval of that exact call lets it through. A host spelled another way is not caught. Tests: `guardrails/servicehosts_test.go`, `toolregistry/dynamic_test.go`, `stacks/agents/services_test.go`.
 - **1.12 (2026-11-30)** — **Widening the scan scope asks for the passphrase, and a refused scan can offer the grant in the chat (Feature Builder G2, plan `assistant-ui/feature-builder-assistant-screen.md`).** (1) `PUT /admin/api/netaudit/scope` asks for the passphrase only when it **widens**: an entry that resolves to a block no declared range covers (decided on the resolved blocks, so a name or a range counts; `Scope.Plan`), or `allow_unconfined` turned on. It is decided before anything is saved, and what is saved is the plan that was judged (`Scope.SetResolved`), so a name that resolves differently a second time cannot widen unasked. Narrowing, an unchanged list and the per-device time limit need no passphrase. A script token can never widen the scope (`RefuseStepUp`). (2) `POST /admin/api/netaudit/scope/preview` says what adding one entry would do (`added` with the address count, `widens`, or `refused` with why); it reads and stores nothing. (3) A scan the owner's ranges refuse returns a typed `models.SetupNeeded` (the block parsed from the request, never the model's words); the agent emits a `setup_needed` event only in an attended web chat (not an unattended run, not a connector chat); the chat's card is the only way in, and its button goes through (1). (4) **No tool call widens anything** is a test: `app/no_tool_widens_test.go` fails if any Go source of the backend or the stacks other than the scope handler and `scope.go` calls the scope setters or writes `ScanRanges` / `AllowUnconfined`. Tests: `scope_plan_test.go`, `netaudit_scope_stepup_test.go`, `netaudit_scope_preview_test.go`, `scantool_test.go`, `setup_needed_test.go`.
 - **1.11 (2026-11-09)** — **A spawn with no workspace is confined too (v0.63.0, helper design D9).** `Provider.Wrap` used to return at once when `WorkspaceView.RootPath` was empty, so a one-shot that belongs to no workspace (`TerminalTools.executeLocal` with no workspace id) ran with no file jail and no Unix-socket filter, although the filter is what keeps every child from the privileged helper's socket. The Linux provider now wraps it as it wraps any other: `DefaultProfile("")` grants the read-only toolchain, loader and support paths and nothing writable (only `/dev/null`), so the child can run but can neither write a file nor read the operator's home. The Unix-socket denial, the TCP denial where the kernel can express it and the file-size cap apply as before. Checked on Linux (colima, Landlock): `TestLandlockRootlessProbe` runs a dynamically linked shell under that profile, which starts and cannot create a file; `TestLandlockWrapFiltersASpawnWithNoWorkspace`. macOS has no provider and is unchanged. Production reaches this path only when a terminal command is run with no workspace id (the assistant, automations and `/run` always carry one), so the change closes a gap more than it alters a flow.
 - **1.10 (2026-11-06)** — **The Unix-socket filter is installed through `prctl`, not the `seccomp(2)` syscall (v0.55.1).** The service's systemd unit allows `@system-service` and three Landlock calls, and systemd keeps `seccomp(2)` in `@sandbox`, which the unit does not list, so under the real unit the filter's installation answered "operation not permitted" and every guarded program failed closed (vertex, 2026-11-06: the nightly audit died with `nmap failed: ... seccomp: install the unix socket filter: operation not permitted`). `prctl(PR_SET_SECCOMP)` is allowed by the unit. The filter now covers the calling thread only, which the runner pins and execs from; a failure message names `sandboxing.unix_sockets: true` as the way to run without it.
@@ -72,7 +73,7 @@ Tool calls are validated in order:
 2. **Terminal** — Command whitelist, blocked patterns, blocked filenames (inherited from the
    filesystem `blocked_filenames` list **plus** the internal invariant paths, merged via
    `effectiveBlockedFilenames`), path jail prevention, timeout enforcement, external path
-   access (workspace-level only). The whitelist is enforced on **every command the shell would run**: the command is
+   access (workspace-level only), and no command that names a saved service's host (ADR-0104). The whitelist is enforced on **every command the shell would run**: the command is
    parsed as bash (`mvdan.cc/sh/v3/syntax`, `internal/core/tools/shell_commands.go`) and the
    tree is walked, so commands in pipelines and lists, loop and branch bodies, subshells and
    groups, function bodies, `&` jobs, command substitutions (`$(...)`, backticks), process

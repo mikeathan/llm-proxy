@@ -95,6 +95,8 @@ var toolCatalog = []ToolSpec{
 	{Name: ToolCapabilities, Category: CategorySystem, Effect: EffectReadOnly},
 	// draft_setup only checks and describes: it writes no automation, grants nothing and reaches nothing.
 	{Name: ToolDraftSetup, Category: CategorySystem, Effect: EffectReadOnly},
+	// top_processes reads this computer's process table: no network, nothing it can change.
+	{Name: ToolTopProcesses, Category: CategorySystem, Effect: EffectReadOnly},
 	{Name: ToolDelegate, Category: CategoryDelegation},
 }
 

@@ -54,6 +54,7 @@ var toolTopics = map[string][]topic{
 	models.ToolNetworkInfo:      {topicNetwork},
 	models.ToolAuditStart:       {topicNetwork},
 	models.ToolHostCheck:        {topicComputer, topicLocalChecks},
+	models.ToolTopProcesses:     {topicComputer},
 	models.ToolAgentSecrets:     {topicWorkspaceFiles, topicLocalChecks},
 	models.ToolDirectoryList:    {topicWorkspaceFiles, topicFolders},
 	models.ToolRadioDigest:      {topicRadio},

@@ -246,6 +246,9 @@ const (
 	// ToolAgentSecrets looks in the run's own workspace for key- or token-shaped text that agents wrote, by place and kind only. It changes
 	// nothing and is offered in attended chat only (the netfindings category).
 	ToolAgentSecrets = "agent_secrets_check"
+	// ToolTopProcesses reads what is using this computer's CPU and memory now: the machine and the processes that use the most, by short name
+	// only. It changes nothing and is offered in attended chat only (the system category).
+	ToolTopProcesses = "top_processes"
 	// ToolAuditStart starts one of the owner's network audits now, with the settings and ranges it already has. It is offered in attended chat
 	// only (the netaudit category: it scans the local network).
 	ToolAuditStart = "audit_start"

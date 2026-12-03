@@ -1,0 +1,42 @@
+---
+id: ADR-0102
+title: A stack tool fits its answer to what the chat keeps, and a cut answer says what to do next
+status: proposed
+date: 2026-12-03
+subsystems: [mcp]
+supersedes:
+superseded_by:
+---
+
+# ADR-0102: A stack tool fits its answer to what the chat keeps, and a cut answer says what to do next
+
+## Context
+"List all movies from jellyfin" failed twice on vertex (conv_20261203161436, Qwen local; conv_20261203163101, DeepSeek cloud). The
+`movies` read picked no values, so its 74 KB answer was cut at 64 KB by the source and again by the chat to its result cap (3,000
+characters on the local model, about 11.7 K on the cloud one), out of the middle. The model saw about two movies and no total. Neither
+marker said what to do next ("Use targeted tools to access specific segments"), so the model went around the source: curl from the
+terminal, a file in `/tmp`, and a login attempt with `admin` and an empty password (`docs/learnings/mcp.md`, 2026-12-03). The stack could
+not know the chat's limit: it crosses as `CallDynamic(ctx, name, args)`.
+
+## Decision
+We will pass the chat's limit to a stack tool as advice on the call: the core sets `stacksdk.WithResultChars(ctx, cap)` from the run's
+result cap, and a stack reads `stacksdk.ResultChars(ctx)` (zero when none, as for a panel). An HTTP source's answer is fitted to it
+(`stacks/agents/sources/fit.go`): the longest list (a picked value or a top-level key of the answer) keeps as many whole items as fit and
+says `shown: "n of N items of <key>"`; an answer with no list is replaced by its top-level keys; a text answer keeps its start. Every
+shortened answer carries a note that tells the model to ask the owner for a read with picked values (for a list, `Items[*].Name`) and to
+offer `propose_source`, never to fetch the address another way. `propose_source` says it drafts only when the owner asks or agrees, and
+gives that list example.
+
+## Consequences
+- The answer the model reads is always whole JSON within the chat's cap, so the agent's own cut never cuts a source answer.
+- The limit rides on the context, like a deadline, not in the plain-data request. A stack run in another process later must carry it.
+- MCP tool results still use their own cut at 256 KiB (`mcpclient.Result`); they can read the same limit when one needs it.
+
+## Alternatives considered
+- **A `pick` argument on the source tool** (the model chooses a path at call time). Rejected for now: the reads stay the owner's (ADR-0098).
+  The fit plus a redraft gets the same answer, with the owner's say.
+- **Only better cut wording.** The model would still see two movies and no count.
+- **A new parameter on `CallDynamic`.** Changes every stack's interface for an advisory number.
+
+## Links
+- `docs/learnings/mcp.md` (2026-12-03), SPEC-008 2.6, `stacks/sdk/ports.go` (`WithResultChars`), `backend/internal/core/toolregistry/dynamic.go`.

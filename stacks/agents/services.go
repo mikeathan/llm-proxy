@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"net/url"
 	"strings"
 
 	"llm-proxy-stacks/agents/mcpclient"
@@ -37,7 +38,7 @@ func (s *Stack) Services(ctx context.Context) ([]stacksdk.Service, error) {
 var _ stacksdk.ServiceSource = (*Stack)(nil)
 
 func serverService(v mcpclient.View, off bool) stacksdk.Service {
-	sv := stacksdk.Service{Kind: stacksdk.ServiceMCP, Name: v.Name, Ask: v.Trust != mcpclient.TrustAllow}
+	sv := stacksdk.Service{Kind: stacksdk.ServiceMCP, Name: v.Name, Host: hostOf(v.URL), Ask: v.Trust != mcpclient.TrustAllow}
 	switch {
 	case off || !v.Enabled || v.Status == mcpclient.StatusOff:
 		sv.Status, sv.Problem = stacksdk.ServiceOff, "switched off"
@@ -63,7 +64,7 @@ func serverService(v mcpclient.View, off bool) stacksdk.Service {
 }
 
 func sourceService(src sources.Source, off bool) stacksdk.Service {
-	sv := stacksdk.Service{Kind: stacksdk.ServiceHTTP, Name: src.Name, Status: stacksdk.ServiceReady, Tool: sources.ToolName(src.Name)}
+	sv := stacksdk.Service{Kind: stacksdk.ServiceHTTP, Name: src.Name, Host: hostOf(src.URL), Status: stacksdk.ServiceReady, Tool: sources.ToolName(src.Name)}
 	switch {
 	case off || !src.Enabled:
 		sv.Status, sv.Problem = stacksdk.ServiceOff, "switched off"
@@ -84,4 +85,14 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// hostOf is the host name or address of a saved address, with no port: what the core keeps the terminal from naming (ADR-0104). "" when it
+// does not parse.
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
