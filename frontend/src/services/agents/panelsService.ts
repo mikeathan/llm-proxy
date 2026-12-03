@@ -12,5 +12,6 @@ export const PanelsService = {
   remove: (id: string): Promise<void> => del<void>(`${API_ENDPOINTS.panels}?id=${encodeURIComponent(id)}`),
   preview: (panel: PanelDef): Promise<PanelView> => post<PanelView>(API_ENDPOINTS.panelPreview, panel),
   /** Presses one button of a saved panel; it asks for the passphrase, and the server runs the button's saved call once. */
-  press: (id: string, action: number): Promise<PanelPressAnswer> => post<PanelPressAnswer>(API_ENDPOINTS.panelAction, { id, action }),
+  press: (id: string, action: number, values?: Record<string, string | number>): Promise<PanelPressAnswer> =>
+    post<PanelPressAnswer>(API_ENDPOINTS.panelAction, values ? { id, action, values } : { id, action }),
 }

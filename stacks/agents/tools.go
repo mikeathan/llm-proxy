@@ -108,7 +108,20 @@ func panelProblem(p panels.Panel, data []stacksdk.DynamicTool, servers []mcpclie
 	if err := p.CheckActionTools(func(n string) bool { return acts[n] }); err != nil {
 		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
 	}
+	for _, a := range p.Actions {
+		if err := a.CheckInputs(schemaOf(data, a.Tool)); err != nil {
+			return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
+		}
+	}
 	return ""
+}
+
+// schemaOf is the input schema of an offered tool, or none.
+func schemaOf(data []stacksdk.DynamicTool, name string) json.RawMessage {
+	if at := slices.IndexFunc(data, func(d stacksdk.DynamicTool) bool { return d.Name == name }); at >= 0 {
+		return data[at].Schema
+	}
+	return nil
 }
 
 // CallDynamic runs one tool by the name ListTools gave it.

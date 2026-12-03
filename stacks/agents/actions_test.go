@@ -54,6 +54,45 @@ func TestPanels_AButtonCallsItsToolOnlyWhenPressed(t *testing.T) {
 	}
 }
 
+// A button may ask for a value when it is pressed (I1, I2): the input is checked against the tool's own schema when the panel is saved, and the
+// value at the press. A refused value does not use up the press, and the record still never holds what was typed.
+func TestPanels_AButtonAsksForAValueAtThePress(t *testing.T) {
+	mcpTS := startMCPServer(t, "")
+	src, _ := jsonServer(t, `{"ads_blocked_today":1234}`)
+	s, h := startedStack(t)
+	call(t, s, http.MethodPost, RouteMCPServers, `{"name":"files","url":"`+mcpTS.URL+`/mcp"}`)
+	waitFor(t, "the tool to be offered", func() bool { tools, _ := s.ListTools(t.Context()); return countMCP(tools) == 1 })
+	call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","url":"`+src.URL+`","reads":[`+summaryRead+`]}`)
+	piece := `{"kind":"number","title":"Blocked","tool":"source__pihole","args":{"read":"summary"},"path":"ads_blocked_today"}`
+	panel := func(inputs string) string {
+		return `{"title":"Ads","pieces":[` + piece + `],"actions":[{"label":"Say","tool":"mcp__files__echo","inputs":` + inputs + `}]}`
+	}
+	for what, inputs := range map[string]string{
+		"not in the schema": `[{"name":"nope","label":"Nope","kind":"text"}]`,
+		"the wrong kind":    `[{"name":"text","label":"Text","kind":"number"}]`,
+	} {
+		if status, out := call(t, s, http.MethodPost, RoutePanels, panel(inputs)); status != http.StatusBadRequest {
+			t.Errorf("%s: %d %v", what, status, out)
+		}
+	}
+	if status, out := call(t, s, http.MethodPost, RoutePanels, panel(`[{"name":"text","label":"What to say","kind":"text"}]`)); status != http.StatusCreated {
+		t.Fatalf("save: %d %v", status, out)
+	}
+	for _, body := range []string{`{"id":"ads","action":0}`, `{"id":"ads","action":0,"values":{"text":"hi","other":"x"}}`, `{"id":"ads","action":0,"values":{"text":5}}`} {
+		if status, out := call(t, s, http.MethodPost, RoutePanelAction, body); status != http.StatusBadRequest {
+			t.Errorf("%s: %d %v", body, status, out)
+		}
+	}
+	status, out := call(t, s, http.MethodPost, RoutePanelAction, `{"id":"ads","action":0,"values":{"text":"typed-hello"}}`)
+	if status != http.StatusOK || out["text"] != "echo: typed-hello" {
+		t.Fatalf("a refused value does not use up the press; the typed value is sent: %d %v", status, out)
+	}
+	waitFor(t, "the press to be recorded", func() bool { return strings.Contains(string(h.files[File]), `"panel_action"`) })
+	if strings.Contains(string(h.files[File]), "typed-hello") {
+		t.Errorf("the record never holds a typed value: %s", h.files[File])
+	}
+}
+
 // Adding the buttons must keep propose_panel's schema within what the core accepts, or the core would drop the tool and only log it.
 func TestProposePanelTool_SchemaFitsTheCoreBound(t *testing.T) {
 	if n := len(proposePanelTool(nil).Schema); n > stacksdk.MaxDynamicToolSchema {

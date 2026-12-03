@@ -54,4 +54,41 @@ describe('PanelActions', () => {
     await flushPromises()
     expect(w.get('[data-test="panel-action-answer"]').text()).toContain('a moment ago')
   })
+
+  it('asks for the typed values first, shows them in the call, and sends them with the press', async () => {
+    confirmMock.mockResolvedValue(true)
+    service.press.mockResolvedValue({ ok: true, text: 'echo: hello' })
+    const asking: PanelAction[] = [
+      { label: 'Say', tool: 'mcp__files__echo', args: { loud: 'no' }, inputs: [{ name: 'text', label: 'What to say', kind: 'text' }, { name: 'times', label: 'Times', kind: 'number' }] },
+    ]
+    const w = mount(PanelActions, { props: { panelId: 'tv', actions: asking }, global: { stubs: { Icon: true } } })
+    await w.get('[data-test="panel-action"]').trigger('click')
+    await flushPromises()
+    expect(confirmMock).not.toHaveBeenCalled()
+    const fields = w.findAll('[data-test="panel-action-input"]')
+    expect(fields).toHaveLength(2)
+    expect(w.get('[data-test="panel-action-form"]').text()).toContain('What to say')
+    await fields[0]!.setValue(' hello ')
+    await fields[1]!.setValue('2')
+    await w.get('[data-test="panel-action-form"]').trigger('submit')
+    await flushPromises()
+    const asked = confirmMock.mock.calls[0]?.[0]
+    expect(asked.message).toContain('"text":"hello"')
+    expect(asked.message).toContain('"times":2')
+    expect(service.press).toHaveBeenCalledWith('tv', 0, { text: 'hello', times: 2 })
+    expect(w.find('[data-test="panel-action-form"]').exists()).toBe(false)
+  })
+
+  it('runs nothing while a value is missing, and Cancel closes the form', async () => {
+    const asking: PanelAction[] = [{ label: 'Say', tool: 'mcp__files__echo', inputs: [{ name: 'text', label: 'What to say', kind: 'text' }] }]
+    const w = mount(PanelActions, { props: { panelId: 'tv', actions: asking }, global: { stubs: { Icon: true } } })
+    await w.get('[data-test="panel-action"]').trigger('click')
+    await w.get('[data-test="panel-action-form"]').trigger('submit')
+    await flushPromises()
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(w.get('[data-test="panel-action-form-problem"]').text()).toContain('What to say')
+    await w.get('[data-test="panel-action-cancel"]').trigger('click')
+    expect(w.find('[data-test="panel-action-form"]').exists()).toBe(false)
+    expect(service.press).not.toHaveBeenCalled()
+  })
 })

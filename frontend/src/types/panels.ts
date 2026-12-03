@@ -120,6 +120,15 @@ export interface PanelAction {
   label: string
   tool: string
   args?: Record<string, unknown>
+  /** Values the owner types at each press; the assistant drafts which, never the values. */
+  inputs?: PanelInput[]
+}
+
+/** One value a button asks for at the press: the tool argument it fills, its label, and text or number. */
+export interface PanelInput {
+  name: string
+  label: string
+  kind: 'text' | 'number'
 }
 
 /** What a press shows: whether the tool did it, and the start of its answer as plain text. */
