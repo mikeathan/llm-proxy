@@ -2,6 +2,7 @@ package agents
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -369,6 +370,29 @@ func TestSources_ProposeSourceForASavedSourceAddsItsReads(t *testing.T) {
 	if !strings.Contains(res.Text, "keeps its other reads and its sign-in") {
 		t.Errorf("text = %s", res.Text)
 	}
+	// Another scheme is another service: the draft replaces the source, and the answer must not say the sign-in is kept.
+	other, _ := s.CallDynamic(t.Context(), ProposeSourceTool, json.RawMessage(strings.Replace(draft, "http://", "https://", 1)))
+	card.Reads = nil
+	if err := json.Unmarshal(other.Card.Data, &card); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(other.Text, "keeps its other reads") || !strings.Contains(other.Text, "are not kept") || len(card.Reads) != 1 || card.AuthKind != "none" {
+		t.Errorf("other host: text %q, card %+v", other.Text, card)
+	}
+}
+
+// Reads added to a full saved source are refused with what to do, not with the bound's generic words.
+func TestSources_ProposeSourcePastTheReadBound(t *testing.T) {
+	s, _ := startedStack(t)
+	reads := make([]string, sources.MaxReads)
+	for i := range reads {
+		reads[i] = fmt.Sprintf(`{"name":"r%d","path":"/r%d"}`, i, i)
+	}
+	call(t, s, http.MethodPost, RouteSources, `{"name":"full","url":"http://192.168.50.10:8096","reads":[`+strings.Join(reads, ",")+`]}`)
+	res, _ := s.CallDynamic(t.Context(), ProposeSourceTool, json.RawMessage(`{"name":"full","url":"http://192.168.50.10:8096","reads":[{"name":"more","path":"/more"}]}`))
+	if !res.IsError || !strings.Contains(res.Text, "removes a read in the form") {
+		t.Errorf("result = %+v", res)
+	}
 }
 
 // The source tool tells the model, before the list of reads (which the description bound may cut), that the sign-in is sent and that a
@@ -376,7 +400,7 @@ func TestSources_ProposeSourceForASavedSourceAddsItsReads(t *testing.T) {
 func TestSourceTool_SaysTheSignInIsSentAndAMissingReadIsDrafted(t *testing.T) {
 	src := sources.Source{Name: "jellyfin", URL: "http://192.168.50.10:8096", Enabled: true, Reads: []sources.Read{{Name: "items", Path: "/Items"}}}
 	d := src.Tool().Description
-	for _, want := range []string{"sign-in", "propose_source", "fetch_url"} {
+	for _, want := range []string{"sign-in", "propose_source", "fetch_url", "at http://192.168.50.10:8096,"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("description lacks %q: %s", want, d)
 		}

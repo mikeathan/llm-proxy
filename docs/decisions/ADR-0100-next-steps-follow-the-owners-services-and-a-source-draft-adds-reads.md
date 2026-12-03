@@ -37,8 +37,9 @@ On 2026-12-03 (vertex, v0.159.0) the owner asked three things.
 2. **A source draft for a saved source adds reads.** When `propose_source` names a saved source at the same scheme and host, its reads are
    added to the saved ones, and a read of the same name is replaced in its place. The saved words, switch and sign-in kind and header are
    kept (`Source.WithDraft`). The sealed key is never copied into a draft; saving keeps it for the same host, as before. A draft for another
-   host is taken as it is, with no sign-in, so a key never follows a draft to a new host.
-3. **The source tool's words.** Before its list of reads, which the 1,024-byte bound may cut, the tool says the owner's sign-in is sent with
+   scheme or host is taken as it is, with no sign-in, so a key never follows a draft to a new host, and its answer says the saved reads and
+   sign-in are not kept. Reads that would take a saved source past 16 are refused with what to do.
+3. **The source tool's words.** It names the base address with its scheme, so a redraft names the same service. Before its list of reads, which the 1,024-byte bound may cut, the tool says the owner's sign-in is sent with
    every read. It says that when no read answers, the model names the missing read and offers `propose_source`, and never reaches the
    address another way, such as `fetch_url`.
 4. **A panel card's start width** comes from what it shows (`panelCardCols`). One reading gets 3 columns, two get 4, up to four get 6, and

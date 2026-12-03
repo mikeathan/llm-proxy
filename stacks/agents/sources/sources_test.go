@@ -274,7 +274,10 @@ func TestWithDraft(t *testing.T) {
 		Name: "jellyfin", URL: "http://192.168.50.10:8096/", Auth: mcpclient.Auth{Kind: mcpclient.AuthNone},
 		Reads: []Read{{Name: "movies", Path: "/Items?IncludeItemTypes=Movie&Recursive=true"}, {Name: "counts", Path: "/Items/Counts?x=1"}},
 	}
-	got := saved.WithDraft(draft)
+	got, merged := saved.WithDraft(draft)
+	if !merged {
+		t.Fatal("a draft for the same host is merged")
+	}
 	names := make([]string, len(got.Reads))
 	for i, r := range got.Reads {
 		names[i] = r.Name
@@ -287,7 +290,7 @@ func TestWithDraft(t *testing.T) {
 	}
 	elsewhere := draft
 	elsewhere.URL = "http://203.0.113.9:8096"
-	if got := saved.WithDraft(elsewhere); len(got.Reads) != 2 || got.Auth.Kind != mcpclient.AuthNone || got.Reads[0].Name != "movies" {
+	if got, merged := saved.WithDraft(elsewhere); merged || len(got.Reads) != 2 || got.Auth.Kind != mcpclient.AuthNone || got.Reads[0].Name != "movies" {
 		t.Errorf("a draft for another host is taken as it is: %+v", got)
 	}
 }

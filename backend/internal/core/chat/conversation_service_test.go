@@ -39,7 +39,6 @@ type mockConvDeps struct {
 	profiles    *profile.Catalog    // the built-ins unless a test sets its own
 	modelCfg    *models.ModelConfig // nil: a small fixed config
 	subRunner   assistant.SubRunner // nil: no delegation
-	services    []models.StepService
 }
 
 func (m *mockConvDeps) Profiles() *profile.Catalog {
@@ -67,7 +66,7 @@ func (m *mockConvDeps) AgentSettings() *models.AgentConfig                      
 func (m *mockConvDeps) SubRunner() assistant.SubRunner                            { return m.subRunner }
 func (m *mockConvDeps) Events() assistant.EventPublisher                          { return m.events }
 func (m *mockConvDeps) RunLoggingEnabled() bool                                   { return false }
-func (m *mockConvDeps) StepServices(context.Context) []models.StepService         { return m.services }
+func (m *mockConvDeps) StepServices(context.Context) []models.StepService         { return nil }
 func (m *mockConvDeps) RootDir() string                                           { return "" }
 
 type mockEventPublisher struct {

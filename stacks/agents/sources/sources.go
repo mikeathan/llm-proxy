@@ -279,13 +279,13 @@ func ToolName(name string) string { return ToolPrefix + name }
 // WithDraft is what a drafted source becomes when it names this saved source (ADR-0100). A draft for the same service (scheme and host)
 // adds its reads to the saved ones, a read of the same name replaced in its place, and keeps the saved words, switch and sign-in kind, so a
 // draft that adds one read never drops the others or changes how the key is sent; the sealed key itself is never copied into a draft (the
-// save keeps it for the same host). A draft for another service is taken as it is, with no sign-in.
-func (s Source) WithDraft(draft Source) Source {
+// save keeps it for the same host). A draft for another service is taken as it is, with no sign-in. merged says which of the two it was.
+func (s Source) WithDraft(draft Source) (out Source, merged bool) {
 	if !sameService(s.URL, draft.URL) {
 		draft.Auth = mcpclient.Auth{Kind: mcpclient.AuthNone}
-		return draft
+		return draft, false
 	}
-	out := s
+	out = s
 	out.Auth = mcpclient.Auth{Kind: s.Auth.Kind, Header: s.Auth.Header}
 	if draft.About != "" {
 		out.About = draft.About
@@ -298,7 +298,7 @@ func (s Source) WithDraft(draft Source) Source {
 			out.Reads = append(out.Reads, r)
 		}
 	}
-	return out
+	return out, true
 }
 
 // sameService reports whether two base addresses name the same scheme and host.
@@ -307,6 +307,10 @@ func sameService(a, b string) bool {
 	ub, errB := url.Parse(b)
 	return errA == nil && errB == nil && ua.Host != "" && strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
 }
+
+// Base is the source's base address as saved (scheme, host and any base path; the rules refuse a user, a query and a fragment), for a tool
+// description: a model that drafts a read for it then names the same scheme and host.
+func (s Source) Base() string { return strings.TrimSuffix(s.URL, "/") }
 
 // Host is the host a source reads from, for a screen or a tool description; never the path or the query.
 func (s Source) Host() string {
@@ -325,7 +329,7 @@ func (s Source) Tool() stacksdk.DynamicTool {
 		b.WriteString(strings.TrimSuffix(s.About, "."))
 		b.WriteString(". ")
 	}
-	fmt.Fprintf(&b, "Reads the owner's HTTP source %q at %s, sending the owner's saved sign-in with every read. %s Pass %q, one of:", s.Name, s.Host(), noReadFits, ReadArg)
+	fmt.Fprintf(&b, "Reads the owner's HTTP source %q at %s, sending the owner's saved sign-in with every read. %s Pass %q, one of:", s.Name, s.Base(), noReadFits, ReadArg)
 	names := make([]string, 0, len(s.Reads))
 	for _, r := range s.Reads {
 		names = append(names, r.Name)
