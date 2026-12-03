@@ -50,6 +50,8 @@ export const MCP_TOOLS_SHOW = 'Show tools'
 export const MCP_TOOLS_HIDE = 'Hide tools'
 export const MCP_NO_TOOLS = 'This server offers no tools.'
 export const MCP_TOOL_OFF_HINT = 'A tool you switch off is not offered to the agents.'
+export const MCP_PANEL_READ = 'Panels may read it'
+export const MCP_PANEL_READ_HINT = 'This server asks before each call. Tick a tool that only reads, so a dashboard panel may call it without asking; a chat still asks. Saving asks for your passphrase.'
 export const MCP_TEST_RESULT_OK = 'Connected.'
 
 export const mcpToolCount = (n: number): string => (n === 1 ? '1 tool' : `${n} tools`)

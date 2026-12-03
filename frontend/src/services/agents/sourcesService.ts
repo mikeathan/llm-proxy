@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from '../../constants/api'
-import type { HttpSource, SourceBody, SourcesAnswer, SourceTestAnswer } from '../../types/panels'
+import type { HttpSource, SourceBody, SourceDiscoverAnswer, SourcesAnswer, SourceTestAnswer } from '../../types/panels'
 import { del, get, post, put } from '../httpClient'
 
 // The writes and the test need the passphrase again; the shared HTTP client asks for it and sends the request once more.
@@ -9,4 +9,6 @@ export const SourcesService = {
   update: (body: SourceBody): Promise<HttpSource> => put<HttpSource>(API_ENDPOINTS.sources, body),
   remove: (name: string): Promise<void> => del<void>(`${API_ENDPOINTS.sources}?name=${encodeURIComponent(name)}`),
   test: (body: SourceBody): Promise<SourceTestAnswer> => post<SourceTestAnswer>(API_ENDPOINTS.sourcesTest, body),
+  /** Looks for the service's API description and lists the reads it offers; nothing is saved (ADR-0099). */
+  discover: (body: SourceBody): Promise<SourceDiscoverAnswer> => post<SourceDiscoverAnswer>(API_ENDPOINTS.sourcesDiscover, body),
 }

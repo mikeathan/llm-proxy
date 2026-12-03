@@ -71,3 +71,21 @@ describe('PanelCard', () => {
     expect(actions.removeEverywhere).toHaveBeenCalledWith('panel-tv')
   })
 })
+
+describe('PanelCard buttons', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    usePanelCards().panels.value = [def]
+  })
+
+  it('shows a button for each of the panel\'s actions, and none when it has none', async () => {
+    service.data.mockResolvedValue(view({ actions: [{ label: 'Restart', tool: 'mcp__nh__restart' }] }))
+    const { w } = mountCard()
+    await flushPromises()
+    expect(w.get('[data-test="panel-action"]').text()).toBe('Restart')
+    service.data.mockResolvedValue(view())
+    const other = mountCard()
+    await flushPromises()
+    expect(other.w.find('[data-test="panel-actions"]').exists()).toBe(false)
+  })
+})

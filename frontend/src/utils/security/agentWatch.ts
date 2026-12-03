@@ -12,6 +12,8 @@ export function agentEventText(e: AgentWatchEvent): string {
       return `Asked you to approve ${e.tool ?? 'a tool'}`
     case 'new_destination':
       return `Fetched from a new host: ${e.host ?? 'unknown'}`
+    case 'panel_action':
+      return `You pressed a panel button that ran ${e.tool ?? 'a tool'}`
     case 'secret_found': {
       const what = e.detail ? e.detail.charAt(0).toUpperCase() + e.detail.slice(1) : 'A key or token'
       return `${what} was left in ${e.where ?? 'a file'}`
@@ -22,8 +24,11 @@ export function agentEventText(e: AgentWatchEvent): string {
 }
 
 /** Where an entry came from: the automation and its workspace, a chat, or (for a secret the nightly pass found) the workspace. */
-export const agentEventSource = (e: AgentWatchEvent): string =>
-  e.kind === 'secret_found' ? e.workspace : `${e.automation || CHAT_SOURCE} · ${e.workspace}`
+export const agentEventSource = (e: AgentWatchEvent): string => {
+  if (e.kind === 'secret_found') return e.workspace
+  if (e.kind === 'panel_action') return `the dashboard · ${e.detail ?? 'a panel'}`
+  return `${e.automation || CHAT_SOURCE} · ${e.workspace}`
+}
 
 /** What the destination watch does for one automation, in one line. */
 export function automationLine(a: AgentWatchAutomation): string {

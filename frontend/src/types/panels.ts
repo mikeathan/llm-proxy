@@ -47,6 +47,29 @@ export interface SourceBody {
   reads?: SourceRead[]
   /** The read the test route makes; the first when empty. */
   read?: string
+  /** Where the discover route looks for the API description; empty tries the usual places. */
+  spec_path?: string
+}
+
+/** One read an API description offers: its path under the address, a name the form can save, and what it answers. */
+export interface SourceCandidate {
+  path: string
+  name: string
+  about?: string
+}
+
+/** What the discover route found, or why not. */
+export interface SourceDiscoverAnswer {
+  ok: boolean
+  problem?: string
+  found?: {
+    spec_path: string
+    title?: string
+    version?: string
+    reads: SourceCandidate[]
+    need_values?: number
+    more?: number
+  }
 }
 
 export interface SourceValue {
@@ -92,6 +115,19 @@ export interface PanelPiece {
   time?: string
 }
 
+/** One button of a panel (ADR-0099): one MCP tool and the arguments it always calls it with. It runs only when the owner presses it. */
+export interface PanelAction {
+  label: string
+  tool: string
+  args?: Record<string, unknown>
+}
+
+/** What a press shows: whether the tool did it, and the start of its answer as plain text. */
+export interface PanelPressAnswer {
+  ok: boolean
+  text: string
+}
+
 /** A saved panel. `manual` reads it only when its card is shown and when the owner presses Refresh. */
 export interface PanelDef {
   id: string
@@ -99,6 +135,7 @@ export interface PanelDef {
   every?: number
   manual?: boolean
   pieces: PanelPiece[]
+  actions?: PanelAction[]
 }
 
 export interface PanelToolChoice {
@@ -149,6 +186,8 @@ export interface PanelView {
   manual?: boolean
   fetched_at: string
   pieces: PieceView[]
+  /** The panel's buttons with their exact calls, for the confirmation. */
+  actions?: PanelAction[]
 }
 
 /** A card a stack's tool asked the chat to show (the tool_card event). */

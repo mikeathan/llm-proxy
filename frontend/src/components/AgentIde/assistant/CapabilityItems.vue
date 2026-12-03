@@ -7,7 +7,8 @@ import type { CapabilityItem } from '../../../types/capabilities'
 
 // One area's lines: what, how it stands, and for a line that waits on the owner (or is off) the one sentence that says what to do, with
 // a link to the place where it is done. Following the link is the owner's own step: nothing here widens anything. A ready line is a button
-// that puts its sentence in the message box for the owner to send or finish; nothing is sent from here.
+// that puts its sentence in the message box for the owner to send or finish; nothing is sent from here. A service line may offer more such
+// sentences (its other reads, a panel from it), each worded by the server's code around the owner's own names.
 defineProps<{ items: CapabilityItem[]; workspaceId: string }>()
 const emit = defineEmits<{ navigate: []; use: [text: string] }>()
 </script>
@@ -25,6 +26,16 @@ const emit = defineEmits<{ navigate: []; use: [text: string] }>()
         >{{ item.label }}</button>
         <span v-else class="text-[length:var(--text-body)] text-primary">{{ item.label }}</span>
         <span v-if="item.try" class="text-[length:var(--text-small)] text-muted" data-test="capability-try">Says: “{{ item.try.trim() }}”</span>
+        <span v-if="item.status === 'ready' && item.more?.length" class="flex flex-wrap gap-x-3" data-test="capability-more">
+          <button
+            v-for="m in item.more"
+            :key="m"
+            type="button"
+            class="min-h-11 text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
+            data-test="capability-more-use"
+            @click="emit('use', m)"
+          >{{ m }}</button>
+        </span>
         <span v-if="item.detail" class="break-words font-mono text-[length:var(--text-micro)] text-faint">{{ item.detail }}</span>
         <span v-if="item.fix" class="text-[length:var(--text-small)] text-muted">{{ item.fix }}</span>
         <RouterLink

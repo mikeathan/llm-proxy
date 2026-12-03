@@ -94,4 +94,15 @@ describe('McpServerCard', () => {
     expect(w.get('[data-test="mcp-edit"]').attributes('aria-label')).toBe('Edit files')
     expect(w.get('[data-test="mcp-remove"]').attributes('aria-label')).toBe('Remove files')
   })
+
+  it('lets panels read one offered tool of a server that asks, and offers no such switch when it is set to Allow', async () => {
+    const w = mountCard(server())
+    await w.get('[data-test="mcp-tools-toggle"]').trigger('click')
+    expect(w.find('[data-test="mcp-panel-read-rm"]').exists()).toBe(false)
+    await w.get('[data-test="mcp-panel-read-read_text"]').setValue(true)
+    expect(w.emitted('panel')).toEqual([['read_text', true]])
+    const allow = mountCard(server({ trust: 'allow' }))
+    await allow.get('[data-test="mcp-tools-toggle"]').trigger('click')
+    expect(allow.find('[data-test="mcp-panel-read-read_text"]').exists()).toBe(false)
+  })
 })

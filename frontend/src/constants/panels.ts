@@ -65,3 +65,24 @@ export const PANEL_DELETE = 'Delete panel'
 export const PANEL_SAVE_SETTINGS = 'Save'
 export const PANEL_SETTINGS_HINT = 'Saving asks for your passphrase, like every panel change.'
 export const panelPieceCount = (n: number) => (n === 1 ? '1 piece' : `${n} pieces`)
+
+// Panel buttons (ADR-0099): each runs one MCP tool once, only when pressed, after a confirmation and the passphrase.
+export const PANEL_ACTIONS_LABEL = 'Buttons'
+export const PANEL_ACTION_RUN = 'Run it'
+export const panelActionTitle = (label: string) => `Press “${label}”?`
+export const panelActionMessage = (tool: string, args: string) =>
+  `It runs ${tool}${args ? ` with ${args}` : ''} once, now. You are asked for your passphrase. Nothing runs again until you press it again.`
+export const PANEL_ACTION_DONE = 'Done'
+export const PANEL_ACTION_FAILED = 'It did not work'
+export const PANEL_DRAFT_ACTIONS = 'Buttons, each run only when you press it and give your passphrase:'
+
+// Finding reads in a service's API description (ADR-0099).
+export const SOURCE_DISCOVER = 'Find reads in its API description'
+export const SOURCE_DISCOVER_HINT = 'Looks for an OpenAPI or Swagger description at the usual places (such as /openapi.json), with the key above. Nothing is saved: tick the reads you want, then test each one.'
+export const SOURCE_DISCOVER_PATH = 'Description path (optional)'
+export const SOURCE_DISCOVER_FILTER = 'Filter'
+export const sourceDiscoverFound = (n: number, title?: string, version?: string) =>
+  `${title ? `${title}${version ? ` ${version}` : ''}: ` : ''}${n === 1 ? '1 read' : `${n} reads`} that need no value`
+export const sourceDiscoverNeed = (n: number) => `${n} more need a value (such as an id in the path), so they are not listed.`
+export const sourceDiscoverMore = (n: number) => `${n} more are not listed; type a filter or add them by hand.`
+export const sourceDiscoverAdd = (n: number) => (n === 1 ? 'Add 1 read' : `Add ${n} reads`)

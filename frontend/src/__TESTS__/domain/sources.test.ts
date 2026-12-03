@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blankSourceForm, bodyOf, childPath, formOf, labelOf, nameableKey, readLine } from '../../domain/sources'
+import { blankSourceForm, bodyOf, childPath, formOf, labelOf, nameableKey, readLine, addCandidates } from '../../domain/sources'
 
 describe('the source form', () => {
   it('sends each read, without values that have no path', () => {
@@ -52,5 +52,21 @@ describe('paths from the answer tree', () => {
     expect(readLine({ name: 'counts', fields: [{ label: 'Movies', path: 'MovieCount' }] })).toBe('counts: Movies')
     expect(readLine({ name: 'playing', about: 'what is on now' })).toBe('playing: what is on now')
     expect(readLine({ name: 'raw' })).toBe('raw')
+  })
+})
+
+describe('addCandidates', () => {
+  const read = (name: string, path: string) => ({ name, path, about: '', fields: [] })
+  it('replaces the blank read, skips a path already there, numbers a taken name, and stays within the bound', () => {
+    const got = addCandidates([read('main', '')], [{ path: '/a/counts', name: 'counts' }, { path: '/b/counts', name: 'counts', about: 'B' }], 16)
+    expect(got.map((r) => r.name)).toEqual(['counts', 'counts-2'])
+    expect(got[1]!.about).toBe('B')
+    const again = addCandidates(got, [{ path: '/a/counts', name: 'x' }], 16)
+    expect(again).toHaveLength(2)
+    expect(addCandidates([read('a', '/a')], [{ path: '/b', name: 'b' }, { path: '/c', name: 'c' }], 2).map((r) => r.path)).toEqual(['/a', '/b'])
+  })
+  it('keeps the form as it was when nothing could be added', () => {
+    const blank = [read('main', '')]
+    expect(addCandidates(blank, [], 16)).toBe(blank)
   })
 })

@@ -77,7 +77,7 @@ describe('useMcpServers', () => {
     await flushPromises()
     expect(await state.setTrust(server(), 'allow')).toBe(true)
     expect(api.update).toHaveBeenCalledWith({
-      name: 'files', url: 'https://x/mcp', enabled: true, trust: 'allow', auth_kind: 'bearer', auth_header: '', ca_cert: '', disabled_tools: ['rm'],
+      name: 'files', url: 'https://x/mcp', enabled: true, trust: 'allow', auth_kind: 'bearer', auth_header: '', ca_cert: '', disabled_tools: ['rm'], panel_tools: [],
     })
     await state.setToolOff(server(), 'ls', true)
     expect(api.update).toHaveBeenLastCalledWith(expect.objectContaining({ disabled_tools: ['rm', 'ls'] }))
@@ -85,6 +85,10 @@ describe('useMcpServers', () => {
     expect(api.update).toHaveBeenLastCalledWith(expect.objectContaining({ disabled_tools: [] }))
     await state.setEnabled(server(), false)
     expect(api.update).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }))
+    await state.setPanelRead(server(), 'ls', true)
+    expect(api.update).toHaveBeenLastCalledWith(expect.objectContaining({ panel_tools: ['ls'], disabled_tools: ['rm'] }))
+    await state.setPanelRead(server({ panel_tools: ['ls'] }), 'ls', false)
+    expect(api.update).toHaveBeenLastCalledWith(expect.objectContaining({ panel_tools: [] }))
   })
 
   it('keeps the tools switched off while the server is down and lists none', () => {

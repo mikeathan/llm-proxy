@@ -1,5 +1,5 @@
 /** What the agent security record keeps: a refused tool call, an approval asked, a new destination, a secret found. */
-export type AgentWatchKind = 'tool_refused' | 'approval_asked' | 'new_destination' | 'secret_found'
+export type AgentWatchKind = 'tool_refused' | 'approval_asked' | 'new_destination' | 'secret_found' | 'panel_action'
 
 /** One entry of the agent security record. Plain names only: a tool, a host, a workspace path, a kind of secret. */
 export interface AgentWatchEvent {

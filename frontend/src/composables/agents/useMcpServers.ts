@@ -89,14 +89,17 @@ function release(): void {
 /** The body of a write from the form; the entry's own switch and switched-off tools are kept. */
 export function bodyFromForm(form: McpServerForm, current?: McpServer): McpServerBody {
   const { secret, ...rest } = form
-  return { ...rest, enabled: current?.enabled ?? true, disabled_tools: current?.disabled_tools ?? [], ...(secret.trim() ? { secret } : {}) }
+  return {
+    ...rest, enabled: current?.enabled ?? true, disabled_tools: current?.disabled_tools ?? [], panel_tools: current?.panel_tools ?? [],
+    ...(secret.trim() ? { secret } : {}),
+  }
 }
 
 /** The body of a write that changes one thing about a saved server and leaves the rest (and its stored sign-in value) as it is. */
 export function bodyFromServer(server: McpServer, change: Partial<McpServerBody> = {}): McpServerBody {
   return {
     name: server.name, url: server.url, enabled: server.enabled, trust: server.trust, auth_kind: server.auth_kind,
-    auth_header: server.auth_header ?? '', ca_cert: server.ca_cert ?? '', disabled_tools: server.disabled_tools, ...change,
+    auth_header: server.auth_header ?? '', ca_cert: server.ca_cert ?? '', disabled_tools: server.disabled_tools, panel_tools: server.panel_tools ?? [], ...change,
   }
 }
 
@@ -124,6 +127,12 @@ const setEnabled = (server: McpServer, enabled: boolean) => change(() => McpApiS
 const setToolOff = (server: McpServer, tool: string, off: boolean) =>
   change(() => McpApiService.update(bodyFromServer(server, { disabled_tools: off ? [...new Set([...server.disabled_tools, tool])] : server.disabled_tools.filter((t) => t !== tool) })))
 
+/** Lets panels read one tool of a server set to Ask without asking, or stops it; a chat still asks before each call. Saving asks for the passphrase. */
+const setPanelRead = (server: McpServer, tool: string, on: boolean) => {
+  const now = server.panel_tools ?? []
+  return change(() => McpApiService.update(bodyFromServer(server, { panel_tools: on ? [...new Set([...now, tool])] : now.filter((t) => t !== tool) })))
+}
+
 async function runTest(key: string, request: McpTestRequest): Promise<void> {
   testing.value = key
   actionError.value = ''
@@ -147,5 +156,5 @@ const clearTest = (key: string): void => {
 export function useMcpServers() {
   onMounted(acquire)
   onUnmounted(release)
-  return { answer, loading, error, actionError, saving, testing, tests, load, add, save, remove, setTrust, setEnabled, setToolOff, testSaved, testForm, clearTest }
+  return { answer, loading, error, actionError, saving, testing, tests, load, add, save, remove, setTrust, setEnabled, setToolOff, setPanelRead, testSaved, testForm, clearTest }
 }
