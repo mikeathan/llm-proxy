@@ -36,11 +36,15 @@ func IsSmallWindow(workload models.WorkloadClass, contextBudget int) bool {
 	return workload == models.WorkloadLocal && contextBudget > 0 && contextBudget < smallWindowBudget
 }
 
+// droppedOnSmallWindow are tools of a kept category that a small-window run still leaves out. draft_setup: its schema alone would
+// push the first request of an 8192-token window over its limit, and drafting a schedule is not an everyday-core job for a model
+// on that window. top_processes: reading the process table is not an everyday-core job either, and its description took the
+// first request back over that limit (2026-12-03, TestFirstChatRequest_FitsAnEightKWindow).
+var droppedOnSmallWindow = []string{models.ToolDraftSetup, models.ToolTopProcesses}
+
 // KeptOnSmallWindow reports whether a small-window run keeps the named tool.
-// draft_setup is dropped: its schema alone would push the first request of an 8192-token window over its limit, and drafting a
-// schedule is not an everyday-core job for a model on that window.
 func KeptOnSmallWindow(name string) bool {
-	return name != models.ToolDraftSetup && slices.Contains(SmallWindowCategories, models.CategoryOf(name))
+	return !slices.Contains(droppedOnSmallWindow, name) && slices.Contains(SmallWindowCategories, models.CategoryOf(name))
 }
 
 // SmallWindowTools keeps only the small-window tools of base. A run decides once, when it is built, whether it is on

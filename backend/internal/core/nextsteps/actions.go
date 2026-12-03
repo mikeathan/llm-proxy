@@ -152,6 +152,11 @@ var coreActions = []action{
 		},
 	},
 	{
+		id: "top_processes", about: "see what is using CPU and memory now",
+		topics: []topic{topicComputer}, tools: []string{models.ToolTopProcesses}, rerun: true,
+		label: fixed("What is using CPU and memory?"), prompt: fixed("What is using my CPU and memory right now?"),
+	},
+	{
 		id: "host_check_daily", about: "check this computer every day as an automation",
 		topics: []topic{topicComputer}, tools: []string{models.ToolHostCheck, models.ToolDraftSetup},
 		fits:   func(r Run) bool { return slices.Contains(r.Ran, models.ToolHostCheck) },
