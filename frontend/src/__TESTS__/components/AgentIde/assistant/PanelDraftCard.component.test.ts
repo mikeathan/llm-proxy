@@ -39,4 +39,13 @@ describe('PanelDraftCard', () => {
     expect(service.add).not.toHaveBeenCalled()
     expect(w.text()).toContain('Replaced')
   })
+
+  it('lists each button with the exact call it would run', () => {
+    const panel = { ...card().panel, actions: [{ label: 'Restart', tool: 'mcp__nh__restart', args: { target: 'plug' } }] }
+    const w = mount(PanelDraftCard, { props: { card: card({ panel }) }, global: { stubs: { Icon: true } } })
+    const text = w.get('[data-test="panel-draft-actions"]').text()
+    expect(text).toContain('Restart')
+    expect(text).toContain('mcp__nh__restart')
+    expect(text).toContain('plug')
+  })
 })

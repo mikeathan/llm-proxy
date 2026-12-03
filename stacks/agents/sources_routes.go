@@ -22,8 +22,11 @@ const (
 	RouteSources = "/admin/api/sources"
 	// RouteSourcesTest makes one read of a source once and shows what it answered, so the owner can pick its values: a saved source named in
 	// the body, or the entry as typed when the body holds an address; "read" names the read (the first when empty).
-	RouteSourcesTest    = "/admin/api/sources/test"
-	sourcesVaultPurpose = "sources"
+	RouteSourcesTest = "/admin/api/sources/test"
+	// RouteSourcesDiscover looks for a source's API description and lists the reads it offers (ADR-0099); it saves nothing. Like the test
+	// route it may use the sealed sign-in, so it is step-up.
+	RouteSourcesDiscover = "/admin/api/sources/discover"
+	sourcesVaultPurpose  = "sources"
 	// maxSample bounds the answer the test route shows as text.
 	maxSample = 8 * 1024
 	// maxTree bounds the answer the test route hands the form to pick values from; a larger one is shown only as text.
@@ -51,6 +54,8 @@ type sourceBody struct {
 	Reads      []sources.Read `json:"reads"`
 	// Read names the read the test route makes.
 	Read string `json:"read"`
+	// SpecPath is where the discover route looks for the description; empty tries the usual places.
+	SpecPath string `json:"spec_path"`
 }
 
 func (b sourceBody) entryOf() sources.Source {
@@ -119,6 +124,8 @@ func (s *Stack) handleSources(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.sourcesChange
 	case http.MethodDelete + " " + RouteSources:
 		fn = s.sourcesRemove
+	case http.MethodPost + " " + RouteSourcesDiscover:
+		fn = s.sourcesDiscover
 	case http.MethodPost + " " + RouteSourcesTest:
 		fn = s.sourcesTest
 	default:
@@ -276,9 +283,38 @@ func (s *Stack) sourcesTest(ctx context.Context, t *toolsState, req stacksdk.Req
 	return ok(out)
 }
 
+// discoverAnswer is the discover route's answer: what was found, or the problem in fixed words.
+type discoverAnswer struct {
+	OK      bool                 `json:"ok"`
+	Problem string               `json:"problem,omitempty"`
+	Found   *sources.Description `json:"found,omitempty"`
+}
+
+// sourcesDiscover looks for the API description of a saved source, or of the entry as typed (which needs no read yet).
+func (s *Stack) sourcesDiscover(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
+	b, msg := decodeSource(req)
+	if msg != "" {
+		return failure(http.StatusBadRequest, msg)
+	}
+	src, code, msg := s.sourceToReach(ctx, b, sources.Source.ValidateService)
+	if msg != "" {
+		return failure(code, msg)
+	}
+	d, err := t.reader.Discover(ctx, src, b.SpecPath)
+	if err != nil {
+		return ok(discoverAnswer{Problem: sourceMessage(err)})
+	}
+	return ok(discoverAnswer{OK: true, Found: &d})
+}
+
 // sourceToTest is the saved source named in b when b has no address, else b's typed entry checked and with its sign-in sealed in memory.
 // On failure it gives the status and the message.
 func (s *Stack) sourceToTest(ctx context.Context, b sourceBody) (sources.Source, int, string) {
+	return s.sourceToReach(ctx, b, sources.Source.Validate)
+}
+
+// sourceToReach is sourceToTest with the check a typed entry must pass.
+func (s *Stack) sourceToReach(ctx context.Context, b sourceBody, check func(sources.Source) error) (sources.Source, int, string) {
 	if b.URL == "" {
 		list := s.w.settings(ctx).Sources
 		at := slices.IndexFunc(list, func(o sources.Source) bool { return o.Name == b.Name })
@@ -291,7 +327,7 @@ func (s *Stack) sourceToTest(ctx context.Context, b sourceBody) (sources.Source,
 		b.Name = "test"
 	}
 	src := b.entryOf()
-	if err := src.Validate(); err != nil {
+	if err := check(src); err != nil {
 		return sources.Source{}, http.StatusBadRequest, sourceMessage(err)
 	}
 	sealed, msg := s.testSecret(ctx, src, b.Secret)

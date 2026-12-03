@@ -37,7 +37,7 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	}
 	set := s.settingsNow(ctx)
 	out := dataTools(t, set)
-	if !set.PanelsOff && len(readable(out)) > 0 && len(out) < stacksdk.MaxDynamicTools {
+	if !set.PanelsOff && len(readable(out, set.MCPServers)) > 0 && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposePanelTool(set.Panels))
 	}
 	if !set.SourcesOff && len(out) < stacksdk.MaxDynamicTools {
@@ -65,29 +65,47 @@ func dataTools(t *toolsState, set settings) []stacksdk.DynamicTool {
 	return out
 }
 
-// readable is the names a panel piece may read. A saved panel calls its tools without asking, so only tools that never ask qualify: an HTTP
-// source, or a tool of an MCP server set to Allow. A guide is words for the model, not data.
-func readable(tools []stacksdk.DynamicTool) map[string]bool {
+// readable is the names a panel piece may read. A saved panel calls its tools without asking, so only tools the owner lets through qualify: an
+// HTTP source, a tool of an MCP server set to Allow, or one tool of a server set to Ask that the owner lets panels read (Server.PanelTools,
+// ADR-0099). A guide is words for the model, not data.
+func readable(tools []stacksdk.DynamicTool, servers []mcpclient.Server) map[string]bool {
+	let := panelLetThrough(servers)
 	names := map[string]bool{}
 	for _, tl := range tools {
-		if !tl.Ask && !strings.HasPrefix(tl.Name, mcpclient.GuideToolName("")) {
+		if (!tl.Ask || let[tl.Name]) && !strings.HasPrefix(tl.Name, mcpclient.GuideToolName("")) {
 			names[tl.Name] = true
 		}
 	}
 	return names
 }
 
-// panelProblem is why p cannot be proposed, previewed or saved against the data tools offered now, or "" when it can. A tool of a server that
-// asks first gets the way to allow it, not "not offered".
-func panelProblem(p panels.Panel, data []stacksdk.DynamicTool) string {
-	for _, pc := range p.Pieces {
-		at := slices.IndexFunc(data, func(d stacksdk.DynamicTool) bool { return d.Name == pc.Tool })
-		if at >= 0 && data[at].Ask {
-			return fmt.Sprintf("%s is on an MCP server that asks before each call, and a panel calls its tools without asking: the owner must set that server to Allow under Agents, Tools first", pc.Tool)
+// panelLetThrough is the offered names of the tools the owner lets panels read on servers that ask first. The name carries the server's, so a
+// switch on one server never lets another server's tool through.
+func panelLetThrough(servers []mcpclient.Server) map[string]bool {
+	let := map[string]bool{}
+	for _, srv := range servers {
+		for _, tool := range srv.PanelTools {
+			let[mcpclient.ToolName(srv.Name, tool, stacksdk.MaxDynamicToolName)] = true
 		}
 	}
-	names := readable(data)
+	return let
+}
+
+// panelProblem is why p cannot be proposed, previewed or saved against the data tools offered now, or "" when it can. A tool of a server that
+// asks first gets the two ways to let it through, not "not offered".
+func panelProblem(p panels.Panel, data []stacksdk.DynamicTool, servers []mcpclient.Server) string {
+	names := readable(data, servers)
+	for _, pc := range p.Pieces {
+		at := slices.IndexFunc(data, func(d stacksdk.DynamicTool) bool { return d.Name == pc.Tool })
+		if at >= 0 && data[at].Ask && !names[pc.Tool] {
+			return fmt.Sprintf("%s is on an MCP server that asks before each call, and a panel calls its tools without asking: the owner must set that server to Allow, or let panels read this tool, under Agents, Tools first", pc.Tool)
+		}
+	}
 	if err := p.Validate(func(n string) bool { return names[n] }); err != nil {
+		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
+	}
+	acts := actable(data)
+	if err := p.CheckActionTools(func(n string) bool { return acts[n] }); err != nil {
 		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
 	}
 	return ""
@@ -162,7 +180,8 @@ func (c stackCaller) Call(ctx context.Context, tool string, args json.RawMessage
 	if t == nil {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeUnavailable, "the agents stack is not running")
 	}
-	if !readable(dataTools(t, c.s.settingsNow(ctx)))[tool] {
+	set := c.s.settingsNow(ctx)
+	if !readable(dataTools(t, set), set.MCPServers)[tool] {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the tool is not offered now: its server or source is off or gone")
 	}
 	return c.s.CallDynamic(ctx, tool, args)

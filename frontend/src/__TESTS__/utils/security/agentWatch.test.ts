@@ -11,6 +11,8 @@ describe('agent watch wording', () => {
     expect(agentEventSource({ at: '', kind: 'tool_refused', workspace: 'ws', automation: 'nightly' })).toBe('nightly · ws')
     expect(agentEventSource({ at: '', kind: 'tool_refused', workspace: 'ws' })).toBe('a chat · ws')
     expect(agentEventSource({ at: '', kind: 'secret_found', workspace: 'ws', where: 'a.md' })).toBe('ws') // found by the nightly pass, not a run
+    expect(agentEventText({ at: '', kind: 'panel_action', workspace: '', tool: 'mcp__nh__restart', detail: 'panel tv' })).toBe('You pressed a panel button that ran mcp__nh__restart')
+    expect(agentEventSource({ at: '', kind: 'panel_action', workspace: '', detail: 'panel tv' })).toBe('the dashboard · panel tv')
   })
 
   it('says what the destination watch does for each automation', () => {

@@ -14,6 +14,8 @@ const (
 	KindNewDestination Kind = "new_destination"
 	// KindSecretFound is a credential the nightly pass found in what an agent wrote.
 	KindSecretFound Kind = "secret_found"
+	// KindPanelAction is the owner pressing a panel's button (ADR-0099): Tool is the tool it called, Detail the panel ("panel <id>").
+	KindPanelAction Kind = "panel_action"
 )
 
 // Event is one entry of the record. It holds vetted plain tokens only: never arguments, a URL path, a query, an error text, a model's words

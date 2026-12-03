@@ -6,7 +6,7 @@ import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import StatusTag from "../common/display/StatusTag.vue"
 import {
   MCP_EDIT, MCP_NO_TOOLS, MCP_PROBLEM_ADVICE, MCP_REMOVE, MCP_STATUS_LABELS, MCP_STATUS_STATE, MCP_TEST_LABEL, MCP_TEST_RESULT_OK, MCP_TOOL_OFF_HINT, MCP_TOOLS_HIDE,
-  MCP_TOOLS_SHOW, MCP_TRUST_HINTS, MCP_TRUST_LABEL, MCP_TRUST_LABELS, mcpToolCount,
+  MCP_TOOLS_SHOW, MCP_TRUST_HINTS, MCP_TRUST_LABEL, MCP_TRUST_LABELS, mcpToolCount, MCP_PANEL_READ, MCP_PANEL_READ_HINT,
 } from "../../constants/mcp"
 import { MCP_TRUSTS } from "../../types/mcp"
 import type { McpProblem, McpServer, McpTrust } from "../../types/mcp"
@@ -22,6 +22,7 @@ const emit = defineEmits<{
   (e: "enable", on: boolean): void
   (e: "trust", trust: McpTrust): void
   (e: "tool", name: string, off: boolean): void
+  (e: "panel", name: string, on: boolean): void
 }>()
 
 const TRUST_OPTIONS: ChoiceOption[] = MCP_TRUSTS.map((value) => ({ value, label: MCP_TRUST_LABELS[value] }))
@@ -91,12 +92,17 @@ const testProblem = computed(() => (props.test?.problem_code ? MCP_PROBLEM_ADVIC
 
     <div v-if="showTools" :id="toolsId" class="flex flex-col gap-1 rounded-[var(--radius-md)] bg-canvas p-2" data-test="mcp-tools">
       <p class="m-0 px-1 text-[length:var(--text-small)] text-faint">{{ MCP_TOOL_OFF_HINT }}</p>
+      <p v-if="server.trust === 'ask'" class="m-0 px-1 text-[length:var(--text-small)] text-faint" data-test="mcp-panel-hint">{{ MCP_PANEL_READ_HINT }}</p>
       <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
         <li v-for="tool in server.tools" :key="tool.name" class="flex items-start gap-3 px-1 py-2" :data-test="'mcp-tool-' + tool.name">
           <BaseToggle :model-value="!tool.disabled" :label="'Offer ' + tool.name" hide-label class="max-sm:min-h-11" :disabled="busy" @update:model-value="emit('tool', tool.name, !$event)" />
           <span class="flex min-w-0 flex-col gap-0.5">
             <span class="break-all font-mono text-[length:var(--text-small)] text-primary">{{ tool.name }}</span>
             <span v-if="tool.description" class="line-clamp-2 text-[length:var(--text-small)] text-muted">{{ tool.description }}</span>
+            <label v-if="server.trust === 'ask' && !tool.disabled && tool.name !== 'guide'" class="inline-flex min-h-11 items-center gap-2 self-start text-[length:var(--text-small)] text-secondary sm:min-h-0">
+              <input type="checkbox" :checked="!!tool.panel_read" :disabled="busy" :data-test="'mcp-panel-read-' + tool.name" @change="emit('panel', tool.name, ($event.target as HTMLInputElement).checked)" />
+              {{ MCP_PANEL_READ }}
+            </label>
           </span>
         </li>
         <li v-if="!server.tools.length" class="px-1 py-2 text-[length:var(--text-small)] text-muted">{{ MCP_NO_TOOLS }}</li>

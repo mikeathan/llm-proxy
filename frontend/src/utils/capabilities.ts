@@ -1,5 +1,5 @@
 import type { RouteLocationNamedRaw } from 'vue-router'
-import { toNetworkSettings, toSettings, toWorkspaceSection } from '../router/routes'
+import { toAgents, toNetworkSettings, toSettings, toWorkspaceSection } from '../router/routes'
 import type { CapabilityFixTo } from '../types/capabilities'
 
 /** The words on the link beside a line that waits on the owner, by where the fix is made. */
@@ -8,6 +8,7 @@ export const CAPABILITY_FIX_LABEL: Record<CapabilityFixTo, string> = {
   scan_ranges: 'Open scan ranges',
   scan_profiles: 'Open scan settings',
   guardrails: 'Open guardrails',
+  agent_tools: 'Open Agents · Tools',
 }
 
 /** The screen's own route for a fix; the server names the place, never a path. */
@@ -20,5 +21,7 @@ export function capabilityFixRoute(fixTo: CapabilityFixTo, workspace: string): R
       return toNetworkSettings('scanning')
     case 'guardrails':
       return toSettings('guardrails')
+    case 'agent_tools':
+      return toAgents('tools')
   }
 }

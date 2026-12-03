@@ -4,13 +4,14 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import FormField from "../common/forms/FormField.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import SourceReadEditor from "./SourceReadEditor.vue"
-import { blankRead } from "../../domain/sources"
+import SourceDiscover from "./SourceDiscover.vue"
+import { addCandidates, blankRead } from "../../domain/sources"
 import {
   SOURCE_AUTH_LABEL, SOURCE_AUTH_LABELS, SOURCE_CANCEL, SOURCE_FIELD_ABOUT, SOURCE_FIELD_ABOUT_HINT, SOURCE_FIELD_HEADER, SOURCE_FIELD_NAME,
   SOURCE_FIELD_NAME_HINT, SOURCE_FIELD_SECRET, SOURCE_FIELD_URL, SOURCE_FIELD_URL_HINT, SOURCE_READ_ADD, SOURCE_READS_HINT, SOURCE_READS_LABEL, SOURCE_SAVE_ADD,
   SOURCE_SAVE_EDIT, SOURCE_SECRET_HOST_CHANGED, SOURCE_SECRET_KEEP, SOURCE_SECRET_NEW,
 } from "../../constants/panels"
-import type { HttpSource, SourceAuthKind, SourceForm, SourceReadForm, SourceTestAnswer } from "../../types/panels"
+import type { HttpSource, SourceAuthKind, SourceCandidate, SourceForm, SourceReadForm, SourceTestAnswer } from "../../types/panels"
 import type { ChoiceOption } from "../../types/ui"
 
 // The add and edit form of one HTTP source: the service's address and sign-in, then its reads (ADR-0098). The key is typed here and sent once:
@@ -43,6 +44,8 @@ const canTest = computed(() => props.modelValue.url.trim() !== "" && (!secretReq
 const setRead = (i: number, read: SourceReadForm) => set("reads", props.modelValue.reads.map((r, j) => (j === i ? read : r)))
 const addRead = () => set("reads", [...props.modelValue.reads, blankRead()])
 const removeRead = (i: number) => set("reads", props.modelValue.reads.filter((_, j) => j !== i))
+const addFound = (picked: SourceCandidate[]) => set("reads", addCandidates(props.modelValue.reads, picked, MAX_READS))
+const room = computed(() => MAX_READS - props.modelValue.reads.filter((r) => r.path.trim() !== "").length)
 const testOf = (r: SourceReadForm) => (props.test && props.testedRead === r.name.trim() ? props.test : null)
 </script>
 
@@ -88,6 +91,7 @@ const testOf = (r: SourceReadForm) => (props.test && props.testedRead === r.name
     <section class="flex flex-col gap-2" aria-labelledby="source-reads-label">
       <span id="source-reads-label" class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_READS_LABEL }}</span>
       <p class="m-0 text-[length:var(--text-small)] text-faint">{{ SOURCE_READS_HINT }}</p>
+      <SourceDiscover :form="modelValue" :can-run="canTest" :room="room" @add="addFound" />
       <SourceReadEditor
         v-for="(r, i) in modelValue.reads" :key="i" :model-value="r" :index="i" :removable="modelValue.reads.length > 1"
         :can-test="canTest" :testing="testing && testedRead === r.name.trim()" :test="testOf(r)"

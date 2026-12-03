@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-02
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 related_specs: [SPEC-008, SPEC-003, SPEC-006]
 constitution_references: [I.5, V.2, V.3]
 related_plans: [sources-and-panels.md]
@@ -10,7 +10,7 @@ evidence: Vertex checks 2026-12-02 on v0.157.0 (#357). A, the guide is read firs
 
 # Services and panel fixes: one sign-in for many reads, drafts that replace, panels you can set
 
-**Status:** active. Owner, 2026-12-02: "go on, continue with all the work planned", and they asked for refresh settings on each card.
+**Status:** partial: merged (#358, `a1e44421`) and deployed; the owner checks are left. Owner, 2026-12-02: "go on, continue with all the work planned", and they asked for refresh settings on each card.
 Branch `sources-services-and-panel-fixes` from origin/main 35fbef2a.
 
 ## Decisions
@@ -52,9 +52,9 @@ Branch `sources-services-and-panel-fixes` from origin/main 35fbef2a.
 
 ## Remaining Work
 
-Slices 1-9 are built on branch `sources-services-and-panel-fixes` (v0.158.0), uncommitted. Back-end, front-end and harness checks pass. What is left needs the owner:
+Slices 1-9 are built and merged (#358, v0.158.0, `a1e44421`), and the owner reports them deployed. Items 2 to 5 below are the owner's; they are also items 6 to 9 of [the Feature Builder handoff](feature-builder-tier-a-handoff-2026-12-02.md), which is the list to work from.
 
-1. Review, commit and merge. Then deploy to vertex.
+1. ~~Review, commit and merge, then deploy to vertex.~~ Done 2026-12-02.
 2. **Jellyfin.** Edit the `jellyfin` source:
    - set the address to the base `http://192.168.50.10:8096`;
    - add the reads `counts` → `/Items/Counts`, `playing` → `/Sessions` and `info` → `/System/Info`;

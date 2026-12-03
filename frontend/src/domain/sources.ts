@@ -1,4 +1,4 @@
-import type { HttpSource, SourceBody, SourceDraft, SourceField, SourceForm, SourceReadForm } from '../types/panels'
+import type { HttpSource, SourceBody, SourceCandidate, SourceDraft, SourceField, SourceForm, SourceReadForm } from '../types/panels'
 
 // The source form's shape and the paths the answer tree offers (ADR-0098). A path follows the stack's closed grammar: keys joined by dots,
 // [n] for a list position; a key that holds a dot or a bracket cannot be named, so the tree does not offer it.
@@ -57,4 +57,24 @@ export function bodyOf(f: SourceForm): SourceBody {
 export function readLine(r: { name: string; about?: string; fields?: SourceField[] }): string {
   const what = r.fields?.length ? r.fields.map((f) => f.label || f.path).join(', ') : r.about ?? ''
   return what ? `${r.name}: ${what}` : r.name
+}
+
+/**
+ * The form's reads with the picked candidates of an API description added (ADR-0099): a read left blank (no path) gives way, a path the form
+ * already has is not added twice, a name already taken gets a number, and the total stays within max.
+ */
+export function addCandidates(reads: SourceReadForm[], picked: SourceCandidate[], max: number): SourceReadForm[] {
+  const out = reads.filter((r) => r.path.trim() !== '')
+  const names = new Set(out.map((r) => r.name.trim()))
+  const paths = new Set(out.map((r) => r.path.trim()))
+  for (const c of picked) {
+    if (out.length >= max) break
+    if (paths.has(c.path)) continue
+    let name = c.name
+    for (let n = 2; names.has(name); n++) name = `${c.name.slice(0, 24 - String(n).length - 1)}-${n}`
+    names.add(name)
+    paths.add(c.path)
+    out.push({ name, path: c.path, about: c.about ?? '', fields: [] })
+  }
+  return out.length ? out : reads
 }

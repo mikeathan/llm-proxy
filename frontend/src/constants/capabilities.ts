@@ -19,6 +19,7 @@ export const CAPABILITY_AREA_ICON: Record<string, string> = {
   network: 'globe',
   computer: 'computer',
   reminders: 'bell',
+  services: 'tool',
 }
 export const CAPABILITY_AREA_ICON_FALLBACK = 'tool'
 

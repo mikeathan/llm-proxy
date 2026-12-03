@@ -184,6 +184,7 @@ func TestPanels_WritesAreStepUp(t *testing.T) {
 	want := map[string]bool{
 		"POST " + RouteSources: true, "PUT " + RouteSources: true, "DELETE " + RouteSources: true, "POST " + RouteSourcesTest: true,
 		"POST " + RoutePanels: true, "PUT " + RoutePanels: true, "DELETE " + RoutePanels: true, "POST " + RoutePanelPreview: true,
+		"POST " + RoutePanelAction: true, "POST " + RouteSourcesDiscover: true,
 		"GET " + RouteSources: false, "GET " + RoutePanels: false, "GET " + RoutePanelData: false,
 	}
 	for _, r := range m.Routes {
@@ -206,7 +207,7 @@ func TestReadable_OnlyToolsThatNeverAsk(t *testing.T) {
 		{Name: "mcp__home__query"},
 		{Name: "source__pihole"},
 		{Name: mcpclient.GuideToolName("home")},
-	})
+	}, nil)
 	if len(got) != 2 || !got["mcp__home__query"] || !got["source__pihole"] {
 		t.Fatalf("readable = %v", got)
 	}
@@ -216,13 +217,36 @@ func TestReadable_OnlyToolsThatNeverAsk(t *testing.T) {
 func TestPanelProblem_AnAskToolSaysHowToAllowIt(t *testing.T) {
 	data := []stacksdk.DynamicTool{{Name: "mcp__files__read", Ask: true, Source: "files"}, {Name: "source__pihole"}}
 	p := panels.Panel{Title: "Files", Pieces: []panels.Piece{{Kind: panels.KindText, Title: "Read", Tool: "mcp__files__read"}}}.Normalize()
-	msg := panelProblem(p, data)
-	if !strings.Contains(msg, "mcp__files__read") || !strings.Contains(msg, "Allow") {
+	msg := panelProblem(p, data, nil)
+	if !strings.Contains(msg, "mcp__files__read") || !strings.Contains(msg, "Allow") || !strings.Contains(msg, "panels read this tool") {
 		t.Fatalf("message = %q", msg)
 	}
 	p.Pieces[0].Tool = "source__pihole"
-	if msg := panelProblem(p, data); msg != "" {
+	if msg := panelProblem(p, data, nil); msg != "" {
 		t.Fatalf("a source is readable: %q", msg)
+	}
+}
+
+// The owner may let panels read one tool of a server that asks first (Server.PanelTools): that tool is readable, the server's others are
+// not, and a chat still asks before each call (the tool keeps Ask).
+func TestReadable_PanelToolsOfAnAskServer(t *testing.T) {
+	servers := []mcpclient.Server{{Name: "files", Trust: mcpclient.TrustAsk, PanelTools: []string{"read"}}}
+	data := []stacksdk.DynamicTool{{Name: "mcp__files__read", Ask: true, Source: "files"}, {Name: "mcp__files__rm", Ask: true, Source: "files"}}
+	got := readable(data, servers)
+	if len(got) != 1 || !got["mcp__files__read"] {
+		t.Fatalf("readable = %v", got)
+	}
+	p := panels.Panel{Title: "Files", Pieces: []panels.Piece{{Kind: panels.KindText, Title: "Read", Tool: "mcp__files__read"}}}.Normalize()
+	if msg := panelProblem(p, data, servers); msg != "" {
+		t.Fatalf("a tool panels may read is accepted: %q", msg)
+	}
+	p.Pieces[0].Tool = "mcp__files__rm"
+	if msg := panelProblem(p, data, servers); !strings.Contains(msg, "Allow") {
+		t.Fatalf("another tool of the server is still refused: %q", msg)
+	}
+	other := []mcpclient.Server{{Name: "other", PanelTools: []string{"read"}}}
+	if got := readable(data, other); len(got) != 0 {
+		t.Fatalf("a switch on one server lets nothing of another through: %v", got)
 	}
 }
 

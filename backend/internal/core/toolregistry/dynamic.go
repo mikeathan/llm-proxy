@@ -208,3 +208,76 @@ func schemaRequiredFirst(schema map[string]any) {
 }
 
 var _ DynamicTools = (*StackTools)(nil)
+
+// maxServiceText bounds a service's name, problem and each part's words, in runes.
+const maxServiceText = 120
+
+// Services is what the stack reports about the owner's services (ADR-0099), for the capability panel: bounded to stacksdk's limits, every text
+// cleaned, a service of a kind or status the core does not know left out, and an MCP part whose name is not a valid tool name dropped. A stack
+// that does not report services, or does not answer in time, gives none.
+func (s *StackTools) Services(ctx context.Context) []stacksdk.Service {
+	src, ok := s.source().(stacksdk.ServiceSource)
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, dynamicListTimeout)
+	defer cancel()
+	got, err := src.Services(ctx)
+	if err != nil {
+		logging.Warn("a stack's services could not be listed", "error", err)
+		return nil
+	}
+	out := make([]stacksdk.Service, 0, min(len(got), stacksdk.MaxServices))
+	for _, sv := range got {
+		if len(out) == stacksdk.MaxServices {
+			break
+		}
+		if clean, ok := cleanService(sv); ok {
+			out = append(out, clean)
+		}
+	}
+	return out
+}
+
+func cleanService(sv stacksdk.Service) (stacksdk.Service, bool) {
+	switch {
+	case sv.Kind != stacksdk.ServiceMCP && sv.Kind != stacksdk.ServiceHTTP:
+		return stacksdk.Service{}, false
+	case sv.Status != stacksdk.ServiceReady && sv.Status != stacksdk.ServiceFailing && sv.Status != stacksdk.ServiceOff:
+		return stacksdk.Service{}, false
+	}
+	out := stacksdk.Service{
+		Kind: sv.Kind, Name: oneLine(sv.Name), Status: sv.Status, Problem: oneLine(sv.Problem),
+		Ask: sv.Ask, Guide: sv.Guide, Panel: sv.Panel,
+	}
+	if stacksdk.ValidDynamicToolName(sv.Tool) {
+		out.Tool = sv.Tool
+	}
+	if out.Name == "" {
+		return stacksdk.Service{}, false
+	}
+	out.Parts = cleanParts(sv.Kind, sv.Parts)
+	return out, true
+}
+
+// cleanParts keeps at most MaxServiceParts parts with a name; an MCP server's part is a tool, so its name must be a valid tool name.
+func cleanParts(kind string, parts []stacksdk.ServicePart) []stacksdk.ServicePart {
+	var out []stacksdk.ServicePart
+	for _, p := range parts {
+		if len(out) == stacksdk.MaxServiceParts {
+			break
+		}
+		if kind == stacksdk.ServiceMCP && !stacksdk.ValidDynamicToolName(p.Name) {
+			continue
+		}
+		if name := oneLine(p.Name); name != "" {
+			out = append(out, stacksdk.ServicePart{Name: name, About: oneLine(p.About)})
+		}
+	}
+	return out
+}
+
+// oneLine is a stack's text on one line, cleaned and cut to maxServiceText bytes.
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(stacksdk.CleanText(s, maxServiceText)), " ")
+}

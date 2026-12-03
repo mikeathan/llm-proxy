@@ -6,6 +6,7 @@ import PanelPieces from "../../panels/PanelPieces.vue"
 import { usePanelDraftActions } from "../../../composables/panels/usePanelDraftActions"
 import { argsText } from "../../../domain/panels"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
+import { PANEL_DRAFT_ACTIONS } from "../../../constants/panels"
 import { toDashboard } from "../../../router/routes"
 import type { PanelDraftCard } from "../../../types/panels"
 
@@ -49,6 +50,17 @@ const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status",
           <span v-if="argsText(p.args)" class="w-full font-mono text-muted break-all" data-test="panel-draft-args">with {{ argsText(p.args) }}</span>
         </li>
       </ul>
+      <template v-if="card.panel.actions?.length">
+        <p class="m-0 text-secondary">{{ PANEL_DRAFT_ACTIONS }}</p>
+        <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-small)]" data-test="panel-draft-actions">
+          <li v-for="(a, i) in card.panel.actions" :key="i" class="flex flex-wrap gap-x-2">
+            <span class="text-primary break-words">{{ a.label }}</span>
+            <span class="text-muted">runs</span>
+            <span class="font-mono text-secondary break-all">{{ a.tool }}</span>
+            <span v-if="argsText(a.args)" class="w-full font-mono text-muted break-all">with {{ argsText(a.args) }}</span>
+          </li>
+        </ul>
+      </template>
       <PanelPieces v-if="preview" :pieces="preview.pieces" />
       <p v-if="message" class="m-0 text-state-error" role="alert" data-test="panel-draft-error">{{ message }}</p>
       <div class="flex flex-wrap gap-2">

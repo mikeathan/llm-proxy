@@ -1,7 +1,7 @@
 ---
-status: active
+status: partial
 date: 2026-12-02
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 related_specs: [SPEC-008, SPEC-003, SPEC-006]
 constitution_references: [I.1, I.2, I.5, III.6, IV.6, V.2, V.3]
 related_plans: [feature-builder-plugins.md, feature-builder-tier-a-design.md, mcp-in-agents-stack.md]
@@ -10,7 +10,7 @@ evidence: Read 2026-12-02 - stacks/agents (mcp.go, mcpclient conn/pool), stacks/
 
 # Sources and panels: connect what you run, ask it, and get a panel for it
 
-**Status:** active (owner asked 2026-12-02: "build layer 1 and 2 and fix this thing with the mcp you found. all in one pr").
+**Status:** partial: built and merged (#357); archive after the owner checks. Owner asked 2026-12-02: "build layer 1 and 2 and fix this thing with the mcp you found. all in one pr".
 This replaces "Tier D first" as the next step of [feature-builder-plugins.md](feature-builder-plugins.md): no model-written code runs; a
 source and a panel are data the owner saves with the passphrase.
 

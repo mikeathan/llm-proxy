@@ -31,3 +31,8 @@ _None recorded yet._
   plus named reads; an HTML answer is "a web page, not data"; a value path starting with `/` is refused. (ADR-0098)
 - 2026-12-02 — A redraft of a saved panel took a new id (`tv-2`) and was added beside the old one. `propose_panel` now takes
   `replaces` and lists the saved panels in its description (kept under the 1024-byte description bound: `TestProposePanelTool_DescriptionFitsWithManyPanels`).
+- 2026-12-03 — Panel buttons, `panel_tools` and OpenAPI reads were built without a live service (ADR-0099). Not verified: which description path
+  Jellyfin, Immich and Pi-hole publish (`sources.SpecPaths`), and whether Pi-hole v6 publishes JSON (YAML is refused with "add reads by hand").
+  Traps: `panelViews.stale` must clear the kept key after a press, or the card shows the view from before it; the press floor is keyed by
+  panel id and button index, and `savePanels` forgets it (`stacks/agents/panel_actions.go`). `CleanText` keeps newlines, so service text
+  sent to the capability panel goes through `oneLine` (`core/toolregistry/dynamic.go`).

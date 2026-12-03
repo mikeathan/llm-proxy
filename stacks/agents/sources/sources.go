@@ -111,20 +111,35 @@ func (s Source) Normalize() Source {
 
 // Validate checks every part of an entry.
 func (s Source) Validate() error {
-	if !namePattern.MatchString(s.Name) {
-		return invalid("the name must be lower-case letters, digits and hyphens, start with a letter and be at most %d characters", maxNameLen)
-	}
-	if utf8.RuneCountInString(s.About) > maxAboutLen {
-		return invalid("what it answers must be at most %d characters", maxAboutLen)
-	}
-	base, err := validateBase(s.URL)
+	base, err := s.validateService()
 	if err != nil {
 		return err
 	}
-	if err := s.Auth.Validate(); err != nil {
-		return fmt.Errorf("%w: %s", ErrInvalid, strings.TrimPrefix(err.Error(), mcpclient.ErrInvalid.Error()+": "))
-	}
 	return validateReads(base, s.Reads)
+}
+
+// ValidateService checks the parts of an entry that reach the service (name, base address, sign-in), not its reads: enough to look for its
+// API description before any read is added.
+func (s Source) ValidateService() error {
+	_, err := s.validateService()
+	return err
+}
+
+func (s Source) validateService() (*url.URL, error) {
+	if !namePattern.MatchString(s.Name) {
+		return nil, invalid("the name must be lower-case letters, digits and hyphens, start with a letter and be at most %d characters", maxNameLen)
+	}
+	if utf8.RuneCountInString(s.About) > maxAboutLen {
+		return nil, invalid("what it answers must be at most %d characters", maxAboutLen)
+	}
+	base, err := validateBase(s.URL)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Auth.Validate(); err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrInvalid, strings.TrimPrefix(err.Error(), mcpclient.ErrInvalid.Error()+": "))
+	}
+	return base, nil
 }
 
 // validateBase checks the service's base address: http or https, a host, no user, query or fragment (a query belongs to a read).
@@ -528,15 +543,46 @@ func (r *Reader) get(ctx context.Context, s Source, addr string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	hc, err := r.http.Client(stacksdk.HTTPOptions{})
-	if err != nil {
-		return nil, ErrUnreachable
-	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
+	raw, status, contentType, err := r.send(ctx, headers, addr, maxBodyBytes)
+	switch {
+	case errors.Is(err, errOverLimit):
+		return nil, ErrTooLarge
+	case err != nil:
+		return nil, err
+	case status < 200 || status > 299:
+		return nil, fmt.Errorf("%w (HTTP %d)", ErrStatus, status)
+	}
+	var v any
+	if json.Unmarshal(raw, &v) == nil {
+		return v, nil
+	}
+	if isWebPage(contentType, raw) {
+		return nil, ErrWebPage
+	}
+	return stacksdk.CleanText(string(raw), maxRawBytes), nil
+}
+
+// errOverLimit is an answer longer than the caller's bound.
+var errOverLimit = errors.New("the answer is over the bound")
+
+// request is send without the answer's type.
+func (r *Reader) request(ctx context.Context, headers map[string]string, addr string, limit int) ([]byte, int, error) {
+	raw, status, _, err := r.send(ctx, headers, addr, limit)
+	return raw, status, err
+}
+
+// send makes one GET through the guard with the given headers and reads at most limit bytes of the answer. Its failures are fixed phrases:
+// the transport's own error names the address, so it is never handed on.
+func (r *Reader) send(ctx context.Context, headers map[string]string, addr string, limit int) ([]byte, int, string, error) {
+	hc, err := r.http.Client(stacksdk.HTTPOptions{})
+	if err != nil {
+		return nil, 0, "", ErrUnreachable
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
 	if err != nil {
-		return nil, ErrUnreachable
+		return nil, 0, "", ErrUnreachable
 	}
 	req.Header.Set("Accept", "application/json, text/plain;q=0.8, */*;q=0.5")
 	for k, v := range headers {
@@ -544,27 +590,20 @@ func (r *Reader) get(ctx context.Context, s Source, addr string) (any, error) {
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, failureOf(ctx, err)
+		return nil, 0, "", failureOf(ctx, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("%w (HTTP %d)", ErrStatus, resp.StatusCode)
+		return nil, resp.StatusCode, "", nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
-		return nil, failureOf(ctx, err)
+		return nil, 0, "", failureOf(ctx, err)
 	}
-	if len(raw) > maxBodyBytes {
-		return nil, ErrTooLarge
+	if len(raw) > limit {
+		return nil, resp.StatusCode, "", errOverLimit
 	}
-	var v any
-	if json.Unmarshal(raw, &v) == nil {
-		return v, nil
-	}
-	if isWebPage(resp.Header.Get("Content-Type"), raw) {
-		return nil, ErrWebPage
-	}
-	return stacksdk.CleanText(string(raw), maxRawBytes), nil
+	return raw, resp.StatusCode, resp.Header.Get("Content-Type"), nil
 }
 
 // isWebPage says an answer is an HTML page: by its type, or by how it starts.

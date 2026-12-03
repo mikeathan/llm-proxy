@@ -113,7 +113,7 @@ async function quietly(change: Promise<boolean>): Promise<void> {
             v-else
             :server="server" :busy="m.saving.value" :testing="m.testing.value === server.name" :test="m.tests.value[server.name]"
             @edit="openEdit(server)" @remove="askRemove(server)" @test="m.testSaved(server.name)"
-            @enable="quietly(m.setEnabled(server, $event))" @trust="quietly(m.setTrust(server, $event))" @tool="(name, off) => quietly(m.setToolOff(server, name, off))"
+            @enable="quietly(m.setEnabled(server, $event))" @trust="quietly(m.setTrust(server, $event))" @tool="(name, off) => quietly(m.setToolOff(server, name, off))" @panel="(name, on) => quietly(m.setPanelRead(server, name, on))"
           />
         </li>
       </ul>

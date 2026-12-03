@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from '../../constants/api'
-import type { PanelDef, PanelsAnswer, PanelView } from '../../types/panels'
+import type { PanelDef, PanelPressAnswer, PanelsAnswer, PanelView } from '../../types/panels'
 import { del, get, post, put } from '../httpClient'
 
 // Saving, removing and previewing a panel need the passphrase again (a saved panel calls its tools without asking); reading its data does not.
@@ -11,4 +11,6 @@ export const PanelsService = {
   change: (panel: PanelDef): Promise<PanelDef> => put<PanelDef>(API_ENDPOINTS.panels, panel),
   remove: (id: string): Promise<void> => del<void>(`${API_ENDPOINTS.panels}?id=${encodeURIComponent(id)}`),
   preview: (panel: PanelDef): Promise<PanelView> => post<PanelView>(API_ENDPOINTS.panelPreview, panel),
+  /** Presses one button of a saved panel; it asks for the passphrase, and the server runs the button's saved call once. */
+  press: (id: string, action: number): Promise<PanelPressAnswer> => post<PanelPressAnswer>(API_ENDPOINTS.panelAction, { id, action }),
 }

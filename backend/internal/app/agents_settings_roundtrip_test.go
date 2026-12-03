@@ -16,7 +16,12 @@ import (
 func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 	doc := map[string]any{
 		"sources_off": true,
-		"panels_off":  true,
+		"mcp_servers": []mcpclient.Server{{
+			Name: "nh", URL: "http://192.168.50.241/api/mcp", Enabled: true, Trust: mcpclient.TrustAsk,
+			Auth: mcpclient.Auth{Kind: mcpclient.AuthBearer, Sealed: "sealed"}, CACert: "/etc/ca.pem",
+			DisabledTools: []string{"rm"}, PanelTools: []string{"query_device"},
+		}},
+		"panels_off": true,
 		"http_sources": []sources.Source{{
 			Name: "pihole", About: "Ad blocking", URL: "http://192.168.50.2", Enabled: true,
 			Auth:  mcpclient.Auth{Kind: mcpclient.AuthHeader, Header: "X-Api-Key", Sealed: "sealed"},
@@ -28,6 +33,7 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 				Path: "data", Unit: "u", Good: []string{"ok"}, Label: "l", Value: "v", X: "x", Time: "t",
 				Columns: []panels.Column{{Label: "Metric", Path: "expose", Unit: "c"}},
 			}},
+			Actions: []panels.Action{{Label: "Restart", Tool: "mcp__nh__restart", Args: json.RawMessage(`{"target":"plug"}`)}},
 		}},
 	}
 	in, err := json.Marshal(doc)
@@ -43,10 +49,11 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	type stackSide struct {
-		SourcesOff bool             `json:"sources_off"`
-		PanelsOff  bool             `json:"panels_off"`
-		Sources    []sources.Source `json:"http_sources"`
-		Panels     []panels.Panel   `json:"panels"`
+		SourcesOff bool               `json:"sources_off"`
+		MCPServers []mcpclient.Server `json:"mcp_servers"`
+		PanelsOff  bool               `json:"panels_off"`
+		Sources    []sources.Source   `json:"http_sources"`
+		Panels     []panels.Panel     `json:"panels"`
 	}
 	var want, got stackSide
 	if err := json.Unmarshal(in, &want); err != nil {

@@ -30,7 +30,7 @@ func TestCapabilityHandlerAsksForTheWorkspacesFactsAndServesThePanel(t *testing.
 		t.Fatalf("code %d, asked %q", rec.Code, asked)
 	}
 	var p capabilities.Panel
-	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || len(p.Areas) != 4 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || len(p.Areas) != 5 {
 		t.Fatalf("panel = %+v, err %v", p, err)
 	}
 	if p.Areas[0].Summary != "workspace-1 only" {

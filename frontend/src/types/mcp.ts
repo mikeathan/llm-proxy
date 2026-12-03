@@ -22,6 +22,8 @@ export interface McpTool {
   name: string
   description?: string
   disabled?: boolean
+  /** Panels may read this tool of a server set to Ask without asking (ADR-0099). */
+  panel_read?: boolean
 }
 
 export interface McpServer {
@@ -46,6 +48,8 @@ export interface McpServer {
   tools: McpTool[]
   /** The names of the tools the owner switched off, kept even while the server is down and lists none. */
   disabled_tools: string[]
+  /** The tools of a server set to Ask that panels may read without asking, kept for the same reason. */
+  panel_tools?: string[]
 }
 
 /** What the list route answers: the module's switch, so the page can say why nothing runs, and the servers. */
@@ -69,6 +73,8 @@ export interface McpServerForm {
 export interface McpServerBody extends Omit<McpServerForm, 'secret'> {
   enabled: boolean
   disabled_tools: string[]
+  /** Sent on every write the screen makes, so a change elsewhere keeps the owner's panel switches. */
+  panel_tools?: string[]
   secret?: string
 }
 

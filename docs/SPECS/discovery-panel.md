@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.102"
+version: "2.103"
 status: stable
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,19 @@ supersedes:
 
 ## Changelog
 
+- **2.103 (2026-12-03, v0.159.0)** — **Panel buttons, a per-tool panel switch, Find reads, and your services on the capability panel (ADR-0099, SPEC-008 2.3).**
+  (1) *Panel buttons* (`PanelActions.vue` on `PanelCard.vue`). Each button first shows a confirm dialog with the exact tool and arguments (`argsText`).
+  The server then asks for the passphrase, and the answer is shown as one line of text. The card is then read again. A closed passphrase dialog shows nothing.
+  The draft card (`PanelDraftCard.vue`) lists each drafted button with the call it would run.
+  (2) *Panels may read it* (`McpServerCard.vue`). A checkbox on each offered tool (not `guide`) of a server set to Ask. `useMcpServers.setPanelRead` saves
+  `panel_tools` (passphrase). Every other write of the card sends the current `panel_tools`, so a change elsewhere keeps them.
+  (3) *Find reads* (`SourceDiscover.vue` in `SourceForm.vue`). There is an optional description path and a button that works when Test can.
+  It lists what was found with counts of operations that need a value or were cut, a filter above 8, and checkboxes up to the form's room.
+  **Add n reads** puts them in the form (`domain/sources.addCandidates`: the blank read gives way, the same path is not added twice, a taken name gets `-2`).
+  (4) *Your services* on the capability panel. An area with one line per MCP server and HTTP source. A ready line shows further sentences
+  (`CapabilityItem.more`) as buttons that fill the message box. A line that needs fixing links to **Open Agents · Tools** (`fix_to: agent_tools`).
+  (5) The agent watch says a press as "You pressed a panel button that ran X", from "the dashboard · panel id".
+  Tests: `PanelActions`, `PanelCard`, `PanelDraftCard`, `McpServerCard`, `useMcpServers`, `SourceDiscover`, `domain/sources`, `CapabilityItems`, `agentWatch`.
 - **2.102 (2026-12-02, v0.158.0)** — **Sources are services with reads; panels can be replaced and set from their card (ADR-0098, SPEC-008 2.2).**
   (1) *Source form* (`SourceForm.vue`, `SourceReadEditor.vue`).
   - The address is the service's base. Reads are listed under it, each with a name, a path, its own **Test this read**, and values to pick out.

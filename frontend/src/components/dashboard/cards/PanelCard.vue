@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, toRef } from "vue"
 import PanelPieces from "../../panels/PanelPieces.vue"
+import PanelActions from "../../panels/PanelActions.vue"
 import LoadingState from "../../common/feedback/LoadingState.vue"
 import BaseButton from "../../common/buttons/BaseButton.vue"
 import { usePanelView } from "../../../composables/panels/usePanelView"
@@ -19,7 +20,7 @@ import {
 import type { PanelRefresh } from "../../../types/panels"
 
 // Dashboard card · a panel the owner saved (from the chat or the Agents page). It only reads: each piece is a tool or an HTTP source called
-// with the arguments saved with the passphrase, and what comes back is shown as text. Its footer says when it was read and how often, with
+// with the arguments saved with the passphrase, and what comes back is shown as text. Its buttons, if any, run only when pressed (PanelActions). Its footer says when it was read and how often, with
 // Refresh and Settings: how often it reads, and Delete, which removes the panel and its card from every board. Saving either asks for the
 // passphrase, like every panel change.
 const props = defineProps<{ panelId: string }>()
@@ -82,6 +83,7 @@ async function deletePanel() {
     <template v-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
       <PanelPieces :pieces="view.pieces" />
+      <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-[length:var(--text-small)] text-muted" data-test="panel-card-footer">
         <span :title="formatAbsoluteTime(view.fetched_at)">Updated {{ formatRelativeTime(view.fetched_at) }}</span>
         <span v-if="every" aria-hidden="true">·</span>

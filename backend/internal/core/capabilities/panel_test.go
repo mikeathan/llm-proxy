@@ -149,7 +149,9 @@ func TestBuildPanel_OnlyAReadyLineHasASentenceToSay(t *testing.T) {
 			all[tool] = true
 		}
 	}
-	ready := BuildPanel(Facts{Workspace: "w", Visible: all, GrantedFolders: []string{"/a"}, DeclaredRanges: []string{"10.0.0.0/24"}})
+	all["source__jellyfin"] = true
+	jellyfin := []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Reads: []Part{{Name: "counts"}}, Tools: []Part{{Name: "source__jellyfin"}}}}
+	ready := BuildPanel(Facts{Workspace: "w", Visible: all, GrantedFolders: []string{"/a"}, DeclaredRanges: []string{"10.0.0.0/24"}, Services: jellyfin})
 	for _, a := range ready.Areas {
 		for _, it := range a.Items {
 			if it.Status != StatusReady || strings.TrimSpace(it.Try) == "" {

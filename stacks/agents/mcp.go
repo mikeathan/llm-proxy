@@ -37,10 +37,11 @@ var errMCPOff = stacksdk.Errorf(stacksdk.CodeUnavailable, "MCP servers are switc
 // toolsState is what the Tools and Panels layers hold while the stack runs: the MCP connections, the reader of the HTTP sources and the
 // panels' kept data.
 type toolsState struct {
-	pool   *mcpclient.Pool
-	reader *sources.Reader
-	views  *panelViews
-	host   stacksdk.Host
+	pool    *mcpclient.Pool
+	reader  *sources.Reader
+	views   *panelViews
+	presses *pressFloor
+	host    stacksdk.Host
 }
 
 // startMCP builds the pool over the host's ports under ctx and connects the servers the owner listed, unless the module is off. A host without the
@@ -60,7 +61,7 @@ func (s *Stack) startMCP(ctx context.Context, h stacksdk.Host) {
 		return string(v), err
 	}
 	s.mu.Lock()
-	s.tools = &toolsState{pool: pool, reader: sources.NewReader(h.HTTP, openSource, func() time.Time { return s.now() }), views: newPanelViews(), host: h}
+	s.tools = &toolsState{pool: pool, reader: sources.NewReader(h.HTTP, openSource, func() time.Time { return s.now() }), views: newPanelViews(), presses: newPressFloor(), host: h}
 	s.mu.Unlock()
 	s.reconcileMCP(ctx)
 }
@@ -125,6 +126,7 @@ type serverBody struct {
 	Secret        *string  `json:"secret"`
 	CACert        string   `json:"ca_cert"`
 	DisabledTools []string `json:"disabled_tools"`
+	PanelTools    []string `json:"panel_tools"`
 }
 
 // listAnswer is the answer of the list route: the module's switch, so the page can say why nothing runs, and the servers.
@@ -188,7 +190,7 @@ func (b serverBody) entryOf() mcpclient.Server {
 	return mcpclient.Server{
 		Name: b.Name, URL: b.URL, Enabled: enabled, Trust: mcpclient.Trust(b.Trust),
 		Auth:   mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
-		CACert: b.CACert, DisabledTools: b.DisabledTools,
+		CACert: b.CACert, DisabledTools: b.DisabledTools, PanelTools: b.PanelTools,
 	}.Normalize()
 }
 
