@@ -3,7 +3,7 @@ import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import SourceTestResult from "./SourceTestResult.vue"
 import { labelOf } from "../../domain/sources"
-import { SOURCE_FIELD_ADD, SOURCE_FIELDS_HINT, SOURCE_FIELDS_LABEL, SOURCE_READ_NAME, SOURCE_READ_PATH, SOURCE_READ_TEST } from "../../constants/panels"
+import { SOURCE_DIVIDE_HINT, SOURCE_FIELD_ADD, SOURCE_FIELDS_HINT, SOURCE_FIELDS_LABEL, SOURCE_READ_NAME, SOURCE_READ_PATH, SOURCE_READ_TEST } from "../../constants/panels"
 import type { SourceReadForm, SourceTestAnswer } from "../../types/panels"
 
 // One read of the source form: its name, its path under the address, and the values to pick out — typed, or clicked in the answer of a test.
@@ -18,6 +18,15 @@ const n = computed(() => props.index + 1)
 
 function setField(i: number, key: "label" | "path" | "unit", value: string) {
   set("fields", props.modelValue.fields.map((f, j) => (j === i ? { ...f, [key]: value } : f)))
+}
+// A blank or non-positive entry is no conversion, so the field goes back to having none.
+function setDivide(i: number, text: string) {
+  const n = Number(text)
+  set("fields", props.modelValue.fields.map((f, j) => {
+    if (j !== i) return f
+    const { divide: _gone, ...rest } = f
+    return text.trim() !== "" && Number.isFinite(n) && n > 0 ? { ...rest, divide: n } : rest
+  }))
 }
 const addField = () => set("fields", [...props.modelValue.fields, { label: "", path: "", unit: "" }])
 const removeField = (i: number) => set("fields", props.modelValue.fields.filter((_, j) => j !== i))
@@ -43,11 +52,13 @@ const testable = computed(() => props.canTest && !props.testing && props.modelVa
     <div class="flex flex-col gap-2">
       <span class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_FIELDS_LABEL }}</span>
       <p class="m-0 text-[length:var(--text-small)] text-faint">{{ SOURCE_FIELDS_HINT }}</p>
-      <div v-for="(f, i) in modelValue.fields" :key="i" class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.7fr)_auto] items-center gap-2" data-test="source-field-row">
-        <input :value="f.label" type="text" class="form-control" placeholder="Label" :aria-label="`Label of value ${i + 1}, read ${n}`" autocomplete="off" @input="setField(i, 'label', ($event.target as HTMLInputElement).value)" />
-        <input :value="f.path" type="text" class="form-control font-mono" placeholder="MovieCount" :aria-label="`Path of value ${i + 1}, read ${n}`" autocomplete="off" spellcheck="false" @input="setField(i, 'path', ($event.target as HTMLInputElement).value)" />
+      <p v-if="modelValue.fields.length" class="m-0 text-[length:var(--text-micro)] text-faint" data-test="source-divide-hint">{{ SOURCE_DIVIDE_HINT }}</p>
+      <div v-for="(f, i) in modelValue.fields" :key="i" class="grid grid-cols-2 items-center gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.7fr)_minmax(0,0.8fr)_auto]" data-test="source-field-row">
+        <input :value="f.label" type="text" class="form-control col-span-2 md:col-span-1" placeholder="Label" :aria-label="`Label of value ${i + 1}, read ${n}`" autocomplete="off" @input="setField(i, 'label', ($event.target as HTMLInputElement).value)" />
+        <input :value="f.path" type="text" class="form-control col-span-2 font-mono md:col-span-1" placeholder="MovieCount" :aria-label="`Path of value ${i + 1}, read ${n}`" autocomplete="off" spellcheck="false" @input="setField(i, 'path', ($event.target as HTMLInputElement).value)" />
         <input :value="f.unit ?? ''" type="text" class="form-control" placeholder="Unit" :aria-label="`Unit of value ${i + 1}, read ${n}`" autocomplete="off" @input="setField(i, 'unit', ($event.target as HTMLInputElement).value)" />
-        <BaseButton variant="ghost" size="sm" icon="close" icon-only :label="`Remove value ${i + 1}, read ${n}`" @click="removeField(i)" />
+        <input :value="f.divide ?? ''" type="number" min="0" step="any" class="form-control" placeholder="Divide by" :aria-label="`Divide value ${i + 1} by, read ${n}`" autocomplete="off" data-test="source-field-divide" @input="setDivide(i, ($event.target as HTMLInputElement).value)" />
+        <BaseButton variant="ghost" size="sm" icon="close" icon-only class-name="col-span-2 justify-self-end md:col-span-1" :label="`Remove value ${i + 1}, read ${n}`" @click="removeField(i)" />
       </div>
       <div><BaseButton variant="ghost" size="sm" icon="plus" :disabled="modelValue.fields.length >= MAX_FIELDS" data-test="source-field-add" @click="addField">{{ SOURCE_FIELD_ADD }}</BaseButton></div>
     </div>

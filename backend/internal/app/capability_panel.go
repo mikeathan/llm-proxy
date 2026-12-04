@@ -27,6 +27,26 @@ func canDescriber(s *AppServices) func(context.Context, string) (string, error) 
 	}
 }
 
+// capabilityAreasOf is the capabilities tool's grouped answer (ADR-0107): the same panel the screen and /can show, built for the chat's
+// workspace, then cut to the tools this chat is actually shown. The panel is computed for the workspace, but a chat can be narrower (an agent
+// profile, the window fit), so a line is never ready for a tool the model cannot call.
+func capabilityAreasOf(facts func(context.Context, string, string) (capabilities.Facts, error)) func(context.Context) (capabilities.Panel, error) {
+	return func(ctx context.Context) (capabilities.Panel, error) {
+		f, err := facts(ctx, models.GetWorkspaceID(ctx), "")
+		if err != nil {
+			return capabilities.Panel{}, err
+		}
+		if shown, ok := models.ShownToolsFrom(ctx); ok {
+			for name := range f.Visible {
+				if !shown[name] {
+					delete(f.Visible, name)
+				}
+			}
+		}
+		return capabilities.BuildPanel(f), nil
+	}
+}
+
 // capabilityFacts gathers what the capability panel shows for one workspace. Which tools are available comes from the same list the chat
 // is shown (the registry's own gates, then the workspace's guardrails), so a line can never say ready for a tool the model cannot use. The
 // context is an ordinary attended chat: no connector origin, not an unattended run.
@@ -158,6 +178,9 @@ func (s AppServices) StepServices(ctx context.Context) []models.StepService {
 		for _, p := range sv.Parts {
 			if sv.Kind == stacksdk.ServiceHTTP {
 				step.Reads = append(step.Reads, p.Name)
+				if p.Cut {
+					step.Cut = append(step.Cut, p.Name)
+				}
 			} else {
 				step.Tools = append(step.Tools, p.Name)
 			}

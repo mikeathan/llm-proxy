@@ -443,7 +443,13 @@ type Failure struct {
 	Title   string `json:"title"`
 	Problem string `json:"problem"`
 	Excerpt string `json:"excerpt,omitempty"`
+	// Paths are plain values of the answer, those ending like the wrong path first, when the path found nothing: the tool's own keys, so the
+	// model can fix the path and not guess a shape (the first panel draft of a Nodeherder humidity reading dropped "data[0]").
+	Paths []string `json:"paths,omitempty"`
 }
+
+// maxSuggestedPaths bounds the paths a failure offers for a path that found nothing.
+const maxSuggestedPaths = 5
 
 // maxExcerptRunes bounds the start of an answer a failure carries back to the model.
 const maxExcerptRunes = 600
@@ -460,6 +466,9 @@ func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
 		f := Failure{Piece: i + 1, Title: pv.Title, Problem: pv.Problem}
 		if answers[i].body != nil {
 			f.Excerpt = cut(display(answers[i].body), maxExcerptRunes)
+			if pv.gap {
+				f.Paths = pick.Similar(answers[i].body, p.Pieces[i].Path, maxSuggestedPaths)
+			}
 		}
 		out = append(out, f)
 	}

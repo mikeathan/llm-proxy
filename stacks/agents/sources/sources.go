@@ -11,10 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -59,11 +61,14 @@ var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
 // address would print the key (learnings/platform.md, 2026-11-28), so a key goes in a header, sealed (owner decision P5).
 var secretQueryNames = []string{"key", "apikey", "api_key", "api-key", "token", "access_token", "auth", "secret", "password", "pass", "sig", "signature", "appid"}
 
-// Field is one value picked out of a source's answer: what to call it, where it is, and its unit.
+// Field is one value picked out of a source's answer: what to call it, where it is, and its unit. Divide, when set, divides each number
+// the path finds before it is shown (600000000 turns a .NET tick count into minutes); it is the owner's or the draft's, never the model's
+// own arithmetic on a reading.
 type Field struct {
-	Label string `json:"label"`
-	Path  string `json:"path"`
-	Unit  string `json:"unit,omitempty"`
+	Label  string  `json:"label"`
+	Path   string  `json:"path"`
+	Unit   string  `json:"unit,omitempty"`
+	Divide float64 `json:"divide,omitempty"`
 }
 
 // Read is one named request of a source: a path (with its query, if any) under the source's base address, what it answers, and the values
@@ -101,7 +106,7 @@ func (s Source) Normalize() Source {
 		r.About = strings.Join(strings.Fields(r.About), " ")
 		fields := make([]Field, len(r.Fields))
 		for j, f := range r.Fields {
-			fields[j] = Field{Label: strings.TrimSpace(f.Label), Path: strings.TrimSpace(f.Path), Unit: strings.TrimSpace(f.Unit)}
+			fields[j] = Field{Label: strings.TrimSpace(f.Label), Path: strings.TrimSpace(f.Path), Unit: strings.TrimSpace(f.Unit), Divide: f.Divide}
 		}
 		r.Fields = fields
 		reads[i] = r
@@ -265,6 +270,9 @@ func validateFields(fields []Field) error {
 		seen[f.Label] = true
 		if utf8.RuneCountInString(f.Unit) > maxUnitLen {
 			return invalid("a unit is at most %d characters", maxUnitLen)
+		}
+		if f.Divide < 0 || math.IsNaN(f.Divide) || math.IsInf(f.Divide, 0) {
+			return invalid("the value %q divides by a number above zero, or by nothing", f.Label)
 		}
 		if _, err := pick.Parse(f.Path); err != nil {
 			return fmt.Errorf("%w: field %q: %s", ErrInvalid, f.Label, strings.TrimPrefix(err.Error(), pick.ErrInvalid.Error()+": "))
@@ -570,7 +578,30 @@ func pickValue(body any, f Field) Value {
 		return v
 	}
 	got, ok := p.Get(body)
-	v.Value, v.Missing = got, !ok
+	v.Value, v.Missing = scaled(got, f.Divide), !ok
+	return v
+}
+
+// scaled divides the numbers of a picked value by divide (a list of numbers, each), rounded to nine significant digits so a division leaves no
+// float noise for the model to read and a small result (1234 over 1e9) keeps its digits. Text, yes/no and null pass through, and a divide of zero or less is no scale.
+func scaled(v any, divide float64) any {
+	if divide <= 0 {
+		return v
+	}
+	switch x := v.(type) {
+	case float64:
+		rounded, err := strconv.ParseFloat(strconv.FormatFloat(x/divide, 'g', 9, 64), 64)
+		if err != nil {
+			return x / divide
+		}
+		return rounded
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = scaled(e, divide)
+		}
+		return out
+	}
 	return v
 }
 

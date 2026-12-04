@@ -14,11 +14,12 @@ vi.mock('../../../composables/assistant/useAssistant', async () => {
 })
 
 const focusInput = vi.fn()
+const useText = vi.fn()
 const Chat = defineComponent({
   props: { workspaceId: { type: String, required: true }, conversationId: { type: String, default: null }, variant: { type: String, default: 'page' } },
   emits: ['close'],
   setup(props, { emit, expose }) {
-    expose({ focusInput })
+    expose({ focusInput, useText })
     return () => h('div', { 'data-test': 'chat', 'data-ws': props.workspaceId, 'data-conversation': props.conversationId ?? '', 'data-variant': props.variant }, [
       h('button', { 'data-test': 'chat-close', onClick: () => emit('close') }),
     ])
@@ -58,6 +59,8 @@ describe('AskPanel', () => {
     narrow = false
     openId.value = null
     focusInput.mockReset()
+    useText.mockReset()
+    useAskPanel().pending.value = ''
     useLastWorkspace().remember('demo')
   })
   afterEach(() => {
@@ -151,5 +154,28 @@ describe('AskPanel', () => {
     await router.push('/dashboard')
     await flushPromises()
     expect(w.find('[data-test="chat"]').exists()).toBe(false)
+  })
+
+  it('puts a sentence a page asked for in the message box once, when the panel was shut', async () => {
+    await mountPanel()
+    useAskPanel().ask('Fix my card')
+    await flushPromises()
+    expect(useText).toHaveBeenCalledTimes(1)
+    expect(useText).toHaveBeenCalledWith('Fix my card')
+    expect(useAskPanel().pending.value).toBe('')
+  })
+
+  it('puts it in the box when the panel is already open, and not again on the next open', async () => {
+    await mountPanel()
+    useAskPanel().show()
+    await flushPromises()
+    useAskPanel().ask('Fix another card')
+    await flushPromises()
+    expect(useText).toHaveBeenCalledWith('Fix another card')
+    useAskPanel().hide()
+    await flushPromises()
+    useAskPanel().show()
+    await flushPromises()
+    expect(useText).toHaveBeenCalledTimes(1)
   })
 })

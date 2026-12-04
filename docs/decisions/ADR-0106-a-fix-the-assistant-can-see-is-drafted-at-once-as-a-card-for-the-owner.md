@@ -34,6 +34,19 @@ the source (the notes still forbid fetching the address another way).
   model behaviour, so the vertex check below is the real test.
 - A dismissed card costs the owner one click; nothing was saved.
 
+## Amendment 2026-12-04 (v0.164.0): vertex showed the sentence is not enough, so a cut read gets a fixed step
+The check ran on vertex with v0.163.2 deployed (the note carried `DraftFixRule`): the local Qwen3.6 answered with a table of 27 of 99 films and
+asked in a sentence; deepseek-v4.1-flash listed the rows as the answer; glm-5.3-flash had not answered after four minutes. None called
+`propose_source`. A table of rows reads as an answer, and one sentence at the end of a long note loses to it. This is the fallback the
+alternatives named, built as a fixed step and not a model pick: the stack records which saved read's last chat call was too large
+(`sources.StateNeedsPicks`, `StateTooBig`), reports it as `ServicePart.Cut` (`models.StepService.Cut`), and `nextsteps.cutSteps` writes one chip per
+source from two saved names: "Redraft my <source> source's <read> read so it picks only the values my last question needs." No remote text and no
+`pick_examples` reach the chip. It is offered only when the read was made in that chat, `propose_source` is offered and did not run (a model
+that drafted gets no second offer), and it replaces the picked `source_new_read` for that chat. It stays when the model's pick call fails. The
+rule in the notes stays: a model that drafts at once still saves the owner a click. The same check showed a panel draft failing on a path with
+`data[0]` dropped and the model then blaming the format; a failed piece now lists up to five paths from the answer's own keys
+that end like the wrong path (`pick.Similar`); none when no key does, so a sensor that is silent on purpose is not pointed at another value.
+
 ## Alternatives considered
 - **A button the owner presses to ask for the draft** (a chip from ADR-0095). Keeps the old rule and is generic, but is a second step for
   something that is already only a proposal. Fallback if drafting at once proves noisy.

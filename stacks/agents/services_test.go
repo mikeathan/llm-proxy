@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -48,5 +49,17 @@ func TestServices_ListsServersAndSources(t *testing.T) {
 				t.Errorf("a source without reads says what to do: %+v", sv)
 			}
 		}
+	}
+}
+
+func TestMarkCut_FlagsOnlyTheReadsTheChatFoundTooLarge(t *testing.T) {
+	sv := stacksdk.Service{Parts: []stacksdk.ServicePart{{Name: "movies"}, {Name: "items"}, {Name: "counts"}, {Name: "gone"}}}
+	markCut(&sv, []sources.ReadState{
+		{Name: "movies", State: sources.StateNeedsPicks}, {Name: "items", State: sources.StateTooBig},
+		{Name: "counts", State: sources.StateOK}, {Name: "gone", State: sources.StateError},
+	})
+	got := []bool{sv.Parts[0].Cut, sv.Parts[1].Cut, sv.Parts[2].Cut, sv.Parts[3].Cut}
+	if got[0] != true || got[1] != true || got[2] || got[3] {
+		t.Errorf("cut flags = %v", got)
 	}
 }

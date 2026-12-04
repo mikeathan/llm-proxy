@@ -56,6 +56,7 @@ worse than none.
 - **Fixed rules as a fallback** — two sources of chips, more noise; the owner chose none.
 
 ## Links
+- Amended by [ADR-0106](ADR-0106-a-fix-the-assistant-can-see-is-drafted-at-once-as-a-card-for-the-owner.md) (2026-12-04): a fixed step after a cut source read
 - Amended by [ADR-0100](ADR-0100-next-steps-follow-the-owners-services-and-a-source-draft-adds-reads.md) (2026-12-03)
 - Plan: [`assistant-ui/model-picked-next-steps.md`](../PLANS/ARCHIVE/assistant-ui/model-picked-next-steps.md) (spike results)
 - SPEC-003 2.96 ([`discovery-panel.md`](../SPECS/discovery-panel.md))

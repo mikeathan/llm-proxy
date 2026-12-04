@@ -9,11 +9,14 @@ import SourceForm from "./SourceForm.vue"
 import SourceTestResult from "./SourceTestResult.vue"
 import { useHttpSources } from "../../composables/agents/useHttpSources"
 import { useSourceDraftHandoff } from "../../composables/agents/useSourceDraftHandoff"
+import { useAskPanel } from "../../composables/ui/useAskPanel"
+import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
 import { blankSourceForm, formOf, readLine } from "../../domain/sources"
+import { fixSourcePrompt } from "../../domain/panels"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
 import {
-  SOURCE_ADD, SOURCE_EDIT, SOURCE_EMPTY, SOURCE_NO_READS, SOURCE_REMOVE, SOURCE_REMOVE_MESSAGE, SOURCE_TEST, SOURCES_INTRO, SOURCES_OFF_BODY, SOURCES_OFF_TITLE, SOURCES_TITLE,
+  PANEL_FIX, SOURCE_ADD, SOURCE_EDIT, SOURCE_FIX_HINT, SOURCE_EMPTY, SOURCE_NO_READS, SOURCE_REMOVE, SOURCE_REMOVE_MESSAGE, SOURCE_TEST, SOURCES_INTRO, SOURCES_OFF_BODY, SOURCES_OFF_TITLE, SOURCES_TITLE,
   sourceRemoveTitle,
 } from "../../constants/panels"
 import { toAgents } from "../../router/routes"
@@ -25,6 +28,10 @@ const m = useHttpSources()
 const { confirm } = useConfirm()
 const toast = useToast()
 const handoff = useSourceDraftHandoff()
+// Fix shows on the row whose test just failed (the only health a source has here) and puts a sentence in the assistant's box for the owner to send.
+const { ask } = useAskPanel()
+const { lastWorkspace } = useLastWorkspace()
+const failedRow = (name: string) => testedRow.value === name && !!m.test.value && !m.test.value.ok && !!lastWorkspace.value
 onMounted(async () => {
   await m.load()
   const draft = handoff.take()
@@ -68,6 +75,9 @@ async function askRemove(s: HttpSource) {
 async function testRow(s: HttpSource, read: string) {
   testedRow.value = s.name
   await m.testSaved(s.name, read)
+}
+function fix(s: HttpSource) {
+  ask(fixSourcePrompt(s, m.tested.value?.read ?? ""))
 }
 async function toggle(s: HttpSource) {
   if (!(await m.setEnabled(s, !s.enabled))) toast.error(m.actionError.value)
@@ -125,6 +135,10 @@ async function toggle(s: HttpSource) {
               </li>
             </ul>
             <SourceTestResult v-if="testedRow === s.name && m.test.value" :test="m.test.value" />
+            <div v-if="failedRow(s.name)" class="flex flex-wrap items-center gap-2" data-test="source-fix-row">
+              <BaseButton variant="secondary" size="sm" data-test="source-fix" @click="fix(s)">{{ PANEL_FIX }}</BaseButton>
+              <span class="text-[length:var(--text-micro)] text-faint">{{ SOURCE_FIX_HINT }}</span>
+            </div>
           </div>
         </li>
       </ul>

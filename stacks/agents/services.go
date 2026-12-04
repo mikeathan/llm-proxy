@@ -27,6 +27,9 @@ func (s *Stack) Services(ctx context.Context) ([]stacksdk.Service, error) {
 	for _, src := range set.Sources {
 		sv := sourceService(src, set.SourcesOff)
 		sv.Panel = !set.PanelsOff && sv.Status == stacksdk.ServiceReady
+		if t.reader != nil {
+			markCut(&sv, t.reader.States(src))
+		}
 		out = append(out, sv)
 	}
 	if len(out) > stacksdk.MaxServices {
@@ -61,6 +64,17 @@ func serverService(v mcpclient.View, off bool) stacksdk.Service {
 		}
 	}
 	return sv
+}
+
+// markCut flags the reads whose last chat call was too large for the chat (ADR-0106), so next steps can offer to redraft them.
+func markCut(sv *stacksdk.Service, states []sources.ReadState) {
+	for i, p := range sv.Parts {
+		for _, st := range states {
+			if st.Name == p.Name && (st.State == sources.StateNeedsPicks || st.State == sources.StateTooBig) {
+				sv.Parts[i].Cut = true
+			}
+		}
+	}
 }
 
 func sourceService(src sources.Source, off bool) stacksdk.Service {

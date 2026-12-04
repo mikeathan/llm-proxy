@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"llm-proxy-stacks/sdk"
@@ -75,6 +76,47 @@ func TestCapabilityFacts_UnattendedIsWhatDraftSetupAccepts(t *testing.T) {
 	if !facts.Visible[models.ToolHostCheck] {
 		t.Fatalf("the chat itself still has host_check: %v", facts.Visible)
 	}
+}
+
+// The grouped answer is cut to what the chat is shown: a tool the workspace has but this chat's profile hides is not ready (ADR-0107).
+func TestCapabilityAreasOf_CutToTheToolsTheChatIsShown(t *testing.T) {
+	facts := func(context.Context, string, string) (capabilities.Facts, error) {
+		return capabilities.Facts{Visible: map[string]bool{models.ToolTopProcesses: true, models.ToolHostCheck: true}, Fixes: map[string]string{}, FixTos: map[string]string{}}, nil
+	}
+	build := capabilityAreasOf(facts)
+	all, err := build(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrow, err := build(models.WithShownTools(context.Background(), map[string]bool{models.ToolTopProcesses: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if narrow.Ready >= all.Ready {
+		t.Errorf("a tool the chat is not shown must not read as ready: %d ready of the workspace's %d", narrow.Ready, all.Ready)
+	}
+}
+
+// A read the chat found too large reaches next steps as a cut read (ADR-0106).
+func TestStepServices_CarryTheCutReads(t *testing.T) {
+	stack := toolregistry.NewStackTools()
+	stack.Set(cutSource{})
+	got := AppServices{dynamicTools: stack}.StepServices(context.Background())
+	if len(got) != 1 || len(got[0].Cut) != 1 || got[0].Cut[0] != "movies" || len(got[0].Reads) != 2 {
+		t.Fatalf("step services = %+v", got)
+	}
+}
+
+// cutSource is a stack with one ready source whose movies read was cut.
+type cutSource struct{}
+
+func (cutSource) ListTools(context.Context) ([]stacksdk.DynamicTool, error) { return nil, nil }
+func (cutSource) CallDynamic(context.Context, string, json.RawMessage) (stacksdk.ToolResult, error) {
+	return stacksdk.ToolResult{}, nil
+}
+func (cutSource) Services(context.Context) ([]stacksdk.Service, error) {
+	return []stacksdk.Service{{Kind: stacksdk.ServiceHTTP, Name: "jellyfin", Tool: "source__jellyfin", Status: stacksdk.ServiceReady,
+		Parts: []stacksdk.ServicePart{{Name: "items"}, {Name: "movies", Cut: true}}}}, nil
 }
 
 // An HTTP source's parts are its reads, behind its one tool; an MCP server's parts are its tools.

@@ -6,6 +6,8 @@ export interface SourceField {
   label: string
   path: string
   unit?: string
+  /** Each number the path finds is divided by this before it is shown (600000000 turns ticks into minutes); absent is no conversion. */
+  divide?: number
 }
 
 /** One named read of a source: a path (and query) under its base address, what it answers, and the values picked out of its answer. */

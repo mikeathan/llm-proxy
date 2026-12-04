@@ -292,7 +292,7 @@ func cleanParts(kind string, parts []stacksdk.ServicePart) []stacksdk.ServicePar
 			continue
 		}
 		if name := oneLine(p.Name); name != "" {
-			out = append(out, stacksdk.ServicePart{Name: name, About: oneLine(p.About)})
+			out = append(out, stacksdk.ServicePart{Name: name, About: oneLine(p.About), Cut: p.Cut && kind == stacksdk.ServiceHTTP})
 		}
 	}
 	return out

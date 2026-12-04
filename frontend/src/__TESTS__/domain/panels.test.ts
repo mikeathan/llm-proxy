@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { argsText, chartPoints, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
+import { argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -101,5 +101,28 @@ describe('panelCardCols', () => {
   })
   it('is a quarter for a panel not read yet', () => {
     expect(panelCardCols({ pieces: [] })).toBe(3)
+  })
+})
+
+describe('fixing a panel', () => {
+  it('is failing when a piece shows a problem, not when it only kept a reading', () => {
+    expect(isFailing({ pieces: [{ kind: 'number', title: 'A', number: 1 }, { kind: 'text', title: 'B', problem: 'nothing at "x"' }] })).toBe(true)
+    expect(isFailing({ pieces: [{ kind: 'number', title: 'A', number: 1, kept: 'quiet' }] })).toBe(false)
+  })
+
+  it('asks by the saved id, with a clean bounded title and none of the problem text', () => {
+    expect(fixPanelPrompt({ id: 'garden', title: '  Garden   humidity ' })).toBe('My "Garden humidity" dashboard card (panel id garden) shows an error. Check what is saved and fix it.')
+    expect(fixPanelPrompt({ id: 'x', title: 'y'.repeat(200) })).toContain('y'.repeat(60) + '"')
+    expect(fixPanelPrompt({ id: 'x', title: 'y'.repeat(200) })).not.toContain('y'.repeat(61))
+  })
+
+  it('asks about a server by name and for what to change, with no problem text', () => {
+    expect(askServerPrompt({ name: ' files ' })).toBe('My "files" MCP server is not working. Check what is saved and tell me what to change.')
+  })
+
+  it('asks about a source by its saved name and read, bounded, with no problem text', () => {
+    expect(fixSourcePrompt({ name: 'jellyfin' }, 'movies')).toBe('My "jellyfin" HTTP source, read "movies" failed its test. Check what is saved and fix it.')
+    expect(fixSourcePrompt({ name: 'jellyfin' }, '')).toBe('My "jellyfin" HTTP source failed its test. Check what is saved and fix it.')
+    expect(fixSourcePrompt({ name: 'z'.repeat(200) }, 'r')).not.toContain('z'.repeat(61))
   })
 })

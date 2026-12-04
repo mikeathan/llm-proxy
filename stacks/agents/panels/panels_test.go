@@ -171,6 +171,32 @@ func TestCheck_ListsOnlyPiecesThatShowNothing(t *testing.T) {
 	}
 }
 
+func TestCheck_AWrongPathGetsPathsFromTheAnswersOwnKeys(t *testing.T) {
+	call := &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: nodeherder}}}
+	// The wrong path a model wrote for a Nodeherder reading on 2026-12-04: it dropped "data[0]".
+	p := Panel{Title: "Garden", Pieces: []Piece{{Kind: KindNumber, Title: "Humidity", Tool: tool, Path: "values[0].value"}}}.Normalize()
+	got := Check(t.Context(), p, call, time.Now())
+	if len(got) != 1 || len(got[0].Paths) == 0 || got[0].Paths[0] != "data[0].values[0].value" {
+		t.Fatalf("check = %+v", got)
+	}
+	if len(got[0].Paths) > maxSuggestedPaths {
+		t.Errorf("paths are bounded: %v", got[0].Paths)
+	}
+	fixed := Panel{Title: "Garden", Pieces: []Piece{{Kind: KindNumber, Title: "Humidity", Tool: tool, Path: got[0].Paths[0]}}}.Normalize()
+	if again := Check(t.Context(), fixed, call, time.Now()); len(again) != 0 {
+		t.Errorf("the suggested path should show a value: %+v", again)
+	}
+}
+
+func TestCheck_AToolErrorOffersNoPaths(t *testing.T) {
+	call := &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: "boom", IsError: true}}}
+	p := Panel{Title: "G", Pieces: []Piece{{Kind: KindNumber, Title: "T", Tool: tool, Path: "a.b"}}}.Normalize()
+	got := Check(t.Context(), p, call, time.Now())
+	if len(got) != 1 || len(got[0].Paths) != 0 {
+		t.Fatalf("check = %+v", got)
+	}
+}
+
 func TestResolve_TheReadingsOwnTime(t *testing.T) {
 	call := &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: nodeherder}}}
 	p := Panel{Title: "G", Pieces: []Piece{{Kind: KindNumber, Title: "T", Tool: tool, Path: "data[0].values[0].value", Time: "data[0].values[0].formatted_time"}}}.Normalize()

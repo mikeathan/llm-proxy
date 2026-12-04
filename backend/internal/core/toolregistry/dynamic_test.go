@@ -191,6 +191,19 @@ type serviceSource struct {
 
 func (f *serviceSource) Services(context.Context) ([]stacksdk.Service, error) { return f.services, nil }
 
+// A source's read that the chat found too large keeps its flag through cleaning (ADR-0106); an MCP tool has no such flag.
+func TestStackTools_ServicesKeepTheCutFlagOfASourcesRead(t *testing.T) {
+	s := NewStackTools()
+	s.Set(&serviceSource{services: []stacksdk.Service{
+		{Kind: stacksdk.ServiceHTTP, Name: "jellyfin", Tool: "source__jellyfin", Status: stacksdk.ServiceReady, Parts: []stacksdk.ServicePart{{Name: "movies", Cut: true}, {Name: "items"}}},
+		{Kind: stacksdk.ServiceMCP, Name: "nh", Status: stacksdk.ServiceReady, Parts: []stacksdk.ServicePart{{Name: "mcp__nh__q", Cut: true}}},
+	}})
+	got := s.Services(context.Background())
+	if len(got) != 2 || !got[0].Parts[0].Cut || got[0].Parts[1].Cut || got[1].Parts[0].Cut {
+		t.Fatalf("services = %+v", got)
+	}
+}
+
 // The services a stack reports are cut to the bounds and cleaned, and a part whose name is not a valid tool name (for an MCP server) is left
 // out. A stack that reports none, or no stack, gives none.
 // The hosts of the owner's services reach the terminal guard, cleaned; a service with no host or a host that is not one is left out.
