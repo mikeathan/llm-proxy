@@ -1,94 +1,120 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue"
-import Panel from "../common/layout/Panel.vue"
+import { computed, nextTick, onMounted, ref, watch } from "vue"
+import { useRoute, useRouter } from "vue-router"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Callout from "../common/feedback/Callout.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
-import SourceForm from "./SourceForm.vue"
-import SourceTestResult from "./SourceTestResult.vue"
-import TrustFindings from "./TrustFindings.vue"
+import InfoTip from "../common/display/InfoTip.vue"
+import RemovedItems from "./RemovedItems.vue"
+import SourceDetail from "./SourceDetail.vue"
+import SourceRail from "./SourceRail.vue"
 import { useHttpSources } from "../../composables/agents/useHttpSources"
 import { useSourceDraftHandoff } from "../../composables/agents/useSourceDraftHandoff"
+import { useUndoOffer } from "../../composables/agents/useUndoOffer"
 import { useAskPanel } from "../../composables/ui/useAskPanel"
 import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
-import { blankSourceForm, formOf, readLine } from "../../domain/sources"
-import { fixSourcePrompt } from "../../domain/panels"
+import { useUnsavedChangesGuard } from "../../composables/ui/useUnsavedChangesGuard"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
+import { blankSourceForm, formOf } from "../../domain/sources"
+import { fixSourcePrompt } from "../../domain/panels"
 import {
-  PANEL_FIX, SOURCE_ADD, SOURCE_EDIT, SOURCE_FIX_HINT, SOURCE_EMPTY, SOURCE_NO_READS, SOURCE_REMOVE, SOURCE_REMOVE_MESSAGE, SOURCE_TEST, SOURCES_INTRO, SOURCES_OFF_BODY, SOURCES_OFF_TITLE, SOURCES_TITLE,
-  sourceRemoveTitle,
+  PANEL_FIX, SOURCE_BACK, SOURCE_FIX_HINT, SOURCE_PICK, SOURCE_REMOVE, SOURCE_REMOVE_MESSAGE, SOURCE_EMPTY, SOURCES_INTRO, SOURCES_LINE, SOURCES_OFF_BODY, SOURCES_OFF_TITLE, SOURCES_TITLE, sourceRemoveTitle,
 } from "../../constants/panels"
-import { toAgents } from "../../router/routes"
-import type { HttpSource, SourceForm as Form } from "../../types/panels"
+import { toAgents, toAgentsTools } from "../../router/routes"
+import type { SourceForm } from "../../types/panels"
 
-// Agents · Tools · HTTP sources: services the assistant and panels can read, each with its reads (ADR-0098). Every change and test needs the
-// passphrase. A source the assistant drafted in a chat opens here filled in.
+// Agents · Tools · HTTP sources: services the assistant and panels can read, each with its reads (ADR-0098). A list of every source at the side
+// and the one that is open beside it, so ten sources are ten lines and not ten forms (the open one is in the address: `?source=name`, or `new`).
+// Every change and test needs the passphrase; each change says so in a notice with Undo. A source the assistant drafted in a chat opens here filled in.
+const route = useRoute()
+const router = useRouter()
 const m = useHttpSources()
+const undo = useUndoOffer()
 const { confirm } = useConfirm()
 const toast = useToast()
 const handoff = useSourceDraftHandoff()
-// Fix shows on the row whose test just failed (the only health a source has here) and puts a sentence in the assistant's box for the owner to send.
+// Fix shows when the test of the open source just failed (the only health a source has here) and puts a sentence in the assistant's box.
 const { ask } = useAskPanel()
 const { lastWorkspace } = useLastWorkspace()
-const failedRow = (name: string) => testedRow.value === name && !!m.test.value && !m.test.value.ok && !!lastWorkspace.value
+
+const NEW = "new"
+const selected = computed(() => (typeof route.query.source === "string" ? route.query.source : ""))
+const adding = computed(() => selected.value === NEW)
+const list = computed(() => m.answer.value?.sources ?? [])
+const current = computed(() => (adding.value ? undefined : list.value.find((s) => s.name === selected.value)))
+const open = computed(() => adding.value || !!current.value)
+
+const form = ref<SourceForm>(blankSourceForm())
+const baseline = ref(JSON.stringify(form.value))
+const dirty = computed(() => JSON.stringify(form.value) !== baseline.value)
+useUnsavedChangesGuard(dirty)
+
+function start(next: SourceForm) {
+  form.value = next
+  baseline.value = JSON.stringify(next)
+  m.actionError.value = ""
+  m.clearTest()
+}
+const fresh = (): SourceForm => (current.value ? formOf(current.value) : blankSourceForm())
+// The form follows what is open. A change from elsewhere (an Undo) reaches an open source only while nothing is half typed.
+watch(selected, () => start(fresh()))
+watch(list, () => { if (!dirty.value) start(fresh()) })
+
 onMounted(async () => {
   await m.load()
   const draft = handoff.take()
-  if (!draft) return
+  if (!draft) return start(fresh())
   const saved = list.value.find((s) => s.name === draft.name)
-  open(saved)
+  await router.replace(toAgentsTools("sources", saved ? saved.name : NEW))
+  await nextTick()
+  start(fresh())
   form.value = { ...formOf(draft), secret: "" }
 })
 
-const ADD = "add" as const
-const editing = ref<string | typeof ADD | null>(null)
-const form = ref<Form>(blankSourceForm())
-// The saved source whose test answer is shown on its row.
-const testedRow = ref("")
-const list = computed(() => m.answer.value?.sources ?? [])
-const current = computed(() => list.value.find((s) => s.name === editing.value))
+const back = () => void router.push(toAgentsTools("sources"))
+const failedFix = computed(() => !!current.value && m.tested.value?.source === current.value.name && !!m.test.value && !m.test.value.ok && !!lastWorkspace.value)
 
-function open(source?: HttpSource) {
-  m.actionError.value = ""
-  m.clearTest()
-  testedRow.value = ""
-  form.value = source ? formOf(source) : blankSourceForm()
-  editing.value = source ? source.name : ADD
-}
-function close() {
-  m.clearTest()
-  editing.value = null
-}
 async function submit() {
-  const adding = editing.value === ADD
-  const ok = adding ? await m.add(form.value) : current.value ? await m.save(form.value, current.value) : false
-  if (!ok) return
-  toast.success(`${form.value.name} is ${adding ? "added" : "saved"}`)
-  close()
+  const name = form.value.name.trim()
+  const isNew = adding.value
+  const saved = await undo.around("source", name, () => (isNew ? m.add(form.value) : current.value ? m.save(form.value, current.value) : Promise.resolve(false)), `${name} is ${isNew ? "added" : "saved"}`)
+  if (!saved) return
+  // The form is saved now: it is the baseline, so moving to the new source's address is not "leaving unsaved changes".
+  baseline.value = JSON.stringify(form.value)
+  if (isNew) await router.replace(toAgentsTools("sources", name))
+  await nextTick()
+  start(fresh())
 }
-async function askRemove(s: HttpSource) {
-  if (!(await confirm({ title: sourceRemoveTitle(s.name), message: SOURCE_REMOVE_MESSAGE, type: "warning", confirmText: SOURCE_REMOVE }))) return
-  if (await m.remove(s.name)) toast.success(`${s.name} is removed`)
-  else toast.error(m.actionError.value)
+// Removing a source takes its key with it for good (an Undo asks for the key again), so this one asks first.
+async function askRemove() {
+  const s = current.value
+  if (!s || !(await confirm({ title: sourceRemoveTitle(s.name), message: SOURCE_REMOVE_MESSAGE, type: "warning", confirmText: SOURCE_REMOVE }))) return
+  const done = await undo.around("source", s.name, async () => {
+    const ok = await m.remove(s.name)
+    if (!ok) toast.error(m.actionError.value)
+    return ok
+  }, `${s.name} is removed`)
+  if (done) back()
 }
-async function testRow(s: HttpSource, read: string) {
-  testedRow.value = s.name
-  await m.testSaved(s.name, read)
+async function toggle() {
+  const s = current.value
+  if (!s) return
+  await undo.around("source", s.name, async () => {
+    const ok = await m.setEnabled(s, !s.enabled)
+    if (!ok) toast.error(m.actionError.value)
+    return ok
+  }, `${s.name} is turned ${s.enabled ? "off" : "on"}`)
 }
-function fix(s: HttpSource) {
-  ask(fixSourcePrompt(s, m.tested.value?.read ?? ""))
-}
-async function toggle(s: HttpSource) {
-  if (!(await m.setEnabled(s, !s.enabled))) toast.error(m.actionError.value)
-}
+const discard = () => start(fresh())
+const fix = () => current.value && ask(fixSourcePrompt(current.value, m.tested.value?.read ?? ""))
 </script>
 
 <template>
   <section class="flex flex-col gap-3" data-test="agent-sources" aria-labelledby="sources-heading">
-    <h2 id="sources-heading" class="m-0 text-[length:var(--text-title)] font-semibold text-primary">{{ SOURCES_TITLE }}</h2>
-    <p class="m-0 max-w-[68ch] text-muted">{{ SOURCES_INTRO }}</p>
+    <h2 id="sources-heading" class="sr-only">{{ SOURCES_TITLE }}</h2>
+    <p class="m-0 flex items-center gap-1 text-muted">{{ SOURCES_LINE }}<InfoTip :text="SOURCES_INTRO" :label="`About ${SOURCES_TITLE}`" /></p>
     <Callout v-if="m.answer.value && !m.answer.value.enabled" tone="warning" :title="SOURCES_OFF_TITLE" data-test="sources-off">
       {{ SOURCES_OFF_BODY }}
       <template #actions><RouterLink :to="toAgents('modules')" class="text-[length:var(--text-small)] text-accent-info-text underline">Open Modules</RouterLink></template>
@@ -96,54 +122,26 @@ async function toggle(s: HttpSource) {
 
     <LoadingState v-if="m.loading.value" label="Reading the HTTP sources" :rows="1" />
     <ErrorState v-else-if="m.error.value" title="The HTTP sources could not be read" :cause="m.error.value" next="Reload the page." />
-    <Panel v-else :title="SOURCES_TITLE">
-      <template #actions>
-        <BaseButton size="sm" icon="plus" :disabled="editing === ADD" data-test="source-add" @click="open()">{{ SOURCE_ADD }}</BaseButton>
-      </template>
-      <SourceForm
-        v-if="editing === ADD"
-        v-model="form" :saving="m.saving.value" :testing="m.testing.value" :test="m.test.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"
-        class="mb-4" @save="submit" @cancel="close" @test="m.testForm(form, $event)"
-      />
-      <p v-if="!list.length && editing !== ADD" class="m-0 text-muted" data-test="sources-empty">{{ SOURCE_EMPTY }}</p>
-      <ul v-else-if="list.length" class="m-0 flex list-none flex-col divide-y divide-hairline p-0" aria-label="HTTP sources">
-        <li v-for="s in list" :key="s.name" class="py-4 first:pt-0 last:pb-0" data-test="source-row">
-          <SourceForm
-            v-if="editing === s.name"
-            v-model="form" :current="s" :saving="m.saving.value" :testing="m.testing.value" :test="m.test.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"
-            @save="submit" @cancel="close" @test="m.testForm(form, $event)"
+    <div v-else class="grid items-start gap-4 md:grid-cols-[240px_minmax(0,1fr)]">
+      <div :class="['flex flex-col gap-3', open ? 'max-md:hidden' : '']">
+        <SourceRail :sources="list" :selected="selected" :adding="adding" />
+        <p v-if="!list.length && !adding" class="m-0 text-muted" data-test="sources-empty">{{ SOURCE_EMPTY }}</p>
+        <RemovedItems kind="source" label="sources" />
+      </div>
+      <div :class="['flex min-w-0 flex-col gap-3', open ? '' : 'max-md:hidden']">
+        <BaseButton variant="ghost" size="sm" class-name="self-start md:hidden max-sm:!h-11" data-test="source-back" @click="back">‹ {{ SOURCE_BACK }}</BaseButton>
+        <div v-if="open" class="rounded-[var(--radius-md)] bg-surface-raised p-4">
+          <SourceDetail
+            :key="selected" v-model="form" :current="current" :dirty="dirty" :saving="m.saving.value" :testing="m.testing.value" :test="m.test.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"
+            @save="submit" @discard="discard" @cancel="back" @test="m.testForm(form, $event)" @remove="askRemove" @toggle="toggle"
           />
-          <div v-else class="flex flex-col gap-2">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <p class="m-0 flex flex-wrap items-baseline gap-2">
-                <span class="font-mono font-semibold text-primary">{{ s.name }}</span>
-                <span class="text-muted">{{ s.host }}</span>
-                <span v-if="!s.enabled" class="text-[length:var(--text-small)] text-state-running">off</span>
-              </p>
-              <div class="flex flex-wrap gap-1">
-                <BaseButton variant="ghost" size="sm" :disabled="m.saving.value" @click="toggle(s)">{{ s.enabled ? "Turn off" : "Turn on" }}</BaseButton>
-                <BaseButton variant="ghost" size="sm" @click="open(s)">{{ SOURCE_EDIT }}</BaseButton>
-                <BaseButton variant="ghost" size="sm" @click="askRemove(s)">{{ SOURCE_REMOVE }}</BaseButton>
-              </div>
-            </div>
-            <TrustFindings :findings="s.findings" />
-            <p v-if="s.about" class="m-0 text-secondary break-words">{{ s.about }}</p>
-            <p class="m-0 text-[length:var(--text-small)] text-muted">Tool <span class="font-mono">{{ s.tool }}</span></p>
-            <p v-if="!s.reads?.length" class="m-0 text-[length:var(--text-small)] text-state-running" data-test="source-no-reads">{{ SOURCE_NO_READS }}</p>
-            <ul v-else class="m-0 flex list-none flex-col gap-1 p-0" aria-label="Reads">
-              <li v-for="r in s.reads" :key="r.name" class="flex flex-wrap items-center gap-2 text-[length:var(--text-small)]" data-test="source-row-read">
-                <span class="font-mono text-secondary break-all">{{ readLine(r) }}</span>
-                <BaseButton variant="ghost" size="sm" :loading="m.testing.value && testedRow === s.name && m.tested.value?.read === r.name" :disabled="m.testing.value" @click="testRow(s, r.name)">{{ SOURCE_TEST }}</BaseButton>
-              </li>
-            </ul>
-            <SourceTestResult v-if="testedRow === s.name && m.test.value" :test="m.test.value" />
-            <div v-if="failedRow(s.name)" class="flex flex-wrap items-center gap-2" data-test="source-fix-row">
-              <BaseButton variant="secondary" size="sm" data-test="source-fix" @click="fix(s)">{{ PANEL_FIX }}</BaseButton>
-              <span class="text-[length:var(--text-micro)] text-faint">{{ SOURCE_FIX_HINT }}</span>
-            </div>
+          <div v-if="failedFix" class="mt-3 flex flex-wrap items-center gap-2" data-test="source-fix-row">
+            <BaseButton variant="secondary" size="sm" data-test="source-fix" @click="fix">{{ PANEL_FIX }}</BaseButton>
+            <span class="text-[length:var(--text-micro)] text-faint">{{ SOURCE_FIX_HINT }}</span>
           </div>
-        </li>
-      </ul>
-    </Panel>
+        </div>
+        <p v-else-if="list.length" class="m-0 text-muted max-md:hidden" data-test="source-pick">{{ SOURCE_PICK }}</p>
+      </div>
+    </div>
   </section>
 </template>

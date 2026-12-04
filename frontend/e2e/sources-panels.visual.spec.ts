@@ -49,19 +49,28 @@ test('a panel card on Home shows its pieces as text, and a piece that failed say
   await lookAt(page, info, 'panel-card', true)
 })
 
-test('Agents · Tools lists the sources and panels under the MCP servers, and the source form keeps the key out', async ({ page }, info) => {
+test('Agents · Tools lists the sources as a rail and opens one beside it, and keeps the key out', async ({ page }, info) => {
   await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': SOURCES, '/panels': PANELS,
     '/sources/test': { ok: true, read: 'summary', answer: { queries: { blocked: 1234, percent_blocked: 12.5 } }, values: [{ label: 'Blocked', value: 1234 }, { label: 'Share', value: 12.5, unit: '%' }], sample: '{"queries":{"blocked":1234}}' } } })
-  await page.goto('agents/tools')
-  await expect(page.locator('[data-test="source-row"]')).toHaveCount(2)
-  await expect(page.locator('[data-test="panel-row"]')).toContainText('TV energy')
-  await page.locator('[data-test="source-row"]').first().getByRole('button', { name: 'Test' }).click()
+  await page.goto('agents/tools?section=sources')
+  await expect(page.locator('[data-test="source-rail-item"]')).toHaveCount(2)
+  await expect(page.locator('[data-test="source-form"]')).toHaveCount(0)
+  await lookAt(page, info, 'agents-sources-list', true)
+  await page.locator('[data-test="source-rail-item"]').first().click()
+  await expect(page.locator('[data-test="source-form"] h3')).toHaveText('pihole')
+  await expect(page.locator('[data-test="source-save-row"]')).toHaveCount(0)
+  await page.locator('[data-test="source-read-test"]').click()
   await expect(page.locator('[data-test="source-test"]')).toContainText('1234')
-  await page.locator('[data-test="source-row"]').first().getByRole('button', { name: 'Edit' }).click()
   await expect(page.locator('[data-test="source-secret"]')).toHaveValue('')
-  await expect(page.locator('[data-test="source-save"]')).toBeEnabled()
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'agents-sources', true)
+})
+
+test('Agents · Tools lists the panels on their own part', async ({ page }) => {
+  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': SOURCES, '/panels': PANELS } })
+  await page.goto('agents/tools?section=panels')
+  await expect(page.locator('[data-test="panel-row"]')).toContainText('TV energy')
+  await expectNoSidewaysScroll(page)
 })
 
 const WORKSPACE = 'workspace-1'

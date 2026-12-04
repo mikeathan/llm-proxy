@@ -8,7 +8,8 @@ import { usePanelView } from "../../../composables/panels/usePanelView"
 import { usePanelCards } from "../../../composables/panels/usePanelCards"
 import { useCardSize } from "../../../composables/dashboard/useCardSize"
 import { PanelsService } from "../../../services/agents/panelsService"
-import { useConfirm } from "../../../composables/ui/useConfirm"
+import { useUndoOffer } from "../../../composables/agents/useUndoOffer"
+import PieceWatch from "../../panels/PieceWatch.vue"
 import { useToast } from "../../../composables/useToast"
 import { refreshOf, withRefresh, panelCardId, isFailing, fixPanelPrompt } from "../../../domain/panels"
 import { useAskPanel } from "../../../composables/ui/useAskPanel"
@@ -17,8 +18,7 @@ import { formatRelativeTime, formatAbsoluteTime } from "../../../utils/format/ti
 import { errorMessage } from "../../../utils/errors"
 import { DASHBOARD_PANEL_ACTIONS } from "../../../constants/dashboard"
 import {
-  PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_REMOVE_MESSAGE, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT,
-  panelRemoveTitle,
+  PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT, PANEL_SETTINGS_SAVED, panelDeleted,
 } from "../../../constants/panels"
 import type { PanelRefresh } from "../../../types/panels"
 
@@ -31,7 +31,7 @@ const props = defineProps<{ panelId: string }>()
 const { view, state, problem, refreshing, refresh } = usePanelView(toRef(props, "panelId"))
 const { panels, load: loadPanels } = usePanelCards()
 const actions = inject(DASHBOARD_PANEL_ACTIONS, null)
-const { confirm } = useConfirm()
+const undo = useUndoOffer()
 const toast = useToast()
 const cardSize = useCardSize()
 const narrow = computed(() => cardSize.value === "xs")
@@ -52,16 +52,27 @@ function toggleSettings() {
   open.value = !open.value
   if (open.value && def.value) choice.value = refreshOf(def.value)
 }
+// A change to the panel (its refresh, or deleting it) says so in a notice with Undo; the Undo puts the panel back as it was (the card too, where it was).
+const reloadAll = async () => {
+  await (actions?.reloadPanels() ?? loadPanels())
+  await refresh()
+}
 async function saveRefresh() {
-  if (!def.value) return
+  const current = def.value
+  if (!current) return
   busy.value = true
   try {
-    await PanelsService.change(withRefresh(def.value, choice.value))
-    await (actions?.reloadPanels() ?? loadPanels())
-    await refresh()
-    open.value = false
-  } catch (err) {
-    toast.error(errorMessage(err, "The setting was not saved."))
+    await undo.around("panel", current.id, async () => {
+      try {
+        await PanelsService.change(withRefresh(current, choice.value))
+        await reloadAll()
+        open.value = false
+        return true
+      } catch (err) {
+        toast.error(errorMessage(err, "The setting was not saved."))
+        return false
+      }
+    }, PANEL_SETTINGS_SAVED, reloadAll)
   } finally {
     busy.value = false
   }
@@ -74,15 +85,23 @@ function fix() {
 }
 async function deletePanel() {
   const title = def.value?.title ?? view.value?.title ?? props.panelId
-  if (!(await confirm({ title: panelRemoveTitle(title), message: PANEL_REMOVE_MESSAGE, type: "warning", confirmText: PANEL_DELETE }))) return
   busy.value = true
+  let putCardBack: (() => void) | undefined
   try {
-    await PanelsService.remove(props.panelId)
-    actions?.removeEverywhere(panelCardId(props.panelId))
-    await (actions?.reloadPanels() ?? loadPanels())
-    toast.success(`${title} is deleted`)
-  } catch (err) {
-    toast.error(errorMessage(err, "The panel was not deleted."))
+    await undo.around("panel", props.panelId, async () => {
+      try {
+        await PanelsService.remove(props.panelId)
+        putCardBack = actions?.removeEverywhere(panelCardId(props.panelId))
+        await (actions?.reloadPanels() ?? loadPanels())
+        return true
+      } catch (err) {
+        toast.error(errorMessage(err, "The panel was not deleted."))
+        return false
+      }
+    }, panelDeleted(title), async () => {
+      putCardBack?.()
+      await (actions?.reloadPanels() ?? loadPanels())
+    })
   } finally {
     busy.value = false
   }
@@ -99,7 +118,9 @@ async function deletePanel() {
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
     <template v-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
-      <PanelPieces :pieces="view.pieces" />
+      <PanelPieces :pieces="view.pieces">
+        <template #piece-extra="{ piece, index }"><PieceWatch v-if="def && !piece.problem" placement="face" :piece="def.pieces[index]" :view="piece" /></template>
+      </PanelPieces>
       <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-[length:var(--text-small)] text-muted" data-test="panel-card-footer">
         <span :title="formatAbsoluteTime(view.fetched_at)">Updated {{ formatRelativeTime(view.fetched_at) }}</span>
@@ -125,6 +146,9 @@ async function deletePanel() {
           <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="panel-card-delete" @click="deletePanel">{{ PANEL_DELETE }}</BaseButton>
         </div>
       </form>
+      <div v-if="open && def" class="flex flex-col gap-2 rounded-[var(--radius-md)] bg-canvas p-3 empty:hidden" data-test="panel-card-watches">
+        <template v-for="(piece, index) in view.pieces" :key="index"><PieceWatch v-if="!piece.problem" placement="settings" :piece="def.pieces[index]" :view="piece" /></template>
+      </div>
     </template>
   </div>
 </template>

@@ -3,7 +3,7 @@ import { NETWORK_CARD_BOARD, NEWSROOM_BRIEF_BOARD, NEWSROOM_FEED_BOARD } from '.
 import { MODELS_PROVIDERS_SEGMENT, ROUTE_NAMES, WORKSPACE_SECTIONS } from '../types/routes'
 import type { RequirementFixSection } from '../types/netaudit'
 import type { BriefPlace } from '../types/newsroom'
-import type { ActivityFilters, AgentsTab, AutomationStart, ModelsTab, NetworkSettingsGroup, NetworkTab, RadioTab, NewsroomTab, RemindersTab, RouteSnapshot, SettingsSection, WorkspaceLocation, WorkspaceSection } from '../types/routes'
+import type { ActivityFilters, AgentsTab, AgentsToolsSection, AutomationStart, ModelsTab, NetworkSettingsGroup, NetworkTab, RadioTab, NewsroomTab, RemindersTab, RouteSnapshot, SettingsSection, WorkspaceLocation, WorkspaceSection } from '../types/routes'
 
 // Typed navigation targets (plan D18): the only way the app builds a route.
 // Each returns a named location, so a path change touches the route table only.
@@ -78,6 +78,12 @@ export const toDeviceFindings = (device: string): RouteLocationNamedRaw => withQ
 export const toAgents = (tab?: AgentsTab): RouteLocationNamedRaw => ({
   name: ROUTE_NAMES.agents,
   params: tab ? { tab } : {},
+})
+
+/** One part of Agents · Tools, and in Sources the one source open (its name, or `new` for the new-source form). */
+export const toAgentsTools = (section?: AgentsToolsSection, source?: string): RouteLocationNamedRaw => ({
+  ...toAgents('tools'),
+  query: { ...(section ? { section } : {}), ...(section === 'sources' && source ? { source } : {}) },
 })
 
 /** The Radio page; without a tab it opens on Listening. */

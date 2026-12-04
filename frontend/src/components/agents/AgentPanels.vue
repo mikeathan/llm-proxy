@@ -8,11 +8,13 @@ import LoadingState from "../common/feedback/LoadingState.vue"
 import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
 import { PanelsService } from "../../services/agents/panelsService"
 import { placeOnHome } from "../../composables/panels/usePanelDraftActions"
-import { useConfirm } from "../../composables/ui/useConfirm"
+import { useUndoOffer } from "../../composables/agents/useUndoOffer"
+import IdleNote from "./IdleNote.vue"
+import RemovedItems from "./RemovedItems.vue"
 import { useToast } from "../../composables/useToast"
 import { errorMessage } from "../../utils/errors"
 import { argsText } from "../../domain/panels"
-import { PANEL_REMOVE_MESSAGE, PANELS_EMPTY, PANELS_INTRO, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_TITLE, panelPieceCount, panelRemoveTitle } from "../../constants/panels"
+import { PANELS_EMPTY, PANELS_INTRO, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_TITLE, panelPieceCount } from "../../constants/panels"
 import { toAgents } from "../../router/routes"
 import type { PanelDef, PanelsAnswer } from "../../types/panels"
 
@@ -22,7 +24,7 @@ const answer = ref<PanelsAnswer | null>(null)
 const loading = ref(true)
 const error = ref("")
 const busy = ref("")
-const { confirm } = useConfirm()
+const undo = useUndoOffer()
 const toast = useToast()
 
 async function load() {
@@ -54,9 +56,24 @@ async function run(p: PanelDef, work: () => Promise<unknown>, done: string) {
   }
 }
 const pin = (p: PanelDef) => run(p, () => placeOnHome(p), `${p.title} is on Home`)
-async function askRemove(p: PanelDef) {
-  if (!(await confirm({ title: panelRemoveTitle(p.title), message: PANEL_REMOVE_MESSAGE, type: "warning", confirmText: "Remove" }))) return
-  await run(p, () => PanelsService.remove(p.id), `${p.title} is removed`)
+// Removing is undone from the notice that says so (or from "Recently removed" below the list), so it asks nothing first.
+async function remove(p: PanelDef) {
+  busy.value = p.id
+  try {
+    await undo.around("panel", p.id, async () => {
+      try {
+        await PanelsService.remove(p.id)
+        await load()
+        refresh.bump()
+        return true
+      } catch (e) {
+        toast.error(errorMessage(e, "That did not work."))
+        return false
+      }
+    }, `${p.title} is removed`)
+  } finally {
+    busy.value = ""
+  }
 }
 </script>
 
@@ -78,13 +95,15 @@ async function askRemove(p: PanelDef) {
             <span class="font-semibold text-primary break-words">{{ p.title }}</span>
             <span class="text-[length:var(--text-small)] text-muted">{{ panelPieceCount(p.pieces.length) }}</span>
             <span v-for="(x, i) in p.pieces" :key="i" class="font-mono text-[length:var(--text-small)] text-secondary break-all" data-test="panel-row-call">{{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template></span>
+            <IdleNote kind="panel" :name="p.id" />
           </p>
           <div class="flex flex-wrap gap-1">
             <BaseButton variant="ghost" size="sm" :disabled="busy === p.id" @click="pin(p)">Put on Home</BaseButton>
-            <BaseButton variant="ghost" size="sm" :disabled="busy === p.id" @click="askRemove(p)">Remove</BaseButton>
+            <BaseButton variant="ghost" size="sm" :disabled="busy === p.id" @click="remove(p)">Remove</BaseButton>
           </div>
         </li>
       </ul>
+      <RemovedItems kind="panel" label="panels" class="mt-3" />
     </Panel>
   </section>
 </template>

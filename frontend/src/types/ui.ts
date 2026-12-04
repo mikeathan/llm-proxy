@@ -97,3 +97,9 @@ export interface ChipSuggestion {
   label: string
   note?: string
 }
+
+/** A button on a toast: the one thing the notice offers to do about what it says (Undo). */
+export interface ToastAction {
+  label: string
+  run: () => void | Promise<void>
+}

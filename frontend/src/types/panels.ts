@@ -282,3 +282,11 @@ export type SortDir = 'asc' | 'desc'
 
 /** The column a table is sorted by and which way. */
 export interface TableSort { col: number; dir: SortDir }
+
+/** One thing a source form still needs before it can be saved: which field, and the words that say what to fill in. */
+export interface SourceProblem {
+  field: 'name' | 'url' | 'header' | 'secret' | 'reads' | 'read-name' | 'read-path'
+  text: string
+  /** The read it is about (its place in the form), for the read fields. */
+  read?: number
+}

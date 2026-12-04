@@ -3,7 +3,7 @@ import { useRouter } from "vue-router"
 import BaseButton from "../../common/buttons/BaseButton.vue"
 import { useSourceDraftHandoff } from "../../../composables/agents/useSourceDraftHandoff"
 import { readLine } from "../../../domain/sources"
-import { toAgents } from "../../../router/routes"
+import { toAgentsTools } from "../../../router/routes"
 import type { SourceDraftCard } from "../../../types/panels"
 
 // An HTTP source the assistant drafted. Everything on it is the tool's checked entry, shown as text. It holds no key: "Set it up" opens the
@@ -17,7 +17,7 @@ const handoff = useSourceDraftHandoff()
 function setUp() {
   handoff.hand(props.card.source)
   emit("dismiss")
-  void router.push(toAgents("tools"))
+  void router.push(toAgentsTools("sources", "new"))
 }
 </script>
 

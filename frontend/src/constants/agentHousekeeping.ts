@@ -1,36 +1,31 @@
-// Words of the Agents · Tools extras (ADR-0110): the trust check, the change ledger, idle items and value watches.
+// Words of the Agents · Tools extras (ADR-0110): the trust check, undo, idle items and value watches.
 
 export const TRUST_TITLE = 'Worth a look before saving'
 export const TRUST_NOTE_TITLE = 'Good to know'
 
-export const CHANGES_TITLE = 'Recent changes'
-export const CHANGES_EMPTY = 'Nothing has been changed here yet. Each change to a source or panel is listed, and the newest can be undone.'
-export const CHANGES_UNDO = 'Undo the last change'
-export const CHANGES_UNDO_DONE = (what: string) => what
-export const CHANGES_NOT_UNDOABLE = 'It was changed again since, so it cannot be undone from here.'
+export const REMOVED_TITLE = 'Recently removed'
+export const REMOVED_RESTORE = 'Restore'
+export const removedRestored = (kind: string, name: string) => `The ${kind} ${name} is back.`
 
-export const IDLE_TITLE = 'Not used for a while'
-export const IDLE_BODY = (days: number) => `These saved items have not been used for ${days} days. Remove what you no longer need, or choose Keep.`
 export const IDLE_KEEP = 'Keep'
 export const IDLE_UNKEEP = 'Stop keeping'
-export const idleDays = (n: number) => `unused for ${n} days`
+export const idleLine = (days: number) => `Not used for ${days} days`
 
-export const WATCHES_TITLE = 'Value watches'
-export const WATCHES_INTRO = 'Look at one number of a source on a schedule and send one message when it crosses a line. No model is involved.'
-export const WATCHES_EMPTY = 'No watches yet.'
-export const WATCHES_ADD = 'Add a watch'
-export const WATCHES_NO_CHANNEL_TITLE = 'Nowhere to send messages'
-export const WATCHES_NO_CHANNEL_BODY = 'No connector is switched on, so a watch has nowhere to tell you. Turn one on first.'
-export const WATCHES_NO_SOURCES = 'A watch reads a value a source already picks out. Add a source with a picked value first.'
-export const WATCH_LABEL = 'Label'
-export const WATCH_SOURCE = 'Source'
-export const WATCH_READ = 'Read'
-export const WATCH_FIELD = 'Value'
+export const watchButton = (title: string) => `Watch ${title}`
+export const WATCH_STOP = 'Stop watching'
+export const WATCH_SAVE = 'Start watching'
+export const WATCH_CANCEL = 'Cancel'
 export const WATCH_LINE = 'Tell me when it'
 export const WATCH_LINE_VALUE = 'Line'
-export const WATCH_EVERY = 'Look every'
-export const WATCH_SAVE = 'Save the watch'
-export const WATCH_REMOVE = 'Remove'
+export const WATCH_NAME = 'Name'
+export const WATCH_EVERY = 'Check every'
+export const WATCH_MORE = 'More options'
+export const WATCH_NOW = (shown: string) => `Now ${shown}`
+export const WATCH_NO_CHANNEL = 'No connector is switched on, so a message has nowhere to go. Switch one on in Settings first.'
+export const WATCH_FULL = (max: number) => `${max} watches is the most. Stop one first.`
+export const WATCH_STARTED = (label: string) => `${label} is watched`
+export const WATCH_STOPPED = (label: string) => `${label} is no longer watched`
+export const WATCH_LAST = (shown: string) => `last ${shown}`
 export const WATCH_OP_WORDS = { above: 'goes above', below: 'goes below', changes: 'changes' } as const
 export const WATCH_EVERY_CHOICES = [
   { seconds: 300, label: '5 minutes' },

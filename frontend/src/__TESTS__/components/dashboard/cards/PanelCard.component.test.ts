@@ -12,9 +12,14 @@ import { memoryStorage } from '../../../helpers/memoryStorage'
 
 const service = vi.hoisted(() => ({ list: vi.fn(), data: vi.fn(), change: vi.fn(), remove: vi.fn(), add: vi.fn(), preview: vi.fn() }))
 vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: service }))
-const confirmMock = vi.fn()
-vi.mock('../../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
-const toast = { success: vi.fn(), error: vi.fn() }
+const ledger = vi.hoisted(() => ({ list: vi.fn(), undo: vi.fn() }))
+vi.mock('../../../../services/agents/housekeepingService', () => ({
+  ChangesService: ledger,
+  IdleService: { list: vi.fn(async () => ({ items: [], idle_after_days: 30 })), keep: vi.fn() },
+  WatchesService: { list: vi.fn(async () => ({ enabled: true, watches: [], channels: [], max: 20 })), add: vi.fn(), remove: vi.fn() },
+}))
+vi.mock('../../../../services/agents/sourcesService', () => ({ SourcesService: { list: vi.fn(async () => ({ enabled: true, sources: [] })) } }))
+const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), undoable: vi.fn() }
 vi.mock('../../../../composables/useToast', () => ({ useToast: () => toast }))
 
 const def: PanelDef = { id: 'tv', title: 'TV', every: 60, pieces: [{ kind: 'number', title: 'Power', tool: 'source__tv', path: 'p' }] }
@@ -36,6 +41,7 @@ describe('PanelCard', () => {
     service.data.mockResolvedValue(view())
     service.change.mockImplementation(async (p: PanelDef) => p)
     service.remove.mockResolvedValue(undefined)
+    ledger.list.mockResolvedValue({ changes: [] })
   })
 
   it('says when it was read, how often, and the reading time of a piece', async () => {
@@ -74,18 +80,47 @@ describe('PanelCard', () => {
     expect(actions.reloadPanels).toHaveBeenCalled()
   })
 
-  it('deletes the panel and takes its card off every board, after asking', async () => {
-    confirmMock.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  it('deletes the panel at once, takes its card off every board, and the notice undoes exactly that change and puts the card back', async () => {
+    let removed = false
+    ledger.list.mockImplementation(async () => ({ changes: removed ? [{ at: 'T2', kind: 'panel', name: 'tv', action: 'removed', undoable: true }] : [] }))
+    service.remove.mockImplementation(async () => { removed = true })
+    ledger.undo.mockResolvedValue({ undone: 'The panel "tv" was added back.' })
     const { w, actions } = mountCard()
+    const putBack = vi.fn()
+    actions.removeEverywhere.mockReturnValue(putBack)
     await flushPromises()
     await w.get('[data-test="panel-card-settings"]').trigger('click')
     await w.get('[data-test="panel-card-delete"]').trigger('click')
     await flushPromises()
-    expect(service.remove).not.toHaveBeenCalled()
-    await w.get('[data-test="panel-card-delete"]').trigger('click')
-    await flushPromises()
     expect(service.remove).toHaveBeenCalledWith('tv')
     expect(actions.removeEverywhere).toHaveBeenCalledWith('panel-tv')
+    expect(toast.undoable).toHaveBeenCalledWith('TV is deleted', expect.any(Function))
+    expect(putBack).not.toHaveBeenCalled()
+    await toast.undoable.mock.calls[0]![1]()
+    await flushPromises()
+    expect(ledger.undo).toHaveBeenCalledWith(expect.objectContaining({ at: 'T2', kind: 'panel', name: 'tv' }))
+    expect(putBack).toHaveBeenCalled()
+  })
+
+  it('says a saved setting with an Undo only when the save really changed the panel', async () => {
+    let at = 'T1'
+    ledger.list.mockImplementation(async () => ({ changes: [{ at, kind: 'panel', name: 'tv', action: 'changed', undoable: true }] }))
+    service.change.mockImplementation(async (p: PanelDef) => p)
+    const { w } = mountCard()
+    await flushPromises()
+    await w.get('[data-test="panel-card-settings"]').trigger('click')
+    await w.get('[data-test="panel-card-settings-form"]').trigger('submit')
+    await flushPromises()
+    expect(toast.undoable).not.toHaveBeenCalled()
+    expect(toast.success).toHaveBeenCalledWith('Setting saved')
+    at = 'T2'
+    ledger.list.mockImplementation(async () => ({ changes: [{ at, kind: 'panel', name: 'tv', action: 'changed', undoable: true }] }))
+    await w.get('[data-test="panel-card-settings"]').trigger('click')
+    service.change.mockImplementationOnce(async (p: PanelDef) => { at = 'T3'; return p })
+    ledger.list.mockImplementation(async () => ({ changes: [{ at, kind: 'panel', name: 'tv', action: 'changed', undoable: true }] }))
+    await w.get('[data-test="panel-card-settings-form"]').trigger('submit')
+    await flushPromises()
+    expect(toast.undoable).toHaveBeenCalledWith('Setting saved', expect.any(Function))
   })
 })
 

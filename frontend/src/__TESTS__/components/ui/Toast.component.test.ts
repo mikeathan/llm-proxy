@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import Toast from '../../../components/ui/Toast.vue'
@@ -27,5 +27,34 @@ describe('Toast', () => {
     await nextTick()
     await w.get('button[aria-label="Dismiss notification"]').trigger('click')
     expect(w.text()).not.toContain('Restart requested')
+  })
+
+  it('offers one action, removes the notice first and then runs it', async () => {
+    const w = mount(Toast, { global: { stubs: { Icon: true } } })
+    const run = vi.fn()
+    useToast().undoable('Panel deleted', run)
+    await nextTick()
+    await w.get('[data-test="toast-action"]').trigger('click')
+    expect(w.text()).not.toContain('Panel deleted')
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays while the pointer is on it and leaves a few seconds after', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = mount(Toast, { global: { stubs: { Icon: true } } })
+      useToast().undoable('Source removed', vi.fn())
+      await nextTick()
+      await w.get('[data-test="toast-action"]').element.parentElement!.dispatchEvent(new MouseEvent('mouseenter'))
+      vi.advanceTimersByTime(60000)
+      await nextTick()
+      expect(w.text()).toContain('Source removed')
+      await w.get('[data-test="toast-action"]').element.parentElement!.dispatchEvent(new MouseEvent('mouseleave'))
+      vi.advanceTimersByTime(4100)
+      await nextTick()
+      expect(w.text()).not.toContain('Source removed')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

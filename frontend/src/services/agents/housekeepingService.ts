@@ -1,13 +1,13 @@
 import { API_ENDPOINTS } from '../../constants/api'
-import type { ChangesAnswer, IdleAnswer, IdleKind, UndoAnswer, ValueWatch, WatchesAnswer } from '../../types/agentHousekeeping'
+import type { ChangeEntry, ChangesAnswer, IdleAnswer, IdleKind, UndoAnswer, ValueWatch, WatchesAnswer } from '../../types/agentHousekeeping'
 import { del, get, post, put } from '../httpClient'
 
 // The change ledger, idle items and value watches of Agents · Tools (ADR-0110). Undo, keep and every watch change need the passphrase again;
 // the shared HTTP client asks for it. Listing needs nothing more.
 export const ChangesService = {
   list: (): Promise<ChangesAnswer> => get<ChangesAnswer>(API_ENDPOINTS.agentChanges),
-  /** Reverses the newest change, when the item is still as that change left it. */
-  undo: (): Promise<UndoAnswer> => post<UndoAnswer>(API_ENDPOINTS.agentUndo, {}),
+  /** Reverses one change (named by its time, kind and name), when it is the latest of its item and the item is still as it left it. */
+  undo: (change: Pick<ChangeEntry, 'at' | 'kind' | 'name'>): Promise<UndoAnswer> => post<UndoAnswer>(API_ENDPOINTS.agentUndo, { at: change.at, kind: change.kind, name: change.name }),
 }
 
 export const IdleService = {

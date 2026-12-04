@@ -17,8 +17,8 @@ All six in one PR, in code, no model call: change ledger with one-step undo; idl
 watches on the stack's loop through the Notify port; the "Make it a routine" chip. Screen: Agents · Tools gained trust findings, a "Follows"
 select on a read, Recent changes with Undo, Not used for a while with Keep, and Value watches.
 
-## Left (owner)
-1. Confirm value watches (new scheduled work) are wanted as built: 5 minute floor, 20 watches, 4 checks per tick.
-2. On vertex: add a watch on a number (for example Jellyfin's film count), cross the line and see one message; check Undo on a source edit and on a
-   removed source with a key (it asks for the key again); leave an item idle and see it listed.
-3. The routine chip needs two turns reading the same source read in one chat; check it appears once.
+## Redesign (v0.168.0, 2026-12-04)
+The owner found the first screen unusable (watch form far from what it watches, undo on the wrong page, one long sources editor). Rebuilt on branch
+`agents-sources-watch-undo-redesign`: Watch this on a dashboard number; Undo as a notice plus Recently removed · Restore; idle notes on the item;
+Agents · Tools in three parts; HTTP sources as a list with the open source beside it. See ADR-0110 (Placement) and the handoff
+[agent-housekeeping-ux-handoff-2026-12-04.md](agent-housekeeping-ux-handoff-2026-12-04.md) for what is left.

@@ -1,7 +1,7 @@
 import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, PRESET_COLS } from '../constants/dashboard'
 import { STACK_IDS } from '../types/stacks'
 import { isPanelCard } from './panels'
-import type { DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardPreset, DashboardRows, DashboardSource, DashboardTab } from '../types/dashboard'
+import type { CardSpot, DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardPreset, DashboardRows, DashboardSource, DashboardTab } from '../types/dashboard'
 
 // The dashboard's layout rules, as pure functions: each takes a layout (or a board's cards) and returns a new one, so the
 // composable that owns the state stays thin and every rule is testable without a screen.
@@ -65,6 +65,27 @@ export function removeCard(layout: DashboardLayout, boardId: string, cardId: str
 /** Takes a card off every board (a deleted panel's card). */
 export function removeCardEverywhere(layout: DashboardLayout, cardId: string): DashboardLayout {
   return { boards: layout.boards.map((b) => ({ ...b, cards: b.cards.filter((c) => c.id !== cardId).map((c) => ({ ...c })) })) }
+}
+
+export function spotsOf(layout: DashboardLayout, cardId: string): CardSpot[] {
+  return layout.boards.flatMap((b) => {
+    const index = b.cards.findIndex((c) => c.id === cardId)
+    return index < 0 ? [] : [{ boardId: b.id, index, card: { ...b.cards[index]! } }]
+  })
+}
+
+/** Puts a card back where it was (its board and place, as far as the board still has room); a board that is gone, or already holding the card, is left alone. */
+export function putBack(layout: DashboardLayout, spots: readonly CardSpot[]): DashboardLayout {
+  return spots.reduce(
+    (l, s) =>
+      replaceBoard(l, s.boardId, (b) => {
+        if (b.cards.length >= MAX_CARDS_PER_BOARD || b.cards.some((c) => c.id === s.card.id)) return b
+        const cards = clone(b.cards)
+        cards.splice(Math.min(s.index, cards.length), 0, { ...s.card })
+        return { ...b, cards }
+      }),
+    layout,
+  )
 }
 
 /** Moves the card at `from` to `to` (an index in the same list). Out-of-range or equal indexes change nothing. */

@@ -60,7 +60,7 @@ func numberServer(t *testing.T) (*httptest.Server, *atomic.Value, *atomic.Int32)
 
 const usedRead = `{"name":"usage","path":"/u","fields":[{"label":"Used","path":"used"}]}`
 
-const aboveWatch = `{"id":"disk","label":"Disk used","source":"nas","read":"usage","field":"Used","op":"above","value":80,"every":300,"enabled":true}`
+const aboveWatch = `{"id":"disk","label":"Disk used","source":"nas","read":"usage","field":"used","op":"above","value":80,"every":300,"enabled":true}`
 
 // watchedStack is a started stack with a source "nas" and a clock the test moves.
 func watchedStack(t *testing.T) (*Stack, *mcpHost, *fakeNotify, *atomic.Value, *time.Time) {
@@ -217,5 +217,25 @@ func TestValueWatch_SwitchedOffWithTheSourcesAndValidated(t *testing.T) {
 	}
 	if status, _ := call(t, s, http.MethodDelete, RouteValueWatches+"?id=disk", ""); status != http.StatusNoContent {
 		t.Errorf("remove: %d", status)
+	}
+}
+
+// The shipped form sent the value's path and the stack compared it with the label: a watch is tied to the path, so renaming the label of the
+// picked value (a card's wording) neither refuses the save nor blinds the watch.
+func TestValueWatch_IsTiedToThePathNotTheLabel(t *testing.T) {
+	s, _, f, n, now := watchedStack(t)
+	s.checkValueWatches(t.Context())
+	status, out := call(t, s, http.MethodPut, RouteSources, `{"name":"nas","url":"`+s.w.settings(t.Context()).Sources[0].URL+`","reads":[{"name":"usage","path":"/u","fields":[{"label":"Disk percent","path":"used"}]}]}`)
+	if status != http.StatusOK {
+		t.Fatalf("rename the value's label: %d %v", status, out)
+	}
+	n.Store("91")
+	advance(s, now, 6*time.Minute)
+	if got := f.texts(); len(got) != 1 || got[0] != "telegram: Disk used: 91 is above 80." {
+		t.Fatalf("the watch still reads the value after its label changed: %v", got)
+	}
+	bad := strings.Replace(strings.Replace(aboveWatch, `"disk"`, `"bad"`, 1), `"field":"used"`, `"field":"Disk percent"`, 1)
+	if status, _ := call(t, s, http.MethodPost, RouteValueWatches, bad); status != http.StatusBadRequest {
+		t.Errorf("a label is not a path: %d", status)
 	}
 }

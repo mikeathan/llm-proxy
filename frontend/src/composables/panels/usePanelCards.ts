@@ -2,7 +2,7 @@ import { h, defineComponent, markRaw, ref, type Component } from 'vue'
 import PanelCard from '../../components/dashboard/cards/PanelCard.vue'
 import { PanelsService } from '../../services/agents/panelsService'
 import { panelCardCols, panelCardId } from '../../domain/panels'
-import { toAgents } from '../../router/routes'
+import { toAgentsTools } from '../../router/routes'
 import type { DashboardCardDef } from '../../types/dashboard'
 import type { PanelDef } from '../../types/panels'
 
@@ -24,7 +24,7 @@ function componentFor(id: string): Component {
 export function panelCardDef(panel: Pick<PanelDef, 'id' | 'title' | 'pieces' | 'actions'>): DashboardCardDef {
   return {
     id: panelCardId(panel.id), source: 'agents', title: panel.title, component: componentFor(panel.id), cols: panelCardCols(panel), rows: 1,
-    control: () => toAgents('tools'),
+    control: () => toAgentsTools('panels'),
   }
 }
 

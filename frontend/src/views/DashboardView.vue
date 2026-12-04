@@ -41,7 +41,7 @@ const defs = computed(() => {
 })
 const d = useDashboard(KNOWN_CARD_IDS, stacks.on, () => defs.value)
 // A panel card deletes its panel from its own settings: its card then leaves every board, and the list of panels is read again.
-provide(DASHBOARD_PANEL_ACTIONS, { removeEverywhere: (cardId) => void d.removeEverywhere(cardId), reloadPanels: panelCards.load })
+provide(DASHBOARD_PANEL_ACTIONS, { removeEverywhere: (cardId) => d.removeEverywhere(cardId), reloadPanels: panelCards.load })
 // A card or board of a stack with nothing switched on is not offered (one already on a board stays, and says it is off itself).
 const offeredCards = computed(() => cardsToOffer([...CARD_DEFS, ...panelCards.defs()], stacks.on.value))
 const onBoard = computed(() => new Set(d.board.value?.cards.map((c) => c.id)))
