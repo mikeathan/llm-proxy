@@ -13,9 +13,9 @@ evidence: vertex conv_20261203193409 (list all films, cut answer) and the Garden
 Replaces the handoff for PR #362 (merged 2026-12-03); its open vertex checks are carried below.
 
 ## Branch and commit state
-v0.163.0 to v0.163.2 (#363, #364, source rows) are merged and deployed (vertex reports v0.163.2, commit 1948408e). The work below is **v0.164.0**, on branch
-`source-rows-aligned`, **uncommitted** (git is the owner's): the working tree holds only these changes, including the rebuilt
-`backend/internal/transport/http/frontend_dist/index.html`, which is committed with the frontend change. Propose a new branch from it.
+v0.163.0 to v0.163.2 (#363, #364, #365) are merged and deployed (vertex reports v0.163.2, commit 1948408e). The work below is **v0.164.0**, PR
+[#366](https://github.com/mikeathan/llm-proxy/pull/366) on branch `cut-read-chip-divide-capabilities-by-area` (from `origin/main`), **pushed, not merged, not deployed**. It includes the rebuilt
+`backend/internal/transport/http/frontend_dist/index.html`.
 
 ## Built, and the checks run
 - **Earlier (merged):** `check_setup` (ADR-0105), cut-list notes with `pick_examples` (ADR-0102), kept panel readings, draft at once (ADR-0106), source rows.
@@ -32,7 +32,7 @@ v0.163.0 to v0.163.2 (#363, #364, source rows) are merged and deployed (vertex r
   `gofmt -l` lists `internal/app/draft_offers_test.go` and `internal/core/assistant/request_size_test.go`, which this work did not touch.
 
 ## Left, in order
-1. **Owner: review, commit, merge, deploy v0.164.0.**
+1. **Owner: review and merge #366, then deploy v0.164.0.**
 2. **Vertex checks after deploy:** (a) "list all films on jellyfin": the answer shows and a chip "Make movies fit the chat" appears; pressing it makes the model call `propose_source` and a
    card appears (no chip if the model drafted by itself); (b) `system-info` asked about (a read that fits) gives no chip; the chip follows the read that was cut, so while `movies` is cut any
    question reading it shows it; (c) edit `movies` in Agents: Runtime gets unit `min`, Divide by `600000000`, then test the read: 95.7 not 57428160000; (d) "what can you do?" calls
