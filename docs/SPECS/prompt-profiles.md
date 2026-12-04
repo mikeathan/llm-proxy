@@ -1,9 +1,9 @@
 ---
 id: SPEC-012
 title: Prompt Profiles
-version: "1.12"
+version: "1.13"
 status: draft
-last_updated: 2026-11-18
+last_updated: 2026-12-04
 constitution_references: [II.13, II.3]
 related_specs: [SPEC-001, SPEC-004, SPEC-007, SPEC-011]
 supersedes:
@@ -12,6 +12,8 @@ supersedes:
 # SPEC: Prompt Profiles
 
 ## Changelog
+
+- **1.13 (2026-12-04, v0.163.2)** — the General profile says a tool's answer is never copied into a file, script or the shell to reshape it (vertex: 99 movies retyped into a file, then an `rm` approval).
 
 - **1.12 (2026-12-03)** — `top_processes` joins the `system` category (ADR-0103): a read-only look at what uses this computer's CPU and memory, by process name only. Hidden in an unattended run and in a connector chat, and dropped on a small window; offered by every profile that offers the `system` category.
 - **1.11 (2026-11-30)** — `agent_secrets_check` joins the `netfindings` category: a read-only look in the run's own workspace for key- or token-shaped text agents wrote, by place and kind only (the value is never shown). Hidden in an unattended run and in a connector chat; offered by `general` and `operator` like `host_check`.

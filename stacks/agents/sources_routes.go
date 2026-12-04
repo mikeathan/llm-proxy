@@ -393,11 +393,11 @@ func (s *Stack) saveSources(ctx context.Context, t *toolsState, list []sources.S
 }
 
 // proposeSourceDescription tells the model what a source is and that it never holds the key.
-const proposeSourceDescription = "Draft an HTTP source for the owner to set up: a service on their network or the internet (such as a media server) " +
+const proposeSourceDescription = "Draft an HTTP source for the owner to set up: a service on their network or the internet " +
 	"with one base address and named reads, each a GET path under it (with its query) and optionally the values to pick out of its JSON answer " +
-	"(paths: keys joined by dots, [n] for a position, [*] for every item). Never ask for, and never put, a key or token anywhere: the owner types it in the form. " +
-	"To add a read to a saved source, draft it with that source's name and address and only the new reads: its other reads and its sign-in are kept. " +
-	"For a list, pick only the values the answer needs (list[*].field, and a total if any), so it fits the chat. The card opens the form filled in; the owner tests and saves it. This tool saves and reads nothing. " +
+	"(paths: keys joined by dots, [n] for a position, [*] for every item). Never ask for or put a key or token anywhere: the owner types it in the form. " +
+	"To add a read to a saved source, draft it with that source's name and address and only the new reads: other reads and the sign-in are kept. " +
+	"For a list, pick only the values the answer needs (list[*].field, and a total if any); give a unit as the service has it (ticks, ms), never a converted one. The card opens the form filled in; the owner tests and saves it. This tool saves and reads nothing. " +
 	"Draft when the owner asks for a source or a read, or no saved read can answer. " + stacksdk.DraftFixRule
 
 // sourceFull is propose_source's answer when the reads it adds would take a saved source past its bound.

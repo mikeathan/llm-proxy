@@ -46,7 +46,16 @@ const (
 type listSlot struct {
 	value int
 	key   string
+	rows  bool // the items are the rows of a Reading (rows.go)
 	items []any
+}
+
+// listed are the values the model reads beside the rows: all of them, or the ones that are not in the rows.
+func (r Reading) listed() []Value {
+	if r.Rows != nil && !r.keepValues {
+		return r.Rows.Rest
+	}
+	return r.Values
 }
 
 // ToolText is the reading as the model reads it: the fields, or the answer when the read picks none, within limit characters (the chat's
@@ -58,6 +67,7 @@ func (r Reading) ToolText(limit int) string {
 
 // Fit is ToolText and whether the answer had to be shortened, so a caller can remember that a read needs picked values.
 func (r Reading) Fit(limit int) (string, bool) {
+	r.keepValues = limit <= 0
 	if limit <= 0 || limit > maxRawBytes {
 		limit = maxRawBytes
 	}
@@ -82,9 +92,18 @@ func (r Reading) header() map[string]any {
 
 func (r Reading) whole() map[string]any {
 	out := r.header()
-	if r.Values != nil {
+	switch {
+	case r.Rows != nil:
+		out["rows"] = r.Rows.Items
+		if vals := r.listed(); len(vals) > 0 {
+			out["values"] = vals
+		}
+		if len(r.Rows.Units) > 0 {
+			out["units"] = r.Rows.Units
+		}
+	case r.Values != nil:
 		out["values"] = r.Values
-	} else {
+	default:
 		out["answer"] = r.Body
 	}
 	return out
@@ -108,7 +127,10 @@ func (r Reading) longestList() (listSlot, bool) {
 		}
 	}
 	if r.Values != nil {
-		for i, v := range r.Values {
+		if r.Rows != nil {
+			consider(listSlot{value: -1, rows: true, items: r.Rows.Items})
+		}
+		for i, v := range r.listed() {
 			if items, ok := v.Value.([]any); ok {
 				consider(listSlot{value: i, items: items})
 			}
@@ -130,11 +152,13 @@ func (r Reading) longestList() (listSlot, bool) {
 
 // withFirst is the reading with the slot's list cut to its first n items, saying so.
 func (r Reading) withFirst(s listSlot, n int) map[string]any {
-	out := r.header()
+	out := r.whole()
 	part := s.items[:n]
 	switch {
+	case s.rows:
+		out["rows"] = part
 	case s.value >= 0:
-		values := slices.Clone(r.Values)
+		values := slices.Clone(r.listed())
 		values[s.value].Value = part
 		out["values"] = values
 	case s.key == "":
@@ -158,7 +182,7 @@ func (r Reading) withFirst(s listSlot, n int) map[string]any {
 // fixed count taken in key order would miss the ones that matter. A path the picker would refuse (a key with a dot or a bracket) is left
 // out. Only a list of the answer is covered: a list the read already picked has no path to build on here.
 func pickExamples(s listSlot) []string {
-	if s.value >= 0 || len(s.items) == 0 {
+	if s.value >= 0 || s.rows || len(s.items) == 0 {
 		return nil
 	}
 	first, ok := s.items[0].(map[string]any)
@@ -212,8 +236,10 @@ func pickRank(key string) int {
 
 func slotName(r Reading, s listSlot) string {
 	switch {
+	case s.rows:
+		return " of rows"
 	case s.value >= 0:
-		return " of " + r.Values[s.value].Label
+		return " of " + r.listed()[s.value].Label
 	case s.key != "":
 		return " of " + s.key
 	}

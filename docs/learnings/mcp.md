@@ -70,3 +70,13 @@ _None recorded yet._
   2026-12-03 (an unasked card), but a draft is only a card the owner reviews and saves. Built in v0.163.1 (ADR-0106): one `stacksdk.DraftFixRule` in the
   notes and the `propose_source` / `check_setup` descriptions; `propose_source`'s description had to change too (it said "draft only when asked"
   and would have outvoted the note) and had to stay under 1,024 bytes. Not run live yet. `stacks/agents` is its own module: test it with `GOWORK=off go test ./...`.
+
+- **2026-12-04 — Picked lists of one source read lost their place.** The saved `movies` read on vertex (conv_20261204112347) picked `Items[*].Name`,
+  `.ProductionYear`, `.CommunityRating`, `.RunTimeTicks`; the owner's test screen showed 99 titles, 99 years, 92 ratings, 93 runtimes (a service may leave out
+  a key an item lacks, and `pick.Get` keeps an entry only for items that have it). The model saw the mismatch, retyped the data into files with `write_file`
+  and python, and tried `rm` (a guardrail approval card): 116k prompt tokens, 135 s. Built in v0.163.2 (ADR-0102 amendment): `sources/rows.go` reads fields of
+  one list as rows with `null` for a missing value, and a cut cuts whole rows (`fitList` used to cut only the longest of the parallel lists). `pick.Get` stays
+  as it is. A panel reads without the chat's limit and walks `values[...]`, so its text keeps `values` whole and adds `rows`. The General profile (not
+  `CoreRules`, pitfall 55) says never to copy a tool's answer into a file, script or the shell; `propose_source` says to keep a unit as the service has it (the
+  saved read still labels ticks "Runtime (min)": the owner edits it). Byte budgets bit twice: `propose_source`'s description (1,024) and the first request of an
+  8,192-token window (`request_size_test.go`). Not run live yet. `stacks/agents` test: `GOWORK=off go test ./...`.

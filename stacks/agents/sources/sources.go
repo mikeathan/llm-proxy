@@ -399,7 +399,11 @@ type Reading struct {
 	Read      string    `json:"read"`
 	FetchedAt time.Time `json:"fetched_at"`
 	Values    []Value   `json:"values,omitempty"`
-	Body      any       `json:"-"`
+	// Rows is what the model reads in place of Values when two or more fields pick from one list (rows.go); Values stays for a test screen.
+	Rows *RowSet `json:"-"`
+	Body any     `json:"-"`
+	// keepValues is set for a read without the chat's limit (a panel): the text then keeps every field under values as before, and adds rows.
+	keepValues bool
 }
 
 // AllMissing says the read names values and none of them was in the answer: the read answered, but not with what was asked of it.
@@ -553,6 +557,7 @@ func (r *Reader) Fetch(ctx context.Context, s Source, rd Read) (Reading, error) 
 		for _, f := range rd.Fields {
 			reading.Values = append(reading.Values, pickValue(body, f))
 		}
+		reading.Rows = buildRows(body, rd.Fields, reading.Values)
 	}
 	return reading, nil
 }

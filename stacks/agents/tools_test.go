@@ -556,6 +556,18 @@ func TestCheckSetup_AFreshPanelReadIgnoresTheChatsCap(t *testing.T) {
 }
 
 // Every place that sends the model to a draft tool says the same thing: draft in the same reply, never "only when the owner says yes" (ADR-0106).
+// A source draft keeps a field's unit as the service has it: the picker does not convert, so a label that says minutes over ticks misleads
+// (vertex, 2026-12-04: "Runtime (min)" over Jellyfin ticks). The description must also fit the core's 1,024-byte bound.
+func TestProposeSource_UnitsStayAsTheServiceHasThem(t *testing.T) {
+	d := proposeSourceTool().Description
+	if !strings.Contains(d, "never a converted one") {
+		t.Errorf("the draft tool does not say a unit stays as the service has it: %q", d)
+	}
+	if len(d) > 1024 {
+		t.Errorf("the description is %d bytes, over the core's 1,024 bound", len(d))
+	}
+}
+
 func TestDraftTools_DraftWithoutAskingFirst(t *testing.T) {
 	for name, text := range map[string]string{
 		"propose_source": proposeSourceTool().Description,

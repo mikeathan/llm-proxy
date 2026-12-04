@@ -29,6 +29,8 @@ another way. `propose_source` gives that list example. *Amended 2026-12-04 (ADR-
 yes first (a draft is only a card the owner reviews and saves); the 2026-12-03 rule "draft only on a yes / no card the owner did not ask for" is
 reversed for a cut or missing answer.
 
+*Amended 2026-12-04:* fields that pick from one list are read as rows, not as one list a field (`stacks/agents/sources/rows.go`). The picker keeps an entry only for the items that have the value, so on vertex the saved `movies` read gave 99 titles, 99 years, 92 ratings and 93 runtimes and every later rating belonged to another movie; a cut also kept the first n of only the longest list. A row keeps a missing value as `null`, so nothing shifts and a cut cuts whole items.
+
 ## Consequences
 - The answer the model reads is always whole JSON within the chat's cap, so the agent's own cut never cuts a source answer.
 - The limit rides on the context, like a deadline, not in the plain-data request. A stack run in another process later must carry it.
