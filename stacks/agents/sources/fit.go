@@ -32,9 +32,8 @@ const (
 )
 
 // redraftAdvice ends every note: the way to a smaller answer is a read that picks values, never another route to the address.
-const redraftAdvice = "Say in one line why the list could not be shown, and offer the exact fix: a read of the same name that picks only the values the question " +
-	"needs (for a list, <list>[*].<field>, taken from pick_examples). Draft it with " + stacksdk.ProposeSourceTool +
-	" only when the owner says yes (nothing is saved until they save the card); do not fetch this address another way."
+const redraftAdvice = "Say in one line why the list could not be shown, and fix it with " + stacksdk.ProposeSourceTool + ": a read of the same name that picks only " +
+	"the values the question needs (for a list, <list>[*].<field>, taken from pick_examples). " + stacksdk.DraftFixRule + " Do not fetch this address another way."
 
 // The notes a shortened answer carries.
 const (

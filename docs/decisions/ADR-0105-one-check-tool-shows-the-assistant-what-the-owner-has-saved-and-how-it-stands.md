@@ -32,7 +32,7 @@ We will add one read-only tool, `check_setup`, to the Agents stack, instead of a
   needs_picks, a panel refresh) and break the model's prompt cache; the names change only when the owner saves or removes something, as
   `propose_panel`'s list does. Status comes from calling the tool. Text a tool or server wrote appears only in a detail answer, which says it
   is the tool's or server's own words.
-- The flow is unchanged: say what is wrong in one line, offer the exact fix, draft only on a yes.
+- The flow: say what is wrong in one line and draft the exact fix. *Amended 2026-12-04 (ADR-0106):* it drafts at once; it no longer waits for a yes.
 We will also keep a panel piece's last good reading when a refresh finds nothing at its path (`View.KeepReadings`, `kept`), so a gap is shown
 as a gap. A failed call, or a tool no longer offered, is still a problem the owner sees. A panel always reads with no chat cap
 (`stackCaller` passes limit 0), so a chat's cap on the context (`check_setup` with `fresh`, a draft's check) never shortens what the screens

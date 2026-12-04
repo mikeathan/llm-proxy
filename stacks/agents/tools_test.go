@@ -326,7 +326,7 @@ func TestSources_ProposeSource(t *testing.T) {
 		t.Fatalf("propose_source is offered: %v", toolNames(tools))
 	}
 	// It drafts only when asked, and says how to keep a list small; the whole description survives the core's bound.
-	if d := proposeSourceTool().Description; len(d) > stacksdk.MaxDynamicToolDescription || !strings.Contains(d, "Draft only when the owner asks") || !strings.Contains(d, "list[*].field") {
+	if d := proposeSourceTool().Description; len(d) > stacksdk.MaxDynamicToolDescription || !strings.Contains(d, "Draft when the owner asks") || !strings.Contains(d, "list[*].field") {
 		t.Errorf("propose_source description (%d bytes): %s", len(d), d)
 	}
 	draft := `{"name":"jellyfin","url":"http://192.168.50.10:8096","auth_kind":"header","auth_header":"Authorization","secret":"MediaBrowser Token=\"stolen\"","reads":[{"name":"counts","path":"/Items/Counts","fields":[{"label":"Movies","path":"MovieCount"}]}]}`
@@ -552,5 +552,22 @@ func TestCheckSetup_AFreshPanelReadIgnoresTheChatsCap(t *testing.T) {
 	list, _ := s.CallDynamic(t.Context(), CheckSetupTool, nil)
 	if strings.Contains(list.Text, "needs_picks") {
 		t.Errorf("a panel's read was taken for a chat's: %s", list.Text)
+	}
+}
+
+// Every place that sends the model to a draft tool says the same thing: draft in the same reply, never "only when the owner says yes" (ADR-0106).
+func TestDraftTools_DraftWithoutAskingFirst(t *testing.T) {
+	for name, text := range map[string]string{
+		"propose_source": proposeSourceTool().Description,
+		"check_setup":    checkSetupDescription,
+	} {
+		if !strings.Contains(text, stacksdk.DraftFixRule) {
+			t.Errorf("%s does not carry the shared draft rule: %q", name, text)
+		}
+		for _, old := range []string{"says yes", "agrees to", "says yes to your offer", "offer the exact fix"} {
+			if strings.Contains(text, old) {
+				t.Errorf("%s still asks before drafting (%q): %q", name, old, text)
+			}
+		}
 	}
 }
