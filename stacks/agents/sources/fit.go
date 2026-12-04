@@ -27,6 +27,9 @@ const (
 	maxShapeKeys = 40
 	// maxPickExamples bounds the value paths a cut list suggests.
 	maxPickExamples = 12
+	// maxCutSample is the most items of a list shown when it did not fit. A cut list is a sample, not an answer: with a screenful of rows the
+	// model wrote a table of the rest from memory (vertex conv chk_a, 2026-12-04), so it sees a few rows, the count and the paths to pick.
+	maxCutSample = 5
 	// maxPlainRunes is the longest text a field may have to be offered as a pick.
 	maxPlainRunes = 100
 )
@@ -37,7 +40,7 @@ const redraftAdvice = "Say in one line why the list could not be shown, and fix 
 
 // The notes a shortened answer carries.
 const (
-	listCutNote  = "The answer was too large for this chat, so only the first items are shown (see shown; pick_examples are paths this list's own fields allow). " + redraftAdvice
+	listCutNote  = "The answer was too large for this chat, so only a sample of its first items is shown, which is not the list: never write the rest of it from memory or call the sample the list (see shown; pick_examples are paths this list's own fields allow). " + redraftAdvice
 	shapeCutNote = "The answer was too large for this chat and has no list to shorten, so only its top-level keys are shown. " + redraftAdvice
 	textCutNote  = "The answer was too large for this chat, so only its start is shown. " + redraftAdvice
 )
@@ -246,13 +249,13 @@ func slotName(r Reading, s listSlot) string {
 	return ""
 }
 
-// fitList keeps the most whole items of the slot's list that fit, by halving; false when not even none fits.
+// fitList keeps the most whole items of the slot's list that fit, up to maxCutSample, by halving; false when not even none fits.
 func (r Reading) fitList(s listSlot, limit int) (string, bool) {
 	text, ok := encodeWithin(r.withFirst(s, 0), limit)
 	if !ok {
 		return "", false
 	}
-	lo, hi := 0, len(s.items)-1 // the whole list did not fit
+	lo, hi := 0, min(len(s.items)-1, maxCutSample) // the whole list did not fit
 	for lo < hi {
 		mid := (lo + hi + 1) / 2
 		if t, fits := encodeWithin(r.withFirst(s, mid), limit); fits {

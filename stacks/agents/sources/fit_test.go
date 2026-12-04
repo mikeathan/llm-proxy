@@ -116,6 +116,26 @@ func TestToolText_FitsTheChat(t *testing.T) {
 	}
 }
 
+// A cut list is a sample: the model wrote the rest of a 99-film list from memory when it saw 27 rows (vertex, 2026-12-04), so a big window does not
+// show more than maxCutSample items either, and the count and the note say it is not the list.
+func TestToolText_ACutListIsASample(t *testing.T) {
+	items := make([]any, 99)
+	for i := range items {
+		items[i] = movie(i)
+	}
+	text := (Reading{Source: "jf", Read: "movies", FetchedAt: time.Now(), Body: map[string]any{"Items": items}}).ToolText(60000)
+	var out map[string]any
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(out["answer"].(map[string]any)["Items"].([]any)); got == 0 || got > maxCutSample {
+		t.Errorf("a cut list shows %d items, want 1 to %d", got, maxCutSample)
+	}
+	if !strings.HasPrefix(out["shown"].(string), fmt.Sprint(maxCutSample)+" of 99") || !strings.Contains(out["note"].(string), "never write the rest of it from memory") {
+		t.Errorf("shown and note: %v / %v", out["shown"], out["note"])
+	}
+}
+
 // Fit says whether the answer was cut, so a caller can remember that a read needs picked values.
 func TestReading_FitSaysWhetherItCut(t *testing.T) {
 	items := make([]any, 50)

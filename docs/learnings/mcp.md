@@ -88,6 +88,12 @@ _None recorded yet._
   fixed the arguments and wrote `values[0].value` (no `data[0]`), then told the owner the panel system cannot read Nodeherder; the failure now lists real paths
   (`pick.Similar`). Test prompts on vertex must have no side effect: "remind me at 5" set a real reminder (cancelled). The saved `movies` read shows
   RunTimeTicks as "Runtime (min)" (57428160000): the schema has no scale, so the owner edits the label or drops the field.
+- **2026-12-04 (v0.164.0 live check on vertex) — a cut list still got tabulated from memory.** Merged #366 deployed (reports v0.163.3, commit b8ea1ddc). "list all films on jellyfin"
+  (Qwen3.6, workspace-1, conv chk_a_1796394887056): `source__jellyfin` returned "27 of 99 items of rows"; the model called `propose_source` itself (so no fixed chip, by design) and also wrote a 26-row table of famous
+  films that the alphabetical rows (D to F in the visible tail) cannot contain. The API's session history truncates a long tool message, so the exact rows could not be diffed: the claim rests on
+  the order and titles. Tried: cap the cut list at 5 items (`maxCutSample`, ADR-0102 amendment); not yet run live. Other checks: "what can you do?" called `capabilities` with `area=tools` first,
+  answered well; a system-info question used `top_processes` and `df`, no cut read, no chip. Chips travel as SSE and are not in `GET /admin/api/conversation/sessions/...`; a chat is driven with
+  POST `/admin/api/conversation/message` (answers `running`, then poll the session). `/admin/api/sources/test` is step-up, so an admin token cannot see the full read.
 - **2026-12-04 (v0.164.0) — what the build taught.** The 8K first-request test (`TestFirstChatRequest_FitsAnEightKWindow`) sits within 5 characters of its limit: a longer `capabilities`
   description failed it twice, so the description was cut to match the old one's length. The core tool list is 22,501 characters (30 tools) and the small-window mode already
   offers 15 (8,717), which is why on-demand schema loading was deferred (ADR-0107). `propose_source`'s description is also held by test (1,024 bytes; it was 1,022 before `divide`
