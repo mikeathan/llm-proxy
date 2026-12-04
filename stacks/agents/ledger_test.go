@@ -116,6 +116,20 @@ func TestLedger_IsBounded(t *testing.T) {
 	}
 }
 
+func TestTrust_TheListsCarryTheFindings(t *testing.T) {
+	s, _ := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"a","url":"http://api.example.com","reads":[{"name":"restart","path":"/api/restart"}]}`)
+	_, out := call(t, s, http.MethodGet, RouteSources, "")
+	first := out["sources"].([]any)[0].(map[string]any)
+	if f, _ := first["findings"].([]any); len(f) != 2 {
+		t.Errorf("a saved source shows what the check found: %v", first)
+	}
+	status, out := call(t, s, http.MethodPost, RouteSourcesTest, `{"name":"a"}`)
+	if status != http.StatusOK {
+		t.Fatalf("test: %d %v", status, out)
+	}
+}
+
 func TestLedger_RoutesAreClassified(t *testing.T) {
 	var gotUndo, gotList bool
 	for _, r := range New().Manifest().Routes {

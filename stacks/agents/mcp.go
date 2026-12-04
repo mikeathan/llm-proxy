@@ -133,6 +133,8 @@ type serverBody struct {
 type listAnswer struct {
 	Enabled bool             `json:"enabled"`
 	Servers []mcpclient.View `json:"servers"`
+	// Findings is the trust check's reading of each server's address and sign-in, by server name; a server with nothing to say is left out.
+	Findings map[string][]sources.Finding `json:"findings,omitempty"`
 }
 
 type mcpRoute func(context.Context, *mcpclient.Pool, stacksdk.Request) stacksdk.Response
@@ -167,7 +169,14 @@ func (s *Stack) mcpRouteFor(req stacksdk.Request) mcpRoute {
 }
 
 func (s *Stack) mcpList(ctx context.Context, pool *mcpclient.Pool, _ stacksdk.Request) stacksdk.Response {
-	return ok(listAnswer{Enabled: !s.mcpOff(ctx), Servers: pool.Views()})
+	views := pool.Views()
+	found := map[string][]sources.Finding{}
+	for _, v := range views {
+		if f := sources.ReviewAddress(v.URL, v.HasSecret); len(f) > 0 {
+			found[v.Name] = f
+		}
+	}
+	return ok(listAnswer{Enabled: !s.mcpOff(ctx), Servers: views, Findings: found})
 }
 
 func decodeBody(req stacksdk.Request) (serverBody, string) {

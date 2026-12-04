@@ -83,6 +83,8 @@ type sourceView struct {
 	HasSecret  bool               `json:"has_secret"`
 	Reads      []sources.Read     `json:"reads"`
 	Tool       string             `json:"tool"`
+	// Findings is the trust check's reading of the entry, in fixed words.
+	Findings []sources.Finding `json:"findings,omitempty"`
 }
 
 func viewOfSource(s sources.Source) sourceView {
@@ -92,7 +94,7 @@ func viewOfSource(s sources.Source) sourceView {
 	}
 	return sourceView{
 		Name: s.Name, About: s.About, URL: s.URL, Host: s.Host(), Enabled: s.Enabled, AuthKind: kind, AuthHeader: s.Auth.Header,
-		HasSecret: s.Auth.Sealed != "", Reads: append([]sources.Read{}, s.Reads...), Tool: sources.ToolName(s.Name),
+		HasSecret: s.Auth.Sealed != "", Reads: append([]sources.Read{}, s.Reads...), Tool: sources.ToolName(s.Name), Findings: sources.Review(s),
 	}
 }
 
@@ -106,6 +108,8 @@ type testAnswer struct {
 	Values  []sources.Value `json:"values,omitempty"`
 	Answer  any             `json:"answer,omitempty"`
 	Sample  string          `json:"sample,omitempty"`
+	// Findings is the trust check's reading of the entry tested, in fixed words.
+	Findings []sources.Finding `json:"findings,omitempty"`
 }
 
 // warnAllMissing is the test route's warning for a read that answered without any of its values.
@@ -277,7 +281,7 @@ func (s *Stack) sourcesTest(ctx context.Context, t *toolsState, req stacksdk.Req
 	if err != nil {
 		return ok(testAnswer{Read: rd.Name, Problem: err.Error()})
 	}
-	out := testAnswer{OK: true, Read: rd.Name, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body)}
+	out := testAnswer{OK: true, Read: rd.Name, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body), Findings: sources.Review(src)}
 	if reading.AllMissing() {
 		out.Warning = warnAllMissing
 	}
