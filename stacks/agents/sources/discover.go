@@ -310,7 +310,7 @@ func (r *Reader) Discover(ctx context.Context, s Source, specPath string) (Descr
 	ctx, cancel := context.WithTimeout(ctx, specTimeout)
 	defer cancel()
 	for _, p := range paths {
-		d, err := r.tryDescription(ctx, base, headers, p)
+		d, err := r.tryDescription(ctx, s, base, headers, p)
 		if errors.Is(err, ErrNoSpec) && len(paths) > 1 {
 			continue
 		}
@@ -319,12 +319,12 @@ func (r *Reader) Discover(ctx context.Context, s Source, specPath string) (Descr
 	return Description{}, ErrNoSpec
 }
 
-func (r *Reader) tryDescription(ctx context.Context, base *url.URL, headers map[string]string, path string) (Description, error) {
+func (r *Reader) tryDescription(ctx context.Context, s Source, base *url.URL, headers map[string]string, path string) (Description, error) {
 	u, err := joinPath(base, path)
 	if err != nil {
 		return Description{}, err
 	}
-	raw, status, err := r.request(ctx, headers, u.String(), maxSpecBytes)
+	raw, status, err := r.request(ctx, s, headers, u.String(), maxSpecBytes)
 	switch {
 	case errors.Is(err, errOverLimit):
 		return Description{}, ErrSpecTooLarge

@@ -6,12 +6,12 @@ import SourceTestResult from "./SourceTestResult.vue"
 import { labelOf } from "../../domain/sources"
 import { SOURCE_FROM_HINT, SOURCE_FROM_LABEL, SOURCE_FROM_NONE } from "../../constants/agentHousekeeping"
 import { SOURCE_FIELDS_LABEL, SOURCE_PATH_ADD, SOURCE_PATH_ADVANCED, SOURCE_READ_NAME, SOURCE_READ_PATH, SOURCE_READ_TEST, SOURCE_UNIT_HINT, SOURCE_VALUES_NONE } from "../../constants/panels"
-import type { SourceReadForm, SourceTestAnswer } from "../../types/panels"
+import type { SourceCertificate, SourceReadForm, SourceTestAnswer } from "../../types/panels"
 
 // The one read that is open in a source: its name, its path under the address, a test, and the values it picks out of the answer. Values are
 // picked by clicking them in the answer a test shows; a path can also be typed (under Advanced). Each picked value has a label and a unit.
 const props = defineProps<{ modelValue: SourceReadForm; index: number; removable: boolean; canTest: boolean; testing: boolean; test: SourceTestAnswer | null; others?: string[]; errors?: { name?: string; path?: string } }>()
-const emit = defineEmits<{ (e: "update:modelValue", read: SourceReadForm): void; (e: "test"): void; (e: "remove"): void }>()
+const emit = defineEmits<{ (e: "update:modelValue", read: SourceReadForm): void; (e: "test"): void; (e: "remove"): void; (e: "trust", certificate: SourceCertificate): void }>()
 
 const MAX_FIELDS = 16
 const set = <K extends keyof SourceReadForm>(key: K, value: SourceReadForm[K]) => emit("update:modelValue", { ...props.modelValue, [key]: value })
@@ -60,7 +60,7 @@ const testable = computed(() => props.canTest && !props.testing && props.modelVa
       <span v-if="from" class="text-[length:var(--text-micro)] text-faint">{{ SOURCE_FROM_HINT }}</span>
     </div>
 
-    <SourceTestResult v-if="test" :test="test" pickable @pick="pick" />
+    <SourceTestResult v-if="test" :test="test" pickable @pick="pick" @trust="emit('trust', $event)" />
 
     <div class="flex flex-col gap-2">
       <span class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_FIELDS_LABEL }}</span>

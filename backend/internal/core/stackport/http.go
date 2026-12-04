@@ -1,6 +1,8 @@
 package stackport
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -14,6 +16,8 @@ import (
 // Fixed sentences a stack is told: never the standard library's own wording, which can quote a certificate or an address.
 const (
 	msgNoCert        = "the certificate authority file holds no certificate"
+	msgBadPin        = "a pinned certificate is the 32 bytes of a SHA-256"
+	msgNotPinned     = "the server's certificate is not the one that was trusted"
 	msgTooManyRedirs = "too many redirects"
 	msgRedirectHost  = "the server redirected to another host"
 	msgRedirectPlain = "the server redirected from https to http"
@@ -45,10 +49,17 @@ func (h HTTP) Client(opts stacksdk.HTTPOptions) (*http.Client, error) {
 	if len(opts.RootCAPEM) > 0 && !pool.AppendCertsFromPEM(opts.RootCAPEM) {
 		return nil, stacksdk.Errorf(stacksdk.CodeInvalid, msgNoCert)
 	}
+	tlsConfig := &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	if len(opts.PinSHA256) > 0 {
+		if len(opts.PinSHA256) != sha256.Size {
+			return nil, stacksdk.Errorf(stacksdk.CodeInvalid, msgBadPin)
+		}
+		pin(tlsConfig, opts.PinSHA256)
+	}
 	transport := &http.Transport{
 		DialContext:           h.Dial,
 		Proxy:                 nil, // the guard checks the destination itself, never a proxy standing in for it
-		TLSClientConfig:       &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+		TLSClientConfig:       tlsConfig,
 		TLSHandshakeTimeout:   httpTLSHandshake,
 		IdleConnTimeout:       httpIdleConnTimeout,
 		MaxIdleConnsPerHost:   httpIdlePerHost,
@@ -56,6 +67,23 @@ func (h HTTP) Client(opts stacksdk.HTTPOptions) (*http.Client, error) {
 		ForceAttemptHTTP2:     true,
 	}
 	return &http.Client{Transport: transport, CheckRedirect: sameHostRedirect}, nil
+}
+
+// pin makes cfg accept the one certificate whose SHA-256 is sum, and no other. The chain and the names are not checked, because the pin replaces them:
+// a certificate the owner chose by its fingerprint is exactly as trusted as one a chain would vouch for, and a service on a LAN address seldom has
+// a name for it. Any other certificate fails the handshake as a *tls.CertificateVerificationError, the same type an untrusted chain gives, so the
+// caller can offer the one presented.
+func pin(cfg *tls.Config, sum []byte) {
+	cfg.InsecureSkipVerify = true // #nosec G402 -- replaced by the pin check in VerifyConnection below
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		if len(cs.PeerCertificates) > 0 {
+			got := sha256.Sum256(cs.PeerCertificates[0].Raw)
+			if subtle.ConstantTimeCompare(got[:], sum) == 1 {
+				return nil
+			}
+		}
+		return &tls.CertificateVerificationError{UnverifiedCertificates: cs.PeerCertificates, Err: errors.New(msgNotPinned)}
+	}
 }
 
 // sameHostRedirect follows a redirect only to the host (and port) the request went to, and never from https down to http.

@@ -11,6 +11,7 @@ export function sourceProblems(f: SourceForm, secretRequired: boolean): SourcePr
   if (f.url.trim() === '') out.push({ field: 'url', text: 'Enter its address, for example http://192.168.1.10:9000.' })
   if (f.auth_kind === 'header' && f.auth_header.trim() === '') out.push({ field: 'header', text: 'Name the header the service expects, for example X-API-Key.' })
   if (f.auth_kind !== 'none' && secretRequired && f.secret === '') out.push({ field: 'secret', text: 'Type the key. It is sealed and never shown again.' })
+  if (/^https:/i.test(f.url.trim()) && f.cert_pem.trim() !== '' && !certificateShaped(f.cert_pem)) out.push({ field: 'cert', text: 'Paste the certificate only: the text from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, never a key.' })
   if (f.reads.length === 0) out.push({ field: 'reads', text: 'Add at least one read.' })
   f.reads.forEach((r, i) => {
     if (r.name.trim() === '') out.push({ field: 'read-name', read: i, text: `Read ${i + 1} needs a name.` })
@@ -19,9 +20,15 @@ export function sourceProblems(f: SourceForm, secretRequired: boolean): SourcePr
   return out
 }
 
+/** Whether pasted text looks like certificates only: PEM blocks that are all CERTIFICATE (the server reads it for real and refuses a key). */
+export function certificateShaped(text: string): boolean {
+  const blocks = [...text.matchAll(/-----BEGIN ([A-Z ]+)-----/g)].map((m) => m[1])
+  return blocks.length > 0 && blocks.every((b) => b === 'CERTIFICATE') && /-----END CERTIFICATE-----/.test(text)
+}
+
 /** The problems as one short line: "Still needed: a name, an address". */
 export function stillNeeded(problems: readonly SourceProblem[]): string {
-  const words: Record<SourceProblem['field'], string> = { name: 'a name', url: 'an address', header: 'the header name', secret: 'the key', reads: 'a read', 'read-name': 'a read name', 'read-path': 'a read path' }
+  const words: Record<SourceProblem['field'], string> = { name: 'a name', url: 'an address', header: 'the header name', secret: 'the key', cert: 'a certificate to paste or none', reads: 'a read', 'read-name': 'a read name', 'read-path': 'a read path' }
   const parts = [...new Set(problems.map((p) => words[p.field]))]
   return parts.length ? `Still needed: ${parts.join(', ')}.` : ''
 }

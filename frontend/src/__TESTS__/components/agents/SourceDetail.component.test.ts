@@ -85,7 +85,9 @@ describe('SourceDetail', () => {
 
   it('opens a saved source folded to one line, with no Save until something changed', async () => {
     const { w } = mountDetail({ current: saved() })
-    expect(w.text()).toContain('192.168.50.10:8096 · Authorization key saved')
+    expect(w.get('header').text()).toContain('192.168.50.10:8096')
+    expect(w.get('header').text()).not.toContain('source__')
+    expect(w.text()).toContain('Authorization key saved')
     expect(w.find('[data-test="source-save-row"]').exists()).toBe(false)
     await w.setProps({ dirty: true })
     expect(w.get('[data-test="source-save"]').attributes('disabled')).toBeUndefined()
@@ -139,6 +141,40 @@ describe('SourceDetail', () => {
     expect(w.get('[data-test="source-unit-hint"]').text()).toContain('ticks')
     await w.get('[data-test="source-field-unit"]').setValue('ticks')
     expect(model.value.reads[0]!.fields[0]).toEqual({ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'ticks' })
+  })
+
+  it('offers the certificate a failed read presented, and trusting it puts it in the form and tries the read again', async () => {
+    const certificate = { pem: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', subject: 'localhost', issuer: 'localhost', self_signed: true, names: ['localhost', '0.0.0.0'], expires: '2030-04-14T15:00:18Z', fingerprint: 'AA:BB:CC' }
+    const test: SourceTestAnswer = { ok: false, read: 'stacks', problem: "the service's certificate is not trusted", untrusted: { certificate } }
+    const { w, model } = mountDetail({ form: { name: 'pt', url: 'https://192.168.50.10:9443', reads: [{ name: 'stacks', from: '', path: '/api/stacks', about: '', fields: [] }] }, test, testedRead: 'stacks' })
+    expect(w.get('[data-test="source-untrusted-fingerprint"]').text()).toBe('AA:BB:CC')
+    expect(model.value.cert_pem).toBe('')
+    await w.get('[data-test="source-untrusted-trust"]').trigger('click')
+    await w.vm.$nextTick()
+    expect(model.value.cert_pem).toBe(certificate.pem)
+    expect(model.value.cert_info).toEqual(certificate)
+    expect(w.emitted('test')).toEqual([['stacks']])
+    expect(w.emitted('save')).toBeUndefined()
+  })
+
+  it('shows the trusted certificate in the Connection, offers to stop trusting it, and says so in the folded line', async () => {
+    const info = { pem: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', subject: 'portainer', issuer: 'portainer', expires: '2030-04-14T15:00:18Z', fingerprint: 'AA:BB' }
+    const { w, model } = mountDetail({ current: saved({ url: 'https://192.168.50.10:9443', auth_kind: 'none', cert_pem: info.pem, certificate: info }) })
+    expect(w.text()).toContain('certificate trusted')
+    expect(w.get('[data-test="source-cert-fingerprint"]').text()).toBe('AA:BB')
+    await w.get('[data-test="source-cert-remove"]').trigger('click')
+    expect(model.value.cert_pem).toBe('')
+    expect(w.find('[data-test="source-cert-fingerprint"]').exists()).toBe(false)
+  })
+
+  it('has no certificate box for a plain http address, and refuses a pasted key before Save', async () => {
+    const { w } = mountDetail({ form: { name: 'j', url: 'http://192.168.50.10:8096', reads: [{ name: 'a', from: '', path: '/a', about: '', fields: [] }] } })
+    expect(w.find('[data-test="source-certificate"]').exists()).toBe(false)
+    await w.get('[data-test="source-url"]').setValue('https://192.168.50.10:9443')
+    await w.get('[data-test="source-cert-text"]').setValue('-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----')
+    await w.get('[data-test="source-form"]').trigger('submit')
+    expect(w.emitted('save')).toBeUndefined()
+    expect(w.text()).toContain('never a key')
   })
 
   it('adds a value by a typed path under Advanced', async () => {

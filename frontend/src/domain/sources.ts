@@ -23,13 +23,14 @@ export function labelOf(path: string): string {
 
 export const blankRead = (name = ''): SourceReadForm => ({ name, from: '', path: '', about: '', fields: [] })
 
-export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', secret: '', reads: [] })
+export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', secret: '', cert_pem: '', reads: [] })
 
 const copyFields = (fields: SourceField[] | undefined): SourceField[] => (fields ?? []).map((f) => ({ ...f }))
 
 /** A saved source, or a drafted one, as the form edits it. */
 export const formOf = (s: HttpSource | SourceDraft): SourceForm => ({
   name: s.name, about: s.about ?? '', url: s.url, auth_kind: s.auth_kind, auth_header: s.auth_header ?? '', secret: '',
+  cert_pem: s.cert_pem ?? '', ...(s.certificate ? { cert_info: s.certificate } : {}),
   reads: s.reads.map((r) => ({ name: r.name, from: r.from ?? '', path: r.path, about: r.about ?? '', fields: copyFields(r.fields) })),
 })
 
@@ -49,6 +50,8 @@ export function bodyOf(f: SourceForm): SourceBody {
     name: f.name.trim(), about: f.about.trim(), url: f.url.trim(), auth_kind: f.auth_kind,
     ...(f.auth_kind === 'header' ? { auth_header: f.auth_header.trim() } : {}),
     ...(f.auth_kind !== 'none' && f.secret !== '' ? { secret: f.secret } : {}),
+    // A certificate belongs to an https address; it is always sent, even empty, so removing it is saved.
+    cert_pem: /^https:/i.test(f.url.trim()) ? f.cert_pem.trim() : '',
     reads: readsOf(f),
   }
 }

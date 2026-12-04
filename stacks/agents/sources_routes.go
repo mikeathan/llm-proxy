@@ -3,12 +3,14 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/sources"
@@ -45,14 +47,16 @@ var errSourcesOff = stacksdk.Errorf(stacksdk.CodeUnavailable, "HTTP sources are 
 
 // sourceBody is what a route reads: an entry, and the sign-in value in the clear, which is sealed at once and never kept or returned.
 type sourceBody struct {
-	Name       string         `json:"name"`
-	About      string         `json:"about"`
-	URL        string         `json:"url"`
-	Enabled    *bool          `json:"enabled"`
-	AuthKind   string         `json:"auth_kind"`
-	AuthHeader string         `json:"auth_header"`
-	Secret     *string        `json:"secret"`
-	Reads      []sources.Read `json:"reads"`
+	Name       string  `json:"name"`
+	About      string  `json:"about"`
+	URL        string  `json:"url"`
+	Enabled    *bool   `json:"enabled"`
+	AuthKind   string  `json:"auth_kind"`
+	AuthHeader string  `json:"auth_header"`
+	Secret     *string `json:"secret"`
+	// CertPEM is the one certificate an https service must present; empty trusts what the system trusts.
+	CertPEM string         `json:"cert_pem"`
+	Reads   []sources.Read `json:"reads"`
 	// Read names the read the test route makes.
 	Read string `json:"read"`
 	// SpecPath is where the discover route looks for the description; empty tries the usual places.
@@ -66,8 +70,9 @@ func (b sourceBody) entryOf() sources.Source {
 	}
 	return sources.Source{
 		Name: b.Name, About: b.About, URL: b.URL, Enabled: enabled,
-		Auth:  mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
-		Reads: b.Reads,
+		Auth:    mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
+		CertPEM: b.CertPEM,
+		Reads:   b.Reads,
 	}.Normalize()
 }
 
@@ -81,33 +86,59 @@ type sourceView struct {
 	AuthKind   mcpclient.AuthKind `json:"auth_kind"`
 	AuthHeader string             `json:"auth_header,omitempty"`
 	HasSecret  bool               `json:"has_secret"`
-	Reads      []sources.Read     `json:"reads"`
-	Tool       string             `json:"tool"`
+	// CertPEM and Certificate are the certificate the source trusts, when it trusts one: the PEM is public, and Certificate says who it names,
+	// until when, and its fingerprint.
+	CertPEM     string               `json:"cert_pem,omitempty"`
+	Certificate *sources.Certificate `json:"certificate,omitempty"`
+	Reads       []sources.Read       `json:"reads"`
+	Tool        string               `json:"tool"`
 	// Findings is the trust check's reading of the entry, in fixed words.
 	Findings []sources.Finding `json:"findings,omitempty"`
 }
 
-func viewOfSource(s sources.Source) sourceView {
+func viewOfSource(s sources.Source, now time.Time) sourceView {
 	kind := s.Auth.Kind
 	if kind == "" {
 		kind = mcpclient.AuthNone
 	}
-	return sourceView{
+	v := sourceView{
 		Name: s.Name, About: s.About, URL: s.URL, Host: s.Host(), Enabled: s.Enabled, AuthKind: kind, AuthHeader: s.Auth.Header,
-		HasSecret: s.Auth.Sealed != "", Reads: append([]sources.Read{}, s.Reads...), Tool: sources.ToolName(s.Name), Findings: sources.Review(s),
+		HasSecret: s.Auth.Sealed != "", Reads: append([]sources.Read{}, s.Reads...), Tool: sources.ToolName(s.Name), Findings: sources.Review(s), CertPEM: s.CertPEM,
 	}
+	if c, ok := s.Trusted(now); ok {
+		v.Certificate = &c
+	}
+	return v
+}
+
+// untrustedView is what a screen needs when a read failed on the service's certificate: the certificate presented, and whether the source already
+// trusted another (the service's certificate changed).
+type untrustedView struct {
+	Certificate sources.Certificate `json:"certificate"`
+	Changed     bool                `json:"changed,omitempty"`
+}
+
+// untrustedOf is the view of a failure that is an untrusted certificate, or nil for any other failure.
+func untrustedOf(err error) *untrustedView {
+	var u *sources.UntrustedError
+	if !errors.As(err, &u) {
+		return nil
+	}
+	return &untrustedView{Certificate: u.Cert, Changed: u.Changed}
 }
 
 // testAnswer is what the test route says: whether the read worked, a warning when it answered without any of the values asked of it, the
 // values it picked, and the answer to pick more from (Answer when it is small enough to draw as a tree, Sample as text).
 type testAnswer struct {
-	OK      bool            `json:"ok"`
-	Read    string          `json:"read,omitempty"`
-	Problem string          `json:"problem,omitempty"`
-	Warning string          `json:"warning,omitempty"`
-	Values  []sources.Value `json:"values,omitempty"`
-	Answer  any             `json:"answer,omitempty"`
-	Sample  string          `json:"sample,omitempty"`
+	OK      bool   `json:"ok"`
+	Read    string `json:"read,omitempty"`
+	Problem string `json:"problem,omitempty"`
+	// Untrusted is set when the problem is the service's certificate: the owner can trust the one presented and test again.
+	Untrusted *untrustedView  `json:"untrusted,omitempty"`
+	Warning   string          `json:"warning,omitempty"`
+	Values    []sources.Value `json:"values,omitempty"`
+	Answer    any             `json:"answer,omitempty"`
+	Sample    string          `json:"sample,omitempty"`
 	// Findings is the trust check's reading of the entry tested, in fixed words.
 	Findings []sources.Finding `json:"findings,omitempty"`
 }
@@ -147,7 +178,7 @@ func (s *Stack) sourcesList(ctx context.Context, _ *toolsState, _ stacksdk.Reque
 	set := s.w.settings(ctx)
 	views := make([]sourceView, 0, len(set.Sources))
 	for _, src := range set.Sources {
-		views = append(views, viewOfSource(src))
+		views = append(views, viewOfSource(src, s.now()))
 	}
 	return ok(map[string]any{"enabled": !set.SourcesOff, "sources": views})
 }
@@ -193,7 +224,7 @@ func (s *Stack) sourcesAdd(ctx context.Context, t *toolsState, req stacksdk.Requ
 	if err := s.saveSources(ctx, t, append(slices.Clone(list), src)); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the source")
 	}
-	resp := ok(viewOfSource(src))
+	resp := ok(viewOfSource(src, s.now()))
 	resp.Status = http.StatusCreated
 	return resp
 }
@@ -224,7 +255,7 @@ func (s *Stack) sourcesChange(ctx context.Context, t *toolsState, req stacksdk.R
 	if err := s.saveSources(ctx, t, list); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the source")
 	}
-	return ok(viewOfSource(src))
+	return ok(viewOfSource(src, s.now()))
 }
 
 // keptOrNewSecret is the sealed value a changed source keeps: a new one typed, none for a sign-in that needs none, or the stored one, which
@@ -279,7 +310,7 @@ func (s *Stack) sourcesTest(ctx context.Context, t *toolsState, req stacksdk.Req
 	}
 	reading, err := t.reader.Fetch(ctx, src, rd)
 	if err != nil {
-		return ok(testAnswer{Read: rd.Name, Problem: err.Error()})
+		return ok(testAnswer{Read: rd.Name, Problem: err.Error(), Untrusted: untrustedOf(err)})
 	}
 	out := testAnswer{OK: true, Read: rd.Name, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body), Findings: sources.Review(src)}
 	if reading.AllMissing() {
@@ -293,6 +324,8 @@ type discoverAnswer struct {
 	OK      bool                 `json:"ok"`
 	Problem string               `json:"problem,omitempty"`
 	Found   *sources.Description `json:"found,omitempty"`
+	// Untrusted is set when the problem is the service's certificate (see testAnswer).
+	Untrusted *untrustedView `json:"untrusted,omitempty"`
 }
 
 // sourcesDiscover looks for the API description of a saved source, or of the entry as typed (which needs no read yet).
@@ -307,7 +340,7 @@ func (s *Stack) sourcesDiscover(ctx context.Context, t *toolsState, req stacksdk
 	}
 	d, err := t.reader.Discover(ctx, src, b.SpecPath)
 	if err != nil {
-		return ok(discoverAnswer{Problem: sourceMessage(err)})
+		return ok(discoverAnswer{Problem: sourceMessage(err), Untrusted: untrustedOf(err)})
 	}
 	return ok(discoverAnswer{OK: true, Found: &d})
 }
@@ -443,7 +476,9 @@ func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolR
 	if err := json.Unmarshal(args, &b); err != nil {
 		return stacksdk.ToolResult{IsError: true, Text: "the arguments must be a source: a name, a base address and its reads"}
 	}
-	b.Secret, b.Enabled = nil, nil
+	// A draft is the model's, and a prompt-injected answer could plant a certificate in it: the draft never carries one of its own. A change to a saved
+	// source keeps that source's certificate (WithDraft), and the owner trusts a new one only by pressing the button.
+	b.Secret, b.Enabled, b.CertPEM = nil, nil, ""
 	src := b.entryOf()
 	saved := slices.IndexFunc(set.Sources, func(o sources.Source) bool { return o.Name == src.Name })
 	changes, merged := saved >= 0, false
@@ -456,7 +491,7 @@ func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolR
 	if err := src.Validate(); err != nil {
 		return stacksdk.ToolResult{IsError: true, Text: sourceMessage(err)}
 	}
-	view := viewOfSource(src)
+	view := viewOfSource(src, s.now())
 	view.HasSecret = false
 	data, err := json.Marshal(sourceDraft{sourceView: view, Changes: changes})
 	if err != nil {

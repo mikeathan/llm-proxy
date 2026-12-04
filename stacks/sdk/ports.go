@@ -877,6 +877,10 @@ type Schedule interface {
 type HTTPOptions struct {
 	// RootCAPEM is one or more PEM certificates to trust in addition to the system's, for a server with its own certificate authority.
 	RootCAPEM []byte `json:"root_ca_pem,omitempty"`
+	// PinSHA256 is the SHA-256 of the one certificate the server must present (32 bytes). The client then accepts that certificate and no other,
+	// whatever its names or who signed it: for a service on the owner's network that made its own certificate for a name that is not the address it
+	// is reached at. A different certificate fails the handshake with a *tls.CertificateVerificationError that carries the one presented.
+	PinSHA256 []byte `json:"pin_sha256,omitempty"`
 }
 
 // HTTP hands a stack an *http.Client whose every connection is dialled through the core's guard (Constitution I.1 to I.3): DNS-rebinding protection

@@ -5,13 +5,13 @@ import SourceReadEditor from "./SourceReadEditor.vue"
 import SourceDiscover from "./SourceDiscover.vue"
 import { addCandidates, blankRead } from "../../domain/sources"
 import { SOURCE_READ_ADD, SOURCE_READS_EMPTY, SOURCE_READS_HINT, SOURCE_READS_LABEL } from "../../constants/panels"
-import type { SourceCandidate, SourceForm, SourceProblem, SourceReadForm, SourceTestAnswer } from "../../types/panels"
+import type { SourceCandidate, SourceCertificate, SourceForm, SourceProblem, SourceReadForm, SourceTestAnswer } from "../../types/panels"
 
 // The Reads section of a source: its reads as a row of names, and the one that is chosen open below it. A source with many reads shows every name
 // at once and only one editor, so nothing scrolls past. `test` is the answer of the read named in `testedRead`.
 // `problems` are shown once Save was pressed (`shown`): the read tabs that need something are marked and the first of them opens.
 const props = defineProps<{ modelValue: SourceForm; canTest: boolean; testing: boolean; test: SourceTestAnswer | null; testedRead: string; problems: readonly SourceProblem[]; shown: boolean; nudge: number }>()
-const emit = defineEmits<{ (e: "update:modelValue", form: SourceForm): void; (e: "test", read: string): void }>()
+const emit = defineEmits<{ (e: "update:modelValue", form: SourceForm): void; (e: "test", read: string): void; (e: "trust", certificate: SourceCertificate, retest: boolean): void }>()
 
 const MAX_READS = 16
 const selected = ref(0)
@@ -59,7 +59,7 @@ const label = (r: SourceReadForm, i: number) => r.name.trim() || `Read ${i + 1}`
       </div>
       <BaseButton variant="ghost" size="sm" icon="plus" :disabled="reads.length >= MAX_READS" data-test="source-read-add" @click="add">{{ SOURCE_READ_ADD }}</BaseButton>
     </div>
-    <SourceDiscover :form="modelValue" :can-run="canTest" :room="room" @add="addFound" />
+    <SourceDiscover :form="modelValue" :can-run="canTest" :room="room" @add="addFound" @trust="emit('trust', $event, false)" />
     <p v-if="!reads.length" :class="['m-0 text-[length:var(--text-small)]', shown ? 'text-state-error' : 'text-muted']" data-test="source-reads-empty">{{ SOURCE_READS_EMPTY }}</p>
     <div v-else role="tablist" aria-label="Reads" class="flex flex-wrap gap-1" data-test="source-read-tabs">
       <button
@@ -72,7 +72,7 @@ const label = (r: SourceReadForm, i: number) => r.name.trim() || `Read ${i + 1}`
     <div v-if="current" class="rounded-[var(--radius-md)] border border-hairline p-3">
       <SourceReadEditor
         :model-value="current" :index="at" :removable="reads.length > 1" :others="others" :can-test="canTest" :testing="testing && testedRead === current.name.trim()" :test="testOf(current)" :errors="errorsOf(at)"
-        @update:model-value="setRead" @test="emit('test', current.name.trim())" @remove="remove"
+        @update:model-value="setRead" @test="emit('test', current.name.trim())" @remove="remove" @trust="emit('trust', $event, true)"
       />
     </div>
   </section>

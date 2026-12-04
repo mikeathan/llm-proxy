@@ -74,10 +74,28 @@ export const SOURCE_UNSAVED = 'Unsaved changes'
 export const SOURCE_TURN_OFF = 'Turn off'
 export const SOURCE_TURN_ON = 'Turn on'
 /** The Connection section folded to one line: where the source is and how it signs in. */
-export const connectionSummary = (f: { url: string; auth_kind: string; auth_header: string }, hasKey: boolean): string => {
-  const host = (() => { try { return new URL(f.url).host } catch { return f.url } })()
-  const how = f.auth_kind === 'none' ? 'no sign-in' : `${f.auth_kind === 'header' ? f.auth_header || 'header' : 'bearer'} key${hasKey ? ' saved' : ''}`
-  return [host, how].filter(Boolean).join(' · ')
+export const connectionSummary = (f: { url: string; auth_kind: string; auth_header: string; cert_pem: string }, hasKey: boolean): string => {
+  const how = f.auth_kind === 'none' ? 'No sign-in' : `${f.auth_kind === 'header' ? f.auth_header || 'Header' : 'Bearer'} key${hasKey ? ' saved' : ''}`
+  return /^https:/i.test(f.url.trim()) && f.cert_pem.trim() ? `${how}, certificate trusted` : how
+}
+/** A source's certificate (ADR-0111): the one an https service must present, trusted by its fingerprint. */
+export const SOURCE_CERT_LABEL = 'Certificate'
+export const SOURCE_CERT_NONE = 'Uses the certificates this computer knows. If the service made its own, test a read: it offers the one it uses.'
+export const SOURCE_CERT_PASTE = 'Paste a certificate instead'
+export const SOURCE_CERT_PASTE_LABEL = 'Certificate text'
+export const SOURCE_CERT_PASTE_HINT = 'The text from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----. Saving checks it and shows who it names.'
+export const SOURCE_CERT_REMOVE = 'Stop trusting it'
+export const SOURCE_CERT_ONLY = 'Accepts only this certificate, whatever name it carries. If the service gets a new one, trust it again.'
+export const SOURCE_UNTRUSTED_TITLE = 'This service uses a certificate your computer does not know'
+export const SOURCE_UNTRUSTED_WHY = 'A service on your own network usually makes its own. Trust it only if this is your service.'
+export const SOURCE_UNTRUSTED_CHANGED_TITLE = 'This service now uses a different certificate'
+export const SOURCE_UNTRUSTED_CHANGED_WHY = 'A reinstall or a renewal does this. It can also mean something else answers at this address, so check before you trust the new one.'
+export const SOURCE_UNTRUSTED_TRUST = 'Trust this certificate'
+export const SOURCE_CERT_FIELDS = { subject: 'Issued to', issuer: 'Made by', expires: 'Valid until', fingerprint: 'Fingerprint' } as const
+export const SOURCE_CERT_SELF = 'Itself'
+export const sourceCertExpiry = (iso: string, expired: boolean): string => {
+  const day = new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+  return expired ? `Expired on ${day}` : day
 }
 export const SOURCE_WATCHING = 'Watching'
 export const sourceReadsCount = (n: number) => (n === 1 ? '1 read' : `${n} reads`)
