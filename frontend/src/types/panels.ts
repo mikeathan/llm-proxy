@@ -5,9 +5,8 @@ export type SourceAuthKind = 'none' | 'bearer' | 'header'
 export interface SourceField {
   label: string
   path: string
+  /** The unit the service sends the number in (ticks, ms, s, min, h, d, B, KB, MB, GB, TB); a time or a size is drawn as 1h 29m or 4.7 GB. */
   unit?: string
-  /** Each number the path finds is divided by this before it is shown (600000000 turns ticks into minutes); absent is no conversion. */
-  divide?: number
 }
 
 /** One named read of a source: a path (and query) under its base address, what it answers, and the values picked out of its answer. */
@@ -183,8 +182,8 @@ export interface PieceView {
   items?: PanelItem[]
   columns?: string[]
   rows?: string[][]
-  /** One entry for each column: the saved source value it reads and the ways to show it, or null when the column offers none. */
-  shows?: (ColumnShow | null)[]
+  /** Each cell's number (null for text), so a column sorts by value and not by the text a person reads. */
+  keys?: (number | null)[][]
   points?: PanelPoint[]
   more?: number
   /** The reading's own time, as the tool gave it. */
@@ -192,23 +191,6 @@ export interface PieceView {
   problem?: string
   /** Why the last refresh did not replace this reading: the piece shows its last good reading and this note. */
   kept?: string
-}
-
-/** What a table column needs to offer "Show as": where its raw number comes from, how it is shown now, and the choices. */
-export interface ColumnShow {
-  source: string
-  read: string
-  field: string
-  current: string
-  options: { id: string; label: string }[]
-}
-
-/** One choice of "Show as" for a source value. */
-export interface ShowAsBody {
-  source: string
-  read: string
-  field: string
-  show: string
 }
 
 export interface PanelView {
@@ -286,3 +268,8 @@ export type PanelState = 'loading' | 'ready' | 'removed' | 'failed'
 
 /** What a proposed panel's card is doing. */
 export type PanelDraftState = 'idle' | 'previewing' | 'adding' | 'added'
+
+export type SortDir = 'asc' | 'desc'
+
+/** The column a table is sorted by and which way. */
+export interface TableSort { col: number; dir: SortDir }

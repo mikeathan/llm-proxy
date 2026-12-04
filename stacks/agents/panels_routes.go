@@ -204,7 +204,7 @@ func (s *Stack) panelsData(ctx context.Context, t *toolsState, req stacksdk.Requ
 	if at < 0 {
 		return failure(http.StatusNotFound, "no panel with that id")
 	}
-	return ok(withShows(set.Panels[at], s.panelView(ctx, t, set.Panels[at], query.Get("fresh") == "1"), set.Sources))
+	return ok(s.panelView(ctx, t, set.Panels[at], query.Get("fresh") == "1"))
 }
 
 // decodePanel reads a panel from a body and checks it against the tools offered now.
@@ -310,7 +310,7 @@ func (s *Stack) savePanels(ctx context.Context, t *toolsState, list []panels.Pan
 const proposePanelDescription = "Draft a dashboard panel from the owner's MCP tools and HTTP sources (no other tool). " +
 	"First call each tool with the arguments the piece will use, to see its answer. A piece names one tool, its fixed arguments " +
 	"(an HTTP source takes {\"read\": one of its reads}) and paths into the JSON answer: keys joined by dots, [n] for a position, [*] for every item. " +
-	"number, status and text read path; list, table and chart read a list at path and, in each item, label and value, columns, or x and value. " +
+	"number, status and text read path (a number over a list shows how many it has); list, table and chart read a list at path and, in each item, label and value, columns, or x and value. " +
 	"The draft is run once: a piece that shows nothing comes back to you to fix. The owner sees it on a card to preview and add; this tool saves nothing. " +
 	"To change a saved panel, pass its id in replaces. A panel may also have up to 4 buttons (actions), each one MCP tool with fixed arguments and up to 2 inputs the owner types at the press; " +
 	"a button runs only when the owner presses it and gives the passphrase, never by itself."

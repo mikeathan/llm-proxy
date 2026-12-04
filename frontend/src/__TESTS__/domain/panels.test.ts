@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
+import { nextSort, sortedRows, argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -124,5 +124,31 @@ describe('fixing a panel', () => {
     expect(fixSourcePrompt({ name: 'jellyfin' }, 'movies')).toBe('My "jellyfin" HTTP source, read "movies" failed its test. Check what is saved and fix it.')
     expect(fixSourcePrompt({ name: 'jellyfin' }, '')).toBe('My "jellyfin" HTTP source failed its test. Check what is saved and fix it.')
     expect(fixSourcePrompt({ name: 'z'.repeat(200) }, 'r')).not.toContain('z'.repeat(61))
+  })
+})
+
+describe('sorting a table', () => {
+  const rows = [['Film 10', '1h 29m', '2009'], ['Film 2', '45s', ''], ['Alpha', '', '2017'], ['Film 1', '2h', '2001']]
+  const keys = [[null, 5393, 2009], [null, 45, null], [null, null, 2017], [null, 7200, 2001]]
+  const names = (order: number[], col = 0) => order.map((i) => rows[i]![col])
+
+  it('cycles ascending, descending, then the order it came in', () => {
+    const a = nextSort(undefined, 1)
+    expect(a).toEqual({ col: 1, dir: 'asc' })
+    expect(nextSort(a, 1)).toEqual({ col: 1, dir: 'desc' })
+    expect(nextSort({ col: 1, dir: 'desc' }, 1)).toBeUndefined()
+    expect(nextSort({ col: 1, dir: 'desc' }, 2)).toEqual({ col: 2, dir: 'asc' })
+  })
+  it('sorts a time column by its number, not its text (45s before 1h 29m)', () => {
+    expect(names(sortedRows(rows, keys, { col: 1, dir: 'asc' }), 1)).toEqual(['45s', '1h 29m', '2h', ''])
+    expect(names(sortedRows(rows, keys, { col: 1, dir: 'desc' }), 1)).toEqual(['2h', '1h 29m', '45s', ''])
+  })
+  it('sorts text with its numbers in order, and keeps an empty cell last either way', () => {
+    expect(names(sortedRows(rows, keys, { col: 0, dir: 'asc' }))).toEqual(['Alpha', 'Film 1', 'Film 2', 'Film 10'])
+    expect(sortedRows(rows, keys, { col: 2, dir: 'asc' })[3]).toBe(1)
+    expect(sortedRows(rows, keys, { col: 2, dir: 'desc' })[3]).toBe(1)
+  })
+  it('leaves the order alone with no sort', () => {
+    expect(sortedRows(rows, keys, undefined)).toEqual([0, 1, 2, 3])
   })
 })

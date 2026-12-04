@@ -106,7 +106,7 @@ func buildRows(body any, fields []Field, values []Value) *RowSet {
 	for i, rf := range group {
 		labels[i] = uniqueLabel(labels[:i], fields[rf.index].Label)
 		inRows[rf.index] = true
-		if u := fields[rf.index].Unit; u != "" { // keyed by the row's own key
+		if u := readUnit(fields[rf.index].Unit); u != "" { // keyed by the row's own key
 			if set.Units == nil {
 				set.Units = map[string]string{}
 			}
@@ -117,7 +117,7 @@ func buildRows(body any, fields []Field, values []Value) *RowSet {
 		row := Row{labels: labels, values: make([]any, len(group))}
 		for i, rf := range group {
 			got, _ := rf.item.Get(item) // a missing value stays nil
-			row.values[i] = scaled(got, fields[rf.index].Divide)
+			row.values[i] = inBase(got, fields[rf.index].Unit)
 		}
 		set.Items = append(set.Items, row)
 	}

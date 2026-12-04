@@ -12,8 +12,6 @@ import { memoryStorage } from '../../../helpers/memoryStorage'
 
 const service = vi.hoisted(() => ({ list: vi.fn(), data: vi.fn(), change: vi.fn(), remove: vi.fn(), add: vi.fn(), preview: vi.fn() }))
 vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: service }))
-const sources = vi.hoisted(() => ({ showAs: vi.fn() }))
-vi.mock('../../../../services/agents/sourcesService', () => ({ SourcesService: sources }))
 const confirmMock = vi.fn()
 vi.mock('../../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
 const toast = { success: vi.fn(), error: vi.fn() }
@@ -55,20 +53,6 @@ describe('PanelCard', () => {
     expect(w.get('[data-test="panel-card-refresh"]').attributes('aria-label')).toBe('Refresh')
     expect(w.get('[data-test="panel-card-settings"]').attributes('aria-label')).toBe('Settings')
     await w.get('[data-test="panel-card-refresh"]').trigger('click')
-    expect(service.data).toHaveBeenLastCalledWith('tv', true)
-  })
-
-  it('offers Show as on a raw number of a table, saves the choice on the source and reads again', async () => {
-    const show = { source: 'jellyfin', read: 'movies', field: 'Runtime', current: 'as-is', options: [{ id: 'as-is', label: 'As it is' }, { id: 'min-from-ticks', label: 'Minutes (from ticks)' }] }
-    service.data.mockResolvedValue(view({ pieces: [{ kind: 'table', title: 'Films', columns: ['Title', 'Min'], rows: [['Alien', '71418880000']], shows: [null, show] }] }))
-    sources.showAs.mockResolvedValue({ show: 'min-from-ticks' })
-    const { w } = mountCard()
-    await flushPromises()
-    const boxes = w.findAll('[data-test="column-show-as"]')
-    expect(boxes).toHaveLength(1)
-    await boxes[0]!.setValue('min-from-ticks')
-    await flushPromises()
-    expect(sources.showAs).toHaveBeenCalledWith({ source: 'jellyfin', read: 'movies', field: 'Runtime', show: 'min-from-ticks' })
     expect(service.data).toHaveBeenLastCalledWith('tv', true)
   })
 

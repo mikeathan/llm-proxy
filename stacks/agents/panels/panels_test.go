@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -149,7 +150,6 @@ func TestResolve_OneValuePiecesRefuseAList(t *testing.T) {
 		path string
 		want string
 	}{
-		{KindNumber, "values[0].value", "is a list"},
 		{KindStatus, "values[0].value", "is a list"},
 		{KindText, "values[0].value", "is a list"},
 		{KindNumber, "values[1]", "is an object"},
@@ -160,9 +160,59 @@ func TestResolve_OneValuePiecesRefuseAList(t *testing.T) {
 			t.Errorf("%s at %s: problem %q, value %q", tc.kind, tc.path, got.Problem, got.Value)
 		}
 	}
+	// A number over a list is its count (v0.166.0): "Films in library" pointed at the titles.
+	for path, want := range map[string]float64{"values[0].value": 2, "rows": 0} {
+		p := Panel{ID: "x", Title: "x", Every: 60, Pieces: []Piece{{Kind: KindNumber, Title: "T", Tool: "source__jellyfin", Path: path}}}
+		if got := Resolve(context.Background(), p, f, time.Now()).Pieces[0]; got.Problem != "" || got.Number == nil || *got.Number != want {
+			t.Errorf("a number at %s is the list's length %v: %+v", path, want, got)
+		}
+	}
 	p := Panel{ID: "x", Title: "x", Every: 60, Pieces: []Piece{{Kind: KindNumber, Title: "T", Tool: "source__jellyfin", Path: "values[1].value"}}}
 	if got := Resolve(context.Background(), p, f, time.Now()).Pieces[0]; got.Problem != "" || got.Number == nil || *got.Number != 99 {
 		t.Errorf("one number still shows: %+v", got)
+	}
+}
+
+func TestResolve_ATimeOrASizeReadsAsAPersonWouldSayIt(t *testing.T) {
+	// A source reads a runtime in seconds and says so beside the values and the rows (ADR-0109); the card writes each cell as a duration.
+	body := `{"rows":[{"Title":"A","Min":5393.408,"Size":4700000000,"Year":2009},{"Title":"B","Min":7200,"Size":512,"Year":2017}],"units":{"Min":"s","Size":"B"},"values":[{"label":"Total","value":5393.408,"unit":"s"},{"label":"Films","value":99}]}`
+	f := &fakeCaller{answers: map[string]stacksdk.ToolResult{"source__jf": {Text: body}}}
+	p := Panel{ID: "x", Title: "x", Every: 60, Pieces: []Piece{
+		{Kind: KindTable, Title: "T", Tool: "source__jf", Path: "rows", Columns: []Column{{Label: "Title", Path: "Title"}, {Label: "Min", Path: "Min", Unit: "min"}, {Label: "Size", Path: "Size"}, {Label: "Year", Path: "Year"}}},
+		{Kind: KindNumber, Title: "N", Tool: "source__jf", Path: "values[0].value"},
+		{Kind: KindNumber, Title: "C", Tool: "source__jf", Path: "values[1].value", Unit: "films"},
+	}}
+	got := Resolve(context.Background(), p, f, time.Now()).Pieces
+	if strings.Join(got[0].Columns, ",") != "Title,Min,Size,Year" {
+		t.Errorf("a time or a size is written in each cell, so its heading has no unit: %v", got[0].Columns)
+	}
+	if fmt.Sprint(got[0].Rows) != "[[A 1h 29m 4.7 GB 2009] [B 2h 512 B 2017]]" {
+		t.Errorf("the source's own unit wins over the draft's min: %v", got[0].Rows)
+	}
+	if got[1].Value != "1h 29m" || got[1].Number != nil || got[1].Unit != "" {
+		t.Errorf("a number beside its unit: %+v", got[1])
+	}
+	if got[2].Number == nil || *got[2].Number != 99 || got[2].Unit != "films" {
+		t.Errorf("another unit stays a label: %+v", got[2])
+	}
+}
+
+func TestResolve_ATableCarriesNumbersToSortBy(t *testing.T) {
+	var rows []string
+	for i := range MaxItems + 20 {
+		rows = append(rows, fmt.Sprintf(`{"Title":"F%d","Min":%d}`, i, 60*(i+1)))
+	}
+	f := &fakeCaller{answers: map[string]stacksdk.ToolResult{"source__jf": {Text: `{"rows":[` + strings.Join(rows, ",") + `,{"Title":"Gap"}],"units":{"Min":"s"}}`}}}
+	p := Panel{ID: "x", Title: "x", Every: 60, Pieces: []Piece{{Kind: KindTable, Title: "T", Tool: "source__jf", Path: "rows", Columns: []Column{{Label: "Title", Path: "Title"}, {Label: "Min", Path: "Min"}}}}}
+	got := Resolve(context.Background(), p, f, time.Now()).Pieces[0]
+	if len(got.Rows) != MaxItems+21 || got.More != 0 {
+		t.Errorf("a table holds the whole list so a sort is true, not a page: %d rows, more %d", len(got.Rows), got.More)
+	}
+	if len(got.Keys) != len(got.Rows) || got.Keys[0][0] != nil || got.Keys[0][1] == nil || *got.Keys[0][1] != 60 || got.Keys[len(got.Keys)-1][1] != nil {
+		t.Errorf("each cell's number is kept for sorting (null for text and a gap): first %v last %v", got.Keys[0], got.Keys[len(got.Keys)-1])
+	}
+	if got.Rows[0][1] != "1m" {
+		t.Errorf("the cell is still text a person reads: %q", got.Rows[0][1])
 	}
 }
 

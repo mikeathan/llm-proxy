@@ -1,6 +1,6 @@
 import { PANEL_CARD_COLS, PANEL_FEW_READINGS, PANEL_NARROW_TABLE_COLUMNS } from '../constants/panels'
 import type { DashboardCols } from '../types/dashboard'
-import type { PanelDef, PanelPiece, PanelPoint, PanelRefresh, PanelView, PieceKind } from '../types/panels'
+import type { PanelDef, PanelPiece, PanelPoint, PanelRefresh, PanelView, PieceKind, TableSort } from '../types/panels'
 
 /** A panel's card id on the dashboard: the prefix and the panel's own id (the server keeps ids within the dashboard's bound). */
 export const PANEL_CARD_PREFIX = 'panel-'
@@ -151,4 +151,28 @@ export function readingTime(at: string): string | null {
   }
   const ms = Date.parse(text)
   return Number.isNaN(ms) ? null : new Date(ms).toISOString()
+}
+
+/** The next sort after a click on a column heading: ascending, then descending, then the order the answer came in. */
+export function nextSort(current: TableSort | undefined, col: number): TableSort | undefined {
+  if (!current || current.col !== col) return { col, dir: 'asc' }
+  return current.dir === 'asc' ? { col, dir: 'desc' } : undefined
+}
+
+/**
+ * The order to show a table's rows in: by a column's number when both cells have one (so 45s comes before 1h 29m), else by its text with
+ * numbers inside it in order (Film 2 before Film 10). An empty cell is always last, whichever way the column goes.
+ */
+export function sortedRows(rows: readonly string[][], keys: readonly (readonly (number | null)[])[] | undefined, sort: TableSort | undefined): number[] {
+  const order = rows.map((_, i) => i)
+  if (!sort) return order
+  const sign = sort.dir === 'asc' ? 1 : -1
+  const empty = (i: number) => (rows[i]?.[sort.col] ?? '') === ''
+  return order.sort((a, b) => {
+    if (empty(a) || empty(b)) return Number(empty(a)) - Number(empty(b))
+    const ka = keys?.[a]?.[sort.col]
+    const kb = keys?.[b]?.[sort.col]
+    const by = typeof ka === 'number' && typeof kb === 'number' ? ka - kb : rows[a]![sort.col]!.localeCompare(rows[b]![sort.col]!, undefined, { numeric: true, sensitivity: 'base' })
+    return by * sign || a - b
+  })
 }

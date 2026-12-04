@@ -104,7 +104,6 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodDelete, Path: RouteSources, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RouteSourcesTest, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RouteSourcesDiscover, Access: stacksdk.AccessStepUp},
-			{Method: http.MethodPost, Path: RoutePanelShow, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodGet, Path: RoutePanels},
 			{Method: http.MethodGet, Path: RoutePanelData},
 			{Method: http.MethodPost, Path: RoutePanels, Access: stacksdk.AccessStepUp},

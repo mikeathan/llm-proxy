@@ -350,7 +350,7 @@ func TestStack_ManifestIsValidAndItsPortsArePinned(t *testing.T) {
 	if !m.DynamicTools {
 		t.Error("the Tools layer offers tools the core did not list at start")
 	}
-	if len(m.Routes) != 20 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
+	if len(m.Routes) != 19 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
 		t.Errorf("routes = %+v", m.Routes)
 	}
 	for _, rt := range m.Routes[1:] {

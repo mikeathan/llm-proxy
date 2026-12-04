@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"llm-proxy-stacks/agents/pick"
+	"llm-proxy-stacks/agents/units"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -44,6 +45,7 @@ const (
 	maxColumns    = 8
 	maxGood       = 8
 	MaxItems      = 50
+	MaxTableRows  = 500 // a table sorts in the card, so it must hold the whole list, not its first page
 	MaxPoints     = 500
 	maxCellRunes  = 200
 	MinEvery      = 30
@@ -341,10 +343,10 @@ type PieceView struct {
 	Items   []Item     `json:"items,omitempty"`
 	Columns []string   `json:"columns,omitempty"`
 	Rows    [][]string `json:"rows,omitempty"`
-	// Shows has one entry for each column: where a column's raw number comes from and the ways to show it, or null when the column offers none.
-	Shows  []*ColumnShow `json:"shows,omitempty"`
-	Points []Point       `json:"points,omitempty"`
-	More   int           `json:"more,omitempty"`
+	// Keys is each cell's number (null for text) when the table has numbers, so a card sorts by value rather than by the cell's text.
+	Keys   [][]*float64 `json:"keys,omitempty"`
+	Points []Point      `json:"points,omitempty"`
+	More   int          `json:"more,omitempty"`
 	// At is the reading's own time from the answer (Piece.Time), as the tool gave it.
 	At      string `json:"at,omitempty"`
 	Problem string `json:"problem,omitempty"`
@@ -353,21 +355,6 @@ type PieceView struct {
 	gap bool
 	// Kept is why a refresh did not replace this reading: the piece shows its last good reading (with its own time in At) and the reason.
 	Kept string `json:"kept,omitempty"`
-}
-
-// ColumnShow is what a table card needs to offer "Show as" on one column: the saved source value the column reads, the way it is shown now, and the ways to choose.
-type ColumnShow struct {
-	Source  string       `json:"source"`
-	Read    string       `json:"read"`
-	Field   string       `json:"field"`
-	Current string       `json:"current"`
-	Options []ShowOption `json:"options"`
-}
-
-// ShowOption is one way to show a number: its name and what the menu says.
-type ShowOption struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
 }
 
 // View is a panel's data at one time.
@@ -540,7 +527,7 @@ func draw(pc Piece, a answer) PieceView {
 	}
 	switch pc.Kind {
 	case KindNumber:
-		drawNumber(&v, got)
+		drawNumber(&v, got, numberUnit(pc, a.body))
 	case KindStatus:
 		drawStatus(&v, got, pc.Good)
 	case KindText:
@@ -548,7 +535,7 @@ func draw(pc Piece, a answer) PieceView {
 	case KindList:
 		drawList(&v, got, pc)
 	case KindTable:
-		drawTable(&v, got, pc)
+		drawTable(&v, got, pc, answerUnits(a.body))
 	case KindChart:
 		drawChart(&v, got, pc)
 	}
@@ -575,7 +562,7 @@ func get(path string, body any) (any, bool) {
 func composite(kind Kind, got any) string {
 	switch got.(type) {
 	case []any:
-		if kind == KindNumber || kind == KindStatus || kind == KindText {
+		if kind == KindStatus || kind == KindText { // a number over a list is how many it has
 			return "a list"
 		}
 	case map[string]any:
@@ -586,8 +573,17 @@ func composite(kind Kind, got any) string {
 	return ""
 }
 
-func drawNumber(v *PieceView, got any) {
+func drawNumber(v *PieceView, got any, unit string) {
+	if list, isList := got.([]any); isList { // a number over a list is its count: "how many films" points at the titles
+		n := float64(len(list))
+		v.Number = &n
+		return
+	}
 	if n, ok := number(got); ok {
+		if text, known := units.Format(n, unit); known {
+			v.Value, v.Unit = text, ""
+			return
+		}
 		v.Number = &n
 		return
 	}
@@ -647,37 +643,94 @@ func drawList(v *PieceView, got any, pc Piece) {
 		item := Item{Label: cut(display(label), maxValueRunes)}
 		if pc.Value != "" {
 			val, _ := get(pc.Value, it)
-			item.Value = cut(display(val), maxValueRunes)
+			item.Value = cut(cell(val, pc.Unit), maxValueRunes)
 		}
 		v.Items = append(v.Items, item)
 	}
 }
 
-func drawTable(v *PieceView, got any, pc Piece) {
+func drawTable(v *PieceView, got any, pc Piece, answered map[string]string) {
 	list, ok := items(got)
 	if !ok {
 		v.Problem = "the answer at " + quotePath(pc.Path) + " is not a list"
 		return
 	}
-	for _, c := range pc.Columns {
+	unitOf := make([]string, len(pc.Columns))
+	for j, c := range pc.Columns {
+		unitOf[j] = c.Unit
+		if u, ok := answered[c.Path]; ok {
+			unitOf[j] = u // the source's own unit wins over what a draft wrote: a draft cannot know what the service sends
+		}
 		h := c.Label
-		if c.Unit != "" {
-			h += " (" + c.Unit + ")"
+		if unitOf[j] != "" && !units.Known(unitOf[j]) { // a time or a size is written in each cell, so its heading needs no unit
+			h += " (" + unitOf[j] + ")"
 		}
 		v.Columns = append(v.Columns, h)
 	}
+	numeric := false
+	keys := make([][]*float64, 0, len(list))
 	for i, it := range list {
-		if i >= MaxItems {
-			v.More = len(list) - MaxItems
+		if i >= MaxTableRows {
+			v.More = len(list) - MaxTableRows
 			break
 		}
 		row := make([]string, 0, len(pc.Columns))
-		for _, c := range pc.Columns {
-			cell, _ := get(c.Path, it)
-			row = append(row, cut(display(cell), maxCellRunes))
+		key := make([]*float64, len(pc.Columns))
+		for j, c := range pc.Columns {
+			got, _ := get(c.Path, it)
+			row = append(row, cut(cell(got, unitOf[j]), maxCellRunes))
+			if n, ok := got.(float64); ok { // the card sorts a number by its value, not by its text (45s before 1h 29m)
+				key[j], numeric = &n, true
+			}
 		}
 		v.Rows = append(v.Rows, row)
+		keys = append(keys, key)
 	}
+	if numeric {
+		v.Keys = keys
+	}
+}
+
+// cell is a value as text: a number in a duration or a size unit as a person reads it (1h 29m, 4.7 GB), anything else as it is.
+func cell(v any, unit string) string {
+	if n, ok := v.(float64); ok {
+		if text, known := units.Format(n, unit); known {
+			return text
+		}
+	}
+	return display(v)
+}
+
+// numberUnit is the unit a number piece shows its value in: the one the answer gives beside the value (a source's reading is {label, value,
+// unit}) or else the one the piece names.
+func numberUnit(pc Piece, body any) string {
+	if base, ok := strings.CutSuffix(pc.Path, ".value"); ok {
+		if u, ok := get(base+".unit", body); ok {
+			if s, ok := u.(string); ok && s != "" {
+				return s
+			}
+		}
+	}
+	return pc.Unit
+}
+
+// answerUnits is the unit of each column of a source's rows: the answer lists them by the row's key.
+func answerUnits(body any) map[string]string {
+	m, ok := body.(map[string]any)
+	if !ok {
+		return nil
+	}
+	raw, ok := m["units"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := make(map[string]string, len(raw))
+	for k, u := range raw {
+		if s, ok := u.(string); ok {
+			out[k] = s
+		}
+	}
+	return out
 }
 
 func drawChart(v *PieceView, got any, pc Piece) {
