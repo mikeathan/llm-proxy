@@ -7,6 +7,7 @@ import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import SourceForm from "./SourceForm.vue"
 import SourceTestResult from "./SourceTestResult.vue"
+import TrustFindings from "./TrustFindings.vue"
 import { useHttpSources } from "../../composables/agents/useHttpSources"
 import { useSourceDraftHandoff } from "../../composables/agents/useSourceDraftHandoff"
 import { useAskPanel } from "../../composables/ui/useAskPanel"
@@ -125,6 +126,7 @@ async function toggle(s: HttpSource) {
                 <BaseButton variant="ghost" size="sm" @click="askRemove(s)">{{ SOURCE_REMOVE }}</BaseButton>
               </div>
             </div>
+            <TrustFindings :findings="s.findings" />
             <p v-if="s.about" class="m-0 text-secondary break-words">{{ s.about }}</p>
             <p class="m-0 text-[length:var(--text-small)] text-muted">Tool <span class="font-mono">{{ s.tool }}</span></p>
             <p v-if="!s.reads?.length" class="m-0 text-[length:var(--text-small)] text-state-running" data-test="source-no-reads">{{ SOURCE_NO_READS }}</p>

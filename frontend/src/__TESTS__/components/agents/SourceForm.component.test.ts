@@ -7,7 +7,7 @@ import type { HttpSource, SourceForm as Form, SourceTestAnswer } from '../../../
 
 const saved = (over: Partial<HttpSource> = {}): HttpSource => ({
   name: 'jellyfin', url: 'http://192.168.50.10:8096', host: '192.168.50.10:8096', enabled: true, auth_kind: 'header', auth_header: 'Authorization',
-  has_secret: true, reads: [{ name: 'counts', path: '/Items/Counts' }], tool: 'source__jellyfin', ...over,
+  has_secret: true, reads: [{ name: 'counts', from: '', path: '/Items/Counts' }], tool: 'source__jellyfin', ...over,
 })
 
 // A parent that keeps the form, as the page does, so typing is reflected back.
@@ -37,14 +37,14 @@ describe('SourceForm', () => {
   })
 
   it('tests one read by its name, with the stored key on an edit', async () => {
-    const { w } = mountForm({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', auth_kind: 'header', auth_header: 'Authorization', reads: [{ name: 'counts', path: '/Items/Counts', about: '', fields: [] }] }, current: saved() })
+    const { w } = mountForm({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', auth_kind: 'header', auth_header: 'Authorization', reads: [{ name: 'counts', from: '', path: '/Items/Counts', about: '', fields: [] }] }, current: saved() })
     await w.get('[data-test="source-read-test"]').trigger('click')
     expect(w.emitted('test')).toEqual([['counts']])
   })
 
   it('adds a value picked from the answer, with a label from its key', async () => {
     const test: SourceTestAnswer = { ok: true, read: 'counts', answer: { MovieCount: 117, SeriesCount: 2 } }
-    const { w, model } = mountForm({ form: { name: 'jellyfin', url: 'http://x', reads: [{ name: 'counts', path: '/Items/Counts', about: '', fields: [] }] }, test, testedRead: 'counts' })
+    const { w, model } = mountForm({ form: { name: 'jellyfin', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/Items/Counts', about: '', fields: [] }] }, test, testedRead: 'counts' })
     const leaves = w.findAll('[data-test="answer-leaf"]')
     expect(leaves.map((l) => l.text())).toEqual([expect.stringContaining('117'), expect.stringContaining('2')])
     await leaves[0]!.trigger('click')
@@ -54,13 +54,13 @@ describe('SourceForm', () => {
 
   it('shows a warning, not a success, when a read answered without any of its values', () => {
     const test: SourceTestAnswer = { ok: true, read: 'counts', warning: 'none of the values is in the answer', values: [{ label: 'x', value: null, missing: true }] }
-    const { w } = mountForm({ form: { name: 'j', url: 'http://x', reads: [{ name: 'counts', path: '/', about: '', fields: [] }] }, test, testedRead: 'counts' })
+    const { w } = mountForm({ form: { name: 'j', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/', about: '', fields: [] }] }, test, testedRead: 'counts' })
     expect(w.get('[data-test="source-test"]').attributes('data-tone')).toBe('warning')
     expect(w.text()).toContain('none of the values')
   })
 
   it('names the unit the service sends in a plain box, with no divide box and no menu', async () => {
-    const { w, model } = mountForm({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', path: '/m', about: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: '' }] }] } })
+    const { w, model } = mountForm({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', from: '', path: '/m', about: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: '' }] }] } })
     expect(w.find('[data-test="source-field-divide"]').exists()).toBe(false)
     expect(w.find('select').exists()).toBe(false)
     expect(w.get('[data-test="source-unit-hint"]').text()).toContain('ticks')

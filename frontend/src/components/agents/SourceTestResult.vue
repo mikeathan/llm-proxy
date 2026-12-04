@@ -2,6 +2,7 @@
 import { computed } from "vue"
 import StatusTag from "../common/display/StatusTag.vue"
 import AnswerTree from "./AnswerTree.vue"
+import TrustFindings from "./TrustFindings.vue"
 import { SOURCE_PICK_HINT, SOURCE_SAMPLE, SOURCE_TEST_OK } from "../../constants/panels"
 import type { SourceTestAnswer } from "../../types/panels"
 import type { StatusState } from "../../types/ui"
@@ -24,6 +25,7 @@ const tree = computed(() => props.pickable && props.test.answer !== undefined &&
       <span v-if="test.read" class="font-mono text-muted">{{ test.read }}</span>
       <span class="text-secondary break-words">{{ words }}</span>
     </p>
+    <TrustFindings :findings="test.findings" />
     <dl v-if="test.values?.length" class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[length:var(--text-small)]">
       <template v-for="v in test.values" :key="v.label">
         <dt class="text-muted">{{ v.label }}</dt>

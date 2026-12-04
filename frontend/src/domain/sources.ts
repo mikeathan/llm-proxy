@@ -21,7 +21,7 @@ export function labelOf(path: string): string {
   return words ? words[0]!.toUpperCase() + words.slice(1) : path
 }
 
-export const blankRead = (name = ''): SourceReadForm => ({ name, path: '', about: '', fields: [] })
+export const blankRead = (name = ''): SourceReadForm => ({ name, from: '', path: '', about: '', fields: [] })
 
 export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', secret: '', reads: [blankRead('main')] })
 
@@ -30,7 +30,7 @@ const copyFields = (fields: SourceField[] | undefined): SourceField[] => (fields
 /** A saved source, or a drafted one, as the form edits it. */
 export const formOf = (s: HttpSource | SourceDraft): SourceForm => ({
   name: s.name, about: s.about ?? '', url: s.url, auth_kind: s.auth_kind, auth_header: s.auth_header ?? '', secret: '',
-  reads: s.reads.length ? s.reads.map((r) => ({ name: r.name, path: r.path, about: r.about ?? '', fields: copyFields(r.fields) })) : [blankRead('main')],
+  reads: s.reads.length ? s.reads.map((r) => ({ name: r.name, from: r.from ?? '', path: r.path, about: r.about ?? '', fields: copyFields(r.fields) })) : [blankRead('main')],
 })
 
 /** A form's reads as the server takes them: values with no path are left out. */
@@ -39,7 +39,7 @@ function readsOf(f: SourceForm) {
     const fields = r.fields
       .map((x) => ({ label: x.label.trim(), path: x.path.trim(), ...(x.unit?.trim() ? { unit: x.unit.trim() } : {}) }))
       .filter((x) => x.path !== '')
-    return { name: r.name.trim(), path: r.path.trim(), ...(r.about.trim() ? { about: r.about.trim() } : {}), ...(fields.length ? { fields } : {}) }
+    return { name: r.name.trim(), ...(r.from.trim() ? { from: r.from.trim() } : {}), path: r.path.trim(), ...(r.about.trim() ? { about: r.about.trim() } : {}), ...(fields.length ? { fields } : {}) }
   })
 }
 
@@ -74,7 +74,7 @@ export function addCandidates(reads: SourceReadForm[], picked: SourceCandidate[]
     for (let n = 2; names.has(name); n++) name = `${c.name.slice(0, 24 - String(n).length - 1)}-${n}`
     names.add(name)
     paths.add(c.path)
-    out.push({ name, path: c.path, about: c.about ?? '', fields: [] })
+    out.push({ name, from: '', path: c.path, about: c.about ?? '', fields: [] })
   }
   return out.length ? out : reads
 }
