@@ -5,6 +5,7 @@ package mcpclient
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -31,6 +32,7 @@ const (
 	AuthNone   AuthKind = "none"
 	AuthBearer AuthKind = "bearer" // Authorization: Bearer <value>
 	AuthHeader AuthKind = "header" // one named header with the value
+	AuthBasic  AuthKind = "basic"  // Authorization: Basic <user:password, encoded>; the sealed value is typed as user:password
 )
 
 // Auth is a server's sign-in. Sealed is the value encrypted with the vault (the stack never stores it in the clear); it is never sent to the screen.
@@ -153,7 +155,7 @@ func validateURL(raw string) error {
 // Validate checks the sign-in kind and, for a named header, that the name is one a client may set.
 func (a Auth) Validate() error {
 	switch a.Kind {
-	case "", AuthNone, AuthBearer:
+	case "", AuthNone, AuthBearer, AuthBasic:
 		if a.Header != "" {
 			return invalid("a header name only goes with the %q sign-in", AuthHeader)
 		}
@@ -162,7 +164,7 @@ func (a Auth) Validate() error {
 			return invalid("the header name must be letters, digits and hyphens, at most %d characters, and not one the client sets itself", maxHeaderNameLen)
 		}
 	default:
-		return invalid("the sign-in must be %q, %q or %q", AuthNone, AuthBearer, AuthHeader)
+		return invalid("the sign-in must be %q, %q, %q or %q", AuthNone, AuthBearer, AuthBasic, AuthHeader)
 	}
 	return nil
 }
@@ -177,6 +179,12 @@ func (a Auth) Headers(secret string) (map[string]string, error) {
 			return nil, invalid("the bearer token is missing")
 		}
 		return map[string]string{"Authorization": "Bearer " + secret}, nil
+	case AuthBasic:
+		// RFC 7617: the user id holds no colon, so the first one splits user from password; the password may hold any.
+		if user, _, ok := strings.Cut(secret, ":"); !ok || user == "" {
+			return nil, invalid("the basic sign-in must be typed as user:password")
+		}
+		return map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte(secret))}, nil
 	case AuthHeader:
 		if secret == "" {
 			return nil, invalid("the header value is missing")
@@ -187,7 +195,7 @@ func (a Auth) Headers(secret string) (map[string]string, error) {
 }
 
 // NeedsSecret reports whether the sign-in kind carries a value.
-func (a Auth) NeedsSecret() bool { return a.Kind == AuthBearer || a.Kind == AuthHeader }
+func (a Auth) NeedsSecret() bool { return a.Kind == AuthBearer || a.Kind == AuthBasic || a.Kind == AuthHeader }
 
 // sameConnection reports whether two entries open the same connection: when it is true a change between them needs no reconnect.
 func (s Server) sameConnection(o Server) bool {

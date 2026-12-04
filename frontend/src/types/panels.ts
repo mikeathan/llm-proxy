@@ -1,7 +1,7 @@
 import type { TrustFinding } from './agentHousekeeping'
 /** An HTTP source and a dashboard panel, as the Agents stack keeps them (plans sources-and-panels, services-and-panel-fixes; ADR-0098). */
 
-export type SourceAuthKind = 'none' | 'bearer' | 'header'
+export type SourceAuthKind = 'none' | 'bearer' | 'basic' | 'header'
 
 export interface SourceField {
   label: string

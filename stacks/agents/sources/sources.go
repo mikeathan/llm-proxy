@@ -46,6 +46,8 @@ const (
 	MinEvery = 30 * time.Second
 	// readTimeout bounds one read.
 	readTimeout = 15 * time.Second
+	// retryPause is how long a read waits before its one more try after a blip.
+	retryPause = 400 * time.Millisecond
 	// ToolPrefix starts every source's tool name.
 	ToolPrefix = "source__"
 	// ReadArg is the tool's one argument: the name of a saved read.
@@ -466,6 +468,8 @@ type Reader struct {
 	http stacksdk.HTTP
 	open Opener
 	now  func() time.Time
+	// retryAfter is the pause before the one more try of a read that met a blip.
+	retryAfter time.Duration
 
 	mu       sync.Mutex
 	cache    map[string]cached
@@ -483,7 +487,7 @@ func NewReader(h stacksdk.HTTP, open Opener, now func() time.Time) *Reader {
 	if now == nil {
 		now = time.Now
 	}
-	return &Reader{http: h, open: open, now: now, cache: map[string]cached{}, locks: map[string]*sync.Mutex{}, outcomes: map[string]outcome{}}
+	return &Reader{http: h, open: open, now: now, retryAfter: retryPause, cache: map[string]cached{}, locks: map[string]*sync.Mutex{}, outcomes: map[string]outcome{}}
 }
 
 // cacheKey changes whenever anything that shapes the request or the reading changes, so an edited source is read afresh.
@@ -652,7 +656,7 @@ func (r *Reader) get(ctx context.Context, s Source, addr string) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	raw, status, contentType, err := r.send(ctx, s, headers, addr, maxBodyBytes)
+	raw, status, contentType, err := r.sendOrRetry(ctx, s, headers, addr, maxBodyBytes)
 	switch {
 	case errors.Is(err, errOverLimit):
 		return nil, ErrTooLarge
@@ -669,6 +673,25 @@ func (r *Reader) get(ctx context.Context, s Source, addr string) (any, error) {
 		return nil, ErrWebPage
 	}
 	return stacksdk.CleanText(string(raw), maxRawBytes), nil
+}
+
+// sendOrRetry is send with one more try after a blip: a dropped or refused connection, or a 502, 503 or 504 (a server that is restarting or briefly
+// overloaded). Any other answer, an error status included, is final: a refusal would only repeat, and a wrong key would be sent twice. The pause and
+// the second try share the read's own time limit, so a dead host still fails within it.
+func (r *Reader) sendOrRetry(ctx context.Context, s Source, headers map[string]string, addr string, limit int) ([]byte, int, string, error) {
+	raw, status, contentType, err := r.send(ctx, s, headers, addr, limit)
+	blip := errors.Is(err, ErrUnreachable) || (err == nil && (status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout))
+	if !blip {
+		return raw, status, contentType, err
+	}
+	timer := time.NewTimer(r.retryAfter)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return raw, status, contentType, err
+	case <-timer.C:
+	}
+	return r.send(ctx, s, headers, addr, limit)
 }
 
 // errOverLimit is an answer longer than the caller's bound.
@@ -695,6 +718,9 @@ func (r *Reader) send(ctx context.Context, s Source, headers map[string]string, 
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	// The client is made for this one read, so its keep-alive connection could only be reused by nobody: drop it now instead of holding a socket and
+	// two goroutines for the transport's idle timeout, once per read of every panel refresh.
+	defer hc.CloseIdleConnections()
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, 0, "", r.failureOf(ctx, s, err)

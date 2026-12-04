@@ -23,9 +23,12 @@ export const SOURCE_FIELD_ABOUT_HINT = 'One line the assistant reads to know whe
 export const SOURCE_FIELD_URL = 'Address'
 export const SOURCE_FIELD_URL_HINT = 'The service itself, such as http://192.168.50.10:8096: no path to a read and no query. Each read below adds its path.'
 export const SOURCE_AUTH_LABEL = 'Sign-in'
-export const SOURCE_AUTH_LABELS: Record<SourceAuthKind, string> = { none: 'None', bearer: 'Bearer token', header: 'Named header' }
+export const SOURCE_AUTH_LABELS: Record<SourceAuthKind, string> = { none: 'None', bearer: 'Bearer token', basic: 'User and password', header: 'Named header' }
 export const SOURCE_FIELD_HEADER = 'Header name'
 export const SOURCE_FIELD_SECRET = 'Key'
+/** The one field of a basic sign-in: typed as user:password, sealed whole. */
+export const SOURCE_FIELD_SECRET_BASIC = 'User and password'
+export const SOURCE_SECRET_BASIC_HINT = 'Typed as user:password, such as admin:s3cret.'
 export const SOURCE_SECRET_KEEP = 'Leave empty to keep the stored key.'
 export const SOURCE_SECRET_NEW = 'Sealed on this computer; it never comes back to the screen.'
 export const SOURCE_SECRET_HOST_CHANGED = 'The address or the sign-in changed, so the key must be typed again.'
@@ -75,7 +78,7 @@ export const SOURCE_TURN_OFF = 'Turn off'
 export const SOURCE_TURN_ON = 'Turn on'
 /** The Connection section folded to one line: where the source is and how it signs in. */
 export const connectionSummary = (f: { url: string; auth_kind: string; auth_header: string; cert_pem: string }, hasKey: boolean): string => {
-  const how = f.auth_kind === 'none' ? 'No sign-in' : `${f.auth_kind === 'header' ? f.auth_header || 'Header' : 'Bearer'} key${hasKey ? ' saved' : ''}`
+  const how = f.auth_kind === 'none' ? 'No sign-in' : `${f.auth_kind === 'header' ? `${f.auth_header || 'Header'} key` : f.auth_kind === 'basic' ? 'User and password' : 'Bearer key'}${hasKey ? ' saved' : ''}`
   return /^https:/i.test(f.url.trim()) && f.cert_pem.trim() ? `${how}, certificate trusted` : how
 }
 /** A source's certificate (ADR-0111): the one an https service must present, trusted by its fingerprint. */

@@ -1,7 +1,7 @@
 ---
 id: SPEC-008
 title: MCP Integration
-version: "2.14"
+version: "2.15"
 status: stable
 last_updated: 2026-12-04
 constitution_references: []
@@ -25,6 +25,7 @@ supersedes:
 - **2.7 (2026-12-03, v0.163.0)** — ADR-0105: `check_setup` shows the assistant what is saved and how each part stands (II.11); a source read remembers its last outcome (II.10); a saved panel's piece keeps its last good reading when a refresh finds nothing at its path, never after a failed call (II.11); a cut source list carries `pick_examples`, value paths built from its items' plain fields, ranked by label-like keys and checked by the picker (II.10, ADR-0102); the cut note says what to offer and drafts only on a yes.
 - **2.6 (2026-12-03, v0.162.0)** — ADR-0102: a source's answer is fitted to the chat's result cap, which the core passes as `stacksdk.WithResultChars`: whole list items with `shown`, else the top-level keys, else the start of the text, each with a note that asks for a read with picked values and never another way in (II.10, II.13); `propose_source` drafts only when the owner asks or agrees and gives a `[*]` list example (II.10); each service reports its host, which the terminal may not name (ADR-0104, II.14).
 - **2.5 (2026-12-03, v0.161.0)** — ADR-0099 amendment: Find reads reads YAML descriptions too (2 MiB, `/openapi.yaml` and `/swagger.yaml` after the JSON paths) (II.10); a panel button may ask for up to 2 values typed at the press, checked against the tool's input schema at save and at press (II.11).
+- **2.15 (2026-12-04, v0.170.0)** — ADR-0112 (II.10): a source's read drops its idle connection when it ends and tries once more, after 400 ms, when the first try met a dropped or refused connection or a 502, 503 or 504 (any other answer is final); `auth_kind: basic` signs in with a sealed `user:password` as `Authorization: Basic` (refused before any request without a user and a colon).
 - **2.14 (2026-12-04, v0.169.0)** — ADR-0111: a source may trust one certificate, pinned by its SHA-256 (II.10).
 - **2.4 (2026-12-03, v0.160.0)** — ADR-0100: a source's tool says the sign-in is sent and that a missing read is drafted, never fetched another way (II.10); `propose_source` for a saved source at the same host adds its reads and keeps the sign-in (II.10); `propose_panel` and `propose_source` are named in the SDK; the core reads the stack's services for next steps (II.14).
 - **2.3 (2026-12-03, v0.159.0)** — ADR-0099: panel buttons that run one MCP tool on a step-up press (II.11); `panel_tools` lets panels read chosen tools of an Ask server (II.6, II.11); `POST /admin/api/sources/discover` lists reads from a service's OpenAPI description (II.10); the stack reports its services to the capability panel (II.14).
