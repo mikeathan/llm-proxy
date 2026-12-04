@@ -36,6 +36,14 @@ reversed for a cut or missing answer.
 - The limit rides on the context, like a deadline, not in the plain-data request. A stack run in another process later must carry it.
 - MCP tool results still use their own cut at 256 KiB (`mcpclient.Result`); they can read the same limit when one needs it.
 
+## Amendment 2026-12-04: a cut list is a sample of at most five items
+vertex (v0.164.0 live check, conv chk_a_1796394887056, Qwen3.6): "list all films on jellyfin" returned "27 of 99 items of rows"; the model drafted the
+card but also wrote a 26-row table whose titles (The Matrix, The Shawshank Redemption, a repeated Return of the King) are not in the alphabetical rows the tool
+returned (they end at "Finding Nemo"), so it filled the list from memory. A screenful of rows reads as the answer. `fitList` now keeps at most
+`maxCutSample` (5) items, the count stays in `shown`, and the note says the rows are a sample and the rest must never be written from memory. Not proven on
+vertex: that check is open. Rejected for now: a fixed reply written by the core after a cut read (changes the output path and needs a stored event); it is the
+next option if a sample still gets tabulated.
+
 ## Alternatives considered
 - **A `pick` argument on the source tool** (the model chooses a path at call time). Rejected for now: the reads stay the owner's (ADR-0098).
   The fit plus a redraft gets the same answer, with the owner's say.

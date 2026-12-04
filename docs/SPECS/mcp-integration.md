@@ -1,7 +1,7 @@
 ---
 id: SPEC-008
 title: MCP Integration
-version: "2.11"
+version: "2.12"
 status: stable
 last_updated: 2026-12-04
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.12 (2026-12-04)** — ADR-0102 amendment: a list that did not fit the chat shows at most 5 items (`sources.maxCutSample`); `shown` still says "n of total" and the note says the rows are a sample, not the list.
 - **2.11 (2026-12-04, v0.164.0)** — ADR-0108: a source field may carry `divide` (`sources.Field.Divide`, above zero or absent; JSON `divide`): each number its path finds is divided by it and rounded to nine significant digits, in a field and in the rows; text, yes/no and null pass through; it is part of the read's cache key. `propose_source` takes `divide` and says to set it with the unit, not to convert a reading itself; its description is held under the core's 1,024 bytes by test (II.10).
 - **2.10 (2026-12-04, v0.164.0)** — ADR-0106 amendment: a source read whose last chat call was too large is reported as `ServicePart.Cut` and a fixed next step offers to redraft it (`nextsteps.cutSteps`; saved names only, only when `propose_source` is offered and did not run); a panel piece whose path found nothing lists up to five paths from the answer's own keys (`pick.Similar`, `panels.Failure.Paths`) (II.10, II.11).
 - **2.9 (2026-12-04, v0.163.2)** — ADR-0102 amendment: when two or more fields of a read pick from one list (`Items[*].Name`, `Items[*].Year`), the model reads one row for each item (`rows`, keys in the read's order, a missing value is `null`) with the other fields as `values`; a cut keeps whole rows and says `n of N items of rows`. Lists a field lost their place whenever an item lacked a value (II.10). The picker itself (`pick.Get`, used by panels) is unchanged. `propose_source` tells the model to give a unit as the service has it (the picker does not convert).
