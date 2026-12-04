@@ -16,7 +16,7 @@ changed, nothing said what had gone unused, nothing looked at an address before 
 nothing watched a number. The owner asked for all six, secure and cheap for the service and the models (2026-12-04).
 
 ## Decision
-All six are done **in code, with no model call and no prompt tokens**.
+All six are done **in code, with no model call**; the only prompt change is a short idle note the capability answer gains when an item is idle.
 - **Change ledger.** Every save of sources or panels is recorded at the single save funnel (`ledger.go`): the item before and after, newest 20,
   each at most 32 KB. A sealed key is stripped (`scrubSource`), so the ledger never holds a key. `POST /admin/api/agents/changes/undo` (step-up)
   reverses **only the newest** change, only if the item still equals what that change left (409 otherwise). A removed source comes back without

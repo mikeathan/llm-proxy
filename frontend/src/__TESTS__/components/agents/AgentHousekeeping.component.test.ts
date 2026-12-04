@@ -29,9 +29,12 @@ describe('AgentHousekeeping', () => {
     const w = setup({ changes: [{ at: '2026-12-04T10:00:00Z', kind: 'source', name: 'nas', action: 'changed', undoable: true }] })
     await flushPromises()
     expect(w.get('[data-test="changes-undo"]').attributes('disabled')).toBeUndefined()
-    svc.changes.undo.mockResolvedValue({ undone: 'nas' })
+    svc.changes.undo.mockResolvedValue({ undone: 'The source "nas" was changed back.' })
     await w.get('[data-test="changes-undo"]').trigger('click')
+    await flushPromises()
     expect(svc.changes.undo).toHaveBeenCalledOnce()
+    // the sources list is read again after an undo, so the page does not show the old item
+    expect(svc.sources.list.mock.calls.length).toBeGreaterThan(1)
   })
 
   it('has no undo when nothing changed', async () => {

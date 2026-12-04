@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue"
+import { computed, onMounted, reactive, ref, watch } from "vue"
 import Panel from "../common/layout/Panel.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Callout from "../common/feedback/Callout.vue"
 import { useAgentHousekeeping } from "../../composables/agents/useAgentHousekeeping"
 import { useSourceReads } from "../../composables/agents/useSourceReads"
+import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
 import { useToast } from "../../composables/useToast"
 import { fieldsOf, watchId, watchOf } from "../../domain/watches"
 import {
@@ -19,12 +20,16 @@ import type { WatchOp } from "../../types/agentHousekeeping"
 const h = useAgentHousekeeping()
 const src = useSourceReads()
 const toast = useToast()
+const refresh = useAgentsRefresh()
 const adding = ref(false)
 const form = reactive({ label: "", source: "", read: "", field: "", op: "above" as WatchOp, value: 0, every: 3600 })
 
-onMounted(async () => {
+async function reload() {
   await Promise.all([h.load(), src.load()])
-})
+}
+onMounted(reload)
+// A save or removal made in the sources or panels above changes the list of recent changes and what Undo would do.
+watch(refresh.tick, reload)
 
 const sources = computed(() => src.sources.value)
 const reads = computed(() => sources.value.find((s) => s.name === form.source)?.reads ?? [])
@@ -38,10 +43,11 @@ function pickSource() {
   form.field = ""
 }
 async function undo() {
-  const what = h.newest.value ? `${h.newest.value.action} ${h.newest.value.name}` : ""
   const out = await h.undo()
-  if (out) toast.success(out.note ? out.note : CHANGES_UNDO_DONE(what))
-  else toast.error(h.error.value)
+  if (!out) return toast.error(h.error.value)
+  toast.success(CHANGES_UNDO_DONE(out.undone))
+  if (out.note) toast.info(out.note)
+  refresh.bump()
 }
 async function save() {
   const id = watchId(form.label, watchList.value.map((w) => w.id))

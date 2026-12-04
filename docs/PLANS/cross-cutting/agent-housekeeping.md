@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-04, accepted six ideas after the Feature Builder review
 
 # Agent housekeeping (v0.167.0, ADR-0110)
 
-**Status:** partial: built on branch `agent-housekeeping` (one PR); left: owner review, the watch decision and vertex checks.
+**Status:** partial: built on branch `feature-builder-ledger-stale-trust-watch` (one PR); left: owner review, the watch decision and vertex checks.
 
 ## Built
 All six in one PR, in code, no model call: change ledger with one-step undo; idle tracking with Keep; static trust check; chained reads; value

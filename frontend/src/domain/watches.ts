@@ -4,7 +4,7 @@ import type { ValueWatch, WatchOp } from '../types/agentHousekeeping'
 
 /** A watch's name (its id) made from its label: lower-case letters, digits and hyphens, starting with a letter, 24 characters at most. */
 export function watchId(label: string, taken: string[]): string {
-  const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').replace(/-+$/, '').slice(0, WATCH_ID_MAX - 3) || 'watch'
+  const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').replace(/-+$/, '').slice(0, WATCH_ID_MAX - 3).replace(/-+$/, '') || 'watch'
   let id = base
   for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`
   return id

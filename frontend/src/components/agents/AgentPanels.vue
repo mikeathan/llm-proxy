@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue"
+import { onMounted, ref, watch } from "vue"
 import Panel from "../common/layout/Panel.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Callout from "../common/feedback/Callout.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
+import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
 import { PanelsService } from "../../services/agents/panelsService"
 import { placeOnHome } from "../../composables/panels/usePanelDraftActions"
 import { useConfirm } from "../../composables/ui/useConfirm"
@@ -35,6 +36,9 @@ async function load() {
   }
 }
 onMounted(load)
+const refresh = useAgentsRefresh()
+// A change made elsewhere on the page (an undo) reloads this list.
+watch(refresh.tick, load)
 
 async function run(p: PanelDef, work: () => Promise<unknown>, done: string) {
   busy.value = p.id
@@ -42,6 +46,7 @@ async function run(p: PanelDef, work: () => Promise<unknown>, done: string) {
     await work()
     toast.success(done)
     await load()
+    refresh.bump()
   } catch (e) {
     toast.error(errorMessage(e, "That did not work."))
   } finally {

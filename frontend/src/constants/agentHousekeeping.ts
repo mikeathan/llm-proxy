@@ -6,7 +6,7 @@ export const TRUST_NOTE_TITLE = 'Good to know'
 export const CHANGES_TITLE = 'Recent changes'
 export const CHANGES_EMPTY = 'Nothing has been changed here yet. Each change to a source or panel is listed, and the newest can be undone.'
 export const CHANGES_UNDO = 'Undo the last change'
-export const CHANGES_UNDO_DONE = (what: string) => `Undone: ${what}`
+export const CHANGES_UNDO_DONE = (what: string) => what
 export const CHANGES_NOT_UNDOABLE = 'It was changed again since, so it cannot be undone from here.'
 
 export const IDLE_TITLE = 'Not used for a while'

@@ -9,6 +9,7 @@ describe('watch helpers', () => {
     expect(watchId('Disk used %', ['disk-used'])).toBe('disk-used-2')
     expect(watchId('123 !!!', [])).toBe('watch')
     expect(watchId('A'.repeat(60), []).length).toBeLessThanOrEqual(24)
+    expect(watchId('aaaaaaaaaaaaaaaaaaaaa b', [])).toBe('aaaaaaaaaaaaaaaaaaaaa')
   })
   it('sends the line only for above and below', () => {
     const f = { id: 'x', label: ' X ', source: 's', read: 'r', field: 'f', op: 'changes' as const, value: 5, every: 300 }
