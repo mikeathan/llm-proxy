@@ -25,7 +25,7 @@ A sweep of the Feature Builder's source path (2026-12-04) found three things:
   read's 15 s limit. Discovery and test-of-an-address probes are not retried.
 - **Basic sign-in.** `auth_kind: basic`. The owner types `user:password` in the one key field and it is sealed whole, like every key; the stack sends
   `Authorization: Basic <base64>`. The first colon splits user from password; a value with no user or no colon is refused before any request, as for the
-  other kinds. The MCP server form does not offer it (the client accepts it).
+  other kinds. The MCP server form does not offer it (the client accepts it). A value that could never sign in is refused where it is typed (`sealFor`, so at save and at test, and in the form), never sealed to fail at every read.
 
 ## Consequences
 - No new egress and no new secret store: the dial still goes through the guard and the value is sealed as before.

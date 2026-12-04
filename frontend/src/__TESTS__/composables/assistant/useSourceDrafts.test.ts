@@ -26,6 +26,10 @@ describe('useSourceDrafts', () => {
     expect(cards.value).toHaveLength(0)
   })
 
+  it('takes a draft that signs in with a user and password', () => {
+    expect(parseSourceDraft({ ...draft(), auth_kind: 'basic', auth_header: '' })).toMatchObject({ name: 'jellyfin', auth_kind: 'basic' })
+  })
+
   it('never carries a key, even when the data names one', () => {
     expect(parseSourceDraft({ ...draft(), secret: 'k' })).not.toHaveProperty('secret')
   })

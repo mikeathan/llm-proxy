@@ -30,6 +30,9 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 			CertPEM: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
 			Reads: []sources.Read{{Name: "summary", Path: "/api?x=1", About: "today", Fields: []sources.Field{{Label: "Blocked", Path: "a.b[0]", Unit: "q"}}},
 				{Name: "detail", From: "summary", Path: "/api/{Blocked}"}},
+		}, {
+			Name: "router", URL: "http://192.168.1.1", Enabled: true, Auth: mcpclient.Auth{Kind: mcpclient.AuthBasic, Sealed: "sealed"},
+			Reads: []sources.Read{{Name: "status", Path: "/api/status"}},
 		}},
 		"panels": []panels.Panel{{
 			ID: "garden", Title: "Garden", Every: 60, Manual: true, Pieces: []panels.Piece{{

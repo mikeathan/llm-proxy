@@ -11,6 +11,7 @@ export function sourceProblems(f: SourceForm, secretRequired: boolean): SourcePr
   if (f.url.trim() === '') out.push({ field: 'url', text: 'Enter its address, for example http://192.168.1.10:9000.' })
   if (f.auth_kind === 'header' && f.auth_header.trim() === '') out.push({ field: 'header', text: 'Name the header the service expects, for example X-API-Key.' })
   if (f.auth_kind !== 'none' && secretRequired && f.secret === '') out.push({ field: 'secret', text: 'Type the key. It is sealed and never shown again.' })
+  if (f.auth_kind === 'basic' && f.secret !== '' && !/^[^:\s][^:]*:/.test(f.secret.trim())) out.push({ field: 'secret', text: 'Type the user and the password with a colon between them, such as admin:password.' })
   if (/^https:/i.test(f.url.trim()) && f.cert_pem.trim() !== '' && !certificateShaped(f.cert_pem)) out.push({ field: 'cert', text: 'Paste the certificate only: the text from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, never a key.' })
   if (f.reads.length === 0) out.push({ field: 'reads', text: 'Add at least one read.' })
   f.reads.forEach((r, i) => {

@@ -39,6 +39,16 @@ describe('the source form', () => {
     expect(bodyOf({ ...f, secret: 'k' }).secret).toBe('k')
   })
 
+  it('asks for a basic sign-in as user:password before Save, and says so in one line', () => {
+    const f = { ...blankSourceForm(), name: 'router', url: 'http://192.168.1.1', auth_kind: 'basic' as const, reads: [{ name: 'a', from: '', path: '/x', about: '', fields: [] }] }
+    const problem = (secret: string) => sourceProblems({ ...f, secret }, true).find((p) => p.field === 'secret')?.text
+    expect(problem('')).toContain('Type the key')
+    expect(problem('admin')).toContain('colon')
+    expect(problem(':pw')).toContain('colon')
+    expect(problem('admin:p:w')).toBeUndefined()
+    expect(problem('admin:')).toBeUndefined()
+  })
+
   it('sends the key only with a sign-in that uses one, and the header name only for a header', () => {
     const f = { ...blankSourceForm(), name: 'ha', url: 'http://ha', auth_header: 'X-Key', secret: 'k' }
     expect(bodyOf(f)).not.toHaveProperty('secret')

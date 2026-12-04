@@ -10,12 +10,12 @@ evidence: Owner, 2026-12-04, after #372 merged and deployed: sweep the Feature B
 
 # Feature Builder hardening and next features (handoff, v0.170.0)
 
-**Branch:** `feature-builder-hardening`, from `origin/main` at v0.169.0 (#372). Opened as a PR with this change; merge order: none. ADR-0112 is `proposed`.
+**Branch:** `feature-builder-hardening`, from `origin/main` at v0.169.0 (#372). PR #373; merge order: none. ADR-0112 is `proposed`.
 
 ## Built
 - **Leak fixed:** a source read left its per-read client's keep-alive connection open (a socket and two goroutines for 90 s per read). It now closes it.
 - **Self-healing read:** one retry after 400 ms for a dropped or refused connection or 502/503/504; every other answer is final.
-- **Basic sign-in** for sources (`auth_kind: basic`, typed as `user:password`, sealed whole), offered in the source form, drafts and the propose schema.
+- **Basic sign-in** for sources (`auth_kind: basic`, typed as `user:password`, sealed whole), offered in the source form (label "Password"), drafts and the propose schema; a value without a user and a colon is refused at save, at test and in the form.
 - **Swept and found sound** (no change): the ledger (20 entries, 32 KB each), value watches (20), panels (24, 8 pieces), the reader's cache and locks (`Forget`), chained reads (depth 1), body cap (1 MB), the 15 s and 45 s limits, frontend polling.
 - Checks are listed in the PR. **Not run:** anything on vertex; Basic against a real service; the 21 visual specs that fail on main.
 

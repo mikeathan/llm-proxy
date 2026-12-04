@@ -31,6 +31,15 @@ function mountDetail(props: { form?: Partial<Form>; current?: HttpSource; dirty?
 }
 
 describe('SourceDetail', () => {
+  it('signs in with a user and password: its own label, a user:password box and a hint', async () => {
+    const { w } = mountDetail({ form: { auth_kind: 'basic' } })
+    const labels = w.get('[data-test="source-connection"]').text()
+    expect(labels).toContain('User and password')
+    expect(labels).toContain('Type it as user:password.')
+    expect(w.get('[data-test="source-secret"]').attributes('placeholder')).toBe('user:password')
+    expect(w.find('[data-test="source-header"]').exists()).toBe(false)
+  })
+
   it('opens a new source with no read, and a read is added by the owner', async () => {
     const { w } = mountDetail()
     expect(w.find('[data-test="source-read"]').exists()).toBe(false)
