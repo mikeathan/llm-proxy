@@ -37,6 +37,24 @@ describe('PanelPieces', () => {
     expect(w.get('[data-kind="list"] ul').classes()).toEqual(expect.arrayContaining(['max-h-80', 'overflow-y-auto']))
   })
 
+  it('sorts a table by the heading clicked: by value for a time, ascending then descending then as it came', async () => {
+    const pieces: PieceView[] = [{ kind: 'table', title: 'Films', columns: ['Title', 'Length'],
+      rows: [['B', '1h 29m'], ['A', '45s'], ['C', '2h']], keys: [[null, 5393], [null, 45], [null, 7200]] }]
+    const w = mount(PanelPieces, { props: { pieces } })
+    const firstCol = () => w.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text())
+    const heads = w.findAll('[data-test="table-sort"]')
+    expect(firstCol()).toEqual(['B', 'A', 'C'])
+    await heads[1]!.trigger('click')
+    expect(firstCol()).toEqual(['A', 'B', 'C'])
+    expect(w.findAll('th')[1]!.attributes('aria-sort')).toBe('ascending')
+    await heads[1]!.trigger('click')
+    expect(firstCol()).toEqual(['C', 'B', 'A'])
+    expect(w.findAll('th')[1]!.attributes('aria-sort')).toBe('descending')
+    await heads[1]!.trigger('click')
+    expect(firstCol()).toEqual(['B', 'A', 'C'])
+    expect(w.findAll('th')[0]!.attributes('aria-sort')).toBe('none')
+  })
+
   it('keeps showing the last reading when a refresh found nothing, and says so beside it', () => {
     const pieces: PieceView[] = [{ kind: 'number', title: 'Humidity', number: 86, unit: '%', kept: 'the answer has nothing at "data[0].values[0].value"' }]
     const w = mount(PanelPieces, { props: { pieces } })

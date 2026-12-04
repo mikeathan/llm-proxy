@@ -130,9 +130,9 @@ func TestRows_TwoFieldsWithOneLabelKeepBothValues(t *testing.T) {
 }
 
 func TestRows_UnitsRideBesideTheRows(t *testing.T) {
-	fields := []Field{{Label: "Title", Path: "Items[*].Name"}, {Label: "Runtime", Path: "Items[*].ProductionYear", Unit: "ticks"}}
+	fields := []Field{{Label: "Title", Path: "Items[*].Name"}, {Label: "Runtime", Path: "Items[*].ProductionYear", Unit: "films"}, {Label: "Length", Path: "Items[*].ProductionYear", Unit: "ticks"}}
 	text := readingOf(jellyfinBody(2, nil), fields).ToolText(20000)
-	if !strings.Contains(text, `"units":{"Runtime":"ticks"}`) {
-		t.Errorf("a field's unit is kept: %s", text)
+	if !strings.Contains(text, `"units":{"Length":"s","Runtime":"films"}`) {
+		t.Errorf("a field's unit is kept, a time or a size as the seconds or bytes it was read in: %s", text)
 	}
 }

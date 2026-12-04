@@ -37,7 +37,7 @@ export const formOf = (s: HttpSource | SourceDraft): SourceForm => ({
 function readsOf(f: SourceForm) {
   return f.reads.map((r) => {
     const fields = r.fields
-      .map((x) => ({ label: x.label.trim(), path: x.path.trim(), ...(x.unit?.trim() ? { unit: x.unit.trim() } : {}), ...(x.divide && x.divide > 0 ? { divide: x.divide } : {}) }))
+      .map((x) => ({ label: x.label.trim(), path: x.path.trim(), ...(x.unit?.trim() ? { unit: x.unit.trim() } : {}) }))
       .filter((x) => x.path !== '')
     return { name: r.name.trim(), path: r.path.trim(), ...(r.about.trim() ? { about: r.about.trim() } : {}), ...(fields.length ? { fields } : {}) }
   })

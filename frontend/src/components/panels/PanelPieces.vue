@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { chartPoints, formatNumber, readingTime } from "../../domain/panels"
+import { ref } from "vue"
+import { chartPoints, formatNumber, nextSort, readingTime, sortedRows } from "../../domain/panels"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
-import type { ColumnShow, PieceView } from "../../types/panels"
+import type { PieceView, TableSort } from "../../types/panels"
 
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
 // drawn as text only (never as HTML), and a piece that could not be read says why in its own place while the others still show.
 defineProps<{ pieces: readonly PieceView[] }>()
-// A table column that reads a saved source's raw number (a runtime in ticks) offers "Show as" under its heading; choosing one is the card's to save.
-const emit = defineEmits<{ (e: "show-as", change: { show: ColumnShow; id: string }): void }>()
-const choose = (show: ColumnShow, event: Event) => emit("show-as", { show, id: (event.target as HTMLSelectElement).value })
+
+// A table sorts in the card, by the heading the owner clicks (ascending, descending, as it came); it is not saved, and a refresh keeps it.
+const sorts = ref<Record<number, TableSort | undefined>>({})
+const clickHeading = (piece: number, col: number) => { sorts.value = { ...sorts.value, [piece]: nextSort(sorts.value[piece], col) } }
+const ariaSort = (piece: number, col: number) => { const s = sorts.value[piece]; return s?.col === col ? (s.dir === "asc" ? "ascending" : "descending") : "none" }
+const arrow = (piece: number, col: number) => { const s = sorts.value[piece]; return s?.col === col ? (s.dir === "asc" ? "▲" : "▼") : "" }
 
 // The reading's own time, when the piece names one: "as of 5 min ago", the full time on hover; a time that cannot be read is shown as given.
 const asOf = (at: string) => {
@@ -67,23 +71,13 @@ const chartLabel = (p: PieceView) => {
       <div v-else-if="p.kind === 'table'" class="max-h-80 overflow-auto" data-test="panel-table-scroll">
         <table class="w-full border-collapse text-left text-[length:var(--text-small)]">
           <thead>
-            <tr><th v-for="(c, j) in p.columns ?? []" :key="j" scope="col" class="sticky top-0 border-b border-hairline bg-surface py-1 pr-3 font-medium text-muted">{{ c }}
-              <select
-                v-if="p.shows?.[j]"
-                :value="p.shows[j]!.current"
-                class="form-control mt-1 block w-full min-w-[9rem] font-normal"
-                :aria-label="`Show ${c} as`"
-                data-test="column-show-as"
-                @change="choose(p.shows[j]!, $event)"
-              >
-                <option v-if="p.shows[j]!.current === 'custom'" value="custom" disabled>Custom</option>
-                <option v-for="o in p.shows[j]!.options" :key="o.id" :value="o.id">{{ o.label }}</option>
-              </select>
+            <tr><th v-for="(c, j) in p.columns ?? []" :key="j" scope="col" :aria-sort="ariaSort(i, j)" class="sticky top-0 border-b border-hairline bg-surface py-1 pr-3 font-medium text-muted">
+              <button type="button" class="m-0 cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-inherit hover:text-primary" data-test="table-sort" @click="clickHeading(i, j)">{{ c }}<span v-if="arrow(i, j)" class="ml-1" aria-hidden="true">{{ arrow(i, j) }}</span></button>
             </th></tr>
           </thead>
           <tbody>
-            <tr v-for="(row, j) in p.rows ?? []" :key="j">
-              <td v-for="(cell, k) in row" :key="k" class="border-b border-hairline py-1 pr-3 break-words text-primary">{{ cell }}</td>
+            <tr v-for="j in sortedRows(p.rows ?? [], p.keys, sorts[i])" :key="j">
+              <td v-for="(cell, k) in p.rows![j]" :key="k" class="border-b border-hairline py-1 pr-3 break-words text-primary">{{ cell }}</td>
             </tr>
           </tbody>
         </table>

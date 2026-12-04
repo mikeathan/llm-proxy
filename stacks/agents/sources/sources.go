@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -24,6 +23,7 @@ import (
 
 	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/pick"
+	"llm-proxy-stacks/agents/units"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -61,14 +61,13 @@ var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
 // address would print the key (learnings/platform.md, 2026-11-28), so a key goes in a header, sealed (owner decision P5).
 var secretQueryNames = []string{"key", "apikey", "api_key", "api-key", "token", "access_token", "auth", "secret", "password", "pass", "sig", "signature", "appid"}
 
-// Field is one value picked out of a source's answer: what to call it, where it is, and its unit. Divide, when set, divides each number
-// the path finds before it is shown (600000000 turns a .NET tick count into minutes); it is the owner's or the draft's, never the model's
-// own arithmetic on a reading.
+// Field is one value picked out of a source's answer: what to call it, where it is, and the unit the service sends it in. A duration unit
+// (ticks, ms, s, min, h, d) or a size unit (B, KB, MB, GB, TB) is read into seconds or bytes, and a card draws it as 1h 29m or 4.7 GB
+// (package units, ADR-0109); any other unit is only a label.
 type Field struct {
-	Label  string  `json:"label"`
-	Path   string  `json:"path"`
-	Unit   string  `json:"unit,omitempty"`
-	Divide float64 `json:"divide,omitempty"`
+	Label string `json:"label"`
+	Path  string `json:"path"`
+	Unit  string `json:"unit,omitempty"`
 }
 
 // Read is one named request of a source: a path (with its query, if any) under the source's base address, what it answers, and the values
@@ -106,7 +105,7 @@ func (s Source) Normalize() Source {
 		r.About = strings.Join(strings.Fields(r.About), " ")
 		fields := make([]Field, len(r.Fields))
 		for j, f := range r.Fields {
-			fields[j] = Field{Label: strings.TrimSpace(f.Label), Path: strings.TrimSpace(f.Path), Unit: strings.TrimSpace(f.Unit), Divide: f.Divide}
+			fields[j] = Field{Label: strings.TrimSpace(f.Label), Path: strings.TrimSpace(f.Path), Unit: strings.TrimSpace(f.Unit)}
 		}
 		r.Fields = fields
 		reads[i] = r
@@ -271,9 +270,6 @@ func validateFields(fields []Field) error {
 		if utf8.RuneCountInString(f.Unit) > maxUnitLen {
 			return invalid("a unit is at most %d characters", maxUnitLen)
 		}
-		if f.Divide < 0 || math.IsNaN(f.Divide) || math.IsInf(f.Divide, 0) {
-			return invalid("the value %q divides by a number above zero, or by nothing", f.Label)
-		}
 		if _, err := pick.Parse(f.Path); err != nil {
 			return fmt.Errorf("%w: field %q: %s", ErrInvalid, f.Label, strings.TrimPrefix(err.Error(), pick.ErrInvalid.Error()+": "))
 		}
@@ -373,8 +369,8 @@ func readSummary(r Read) string {
 		labels := make([]string, 0, len(r.Fields))
 		for _, f := range r.Fields {
 			l := f.Label
-			if f.Unit != "" {
-				l += " in " + f.Unit
+			if u := readUnit(f.Unit); u != "" {
+				l += " in " + u
 			}
 			labels = append(labels, l)
 		}
@@ -571,34 +567,39 @@ func (r *Reader) Fetch(ctx context.Context, s Source, rd Read) (Reading, error) 
 }
 
 func pickValue(body any, f Field) Value {
-	v := Value{Label: f.Label, Unit: f.Unit}
+	v := Value{Label: f.Label, Unit: readUnit(f.Unit)}
 	p, err := pick.Parse(f.Path)
 	if err != nil {
 		v.Missing = true
 		return v
 	}
 	got, ok := p.Get(body)
-	v.Value, v.Missing = scaled(got, f.Divide), !ok
+	v.Value, v.Missing = inBase(got, f.Unit), !ok
 	return v
 }
 
-// scaled divides the numbers of a picked value by divide (a list of numbers, each), rounded to nine significant digits so a division leaves no
-// float noise for the model to read and a small result (1234 over 1e9) keeps its digits. Text, yes/no and null pass through, and a divide of zero or less is no scale.
-func scaled(v any, divide float64) any {
-	if divide <= 0 {
+// readUnit is the unit a field's value is read in: seconds for a duration and bytes for a size, the field's own unit for any other.
+func readUnit(unit string) string { return units.Base(unit) }
+
+// inBase turns the numbers of a picked value (a list of numbers, each) from the unit the service sends into seconds or bytes, rounded to nine
+// significant digits so the conversion leaves no float noise for the model to read and a small result keeps its digits. Text, yes/no and null
+// pass through, and so does any number whose unit is not a duration or a size.
+func inBase(v any, unit string) any {
+	if !units.Known(unit) {
 		return v
 	}
 	switch x := v.(type) {
 	case float64:
-		rounded, err := strconv.ParseFloat(strconv.FormatFloat(x/divide, 'g', 9, 64), 64)
+		n := units.ToBase(x, unit)
+		rounded, err := strconv.ParseFloat(strconv.FormatFloat(n, 'g', 9, 64), 64)
 		if err != nil {
-			return x / divide
+			return n
 		}
 		return rounded
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
-			out[i] = scaled(e, divide)
+			out[i] = inBase(e, unit)
 		}
 		return out
 	}

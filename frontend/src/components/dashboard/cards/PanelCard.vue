@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, inject, ref, toRef } from "vue"
-import { SourcesService } from "../../../services/agents/sourcesService"
 import PanelPieces from "../../panels/PanelPieces.vue"
 import PanelActions from "../../panels/PanelActions.vue"
 import LoadingState from "../../common/feedback/LoadingState.vue"
@@ -21,7 +20,7 @@ import {
   PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_REMOVE_MESSAGE, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT,
   panelRemoveTitle,
 } from "../../../constants/panels"
-import type { ColumnShow, PanelRefresh } from "../../../types/panels"
+import type { PanelRefresh } from "../../../types/panels"
 
 // Dashboard card · a panel the owner saved (from the chat or the Agents page). It only reads: each piece is a tool or an HTTP source called
 // with the arguments saved with the passphrase, and what comes back is shown as text. Its buttons, if any, run only when pressed (PanelActions). Its footer says when it was read and how often, with
@@ -67,17 +66,6 @@ async function saveRefresh() {
     busy.value = false
   }
 }
-// "Show as" on a table column saves the conversion on the source's own value (so the assistant reads it the same way), then reads the card again.
-async function showAs({ show, id }: { show: ColumnShow; id: string }) {
-  if (id === show.current) return
-  try {
-    await SourcesService.showAs({ source: show.source, read: show.read, field: show.field, show: id })
-    await refresh()
-  } catch (err) {
-    toast.error(errorMessage(err, "The setting was not saved."))
-    await refresh()
-  }
-}
 const canFix = computed(() => !!def.value && !!view.value && isFailing(view.value) && !!lastWorkspace.value)
 function fix() {
   if (!def.value) return
@@ -111,7 +99,7 @@ async function deletePanel() {
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
     <template v-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
-      <PanelPieces :pieces="view.pieces" @show-as="showAs" />
+      <PanelPieces :pieces="view.pieces" />
       <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-[length:var(--text-small)] text-muted" data-test="panel-card-footer">
         <span :title="formatAbsoluteTime(view.fetched_at)">Updated {{ formatRelativeTime(view.fetched_at) }}</span>

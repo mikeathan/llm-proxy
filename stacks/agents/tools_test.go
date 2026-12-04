@@ -598,12 +598,12 @@ func TestCheckSetup_AFreshPanelReadIgnoresTheChatsCap(t *testing.T) {
 }
 
 // Every place that sends the model to a draft tool says the same thing: draft in the same reply, never "only when the owner says yes" (ADR-0106).
-// A source draft keeps a field's unit as the service has it unless it sets divide with the converted unit: a label that says minutes over
-// ticks misleads (vertex, 2026-12-04: "Runtime (min)" over Jellyfin ticks). The description must also fit the core's 1,024-byte bound.
+// A source draft names the unit the service sends and never converts: a label that says minutes over ticks misleads (vertex, 2026-12-04:
+// "Runtime (min)" over Jellyfin ticks). The description must also fit the core's 1,024-byte bound.
 func TestProposeSource_UnitsStayAsTheServiceHasThem(t *testing.T) {
 	d := proposeSourceTool().Description
-	if !strings.Contains(d, "stays as the service has it") || !strings.Contains(d, "set divide and the unit together") {
-		t.Errorf("the draft tool does not say a unit stays as the service has it unless divide is set: %q", d)
+	if !strings.Contains(d, "unit the service sends") || !strings.Contains(d, "never your conversion") || strings.Contains(d, "divide") {
+		t.Errorf("the draft tool does not say to name the unit the service sends and never convert: %q", d)
 	}
 	if len(d) > 1024 {
 		t.Errorf("the description is %d bytes, over the core's 1,024 bound", len(d))

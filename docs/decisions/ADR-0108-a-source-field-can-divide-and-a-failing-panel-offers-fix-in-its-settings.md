@@ -5,7 +5,7 @@ status: proposed
 date: 2026-12-04
 subsystems: [mcp, admin-ui]
 supersedes:
-superseded_by:
+superseded_by: ADR-0109 (the divide half only)
 ---
 
 # ADR-0108: A source field can divide, and a failing panel card offers Fix in its settings

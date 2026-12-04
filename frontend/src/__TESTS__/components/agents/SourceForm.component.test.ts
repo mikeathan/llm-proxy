@@ -59,11 +59,12 @@ describe('SourceForm', () => {
     expect(w.text()).toContain('none of the values')
   })
 
-  it('has no unit or divide boxes (a card sets how a number is shown), and editing a label keeps a saved conversion', async () => {
-    const { w, model } = mountForm({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', path: '/m', about: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'min', divide: 600000000 }] }] } })
+  it('names the unit the service sends in a plain box, with no divide box and no menu', async () => {
+    const { w, model } = mountForm({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', path: '/m', about: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: '' }] }] } })
     expect(w.find('[data-test="source-field-divide"]').exists()).toBe(false)
-    expect(w.find('input[placeholder="Unit"]').exists()).toBe(false)
-    await w.get('input[placeholder="Label"]').setValue('Length')
-    expect(model.value.reads[0]!.fields[0]).toEqual({ label: 'Length', path: 'Items[*].RunTimeTicks', unit: 'min', divide: 600000000 })
+    expect(w.find('select').exists()).toBe(false)
+    expect(w.get('[data-test="source-unit-hint"]').text()).toContain('ticks')
+    await w.get('[data-test="source-field-unit"]').setValue('ticks')
+    expect(model.value.reads[0]!.fields[0]).toEqual({ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'ticks' })
   })
 })

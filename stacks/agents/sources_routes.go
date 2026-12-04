@@ -129,8 +129,6 @@ func (s *Stack) handleSources(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.sourcesDiscover
 	case http.MethodPost + " " + RouteSourcesTest:
 		fn = s.sourcesTest
-	case http.MethodPost + " " + RoutePanelShow:
-		fn = s.sourcesShowAs
 	default:
 		return stacksdk.Response{}, false
 	}
@@ -399,14 +397,14 @@ const proposeSourceDescription = "Draft an HTTP source for the owner to set up: 
 	"with one base address and named reads, each a GET path under it (with its query) and optionally the values to pick out of its JSON answer " +
 	"(paths: keys joined by dots, [n] for a position, [*] for every item). Never ask for or put a key or token anywhere: the owner types it in the form. " +
 	"To add a read to a saved source, give its name and address and only the new reads; the rest is kept. " +
-	"For a list, pick only the values the answer needs (list[*].field, and a total if any); a number in odd units (ticks, ms) stays as the service has it: set divide and the unit together, do not convert it yourself. The owner tests and saves the card; this tool saves and reads nothing. " +
+	"For a list, pick only the values the answer needs (list[*].field, and a total if any); a time or size number gets the unit the service sends (ticks, ms, s, min, h, d, B, KB…TB), never your conversion. The owner tests and saves the card; this tool saves and reads nothing. " +
 	"Draft when the owner asks for a source or a read, or no saved read can answer. " + stacksdk.DraftFixRule
 
 // sourceFull is propose_source's answer when the reads it adds would take a saved source past its bound.
 const sourceFull = "the saved source %q would have more than %d reads with these: the owner removes a read in the form first, or the draft replaces a read of the same name"
 
 // proposeSourceSchema is the tool's argument schema: a source as the form holds it, with no sign-in value.
-const proposeSourceSchema = `{"type":"object","required":["name","url","reads"],"properties":{"name":{"type":"string","description":"lower-case letters, digits and hyphens, such as jellyfin"},"about":{"type":"string","description":"one line saying what it answers"},"url":{"type":"string","description":"the base address, such as http://192.168.50.10:8096, with no path to a read and no query"},"auth_kind":{"type":"string","enum":["none","bearer","header"]},"auth_header":{"type":"string","description":"the header's name when auth_kind is header, such as Authorization"},"reads":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","required":["name","path"],"properties":{"name":{"type":"string"},"path":{"type":"string","description":"starts with /, such as /Items/Counts"},"about":{"type":"string"},"fields":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"},"divide":{"type":"number","description":"divide each number by this, such as 600000000 for ticks to minutes; with unit"}}}}}}}}}`
+const proposeSourceSchema = `{"type":"object","required":["name","url","reads"],"properties":{"name":{"type":"string","description":"lower-case letters, digits and hyphens, such as jellyfin"},"about":{"type":"string","description":"one line saying what it answers"},"url":{"type":"string","description":"the base address, such as http://192.168.50.10:8096, with no path to a read and no query"},"auth_kind":{"type":"string","enum":["none","bearer","header"]},"auth_header":{"type":"string","description":"the header's name when auth_kind is header, such as Authorization"},"reads":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","required":["name","path"],"properties":{"name":{"type":"string"},"path":{"type":"string","description":"starts with /, such as /Items/Counts"},"about":{"type":"string"},"fields":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string","description":"what the service sends the number in: ticks, ms, s, min, h, d for a time; B, KB, MB, GB, TB for a size"}}}}}}}}}`
 
 func proposeSourceTool() stacksdk.DynamicTool {
 	return stacksdk.DynamicTool{
