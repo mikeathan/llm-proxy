@@ -299,36 +299,54 @@ func (s *Stack) undoSource(ctx context.Context, t *toolsState, c change) (string
 	}
 	next := slices.Clone(list)
 	var note string
-	switch c.Action {
-	case actionAdded:
+	if c.Action == actionAdded {
 		next = slices.Delete(next, at, at+1)
-	default:
-		var before sources.Source
-		if err := json.Unmarshal(c.Before, &before); err != nil {
-			return "", errUndoUnknown
+	} else {
+		before, n, err := restoredSource(list, at, c)
+		if err != nil {
+			return "", err
 		}
-		if at >= 0 && keepsKey(list[at], before) {
-			before.Auth.Sealed = list[at].Auth.Sealed
-		}
-		if before.Auth.NeedsSecret() && before.Auth.Sealed == "" {
-			note = "Type the sign-in value again: a key is never kept in the ledger."
-		}
-		if err := before.Validate(); err != nil {
-			return "", fmt.Errorf("the older copy is no longer valid: %w", err)
-		}
-		if at >= 0 {
-			next[at] = before
-		} else {
-			if len(next) >= sources.MaxSources {
-				return "", errors.New("at most 32 sources can be listed: remove one first")
-			}
-			next = append(next, before)
+		note = n
+		if next, err = placeSource(next, at, before); err != nil {
+			return "", err
 		}
 	}
 	if err := s.persistSources(ctx, t, next); err != nil {
 		return "", errUndoSave
 	}
 	return note, nil
+}
+
+// restoredSource is the older copy of a source from an entry, with the current stored key kept when the sign-in is unchanged; the note asks for
+// the key again when it cannot be kept.
+func restoredSource(list []sources.Source, at int, c change) (sources.Source, string, error) {
+	var before sources.Source
+	if err := json.Unmarshal(c.Before, &before); err != nil {
+		return before, "", errUndoUnknown
+	}
+	if at >= 0 && keepsKey(list[at], before) {
+		before.Auth.Sealed = list[at].Auth.Sealed
+	}
+	var note string
+	if before.Auth.NeedsSecret() && before.Auth.Sealed == "" {
+		note = "Type the sign-in value again: a key is never kept in the ledger."
+	}
+	if err := before.Validate(); err != nil {
+		return before, "", fmt.Errorf("the older copy is no longer valid: %w", err)
+	}
+	return before, note, nil
+}
+
+// placeSource puts a restored source back at its place in the list, or at the end when it was removed.
+func placeSource(next []sources.Source, at int, s sources.Source) ([]sources.Source, error) {
+	if at >= 0 {
+		next[at] = s
+		return next, nil
+	}
+	if len(next) >= sources.MaxSources {
+		return nil, errors.New("at most 32 sources can be listed: remove one first")
+	}
+	return append(next, s), nil
 }
 
 // keepsKey says whether the stored sign-in of the current source may stay on the restored one: the same way of signing in to the same host,

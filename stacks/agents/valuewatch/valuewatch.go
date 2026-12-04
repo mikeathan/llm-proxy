@@ -70,13 +70,10 @@ func (w Watch) Normalize() Watch {
 
 // Validate checks every part of a watch that does not need the source.
 func (w Watch) Validate() error {
+	if err := w.validateNames(); err != nil {
+		return err
+	}
 	switch {
-	case !idPattern.MatchString(w.ID):
-		return invalid("the name must be lower-case letters, digits and hyphens, start with a letter and be at most 24 characters")
-	case w.Label == "" || utf8.RuneCountInString(w.Label) > maxLabel:
-		return invalid("the label is 1 to %d characters", maxLabel)
-	case strings.ContainsFunc(w.Label, func(r rune) bool { return r < ' ' || r == 0x7f }):
-		return invalid("the label holds a control character")
 	case w.Source == "" || w.Read == "" || w.Field == "":
 		return invalid("a watch names a source, one of its reads and one of that read's values")
 	case w.Op != OpAbove && w.Op != OpBelow && w.Op != OpChanges:
@@ -85,6 +82,19 @@ func (w Watch) Validate() error {
 		return invalid("the line is not a number")
 	case w.Every < MinEvery || w.Every > MaxEvery:
 		return invalid("a watch looks every %d to %d seconds (5 minutes to a day)", MinEvery, MaxEvery)
+	}
+	return nil
+}
+
+// validateNames checks the watch's own name and label.
+func (w Watch) validateNames() error {
+	switch {
+	case !idPattern.MatchString(w.ID):
+		return invalid("the name must be lower-case letters, digits and hyphens, start with a letter and be at most 24 characters")
+	case w.Label == "" || utf8.RuneCountInString(w.Label) > maxLabel:
+		return invalid("the label is 1 to %d characters", maxLabel)
+	case strings.ContainsFunc(w.Label, func(r rune) bool { return r < ' ' || r == 0x7f }):
+		return invalid("the label holds a control character")
 	}
 	return nil
 }

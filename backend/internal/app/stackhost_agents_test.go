@@ -166,7 +166,12 @@ func newAgentsRig(t *testing.T) *agentsRig {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	h.Run(ctx)
-	t.Cleanup(cancel)
+	// Stop is run here and waited for: the hosted stack's own stop runs after the context ends, and its final write to the data directory must
+	// not race the removal of the test's temporary directory.
+	t.Cleanup(func() {
+		_ = h.stack.Stop(context.Background())
+		cancel()
+	})
 	return r
 }
 

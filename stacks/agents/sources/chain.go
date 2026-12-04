@@ -49,12 +49,7 @@ func validateChain(reads []Read, r Read, labels []string) error {
 	case r.From == r.Name:
 		return invalid("the read %q cannot follow itself", r.Name)
 	}
-	var from *Read
-	for i := range reads {
-		if reads[i].Name == r.From {
-			from = &reads[i]
-		}
-	}
+	from := readNamed(reads, r.From)
 	switch {
 	case from == nil:
 		return invalid("the read %q follows %q, which is not a read of this source", r.Name, r.From)
@@ -64,6 +59,15 @@ func validateChain(reads []Read, r Read, labels []string) error {
 	for _, l := range labels {
 		if !hasLabel(from.Fields, l) {
 			return invalid("the read %q needs {%s}, but %q picks no value with that label", r.Name, l, r.From)
+		}
+	}
+	return nil
+}
+
+func readNamed(reads []Read, name string) *Read {
+	for i := range reads {
+		if reads[i].Name == name {
+			return &reads[i]
 		}
 	}
 	return nil
