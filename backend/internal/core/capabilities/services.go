@@ -35,8 +35,10 @@ const (
 type Service struct {
 	Kind, Name, Status, Problem string
 	Ask, Guide, Panel           bool
-	Tools                       []Part
-	Reads                       []Part
+	// IdleDays is how many days the owner has not used it, once past a month and not kept; 0 otherwise.
+	IdleDays int
+	Tools    []Part
+	Reads    []Part
 }
 
 // Part is one tool or read of a service.
@@ -138,6 +140,9 @@ func serviceDetail(sv Service) string {
 	}
 	if sv.Ask {
 		detail += "; asks before each call"
+	}
+	if sv.IdleDays > 0 {
+		detail += fmt.Sprintf("; not used for %d days: remove it under Agents, Tools, or choose Keep there", sv.IdleDays)
 	}
 	return detail
 }

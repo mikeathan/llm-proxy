@@ -1036,16 +1036,18 @@ const (
 // tool an HTTP source is offered as; Panel says a panel may read the service (panels are on and a call would not ask). Host is the host name
 // or address the service is reached at, with no scheme, port or path; the core keeps the terminal from naming it (ADR-0104).
 type Service struct {
-	Kind    string        `json:"kind"`
-	Name    string        `json:"name"`
-	Host    string        `json:"host,omitempty"`
-	Status  string        `json:"status"`
-	Problem string        `json:"problem,omitempty"`
-	Ask     bool          `json:"ask,omitempty"`
-	Guide   bool          `json:"guide,omitempty"`
-	Panel   bool          `json:"panel,omitempty"`
-	Tool    string        `json:"tool,omitempty"`
-	Parts   []ServicePart `json:"parts,omitempty"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Host    string `json:"host,omitempty"`
+	Status  string `json:"status"`
+	Problem string `json:"problem,omitempty"`
+	Ask     bool   `json:"ask,omitempty"`
+	Guide   bool   `json:"guide,omitempty"`
+	Panel   bool   `json:"panel,omitempty"`
+	Tool    string `json:"tool,omitempty"`
+	// IdleDays is how many days the service has gone unused, once that is a month or more and the owner has not chosen to keep it.
+	IdleDays int           `json:"idle_days,omitempty"`
+	Parts    []ServicePart `json:"parts,omitempty"`
 }
 
 // ServicePart is one tool or read of a service.

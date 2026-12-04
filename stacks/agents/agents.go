@@ -38,13 +38,15 @@ type Stack struct {
 	w       *watch
 	now     func() time.Time
 	started bool
+	led     *ledger    // the change ledger (ADR-0110)
+	use     *usageBook // when each item was last used (ADR-0110)
 	cancel  context.CancelFunc
 	done    chan struct{}
 }
 
 // New returns the stack. Its queue exists from here, so what the core pushes before Start is kept for the loop.
 func New() *Stack {
-	s := &Stack{now: time.Now}
+	s := &Stack{now: time.Now, led: &ledger{}, use: &usageBook{}}
 	s.w = newWatch(func() time.Time { return s.now() })
 	return s
 }
@@ -111,9 +113,13 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodDelete, Path: RoutePanels, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RoutePanelPreview, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RoutePanelAction, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodGet, Path: RouteChanges},
+			{Method: http.MethodPost, Path: RouteUndo, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodGet, Path: RouteKeep},
+			{Method: http.MethodPost, Path: RouteKeep, Access: stacksdk.AccessStepUp},
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
-		Storage:  []string{File},
+		Storage:  []string{File, LedgerFile, UsageFile},
 		Observes: []string{stacksdk.ObservedRefused, stacksdk.ObservedApproval, stacksdk.ObservedFetch},
 		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP},
 	}
@@ -136,6 +142,9 @@ func (s *Stack) startWatch(ctx context.Context, h stacksdk.Host) (context.Contex
 		return nil, errors.New("the agents stack is already running")
 	}
 	s.w.bind(h)
+	s.led.dir, s.led.log = h.DataDir, h.Log
+	s.use.dir, s.use.log = h.DataDir, h.Log
+	s.w.tick = s.flushUsage
 	s.started = true
 	run, cancel := context.WithCancel(ctx)
 	s.cancel, s.done = cancel, make(chan struct{})
@@ -157,6 +166,7 @@ func (s *Stack) Stop(context.Context) error {
 		return nil
 	}
 	s.stopMCP()
+	s.flushUsage(context.Background())
 	cancel()
 	<-done
 	return nil
@@ -203,7 +213,7 @@ func (s *Stack) Findings(context.Context) ([]stacksdk.StackFinding, error) { ret
 // Handle answers the one route: the newest entries first, and what each automation's destinations look like. A record that cannot be read is
 // an error, never an empty record.
 func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Response, error) {
-	for _, handle := range []func(context.Context, stacksdk.Request) (stacksdk.Response, bool){s.handleMCP, s.handleSources, s.handlePanels} {
+	for _, handle := range []func(context.Context, stacksdk.Request) (stacksdk.Response, bool){s.handleMCP, s.handleSources, s.handlePanels, s.handleChanges, s.handleKeep} {
 		if resp, found := handle(ctx, req); found {
 			return resp, nil
 		}

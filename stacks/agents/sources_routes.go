@@ -380,7 +380,19 @@ func sample(body any) string {
 }
 
 // saveSources writes the list and forgets what was read from sources no longer listed.
+// saveSources saves the owner's change of the list and notes it in the change ledger.
 func (s *Stack) saveSources(ctx context.Context, t *toolsState, list []sources.Source) error {
+	before := s.w.settings(ctx).Sources
+	if err := s.persistSources(ctx, t, list); err != nil {
+		return err
+	}
+	s.recordSources(before, list)
+	return nil
+}
+
+// persistSources writes the list and forgets what the reader kept for sources that are gone; an undo uses it directly, since it ends the
+// ledger entry it reverses instead of adding one.
+func (s *Stack) persistSources(ctx context.Context, t *toolsState, list []sources.Source) error {
 	doc, err := json.Marshal(map[string][]sources.Source{"http_sources": list})
 	if err != nil {
 		return err

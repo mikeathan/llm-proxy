@@ -110,6 +110,8 @@ type watch struct {
 	queue   chan stacksdk.Observation
 	dropped atomic.Int64
 	lastRun atomic.Pointer[time.Time]
+	// tick is called on the loop's coarse timer (the usage file's write); nil does nothing.
+	tick func(context.Context)
 }
 
 // newWatch builds the watch with its queue and nothing else, so an observation that arrives before the stack starts waits in the queue (the
@@ -151,6 +153,8 @@ func (w *watch) observe(o stacksdk.Observation) {
 func (w *watch) run(ctx context.Context) {
 	scan := time.NewTimer(firstScanAfter)
 	defer scan.Stop()
+	flush := time.NewTicker(usageFlushEvery)
+	defer flush.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -160,6 +164,10 @@ func (w *watch) run(ctx context.Context) {
 		case <-scan.C:
 			w.scanSecrets(ctx)
 			scan.Reset(scanEvery)
+		case <-flush.C:
+			if w.tick != nil {
+				w.tick(ctx)
+			}
 		}
 	}
 }
