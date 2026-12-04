@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { argsText, chartPoints, fixPanelPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
+import { argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -114,6 +114,10 @@ describe('fixing a panel', () => {
     expect(fixPanelPrompt({ id: 'garden', title: '  Garden   humidity ' })).toBe('My "Garden humidity" dashboard card (panel id garden) shows an error. Check what is saved and fix it.')
     expect(fixPanelPrompt({ id: 'x', title: 'y'.repeat(200) })).toContain('y'.repeat(60) + '"')
     expect(fixPanelPrompt({ id: 'x', title: 'y'.repeat(200) })).not.toContain('y'.repeat(61))
+  })
+
+  it('asks about a server by name and for what to change, with no problem text', () => {
+    expect(askServerPrompt({ name: ' files ' })).toBe('My "files" MCP server is not working. Check what is saved and tell me what to change.')
   })
 
   it('asks about a source by its saved name and read, bounded, with no problem text', () => {

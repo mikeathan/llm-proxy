@@ -8,6 +8,10 @@ import {
   MCP_EDIT, MCP_NO_TOOLS, MCP_PROBLEM_ADVICE, MCP_REMOVE, MCP_STATUS_LABELS, MCP_STATUS_STATE, MCP_TEST_LABEL, MCP_TEST_RESULT_OK, MCP_TOOL_OFF_HINT, MCP_TOOLS_HIDE,
   MCP_TOOLS_SHOW, MCP_TRUST_HINTS, MCP_TRUST_LABEL, MCP_TRUST_LABELS, mcpToolCount, MCP_PANEL_READ, MCP_PANEL_READ_HINT,
 } from "../../constants/mcp"
+import { SERVER_ASK, SERVER_ASK_HINT } from "../../constants/panels"
+import { askServerPrompt } from "../../domain/panels"
+import { useAskPanel } from "../../composables/ui/useAskPanel"
+import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
 import { MCP_TRUSTS } from "../../types/mcp"
 import type { McpProblem, McpServer, McpTrust } from "../../types/mcp"
 import type { ChoiceOption } from "../../types/ui"
@@ -28,6 +32,11 @@ const emit = defineEmits<{
 const TRUST_OPTIONS: ChoiceOption[] = MCP_TRUSTS.map((value) => ({ value, label: MCP_TRUST_LABELS[value] }))
 const toolsId = useId()
 const showTools = ref(false)
+
+// A stopped server can be put to the assistant: it reads what is saved (check_setup) and says what to edit. It changes nothing, so the button says Ask.
+const { ask } = useAskPanel()
+const { lastWorkspace } = useLastWorkspace()
+const canAsk = computed(() => props.server.status === "stopped" && !!lastWorkspace.value)
 
 const TRANSPORT_WORDS = { streamable_http: "streamable HTTP", sse: "the older SSE transport" } as const
 const state = computed(() => props.server.status)
@@ -65,6 +74,10 @@ const testProblem = computed(() => (props.test?.problem_code ? MCP_PROBLEM_ADVIC
       <template v-else>
         <p class="m-0 text-[length:var(--text-small)] text-state-error">{{ server.problem }}</p>
         <p v-if="advice" class="m-0 text-[length:var(--text-small)] text-muted">{{ advice }}</p>
+        <span v-if="canAsk" class="flex flex-wrap items-center gap-2" data-test="mcp-ask-row">
+          <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="mcp-ask" @click="ask(askServerPrompt(server))">{{ SERVER_ASK }}</BaseButton>
+          <span class="text-[length:var(--text-micro)] text-faint">{{ SERVER_ASK_HINT }}</span>
+        </span>
       </template>
       <p v-if="state === 'ready' && server.problem" class="m-0 text-[length:var(--text-small)] text-muted">{{ server.problem }}. {{ advice }}</p>
     </div>

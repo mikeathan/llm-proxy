@@ -30,7 +30,8 @@ name that is no saved id ("no saved panel garden humidity").
 - A saved read's cache key includes the field, so changing a divide starts clean.
 - **An HTTP source row offers the same Fix after its own test fails** (the only health a source has on the Sources page): a secondary button under the test result, with one line of help,
   putting "My "<name>" HTTP source, read "<read>" failed its test. Check what is saved and fix it." in the assistant's box (`fixSourcePrompt`); `check_setup` finds a source by name.
-  MCP server cards get no Fix yet: a server card has only a Tools toggle, and where a Fix sits there is not designed.
+- **A stopped MCP server card offers "Ask the assistant"**, not Fix: no tool changes a server (`check_setup` says "tell the owner to check it under Agents, Tools"), so a Fix button would promise
+  what cannot happen. It puts "My "<name>" MCP server is not working. Check what is saved and tell me what to change." in the box (`askServerPrompt`), with a line saying the assistant cannot change a server.
 - `ServicePart` and `Field` are rebuilt in places (`Normalize`, the frontend's `readsOf`); a new field has to be copied in each, and a test per place guards it.
 
 ## Alternatives considered

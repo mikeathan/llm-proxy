@@ -72,6 +72,15 @@ export function fixSourcePrompt(source: { name: string }, read: string): string 
   return `My "${name}" HTTP source${which} failed its test. Check what is saved and fix it.`
 }
 
+/**
+ * The sentence the button on a stopped MCP server card puts in the assistant's box. No tool changes a server (check_setup says so), so it asks
+ * what to check, not for a fix, and carries none of the problem text (a server's words).
+ */
+export function askServerPrompt(server: { name: string }): string {
+  const name = server.name.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE_FOR_PROMPT)
+  return `My "${name}" MCP server is not working. Check what is saved and tell me what to change.`
+}
+
 export const DEFAULT_EVERY = 60
 /** The shortest refresh the server allows (owner decision P6). */
 export const MIN_EVERY = 30

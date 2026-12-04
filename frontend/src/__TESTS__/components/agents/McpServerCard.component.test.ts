@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAskPanel } from '../../../composables/ui/useAskPanel'
+import { useLastWorkspace } from '../../../composables/ui/useLastWorkspace'
+import { memoryStorage } from '../../helpers/memoryStorage'
 import { mount } from '@vue/test-utils'
 import McpServerCard from '../../../components/agents/McpServerCard.vue'
 import type { McpServer } from '../../../types/mcp'
@@ -104,5 +107,36 @@ describe('McpServerCard', () => {
     const allow = mountCard(server({ trust: 'allow' }))
     await allow.get('[data-test="mcp-tools-toggle"]').trigger('click')
     expect(allow.find('[data-test="mcp-panel-read-read_text"]').exists()).toBe(false)
+  })
+
+  describe('Ask the assistant', () => {
+    const stopped = () => server({ status: 'stopped', tools: [], problem: 'the server wants a sign-in (401)', problem_code: 'sign_in' })
+    beforeEach(() => {
+      vi.stubGlobal('localStorage', memoryStorage())
+      useLastWorkspace().remember('workspace-1')
+      useAskPanel().hide()
+      useAskPanel().pending.value = ''
+    })
+
+    it('is only on a stopped server, and says it cannot change a server', () => {
+      expect(mountCard(server()).find('[data-test="mcp-ask"]').exists()).toBe(false)
+      expect(mountCard(server({ status: 'off', enabled: false, tools: [] })).find('[data-test="mcp-ask"]').exists()).toBe(false)
+      const w = mountCard(stopped())
+      expect(w.get('[data-test="mcp-ask"]').text()).toBe('Ask the assistant')
+      expect(w.get('[data-test="mcp-ask-row"]').text()).toContain('cannot change a server')
+    })
+
+    it('puts the server name in the assistant, without the problem text', async () => {
+      await mountCard(stopped()).get('[data-test="mcp-ask"]').trigger('click')
+      const { open, pending } = useAskPanel()
+      expect(open.value).toBe(true)
+      expect(pending.value).toBe('My "files" MCP server is not working. Check what is saved and tell me what to change.')
+      expect(pending.value).not.toContain('401')
+    })
+
+    it('is not offered when no workspace is known to ask in', () => {
+      useLastWorkspace().forget('workspace-1')
+      expect(mountCard(stopped()).find('[data-test="mcp-ask"]').exists()).toBe(false)
+    })
   })
 })
