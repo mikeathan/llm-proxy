@@ -13,44 +13,45 @@ evidence: vertex conv_20261203193409 (list all films, cut answer) and the Garden
 Replaces the handoff for PR #362 (merged 2026-12-03); its open vertex checks are carried below.
 
 ## Branch and commit state
-v0.163.0 is merged and deployed on vertex (HEAD 11f9f961 on `check-setup-and-kept-readings`). On top of it, **uncommitted**: v0.163.1
-(ADR-0106: draft the fix at once as a card, not after a yes; one `stacksdk.DraftFixRule`). Nothing of v0.163.1 is committed, pushed or deployed.
+v0.163.0 to v0.163.2 (#363, #364, source rows) are merged and deployed (vertex reports v0.163.2, commit 1948408e). The work below is **v0.164.0**, on branch
+`source-rows-aligned`, **uncommitted** (git is the owner's): the working tree holds only these changes, including the rebuilt
+`backend/internal/transport/http/frontend_dist/index.html`, which is committed with the frontend change. Propose a new branch from it.
 
 ## Built, and the checks run
-- **`check_setup`** (ADR-0105, SPEC-008 2.7): `stacks/agents/setup_status.go`; one read-only tool listing every saved source, panel and
-  MCP server with a status word, or one item in detail with its fix tool. No call is made. Source reads remember their last outcome
-  (`stacks/agents/sources/outcomes.go`); `View.Health`, `panelViews.peek`. Its description names the saved items and no status (the
-  core lists tools every step; a changing description breaks prompt caching).
-- **A cut source list says what to offer** (ADR-0102): `pick_examples` (label-like keys first, plain short fields, each path checked by the
-  picker) and a note that says the exact fix. v0.163.0 drafted only on a yes; vertex conv_20261204105618 showed the model asking in a sentence and the owner
-  seeing no offer, so v0.163.1 (ADR-0106) drafts the card in the same reply. This reverses the owner's 2026-12-03 "no card I did not ask for" for a cut or missing answer; they are to confirm.
-- **A panel piece keeps its last good reading** when a refresh finds nothing at its path (`View.KeepReadings`, `PieceView.Kept`, the card
-  line "Last reading kept"); a failed call is still shown. A panel reads with no chat cap (`stackCaller` limit 0).
-- Run: `go build ./...`, `go test ./...` (backend), `go run ./tools/check-complexity/` (no new violations), `GOWORK=off go test -race ./...`
-  in `stacks/agents`, `npm test`, `npm run build`, `npm run test:visual` (21 fail in the design, models and newsroom specs, as on a pristine
-  tree; none in panels), `./scripts/check-agent-harness.sh`. **Not run:** anything on vertex; a real model's use of the tool. v0.163.1: `GOWORK=off go test ./...` in `stacks/agents`, backend `go build` + `go test`, complexity and the harness check pass; no live model run.
+- **Earlier (merged):** `check_setup` (ADR-0105), cut-list notes with `pick_examples` (ADR-0102), kept panel readings, draft at once (ADR-0106), source rows.
+- **Cut read step (ADR-0106 amendment):** no model drafted after a cut answer on vertex, so a cut read gets a fixed next step ("Make movies fit the chat"): `ServicePart.Cut`
+  → `models.StepService.Cut` → `nextsteps/cutreads.go`. **Real paths after a panel path miss:** `stacks/agents/pick/similar.go`, `panels.Failure.Paths`.
+- **Divide (ADR-0108, SPEC-008 2.11):** `sources.Field.Divide`, applied in `pickValue` and the rows; `propose_source` takes it; the source form has "Divide by". `propose_source`'s
+  description now has a bound test beside the schema one.
+- **Fix with the assistant (ADR-0108):** inside a failing panel card's Settings only; `useAskPanel.ask` → `AskPanel` → `AssistantChat.useText`; prefills, never sends.
+- **Grouped `capabilities` (ADR-0107):** overview by area, `area=<id>`, `area=tools`; cut to the tools the chat is shown. On-demand tool schemas were deferred with numbers (22,501
+  characters for 30 core tools; the 8K window offers 15 = 8,717).
+- Run: backend `go build ./...`, `go test ./...` (all ok), `go run ./tools/check-complexity/` (no new violation); `GOWORK=off go vet ./... && GOWORK=off go test ./...` in
+  `stacks/agents`; `npm test` (3,987 tests), `npm run build` (vue-tsc + lint), `npm run test:visual` (532 passed, 5 failed: storage, weather, newsroom specs, none in panels,
+  sources or the dashboard; not compared with a pristine tree this time, git being read-only); `./scripts/check-agent-harness.sh` (pass). **Not run:** anything of v0.164.0 on vertex.
+  `gofmt -l` lists `internal/app/draft_offers_test.go` and `internal/core/assistant/request_size_test.go`, which this work did not touch.
 
 ## Left, in order
-1. **Owner: review and merge, then deploy.**
-2. **Owner edits on vertex (step-up, so only the owner can):** the `movies` read picks `Items[*].Name`, `Items[*].ProductionYear`,
-   `TotalRecordCount` and drops `Fields=PrimaryImage,MediaSources`; the garden panel's `time_scope` becomes `last_24_hours` on both pieces.
-   Or say yes to the assistant's offer and save the card.
-3. **Vertex checks, with the local model and a cloud model (after v0.163.1 is deployed):** (a) "list all films on jellyfin" with the current read: the
-   model says why in one line and a source card appears at once with the picks. Negative checks: a question a saved read answers, and an unrelated
-   one ("remind me at 5"), show no card. If it drafts unasked, fall back to a chip (ADR-0095, ADR-0106 alternatives); (b) "my garden humidity card shows an error": the model calls `check_setup`, names the
-   window as the cause and offers `propose_panel` with `replaces`; (c) the card keeps an old value with the note when the sensor is quiet;
-   (d) from #362: "what is using my memory?" names real processes (check the service account can read other users' processes);
-   the capability panel line under This computer; a terminal `curl` to the Jellyfin host is refused and names `source__jellyfin`.
-4. **Owner decision:** a "Fix <name>" next-step chip on a degraded item (ADR-0105 leaves it out), and whether the inventory should go in the base
-   prompt (core and SDK change; costs prompt space on every chat).
+1. **Owner: review, commit, merge, deploy v0.164.0.**
+2. **Vertex checks after deploy:** (a) "list all films on jellyfin": the answer shows and a chip "Make movies fit the chat" appears; pressing it makes the model call `propose_source` and a
+   card appears (no chip if the model drafted by itself); (b) `system-info` asked about (a read that fits) gives no chip; the chip follows the read that was cut, so while `movies` is cut any
+   question reading it shows it; (c) edit `movies` in Agents: Runtime gets unit `min`, Divide by `600000000`, then test the read: 95.7 not 57428160000; (d) "what can you do?" calls
+   `capabilities` and answers from the overview, then asks again with an area; (e) with a saved garden panel whose piece fails: Settings shows "Fix with the assistant", it fills the box
+   with the panel id, and the assistant calls `check_setup` and offers `propose_panel` with `replaces`; (f) "add a garden humidity card" ends in a card, or the second try uses a path from
+   the failure message; (g) from #362: a terminal `curl` to the Jellyfin host is refused and names `source__jellyfin`. Use test prompts with no side effect ("remind me at 5" sets a real reminder).
+3. **Owner edits on vertex (step-up):** the `movies` read picks `Items[*].Name`, `Items[*].ProductionYear`, `TotalRecordCount`, drops `Fields=PrimaryImage,MediaSources`, and sets
+   Divide by on Runtime (see 2c); the garden panel's `time_scope` becomes `last_24_hours`; vertex has no saved panel now.
+4. **Owner decisions:** Fix on sources and MCP server cards (the server card has only a Tools toggle and the Sources page no settings area like the panel card's: where it sits has to be designed); measure the tool list on vertex before planning per-profile tool sets
+   or on-demand schemas (ADR-0107).
 
 ## Traps found
 - `stacksdk.WithResultChars(ctx, 0)` sets nothing and does not clear a cap: pass the limit explicitly (`callTool`).
 - The core lists tools on every step of a run: nothing that changes during a chat may be in a tool description.
 - `ListTools` must never wait: `panelViews.peek` uses `TryLock`, so a panel being refreshed reads as "not read yet".
 - A source read's outcome is keyed by its cache key: an edit starts clean; only a chat's own call may set or clear needs_picks.
-- The chat's cut (`proxy.TruncateResult`) says "Use targeted tools", which sent a local model to the terminal; `proxy.ResultCap` never goes
-  below 3,000; `stacks/agents` is not in `go.work`: build and test it with `GOWORK=off`.
+- `toolregistry.cleanParts` rebuilds each `ServicePart`, and `Normalize` and the frontend `readsOf` rebuild each `Field`: a new field must be copied in each or it never arrives.
+- `stacks/agents` is not in `go.work`: build and test it with `GOWORK=off`.
+- The 8K first-request test and the 1,024-byte tool description bound fail silently in use; both have tests. Models ignore a rule sentence at the end of a tool note when the rows look like an answer: make the step fixed.
 
 ## First thing to open
-`stacks/agents/setup_status.go`, then `stacks/agents/sources/outcomes.go`.
+`backend/internal/core/nextsteps/cutreads.go`, then `backend/internal/core/capabilities/overview.go`.

@@ -1052,6 +1052,8 @@ type Service struct {
 type ServicePart struct {
 	Name  string `json:"name"`
 	About string `json:"about,omitempty"`
+	// Cut is set on an HTTP source's read whose last chat call was too large for the chat (ADR-0106): a read that picks fewer values would fit.
+	Cut bool `json:"cut,omitempty"`
 }
 
 // PortTypes are the request, result and event types that cross a port. A test checks that each is plain data and survives a JSON

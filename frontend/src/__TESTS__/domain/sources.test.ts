@@ -21,6 +21,15 @@ describe('the source form', () => {
     expect(bodyOf({ ...f, auth_kind: 'header' })).toMatchObject({ auth_header: 'X-Key', secret: 'k' })
   })
 
+  it('keeps a divide from the saved source to the form and back to the body', () => {
+    const src = { name: 'jf', url: 'http://jf', host: 'jf', enabled: true, auth_kind: 'none' as const, has_secret: false, tool: 'source__jf',
+      reads: [{ name: 'movies', path: '/m', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'min', divide: 600000000 }, { label: 'Title', path: 'Items[*].Name' }] }] }
+    const form = formOf(src)
+    const [first] = form.reads
+    expect(first?.fields.map((f) => f.divide)).toEqual([600000000, undefined])
+    expect(bodyOf(form).reads?.map((r) => r.fields)[0]).toEqual([{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'min', divide: 600000000 }, { label: 'Title', path: 'Items[*].Name' }])
+  })
+
   it('edits a saved source with an empty key box', () => {
     const form = formOf({ name: 'ha', url: 'http://ha', host: 'ha', enabled: true, auth_kind: 'bearer', has_secret: true, reads: [{ name: 'a', path: '/a' }], tool: 'source__ha' })
     expect(form.secret).toBe('')

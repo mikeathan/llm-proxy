@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { argsText, chartPoints, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
+import { argsText, chartPoints, fixPanelPrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -101,5 +101,18 @@ describe('panelCardCols', () => {
   })
   it('is a quarter for a panel not read yet', () => {
     expect(panelCardCols({ pieces: [] })).toBe(3)
+  })
+})
+
+describe('fixing a panel', () => {
+  it('is failing when a piece shows a problem, not when it only kept a reading', () => {
+    expect(isFailing({ pieces: [{ kind: 'number', title: 'A', number: 1 }, { kind: 'text', title: 'B', problem: 'nothing at "x"' }] })).toBe(true)
+    expect(isFailing({ pieces: [{ kind: 'number', title: 'A', number: 1, kept: 'quiet' }] })).toBe(false)
+  })
+
+  it('asks by the saved id, with a clean bounded title and none of the problem text', () => {
+    expect(fixPanelPrompt({ id: 'garden', title: '  Garden   humidity ' })).toBe('My "Garden humidity" dashboard card (panel id garden) shows an error. Check what is saved and fix it.')
+    expect(fixPanelPrompt({ id: 'x', title: 'y'.repeat(200) })).toContain('y'.repeat(60) + '"')
+    expect(fixPanelPrompt({ id: 'x', title: 'y'.repeat(200) })).not.toContain('y'.repeat(61))
   })
 })

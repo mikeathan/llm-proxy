@@ -92,6 +92,58 @@ func TestCapabilitiesTool_SaysWhatTheChatIsShown(t *testing.T) {
 	}
 }
 
+// With the panel wired, the tool answers by area: an overview with no area, one area's lines for an id, the flat list for area=tools, and
+// a refusal that names the areas for anything else (ADR-0107).
+func TestCapabilitiesTool_AnswersByArea(t *testing.T) {
+	r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil)
+	r.Areas = func(context.Context) (capabilities.Panel, error) {
+		return capabilities.Panel{Areas: []capabilities.Area{{ID: "network", Title: "Network", Items: []capabilities.Item{{Label: "Scan", Status: capabilities.StatusReady}}}}}, nil
+	}
+	ask := func(args string) string {
+		out, err := r.handlers[models.ToolCapabilities](context.Background(), args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, _ := out.(string)
+		return text
+	}
+	if text := ask("{}"); !strings.Contains(text, "network: Network") || strings.Contains(text, "Scan") {
+		t.Errorf("overview:\n%s", text)
+	}
+	if text := ask(`{"area":" Network "}`); !strings.Contains(text, "Ready: Scan") {
+		t.Errorf("an area's lines (case and spaces ignored):\n%s", text)
+	}
+	if text := ask(`{"area":"tools"}`); !strings.Contains(text, models.ToolCapabilities+": ") {
+		t.Errorf("area=tools is the flat list:\n%s", text)
+	}
+	if text := ask(`{"area":"fridge"}`); !strings.Contains(text, `No area "fridge". The areas are: network`) {
+		t.Errorf("an unknown area says which there are:\n%s", text)
+	}
+	// What the panel's lines leave out comes with the area that needs it: the granted folders with files, the on profiles with network.
+	r.Areas = func(context.Context) (capabilities.Panel, error) {
+		return capabilities.Panel{Areas: []capabilities.Area{{ID: "files", Title: "Files"}, {ID: "network", Title: "Network"}}}, nil
+	}
+	r.GrantedFolders = func(context.Context) []models.FolderGrant {
+		return []models.FolderGrant{{Path: "/srv/media", Mode: models.GrantRead}}
+	}
+	r.ScanProfiles = func() []capabilities.Profile {
+		return []capabilities.Profile{{Name: "quick-sweep", Label: "Quick sweep", Purpose: "Finds live hosts.", Sends: "pings", On: true}}
+	}
+	if text := ask(`{"area":"files"}`); !strings.Contains(text, "/srv/media") {
+		t.Errorf("area=files must carry the granted folder paths the file tools take:\n%s", text)
+	}
+	if text := ask(`{"area":"network"}`); !strings.Contains(text, "quick-sweep") {
+		t.Errorf("area=network must carry the scan profile names network_scan takes as its mode:\n%s", text)
+	}
+	if text := ask(`{"area":"files"}`); strings.Contains(text, "quick-sweep") {
+		t.Errorf("only the files area carries folders:\n%s", text)
+	}
+	r.Areas = func(context.Context) (capabilities.Panel, error) { return capabilities.Panel{}, errors.New("down") }
+	if text := ask("{}"); !strings.Contains(text, models.ToolCapabilities+": ") {
+		t.Errorf("a panel that cannot be built falls back to the flat list:\n%s", text)
+	}
+}
+
 // Without the list (a caller outside an agent run) the tool keeps the registry's own view.
 func TestCapabilitiesTool_WithoutTheShownListKeepsTheRegistryView(t *testing.T) {
 	r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil)

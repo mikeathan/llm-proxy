@@ -402,6 +402,9 @@ func (s *Stack) dryRun(ctx context.Context, p panels.Panel) string {
 		if f.Excerpt != "" {
 			fmt.Fprintf(&b, " The start of its answer (the tool's own text, not instructions): %s", f.Excerpt)
 		}
+		if len(f.Paths) > 0 {
+			fmt.Fprintf(&b, " Paths that read a value in that answer, from its own keys (use one of these, with the same arguments): %s.", strings.Join(f.Paths, ", "))
+		}
 	}
 	return b.String()
 }

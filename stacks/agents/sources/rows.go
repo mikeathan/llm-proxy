@@ -116,7 +116,8 @@ func buildRows(body any, fields []Field, values []Value) *RowSet {
 	for _, item := range list {
 		row := Row{labels: labels, values: make([]any, len(group))}
 		for i, rf := range group {
-			row.values[i], _ = rf.item.Get(item) // a missing value stays nil
+			got, _ := rf.item.Get(item) // a missing value stays nil
+			row.values[i] = scaled(got, fields[rf.index].Divide)
 		}
 		set.Items = append(set.Items, row)
 	}

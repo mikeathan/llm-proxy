@@ -1,6 +1,6 @@
 ---
 subsystem: mcp
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 ---
 
 # Learnings — MCP integration (SPEC-008)
@@ -80,3 +80,16 @@ _None recorded yet._
   `CoreRules`, pitfall 55) says never to copy a tool's answer into a file, script or the shell; `propose_source` says to keep a unit as the service has it (the
   saved read still labels ticks "Runtime (min)": the owner edits it). Byte budgets bit twice: `propose_source`'s description (1,024) and the first request of an
   8,192-token window (`request_size_test.go`). Not run live yet. `stacks/agents` test: `GOWORK=off go test ./...`.
+- **2026-12-04 — a sentence in a tool note does not make a model draft.** vertex, v0.163.2 deployed: "list all films on jellyfin" with the cut note carrying
+  `DraftFixRule` gave no `propose_source` call on Qwen3.6 (27 of 99 rows shown, then a question), deepseek-v4.1-flash (rows taken as the answer) or
+  glm-5.3-flash (no answer in 4 min). Built the fixed step (`nextsteps/cutreads.go`) from the stack's own read state; the model is not asked. Traps:
+  `toolregistry.cleanParts` rebuilds each part and dropped the new `Cut` flag until a test caught it (any new `ServicePart` field needs a line there);
+  `stacks/agents` is built with `GOWORK=off`. Also: "add a garden humidity card" on Qwen3.6 sent `propose_panel` with the right path and no `target_name`, then
+  fixed the arguments and wrote `values[0].value` (no `data[0]`), then told the owner the panel system cannot read Nodeherder; the failure now lists real paths
+  (`pick.Similar`). Test prompts on vertex must have no side effect: "remind me at 5" set a real reminder (cancelled). The saved `movies` read shows
+  RunTimeTicks as "Runtime (min)" (57428160000): the schema has no scale, so the owner edits the label or drops the field.
+- **2026-12-04 (v0.164.0) — what the build taught.** The 8K first-request test (`TestFirstChatRequest_FitsAnEightKWindow`) sits within 5 characters of its limit: a longer `capabilities`
+  description failed it twice, so the description was cut to match the old one's length. The core tool list is 22,501 characters (30 tools) and the small-window mode already
+  offers 15 (8,717), which is why on-demand schema loading was deferred (ADR-0107). `propose_source`'s description is also held by test (1,024 bytes; it was 1,022 before `divide`
+  and 1,077 after the first wording). A `Field` is rebuilt in `Normalize` and in the frontend's `readsOf`: a new field is copied in both or the owner's value silently vanishes on save.
+  vitest's `reads[0]!` is fine but `bodyOf(form).reads` is optional in the type: the build (`vue-tsc`) catches what the test run does not.

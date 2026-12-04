@@ -5,6 +5,7 @@ package nextsteps
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -127,27 +128,52 @@ type Completer interface {
 	Complete(ctx context.Context, system, user string) (string, error)
 }
 
-// Offerable reports whether Pick would ask the model: a capability tool ran and at least one action fits. A caller uses it to tell the
+// Offerable reports whether Pick would offer anything: a capability tool ran and a fixed step stands or at least one action fits for the model. A caller uses it to tell the
 // owner steps are coming before the call is made.
 func Offerable(in Input) bool {
-	return in.Run.Wanted() && len(menuOf(in).actions) > 0
+	return in.Run.Wanted() && (len(cutSteps(in.Run)) > 0 || len(menuOf(in).actions) > 0)
 }
 
 // Pick asks the model for next steps and returns the ones that pass the checks, with the picks that did not and why. A run that ran no
-// capability tool, or where no action fits, asks nothing and returns an empty Picked.
+// capability tool, or where no action fits, asks nothing and returns an empty Picked. The fixed steps after a cut source answer
+// (cutSteps) come first and stay when the model's call fails or picks nothing.
 func Pick(ctx context.Context, c Completer, in Input) (Picked, error) {
 	if !in.Run.Wanted() {
 		return Picked{}, nil
 	}
+	fixed := cutSteps(in.Run)
+	out := Picked{Steps: fixed}
+	for range fixed {
+		out.Kept = append(out.Kept, cutReadID)
+	}
 	m := menuOf(in)
 	if len(m.actions) == 0 {
-		return Picked{}, nil
+		return out, nil
 	}
 	answer, err := c.Complete(ctx, prompts.NextStepsPrompt, m.question(in))
 	if err != nil {
-		return Picked{Shown: m.ids()}, fmt.Errorf("failed to pick next steps: %w", err)
+		if errors.Is(err, context.Canceled) {
+			// Stop or the next message: nothing is offered, not even a fixed step of the turn that was stopped.
+			return Picked{Shown: m.ids()}, fmt.Errorf("failed to pick next steps: %w", err)
+		}
+		out.Shown = m.ids()
+		return out, fmt.Errorf("failed to pick next steps: %w", err)
 	}
-	return m.steps(answer, in), nil
+	return m.withFixed(m.steps(answer, in), out), nil
+}
+
+// withFixed puts the fixed steps before the model's, within maxSteps and without a step twice.
+func (m menu) withFixed(picked, fixed Picked) Picked {
+	steps, kept := slices.Clone(fixed.Steps), slices.Clone(fixed.Kept)
+	for i, s := range picked.Steps {
+		if len(steps) == maxSteps || slices.ContainsFunc(steps, func(f models.NextStep) bool { return f.Prompt == s.Prompt }) {
+			continue
+		}
+		steps = append(steps, s)
+		kept = append(kept, picked.Kept[i])
+	}
+	picked.Steps, picked.Kept = steps, kept
+	return picked
 }
 
 // menu is what the model is shown: the actions that fit, the facts, bounded, and the services the chat used.
@@ -163,6 +189,9 @@ func menuOf(in Input) menu {
 	r := in.Run
 	r.Facts = f
 	for _, a := range actionTable {
+		if a.id == "source_new_read" && len(cutSteps(in.Run)) > 0 {
+			continue // the fixed step after a cut answer already offers it
+		}
 		if a.onTopic(r) && a.offered(r) && !a.justRan(r) && (a.fits == nil || a.fits(r)) {
 			m.actions = append(m.actions, a)
 		}

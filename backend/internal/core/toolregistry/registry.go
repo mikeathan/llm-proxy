@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"llm-proxy/internal/core"
@@ -135,6 +136,9 @@ type LocalToolRegistry struct {
 	Journal       *tools.AutomationJournalTools
 	Reminders     *tools.ReminderTools
 	Sessions      *tools.SessionSearchTools
+	// Areas builds the capability panel for the chat's workspace, as the tools this chat is shown allow it; the capabilities tool answers
+	// from it by area (ADR-0107). Nil when the app has not wired it: the tool then lists every tool, as before.
+	Areas func(ctx context.Context) (capabilities.Panel, error)
 	// ScanProfiles lists the network scan profiles with whether each is on; the capabilities tool shows them. Nil when scanning is not wired.
 	ScanProfiles func() []capabilities.Profile
 	// ValidTrigger is the scheduler's own check of a schedule; draft_setup uses it so a draft carries only a trigger Save will accept.
@@ -801,8 +805,51 @@ func (r *LocalToolRegistry) registerMemoryTools() {
 // remindersFix is shown for the reminder tools while they are hidden: they are offered in chat only, and only while Reminders is on.
 const remindersFix = "Reminders are off, or this is an unattended run: they work in chat while Reminders is switched on."
 
+// capabilityAreas is the grouped answer of the capabilities tool: the overview with no area, one area's lines for an id. It is not an answer
+// (ok false) when areas are not wired, the panel cannot be built, or the owner asked for the flat list (area=tools); a name that is no area
+// is an answer that says which areas there are. A connector reply is brief, as /can is: it leaves out where things are.
+func (r *LocalToolRegistry) capabilityAreas(ctx context.Context, area string) (string, bool) {
+	if r.Areas == nil || area == capabilities.AreaTools {
+		return "", false
+	}
+	panel, err := r.Areas(ctx)
+	if err != nil {
+		return "", false
+	}
+	brief := models.OriginConnector(ctx) != ""
+	if area == "" {
+		return capabilities.RenderOverview(panel, brief), true
+	}
+	if text, found := capabilities.RenderArea(panel, area, brief); found {
+		return text + r.areaExtras(ctx, area), true
+	}
+	return fmt.Sprintf("No area %q. The areas are: %s; or tools for every tool.", area, strings.Join(capabilities.AreaIDs(panel), ", ")), true
+}
+
+// areaExtras is what the panel's lines leave out and the model needs to act on: the granted folders (a full path in one is what the file tools
+// take) with the files area, and the scan profiles (the name network_scan takes as its mode) with the network area. A connector chat gets no
+// folders, as before.
+func (r *LocalToolRegistry) areaExtras(ctx context.Context, area string) string {
+	switch area {
+	case "files":
+		if r.GrantedFolders != nil {
+			return capabilities.RenderFolders(r.GrantedFolders(ctx))
+		}
+	case "network":
+		if r.ScanProfiles != nil {
+			return capabilities.RenderProfiles(r.ScanProfiles())
+		}
+	}
+	return ""
+}
+
 func (r *LocalToolRegistry) registerSystemTools() {
-	registerTool(r, models.ToolCapabilities, func(ctx context.Context, _ struct{}) (any, error) {
+	registerTool(r, models.ToolCapabilities, func(ctx context.Context, args struct {
+		Area string `json:"area"`
+	}) (any, error) {
+		if answer, ok := r.capabilityAreas(ctx, strings.ToLower(strings.TrimSpace(args.Area))); ok {
+			return answer, nil
+		}
 		out := capabilities.Render(capabilities.Build(r.shownOffers(ctx)))
 		if r.ScanProfiles != nil {
 			out += capabilities.RenderProfiles(r.ScanProfiles())

@@ -178,7 +178,14 @@ const inboundCount = ref(0);
 const chatMessagesRef = ref<InstanceType<typeof ChatMessages> | null>(null);
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null);
 // The ask panel puts the cursor in the message when it opens.
-defineExpose({ focusInput: () => chatInputRef.value?.focus() });
+// A sentence from another page (a card's Fix button, through the ask panel) goes in the box after any draft; it is never sent for the owner.
+defineExpose({
+  focusInput: () => chatInputRef.value?.focus(),
+  useText: (text: string) => {
+    restoreDraft(text);
+    chatInputRef.value?.focus();
+  },
+});
 
 function forceScrollToBottom() {
   chatMessagesRef.value?.scrollToBottom("smooth");

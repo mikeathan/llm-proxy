@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.107"
+version: "2.109"
 status: stable
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **2.109 (2026-12-04, v0.164.0)** — **The capabilities tool answers by area; a failing panel card offers Fix in its settings; the source form has Divide by (ADR-0107, ADR-0108, SPEC-008 2.11).** (1) `capabilities` with no argument returns one line for each area (id, title, ready / need the owner / not available counts); `area=<id>` returns that area's lines (with the granted folders for `files` and the scan profiles for `network`), the owner's services being `services` and the drafts `build`; `area=tools` is the flat list of every tool, scan profiles and granted folders, and the fallback when the panel cannot be built. The panel is cut to the tools the chat is shown. (2) The dashboard panel card shows **Fix with the assistant** only inside its Settings form, beside Delete, only while a piece shows a problem (not a kept reading) and a workspace is known; it opens the ask panel with one sentence in the message box (the panel's id and cleaned title, no problem text), never sent for the owner. (3) Each value of a source read has a "Divide by" box beside its unit. Tests: `PanelCard.component.test.ts`, `AskPanel.component.test.ts`, `SourceForm.component.test.ts`.
+- **2.108 (2026-12-04, v0.164.0)** — **A cut source read gets a fixed next step (ADR-0106 amendment, ADR-0095).** After a chat read an HTTP source's saved read and the answer was too large for the chat, one chip per source ("Make <read> fit the chat": "Redraft my <source> source's <read> read so it picks only the values my last question needs.") is written by code from the two saved names (`nextsteps.cutSteps`), not picked by the model, and replaces `source_new_read` for that chat. It is offered only when the read was made in the chat, `propose_source` is offered and did not run; it stays when the pick call fails or times out and is dropped on Stop or the next message. No frontend change: it travels in the same next-steps event.
 - **2.107 (2026-12-03, v0.162.0)** — **"What is using my CPU and memory?" has a tool (ADR-0103).** `top_processes` (system category, read-only, `core/tools/processtool`, `platform/metrics/processes.go`) reads the whole process table twice one second apart, only when called, and answers the machine's CPU (all cores), memory and swap, and the processes using the most memory and the most CPU (at most 10 each, fewer to fit the call's result cap with `proxy.FitCount`), each by short name and id, never its command line; names are cleaned, at most 64 characters, fenced as this computer's data; processes it could not read are counted. Attended chat only (hidden in an unattended run and a connector chat), dropped on a small window like `draft_setup`. The capability panel lists it under This computer ("See what uses CPU and memory", try "What is using my memory?"); next steps: it is about `topicComputer`, and the action `top_processes` ("What is using CPU and memory?") may follow a computer topic. Tests: `metrics/processes_test.go`, `processtool/processtool_test.go`; `TestFirstChatRequest_FitsAnEightKWindow` holds the 8K first request.
 - **2.106 (2026-12-03, v0.161.0)** — **The capability panel's areas come from the tool catalog, its suggestions from the owner's own data, and the empty chat opens minimal (ADR-0101).**
   (1) *Areas from the catalog* (`capabilities/panel.go`): each line's area is its first tool's catalog category (`categoryArea`), with

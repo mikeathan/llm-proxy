@@ -6,6 +6,9 @@ import { ref } from 'vue'
 import { DASHBOARD_CARD_SIZE, DASHBOARD_PANEL_ACTIONS } from '../../../../constants/dashboard'
 import type { DashboardCardSize } from '../../../../types/dashboard'
 import type { PanelDef, PanelView } from '../../../../types/panels'
+import { useAskPanel } from '../../../../composables/ui/useAskPanel'
+import { useLastWorkspace } from '../../../../composables/ui/useLastWorkspace'
+import { memoryStorage } from '../../../helpers/memoryStorage'
 
 const service = vi.hoisted(() => ({ list: vi.fn(), data: vi.fn(), change: vi.fn(), remove: vi.fn(), add: vi.fn(), preview: vi.fn() }))
 vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: service }))
@@ -101,5 +104,52 @@ describe('PanelCard buttons', () => {
     const other = mountCard()
     await flushPromises()
     expect(other.w.find('[data-test="panel-actions"]').exists()).toBe(false)
+  })
+
+  describe('Fix with the assistant', () => {
+    const failing = () => view({ pieces: [{ kind: 'number', title: 'Power', problem: 'the answer has nothing at "p"' }] })
+    const openSettings = async (v: PanelView) => {
+      service.data.mockResolvedValue(v)
+      const { w } = mountCard()
+      await flushPromises()
+      await w.get('[data-test="panel-card-settings"]').trigger('click')
+      return w
+    }
+    beforeEach(() => {
+      vi.stubGlobal('localStorage', memoryStorage())
+      useLastWorkspace().remember('workspace-1')
+      useAskPanel().hide()
+      useAskPanel().pending.value = ''
+    })
+
+    it('is only in the settings, beside Delete, and only when a piece shows a problem', async () => {
+      service.data.mockResolvedValue(failing())
+      const { w } = mountCard()
+      await flushPromises()
+      expect(w.find('[data-test="panel-card-fix"]').exists()).toBe(false)
+      await w.get('[data-test="panel-card-settings"]').trigger('click')
+      expect(w.get('[data-test="panel-card-fix"]').text()).toBe('Fix with the assistant')
+    })
+
+    it('is not offered for a healthy card or for a reading kept while the sensor is quiet', async () => {
+      expect((await openSettings(view())).find('[data-test="panel-card-fix"]').exists()).toBe(false)
+      const kept = view({ pieces: [{ kind: 'number', title: 'Power', number: 9, kept: 'nothing yet today' }] })
+      expect((await openSettings(kept)).find('[data-test="panel-card-fix"]').exists()).toBe(false)
+    })
+
+    it('puts a sentence with the panel id in the assistant, without the problem text, and closes the settings', async () => {
+      const w = await openSettings(failing())
+      await w.get('[data-test="panel-card-fix"]').trigger('click')
+      const { open, pending } = useAskPanel()
+      expect(open.value).toBe(true)
+      expect(pending.value).toBe('My "TV" dashboard card (panel id tv) shows an error. Check what is saved and fix it.')
+      expect(pending.value).not.toContain('nothing at')
+      expect(w.find('[data-test="panel-card-settings-form"]').exists()).toBe(false)
+    })
+
+    it('is not offered when no workspace is known to ask in', async () => {
+      useLastWorkspace().forget('workspace-1')
+      expect((await openSettings(failing())).find('[data-test="panel-card-fix"]').exists()).toBe(false)
+    })
   })
 })

@@ -23,6 +23,7 @@ func (c *Container) initGrantedFolders(s *AppServices) {
 		return
 	}
 	registry.GrantedFolders = grantedFoldersOf(handlers.NewWorkspaceService(s.Persistence()))
+	registry.Areas = capabilityAreasOf(capabilityFacts(s, handlers.NewWorkspaceService(s.Persistence())))
 	if s.guardrailEngine != nil {
 		registry.HiddenFix = guardrailFixOf(s.guardrailEngine.DisabledToolNames)
 	}

@@ -1,6 +1,6 @@
 import { PANEL_CARD_COLS, PANEL_FEW_READINGS, PANEL_NARROW_TABLE_COLUMNS } from '../constants/panels'
 import type { DashboardCols } from '../types/dashboard'
-import type { PanelDef, PanelPiece, PanelPoint, PanelRefresh, PieceKind } from '../types/panels'
+import type { PanelDef, PanelPiece, PanelPoint, PanelRefresh, PanelView, PieceKind } from '../types/panels'
 
 /** A panel's card id on the dashboard: the prefix and the panel's own id (the server keeps ids within the dashboard's bound). */
 export const PANEL_CARD_PREFIX = 'panel-'
@@ -48,6 +48,20 @@ export function parsePanelDef(data: unknown): PanelDef | null {
 }
 
 /** The server's default refresh period, in seconds, for a panel saved without one. */
+/** A panel is failing when any piece shows a problem, as the server counts it (View.Health): a kept reading from a quiet sensor is not a fault. */
+export const isFailing = (view: Pick<PanelView, 'pieces'>): boolean => view.pieces.some((p) => !!p.problem)
+
+const MAX_TITLE_FOR_PROMPT = 60
+
+/**
+ * The sentence the card's Fix button gives the assistant: the panel's saved id (check_setup matches panels by it) and its title for the
+ * reader. It carries no word of the problem: that text is a tool's, and the assistant reads it with check_setup.
+ */
+export function fixPanelPrompt(panel: Pick<PanelDef, 'id' | 'title'>): string {
+  const title = panel.title.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE_FOR_PROMPT)
+  return `My "${title}" dashboard card (panel id ${panel.id}) shows an error. Check what is saved and fix it.`
+}
+
 export const DEFAULT_EVERY = 60
 /** The shortest refresh the server allows (owner decision P6). */
 export const MIN_EVERY = 30

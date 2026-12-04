@@ -10,12 +10,14 @@ import { useCardSize } from "../../../composables/dashboard/useCardSize"
 import { PanelsService } from "../../../services/agents/panelsService"
 import { useConfirm } from "../../../composables/ui/useConfirm"
 import { useToast } from "../../../composables/useToast"
-import { refreshOf, withRefresh, panelCardId } from "../../../domain/panels"
+import { refreshOf, withRefresh, panelCardId, isFailing, fixPanelPrompt } from "../../../domain/panels"
+import { useAskPanel } from "../../../composables/ui/useAskPanel"
+import { useLastWorkspace } from "../../../composables/ui/useLastWorkspace"
 import { formatRelativeTime, formatAbsoluteTime } from "../../../utils/format/time"
 import { errorMessage } from "../../../utils/errors"
 import { DASHBOARD_PANEL_ACTIONS } from "../../../constants/dashboard"
 import {
-  PANEL_DELETE, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_REMOVE_MESSAGE, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT,
+  PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_REMOVE_MESSAGE, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT,
   panelRemoveTitle,
 } from "../../../constants/panels"
 import type { PanelRefresh } from "../../../types/panels"
@@ -33,6 +35,11 @@ const { confirm } = useConfirm()
 const toast = useToast()
 const cardSize = useCardSize()
 const narrow = computed(() => cardSize.value === "xs")
+
+// Fix is in the settings, beside Delete, so the card's face stays as it is: it appears only when a piece shows a problem, and it puts a sentence
+// in the assistant's message box (the owner presses send). A reading kept for a quiet sensor is not a problem, and nothing asks without a workspace.
+const { ask } = useAskPanel()
+const { lastWorkspace } = useLastWorkspace()
 
 const def = computed(() => panels.value.find((p) => p.id === props.panelId) ?? null)
 const open = ref(false)
@@ -58,6 +65,12 @@ async function saveRefresh() {
   } finally {
     busy.value = false
   }
+}
+const canFix = computed(() => !!def.value && !!view.value && isFailing(view.value) && !!lastWorkspace.value)
+function fix() {
+  if (!def.value) return
+  ask(fixPanelPrompt(def.value))
+  open.value = false
 }
 async function deletePanel() {
   const title = def.value?.title ?? view.value?.title ?? props.panelId
@@ -105,8 +118,10 @@ async function deletePanel() {
           </select>
         </label>
         <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ PANEL_SETTINGS_HINT }}</p>
+        <p v-if="canFix" class="m-0 text-[length:var(--text-micro)] text-faint" data-test="panel-card-fix-hint">{{ PANEL_FIX_HINT }}</p>
         <div class="flex flex-wrap gap-2">
           <BaseButton type="submit" variant="primary" size="sm" :loading="busy" data-test="panel-card-save">{{ PANEL_SAVE_SETTINGS }}</BaseButton>
+          <BaseButton v-if="canFix" variant="secondary" size="sm" :disabled="busy" data-test="panel-card-fix" @click="fix">{{ PANEL_FIX }}</BaseButton>
           <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="panel-card-delete" @click="deletePanel">{{ PANEL_DELETE }}</BaseButton>
         </div>
       </form>

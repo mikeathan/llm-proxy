@@ -4,10 +4,12 @@
   "version": "1.0",
   "runtime": {
     "capabilities": {
-      "description": "List every tool you have, one line each, and say which are not available right now and how the owner can turn them on. It also lists scan profiles and granted folders. Use it when asked what you can do, or before you promise something. You cannot turn anything on yourself: tell the owner what to switch on.",
+      "description": "What you can do here, what is off, how the owner turns it on. No area: areas with ids. area=<id>: its lines. area=tools: every tool, scan profile and granted folder. Use it when asked what you can do, or before you promise something. You cannot turn anything on: tell the owner.",
       "parameters": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "area": { "type": "string" }
+        }
       }
     },
     "draft_setup": {

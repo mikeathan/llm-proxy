@@ -17,7 +17,7 @@ import { ROUTE_NAMES } from "../../types/routes"
 // message builder, and two would feed the same messages. This panel therefore opens
 // only on pages that have no chat of their own: the Assistant page's chat is the only
 // other one, the panel gives way to it, and Workspaces closes its chat when it is left.
-const { open, hide } = useAskPanel()
+const { open, hide, pending } = useAskPanel()
 const { lastWorkspace } = useLastWorkspace()
 const { isMobile } = useResponsiveLayout()
 const route = useRoute()
@@ -35,6 +35,17 @@ watch([open, onAssistantPage], ([isOpen, onPage]) => {
   if (isOpen && onPage) hide()
 })
 
+// A sentence a page asked for (useAskPanel.ask) goes in the message box once the chat is there, whether the panel was shut or already open.
+async function takePending() {
+  if (!pending.value) return
+  await nextTick()
+  if (!chat.value) return
+  chat.value.useText(pending.value)
+  pending.value = ""
+}
+
+watch(pending, () => { if (visible.value) void takePending() })
+
 watch(
   visible,
   async (shown) => {
@@ -43,6 +54,7 @@ watch(
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
       await nextTick()
       chat.value?.focusInput()
+      await takePending()
     } else {
       opener?.focus()
       opener = null

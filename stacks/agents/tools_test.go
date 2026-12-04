@@ -500,6 +500,48 @@ func TestCheckSetup_ACutReadNeedsPicks(t *testing.T) {
 	}
 }
 
+// The whole chain behind the fixed step after a cut answer (ADR-0106): a chat's cut call writes the read's state, Services reports that part as
+// cut, and a panel's larger-allowance call does not clear it; a chat call that fits does.
+func TestServices_ACutChatCallFlagsTheRead(t *testing.T) {
+	var big strings.Builder
+	big.WriteString(`{"Items":[`)
+	for i := range 80 {
+		if i > 0 {
+			big.WriteString(",")
+		}
+		fmt.Fprintf(&big, `{"Name":"Movie %d","Overview":"%s"}`, i, strings.Repeat("x", 90))
+	}
+	big.WriteString(`]}`)
+	ts, _ := jsonServer(t, big.String())
+	s, _ := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"jf","url":"`+ts.URL+`","reads":[{"name":"movies","path":"/m"},{"name":"other","path":"/o"}]}`)
+	cut := func() map[string]bool {
+		got, err := s.Services(t.Context())
+		if err != nil || len(got) != 1 {
+			t.Fatalf("services: %+v %v", got, err)
+		}
+		flags := map[string]bool{}
+		for _, p := range got[0].Parts {
+			flags[p.Name] = p.Cut
+		}
+		return flags
+	}
+	if f := cut(); f["movies"] || f["other"] {
+		t.Fatalf("nothing is cut before a chat reads it: %v", f)
+	}
+	chat := stacksdk.WithResultChars(t.Context(), 3000)
+	if res, err := s.CallDynamic(chat, "source__jf", json.RawMessage(`{"read":"movies"}`)); err != nil || !strings.Contains(res.Text, "pick_examples") {
+		t.Fatalf("a chat call is cut: %v %+v", err, res)
+	}
+	if f := cut(); !f["movies"] || f["other"] {
+		t.Errorf("only the read the chat found too large is flagged: %v", f)
+	}
+	s.CallDynamic(t.Context(), "source__jf", json.RawMessage(`{"read":"movies"}`)) // a panel's call, with the stack's larger bound
+	if f := cut(); !f["movies"] {
+		t.Errorf("a panel's read does not clear the flag: %v", f)
+	}
+}
+
 func checkSetupDescriptionNow(t *testing.T, s *Stack) string {
 	t.Helper()
 	tools, _ := s.ListTools(t.Context())
@@ -556,12 +598,12 @@ func TestCheckSetup_AFreshPanelReadIgnoresTheChatsCap(t *testing.T) {
 }
 
 // Every place that sends the model to a draft tool says the same thing: draft in the same reply, never "only when the owner says yes" (ADR-0106).
-// A source draft keeps a field's unit as the service has it: the picker does not convert, so a label that says minutes over ticks misleads
-// (vertex, 2026-12-04: "Runtime (min)" over Jellyfin ticks). The description must also fit the core's 1,024-byte bound.
+// A source draft keeps a field's unit as the service has it unless it sets divide with the converted unit: a label that says minutes over
+// ticks misleads (vertex, 2026-12-04: "Runtime (min)" over Jellyfin ticks). The description must also fit the core's 1,024-byte bound.
 func TestProposeSource_UnitsStayAsTheServiceHasThem(t *testing.T) {
 	d := proposeSourceTool().Description
-	if !strings.Contains(d, "never a converted one") {
-		t.Errorf("the draft tool does not say a unit stays as the service has it: %q", d)
+	if !strings.Contains(d, "stays as the service has it") || !strings.Contains(d, "set divide and the unit together") {
+		t.Errorf("the draft tool does not say a unit stays as the service has it unless divide is set: %q", d)
 	}
 	if len(d) > 1024 {
 		t.Errorf("the description is %d bytes, over the core's 1,024 bound", len(d))

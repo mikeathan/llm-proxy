@@ -161,6 +161,8 @@ type StepService struct {
 	Name  string
 	Tools []string
 	Reads []string
+	// Cut is the saved reads whose last chat call was too large for the chat; a step offers to redraft one (ADR-0106).
+	Cut   []string
 	Panel bool
 }
 
