@@ -74,6 +74,9 @@ type Run struct {
 	Facts    models.StepFacts
 	Services []models.StepService
 	Reads    map[string][]string
+	// Past counts the earlier turns of the chat that made each HTTP source read (PastReads); a read this turn made that exactly one earlier
+	// turn made too is offered as a routine (repeatSteps).
+	Past map[string]int
 }
 
 // Add records that tool ran and keeps its facts, each port and check marked as found by tool. A later scan's mode and scope replace an
@@ -131,7 +134,8 @@ type Completer interface {
 // Offerable reports whether Pick would offer anything: a capability tool ran and a fixed step stands or at least one action fits for the model. A caller uses it to tell the
 // owner steps are coming before the call is made.
 func Offerable(in Input) bool {
-	return in.Run.Wanted() && (len(cutSteps(in.Run)) > 0 || len(menuOf(in).actions) > 0)
+	fixed, _ := fixedSteps(in.Run)
+	return in.Run.Wanted() && (len(fixed) > 0 || len(menuOf(in).actions) > 0)
 }
 
 // Pick asks the model for next steps and returns the ones that pass the checks, with the picks that did not and why. A run that ran no
@@ -141,11 +145,8 @@ func Pick(ctx context.Context, c Completer, in Input) (Picked, error) {
 	if !in.Run.Wanted() {
 		return Picked{}, nil
 	}
-	fixed := cutSteps(in.Run)
-	out := Picked{Steps: fixed}
-	for range fixed {
-		out.Kept = append(out.Kept, cutReadID)
-	}
+	fixed, ids := fixedSteps(in.Run)
+	out := Picked{Steps: fixed, Kept: ids}
 	m := menuOf(in)
 	if len(m.actions) == 0 {
 		return out, nil
