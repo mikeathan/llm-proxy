@@ -99,3 +99,12 @@ _None recorded yet._
   offers 15 (8,717), which is why on-demand schema loading was deferred (ADR-0107). `propose_source`'s description is also held by test (1,024 bytes; it was 1,022 before `divide`
   and 1,077 after the first wording). A `Field` is rebuilt in `Normalize` and in the frontend's `readsOf`: a new field is copied in both or the owner's value silently vanishes on save.
   vitest's `reads[0]!` is fine but `bodyOf(form).reads` is optional in the type: the build (`vue-tsc`) catches what the test run does not.
+- **2026-12-04 (v0.164.1 live check on vertex) — the sample of five holds; the tool list is the pressure on Qwen's 16K window.** Qwen3.6 (served `--ctx-size 16384`), workspace-1, API-driven.
+  "list all films on jellyfin": `source__jellyfin` returned "5 of 99 items", the model drafted the card at once and answered "99 movies" with the 5 real titles (Above & Below to Avatar: Fire and Ash), nothing from
+  memory. A terminal `curl` to the Jellyfin host was refused naming `source__jellyfin`, and the model then used it. "what can you do?" called `capabilities area=tools` first and answered by area.
+  "add a garden humidity card" ended in a card; the first `propose_panel` named the server (`nodeherder`) instead of its tool, `check_setup` showed the tool name and the second try passed.
+  **Measured (the ADR-0107 follow-up):** a bare "hi" first request is 10,004 prompt tokens (`run.prompt_tokens` on the user message in the session history; a later step reports its cached part in `cached_tokens`),
+  61% of 16,384. The prompt is about 3,650 characters (~1.2k tokens), so the tool schemas and the owner's MCP and source tools are ~8.8k tokens. Later steps: "what can you do?" 2 steps = 20,774, the garden card
+  6 steps = 87,780 (about 14.6k a step, near the window). Per-profile tool sets, then on-demand schemas (ADR-0107), are now worth planning; nothing is built. Driving a chat: two chats at once in one workspace
+  do not both run (the second left only the system message): run them one after the other.
+- 2026-12-04 · A Jellyfin "films" panel (vertex) read `values[0]` in a number piece: that is the Title list, so raw JSON titles printed above the table. Number/status pieces now refuse a list or object and text refuses a list (`panels.composite`), so the draft check fails instead; tables and lists scroll inside `max-h-80`. The Min column still showed raw ticks because the `movies` read had no Divide by (set `600000000` on Runtime in Agents · Tools); a panel column has no divide of its own.

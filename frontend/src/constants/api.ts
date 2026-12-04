@@ -124,6 +124,7 @@ export const API_ENDPOINTS = {
   sources: `${API_BASE}/sources`,
   sourcesTest: `${API_BASE}/sources/test`,
   sourcesDiscover: `${API_BASE}/sources/discover`,
+  sourcesShowAs: `${API_BASE}/sources/show-as`,
   panels: `${API_BASE}/panels`,
   panelData: `${API_BASE}/panels/data`,
   panelPreview: `${API_BASE}/panels/preview`,

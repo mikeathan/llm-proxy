@@ -183,6 +183,8 @@ export interface PieceView {
   items?: PanelItem[]
   columns?: string[]
   rows?: string[][]
+  /** One entry for each column: the saved source value it reads and the ways to show it, or null when the column offers none. */
+  shows?: (ColumnShow | null)[]
   points?: PanelPoint[]
   more?: number
   /** The reading's own time, as the tool gave it. */
@@ -190,6 +192,23 @@ export interface PieceView {
   problem?: string
   /** Why the last refresh did not replace this reading: the piece shows its last good reading and this note. */
   kept?: string
+}
+
+/** What a table column needs to offer "Show as": where its raw number comes from, how it is shown now, and the choices. */
+export interface ColumnShow {
+  source: string
+  read: string
+  field: string
+  current: string
+  options: { id: string; label: string }[]
+}
+
+/** One choice of "Show as" for a source value. */
+export interface ShowAsBody {
+  source: string
+  read: string
+  field: string
+  show: string
 }
 
 export interface PanelView {
