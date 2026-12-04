@@ -29,6 +29,15 @@ func TestBuildSystemMessage_NonNativeMode(t *testing.T) {
 	}
 }
 
+// An assistant that has a tool's answer must not rebuild it through files or the shell (vertex, 2026-12-04: 99 movies retyped into a file, then an
+// rm). How to behave is the profile's, not the code floor's (pitfall 55), so the rule is in the General profile.
+func TestGeneralProfile_NeverReshapesAToolAnswerThroughFiles(t *testing.T) {
+	b, err := BuiltinProfileFiles.ReadFile("profiles/general.md")
+	if err != nil || !strings.Contains(string(b), "never copy it into a file, a script or the shell to reshape it") {
+		t.Error("the General profile lacks the rule against reshaping a tool's answer")
+	}
+}
+
 func TestLocalTimeBlock(t *testing.T) {
 	// 19:29 UTC on Mon 12 Oct 2026 is 20:29 BST in London.
 	now := time.Date(2026, 10, 12, 19, 29, 0, 0, time.UTC)
