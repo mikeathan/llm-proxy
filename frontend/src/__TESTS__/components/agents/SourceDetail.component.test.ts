@@ -1,0 +1,150 @@
+import { describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { ref } from 'vue'
+import SourceDetail from '../../../components/agents/SourceDetail.vue'
+import { blankSourceForm, formOf } from '../../../domain/sources'
+import { SOURCE_SECRET_HOST_CHANGED } from '../../../constants/panels'
+import type { HttpSource, SourceForm as Form, SourceTestAnswer } from '../../../types/panels'
+
+vi.mock('../../../services/agents/housekeepingService', () => ({
+  ChangesService: { list: vi.fn(async () => ({ changes: [] })), undo: vi.fn() },
+  IdleService: { list: vi.fn(async () => ({ items: [], idle_after_days: 30 })), keep: vi.fn() },
+  WatchesService: { list: vi.fn(async () => ({ enabled: true, watches: [], channels: [], max: 20 })), add: vi.fn(), remove: vi.fn() },
+}))
+
+const saved = (over: Partial<HttpSource> = {}): HttpSource => ({
+  name: 'jellyfin', url: 'http://192.168.50.10:8096', host: '192.168.50.10:8096', enabled: true, auth_kind: 'header', auth_header: 'Authorization',
+  has_secret: true, reads: [{ name: 'counts', from: '', path: '/Items/Counts' }], tool: 'source__jellyfin', ...over,
+})
+
+// A parent that keeps the form, as the page does, so typing is reflected back.
+function mountDetail(props: { form?: Partial<Form>; current?: HttpSource; dirty?: boolean; test?: SourceTestAnswer | null; testedRead?: string } = {}) {
+  const model = ref<Form>({ ...(props.current ? formOf(props.current) : blankSourceForm()), ...props.form })
+  const w = mount(SourceDetail, {
+    props: {
+      modelValue: model.value, current: props.current, dirty: props.dirty ?? false, saving: false, testing: false, test: props.test ?? null, testedRead: props.testedRead ?? '', error: '',
+      'onUpdate:modelValue': (f: Form) => { model.value = f; void w.setProps({ modelValue: f }) },
+    },
+    global: { stubs: { Icon: true } },
+  })
+  return { w, model }
+}
+
+describe('SourceDetail', () => {
+  it('opens a new source with no read, and a read is added by the owner', async () => {
+    const { w } = mountDetail()
+    expect(w.find('[data-test="source-read"]').exists()).toBe(false)
+    expect(w.get('[data-test="source-reads-empty"]').text()).toContain('No reads yet')
+    await w.get('[data-test="source-read-add"]').trigger('click')
+    expect(w.findAll('[data-test="source-read-tab"]')).toHaveLength(1)
+    expect(w.findAll('[data-test="source-read"]')).toHaveLength(1)
+  })
+
+  it('says what is missing, marks each empty field when Save is pressed, and saves nothing', async () => {
+    const { w } = mountDetail({ form: { auth_kind: 'header', reads: [{ name: 'a', from: '', path: '', about: '', fields: [] }] } })
+    expect(w.get('[data-test="source-needed"]').text()).toBe('Still needed: a name, an address, the header name, the key, a read path.')
+    expect(w.get('[data-test="source-needed"]').classes()).not.toContain('text-state-error')
+    expect(w.get('[data-test="source-name"]').attributes('aria-invalid')).toBeUndefined()
+    await w.get('[data-test="source-form"]').trigger('submit')
+    expect(w.emitted('save')).toBeUndefined()
+    for (const id of ['source-name', 'source-url', 'source-header', 'source-secret', 'source-read-path']) {
+      expect(w.get(`[data-test="${id}"]`).attributes('aria-invalid'), id).toBe('true')
+    }
+    expect(w.get('[data-test="source-needed"]').classes()).toContain('text-state-error')
+    expect(w.text()).toContain('Name the header the service expects')
+  })
+
+  it('saves once everything is filled in', async () => {
+    const { w } = mountDetail({ form: { auth_kind: 'header', reads: [{ name: 'a', from: '', path: '/api/status', about: '', fields: [] }] } })
+    await w.get('[data-test="source-name"]').setValue('portainer')
+    await w.get('[data-test="source-url"]').setValue('http://192.168.1.5:9000')
+    await w.get('[data-test="source-header"]').setValue('X-API-Key')
+    await w.get('[data-test="source-secret"]').setValue('ptr_abc')
+    expect(w.find('[data-test="source-needed"]').exists()).toBe(false)
+    await w.get('[data-test="source-form"]').trigger('submit')
+    expect(w.emitted('save')).toHaveLength(1)
+  })
+
+  it('opens the read that needs something when Save is pressed', async () => {
+    const reads = [{ name: 'a', from: '', path: '/a', about: '', fields: [] }, { name: 'b', from: '', path: '', about: '', fields: [] }]
+    const { w } = mountDetail({ form: { name: 'x', url: 'http://x', reads } })
+    await w.get('[data-test="source-form"]').trigger('submit')
+    expect((w.get('[data-test="source-read-name"]').element as HTMLInputElement).value).toBe('b')
+    expect(w.get('[data-test="source-read-path"]').attributes('aria-invalid')).toBe('true')
+  })
+
+  it('shows every read as a name and only the chosen one as an editor', async () => {
+    const reads = ['a', 'b', 'c'].map((name) => ({ name, from: '', path: '/' + name, about: '', fields: [] }))
+    const { w } = mountDetail({ form: { name: 'x', url: 'http://x', reads } })
+    const tabs = w.findAll('[data-test="source-read-tab"]')
+    expect(tabs.map((t) => t.text())).toEqual(['a', 'b', 'c'])
+    expect((w.get('[data-test="source-read-name"]').element as HTMLInputElement).value).toBe('a')
+    await tabs[2]!.trigger('click')
+    expect((w.get('[data-test="source-read-name"]').element as HTMLInputElement).value).toBe('c')
+  })
+
+  it('opens a saved source folded to one line, with no Save until something changed', async () => {
+    const { w } = mountDetail({ current: saved() })
+    expect(w.text()).toContain('192.168.50.10:8096 · Authorization key saved')
+    expect(w.find('[data-test="source-save-row"]').exists()).toBe(false)
+    await w.setProps({ dirty: true })
+    expect(w.get('[data-test="source-save"]').attributes('disabled')).toBeUndefined()
+    await w.get('[data-test="source-discard"]').trigger('click')
+    expect(w.emitted('discard')).toHaveLength(1)
+  })
+
+  it('turns a saved source off and removes it from its header', async () => {
+    const { w } = mountDetail({ current: saved() })
+    await w.get('[data-test="source-toggle"]').trigger('click')
+    await w.get('[data-test="source-remove"]').trigger('click')
+    expect(w.emitted('toggle')).toHaveLength(1)
+    expect(w.emitted('remove')).toHaveLength(1)
+  })
+
+  it('tests one read by its name, with the stored key on an edit', async () => {
+    const { w } = mountDetail({ current: saved() })
+    await w.get('[data-test="source-read-test"]').trigger('click')
+    expect(w.emitted('test')).toEqual([['counts']])
+  })
+
+  it('asks for the key again when the address moves to another host', async () => {
+    const { w } = mountDetail({ current: saved(), dirty: true, form: { url: 'http://elsewhere.example' } })
+    expect(w.text()).toContain(SOURCE_SECRET_HOST_CHANGED)
+    expect(w.get('[data-test="source-needed"]').text()).toContain('the key')
+    await w.get('[data-test="source-form"]').trigger('submit')
+    expect(w.emitted('save')).toBeUndefined()
+  })
+
+  it('adds a value picked from the answer, with a label from its key', async () => {
+    const test: SourceTestAnswer = { ok: true, read: 'counts', answer: { MovieCount: 117, SeriesCount: 2 } }
+    const { w, model } = mountDetail({ form: { name: 'jellyfin', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/Items/Counts', about: '', fields: [] }] }, test, testedRead: 'counts' })
+    const leaves = w.findAll('[data-test="answer-leaf"]')
+    expect(leaves.map((l) => l.text())).toEqual([expect.stringContaining('117'), expect.stringContaining('2')])
+    await leaves[0]!.trigger('click')
+    await leaves[0]!.trigger('click')
+    expect(model.value.reads[0]!.fields).toEqual([{ label: 'Movie count', path: 'MovieCount', unit: '' }])
+  })
+
+  it('shows a warning, not a success, when a read answered without any of its values', () => {
+    const test: SourceTestAnswer = { ok: true, read: 'counts', warning: 'none of the values is in the answer', values: [{ label: 'x', value: null, missing: true }] }
+    const { w } = mountDetail({ form: { name: 'j', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/', about: '', fields: [] }] }, test, testedRead: 'counts' })
+    expect(w.get('[data-test="source-test"]').attributes('data-tone')).toBe('warning')
+    expect(w.text()).toContain('none of the values')
+  })
+
+  it('names the unit the service sends in a plain box, with no divide box and no menu', async () => {
+    const { w, model } = mountDetail({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', from: '', path: '/m', about: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: '' }] }] } })
+    expect(w.find('[data-test="source-field-divide"]').exists()).toBe(false)
+    expect(w.find('select').exists()).toBe(false)
+    expect(w.get('[data-test="source-unit-hint"]').text()).toContain('ticks')
+    await w.get('[data-test="source-field-unit"]').setValue('ticks')
+    expect(model.value.reads[0]!.fields[0]).toEqual({ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'ticks' })
+  })
+
+  it('adds a value by a typed path under Advanced', async () => {
+    const { w, model } = mountDetail({ form: { name: 'j', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/c', about: '', fields: [] }] } })
+    await w.get('[data-test="source-field-path"]').setValue('Totals.MovieCount')
+    await w.get('[data-test="source-field-add"]').trigger('click')
+    expect(model.value.reads[0]!.fields).toEqual([{ label: 'Movie count', path: 'Totals.MovieCount', unit: '' }])
+  })
+})

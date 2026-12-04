@@ -30,14 +30,14 @@ export const SOURCE_SECRET_KEEP = 'Leave empty to keep the stored key.'
 export const SOURCE_SECRET_NEW = 'Sealed on this computer; it never comes back to the screen.'
 export const SOURCE_SECRET_HOST_CHANGED = 'The address or the sign-in changed, so the key must be typed again.'
 export const SOURCE_READS_LABEL = 'Reads'
-export const SOURCE_READS_HINT = 'Each read is one GET under the address: a name the assistant picks it by, and its path (with a query if it needs one). A key in a path is refused: it goes in the sign-in above.'
+export const SOURCE_READS_HINT = 'One GET each: a name the assistant picks it by, and its path under the address.'
 export const SOURCE_READ_ADD = 'Add a read'
 export const SOURCE_READ_NAME = 'Read name'
 export const SOURCE_READ_PATH = 'Path'
 export const SOURCE_READ_TEST = 'Test this read'
 export const SOURCE_FIELDS_LABEL = 'Values to pick out'
 export const SOURCE_FIELDS_HINT = 'Optional. Test the read, then click a value in its answer, or type a path such as MovieCount or items[0].name. With none, the whole answer is read.'
-export const SOURCE_UNIT_HINT = 'Unit is what the service sends the number in: ticks, ms, s, min, h, d for a time; B, KB, MB, GB, TB for a size. A card then shows 1h 29m or 4.7 GB.'
+export const SOURCE_UNIT_HINT = 'Unit is what the service sends: ticks, ms, s, min, h, d (a time) or B, KB, MB, GB, TB (a size). A card then shows 1h 29m or 4.7 GB.'
 export const SOURCE_FIELD_ADD = 'Add a value by hand'
 export const SOURCE_PICK_HINT = 'Click a value to pick it out.'
 export const SOURCE_TEST_OK = 'It answered.'
@@ -63,7 +63,30 @@ export const PANEL_REFRESH_CHOICES: readonly { value: PanelRefresh; label: strin
 ]
 export const PANEL_SETTINGS = 'Settings'
 export const PANEL_REFRESH_NOW = 'Refresh'
+export const SOURCES_LINE = 'Services your assistant and panels can read.'
+export const SOURCE_READS_EMPTY = 'No reads yet. A read is one address of the service that a panel or the assistant can fetch. Add one with its path from the API documentation of the service, or look for reads in its API description if it has one.'
+export const SOURCE_FILTER = 'Find a source'
+export const SOURCE_BACK = 'HTTP sources'
+export const SOURCE_PICK = 'Choose a source on the left to see its connection and reads, or add one.'
+export const SOURCE_CONNECTION = 'Connection'
+export const SOURCE_DISCARD = 'Discard changes'
+export const SOURCE_UNSAVED = 'Unsaved changes'
+export const SOURCE_TURN_OFF = 'Turn off'
+export const SOURCE_TURN_ON = 'Turn on'
+/** The Connection section folded to one line: where the source is and how it signs in. */
+export const connectionSummary = (f: { url: string; auth_kind: string; auth_header: string }, hasKey: boolean): string => {
+  const host = (() => { try { return new URL(f.url).host } catch { return f.url } })()
+  const how = f.auth_kind === 'none' ? 'no sign-in' : `${f.auth_kind === 'header' ? f.auth_header || 'header' : 'bearer'} key${hasKey ? ' saved' : ''}`
+  return [host, how].filter(Boolean).join(' · ')
+}
+export const SOURCE_WATCHING = 'Watching'
+export const sourceReadsCount = (n: number) => (n === 1 ? '1 read' : `${n} reads`)
+export const SOURCE_VALUES_NONE = 'No value is picked yet. Test the read, then click the values you want in its answer.'
+export const SOURCE_PATH_ADVANCED = 'Add a value by its path'
+export const SOURCE_PATH_ADD = 'Add'
 export const PANEL_DELETE = 'Delete panel'
+export const PANEL_SETTINGS_SAVED = 'Setting saved'
+export const panelDeleted = (title: string) => `${title} is deleted`
 export const PANEL_FIX = 'Fix with the assistant'
 export const SERVER_ASK = 'Ask the assistant'
 export const SERVER_ASK_HINT = 'Puts a message in the assistant. It can read what is saved but cannot change a server: it tells you what to edit.'
@@ -93,7 +116,8 @@ export const panelDraftAsks = (labels: string[]) => `asks you for: ${labels.join
 
 // Finding reads in a service's API description (ADR-0099).
 export const SOURCE_DISCOVER = 'Find reads in its API description'
-export const SOURCE_DISCOVER_HINT = 'Looks for an OpenAPI or Swagger description at the usual places (such as /openapi.json), with the key above. Nothing is saved: tick the reads you want, then test each one.'
+export const SOURCE_DISCOVER_HINT = 'Looks for an OpenAPI or Swagger description at the usual places (such as /openapi.json), or at the path you type. Not every service publishes one. If yours does not, add a read by hand from its API documentation (a path such as /api/status), press Test to see the answer, and tick the values you want. Nothing is saved until you save the source.'
+export const SOURCE_DISCOVER_RUN = 'Look for reads'
 export const SOURCE_DISCOVER_PATH = 'Description path (optional)'
 export const SOURCE_DISCOVER_FILTER = 'Filter'
 export const sourceDiscoverFound = (n: number, title?: string, version?: string) =>

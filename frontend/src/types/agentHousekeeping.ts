@@ -43,12 +43,34 @@ export interface IdleAnswer {
 /** The lines a value watch can draw over a number. */
 export type WatchOp = 'above' | 'below' | 'changes'
 
+/** The number a card shows, as a watch can look at it: which source read and which picked value (by its path in the answer). */
+export interface WatchTarget {
+  source: string
+  read: string
+  /** The picked value's path in the answer: a watch is tied to it, so renaming the value's label does not break the watch. */
+  field: string
+  label: string
+  unit?: string
+  /** Set for a time or a size, which the stack compares in seconds or bytes: the line is typed in a unit and converted. */
+  kind?: UnitKind
+}
+
+/** What a number measures when the stack converts it: a time (kept in seconds) or a size (kept in bytes). */
+export type UnitKind = 'duration' | 'size'
+
+/** One unit a line can be typed in, and how many base units (seconds or bytes) it is. */
+export interface UnitChoice {
+  label: string
+  factor: number
+}
+
 /** One value watch: a number a source's read picks, a line, and how often (seconds, 300 to 86400). */
 export interface ValueWatch {
   id: string
   label: string
   source: string
   read: string
+  /** The path of the picked value in the read's answer, not its label. */
   field: string
   op: WatchOp
   value?: number

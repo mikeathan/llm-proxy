@@ -1,6 +1,7 @@
-import { WATCH_ID_MAX } from '../constants/agentHousekeeping'
-import type { SourceRead } from '../types/panels'
-import type { ValueWatch, WatchOp } from '../types/agentHousekeeping'
+import { WATCH_ID_MAX, WATCH_OP_WORDS } from '../constants/agentHousekeeping'
+import type { HttpSource, PanelPiece, SourceField } from '../types/panels'
+import { formatBase, unitKind } from './units'
+import type { UnitKind, ValueWatch, WatchOp, WatchTarget } from '../types/agentHousekeeping'
 
 /** A watch's name (its id) made from its label: lower-case letters, digits and hyphens, starting with a letter, 24 characters at most. */
 export function watchId(label: string, taken: string[]): string {
@@ -10,10 +11,31 @@ export function watchId(label: string, taken: string[]): string {
   return id
 }
 
-/** The picked values of a read the watch can look at. */
-export const fieldsOf = (reads: SourceRead[], read: string) => reads.find((r) => r.name === read)?.fields ?? []
+const SOURCE_TOOL = 'source__'
+
+/**
+ * What a number piece of a panel can be watched as, or null. Only a number that an HTTP source's read picks out can be watched (nothing else is
+ * read on a schedule), so a piece of another tool, of a read that does not pick that path, or of another kind has no Watch button.
+ */
+export function watchTarget(piece: PanelPiece | undefined, sources: readonly HttpSource[]): WatchTarget | null {
+  if (!piece || piece.kind !== 'number' || !piece.path || !piece.tool.startsWith(SOURCE_TOOL)) return null
+  const read = piece.args?.read
+  if (typeof read !== 'string') return null
+  const source = sources.find((s) => s.name === piece.tool.slice(SOURCE_TOOL.length))
+  const field = source?.reads.find((r) => r.name === read)?.fields?.find((f) => f.path === piece.path)
+  return source && field ? { source: source.name, read, field: field.path, label: field.label || piece.title, unit: field.unit, kind: unitKind(field.unit) } : null
+}
+
+/** The unit a plain number's line is drawn in: the field's own. A time or a size is typed in a unit chosen in the form (domain/units). */
+export const lineUnit = (field: Pick<SourceField, 'unit'> | undefined): string => (unitKind(field?.unit) ? '' : field?.unit ?? '')
 
 /** What a watch sends: the line only for above and below. */
 export function watchOf(f: { id: string; label: string; source: string; read: string; field: string; op: WatchOp; value: number; every: number }): ValueWatch {
   return { id: f.id, label: f.label.trim(), source: f.source, read: f.read, field: f.field, op: f.op, ...(f.op === 'changes' ? {} : { value: f.value }), every: f.every, enabled: true }
+}
+
+/** A watch as one phrase: "goes above 80", "goes above 5 GB", "changes". A time or a size is written the way the card draws it, not in seconds or bytes. */
+export function watchPhrase(w: Pick<ValueWatch, 'op' | 'value'>, kind?: UnitKind): string {
+  if (w.op === 'changes') return WATCH_OP_WORDS.changes
+  return `${WATCH_OP_WORDS[w.op]} ${kind && w.value !== undefined ? formatBase(w.value, kind) : w.value}`
 }

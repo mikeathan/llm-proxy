@@ -16,6 +16,7 @@ describe('SourceDiscover', () => {
     service.discover.mockResolvedValue({ ok: true, found: { spec_path: '/api-docs/openapi.json', title: 'Jellyfin API', reads: [
       { path: '/System/Info', name: 'info', about: 'Gets information.' }, { path: '/Items/Counts', name: 'counts' }], need_values: 40 } })
     const w = mount(SourceDiscover, { props: { form, canRun: true, room: 16 }, global: { stubs: { Icon: true } } })
+    await w.get('[data-test="source-discover-toggle"]').trigger('click')
     await w.get('[data-test="source-discover-path"]').setValue('/api-docs/openapi.json')
     await w.get('[data-test="source-discover-run"]').trigger('click')
     await flushPromises()
@@ -30,13 +31,20 @@ describe('SourceDiscover', () => {
   it('says why nothing was found', async () => {
     service.discover.mockResolvedValue({ ok: false, problem: 'the API description is not JSON (it looks like YAML), which is not read: add reads by hand' })
     const w = mount(SourceDiscover, { props: { form, canRun: true, room: 16 }, global: { stubs: { Icon: true } } })
+    await w.get('[data-test="source-discover-toggle"]').trigger('click')
     await w.get('[data-test="source-discover-run"]').trigger('click')
     await flushPromises()
     expect(w.get('[data-test="source-discover-problem"]').text()).toContain('YAML')
   })
 
-  it('cannot run without what a test needs', () => {
+  it('stays folded to one button until it is asked for', () => {
+    const w = mount(SourceDiscover, { props: { form, canRun: true, room: 16 }, global: { stubs: { Icon: true } } })
+    expect(w.find('[data-test="source-discover-panel"]').exists()).toBe(false)
+  })
+
+  it('cannot run without what a test needs', async () => {
     const w = mount(SourceDiscover, { props: { form, canRun: false, room: 16 }, global: { stubs: { Icon: true } } })
+    await w.get('[data-test="source-discover-toggle"]').trigger('click')
     expect(w.get('[data-test="source-discover-run"]').attributes('disabled')).toBeDefined()
   })
 })

@@ -1,59 +1,152 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import AgentSources from '../../../components/agents/AgentSources.vue'
 import { useAskPanel } from '../../../composables/ui/useAskPanel'
 import { useLastWorkspace } from '../../../composables/ui/useLastWorkspace'
+import { ROUTE_NAMES } from '../../../types/routes'
 import { memoryStorage } from '../../helpers/memoryStorage'
 
-const service = vi.hoisted(() => ({ list: vi.fn(), test: vi.fn() }))
+const service = vi.hoisted(() => ({ list: vi.fn(), test: vi.fn(), add: vi.fn(), update: vi.fn(), remove: vi.fn() }))
 vi.mock('../../../services/agents/sourcesService', () => ({ SourcesService: service }))
+const ledger = vi.hoisted(() => ({ list: vi.fn(), undo: vi.fn() }))
+vi.mock('../../../services/agents/housekeepingService', () => ({
+  ChangesService: ledger,
+  IdleService: { list: vi.fn(async () => ({ items: [], idle_after_days: 30 })), keep: vi.fn() },
+  WatchesService: { list: vi.fn(async () => ({ enabled: true, watches: [], channels: [], max: 20 })), add: vi.fn(), remove: vi.fn() },
+}))
+const confirmMock = vi.fn()
+vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
+const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), undoable: vi.fn() }
+vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 
-const source = {
-  name: 'jellyfin', url: 'https://jf.example/Items', host: 'jf.example', enabled: true, auth_kind: 'none', has_secret: false, tool: 'source__jellyfin',
-  reads: [{ name: 'movies', about: '', fields: [] }],
+const source = (name: string) => ({
+  name, url: `https://${name}.example/Items`, host: `${name}.example`, enabled: true, auth_kind: 'none', has_secret: false, tool: `source__${name}`,
+  reads: [{ name: 'movies', path: '/m', about: '', fields: [] }],
+})
+
+async function mountAt(query: string) {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/agents/:tab?', name: ROUTE_NAMES.agents, component: { template: '<div />' } }] })
+  await router.push('/agents/tools?section=sources' + query)
+  await router.isReady()
+  const w = mount(AgentSources, { global: { plugins: [router], stubs: { Icon: true } } })
+  await flushPromises()
+  return { w, router }
 }
 
-function mountSources() {
-  return mount(AgentSources, { global: { stubs: { Icon: true, RouterLink: true } } })
-}
-
-describe('AgentSources: Fix with the assistant', () => {
+describe('AgentSources', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubGlobal('localStorage', memoryStorage())
     useLastWorkspace().remember('workspace-1')
     useAskPanel().hide()
     useAskPanel().pending.value = ''
-    service.list.mockResolvedValue({ enabled: true, sources: [source] })
+    service.list.mockResolvedValue({ enabled: true, sources: [source('jellyfin'), source('pihole')] })
+    ledger.list.mockResolvedValue({ changes: [] })
   })
 
-  const testRead = async (answer: { ok: boolean; problem?: string }) => {
-    service.test.mockResolvedValue(answer)
-    const w = mountSources()
-    await flushPromises()
-    await w.get('[data-test="source-row-read"] button').trigger('click')
-    await flushPromises()
-    return w
-  }
-
-  it('is not on a row that was not tested or whose test passed', async () => {
-    const w = mountSources()
-    await flushPromises()
-    expect(w.find('[data-test="source-fix"]').exists()).toBe(false)
-    expect((await testRead({ ok: true })).find('[data-test="source-fix"]').exists()).toBe(false)
+  it('lists every source as one line and opens the chosen one beside the list', async () => {
+    const { w } = await mountAt('&source=pihole')
+    expect(w.findAll('[data-test="source-rail-item"]').map((r) => r.text())).toEqual([expect.stringContaining('jellyfin'), expect.stringContaining('pihole')])
+    expect(w.findAll('[data-test="source-form"]')).toHaveLength(1)
+    expect(w.get('[data-test="source-form"] h3').text()).toBe('pihole')
   })
 
-  it('appears after a failed test and puts the source and read in the assistant, without the problem text', async () => {
-    const w = await testRead({ ok: false, problem: 'HTTP 401 for secret-token' })
-    await w.get('[data-test="source-fix"]').trigger('click')
-    const { open, pending } = useAskPanel()
-    expect(open.value).toBe(true)
-    expect(pending.value).toBe('My "jellyfin" HTTP source, read "movies" failed its test. Check what is saved and fix it.')
-    expect(pending.value).not.toContain('401')
+  it('asks the owner to choose when none is open, and offers a filter only for a long list', async () => {
+    const { w } = await mountAt('')
+    expect(w.find('[data-test="source-form"]').exists()).toBe(false)
+    expect(w.find('[data-test="source-pick"]').exists()).toBe(true)
+    expect(w.find('input[type="search"]').exists()).toBe(false)
+    service.list.mockResolvedValue({ enabled: true, sources: Array.from({ length: 9 }, (_, i) => source('s' + i)) })
+    const long = await mountAt('')
+    expect(long.w.find('input[type="search"]').exists()).toBe(true)
+    await long.w.get('input[type="search"]').setValue('s3')
+    expect(long.w.findAll('[data-test="source-rail-item"]')).toHaveLength(1)
   })
 
-  it('is not offered when no workspace is known to ask in', async () => {
-    useLastWorkspace().forget('workspace-1')
-    expect((await testRead({ ok: false, problem: 'x' })).find('[data-test="source-fix"]').exists()).toBe(false)
+  it('saves a change with a notice that undoes exactly that change', async () => {
+    let at = 'T1'
+    ledger.list.mockImplementation(async () => ({ changes: [{ at, kind: 'source', name: 'pihole', action: 'changed', undoable: true }] }))
+    service.update.mockImplementation(async () => { at = 'T2' })
+    ledger.undo.mockResolvedValue({ undone: 'The source "pihole" was put back as it was.' })
+    const { w } = await mountAt('&source=pihole')
+    await w.get('[data-test="source-about"]').setValue('The DNS filter')
+    await w.get('[data-test="source-form"]').trigger('submit')
+    await flushPromises()
+    expect(toast.undoable).toHaveBeenCalledWith('pihole is saved', expect.any(Function))
+    await toast.undoable.mock.calls[0]![1]()
+    await flushPromises()
+    expect(ledger.undo).toHaveBeenCalledWith(expect.objectContaining({ at: 'T2', kind: 'source', name: 'pihole' }))
+  })
+
+  it('adds a new source without asking about unsaved changes, and ends on its own address', async () => {
+    service.add.mockResolvedValue(undefined)
+    const { w, router } = await mountAt('&source=new')
+    await w.get('[data-test="source-name"]').setValue('plex')
+    await w.get('[data-test="source-url"]').setValue('http://plex.example')
+    await w.get('[data-test="source-read-add"]').trigger('click')
+    await w.get('[data-test="source-read-name"]').setValue('library')
+    await w.get('[data-test="source-read-path"]').setValue('/library')
+    await w.get('[data-test="source-form"]').trigger('submit')
+    await flushPromises()
+    expect(service.add).toHaveBeenCalledTimes(1)
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.query.source).toBe('plex')
+  })
+
+  it('asks before removing a source, because its key goes with it, then offers Undo', async () => {
+    let removed = false
+    ledger.list.mockImplementation(async () => ({ changes: removed ? [{ at: 'T9', kind: 'source', name: 'pihole', action: 'removed', undoable: true }] : [] }))
+    service.remove.mockImplementation(async () => { removed = true })
+    confirmMock.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const { w } = await mountAt('&source=pihole')
+    await w.get('[data-test="source-remove"]').trigger('click')
+    await flushPromises()
+    expect(service.remove).not.toHaveBeenCalled()
+    await w.get('[data-test="source-remove"]').trigger('click')
+    await flushPromises()
+    expect(service.remove).toHaveBeenCalledWith('pihole')
+    expect(toast.undoable).toHaveBeenCalledWith('pihole is removed', expect.any(Function))
+  })
+
+  it('lists a removed source under the list with Restore', async () => {
+    ledger.list.mockResolvedValue({ changes: [{ at: 'T9', kind: 'source', name: 'old', action: 'removed', undoable: true }] })
+    ledger.undo.mockResolvedValue({ undone: 'The source "old" was added back.', note: 'Type the sign-in value again: a key is never kept in the ledger.' })
+    const { w } = await mountAt('')
+    expect(w.get('[data-test="removed-row"]').text()).toContain('old')
+    await w.get('[data-test="removed-restore"]').trigger('click')
+    await flushPromises()
+    expect(ledger.undo).toHaveBeenCalledWith(expect.objectContaining({ at: 'T9', name: 'old' }))
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Type the sign-in value again'))
+  })
+
+  describe('Fix with the assistant', () => {
+    const testRead = async (answer: { ok: boolean; problem?: string }) => {
+      service.test.mockResolvedValue(answer)
+      const { w } = await mountAt('&source=jellyfin')
+      await w.get('[data-test="source-read-test"]').trigger('click')
+      await flushPromises()
+      return w
+    }
+
+    it('is not shown for a source that was not tested or whose test passed', async () => {
+      const { w } = await mountAt('&source=jellyfin')
+      expect(w.find('[data-test="source-fix"]').exists()).toBe(false)
+      expect((await testRead({ ok: true })).find('[data-test="source-fix"]').exists()).toBe(false)
+    })
+
+    it('appears after a failed test and puts the source and read in the assistant, without the problem text', async () => {
+      const w = await testRead({ ok: false, problem: 'HTTP 401 for secret-token' })
+      await w.get('[data-test="source-fix"]').trigger('click')
+      const { open, pending } = useAskPanel()
+      expect(open.value).toBe(true)
+      expect(pending.value).toBe('My "jellyfin" HTTP source, read "movies" failed its test. Check what is saved and fix it.')
+      expect(pending.value).not.toContain('401')
+    })
+
+    it('is not offered when no workspace is known to ask in', async () => {
+      useLastWorkspace().forget('workspace-1')
+      expect((await testRead({ ok: false, problem: 'x' })).find('[data-test="source-fix"]').exists()).toBe(false)
+    })
   })
 })

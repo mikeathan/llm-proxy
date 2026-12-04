@@ -6,7 +6,7 @@ import { isPassphraseRefused } from "../../services/httpClient"
 import { bodyOf } from "../../domain/sources"
 import { errorMessage } from "../../utils/errors"
 import {
-  SOURCE_DISCOVER, SOURCE_DISCOVER_FILTER, SOURCE_DISCOVER_HINT, SOURCE_DISCOVER_PATH, sourceDiscoverAdd, sourceDiscoverFound, sourceDiscoverMore,
+  SOURCE_DISCOVER, SOURCE_DISCOVER_RUN, SOURCE_DISCOVER_FILTER, SOURCE_DISCOVER_HINT, SOURCE_DISCOVER_PATH, sourceDiscoverAdd, sourceDiscoverFound, sourceDiscoverMore,
   sourceDiscoverNeed,
 } from "../../constants/panels"
 import TrustFindings from "./TrustFindings.vue"
@@ -17,6 +17,7 @@ import type { SourceCandidate, SourceDiscoverAnswer, SourceForm } from "../../ty
 const props = defineProps<{ form: SourceForm; canRun: boolean; room: number }>()
 const emit = defineEmits<{ add: [reads: SourceCandidate[]] }>()
 
+const open = ref(false)
 const specPath = ref("")
 const running = ref(false)
 const answer = ref<SourceDiscoverAnswer | null>(null)
@@ -54,17 +55,20 @@ function addPicked() {
   emit("add", (found.value?.reads ?? []).filter((c) => picked.value.has(c.path)))
   answer.value = null
   picked.value = new Set()
+  open.value = false
 }
 </script>
 
 <template>
-  <div class="flex flex-col gap-2 rounded-[var(--radius-md)] bg-canvas p-3" data-test="source-discover">
+  <div class="flex flex-col gap-2" data-test="source-discover">
+    <div><BaseButton variant="ghost" size="sm" :aria-expanded="open" data-test="source-discover-toggle" @click="open = !open">{{ SOURCE_DISCOVER }}</BaseButton></div>
+    <div v-if="open" class="flex flex-col gap-2 rounded-[var(--radius-md)] bg-canvas p-3" data-test="source-discover-panel">
     <div class="flex flex-wrap items-end gap-2">
       <label class="flex min-w-[12rem] flex-1 flex-col gap-1 text-[length:var(--text-small)] text-secondary">
         {{ SOURCE_DISCOVER_PATH }}
         <input v-model="specPath" type="text" class="form-control font-mono" placeholder="/openapi.json" autocomplete="off" spellcheck="false" data-test="source-discover-path" />
       </label>
-      <BaseButton variant="secondary" size="sm" class-name="min-h-11" :loading="running" :disabled="!canRun || running" data-test="source-discover-run" @click="run">{{ SOURCE_DISCOVER }}</BaseButton>
+      <BaseButton variant="secondary" size="sm" class-name="min-h-11" :loading="running" :disabled="!canRun || running" data-test="source-discover-run" @click="run">{{ SOURCE_DISCOVER_RUN }}</BaseButton>
     </div>
     <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ SOURCE_DISCOVER_HINT }}</p>
     <p v-if="answer && !answer.ok" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error break-words" data-test="source-discover-problem">{{ answer.problem }}</p>
@@ -87,5 +91,6 @@ function addPicked() {
       </ul>
       <div><BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="picked.size === 0" data-test="source-discover-add" @click="addPicked">{{ sourceDiscoverAdd(picked.size) }}</BaseButton></div>
     </template>
+    </div>
   </div>
 </template>

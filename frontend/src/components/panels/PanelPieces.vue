@@ -7,6 +7,8 @@ import type { PieceView, TableSort } from "../../types/panels"
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
 // drawn as text only (never as HTML), and a piece that could not be read says why in its own place while the others still show.
 defineProps<{ pieces: readonly PieceView[] }>()
+// A card may add something under a piece (the dashboard card's Watch this); the preview in a chat draft adds nothing.
+defineSlots<{ "piece-extra"?(props: { piece: PieceView; index: number }): unknown }>()
 
 // A table sorts in the card, by the heading the owner clicks (ascending, descending, as it came); it is not saved, and a refresh keeps it.
 const sorts = ref<Record<number, TableSort | undefined>>({})
@@ -97,6 +99,7 @@ const chartLabel = (p: PieceView) => {
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
       <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>
       <p v-if="p.kept" class="m-0 text-[length:var(--text-micro)] text-faint" data-test="piece-kept">Last reading kept. The latest refresh found nothing: {{ p.kept }}</p>
+      <slot name="piece-extra" :piece="p" :index="i" />
     </li>
   </ul>
 </template>

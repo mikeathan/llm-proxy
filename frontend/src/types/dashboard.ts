@@ -28,9 +28,12 @@ export interface DashboardLayout {
 }
 
 /** What the card catalogue knows about a card: where it comes from, its title, its default size and where its arrow goes. */
-/** What a panel card may ask of the dashboard it is on: drop its card from every board (its panel was deleted), and reload the panel list (its title or refresh changed). */
+/**
+ * What a panel card may ask of the dashboard it is on: drop its card from every board (its panel was deleted; the answer puts the card back
+ * where it was), and reload the panel list (its title or refresh changed).
+ */
 export interface DashboardPanelActions {
-  removeEverywhere: (cardId: string) => void
+  removeEverywhere: (cardId: string) => () => void
   reloadPanels: () => Promise<void>
 }
 
@@ -95,3 +98,10 @@ export type BoardHintKey = 'network' | 'radio' | 'agents' | 'newsroom' | 'models
 
 /** The layout choices that re-flow the cards of one board. */
 export type DashboardPreset = 'default' | 'compact' | 'two-columns' | 'one-column'
+
+/** Where a card sits now, on every board that has it: the board, its place in the list and its size. */
+export interface CardSpot {
+  boardId: string
+  index: number
+  card: DashboardPlacement
+}

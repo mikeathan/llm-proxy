@@ -19,7 +19,9 @@ nothing watched a number. The owner asked for all six, secure and cheap for the 
 All six are done **in code, with no model call**; the only prompt change is a short idle note the capability answer gains when an item is idle.
 - **Change ledger.** Every save of sources or panels is recorded at the single save funnel (`ledger.go`): the item before and after, newest 20,
   each at most 32 KB. A sealed key is stripped (`scrubSource`), so the ledger never holds a key. `POST /admin/api/agents/changes/undo` (step-up)
-  reverses **only the newest** change, only if the item still equals what that change left (409 otherwise). A removed source comes back without
+  takes the change's time (`{"at": ...}`) and reverses it **only if it is the latest change of its item** (404 if gone from the list, 409 if the item
+  was changed again) and only if the item still equals what that change left (409 otherwise). An Undo button therefore never reverses someone
+  else's change, and a removed item is restored the same way. A removed source comes back without
   its key unless the sign-in is unchanged, and says to type it again.
 - **Idle items.** A use of a source, a panel view or an MCP tool is noted in memory and flushed to `agent-usage.json` every 10 minutes and at
   Stop. An item unused for 30 days is listed, on the capability panel too. `POST /admin/api/agents/keep` (step-up) pins one. Nothing is removed
@@ -31,7 +33,9 @@ All six are done **in code, with no model call**; the only prompt change is a sh
   picked values. One step, same host, values match `^[A-Za-z0-9._~-]{1,128}$`, whole numbers only, at most 4 places, no chains of chains, no
   list, object or bool.
 - **Value watches** (`valuewatch/`, `values.go`). A watch names a source read and one picked number, a line (above, below, changes) and an
-  interval (5 minutes to a day, at most 20). The stack's existing loop gains a one-minute tick that makes at most 4 checks per tick within a 20 s
+  interval (5 minutes to a day, at most 20). The picked value is named by its **path** in the answer, never its label, so renaming a label does
+  not break the watch. A watch is made from the number on a dashboard card (**Watch this**, only for a number an HTTP source read picks out);
+  the card shows what watches it, and the source's page lists it with Stop. There is no form on Agents · Tools. The stack's existing loop gains a one-minute tick that makes at most 4 checks per tick within a 20 s
   budget through the guarded, cached reader. A message is fixed words with the picked value, sent through the **Notify port** to every enabled
   connector; the state is kept in `agent-values.json` so a restart does not repeat a message, and a watch that cannot read says so once.
 - **Routine chip.** When one chat reads the same saved source read in a second turn and `draft_setup` is offered but has not run, a fixed next
@@ -40,6 +44,13 @@ All six are done **in code, with no model call**; the only prompt change is a sh
 
 New scheduled work is the one thing here the owner should confirm: a watch runs on its own, on a loop, after the owner saves it. It is bounded
 (count, interval, per-tick budget), read-only (GET through the guarded reader) and talks only to the owner's own connectors.
+
+## Placement (amended 2026-12-04, v0.168.0)
+The first screen put every feature in one Housekeeping panel on Agents · Tools, which broke ADR-0089 (a stack page is for setup; reading and
+deciding are on the dashboard). Now: Undo is a notice with an Undo button after a save, delete or turn-off (10 s, kept while hovered), plus
+**Recently removed · Restore** under the sources and panels lists; deleting a dashboard card puts the card back where it was on Undo. Idle
+notes and Keep sit on the item itself. Watches start from the number. Agents · Tools is split into MCP servers, HTTP sources and Panels, and an
+HTTP source opens in a list-and-detail layout (Connection folded, reads as names with one open). Not built: asking for a watch in chat.
 
 ## Consequences
 - Manifest: `Storage` gains three files, `Requires` gains the Notify port, and 6 new routes (all non-GET are step-up).

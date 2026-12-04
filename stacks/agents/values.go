@@ -231,8 +231,14 @@ func (s *Stack) valueOf(ctx context.Context, t *toolsState, set settings, w valu
 	if err != nil {
 		return 0, err.Error()
 	}
+	// The watch names the picked value by its path in the answer, which does not change when the owner renames its label; the reading is
+	// keyed by label, so the current label is looked up here.
+	field, found := fieldByPath(src, w.Read, w.Field)
+	if !found {
+		return 0, "the read no longer picks that value"
+	}
 	for _, v := range reading.Values {
-		if v.Label != w.Field {
+		if v.Label != field.Label {
 			continue
 		}
 		if v.Missing {
@@ -270,12 +276,8 @@ func asNumber(v any) (float64, bool) {
 func showFor(set settings, w valuewatch.Watch) func(float64) string {
 	unit := ""
 	if src, ok := sourceNamed(set, w.Source); ok {
-		if rd, ok := src.ReadNamed(w.Read); ok {
-			for _, f := range rd.Fields {
-				if f.Label == w.Field {
-					unit = f.Unit
-				}
-			}
+		if f, found := fieldByPath(src, w.Read, w.Field); found {
+			unit = f.Unit
 		}
 	}
 	return func(n float64) string {
@@ -374,10 +376,24 @@ func checkWatch(set settings, w valuewatch.Watch) error {
 	if !found {
 		return fmt.Errorf("the source has no read called %q", w.Read)
 	}
-	if !slices.ContainsFunc(rd.Fields, func(f sources.Field) bool { return f.Label == w.Field }) {
-		return fmt.Errorf("the read %q picks no value called %q", w.Read, w.Field)
+	if _, found := fieldByPath(src, rd.Name, w.Field); !found {
+		return fmt.Errorf("the read %q picks no value at %q", w.Read, w.Field)
 	}
 	return nil
+}
+
+// fieldByPath is the picked value of a source's read that sits at path in the answer: a watch is tied to that path, so renaming the value's
+// label (a card's wording) does not break it.
+func fieldByPath(src sources.Source, read, path string) (sources.Field, bool) {
+	rd, found := src.ReadNamed(read)
+	if !found {
+		return sources.Field{}, false
+	}
+	i := slices.IndexFunc(rd.Fields, func(f sources.Field) bool { return f.Path == path })
+	if i < 0 {
+		return sources.Field{}, false
+	}
+	return rd.Fields[i], true
 }
 
 func decodeWatch(req stacksdk.Request) (valuewatch.Watch, string) {

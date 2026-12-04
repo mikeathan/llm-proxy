@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import { computed, ref } from "vue"
+import BaseButton from "../common/buttons/BaseButton.vue"
+import Disclosure from "../common/layout/Disclosure.vue"
+import SourceConnection from "./SourceConnection.vue"
+import SourceReads from "./SourceReads.vue"
+import SourceWatches from "./SourceWatches.vue"
+import IdleNote from "./IdleNote.vue"
+import TrustFindings from "./TrustFindings.vue"
+import { sourceProblems, stillNeeded } from "../../domain/sourceChecks"
+import {
+  SOURCE_CANCEL, SOURCE_CONNECTION, SOURCE_DISCARD, SOURCE_REMOVE, SOURCE_SAVE_ADD, SOURCE_SAVE_EDIT, SOURCE_SECRET_HOST_CHANGED, SOURCE_SECRET_KEEP, SOURCE_SECRET_NEW,
+  SOURCE_TURN_OFF, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary,
+} from "../../constants/panels"
+import type { HttpSource, SourceForm, SourceTestAnswer } from "../../types/panels"
+
+// One source, open: a header (its name, where it is, on or off, Remove), then Connection (name, address, sign-in) and Reads, then a save row that
+// appears once something changed. A saved source opens with Connection folded to one line; a new one opens it, because that is where it starts.
+// The key is typed here and sent once: the server seals it and never sends it back, so on an edit an empty box keeps the stored one, unless the
+// address's host or the sign-in changed (a stored key goes only where it was given for). `test` is the answer of the read named in `testedRead`.
+const props = defineProps<{ modelValue: SourceForm; current?: HttpSource; dirty: boolean; saving: boolean; testing: boolean; test: SourceTestAnswer | null; testedRead: string; error: string }>()
+const emit = defineEmits<{
+  (e: "update:modelValue", form: SourceForm): void
+  (e: "save"): void
+  (e: "discard"): void
+  (e: "cancel"): void
+  (e: "test", read: string): void
+  (e: "remove"): void
+  (e: "toggle"): void
+}>()
+
+const editing = computed(() => !!props.current)
+const connectionOpen = ref(!props.current)
+const needsSecret = computed(() => props.modelValue.auth_kind !== "none")
+const hostOf = (address: string): string => { try { return new URL(address).host.toLowerCase() } catch { return "" } }
+const changedSignIn = computed(() => editing.value && (hostOf(props.modelValue.url) !== hostOf(props.current?.url ?? "")
+  || props.modelValue.auth_kind !== props.current?.auth_kind || (props.modelValue.auth_kind === "header" && props.modelValue.auth_header.trim() !== (props.current?.auth_header ?? ""))))
+const secretRequired = computed(() => needsSecret.value && (!editing.value || !props.current?.has_secret || changedSignIn.value))
+const secretHint = computed(() => (changedSignIn.value && needsSecret.value && props.current?.has_secret ? SOURCE_SECRET_HOST_CHANGED : secretRequired.value ? SOURCE_SECRET_NEW : SOURCE_SECRET_KEEP))
+// What is still missing is never a silent disabled button: it is said in a line beside Save, and Save (pressed too early) marks each field.
+const problems = computed(() => sourceProblems(props.modelValue, secretRequired.value))
+const attempted = ref(false)
+const nudge = ref(0)
+const CONNECTION_FIELDS = ["name", "url", "header", "secret"]
+const connectionErrors = computed(() => {
+  if (!attempted.value) return undefined
+  const text = (field: string) => problems.value.find((p) => p.field === field)?.text
+  return { name: text("name"), url: text("url"), header: text("header"), secret: text("secret") }
+})
+const needed = computed(() => stillNeeded(problems.value))
+function trySave() {
+  if (props.saving) return
+  if (!problems.value.length) return emit("save")
+  attempted.value = true
+  nudge.value += 1
+  if (problems.value.some((p) => CONNECTION_FIELDS.includes(p.field))) connectionOpen.value = true
+}
+// A test needs the key typed, unless an edit keeps the stored one (the server uses it under the same rule as a save).
+const canTest = computed(() => props.modelValue.url.trim() !== "" && (!secretRequired.value || props.modelValue.secret !== ""))
+const title = computed(() => props.current?.name || props.modelValue.name.trim() || "New source")
+const summary = computed(() => connectionSummary(props.modelValue, !!props.current?.has_secret))
+const showSave = computed(() => props.dirty || !editing.value)
+</script>
+
+<template>
+  <form class="flex min-w-0 flex-col gap-4" data-test="source-form" @submit.prevent="trySave">
+    <header class="flex flex-wrap items-start justify-between gap-2">
+      <div class="flex min-w-0 flex-col gap-0.5">
+        <h3 class="m-0 truncate font-mono text-[length:var(--text-heading)] font-semibold text-primary">{{ title }}</h3>
+        <p v-if="current" class="m-0 flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-muted">
+          <span>{{ current.host }}</span><span class="font-mono text-faint">{{ current.tool }}</span>
+          <span v-if="!current.enabled" class="text-state-running">off</span>
+          <span v-if="dirty" class="text-state-running" data-test="source-unsaved">{{ SOURCE_UNSAVED }}</span>
+        </p>
+      </div>
+      <div v-if="current" class="flex flex-wrap gap-1">
+        <BaseButton variant="ghost" size="sm" :disabled="saving" data-test="source-toggle" @click="emit('toggle')">{{ current.enabled ? SOURCE_TURN_OFF : SOURCE_TURN_ON }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" data-test="source-remove" @click="emit('remove')">{{ SOURCE_REMOVE }}</BaseButton>
+      </div>
+    </header>
+
+    <TrustFindings v-if="current" :findings="current.findings" />
+    <IdleNote v-if="current" kind="source" :name="current.name" />
+    <SourceWatches v-if="current" :source="current" />
+
+    <Disclosure v-model:open="connectionOpen" :title="SOURCE_CONNECTION" :summary="summary">
+      <SourceConnection :model-value="modelValue" :editing="editing" :secret-hint="secretHint" :errors="connectionErrors" @update:model-value="emit('update:modelValue', $event)" />
+    </Disclosure>
+
+    <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :test="test" :tested-read="testedRead" :problems="problems" :shown="attempted" :nudge="nudge" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" />
+
+    <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="source-form-error">{{ error }}</p>
+
+    <div v-if="showSave" class="sticky bottom-0 -mx-1 flex flex-wrap items-center gap-2 border-t border-hairline bg-surface-raised px-1 py-3" data-test="source-save-row">
+      <BaseButton type="submit" variant="primary" class-name="max-sm:!h-11" :loading="saving" :disabled="saving || (editing && !dirty)" data-test="source-save">{{ editing ? SOURCE_SAVE_EDIT : SOURCE_SAVE_ADD }}</BaseButton>
+      <BaseButton v-if="editing" variant="ghost" class-name="max-sm:!h-11" data-test="source-discard" @click="emit('discard')">{{ SOURCE_DISCARD }}</BaseButton>
+      <BaseButton v-else variant="ghost" class-name="max-sm:!h-11" data-test="source-cancel" @click="emit('cancel')">{{ SOURCE_CANCEL }}</BaseButton>
+      <p v-if="needed" :class="['m-0 text-[length:var(--text-small)]', attempted ? 'text-state-error' : 'text-muted']" :role="attempted ? 'alert' : undefined" data-test="source-needed">{{ needed }}</p>
+    </div>
+  </form>
+</template>

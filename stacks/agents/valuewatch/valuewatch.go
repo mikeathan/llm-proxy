@@ -42,10 +42,11 @@ var idPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
 // Watch is one value watch: which source, read and picked value to look at, the line, how often, and whether it is on. Value is in the unit the
 // reading is shown in (seconds for a time, bytes for a size, the field's own unit otherwise).
 type Watch struct {
-	ID      string  `json:"id"`
-	Label   string  `json:"label"`
-	Source  string  `json:"source"`
-	Read    string  `json:"read"`
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Source string `json:"source"`
+	Read   string `json:"read"`
+	// Field is the path of the picked value in the read's answer (not its label, which the owner may rename).
 	Field   string  `json:"field"`
 	Op      Op      `json:"op"`
 	Value   float64 `json:"value,omitempty"`

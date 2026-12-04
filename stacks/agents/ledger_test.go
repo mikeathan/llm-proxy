@@ -17,6 +17,16 @@ func changeNames(t *testing.T, s *Stack) []map[string]any {
 	return res
 }
 
+// undoAt undoes the change at index i of the listed changes (newest first), the way the screen does: by its time.
+func undoAt(t *testing.T, s *Stack, i int) (int, map[string]any) {
+	t.Helper()
+	got := changeNames(t, s)
+	if i >= len(got) {
+		t.Fatalf("no change %d in %v", i, got)
+	}
+	return call(t, s, http.MethodPost, RouteUndo, `{"at":"`+got[i]["at"].(string)+`","kind":"`+got[i]["kind"].(string)+`","name":"`+got[i]["name"].(string)+`"}`)
+}
+
 func TestLedger_UndoAnAddedSourceRemovesIt(t *testing.T) {
 	ts, _ := jsonServer(t, "{}")
 	s, h := startedStack(t)
@@ -25,7 +35,7 @@ func TestLedger_UndoAnAddedSourceRemovesIt(t *testing.T) {
 	if len(got) != 1 || got[0]["action"] != "added" || got[0]["kind"] != "source" || got[0]["name"] != "a" || got[0]["undoable"] != true {
 		t.Fatalf("ledger: %v", got)
 	}
-	status, out := call(t, s, http.MethodPost, RouteUndo, "")
+	status, out := undoAt(t, s, 0)
 	if status != http.StatusOK || !strings.Contains(out["undone"].(string), "removed") {
 		t.Fatalf("undo: %d %v", status, out)
 	}
@@ -35,8 +45,11 @@ func TestLedger_UndoAnAddedSourceRemovesIt(t *testing.T) {
 	if len(changeNames(t, s)) != 0 {
 		t.Error("an undone entry leaves the ledger")
 	}
-	if status, _ := call(t, s, http.MethodPost, RouteUndo, ""); status != http.StatusNotFound {
-		t.Errorf("nothing left to undo: %d", status)
+	if status, _ := call(t, s, http.MethodPost, RouteUndo, `{"at":"2026-01-01T00:00:00Z","kind":"source","name":"a"}`); status != http.StatusNotFound {
+		t.Errorf("a change no longer listed: %d", status)
+	}
+	if status, _ := call(t, s, http.MethodPost, RouteUndo, ""); status != http.StatusBadRequest {
+		t.Errorf("a request that names no change: %d", status)
 	}
 }
 
@@ -45,7 +58,7 @@ func TestLedger_UndoAChangeKeepsTheCurrentKey(t *testing.T) {
 	s, h := startedStack(t)
 	call(t, s, http.MethodPost, RouteSources, `{"name":"a","url":"`+ts.URL+`","auth_kind":"bearer","secret":"k1","reads":[`+summaryRead+`]}`)
 	call(t, s, http.MethodPut, RouteSources, `{"name":"a","url":"`+ts.URL+`","auth_kind":"bearer","reads":[`+summaryRead+`,{"name":"more","path":"/more"}]}`)
-	status, out := call(t, s, http.MethodPost, RouteUndo, "")
+	status, out := undoAt(t, s, 0)
 	if status != http.StatusOK || out["note"] != "" {
 		t.Fatalf("undo: %d %v", status, out)
 	}
@@ -63,7 +76,7 @@ func TestLedger_NeverHoldsAKeyAndARemovedSourceAsksForItAgain(t *testing.T) {
 	if f := string(h.files[LedgerFile]); strings.Contains(f, "sealed") || strings.Contains(f, "k1") {
 		t.Fatalf("the ledger holds no key: %s", f)
 	}
-	status, out := call(t, s, http.MethodPost, RouteUndo, "")
+	status, out := undoAt(t, s, 0)
 	if status != http.StatusOK || !strings.Contains(out["note"].(string), "Type the sign-in value again") {
 		t.Fatalf("undo: %d %v", status, out)
 	}
@@ -81,7 +94,7 @@ func TestLedger_RefusesWhenTheItemChangedSince(t *testing.T) {
 	call(t, s, http.MethodPost, RouteSources, `{"name":"a","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
 	// A change the ledger did not see (the settings file edited by hand) must not be overwritten by an undo.
 	h.set("http_sources", `[{"name":"a","url":"`+ts.URL+`","enabled":true,"reads":[{"name":"x","path":"/x"}]}]`)
-	status, out := call(t, s, http.MethodPost, RouteUndo, "")
+	status, out := undoAt(t, s, 0)
 	if status != http.StatusConflict || !strings.Contains(out["error"].(string), "changed after that") {
 		t.Fatalf("undo: %d %v", status, out)
 	}
@@ -98,7 +111,7 @@ func TestLedger_PanelsUndoToo(t *testing.T) {
 		t.Fatalf("add panel: %d %v", status, out)
 	}
 	call(t, s, http.MethodDelete, RoutePanels+"?id=ads", "")
-	status, out := call(t, s, http.MethodPost, RouteUndo, "")
+	status, out := undoAt(t, s, 0)
 	if status != http.StatusOK || !strings.Contains(out["undone"].(string), "added back") || !strings.Contains(h.doc(), `"id":"ads"`) {
 		t.Fatalf("undo a removed panel: %d %v %s", status, out, h.doc())
 	}
@@ -142,5 +155,41 @@ func TestLedger_RoutesAreClassified(t *testing.T) {
 	}
 	if !gotUndo || !gotList {
 		t.Errorf("undo is step-up and the list is a plain read: %v %v", gotUndo, gotList)
+	}
+}
+
+// An Undo pressed late must never reverse a change made since by someone else (the assistant in a chat, another tab): only the latest change
+// of an item can be undone, and an item's older changes say so.
+func TestLedger_OnlyTheLatestChangeOfAnItemUndoes(t *testing.T) {
+	ts, _ := jsonServer(t, "{}")
+	s, h := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"a","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
+	call(t, s, http.MethodPut, RouteSources, `{"name":"a","url":"`+ts.URL+`","reads":[`+summaryRead+`,{"name":"more","path":"/more"}]}`)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"b","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
+	got := changeNames(t, s)
+	if len(got) != 3 || got[0]["undoable"] != true || got[1]["undoable"] != true || got[2]["undoable"] != false {
+		t.Fatalf("each item's latest change can be undone, an older one cannot: %v", got)
+	}
+	if status, out := undoAt(t, s, 2); status != http.StatusConflict || !strings.Contains(out["error"].(string), "changed again") {
+		t.Fatalf("the older change of a: %d %v", status, out)
+	}
+	if status, out := undoAt(t, s, 1); status != http.StatusOK {
+		t.Fatalf("a's latest change does not wait for b's: %d %v", status, out)
+	}
+	if strings.Contains(h.doc(), "more") || !strings.Contains(h.doc(), `"name":"b"`) {
+		t.Errorf("only a was put back: %s", h.doc())
+	}
+}
+
+func TestLedger_UndoNeedsTheTimeKindAndNameOfOneChange(t *testing.T) {
+	ts, _ := jsonServer(t, "{}")
+	s, _ := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"a","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
+	at := changeNames(t, s)[0]["at"].(string)
+	if status, _ := call(t, s, http.MethodPost, RouteUndo, `{"at":"`+at+`"}`); status != http.StatusBadRequest {
+		t.Errorf("a time alone does not name a change: %d", status)
+	}
+	if status, _ := call(t, s, http.MethodPost, RouteUndo, `{"at":"`+at+`","kind":"panel","name":"a"}`); status != http.StatusNotFound {
+		t.Errorf("the same time under another kind is another change: %d", status)
 	}
 }

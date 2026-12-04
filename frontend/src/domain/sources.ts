@@ -23,14 +23,14 @@ export function labelOf(path: string): string {
 
 export const blankRead = (name = ''): SourceReadForm => ({ name, from: '', path: '', about: '', fields: [] })
 
-export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', secret: '', reads: [blankRead('main')] })
+export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', secret: '', reads: [] })
 
 const copyFields = (fields: SourceField[] | undefined): SourceField[] => (fields ?? []).map((f) => ({ ...f }))
 
 /** A saved source, or a drafted one, as the form edits it. */
 export const formOf = (s: HttpSource | SourceDraft): SourceForm => ({
   name: s.name, about: s.about ?? '', url: s.url, auth_kind: s.auth_kind, auth_header: s.auth_header ?? '', secret: '',
-  reads: s.reads.length ? s.reads.map((r) => ({ name: r.name, from: r.from ?? '', path: r.path, about: r.about ?? '', fields: copyFields(r.fields) })) : [blankRead('main')],
+  reads: s.reads.map((r) => ({ name: r.name, from: r.from ?? '', path: r.path, about: r.about ?? '', fields: copyFields(r.fields) })),
 })
 
 /** A form's reads as the server takes them: values with no path are left out. */

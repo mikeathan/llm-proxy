@@ -20,7 +20,8 @@ import (
 const (
 	// LedgerFile is the ledger's file in the data folder.
 	LedgerFile = "agent-ledger.json"
-	// RouteChanges lists the latest changes (GET, an ordinary signed-in read) and, at RouteUndo, undoes the newest (POST, step-up).
+	// RouteChanges lists the latest changes (GET, an ordinary signed-in read) and, at RouteUndo, undoes the one named by its time (POST, step-up):
+	// only the latest change of an item can be undone, so an Undo button pressed late never reverses a change someone else made since.
 	RouteChanges = "/admin/api/agents/changes"
 	RouteUndo    = "/admin/api/agents/changes/undo"
 
@@ -182,7 +183,7 @@ func (s *Stack) recordPanels(before, after []panels.Panel) {
 	s.led.append(diffChanges(ledgerPanels, before, after, panelName, keepPanel, s.now()))
 }
 
-// changeView is an entry as the screen shows it: no item, only what happened.
+// changeView is an entry as the screen shows it: no item, only what happened. Undoable is true for the latest change of its item.
 type changeView struct {
 	At       time.Time `json:"at"`
 	Kind     string    `json:"kind"`
@@ -208,7 +209,7 @@ func (s *Stack) handleChanges(ctx context.Context, req stacksdk.Request) (stacks
 		if t == nil {
 			return failure(http.StatusServiceUnavailable, "the agents stack is not running"), true
 		}
-		return s.undoLast(ctx, t), true
+		return s.undoChange(ctx, t, req), true
 	}
 	return stacksdk.Response{}, false
 }
@@ -226,14 +227,24 @@ func (s *Stack) changesList() stacksdk.Response {
 	views := make([]changeView, 0, len(doc.Changes))
 	for i := len(doc.Changes) - 1; i >= 0; i-- {
 		c := doc.Changes[i]
-		views = append(views, changeView{At: c.At, Kind: kindOf(c.Key), Name: c.Name, Action: c.Action, Undoable: i == len(doc.Changes)-1 && !c.Kept})
+		views = append(views, changeView{At: c.At, Kind: kindOf(c.Key), Name: c.Name, Action: c.Action, Undoable: latestOfItem(doc.Changes, i) && !c.Kept})
 	}
 	return ok(map[string]any{"changes": views})
 }
 
-// undoLast reverses the newest entry, and only when the item is still as that entry left it: an item changed since is never overwritten with an
-// older copy. It holds the same lock as the routes it reverses and fails closed if the ledger cannot be read.
-func (s *Stack) undoLast(ctx context.Context, t *toolsState) stacksdk.Response {
+// latestOfItem says whether entry i is the newest one for its item (same kind and name).
+func latestOfItem(list []change, i int) bool {
+	return !slices.ContainsFunc(list[i+1:], func(o change) bool { return o.Key == list[i].Key && o.Name == list[i].Name })
+}
+
+// undoChange reverses the entry named by its time in the body, only if it is the latest change of its item, and only when the item is still as
+// that entry left it: an item changed since is never overwritten with an older copy. It holds the same lock as the routes it reverses and fails
+// closed if the ledger cannot be read.
+func (s *Stack) undoChange(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
+	var body undoRequest
+	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &body) != nil || body.At.IsZero() || body.Kind == "" || body.Name == "" {
+		return failure(http.StatusBadRequest, "name the change to undo by its time, kind and name")
+	}
 	s.mcpMu.Lock()
 	defer s.mcpMu.Unlock()
 	s.led.mu.Lock()
@@ -242,31 +253,58 @@ func (s *Stack) undoLast(ctx context.Context, t *toolsState) stacksdk.Response {
 	if err != nil {
 		return failure(http.StatusInternalServerError, "failed to read the change ledger")
 	}
-	if len(doc.Changes) == 0 {
-		return failure(http.StatusNotFound, "there is no change to undo")
+	at, refusal := undoableEntry(doc.Changes, body)
+	if refusal != nil {
+		return *refusal
 	}
-	c := doc.Changes[len(doc.Changes)-1]
-	if c.Kept {
-		return failure(http.StatusConflict, "that change was too large to keep, so it cannot be undone")
-	}
-	var note string
-	switch c.Key {
-	case ledgerSources:
-		note, err = s.undoSource(ctx, t, c)
-	case ledgerPanels:
-		err = s.undoPanel(ctx, t, c)
-	default:
-		err = errUndoUnknown
-	}
+	c := doc.Changes[at]
+	note, err := s.reverse(ctx, t, c)
 	if err != nil {
 		return undoFailure(err)
 	}
-	doc.Changes = doc.Changes[:len(doc.Changes)-1]
+	doc.Changes = slices.Delete(doc.Changes, at, at+1)
 	if err := s.led.write(doc); err != nil {
 		s.led.warn(err)
 	}
 	words := map[string]string{actionAdded: "removed", actionChanged: "put back as it was", actionRemoved: "added back"}[c.Action]
 	return ok(map[string]any{"undone": fmt.Sprintf("The %s %q was %s.", kindOf(c.Key), c.Name, words), "note": note})
+}
+
+// undoRequest names the change to undo by its time, kind (source or panel) and name: one save can write several items at the same instant, so the
+// time alone is not enough.
+type undoRequest struct {
+	At   time.Time `json:"at"`
+	Kind string    `json:"kind"`
+	Name string    `json:"name"`
+}
+
+// undoableEntry finds the entry made at that time, of that item, and says in words why it cannot be undone: it is gone from the list, it is not the latest change
+// of its item, or it was too large to keep.
+func undoableEntry(list []change, want undoRequest) (int, *stacksdk.Response) {
+	i := slices.IndexFunc(list, func(c change) bool { return c.At.Equal(want.At) && kindOf(c.Key) == want.Kind && c.Name == want.Name })
+	var refusal stacksdk.Response
+	switch {
+	case i < 0:
+		refusal = failure(http.StatusNotFound, "that change is no longer in the list")
+	case !latestOfItem(list, i):
+		refusal = failure(http.StatusConflict, "it was changed again after that, so this change cannot be undone")
+	case list[i].Kept:
+		refusal = failure(http.StatusConflict, "that change was too large to keep, so it cannot be undone")
+	default:
+		return i, nil
+	}
+	return i, &refusal
+}
+
+// reverse puts one entry's item back; the note asks for a key again when a removed source had one.
+func (s *Stack) reverse(ctx context.Context, t *toolsState, c change) (string, error) {
+	switch c.Key {
+	case ledgerSources:
+		return s.undoSource(ctx, t, c)
+	case ledgerPanels:
+		return "", s.undoPanel(ctx, t, c)
+	}
+	return "", errUndoUnknown
 }
 
 var (
