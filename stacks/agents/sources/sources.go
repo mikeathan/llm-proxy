@@ -352,8 +352,8 @@ func (s Source) Tool() stacksdk.DynamicTool {
 
 // noReadFits is what the source tool tells the model to do when none of the saved reads answers the question. It comes before the list
 // of reads, so the description's bound never cuts it.
-const noReadFits = "If none of the reads below answers the question, say which read is missing and offer to draft it with " + stacksdk.ProposeSourceTool +
-	" (draft it only when the owner says yes); never reach this address another way, such as with fetch_url or the terminal."
+const noReadFits = "When the owner asks this service for something none of the reads below answers, say which read is missing and draft it with " + stacksdk.ProposeSourceTool +
+	". " + stacksdk.DraftFixRule + " Never reach this address another way, such as with fetch_url or the terminal."
 
 // readSummary is what a read answers, for the tool's description: its own words, then its values.
 func readSummary(r Read) string {

@@ -54,7 +54,7 @@ func TestToolText_FitsTheChat(t *testing.T) {
 				}
 			}},
 		{name: "a large list keeps whole items and its count", reading: Reading{Source: "jf", Read: "movies", Body: map[string]any{"Items": items, "TotalRecordCount": 50.0}}, limit: 3000,
-			want: []string{"of 50 items of Items", stacksdk.ProposeSourceTool, "do not fetch this address another way", "pick_examples"},
+			want: []string{"of 50 items of Items", stacksdk.ProposeSourceTool, "Do not fetch this address another way", "pick_examples", stacksdk.DraftFixRule},
 			check: func(t *testing.T, out map[string]any) {
 				answer := out["answer"].(map[string]any)
 				kept := answer["Items"].([]any)
@@ -131,5 +131,17 @@ func TestReading_FitSaysWhetherItCut(t *testing.T) {
 	}
 	if _, cut := (Reading{Source: "jf", Read: "n", Body: map[string]any{"N": 1.0}}).Fit(3000); cut {
 		t.Error("a small answer is not cut")
+	}
+}
+
+// The cut-answer notes and the missing-read advice draft in the same reply, never after a yes (ADR-0106).
+func TestNotes_DraftWithoutAskingFirst(t *testing.T) {
+	if !strings.Contains(noReadFits, "asks this service for something") {
+		t.Errorf("the missing-read rule is for this service's questions only, or it drafts for an unrelated one: %q", noReadFits)
+	}
+	for name, text := range map[string]string{"list": listCutNote, "shape": shapeCutNote, "text": textCutNote, "no read fits": noReadFits} {
+		if !strings.Contains(text, stacksdk.DraftFixRule) || strings.Contains(text, "says yes") {
+			t.Errorf("%s note must carry the shared draft rule and not wait for a yes: %q", name, text)
+		}
 	}
 }

@@ -941,6 +941,12 @@ const (
 	ProposeSourceTool = "propose_source"
 )
 
+// DraftFixRule is the one rule for when the model drafts a fix with a draft tool (ADR-0106): when what the owner saved cannot answer, it drafts in the
+// same reply instead of asking first, because a draft is only a card the owner reviews and saves. Every note and tool description that sends the
+// model to a draft tool ends with it, so the wording cannot drift apart.
+const DraftFixRule = "Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. " +
+	"A question a saved read already answers gets its answer, not a draft."
+
 // DynamicTool is one tool a stack offers at run time. Name is the name the model sees; the core refuses a name that is not valid, that a built-in
 // or a declared tool has, or that appears twice. Description and Schema are text from outside and the core cuts and cleans them. Source is who
 // provides it (an MCP server's name), shown on the approval prompt and in the step timeline; Title is the tool's own short name. Ask says the owner

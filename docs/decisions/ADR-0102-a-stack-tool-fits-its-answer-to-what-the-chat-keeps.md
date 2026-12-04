@@ -23,10 +23,11 @@ We will pass the chat's limit to a stack tool as advice on the call: the core se
 result cap, and a stack reads `stacksdk.ResultChars(ctx)` (zero when none, as for a panel). An HTTP source's answer is fitted to it
 (`stacks/agents/sources/fit.go`): the longest list (a picked value or a top-level key of the answer) keeps as many whole items as fit and
 says `shown: "n of N items of <key>"`; an answer with no list is replaced by its top-level keys; a text answer keeps its start. Every
-shortened answer carries a note that tells the model to ask the owner for a read with picked values (for a list, `Items[*].Name`) and to
-offer the exact fix in one line (a same-name read picking the values the question needs, named from `pick_examples`) and draft it with
-`propose_source` only on a yes, never to fetch the address another way. `propose_source` says it drafts only when the owner asks or agrees, and
-gives that list example. Owner decision 2026-12-03: no draft card the owner did not ask for; drafting at once was built and removed.
+shortened answer carries a note that tells the model to draft with `propose_source` a same-name read that picks the values the question needs (for a list,
+`Items[*].Name`, named from `pick_examples`), never to fetch the address
+another way. `propose_source` gives that list example. *Amended 2026-12-04 (ADR-0106):* the note and the tool now draft in the same reply, with no
+yes first (a draft is only a card the owner reviews and saves); the 2026-12-03 rule "draft only on a yes / no card the owner did not ask for" is
+reversed for a cut or missing answer.
 
 ## Consequences
 - The answer the model reads is always whole JSON within the chat's cap, so the agent's own cut never cuts a source answer.
