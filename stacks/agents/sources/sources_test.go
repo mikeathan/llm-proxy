@@ -294,3 +294,25 @@ func TestWithDraft(t *testing.T) {
 		t.Errorf("a draft for another host is taken as it is: %+v", got)
 	}
 }
+
+func TestReader_RemembersEachReadsLastOutcome(t *testing.T) {
+	s := Source{Name: "jf", URL: "http://x", Enabled: true, Reads: []Read{{Name: "movies", Path: "/m"}, {Name: "info", Path: "/i"}}}
+	r := NewReader(nil, nil, nil)
+	if got := r.States(s); len(got) != 2 || got[0].State != StateUnknown {
+		t.Fatalf("nothing read yet: %+v", got)
+	}
+	r.Note(s, s.Reads[0], StateNeedsPicks, "")
+	if got := r.States(s); got[0].State != StateNeedsPicks || got[1].State != StateUnknown {
+		t.Errorf("one read cut: %+v", got)
+	}
+	r.Note(s, s.Reads[0], StateOK, "")
+	if r.States(s)[0].State != StateOK {
+		t.Error("a later whole answer clears it")
+	}
+	r.Note(s, s.Reads[0], StateNeedsPicks, "")
+	changed := s
+	changed.Reads = []Read{{Name: "movies", Path: "/m", Fields: []Field{{Label: "Name", Path: "Items[*].Name"}}}, s.Reads[1]}
+	if r.States(changed)[0].State != StateUnknown {
+		t.Error("an edited read starts clean: the old outcome is about a read that no longer exists")
+	}
+}

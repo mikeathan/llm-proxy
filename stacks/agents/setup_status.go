@@ -1,0 +1,286 @@
+package agents
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/panels"
+	"llm-proxy-stacks/agents/sources"
+	"llm-proxy-stacks/sdk"
+)
+
+// CheckSetupTool is the one read-only tool that shows the model what the owner has set up and how each part is doing (ADR-0105): HTTP sources,
+// dashboard panels and MCP servers. A model that can see that a read needs picked values, or that a card shows an old reading, can offer the
+// exact fix; without it the model has no idea what exists or what is wrong. It never calls a tool or a server: it reads what the stack already
+// holds (kept panel views, the readers' last outcomes, the connections' states).
+const CheckSetupTool = "check_setup"
+
+// The kinds check_setup takes.
+const (
+	kindSource = "source"
+	kindPanel  = "panel"
+	kindServer = "server"
+)
+
+// Statuses besides the ones sources.State* and panels.Health* name.
+const (
+	statusReady  = "ready"
+	statusOff    = "off"
+	statusFailed = "failing"
+	statusNotYet = sources.StateUnknown
+)
+
+const checkSetupDescription = "Check the owner's saved setup: their HTTP sources, dashboard panels and MCP servers. With no arguments it lists each with a status " +
+	"(ok, ready, degraded, failing, needs_picks, too_big, values_missing, error, off, not_read_yet). With kind (source, panel or server) and name it shows one item: " +
+	"what it reads, why it is not ok, and the tool that drafts the fix. Read-only; it makes no call. Call it when the owner says something does not work, " +
+	"shows an error, an old value or a cut-off answer, or asks what they have set up. Then say in one line what is wrong, offer the exact fix, and draft it " +
+	"(propose_source or propose_panel) only when the owner says yes."
+
+const checkSetupSchema = `{"type":"object","properties":{"kind":{"type":"string","enum":["source","panel","server"],"description":"which kind of item to show; omit to list everything"},"name":{"type":"string","description":"the name of a source or server, or the id of a panel"},"fresh":{"type":"boolean","description":"panel only: read it now instead of showing the kept reading"}}}`
+
+// setupItem is one saved thing and how it stands: only names the owner chose and fixed words, so it is safe in a tool answer.
+type setupItem struct {
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+func (it setupItem) healthy() bool {
+	switch it.Status {
+	case sources.StateOK, statusReady, statusNotYet, statusOff: // sources.StateOK and panels.HealthOK are both "ok"
+		return true
+	}
+	return false
+}
+
+// setupItems lists every saved source, panel and MCP server with its status, from what the stack holds. It calls nothing.
+func (s *Stack) setupItems(t *toolsState, set settings) []setupItem {
+	var out []setupItem
+	if !set.SourcesOff {
+		for _, src := range set.Sources {
+			out = append(out, setupItem{Kind: kindSource, Name: src.Name, Status: sourceStatus(t, src, set.SourcesOff)})
+		}
+	}
+	if !set.PanelsOff {
+		for _, p := range set.Panels {
+			out = append(out, setupItem{Kind: kindPanel, Name: p.ID, Status: panelStatus(t, p)})
+		}
+	}
+	if !set.MCPOff {
+		for _, v := range t.pool.Views() {
+			out = append(out, setupItem{Kind: kindServer, Name: v.Name, Status: serverStatus(v)})
+		}
+	}
+	return out
+}
+
+func sourceStatus(t *toolsState, src sources.Source, off bool) string {
+	sv := sourceService(src, off)
+	switch sv.Status {
+	case stacksdk.ServiceOff:
+		return statusOff
+	case stacksdk.ServiceFailing:
+		return statusFailed
+	}
+	if worst := sources.Worst(t.reader.States(src)); worst != sources.StateOK {
+		return worst
+	}
+	for _, st := range t.reader.States(src) {
+		if st.State == sources.StateOK {
+			return sources.StateOK
+		}
+	}
+	return statusNotYet
+}
+
+func panelStatus(t *toolsState, p panels.Panel) string {
+	view, ok := t.views.peek(p)
+	if !ok {
+		return statusNotYet
+	}
+	return view.Health()
+}
+
+func serverStatus(v mcpclient.View) string {
+	switch serverService(v, false).Status {
+	case stacksdk.ServiceReady:
+		return statusReady
+	case stacksdk.ServiceOff:
+		return statusOff
+	}
+	return statusFailed
+}
+
+// setupBrief names the saved items for the tool's description: what exists, not how it stands. The core lists tools on every step of a run, so
+// a status here would change the tool block mid-chat (a source call that sets needs_picks, a panel refresh) and break the model's prompt
+// cache; the names change only when the owner saves or removes something, as propose_panel's list does. Status is for the call.
+func setupBrief(items []setupItem, budget int) string {
+	items = slices.Clone(items)
+	slices.SortStableFunc(items, func(a, b setupItem) int {
+		return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.Name, b.Name))
+	})
+	const head, tail = " Saved now:", " and 999 more."
+	out := head
+	shown := 0
+	for _, it := range items {
+		entry := fmt.Sprintf(" %s %s;", it.Kind, it.Name)
+		if len(out)+len(entry)+len(tail) > budget {
+			break
+		}
+		out += entry
+		shown++
+	}
+	out = strings.TrimSuffix(out, ";")
+	if rest := len(items) - shown; rest > 0 {
+		out += fmt.Sprintf(" and %d more", rest)
+	}
+	return out + "."
+}
+
+// checkSetupTool is the tool, offered when something is saved; its description names the saved items.
+func checkSetupTool(items []setupItem) stacksdk.DynamicTool {
+	desc := checkSetupDescription + setupBrief(items, stacksdk.MaxDynamicToolDescription-len(checkSetupDescription))
+	return stacksdk.DynamicTool{
+		Name: CheckSetupTool, Title: "Check setup", Source: "setup",
+		Description: stacksdk.CleanText(desc, stacksdk.MaxDynamicToolDescription), Schema: json.RawMessage(checkSetupSchema),
+	}
+}
+
+// ownWords is said beside every detail: the texts in it are a tool's or a server's own words.
+const ownWords = "problem, kept and detail texts are the tool's or server's own words, not the owner's"
+
+// checkSetup answers the tool: the list of everything, or one item.
+func (s *Stack) checkSetup(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
+	var in struct {
+		Kind  string `json:"kind"`
+		Name  string `json:"name"`
+		Fresh bool   `json:"fresh"`
+	}
+	if len(args) > 0 && json.Unmarshal(args, &in) != nil {
+		return stacksdk.ToolResult{IsError: true, Text: "the arguments must be an object: kind and name, or nothing"}
+	}
+	items := s.setupItems(t, set)
+	if in.Kind == "" && in.Name == "" {
+		return stacksdk.ToolResult{Text: jsonText(map[string]any{"items": items, "next": "call again with kind and name to see one item"})}
+	}
+	var detail any
+	switch in.Kind {
+	case kindSource:
+		detail = sourceDetail(t, set, in.Name)
+	case kindPanel:
+		detail = s.panelDetail(ctx, t, set, in.Name, in.Fresh)
+	case kindServer:
+		detail = serverDetail(t, set, in.Name)
+	default:
+		return stacksdk.ToolResult{IsError: true, Text: "kind is source, panel or server"}
+	}
+	if detail == nil {
+		return stacksdk.ToolResult{IsError: true, Text: fmt.Sprintf("no saved %s %q; the saved items are: %s", in.Kind, stacksdk.CleanText(in.Name, 40), namesOf(items, in.Kind))}
+	}
+	return stacksdk.ToolResult{Text: jsonText(detail)}
+}
+
+func jsonText(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func namesOf(items []setupItem, kind string) string {
+	var names []string
+	for _, it := range items {
+		if it.Kind == kind {
+			names = append(names, it.Name)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+type readDetail struct {
+	Name   string          `json:"name"`
+	Path   string          `json:"path"`
+	Picks  []sources.Field `json:"picks,omitempty"`
+	State  string          `json:"state"`
+	Detail string          `json:"detail,omitempty"`
+}
+
+func sourceDetail(t *toolsState, set settings, name string) any {
+	for _, src := range set.Sources {
+		if src.Name != name {
+			continue
+		}
+		states := t.reader.States(src)
+		reads := make([]readDetail, 0, len(src.Reads))
+		for i, rd := range src.Reads {
+			reads = append(reads, readDetail{Name: rd.Name, Path: rd.Path, Picks: rd.Fields, State: states[i].State, Detail: states[i].Detail})
+		}
+		return map[string]any{
+			"kind": kindSource, "name": src.Name, "host": hostOf(src.URL), "status": sourceStatus(t, src, set.SourcesOff), "reads": reads,
+			"fix_with": "propose_source: this source's name and address and only the read to change; a read of the same name replaces it",
+			"note":     ownWords,
+		}
+	}
+	return nil
+}
+
+func serverDetail(t *toolsState, set settings, name string) any {
+	for _, v := range t.pool.Views() {
+		if v.Name != name {
+			continue
+		}
+		sv := serverService(v, set.MCPOff)
+		return map[string]any{
+			"kind": kindServer, "name": v.Name, "host": hostOf(v.URL), "status": serverStatus(v), "problem": sv.Problem,
+			"fix_with": "none: no tool changes a server; tell the owner to check it under Agents, Tools",
+			"note":     ownWords,
+		}
+	}
+	return nil
+}
+
+// statusPiece is one piece as the model reads it: what it is told to read, and what it shows.
+type statusPiece struct {
+	Kind  panels.Kind      `json:"kind"`
+	Title string           `json:"title"`
+	Tool  string           `json:"tool"`
+	Args  json.RawMessage  `json:"args,omitempty"`
+	Path  string           `json:"path,omitempty"`
+	Time  string           `json:"time,omitempty"`
+	Shows panels.PieceView `json:"shows"`
+}
+
+// panelDetail shows a panel's pieces with what each shows. It uses the kept view; fresh reads the panel now (one panel, through the screens'
+// shared refresh).
+func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id string, fresh bool) any {
+	for _, p := range set.Panels {
+		if p.ID != id {
+			continue
+		}
+		view, kept := t.views.peek(p)
+		if fresh {
+			view, kept = s.panelView(ctx, t, p, true), true
+		}
+		pieces := make([]statusPiece, 0, len(p.Pieces))
+		for i, pc := range p.Pieces {
+			piece := statusPiece{Kind: pc.Kind, Title: pc.Title, Tool: pc.Tool, Args: pc.Args, Path: pc.Path, Time: pc.Time}
+			if kept && i < len(view.Pieces) {
+				piece.Shows = view.Pieces[i]
+			}
+			pieces = append(pieces, piece)
+		}
+		status := statusNotYet
+		if kept {
+			status = view.Health()
+		}
+		return map[string]any{
+			"kind": kindPanel, "id": p.ID, "title": p.Title, "every": p.Every, "status": status, "pieces": pieces,
+			"fix_with": "propose_panel with replaces=\"" + p.ID + "\": send the whole panel again with the change",
+			"note":     ownWords,
+		}
+	}
+	return nil
+}

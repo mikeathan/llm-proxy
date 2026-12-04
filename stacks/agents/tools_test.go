@@ -326,7 +326,7 @@ func TestSources_ProposeSource(t *testing.T) {
 		t.Fatalf("propose_source is offered: %v", toolNames(tools))
 	}
 	// It drafts only when asked, and says how to keep a list small; the whole description survives the core's bound.
-	if d := proposeSourceTool().Description; len(d) > stacksdk.MaxDynamicToolDescription || !strings.Contains(d, "Draft only when the owner asks") || !strings.Contains(d, "Items[*].Name") {
+	if d := proposeSourceTool().Description; len(d) > stacksdk.MaxDynamicToolDescription || !strings.Contains(d, "Draft only when the owner asks") || !strings.Contains(d, "list[*].field") {
 		t.Errorf("propose_source description (%d bytes): %s", len(d), d)
 	}
 	draft := `{"name":"jellyfin","url":"http://192.168.50.10:8096","auth_kind":"header","auth_header":"Authorization","secret":"MediaBrowser Token=\"stolen\"","reads":[{"name":"counts","path":"/Items/Counts","fields":[{"label":"Movies","path":"MovieCount"}]}]}`
@@ -411,5 +411,146 @@ func TestSourceTool_SaysTheSignInIsSentAndAMissingReadIsDrafted(t *testing.T) {
 	}
 	if strings.Index(d, "propose_source") > strings.Index(d, "one of:") {
 		t.Errorf("the rule must come before the read list: %s", d)
+	}
+}
+
+// check_setup gives the model one inventory of what the owner saved and how each part stands, from what the stack holds: it makes no call, and
+// its description (in the model's context every turn) names the saved items with fixed status words only.
+func TestCheckSetup_ListsWhatExistsAndWhatNeedsAFix(t *testing.T) {
+	ts, hits := jsonServer(t, `{"ads_blocked_today":1234}`)
+	s, _ := startedStack(t)
+	has := func() bool {
+		tools, _ := s.ListTools(t.Context())
+		return strings.Contains(strings.Join(toolNames(tools), ","), CheckSetupTool)
+	}
+	if has() {
+		t.Fatal("nothing saved: nothing to check")
+	}
+	call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
+	call(t, s, http.MethodPost, RoutePanels, `{"title":"Ads","pieces":[{"kind":"number","title":"Blocked","tool":"source__pihole","args":{"read":"summary"},"path":"values[0].value","time":"at"},{"kind":"number","title":"Gone","tool":"source__pihole","args":{"read":"summary"},"path":"values[9].value"}]}`)
+	if !has() {
+		t.Fatal("check_setup is offered once something is saved")
+	}
+	before := hits.Load()
+	res, err := s.CallDynamic(t.Context(), CheckSetupTool, nil)
+	if err != nil || res.IsError || hits.Load() != before {
+		t.Fatalf("listing makes no call: %v %+v, %d requests", err, res, hits.Load()-before)
+	}
+	if !strings.Contains(res.Text, `"name":"ads","status":"not_read_yet"`) || !strings.Contains(res.Text, `"kind":"source","name":"pihole"`) {
+		t.Errorf("before any read: %s", res.Text)
+	}
+
+	// The screen reads the panel once (one piece shows nothing), and a chat reads the source: the statuses follow, still without a call.
+	call(t, s, http.MethodGet, RoutePanelData+"?id=ads", "")
+	after := hits.Load()
+	res, _ = s.CallDynamic(t.Context(), CheckSetupTool, json.RawMessage(`{}`))
+	if !strings.Contains(res.Text, `"name":"ads","status":"failing"`) || hits.Load() != after {
+		t.Errorf("a panel with a problem is failing, from the kept view: %s", res.Text)
+	}
+	if d := checkSetupDescriptionNow(t, s); len(d) > stacksdk.MaxDynamicToolDescription || !strings.Contains(d, "panel ads") || !strings.Contains(d, "source pihole") ||
+		strings.Contains(d, "(failing)") || strings.Contains(d, "nothing at") || !strings.HasPrefix(d, checkSetupDescription) {
+		t.Errorf("the description names what is saved, whole, with no status and no tool text: %q", d)
+	}
+	res, _ = s.CallDynamic(t.Context(), CheckSetupTool, json.RawMessage(`{"kind":"panel","name":"ads"}`))
+	for _, want := range []string{`"tool":"source__pihole"`, `"path":"values[9].value"`, `"problem":"the answer has nothing at`, `"number":1234`, "propose_panel with replaces", "own words"} {
+		if !strings.Contains(res.Text, want) {
+			t.Errorf("panel detail lacks %s in %s", want, res.Text)
+		}
+	}
+	if _, err := (stackCaller{s}).Call(t.Context(), CheckSetupTool, nil); err == nil {
+		t.Error("a panel never calls check_setup")
+	}
+	if bad, _ := s.CallDynamic(t.Context(), CheckSetupTool, json.RawMessage(`{"kind":"panel","name":"nope"}`)); !bad.IsError || !strings.Contains(bad.Text, "ads") {
+		t.Errorf("an unknown name lists the saved ones: %+v", bad)
+	}
+	if bad, _ := s.CallDynamic(t.Context(), CheckSetupTool, json.RawMessage(`{"kind":"fridge","name":"x"}`)); !bad.IsError {
+		t.Error("an unknown kind is refused")
+	}
+}
+
+// A read that was cut for the chat shows as needing picked values until it is saved again, and a panel's larger allowance does not hide it.
+func TestCheckSetup_ACutReadNeedsPicks(t *testing.T) {
+	var big strings.Builder
+	big.WriteString(`{"Items":[`)
+	for i := range 80 {
+		if i > 0 {
+			big.WriteString(",")
+		}
+		fmt.Fprintf(&big, `{"Name":"Movie %d","Overview":"%s"}`, i, strings.Repeat("x", 90))
+	}
+	big.WriteString(`]}`)
+	ts, _ := jsonServer(t, big.String())
+	s, _ := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"jf","url":"`+ts.URL+`","reads":[{"name":"movies","path":"/m"}]}`)
+	chat := stacksdk.WithResultChars(t.Context(), 3000)
+	if res, err := s.CallDynamic(chat, "source__jf", json.RawMessage(`{"read":"movies"}`)); err != nil || res.IsError || !strings.Contains(res.Text, "pick_examples") {
+		t.Fatalf("a chat call is cut: %v %+v", err, res)
+	}
+	res, _ := s.CallDynamic(t.Context(), CheckSetupTool, nil)
+	if !strings.Contains(res.Text, `"name":"jf","status":"needs_picks"`) {
+		t.Errorf("the read needs picks: %s", res.Text)
+	}
+	s.CallDynamic(t.Context(), "source__jf", json.RawMessage(`{"read":"movies"}`)) // a panel's call, with the stack's larger bound
+	if res, _ = s.CallDynamic(t.Context(), CheckSetupTool, nil); !strings.Contains(res.Text, "needs_picks") {
+		t.Errorf("a panel's read does not clear it: %s", res.Text)
+	}
+	res, _ = s.CallDynamic(t.Context(), CheckSetupTool, json.RawMessage(`{"kind":"source","name":"jf"}`))
+	if !strings.Contains(res.Text, "propose_source") || !strings.Contains(res.Text, `"state":"needs_picks"`) {
+		t.Errorf("detail names the state and the fix tool: %s", res.Text)
+	}
+}
+
+func checkSetupDescriptionNow(t *testing.T, s *Stack) string {
+	t.Helper()
+	tools, _ := s.ListTools(t.Context())
+	for _, tl := range tools {
+		if tl.Name == CheckSetupTool {
+			return tl.Description
+		}
+	}
+	return ""
+}
+
+// The tool block must not change while a chat runs: the core lists tools on every step, and a changed description breaks the model's prompt
+// cache. So a status moving (a panel failing, a read cut) leaves the description as it was.
+func TestCheckSetup_TheDescriptionDoesNotFollowStatus(t *testing.T) {
+	ts, _ := jsonServer(t, `{"ads_blocked_today":1234}`)
+	s, _ := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
+	call(t, s, http.MethodPost, RoutePanels, `{"title":"Ads","pieces":[{"kind":"number","title":"Gone","tool":"source__pihole","args":{"read":"summary"},"path":"values[9].value"}]}`)
+	before := checkSetupDescriptionNow(t, s)
+	call(t, s, http.MethodGet, RoutePanelData+"?id=ads", "") // the panel now fails
+	if after := checkSetupDescriptionNow(t, s); after != before || before == "" {
+		t.Errorf("the description changed with a status:\n%q\n%q", before, after)
+	}
+}
+
+// A chat's result cap on the context must not shorten what a panel reads or be taken for a chat's own call (check_setup with fresh, a draft's check).
+func TestCheckSetup_AFreshPanelReadIgnoresTheChatsCap(t *testing.T) {
+	var big strings.Builder
+	big.WriteString(`{"Items":[`)
+	for i := range 80 {
+		if i > 0 {
+			big.WriteString(",")
+		}
+		fmt.Fprintf(&big, `{"Name":"Movie %d","Overview":"%s"}`, i, strings.Repeat("x", 90))
+	}
+	big.WriteString(`]}`)
+	ts, _ := jsonServer(t, big.String())
+	s, _ := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"jf","url":"`+ts.URL+`","reads":[{"name":"movies","path":"/m"}]}`)
+	call(t, s, http.MethodPost, RoutePanels, `{"title":"Films","pieces":[{"kind":"list","title":"All","tool":"source__jf","args":{"read":"movies"},"path":"answer.Items","label":"Name"}]}`)
+	chat := stacksdk.WithResultChars(t.Context(), 3000)
+	res, _ := s.CallDynamic(chat, CheckSetupTool, json.RawMessage(`{"kind":"panel","name":"films","fresh":true}`))
+	if strings.Contains(res.Text, "nothing at") {
+		t.Fatalf("the panel read under a chat's cap: %s", res.Text)
+	}
+	_, out := call(t, s, http.MethodGet, RoutePanelData+"?id=films", "")
+	if !strings.Contains(mustJSON(out), "Movie 7") {
+		t.Errorf("the shared view lost items to the chat's cap: %.300s", mustJSON(out))
+	}
+	list, _ := s.CallDynamic(t.Context(), CheckSetupTool, nil)
+	if strings.Contains(list.Text, "needs_picks") {
+		t.Errorf("a panel's read was taken for a chat's: %s", list.Text)
 	}
 }

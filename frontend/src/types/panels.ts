@@ -186,6 +186,8 @@ export interface PieceView {
   /** The reading's own time, as the tool gave it. */
   at?: string
   problem?: string
+  /** Why the last refresh did not replace this reading: the piece shows its last good reading and this note. */
+  kept?: string
 }
 
 export interface PanelView {

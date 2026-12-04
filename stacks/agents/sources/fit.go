@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
+	"llm-proxy-stacks/agents/pick"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -23,15 +25,20 @@ const (
 	minFit = 512
 	// maxShapeKeys bounds the keys named when an answer has no list to shorten.
 	maxShapeKeys = 40
+	// maxPickExamples bounds the value paths a cut list suggests.
+	maxPickExamples = 12
+	// maxPlainRunes is the longest text a field may have to be offered as a pick.
+	maxPlainRunes = 100
 )
 
 // redraftAdvice ends every note: the way to a smaller answer is a read that picks values, never another route to the address.
-const redraftAdvice = "Tell the owner this read needs picked values (for a list, paths such as Items[*].Name) and offer to redraft it with " +
-	stacksdk.ProposeSourceTool + " if they want; do not fetch this address another way."
+const redraftAdvice = "Say in one line why the list could not be shown, and offer the exact fix: a read of the same name that picks only the values the question " +
+	"needs (for a list, <list>[*].<field>, taken from pick_examples). Draft it with " + stacksdk.ProposeSourceTool +
+	" only when the owner says yes (nothing is saved until they save the card); do not fetch this address another way."
 
 // The notes a shortened answer carries.
 const (
-	listCutNote  = "The answer was too large for this chat, so only the first items are shown (see shown). " + redraftAdvice
+	listCutNote  = "The answer was too large for this chat, so only the first items are shown (see shown; pick_examples are paths this list's own fields allow). " + redraftAdvice
 	shapeCutNote = "The answer was too large for this chat and has no list to shorten, so only its top-level keys are shown. " + redraftAdvice
 	textCutNote  = "The answer was too large for this chat, so only its start is shown. " + redraftAdvice
 )
@@ -46,22 +53,28 @@ type listSlot struct {
 // ToolText is the reading as the model reads it: the fields, or the answer when the read picks none, within limit characters (the chat's
 // limit from stacksdk.ResultChars; zero or less means maxRawBytes).
 func (r Reading) ToolText(limit int) string {
+	text, _ := r.Fit(limit)
+	return text
+}
+
+// Fit is ToolText and whether the answer had to be shortened, so a caller can remember that a read needs picked values.
+func (r Reading) Fit(limit int) (string, bool) {
 	if limit <= 0 || limit > maxRawBytes {
 		limit = maxRawBytes
 	}
 	limit = max(limit-fitMargin, minFit)
 	if text, ok := encodeWithin(r.whole(), limit); ok {
-		return text
+		return text, false
 	}
 	if slot, ok := r.longestList(); ok {
 		if text, ok := r.fitList(slot, limit); ok {
-			return text
+			return text, true
 		}
 	}
 	if s, ok := r.Body.(string); ok && r.Values == nil {
-		return r.fitText(s, limit)
+		return r.fitText(s, limit), true
 	}
-	return r.shape(limit)
+	return r.shape(limit), true
 }
 
 func (r Reading) header() map[string]any {
@@ -133,8 +146,69 @@ func (r Reading) withFirst(s listSlot, n int) map[string]any {
 		out["answer"] = answer
 	}
 	out["shown"] = fmt.Sprintf("%d of %d items%s", n, len(s.items), slotName(r, s))
+	if picks := pickExamples(s); len(picks) > 0 {
+		out["pick_examples"] = picks
+	}
 	out["note"] = listCutNote
 	return out
+}
+
+// pickExamples are value paths the owner could pick from the list, built from the plain fields (text, number, yes/no) of its first item, so
+// a model that offers to redraft the read names real paths of this source and not a guess. The fields a person reads a list by (a name, a
+// title, a label, a year or date, a status) come first, and then the rest in key order, because an item can have dozens of fields and a
+// fixed count taken in key order would miss the ones that matter. A path the picker would refuse (a key with a dot or a bracket) is left
+// out. Only a list of the answer is covered: a list the read already picked has no path to build on here.
+func pickExamples(s listSlot) []string {
+	if s.value >= 0 || len(s.items) == 0 {
+		return nil
+	}
+	first, ok := s.items[0].(map[string]any)
+	if !ok {
+		return nil
+	}
+	prefix := s.key + "[*]."
+	var keys []string
+	for _, k := range slices.Sorted(maps.Keys(first)) {
+		if plainField(first[k]) {
+			keys = append(keys, k)
+		}
+	}
+	slices.SortStableFunc(keys, func(a, b string) int { return pickRank(a) - pickRank(b) })
+	var out []string
+	for _, k := range keys {
+		if _, err := pick.Parse(prefix + k); err != nil {
+			continue
+		}
+		out = append(out, prefix+k)
+		if len(out) == maxPickExamples {
+			break
+		}
+	}
+	return out
+}
+
+// plainField is a value a list line can show: short text, a number or yes/no. Long text is a description or a file path, not a label.
+func plainField(v any) bool {
+	switch x := v.(type) {
+	case string:
+		return utf8.RuneCountInString(x) <= maxPlainRunes
+	case float64, bool:
+		return true
+	}
+	return false
+}
+
+// labelWords are what a person reads a list by; a key containing one ranks first.
+var labelWords = []string{"name", "title", "label", "year", "date", "status"}
+
+func pickRank(key string) int {
+	k := strings.ToLower(key)
+	for _, w := range labelWords {
+		if strings.Contains(k, w) {
+			return 0
+		}
+	}
+	return 1
 }
 
 func slotName(r Reading, s listSlot) string {

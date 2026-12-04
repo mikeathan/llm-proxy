@@ -65,6 +65,23 @@ func (v *panelViews) entry(id string) *panelEntry {
 	return e
 }
 
+// peek is the kept view of a panel as it is saved now, without a refresh and without waiting for one that is running: false when none is kept
+// (never read, saved again since, or being read at this moment).
+func (v *panelViews) peek(p panels.Panel) (panels.View, bool) {
+	v.mu.Lock()
+	e, ok := v.m[p.ID]
+	v.mu.Unlock()
+	if !ok || !e.mu.TryLock() {
+		return panels.View{}, false
+	}
+	defer e.mu.Unlock()
+	key, _ := json.Marshal(p)
+	if e.key != string(key) || e.view.FetchedAt.IsZero() {
+		return panels.View{}, false
+	}
+	return e.view, true
+}
+
 // forget drops the kept data of panels no longer listed.
 func (v *panelViews) forget(keep []panels.Panel) {
 	v.mu.Lock()
@@ -90,7 +107,13 @@ func (s *Stack) panelView(ctx context.Context, t *toolsState, p panels.Panel, fr
 	}
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	e.view, e.key = panels.Resolve(ctx, p, stackCaller{s}, now), string(key)
+	next := panels.Resolve(ctx, p, stackCaller{s}, now)
+	if e.key == string(key) {
+		// The same panel as the kept one: a piece that found nothing this time keeps its last good reading and says why (a sensor silent for
+		// the window asked for is a gap, not a broken panel). A changed panel starts clean so its problems show.
+		next = next.KeepReadings(e.view)
+	}
+	e.view, e.key = next, string(key)
 	return e.view
 }
 

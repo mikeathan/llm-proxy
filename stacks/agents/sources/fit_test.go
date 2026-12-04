@@ -3,6 +3,7 @@ package sources
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,13 @@ func movie(i int) map[string]any {
 	for s := range streams {
 		streams[s] = map[string]any{"Codec": "subrip", "Language": "eng", "LocalizedDefault": "Default", "Index": s, "IsExternal": false}
 	}
-	return map[string]any{"Name": fmt.Sprintf("Movie %d", i), "Id": strings.Repeat("a", 32), "MediaStreams": streams}
+	item := map[string]any{"Name": fmt.Sprintf("Movie %d", i), "ProductionYear": 2000.0 + float64(i), "Id": strings.Repeat("a", 32), "MediaStreams": streams,
+		"Overview": strings.Repeat("a long synopsis ", 8), "Path": "x", "odd.key": "dot", "a[0]": "bracket"}
+	// A real item has dozens of plain fields; those sorting before the useful ones must not crowd them out.
+	for _, k := range []string{"CanDelete", "CanDownload", "Container", "CriticRating", "DateLike", "DisplayPreferencesId", "Etag", "HasSubtitles", "IsFolder", "LocationType", "MediaType", "PlayAccessKind", "SortKey", "Type"} {
+		item[k] = true
+	}
+	return item
 }
 
 func TestToolText_FitsTheChat(t *testing.T) {
@@ -47,7 +54,7 @@ func TestToolText_FitsTheChat(t *testing.T) {
 				}
 			}},
 		{name: "a large list keeps whole items and its count", reading: Reading{Source: "jf", Read: "movies", Body: map[string]any{"Items": items, "TotalRecordCount": 50.0}}, limit: 3000,
-			want: []string{"of 50 items of Items", stacksdk.ProposeSourceTool, "do not fetch this address another way", "Items[*].Name"},
+			want: []string{"of 50 items of Items", stacksdk.ProposeSourceTool, "do not fetch this address another way", "pick_examples"},
 			check: func(t *testing.T, out map[string]any) {
 				answer := out["answer"].(map[string]any)
 				kept := answer["Items"].([]any)
@@ -57,6 +64,21 @@ func TestToolText_FitsTheChat(t *testing.T) {
 				if !strings.HasPrefix(out["shown"].(string), fmt.Sprint(len(kept))+" of 50") {
 					t.Errorf("shown names what was kept: %v", out["shown"])
 				}
+				// The paths to pick come from the items' own plain fields, so the model's offer is exact for any source; a nested list is no pick.
+				examples, _ := out["pick_examples"].([]any)
+				for _, want := range []any{"Items[*].Name", "Items[*].ProductionYear"} {
+					if !slices.Contains(examples, want) {
+						t.Errorf("pick_examples lacks %v (labels rank first, past the fields that sort before them): %v", want, examples)
+					}
+				}
+				for _, bad := range []any{"Items[*].MediaStreams", "Items[*].Overview", "Items[*].odd.key", "Items[*].a[0]"} {
+					if slices.Contains(examples, bad) {
+						t.Errorf("pick_examples offers %v, which is no plain field or no valid path: %v", bad, examples)
+					}
+				}
+				if len(examples) > maxPickExamples {
+					t.Errorf("too many examples: %d", len(examples))
+				}
 			}},
 		{name: "a picked list is shortened the same way", reading: Reading{Source: "jf", Read: "names", Values: []Value{{Label: "Names", Value: names}, {Label: "Total", Value: 2000.0}}}, limit: 3000,
 			want: []string{"of 2000 items of Names"}},
@@ -64,10 +86,10 @@ func TestToolText_FitsTheChat(t *testing.T) {
 			want: []string{"no list to shorten", "key000"}},
 		{name: "a long text keeps its start", reading: Reading{Source: "jf", Read: "log", Body: strings.Repeat("line\n", 5000)}, limit: 3000,
 			want: []string{"only its start is shown", "line"}},
-		{name: "no limit means the stack's own bound", reading: Reading{Source: "jf", Read: "movies", Body: map[string]any{"Items": items}}, limit: 0,
+		{name: "no limit means the stack's own bound", reading: Reading{Source: "jf", Read: "movies", Body: map[string]any{"Items": items[:30]}}, limit: 0,
 			check: func(t *testing.T, out map[string]any) {
 				if out["note"] != nil {
-					t.Errorf("50 movies fit in %d bytes: %v", maxRawBytes, out["shown"])
+					t.Errorf("30 movies fit in %d bytes: %v", maxRawBytes, out["shown"])
 				}
 			}},
 	}
@@ -91,5 +113,23 @@ func TestToolText_FitsTheChat(t *testing.T) {
 				tc.check(t, out)
 			}
 		})
+	}
+}
+
+// Fit says whether the answer was cut, so a caller can remember that a read needs picked values.
+func TestReading_FitSaysWhetherItCut(t *testing.T) {
+	items := make([]any, 50)
+	for i := range items {
+		items[i] = movie(i)
+	}
+	big := Reading{Source: "jf", Read: "movies", Body: map[string]any{"Items": items}}
+	if _, cut := big.Fit(3000); !cut {
+		t.Error("a large answer is cut")
+	}
+	if text, cut := big.Fit(3000); text != big.ToolText(3000) || !cut {
+		t.Error("ToolText is the text Fit gives")
+	}
+	if _, cut := (Reading{Source: "jf", Read: "n", Body: map[string]any{"N": 1.0}}).Fit(3000); cut {
+		t.Error("a small answer is not cut")
 	}
 }
