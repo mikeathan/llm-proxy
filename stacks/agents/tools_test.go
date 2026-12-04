@@ -625,3 +625,50 @@ func TestDraftTools_DraftWithoutAskingFirst(t *testing.T) {
 		}
 	}
 }
+
+// A read that fails on the service's certificate hands the certificate on, so the screen can offer to trust it; saving it keeps the public PEM and
+// the list shows who it names (ADR-0111). Nothing but the handshake reached the service, so no sign-in value left.
+func TestSources_AnUntrustedCertificateIsOfferedAndTheTrustedOneIsKept(t *testing.T) {
+	var hits atomic.Int32
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	t.Cleanup(ts.Close)
+	s, _ := startedStack(t)
+
+	body := `{"url":"` + ts.URL + `","auth_kind":"bearer","secret":"k1","reads":[` + summaryRead + `]}`
+	status, out := call(t, s, http.MethodPost, RouteSourcesTest, body)
+	untrusted, _ := out["untrusted"].(map[string]any)
+	cert, _ := untrusted["certificate"].(map[string]any)
+	if status != http.StatusOK || out["ok"] == true || cert == nil || cert["fingerprint"] == "" || cert["pem"] == "" || out["problem"] != "the service's certificate is not trusted" {
+		t.Fatalf("an unknown certificate is its own failure, with the certificate: %d %v", status, out)
+	}
+	if hits.Load() != 0 || strings.Contains(fmt.Sprint(out), ts.URL) {
+		t.Errorf("only the handshake reached the service (%d requests), and its address is never in the answer", hits.Load())
+	}
+	status, out = call(t, s, http.MethodPost, RouteSourcesDiscover, body)
+	if u, _ := out["untrusted"].(map[string]any); status != http.StatusOK || u == nil {
+		t.Errorf("a search for reads offers the certificate too: %d %v", status, out)
+	}
+
+	save := `{"name":"pt","url":"` + ts.URL + `","auth_kind":"bearer","secret":"k1","cert_pem":` + strconvQuote(cert["pem"].(string)) + `,"reads":[` + summaryRead + `]}`
+	status, out = call(t, s, http.MethodPost, RouteSources, save)
+	shown, _ := out["certificate"].(map[string]any)
+	if status != http.StatusCreated || shown == nil || shown["fingerprint"] != cert["fingerprint"] || out["cert_pem"] != strings.TrimSpace(cert["pem"].(string)) {
+		t.Fatalf("the trusted certificate is saved and shown: %d %v", status, out)
+	}
+	bad := strings.Replace(save, `"name":"pt"`, `"name":"pk"`, 1)
+	bad = strings.Replace(bad, `"cert_pem":`, `"cert_pem":"-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----\n","x":`, 1)
+	if status, out = call(t, s, http.MethodPost, RouteSources, bad); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out), "never a key") {
+		t.Errorf("a key pasted as the certificate is refused and never saved: %d %v", status, out)
+	}
+}
+
+func strconvQuote(s string) string { b, _ := json.Marshal(s); return string(b) }
+
+// A drafted source never carries a certificate of its own: a prompt-injected answer could plant one, and the owner would then be one Save from trusting it.
+func TestProposeSource_AModelCannotSupplyACertificate(t *testing.T) {
+	s, _ := startedStack(t)
+	res := s.proposeSource(s.w.settings(t.Context()), json.RawMessage(`{"name":"pt","url":"https://192.168.50.10:9443","cert_pem":"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----","reads":[`+summaryRead+`]}`))
+	if res.IsError || strings.Contains(string(res.Card.Data), "cert_pem") || strings.Contains(string(res.Card.Data), "certificate") {
+		t.Fatalf("the draft carries no certificate: %v %s", res.IsError, res.Card.Data)
+	}
+}

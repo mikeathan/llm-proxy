@@ -88,7 +88,9 @@ type Source struct {
 	URL     string         `json:"url"`
 	Enabled bool           `json:"enabled"`
 	Auth    mcpclient.Auth `json:"auth,omitzero"`
-	Reads   []Read         `json:"reads,omitempty"`
+	// CertPEM is the one certificate an https service must present (cert.go); empty trusts the certificates the system trusts.
+	CertPEM string `json:"cert_pem,omitempty"`
+	Reads   []Read `json:"reads,omitempty"`
 }
 
 func invalid(format string, a ...any) error {
@@ -100,6 +102,10 @@ func (s Source) Normalize() Source {
 	s.Name = strings.TrimSpace(s.Name)
 	s.About = strings.Join(strings.Fields(s.About), " ")
 	s.URL = strings.TrimSpace(s.URL)
+	s.CertPEM = strings.TrimSpace(s.CertPEM)
+	if c, err := ParseCertificate(s.CertPEM, time.Time{}); err == nil {
+		s.CertPEM = strings.TrimSpace(c.PEM) // a chain pasted whole keeps the service's own certificate
+	}
 	reads := make([]Read, len(s.Reads))
 	for i, r := range s.Reads {
 		r.Name = strings.TrimSpace(r.Name)
@@ -146,6 +152,14 @@ func (s Source) validateService() (*url.URL, error) {
 	}
 	if err := s.Auth.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, strings.TrimPrefix(err.Error(), mcpclient.ErrInvalid.Error()+": "))
+	}
+	if s.CertPEM != "" {
+		if base.Scheme != "https" {
+			return nil, invalid("a trusted certificate belongs to an https address")
+		}
+		if _, err := ParseCertificate(s.CertPEM, time.Time{}); err != nil {
+			return nil, err
+		}
 	}
 	return base, nil
 }
@@ -477,8 +491,9 @@ func cacheKey(s Source, rd Read) string {
 	b, _ := json.Marshal(struct {
 		URL  string
 		Auth mcpclient.Auth
+		Cert string
 		Read Read
-	}{s.URL, s.Auth, rd})
+	}{s.URL, s.Auth, s.CertPEM, rd})
 	return string(b)
 }
 
@@ -637,7 +652,7 @@ func (r *Reader) get(ctx context.Context, s Source, addr string) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	raw, status, contentType, err := r.send(ctx, headers, addr, maxBodyBytes)
+	raw, status, contentType, err := r.send(ctx, s, headers, addr, maxBodyBytes)
 	switch {
 	case errors.Is(err, errOverLimit):
 		return nil, ErrTooLarge
@@ -660,15 +675,15 @@ func (r *Reader) get(ctx context.Context, s Source, addr string) (any, error) {
 var errOverLimit = errors.New("the answer is over the bound")
 
 // request is send without the answer's type.
-func (r *Reader) request(ctx context.Context, headers map[string]string, addr string, limit int) ([]byte, int, error) {
-	raw, status, _, err := r.send(ctx, headers, addr, limit)
+func (r *Reader) request(ctx context.Context, s Source, headers map[string]string, addr string, limit int) ([]byte, int, error) {
+	raw, status, _, err := r.send(ctx, s, headers, addr, limit)
 	return raw, status, err
 }
 
 // send makes one GET through the guard with the given headers and reads at most limit bytes of the answer. Its failures are fixed phrases:
 // the transport's own error names the address, so it is never handed on.
-func (r *Reader) send(ctx context.Context, headers map[string]string, addr string, limit int) ([]byte, int, string, error) {
-	hc, err := r.http.Client(stacksdk.HTTPOptions{})
+func (r *Reader) send(ctx context.Context, s Source, headers map[string]string, addr string, limit int) ([]byte, int, string, error) {
+	hc, err := r.http.Client(stacksdk.HTTPOptions{PinSHA256: s.pinOf()})
 	if err != nil {
 		return nil, 0, "", ErrUnreachable
 	}
@@ -682,7 +697,7 @@ func (r *Reader) send(ctx context.Context, headers map[string]string, addr strin
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, 0, "", failureOf(ctx, err)
+		return nil, 0, "", r.failureOf(ctx, s, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
@@ -690,7 +705,7 @@ func (r *Reader) send(ctx context.Context, headers map[string]string, addr strin
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
-		return nil, 0, "", failureOf(ctx, err)
+		return nil, 0, "", r.failureOf(ctx, s, err)
 	}
 	if len(raw) > limit {
 		return nil, resp.StatusCode, "", errOverLimit
@@ -727,8 +742,11 @@ func (r *Reader) headers(ctx context.Context, s Source) (map[string]string, erro
 }
 
 // failureOf turns a transport failure into a fixed phrase: the error itself names the address, so it is never handed on.
-func failureOf(ctx context.Context, err error) error {
+func (r *Reader) failureOf(ctx context.Context, s Source, err error) error {
 	var coded *stacksdk.Error
+	if failure, ok := untrusted(err, s, r.now()); ok {
+		return failure
+	}
 	switch {
 	case errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return ErrTimeout

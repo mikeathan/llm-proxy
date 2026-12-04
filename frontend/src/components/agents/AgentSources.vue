@@ -114,7 +114,7 @@ const fix = () => current.value && ask(fixSourcePrompt(current.value, m.tested.v
 <template>
   <section class="flex flex-col gap-3" data-test="agent-sources" aria-labelledby="sources-heading">
     <h2 id="sources-heading" class="sr-only">{{ SOURCES_TITLE }}</h2>
-    <p class="m-0 flex items-center gap-1 text-muted">{{ SOURCES_LINE }}<InfoTip :text="SOURCES_INTRO" :label="`About ${SOURCES_TITLE}`" /></p>
+    <p v-if="!list.length" class="m-0 flex items-center gap-1 text-muted" data-test="sources-line">{{ SOURCES_LINE }}<InfoTip :text="SOURCES_INTRO" :label="`About ${SOURCES_TITLE}`" /></p>
     <Callout v-if="m.answer.value && !m.answer.value.enabled" tone="warning" :title="SOURCES_OFF_TITLE" data-test="sources-off">
       {{ SOURCES_OFF_BODY }}
       <template #actions><RouterLink :to="toAgents('modules')" class="text-[length:var(--text-small)] text-accent-info-text underline">Open Modules</RouterLink></template>

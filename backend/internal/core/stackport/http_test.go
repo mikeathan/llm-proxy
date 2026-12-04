@@ -2,8 +2,10 @@ package stackport
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/pem"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -116,5 +118,40 @@ func TestHTTP_ThereIsNoOverallTimeoutSoAStreamIsNotCut(t *testing.T) {
 	c, _ := HTTP{Dial: countingDial(new(atomic.Int32))}.Client(stacksdk.HTTPOptions{})
 	if c.Timeout != 0 {
 		t.Fatalf("timeout = %v", c.Timeout)
+	}
+}
+
+func TestHTTP_APinnedCertificateIsTrustedWhateverItsNames(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	defer srv.Close()
+	leaf := srv.Certificate().Raw
+	sum := sha256.Sum256(leaf)
+
+	plain, _ := HTTP{Dial: countingDial(new(atomic.Int32))}.Client(stacksdk.HTTPOptions{})
+	_, err := plain.Get(srv.URL)
+	var verify *tls.CertificateVerificationError
+	if !errors.As(err, &verify) || len(verify.UnverifiedCertificates) == 0 || string(verify.UnverifiedCertificates[0].Raw) != string(leaf) {
+		t.Fatalf("an unknown certificate must fail with the certificate it presented, got %v", err)
+	}
+
+	pinned, err := HTTP{Dial: countingDial(new(atomic.Int32))}.Client(stacksdk.HTTPOptions{PinSHA256: sum[:]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := pinned.Get(srv.URL)
+	if err != nil {
+		t.Fatalf("the pinned certificate must be accepted: %v", err)
+	}
+	resp.Body.Close()
+
+	other := sha256.Sum256([]byte("another certificate"))
+	wrong, _ := HTTP{Dial: countingDial(new(atomic.Int32))}.Client(stacksdk.HTTPOptions{PinSHA256: other[:]})
+	_, err = wrong.Get(srv.URL)
+	if !errors.As(err, &verify) || len(verify.UnverifiedCertificates) == 0 {
+		t.Fatalf("a different certificate must be refused and still be handed on, got %v", err)
+	}
+
+	if _, err := (HTTP{}).Client(stacksdk.HTTPOptions{PinSHA256: []byte("short")}); stacksdk.CodeOf(err) != stacksdk.CodeInvalid {
+		t.Fatalf("a pin that is not 32 bytes must be refused, got %v", err)
 	}
 }

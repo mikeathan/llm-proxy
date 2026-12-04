@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, nextTick, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { SourcesService } from "../../services/agents/sourcesService"
 import { isPassphraseRefused } from "../../services/httpClient"
@@ -9,13 +9,14 @@ import {
   SOURCE_DISCOVER, SOURCE_DISCOVER_RUN, SOURCE_DISCOVER_FILTER, SOURCE_DISCOVER_HINT, SOURCE_DISCOVER_PATH, sourceDiscoverAdd, sourceDiscoverFound, sourceDiscoverMore,
   sourceDiscoverNeed,
 } from "../../constants/panels"
+import SourceUntrusted from "./SourceUntrusted.vue"
 import TrustFindings from "./TrustFindings.vue"
-import type { SourceCandidate, SourceDiscoverAnswer, SourceForm } from "../../types/panels"
+import type { SourceCandidate, SourceCertificate, SourceDiscoverAnswer, SourceForm } from "../../types/panels"
 
 // Finds a service's reads in its own API description (ADR-0099). The server fetches the description with the form's address and key (the
 // passphrase is asked, as for Test) and lists the GET operations that need no value; the owner ticks the ones to add. Nothing is saved here.
 const props = defineProps<{ form: SourceForm; canRun: boolean; room: number }>()
-const emit = defineEmits<{ add: [reads: SourceCandidate[]] }>()
+const emit = defineEmits<{ add: [reads: SourceCandidate[]]; trust: [certificate: SourceCertificate] }>()
 
 const open = ref(false)
 const specPath = ref("")
@@ -42,6 +43,13 @@ async function run() {
   } finally {
     running.value = false
   }
+}
+
+// Trusting the certificate puts it in the form (the detail does that); once the form has it, the search is made again.
+async function trust(certificate: SourceCertificate) {
+  emit("trust", certificate)
+  await nextTick()
+  await run()
 }
 
 function toggle(path: string, on: boolean) {
@@ -71,6 +79,7 @@ function addPicked() {
       <BaseButton variant="secondary" size="sm" class-name="min-h-11" :loading="running" :disabled="!canRun || running" data-test="source-discover-run" @click="run">{{ SOURCE_DISCOVER_RUN }}</BaseButton>
     </div>
     <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ SOURCE_DISCOVER_HINT }}</p>
+    <SourceUntrusted v-if="answer?.untrusted" :untrusted="answer.untrusted" @trust="trust" />
     <p v-if="answer && !answer.ok" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error break-words" data-test="source-discover-problem">{{ answer.problem }}</p>
     <template v-if="found">
       <p class="m-0 text-[length:var(--text-small)] text-secondary" data-test="source-discover-found">{{ sourceDiscoverFound(found.reads.length, found.title, found.version) }}</p>

@@ -1,7 +1,6 @@
 // Words of the Agents · Tools extras (ADR-0110): the trust check, undo, idle items and value watches.
 
 export const TRUST_TITLE = 'Worth a look before saving'
-export const TRUST_NOTE_TITLE = 'Good to know'
 
 export const REMOVED_TITLE = 'Recently removed'
 export const REMOVED_RESTORE = 'Restore'

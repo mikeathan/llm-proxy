@@ -2,6 +2,7 @@
 import { computed } from "vue"
 import FormField from "../common/forms/FormField.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
+import SourceCertificate from "./SourceCertificate.vue"
 import {
   SOURCE_AUTH_LABEL, SOURCE_AUTH_LABELS, SOURCE_FIELD_ABOUT, SOURCE_FIELD_ABOUT_HINT, SOURCE_FIELD_HEADER, SOURCE_FIELD_NAME, SOURCE_FIELD_NAME_HINT, SOURCE_FIELD_SECRET,
   SOURCE_FIELD_URL, SOURCE_FIELD_URL_HINT,
@@ -11,7 +12,7 @@ import type { ChoiceOption } from "../../types/ui"
 
 // The Connection section of a source: what it is called, where it is, and how it signs in. The key is typed here and sent once: the server seals
 // it and never sends it back (the rules for keeping or asking again are the detail's, which tells this part what to say in `secretHint`).
-const props = defineProps<{ modelValue: SourceForm; editing: boolean; secretHint: string; errors?: Partial<Record<"name" | "url" | "header" | "secret", string>> }>()
+const props = defineProps<{ modelValue: SourceForm; editing: boolean; secretHint: string; errors?: Partial<Record<"name" | "url" | "header" | "secret" | "cert", string>> }>()
 const emit = defineEmits<{ (e: "update:modelValue", form: SourceForm): void }>()
 
 const set = <K extends keyof SourceForm>(key: K, value: SourceForm[K]) => emit("update:modelValue", { ...props.modelValue, [key]: value })
@@ -56,5 +57,6 @@ const needsSecret = computed(() => props.modelValue.auth_kind !== "none")
         </template>
       </FormField>
     </div>
+    <SourceCertificate :model-value="modelValue" :error="errors?.cert" @update:model-value="emit('update:modelValue', $event)" />
   </div>
 </template>

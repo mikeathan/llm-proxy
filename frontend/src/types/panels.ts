@@ -20,6 +20,25 @@ export interface SourceRead {
   fields?: SourceField[]
 }
 
+/** A certificate as the owner is shown it, to decide whether to trust it. */
+export interface SourceCertificate {
+  pem: string
+  subject: string
+  issuer: string
+  names?: string[]
+  expires: string
+  expired?: boolean
+  /** SHA-256 as pairs of hex digits, the way a service's own screen shows it. */
+  fingerprint: string
+  self_signed?: boolean
+}
+
+/** A read that failed on the service's certificate: the certificate it presented, and whether the source already trusted another. */
+export interface SourceUntrusted {
+  certificate: SourceCertificate
+  changed?: boolean
+}
+
 /** One saved source (a service) as the server shows it: its base address, sign-in and reads; never the sign-in value. */
 export interface HttpSource {
   name: string
@@ -32,6 +51,9 @@ export interface HttpSource {
   has_secret: boolean
   reads: SourceRead[]
   tool: string
+  /** The one certificate an https service must present (public PEM), and who it names; absent when the source trusts none. */
+  cert_pem?: string
+  certificate?: SourceCertificate
   /** What the trust check found about the entry. */
   findings?: TrustFinding[]
 }
@@ -50,6 +72,8 @@ export interface SourceBody {
   auth_kind?: SourceAuthKind
   auth_header?: string
   secret?: string
+  /** The certificate to trust; empty trusts what the system trusts. Always sent, so removing it saves. */
+  cert_pem?: string
   reads?: SourceRead[]
   /** The read the test route makes; the first when empty. */
   read?: string
@@ -68,6 +92,7 @@ export interface SourceCandidate {
 export interface SourceDiscoverAnswer {
   ok: boolean
   problem?: string
+  untrusted?: SourceUntrusted
   found?: {
     spec_path: string
     title?: string
@@ -91,6 +116,8 @@ export interface SourceTestAnswer {
   ok: boolean
   read?: string
   problem?: string
+  /** Set when the problem is the service's certificate: it can be trusted, then the read tried again. */
+  untrusted?: SourceUntrusted
   warning?: string
   values?: SourceValue[]
   /** The decoded answer when it is JSON and small enough to draw as a tree. */
@@ -236,6 +263,8 @@ export interface SourceDraft {
   host: string
   auth_kind: SourceAuthKind
   auth_header?: string
+  cert_pem?: string
+  certificate?: SourceCertificate
   reads: SourceRead[]
   changes?: boolean
 }
@@ -266,6 +295,10 @@ export interface SourceForm {
   auth_kind: SourceAuthKind
   auth_header: string
   secret: string
+  /** The certificate to trust, as PEM text; empty for none. */
+  cert_pem: string
+  /** Who it names, when known (from the server or from a certificate just trusted); never sent. */
+  cert_info?: SourceCertificate
   reads: SourceReadForm[]
 }
 
@@ -285,7 +318,7 @@ export interface TableSort { col: number; dir: SortDir }
 
 /** One thing a source form still needs before it can be saved: which field, and the words that say what to fill in. */
 export interface SourceProblem {
-  field: 'name' | 'url' | 'header' | 'secret' | 'reads' | 'read-name' | 'read-path'
+  field: 'name' | 'url' | 'header' | 'secret' | 'cert' | 'reads' | 'read-name' | 'read-path'
   text: string
   /** The read it is about (its place in the form), for the read fields. */
   read?: number

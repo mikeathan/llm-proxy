@@ -1,5 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import { blankSourceForm, bodyOf, childPath, formOf, labelOf, nameableKey, readLine, addCandidates } from '../../domain/sources'
+import { certificateShaped, sourceProblems } from '../../domain/sourceChecks'
+
+const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----'
+
+describe('a source certificate', () => {
+  it('is sent with an https address, always (empty removes it), and never with plain http', () => {
+    const f = { ...blankSourceForm(), name: 'pt', url: 'https://192.168.50.10:9443', cert_pem: ` ${PEM}\n ` }
+    expect(bodyOf(f).cert_pem).toBe(PEM)
+    expect(bodyOf({ ...f, cert_pem: '' })).toHaveProperty('cert_pem', '')
+    expect(bodyOf({ ...f, url: 'http://192.168.50.10:9000' }).cert_pem).toBe('')
+  })
+
+  it('comes back into the form with who it names, and is checked for shape before Save', () => {
+    const info = { pem: PEM, subject: 'portainer', issuer: 'portainer', expires: '2030-04-14T15:00:18Z', fingerprint: 'AA:BB' }
+    const form = formOf({ name: 'pt', url: 'https://x', host: 'x', enabled: true, auth_kind: 'none', has_secret: false, reads: [{ name: 'a', path: '/a' }], tool: 'source__pt', cert_pem: PEM, certificate: info })
+    expect(form.cert_pem).toBe(PEM)
+    expect(form.cert_info).toEqual(info)
+    expect(certificateShaped(PEM)).toBe(true)
+    expect(certificateShaped(`${PEM}\n-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----`)).toBe(false)
+    expect(certificateShaped('hello')).toBe(false)
+    const ok = { ...blankSourceForm(), name: 'pt', url: 'https://x', cert_pem: PEM, reads: [{ name: 'a', from: '', path: '/a', about: '', fields: [] }] }
+    expect(sourceProblems(ok, false)).toEqual([])
+    expect(sourceProblems({ ...ok, cert_pem: 'hello' }, false).map((p) => p.field)).toEqual(['cert'])
+  })
+})
 
 describe('the source form', () => {
   it('sends each read, without values that have no path', () => {
@@ -8,7 +33,7 @@ describe('the source form', () => {
       reads: [{ name: ' counts ', from: '', path: ' /Items/Counts ', about: '', fields: [{ label: 'Movies', path: ' MovieCount ', unit: '' }, { label: 'x', path: ' ' }] }],
     }
     expect(bodyOf(f)).toEqual({
-      name: 'jellyfin', about: '', url: 'http://192.168.50.10:8096', auth_kind: 'bearer',
+      name: 'jellyfin', about: '', url: 'http://192.168.50.10:8096', auth_kind: 'bearer', cert_pem: '',
       reads: [{ name: 'counts', path: '/Items/Counts', fields: [{ label: 'Movies', path: 'MovieCount' }] }],
     })
     expect(bodyOf({ ...f, secret: 'k' }).secret).toBe('k')

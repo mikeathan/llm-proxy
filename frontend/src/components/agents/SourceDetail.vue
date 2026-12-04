@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, nextTick, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Disclosure from "../common/layout/Disclosure.vue"
 import SourceConnection from "./SourceConnection.vue"
@@ -12,7 +12,7 @@ import {
   SOURCE_CANCEL, SOURCE_CONNECTION, SOURCE_DISCARD, SOURCE_REMOVE, SOURCE_SAVE_ADD, SOURCE_SAVE_EDIT, SOURCE_SECRET_HOST_CHANGED, SOURCE_SECRET_KEEP, SOURCE_SECRET_NEW,
   SOURCE_TURN_OFF, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary,
 } from "../../constants/panels"
-import type { HttpSource, SourceForm, SourceTestAnswer } from "../../types/panels"
+import type { HttpSource, SourceCertificate, SourceForm, SourceTestAnswer } from "../../types/panels"
 
 // One source, open: a header (its name, where it is, on or off, Remove), then Connection (name, address, sign-in) and Reads, then a save row that
 // appears once something changed. A saved source opens with Connection folded to one line; a new one opens it, because that is where it starts.
@@ -41,11 +41,11 @@ const secretHint = computed(() => (changedSignIn.value && needsSecret.value && p
 const problems = computed(() => sourceProblems(props.modelValue, secretRequired.value))
 const attempted = ref(false)
 const nudge = ref(0)
-const CONNECTION_FIELDS = ["name", "url", "header", "secret"]
+const CONNECTION_FIELDS = ["name", "url", "header", "secret", "cert"]
 const connectionErrors = computed(() => {
   if (!attempted.value) return undefined
   const text = (field: string) => problems.value.find((p) => p.field === field)?.text
-  return { name: text("name"), url: text("url"), header: text("header"), secret: text("secret") }
+  return { name: text("name"), url: text("url"), header: text("header"), secret: text("secret"), cert: text("cert") }
 })
 const needed = computed(() => stillNeeded(problems.value))
 function trySave() {
@@ -59,6 +59,14 @@ function trySave() {
 const canTest = computed(() => props.modelValue.url.trim() !== "" && (!secretRequired.value || props.modelValue.secret !== ""))
 const title = computed(() => props.current?.name || props.modelValue.name.trim() || "New source")
 const summary = computed(() => connectionSummary(props.modelValue, !!props.current?.has_secret))
+// "Trust this certificate" on a failed read puts the certificate in the form and tries that read again (a search for reads has no read to retry:
+// it runs itself). Nothing is saved: the form is dirty until Save.
+async function trust(certificate: SourceCertificate, read = "") {
+  emit("update:modelValue", { ...props.modelValue, cert_pem: certificate.pem, cert_info: certificate })
+  if (!read) return
+  await nextTick()
+  emit("test", read)
+}
 const showSave = computed(() => props.dirty || !editing.value)
 </script>
 
@@ -68,7 +76,7 @@ const showSave = computed(() => props.dirty || !editing.value)
       <div class="flex min-w-0 flex-col gap-0.5">
         <h3 class="m-0 truncate font-mono text-[length:var(--text-heading)] font-semibold text-primary">{{ title }}</h3>
         <p v-if="current" class="m-0 flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-muted">
-          <span>{{ current.host }}</span><span class="font-mono text-faint">{{ current.tool }}</span>
+          <span>{{ current.host }}</span>
           <span v-if="!current.enabled" class="text-state-running">off</span>
           <span v-if="dirty" class="text-state-running" data-test="source-unsaved">{{ SOURCE_UNSAVED }}</span>
         </p>
@@ -83,11 +91,11 @@ const showSave = computed(() => props.dirty || !editing.value)
     <IdleNote v-if="current" kind="source" :name="current.name" />
     <SourceWatches v-if="current" :source="current" />
 
-    <Disclosure v-model:open="connectionOpen" :title="SOURCE_CONNECTION" :summary="summary">
+    <Disclosure v-model:open="connectionOpen" quiet :title="SOURCE_CONNECTION" :summary="summary">
       <SourceConnection :model-value="modelValue" :editing="editing" :secret-hint="secretHint" :errors="connectionErrors" @update:model-value="emit('update:modelValue', $event)" />
     </Disclosure>
 
-    <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :test="test" :tested-read="testedRead" :problems="problems" :shown="attempted" :nudge="nudge" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" />
+    <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :test="test" :tested-read="testedRead" :problems="problems" :shown="attempted" :nudge="nudge" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" @trust="(c, retest) => trust(c, retest ? testedRead : '')" />
 
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="source-form-error">{{ error }}</p>
 

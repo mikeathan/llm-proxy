@@ -41,11 +41,13 @@ type ValueWatchSetting struct {
 // HTTPSourceSetting is one HTTP source as the Agents stack keeps it (ADR-0098): a service's base address, its sign-in (the value sealed) and
 // its named reads.
 type HTTPSourceSetting struct {
-	Name    string              `yaml:"name" json:"name"`
-	About   string              `yaml:"about,omitempty" json:"about,omitempty"`
-	URL     string              `yaml:"url" json:"url"`
-	Enabled bool                `yaml:"enabled" json:"enabled"`
-	Auth    ToolAuthSetting     `yaml:"auth,omitempty" json:"auth,omitzero"`
+	Name    string          `yaml:"name" json:"name"`
+	About   string          `yaml:"about,omitempty" json:"about,omitempty"`
+	URL     string          `yaml:"url" json:"url"`
+	Enabled bool            `yaml:"enabled" json:"enabled"`
+	Auth    ToolAuthSetting `yaml:"auth,omitempty" json:"auth,omitzero"`
+	// CertPEM is the one certificate an https service must present (ADR-0111): public text, kept beside the address.
+	CertPEM string              `yaml:"cert_pem,omitempty" json:"cert_pem,omitempty"`
 	Reads   []SourceReadSetting `yaml:"reads,omitempty" json:"reads,omitempty"`
 }
 
