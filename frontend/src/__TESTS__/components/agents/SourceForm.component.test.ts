@@ -59,14 +59,11 @@ describe('SourceForm', () => {
     expect(w.text()).toContain('none of the values')
   })
 
-  it('divides a value by a number the owner types, and typing nothing takes it away again', async () => {
-    const { w, model } = mountForm({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', path: '/m', about: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'min' }] }] } })
-    const box = w.get('[data-test="source-field-divide"]')
-    await box.setValue('600000000')
-    expect(model.value.reads[0]!.fields[0]).toEqual({ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'min', divide: 600000000 })
-    await box.setValue('')
-    expect(model.value.reads[0]!.fields[0]).not.toHaveProperty('divide')
-    await box.setValue('-5')
-    expect(model.value.reads[0]!.fields[0]).not.toHaveProperty('divide')
+  it('has no unit or divide boxes (a card sets how a number is shown), and editing a label keeps a saved conversion', async () => {
+    const { w, model } = mountForm({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', path: '/m', about: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'min', divide: 600000000 }] }] } })
+    expect(w.find('[data-test="source-field-divide"]').exists()).toBe(false)
+    expect(w.find('input[placeholder="Unit"]').exists()).toBe(false)
+    await w.get('input[placeholder="Label"]').setValue('Length')
+    expect(model.value.reads[0]!.fields[0]).toEqual({ label: 'Length', path: 'Items[*].RunTimeTicks', unit: 'min', divide: 600000000 })
   })
 })

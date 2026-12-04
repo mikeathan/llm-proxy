@@ -341,8 +341,10 @@ type PieceView struct {
 	Items   []Item     `json:"items,omitempty"`
 	Columns []string   `json:"columns,omitempty"`
 	Rows    [][]string `json:"rows,omitempty"`
-	Points  []Point    `json:"points,omitempty"`
-	More    int        `json:"more,omitempty"`
+	// Shows has one entry for each column: where a column's raw number comes from and the ways to show it, or null when the column offers none.
+	Shows  []*ColumnShow `json:"shows,omitempty"`
+	Points []Point       `json:"points,omitempty"`
+	More   int           `json:"more,omitempty"`
 	// At is the reading's own time from the answer (Piece.Time), as the tool gave it.
 	At      string `json:"at,omitempty"`
 	Problem string `json:"problem,omitempty"`
@@ -351,6 +353,21 @@ type PieceView struct {
 	gap bool
 	// Kept is why a refresh did not replace this reading: the piece shows its last good reading (with its own time in At) and the reason.
 	Kept string `json:"kept,omitempty"`
+}
+
+// ColumnShow is what a table card needs to offer "Show as" on one column: the saved source value the column reads, the way it is shown now, and the ways to choose.
+type ColumnShow struct {
+	Source  string       `json:"source"`
+	Read    string       `json:"read"`
+	Field   string       `json:"field"`
+	Current string       `json:"current"`
+	Options []ShowOption `json:"options"`
+}
+
+// ShowOption is one way to show a number: its name and what the menu says.
+type ShowOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
 }
 
 // View is a panel's data at one time.
@@ -517,6 +534,10 @@ func draw(pc Piece, a answer) PieceView {
 			v.At = cut(display(at), 40)
 		}
 	}
+	if what := composite(pc.Kind, got); what != "" {
+		v.Problem = "the answer at " + quotePath(pc.Path) + " is " + what + ", and a " + string(pc.Kind) + " shows one value: point the path at one value, or use a list or a table"
+		return v
+	}
 	switch pc.Kind {
 	case KindNumber:
 		drawNumber(&v, got)
@@ -547,6 +568,22 @@ func get(path string, body any) (any, bool) {
 		return nil, false
 	}
 	return p.Get(body)
+}
+
+// composite names what a number, status or text cannot show as one value: a list (any of the three) or an object (number and status). It
+// is a problem, not a reading, so a draft that points at the wrong place fails its check instead of drawing JSON on the card.
+func composite(kind Kind, got any) string {
+	switch got.(type) {
+	case []any:
+		if kind == KindNumber || kind == KindStatus || kind == KindText {
+			return "a list"
+		}
+	case map[string]any:
+		if kind == KindNumber || kind == KindStatus {
+			return "an object"
+		}
+	}
+	return ""
 }
 
 func drawNumber(v *PieceView, got any) {

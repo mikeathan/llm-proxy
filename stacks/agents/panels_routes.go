@@ -204,7 +204,7 @@ func (s *Stack) panelsData(ctx context.Context, t *toolsState, req stacksdk.Requ
 	if at < 0 {
 		return failure(http.StatusNotFound, "no panel with that id")
 	}
-	return ok(s.panelView(ctx, t, set.Panels[at], query.Get("fresh") == "1"))
+	return ok(withShows(set.Panels[at], s.panelView(ctx, t, set.Panels[at], query.Get("fresh") == "1"), set.Sources))
 }
 
 // decodePanel reads a panel from a body and checks it against the tools offered now.

@@ -25,6 +25,18 @@ describe('PanelPieces', () => {
     expect(all[5]!.get('svg').attributes('aria-label')).toBe('Energy: 2 points, from 1 at mon to 3 at tue')
   })
 
+  it('keeps a long table and a long list inside their own scrolling box, so the card does not grow with the rows', () => {
+    const rows = Array.from({ length: 50 }, (_, i) => [`Film ${i}`, '2020'])
+    const w = mount(PanelPieces, { props: { pieces: [
+      { kind: 'table', title: 'Films', columns: ['Title', 'Year'], rows },
+      { kind: 'list', title: 'Top', items: rows.map((r) => ({ label: r[0]! })) },
+    ] } })
+    const box = w.get('[data-test="panel-table-scroll"]')
+    expect(box.classes()).toEqual(expect.arrayContaining(['max-h-80', 'overflow-auto']))
+    expect(box.get('th').classes()).toContain('sticky')
+    expect(w.get('[data-kind="list"] ul').classes()).toEqual(expect.arrayContaining(['max-h-80', 'overflow-y-auto']))
+  })
+
   it('keeps showing the last reading when a refresh found nothing, and says so beside it', () => {
     const pieces: PieceView[] = [{ kind: 'number', title: 'Humidity', number: 86, unit: '%', kept: 'the answer has nothing at "data[0].values[0].value"' }]
     const w = mount(PanelPieces, { props: { pieces } })

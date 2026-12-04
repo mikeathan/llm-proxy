@@ -142,6 +142,30 @@ func TestResolve_TextNeverMarkup(t *testing.T) {
 	}
 }
 
+func TestResolve_OneValuePiecesRefuseAList(t *testing.T) {
+	f := &fakeCaller{answers: map[string]stacksdk.ToolResult{"source__jellyfin": {Text: `{"values":[{"value":["A","B"]},{"value":99}],"rows":[]}`}}}
+	for _, tc := range []struct {
+		kind Kind
+		path string
+		want string
+	}{
+		{KindNumber, "values[0].value", "is a list"},
+		{KindStatus, "values[0].value", "is a list"},
+		{KindText, "values[0].value", "is a list"},
+		{KindNumber, "values[1]", "is an object"},
+	} {
+		p := Panel{ID: "x", Title: "x", Every: 60, Pieces: []Piece{{Kind: tc.kind, Title: "T", Tool: "source__jellyfin", Path: tc.path}}}
+		got := Resolve(context.Background(), p, f, time.Now()).Pieces[0]
+		if !strings.Contains(got.Problem, tc.want) || got.Value != "" || got.Number != nil {
+			t.Errorf("%s at %s: problem %q, value %q", tc.kind, tc.path, got.Problem, got.Value)
+		}
+	}
+	p := Panel{ID: "x", Title: "x", Every: 60, Pieces: []Piece{{Kind: KindNumber, Title: "T", Tool: "source__jellyfin", Path: "values[1].value"}}}
+	if got := Resolve(context.Background(), p, f, time.Now()).Pieces[0]; got.Problem != "" || got.Number == nil || *got.Number != 99 {
+		t.Errorf("one number still shows: %+v", got)
+	}
+}
+
 func TestResolve_Bounds(t *testing.T) {
 	var rows []string
 	for range MaxItems + 7 {

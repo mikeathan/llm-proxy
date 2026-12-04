@@ -34,6 +34,14 @@ name that is no saved id ("no saved panel garden humidity").
   what cannot happen. It puts "My "<name>" MCP server is not working. Check what is saved and tell me what to change." in the box (`askServerPrompt`), with a line saying the assistant cannot change a server.
 - `ServicePart` and `Field` are rebuilt in places (`Normalize`, the frontend's `readsOf`); a new field has to be copied in each, and a test per place guards it.
 
+## Amendment (2026-12-04, same day): the card picks it, by name
+The "Divide by" and Unit boxes in the source form were a poor way to say "minutes": the owner had to know the divisor and type it on each value, and it
+was easy to set it on the wrong row. They are gone from the form. A dashboard table card shows a **Show as** menu under a column that reads a saved
+source's raw number (every filled cell a number, the largest 100,000 or more, or a conversion already set). The choices are a named table
+(`sources.Shows`: minutes from ticks or seconds, hours, seconds from ms, MB, GB, as it is); choosing one calls the step-up route
+`POST /admin/api/sources/show-as`, which writes the field's unit and `divide` on the source, the one place a conversion lives, so the assistant reads
+the same number. Columns of an MCP tool's table offer nothing. A saved `divide` is kept when a source is edited.
+
 ## Alternatives considered
 - **A multiplier** — ticks to minutes would need 1.67e-9.
 - **Fix as a next-step chip** — pollutes the chat and is not on the card that has the error.

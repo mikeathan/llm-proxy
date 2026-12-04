@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { chartPoints, formatNumber, readingTime } from "../../domain/panels"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
-import type { PieceView } from "../../types/panels"
+import type { ColumnShow, PieceView } from "../../types/panels"
 
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
 // drawn as text only (never as HTML), and a piece that could not be read says why in its own place while the others still show.
 defineProps<{ pieces: readonly PieceView[] }>()
+// A table column that reads a saved source's raw number (a runtime in ticks) offers "Show as" under its heading; choosing one is the card's to save.
+const emit = defineEmits<{ (e: "show-as", change: { show: ColumnShow; id: string }): void }>()
+const choose = (show: ColumnShow, event: Event) => emit("show-as", { show, id: (event.target as HTMLSelectElement).value })
 
 // The reading's own time, when the piece names one: "as of 5 min ago", the full time on hover; a time that cannot be read is shown as given.
 const asOf = (at: string) => {
@@ -52,7 +55,7 @@ const chartLabel = (p: PieceView) => {
       <p v-else-if="p.kind === 'text'" class="m-0 whitespace-pre-line break-words text-primary">{{ p.value ?? "—" }}</p>
 
       <template v-else-if="p.kind === 'list'">
-        <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0 text-[length:var(--text-small)]">
+        <ul class="m-0 flex max-h-80 list-none flex-col divide-y divide-hairline overflow-y-auto p-0 text-[length:var(--text-small)]">
           <li v-for="(item, j) in p.items ?? []" :key="j" class="flex justify-between gap-3 py-1">
             <span class="min-w-0 break-words text-primary">{{ item.label }}</span>
             <span v-if="item.value" class="shrink-0 tabular-nums text-secondary">{{ item.value }}</span>
@@ -61,10 +64,22 @@ const chartLabel = (p: PieceView) => {
         <p v-if="!(p.items ?? []).length" class="m-0 text-muted">Nothing to show.</p>
       </template>
 
-      <div v-else-if="p.kind === 'table'" class="overflow-x-auto">
+      <div v-else-if="p.kind === 'table'" class="max-h-80 overflow-auto" data-test="panel-table-scroll">
         <table class="w-full border-collapse text-left text-[length:var(--text-small)]">
           <thead>
-            <tr><th v-for="(c, j) in p.columns ?? []" :key="j" scope="col" class="border-b border-hairline py-1 pr-3 font-medium text-muted">{{ c }}</th></tr>
+            <tr><th v-for="(c, j) in p.columns ?? []" :key="j" scope="col" class="sticky top-0 border-b border-hairline bg-surface py-1 pr-3 font-medium text-muted">{{ c }}
+              <select
+                v-if="p.shows?.[j]"
+                :value="p.shows[j]!.current"
+                class="form-control mt-1 block w-full min-w-[9rem] font-normal"
+                :aria-label="`Show ${c} as`"
+                data-test="column-show-as"
+                @change="choose(p.shows[j]!, $event)"
+              >
+                <option v-if="p.shows[j]!.current === 'custom'" value="custom" disabled>Custom</option>
+                <option v-for="o in p.shows[j]!.options" :key="o.id" :value="o.id">{{ o.label }}</option>
+              </select>
+            </th></tr>
           </thead>
           <tbody>
             <tr v-for="(row, j) in p.rows ?? []" :key="j">

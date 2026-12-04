@@ -129,6 +129,8 @@ func (s *Stack) handleSources(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.sourcesDiscover
 	case http.MethodPost + " " + RouteSourcesTest:
 		fn = s.sourcesTest
+	case http.MethodPost + " " + RoutePanelShow:
+		fn = s.sourcesShowAs
 	default:
 		return stacksdk.Response{}, false
 	}
