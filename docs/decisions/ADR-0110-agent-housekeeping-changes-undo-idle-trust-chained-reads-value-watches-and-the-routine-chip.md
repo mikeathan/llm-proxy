@@ -1,0 +1,47 @@
+---
+id: ADR-0110
+title: Agent housekeeping: a change ledger with undo, idle items, a trust check, chained reads, value watches and a routine chip
+status: proposed
+date: 2026-12-04
+subsystems: [mcp, admin-ui]
+supersedes:
+superseded_by:
+---
+
+# ADR-0110: Agent housekeeping: a change ledger with undo, idle items, a trust check, chained reads, value watches and a routine chip
+
+## Context
+The Agents stack lets the owner and the assistant add HTTP sources, panels and MCP servers. After ADR-0098 to ADR-0109 nothing recorded what
+changed, nothing said what had gone unused, nothing looked at an address before it was trusted, a read could not use another read's answer, and
+nothing watched a number. The owner asked for all six, secure and cheap for the service and the models (2026-12-04).
+
+## Decision
+All six are done **in code, with no model call**; the only prompt change is a short idle note the capability answer gains when an item is idle.
+- **Change ledger.** Every save of sources or panels is recorded at the single save funnel (`ledger.go`): the item before and after, newest 20,
+  each at most 32 KB. A sealed key is stripped (`scrubSource`), so the ledger never holds a key. `POST /admin/api/agents/changes/undo` (step-up)
+  reverses **only the newest** change, only if the item still equals what that change left (409 otherwise). A removed source comes back without
+  its key unless the sign-in is unchanged, and says to type it again.
+- **Idle items.** A use of a source, a panel view or an MCP tool is noted in memory and flushed to `agent-usage.json` every 10 minutes and at
+  Stop. An item unused for 30 days is listed, on the capability panel too. `POST /admin/api/agents/keep` (step-up) pins one. Nothing is removed
+  by the stack.
+- **Trust check** (`sources/trust.go`). A static review in fixed words of a source's address and sign-in, an API description and an MCP address:
+  plain http over the internet, a key sent over http, an action word in a GET path, a token-shaped query value, a key sent to another host. It
+  never calls anything; findings ride on the list, test and discover answers.
+- **Chained reads** (`sources/chain.go`). A read may name another read of the same source; its `{label}` places are filled from that read's
+  picked values. One step, same host, values match `^[A-Za-z0-9._~-]{1,128}$`, whole numbers only, at most 4 places, no chains of chains, no
+  list, object or bool.
+- **Value watches** (`valuewatch/`, `values.go`). A watch names a source read and one picked number, a line (above, below, changes) and an
+  interval (5 minutes to a day, at most 20). The stack's existing loop gains a one-minute tick that makes at most 4 checks per tick within a 20 s
+  budget through the guarded, cached reader. A message is fixed words with the picked value, sent through the **Notify port** to every enabled
+  connector; the state is kept in `agent-values.json` so a restart does not repeat a message, and a watch that cannot read says so once.
+- **Routine chip.** When one chat reads the same saved source read in a second turn and `draft_setup` is offered but has not run, a fixed next
+  step offers "Make <read> a routine". The repeat is counted from the chat's own history (`nextsteps.PastReads`); the sentence is built only from
+  names that pass the saved-name rule.
+
+New scheduled work is the one thing here the owner should confirm: a watch runs on its own, on a loop, after the owner saves it. It is bounded
+(count, interval, per-tick budget), read-only (GET through the guarded reader) and talks only to the owner's own connectors.
+
+## Consequences
+- Manifest: `Storage` gains three files, `Requires` gains the Notify port, and 6 new routes (all non-GET are step-up).
+- Core's `models.AgentsConfig` mirrors `value_watches` and a read's `from`; the round-trip test guards both.
+- The routine chip is offered once per chat (the second turn only), never from an answer's text.

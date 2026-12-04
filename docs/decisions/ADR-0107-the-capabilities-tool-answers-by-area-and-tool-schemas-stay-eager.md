@@ -32,6 +32,12 @@ the tool list, so a provider's prompt cache breaks at each load; each group is a
 that is not shown a tool cannot be relied on to ask for it. The small-window mode already trims what an 8K window gets. If a measurement on
 vertex shows the tool list is the pressure on a larger window, plan a per-profile tool set first (an agent profile already hides tools).
 
+## Amendment 2026-12-04 (measured on vertex)
+Qwen3.6 served at 16,384: a bare "hi" is a 10,004-token first request (61%), about 8.8k of it tool schemas; a 6-step run reached ~14.6k a step and finished. Per-profile tool sets were weighed
+and not built: a tool outside the profile cannot be reached, so a question that needs it gets an "I can't"; the default for General would decide it for every chat; the sets do not shrink MCP or
+source tools, which grow with the owner's setup. Decision: leave the tool list as it is. Reopen when a run on vertex hits the context limit (the first request measured again, same method:
+`run.prompt_tokens` on the user message in the session history). docs/learnings/mcp.md 2026-12-04.
+
 ## Consequences
 - "What can you do?" costs the capabilities schema (430 characters) and a short answer; the inventory is read only when asked.
 - The description of `capabilities` was shortened to stay inside the 8K budget; the bound test is the guard.

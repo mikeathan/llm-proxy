@@ -14,11 +14,13 @@ import { useAskPanel } from "../../composables/ui/useAskPanel"
 import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
 import { MCP_TRUSTS } from "../../types/mcp"
 import type { McpProblem, McpServer, McpTrust } from "../../types/mcp"
+import TrustFindings from "./TrustFindings.vue"
+import type { TrustFinding } from "../../types/agentHousekeeping"
 import type { ChoiceOption } from "../../types/ui"
 
 // One MCP server: where it is, how its connection is doing in words with the next step, how its tools are trusted, and the tools it offers with a switch
 // each. Every change is made on the spot (no Save), through the page; the card only reports what the person did.
-const props = defineProps<{ server: McpServer; busy: boolean; testing: boolean; test?: McpServer }>()
+const props = defineProps<{ server: McpServer; busy: boolean; testing: boolean; test?: McpServer; findings?: TrustFinding[] }>()
 const emit = defineEmits<{
   (e: "edit"): void
   (e: "remove"): void
@@ -66,6 +68,7 @@ const testProblem = computed(() => (props.test?.problem_code ? MCP_PROBLEM_ADVIC
     </header>
 
     <p class="m-0 break-all font-mono text-[length:var(--text-small)] text-muted">{{ server.url }}</p>
+    <TrustFindings :findings="findings" />
 
     <div class="flex flex-col gap-1" data-test="mcp-state">
       <p v-if="state === 'ready'" class="m-0 text-[length:var(--text-small)] text-secondary">{{ detail }}</p>

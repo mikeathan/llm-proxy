@@ -65,8 +65,8 @@ func TestAgentsStack_TheCoreHasWordsForEveryAlertTheStackPublishes(t *testing.T)
 // A file a stack lists in its manifest is the stack's, and two stacks never claim one.
 func TestAgentsStack_NoCoreStoreUsesTheFileItClaimsAndNoOtherStackDoes(t *testing.T) {
 	files := agentsStack().Manifest().Storage
-	if len(files) != 1 || files[0] != "agent-watch.json" {
-		t.Fatalf("the stack claims %v; the file keeps the name it always had", files)
+	if len(files) != 4 || files[0] != "agent-watch.json" || files[1] != "agent-ledger.json" || files[2] != "agent-usage.json" || files[3] != "agent-values.json" {
+		t.Fatalf("the stack claims %v; the record keeps the name it always had, then the change ledger, the usage file and the value watches' state (ADR-0110)", files)
 	}
 	if _, err := claimedFiles(networkStack().Manifest(), agentsStack().Manifest()); err != nil {
 		t.Error(err)
@@ -155,6 +155,7 @@ func newAgentsRig(t *testing.T) *agentsRig {
 		HTTP: stackport.HTTP{Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
 		}},
+		Notify: stackport.Notify{Types: func() []string { return nil }, Deliver: func(context.Context, string, string) error { return nil }},
 	}
 	h, err := newStackHost(st, host)
 	if err != nil {
@@ -165,7 +166,12 @@ func newAgentsRig(t *testing.T) *agentsRig {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	h.Run(ctx)
-	t.Cleanup(cancel)
+	// Stop is run here and waited for: the hosted stack's own stop runs after the context ends, and its final write to the data directory must
+	// not race the removal of the test's temporary directory.
+	t.Cleanup(func() {
+		_ = h.stack.Stop(context.Background())
+		cancel()
+	})
 	return r
 }
 

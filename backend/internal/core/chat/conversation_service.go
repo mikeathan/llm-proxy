@@ -132,7 +132,9 @@ func (s *conversationService) Execute(ctx context.Context, req ExecuteRequest) (
 
 	// 9. Persist final history, then offer the owner next steps while the turn still holds its claim
 	result := s.handleSuccessResult(session, workspaceID, reply, updatedHistory, llmHistory, events, log)
-	s.offerNextSteps(execCtx, req, nextStepsCall{sessionID: session.ID, model: modelName, run: agent.StepsRun(execCtx, s.deps.StepServices)})
+	stepsRun := agent.StepsRun(execCtx, s.deps.StepServices)
+	stepsRun.Past = nextsteps.PastReads(llmHistory) // a read made again is offered as a routine (ADR-0110)
+	s.offerNextSteps(execCtx, req, nextStepsCall{sessionID: session.ID, model: modelName, run: stepsRun})
 	return result, nil
 }
 

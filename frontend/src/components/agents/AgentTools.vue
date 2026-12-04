@@ -10,6 +10,7 @@ import McpServerCard from "./McpServerCard.vue"
 import McpServerForm from "./McpServerForm.vue"
 import AgentSources from "./AgentSources.vue"
 import AgentPanels from "./AgentPanels.vue"
+import AgentHousekeeping from "./AgentHousekeeping.vue"
 import { NEW_ENTRY, useMcpServers } from "../../composables/agents/useMcpServers"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
@@ -111,7 +112,7 @@ async function quietly(change: Promise<boolean>): Promise<void> {
           />
           <McpServerCard
             v-else
-            :server="server" :busy="m.saving.value" :testing="m.testing.value === server.name" :test="m.tests.value[server.name]"
+            :server="server" :findings="m.answer.value?.findings?.[server.name]" :busy="m.saving.value" :testing="m.testing.value === server.name" :test="m.tests.value[server.name]"
             @edit="openEdit(server)" @remove="askRemove(server)" @test="m.testSaved(server.name)"
             @enable="quietly(m.setEnabled(server, $event))" @trust="quietly(m.setTrust(server, $event))" @tool="(name, off) => quietly(m.setToolOff(server, name, off))" @panel="(name, on) => quietly(m.setPanelRead(server, name, on))"
           />
@@ -121,5 +122,6 @@ async function quietly(change: Promise<boolean>): Promise<void> {
 
     <AgentSources />
     <AgentPanels />
+    <AgentHousekeeping />
   </div>
 </template>

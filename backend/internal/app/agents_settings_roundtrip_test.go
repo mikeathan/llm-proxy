@@ -8,6 +8,7 @@ import (
 	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/agents/sources"
+	"llm-proxy-stacks/agents/valuewatch"
 	"llm-proxy/models"
 )
 
@@ -21,11 +22,13 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 			Auth: mcpclient.Auth{Kind: mcpclient.AuthBearer, Sealed: "sealed"}, CACert: "/etc/ca.pem",
 			DisabledTools: []string{"rm"}, PanelTools: []string{"query_device"},
 		}},
-		"panels_off": true,
+		"panels_off":    true,
+		"value_watches": []valuewatch.Watch{{ID: "disk", Label: "Disk used", Source: "pihole", Read: "summary", Field: "Blocked", Op: valuewatch.OpAbove, Value: 80.5, Every: 600, Enabled: true}},
 		"http_sources": []sources.Source{{
 			Name: "pihole", About: "Ad blocking", URL: "http://192.168.50.2", Enabled: true,
-			Auth:  mcpclient.Auth{Kind: mcpclient.AuthHeader, Header: "X-Api-Key", Sealed: "sealed"},
-			Reads: []sources.Read{{Name: "summary", Path: "/api?x=1", About: "today", Fields: []sources.Field{{Label: "Blocked", Path: "a.b[0]", Unit: "q"}}}},
+			Auth: mcpclient.Auth{Kind: mcpclient.AuthHeader, Header: "X-Api-Key", Sealed: "sealed"},
+			Reads: []sources.Read{{Name: "summary", Path: "/api?x=1", About: "today", Fields: []sources.Field{{Label: "Blocked", Path: "a.b[0]", Unit: "q"}}},
+				{Name: "detail", From: "summary", Path: "/api/{Blocked}"}},
 		}},
 		"panels": []panels.Panel{{
 			ID: "garden", Title: "Garden", Every: 60, Manual: true, Pieces: []panels.Piece{{
@@ -55,6 +58,7 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 		PanelsOff  bool               `json:"panels_off"`
 		Sources    []sources.Source   `json:"http_sources"`
 		Panels     []panels.Panel     `json:"panels"`
+		Watches    []valuewatch.Watch `json:"value_watches"`
 	}
 	var want, got stackSide
 	if err := json.Unmarshal(in, &want); err != nil {

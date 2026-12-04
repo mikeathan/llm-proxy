@@ -22,11 +22,13 @@ func (s *Stack) Services(ctx context.Context) ([]stacksdk.Service, error) {
 	for _, v := range t.pool.Views() {
 		sv := serverService(v, set.MCPOff)
 		sv.Panel = !set.PanelsOff && sv.Status == stacksdk.ServiceReady && (!sv.Ask || len(v.PanelTools) > 0)
+		sv.IdleDays = s.use.idleDays(kindServer, v.Name, s.now())
 		out = append(out, sv)
 	}
 	for _, src := range set.Sources {
 		sv := sourceService(src, set.SourcesOff)
 		sv.Panel = !set.PanelsOff && sv.Status == stacksdk.ServiceReady
+		sv.IdleDays = s.use.idleDays(kindSource, src.Name, s.now())
 		if t.reader != nil {
 			markCut(&sv, t.reader.States(src))
 		}

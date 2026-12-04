@@ -155,10 +155,14 @@ func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage,
 		}
 		return s.proposeSource(set, args), nil
 	case strings.HasPrefix(name, sources.ToolPrefix):
+		s.use.touch(kindSource, strings.TrimPrefix(name, sources.ToolPrefix), s.now())
 		return s.callSource(ctx, t, set, name, args, limit)
 	}
 	if set.MCPOff {
 		return stacksdk.ToolResult{}, errMCPOff
+	}
+	if srv := serverOfTool(name); srv != "" {
+		s.use.touch(kindServer, srv, s.now())
 	}
 	return t.pool.Call(ctx, name, args)
 }

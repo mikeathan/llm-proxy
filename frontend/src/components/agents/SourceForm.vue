@@ -42,6 +42,8 @@ const canSave = computed(() => {
 const canTest = computed(() => props.modelValue.url.trim() !== "" && (!secretRequired.value || props.modelValue.secret !== ""))
 
 const setRead = (i: number, read: SourceReadForm) => set("reads", props.modelValue.reads.map((r, j) => (j === i ? read : r)))
+// A read can follow another one that picks values and follows nothing itself (no chains of chains).
+const othersOf = (i: number) => props.modelValue.reads.filter((r, j) => j !== i && r.name.trim() !== "" && !r.from && r.fields.some((f) => f.path.trim() !== "")).map((r) => r.name.trim())
 const addRead = () => set("reads", [...props.modelValue.reads, blankRead()])
 const removeRead = (i: number) => set("reads", props.modelValue.reads.filter((_, j) => j !== i))
 const addFound = (picked: SourceCandidate[]) => set("reads", addCandidates(props.modelValue.reads, picked, MAX_READS))
@@ -93,7 +95,7 @@ const testOf = (r: SourceReadForm) => (props.test && props.testedRead === r.name
       <p class="m-0 text-[length:var(--text-small)] text-faint">{{ SOURCE_READS_HINT }}</p>
       <SourceDiscover :form="modelValue" :can-run="canTest" :room="room" @add="addFound" />
       <SourceReadEditor
-        v-for="(r, i) in modelValue.reads" :key="i" :model-value="r" :index="i" :removable="modelValue.reads.length > 1"
+        v-for="(r, i) in modelValue.reads" :key="i" :model-value="r" :index="i" :removable="modelValue.reads.length > 1" :others="othersOf(i)"
         :can-test="canTest" :testing="testing && testedRead === r.name.trim()" :test="testOf(r)"
         @update:model-value="setRead(i, $event)" @test="emit('test', r.name.trim())" @remove="removeRead(i)"
       />

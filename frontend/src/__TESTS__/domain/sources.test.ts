@@ -5,7 +5,7 @@ describe('the source form', () => {
   it('sends each read, without values that have no path', () => {
     const f = {
       ...blankSourceForm(), name: ' jellyfin ', url: 'http://192.168.50.10:8096', auth_kind: 'bearer' as const,
-      reads: [{ name: ' counts ', path: ' /Items/Counts ', about: '', fields: [{ label: 'Movies', path: ' MovieCount ', unit: '' }, { label: 'x', path: ' ' }] }],
+      reads: [{ name: ' counts ', from: '', path: ' /Items/Counts ', about: '', fields: [{ label: 'Movies', path: ' MovieCount ', unit: '' }, { label: 'x', path: ' ' }] }],
     }
     expect(bodyOf(f)).toEqual({
       name: 'jellyfin', about: '', url: 'http://192.168.50.10:8096', auth_kind: 'bearer',
@@ -33,7 +33,7 @@ describe('the source form', () => {
   it('edits a saved source with an empty key box', () => {
     const form = formOf({ name: 'ha', url: 'http://ha', host: 'ha', enabled: true, auth_kind: 'bearer', has_secret: true, reads: [{ name: 'a', path: '/a' }], tool: 'source__ha' })
     expect(form.secret).toBe('')
-    expect(form.reads).toEqual([{ name: 'a', path: '/a', about: '', fields: [] }])
+    expect(form.reads).toEqual([{ name: 'a', from: '', path: '/a', about: '', fields: [] }])
   })
 })
 
@@ -65,7 +65,7 @@ describe('paths from the answer tree', () => {
 })
 
 describe('addCandidates', () => {
-  const read = (name: string, path: string) => ({ name, path, about: '', fields: [] })
+  const read = (name: string, path: string) => ({ name, from: '', path, about: '', fields: [] })
   it('replaces the blank read, skips a path already there, numbers a taken name, and stays within the bound', () => {
     const got = addCandidates([read('main', '')], [{ path: '/a/counts', name: 'counts' }, { path: '/b/counts', name: 'counts', about: 'B' }], 16)
     expect(got.map((r) => r.name)).toEqual(['counts', 'counts-2'])

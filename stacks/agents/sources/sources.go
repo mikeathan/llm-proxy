@@ -73,7 +73,9 @@ type Field struct {
 // Read is one named request of a source: a path (with its query, if any) under the source's base address, what it answers, and the values
 // picked out of its answer. With no values the whole answer is read.
 type Read struct {
-	Name   string  `json:"name"`
+	Name string `json:"name"`
+	// From names another read of this source whose picked values fill the {label} places in Path (ADR-0110); empty for an ordinary read.
+	From   string  `json:"from,omitempty"`
 	Path   string  `json:"path"`
 	About  string  `json:"about,omitempty"`
 	Fields []Field `json:"fields,omitempty"`
@@ -101,6 +103,7 @@ func (s Source) Normalize() Source {
 	reads := make([]Read, len(s.Reads))
 	for i, r := range s.Reads {
 		r.Name = strings.TrimSpace(r.Name)
+		r.From = strings.TrimSpace(r.From)
 		r.Path = strings.TrimSpace(r.Path)
 		r.About = strings.Join(strings.Fields(r.About), " ")
 		fields := make([]Field, len(r.Fields))
@@ -181,7 +184,11 @@ func validateReads(base *url.URL, reads []Read) error {
 		if utf8.RuneCountInString(r.About) > maxAboutLen {
 			return invalid("what a read answers must be at most %d characters", maxAboutLen)
 		}
-		if _, err := joinPath(base, r.Path); err != nil {
+		labels := places(r.Path)
+		if err := validateChain(reads, r, labels); err != nil {
+			return err
+		}
+		if _, err := joinPath(base, probePath(r.Path)); err != nil {
 			return fmt.Errorf("%w (read %q)", err, r.Name)
 		}
 		if err := validateFields(r.Fields); err != nil {
@@ -495,18 +502,28 @@ func (r *Reader) Read(ctx context.Context, s Source, name string) (Reading, erro
 	if !ok {
 		return Reading{}, ErrNoRead
 	}
+	// A read that follows another is resolved first, from the other's own kept reading, and kept under its resolved address: a changed value
+	// in the first read is never answered from the second's old reading. The other read has its own lock; nothing is held across the two.
+	resolved := rd
+	if rd.From != "" {
+		var err error
+		if resolved, err = resolve(s, rd, func(from Read) (Reading, error) { return r.Read(ctx, s, from.Name) }); err != nil {
+			r.Note(s, rd, StateError, err.Error())
+			return Reading{}, err
+		}
+	}
 	at := slot(s.Name, rd.Name)
 	l := r.lockFor(at)
 	l.Lock()
 	defer l.Unlock()
-	key := cacheKey(s, rd)
+	key := cacheKey(s, resolved)
 	r.mu.Lock()
 	c, ok := r.cache[at]
 	r.mu.Unlock()
 	if ok && c.key == key && r.now().Sub(c.reading.FetchedAt) < MinEvery {
 		return c.reading, nil
 	}
-	reading, err := r.Fetch(ctx, s, rd)
+	reading, err := r.Fetch(ctx, s, resolved)
 	if err != nil {
 		r.Note(s, rd, StateError, err.Error())
 		return Reading{}, err
@@ -547,6 +564,12 @@ func (r *Reader) Forget(keep []Source) {
 
 // Fetch makes one request now, never from what is kept: the test route's answer.
 func (r *Reader) Fetch(ctx context.Context, s Source, rd Read) (Reading, error) {
+	if rd.From != "" {
+		var err error
+		if rd, err = resolve(s, rd, func(from Read) (Reading, error) { return r.Fetch(ctx, s, from) }); err != nil {
+			return Reading{}, err
+		}
+	}
 	addr, err := s.Address(rd)
 	if err != nil {
 		return Reading{}, err

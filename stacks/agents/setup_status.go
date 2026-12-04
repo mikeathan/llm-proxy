@@ -48,6 +48,8 @@ type setupItem struct {
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
 	Status string `json:"status"`
+	// IdleDays is set when the item has gone unused for a month or more and the owner has not chosen to keep it.
+	IdleDays int `json:"idle_days,omitempty"`
 }
 
 func (it setupItem) healthy() bool {
@@ -63,17 +65,17 @@ func (s *Stack) setupItems(t *toolsState, set settings) []setupItem {
 	var out []setupItem
 	if !set.SourcesOff {
 		for _, src := range set.Sources {
-			out = append(out, setupItem{Kind: kindSource, Name: src.Name, Status: sourceStatus(t, src, set.SourcesOff)})
+			out = append(out, setupItem{Kind: kindSource, Name: src.Name, Status: sourceStatus(t, src, set.SourcesOff), IdleDays: s.use.idleDays(kindSource, src.Name, s.now())})
 		}
 	}
 	if !set.PanelsOff {
 		for _, p := range set.Panels {
-			out = append(out, setupItem{Kind: kindPanel, Name: p.ID, Status: panelStatus(t, p)})
+			out = append(out, setupItem{Kind: kindPanel, Name: p.ID, Status: panelStatus(t, p), IdleDays: s.use.idleDays(kindPanel, p.ID, s.now())})
 		}
 	}
 	if !set.MCPOff {
 		for _, v := range t.pool.Views() {
-			out = append(out, setupItem{Kind: kindServer, Name: v.Name, Status: serverStatus(v)})
+			out = append(out, setupItem{Kind: kindServer, Name: v.Name, Status: serverStatus(v), IdleDays: s.use.idleDays(kindServer, v.Name, s.now())})
 		}
 	}
 	return out

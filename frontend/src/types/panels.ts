@@ -1,3 +1,4 @@
+import type { TrustFinding } from './agentHousekeeping'
 /** An HTTP source and a dashboard panel, as the Agents stack keeps them (plans sources-and-panels, services-and-panel-fixes; ADR-0098). */
 
 export type SourceAuthKind = 'none' | 'bearer' | 'header'
@@ -12,6 +13,8 @@ export interface SourceField {
 /** One named read of a source: a path (and query) under its base address, what it answers, and the values picked out of its answer. */
 export interface SourceRead {
   name: string
+  /** Another read of the same source whose picked values fill the {label} places in the path (ADR-0110). */
+  from?: string
   path: string
   about?: string
   fields?: SourceField[]
@@ -29,6 +32,8 @@ export interface HttpSource {
   has_secret: boolean
   reads: SourceRead[]
   tool: string
+  /** What the trust check found about the entry. */
+  findings?: TrustFinding[]
 }
 
 export interface SourcesAnswer {
@@ -70,6 +75,7 @@ export interface SourceDiscoverAnswer {
     reads: SourceCandidate[]
     need_values?: number
     more?: number
+    findings?: TrustFinding[]
   }
 }
 
@@ -90,6 +96,7 @@ export interface SourceTestAnswer {
   /** The decoded answer when it is JSON and small enough to draw as a tree. */
   answer?: unknown
   sample?: string
+  findings?: TrustFinding[]
 }
 
 export type PieceKind = 'number' | 'status' | 'text' | 'list' | 'table' | 'chart'
@@ -244,6 +251,8 @@ export interface SourceDraftCard {
 /** One read as the form edits it. */
 export interface SourceReadForm {
   name: string
+  /** The read this one follows, or empty. */
+  from: string
   path: string
   about: string
   fields: SourceField[]

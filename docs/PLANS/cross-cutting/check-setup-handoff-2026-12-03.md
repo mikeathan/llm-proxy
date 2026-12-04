@@ -10,22 +10,21 @@ evidence: vertex conv_20261203193409 (list all films, cut answer) and the Garden
 
 # check_setup, the cut-list fix and kept panel readings (handoff)
 
-Replaces the handoff for PR #362 (merged 2026-12-03); its open vertex checks are carried below.
+Replaces the handoff for PR #362 (merged 2026-12-03). Closed 2026-12-04: the code work is done; only owner checks are left.
 
 ## Branch and commit state
-v0.163.0 to v0.164.0 (#363 to #366) are merged and deployed (vertex build commit b8ea1ddc, which is #366; it reports its own version string v0.163.3). The branch
-`cut-list-sample-of-five` (from `origin/main`), v0.164.1, PR (number in the PR description) is **pushed, not merged, not deployed**. It holds one change: a list that did not fit the chat shows at most
-5 items (ADR-0102 amendment, SPEC-008 2.12). No frontend change, so no `index.html` rebuild.
+v0.163.0 to v0.164.1 (#363 to #366 and the sample-of-five PR) are **merged and deployed** (owner, 2026-12-04). Nothing is unpushed. This session changed only docs (this file, `docs/learnings/mcp.md`,
+ADR-0107), uncommitted.
 
-## Vertex check of v0.164.0 (2026-12-04, API-driven, workspace-1, Qwen3.6)
-- (d) "what can you do?": called `capabilities` with `area=tools` straight away (not the overview first); the answer was accurate and grouped. Pass, in part.
-- (a) "list all films on jellyfin": `source__jellyfin` returned "27 of 99 items of rows"; the model called `propose_source` itself (card made, so the fixed chip is not expected) and then wrote a
-  26-row table whose titles (The Matrix, The Shawshank Redemption, Return of the King twice) cannot be in the alphabetical rows the tool returned (D to F in the visible tail). **Fail:** list written
-  from memory. The session history cuts a long tool message, so the rows could not be diffed exactly. Conversation `chk_a_1796394887056`.
-- (b) a system-info question: used `top_processes` and `df -h`; no cut read, so no chip. Weak check.
-- Not run: (c), (e), (e2), (e3), (f), (g) (UI or owner edits). Chips are SSE events and are not in the session history: look in the browser.
-- Driving a chat from the API: POST `/admin/api/conversation/message` `{workspace_id, conversation_id, message}` answers `running`; poll `GET /admin/api/conversation/sessions/workspace-1/<id>`
-  (`history`). `LLM_PROXY_TOKEN` is an admin token; `/admin/api/sources/test` is step-up, so the full read cannot be seen that way.
+## Vertex checks (2026-12-04, API-driven, workspace-1, Qwen3.6 served at 16,384)
+- **Passed:** (a) "list all films on jellyfin": 99 films, 5 real titles, card drafted, nothing from memory (v0.164.1 sample of five works); (d) "what can you do?" answers by area; (f) "add a garden humidity
+  card" ends in a card (first `propose_panel` named the server, `check_setup` fixed it); (g) a terminal `curl` to Jellyfin is refused naming `source__jellyfin`.
+- **Measured (ADR-0107 amendment):** a bare "hi" is 10,004 prompt tokens, 61% of 16,384, ~8.8k of it tools; a 6-step run reached ~14.6k a step. Decision: leave the tool list; per-profile sets and
+  on-demand schemas were weighed and not built (docs/learnings/mcp.md 2026-12-04).
+- **Not run:** the second model (deepseek-v4.1-flash); (c), (e), (e2), (e3) and the "Make movies fit the chat" chip need the browser (the UI will not sign in with an admin token) and step-up edits.
+  The component tests cover them (`npm test`, 3,995 tests); the live check is a smoke only.
+- Driving a chat from the API: POST `/admin/api/conversation/message` `{workspace_id, conversation_id, message}`, then poll `GET /admin/api/conversation/sessions/workspace-1/<id>` (`history`;
+  `run.prompt_tokens` is on the user message). One chat at a time per workspace. `LLM_PROXY_TOKEN` is an admin token; `/admin/api/sources/test` is step-up.
 
 ## Built, and the checks run
 - **Earlier (merged):** `check_setup` (ADR-0105), cut-list notes with `pick_examples` (ADR-0102), kept panel readings, draft at once (ADR-0106), source rows.
@@ -41,21 +40,13 @@ v0.163.0 to v0.164.0 (#363 to #366) are merged and deployed (vertex build commit
   sources or the dashboard; not compared with a pristine tree this time, git being read-only); `./scripts/check-agent-harness.sh` (pass). **Not run:** anything of v0.164.0 beyond the three API checks above; the 5-item sample on vertex.
   `gofmt -l` lists `internal/app/draft_offers_test.go` and `internal/core/assistant/request_size_test.go`, which this work did not touch.
 
-## Left, in order
-1. **Owner: review and merge the sample-of-five PR, then deploy v0.164.1.**
-1a. **Test it first (the point of the PR):** ask "list all films on jellyfin" in a fresh chat on vertex (no side effect). Pass: the answer says 99 films, that only a sample could be read, shows at most 5
-   titles (all real; compare with the Jellyfin library), and a card appears (or the chip "Make movies fit the chat" if the model did not draft). Fail: a long table or titles not in the library. If it fails, build
-   the next option in ADR-0102's amendment: a fixed reply written by the core from the tool result's own count and rows. Repeat on a second model (deepseek-v4.1-flash) if one is configured.
-2. **Vertex checks after deploy (from v0.164.0, still open):** (a) "list all films on jellyfin": the answer shows and a chip "Make movies fit the chat" appears; pressing it makes the model call `propose_source` and a
-   card appears (no chip if the model drafted by itself); (b) `system-info` asked about (a read that fits) gives no chip; the chip follows the read that was cut, so while `movies` is cut any
-   question reading it shows it; (c) edit `movies` in Agents: Runtime gets unit `min`, Divide by `600000000`, then test the read: 95.7 not 57428160000; (d) "what can you do?" calls
-   `capabilities` and answers from the overview, then asks again with an area; (e3) a stopped MCP server card shows Ask the assistant; it fills the box and the assistant says what to edit, not that it fixed it; (e2) on Agents · Tools, test a source read that fails (break its path in a copy): Fix appears under the result and fills the box with the source name; (e) with a saved garden panel whose piece fails: Settings shows "Fix with the assistant", it fills the box
-   with the panel id, and the assistant calls `check_setup` and offers `propose_panel` with `replaces`; (f) "add a garden humidity card" ends in a card, or the second try uses a path from
-   the failure message; (g) from #362: a terminal `curl` to the Jellyfin host is refused and names `source__jellyfin`. Use test prompts with no side effect ("remind me at 5" sets a real reminder).
-3. **Owner edits on vertex (step-up):** the `movies` read picks `Items[*].Name`, `Items[*].ProductionYear`, `TotalRecordCount`, drops `Fields=PrimaryImage,MediaSources`, and sets
-   Divide by on Runtime (see 2c); the garden panel's `time_scope` becomes `last_24_hours`; vertex has no saved panel now.
-4. **Owner decisions:** after #366 merges, measure the tool list on vertex before planning per-profile tool sets
-   or on-demand schemas (ADR-0107).
+## Left, in order (all owner)
+1. Before step 2, while `movies` is still cut: ask "list all films on jellyfin" in a fresh chat and look for the card or the chip "Make movies fit the chat" (chips are SSE, not in the API history).
+2. Edit the `movies` read (step-up): pick `Items[*].Name`, `Items[*].ProductionYear`, `TotalRecordCount`; drop `Fields=PrimaryImage,MediaSources`; set Runtime unit `min` and Divide by `600000000`, then test
+   the read: 95.7, not 57428160000 (check c).
+3. Set the garden panel's `time_scope` to `last_24_hours` (vertex has no saved panel now).
+4. Optional smoke checks only if a screen misbehaves: (e) Fix with the assistant in a failing panel card, (e2) Fix under a failed source test, (e3) Ask the assistant on a stopped MCP server.
+5. Reopen the tool-list question only if a run on vertex hits the context limit; re-measure with `run.prompt_tokens`.
 
 ## Traps found
 - `stacksdk.WithResultChars(ctx, 0)` sets nothing and does not clear a cap: pass the limit explicitly (`callTool`).

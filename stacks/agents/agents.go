@@ -38,13 +38,18 @@ type Stack struct {
 	w       *watch
 	now     func() time.Time
 	started bool
-	cancel  context.CancelFunc
-	done    chan struct{}
+	led     *ledger    // the change ledger (ADR-0110)
+	use     *usageBook // when each item was last used (ADR-0110)
+	vals    *valueBook // the value watches' state (ADR-0110)
+	// lastFlush is when the loop last wrote the usage file; only the loop reads it.
+	lastFlush time.Time
+	cancel    context.CancelFunc
+	done      chan struct{}
 }
 
 // New returns the stack. Its queue exists from here, so what the core pushes before Start is kept for the loop.
 func New() *Stack {
-	s := &Stack{now: time.Now}
+	s := &Stack{now: time.Now, led: &ledger{}, use: &usageBook{}, vals: &valueBook{}}
 	s.w = newWatch(func() time.Time { return s.now() })
 	return s
 }
@@ -67,9 +72,9 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 				}},
 			{ID: SourcesModuleID, Title: "HTTP sources", Purpose: "Let agents and panels read addresses you save, such as a Pi-hole or Home Assistant API.", Layer: "tools", Sends: stacksdk.SendsInternet, StepUp: true,
 				About: stacksdk.About{
-					Watches: "The addresses you save, each read with one GET when a chat or a panel asks, at most every 30 seconds.",
+					Watches: "The addresses you save, each read with one GET when a chat or a panel asks, at most every 30 seconds, and a number you set a watch on, at most every 5 minutes.",
 					Never:   "Nothing is read until you save a source. A key goes in a header, sealed, never in the address, and the model cannot change the request.",
-					ShowsUp: "As tools the assistant can read without asking, and in panels.",
+					ShowsUp: "As tools the assistant can read without asking, in panels, and as a message to your connectors when a watched number crosses your line.",
 				}},
 			{ID: PanelsModuleID, Title: "Panels", Purpose: "Dashboard cards made from your MCP tools and HTTP sources.", Layer: "panels", Sends: stacksdk.SendsInternet, StepUp: true,
 				About: stacksdk.About{
@@ -111,11 +116,19 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodDelete, Path: RoutePanels, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RoutePanelPreview, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RoutePanelAction, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodGet, Path: RouteChanges},
+			{Method: http.MethodPost, Path: RouteUndo, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodGet, Path: RouteValueWatches},
+			{Method: http.MethodPost, Path: RouteValueWatches, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodPut, Path: RouteValueWatches, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodDelete, Path: RouteValueWatches, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodGet, Path: RouteKeep},
+			{Method: http.MethodPost, Path: RouteKeep, Access: stacksdk.AccessStepUp},
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
-		Storage:  []string{File},
+		Storage:  []string{File, LedgerFile, UsageFile, ValuesFile},
 		Observes: []string{stacksdk.ObservedRefused, stacksdk.ObservedApproval, stacksdk.ObservedFetch},
-		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP},
+		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify},
 	}
 }
 
@@ -136,6 +149,10 @@ func (s *Stack) startWatch(ctx context.Context, h stacksdk.Host) (context.Contex
 		return nil, errors.New("the agents stack is already running")
 	}
 	s.w.bind(h)
+	s.led.dir, s.led.log = h.DataDir, h.Log
+	s.use.dir, s.use.log = h.DataDir, h.Log
+	s.vals.dir, s.vals.log = h.DataDir, h.Log
+	s.w.tick = s.tick
 	s.started = true
 	run, cancel := context.WithCancel(ctx)
 	s.cancel, s.done = cancel, make(chan struct{})
@@ -157,6 +174,7 @@ func (s *Stack) Stop(context.Context) error {
 		return nil
 	}
 	s.stopMCP()
+	s.use.flush(nil, s.now(), true)
 	cancel()
 	<-done
 	return nil
@@ -203,7 +221,7 @@ func (s *Stack) Findings(context.Context) ([]stacksdk.StackFinding, error) { ret
 // Handle answers the one route: the newest entries first, and what each automation's destinations look like. A record that cannot be read is
 // an error, never an empty record.
 func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Response, error) {
-	for _, handle := range []func(context.Context, stacksdk.Request) (stacksdk.Response, bool){s.handleMCP, s.handleSources, s.handlePanels} {
+	for _, handle := range []func(context.Context, stacksdk.Request) (stacksdk.Response, bool){s.handleMCP, s.handleSources, s.handlePanels, s.handleChanges, s.handleKeep, s.handleValueWatches} {
 		if resp, found := handle(ctx, req); found {
 			return resp, nil
 		}

@@ -147,7 +147,7 @@ func (s *AppServices) addServices(ctx context.Context, facts *capabilities.Facts
 }
 
 func serviceFact(sv stacksdk.Service) capabilities.Service {
-	out := capabilities.Service{Kind: sv.Kind, Name: sv.Name, Status: sv.Status, Problem: sv.Problem, Ask: sv.Ask, Guide: sv.Guide, Panel: sv.Panel}
+	out := capabilities.Service{Kind: sv.Kind, Name: sv.Name, Status: sv.Status, Problem: sv.Problem, Ask: sv.Ask, Guide: sv.Guide, Panel: sv.Panel, IdleDays: sv.IdleDays}
 	parts := make([]capabilities.Part, 0, len(sv.Parts))
 	for _, p := range sv.Parts {
 		parts = append(parts, capabilities.Part{Name: p.Name, About: p.About})

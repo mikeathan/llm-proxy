@@ -3,17 +3,19 @@ import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import SourceTestResult from "./SourceTestResult.vue"
 import { labelOf } from "../../domain/sources"
+import { SOURCE_FROM_HINT, SOURCE_FROM_LABEL, SOURCE_FROM_NONE } from "../../constants/agentHousekeeping"
 import { SOURCE_UNIT_HINT, SOURCE_FIELD_ADD, SOURCE_FIELDS_HINT, SOURCE_FIELDS_LABEL, SOURCE_READ_NAME, SOURCE_READ_PATH, SOURCE_READ_TEST } from "../../constants/panels"
 import type { SourceReadForm, SourceTestAnswer } from "../../types/panels"
 
 // One read of the source form: its name, its path under the address, and the values to pick out — typed, or clicked in the answer of a test.
-const props = defineProps<{ modelValue: SourceReadForm; index: number; removable: boolean; canTest: boolean; testing: boolean; test: SourceTestAnswer | null }>()
+const props = defineProps<{ modelValue: SourceReadForm; index: number; removable: boolean; canTest: boolean; testing: boolean; test: SourceTestAnswer | null; others?: string[] }>()
 const emit = defineEmits<{ (e: "update:modelValue", read: SourceReadForm): void; (e: "test"): void; (e: "remove"): void }>()
 
 const MAX_FIELDS = 16
 const set = <K extends keyof SourceReadForm>(key: K, value: SourceReadForm[K]) => emit("update:modelValue", { ...props.modelValue, [key]: value })
 const name = computed({ get: () => props.modelValue.name, set: (v: string) => set("name", v) })
 const path = computed({ get: () => props.modelValue.path, set: (v: string) => set("path", v) })
+const from = computed({ get: () => props.modelValue.from, set: (v: string) => set("from", v) })
 const n = computed(() => props.index + 1)
 
 function setField(i: number, key: "label" | "path" | "unit", value: string) {
@@ -38,6 +40,14 @@ const testable = computed(() => props.canTest && !props.testing && props.modelVa
         <BaseButton variant="secondary" size="sm" :loading="testing" :disabled="!testable" data-test="source-read-test" @click="emit('test')">{{ SOURCE_READ_TEST }}</BaseButton>
         <BaseButton v-if="removable" variant="ghost" size="sm" icon="close" icon-only :label="`Remove read ${n}`" @click="emit('remove')" />
       </div>
+    </div>
+    <div v-if="others?.length" class="flex flex-wrap items-center gap-2" data-test="source-read-from">
+      <label class="text-[length:var(--text-small)] font-medium text-secondary" :for="`read-from-${n}`">{{ SOURCE_FROM_LABEL }}</label>
+      <select :id="`read-from-${n}`" v-model="from" class="form-control w-auto font-mono">
+        <option value="">{{ SOURCE_FROM_NONE }}</option>
+        <option v-for="o in others" :key="o" :value="o">{{ o }}</option>
+      </select>
+      <span v-if="from" class="text-[length:var(--text-micro)] text-faint">{{ SOURCE_FROM_HINT }}</span>
     </div>
     <SourceTestResult v-if="test" :test="test" pickable @pick="pick" />
     <div class="flex flex-col gap-2">

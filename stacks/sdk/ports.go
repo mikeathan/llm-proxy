@@ -688,7 +688,8 @@ type Privileged interface {
 const MaxNotifyBytes = 16 * 1024
 
 // Notify is the one way a stack sends the owner a message it did not word through the core's alert table: the owner's own text, stored by
-// the stack and sent back unchanged (a reminder). A channel is a connector type such as "telegram", never an address or a token; the core
+// the stack and sent back unchanged (a reminder), or a sentence the stack words from fixed words around the owner's own label and numbers it
+// formatted itself (a value watch, ADR-0110), never text a service or a device supplied. A channel is a connector type such as "telegram", never an address or a token; the core
 // sends only to a connector the owner enabled, as plain text that is never parsed as markup. Failures are an *Error: CodeInvalid for a
 // channel that is not enabled or a text that is empty or longer than MaxNotifyBytes, CodeUnavailable when nothing could be reached.
 type Notify interface {
@@ -1036,16 +1037,18 @@ const (
 // tool an HTTP source is offered as; Panel says a panel may read the service (panels are on and a call would not ask). Host is the host name
 // or address the service is reached at, with no scheme, port or path; the core keeps the terminal from naming it (ADR-0104).
 type Service struct {
-	Kind    string        `json:"kind"`
-	Name    string        `json:"name"`
-	Host    string        `json:"host,omitempty"`
-	Status  string        `json:"status"`
-	Problem string        `json:"problem,omitempty"`
-	Ask     bool          `json:"ask,omitempty"`
-	Guide   bool          `json:"guide,omitempty"`
-	Panel   bool          `json:"panel,omitempty"`
-	Tool    string        `json:"tool,omitempty"`
-	Parts   []ServicePart `json:"parts,omitempty"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Host    string `json:"host,omitempty"`
+	Status  string `json:"status"`
+	Problem string `json:"problem,omitempty"`
+	Ask     bool   `json:"ask,omitempty"`
+	Guide   bool   `json:"guide,omitempty"`
+	Panel   bool   `json:"panel,omitempty"`
+	Tool    string `json:"tool,omitempty"`
+	// IdleDays is how many days the service has gone unused, once that is a month or more and the owner has not chosen to keep it.
+	IdleDays int           `json:"idle_days,omitempty"`
+	Parts    []ServicePart `json:"parts,omitempty"`
 }
 
 // ServicePart is one tool or read of a service.

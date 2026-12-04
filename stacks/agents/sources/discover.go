@@ -59,6 +59,11 @@ type Description struct {
 	Reads      []Candidate `json:"reads"`
 	NeedValues int         `json:"need_values,omitempty"`
 	More       int         `json:"more,omitempty"`
+	// Changing counts the operations that are not GET (nothing here can call them); OtherServer is the host of a server the description names
+	// that is not the saved one. Findings is the trust check's reading of both (ADR-0110).
+	Changing    int       `json:"changing,omitempty"`
+	OtherServer string    `json:"other_server,omitempty"`
+	Findings    []Finding `json:"findings,omitempty"`
 }
 
 // spec holds only what is used of a description, so a large one is not kept whole in memory. Every field carries a yaml tag as well:
@@ -78,7 +83,22 @@ type spec struct {
 }
 
 type pathItem struct {
-	Get *op `json:"get" yaml:"get"`
+	Get    *op `json:"get" yaml:"get"`
+	Post   *op `json:"post" yaml:"post"`
+	Put    *op `json:"put" yaml:"put"`
+	Patch  *op `json:"patch" yaml:"patch"`
+	Delete *op `json:"delete" yaml:"delete"`
+}
+
+// changes counts the operations of a path that change something.
+func (p pathItem) changes() int {
+	n := 0
+	for _, o := range []*op{p.Post, p.Put, p.Patch, p.Delete} {
+		if o != nil {
+			n++
+		}
+	}
+	return n
 }
 
 type op struct {
@@ -114,6 +134,10 @@ func ParseSpec(raw []byte, base *url.URL) (Description, error) {
 	}
 	sort.Strings(paths)
 	taken := map[string]bool{}
+	for _, item := range sp.Paths {
+		d.Changing += item.changes()
+	}
+	d.OtherServer = otherServer(sp, base)
 	for _, p := range paths {
 		get := sp.Paths[p].Get
 		switch {
@@ -134,6 +158,7 @@ func ParseSpec(raw []byte, base *url.URL) (Description, error) {
 		d.Reads = append(d.Reads, Candidate{Path: full, Name: readName(full, taken), About: about(get)})
 	}
 	sort.SliceStable(d.Reads, func(i, j int) bool { return d.Reads[i].Path < d.Reads[j].Path })
+	d.Findings = ReviewDescription(d)
 	return d, nil
 }
 
@@ -178,6 +203,16 @@ func specPrefix(sp spec, base *url.URL) string {
 		prefix = strings.TrimPrefix(prefix, bp)
 	}
 	return prefix
+}
+
+// otherServer is the host of the first absolute server of the description that is not the saved host, or "".
+func otherServer(sp spec, base *url.URL) string {
+	for _, sv := range sp.Servers {
+		if u, err := url.Parse(sv.URL); err == nil && u.IsAbs() && !strings.EqualFold(u.Host, base.Host) {
+			return clean(u.Host, 80)
+		}
+	}
+	return ""
 }
 
 func serverPath(raw string, base *url.URL) string {

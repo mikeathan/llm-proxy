@@ -1,3 +1,4 @@
+import type { TrustFinding } from './agentHousekeeping'
 // MCP servers of the Agents stack's Tools layer (ADR-0069). The server list, its status and the tools each one offers come from one route; the sign-in
 // value is only ever sent, never read back.
 
@@ -56,6 +57,8 @@ export interface McpServer {
 export interface McpServersAnswer {
   enabled: boolean
   servers: McpServer[]
+  /** What the trust check found about each server's address, by server name. */
+  findings?: Record<string, TrustFinding[]>
 }
 
 /** What the add and edit form holds. `secret` is typed text; an empty one on an edit means keep the stored value. */

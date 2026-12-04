@@ -83,6 +83,8 @@ type sourceView struct {
 	HasSecret  bool               `json:"has_secret"`
 	Reads      []sources.Read     `json:"reads"`
 	Tool       string             `json:"tool"`
+	// Findings is the trust check's reading of the entry, in fixed words.
+	Findings []sources.Finding `json:"findings,omitempty"`
 }
 
 func viewOfSource(s sources.Source) sourceView {
@@ -92,7 +94,7 @@ func viewOfSource(s sources.Source) sourceView {
 	}
 	return sourceView{
 		Name: s.Name, About: s.About, URL: s.URL, Host: s.Host(), Enabled: s.Enabled, AuthKind: kind, AuthHeader: s.Auth.Header,
-		HasSecret: s.Auth.Sealed != "", Reads: append([]sources.Read{}, s.Reads...), Tool: sources.ToolName(s.Name),
+		HasSecret: s.Auth.Sealed != "", Reads: append([]sources.Read{}, s.Reads...), Tool: sources.ToolName(s.Name), Findings: sources.Review(s),
 	}
 }
 
@@ -106,6 +108,8 @@ type testAnswer struct {
 	Values  []sources.Value `json:"values,omitempty"`
 	Answer  any             `json:"answer,omitempty"`
 	Sample  string          `json:"sample,omitempty"`
+	// Findings is the trust check's reading of the entry tested, in fixed words.
+	Findings []sources.Finding `json:"findings,omitempty"`
 }
 
 // warnAllMissing is the test route's warning for a read that answered without any of its values.
@@ -277,7 +281,7 @@ func (s *Stack) sourcesTest(ctx context.Context, t *toolsState, req stacksdk.Req
 	if err != nil {
 		return ok(testAnswer{Read: rd.Name, Problem: err.Error()})
 	}
-	out := testAnswer{OK: true, Read: rd.Name, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body)}
+	out := testAnswer{OK: true, Read: rd.Name, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body), Findings: sources.Review(src)}
 	if reading.AllMissing() {
 		out.Warning = warnAllMissing
 	}
@@ -380,7 +384,19 @@ func sample(body any) string {
 }
 
 // saveSources writes the list and forgets what was read from sources no longer listed.
+// saveSources saves the owner's change of the list and notes it in the change ledger.
 func (s *Stack) saveSources(ctx context.Context, t *toolsState, list []sources.Source) error {
+	before := s.w.settings(ctx).Sources
+	if err := s.persistSources(ctx, t, list); err != nil {
+		return err
+	}
+	s.recordSources(before, list)
+	return nil
+}
+
+// persistSources writes the list and forgets what the reader kept for sources that are gone; an undo uses it directly, since it ends the
+// ledger entry it reverses instead of adding one.
+func (s *Stack) persistSources(ctx context.Context, t *toolsState, list []sources.Source) error {
 	doc, err := json.Marshal(map[string][]sources.Source{"http_sources": list})
 	if err != nil {
 		return err

@@ -9,6 +9,7 @@ import {
   SOURCE_DISCOVER, SOURCE_DISCOVER_FILTER, SOURCE_DISCOVER_HINT, SOURCE_DISCOVER_PATH, sourceDiscoverAdd, sourceDiscoverFound, sourceDiscoverMore,
   sourceDiscoverNeed,
 } from "../../constants/panels"
+import TrustFindings from "./TrustFindings.vue"
 import type { SourceCandidate, SourceDiscoverAnswer, SourceForm } from "../../types/panels"
 
 // Finds a service's reads in its own API description (ADR-0099). The server fetches the description with the form's address and key (the
@@ -69,6 +70,7 @@ function addPicked() {
     <p v-if="answer && !answer.ok" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error break-words" data-test="source-discover-problem">{{ answer.problem }}</p>
     <template v-if="found">
       <p class="m-0 text-[length:var(--text-small)] text-secondary" data-test="source-discover-found">{{ sourceDiscoverFound(found.reads.length, found.title, found.version) }}</p>
+      <TrustFindings :findings="found.findings" />
       <p v-if="found.need_values" class="m-0 text-[length:var(--text-micro)] text-faint">{{ sourceDiscoverNeed(found.need_values) }}</p>
       <p v-if="found.more" class="m-0 text-[length:var(--text-micro)] text-faint">{{ sourceDiscoverMore(found.more) }}</p>
       <input v-if="found.reads.length > 8" v-model="filter" type="search" class="form-control" :placeholder="SOURCE_DISCOVER_FILTER" :aria-label="SOURCE_DISCOVER_FILTER" data-test="source-discover-filter" />

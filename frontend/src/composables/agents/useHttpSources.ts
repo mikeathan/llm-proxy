@@ -1,7 +1,8 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { SourcesService } from '../../services/agents/sourcesService'
 import { errorMessage } from '../../utils/errors'
 import { bodyOf, formOf } from '../../domain/sources'
+import { useAgentsRefresh } from './useAgentsRefresh'
 import type { HttpSource, SourceBody, SourceForm, SourcesAnswer, SourceTestAnswer } from '../../types/panels'
 
 /** The HTTP sources of Agents · Tools. Every write and test needs the passphrase; the shared HTTP client asks for it. */
@@ -13,6 +14,7 @@ export function useHttpSources() {
   const saving = ref(false)
   const testing = ref(false)
   const test = ref<SourceTestAnswer | null>(null)
+  const refresh = useAgentsRefresh()
   // The read the shown test answer is for: the source's name and the read's name.
   const tested = ref<{ source: string; read: string } | null>(null)
 
@@ -34,6 +36,7 @@ export function useHttpSources() {
     try {
       await run()
       await load()
+      refresh.bump()
       return true
     } catch (e) {
       actionError.value = errorMessage(e, 'The change was not saved.')
@@ -67,6 +70,9 @@ export function useHttpSources() {
     test.value = null
     tested.value = null
   }
+
+  // A change made elsewhere on the page (an undo) reloads this list.
+  watch(refresh.tick, load)
 
   return { answer, loading, error, actionError, saving, testing, test, tested, load, add, save, setEnabled, remove, testForm, testSaved, clearTest }
 }

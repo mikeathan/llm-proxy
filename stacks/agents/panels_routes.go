@@ -102,6 +102,7 @@ func (s *Stack) panelView(ctx context.Context, t *toolsState, p panels.Panel, fr
 	defer e.mu.Unlock()
 	key, _ := json.Marshal(p)
 	now := s.now()
+	s.use.touch(kindPanel, p.ID, now)
 	if e.key == string(key) && keepView(p, now.Sub(e.view.FetchedAt), fresh) {
 		return e.view
 	}
@@ -293,7 +294,18 @@ func (s *Stack) panelsPreview(ctx context.Context, t *toolsState, req stacksdk.R
 	return ok(panels.Resolve(ctx, p, stackCaller{s}, s.now()))
 }
 
+// savePanels saves the owner's change of the list and notes it in the change ledger.
 func (s *Stack) savePanels(ctx context.Context, t *toolsState, list []panels.Panel) error {
+	before := s.w.settings(ctx).Panels
+	if err := s.persistPanels(ctx, t, list); err != nil {
+		return err
+	}
+	s.recordPanels(before, list)
+	return nil
+}
+
+// persistPanels writes the list and drops what the views and presses kept for panels that are gone; an undo uses it directly.
+func (s *Stack) persistPanels(ctx context.Context, t *toolsState, list []panels.Panel) error {
 	doc, err := json.Marshal(map[string][]panels.Panel{"panels": list})
 	if err != nil {
 		return err
