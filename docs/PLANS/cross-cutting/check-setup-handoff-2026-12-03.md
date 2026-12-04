@@ -23,11 +23,11 @@ v0.163.0 to v0.163.2 (#363, #364, #365) are merged and deployed (vertex reports 
   → `models.StepService.Cut` → `nextsteps/cutreads.go`. **Real paths after a panel path miss:** `stacks/agents/pick/similar.go`, `panels.Failure.Paths`.
 - **Divide (ADR-0108, SPEC-008 2.11):** `sources.Field.Divide`, applied in `pickValue` and the rows; `propose_source` takes it; the source form has "Divide by". `propose_source`'s
   description now has a bound test beside the schema one.
-- **Fix with the assistant (ADR-0108):** inside a failing panel card's Settings only; `useAskPanel.ask` → `AskPanel` → `AssistantChat.useText`; prefills, never sends.
+- **Fix with the assistant (ADR-0108):** inside a failing panel card's Settings, and on an HTTP source row after its test fails; `useAskPanel.ask` → `AskPanel` → `AssistantChat.useText`; prefills, never sends.
 - **Grouped `capabilities` (ADR-0107):** overview by area, `area=<id>`, `area=tools`; cut to the tools the chat is shown. On-demand tool schemas were deferred with numbers (22,501
   characters for 30 core tools; the 8K window offers 15 = 8,717).
 - Run: backend `go build ./...`, `go test ./...` (all ok), `go run ./tools/check-complexity/` (no new violation); `GOWORK=off go vet ./... && GOWORK=off go test ./...` in
-  `stacks/agents`; `npm test` (3,987 tests), `npm run build` (vue-tsc + lint), `npm run test:visual` (532 passed, 5 failed: storage, weather, newsroom specs, none in panels,
+  `stacks/agents`; `npm test` (3,991 tests), `npm run build` (vue-tsc + lint), `npm run test:visual` (532 passed, 5 failed: storage, weather, newsroom specs, none in panels,
   sources or the dashboard; not compared with a pristine tree this time, git being read-only); `./scripts/check-agent-harness.sh` (pass). **Not run:** anything of v0.164.0 on vertex.
   `gofmt -l` lists `internal/app/draft_offers_test.go` and `internal/core/assistant/request_size_test.go`, which this work did not touch.
 
@@ -36,12 +36,12 @@ v0.163.0 to v0.163.2 (#363, #364, #365) are merged and deployed (vertex reports 
 2. **Vertex checks after deploy:** (a) "list all films on jellyfin": the answer shows and a chip "Make movies fit the chat" appears; pressing it makes the model call `propose_source` and a
    card appears (no chip if the model drafted by itself); (b) `system-info` asked about (a read that fits) gives no chip; the chip follows the read that was cut, so while `movies` is cut any
    question reading it shows it; (c) edit `movies` in Agents: Runtime gets unit `min`, Divide by `600000000`, then test the read: 95.7 not 57428160000; (d) "what can you do?" calls
-   `capabilities` and answers from the overview, then asks again with an area; (e) with a saved garden panel whose piece fails: Settings shows "Fix with the assistant", it fills the box
+   `capabilities` and answers from the overview, then asks again with an area; (e2) on Agents · Tools, test a source read that fails (break its path in a copy): Fix appears under the result and fills the box with the source name; (e) with a saved garden panel whose piece fails: Settings shows "Fix with the assistant", it fills the box
    with the panel id, and the assistant calls `check_setup` and offers `propose_panel` with `replaces`; (f) "add a garden humidity card" ends in a card, or the second try uses a path from
    the failure message; (g) from #362: a terminal `curl` to the Jellyfin host is refused and names `source__jellyfin`. Use test prompts with no side effect ("remind me at 5" sets a real reminder).
 3. **Owner edits on vertex (step-up):** the `movies` read picks `Items[*].Name`, `Items[*].ProductionYear`, `TotalRecordCount`, drops `Fields=PrimaryImage,MediaSources`, and sets
    Divide by on Runtime (see 2c); the garden panel's `time_scope` becomes `last_24_hours`; vertex has no saved panel now.
-4. **Owner decisions:** Fix on sources and MCP server cards (the server card has only a Tools toggle and the Sources page no settings area like the panel card's: where it sits has to be designed); measure the tool list on vertex before planning per-profile tool sets
+4. **Owner decisions:** Fix on MCP server cards (the server card has only a Tools toggle: where it sits has to be designed); after #366 merges, measure the tool list on vertex before planning per-profile tool sets
    or on-demand schemas (ADR-0107).
 
 ## Traps found

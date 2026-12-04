@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { argsText, chartPoints, fixPanelPrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
+import { argsText, chartPoints, fixPanelPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -114,5 +114,11 @@ describe('fixing a panel', () => {
     expect(fixPanelPrompt({ id: 'garden', title: '  Garden   humidity ' })).toBe('My "Garden humidity" dashboard card (panel id garden) shows an error. Check what is saved and fix it.')
     expect(fixPanelPrompt({ id: 'x', title: 'y'.repeat(200) })).toContain('y'.repeat(60) + '"')
     expect(fixPanelPrompt({ id: 'x', title: 'y'.repeat(200) })).not.toContain('y'.repeat(61))
+  })
+
+  it('asks about a source by its saved name and read, bounded, with no problem text', () => {
+    expect(fixSourcePrompt({ name: 'jellyfin' }, 'movies')).toBe('My "jellyfin" HTTP source, read "movies" failed its test. Check what is saved and fix it.')
+    expect(fixSourcePrompt({ name: 'jellyfin' }, '')).toBe('My "jellyfin" HTTP source failed its test. Check what is saved and fix it.')
+    expect(fixSourcePrompt({ name: 'z'.repeat(200) }, 'r')).not.toContain('z'.repeat(61))
   })
 })

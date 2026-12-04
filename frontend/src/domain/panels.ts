@@ -62,6 +62,16 @@ export function fixPanelPrompt(panel: Pick<PanelDef, 'id' | 'title'>): string {
   return `My "${title}" dashboard card (panel id ${panel.id}) shows an error. Check what is saved and fix it.`
 }
 
+/**
+ * The sentence the Fix button on an HTTP source row puts in the assistant's box: the source's saved name and the read that failed, and no word of
+ * the problem (a service's text). check_setup finds a source by that name.
+ */
+export function fixSourcePrompt(source: { name: string }, read: string): string {
+  const name = source.name.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE_FOR_PROMPT)
+  const which = read.trim() ? `, read "${read.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE_FOR_PROMPT)}"` : ''
+  return `My "${name}" HTTP source${which} failed its test. Check what is saved and fix it.`
+}
+
 export const DEFAULT_EVERY = 60
 /** The shortest refresh the server allows (owner decision P6). */
 export const MIN_EVERY = 30

@@ -28,7 +28,9 @@ name that is no saved id ("no saved panel garden humidity").
 
 ## Consequences
 - A saved read's cache key includes the field, so changing a divide starts clean.
-- Sources and MCP server cards get no Fix yet. Read 2026-12-04: the server card has a Tools toggle and the Sources page no settings area like the panel card's; where a Fix would sit on them was not designed, and one is not added only for this.
+- **An HTTP source row offers the same Fix after its own test fails** (the only health a source has on the Sources page): a secondary button under the test result, with one line of help,
+  putting "My "<name>" HTTP source, read "<read>" failed its test. Check what is saved and fix it." in the assistant's box (`fixSourcePrompt`); `check_setup` finds a source by name.
+  MCP server cards get no Fix yet: a server card has only a Tools toggle, and where a Fix sits there is not designed.
 - `ServicePart` and `Field` are rebuilt in places (`Normalize`, the frontend's `readsOf`); a new field has to be copied in each, and a test per place guards it.
 
 ## Alternatives considered
