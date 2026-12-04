@@ -340,17 +340,17 @@ func TestStack_ManifestIsValidAndItsPortsArePinned(t *testing.T) {
 	if err := m.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if m.Settings.Key != "agents" || len(m.Storage) != 3 || m.Storage[0] != "agent-watch.json" || m.Storage[1] != LedgerFile || m.Storage[2] != UsageFile {
+	if m.Settings.Key != "agents" || len(m.Storage) != 4 || m.Storage[0] != "agent-watch.json" || m.Storage[1] != LedgerFile || m.Storage[2] != UsageFile || m.Storage[3] != ValuesFile {
 		t.Errorf("the settings key and the file are unchanged from before the stack: %q %v", m.Settings.Key, m.Storage)
 	}
-	want := []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP}
+	want := []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify}
 	if strings.Join(m.Requires, ",") != strings.Join(want, ",") {
 		t.Errorf("requires %v; want exactly %v (no direct dial, no fetch, no program: the guarded client is the only way out)", m.Requires, want)
 	}
 	if !m.DynamicTools {
 		t.Error("the Tools layer offers tools the core did not list at start")
 	}
-	if len(m.Routes) != 23 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
+	if len(m.Routes) != 27 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
 		t.Errorf("routes = %+v", m.Routes)
 	}
 	for _, rt := range m.Routes[1:] {

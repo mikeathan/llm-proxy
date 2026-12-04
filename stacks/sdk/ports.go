@@ -688,7 +688,8 @@ type Privileged interface {
 const MaxNotifyBytes = 16 * 1024
 
 // Notify is the one way a stack sends the owner a message it did not word through the core's alert table: the owner's own text, stored by
-// the stack and sent back unchanged (a reminder). A channel is a connector type such as "telegram", never an address or a token; the core
+// the stack and sent back unchanged (a reminder), or a sentence the stack words from fixed words around the owner's own label and numbers it
+// formatted itself (a value watch, ADR-0110), never text a service or a device supplied. A channel is a connector type such as "telegram", never an address or a token; the core
 // sends only to a connector the owner enabled, as plain text that is never parsed as markup. Failures are an *Error: CodeInvalid for a
 // channel that is not enabled or a text that is empty or longer than MaxNotifyBytes, CodeUnavailable when nothing could be reached.
 type Notify interface {

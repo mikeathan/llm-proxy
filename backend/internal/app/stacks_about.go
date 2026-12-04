@@ -123,9 +123,9 @@ var moduleAbout = map[string]stack.About{
 		ShowsUp: "Under Tools on the Agents page, and as steps in a run.",
 	},
 	"http_sources": {
-		Watches: "The addresses you save, each read with one GET when a chat or a panel asks, at most every 30 seconds.",
+		Watches: "The addresses you save, each read with one GET when a chat or a panel asks, at most every 30 seconds, and a number you set a watch on, at most every 5 minutes.",
 		Never:   "Nothing is read until you save a source. A key goes in a header, sealed, never in the address, and the model cannot change the request.",
-		ShowsUp: "As tools the assistant can read without asking, and in panels.",
+		ShowsUp: "As tools the assistant can read without asking, in panels, and as a message to your connectors when a watched number crosses your line.",
 	},
 	"panels": {
 		Watches: "The tools each saved panel names, called with the arguments you saved, while the panel is on screen.",

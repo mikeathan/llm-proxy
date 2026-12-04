@@ -25,8 +25,9 @@ const (
 
 	// staleAfter is how long an item may go unused before it is shown as idle.
 	staleAfter = 30 * 24 * time.Hour
-	// usageFlushEvery is how often the loop writes a changed file.
+	// usageFlushEvery is how often a changed usage file is written; tickEvery is the loop's own period, which the value watches use too.
 	usageFlushEvery = 10 * time.Minute
+	tickEvery       = time.Minute
 )
 
 // useEntry is what is kept for one item. First is when the stack first saw it, so an item saved before this existed starts its idle clock then.
@@ -46,8 +47,10 @@ type usageBook struct {
 	m      map[string]*useEntry
 	loaded bool
 	dirty  bool
-	dir    stacksdk.DataDir
-	log    stacksdk.Logger
+	// touched is set by a use and cleared by a write: the stop hook writes only when a use is waiting, never to start a clock.
+	touched bool
+	dir     stacksdk.DataDir
+	log     stacksdk.Logger
 }
 
 func useKey(kind, name string) string { return kind + "/" + name }
@@ -95,7 +98,7 @@ func (u *usageBook) touch(kind, name string, now time.Time) {
 		e = &useEntry{First: now}
 		u.m[useKey(kind, name)] = e
 	}
-	e.Last, e.Count, u.dirty = now, e.Count+1, true
+	e.Last, e.Count, u.dirty, u.touched = now, e.Count+1, true, true
 }
 
 // idleDays is how many whole days an item has gone unused, once that is past staleAfter; 0 means in use, pinned or too new to say.
@@ -143,11 +146,21 @@ func (u *usageBook) pin(kind, name string, keep bool, now time.Time) error {
 }
 
 // flush drops entries for items that no longer exist, starts the clock for items it has not seen, and writes when something changed.
-func (u *usageBook) flush(live []string, now time.Time) {
+func (u *usageBook) flush(live []string, now time.Time, final bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.load()
 	if u.m == nil {
+		return
+	}
+	if final {
+		// At stop only what was used is written: the clocks of new items start at the next tick, and nothing is written for a stack that was
+		// only started and stopped.
+		if u.touched {
+			if err := u.write(); err != nil {
+				u.warn(err)
+			}
+		}
 		return
 	}
 	for k := range u.m {
@@ -176,7 +189,7 @@ func (u *usageBook) write() error {
 	if err := u.dir.Write(UsageFile, data); err != nil {
 		return fmt.Errorf("failed to save the usage file: %w", err)
 	}
-	u.dirty = false
+	u.dirty, u.touched = false, false
 	return nil
 }
 
@@ -195,9 +208,18 @@ func liveKeys(set settings) []string {
 	return out
 }
 
-// flushUsage is the loop's coarse tick and the stop hook.
+// tick is the loop's minute: the value watches that are due, then the usage file when ten minutes have passed.
+func (s *Stack) tick(ctx context.Context) {
+	s.checkValueWatches(ctx)
+	if now := s.now(); now.Sub(s.lastFlush) >= usageFlushEvery {
+		s.flushUsage(ctx)
+		s.lastFlush = now
+	}
+}
+
+// flushUsage writes the usage file; the loop's tick and the stop hook call it.
 func (s *Stack) flushUsage(ctx context.Context) {
-	s.use.flush(liveKeys(s.settingsNow(ctx)), s.now())
+	s.use.flush(liveKeys(s.settingsNow(ctx)), s.now(), false)
 }
 
 // serverOfTool is the server a tool name such as mcp__files__echo belongs to.

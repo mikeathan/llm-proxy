@@ -21,6 +21,21 @@ type AgentsConfig struct {
 	// PanelsOff switches the dashboard panels off; Panels are the ones the owner saved.
 	PanelsOff bool           `yaml:"panels_off,omitempty" json:"panels_off"`
 	Panels    []PanelSetting `yaml:"panels,omitempty" json:"panels"`
+	// ValueWatches are the lines the owner drew over a number a source's read picks (ADR-0110). Same rule as MCPServers.
+	ValueWatches []ValueWatchSetting `yaml:"value_watches,omitempty" json:"value_watches"`
+}
+
+// ValueWatchSetting is one value watch as the Agents stack keeps it: which read and picked value, the line and how often.
+type ValueWatchSetting struct {
+	ID      string  `yaml:"id" json:"id"`
+	Label   string  `yaml:"label" json:"label"`
+	Source  string  `yaml:"source" json:"source"`
+	Read    string  `yaml:"read" json:"read"`
+	Field   string  `yaml:"field" json:"field"`
+	Op      string  `yaml:"op" json:"op"`
+	Value   float64 `yaml:"value,omitempty" json:"value,omitempty"`
+	Every   int     `yaml:"every" json:"every"`
+	Enabled bool    `yaml:"enabled" json:"enabled"`
 }
 
 // HTTPSourceSetting is one HTTP source as the Agents stack keeps it (ADR-0098): a service's base address, its sign-in (the value sealed) and
@@ -36,7 +51,9 @@ type HTTPSourceSetting struct {
 
 // SourceReadSetting is one read of a source: its name, its path under the base address, what it answers and the values picked from it.
 type SourceReadSetting struct {
-	Name   string               `yaml:"name" json:"name"`
+	Name string `yaml:"name" json:"name"`
+	// From names the read of the same source whose picked values fill the {label} places in Path (ADR-0110).
+	From   string               `yaml:"from,omitempty" json:"from,omitempty"`
 	Path   string               `yaml:"path" json:"path"`
 	About  string               `yaml:"about,omitempty" json:"about,omitempty"`
 	Fields []SourceFieldSetting `yaml:"fields,omitempty" json:"fields,omitempty"`

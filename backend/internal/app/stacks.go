@@ -440,6 +440,8 @@ func (s *AppServices) newAgentsHost(policy agentsPolicy, notify func(ctx context
 		// The Tools layer (ADR-0069): the owner's sign-in values are sealed with the vault, and every connection to a tool server is dialled through the guard.
 		Vault: ports.Vault,
 		HTTP:  stackport.HTTP{Dial: refuseWhileLockedDown(ports.Dial, s.AppCtx.LockedDown)},
+		// A value watch tells the owner in fixed words around their own label and numbers, through the connectors they enabled (ADR-0110).
+		Notify: s.notifyPort(),
 	}
 	h, err := newStackHost(st, host)
 	if err != nil {

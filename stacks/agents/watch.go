@@ -12,6 +12,7 @@ import (
 	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/agents/sources"
+	"llm-proxy-stacks/agents/valuewatch"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -97,6 +98,8 @@ type settings struct {
 	// PanelsOff switches the panels off; Panels are the ones the owner saved.
 	PanelsOff bool           `json:"panels_off"`
 	Panels    []panels.Panel `json:"panels"`
+	// ValueWatches are the lines the owner drew over a number a source's read picks (ADR-0110); they run with the HTTP sources and stop with them.
+	ValueWatches []valuewatch.Watch `json:"value_watches"`
 }
 
 // watch is the agent security record and its alerts.
@@ -110,7 +113,9 @@ type watch struct {
 	queue   chan stacksdk.Observation
 	dropped atomic.Int64
 	lastRun atomic.Pointer[time.Time]
-	// tick is called on the loop's coarse timer (the usage file's write); nil does nothing.
+	// notify sends a value watch's message to the owner's connectors; nil when the host has no connectors.
+	notify stacksdk.Notify
+	// tick is called every tickEvery by the loop (the value watches and the usage file's write); nil does nothing.
 	tick func(context.Context)
 }
 
@@ -123,6 +128,7 @@ func newWatch(now func() time.Time) *watch {
 // bind takes the host's ports. It is called once, by Start, before the loop runs.
 func (w *watch) bind(h stacksdk.Host) {
 	w.store, w.config, w.scan, w.events, w.log = fileStore{dir: h.DataDir}, h.Config, h.SecretScan, h.Events, h.Log
+	w.notify = h.Notify
 }
 
 // settings reads the switches afresh. A document that cannot be read leaves both parts on: the record is never silenced by a failure.
@@ -153,7 +159,7 @@ func (w *watch) observe(o stacksdk.Observation) {
 func (w *watch) run(ctx context.Context) {
 	scan := time.NewTimer(firstScanAfter)
 	defer scan.Stop()
-	flush := time.NewTicker(usageFlushEvery)
+	flush := time.NewTicker(tickEvery)
 	defer flush.Stop()
 	for {
 		select {
