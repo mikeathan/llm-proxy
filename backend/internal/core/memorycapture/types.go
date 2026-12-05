@@ -27,9 +27,17 @@ const (
 	OutcomeDuplicate
 )
 
+// Receipt is what a save did and which entry it touched: the memory workspace the entry lives in (a global fact does not
+// live in the chat's workspace) and its id, 0 for an exact-content duplicate.
+type Receipt struct {
+	Outcome   Outcome
+	Workspace string
+	ID        int64
+}
+
 // Library is the memory store as this package needs it; one save path serves the tool and the capture.
 type Library interface {
-	Save(ctx context.Context, workspaceID string, c Candidate) (Outcome, error)
+	Save(ctx context.Context, workspaceID string, c Candidate) (Receipt, error)
 	Has(ctx context.Context, workspaceID, content string) bool
 }
 

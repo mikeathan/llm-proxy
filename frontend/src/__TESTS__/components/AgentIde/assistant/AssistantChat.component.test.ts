@@ -34,6 +34,7 @@ const a = {
   dismissModelBusy: vi.fn(),
   sseConnected: ref(true),
   fetchSessions: vi.fn(),
+  refreshSessions: vi.fn(),
   loadSession: vi.fn(),
   newSession: vi.fn(),
   openWorkspace: vi.fn(),
@@ -78,6 +79,7 @@ const commandService = vi.hoisted(() => ({ list: vi.fn(), run: vi.fn(), preview:
 vi.mock('../../../../services/commands/commandService', () => ({ CommandService: commandService }))
 
 import AssistantChat from '../../../../components/AgentIde/assistant/AssistantChat.vue'
+import ChatMessages from '../../../../components/AgentIde/assistant/ChatMessages.vue'
 
 // Every chat mounted by a test, so it can be taken down: the queued message is shared by the whole app, and a chat left
 // mounted would go on handling the next test's run endings.
@@ -207,6 +209,17 @@ describe('AssistantChat', () => {
     expect(a.dismissPanelDraft).toHaveBeenCalledWith('p1')
   })
 
+  it('retries a failed turn on the model chosen there, for this message only, and leaves the picker alone', async () => {
+    const { w } = mountChat()
+    await flushPromises()
+    w.findComponent(ChatMessages).vm.$emit('retry', 'list my files', 'qwen')
+    await flushPromises()
+    expect(a.sendMessage).toHaveBeenCalledWith('ws', 'list my files', { model: 'qwen', profile: '' })
+    w.findComponent(ChatMessages).vm.$emit('retry', 'list my files')
+    await flushPromises()
+    expect(a.sendMessage).toHaveBeenLastCalledWith('ws', 'list my files', { model: '', profile: '' })
+  })
+
   it('drops the card when its retry button fills the composer, so it cannot be pressed twice', async () => {
     service_preview_default()
     a.setupCards.value = [{ kind: 'scan_range', target: '10.0.0.0/24', workspace_id: 'ws', key: 'k1', conversationId: 'c' }]
@@ -237,7 +250,8 @@ describe('AssistantChat', () => {
     expect(button(/^hide conversations$/i)).toBeDefined()
     expect(w.text()).toContain('Plan the move')
     expect(button(/^new chat$/i)).toBeDefined()
-    expect(button(/^close the assistant$/i)).toBeDefined()
+    // The page has no close button: the workspace tabs lead elsewhere. Only the ask panel closes (tested below).
+    expect(button(/^close the assistant$/i)).toBeUndefined()
   })
 
   it('keeps the conversation list open between visits, on a roomy screen', async () => {
@@ -546,6 +560,15 @@ describe('AssistantChat', () => {
       a.runEnd.value = null
       a.runToken.value = 0
       vi.spyOn(AssistantService, 'getActiveRuns').mockResolvedValue({ assistant_running: false, automation_running: false, assistant_conversation_id: '' })
+    })
+
+    it('re-reads the conversation list when the run ends, so a Failed tag appears', async () => {
+      a.refreshSessions.mockClear()
+      mountChat()
+      await flushPromises()
+      a.runEnd.value = { token: 1, outcome: 'failed' }
+      await flushPromises()
+      expect(a.refreshSessions).toHaveBeenCalledWith('ws')
     })
 
     it('is queued under the box instead of being sent, and does not cancel the run', async () => {

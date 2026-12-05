@@ -1,9 +1,9 @@
 ---
 id: SPEC-011
 title: Reminders
-version: "1.7"
+version: "1.8"
 status: stable
-last_updated: 2026-11-19
+last_updated: 2026-12-05
 constitution_references: [II.2, II.14, V]
 related_specs: [SPEC-009, SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.8 (2026-12-05)** — **Snooze.** A scheduled reminder can be pushed later from its row (10 minutes, 1 hour, 3 hours, tomorrow) through a ninth route, `snooze`, with `{minutes}`: 1 minute to 24 hours, counted from the later of its due time and now, refused unless the reminder is scheduled or if the new time would pass its end date. It clears the failed-attempt count. ADR-0117 (a follow-up run) is design only.
 - **1.7 (2026-11-19)** — **Reminders are a stack** (ADR-0068; plan `reminders-stack`). Behaviour the person sees is unchanged: the same eight routes with the same JSON, the same reply
   sentences, the `(late) ` prefix, the 50-open and 15-minute limits, the revision guard and the error words. What changed under it: the code is `stacks/reminders`; the rows are in the stack's own
   database (`reminders.db` in the data folder, created by the first write) and the rows of the main database's `reminders` table are copied in once, inside the stack's start and before it answers anything (ids, status,

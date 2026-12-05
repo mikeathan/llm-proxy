@@ -3,6 +3,7 @@ package stackport
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 	"unicode"
@@ -98,6 +99,9 @@ func BriefText(req stacksdk.BriefNoticeRequest, link string) string {
 		return ""
 	}
 	body := name + warn
+	if line := briefWeatherLine(req.Weather); line != "" {
+		body += "\n" + line
+	}
 	if shown > 0 {
 		body += "\n" + stories
 	}
@@ -109,6 +113,35 @@ func BriefText(req stacksdk.BriefNoticeRequest, link string) string {
 		body += "\n\nOpen the brief: " + link
 	}
 	return body
+}
+
+// briefWeatherWords is the core's own table of condition words for the phone. A condition not in it gives no weather line at all: a fragment such as a
+// bare temperature is not sent in its place, and the service's own text never gets here.
+var briefWeatherWords = map[string]string{
+	"clear": "Clear", "partly_cloudy": "Partly cloudy", "cloudy": "Cloudy", "fog": "Fog", "drizzle": "Drizzle", "rain": "Rain", "showers": "Showers",
+	"snow": "Snow", "thunderstorm": "Thunderstorm",
+}
+
+// The ranges a temperature and a rain chance are clamped to, so a number a service got wrong cannot make a strange message.
+const (
+	briefMinTemp = -90
+	briefMaxTemp = 60
+)
+
+// briefWeatherLine is "Weather: Showers, 7°C, 60% rain", or "" when there is no condition the core has words for. It names no place.
+func briefWeatherLine(w stacksdk.BriefNoticeWeather) string {
+	words, ok := briefWeatherWords[w.Condition]
+	if !ok {
+		return ""
+	}
+	line := "Weather: " + words
+	if w.HasTemperature && !math.IsNaN(w.Temperature) {
+		line += fmt.Sprintf(", %d°C", int(math.Round(max(briefMinTemp, min(briefMaxTemp, w.Temperature)))))
+	}
+	if w.HasRainChance && !math.IsNaN(w.RainChance) {
+		line += fmt.Sprintf(", %d%% rain", int(math.Round(max(0, min(100, w.RainChance)))))
+	}
+	return line
 }
 
 // briefStoryLines is the first few stories as bullets with their web links, and how many there are.

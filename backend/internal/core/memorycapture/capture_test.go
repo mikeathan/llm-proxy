@@ -13,15 +13,15 @@ type fakeLibrary struct {
 	has     map[string]bool
 }
 
-func (f *fakeLibrary) Save(_ context.Context, _ string, c Candidate) (Outcome, error) {
+func (f *fakeLibrary) Save(_ context.Context, _ string, c Candidate) (Receipt, error) {
 	if f.err != nil {
-		return 0, f.err
+		return Receipt{}, f.err
 	}
 	f.saved = append(f.saved, c)
 	if f.outcome == 0 {
-		return OutcomeCreated, nil
+		return Receipt{Outcome: OutcomeCreated, Workspace: "ws", ID: int64(len(f.saved))}, nil
 	}
-	return f.outcome, nil
+	return Receipt{Outcome: f.outcome, Workspace: "ws", ID: 99}, nil
 }
 
 func (f *fakeLibrary) Has(_ context.Context, _, content string) bool { return f.has[content] }
@@ -34,6 +34,18 @@ func TestCapture_SavesWhatTheUserAskedAndReportsIt(t *testing.T) {
 	}
 	if len(res.Saved) != 2 || res.Saved[0] != "the port is 5433" || res.Saved[1] != "answer briefly" || res.Failed != 0 {
 		t.Errorf("result = %+v", res)
+	}
+}
+
+// Undo deletes an entry, so only an entry this capture made may be offered: a fact merged into an older one is not.
+func TestCapture_OffersUndoOnlyForEntriesItCreated(t *testing.T) {
+	created := Capture(context.Background(), NewExtractor(nil), &fakeLibrary{}, "ws", "Remember that the port is 5433")
+	if len(created.Created) != 1 || created.Created[0].ID != 1 || created.Created[0].Workspace != "ws" || created.Created[0].Text != "the port is 5433" {
+		t.Errorf("created = %+v", created.Created)
+	}
+	merged := Capture(context.Background(), NewExtractor(nil), &fakeLibrary{outcome: OutcomeUpdated}, "ws", "Remember that the port is 5433")
+	if len(merged.Saved) != 1 || len(merged.Created) != 0 {
+		t.Errorf("a merged fact is saved but must not be undoable: %+v", merged)
 	}
 }
 

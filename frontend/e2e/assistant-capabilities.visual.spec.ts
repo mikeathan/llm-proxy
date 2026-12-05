@@ -50,6 +50,12 @@ const LIVE_SHAPED = {
   ],
 }
 
+// The same home with the Web area the real panel shows when search is on: three lines, the last one the weather tool (v0.172.0).
+const WITH_WEB = {
+  ...LIVE_SHAPED, ready: 16,
+  areas: [...LIVE_SHAPED.areas, { id: 'web', title: 'The web', summary: 'search and read pages', items: [ready('Search the web'), ready('Read a web page'), ready('Weather at my place')] }],
+}
+
 async function open(page: Page, capabilities: object = CAPABILITIES) {
   await mockAdminApi(page, {
     answers: {
@@ -119,6 +125,19 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768
     })
   })
 }
+
+// The Web area's third line (the weather tool, v0.172.0) must not make the home taller than Network's three lines. With seven areas the row of
+// area names wraps on a 1280x720 screen and the home is 14 px too tall whichever area is open: a finding for the handoff, so this pins only the line.
+test('the web area with the weather line is no taller than the network area', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'roomy layout')
+  await open(page, WITH_WEB)
+  const height = () => page.locator('.message-container').evaluate((el) => el.scrollHeight)
+  await page.locator('[data-test="home-area"]', { hasText: 'Network' }).click()
+  const network = await height()
+  await page.locator('[data-test="home-area"]', { hasText: 'The web' }).click()
+  await expect(page.locator('[data-test="home-area-lines"] [data-test="capability-item"]')).toHaveCount(3)
+  expect(await height()).toBeLessThanOrEqual(network)
+})
 
 test('a phone lists nothing by default: one button opens the sheet, /can opens it too', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'phone layout')

@@ -90,3 +90,25 @@ func TestWeatherTestShowsTheNextHoursFreshAndSaysWhyWhenItCannot(t *testing.T) {
 		}
 	}
 }
+
+// The card reads the service's cache (never a forced fetch), and says each missing-forecast state in the one set of words.
+func TestWeatherCurrentReadsTheCacheAndSaysWhyThereIsNone(t *testing.T) {
+	f := &fakeWeather{res: weather.Result{Forecast: weather.Forecast{Place: weather.Place{Name: "Home"}, Attribution: "Open-Meteo"}}}
+	h := NewWeatherHandlers(f)
+	h.now = func() time.Time { return time.Date(2026, 12, 5, 7, 0, 0, 0, time.UTC) }
+	rec := httptest.NewRecorder()
+	h.Current(rec, httptest.NewRequest(http.MethodGet, "/admin/api/weather", nil))
+	got := decodeJSONMap(t, rec)
+	if rec.Code != 200 || f.fresh || got["state"] != "ok" || got["place"] != "Home" {
+		t.Fatalf("%d fresh=%v %v", rec.Code, f.fresh, got)
+	}
+	for err, state := range map[error]string{weather.ErrNotSetUp: "not_set_up", weather.ErrNoKey: "no_key", weather.ErrCredential: "key_refused", errors.New("boom"): "unavailable"} {
+		f.err = err
+		rec = httptest.NewRecorder()
+		h.Current(rec, httptest.NewRequest(http.MethodGet, "/admin/api/weather", nil))
+		got = decodeJSONMap(t, rec)
+		if rec.Code != 200 || got["state"] != state || got["problem"] == "" || got["place"] != nil {
+			t.Errorf("%v: %d %v", err, rec.Code, got)
+		}
+	}
+}

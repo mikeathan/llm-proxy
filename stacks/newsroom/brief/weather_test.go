@@ -92,3 +92,23 @@ func TestEdition_WeatherDoesNotStandInForASection(t *testing.T) {
 		t.Error("an edition with no section and no other block must be refused")
 	}
 }
+
+// The phone summary carries the first coming hour as typed values and never the place; not set up, unreadable and a last-good forecast give no weather.
+func TestSummary_CarriesTheFirstHourAndNeverThePlace(t *testing.T) {
+	view := stacksdk.WeatherView{Place: "SECRET-PLACE", Attribution: "x", Hours: []stacksdk.WeatherHour{
+		{Time: "2026-11-21T07:00:00Z", Condition: "rain", HasTemperature: true, Temperature: 8, HasRainChance: true, RainChance: 70},
+		{Time: "2026-11-21T08:00:00Z", Condition: "clear"},
+	}}
+	got := Summary(Issue{Name: "Morning", Weather: &WeatherBlock{View: &view}}).Weather
+	if got.Condition != "rain" || !got.HasTemperature || got.Temperature != 8 || got.RainChance != 70 {
+		t.Errorf("weather = %+v", got)
+	}
+	for name, b := range map[string]*WeatherBlock{
+		"not set up": nil, "unavailable": {Unavailable: true}, "no hours": {View: &stacksdk.WeatherView{}},
+		"last good": {View: &stacksdk.WeatherView{Stale: true, Hours: view.Hours}},
+	} {
+		if got := Summary(Issue{Name: "Morning", Weather: b}).Weather; got != (stacksdk.BriefNoticeWeather{}) {
+			t.Errorf("%s must send no weather: %+v", name, got)
+		}
+	}
+}

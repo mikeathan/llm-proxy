@@ -40,7 +40,8 @@ func IsSmallWindow(workload models.WorkloadClass, contextBudget int) bool {
 // push the first request of an 8192-token window over its limit, and drafting a schedule is not an everyday-core job for a model
 // on that window. top_processes: reading the process table is not an everyday-core job either, and its description took the
 // first request back over that limit (2026-12-03, TestFirstChatRequest_FitsAnEightKWindow).
-var droppedOnSmallWindow = []string{models.ToolDraftSetup, models.ToolTopProcesses}
+// weather is dropped for the same reason (a description and an hours argument no everyday-core job needs).
+var droppedOnSmallWindow = []string{models.ToolDraftSetup, models.ToolTopProcesses, models.ToolWeather}
 
 // KeptOnSmallWindow reports whether a small-window run keeps the named tool.
 func KeptOnSmallWindow(name string) bool {

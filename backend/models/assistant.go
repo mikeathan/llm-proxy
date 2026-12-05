@@ -33,6 +33,14 @@ type SessionBrief struct {
 	// "manual".  Derived from the session ID by SessionSource — the only place
 	// that knows the ID format.
 	Source string `json:"source"`
+	// Failed is true when the conversation's last message is a run failure the operator has not answered since. It is read
+	// from the stored history, so a reload and the list agree and nothing else records it.
+	Failed bool `json:"failed,omitempty"`
+}
+
+// EndsInFailure reports whether the last message of a history is a stored run failure.
+func EndsInFailure(history []Message) bool {
+	return len(history) > 0 && history[len(history)-1].Error != ""
 }
 
 // SessionSourceManual is the source of a session the operator opened in the admin UI.

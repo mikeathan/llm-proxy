@@ -164,6 +164,7 @@ func TestStack_RoutesAreTheOnesTheScreenAlwaysRead(t *testing.T) {
 	want := []string{
 		"GET /admin/api/reminders", "GET /admin/api/reminders/events", "POST /admin/api/reminders", "PUT /admin/api/reminders/{id}",
 		"DELETE /admin/api/reminders/{id}", "POST /admin/api/reminders/{id}/pause", "POST /admin/api/reminders/{id}/resume", "POST /admin/api/reminders/{id}/skip",
+		"POST /admin/api/reminders/{id}/snooze",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("routes = %v, want %v", got, want)
@@ -243,6 +244,15 @@ func TestAPI_EditPauseResumeSkipDelete(t *testing.T) {
 	}
 	if status, b := e.do("POST", item+"/skip", "", p); status != http.StatusOK || b["status"] != "scheduled" {
 		t.Fatalf("skip = %d %v", status, b)
+	}
+	_, before := e.do("GET", "/admin/api/reminders", "", nil)
+	if status, b := e.do("POST", item+"/snooze", `{"minutes":60}`, p); status != http.StatusOK || b["status"] != "scheduled" || b["fire_at"] == before["open"].([]any)[0].(map[string]any)["fire_at"] {
+		t.Fatalf("snooze = %d %v, want it scheduled later than before", status, b)
+	}
+	for name, body := range map[string]string{"zero minutes": `{"minutes":0}`, "over a day": `{"minutes":1441}`, "bad json": `{`} {
+		if status, b := e.do("POST", item+"/snooze", body, p); status != http.StatusBadRequest || b["error"] == nil {
+			t.Errorf("snooze with %s = %d %v, want 400 with an error", name, status, b)
+		}
 	}
 	if status, _ := e.do("DELETE", item, "", p); status != http.StatusNoContent {
 		t.Fatalf("delete = %d, want 204", status)

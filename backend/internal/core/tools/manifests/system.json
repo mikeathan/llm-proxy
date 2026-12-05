@@ -34,6 +34,15 @@
         "properties": {}
       }
     },
+    "weather": {
+      "description": "The weather at the owner's saved place: the next hours (condition, temperature °C, rain chance %, wind km/h) and the next days. It changes nothing. If weather is not set up it says so: tell the owner to set it up in Settings. Use it for 'will it rain?' or 'what is the weather today?'.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "hours": { "type": "integer", "description": "How many next hours, 1 to 24. Default 6." }
+        }
+      }
+    },
     "system_error": {
       "description": "Internal tool used by the system to report malformed tool calls back to the agent.",
       "parameters": {

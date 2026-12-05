@@ -42,19 +42,21 @@ type captureLibrary struct {
 	tools *tools.MemoryToolProvider
 }
 
-func (l captureLibrary) Save(ctx context.Context, workspaceID string, c memorycapture.Candidate) (memorycapture.Outcome, error) {
+func (l captureLibrary) Save(ctx context.Context, workspaceID string, c memorycapture.Candidate) (memorycapture.Receipt, error) {
 	res, err := l.tools.SaveFact(ctx, workspaceID, tools.Fact{Content: c.Content, Scope: c.Scope, Mode: c.Mode, Keep: memory.KeepPermanent, Source: memorySourceCapture})
 	if err != nil {
-		return 0, err
+		return memorycapture.Receipt{}, err
 	}
+	receipt := memorycapture.Receipt{Workspace: res.Workspace, ID: res.ID}
 	switch res.Outcome {
 	case tools.SaveCreated:
-		return memorycapture.OutcomeCreated, nil
+		receipt.Outcome = memorycapture.OutcomeCreated
 	case tools.SaveUpdated:
-		return memorycapture.OutcomeUpdated, nil
+		receipt.Outcome = memorycapture.OutcomeUpdated
 	default:
-		return memorycapture.OutcomeDuplicate, nil
+		receipt.Outcome = memorycapture.OutcomeDuplicate
 	}
+	return receipt, nil
 }
 
 func (l captureLibrary) Has(ctx context.Context, workspaceID, content string) bool {
@@ -74,6 +76,9 @@ func (s *conversationService) captureMemories(ctx context.Context, turnRun *mode
 	}
 	res := memorycapture.Capture(ctx, s.extractor, captureLibrary{tools: tools.NewMemoryToolProvider(store)}, workspaceID, message)
 	turnRun.MemorySaved = res.Saved
+	for _, c := range res.Created {
+		turnRun.MemoryCreated = append(turnRun.MemoryCreated, models.MemoryRef{Workspace: c.Workspace, ID: c.ID, Text: c.Text})
+	}
 	if res.Failed > 0 {
 		log.Warn("explicit memory request could not be saved", "workspace", workspaceID, "failed", res.Failed)
 	}

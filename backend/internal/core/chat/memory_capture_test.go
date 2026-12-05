@@ -156,11 +156,11 @@ func TestCaptureLibrary_MapsSaveOutcomes(t *testing.T) {
 	store := newTestMemoryStore(t)
 	lib := captureLibrary{tools: tools.NewMemoryToolProvider(store)}
 	c := memorycapture.Candidate{Content: "the staging DB runs on port 5433", Scope: memory.ScopeWorkspace, Mode: memory.ModeOnDemand}
-	if out, err := lib.Save(context.Background(), "ws-1", c); err != nil || out != memorycapture.OutcomeCreated {
-		t.Fatalf("first save = %v, %v", out, err)
+	if got, err := lib.Save(context.Background(), "ws-1", c); err != nil || got.Outcome != memorycapture.OutcomeCreated || got.ID == 0 || got.Workspace != "ws-1" {
+		t.Fatalf("first save = %+v, %v (a created entry names its id and workspace)", got, err)
 	}
-	if out, err := lib.Save(context.Background(), "ws-1", c); err != nil || out != memorycapture.OutcomeDuplicate {
-		t.Fatalf("second save = %v, %v", out, err)
+	if got, err := lib.Save(context.Background(), "ws-1", c); err != nil || got.Outcome != memorycapture.OutcomeDuplicate {
+		t.Fatalf("second save = %+v, %v", got, err)
 	}
 	if !lib.Has(context.Background(), "ws-1", c.Content) {
 		t.Error("Has must see the saved fact")

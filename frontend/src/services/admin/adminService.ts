@@ -9,6 +9,7 @@ import type {
   TerminalSessionView,
   WebhookInfo,
   WeatherPlace,
+  WeatherReading,
   WeatherTestResult,
 } from '../../types/admin'
 import type { StorageReport } from '../../types/storage'
@@ -81,6 +82,8 @@ export const AdminApiService = {
     get<{ places: WeatherPlace[] }>(`${API_ENDPOINTS.weatherSearch}?q=${encodeURIComponent(text)}`).then((r) => r.places),
 
   weatherTest: (): Promise<WeatherTestResult> => post<WeatherTestResult>(API_ENDPOINTS.weatherTest, {}),
+  // The Weather card: the saved place's forecast from the service's cache (never a forced fetch), or why there is none.
+  weather: (): Promise<WeatherReading> => get<WeatherReading>(API_ENDPOINTS.weather),
 
   createConnectorWebhook: (name: string, url: string): Promise<{ status: string; url: string }> =>
     post<{ status: string; url: string }>(API_ENDPOINTS.connectorWebhook(name), { action: 'create', url }),

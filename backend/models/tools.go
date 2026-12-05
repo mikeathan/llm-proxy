@@ -251,6 +251,9 @@ const (
 	// ToolTopProcesses reads what is using this computer's CPU and memory now: the machine and the processes that use the most, by short name
 	// only. It changes nothing and is offered in attended chat only (the system category).
 	ToolTopProcesses = "top_processes"
+	// ToolWeather reads the saved place's forecast from the one weather service (ADR-0092): the next hours and days, or why there is none. It
+	// changes nothing and names neither the place nor its coordinates (the system category).
+	ToolWeather = "weather"
 	// ToolAuditStart starts one of the owner's network audits now, with the settings and ranges it already has. It is offered in attended chat
 	// only (the netaudit category: it scans the local network).
 	ToolAuditStart = "audit_start"

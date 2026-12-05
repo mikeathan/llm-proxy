@@ -21,6 +21,8 @@ const (
 	RoutePause  = "/admin/api/reminders/{id}/pause"
 	RouteResume = "/admin/api/reminders/{id}/resume"
 	RouteSkip   = "/admin/api/reminders/{id}/skip"
+	// RouteSnooze pushes a scheduled reminder later: {"minutes": n}.
+	RouteSnooze = "/admin/api/reminders/{id}/snooze"
 )
 
 // recentLimit bounds the finished-reminder list shown in the UI.
@@ -287,6 +289,21 @@ func (a *api) act(ctx context.Context, req stacksdk.Request, what string, do fun
 	return answer(http.StatusOK, a.view(got))
 }
 
+// snoozeRequest is the body of a snooze: how many minutes to push the reminder.
+type snoozeRequest struct {
+	Minutes int `json:"minutes"`
+}
+
+func (a *api) snooze(ctx context.Context, req stacksdk.Request) stacksdk.Response {
+	var body snoozeRequest
+	if resp, ok := decode(req, &body); !ok {
+		return resp
+	}
+	return a.act(ctx, req, "snooze", func(ctx context.Context, id int64) (Reminder, error) {
+		return a.svc.Snooze(ctx, id, time.Duration(body.Minutes)*time.Minute)
+	})
+}
+
 func (a *api) remove(ctx context.Context, req stacksdk.Request) stacksdk.Response {
 	id, resp, ok := a.id(req)
 	if !ok {
@@ -298,7 +315,7 @@ func (a *api) remove(ctx context.Context, req stacksdk.Request) stacksdk.Respons
 	return noContent()
 }
 
-// handle routes one request to its answer. A path past the list route is /{id} or /{id}/{pause|resume|skip}; the id itself arrives in Params.
+// handle routes one request to its answer. A path past the list route is /{id} or /{id}/{pause|resume|skip|snooze}; the id itself arrives in Params.
 func (a *api) handle(ctx context.Context, req stacksdk.Request) (stacksdk.Response, error) {
 	switch {
 	case req.Method == http.MethodGet && req.Path == RouteList:
@@ -332,6 +349,7 @@ func (a *api) item(ctx context.Context, req stacksdk.Request, parts []string) (s
 		http.MethodPost + " pause":  func() stacksdk.Response { return a.act(ctx, req, "pause", a.svc.Pause) },
 		http.MethodPost + " resume": func() stacksdk.Response { return a.act(ctx, req, "resume", a.svc.Resume) },
 		http.MethodPost + " skip":   func() stacksdk.Response { return a.act(ctx, req, "skip", a.svc.Skip) },
+		http.MethodPost + " snooze": func() stacksdk.Response { return a.snooze(ctx, req) },
 	}[req.Method+" "+kind]
 	if do == nil {
 		return stacksdk.Response{}, false

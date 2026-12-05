@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import ChatBubble from '../../../../components/AgentIde/assistant/ChatBubble.vue'
 import type { Turn } from '../../../../types/message'
 
@@ -216,6 +216,61 @@ describe('ChatBubble run record', () => {
     expect(saved.text()).toContain('Remembered: the staging DB runs on port 5433; answer briefly')
     expect(reloaded({ turn: turn({ finalAnswer: 'A', run: { model: 'gpt-x' } }) }).find('[data-test="memory-saved"]').exists()).toBe(false)
     expect(reloaded({ turn: turn({ finalAnswer: 'A' }) }).find('[data-test="memory-saved"]').exists()).toBe(false)
+  })
+
+  describe('Undo on a memory save', () => {
+    const created = [{ workspace: 'ws', id: 7, text: 'the port is 5433' }]
+    const run = { memory_saved: ['the port is 5433', 'answer briefly'], memory_created: created }
+
+    it('offers Undo only for the entries the turn created, and reports it removed', async () => {
+      const undoMemory = vi.fn().mockResolvedValue(undefined)
+      const w = reloaded({ turn: turn({ finalAnswer: 'A', run }), undoMemory })
+      await w.get('[data-test="memory-undo"]').trigger('click')
+      expect(undoMemory).toHaveBeenCalledWith(created)
+      await flushPromises()
+      expect(w.find('[data-test="memory-undo"]').exists()).toBe(false)
+      expect(w.get('[data-test="memory-undone"]').text()).toContain('removed')
+    })
+
+    it('keeps the Memory panel hint for a turn that merged a fact into an older one', () => {
+      const w = reloaded({ turn: turn({ finalAnswer: 'A', run: { memory_saved: ['answer briefly'] } }), undoMemory: vi.fn() })
+      expect(w.find('[data-test="memory-undo"]').exists()).toBe(false)
+      expect(w.text()).toContain('remove it in the Memory panel')
+    })
+
+    it('says so when it could not remove the entry, and allows another try', async () => {
+      const w = reloaded({ turn: turn({ finalAnswer: 'A', run }), undoMemory: vi.fn().mockRejectedValue(new Error('x')) })
+      await w.get('[data-test="memory-undo"]').trigger('click')
+      await flushPromises()
+      expect(w.get('[role="alert"]').text()).toContain('could not remove it')
+      expect(w.find('[data-test="memory-undo"]').exists()).toBe(true)
+    })
+
+    it('is not offered on an automation run, which has no one to undo for', () => {
+      const w = reloaded({ turn: turn({ finalAnswer: 'A', run }), undoMemory: vi.fn(), readOnly: true })
+      expect(w.find('[data-test="memory-undo"]').exists()).toBe(false)
+    })
+  })
+
+  describe('Try with another model', () => {
+    const failed = turn({ segments: [{ kind: 'error', message: 'HTTP 429 rate limit' }], run: { model: 'glm-a' } })
+    const retryModels = [{ value: 'glm-a', label: 'glm-a' }, { value: 'qwen', label: 'Qwen', group: 'vertex' }]
+    const mountFailed = (extra: Record<string, unknown> = {}) => mountBubble({ turn: failed, loading: false, thinking: false, isLastTurn: true, phase: 'done', retryModels, ...extra })
+
+    it('lists the other models, not the one the turn ran on, and retries with the one chosen', async () => {
+      const w = mountFailed()
+      const options = w.get('[data-test="retry-model"]').findAll('option').map((o) => o.text())
+      expect(options).toEqual(['Try another model…', 'Qwen on vertex'])
+      await w.get('[data-test="retry-model"]').setValue('qwen')
+      expect(w.emitted('retry')).toEqual([['qwen']])
+    })
+
+    it('offers neither retry on an automation run', () => {
+      const w = mountFailed({ readOnly: true })
+      expect(w.find('[data-test="retry-model"]').exists()).toBe(false)
+      expect(w.text()).not.toContain('Try again')
+      expect(w.find('[data-test="run-failure"]').exists()).toBe(true)
+    })
   })
 
   // A tool that became unavailable during the turn (e.g. a rejected search key) is shown under the answer whatever

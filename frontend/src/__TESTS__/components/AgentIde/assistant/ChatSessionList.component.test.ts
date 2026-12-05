@@ -38,6 +38,15 @@ describe('ChatSessionList', () => {
     expect(w.text()).toContain('Running')
   })
 
+  it('says in words that a conversation ended in a failure, and a running one is not called failed', async () => {
+    const { w } = await mountList([
+      { id: 'f1', snippet: 'Check the router', updated_at: today, failed: true },
+      { id: 'f2', snippet: 'Still going', updated_at: today, failed: true, running: true },
+    ])
+    expect(w.text().match(/Failed/g)).toHaveLength(1)
+    expect(w.text()).toContain('Running')
+  })
+
   it('opens a conversation, and starts a new one', async () => {
     const { button, onLoad, onNewChat } = await mountList()
     await button(/^summarise the logs/i)!.trigger('click')

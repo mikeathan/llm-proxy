@@ -750,6 +750,20 @@ type BriefNoticeRequest struct {
 	Name    string            `json:"name"`
 	Stories []NoticeItem      `json:"stories"`
 	Home    []BriefNoticeHome `json:"home,omitempty"`
+	// Weather is the first coming hour of the brief's forecast, as typed values only (ADR-0083, amended by ADR-0116). A zero Condition means no line; the
+	// place is never part of it.
+	Weather BriefNoticeWeather `json:"weather"`
+}
+
+// BriefNoticeWeather is the one weather fact a brief summary may carry: a condition word of the core's table, a whole-degree temperature and a rain chance. A
+// value the service did not give has its Has flag false and the number beside it must not be shown. The core words the line again from its own table and drops
+// a condition it has no words for, so nothing the weather service wrote reaches a phone, and the place's name and coordinates are not in this type at all.
+type BriefNoticeWeather struct {
+	Condition      string  `json:"condition,omitempty"`
+	HasTemperature bool    `json:"has_temperature,omitempty"`
+	Temperature    float64 `json:"temperature,omitempty"`
+	HasRainChance  bool    `json:"has_rain_chance,omitempty"`
+	RainChance     float64 `json:"rain_chance,omitempty"`
 }
 
 // MaxHomeLines bounds one answer of the Home port; the core sends no more and a stack takes no more.
@@ -1066,5 +1080,5 @@ type ServicePart struct {
 // PortTypes are the request, result and event types that cross a port. A test checks that each is plain data and survives a JSON
 // round trip (Constitution IV.6).
 func PortTypes() []any {
-	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ToolCard{}, Service{}, ServicePart{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeRequest{}}
+	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ToolCard{}, Service{}, ServicePart{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeWeather{}, BriefNoticeRequest{}}
 }

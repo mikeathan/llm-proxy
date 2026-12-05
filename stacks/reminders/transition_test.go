@@ -216,3 +216,48 @@ func TestAdvance_PartlyDeliveredRecurringMovesOn(t *testing.T) {
 		t.Errorf("last_error = %q after a clean delivery", clean.Next.LastError)
 	}
 }
+
+func TestSnooze(t *testing.T) {
+	// An upcoming reminder moves from its own time; a due one moves from now.
+	upcoming := oneOff(t0.Add(2 * time.Hour))
+	got, err := Snooze(upcoming, t0, time.Hour)
+	if err != nil || !got.FireAt.Equal(t0.Add(3*time.Hour)) || got.Status != StatusScheduled {
+		t.Fatalf("upcoming: %+v err=%v, want 3h after the start", got, err)
+	}
+	due := oneOff(t0.Add(-30 * time.Minute))
+	due.Attempts, due.LastError = 2, "telegram: down"
+	got, err = Snooze(due, t0, 10*time.Minute)
+	if err != nil || !got.FireAt.Equal(t0.Add(10*time.Minute)) || got.Attempts != 0 || got.LastError != "" {
+		t.Fatalf("due: %+v err=%v, want 10 minutes from now with the failure cleared", got, err)
+	}
+	// Only this occurrence of a repeating reminder moves; the schedule is untouched.
+	rep, err := Snooze(daily(t0.Add(time.Hour)), t0, 30*time.Minute)
+	if err != nil || rep.Cron != "0 9 * * *" || !rep.FireAt.Equal(t0.Add(90*time.Minute)) {
+		t.Fatalf("repeating: %+v err=%v", rep, err)
+	}
+}
+
+func TestSnooze_RefusesWhatItCannotDo(t *testing.T) {
+	paused := daily(t0)
+	paused.Status = StatusPaused
+	done := oneOff(t0)
+	done.Status = StatusDone
+	until := t0.Add(2 * time.Hour)
+	ending := daily(t0.Add(time.Hour))
+	ending.Until = &until
+	for name, tc := range map[string]struct {
+		r Reminder
+		d time.Duration
+	}{
+		"paused":       {paused, time.Hour},
+		"finished":     {done, time.Hour},
+		"too short":    {oneOff(t0), time.Second},
+		"too long":     {oneOff(t0), MaxSnooze + time.Minute},
+		"past its end": {ending, 90 * time.Minute},
+		"zero":         {oneOff(t0), 0},
+	} {
+		if _, err := Snooze(tc.r, t0, tc.d); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+		}
+	}
+}

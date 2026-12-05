@@ -15,6 +15,8 @@ import { describeToolStep, toolDisplayName } from '../../../utils/assistant/tool
 import { describeRunFailure } from '../../../utils/assistant/runFailure'
 import { toModels } from '../../../router/routes'
 import BaseButton from '../../common/buttons/BaseButton.vue'
+import type { ChoiceOption } from '../../../types/ui'
+import type { MemoryRef } from '../../../types/assistant'
 import { isFinishedPhase, isStreamingPhase, type InsetPhase } from '../../../types/inset'
 
 // The assistant's side of a turn, read like a document: one activity line
@@ -35,6 +37,12 @@ const props = defineProps<{
   phase: InsetPhase
   isInsetCollapsed: boolean
   isSegExpanded: (turnIdx: number, segIdx: number) => boolean
+  // A run read, not steered: an automation's live run draws this component too, and has no one to retry for or undo for.
+  readOnly?: boolean
+  // Other models a failed turn may be tried with, the one it ran on left out.
+  retryModels?: ChoiceOption[]
+  // Takes back the entries a turn created; rejects when it could not.
+  undoMemory?: (refs: MemoryRef[]) => Promise<void>
 }>()
 
 // The owner's names for their devices, shown beside an address in the answer on screen only (never sent to a model).
@@ -43,7 +51,7 @@ const { labels: deviceLabels } = useChatDeviceLabels()
 const emit = defineEmits<{
   toggleInset: [idx: number]
   toggleSegment: [turnIdx: number, segIdx: number]
-  retry: []
+  retry: [model?: string]
 }>()
 
 // Only the last turn of a running conversation is live; every earlier turn is
@@ -124,6 +132,24 @@ const runMeta = computed(() => {
 })
 // Facts the backend saved from this message before the run, recorded on the turn so they persist across reloads.
 const memorySaved = computed(() => props.turn.run?.memory_saved ?? [])
+// Undo is offered for entries this turn created, never for a fact merged into an older one (deleting that would lose it).
+const memoryCreated = computed(() => (props.readOnly || !props.undoMemory ? [] : props.turn.run?.memory_created ?? []))
+const undoState = ref<'idle' | 'busy' | 'done' | 'failed'>('idle')
+async function undoMemorySaves() {
+  if (undoState.value === 'busy' || !props.undoMemory) return
+  undoState.value = 'busy'
+  try {
+    await props.undoMemory(memoryCreated.value)
+    undoState.value = 'done'
+  } catch {
+    undoState.value = 'failed'
+  }
+}
+// Other models a failed turn may be tried with; on a read-only run there is no one to ask.
+const otherModels = computed(() => {
+  const ran = props.turn.run?.model
+  return props.readOnly ? [] : (props.retryModels ?? []).filter((m) => m.value !== ran && m.label !== ran)
+})
 const warnings = computed(() => props.turn.run?.warnings ?? [])
 const activityFailed = computed(() => !!failure.value)
 
@@ -316,7 +342,17 @@ watch(
       <p class="turn-failure-title">{{ failure.title }}</p>
       <p class="turn-failure-hint">{{ failure.hint }}</p>
       <div class="turn-failure-actions">
-        <BaseButton variant="secondary" size="sm" icon="refresh" class-name="turn-failure-btn" @click="emit('retry')">Try again</BaseButton>
+        <BaseButton v-if="!readOnly" variant="secondary" size="sm" icon="refresh" class-name="turn-failure-btn" @click="emit('retry')">Try again</BaseButton>
+        <select
+          v-if="otherModels.length"
+          data-test="retry-model"
+          class="turn-failure-model"
+          aria-label="Try with another model"
+          @change="(e) => { const el = e.target as HTMLSelectElement; if (el.value) emit('retry', el.value); el.value = '' }"
+        >
+          <option value="">Try another model…</option>
+          <option v-for="m in otherModels" :key="m.value" :value="m.value">{{ m.label }}{{ m.group ? ` on ${m.group}` : '' }}</option>
+        </select>
         <RouterLink v-if="failure.fixInModels" :to="toModels()" class="turn-failure-link">Open Models</RouterLink>
         <button type="button" class="turn-failure-details" :aria-expanded="failureDetailsOpen" @click="failureDetailsOpen = !failureDetailsOpen">
           {{ failureDetailsOpen ? 'Hide details' : 'Details' }}
@@ -327,7 +363,15 @@ watch(
 
     <div v-if="memorySaved.length" data-test="memory-saved" class="turn-memory">
       <Icon name="check" size="xs" class-name="flex-none text-state-success" />
-      <span>Remembered: {{ memorySaved.join('; ') }}<span class="turn-memory-hint"> · remove it in the Memory panel</span></span>
+      <span>
+        Remembered: {{ memorySaved.join('; ') }}
+        <template v-if="undoState === 'done'"><span class="turn-memory-hint" data-test="memory-undone"> · removed</span></template>
+        <template v-else-if="memoryCreated.length">
+          <button type="button" data-test="memory-undo" class="turn-memory-undo" :disabled="undoState === 'busy'" @click="undoMemorySaves">Undo</button>
+          <span v-if="undoState === 'failed'" class="turn-memory-hint" role="alert"> · could not remove it, try the Memory panel</span>
+        </template>
+        <span v-else class="turn-memory-hint"> · remove it in the Memory panel</span>
+      </span>
     </div>
 
     <RunWarnings v-if="warnings.length" :warnings="warnings" />
@@ -446,6 +490,8 @@ watch(
 .turn-memory { @apply flex min-w-0 items-start gap-2 text-[length:var(--text-small)] text-secondary; }
 .turn-memory :deep(svg) { @apply mt-1; }
 .turn-memory-hint { @apply text-faint; }
+.turn-memory-undo { @apply ml-1 border-0 bg-transparent p-0 font-mono text-[length:var(--text-small)] text-muted underline underline-offset-2 hover:text-primary disabled:opacity-50; cursor: pointer; }
+.turn-failure-model { @apply min-h-8 max-w-full rounded-[var(--radius-md)] border border-hairline bg-surface px-2 font-mono text-[length:var(--text-small)] text-secondary; }
 
 /* ── A failed run ── */
 .turn-failure { @apply flex min-w-0 flex-col gap-2 rounded-[var(--radius-sm)] border-l-[3px] border-state-error bg-state-error/10 px-3 py-2.5; }
@@ -458,6 +504,8 @@ watch(
 .turn-failure-raw { @apply whitespace-pre-wrap break-words font-mono text-[length:var(--text-small)] text-muted; }
 @media (pointer: coarse) {
   .turn-failure-link, .turn-failure-details { @apply inline-flex min-h-11 items-center; }
+  .turn-failure-model { @apply min-h-11; }
+  .turn-memory-undo { @apply inline-flex min-h-11 items-center; }
 }
 
 /* A thought reads as one line until opened. */

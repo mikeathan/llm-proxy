@@ -99,9 +99,10 @@ const remove = (id: number) => change(() => ReminderService.remove(id))
 const pause = (id: number) => change(() => ReminderService.pause(id))
 const resume = (id: number) => change(() => ReminderService.resume(id))
 const skip = (id: number) => change(() => ReminderService.skip(id))
+const snooze = (id: number, minutes: number) => change(() => ReminderService.snooze(id, minutes))
 
 export function useReminders() {
   onMounted(acquire)
   onUnmounted(release)
-  return { reminders, loading, error, actionError, saving, load, create, save, remove, pause, resume, skip }
+  return { reminders, loading, error, actionError, saving, load, create, save, remove, pause, resume, skip, snooze }
 }

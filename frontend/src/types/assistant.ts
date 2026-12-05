@@ -37,6 +37,13 @@ export interface SubagentRun {
   completion_tokens?: number
 }
 
+// One memory entry a turn created: the memory workspace it lives in, its id and its text.
+export interface MemoryRef {
+  workspace: string
+  id: number
+  text: string
+}
+
 // How a chat turn ran, stored by the backend on the turn's user message
 // (models.TurnRun). Old sessions have none; every field is optional. Token
 // counts are the provider's own, absent when it reported none.
@@ -48,6 +55,8 @@ export interface TurnRun {
   completion_tokens?: number
   // Facts saved from the user's message before the run (an explicit "remember …").
   memory_saved?: string[]
+  // The part of memory_saved that made a new entry; only these can be undone (a merged fact has no entry of its own).
+  memory_created?: MemoryRef[]
   // Non-fatal problems in the turn, e.g. a tool whose credential was rejected.
   warnings?: string[]
   // Requests the server rejected as too large; each was answered by cutting the history.
@@ -84,6 +93,8 @@ export interface SessionBrief {
   snippet: string
   updated_at: string
   running?: boolean
+  // The conversation's last turn ended in a run failure (read from its stored history by the backend).
+  failed?: boolean
   // source is supplied by the backend ("webhook-<platform>" or "manual").
   source?: string
 }

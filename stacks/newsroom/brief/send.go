@@ -25,7 +25,18 @@ func Summary(is Issue) stacksdk.BriefNoticeRequest {
 	for _, h := range is.Home[:min(len(is.Home), stacksdk.MaxHomeLines)] {
 		req.Home = append(req.Home, stacksdk.BriefNoticeHome{ID: h.ID, Count: h.Count})
 	}
+	req.Weather = summaryWeather(is.Weather)
 	return req
+}
+
+// summaryWeather is the first coming hour of the issue's forecast for the phone, or nothing. Not set up, unreadable and a last-good (stale) forecast all give
+// nothing: the summary stays quiet rather than say old or guessed weather, and the place is never copied (ADR-0083, amended by ADR-0116).
+func summaryWeather(b *WeatherBlock) stacksdk.BriefNoticeWeather {
+	if b == nil || b.View == nil || b.View.Stale || len(b.View.Hours) == 0 {
+		return stacksdk.BriefNoticeWeather{}
+	}
+	h := b.View.Hours[0]
+	return stacksdk.BriefNoticeWeather{Condition: h.Condition, HasTemperature: h.HasTemperature, Temperature: h.Temperature, HasRainChance: h.HasRainChance, RainChance: h.RainChance}
 }
 
 // Unsent are the scheduled issues made since the cutoff whose summary has not gone out; a manual one (no ready time) is never among them.
