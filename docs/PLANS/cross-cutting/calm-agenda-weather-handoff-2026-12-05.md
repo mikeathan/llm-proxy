@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-05, after v0.171.1 was merged and deployed: do the calm
 
 # Calm assistant, weather and snooze: handoff (v0.172.0)
 
-**Branch:** `assistant-calm-agenda-weather`, from main at v0.171.1 (#375). **Not committed, not pushed** (it tracks origin/main: do not push it as is). Merge order: none.
+**Merged** as #376 (v0.172.0) and deployed. Follow-up branch `assistant-header-and-large-results` (v0.173.0, one bar on a wide screen, SPEC-003 2.111) is in its own PR.
 
 ## Built
 - **Failed chats are tagged in the list** (`SessionBrief.failed`, derived from the stored last message by `models.EndsInFailure`; the list re-reads when a run ends).
@@ -31,8 +31,8 @@ evidence: Owner, 2026-12-05, after v0.171.1 was merged and deployed: do the calm
 ## Left, in order
 1. **Owner:** accept or change ADR-0116 (place left out of the phone line; the weather tool has no `Reach`, so network scope does not hide it: a guardrail call).
 2. **Owner:** ADR-0117 needs a yes before any build (may a stack fire a core run by id? limits D1; lane kind D4).
-3. Desktop one-bar Assistant header and the three doors (audit 2026-11-26, N8), with a SPEC-003 amendment: only the close button was done.
-4. Large Result Storage Phase 1 step 1: not started.
+3. ~~Desktop one-bar header and the three doors (N8)~~ and ~~the 14 px home overflow~~: built in v0.173.0.
+4. ~~Large Result Storage Phase 1 step 1~~: this line was wrong. Step 1 was done 2026-10-21 and the rest of Phase 1 is parked until a measurement of `fetch_url` cuts (see `agent-loop/large-result-storage.md`, Remaining Work). The next real step there is that measurement on vertex.
 5. Vertex checks after deploy: the Weather card with the real saved place, a Telegram brief with the weather line, snooze on a real reminder, a failed turn's Try another model.
 
 ## Traps

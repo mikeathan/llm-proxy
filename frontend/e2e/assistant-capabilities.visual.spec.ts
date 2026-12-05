@@ -127,7 +127,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768
 }
 
 // The Web area's third line (the weather tool, v0.172.0) must not make the home taller than Network's three lines. With seven areas the row of
-// area names wraps on a 1280x720 screen and the home is 14 px too tall whichever area is open: a finding for the handoff, so this pins only the line.
+// area names wraps on a 1280x720 screen; the one-bar header (audit N8) gives the 46 px back, and the next test pins that the home then fits.
 test('the web area with the weather line is no taller than the network area', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'roomy layout')
   await open(page, WITH_WEB)
@@ -137,6 +137,23 @@ test('the web area with the weather line is no taller than the network area', as
   await page.locator('[data-test="home-area"]', { hasText: 'The web' }).click()
   await expect(page.locator('[data-test="home-area-lines"] [data-test="capability-item"]')).toHaveCount(3)
   expect(await height()).toBeLessThanOrEqual(network)
+})
+
+test.describe('a 1280x720 screen with seven areas', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+  test('the home fits whichever area is open', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'roomy layout')
+    await open(page, WITH_WEB)
+    const areas = page.locator('[data-test="home-area"]')
+    await expect(areas).toHaveCount(7)
+    const count = await areas.count()
+    for (let i = 0; i < count; i++) {
+      await areas.nth(i).click()
+      const fit = await page.locator('.message-container').evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+      expect(fit.scroll, `area ${i}`).toBeLessThanOrEqual(fit.client)
+    }
+    await expect(page.locator('.scroll-to-bottom')).toHaveCount(0)
+  })
 })
 
 test('a phone lists nothing by default: one button opens the sheet, /can opens it too', async ({ page }, info) => {

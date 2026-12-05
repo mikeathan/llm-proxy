@@ -64,7 +64,8 @@ Frames A–H and J as mocked, with the desktop chat at full width; the tab bar h
 
 1. New behaviour from the list above, each needing a backend field: Retry with another model on a failed turn, Undo
    on a memory save, "failed" in the chats list.
-2. The desktop's three doors to the assistant (review N8) and a one-bar header on the desktop Assistant page (frame I's
-   header): not built, the desktop keeps today's header and Monitor.
+2. ~~The desktop's three doors (N8) and a one-bar header~~ — built v0.173.0 (SPEC-003 2.111): section links in the app header
+   strip, no Monitor on the Assistant section, no Ask field on a phone or tablet. The Assistant menu entry and the Ask field
+   stay on a desktop: one opens the page, the other a panel beside any other page.
 3. Owner: on vertex, add the OpenCode key under **OpenCode Go** (Models › Providers) and re-add `glm-5.3-flash` and
    `deepseek-v4.1-flash` from it; remove the NVIDIA "opencode" key. Remove the six orphaned model overrides (review B5).

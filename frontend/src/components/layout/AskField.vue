@@ -8,16 +8,17 @@ import { ROUTE_NAMES } from "../../types/routes"
 
 // The header's way into the assistant from any page: a compact field that opens the
 // ask panel. Absent where it would ask a second chat to open (the Assistant page is
-// the assistant) and while no workspace is known. On a narrow screen, and while the
-// panel is open (it has the room then), it is an icon.
+// the assistant) and while no workspace is known. On a narrow screen it is absent too: the
+// tab bar's Assistant is the one door there (audit 2026-11-26, N8). While the panel is open
+// (it has the room then), it is an icon.
 const props = defineProps<{ mobile: boolean }>()
 
 const { open, toggle } = useAskPanel()
 const { lastWorkspace } = useLastWorkspace()
 const route = useRoute()
 
-const compact = computed(() => props.mobile || open.value)
-const available = computed(() => !!lastWorkspace.value && route.name !== ROUTE_NAMES.workspaceAssistant)
+const compact = computed(() => open.value)
+const available = computed(() => !props.mobile && !!lastWorkspace.value && route.name !== ROUTE_NAMES.workspaceAssistant)
 </script>
 
 <template>
