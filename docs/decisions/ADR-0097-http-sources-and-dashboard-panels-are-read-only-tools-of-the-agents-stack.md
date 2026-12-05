@@ -49,5 +49,8 @@ Saving, testing or previewing a source or a panel is a step-up action (Constitut
 - **The model writes the request (URL, headers)** — refused: a prompt-injected model could reach any address with the owner's key.
 - **Model-written HTML or charts on the card** — refused: cards draw only typed pieces as text.
 
+## Amendment 2026-12-05 (v0.176.0): a card adapts to its data in fixed code
+A card now draws a reading according to its shape and unit: grouped numbers, a thin meter for a percent, bars for a list of plain numbers, right-aligned number columns, a chart's last, low and high, an ISO time as how long ago, long text folded. It is fixed client code (`domain/panels.ts`) using CSS widths only: still typed pieces as text, no model-written markup. The six kinds and `propose_panel`'s schema did not change, so a draft costs no more, and no runtime skill was added (the model designs nothing of the look). A new kind (a gauge) or a field would change P4 and the schema size and needs a decision.
+
 ## Links
 - Plan: [sources-and-panels.md](../PLANS/cross-cutting/sources-and-panels.md) · SPEC-008 2.1 · SPEC-003 2.101 · ADR-0069 (MCP in the Agents stack) · ADR-0098 (sources are services with reads).

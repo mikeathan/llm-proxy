@@ -16,6 +16,8 @@ checks below, the G3 script list, and the archive after them. Design: [feature-b
 
 ## Branch and commit state
 
+- **2026-12-05 (v0.176.0, hardening):** branch `feature-builder-hardening-2`, cut from `f5d7339e` (main), uncommitted and not pushed; its upstream is `origin/main`, so push with `git push -u origin feature-builder-hardening-2`. Plan: [feature-builder-hardening.md](feature-builder-hardening.md). `backend/internal/transport/http/frontend_dist/index.html` is rebuilt and goes in the same commit.
+
 - On `main`: #356 (v0.156.0, `dc442692`), #357 (v0.157.0, `35fbef2a`), #358 (v0.158.0, `a1e44421`). The owner reports v0.158.0
   deployed on vertex.
 - #359 (v0.159.0, `fbe3bcf9`): panel buttons, `panel_tools`, reads from an API description and services on the capability panel (ADR-0099,
@@ -108,6 +110,11 @@ Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-00
     value in the call, then the passphrase. Leave the field empty and press Next: it should say the value is needed, and nothing runs.
 22. **YAML Find reads.** On a service that publishes YAML only (Pi-hole may), press **Find reads**; or type the YAML path. Reads should be
     listed. A YAML description over 2 MB says it is too large.
+
+24. **Program totals (v0.176.0).** In your own chat ask "Which program uses the most memory (RAM)?" on vertex. The answer should name a program with a count of processes (for example a browser or llama-server), not one helper. Also read the "could not be read" count: on Linux it should be small (on a Mac 196 of 317 were unreadable).
+25. **More ways to ask.** Home, This computer: "See what uses CPU and memory" shows "3 more to try" beside it; Reminders shows a weekly-review sentence. After a process answer, the chip "Is this normal for my computer?" appears.
+
+26. **Panels adapt.** On the dashboard a panel with a percent piece shows a thin meter; a list of plain numbers shows bars; numbers in a table line up on the right; a chart shows its last, low and high; a long text folds behind Show all. Nothing about a saved panel changes, only how it is drawn.
 
 **Not a check**
 

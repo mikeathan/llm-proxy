@@ -44,6 +44,8 @@ test('a panel card on Home shows its pieces as text, and a piece that failed say
   await expect(card).toContainText('on <b>really</b>')
   await expect(card.locator('b')).toHaveCount(0)
   await expect(card.locator('[data-test="piece-problem"]')).toHaveText('The source did not answer (HTTP 503).')
+  // A piece with a problem draws the problem and nothing else of its kind (the failed Rooms table has no table).
+  await expect(card.locator('[data-test="panel-table-scroll"]')).toHaveCount(0)
   await expect(page.getByRole('img', { name: /^Today: 7 points/ })).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'panel-card', true)
@@ -104,4 +106,56 @@ test('the assistant\'s panel is a draft card: its tools as text, Preview reads o
   await expect(card.locator('[data-test="panel-pieces"]')).toContainText('87.4')
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'panel-draft', true)
+})
+
+// One card with every kind of reading, to see how a card adapts to its data (hardening 2026-12-05): a percent has a meter, a ranking has bars,
+// numbers line up in a table, a chart says its last, low and high, a lone point is a number, an ISO time reads as how long ago, long text folds.
+const ADAPT_PANEL = { id: 'house', title: 'House', every: 60, pieces: [{ kind: 'number', title: 'Disk', tool: 'source__home', path: 'disk', unit: '%' }] }
+const LONG = 'The ground floor is warm and the upstairs is a little cooler than usual because the loft hatch was left open overnight. ' .repeat(4)
+const ADAPT_VIEW = {
+  id: 'house', title: 'House', every: 60, fetched_at: '2026-12-02T16:00:00Z',
+  pieces: [
+    { kind: 'number', title: 'Disk', number: 63.4, unit: '%' },
+    { kind: 'number', title: 'Films', number: 12873 },
+    { kind: 'status', title: 'Heating', value: 'on', ok: true },
+    { kind: 'text', title: 'Last backup', value: '2026-12-02T09:30:00Z' },
+    { kind: 'list', title: 'Plays this week', items: [{ label: 'Alien', value: '14' }, { label: 'Heat', value: '9' }, { label: 'Ronin', value: '3' }] },
+    { kind: 'table', title: 'Rooms', columns: ['Room', 'Temp', 'Humidity', 'Last seen'], rows: [['Kitchen', '21.5', '48', '2026-12-02T09:30:00Z'], ['Loft', '17', '52', '2026-12-01T22:05:00Z'], ['Hall', '19.25', '', '2025-11-20T08:00:00Z']], keys: [[null, 21.5, 48, null], [null, 17, 52, null], [null, 19.25, null, null]] },
+    { kind: 'chart', title: 'Power today', unit: 'kWh', points: [0.1, 0.3, 0.2, 0.6, 0.9, 0.7, 1.1].map((y, i) => ({ x: `${8 + i}:00`, y })) },
+    { kind: 'chart', title: 'Only one reading', points: [{ x: '8:00', y: 4.5 }] },
+    { kind: 'text', title: 'Note', value: LONG },
+  ],
+}
+
+test('a card adapts to the data it shows: meter, bars, aligned numbers, chart summary, time, folded text', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: {
+    '/dashboard': { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'panel-house', cols: 12, rows: 1 }] }] },
+    '/panels': { enabled: true, panels: [ADAPT_PANEL], tools: [] }, '/panels/data': ADAPT_VIEW,
+  } })
+  await page.goto('')
+  const card = page.locator('[data-test="panel-card"]')
+  await expect(card).toHaveAttribute('data-state', 'ready')
+  await expect(card.locator('[data-test="piece-meter"]')).toHaveCount(1)
+  await expect(card.locator('[data-test="piece-meter"]')).toHaveAttribute('aria-valuenow', '63')
+  await expect(card).toContainText('12,873')
+  await expect(card.locator('[data-test="piece-bar"]')).toHaveCount(3)
+  // A timestamp in a table cell reads as a date and clock, not as ISO text; another year shows its year.
+  await expect(card.locator('td', { hasText: '2025' })).toHaveCount(1)
+  await expect(card.locator('td', { hasText: /\dT\d/ })).toHaveCount(0)
+  await expect(card.locator('[data-test="piece-time"]')).not.toHaveText('2026-12-02T09:30:00Z')
+  await expect(card.locator('td.text-right')).toHaveCount(6)
+  await expect(card.locator('[data-test="chart-summary"]')).toHaveCount(2)
+  // The chart is framed so it can be read: its highest and lowest value at the edges, its first and last time beneath, the last value marked.
+  await expect(card.locator('[data-test="chart-frame"]')).toContainText('1.1 kWh')
+  await expect(card.locator('[data-test="chart-frame"]')).toContainText('0.1 kWh')
+  await expect(card.locator('[data-test="chart-frame"]')).toContainText('8:00')
+  await expect(card.locator('[data-test="chart-frame"]')).toContainText('14:00')
+  await expect(card.locator('[data-test="chart-last"]')).toHaveCount(1)
+  await expect(card.locator('svg[role="img"]')).toHaveCount(1)
+  const toggle = card.locator('[data-test="piece-text-toggle"]')
+  await expect(toggle).toHaveText('Show all')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'panel-card-adaptive', true)
+  await toggle.click()
+  await expect(toggle).toHaveText('Show less')
 })

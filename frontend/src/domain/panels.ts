@@ -1,6 +1,6 @@
 import { PANEL_CARD_COLS, PANEL_FEW_READINGS, PANEL_NARROW_TABLE_COLUMNS } from '../constants/panels'
 import type { DashboardCols } from '../types/dashboard'
-import type { PanelDef, PanelPiece, PanelPoint, PanelRefresh, PanelView, PieceKind, TableSort } from '../types/panels'
+import type { PanelDef, PanelItem, PanelPiece, PanelPoint, PanelRefresh, PanelView, PieceKind, PieceView, TableSort } from '../types/panels'
 
 /** A panel's card id on the dashboard: the prefix and the panel's own id (the server keeps ids within the dashboard's bound). */
 export const PANEL_CARD_PREFIX = 'panel-'
@@ -186,4 +186,109 @@ export function sortedRows(rows: readonly string[][], keys: readonly (readonly (
     const by = typeof ka === 'number' && typeof kb === 'number' ? ka - kb : rows[a]![sort.col]!.localeCompare(rows[b]![sort.col]!, undefined, { numeric: true, sensitivity: 'base' })
     return by * sign || a - b
   })
+}
+
+// How a card adapts to what it was given (hardening 2026-12-05). Fixed code over the reading's shape and unit, inside the six kinds: the model
+// drafts nothing of it, so a draft costs no more and a card can only draw text and widths (ADR-0097). Each is pure and cheap, computed once per view.
+
+const groupedNumbers = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
+
+/** A number a person reads: thousands grouped, at most two decimals. */
+export const readingNumber = (n: number): string => groupedNumbers.format(n)
+
+/** How full a percent reading is, 0 to 1, for a thin meter under the number; null for any other unit or a reading that is not a number. */
+export function meterFraction(p: Pick<PieceView, 'unit' | 'number'>): number | null {
+  if (p.unit !== '%' || typeof p.number !== 'number' || !Number.isFinite(p.number)) return null
+  return Math.min(Math.max(p.number, 0), 100) / 100
+}
+
+const PLAIN_NUMBER = /^-?\d{1,3}(,\d{3})*(\.\d+)?$|^-?\d+(\.\d+)?$/
+
+/**
+ * A bar for each list item, as a share of the largest, when the list is a ranking: two or more items and every value a plain number (no unit,
+ * none negative, the largest above zero). A list of sizes or durations in mixed units, or with a gap, is left as a list.
+ */
+export function listBars(items: readonly PanelItem[]): number[] | null {
+  if (items.length < 2) return null
+  const values: number[] = []
+  for (const it of items) {
+    if (!it.value || !PLAIN_NUMBER.test(it.value)) return null
+    const n = Number(it.value.replace(/,/g, ''))
+    if (!Number.isFinite(n) || n < 0) return null
+    values.push(n)
+  }
+  const max = Math.max(...values)
+  return max > 0 ? values.map((v) => v / max) : null
+}
+
+/** Which table columns are numbers: every filled cell in the column has a number key. A table with no keys has none. */
+export function numericColumns(rows: readonly string[][], keys: readonly (readonly (number | null)[])[] | undefined): boolean[] {
+  const width = rows.reduce((w, r) => Math.max(w, r.length), 0)
+  return Array.from({ length: width }, (_, c) => {
+    let any = false
+    for (let r = 0; r < rows.length; r++) {
+      if ((rows[r]?.[c] ?? '') === '') continue
+      if (typeof keys?.[r]?.[c] !== 'number') return false
+      any = true
+    }
+    return any
+  })
+}
+
+/** The last, lowest and highest value of a chart, and whether there are enough points to draw a line (two); null with no points. */
+export function chartSummary(points: readonly PanelPoint[]): { last: number; min: number; max: number; line: boolean } | null {
+  if (!points.length) return null
+  const ys = points.map((p) => p.y)
+  return { last: ys[ys.length - 1]!, min: Math.min(...ys), max: Math.max(...ys), line: points.length >= 2 }
+}
+
+/** Text cut at a word within max characters, with an ellipsis, and whether it was cut; short text is returned as it is. */
+export function clampedText(text: string, max: number): { text: string; clipped: boolean } {
+  if (text.length <= max) return { text, clipped: false }
+  const cut = text.slice(0, max)
+  const at = cut.lastIndexOf(' ')
+  return { text: (at > max / 2 ? cut.slice(0, at) : cut).trimEnd() + '…', clipped: true }
+}
+
+/**
+ * What a chart's frame says: its first and last x (a time shortened to day and hour; none when x is only the point's number, which tells a
+ * reader nothing) and where the last value sits from the top, 0 to 1, so the card can mark it. null under two points: nothing to frame.
+ */
+export function chartAxis(points: readonly PanelPoint[]): { first: string; last: string; lastY: number } | null {
+  if (points.length < 2) return null
+  const ys = points.map((p) => p.y)
+  const lo = Math.min(...ys)
+  const span = Math.max(...ys) - lo
+  const lastY = span === 0 ? 0.5 : 1 - (points[points.length - 1]!.y - lo) / span
+  if (points.every((p, i) => p.x === i)) return { first: '', last: '', lastY }
+  const label = (x: string | number): string => {
+    return (typeof x === 'string' ? readableTime(x)?.text : undefined) ?? String(x)
+  }
+  return { first: label(points[0]!.x), last: label(points[points.length - 1]!.x), lastY }
+}
+
+/**
+ * A cell, label or value that is exactly an ISO time, as a person reads it: "2 Dec, 09:30" ("2 Dec 2025, 09:30" in another year), with the
+ * full time as its title; null for anything else. Display only: a table still sorts on the text it was given.
+ */
+export function readableTime(value: string, now: Date = new Date()): { text: string; title: string } | null {
+  if (value.length < 16 || value.length > 40) return null
+  const iso = textTime(value)
+  if (!iso) return null
+  const at = new Date(iso)
+  const year = at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' as const }
+  return {
+    text: at.toLocaleString(undefined, { day: 'numeric', month: 'short', ...year, hour: '2-digit', minute: '2-digit' }),
+    title: at.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'medium' }),
+  }
+}
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/
+
+/** A text value that is exactly an ISO date and time, as an ISO time (so the card can say how long ago); null for anything else. */
+export function textTime(value: string): string | null {
+  const text = value.trim()
+  if (!ISO_TIME.test(text)) return null
+  const ms = Date.parse(text)
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString()
 }

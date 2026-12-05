@@ -37,15 +37,30 @@ const regionId = (i: number) => `${listId}-line-${i}`
   <ul class="m-0 flex list-none flex-col p-0">
     <li v-for="(item, i) in shownItems" :key="item.label" :class="['flex items-start justify-between gap-3 border-t border-hairline first:border-t-0', quiet ? 'py-1' : 'py-2.5']" data-test="capability-item">
       <span class="flex min-w-0 flex-col gap-0.5">
-        <button
-          v-if="item.try"
-          type="button"
-          :class="['self-start', quiet ? 'min-h-8 [@media(pointer:coarse)]:min-h-11' : 'min-h-11']"
-          class="text-left text-[length:var(--text-body)] text-primary underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
-          data-test="capability-use"
-          @click="emit('use', item.try)"
-        >{{ item.label }}</button>
-        <span v-else class="text-[length:var(--text-body)] text-primary">{{ item.label }}</span>
+        <!-- Quiet home: the fold toggle sits beside the line, not under it, so a line with more ways to ask costs no height. Elsewhere the wrapper is "contents" and "order" keeps the toggle below the "Says" line and the fix link, where it always was. -->
+        <span :class="quiet ? 'flex flex-wrap items-center gap-x-3' : 'contents'">
+          <button
+            v-if="item.try"
+            type="button"
+            :class="['self-start', quiet ? 'min-h-8 [@media(pointer:coarse)]:min-h-11' : 'min-h-11']"
+            class="text-left text-[length:var(--text-body)] text-primary underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
+            data-test="capability-use"
+            @click="emit('use', item.try)"
+          >{{ item.label }}</button>
+          <span v-else class="text-[length:var(--text-body)] text-primary">{{ item.label }}</span>
+          <button
+            v-if="foldable(item) && !expanded"
+            type="button"
+            :class="['inline-flex items-center gap-1 self-start text-[length:var(--text-small)] text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2', quiet ? 'min-h-7 [@media(pointer:coarse)]:min-h-11' : 'order-5 min-h-11']"
+            :aria-expanded="isOpen(item)"
+            :aria-controls="regionId(i)"
+            data-test="capability-expand"
+            @click="toggle(item)"
+          >
+            {{ moreOf(item).length ? capabilityMoreLabel(moreOf(item).length) : CAPABILITY_DETAILS }}
+            <Icon name="chevron-down" size="xs" :class-name="isOpen(item) ? 'rotate-180' : ''" />
+          </button>
+        </span>
         <span v-if="item.try && !quiet" class="text-[length:var(--text-small)] text-muted" data-test="capability-try">Says: “{{ item.try.trim() }}”</span>
         <span v-if="item.fix" class="text-[length:var(--text-small)] text-muted">{{ item.fix }}</span>
         <RouterLink
@@ -55,24 +70,13 @@ const regionId = (i: number) => `${listId}-line-${i}`
           data-test="capability-fix-link"
           @click="emit('navigate')"
         >{{ CAPABILITY_FIX_LABEL[item.fix_to] }}</RouterLink>
-        <button
-          v-if="foldable(item) && !expanded"
-          type="button"
-          :class="['inline-flex items-center gap-1 self-start text-[length:var(--text-small)] text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2', quiet ? 'min-h-7 [@media(pointer:coarse)]:min-h-11' : 'min-h-11']"
-          :aria-expanded="isOpen(item)"
-          :aria-controls="regionId(i)"
-          data-test="capability-expand"
-          @click="toggle(item)"
-        >
-          {{ moreOf(item).length ? capabilityMoreLabel(moreOf(item).length) : CAPABILITY_DETAILS }}
-          <Icon name="chevron-down" size="xs" :class-name="isOpen(item) ? 'rotate-180' : ''" />
-        </button>
-        <span v-if="foldable(item) && isOpen(item)" :id="regionId(i)" class="flex flex-col gap-0.5">
+        <span v-if="foldable(item) && isOpen(item)" :id="regionId(i)" class="order-6 flex flex-col gap-0.5">
           <span v-if="moreOf(item).length" class="flex flex-col" data-test="capability-more">
             <span v-for="m in moreOf(item)" :key="m.say" class="flex flex-wrap items-baseline gap-x-2">
               <button
                 type="button"
-                class="min-h-11 text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
+                :class="quiet ? 'min-h-6 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
+                class="text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
                 data-test="capability-more-use"
                 @click="emit('use', m.say)"
               >{{ m.say }}</button>

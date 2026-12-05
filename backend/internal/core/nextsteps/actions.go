@@ -156,6 +156,15 @@ var coreActions = []action{
 		topics: []topic{topicComputer}, tools: []string{models.ToolTopProcesses}, rerun: true,
 		label: fixed("What is using CPU and memory?"), prompt: fixed("What is using my CPU and memory right now?"),
 	},
+	// A fixed sentence about what the list showed: a process name is text from outside, so it never reaches a chip or this sentence. There is
+	// no "check again later" step here: a follow-up or scheduled run is unattended, and top_processes is hidden in one.
+	{
+		id: "processes_normal", about: "ask whether what the process list showed is normal",
+		topics: []topic{topicComputer},
+		fits:   func(r Run) bool { return slices.Contains(r.Ran, models.ToolTopProcesses) },
+		label:  fixed("Is this normal for my computer?"),
+		prompt: fixed("Is what the process list showed normal for this computer, and is anything worth my attention?"),
+	},
 	{
 		id: "host_check_daily", about: "check this computer every day as an automation",
 		topics: []topic{topicComputer}, tools: []string{models.ToolHostCheck, models.ToolDraftSetup},

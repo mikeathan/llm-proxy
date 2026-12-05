@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { nextSort, sortedRows, argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh } from '../../domain/panels'
+import { readableTime, chartAxis, clampedText, chartSummary, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -158,5 +158,100 @@ describe('sorting a table', () => {
   })
   it('leaves the order alone with no sort', () => {
     expect(sortedRows(rows, keys, undefined)).toEqual([0, 1, 2, 3])
+  })
+})
+
+describe('adaptive piece shaping', () => {
+  it('groups thousands and keeps two decimals', () => {
+    expect(readingNumber(1234567.891)).toBe('1,234,567.89')
+    expect(readingNumber(42)).toBe('42')
+    expect(readingNumber(0.5)).toBe('0.5')
+    expect(readingNumber(-1500)).toBe('-1,500')
+  })
+
+  it('draws a meter only for a percent between 0 and 100, clamped', () => {
+    expect(meterFraction({ unit: '%', number: 37 })).toBe(0.37)
+    expect(meterFraction({ unit: '%', number: 140 })).toBe(1)
+    expect(meterFraction({ unit: '%', number: -3 })).toBe(0)
+    expect(meterFraction({ unit: 'W', number: 37 })).toBeNull()
+    expect(meterFraction({ unit: '%' })).toBeNull()
+    expect(meterFraction({ unit: '%', number: Number.NaN })).toBeNull()
+  })
+
+  it('scales list bars to the largest value, only when every value is a plain number', () => {
+    expect(listBars([{ label: 'a', value: '50' }, { label: 'b', value: '25' }, { label: 'c', value: '1,000' }])).toEqual([0.05, 0.025, 1])
+    expect(listBars([{ label: 'a', value: '4.7 GB' }, { label: 'b', value: '10 MB' }])).toBeNull()
+    expect(listBars([{ label: 'a', value: '5' }, { label: 'b' }])).toBeNull()
+    expect(listBars([{ label: 'a', value: '5' }])).toBeNull()
+    expect(listBars([{ label: 'a', value: '-5' }, { label: 'b', value: '3' }])).toBeNull()
+    expect(listBars([{ label: 'a', value: '0' }, { label: 'b', value: '0' }])).toBeNull()
+  })
+
+  it('right-aligns a table column only when every filled cell has a number', () => {
+    const rows = [['a', '1', 'x', ''], ['b', '2', '3', '4']]
+    const keys = [[null, 1, null, null], [null, 2, 3, 4]]
+    expect(numericColumns(rows, keys)).toEqual([false, true, false, true])
+    expect(numericColumns(rows, undefined)).toEqual([false, false, false, false])
+    expect(numericColumns([], keys)).toEqual([])
+  })
+
+  it('summarises a chart: last, lowest and highest, and a line only from two points', () => {
+    expect(chartSummary([{ x: 1, y: 3 }, { x: 2, y: 9 }, { x: 3, y: 5 }])).toEqual({ last: 5, min: 3, max: 9, line: true })
+    expect(chartSummary([{ x: 1, y: 3 }])).toEqual({ last: 3, min: 3, max: 3, line: false })
+    expect(chartSummary([])).toBeNull()
+  })
+
+  it('clips long text at a word and says so, and leaves short text alone', () => {
+    expect(clampedText('short', 20)).toEqual({ text: 'short', clipped: false })
+    const long = 'one two three four five six seven eight nine ten'
+    const got = clampedText(long, 20)
+    expect(got.clipped).toBe(true)
+    expect(got.text.length).toBeLessThanOrEqual(21)
+    expect(long.startsWith(got.text.replace(/…$/, ''))).toBe(true)
+    expect(got.text.endsWith('…')).toBe(true)
+  })
+
+  it('reads a text value as a time only when it is a full ISO time', () => {
+    expect(textTime('2026-12-05T10:15:00Z')).toBe('2026-12-05T10:15:00.000Z')
+    expect(textTime('2026-12-05')).toBeNull()
+    expect(textTime('1700000000')).toBeNull()
+    expect(textTime('built 2026-12-05T10:15:00Z today')).toBeNull()
+    expect(textTime('2026-13-45T99:00:00Z')).toBeNull()
+  })
+})
+
+describe('chart axis', () => {
+  it('names the first and last x and where the last value sits', () => {
+    const a = chartAxis([{ x: '8:00', y: 0 }, { x: '9:00', y: 5 }, { x: '10:00', y: 10 }])
+    expect(a).toEqual({ first: '8:00', last: '10:00', lastY: 0 })
+    expect(chartAxis([{ x: 'a', y: 10 }, { x: 'b', y: 0 }])!.lastY).toBe(1)
+    expect(chartAxis([{ x: 'a', y: 4 }, { x: 'b', y: 4 }])!.lastY).toBe(0.5)
+  })
+  it('gives no x labels when x is only the point number', () => {
+    expect(chartAxis([{ x: 0, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 3 }])).toEqual({ first: '', last: '', lastY: 0 })
+  })
+  it('shortens an ISO time to the day and hour, and is null with fewer than two points', () => {
+    const a = chartAxis([{ x: '2026-12-05T08:00:00Z', y: 1 }, { x: '2026-12-05T20:30:00Z', y: 2 }])!
+    expect(a.first).not.toContain('T')
+    expect(a.first).not.toBe('')
+    expect(chartAxis([{ x: 'a', y: 1 }])).toBeNull()
+  })
+})
+
+describe('readable times', () => {
+  it('shows an ISO time as day, month and clock, with the year only when it is not this one', () => {
+    const now = new Date('2026-12-05T12:00:00Z')
+    const same = readableTime('2026-12-02T09:30:00Z', now)!
+    expect(same.text).not.toContain('T')
+    expect(same.text).not.toContain('2026')
+    expect(same.text).toMatch(/\d/)
+    expect(readableTime('2025-03-01T09:30:00Z', now)!.text).toContain('2025')
+    expect(same.title).toContain('2026')
+  })
+  it('leaves anything that is not exactly an ISO time alone', () => {
+    expect(readableTime('Heat', new Date())).toBeNull()
+    expect(readableTime('2026-12-02', new Date())).toBeNull()
+    expect(readableTime('14', new Date())).toBeNull()
+    expect(readableTime('', new Date())).toBeNull()
   })
 })

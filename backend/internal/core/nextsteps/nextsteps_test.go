@@ -91,6 +91,7 @@ func TestPick_OffersOnlyStepsOnTheTopicOfWhatRan(t *testing.T) {
 		{models.ToolNetworkInfo, []string{"scan_network: ", "audit_findings: ", "audit_start: "}, []string{"host_check", "agent_secrets"}},
 		{models.ToolDirectoryList, []string{"agent_secrets: ", "granted_folders: "}, []string{"scan_", "audit_", "host_check"}},
 		{models.ToolRadioDigest, []string{"radio_daily: ", "audit_findings: "}, []string{"scan_", "host_check", "agent_secrets"}},
+		{models.ToolTopProcesses, []string{"processes_normal: ", "host_check: "}, []string{"scan_", "top_processes: ", "agent_secrets"}},
 		{models.ToolScheduleReminder, []string{"reminders_list: "}, []string{"scan_", "audit_", "host_check", "news_"}},
 		{models.ToolNewsroomFollow, []string{"news_watches: "}, []string{"scan_", "audit_", "host_check", "reminders_"}},
 	}
@@ -205,6 +206,7 @@ func TestSteps_FixedStepsAreWrittenByCode(t *testing.T) {
 		{models.ToolDirectoryList, "granted_folders", "What is in my granted folders?", "What files are in my granted folders?"},
 		{models.ToolDirectoryList, "agent_secrets", "Look for secrets in agent files", "Look for secrets in my agent files."},
 		{models.ToolAgentSecrets, "host_check", "Check this computer for changes", "Check this computer for changes."},
+		{models.ToolTopProcesses, "processes_normal", "Is this normal for my computer?", "Is what the process list showed normal for this computer, and is anything worth my attention?"},
 		{models.ToolRadioDigest, "radio_daily", "Send me the radio digest every day", "Set up an automation that sends me the radio digest every day."},
 		{models.ToolScheduleReminder, "reminders_list", "Show my reminders", "Show my reminders."},
 		{models.ToolNewsroomFollow, "news_watches", "Show what I follow", "Show the news watches I follow."},
