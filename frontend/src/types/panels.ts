@@ -1,7 +1,11 @@
 import type { TrustFinding } from './agentHousekeeping'
 /** An HTTP source and a dashboard panel, as the Agents stack keeps them (plans sources-and-panels, services-and-panel-fixes; ADR-0098). */
 
-export type SourceAuthKind = 'none' | 'bearer' | 'basic' | 'header'
+/** How a source signs in. 'query' sends the key as one named query parameter (ADR-0114): for a service that takes it nowhere else. */
+export type SourceAuthKind = 'none' | 'bearer' | 'basic' | 'header' | 'query'
+
+/** How a read asks: GET, or a POST with a fixed body (ADR-0115). */
+export type SourceMethod = 'GET' | 'POST'
 
 export interface SourceField {
   label: string
@@ -17,6 +21,9 @@ export interface SourceRead {
   from?: string
   path: string
   about?: string
+  /** GET when absent. A POST sends `body`, fixed when the read was saved. */
+  method?: SourceMethod
+  body?: string
   fields?: SourceField[]
 }
 
@@ -56,6 +63,17 @@ export interface HttpSource {
   certificate?: SourceCertificate
   /** What the trust check found about the entry. */
   findings?: TrustFinding[]
+  /** The reads that answered before and now get a 404: the service probably renamed them, so its API description is the place to look again. */
+  moved?: string[]
+  /** The usual panels this source can have now, each ready to save as it is (ADR-0113). */
+  templates?: PanelTemplate[]
+}
+
+/** One offered panel for a source: a title and a panel with no id yet. */
+export interface PanelTemplate {
+  id: string
+  title: string
+  panel: PanelDef
 }
 
 export interface SourcesAnswer {
@@ -225,6 +243,8 @@ export interface PieceView {
   problem?: string
   /** Why the last refresh did not replace this reading: the piece shows its last good reading and this note. */
   kept?: string
+  /** When the reading shown instead of a failed one was read, so the card can say how old it is. */
+  kept_at?: string
 }
 
 export interface PanelView {
@@ -277,6 +297,13 @@ export interface SourceDraftCard {
   source: SourceDraft
 }
 
+/** What the certificate part of a form needs from the form it sits in: an address, the PEM to trust, and who it names when known (a source and an MCP server both have them). */
+export interface CertificateTarget {
+  url: string
+  cert_pem: string
+  cert_info?: SourceCertificate
+}
+
 /** One read as the form edits it. */
 export interface SourceReadForm {
   name: string
@@ -284,6 +311,9 @@ export interface SourceReadForm {
   from: string
   path: string
   about: string
+  method: SourceMethod
+  /** The fixed JSON body of a POST read; empty for a GET. */
+  body: string
   fields: SourceField[]
 }
 
@@ -318,7 +348,7 @@ export interface TableSort { col: number; dir: SortDir }
 
 /** One thing a source form still needs before it can be saved: which field, and the words that say what to fill in. */
 export interface SourceProblem {
-  field: 'name' | 'url' | 'header' | 'secret' | 'cert' | 'reads' | 'read-name' | 'read-path'
+  field: 'name' | 'url' | 'header' | 'secret' | 'cert' | 'reads' | 'read-name' | 'read-path' | 'read-body'
   text: string
   /** The read it is about (its place in the form), for the read fields. */
   read?: number

@@ -370,6 +370,41 @@ func TestKeepReadings_AFailedRefreshKeepsTheLastGoodValue(t *testing.T) {
 	}
 }
 
+// A service that did not answer (unreachable, timed out, or 5xx) will probably answer at the next refresh: the card keeps its last good reading
+// and says how old it is, instead of turning red for a restart. A refusal (a wrong key, a path that moved) still shows, because only the owner can fix it.
+func TestKeepReadings_ATransientFailureKeepsTheLastGoodValueAndItsAge(t *testing.T) {
+	then := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	good := Resolve(context.Background(), garden(), &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: nodeherder}}}, then)
+	later := then.Add(12 * time.Minute)
+	blip := Resolve(context.Background(), garden(), &fakeCaller{errs: map[string]error{tool: TransientError{Message: "the source could not be reached"}}}, later)
+	if blip.Pieces[0].Problem == "" {
+		t.Fatal("setup: a failed read leaves a problem")
+	}
+	kept := blip.KeepReadings(good)
+	first := kept.Pieces[0]
+	if first.Problem != "" || first.Number == nil || *first.Number != 9.1 || first.Kept != "the source could not be reached" || !first.KeptAt.Equal(then) {
+		t.Fatalf("the last good value, its reason and the time it was read: %+v", first)
+	}
+	if kept.Health() != HealthDegraded {
+		t.Errorf("health = %s, want degraded", kept.Health())
+	}
+	again := Resolve(context.Background(), garden(), &fakeCaller{errs: map[string]error{tool: TransientError{Message: "the source did not answer in time"}}}, later.Add(time.Minute)).KeepReadings(kept)
+	if again.Pieces[0].Number == nil || !again.Pieces[0].KeptAt.Equal(then) || again.Pieces[0].Kept != "the source did not answer in time" {
+		t.Errorf("a second failed refresh keeps the same reading and its original time: %+v", again.Pieces[0])
+	}
+	refused := Resolve(context.Background(), garden(), &fakeCaller{errs: map[string]error{tool: stacksdk.Errorf(stacksdk.CodeDenied, "the source refused the sign-in")}}, later).KeepReadings(good)
+	if refused.Pieces[0].Problem == "" || refused.Pieces[0].Kept != "" {
+		t.Errorf("a refusal is shown, never hidden behind an old reading: %+v", refused.Pieces[0])
+	}
+	if never := blip.KeepReadings(View{}); never.Pieces[0].Problem == "" {
+		t.Errorf("with no earlier reading the problem stays: %+v", never.Pieces[0])
+	}
+	recovered := Resolve(context.Background(), garden(), &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: nodeherder}}}, later.Add(2*time.Minute))
+	if got := recovered.KeepReadings(kept); got.Pieces[0].Kept != "" || !got.Pieces[0].KeptAt.IsZero() {
+		t.Errorf("a good refresh clears the note: %+v", got.Pieces[0])
+	}
+}
+
 func TestView_Health(t *testing.T) {
 	ok := PieceView{Title: "a"}
 	cases := []struct {

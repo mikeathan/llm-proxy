@@ -1,5 +1,11 @@
 package sources
 
+import (
+	"errors"
+	"fmt"
+	"net/http"
+)
+
 // What became of each read the last time it was made, so the assistant can see which of the owner's reads need a fix without anyone asking
 // (ADR-0105). An outcome belongs to the read as it was saved: an edited read starts clean.
 
@@ -14,6 +20,9 @@ const (
 	StateTooBig = "too_big"
 	// StateMissing: the read answered, but none of the values it picks was in the answer.
 	StateMissing = "values_missing"
+	// StateMoved: the read answered before and now gets a 404 for the same path: the service probably renamed it, so its API description is the place to look
+	// for the read again (ADR-0113).
+	StateMoved = "moved"
 	// StateError: the read failed; the detail is the reader's own fixed phrase, never the address.
 	StateError = "error"
 )
@@ -37,6 +46,25 @@ func (r *Reader) Note(s Source, rd Read, state, detail string) {
 	defer r.mu.Unlock()
 	r.outcomes[slot(s.Name, rd.Name)] = outcome{key: cacheKey(s, rd), state: state, detail: detail}
 }
+
+// noteFailure records a failed read: moved when it answered under this very definition before and now gets a 404, an error otherwise.
+func (r *Reader) noteFailure(s Source, rd Read, at, key string, err error) {
+	var status *statusError
+	r.mu.Lock()
+	moved := errors.As(err, &status) && status.code == http.StatusNotFound && r.worked[at] == key
+	r.mu.Unlock()
+	if moved {
+		r.Note(s, rd, StateMoved, err.Error())
+		return
+	}
+	r.Note(s, rd, StateError, err.Error())
+}
+
+// statusError is a read answered with an error status. Its words are ErrStatus's own with the code, and it is an ErrStatus.
+type statusError struct{ code int }
+
+func (e *statusError) Error() string        { return fmt.Sprintf("%s (HTTP %d)", ErrStatus.Error(), e.code) }
+func (e *statusError) Is(target error) bool { return target == ErrStatus }
 
 // noteReading records a read that answered: values missing, or fine unless an earlier chat call found it too large (that stays until a chat
 // call of the same read fits, because a panel's larger allowance would otherwise hide it).
@@ -78,7 +106,7 @@ func (r *Reader) States(s Source) []ReadState {
 
 // Worst is the state that most needs the owner's attention among states, ok when none does.
 func Worst(states []ReadState) string {
-	rank := map[string]int{StateError: 4, StateMissing: 3, StateNeedsPicks: 2, StateTooBig: 1}
+	rank := map[string]int{StateMoved: 5, StateError: 4, StateMissing: 3, StateNeedsPicks: 2, StateTooBig: 1}
 	worst := StateOK
 	for _, st := range states {
 		if rank[st.State] > rank[worst] {

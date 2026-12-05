@@ -88,7 +88,7 @@ describe('McpServerForm', () => {
       test: saved({ status: 'stopped', problem: 'the server\'s certificate is not trusted', problem_code: 'tls', tools: [] }),
     })
     expect(w.get('[data-test="mcp-form-error"]').text()).toContain('already listed')
-    expect(w.get('[data-test="mcp-form-test"]').text()).toContain('give its file under Advanced')
+    expect(w.get('[data-test="mcp-form-test"]').text()).toContain('file under Advanced')
   })
 
   it('tests the entry as typed, and cancels', async () => {
@@ -103,5 +103,36 @@ describe('McpServerForm', () => {
     const open = mountForm({ form: { name: 'files', url: 'https://x/mcp', ca_cert: '/etc/ca.pem' } }).w
     expect(open.get('details').attributes('open')).toBeDefined()
     expect(mountForm({ form: { name: 'files', url: 'https://x/mcp' } }).w.get('details').attributes('open')).toBeUndefined()
+  })
+
+  it('signs in with a user and password: its own label, a user:password box, and a half-set value is said and held back', async () => {
+    const { w } = mountForm({ form: { name: 'files', url: 'https://x/mcp' } })
+    await w.findAll('[role="radio"]').find((r) => r.text() === 'Password')!.trigger('click')
+    expect(w.text()).toContain('User and password')
+    expect(w.text()).toContain('Type it as user:password.')
+    expect(w.get('[data-test="mcp-secret"]').attributes('placeholder')).toBe('user:password')
+    await w.get('[data-test="mcp-secret"]').setValue('admin')
+    expect(w.text()).toContain('colon between them')
+    expect(w.get('[data-test="mcp-save"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test="mcp-test-form"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-test="mcp-secret"]').setValue('admin:pa:ss')
+    expect(w.get('[data-test="mcp-save"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('offers the certificate a server presented, and trusting it fills the form and tests again', async () => {
+    const certificate = { pem: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n', subject: 'localhost', issuer: 'localhost', expires: '2030-01-01T00:00:00Z', fingerprint: 'AA:BB', self_signed: true }
+    const test = saved({ status: 'stopped', problem: "the server's certificate is not trusted", problem_code: 'tls', untrusted: { certificate } })
+    const { w, model } = mountForm({ form: { name: 'files', url: 'https://192.168.50.10:9443/mcp' }, test })
+    expect(w.get('[data-test="source-untrusted-fingerprint"]').text()).toBe('AA:BB')
+    await w.get('[data-test="source-untrusted-trust"]').trigger('click')
+    expect(model.value.cert_pem).toBe(certificate.pem)
+    expect(model.value.cert_info).toEqual(certificate)
+    expect(w.emitted('test')).toHaveLength(1)
+    expect(w.get('[data-test="source-cert-fingerprint"]').text()).toBe('AA:BB')
+  })
+
+  it('shows no certificate box for a plain http server', () => {
+    const { w } = mountForm({ form: { name: 'files', url: 'http://192.168.50.10:8931/mcp' } })
+    expect(w.find('[data-test="source-certificate"]').exists()).toBe(false)
   })
 })

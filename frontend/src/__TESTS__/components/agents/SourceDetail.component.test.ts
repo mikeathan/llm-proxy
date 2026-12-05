@@ -50,7 +50,7 @@ describe('SourceDetail', () => {
   })
 
   it('says what is missing, marks each empty field when Save is pressed, and saves nothing', async () => {
-    const { w } = mountDetail({ form: { auth_kind: 'header', reads: [{ name: 'a', from: '', path: '', about: '', fields: [] }] } })
+    const { w } = mountDetail({ form: { auth_kind: 'header', reads: [{ name: 'a', from: '', path: '', about: '', method: 'GET' as const, body: '', fields: [] }] } })
     expect(w.get('[data-test="source-needed"]').text()).toBe('Still needed: a name, an address, the header name, the key, a read path.')
     expect(w.get('[data-test="source-needed"]').classes()).not.toContain('text-state-error')
     expect(w.get('[data-test="source-name"]').attributes('aria-invalid')).toBeUndefined()
@@ -64,7 +64,7 @@ describe('SourceDetail', () => {
   })
 
   it('saves once everything is filled in', async () => {
-    const { w } = mountDetail({ form: { auth_kind: 'header', reads: [{ name: 'a', from: '', path: '/api/status', about: '', fields: [] }] } })
+    const { w } = mountDetail({ form: { auth_kind: 'header', reads: [{ name: 'a', from: '', path: '/api/status', about: '', method: 'GET' as const, body: '', fields: [] }] } })
     await w.get('[data-test="source-name"]').setValue('portainer')
     await w.get('[data-test="source-url"]').setValue('http://192.168.1.5:9000')
     await w.get('[data-test="source-header"]').setValue('X-API-Key')
@@ -75,7 +75,7 @@ describe('SourceDetail', () => {
   })
 
   it('opens the read that needs something when Save is pressed', async () => {
-    const reads = [{ name: 'a', from: '', path: '/a', about: '', fields: [] }, { name: 'b', from: '', path: '', about: '', fields: [] }]
+    const reads = [{ name: 'a', from: '', path: '/a', about: '', method: 'GET' as const, body: '', fields: [] }, { name: 'b', from: '', path: '', about: '', method: 'GET' as const, body: '', fields: [] }]
     const { w } = mountDetail({ form: { name: 'x', url: 'http://x', reads } })
     await w.get('[data-test="source-form"]').trigger('submit')
     expect((w.get('[data-test="source-read-name"]').element as HTMLInputElement).value).toBe('b')
@@ -83,7 +83,7 @@ describe('SourceDetail', () => {
   })
 
   it('shows every read as a name and only the chosen one as an editor', async () => {
-    const reads = ['a', 'b', 'c'].map((name) => ({ name, from: '', path: '/' + name, about: '', fields: [] }))
+    const reads = ['a', 'b', 'c'].map((name) => ({ name, from: '', path: '/' + name, about: '', method: 'GET' as const, body: '', fields: [] }))
     const { w } = mountDetail({ form: { name: 'x', url: 'http://x', reads } })
     const tabs = w.findAll('[data-test="source-read-tab"]')
     expect(tabs.map((t) => t.text())).toEqual(['a', 'b', 'c'])
@@ -128,7 +128,7 @@ describe('SourceDetail', () => {
 
   it('adds a value picked from the answer, with a label from its key', async () => {
     const test: SourceTestAnswer = { ok: true, read: 'counts', answer: { MovieCount: 117, SeriesCount: 2 } }
-    const { w, model } = mountDetail({ form: { name: 'jellyfin', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/Items/Counts', about: '', fields: [] }] }, test, testedRead: 'counts' })
+    const { w, model } = mountDetail({ form: { name: 'jellyfin', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/Items/Counts', about: '', method: 'GET' as const, body: '', fields: [] }] }, test, testedRead: 'counts' })
     const leaves = w.findAll('[data-test="answer-leaf"]')
     expect(leaves.map((l) => l.text())).toEqual([expect.stringContaining('117'), expect.stringContaining('2')])
     await leaves[0]!.trigger('click')
@@ -138,15 +138,15 @@ describe('SourceDetail', () => {
 
   it('shows a warning, not a success, when a read answered without any of its values', () => {
     const test: SourceTestAnswer = { ok: true, read: 'counts', warning: 'none of the values is in the answer', values: [{ label: 'x', value: null, missing: true }] }
-    const { w } = mountDetail({ form: { name: 'j', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/', about: '', fields: [] }] }, test, testedRead: 'counts' })
+    const { w } = mountDetail({ form: { name: 'j', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/', about: '', method: 'GET' as const, body: '', fields: [] }] }, test, testedRead: 'counts' })
     expect(w.get('[data-test="source-test"]').attributes('data-tone')).toBe('warning')
     expect(w.text()).toContain('none of the values')
   })
 
   it('names the unit the service sends in a plain box, with no divide box and no menu', async () => {
-    const { w, model } = mountDetail({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', from: '', path: '/m', about: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: '' }] }] } })
+    const { w, model } = mountDetail({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', from: '', path: '/m', about: '', method: 'GET' as const, body: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: '' }] }] } })
     expect(w.find('[data-test="source-field-divide"]').exists()).toBe(false)
-    expect(w.find('select').exists()).toBe(false)
+    expect(w.findAll('select').filter((s) => s.attributes('data-test') !== 'source-read-method-select')).toHaveLength(0)
     expect(w.get('[data-test="source-unit-hint"]').text()).toContain('ticks')
     await w.get('[data-test="source-field-unit"]').setValue('ticks')
     expect(model.value.reads[0]!.fields[0]).toEqual({ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'ticks' })
@@ -155,7 +155,7 @@ describe('SourceDetail', () => {
   it('offers the certificate a failed read presented, and trusting it puts it in the form and tries the read again', async () => {
     const certificate = { pem: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', subject: 'localhost', issuer: 'localhost', self_signed: true, names: ['localhost', '0.0.0.0'], expires: '2030-04-14T15:00:18Z', fingerprint: 'AA:BB:CC' }
     const test: SourceTestAnswer = { ok: false, read: 'stacks', problem: "the service's certificate is not trusted", untrusted: { certificate } }
-    const { w, model } = mountDetail({ form: { name: 'pt', url: 'https://192.168.50.10:9443', reads: [{ name: 'stacks', from: '', path: '/api/stacks', about: '', fields: [] }] }, test, testedRead: 'stacks' })
+    const { w, model } = mountDetail({ form: { name: 'pt', url: 'https://192.168.50.10:9443', reads: [{ name: 'stacks', from: '', path: '/api/stacks', about: '', method: 'GET' as const, body: '', fields: [] }] }, test, testedRead: 'stacks' })
     expect(w.get('[data-test="source-untrusted-fingerprint"]').text()).toBe('AA:BB:CC')
     expect(model.value.cert_pem).toBe('')
     await w.get('[data-test="source-untrusted-trust"]').trigger('click')
@@ -177,7 +177,7 @@ describe('SourceDetail', () => {
   })
 
   it('has no certificate box for a plain http address, and refuses a pasted key before Save', async () => {
-    const { w } = mountDetail({ form: { name: 'j', url: 'http://192.168.50.10:8096', reads: [{ name: 'a', from: '', path: '/a', about: '', fields: [] }] } })
+    const { w } = mountDetail({ form: { name: 'j', url: 'http://192.168.50.10:8096', reads: [{ name: 'a', from: '', path: '/a', about: '', method: 'GET' as const, body: '', fields: [] }] } })
     expect(w.find('[data-test="source-certificate"]').exists()).toBe(false)
     await w.get('[data-test="source-url"]').setValue('https://192.168.50.10:9443')
     await w.get('[data-test="source-cert-text"]').setValue('-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----')
@@ -187,9 +187,48 @@ describe('SourceDetail', () => {
   })
 
   it('adds a value by a typed path under Advanced', async () => {
-    const { w, model } = mountDetail({ form: { name: 'j', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/c', about: '', fields: [] }] } })
+    const { w, model } = mountDetail({ form: { name: 'j', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/c', about: '', method: 'GET' as const, body: '', fields: [] }] } })
     await w.get('[data-test="source-field-path"]').setValue('Totals.MovieCount')
     await w.get('[data-test="source-field-add"]').trigger('click')
     expect(model.value.reads[0]!.fields).toEqual([{ label: 'Movie count', path: 'Totals.MovieCount', unit: '' }])
+  })
+
+  it('signs in with a key in the address: asks for the parameter and says the key never stays in the address', async () => {
+    const { w } = mountDetail({ form: { auth_kind: 'query' } })
+    const text = w.get('[data-test="source-connection"]').text()
+    expect(text).toContain('Parameter name')
+    expect(text).toContain('never saved in the address')
+    expect(w.get('[data-test="source-header"]').attributes('placeholder')).toBe('X-Plex-Token')
+    await w.get('[data-test="source-header"]').setValue('X-Plex-Token')
+    expect(w.find('[data-test="source-header"]').exists()).toBe(true)
+  })
+
+  it('a read can be a POST: its body box appears, says it is sent once, and a read that follows another stays a GET', async () => {
+    const { w } = mountDetail({ current: saved(), form: { reads: [{ name: 'series', from: '', path: '/graphql', about: '', method: 'POST' as const, body: '{"query":"{ x }"}', fields: [] }] } })
+    expect(w.get('[data-test="source-read-body-text"]').element).toHaveProperty('value', '{"query":"{ x }"}')
+    expect(w.get('[data-test="source-read-body"]').text()).toContain('sent once')
+    await w.get('[data-test="source-read-method-select"]').setValue('GET')
+    expect(w.find('[data-test="source-read-body"]').exists()).toBe(false)
+  })
+
+  it('offers the usual panel of a source and adds it by its button, and hides it while the form has unsaved changes', async () => {
+    const template = { id: 'jellyfin-films', title: 'Films', panel: { id: '', title: 'Films', pieces: [{ kind: 'number' as const, title: 'Movies', tool: 'source__jellyfin', args: { read: 'counts' }, path: 'values[0].value' }] } }
+    const { w } = mountDetail({ current: saved({ templates: [template] }) })
+    const button = w.get('[data-test="source-template-add"]')
+    expect(button.text()).toBe('Add the usual panel: Films')
+    await button.trigger('click')
+    expect(w.emitted('add-template')?.[0]).toEqual([template])
+    const dirty = mountDetail({ current: saved({ templates: [template] }), dirty: true })
+    expect(dirty.w.find('[data-test="source-templates"]').exists()).toBe(false)
+  })
+
+  it('says a read may have moved and offers to find reads again, with the search already open', async () => {
+    const { w } = mountDetail({ current: saved({ moved: ['counts'] }) })
+    expect(w.get('[data-test="source-moved"]').text()).toContain('The read counts answered before and now says not found')
+    expect(w.get('[data-test="source-discover-toggle"]').text()).toBe('Find reads again')
+    expect(w.find('[data-test="source-discover-panel"]').exists()).toBe(true)
+    const quiet = mountDetail({ current: saved() })
+    expect(quiet.w.find('[data-test="source-moved"]').exists()).toBe(false)
+    expect(quiet.w.get('[data-test="source-discover-toggle"]').text()).toBe('Find reads in its API description')
   })
 })

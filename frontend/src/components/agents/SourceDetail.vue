@@ -10,15 +10,15 @@ import TrustFindings from "./TrustFindings.vue"
 import { sourceProblems, stillNeeded } from "../../domain/sourceChecks"
 import {
   SOURCE_CANCEL, SOURCE_CONNECTION, SOURCE_DISCARD, SOURCE_REMOVE, SOURCE_SAVE_ADD, SOURCE_SAVE_EDIT, SOURCE_SECRET_HOST_CHANGED, SOURCE_SECRET_KEEP, SOURCE_SECRET_NEW,
-  SOURCE_TURN_OFF, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary,
+  SOURCE_TEMPLATE_LABEL, SOURCE_TURN_OFF, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary, sourceTemplateAdd, sourceTemplateHint,
 } from "../../constants/panels"
-import type { HttpSource, SourceCertificate, SourceForm, SourceTestAnswer } from "../../types/panels"
+import type { HttpSource, PanelTemplate, SourceCertificate, SourceForm, SourceTestAnswer } from "../../types/panels"
 
 // One source, open: a header (its name, where it is, on or off, Remove), then Connection (name, address, sign-in) and Reads, then a save row that
 // appears once something changed. A saved source opens with Connection folded to one line; a new one opens it, because that is where it starts.
 // The key is typed here and sent once: the server seals it and never sends it back, so on an edit an empty box keeps the stored one, unless the
 // address's host or the sign-in changed (a stored key goes only where it was given for). `test` is the answer of the read named in `testedRead`.
-const props = defineProps<{ modelValue: SourceForm; current?: HttpSource; dirty: boolean; saving: boolean; testing: boolean; test: SourceTestAnswer | null; testedRead: string; error: string }>()
+const props = defineProps<{ modelValue: SourceForm; current?: HttpSource; dirty: boolean; saving: boolean; testing: boolean; test: SourceTestAnswer | null; testedRead: string; error: string; templateBusy?: string }>()
 const emit = defineEmits<{
   (e: "update:modelValue", form: SourceForm): void
   (e: "save"): void
@@ -27,6 +27,7 @@ const emit = defineEmits<{
   (e: "test", read: string): void
   (e: "remove"): void
   (e: "toggle"): void
+  (e: "add-template", template: PanelTemplate): void
 }>()
 
 const editing = computed(() => !!props.current)
@@ -34,7 +35,7 @@ const connectionOpen = ref(!props.current)
 const needsSecret = computed(() => props.modelValue.auth_kind !== "none")
 const hostOf = (address: string): string => { try { return new URL(address).host.toLowerCase() } catch { return "" } }
 const changedSignIn = computed(() => editing.value && (hostOf(props.modelValue.url) !== hostOf(props.current?.url ?? "")
-  || props.modelValue.auth_kind !== props.current?.auth_kind || (props.modelValue.auth_kind === "header" && props.modelValue.auth_header.trim() !== (props.current?.auth_header ?? ""))))
+  || props.modelValue.auth_kind !== props.current?.auth_kind || ((props.modelValue.auth_kind === "header" || props.modelValue.auth_kind === "query") && props.modelValue.auth_header.trim() !== (props.current?.auth_header ?? ""))))
 const secretRequired = computed(() => needsSecret.value && (!editing.value || !props.current?.has_secret || changedSignIn.value))
 const secretHint = computed(() => (changedSignIn.value && needsSecret.value && props.current?.has_secret ? SOURCE_SECRET_HOST_CHANGED : secretRequired.value ? SOURCE_SECRET_NEW : SOURCE_SECRET_KEEP))
 // What is still missing is never a silent disabled button: it is said in a line beside Save, and Save (pressed too early) marks each field.
@@ -90,12 +91,19 @@ const showSave = computed(() => props.dirty || !editing.value)
     <TrustFindings v-if="current" :findings="current.findings" />
     <IdleNote v-if="current" kind="source" :name="current.name" />
     <SourceWatches v-if="current" :source="current" />
+    <div v-if="current?.templates?.length && !dirty" class="flex flex-col gap-1.5" data-test="source-templates">
+      <span class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_TEMPLATE_LABEL }}</span>
+      <div class="flex flex-wrap gap-2">
+        <BaseButton v-for="t in current.templates" :key="t.id" variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="templateBusy === t.id" :disabled="!!templateBusy" data-test="source-template-add" @click="emit('add-template', t)">{{ sourceTemplateAdd(t.title) }}</BaseButton>
+      </div>
+      <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ sourceTemplateHint }}</p>
+    </div>
 
     <Disclosure v-model:open="connectionOpen" quiet :title="SOURCE_CONNECTION" :summary="summary">
       <SourceConnection :model-value="modelValue" :editing="editing" :secret-hint="secretHint" :errors="connectionErrors" @update:model-value="emit('update:modelValue', $event)" />
     </Disclosure>
 
-    <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :test="test" :tested-read="testedRead" :problems="problems" :shown="attempted" :nudge="nudge" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" @trust="(c, retest) => trust(c, retest ? testedRead : '')" />
+    <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :test="test" :tested-read="testedRead" :problems="problems" :shown="attempted" :nudge="nudge" :moved="current?.moved" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" @trust="(c, retest) => trust(c, retest ? testedRead : '')" />
 
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="source-form-error">{{ error }}</p>
 

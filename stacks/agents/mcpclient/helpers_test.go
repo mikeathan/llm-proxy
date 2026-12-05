@@ -2,8 +2,10 @@ package mcpclient
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,6 +32,16 @@ func fastTiming() Timing {
 type testHTTP struct{ trust *x509.CertPool }
 
 func (h testHTTP) Client(opts stacksdk.HTTPOptions) (*http.Client, error) {
+	if len(opts.PinSHA256) > 0 {
+		// As the core's client does: accept the one certificate with this SHA-256, and fail any other as an unverified certificate.
+		cfg := &tls.Config{InsecureSkipVerify: true, VerifyConnection: func(cs tls.ConnectionState) error {
+			if sum := sha256.Sum256(cs.PeerCertificates[0].Raw); string(sum[:]) == string(opts.PinSHA256) {
+				return nil
+			}
+			return &tls.CertificateVerificationError{UnverifiedCertificates: cs.PeerCertificates, Err: errors.New("not the pinned certificate")}
+		}}
+		return &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}}, nil
+	}
 	pool := h.trust
 	if len(opts.RootCAPEM) > 0 {
 		pool = x509.NewCertPool()

@@ -77,7 +77,7 @@ describe('useMcpServers', () => {
     await flushPromises()
     expect(await state.setTrust(server(), 'allow')).toBe(true)
     expect(api.update).toHaveBeenCalledWith({
-      name: 'files', url: 'https://x/mcp', enabled: true, trust: 'allow', auth_kind: 'bearer', auth_header: '', ca_cert: '', disabled_tools: ['rm'], panel_tools: [],
+      name: 'files', url: 'https://x/mcp', enabled: true, trust: 'allow', auth_kind: 'bearer', auth_header: '', ca_cert: '', cert_pem: '', disabled_tools: ['rm'], panel_tools: [],
     })
     await state.setToolOff(server(), 'ls', true)
     expect(api.update).toHaveBeenLastCalledWith(expect.objectContaining({ disabled_tools: ['rm', 'ls'] }))

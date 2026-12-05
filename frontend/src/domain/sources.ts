@@ -21,7 +21,7 @@ export function labelOf(path: string): string {
   return words ? words[0]!.toUpperCase() + words.slice(1) : path
 }
 
-export const blankRead = (name = ''): SourceReadForm => ({ name, from: '', path: '', about: '', fields: [] })
+export const blankRead = (name = ''): SourceReadForm => ({ name, from: '', path: '', about: '', method: 'GET', body: '', fields: [] })
 
 export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', secret: '', cert_pem: '', reads: [] })
 
@@ -31,7 +31,7 @@ const copyFields = (fields: SourceField[] | undefined): SourceField[] => (fields
 export const formOf = (s: HttpSource | SourceDraft): SourceForm => ({
   name: s.name, about: s.about ?? '', url: s.url, auth_kind: s.auth_kind, auth_header: s.auth_header ?? '', secret: '',
   cert_pem: s.cert_pem ?? '', ...(s.certificate ? { cert_info: s.certificate } : {}),
-  reads: s.reads.map((r) => ({ name: r.name, from: r.from ?? '', path: r.path, about: r.about ?? '', fields: copyFields(r.fields) })),
+  reads: s.reads.map((r) => ({ name: r.name, from: r.from ?? '', path: r.path, about: r.about ?? '', method: r.method === 'POST' ? 'POST' : 'GET', body: r.body ?? '', fields: copyFields(r.fields) })),
 })
 
 /** A form's reads as the server takes them: values with no path are left out. */
@@ -40,7 +40,12 @@ function readsOf(f: SourceForm) {
     const fields = r.fields
       .map((x) => ({ label: x.label.trim(), path: x.path.trim(), ...(x.unit?.trim() ? { unit: x.unit.trim() } : {}) }))
       .filter((x) => x.path !== '')
-    return { name: r.name.trim(), ...(r.from.trim() ? { from: r.from.trim() } : {}), path: r.path.trim(), ...(r.about.trim() ? { about: r.about.trim() } : {}), ...(fields.length ? { fields } : {}) }
+    return {
+      name: r.name.trim(), ...(r.from.trim() ? { from: r.from.trim() } : {}), path: r.path.trim(), ...(r.about.trim() ? { about: r.about.trim() } : {}),
+      // A body goes only with a POST: a read switched back to GET does not keep one.
+      ...(r.method === 'POST' ? { method: 'POST' as const, body: r.body.trim() } : {}),
+      ...(fields.length ? { fields } : {}),
+    }
   })
 }
 
@@ -48,7 +53,7 @@ function readsOf(f: SourceForm) {
 export function bodyOf(f: SourceForm): SourceBody {
   return {
     name: f.name.trim(), about: f.about.trim(), url: f.url.trim(), auth_kind: f.auth_kind,
-    ...(f.auth_kind === 'header' ? { auth_header: f.auth_header.trim() } : {}),
+    ...(f.auth_kind === 'header' || f.auth_kind === 'query' ? { auth_header: f.auth_header.trim() } : {}),
     ...(f.auth_kind !== 'none' && f.secret !== '' ? { secret: f.secret } : {}),
     // A certificate belongs to an https address; it is always sent, even empty, so removing it is saved.
     cert_pem: /^https:/i.test(f.url.trim()) ? f.cert_pem.trim() : '',
@@ -77,7 +82,7 @@ export function addCandidates(reads: SourceReadForm[], picked: SourceCandidate[]
     for (let n = 2; names.has(name); n++) name = `${c.name.slice(0, 24 - String(n).length - 1)}-${n}`
     names.add(name)
     paths.add(c.path)
-    out.push({ name, from: '', path: c.path, about: c.about ?? '', fields: [] })
+    out.push({ name, from: '', path: c.path, about: c.about ?? '', method: 'GET', body: '', fields: [] })
   }
   return out.length ? out : reads
 }

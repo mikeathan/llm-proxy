@@ -36,9 +36,9 @@ const (
 )
 
 const checkSetupDescription = "Check the owner's saved setup: their HTTP sources, dashboard panels and MCP servers. With no arguments it lists each with a status " +
-	"(ok, ready, degraded, failing, needs_picks, too_big, values_missing, error, off, not_read_yet). With kind (source, panel or server) and name it shows one item: " +
+	"(ok, ready, degraded, failing, needs_picks, too_big, values_missing, moved, error, off, not_read_yet). With kind (source, panel or server) and name it shows one item: " +
 	"what it reads, why it is not ok, and the tool that drafts the fix. Read-only; it makes no call. Call it when the owner says something does not work, " +
-	"shows an error, an old value or a cut-off answer, or asks what they have set up. Then say in one line what is wrong and draft the exact fix " +
+	"shows an error, an old value or a cut-off answer, or asks what they have set up. A source that is moved answered before and now gets a 404: the service probably renamed its paths, so draft the read again from its API description. Then say in one line what is wrong and draft the exact fix " +
 	"(propose_source or propose_panel). " + stacksdk.DraftFixRule
 
 const checkSetupSchema = `{"type":"object","properties":{"kind":{"type":"string","enum":["source","panel","server"],"description":"which kind of item to show; omit to list everything"},"name":{"type":"string","description":"the name of a source or server, or the id of a panel"},"fresh":{"type":"boolean","description":"panel only: read it now instead of showing the kept reading"}}}`

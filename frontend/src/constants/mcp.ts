@@ -20,7 +20,7 @@ export const MCP_TRUST_HINTS: Record<McpTrust, string> = {
 }
 export const MCP_TRUST_LABEL = 'When an agent wants to use a tool'
 
-export const MCP_AUTH_LABELS: Record<McpAuthKind, string> = { none: 'None', bearer: 'Bearer token', header: 'A header' }
+export const MCP_AUTH_LABELS: Record<McpAuthKind, string> = { none: 'None', bearer: 'Bearer token', basic: 'Password', header: 'A header' }
 export const MCP_AUTH_LABEL = 'Sign in with'
 
 export const MCP_STATUS_LABELS: Record<McpStatus, string> = { connecting: 'Connecting', ready: 'Connected', stopped: 'Not working', off: 'Off' }
@@ -32,6 +32,10 @@ export const MCP_FIELD_URL_HINT = 'The MCP endpoint, usually ending in /mcp.'
 export const MCP_FIELD_HEADER = 'Header name'
 export const MCP_FIELD_SECRET_BEARER = 'Token'
 export const MCP_FIELD_SECRET_HEADER = 'Header value'
+/** The one field of a basic sign-in: typed as user:password, sealed whole. */
+export const MCP_FIELD_SECRET_BASIC = 'User and password'
+export const MCP_SECRET_BASIC_HINT = 'Type it as user:password.'
+export const MCP_BASIC_FORMAT_ERROR = 'Type the user and the password with a colon between them, such as admin:password.'
 export const MCP_SECRET_KEEP_HINT = 'A value is stored, sealed. Leave this empty to keep it; type a new one to replace it.'
 export const MCP_SECRET_NEW_HINT = 'Stored sealed and never shown again.'
 export const MCP_SECRET_PLACEHOLDER_STORED = 'Stored (leave empty to keep)'
@@ -70,7 +74,7 @@ export const MCP_PROBLEM_ADVICE: Record<McpProblem, string> = {
   sign_in: 'The server wants a sign-in. Edit the server and give it the token or header it expects.',
   forbidden: 'The server did not accept the sign-in. Check that the token is the right one and has access.',
   not_mcp: 'The address answered, but not as an MCP server. Check the path; MCP servers usually end in /mcp.',
-  tls: 'The certificate is not trusted. If the server uses your own certificate authority, give its file under Advanced.',
+  tls: 'The certificate is not trusted. Test the server: it offers the certificate it uses, to trust by its fingerprint. If your own certificate authority signed it, give that authority\'s file under Advanced instead.',
   timeout: 'The server took too long to answer. Try again; if it keeps happening, check the server.',
   version: 'This program cannot speak the version of MCP this server uses.',
   secret: 'The stored sign-in value could not be opened (the keys were reset). Edit the server and type it again.',
@@ -81,7 +85,7 @@ export const MCP_PROBLEM_ADVICE: Record<McpProblem, string> = {
   invalid: 'The entry is not valid. Edit the server and fix the name or the address.',
 }
 
-export const blankMcpForm = (): McpServerForm => ({ name: '', url: '', trust: 'ask', auth_kind: 'none', auth_header: '', secret: '', ca_cert: '' })
+export const blankMcpForm = (): McpServerForm => ({ name: '', url: '', trust: 'ask', auth_kind: 'none', auth_header: '', secret: '', ca_cert: '', cert_pem: '' })
 
 /** The status tag's state for each status. */
 export const MCP_STATUS_STATE = { connecting: 'running', ready: 'success', stopped: 'error', off: 'neutral' } as const

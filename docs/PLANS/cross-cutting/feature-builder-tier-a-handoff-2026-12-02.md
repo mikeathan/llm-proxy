@@ -26,6 +26,8 @@ checks below, the G3 script list, and the archive after them. Design: [feature-b
   values typed at the press, YAML descriptions ([plan](feature-builder-discoverability.md), ADR-0099 amendment). PR #361 (merged; the v0.162.0 to v0.169.0 PRs followed, up to #372).
 - A stash named `stale-newsroom-x-search-source-2026-11-30` may still hold old copies of work already on `main`. Drop it when you agree.
 
+> **2026-12-05 (v0.171.0):** checks 10, 14 and 17 are now automated against stand-ins: `stacks/agents/live_checks_test.go` (17: movies read added beside the saved one with the same sign-in; 10: GitHub releases, one read per repository, value `tag_name`; 14: a double press, with the click guard in `PanelActions.vue`), `frontend/src/__TESTS__/domain/sources.test.ts` and `PanelActions.component.test.ts`. The runs against the real Jellyfin, GitHub and an MCP server on vertex are **still owed**.
+
 ## Checks run
 
 Each PR's checks are listed in its SPEC entry (SPEC-003 2.100 and 2.101, SPEC-008 2.1 and later). For #359 (v0.159.0): `go test ./...` in `backend`, and

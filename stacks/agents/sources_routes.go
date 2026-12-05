@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"llm-proxy-stacks/agents/certpin"
 	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
 )
@@ -89,11 +91,15 @@ type sourceView struct {
 	// CertPEM and Certificate are the certificate the source trusts, when it trusts one: the PEM is public, and Certificate says who it names,
 	// until when, and its fingerprint.
 	CertPEM     string               `json:"cert_pem,omitempty"`
-	Certificate *sources.Certificate `json:"certificate,omitempty"`
+	Certificate *certpin.Certificate `json:"certificate,omitempty"`
 	Reads       []sources.Read       `json:"reads"`
 	Tool        string               `json:"tool"`
 	// Findings is the trust check's reading of the entry, in fixed words.
 	Findings []sources.Finding `json:"findings,omitempty"`
+	// Moved names the reads that answered before and now get a 404: the screen offers to find them again in the service's API description.
+	Moved []string `json:"moved,omitempty"`
+	// Templates are the usual panels this source can have now (templates.go): each is a panel ready to save through the panels route.
+	Templates []templateOffer `json:"templates,omitempty"`
 }
 
 func viewOfSource(s sources.Source, now time.Time) sourceView {
@@ -114,13 +120,13 @@ func viewOfSource(s sources.Source, now time.Time) sourceView {
 // untrustedView is what a screen needs when a read failed on the service's certificate: the certificate presented, and whether the source already
 // trusted another (the service's certificate changed).
 type untrustedView struct {
-	Certificate sources.Certificate `json:"certificate"`
+	Certificate certpin.Certificate `json:"certificate"`
 	Changed     bool                `json:"changed,omitempty"`
 }
 
 // untrustedOf is the view of a failure that is an untrusted certificate, or nil for any other failure.
 func untrustedOf(err error) *untrustedView {
-	var u *sources.UntrustedError
+	var u *certpin.UntrustedError
 	if !errors.As(err, &u) {
 		return nil
 	}
@@ -174,11 +180,23 @@ func (s *Stack) handleSources(ctx context.Context, req stacksdk.Request) (stacks
 	return fn(ctx, t, req), true
 }
 
-func (s *Stack) sourcesList(ctx context.Context, _ *toolsState, _ stacksdk.Request) stacksdk.Response {
+func (s *Stack) sourcesList(ctx context.Context, t *toolsState, _ stacksdk.Request) stacksdk.Response {
 	set := s.w.settings(ctx)
 	views := make([]sourceView, 0, len(set.Sources))
 	for _, src := range set.Sources {
-		views = append(views, viewOfSource(src, s.now()))
+		v := viewOfSource(src, s.now())
+		v.Templates = slices.DeleteFunc(panelTemplatesFor(src), func(o templateOffer) bool {
+			// A panel with the id the template would get is already saved: offering it again would only be refused.
+			return slices.ContainsFunc(set.Panels, func(p panels.Panel) bool { return p.ID == o.Panel.Normalize().ID })
+		})
+		if t != nil {
+			for _, st := range t.reader.States(src) {
+				if st.State == sources.StateMoved {
+					v.Moved = append(v.Moved, st.Name)
+				}
+			}
+		}
+		views = append(views, v)
 	}
 	return ok(map[string]any{"enabled": !set.SourcesOff, "sources": views})
 }
@@ -453,7 +471,7 @@ const proposeSourceDescription = "Draft an HTTP source for the owner to set up: 
 const sourceFull = "the saved source %q would have more than %d reads with these: the owner removes a read in the form first, or the draft replaces a read of the same name"
 
 // proposeSourceSchema is the tool's argument schema: a source as the form holds it, with no sign-in value.
-const proposeSourceSchema = `{"type":"object","required":["name","url","reads"],"properties":{"name":{"type":"string","description":"lower-case letters, digits and hyphens, such as jellyfin"},"about":{"type":"string","description":"one line saying what it answers"},"url":{"type":"string","description":"the base address, such as http://192.168.50.10:8096, with no path to a read and no query"},"auth_kind":{"type":"string","enum":["none","bearer","basic","header"]},"auth_header":{"type":"string","description":"the header's name when auth_kind is header, such as Authorization; basic signs in with a user name and password the owner types"},"reads":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","required":["name","path"],"properties":{"name":{"type":"string"},"path":{"type":"string","description":"starts with /, such as /Items/Counts"},"about":{"type":"string"},"fields":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string","description":"what the service sends the number in: ticks, ms, s, min, h, d for a time; B, KB, MB, GB, TB for a size"}}}}}}}}}`
+const proposeSourceSchema = `{"type":"object","required":["name","url","reads"],"properties":{"name":{"type":"string","description":"lower-case letters, digits and hyphens, such as jellyfin"},"about":{"type":"string","description":"one line saying what it answers"},"url":{"type":"string","description":"the base address, such as http://192.168.50.10:8096, with no path to a read and no query"},"auth_kind":{"type":"string","enum":["none","bearer","basic","header","query"]},"auth_header":{"type":"string","description":"the header's name when auth_kind is header, such as Authorization, or the query parameter's name when auth_kind is query, such as X-Plex-Token (use query only when the service takes its key in the address and no header); basic signs in with a user name and password the owner types"},"reads":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","required":["name","path"],"properties":{"name":{"type":"string"},"path":{"type":"string","description":"starts with /, such as /Items/Counts"},"method":{"type":"string","enum":["GET","POST"],"description":"GET unless the service takes its question only in a body (GraphQL, a search); then POST with a body"},"body":{"type":"string","description":"the fixed JSON body of a POST read, such as {\"query\":\"{ series { title } }\"}; never a key"},"about":{"type":"string"},"fields":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string","description":"what the service sends the number in: ticks, ms, s, min, h, d for a time; B, KB, MB, GB, TB for a size"}}}}}}}}}`
 
 func proposeSourceTool() stacksdk.DynamicTool {
 	return stacksdk.DynamicTool{

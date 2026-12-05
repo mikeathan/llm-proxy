@@ -6,6 +6,7 @@
 package sources
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"llm-proxy-stacks/agents/certpin"
 	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/pick"
 	"llm-proxy-stacks/agents/units"
@@ -77,9 +79,13 @@ type Field struct {
 type Read struct {
 	Name string `json:"name"`
 	// From names another read of this source whose picked values fill the {label} places in Path (ADR-0110); empty for an ordinary read.
-	From   string  `json:"from,omitempty"`
-	Path   string  `json:"path"`
-	About  string  `json:"about,omitempty"`
+	From  string `json:"from,omitempty"`
+	Path  string `json:"path"`
+	About string `json:"about,omitempty"`
+	// Method is GET (empty) or POST. A POST sends Body, fixed by the owner when the read was saved (ADR-0115): a query the service takes only in
+	// a body, such as GraphQL or a search. It is a read, not an action: the model still chooses only which read.
+	Method string  `json:"method,omitempty"`
+	Body   string  `json:"body,omitempty"`
 	Fields []Field `json:"fields,omitempty"`
 }
 
@@ -105,15 +111,18 @@ func (s Source) Normalize() Source {
 	s.About = strings.Join(strings.Fields(s.About), " ")
 	s.URL = strings.TrimSpace(s.URL)
 	s.CertPEM = strings.TrimSpace(s.CertPEM)
-	if c, err := ParseCertificate(s.CertPEM, time.Time{}); err == nil {
-		s.CertPEM = strings.TrimSpace(c.PEM) // a chain pasted whole keeps the service's own certificate
-	}
+	s.CertPEM = certpin.Canonical(s.CertPEM) // a chain pasted whole keeps the service's own certificate
 	reads := make([]Read, len(s.Reads))
 	for i, r := range s.Reads {
 		r.Name = strings.TrimSpace(r.Name)
 		r.From = strings.TrimSpace(r.From)
 		r.Path = strings.TrimSpace(r.Path)
 		r.About = strings.Join(strings.Fields(r.About), " ")
+		r.Method = strings.ToUpper(strings.TrimSpace(r.Method))
+		if r.Method == http.MethodGet {
+			r.Method = ""
+		}
+		r.Body = strings.TrimSpace(r.Body)
 		fields := make([]Field, len(r.Fields))
 		for j, f := range r.Fields {
 			fields[j] = Field{Label: strings.TrimSpace(f.Label), Path: strings.TrimSpace(f.Path), Unit: strings.TrimSpace(f.Unit)}
@@ -131,7 +140,31 @@ func (s Source) Validate() error {
 	if err != nil {
 		return err
 	}
-	return validateReads(base, s.Reads)
+	if err := validateReads(base, s.Reads); err != nil {
+		return err
+	}
+	return s.checkKeyParam()
+}
+
+// checkKeyParam refuses a read that already names the parameter a key in the query goes in: the request would send it twice, once as the owner
+// typed it in the clear.
+func (s Source) checkKeyParam() error {
+	param := s.Auth.QueryParam()
+	if param == "" {
+		return nil
+	}
+	for _, r := range s.Reads {
+		u, err := url.Parse(probePath(r.Path))
+		if err != nil {
+			continue
+		}
+		for name := range u.Query() {
+			if strings.EqualFold(name, param) {
+				return invalid("the read %q names %q in its path, which is where the sign-in puts the key: take it out of the path", r.Name, param)
+			}
+		}
+	}
+	return nil
 }
 
 // ValidateService checks the parts of an entry that reach the service (name, base address, sign-in), not its reads: enough to look for its
@@ -159,8 +192,8 @@ func (s Source) validateService() (*url.URL, error) {
 		if base.Scheme != "https" {
 			return nil, invalid("a trusted certificate belongs to an https address")
 		}
-		if _, err := ParseCertificate(s.CertPEM, time.Time{}); err != nil {
-			return nil, err
+		if _, err := certpin.Parse(s.CertPEM, time.Time{}); err != nil {
+			return nil, invalid("%s", certpin.Words(err))
 		}
 	}
 	return base, nil
@@ -203,6 +236,9 @@ func validateReads(base *url.URL, reads []Read) error {
 		labels := places(r.Path)
 		if err := validateChain(reads, r, labels); err != nil {
 			return err
+		}
+		if err := validateMethod(r); err != nil {
+			return fmt.Errorf("%w (read %q)", err, r.Name)
 		}
 		if _, err := joinPath(base, probePath(r.Path)); err != nil {
 			return fmt.Errorf("%w (read %q)", err, r.Name)
@@ -460,6 +496,18 @@ var (
 	ErrNoRead = errors.New("the source has no read by that name")
 )
 
+// Transient reports whether the text of a failed read is one that will probably pass by itself: the service could not be reached, did not answer
+// in time, or answered with a server error (5xx). A refused key, a moved path, a web page or an answer that is too large stays the owner's to fix.
+func Transient(msg string) bool {
+	switch {
+	case strings.HasPrefix(msg, ErrUnreachable.Error()), strings.HasPrefix(msg, ErrTimeout.Error()):
+		return true
+	case strings.HasPrefix(msg, ErrStatus.Error()+" (HTTP 5"):
+		return true
+	}
+	return false
+}
+
 // Opener opens a sealed sign-in value.
 type Opener func(ctx context.Context, sealed string) (string, error)
 
@@ -475,6 +523,12 @@ type Reader struct {
 	cache    map[string]cached
 	locks    map[string]*sync.Mutex
 	outcomes map[string]outcome
+	// worked is the cache key of each read's last good answer, so a 404 can be told from a read that never worked (StateMoved).
+	worked map[string]string
+
+	// clients are the shared HTTP clients, one per certificate pin (clients.go), under their own lock so a slow read never holds the readings.
+	clientMu sync.Mutex
+	clients  map[string]*kept
 }
 
 type cached struct {
@@ -487,7 +541,7 @@ func NewReader(h stacksdk.HTTP, open Opener, now func() time.Time) *Reader {
 	if now == nil {
 		now = time.Now
 	}
-	return &Reader{http: h, open: open, now: now, retryAfter: retryPause, cache: map[string]cached{}, locks: map[string]*sync.Mutex{}, outcomes: map[string]outcome{}}
+	return &Reader{http: h, open: open, now: now, retryAfter: retryPause, cache: map[string]cached{}, locks: map[string]*sync.Mutex{}, outcomes: map[string]outcome{}, worked: map[string]string{}, clients: map[string]*kept{}}
 }
 
 // cacheKey changes whenever anything that shapes the request or the reading changes, so an edited source is read afresh.
@@ -544,11 +598,12 @@ func (r *Reader) Read(ctx context.Context, s Source, name string) (Reading, erro
 	}
 	reading, err := r.Fetch(ctx, s, resolved)
 	if err != nil {
-		r.Note(s, rd, StateError, err.Error())
+		r.noteFailure(s, rd, at, key, err)
 		return Reading{}, err
 	}
 	r.mu.Lock()
 	r.cache[at] = cached{key: key, reading: reading}
+	r.worked[at] = key
 	r.mu.Unlock()
 	r.noteReading(s, rd, reading)
 	return reading, nil
@@ -562,21 +617,20 @@ func (r *Reader) Forget(keep []Source) {
 			slots[slot(s.Name, rd.Name)] = true
 		}
 	}
+	r.forgetClients(keep)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for at := range r.outcomes {
-		if !slots[at] {
-			delete(r.outcomes, at)
-		}
-	}
-	for at := range r.cache {
-		if !slots[at] {
-			delete(r.cache, at)
-		}
-	}
-	for at := range r.locks {
-		if !slots[at] {
-			delete(r.locks, at)
+	dropMissing(r.outcomes, slots)
+	dropMissing(r.cache, slots)
+	dropMissing(r.worked, slots)
+	dropMissing(r.locks, slots)
+}
+
+// dropMissing deletes the entries of m whose key is not in keep.
+func dropMissing[V any](m map[string]V, keep map[string]bool) {
+	for at := range m {
+		if !keep[at] {
+			delete(m, at)
 		}
 	}
 }
@@ -593,7 +647,7 @@ func (r *Reader) Fetch(ctx context.Context, s Source, rd Read) (Reading, error) 
 	if err != nil {
 		return Reading{}, err
 	}
-	body, err := r.get(ctx, s, addr)
+	body, err := r.get(ctx, s, shotOf(rd), addr)
 	if err != nil {
 		return Reading{}, err
 	}
@@ -649,21 +703,21 @@ func inBase(v any, unit string) any {
 }
 
 // get sends the one GET and decodes the answer: JSON when it is JSON, else the text, cleaned. A web page is refused (ErrWebPage).
-func (r *Reader) get(ctx context.Context, s Source, addr string) (any, error) {
-	headers, err := r.headers(ctx, s)
+func (r *Reader) get(ctx context.Context, s Source, sh shot, addr string) (any, error) {
+	si, err := r.headers(ctx, s)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	raw, status, contentType, err := r.sendOrRetry(ctx, s, headers, addr, maxBodyBytes)
+	raw, status, contentType, err := r.sendOrRetry(ctx, s, si, sh, addr, maxBodyBytes)
 	switch {
 	case errors.Is(err, errOverLimit):
 		return nil, ErrTooLarge
 	case err != nil:
 		return nil, err
 	case status < 200 || status > 299:
-		return nil, fmt.Errorf("%w (HTTP %d)", ErrStatus, status)
+		return nil, &statusError{code: status}
 	}
 	var v any
 	if json.Unmarshal(raw, &v) == nil {
@@ -678,9 +732,9 @@ func (r *Reader) get(ctx context.Context, s Source, addr string) (any, error) {
 // sendOrRetry is send with one more try after a blip: a dropped or refused connection, or a 502, 503 or 504 (a server that is restarting or briefly
 // overloaded). Any other answer, an error status included, is final: a refusal would only repeat, and a wrong key would be sent twice. The pause and
 // the second try share the read's own time limit, so a dead host still fails within it.
-func (r *Reader) sendOrRetry(ctx context.Context, s Source, headers map[string]string, addr string, limit int) ([]byte, int, string, error) {
-	raw, status, contentType, err := r.send(ctx, s, headers, addr, limit)
-	blip := errors.Is(err, ErrUnreachable) || (err == nil && (status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout))
+func (r *Reader) sendOrRetry(ctx context.Context, s Source, si signIn, sh shot, addr string, limit int) ([]byte, int, string, error) {
+	raw, status, contentType, err := r.send(ctx, s, si, sh, addr, limit)
+	blip := sh.repeatable() && (errors.Is(err, ErrUnreachable) || (err == nil && (status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout)))
 	if !blip {
 		return raw, status, contentType, err
 	}
@@ -691,36 +745,46 @@ func (r *Reader) sendOrRetry(ctx context.Context, s Source, headers map[string]s
 		return raw, status, contentType, err
 	case <-timer.C:
 	}
-	return r.send(ctx, s, headers, addr, limit)
+	// The client is shared, so it may hold the very socket the server dropped: the second try starts on a fresh connection.
+	if hc, cerr := r.clientFor(s.pinOf()); cerr == nil {
+		hc.CloseIdleConnections()
+	}
+	return r.send(ctx, s, si, sh, addr, limit)
 }
 
 // errOverLimit is an answer longer than the caller's bound.
 var errOverLimit = errors.New("the answer is over the bound")
 
 // request is send without the answer's type.
-func (r *Reader) request(ctx context.Context, s Source, headers map[string]string, addr string, limit int) ([]byte, int, error) {
-	raw, status, _, err := r.send(ctx, s, headers, addr, limit)
+func (r *Reader) request(ctx context.Context, s Source, si signIn, addr string, limit int) ([]byte, int, error) {
+	raw, status, _, err := r.send(ctx, s, si, shot{}, addr, limit)
 	return raw, status, err
 }
 
 // send makes one GET through the guard with the given headers and reads at most limit bytes of the answer. Its failures are fixed phrases:
 // the transport's own error names the address, so it is never handed on.
-func (r *Reader) send(ctx context.Context, s Source, headers map[string]string, addr string, limit int) ([]byte, int, string, error) {
-	hc, err := r.http.Client(stacksdk.HTTPOptions{PinSHA256: s.pinOf()})
+func (r *Reader) send(ctx context.Context, s Source, si signIn, sh shot, addr string, limit int) ([]byte, int, string, error) {
+	r.sweepClients()
+	hc, err := r.clientFor(s.pinOf())
 	if err != nil {
 		return nil, 0, "", ErrUnreachable
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
+	method := http.MethodGet
+	var body io.Reader
+	if sh.method != "" {
+		method, body = sh.method, bytes.NewReader(sh.body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, si.withKey(addr), body)
 	if err != nil {
 		return nil, 0, "", ErrUnreachable
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json, text/plain;q=0.8, */*;q=0.5")
-	for k, v := range headers {
+	for k, v := range si.headers {
 		req.Header.Set(k, v)
 	}
-	// The client is made for this one read, so its keep-alive connection could only be reused by nobody: drop it now instead of holding a socket and
-	// two goroutines for the transport's idle timeout, once per read of every panel refresh.
-	defer hc.CloseIdleConnections()
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, 0, "", r.failureOf(ctx, s, err)
@@ -748,29 +812,53 @@ func isWebPage(contentType string, raw []byte) bool {
 	return strings.HasPrefix(head, "<!doctype html") || strings.HasPrefix(head, "<html")
 }
 
-func (r *Reader) headers(ctx context.Context, s Source) (map[string]string, error) {
+// signIn is what a request carries to sign in: headers, and for a key in the query the parameter and its value. The value lives only here, for
+// the length of one request; it is never saved in an address and never part of an error.
+type signIn struct {
+	headers      map[string]string
+	param, value string
+}
+
+// withKey is addr with the key added as the last query parameter, escaped. The read's own query keeps its order. An address needs no key when
+// the sign-in is not one.
+func (si signIn) withKey(addr string) string {
+	if si.param == "" {
+		return addr
+	}
+	sep := "?"
+	if strings.Contains(addr, "?") {
+		sep = "&"
+	}
+	return addr + sep + url.QueryEscape(si.param) + "=" + url.QueryEscape(si.value)
+}
+
+func (r *Reader) headers(ctx context.Context, s Source) (signIn, error) {
 	secret := ""
 	if s.Auth.NeedsSecret() {
 		if s.Auth.Sealed == "" {
-			return nil, ErrSecret
+			return signIn{}, ErrSecret
 		}
 		v, err := r.open(ctx, s.Auth.Sealed)
 		if err != nil {
-			return nil, ErrSecret
+			return signIn{}, ErrSecret
 		}
 		secret = v
 	}
 	h, err := s.Auth.Headers(secret)
 	if err != nil {
-		return nil, ErrSecret
+		return signIn{}, ErrSecret
 	}
-	return h, nil
+	si := signIn{headers: h}
+	if p := s.Auth.QueryParam(); p != "" {
+		si.param, si.value = p, secret
+	}
+	return si, nil
 }
 
 // failureOf turns a transport failure into a fixed phrase: the error itself names the address, so it is never handed on.
 func (r *Reader) failureOf(ctx context.Context, s Source, err error) error {
 	var coded *stacksdk.Error
-	if failure, ok := untrusted(err, s, r.now()); ok {
+	if failure, ok := certpin.Untrusted(err, s.URL, s.CertPEM, r.now()); ok {
 		return failure
 	}
 	switch {

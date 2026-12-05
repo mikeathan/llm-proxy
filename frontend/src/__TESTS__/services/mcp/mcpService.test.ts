@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { McpApiService } from '../../../services/mcp/mcpService'
 import type { McpServerBody } from '../../../types/mcp'
 
-const BODY: McpServerBody = { name: 'files', url: 'https://x/mcp', trust: 'ask', auth_kind: 'none', auth_header: '', ca_cert: '', enabled: true, disabled_tools: [] }
+const BODY: McpServerBody = { name: 'files', url: 'https://x/mcp', trust: 'ask', auth_kind: 'none', auth_header: '', ca_cert: '', cert_pem: '', enabled: true, disabled_tools: [] }
 
 function answer(status: number, body: unknown) {
   return vi.fn().mockImplementation(() => Promise.resolve(new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })))

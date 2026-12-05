@@ -2,6 +2,7 @@
 import { ref } from "vue"
 import { chartPoints, formatNumber, nextSort, readingTime, sortedRows } from "../../domain/panels"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
+import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING } from "../../constants/panels"
 import type { PieceView, TableSort } from "../../types/panels"
 
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
@@ -21,6 +22,10 @@ const asOf = (at: string) => {
   const iso = readingTime(at)
   return iso ? { text: formatRelativeTime(iso), title: formatAbsoluteTime(iso) } : { text: at, title: at }
 }
+
+// A kept reading says how old it is when the card knows (a service that did not answer), and why: "Last good reading, 12 min ago. The source could not be reached."
+const keptNote = (p: PieceView) =>
+  p.kept_at ? `${PIECE_KEPT_AGE(formatRelativeTime(p.kept_at))} ${p.kept}` : `${PIECE_KEPT_NOTHING} ${p.kept}`
 
 const CHART_W = 100
 const CHART_H = 32
@@ -98,7 +103,7 @@ const chartLabel = (p: PieceView) => {
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
       <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>
-      <p v-if="p.kept" class="m-0 text-[length:var(--text-micro)] text-faint" data-test="piece-kept">Last reading kept. The latest refresh found nothing: {{ p.kept }}</p>
+      <p v-if="p.kept" class="m-0 text-[length:var(--text-micro)] text-faint" :title="p.kept_at ? formatAbsoluteTime(p.kept_at) : undefined" data-test="piece-kept">{{ keptNote(p) }}</p>
       <slot name="piece-extra" :piece="p" :index="i" />
     </li>
   </ul>

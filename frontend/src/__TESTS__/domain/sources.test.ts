@@ -20,7 +20,7 @@ describe('a source certificate', () => {
     expect(certificateShaped(PEM)).toBe(true)
     expect(certificateShaped(`${PEM}\n-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----`)).toBe(false)
     expect(certificateShaped('hello')).toBe(false)
-    const ok = { ...blankSourceForm(), name: 'pt', url: 'https://x', cert_pem: PEM, reads: [{ name: 'a', from: '', path: '/a', about: '', fields: [] }] }
+    const ok = { ...blankSourceForm(), name: 'pt', url: 'https://x', cert_pem: PEM, reads: [{ name: 'a', from: '', path: '/a', about: '', method: 'GET' as const, body: '', fields: [] }] }
     expect(sourceProblems(ok, false)).toEqual([])
     expect(sourceProblems({ ...ok, cert_pem: 'hello' }, false).map((p) => p.field)).toEqual(['cert'])
   })
@@ -30,7 +30,7 @@ describe('the source form', () => {
   it('sends each read, without values that have no path', () => {
     const f = {
       ...blankSourceForm(), name: ' jellyfin ', url: 'http://192.168.50.10:8096', auth_kind: 'bearer' as const,
-      reads: [{ name: ' counts ', from: '', path: ' /Items/Counts ', about: '', fields: [{ label: 'Movies', path: ' MovieCount ', unit: '' }, { label: 'x', path: ' ' }] }],
+      reads: [{ name: ' counts ', from: '', path: ' /Items/Counts ', about: '', method: 'GET' as const, body: '', fields: [{ label: 'Movies', path: ' MovieCount ', unit: '' }, { label: 'x', path: ' ' }] }],
     }
     expect(bodyOf(f)).toEqual({
       name: 'jellyfin', about: '', url: 'http://192.168.50.10:8096', auth_kind: 'bearer', cert_pem: '',
@@ -40,7 +40,7 @@ describe('the source form', () => {
   })
 
   it('asks for a basic sign-in as user:password before Save, and says so in one line', () => {
-    const f = { ...blankSourceForm(), name: 'router', url: 'http://192.168.1.1', auth_kind: 'basic' as const, reads: [{ name: 'a', from: '', path: '/x', about: '', fields: [] }] }
+    const f = { ...blankSourceForm(), name: 'router', url: 'http://192.168.1.1', auth_kind: 'basic' as const, reads: [{ name: 'a', from: '', path: '/x', about: '', method: 'GET' as const, body: '', fields: [] }] }
     const problem = (secret: string) => sourceProblems({ ...f, secret }, true).find((p) => p.field === 'secret')?.text
     expect(problem('')).toContain('Type the key')
     expect(problem('admin')).toContain('colon')
@@ -68,7 +68,7 @@ describe('the source form', () => {
   it('edits a saved source with an empty key box', () => {
     const form = formOf({ name: 'ha', url: 'http://ha', host: 'ha', enabled: true, auth_kind: 'bearer', has_secret: true, reads: [{ name: 'a', path: '/a' }], tool: 'source__ha' })
     expect(form.secret).toBe('')
-    expect(form.reads).toEqual([{ name: 'a', from: '', path: '/a', about: '', fields: [] }])
+    expect(form.reads).toEqual([{ name: 'a', from: '', path: '/a', about: '', method: 'GET' as const, body: '', fields: [] }])
   })
 })
 
@@ -100,7 +100,7 @@ describe('paths from the answer tree', () => {
 })
 
 describe('addCandidates', () => {
-  const read = (name: string, path: string) => ({ name, from: '', path, about: '', fields: [] })
+  const read = (name: string, path: string) => ({ name, from: '', path, about: '', method: 'GET' as const, body: '', fields: [] })
   it('replaces the blank read, skips a path already there, numbers a taken name, and stays within the bound', () => {
     const got = addCandidates([read('main', '')], [{ path: '/a/counts', name: 'counts' }, { path: '/b/counts', name: 'counts', about: 'B' }], 16)
     expect(got.map((r) => r.name)).toEqual(['counts', 'counts-2'])
@@ -112,5 +112,68 @@ describe('addCandidates', () => {
   it('keeps the form as it was when nothing could be added', () => {
     const blank = [read('main', '')]
     expect(addCandidates(blank, [], 16)).toBe(blank)
+  })
+})
+
+describe('a POST read, a key in the address and the live checks of the Tier A handoff', () => {
+  const read = { name: 'series', from: '', path: '/graphql', about: '', method: 'POST' as const, body: ' {"query":"{ series { title } }"} ', fields: [] }
+
+  it('sends a POST read with its trimmed body, and a read switched back to GET keeps no body', () => {
+    const f = { ...blankSourceForm(), name: 'sonarr', url: 'http://192.168.50.10:8989', reads: [read, { ...read, name: 'plain', method: 'GET' as const }] }
+    const sent = bodyOf(f).reads!
+    expect(sent[0]).toMatchObject({ method: 'POST', body: '{"query":"{ series { title } }"}' })
+    expect(sent[1]).not.toHaveProperty('method')
+    expect(sent[1]).not.toHaveProperty('body')
+  })
+
+  it('brings the method and body back into the form, and a draft that has none is a GET', () => {
+    const form = formOf({ name: 's', url: 'http://x', host: 'x', enabled: true, auth_kind: 'none', has_secret: false, tool: 'source__s', reads: [{ name: 'a', path: '/a', method: 'POST', body: '{}' }, { name: 'b', path: '/b' }] })
+    expect(form.reads.map((r) => [r.method, r.body])).toEqual([['POST', '{}'], ['GET', '']])
+  })
+
+  it('needs a JSON body for a POST read, said beside the read, and none for a GET', () => {
+    const base = { ...blankSourceForm(), name: 's', url: 'http://x' }
+    expect(sourceProblems({ ...base, reads: [{ ...read, body: '' }] }, false).map((p) => p.field)).toEqual(['read-body'])
+    expect(sourceProblems({ ...base, reads: [{ ...read, body: 'query { x' }] }, false).map((p) => p.field)).toEqual(['read-body'])
+    expect(sourceProblems({ ...base, reads: [{ ...read, body: '"text"' }] }, false).map((p) => p.field)).toEqual(['read-body'])
+    expect(sourceProblems({ ...base, reads: [read] }, false)).toEqual([])
+  })
+
+  it('sends the parameter name of a key in the address, and asks for it, in a valid shape, before Save', () => {
+    const f = { ...blankSourceForm(), name: 'plex', url: 'http://192.168.50.10:32400', auth_kind: 'query' as const, auth_header: ' X-Plex-Token ', secret: 'k', reads: [{ name: 'status', from: '', path: '/status?details=1', about: '', method: 'GET' as const, body: '', fields: [] }] }
+    expect(bodyOf(f)).toMatchObject({ auth_kind: 'query', auth_header: 'X-Plex-Token', secret: 'k' })
+    expect(sourceProblems(f, true)).toEqual([])
+    expect(sourceProblems({ ...f, auth_header: '' }, true).map((p) => p.field)).toEqual(['header'])
+    expect(sourceProblems({ ...f, auth_header: '1st' }, true).map((p) => p.field)).toEqual(['header'])
+  })
+
+  it('refuses a read that already names the parameter the key goes in', () => {
+    const f = { ...blankSourceForm(), name: 'plex', url: 'http://x', auth_kind: 'query' as const, auth_header: 'X-Plex-Token', secret: 'k', reads: [{ name: 'status', from: '', path: '/status?x-plex-token=abc', about: '', method: 'GET' as const, body: '', fields: [] }] }
+    const problems = sourceProblems(f, true)
+    expect(problems.map((p) => p.field)).toEqual(['read-path'])
+    expect(problems[0]!.text).toContain('take it out of the path')
+  })
+
+  // Live check 17: "list all movies in jellyfin" with no read for movies. The card the assistant draws is a change to the saved source; the form
+  // opens with the old read, the new one and the same sign-in, and with no key typed.
+  it('opens a drafted movies read beside the saved reads with the same sign-in and no key typed', () => {
+    const path = '/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&EnableImages=false&EnableUserData=false'
+    const draft = { name: 'jellyfin', url: 'http://192.168.50.10:8096', host: '192.168.50.10:8096', auth_kind: 'header' as const, auth_header: 'X-Emby-Token', changes: true,
+      reads: [{ name: 'counts', path: '/Items/Counts' }, { name: 'movies', path, fields: [{ label: 'Title', path: 'Items[*].Name' }] }] }
+    const form = formOf(draft)
+    expect(form.reads.map((r) => r.name)).toEqual(['counts', 'movies'])
+    expect(form.reads[1]!.path).toBe(path)
+    expect([form.auth_kind, form.auth_header, form.secret]).toEqual(['header', 'X-Emby-Token', ''])
+    expect(sourceProblems(form, false)).toEqual([])
+    expect(bodyOf(form)).not.toHaveProperty('secret')
+    expect(bodyOf(form).reads![1]!.fields).toEqual([{ label: 'Title', path: 'Items[*].Name' }])
+  })
+
+  // Live check 10 (example 32): a source on the GitHub API with one read per repository and the value tag_name.
+  it('saves a source with one read per repository and the value tag_name', () => {
+    const repos = ['jellyfin/jellyfin', 'immich-app/immich'].map((r) => ({ name: r.split('/')[1]!, from: '', path: `/repos/${r}/releases/latest`, about: '', method: 'GET' as const, body: '', fields: [{ label: 'Version', path: 'tag_name' }] }))
+    const f = { ...blankSourceForm(), name: 'github', url: 'https://api.github.com', reads: repos }
+    expect(sourceProblems(f, false)).toEqual([])
+    expect(bodyOf(f).reads!.map((r) => [r.path, r.fields![0]!.path])).toEqual([['/repos/jellyfin/jellyfin/releases/latest', 'tag_name'], ['/repos/immich-app/immich/releases/latest', 'tag_name']])
   })
 })

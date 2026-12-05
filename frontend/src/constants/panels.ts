@@ -23,8 +23,11 @@ export const SOURCE_FIELD_ABOUT_HINT = 'One line the assistant reads to know whe
 export const SOURCE_FIELD_URL = 'Address'
 export const SOURCE_FIELD_URL_HINT = 'The service itself, such as http://192.168.50.10:8096: no path to a read and no query. Each read below adds its path.'
 export const SOURCE_AUTH_LABEL = 'Sign-in'
-export const SOURCE_AUTH_LABELS: Record<SourceAuthKind, string> = { none: 'None', bearer: 'Bearer token', basic: 'Password', header: 'Named header' }
+export const SOURCE_AUTH_LABELS: Record<SourceAuthKind, string> = { none: 'None', bearer: 'Bearer token', basic: 'Password', header: 'Named header', query: 'Key in the address' }
 export const SOURCE_FIELD_HEADER = 'Header name'
+/** A key in the address (ADR-0114): the one query parameter the service reads it from. */
+export const SOURCE_FIELD_PARAM = 'Parameter name'
+export const SOURCE_PARAM_HINT = 'The key is added to the address when a read is made, as this parameter. It is never saved in the address, never shown and never put in an error. Use it only for a service that takes its key nowhere else.'
 export const SOURCE_FIELD_SECRET = 'Key'
 /** The one field of a basic sign-in: typed as user:password, sealed whole. */
 export const SOURCE_FIELD_SECRET_BASIC = 'User and password'
@@ -33,7 +36,12 @@ export const SOURCE_SECRET_KEEP = 'Leave empty to keep the stored key.'
 export const SOURCE_SECRET_NEW = 'Sealed on this computer; it never comes back to the screen.'
 export const SOURCE_SECRET_HOST_CHANGED = 'The address or the sign-in changed, so the key must be typed again.'
 export const SOURCE_READS_LABEL = 'Reads'
-export const SOURCE_READS_HINT = 'One GET each: a name the assistant picks it by, and its path under the address.'
+export const SOURCE_READS_HINT = 'One request each: a name the assistant picks it by, and its path under the address. A GET, or a POST with a fixed body.'
+/** A POST read (ADR-0115): a service that takes its question only in a body, such as GraphQL or a search. */
+export const SOURCE_READ_METHOD = 'Request'
+export const SOURCE_READ_BODY = 'Body (JSON)'
+export const SOURCE_READ_BODY_HINT = 'Sent as it is, every time: the assistant picks the read and cannot change the body. It is saved as written, so never put a key in it. A POST is sent once, never tried again after a failure.'
+export const SOURCE_METHOD_LABELS = { GET: 'GET', POST: 'POST' } as const
 export const SOURCE_READ_ADD = 'Add a read'
 export const SOURCE_READ_NAME = 'Read name'
 export const SOURCE_READ_PATH = 'Path'
@@ -78,7 +86,7 @@ export const SOURCE_TURN_OFF = 'Turn off'
 export const SOURCE_TURN_ON = 'Turn on'
 /** The Connection section folded to one line: where the source is and how it signs in. */
 export const connectionSummary = (f: { url: string; auth_kind: string; auth_header: string; cert_pem: string }, hasKey: boolean): string => {
-  const how = f.auth_kind === 'none' ? 'No sign-in' : `${f.auth_kind === 'header' ? `${f.auth_header || 'Header'} key` : f.auth_kind === 'basic' ? 'User and password' : 'Bearer key'}${hasKey ? ' saved' : ''}`
+  const how = f.auth_kind === 'none' ? 'No sign-in' : `${f.auth_kind === 'header' ? `${f.auth_header || 'Header'} key` : f.auth_kind === 'query' ? `Key in ${f.auth_header || 'the address'}` : f.auth_kind === 'basic' ? 'User and password' : 'Bearer key'}${hasKey ? ' saved' : ''}`
   return /^https:/i.test(f.url.trim()) && f.cert_pem.trim() ? `${how}, certificate trusted` : how
 }
 /** A source's certificate (ADR-0111): the one an https service must present, trusted by its fingerprint. */
@@ -101,6 +109,22 @@ export const sourceCertExpiry = (iso: string, expired: boolean): string => {
   return expired ? `Expired on ${day}` : day
 }
 export const SOURCE_WATCHING = 'Watching'
+/** A card that shows its last good reading in place of a failed one. */
+export const PIECE_KEPT_AGE = (age: string) => `Last good reading, ${age}.`
+export const PIECE_KEPT_NOTHING = 'Last reading kept. The latest refresh found nothing:'
+
+// A source whose read worked and now gets a 404 (ADR-0113): the service probably renamed its paths.
+export const SOURCE_MOVED_TITLE = 'A read may have moved'
+export const sourceMovedWhy = (names: string[]) =>
+  `${names.length === 1 ? 'The read' : 'The reads'} ${names.join(', ')} answered before and now ${names.length === 1 ? 'says' : 'say'} not found. The service may have renamed ${names.length === 1 ? 'it' : 'them'} after an update.`
+export const SOURCE_DISCOVER_AGAIN = 'Find reads again'
+
+// The usual panel of a service (ADR-0113): offered when the source already reads what that panel shows.
+export const SOURCE_TEMPLATE_LABEL = 'The usual panel'
+export const sourceTemplateAdd = (title: string) => `Add the usual panel: ${title}`
+export const sourceTemplateHint = 'Made from a read this source already has. It is saved the same way as any panel (your passphrase) and its card goes on Home.'
+export const sourceTemplateAdded = (title: string) => `The panel ${title} is added to Home`
+export const SOURCE_TEMPLATE_FAILED = 'The panel could not be added.'
 export const sourceReadsCount = (n: number) => (n === 1 ? '1 read' : `${n} reads`)
 export const SOURCE_VALUES_NONE = 'No value is picked yet. Test the read, then click the values you want in its answer.'
 export const SOURCE_PATH_ADVANCED = 'Add a value by its path'

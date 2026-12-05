@@ -56,8 +56,11 @@ type SourceReadSetting struct {
 	Name string `yaml:"name" json:"name"`
 	// From names the read of the same source whose picked values fill the {label} places in Path (ADR-0110).
 	From   string               `yaml:"from,omitempty" json:"from,omitempty"`
-	Path   string               `yaml:"path" json:"path"`
-	About  string               `yaml:"about,omitempty" json:"about,omitempty"`
+	Path  string `yaml:"path" json:"path"`
+	About string `yaml:"about,omitempty" json:"about,omitempty"`
+	// Method is "" (GET) or POST; Body is the fixed JSON a POST read sends (ADR-0115).
+	Method string               `yaml:"method,omitempty" json:"method,omitempty"`
+	Body   string               `yaml:"body,omitempty" json:"body,omitempty"`
 	Fields []SourceFieldSetting `yaml:"fields,omitempty" json:"fields,omitempty"`
 }
 
@@ -126,12 +129,14 @@ type MCPServerSetting struct {
 	Trust         string          `yaml:"trust,omitempty" json:"trust,omitempty"`
 	Auth          ToolAuthSetting `yaml:"auth,omitempty" json:"auth,omitzero"`
 	CACert        string          `yaml:"ca_cert,omitempty" json:"ca_cert,omitempty"`
-	DisabledTools []string        `yaml:"disabled_tools,omitempty" json:"disabled_tools,omitempty"`
+	// CertPEM is the one certificate an https server must present (ADR-0111, ADR-0113): public text, kept beside the address.
+	CertPEM       string   `yaml:"cert_pem,omitempty" json:"cert_pem,omitempty"`
+	DisabledTools []string `yaml:"disabled_tools,omitempty" json:"disabled_tools,omitempty"`
 	PanelTools    []string        `yaml:"panel_tools,omitempty" json:"panel_tools,omitempty"`
 }
 
-// ToolAuthSetting is how an MCP server or an HTTP source is signed in to: none, a bearer token, a user and password (basic), or one named header. Sealed is the value,
-// encrypted.
+// ToolAuthSetting is how an MCP server or an HTTP source is signed in to: none, a bearer token, a user and password (basic), one named header, or (a source only)
+// a key in one named query parameter. Header names the header or the parameter. Sealed is the value, encrypted.
 type ToolAuthSetting struct {
 	Kind   string `yaml:"kind,omitempty" json:"kind"`
 	Header string `yaml:"header,omitempty" json:"header,omitempty"`

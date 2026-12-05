@@ -30,6 +30,8 @@ const emit = defineEmits<{ pressed: [] }>()
 const { confirm } = useConfirm()
 
 const pressing = ref(-1)
+// True while a confirmation is open: the press is not "running" yet, but a second click must not open a second confirmation.
+const confirming = ref(false)
 const answer = ref<{ ok: boolean; text: string; label: string } | null>(null)
 // The button whose values are being typed, its values as typed, and what is wrong with them.
 const asking = ref(-1)
@@ -39,7 +41,7 @@ const form = ref<HTMLFormElement | null>(null)
 
 async function press(i: number) {
   const a = props.actions[i]
-  if (!a || pressing.value >= 0) return
+  if (!a || pressing.value >= 0 || confirming.value) return
   if (a.inputs?.length) {
     asking.value = i
     typed.value = Object.fromEntries(a.inputs.map((x) => [x.name, ""]))
@@ -87,7 +89,13 @@ async function run(i: number, values?: Record<string, string | number>) {
   const a = props.actions[i]
   if (!a) return
   const call = values ? { ...(a.args ?? {}), ...values } : a.args
-  const ok = await confirm({ title: panelActionTitle(a.label), message: panelActionMessage(a.tool, argsText(call)), type: "warning", confirmText: PANEL_ACTION_RUN })
+  confirming.value = true
+  let ok: boolean
+  try {
+    ok = await confirm({ title: panelActionTitle(a.label), message: panelActionMessage(a.tool, argsText(call)), type: "warning", confirmText: PANEL_ACTION_RUN })
+  } finally {
+    confirming.value = false
+  }
   if (!ok) return
   pressing.value = i
   answer.value = null
@@ -113,7 +121,7 @@ async function run(i: number, values?: Record<string, string | number>) {
         size="sm"
         class-name="min-h-11"
         :loading="pressing === i"
-        :disabled="pressing >= 0"
+        :disabled="pressing >= 0 || confirming"
         :aria-expanded="a.inputs?.length ? asking === i : undefined"
         :title="a.tool"
         data-test="panel-action"

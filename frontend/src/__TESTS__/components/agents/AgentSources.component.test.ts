@@ -22,7 +22,7 @@ vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 
 const source = (name: string) => ({
   name, url: `https://${name}.example/Items`, host: `${name}.example`, enabled: true, auth_kind: 'none', has_secret: false, tool: `source__${name}`,
-  reads: [{ name: 'movies', path: '/m', about: '', fields: [] }],
+  reads: [{ name: 'movies', path: '/m', about: '', method: 'GET' as const, body: '', fields: [] }],
 })
 
 async function mountAt(query: string) {

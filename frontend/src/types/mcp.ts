@@ -1,11 +1,12 @@
 import type { TrustFinding } from './agentHousekeeping'
+import type { SourceCertificate, SourceUntrusted } from './panels'
 // MCP servers of the Agents stack's Tools layer (ADR-0069). The server list, its status and the tools each one offers come from one route; the sign-in
 // value is only ever sent, never read back.
 
 export const MCP_TRUSTS = ['ask', 'allow'] as const
 export type McpTrust = (typeof MCP_TRUSTS)[number]
 
-export const MCP_AUTH_KINDS = ['none', 'bearer', 'header'] as const
+export const MCP_AUTH_KINDS = ['none', 'bearer', 'basic', 'header'] as const
 export type McpAuthKind = (typeof MCP_AUTH_KINDS)[number]
 
 /** How one server's connection is doing; "off" is a server the owner switched off, which has no connection. */
@@ -37,6 +38,11 @@ export interface McpServer {
   /** Whether a sign-in value is stored (never the value). */
   has_secret: boolean
   ca_cert?: string
+  /** The one certificate an https server must present (public PEM), and who it names; absent when it trusts none (ADR-0113). */
+  cert_pem?: string
+  certificate?: SourceCertificate
+  /** On a test whose problem is the server's certificate: the one it presented, to trust with one press. */
+  untrusted?: SourceUntrusted
   status: McpStatus
   /** The backend's words for the problem, shown when the id is not one the screen has advice for. */
   problem?: string
@@ -70,10 +76,14 @@ export interface McpServerForm {
   auth_header: string
   secret: string
   ca_cert: string
+  /** The certificate to trust, as PEM text; empty for none. */
+  cert_pem: string
+  /** Who it names, when known; never sent. */
+  cert_info?: SourceCertificate
 }
 
 /** The body of a write: the form plus the parts the card changes on its own (the switch and the tools switched off). */
-export interface McpServerBody extends Omit<McpServerForm, 'secret'> {
+export interface McpServerBody extends Omit<McpServerForm, 'secret' | 'cert_info'> {
   enabled: boolean
   disabled_tools: string[]
   /** Sent on every write the screen makes, so a change elsewhere keeps the owner's panel switches. */
