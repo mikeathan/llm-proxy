@@ -27,9 +27,14 @@ func TestAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"30 processes were read", "the 10 using the most memory", "2 more could not be read", "\"most_memory\"", "prog-00", "prog-29", "\"memory_percent\": 81"} {
+	for _, want := range []string{"30 processes were read", "the 9 using the most memory", "2 more could not be read", "\"most_memory\"", "prog-00", "prog-29", "\"memory_percent\":81"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	for _, want := range []string{"\"most_memory_by_program\"", "by name", "counted more than once", "same name"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the program totals and what they mean are said: missing %q", want)
 		}
 	}
 	if strings.Index(got, "prog-00") > strings.Index(got, "most_cpu") {

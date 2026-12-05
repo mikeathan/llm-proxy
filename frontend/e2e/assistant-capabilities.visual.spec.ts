@@ -37,15 +37,15 @@ const CAPABILITIES = {
 }
 
 // Shaped like vertex's panel on 2026-12-01: every line ready, so every line is a button (the tallest kind of line).
-const ready = (label: string) => ({ label, status: 'ready', try: label })
+const ready = (label: string, more: { say: string }[] = []) => ({ label, status: 'ready', try: label, ...(more.length ? { more } : {}) })
 const LIVE_SHAPED = {
   ready: 13, needs_you: 0, off: 0,
   areas: [
     { id: 'build', title: 'Build with the assistant', summary: 'drafts you check before anything is saved', items: [ready('Set up an automation'), ready('Make a dashboard panel'), ready('Connect a service (HTTP source)')] },
     { id: 'files', title: 'Files', summary: 'workspace-1 and 1 granted folder', items: [ready('Read and change files in the workspace'), ready('Look in a folder you granted')] },
     { id: 'network', title: 'Network', summary: 'ranges: 10.99.99.5/32, 192.168.50.0/24', items: [ready('Scan a device or address'), ready('Read what the last audit found'), ready('Start my network audit now')] },
-    { id: 'computer', title: 'This computer', summary: 'checks only, never changes', items: [ready('Check this computer for changes'), ready('Look for secrets in agent files')] },
-    { id: 'reminders', title: 'Reminders', summary: 'in plain words', items: [ready('Remind me at a time')] },
+    { id: 'computer', title: 'This computer', summary: 'checks only, never changes', items: [ready('Check this computer for changes', [{ say: "What on this computer is different from the audit's first look?" }]), ready('Look for secrets in agent files'), ready('See what uses CPU and memory', [{ say: 'Which program uses the most memory (RAM)?' }, { say: 'Why is my computer slow? What is using the CPU?' }, { say: 'Is my computer short of memory or using swap?' }])] },
+    { id: 'reminders', title: 'Reminders', summary: 'in plain words', items: [ready('Remind me at a time'), ready('List my reminders', [{ say: 'Give me a weekly review: my reminders, what the last network audit found and the weather this week' }])] },
     { id: 'services', title: 'Your services', summary: '2 of 2 ready', items: [ready('Read jellyfin (HTTP source)'), ready('Ask nodeherder (MCP server)')] },
   ],
 }
@@ -53,7 +53,7 @@ const LIVE_SHAPED = {
 // The same home with the Web area the real panel shows when search is on: three lines, the last one the weather tool (v0.172.0).
 const WITH_WEB = {
   ...LIVE_SHAPED, ready: 16,
-  areas: [...LIVE_SHAPED.areas, { id: 'web', title: 'The web', summary: 'search and read pages', items: [ready('Search the web'), ready('Read a web page'), ready('Weather at my place')] }],
+  areas: [...LIVE_SHAPED.areas, { id: 'web', title: 'The web', summary: 'search and read pages', items: [ready('Search the web'), ready('Read a web page'), ready('Weather at my place', [{ say: 'What is the weather like this week?' }, { say: 'Do I need a jacket tomorrow?' }])] }],
 }
 
 async function open(page: Page, capabilities: object = CAPABILITIES) {
@@ -201,4 +201,23 @@ test('the + menu on a phone opens the same list', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Commands and memory' }).click()
   await page.locator('[data-test="more-capabilities"]').click()
   await expect(page.locator('[data-test="capability-sheet"]')).toBeVisible()
+})
+
+// More ways to ask (hardening): a line with more sentences shows its fold beside the label, so the home still fits, and the processes line is
+// found by the words a person uses (RAM, slow, program).
+test('the processes line unfolds beside its label and its sentences use the message box', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'roomy layout')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await open(page, LIVE_SHAPED)
+  await page.locator('[data-test="home-area"]', { hasText: 'This computer' }).click()
+  const row = page.locator('[data-test="home-area-lines"] [data-test="capability-item"]', { hasText: 'See what uses CPU and memory' })
+  const label = (await row.locator('[data-test="capability-use"]').boundingBox())!
+  const fold = (await row.locator('[data-test="capability-expand"]').boundingBox())!
+  expect(Math.abs(fold.y + fold.height / 2 - (label.y + label.height / 2))).toBeLessThan(16)
+  await row.locator('[data-test="capability-expand"]').click()
+  await expect(row.locator('[data-test="capability-more-use"]', { hasText: 'RAM' })).toBeVisible()
+  // Unfolded, the three sentences are tight rows (28 px), so the home still fits above the message box (owner report 2026-12-05: they ran below it).
+  const fit = await page.locator('.message-container').evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+  expect(fit.scroll).toBeLessThanOrEqual(fit.client)
+  await lookAt(page, info, 'home-processes-open')
 })

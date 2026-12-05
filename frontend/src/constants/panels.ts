@@ -3,6 +3,10 @@ import type { PanelRefresh, SourceAuthKind } from '../types/panels'
 
 // Words of the HTTP sources and panels sections on Agents · Tools, and of a panel card (plans sources-and-panels, services-and-panel-fixes).
 export const SOURCES_TITLE = 'HTTP sources'
+/** Long text on a card stops after this many characters until the owner presses Show all. */
+export const PIECE_TEXT_CLAMP = 280
+export const PIECE_SHOW_ALL = 'Show all'
+export const PIECE_SHOW_LESS = 'Show less'
 export const SOURCES_INTRO =
   'A service on your network or the internet that the assistant and your panels can read, such as a media server or a Pi-hole: its address and key once, then the reads you allow. Each source becomes one tool that makes only those reads, without asking; the model picks a read but cannot change an address or a request.'
 export const SOURCES_OFF_TITLE = 'HTTP sources are switched off'

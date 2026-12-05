@@ -182,6 +182,46 @@ func TopBy(ps []ProcessUse, n int, key func(ProcessUse) float64) []ProcessUse {
 	return sorted[:min(n, len(sorted))]
 }
 
+// ProgramUse is every process of one name added together: how many there are and what they use between them. A program that runs as many
+// small processes (a browser and its helpers) can use more than any one of them shows.
+type ProgramUse struct {
+	Name       string  `json:"name"`
+	Processes  int     `json:"processes"`
+	CPUPercent float64 `json:"cpu_percent"`
+	MemoryMB   float64 `json:"memory_mb"`
+}
+
+// ByProgram adds the processes that share a name, most memory first; ties go to the name that sorts first. Different programs that share
+// a name are added together, and memory the processes share is counted once for each of them, so a total can read high.
+func ByProgram(ps []ProcessUse) []ProgramUse {
+	at := map[string]int{} // index into out: a pointer would dangle when append moves the slice
+	var out []ProgramUse
+	for _, p := range ps {
+		i, ok := at[p.Name]
+		if !ok {
+			i = len(out)
+			at[p.Name] = i
+			out = append(out, ProgramUse{Name: p.Name})
+		}
+		out[i].Processes++
+		out[i].CPUPercent += p.CPUPercent
+		out[i].MemoryMB += p.MemoryMB
+	}
+	for i := range out {
+		out[i].CPUPercent, out[i].MemoryMB = round1(out[i].CPUPercent), round1(out[i].MemoryMB)
+	}
+	slices.SortFunc(out, func(a, b ProgramUse) int {
+		if a.MemoryMB != b.MemoryMB {
+			if a.MemoryMB > b.MemoryMB {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return out
+}
+
 // psutilSource reads the operating system through gopsutil.
 type psutilSource struct{}
 

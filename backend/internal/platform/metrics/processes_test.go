@@ -85,3 +85,27 @@ func TestProcessSource_ReadsThisComputer(t *testing.T) {
 		t.Errorf("this computer has processes, memory and cores: %d processes, %+v", len(got.Processes), got.Machine)
 	}
 }
+
+func TestByProgram(t *testing.T) {
+	ps := []ProcessUse{
+		{PID: 1, Name: "chrome", MemoryMB: 300, CPUPercent: 5},
+		{PID: 2, Name: "chrome", MemoryMB: 250.5, CPUPercent: 7},
+		{PID: 3, Name: "chrome", MemoryMB: 200, CPUPercent: 1},
+		{PID: 4, Name: "llama-server", MemoryMB: 600, CPUPercent: 90},
+		{PID: 5, Name: "(no name)", MemoryMB: 10},
+	}
+	got := ByProgram(ps)
+	if len(got) != 3 || got[0].Name != "chrome" || got[0].Processes != 3 || got[0].MemoryMB != 750.5 || got[0].CPUPercent != 13 {
+		t.Fatalf("one entry per name, summed, most memory first (many small processes beat one larger): %+v", got)
+	}
+	if got[1].Name != "llama-server" || got[2].Name != "(no name)" || got[2].Processes != 1 {
+		t.Errorf("order and singletons: %+v", got)
+	}
+	tie := ByProgram([]ProcessUse{{PID: 9, Name: "b", MemoryMB: 5}, {PID: 2, Name: "a", MemoryMB: 5}})
+	if tie[0].Name != "a" {
+		t.Errorf("ties go to the name that sorts first: %+v", tie)
+	}
+	if ByProgram(nil) != nil && len(ByProgram(nil)) != 0 {
+		t.Error("nothing in, nothing out")
+	}
+}
