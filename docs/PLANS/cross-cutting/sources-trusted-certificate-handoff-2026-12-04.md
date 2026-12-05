@@ -10,8 +10,7 @@ evidence: Owner, 2026-12-04: a Portainer source on https://192.168.50.10:9443 sa
 
 # Source trusted certificate: handoff (v0.169.0)
 
-**Branch:** `sources-trusted-certificate`, from main at v0.168.0 (#371). Not committed or pushed (the branch still tracks `origin/main`; push with
-`git push -u origin sources-trusted-certificate`). Merge order: none. ADR-0111 is `proposed`.
+**Branch:** `sources-trusted-certificate`, merged as #372 (v0.169.0, `015a91b8`). ADR-0111 is `proposed`.
 
 ## Built
 - Pin by SHA-256, not an authority: Portainer's certificate names only `localhost` and `0.0.0.0`, so trusting it as a root would still fail the name check.

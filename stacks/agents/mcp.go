@@ -345,6 +345,12 @@ func (s *Stack) sealFor(ctx context.Context, purpose string, auth mcpclient.Auth
 	if len(*secret) > stacksdk.MaxVaultBytes {
 		return "", "the sign-in value is too long"
 	}
+	if auth.Kind == mcpclient.AuthBasic {
+		// Refused here, while the value is still in the clear, so a value that could never sign in is not sealed and saved to fail at every read.
+		if _, err := auth.Headers(strings.TrimSpace(*secret)); err != nil {
+			return "", "type the basic sign-in as user:password"
+		}
+	}
 	s.mu.Lock()
 	m := s.tools
 	s.mu.Unlock()
