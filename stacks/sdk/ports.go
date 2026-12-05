@@ -52,6 +52,8 @@ type Host struct {
 	Day Day
 	// Weather reads the next hours of the owner's weather, as plain values; nil unless the manifest requires PortWeather.
 	Weather Weather
+	// FollowUp tells the core a follow-up timer is due, by id; nil unless the manifest requires PortFollowUp.
+	FollowUp FollowUp
 }
 
 // Stack is what a stack package implements. It is called through this interface, in process, with plain data.
@@ -814,6 +816,17 @@ type DayItem struct {
 // *Error: CodeUnavailable when Reminders is off or cannot be read, which a stack must show as such and never as an empty day.
 type Day interface {
 	Items(ctx context.Context, tomorrow bool) ([]DayItem, error)
+}
+
+// MaxFollowUpRef bounds the id of a follow-up timer: the core's own short token, never text a model wrote.
+const MaxFollowUpRef = 40
+
+// FollowUp is the one way a stack makes the core run a follow-up (ADR-0117). Fire names the timer by the id the core gave it and carries nothing else:
+// the core looks the id up, checks it is still open and runs the task it holds, no wider than the chat that made it. A nil answer means the timer is
+// settled (run, queued, missed or cancelled: the stack drops it); an *Error with CodeUnavailable means the core could not take it now and the stack
+// asks again later; CodeNotFound means the core has no such follow-up and the stack drops the timer.
+type FollowUp interface {
+	Fire(ctx context.Context, ref string) error
 }
 
 // MaxWeatherHours bounds one answer of the Weather port; the core sends no more and a stack takes no more.

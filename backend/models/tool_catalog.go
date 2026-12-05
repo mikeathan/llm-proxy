@@ -86,6 +86,9 @@ var toolCatalog = []ToolSpec{
 	{Name: ToolScheduleReminder, Category: CategoryReminders},
 	{Name: ToolListReminders, Category: CategoryReminders, Effect: EffectReadOnly},
 	{Name: ToolCancelReminder, Category: CategoryReminders},
+	// schedule_followup keeps a note the assistant acts on later, in one unattended run no wider than the chat that made it (ADR-0117). The core holds the
+	// task; the Reminders stack holds only a timer. It has no Reach: the run it causes is governed by the chat's own scope, stamped on it.
+	{Name: ToolScheduleFollowUp, Category: CategoryReminders},
 	// newsroom_follow makes a watch whose sources the Newsroom stack reads from now on; the watch is feed-only and the stack never sends.
 	{Name: ToolNewsroomFollow, Category: CategoryNewsroom},
 	{Name: ToolNewsroomWatches, Category: CategoryNewsroom, Effect: EffectReadOnly},

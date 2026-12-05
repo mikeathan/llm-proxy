@@ -72,6 +72,8 @@ type Config struct {
 	Log stacksdk.Logger
 	// Enabled says whether the module is switched on; nil means always. While it is off nothing is delivered and a change is refused (ErrOff).
 	Enabled func() bool
+	// FollowUp is the core's followup port: a due timer is told to it by id. Nil means timers wait (the manifest did not get the port).
+	FollowUp stacksdk.FollowUp
 	// OnRun is told each time the loop looked at the due reminders; nil does nothing.
 	OnRun func(at time.Time)
 }
@@ -99,6 +101,8 @@ type Service struct {
 	// held maps a reminder whose state could not be saved to the time before which
 	// it is not retried. Touched only by the Run goroutine.
 	held map[int64]time.Time
+	// timerHeld is the same for a follow-up timer the core could not take yet, by ref. Touched only by the Run goroutine.
+	timerHeld map[string]time.Time
 	// lastEventAt is the time the newest outcome was saved under (see nextEventTime).
 	lastEventAt time.Time
 }
@@ -113,7 +117,7 @@ func NewService(s *Store, d Deliverer, n Notice, c Clock, cfg Config) *Service {
 	}
 	cfg.Policy.Cron = cfg.Schedule
 	return &Service{store: s, deliver: d, notice: n, clock: c, cfg: cfg,
-		channel: ChannelPolicy{Connectors: d.Connectors, Skipped: cfg.Skipped}, wake: make(chan struct{}, 1), held: make(map[int64]time.Time)}
+		channel: ChannelPolicy{Connectors: d.Connectors, Skipped: cfg.Skipped}, wake: make(chan struct{}, 1), held: make(map[int64]time.Time), timerHeld: make(map[string]time.Time)}
 }
 
 // Channels are the connectors a reminder with this stored channel choice will be
@@ -319,20 +323,22 @@ func (s *Service) armTimer(ctx context.Context) Timer {
 		return nil
 	}
 	open, err := s.store.ListScheduled(ctx)
-	if err != nil || len(open) == 0 {
-		if err != nil && ctx.Err() == nil {
-			s.log(stacksdk.LevelWarn, "reminders: list failed", "error", err.Error())
-		}
-		return nil
+	if err != nil && ctx.Err() == nil {
+		s.log(stacksdk.LevelWarn, "reminders: list failed", "error", err.Error())
 	}
-	now := s.clock.Now()
-	next := s.effectiveTime(open[0])
-	for _, r := range open[1:] {
-		if t := s.effectiveTime(r); t.Before(next) {
+	var next time.Time
+	for _, r := range open {
+		if t := s.effectiveTime(r); next.IsZero() || t.Before(next) {
 			next = t
 		}
 	}
-	return s.clock.NewTimer(max(next.Sub(now), 0))
+	if t, ok := s.nextTimer(ctx); ok && (next.IsZero() || t.Before(next)) {
+		next = t
+	}
+	if next.IsZero() {
+		return nil
+	}
+	return s.clock.NewTimer(max(next.Sub(s.clock.Now()), 0))
 }
 
 func (s *Service) effectiveTime(r Reminder) time.Time {
@@ -356,6 +362,7 @@ func (s *Service) processDue(ctx context.Context) {
 		}
 		return
 	}
+	s.processTimers(ctx)
 	for _, r := range due {
 		if ctx.Err() != nil {
 			return

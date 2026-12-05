@@ -85,12 +85,23 @@ export const DEFAULT_EVERY = 60
 /** The shortest refresh the server allows (owner decision P6). */
 export const MIN_EVERY = 30
 
-/** How a panel refreshes, as the card's settings offer it. A period that is not one of the choices reads as the nearest longer one. */
+/** The longest refresh the server allows: a day. */
+export const MAX_EVERY = 86400
+
+/** How a panel refreshes, as the card's settings show it: manual, or its period as saved (kept within what the server allows), so saving never changes it. */
 export function refreshOf(p: Pick<PanelDef, 'every' | 'manual'>): PanelRefresh {
   if (p.manual) return 'manual'
-  const every = p.every ?? DEFAULT_EVERY
-  const choices: PanelRefresh[] = [60, 300, 900, 3600]
-  return choices.find((c) => typeof c === 'number' && c >= every) ?? 3600
+  return Math.min(Math.max(p.every ?? DEFAULT_EVERY, MIN_EVERY), MAX_EVERY)
+}
+
+/** A period in words: "Every 5 minutes", "Every hour", "Once a day". A period no preset names is still said plainly. */
+export function refreshLabel(seconds: number): string {
+  const each = (n: number, one: string, many: string) => (n === 1 ? `Every ${one}` : `Every ${n} ${many}`)
+  if (seconds === MAX_EVERY) return 'Once a day'
+  if (seconds % 86400 === 0) return each(seconds / 86400, 'day', 'days')
+  if (seconds % 3600 === 0) return each(seconds / 3600, 'hour', 'hours')
+  if (seconds % 60 === 0) return each(seconds / 60, 'minute', 'minutes')
+  return each(seconds, 'second', 'seconds')
 }
 
 /** The panel with a refresh chosen in the card's settings. */

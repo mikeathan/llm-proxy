@@ -80,6 +80,8 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Name: ToolList, Category: "reminders", Description: "List the open reminders.", Schema: json.RawMessage(`{"type":"object"}`)},
 			{Name: ToolCancel, Category: "reminders", Description: "Cancel an open reminder.", Schema: json.RawMessage(`{"type":"object"}`)},
 			{Name: ToolCommand, Category: "reminders", Description: "Read the text after /remind and store it or describe it.", Schema: json.RawMessage(`{"type":"object"}`)},
+			{Name: ToolTimerSet, Category: "reminders", Description: "Hold a follow-up timer for the core: an id and a time, no text.", Schema: json.RawMessage(`{"type":"object"}`)},
+			{Name: ToolTimerCancel, Category: "reminders", Description: "Drop a follow-up timer.", Schema: json.RawMessage(`{"type":"object"}`)},
 		},
 		Routes: []stacksdk.RouteSpec{
 			{Method: http.MethodGet, Path: RouteList},
@@ -94,7 +96,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
 		Storage:  []string{DBFile},
-		Requires: []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortNotify, stacksdk.PortSchedule},
+		Requires: []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortNotify, stacksdk.PortSchedule, stacksdk.PortFollowUp},
 	}
 }
 
@@ -148,6 +150,7 @@ func (s *Stack) Start(ctx context.Context, h stacksdk.Host) error {
 	}
 	s.svc = NewService(store, notifier{n: h.Notify}, notice{log: h.Log}, s.clock, Config{
 		Schedule: h.Schedule,
+		FollowUp: h.FollowUp,
 		Skipped:  func() []string { return s.owner().SkipConnectors },
 		Enabled:  func() bool { return !s.owner().Disabled },
 		Log:      h.Log,

@@ -817,6 +817,7 @@ func (s *AppServices) newRemindersHost(policy remindersPolicy) (*stackHost, erro
 		DataDir:  stackport.DataDir{Dir: dir, Files: files},
 		Schedule: stackport.Schedule{Parse: func(expr string) (interface{ Next(time.Time) time.Time }, error) { return automation.ParseCron(expr) }},
 		Notify:   s.notifyPort(),
+		FollowUp: followUpPort{s: s},
 	})
 	if err != nil {
 		return nil, err
@@ -923,6 +924,17 @@ func (p remindersPort) List(ctx context.Context) (string, error) {
 
 func (p remindersPort) Cancel(ctx context.Context, id int64) (string, error) {
 	return p.call(ctx, reminders.ToolCancel, reminders.CancelArgs{ID: id})
+}
+
+// SetTimer and CancelTimer hold and drop a follow-up's timer (ADR-0117): an id and a time, no text. Only the follow-up service calls them.
+func (p remindersPort) SetTimer(ctx context.Context, ref string, at time.Time) error {
+	_, err := p.call(ctx, reminders.ToolTimerSet, reminders.TimerArgs{Ref: ref, At: at.UTC().Format(time.RFC3339)})
+	return err
+}
+
+func (p remindersPort) CancelTimer(ctx context.Context, ref string) error {
+	_, err := p.call(ctx, reminders.ToolTimerCancel, reminders.TimerArgs{Ref: ref})
+	return err
 }
 
 // Remind is /remind: the stack reads the person's text and either describes the reminder or stores it.

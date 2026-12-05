@@ -80,6 +80,28 @@ describe('PanelCard', () => {
     expect(actions.reloadPanels).toHaveBeenCalled()
   })
 
+  it('offers a slower refresh than an hour, in the one list', async () => {
+    const { w } = mountCard()
+    await flushPromises()
+    await w.get('[data-test="panel-card-settings"]').trigger('click')
+    const labels = w.findAll('[data-test="panel-card-refresh-choice"] option').map((o) => o.text())
+    expect(labels).toEqual(['When I open it', 'Every minute', 'Every 5 minutes', 'Every 15 minutes', 'Every 30 minutes', 'Every hour', 'Every 6 hours', 'Once a day'])
+  })
+
+  it('keeps a period no choice names (the assistant drafted two minutes): said plainly, offered in place, and saving leaves it as it is', async () => {
+    usePanelCards().panels.value = [{ ...def, every: 120 }]
+    service.data.mockResolvedValue(view({ every: 120 }))
+    const { w } = mountCard()
+    await flushPromises()
+    expect(w.get('[data-test="panel-card-footer"]').text()).toContain('Every 2 minutes')
+    await w.get('[data-test="panel-card-settings"]').trigger('click')
+    const labels = w.findAll('[data-test="panel-card-refresh-choice"] option').map((o) => o.text())
+    expect(labels.slice(0, 3)).toEqual(['When I open it', 'Every minute', 'Every 2 minutes'])
+    await w.get('[data-test="panel-card-settings-form"]').trigger('submit')
+    await flushPromises()
+    expect(service.change).toHaveBeenCalledWith(expect.objectContaining({ id: 'tv', every: 120 }))
+  })
+
   it('deletes the panel at once, takes its card off every board, and the notice undoes exactly that change and puts the card back', async () => {
     let removed = false
     ledger.list.mockImplementation(async () => ({ changes: removed ? [{ at: 'T2', kind: 'panel', name: 'tv', action: 'removed', undoable: true }] : [] }))

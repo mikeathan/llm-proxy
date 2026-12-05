@@ -33,6 +33,7 @@ const (
 	ProfileRequestKey    contextKey = "profile_request"
 	HelpersRequestKey    contextKey = "helpers_request"
 	ShownToolsKey        contextKey = "shown_tools"
+	SmallWindowKey       contextKey = "small_window"
 )
 
 // GetWorkspaceID retrieves the workspace ID from the context.
@@ -132,6 +133,18 @@ func WithShownTools(ctx context.Context, tools map[string]bool) context.Context 
 		return ctx
 	}
 	return context.WithValue(ctx, ShownToolsKey, tools)
+}
+
+// WithSmallWindow says this run's model is on a small context window, so the tools it is shown were trimmed for size
+// (toolpolicy.SmallWindowTools). The capabilities tool uses it to name the window, not an owner switch, as why a tool is missing.
+func WithSmallWindow(ctx context.Context) context.Context {
+	return context.WithValue(ctx, SmallWindowKey, true)
+}
+
+// OnSmallWindow reports whether WithSmallWindow was set on the context.
+func OnSmallWindow(ctx context.Context) bool {
+	on, _ := ctx.Value(SmallWindowKey).(bool)
+	return on
 }
 
 // ShownToolsFrom returns the shown tool names set on the context, and false when none is (a caller outside an agent run).

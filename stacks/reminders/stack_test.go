@@ -84,6 +84,7 @@ type env struct {
 	cfg    *fakeConfig
 	notify *fakeNotify
 	log    *fakeLog
+	follow *fakeFollowUp
 }
 
 func newEnv(t *testing.T, doc string, channels ...string) *env {
@@ -94,10 +95,10 @@ func newEnv(t *testing.T, doc string, channels ...string) *env {
 // newEnvStaged starts the stack with the rows of the old database already staged, as the core does before it starts the stack.
 func newEnvStaged(t *testing.T, doc string, legacy []Reminder, channels ...string) *env {
 	t.Helper()
-	e := &env{t: t, clock: &fakeClock{now: time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)}, cfg: &fakeConfig{doc: doc}, notify: &fakeNotify{channels: channels}, log: &fakeLog{}}
+	e := &env{t: t, clock: &fakeClock{now: time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)}, cfg: &fakeConfig{doc: doc}, notify: &fakeNotify{channels: channels}, log: &fakeLog{}, follow: &fakeFollowUp{}}
 	e.st = NewWithClock(e.clock)
 	e.st.StageLegacy(legacy)
-	if err := e.st.Start(context.Background(), stacksdk.Host{Config: e.cfg, Log: e.log, DataDir: fileDir{t.TempDir()}, Notify: e.notify, Schedule: testSchedule}); err != nil {
+	if err := e.st.Start(context.Background(), stacksdk.Host{Config: e.cfg, Log: e.log, DataDir: fileDir{t.TempDir()}, Notify: e.notify, Schedule: testSchedule, FollowUp: e.follow}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	t.Cleanup(func() { _ = e.st.Stop(context.Background()) })
@@ -144,7 +145,7 @@ func TestStack_ManifestIsValidAndItsPortsArePinned(t *testing.T) {
 	if err := m.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	want := []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortNotify, stacksdk.PortSchedule}
+	want := []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortNotify, stacksdk.PortSchedule, stacksdk.PortFollowUp}
 	if strings.Join(m.Requires, ",") != strings.Join(want, ",") {
 		t.Errorf("requires = %v, want exactly %v: no dial, no fetch, no program, no vault, no key", m.Requires, want)
 	}

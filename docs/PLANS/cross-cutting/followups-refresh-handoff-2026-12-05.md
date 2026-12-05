@@ -1,0 +1,29 @@
+---
+status: partial
+date: 2026-12-05
+last_reviewed: 2026-12-05
+related_specs: [SPEC-011, SPEC-003]
+constitution_references: [I.1, II.2]
+related_plans: [calm-agenda-weather-handoff-2026-12-05.md]
+evidence: Owner, 2026-12-05 - do ADR-0116 and ADR-0117, measure fetch_url on vertex, triage the visual suite, more panel refresh periods. Tests in core/followup, core/automation/oneoff_test.go, stacks/reminders/timers_test.go, app/followups_test.go, frontend FollowUpRow, useFollowUps, followUpService, panels domain and PanelCard.
+---
+
+# Follow-ups, refresh periods, visual triage (handoff, v0.175.0)
+
+**Branch:** `dashboard-followups-visual-fb-batch`. One PR; not merged. Merge order: none (single PR).
+
+## Built
+- **ADR-0117 accepted and built**: core `followup` service, `schedule_followup` tool, one-off run (`Dispatcher.RunOneOff`), Reminders-stack timers and `followup` port, three routes, Follow-ups section on the Reminders page. Limits and choices are in the ADR's "As built".
+- **ADR-0116 accepted**; its wording corrected (a cache miss does fetch, from the owner's chosen provider).
+- **Panel refresh**: presets When I open it / 1 min / 5 / 15 / 30 min / 1 hour / 6 hours / Once a day; a period saved some other way (the assistant) is shown in words and kept on Save. Server range unchanged (30 to 86400 s). No free-text custom value: one list stays calm.
+- **Feature Builder "7 features"**: already merged in #374 (v0.171.0); the stale handoff was deleted.
+- **Visual triage** (see learnings/admin-ui.md): on a pristine main 5 specs failed, not 21; one was a test bug (fixed); 4 mobile specs (settings-storage x2, settings-weather x2) are 11-12 px narrower than baseline - cause not proven (suspect the OS scrollbar), left failing.
+
+## Not done / needs the owner
+1. **Large Result Storage:** vertex's logs (app-logs, processlogs) show no `tool result cut` line for `fetch_url`; the two fetches seen were not cut. The line already exists (`network.go reportCut`), so no code was added. Measure after deploy by fetching a long page and reading app-logs. Phase 1 stays parked.
+2. **Vertex checks:** ask the assistant to "check again in 20 minutes" in a chat; see it in Reminders > Follow-ups; confirm the answer arrives. A restart while one is running marks it failed.
+3. ADR-0113 to 0115 are still `proposed`; owner call.
+4. The 4 mobile visual failures: re-baseline only after confirming on another machine.
+
+## First file to open
+`backend/internal/core/followup/service.go`.

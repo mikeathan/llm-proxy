@@ -43,6 +43,7 @@ func (a *Agent) fitToolsToWindow(allowed []string) {
 		return
 	}
 	a.deps.Provider = toolpolicy.SmallWindowTools(a.deps.Provider)
+	a.smallWindow = true
 	a.deps.Logger.Warn("small context window: this run is offered the core tools only",
 		"model", a.config.ModelName, "context_budget", a.config.ContextBudget, "kept_categories", toolpolicy.SmallWindowCategories)
 }

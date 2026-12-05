@@ -88,6 +88,10 @@ CREATE TABLE IF NOT EXISTS reminders (
     event_at   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(status, fire_at);
+CREATE TABLE IF NOT EXISTS timers (
+    ref     TEXT PRIMARY KEY,
+    fire_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -496,6 +500,9 @@ func (s *Store) DeleteAll(ctx context.Context) error {
 		return err
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM reminders`); err != nil {
+		return fmt.Errorf("reminders erase: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM timers`); err != nil {
 		return fmt.Errorf("reminders erase: %w", err)
 	}
 	return nil

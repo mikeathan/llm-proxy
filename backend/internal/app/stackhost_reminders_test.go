@@ -80,6 +80,12 @@ func newRemindersRig(t *testing.T, channels ...string) *remindersRig {
 // newRemindersRigIn hosts the stack over the folder dir, with the rows of the old database staged before it starts, as the app does.
 func newRemindersRigIn(t *testing.T, dir string, legacy []legacyReminder, channels ...string) *remindersRig {
 	t.Helper()
+	return newRemindersRigWith(t, dir, legacy, followUpPort{s: &AppServices{}}, channels...)
+}
+
+// newRemindersRigWith is newRemindersRigIn with the followup port the stack is given.
+func newRemindersRigWith(t *testing.T, dir string, legacy []legacyReminder, fu stacksdk.FollowUp, channels ...string) *remindersRig {
+	t.Helper()
 	st := remindersStack()
 	policy := &memReminders{}
 	conns := &memConnectors{types: channels}
@@ -89,6 +95,7 @@ func newRemindersRigIn(t *testing.T, dir string, legacy []legacyReminder, channe
 		DataDir:  stackport.DataDir{Dir: dir, Files: st.Manifest().Storage},
 		Notify:   stackport.Notify{Types: conns.Types, Deliver: conns.Deliver},
 		Schedule: stackport.Schedule{Parse: func(expr string) (interface{ Next(time.Time) time.Time }, error) { return automation.ParseCron(expr) }},
+		FollowUp: fu,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -1,7 +1,7 @@
 ---
 id: ADR-0116
 title: The weather card and the weather tool read one shaped reading, and the phone summary carries one weather line without the place
-status: proposed
+status: accepted
 date: 2026-12-05
 subsystems: [autonomy, admin-ui, tool-registry]
 supersedes:
@@ -32,7 +32,7 @@ ADR-0092 made weather one core service and listed its readers: the Newsroom (bui
 - The ADR-0083 rule "the summary carries no weather" is amended by item 4; its rule that the core words everything a stack found still holds.
 - A model asked "what's the weather" sees conditions and numbers only; the place name never leaves the machine except to the owner's own screen.
 - Adding the place to the phone line later is a one-field change and the owner's call.
-- **Guardrail owner check:** the `weather` tool has no `Reach` and so no `Gate`; a network scope that hides the web tools does not hide it. It reads only the cached forecast of the saved place and sends nothing the owner typed. If the owner wants it hidden with the web tools, give it `Reach` and a `Gate` (the catalog test requires both together).
+- **Guardrail owner check:** the `weather` tool has no `Reach` and so no `Gate`; a network scope that hides the web tools does not hide it. Its only argument is `hours`; on a cache miss it asks the owner's chosen weather provider for the saved place, so it can cause one outbound read, but never to an address the model or the owner typed in the chat. Accepted 2026-12-05 (owner asked for it to be settled): no `Reach`, no `Gate`. If the owner wants it hidden with the web tools, give it `Reach` and a `Gate` (the catalog test requires both together).
 
 ## Alternatives
 - *Name the place in the phone line*: the owner knows where they are; a forwarded or screenshot message would show it. Left out until asked.

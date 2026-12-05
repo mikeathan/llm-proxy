@@ -11,7 +11,7 @@ import { PanelsService } from "../../../services/agents/panelsService"
 import { useUndoOffer } from "../../../composables/agents/useUndoOffer"
 import PieceWatch from "../../panels/PieceWatch.vue"
 import { useToast } from "../../../composables/useToast"
-import { refreshOf, withRefresh, panelCardId, isFailing, fixPanelPrompt } from "../../../domain/panels"
+import { refreshOf, refreshLabel, withRefresh, panelCardId, isFailing, fixPanelPrompt } from "../../../domain/panels"
 import { useAskPanel } from "../../../composables/ui/useAskPanel"
 import { useLastWorkspace } from "../../../composables/ui/useLastWorkspace"
 import { formatRelativeTime, formatAbsoluteTime } from "../../../utils/format/time"
@@ -47,7 +47,14 @@ const choice = ref<PanelRefresh>("manual")
 const busy = ref(false)
 const choiceKey = (r: PanelRefresh) => String(r)
 
-const every = computed(() => (view.value ? PANEL_REFRESH_CHOICES.find((c) => c.value === refreshOf(view.value!))?.label ?? "" : ""))
+const labelOf = (r: PanelRefresh) => PANEL_REFRESH_CHOICES.find((c) => c.value === r)?.label ?? (r === "manual" ? "" : refreshLabel(r))
+const every = computed(() => (view.value ? labelOf(refreshOf(view.value)) : ""))
+// The presets, plus the period the panel has now when it is none of them (the assistant may have drafted 2 minutes): saving never changes it unasked.
+const choices = computed(() => {
+  const now = def.value ? refreshOf(def.value) : null
+  if (now === null || PANEL_REFRESH_CHOICES.some((c) => c.value === now)) return PANEL_REFRESH_CHOICES
+  return [...PANEL_REFRESH_CHOICES, { value: now, label: labelOf(now) }].sort((a, b) => (a.value === "manual" ? -1 : b.value === "manual" ? 1 : Number(a.value) - Number(b.value)))
+})
 function toggleSettings() {
   open.value = !open.value
   if (open.value && def.value) choice.value = refreshOf(def.value)
@@ -135,7 +142,7 @@ async function deletePanel() {
         <label class="flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-secondary">
           {{ PANEL_REFRESH_LABEL }}
           <select v-model="choice" class="form-control w-auto" data-test="panel-card-refresh-choice">
-            <option v-for="c in PANEL_REFRESH_CHOICES" :key="choiceKey(c.value)" :value="c.value">{{ c.label }}</option>
+            <option v-for="c in choices" :key="choiceKey(c.value)" :value="c.value">{{ c.label }}</option>
           </select>
         </label>
         <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ PANEL_SETTINGS_HINT }}</p>

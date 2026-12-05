@@ -20,7 +20,16 @@ const (
 	ToolList     = "reminders_list"
 	ToolCancel   = "reminders_cancel"
 	ToolCommand  = "reminders_command"
+	// ToolTimerSet and ToolTimerCancel are for the core's follow-ups (ADR-0117): a timer is a time and the id the core gave it, nothing else.
+	ToolTimerSet    = "reminders_timer_set"
+	ToolTimerCancel = "reminders_timer_cancel"
 )
+
+// TimerArgs are what the core sends to reminders_timer_set (At is RFC 3339) and reminders_timer_cancel (At unused).
+type TimerArgs struct {
+	Ref string `json:"ref"`
+	At  string `json:"at,omitempty"`
+}
 
 // ScheduleArgs are what the core sends to reminders_schedule: the assistant's arguments plus the two facts the core adds.
 type ScheduleArgs struct {
@@ -76,6 +85,10 @@ func (t tools) call(ctx context.Context, name string, args json.RawMessage) (jso
 		text, err = t.cancel(ctx, args)
 	case ToolCommand:
 		text, err = t.command(ctx, args)
+	case ToolTimerSet:
+		text, err = t.timerSet(ctx, args)
+	case ToolTimerCancel:
+		text, err = t.timerCancel(ctx, args)
 	default:
 		return nil, stacksdk.Errorf(stacksdk.CodeNotFound, "no tool "+name)
 	}
@@ -116,6 +129,34 @@ func decodeArgs(args json.RawMessage, v any) error {
 		return argError{"the arguments could not be read: " + err.Error()}
 	}
 	return nil
+}
+
+// timerSet stores or moves a follow-up timer. The answer is fixed words: the id and the time are the core's own.
+func (t tools) timerSet(ctx context.Context, raw json.RawMessage) (string, error) {
+	var a TimerArgs
+	if err := decodeArgs(raw, &a); err != nil {
+		return "", err
+	}
+	at, err := time.Parse(time.RFC3339, a.At)
+	if err != nil {
+		return "", argError{"the time of a timer is RFC 3339"}
+	}
+	if err := t.svc.SetTimer(ctx, a.Ref, at); err != nil {
+		return "", err
+	}
+	return "timer set", nil
+}
+
+// timerCancel drops a follow-up timer.
+func (t tools) timerCancel(ctx context.Context, raw json.RawMessage) (string, error) {
+	var a TimerArgs
+	if err := decodeArgs(raw, &a); err != nil {
+		return "", err
+	}
+	if err := t.svc.CancelTimer(ctx, a.Ref); err != nil {
+		return "", err
+	}
+	return "timer cancelled", nil
 }
 
 // schedule stores a reminder. The result states the resolved absolute time, zone and channel so the user can spot a wrong guess immediately.
