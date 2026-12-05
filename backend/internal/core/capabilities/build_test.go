@@ -71,3 +71,43 @@ func TestBuildArea_PanelExamplesNameTheOwnersServices(t *testing.T) {
 		t.Errorf("more = %v", got)
 	}
 }
+
+// The weather the owner set up is found where the owner's services are listed, and a panel can be asked for from it: the assistant should not need
+// to probe five tools to learn that (ADR-0118).
+func TestServicesArea_ListsTheBuiltInWeatherAndOffersAPanelFromIt(t *testing.T) {
+	v := visibleAll()
+	v[models.ToolWeather] = true
+	v[stacksdk.ProposePanelTool] = true
+	p := BuildPanel(Facts{Workspace: "ws", Visible: v})
+	w := item(t, p, areaServices, "Read the weather")
+	if w.Status != StatusReady || w.Tool != models.ToolWeather || w.Try == "" || !strings.Contains(w.Detail, "panels") {
+		t.Errorf("the weather line: %+v", w)
+	}
+	if !slices.Contains(says(w.More), "Make a dashboard panel with today's weather") {
+		t.Errorf("a panel is offered from it: %v", says(w.More))
+	}
+	if panel := item(t, p, AreaBuild, "Make a dashboard panel"); !slices.Contains(says(panel.More), "Make a dashboard panel with today's weather") {
+		t.Errorf("the Build line offers it first: %v", says(panel.More))
+	}
+
+	// No panel tool (nothing a panel may read is connected): the weather line says where the weather is shown, and the Build line says what to connect.
+	delete(v, stacksdk.ProposePanelTool)
+	p = BuildPanel(Facts{Workspace: "ws", Visible: v})
+	w = item(t, p, areaServices, "Read the weather")
+	if len(w.More) != 0 || !strings.Contains(w.Detail, "Weather card") || strings.Contains(w.Detail, "dashboard panels can read") {
+		t.Errorf("without a panel tool the weather line promises no panel: %+v", w)
+	}
+	if panel := item(t, p, AreaBuild, "Make a dashboard panel"); panel.Status != StatusNeedsYou || !strings.Contains(panel.Fix, "Weather card") || len(panel.More) != 0 {
+		t.Errorf("the Build line points at the weather's own card: %+v", panel)
+	}
+
+	delete(v, models.ToolWeather)
+	p = BuildPanel(Facts{Workspace: "ws", Visible: v})
+	for _, a := range p.Areas {
+		for _, it := range a.Items {
+			if a.ID == areaServices && strings.Contains(it.Label, "weather") {
+				t.Errorf("a chat that is not shown the weather tool is not told of it: %+v", it)
+			}
+		}
+	}
+}

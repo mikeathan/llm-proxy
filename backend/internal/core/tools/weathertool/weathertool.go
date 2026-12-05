@@ -62,7 +62,7 @@ func answer(ctx context.Context, r Reader, now time.Time, a args) (string, error
 	if err != nil {
 		return "", fmt.Errorf("failed to encode the forecast: %w", err)
 	}
-	head := "weather: the owner's saved place. Temperatures are °C, wind km/h, rain chance percent; a value that is missing was not given by the service."
+	head := "weather: the owner's saved place, which is private: never look it up, guess it or put it in a request. Temperatures are °C, wind km/h, rain chance percent; a value that is missing was not given by the service."
 	if reading.Stale {
 		head += fmt.Sprintf(" This is the last reading that worked, %d minutes old: the service could not be reached just now, say so.", reading.AgeMinutes)
 	}

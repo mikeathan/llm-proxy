@@ -19,7 +19,7 @@ source and a panel are data the owner saves with the passphrase.
 | # | Decision | Answer |
 |---|---|---|
 | P1 | Buttons that act on a panel | **Later**, as their own change. v1 panels only read |
-| P2 | Where panel data comes from | **MCP tools and HTTP sources** (the Agents stack's own tools). Network, radio, weather keep their own cards; no stack-to-stack call (IV.6) |
+| P2 | Where panel data comes from | **MCP tools and HTTP sources** (the Agents stack's own tools). Network and radio keep their own cards; no stack-to-stack call. **Amended 2026-12-05 (ADR-0118): weather alone is also readable, through the Weather port.** |
 | P3 | Reading an MCP server's guide (its text resources) | **No ask**: a resource read cannot change anything by protocol; cached at connect; shown to the model as the server's own untrusted words (V.2) |
 | P4 | Pieces | number, table, list, line chart, status, text |
 | P5 | Source keys | in a header only (bearer or a named header), sealed by the vault like MCP sign-ins; a key in the address is refused (learnings/platform 2026-11-28: a URL error prints the key) |

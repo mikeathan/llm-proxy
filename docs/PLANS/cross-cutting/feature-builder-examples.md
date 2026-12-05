@@ -51,7 +51,7 @@ The examples are the acceptance set for the catalog, the profiles and the draft 
 | 21 | "Do that scan every night and message me only if something is new" | DRAFT | Draft automation from the nightly audit playbook: cron, notify with dedup, send-empty off. You press Save |
 | 22 | "Check Bitcoin and Ethereum at 8pm every day" | DRAFT | Draft: cron `0 20 * * *`, `fetch_url` on a keyless price host you grant, Journal on to keep yesterday's value. The change is compared by fixed code, not by the model, or the draft warns the number may be wrong. A reliable compare step is a BUILD item |
 | 23 | "Tell me if BTC moves more than 5%" | DRAFT / BUILD | Same; the 5% rule needs a small fixed compare tool (BUILD) |
-| 24 | "Tell me about frost at 6:30" | BUILD | The weather service exists but no assistant tool was found. Nearest draft: `fetch_url` on a forecast host you grant. Logged as a gap |
+| 24 | "Tell me about frost at 6:30" | BUILD | The weather service exists but no assistant tool was found. Nearest draft: `fetch_url` on a forecast host you grant. Logged as a gap (since v0.172.0 the `weather` tool exists, and since v0.174.0 a panel can read it, ADR-0118) |
 | 25 | "Put the weather in my morning brief" | NOW | Not an automation: the Newsroom edition has a weather block; the assistant turns it on |
 | 26 | "Follow llama.cpp releases" | NOW | A Newsroom watch, not an automation |
 | 27 | "Remind me every Friday to back up" | NOW | A reminder |

@@ -2,10 +2,14 @@ package weathertool
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"llm-proxy-stacks/sdk"
 
 	"llm-proxy/internal/core/weather"
 )
@@ -82,5 +86,37 @@ func TestAnswer_SaysWhenItIsTheLastGoodReading(t *testing.T) {
 	got, _ := answer(t.Context(), fake{res: weather.Result{Forecast: forecast(), Stale: true, Age: 95 * time.Minute}}, now, args{})
 	if !strings.Contains(got, "95 minutes old") {
 		t.Errorf("a stale reading must say so:\n%s", got)
+	}
+}
+
+// The answer's keys are the shared contract with a dashboard panel's weather read (ADR-0118): a path the model tried here reads the same value there.
+func TestAnswer_KeysAreTheSharedContractWithAPanelRead(t *testing.T) {
+	f := forecast()
+	f.Hours[0].PrecipitationProbability, f.Hours[0].Wind = temp(10), temp(5)
+	f.Days[0].PrecipitationProbability = temp(20)
+	got, err := answer(t.Context(), fake{res: weather.Result{Forecast: f}}, now, args{Hours: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body struct {
+		Hours []map[string]any `json:"hours"`
+		Days  []map[string]any `json:"days"`
+	}
+	if err := json.Unmarshal([]byte(got[strings.Index(got, "\n")+1:]), &body); err != nil {
+		t.Fatal(err)
+	}
+	keysOf := func(m map[string]any) []string {
+		out := make([]string, 0, len(m))
+		for k := range m {
+			out = append(out, k)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if want := slices.Sorted(slices.Values(stacksdk.WeatherAnswerHourKeys)); !slices.Equal(keysOf(body.Hours[0]), want) {
+		t.Errorf("hour keys %v, want %v", keysOf(body.Hours[0]), want)
+	}
+	if want := slices.Sorted(slices.Values(stacksdk.WeatherAnswerDayKeys)); !slices.Equal(keysOf(body.Days[0]), want) {
+		t.Errorf("day keys %v, want %v", keysOf(body.Days[0]), want)
 	}
 }

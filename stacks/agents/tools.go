@@ -37,6 +37,8 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	}
 	set := s.settingsNow(ctx)
 	out := dataTools(t, set)
+	// propose_panel costs bytes on every request, so the weather alone (a core read the dashboard's Weather card already shows) never offers it: it
+	// appears once an MCP server or an HTTP source can be read, and the weather can then be combined with it (ADR-0118).
 	if !set.PanelsOff && len(readable(out, set.MCPServers)) > 0 && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposePanelTool(set.Panels))
 	}
@@ -98,6 +100,9 @@ func panelLetThrough(servers []mcpclient.Server) map[string]bool {
 // asks first gets the two ways to let it through, not "not offered".
 func panelProblem(p panels.Panel, data []stacksdk.DynamicTool, servers []mcpclient.Server) string {
 	names := readable(data, servers)
+	if msg := unknownPieceTool(p, data, names); msg != "" {
+		return msg
+	}
 	for _, pc := range p.Pieces {
 		at := slices.IndexFunc(data, func(d stacksdk.DynamicTool) bool { return d.Name == pc.Tool })
 		if at >= 0 && data[at].Ask && !names[pc.Tool] {
@@ -154,6 +159,8 @@ func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage,
 			return stacksdk.ToolResult{}, errSourcesOff
 		}
 		return s.proposeSource(set, args), nil
+	case name == coreWeatherTool:
+		return s.readCore(ctx, t, name, args)
 	case strings.HasPrefix(name, sources.ToolPrefix):
 		s.use.touch(kindSource, strings.TrimPrefix(name, sources.ToolPrefix), s.now())
 		return s.callSource(ctx, t, set, name, args, limit)
@@ -229,10 +236,14 @@ func (c stackCaller) Call(ctx context.Context, tool string, args json.RawMessage
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeUnavailable, "the agents stack is not running")
 	}
 	set := c.s.settingsNow(ctx)
-	if !readable(dataTools(t, set), set.MCPServers)[tool] {
+	if !readable(panelData(t, set), set.MCPServers)[tool] {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the tool is not offered now: its server or source is off or gone")
 	}
 	res, err := c.s.callTool(ctx, tool, args, 0)
+	if err == nil && res.IsError && tool == coreWeatherTool && res.Text != stacksdk.WeatherNotSetUp {
+		// The service did not answer just now; the card keeps its last good reading. "Not set up" is not a blip and stays a refusal.
+		return stacksdk.ToolResult{}, panels.TransientError{Message: res.Text}
+	}
 	if err == nil && res.IsError && strings.HasPrefix(tool, sources.ToolPrefix) && sources.Transient(res.Text) {
 		// A source that did not answer will probably answer at the next refresh: the card keeps its last good reading (ADR-0113).
 		return stacksdk.ToolResult{}, panels.TransientError{Message: res.Text}

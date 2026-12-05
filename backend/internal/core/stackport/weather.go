@@ -45,7 +45,15 @@ func (w Weather) NextHours(ctx context.Context, n int) (stacksdk.WeatherView, er
 	if len(hours) == 0 {
 		return stacksdk.WeatherView{}, stacksdk.Errorf(stacksdk.CodeUnavailable, msgWeatherUnavailable)
 	}
-	view := stacksdk.WeatherView{Place: res.Forecast.Place.Name, Attribution: res.Forecast.Attribution, Stale: res.Stale, AgeMinutes: int(res.Age / time.Minute)}
+	return stacksdk.WeatherView{
+		Place: res.Forecast.Place.Name, Attribution: res.Forecast.Attribution, Stale: res.Stale, AgeMinutes: int(res.Age / time.Minute),
+		Hours: hourViews(hours), Days: dayViews(res.Forecast.Days),
+	}, nil
+}
+
+// hourViews are the hours as plain values; a value the service did not give is flagged unknown, never zero.
+func hourViews(hours []weather.Hour) []stacksdk.WeatherHour {
+	var out []stacksdk.WeatherHour
 	for _, h := range hours {
 		wh := stacksdk.WeatherHour{Time: h.Time.UTC().Format(time.RFC3339), Condition: string(h.Condition)}
 		if h.Temperature != nil {
@@ -57,7 +65,29 @@ func (w Weather) NextHours(ctx context.Context, n int) (stacksdk.WeatherView, er
 		if h.Wind != nil {
 			wh.HasWind, wh.WindKmh = true, *h.Wind
 		}
-		view.Hours = append(view.Hours, wh)
+		out = append(out, wh)
 	}
-	return view, nil
+	return out
+}
+
+// dayViews are the first stacksdk.MaxWeatherDays days as plain values, with unknowns flagged.
+func dayViews(days []weather.Day) []stacksdk.WeatherDay {
+	var out []stacksdk.WeatherDay
+	for _, d := range days {
+		if len(out) == stacksdk.MaxWeatherDays {
+			break
+		}
+		wd := stacksdk.WeatherDay{Date: d.Date, Condition: string(d.Condition)}
+		if d.High != nil {
+			wd.HasHigh, wd.High = true, *d.High
+		}
+		if d.Low != nil {
+			wd.HasLow, wd.Low = true, *d.Low
+		}
+		if d.PrecipitationProbability != nil {
+			wd.HasRainChance, wd.RainChance = true, *d.PrecipitationProbability
+		}
+		out = append(out, wd)
+	}
+	return out
 }

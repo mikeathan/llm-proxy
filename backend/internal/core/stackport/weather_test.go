@@ -62,3 +62,22 @@ func TestWeatherPortSaysNotSetUpAndUnavailableInFixedWordsNeverAnEmptyList(t *te
 		}
 	}
 }
+
+// The port carries the coming days too, bounded, and a high, low or chance the service did not give is not known rather than zero.
+func TestWeatherPortGivesTheComingDaysBoundedWithUnknownsFlagged(t *testing.T) {
+	now := time.Date(2026, 11, 28, 7, 20, 0, 0, time.UTC)
+	high, zero := 10.5, 0.0
+	var days []weather.Day
+	for i := 0; i < 8; i++ {
+		days = append(days, weather.Day{Date: "2026-11-28", Condition: weather.ConditionCloudy, High: &high, Low: &zero})
+	}
+	src := fakeSource{res: weather.Result{Forecast: weather.Forecast{Hours: hoursFrom(now.Truncate(time.Hour), 5), Days: days}}}
+	got, err := Weather{Source: src, Now: func() time.Time { return now }}.NextHours(context.Background(), 2)
+	if err != nil || len(got.Days) != stacksdk.MaxWeatherDays {
+		t.Fatalf("%d days, %v", len(got.Days), err)
+	}
+	d := got.Days[0]
+	if d.Date != "2026-11-28" || d.Condition != "cloudy" || !d.HasHigh || d.High != 10.5 || !d.HasLow || d.Low != 0 || d.HasRainChance {
+		t.Errorf("%+v", d)
+	}
+}
