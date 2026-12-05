@@ -1466,8 +1466,9 @@ func TestAgent_PhysicalContextSieve(t *testing.T) {
 	if !foundSieveNote {
 		t.Error("Expected prompts.SieveSystemNote in sieved history")
 	}
-	if !foundSieveWarning {
-		t.Error("Expected prompts.ContextSieveWarning in sieved history")
+	// This history holds no tool call: the run has made no progress, so it is not told to stop (see applyPhysicalSieve tests below).
+	if foundSieveWarning {
+		t.Error("a run with no finished tool call must not get the stop warning")
 	}
 }
 
@@ -3064,7 +3065,8 @@ func TestAgent_SieveDropAfterCompressionExhausted(t *testing.T) {
 		history = append(history, proxy.Message{Role: proxy.AssistantRole, Content: strings.Repeat("x", 10000)})
 	}
 
-	agent := &Agent{config: AgentConfig{ContextBudget: 500}, deps: AgentRuntimeDeps{Logger: logging.NewNopLogger()}}
+	agent := &Agent{config: AgentConfig{ContextBudget: 500}, deps: AgentRuntimeDeps{Logger: logging.NewNopLogger()}, runS: &runSession{}}
+	agent.runS.ledger.record(proxy.ToolCall{Function: proxy.FunctionCall{Name: "read_file", Arguments: "{}"}}, []byte("{}"))
 	got := agent.applyPhysicalSieve(history, 0)
 
 	foundWarning := false
@@ -3080,9 +3082,47 @@ func TestAgent_SieveDropAfterCompressionExhausted(t *testing.T) {
 	if len(got) >= len(history) {
 		t.Error("expected fewer messages after sieve drop")
 	}
-	expectedSize := sieveLockedHead + sievePhysicalTail + 2
+	expectedSize := sieveLockedHead + sievePhysicalTail + 3 // + the sieve note, the progress ledger and the warning
 	if len(got) != expectedSize {
 		t.Errorf("expected %d messages after sieve, got %d", expectedSize, len(got))
+	}
+}
+
+// The stop warning follows progress: with no finished tool call the overflow came from earlier turns, and telling the model "no more
+// tools" ends the run with nothing done (vertex 2026-12-05, a 30000 budget on a 1M window).
+func TestAgent_SieveNoWarningBeforeTheRunHasProgressed(t *testing.T) {
+	history := []proxy.Message{{Role: proxy.SystemRole, Content: "system"}, {Role: proxy.UserRole, Content: "task"}}
+	for i := 0; i < 24; i++ {
+		history = append(history, proxy.Message{Role: proxy.AssistantRole, Content: strings.Repeat("x", 10000)})
+	}
+	agent := &Agent{config: AgentConfig{ContextBudget: 500}, deps: AgentRuntimeDeps{Logger: logging.NewNopLogger()}, runS: &runSession{}}
+
+	got := agent.applyPhysicalSieve(append([]proxy.Message(nil), history...), 0)
+	if countContent(got, prompts.ContextSieveWarning) != 0 {
+		t.Error("an empty ledger must not carry the stop warning")
+	}
+	if countContent(got, prompts.SieveSystemNote) != 1 {
+		t.Error("the prune note is still added")
+	}
+	if agent.runS.sieve.contextWarned {
+		t.Error("an unsent warning must stay owed for a later turn")
+	}
+
+	agent.runS.ledger.record(proxy.ToolCall{Function: proxy.FunctionCall{Name: "read_file", Arguments: "{}"}}, []byte("{}"))
+	got = agent.applyPhysicalSieve(append([]proxy.Message(nil), history...), 0)
+	if countContent(got, prompts.ContextSieveWarning) != 1 || !agent.runS.sieve.contextWarned {
+		t.Error("once the run has progressed the warning is sent, once")
+	}
+}
+
+// A warning saved under an earlier wording is still the agent's own message: it is stripped on the next prune and is never the question.
+func TestSieveWarning_OldWordingStillRecognised(t *testing.T) {
+	old := proxy.Message{Role: proxy.UserRole, Content: prompts.ContextSieveWarningPrefix + " — context window full. Deliver your final answer NOW."}
+	if !IsAgentControlMessage(old) || !isSieveMessage(old) {
+		t.Error("a warning with the owned prefix and another suffix must be recognised")
+	}
+	if got := withoutSieveMessages([]proxy.Message{{Role: proxy.UserRole, Content: "q"}, old}); len(got) != 1 {
+		t.Errorf("old warning not stripped: %d messages left", len(got))
 	}
 }
 

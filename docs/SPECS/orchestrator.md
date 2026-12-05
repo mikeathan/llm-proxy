@@ -1,9 +1,9 @@
 ---
 id: SPEC-005
 title: Orchestrator / Budget
-version: "1.8"
+version: "1.9"
 status: stable
-last_updated: 2026-12-01
+last_updated: 2026-12-05
 constitution_references: [VI]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.9 (2026-12-05, v0.171.1)** — An add form's pre-filled tier defaults are not an override. On a model ADD, a `max_tokens`, `context_budget` or `max_steps` equal to the provider's tier default (`provider_defaults`, `assistant.ProviderTiers`) is the form's own value and is not persisted under `model_overrides` (`explicitTuningOnAdd`); a value the owner typed still is. A `max_steps` equal to the tier default stays on the model but is not saved as an override. Before, an untouched add of a cloud model with a published 1M window saved `context_budget: 30000`, and the override was applied over the derived budget on every later sync. Edit, local workloads and the budget policies are unchanged.
 - **1.8 (2026-12-01)** — A loading model is protected only while someone still wants it (v0.151.0). The two-minute
   `loadingGrace` of 1.7 (3) now also needs a caller to have asked for the loading model within the last 15 seconds
   (`loadingAskWindow`; `RunningModel.AskedAt`, set at the start and on every `GetInstance` for it). A waiting chat asks every
@@ -173,7 +174,8 @@ from model metadata, and applies provider-tier tuning defaults.
   independent char ceiling regardless of how large `ContextBudget` is.
 - Per-model overrides in `settings.yml` under `model_overrides:` take priority. Explicit
   cloud `max_tokens`/`context_budget` edits that differ from the derived baseline are
-  persisted (Phase 3); local workloads never persist budget fields (n_ctx-derived).
+  persisted (Phase 3); local workloads never persist budget fields (n_ctx-derived). On an ADD, a value
+  equal to the provider's tier default is the form's pre-fill, not an edit, and is not persisted (1.9).
 - `reasoning_enabled` is a nullable per-model override for provider-native reasoning
   modes. It applies to **all cloud workloads** (openai, gemini, openrouter, nvidia),
   not just NVIDIA/OpenRouter. Whether a provider is toggleable, its default, and its

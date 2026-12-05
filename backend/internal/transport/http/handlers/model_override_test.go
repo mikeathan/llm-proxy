@@ -214,3 +214,53 @@ func TestModelViewTuning_ReasoningBudget(t *testing.T) {
 		})
 	}
 }
+
+// TestExplicitTuningOnAdd verifies that on ADD a budget equal to the provider's tier default is the form's pre-filled value, not a deliberate
+// edit: counting it as explicit froze a 1M-window model at 30000 (vertex 2026-12-05, deepseek-v4.1-flash). A value the owner typed still counts.
+func TestExplicitTuningOnAdd(t *testing.T) {
+	tier := assistant.ProviderTiers()[models.ProviderOpenCodeGo]
+	cases := []struct {
+		name             string
+		provider         string
+		maxTokens, ctx   int
+		steps            int
+		wantMax, wantCtx int
+		wantSteps        int
+	}{
+		{"pre-filled tier defaults are not explicit", models.ProviderOpenCodeGo, tier.MaxTokens, tier.ContextBudget, tier.MaxSteps, 0, 0, 0},
+		{"a typed context budget stays explicit", models.ProviderOpenCodeGo, tier.MaxTokens, 10000, tier.MaxSteps, 0, 10000, 0},
+		{"a typed output cap stays explicit", models.ProviderOpenCodeGo, 4096, tier.ContextBudget, tier.MaxSteps, 4096, 0, 0},
+		{"both typed stay explicit", models.ProviderOpenCodeGo, 4096, 10000, tier.MaxSteps, 4096, 10000, 0},
+		{"a typed max_steps stays", models.ProviderOpenCodeGo, tier.MaxTokens, tier.ContextBudget, tier.MaxSteps + 7, 0, 0, tier.MaxSteps + 7},
+		{"empty stays empty", models.ProviderOpenCodeGo, 0, 0, 0, 0, 0, 0},
+		{"an unknown provider has no tier row, so nothing is dropped", "no-such-provider", 8192, 30000, 30, 8192, 30000, 30},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := explicitTuningOnAdd(modelFormRequest{Provider: c.provider, MaxTokens: c.maxTokens, ContextBudget: c.ctx, MaxSteps: c.steps})
+			gotMax, gotCtx := got.MaxTokens, got.ContextBudget
+			if got.MaxSteps != c.wantSteps {
+				t.Fatalf("max_steps = %d, want %d", got.MaxSteps, c.wantSteps)
+			}
+			if gotMax != c.wantMax || gotCtx != c.wantCtx {
+				t.Fatalf("explicitTuningOnAdd = %d/%d, want %d/%d", gotMax, gotCtx, c.wantMax, c.wantCtx)
+			}
+		})
+	}
+}
+
+// TestAddOfACloudModelWithAPublishedWindowPersistsNoBudgetOverride is the vertex case end to end through the persistence rule: the form
+// pre-fills 30000, the catalog window derives ~1M, and nothing may be saved that pins the budget back to 30000.
+func TestAddOfACloudModelWithAPublishedWindowPersistsNoBudgetOverride(t *testing.T) {
+	tier := assistant.ProviderTiers()[models.ProviderOpenCodeGo]
+	got := explicitTuningOnAdd(modelFormRequest{Provider: models.ProviderOpenCodeGo, MaxTokens: tier.MaxTokens, ContextBudget: tier.ContextBudget})
+	explicitMax, explicitCtx := got.MaxTokens, got.ContextBudget
+	b := modelBudgetOverride{
+		ExplicitMaxTokens: explicitMax, ExplicitCtxBudget: explicitCtx,
+		DerivedMaxTokens: 16384, DerivedCtxBudget: 1040384,
+		WorkloadClass: models.WorkloadCloud,
+	}
+	if gotMax, gotCtx := b.budgetOverridesToPersist(); gotMax != 0 || gotCtx != 0 {
+		t.Fatalf("persisted %d/%d for untouched form defaults, want 0/0", gotMax, gotCtx)
+	}
+}

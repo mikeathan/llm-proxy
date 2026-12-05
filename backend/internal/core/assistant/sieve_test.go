@@ -250,7 +250,8 @@ func TestPhysicalSieve_WarnsToWrapUpOncePerRun(t *testing.T) {
 func TestPhysicalSieve_WarnFlagControlsTheWarning(t *testing.T) {
 	history := longHistory(20)
 	for _, warn := range []bool{true, false} {
-		s := &physicalSieve{logger: logging.NewNopLogger(), contextBudget: 10, warn: warn}
+		ledger := &proxy.Message{Role: proxy.UserRole, Content: prompts.SieveLedgerHeader + "\nread_file ok"}
+		s := &physicalSieve{logger: logging.NewNopLogger(), contextBudget: 10, warn: warn, ledger: ledger}
 		got := s.Sieve(append([]proxy.Message(nil), history...))
 		if has := countContent(got, prompts.ContextSieveWarning) == 1; has != warn {
 			t.Errorf("warn=%v: warning present = %v", warn, has)
