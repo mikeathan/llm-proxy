@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -61,16 +62,20 @@ func (r *recordingRunner) count() int {
 func TestFollowUp_ARealStackTimerFiresTheCoresRunByIDOnly(t *testing.T) {
 	store := &memFollowUps{}
 	runner := &recordingRunner{}
-	now := time.Now()
+	// The service reads the clock from the stack's timer goroutine while the test moves it, so the clock is atomic.
+	var clock atomic.Pointer[time.Time]
+	start := time.Now()
+	clock.Store(&start)
+	now := func() time.Time { return *clock.Load() }
 	app := &AppServices{}
 	rig := newRemindersRigWith(t, t.TempDir(), nil, followUpPort{s: app})
-	svc, err := followup.New(followup.Deps{Store: store, Runner: runner, Now: func() time.Time { return now }, Timers: stackTimers{p: rig.port}})
+	svc, err := followup.New(followup.Deps{Store: store, Runner: runner, Now: now, Timers: stackTimers{p: rig.port}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	app.followups = svc
 
-	rec, err := svc.Schedule(context.Background(), followup.Request{Workspace: "ws1", Task: "check the parcel", At: now.Add(20 * time.Minute),
+	rec, err := svc.Schedule(context.Background(), followup.Request{Workspace: "ws1", Task: "check the parcel", At: now().Add(20 * time.Minute),
 		Model: "m1", Tools: []string{"internet_search"}, Scope: models.NetworkScopeInherit})
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +84,8 @@ func TestFollowUp_ARealStackTimerFiresTheCoresRunByIDOnly(t *testing.T) {
 	if err := rig.port.SetTimer(context.Background(), rec.ID, time.Now().Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	now = now.Add(20 * time.Minute)
+	later := now().Add(20 * time.Minute)
+	clock.Store(&later)
 
 	deadline := time.Now().Add(5 * time.Second)
 	for runner.count() == 0 && time.Now().Before(deadline) {

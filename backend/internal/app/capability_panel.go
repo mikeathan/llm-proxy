@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 
 	"llm-proxy-stacks/sdk"
 
@@ -40,10 +41,25 @@ func capabilityAreasOf(facts func(context.Context, string, string) (capabilities
 			for name := range f.Visible {
 				if !shown[name] {
 					delete(f.Visible, name)
+					f.Fixes[name] = narrowedFix(ctx, name, f.Fixes[name])
 				}
 			}
 		}
 		return capabilities.BuildPanel(f), nil
+	}
+}
+
+// narrowedFix says why a tool the workspace has is not shown to this chat. A fix the panel already knows stands; otherwise the window
+// fit or the agent profile hid it, and the person is told which, because "not available" sent them to a switch that does not exist.
+func narrowedFix(ctx context.Context, name, known string) string {
+	switch {
+	case known != "":
+		return known
+	case models.OnSmallWindow(ctx) && !toolpolicy.KeptOnSmallWindow(name):
+		return fmt.Sprintf("This chat's model has a context window under %d tokens, so this tool is left out. Serve the model with a larger one (--ctx-size %d or more).",
+			toolpolicy.MinFullToolWindow, toolpolicy.MinFullToolWindow)
+	default:
+		return "This chat's agent profile does not include this tool."
 	}
 }
 

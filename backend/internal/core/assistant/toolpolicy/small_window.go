@@ -16,6 +16,9 @@ import (
 // this window derives is on a small window. 16384 is the smallest window the full tool set was seen to work in.
 const smallWindowTokens = 16384
 
+// MinFullToolWindow is smallWindowTokens for callers that tell a person how big a window must be to keep every tool.
+const MinFullToolWindow = smallWindowTokens
+
 // SmallWindowCategories are the tool categories a small-window run keeps. A tool outside the built-in catalog (a
 // stack's or an MCP server's) is not among them.
 var SmallWindowCategories = []string{

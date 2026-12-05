@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"llm-proxy-stacks/sdk"
@@ -94,6 +95,37 @@ func TestCapabilityAreasOf_CutToTheToolsTheChatIsShown(t *testing.T) {
 	}
 	if narrow.Ready >= all.Ready {
 		t.Errorf("a tool the chat is not shown must not read as ready: %d ready of the workspace's %d", narrow.Ready, all.Ready)
+	}
+}
+
+// A tool the workspace has but a small-window chat is not shown says the window is the reason, and how to widen it, not "ask the owner to
+// enable it" (vertex 2026-12-05: Qwen at --ctx-size 8192 lost weather and told the person to switch it on). A profile's hiding says so too.
+func TestCapabilityAreasOf_NamesTheSmallWindowAsTheReason(t *testing.T) {
+	facts := func(context.Context, string, string) (capabilities.Facts, error) {
+		return capabilities.Facts{Visible: map[string]bool{models.ToolWeather: true, models.ToolTopProcesses: true}, Fixes: map[string]string{}, FixTos: map[string]string{}}, nil
+	}
+	fixOf := func(ctx context.Context, tool string) string {
+		t.Helper()
+		p, err := capabilityAreasOf(facts)(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range p.Areas {
+			for _, it := range a.Items {
+				if it.Tool == tool {
+					return it.Fix
+				}
+			}
+		}
+		t.Fatalf("no line for %s", tool)
+		return ""
+	}
+	shown := models.WithShownTools(context.Background(), map[string]bool{models.ToolTopProcesses: true})
+	if got := fixOf(models.WithSmallWindow(shown), models.ToolWeather); !strings.Contains(got, "context window") || !strings.Contains(got, "--ctx-size") {
+		t.Errorf("a small window hid weather, the fix says %q", got)
+	}
+	if got := fixOf(shown, models.ToolWeather); !strings.Contains(got, "agent profile") {
+		t.Errorf("not a small window, so the profile is the reason; the fix says %q", got)
 	}
 }
 

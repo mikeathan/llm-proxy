@@ -38,6 +38,15 @@ func TestGeneralProfile_NeverReshapesAToolAnswerThroughFiles(t *testing.T) {
 	}
 }
 
+// A person who names a connector or service must get the capabilities tool first, not a web search or a fetch from an address service that
+// answers for the wrong place (vertex, 2026-12-05: "use the connector to find the weather" got wttr.in's guess, Gravesend, not Sheffield).
+func TestGeneralProfile_ChecksCapabilitiesBeforeSubstitutingForANamedConnector(t *testing.T) {
+	b, err := BuiltinProfileFiles.ReadFile("profiles/general.md")
+	if err != nil || !strings.Contains(string(b), "call capabilities first") || !strings.Contains(string(b), "never swap in a web search") {
+		t.Error("the General profile lacks the rule to check capabilities when a connector is named")
+	}
+}
+
 func TestLocalTimeBlock(t *testing.T) {
 	// 19:29 UTC on Mon 12 Oct 2026 is 20:29 BST in London.
 	now := time.Date(2026, 10, 12, 19, 29, 0, 0, time.UTC)

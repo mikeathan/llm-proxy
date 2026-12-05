@@ -282,6 +282,8 @@ type Agent struct {
 	reasoningStepDown atomic.Bool
 	// sentChars is the size of the local request last sent (see request_size.go), for matching it to the server's count.
 	sentChars atomic.Int64
+	// smallWindow is set once, when the run is built, if its tools were trimmed to fit a small window (fitToolsToWindow).
+	smallWindow bool
 
 	cachedToolManual    string // cached BuildToolManual output
 	cachedToolReference string // cached BuildNativeToolReference output

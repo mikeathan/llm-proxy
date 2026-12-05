@@ -948,6 +948,9 @@ func (a *Agent) executeTool(ctx context.Context, tc proxy.ToolCall) (any, error)
 // guardrails, the agent profile and the window fit are all applied. A list that fails leaves ctx as it was, and the tool
 // falls back to the registry's own view.
 func (a *Agent) withShownTools(ctx context.Context) context.Context {
+	if a.smallWindow {
+		ctx = models.WithSmallWindow(ctx)
+	}
 	listed, err := a.deps.Provider.ListTools(ctx)
 	if err != nil {
 		a.deps.Logger.Warn("capabilities: could not list the tools this chat is shown", "error", err)
