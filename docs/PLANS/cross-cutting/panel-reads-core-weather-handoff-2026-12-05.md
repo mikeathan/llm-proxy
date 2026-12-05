@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-05, after the vertex chat conv_20261205132249 (a weathe
 
 # A panel reads the weather (handoff, v0.174.0)
 
-**Branch:** `panel-reads-core-weather`, from `origin/main` at v0.173.0. **Nothing is committed or pushed**; the branch still tracks `origin/main`, so set its own upstream when pushing. ADR-0118 is `accepted` (2026-12-05); SPEC-008 is 2.18.
+**Branch:** `panel-reads-core-weather`, from `origin/main` at v0.173.0. **Pushed; PR #378 is open, not merged.** ADR-0118 is `accepted` (2026-12-05); SPEC-008 is 2.18.
 
 ## Built
 1. Agents stack requires the Weather port; the host gives it (`app/stacks.go`). The port carries days (`WeatherDay`).
