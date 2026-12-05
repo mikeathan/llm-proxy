@@ -17,6 +17,7 @@ import (
 	"github.com/mark3labs/mcp-go/client/transport"
 	"github.com/mark3labs/mcp-go/mcp"
 
+	"llm-proxy-stacks/agents/certpin"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -348,7 +349,7 @@ func (c *conn) prepare(ctx context.Context, srv Server) (map[string]string, http
 	if err != nil {
 		return nil, nil, errSignInSet
 	}
-	opts := stacksdk.HTTPOptions{}
+	opts := stacksdk.HTTPOptions{PinSHA256: certpin.PinOf(srv.CertPEM)}
 	if srv.CACert != "" {
 		pem, err := os.ReadFile(srv.CACert)
 		if err != nil {

@@ -88,9 +88,9 @@ function release(): void {
 
 /** The body of a write from the form; the entry's own switch and switched-off tools are kept. */
 export function bodyFromForm(form: McpServerForm, current?: McpServer): McpServerBody {
-  const { secret, ...rest } = form
+  const { secret } = form
   return {
-    ...rest, enabled: current?.enabled ?? true, disabled_tools: current?.disabled_tools ?? [], panel_tools: current?.panel_tools ?? [],
+    name: form.name, url: form.url, trust: form.trust, auth_kind: form.auth_kind, auth_header: form.auth_header, ca_cert: form.ca_cert, cert_pem: form.cert_pem, enabled: current?.enabled ?? true, disabled_tools: current?.disabled_tools ?? [], panel_tools: current?.panel_tools ?? [],
     ...(secret.trim() ? { secret } : {}),
   }
 }
@@ -99,7 +99,7 @@ export function bodyFromForm(form: McpServerForm, current?: McpServer): McpServe
 export function bodyFromServer(server: McpServer, change: Partial<McpServerBody> = {}): McpServerBody {
   return {
     name: server.name, url: server.url, enabled: server.enabled, trust: server.trust, auth_kind: server.auth_kind,
-    auth_header: server.auth_header ?? '', ca_cert: server.ca_cert ?? '', disabled_tools: server.disabled_tools, panel_tools: server.panel_tools ?? [], ...change,
+    auth_header: server.auth_header ?? '', ca_cert: server.ca_cert ?? '', cert_pem: server.cert_pem ?? '', disabled_tools: server.disabled_tools, panel_tools: server.panel_tools ?? [], ...change,
   }
 }
 

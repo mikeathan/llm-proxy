@@ -1,17 +1,17 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends CertificateTarget">
 import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import {
   SOURCE_CERT_FIELDS, SOURCE_CERT_LABEL, SOURCE_CERT_NONE, SOURCE_CERT_ONLY, SOURCE_CERT_PASTE, SOURCE_CERT_PASTE_HINT, SOURCE_CERT_PASTE_LABEL, SOURCE_CERT_REMOVE, SOURCE_CERT_SELF,
   sourceCertExpiry,
 } from "../../constants/panels"
-import type { SourceForm } from "../../types/panels"
+import type { CertificateTarget } from "../../types/panels"
 
 // The Connection's certificate (ADR-0111), only for an https address. Either the source trusts none (the system's certificates are used) or it trusts
 // one: the form holds its text, and `cert_info` says who it names when the server or a "Trust this certificate" button gave it. A certificate pasted by
 // hand is not described until it is saved, because only the server reads it for real.
-const props = defineProps<{ modelValue: SourceForm; error?: string }>()
-const emit = defineEmits<{ (e: "update:modelValue", form: SourceForm): void }>()
+const props = defineProps<{ modelValue: T; error?: string }>()
+const emit = defineEmits<{ (e: "update:modelValue", form: T): void }>()
 
 const https = computed(() => /^https:/i.test(props.modelValue.url.trim()))
 const info = computed(() => (props.modelValue.cert_info && props.modelValue.cert_info.pem.trim() === props.modelValue.cert_pem.trim() ? props.modelValue.cert_info : null))

@@ -74,6 +74,7 @@ func (s *Stack) stopMCP() {
 	s.mu.Unlock()
 	if m != nil {
 		m.pool.Stop()
+		m.reader.Close()
 	}
 }
 
@@ -125,6 +126,7 @@ type serverBody struct {
 	AuthHeader    string   `json:"auth_header"`
 	Secret        *string  `json:"secret"`
 	CACert        string   `json:"ca_cert"`
+	CertPEM       string   `json:"cert_pem"`
 	DisabledTools []string `json:"disabled_tools"`
 	PanelTools    []string `json:"panel_tools"`
 }
@@ -199,7 +201,7 @@ func (b serverBody) entryOf() mcpclient.Server {
 	return mcpclient.Server{
 		Name: b.Name, URL: b.URL, Enabled: enabled, Trust: mcpclient.Trust(b.Trust),
 		Auth:   mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
-		CACert: b.CACert, DisabledTools: b.DisabledTools, PanelTools: b.PanelTools,
+		CACert: b.CACert, CertPEM: b.CertPEM, DisabledTools: b.DisabledTools, PanelTools: b.PanelTools,
 	}.Normalize()
 }
 

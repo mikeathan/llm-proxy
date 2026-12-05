@@ -40,6 +40,31 @@ describe('PanelActions', () => {
     expect(w.emitted('pressed')).toHaveLength(1)
   })
 
+  // Live check 14 of the Tier A handoff: pressing a button twice quickly. The confirmation is awaited before a press is marked as running, so a second
+  // click used to open a second confirmation; now it is ignored while the first is open, and the server still refuses a second press that gets through.
+  it('ignores a second press while the first one is waiting for its confirmation or its answer', async () => {
+    let answerConfirm: (ok: boolean) => void = () => undefined
+    confirmMock.mockImplementation(() => new Promise<boolean>((resolve) => { answerConfirm = resolve }))
+    let finish: (v: { ok: boolean; text: string }) => void = () => undefined
+    service.press.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+    const w = mount(PanelActions, { props: { panelId: 'tv', actions }, global: { stubs: { Icon: true } } })
+    const button = w.get('[data-test="panel-action"]')
+    await button.trigger('click')
+    await button.trigger('click')
+    await flushPromises()
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+    answerConfirm(true)
+    await flushPromises()
+    await button.trigger('click')
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+    finish({ ok: true, text: 'restarted' })
+    await flushPromises()
+    expect(service.press).toHaveBeenCalledTimes(1)
+    await button.trigger('click')
+    await flushPromises()
+    expect(confirmMock).toHaveBeenCalledTimes(2)
+  })
+
   it('says nothing when the passphrase dialog was closed, and shows any other failure', async () => {
     confirmMock.mockResolvedValue(true)
     refused.value = true

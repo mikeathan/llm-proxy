@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import PanelPieces from '../../../components/panels/PanelPieces.vue'
 import type { PieceView } from '../../../types/panels'
@@ -61,5 +61,22 @@ describe('PanelPieces', () => {
     expect(w.text()).toContain('86')
     expect(w.find('[data-test="piece-problem"]').exists()).toBe(false)
     expect(w.get('[data-test="piece-kept"]').text()).toContain('nothing at')
+  })
+
+  // A service that did not answer leaves the last good reading with how old it is (ADR-0113); a reading kept for nothing at its path keeps its old words.
+  it('says how old a kept reading is, and why it was kept', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-05T09:12:00Z'))
+    try {
+      const w = mount(PanelPieces, { props: { pieces: [
+        { kind: 'number', title: 'Blocked', number: 1234, kept: 'the source could not be reached', kept_at: '2026-12-05T09:00:00Z' },
+        { kind: 'number', title: 'Power', number: 9, kept: 'the answer has nothing at "x"' },
+      ] } })
+      const notes = w.findAll('[data-test="piece-kept"]').map((n) => n.text())
+      expect(notes[0]).toMatch(/^Last good reading, 12 minutes? ago\. the source could not be reached$/)
+      expect(notes[1]).toBe('Last reading kept. The latest refresh found nothing: the answer has nothing at "x"')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

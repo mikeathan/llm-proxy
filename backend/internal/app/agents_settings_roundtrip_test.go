@@ -19,7 +19,8 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 		"sources_off": true,
 		"mcp_servers": []mcpclient.Server{{
 			Name: "nh", URL: "http://192.168.50.241/api/mcp", Enabled: true, Trust: mcpclient.TrustAsk,
-			Auth: mcpclient.Auth{Kind: mcpclient.AuthBearer, Sealed: "sealed"}, CACert: "/etc/ca.pem",
+			Auth: mcpclient.Auth{Kind: mcpclient.AuthBasic, Sealed: "sealed"}, CACert: "/etc/ca.pem",
+			CertPEM:       "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
 			DisabledTools: []string{"rm"}, PanelTools: []string{"query_device"},
 		}},
 		"panels_off":    true,
@@ -33,6 +34,9 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 		}, {
 			Name: "router", URL: "http://192.168.1.1", Enabled: true, Auth: mcpclient.Auth{Kind: mcpclient.AuthBasic, Sealed: "sealed"},
 			Reads: []sources.Read{{Name: "status", Path: "/api/status"}},
+		}, {
+			Name: "plex", URL: "http://192.168.1.3:32400", Enabled: true, Auth: mcpclient.Auth{Kind: mcpclient.AuthQuery, Header: "X-Plex-Token", Sealed: "sealed"},
+			Reads: []sources.Read{{Name: "series", Method: "POST", Path: "/graphql", Body: `{"query":"{ series { title } }"}`}},
 		}},
 		"panels": []panels.Panel{{
 			ID: "garden", Title: "Garden", Every: 60, Manual: true, Pieces: []panels.Piece{{

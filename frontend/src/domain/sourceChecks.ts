@@ -10,6 +10,7 @@ export function sourceProblems(f: SourceForm, secretRequired: boolean): SourcePr
   if (f.name.trim() === '') out.push({ field: 'name', text: 'Give the source a name.' })
   if (f.url.trim() === '') out.push({ field: 'url', text: 'Enter its address, for example http://192.168.1.10:9000.' })
   if (f.auth_kind === 'header' && f.auth_header.trim() === '') out.push({ field: 'header', text: 'Name the header the service expects, for example X-API-Key.' })
+  if (f.auth_kind === 'query' && !QUERY_PARAM.test(f.auth_header.trim())) out.push({ field: 'header', text: 'Name the query parameter the service expects the key in, for example X-Plex-Token. It starts with a letter and holds letters, digits, - _ or .' })
   if (f.auth_kind !== 'none' && secretRequired && f.secret === '') out.push({ field: 'secret', text: 'Type the key. It is sealed and never shown again.' })
   if (f.auth_kind === 'basic' && f.secret !== '' && !/^[^:\s][^:]*:/.test(f.secret.trim())) out.push({ field: 'secret', text: 'Type the user and the password with a colon between them, such as admin:password.' })
   if (/^https:/i.test(f.url.trim()) && f.cert_pem.trim() !== '' && !certificateShaped(f.cert_pem)) out.push({ field: 'cert', text: 'Paste the certificate only: the text from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, never a key.' })
@@ -17,8 +18,33 @@ export function sourceProblems(f: SourceForm, secretRequired: boolean): SourcePr
   f.reads.forEach((r, i) => {
     if (r.name.trim() === '') out.push({ field: 'read-name', read: i, text: `Read ${i + 1} needs a name.` })
     if (r.path.trim() === '') out.push({ field: 'read-path', read: i, text: `Read ${i + 1} needs a path, for example /api/status.` })
+    if (f.auth_kind === 'query' && queryNames(r.path).includes(f.auth_header.trim().toLowerCase())) out.push({ field: 'read-path', read: i, text: `Read ${i + 1} names ${f.auth_header.trim()} in its path, which is where the sign-in puts the key: take it out of the path.` })
+    if (r.method === 'POST' && !jsonObjectOrList(r.body)) out.push({ field: 'read-body', read: i, text: `Read ${i + 1} is a POST, so it needs a body written as JSON, for example {"query":"{ series { title } }"}. Never put a key in it.` })
   })
   return out
+}
+
+const QUERY_PARAM = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/
+
+/** The names (lower-case) of the query parameters in a read's path. */
+const queryNames = (path: string): string[] => (path.split('?')[1] ?? '').split('&').filter(Boolean).map((p) => safeDecode((p.split('=')[0] ?? '').replace(/\+/g, ' ')).toLowerCase())
+
+const safeDecode = (text: string): string => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
+/** Whether text is a JSON object or list: the shape of a POST read's body (the server checks it for real, and refuses a key in it). */
+export function jsonObjectOrList(text: string): boolean {
+  try {
+    const v: unknown = JSON.parse(text)
+    return typeof v === 'object' && v !== null
+  } catch {
+    return false
+  }
 }
 
 /** Whether pasted text looks like certificates only: PEM blocks that are all CERTIFICATE (the server reads it for real and refuses a key). */
@@ -29,7 +55,7 @@ export function certificateShaped(text: string): boolean {
 
 /** The problems as one short line: "Still needed: a name, an address". */
 export function stillNeeded(problems: readonly SourceProblem[]): string {
-  const words: Record<SourceProblem['field'], string> = { name: 'a name', url: 'an address', header: 'the header name', secret: 'the key', cert: 'a certificate to paste or none', reads: 'a read', 'read-name': 'a read name', 'read-path': 'a read path' }
+  const words: Record<SourceProblem['field'], string> = { name: 'a name', url: 'an address', header: 'the header name', secret: 'the key', cert: 'a certificate to paste or none', reads: 'a read', 'read-name': 'a read name', 'read-path': 'a read path', 'read-body': 'the JSON body of a POST read' }
   const parts = [...new Set(problems.map((p) => words[p.field]))]
   return parts.length ? `Still needed: ${parts.join(', ')}.` : ''
 }

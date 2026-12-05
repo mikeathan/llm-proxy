@@ -232,7 +232,12 @@ func (c stackCaller) Call(ctx context.Context, tool string, args json.RawMessage
 	if !readable(dataTools(t, set), set.MCPServers)[tool] {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the tool is not offered now: its server or source is off or gone")
 	}
-	return c.s.callTool(ctx, tool, args, 0)
+	res, err := c.s.callTool(ctx, tool, args, 0)
+	if err == nil && res.IsError && strings.HasPrefix(tool, sources.ToolPrefix) && sources.Transient(res.Text) {
+		// A source that did not answer will probably answer at the next refresh: the card keeps its last good reading (ADR-0113).
+		return stacksdk.ToolResult{}, panels.TransientError{Message: res.Text}
+	}
+	return res, err
 }
 
 var _ panels.Caller = stackCaller{}

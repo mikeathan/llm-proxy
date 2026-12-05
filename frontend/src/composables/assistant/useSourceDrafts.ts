@@ -6,7 +6,7 @@ import type { SourceDraft, SourceDraftCard, ToolCardPayload } from '../../types/
 export const SOURCE_DRAFT_KIND = 'source_draft'
 
 const MAX_CARDS = 20
-const AUTH_KINDS = ['none', 'bearer', 'basic', 'header']
+const AUTH_KINDS = ['none', 'bearer', 'basic', 'header', 'query']
 
 const isReadShape = (r: unknown) => isRecord(r) && isText(r.name) && isText(r.path)
   && (r.fields === undefined || (Array.isArray(r.fields) && r.fields.every((f) => isRecord(f) && isText(f.label) && isText(f.path))))

@@ -353,6 +353,11 @@ type PieceView struct {
 	// gap marks a problem that is only "the answer has nothing at the path": the tool answered, but with nothing there yet. Only a gap keeps
 	// the last good reading; a call that failed, or a tool no longer offered, is a problem the owner must see.
 	gap bool
+	// lost marks a problem that is only "the tool did not answer this time" (TransientError): the service will probably answer at the next refresh,
+	// so the last good reading is kept like a gap's, with the time it was read.
+	lost bool
+	// KeptAt is when the reading shown instead of a failed one was read, for a card that says how old it is; zero when nothing is kept.
+	KeptAt time.Time `json:"kept_at,omitempty"`
 	// Kept is why a refresh did not replace this reading: the piece shows its last good reading (with its own time in At) and the reason.
 	Kept string `json:"kept,omitempty"`
 }
@@ -377,12 +382,15 @@ func (v View) KeepReadings(prev View) View {
 	out := v
 	out.Pieces = slices.Clone(v.Pieces)
 	for i, pv := range v.Pieces {
-		if !pv.gap || i >= len(prev.Pieces) {
+		if !(pv.gap || pv.lost) || i >= len(prev.Pieces) {
 			continue
 		}
 		old := prev.Pieces[i]
 		if old.Problem != "" || old.Kind != pv.Kind || old.Title != pv.Title {
 			continue
+		}
+		if old.KeptAt.IsZero() {
+			old.KeptAt = prev.FetchedAt
 		}
 		old.Kept = pv.Problem
 		out.Pieces[i] = old
@@ -411,10 +419,17 @@ func (v View) Health() string {
 	return health
 }
 
+// TransientError is a failure of a tool that will probably pass by itself (a service that is restarting, a network blip): a caller returns it so a
+// panel keeps the last good reading instead of a red card. A refusal is never transient, because only the owner can fix it.
+type TransientError struct{ Message string }
+
+func (e TransientError) Error() string { return e.Message }
+
 // answer is one tool's answer, decoded.
 type answer struct {
-	body    any
-	problem string
+	body      any
+	problem   string
+	transient bool
 }
 
 // Resolve calls each distinct tool and arguments once and draws every piece from the answers.
@@ -482,6 +497,10 @@ func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
 func ask(ctx context.Context, call Caller, pc Piece) answer {
 	res, err := call.Call(ctx, pc.Tool, pc.Args)
 	if err != nil {
+		var blip TransientError
+		if errors.As(err, &blip) {
+			return answer{problem: cut(blip.Message, 200), transient: true}
+		}
 		var coded *stacksdk.Error
 		if errors.As(err, &coded) {
 			return answer{problem: cut(coded.Message, 200)}
@@ -508,7 +527,7 @@ func decode(text string) any {
 func draw(pc Piece, a answer) PieceView {
 	v := PieceView{Kind: pc.Kind, Title: pc.Title, Unit: pc.Unit}
 	if a.problem != "" {
-		v.Problem = a.problem
+		v.Problem, v.lost = a.problem, a.transient
 		return v
 	}
 	got, ok := get(pc.Path, a.body)

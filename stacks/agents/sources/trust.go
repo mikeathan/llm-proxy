@@ -1,10 +1,11 @@
 package sources
 
 import (
-	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"llm-proxy-stacks/agents/certpin"
 )
 
 // The trust check (ADR-0110): a look at a source, or at an API description, that says in fixed words what the owner should know before saving
@@ -55,7 +56,7 @@ func ReviewAddress(raw string, needsKey bool) []Finding {
 		return nil
 	}
 	switch {
-	case base.Scheme == "http" && !isLANHost(base.Hostname()):
+	case base.Scheme == "http" && !certpin.IsLANHost(base.Hostname()):
 		return []Finding{{LevelWarn, "This address is on the internet over plain http: anyone on the way can read what is sent and received" + keyClause(needsKey) + ". Use https if the service offers it."}}
 	case base.Scheme == "http" && needsKey:
 		return []Finding{{LevelNote, "The sign-in value is sent over plain http on your own network: anyone who can see this network's traffic can read it."}}
@@ -100,15 +101,6 @@ func tokenInQuery(path string) bool {
 		}
 	}
 	return false
-}
-
-// isLANHost says the host is this computer or on a private network: a private, loopback or link-local address, a name with no dot, or .local.
-func isLANHost(host string) bool {
-	if a, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
-		return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast()
-	}
-	h := strings.ToLower(host)
-	return !strings.Contains(h, ".") || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".lan") || strings.HasSuffix(h, ".home.arpa")
 }
 
 // ReviewDescription says what an API description tells the owner beyond its reads: how many operations change things (which no read can

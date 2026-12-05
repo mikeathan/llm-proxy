@@ -5,12 +5,12 @@ import FormField from "../common/forms/FormField.vue"
 import SourceTestResult from "./SourceTestResult.vue"
 import { labelOf } from "../../domain/sources"
 import { SOURCE_FROM_HINT, SOURCE_FROM_LABEL, SOURCE_FROM_NONE } from "../../constants/agentHousekeeping"
-import { SOURCE_FIELDS_LABEL, SOURCE_PATH_ADD, SOURCE_PATH_ADVANCED, SOURCE_READ_NAME, SOURCE_READ_PATH, SOURCE_READ_TEST, SOURCE_UNIT_HINT, SOURCE_VALUES_NONE } from "../../constants/panels"
-import type { SourceCertificate, SourceReadForm, SourceTestAnswer } from "../../types/panels"
+import { SOURCE_FIELDS_LABEL, SOURCE_METHOD_LABELS, SOURCE_PATH_ADD, SOURCE_PATH_ADVANCED, SOURCE_READ_BODY, SOURCE_READ_BODY_HINT, SOURCE_READ_METHOD, SOURCE_READ_NAME, SOURCE_READ_PATH, SOURCE_READ_TEST, SOURCE_UNIT_HINT, SOURCE_VALUES_NONE } from "../../constants/panels"
+import type { SourceCertificate, SourceMethod, SourceReadForm, SourceTestAnswer } from "../../types/panels"
 
 // The one read that is open in a source: its name, its path under the address, a test, and the values it picks out of the answer. Values are
 // picked by clicking them in the answer a test shows; a path can also be typed (under Advanced). Each picked value has a label and a unit.
-const props = defineProps<{ modelValue: SourceReadForm; index: number; removable: boolean; canTest: boolean; testing: boolean; test: SourceTestAnswer | null; others?: string[]; errors?: { name?: string; path?: string } }>()
+const props = defineProps<{ modelValue: SourceReadForm; index: number; removable: boolean; canTest: boolean; testing: boolean; test: SourceTestAnswer | null; others?: string[]; errors?: { name?: string; path?: string; body?: string } }>()
 const emit = defineEmits<{ (e: "update:modelValue", read: SourceReadForm): void; (e: "test"): void; (e: "remove"): void; (e: "trust", certificate: SourceCertificate): void }>()
 
 const MAX_FIELDS = 16
@@ -18,6 +18,10 @@ const set = <K extends keyof SourceReadForm>(key: K, value: SourceReadForm[K]) =
 const name = computed({ get: () => props.modelValue.name, set: (v: string) => set("name", v) })
 const path = computed({ get: () => props.modelValue.path, set: (v: string) => set("path", v) })
 const from = computed({ get: () => props.modelValue.from, set: (v: string) => set("from", v) })
+const method = computed({ get: () => props.modelValue.method, set: (v: SourceMethod) => set("method", v) })
+const body = computed({ get: () => props.modelValue.body, set: (v: string) => set("body", v) })
+// A read that follows another stays a GET: only its path takes the first read's values, a body is fixed.
+const canPost = computed(() => !props.modelValue.from)
 const n = computed(() => props.index + 1)
 const typed = ref("")
 
@@ -49,6 +53,20 @@ const testable = computed(() => props.canTest && !props.testing && props.modelVa
         <BaseButton variant="secondary" size="sm" :loading="testing" :disabled="!testable" data-test="source-read-test" @click="emit('test')">{{ SOURCE_READ_TEST }}</BaseButton>
         <BaseButton v-if="removable" variant="ghost" size="sm" icon="close" icon-only :label="`Remove read ${n}`" data-test="source-read-remove" @click="emit('remove')" />
       </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2" data-test="source-read-method">
+      <label class="text-[length:var(--text-small)] font-medium text-secondary" :for="`read-method-${n}`">{{ SOURCE_READ_METHOD }}</label>
+      <select :id="`read-method-${n}`" v-model="method" class="form-control w-auto font-mono" :disabled="!canPost && method === 'GET'" data-test="source-read-method-select">
+        <option v-for="m in (['GET', 'POST'] as const)" :key="m" :value="m">{{ SOURCE_METHOD_LABELS[m] }}</option>
+      </select>
+    </div>
+    <div v-if="method === 'POST'" class="flex flex-col gap-1" data-test="source-read-body">
+      <FormField :label="SOURCE_READ_BODY" :hint="SOURCE_READ_BODY_HINT" :error="errors?.body">
+        <template #default="{ id, describedBy }">
+          <textarea :id="id" v-model="body" rows="4" class="form-control font-mono text-[length:var(--text-small)]" placeholder='{"query":"{ series { title } }"}' spellcheck="false" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="errors?.body ? 'true' : undefined" data-test="source-read-body-text"></textarea>
+        </template>
+      </FormField>
     </div>
 
     <div v-if="others?.length" class="flex flex-wrap items-center gap-2" data-test="source-read-from">

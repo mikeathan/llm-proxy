@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"llm-proxy-stacks/agents/certpin"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -24,23 +25,28 @@ type ToolView struct {
 
 // View is one server as the screen shows it: what the owner set (never the sign-in value) and how the connection is doing.
 type View struct {
-	Name          string     `json:"name"`
-	URL           string     `json:"url"`
-	Enabled       bool       `json:"enabled"`
-	Trust         Trust      `json:"trust"`
-	AuthKind      AuthKind   `json:"auth_kind"`
-	AuthHeader    string     `json:"auth_header,omitempty"`
-	HasSecret     bool       `json:"has_secret"`
-	CACert        string     `json:"ca_cert,omitempty"`
-	Status        string     `json:"status"`
-	Problem       string     `json:"problem,omitempty"`
-	ProblemCode   string     `json:"problem_code,omitempty"`
-	ServerName    string     `json:"server_name,omitempty"`
-	ServerVersion string     `json:"server_version,omitempty"`
-	Protocol      string     `json:"protocol,omitempty"`
-	Transport     string     `json:"transport,omitempty"`
-	Instructions  string     `json:"instructions,omitempty"`
-	Tools         []ToolView `json:"tools"`
+	Name       string   `json:"name"`
+	URL        string   `json:"url"`
+	Enabled    bool     `json:"enabled"`
+	Trust      Trust    `json:"trust"`
+	AuthKind   AuthKind `json:"auth_kind"`
+	AuthHeader string   `json:"auth_header,omitempty"`
+	HasSecret  bool     `json:"has_secret"`
+	CACert     string   `json:"ca_cert,omitempty"`
+	// CertPEM is the one certificate the server must present, and Certificate says who it names, for the screen; Untrusted is set on a test whose
+	// problem is the server's certificate, with the one it presented (ADR-0113).
+	CertPEM       string               `json:"cert_pem,omitempty"`
+	Certificate   *certpin.Certificate `json:"certificate,omitempty"`
+	Untrusted     *UntrustedView       `json:"untrusted,omitempty"`
+	Status        string               `json:"status"`
+	Problem       string               `json:"problem,omitempty"`
+	ProblemCode   string               `json:"problem_code,omitempty"`
+	ServerName    string               `json:"server_name,omitempty"`
+	ServerVersion string               `json:"server_version,omitempty"`
+	Protocol      string               `json:"protocol,omitempty"`
+	Transport     string               `json:"transport,omitempty"`
+	Instructions  string               `json:"instructions,omitempty"`
+	Tools         []ToolView           `json:"tools"`
 	// DisabledTools are the tools the owner switched off, kept here so a screen can send them back while the server is down and lists none.
 	DisabledTools []string `json:"disabled_tools"`
 	// PanelTools are the tools of a server set to Ask that panels may read, kept for the same reason.
@@ -314,8 +320,28 @@ func problemOfInvalid(s Server) string {
 	return ""
 }
 
+// UntrustedView is the certificate a server presented that was not trusted, and whether another one was trusted before.
+type UntrustedView struct {
+	Certificate certpin.Certificate `json:"certificate"`
+	Changed     bool                `json:"changed,omitempty"`
+}
+
+// untrustedOf is the offer in a failed connection, or nil when the failure is not an untrusted certificate the owner may trust.
+func untrustedOf(err error, s Server) *UntrustedView {
+	failure, ok := certpin.Untrusted(err, s.URL, s.CertPEM, time.Now())
+	var u *certpin.UntrustedError
+	if !ok || !errors.As(failure, &u) {
+		return nil
+	}
+	return &UntrustedView{Certificate: u.Cert, Changed: u.Changed}
+}
+
 func viewOf(s Server) View {
-	return View{
+	var trusted *certpin.Certificate
+	if c, err := certpin.Parse(s.CertPEM, time.Now()); err == nil {
+		trusted = &c
+	}
+	return View{CertPEM: s.CertPEM, Certificate: trusted,
 		Name: s.Name, URL: s.URL, Enabled: s.Enabled, Trust: s.Trust, AuthKind: s.Auth.Kind, AuthHeader: s.Auth.Header,
 		HasSecret: s.Auth.Sealed != "", CACert: s.CACert, Tools: []ToolView{}, DisabledTools: append([]string{}, s.DisabledTools...),
 		PanelTools: append([]string{}, s.PanelTools...),
@@ -357,6 +383,7 @@ func (p *Pool) Test(ctx context.Context, s Server) View {
 	cli, closeConn, err := c.connect(ctx)
 	if err != nil {
 		v.Status, v.Problem, v.ProblemCode = string(StatusStopped), classify(err).Words(), string(classify(err))
+		v.Untrusted = untrustedOf(err, s)
 		return v
 	}
 	defer c.drop(cli, closeConn)

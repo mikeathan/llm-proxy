@@ -13,6 +13,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
+
+	"llm-proxy-stacks/agents/certpin"
 )
 
 // Trust says whether the owner approves each call of a server's tools.
@@ -33,23 +36,30 @@ const (
 	AuthBearer AuthKind = "bearer" // Authorization: Bearer <value>
 	AuthHeader AuthKind = "header" // one named header with the value
 	AuthBasic  AuthKind = "basic"  // Authorization: Basic <user:password, encoded>; the sealed value is typed as user:password
+	// AuthQuery sends the value as one named query parameter (Plex, older Pi-hole). It puts a key in a URL, so only an HTTP source offers it: the
+	// address saved never holds it, the request adds it, and every failure of a read is a fixed phrase (ADR-0114).
+	AuthQuery AuthKind = "query"
 )
 
 // Auth is a server's sign-in. Sealed is the value encrypted with the vault (the stack never stores it in the clear); it is never sent to the screen.
 type Auth struct {
-	Kind   AuthKind `json:"kind"`
-	Header string   `json:"header,omitempty"`
-	Sealed string   `json:"sealed,omitempty"`
+	Kind AuthKind `json:"kind"`
+	// Header is the name of the header (kind header) or of the query parameter (kind query); empty for every other kind.
+	Header string `json:"header,omitempty"`
+	Sealed string `json:"sealed,omitempty"`
 }
 
 // Server is one MCP server the owner listed, as the stack's settings keep it.
 type Server struct {
-	Name          string   `json:"name"`
-	URL           string   `json:"url"`
-	Enabled       bool     `json:"enabled"`
-	Trust         Trust    `json:"trust,omitempty"`
-	Auth          Auth     `json:"auth,omitzero"`
-	CACert        string   `json:"ca_cert,omitempty"`
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	Enabled bool   `json:"enabled"`
+	Trust   Trust  `json:"trust,omitempty"`
+	Auth    Auth   `json:"auth,omitzero"`
+	CACert  string `json:"ca_cert,omitempty"`
+	// CertPEM is the one certificate an https server must present (certpin, ADR-0111): public text, kept beside the address. It replaces the
+	// chain and the name check for this server, so it cannot be set together with CACert.
+	CertPEM       string   `json:"cert_pem,omitempty"`
 	DisabledTools []string `json:"disabled_tools,omitempty"`
 	// PanelTools are the tools of a server set to Ask that panels may read without asking (ADR-0099). A chat still asks before each call;
 	// on a server set to Allow the list changes nothing.
@@ -64,6 +74,7 @@ const (
 	maxDisabledTools  = 256
 	maxToolNameLen    = 128
 	maxHeaderNameLen  = 64
+	maxParamNameLen   = 40
 	toolNamePrefix    = "mcp__"
 	toolNameSeparator = "__"
 	hashLen           = 6
@@ -72,6 +83,7 @@ const (
 var (
 	namePattern   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
 	headerPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+	paramPattern  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,39}$`)
 	// headersOwned are the headers the client sets itself; a server entry may not override one.
 	headersOwned = []string{"host", "content-length", "content-type", "accept", "mcp-session-id", "mcp-protocol-version", "transfer-encoding", "connection", "upgrade", "cookie", "origin", "last-event-id"}
 )
@@ -85,6 +97,7 @@ func invalid(format string, a ...any) error {
 
 // Normalize returns the entry with the defaults filled in: Ask when no trust is set (or an unknown one), no sign-in when none is set.
 func (s Server) Normalize() Server {
+	s.CertPEM = certpin.Canonical(s.CertPEM)
 	if s.Trust != TrustAllow {
 		s.Trust = TrustAsk
 	}
@@ -105,6 +118,9 @@ func (s Server) Validate() error {
 	if s.Trust != "" && s.Trust != TrustAsk && s.Trust != TrustAllow {
 		return invalid("trust must be %q or %q", TrustAsk, TrustAllow)
 	}
+	if s.Auth.Kind == AuthQuery {
+		return invalid("an MCP server's key goes in a header: a key in the address would be printed by any error or log line that shows the address")
+	}
 	if err := s.Auth.Validate(); err != nil {
 		return err
 	}
@@ -113,6 +129,9 @@ func (s Server) Validate() error {
 
 // validateLimits holds the certificate authority path and the list of tools switched off to their bounds.
 func (s Server) validateLimits() error {
+	if err := s.validateCertificate(); err != nil {
+		return err
+	}
 	if len(s.CACert) > maxPathLen || (s.CACert != "" && !strings.HasPrefix(s.CACert, "/")) {
 		return invalid("the certificate authority file must be an absolute path")
 	}
@@ -120,6 +139,24 @@ func (s Server) validateLimits() error {
 		return err
 	}
 	return validToolNames(s.PanelTools, "read by panels")
+}
+
+// validateCertificate checks the pinned certificate: PEM text that holds only a certificate, on an https address, and not beside an authority file (the
+// pin replaces the chain, so the two cannot both say who to trust).
+func (s Server) validateCertificate() error {
+	if s.CertPEM == "" {
+		return nil
+	}
+	if !strings.HasPrefix(strings.ToLower(s.URL), "https://") {
+		return invalid("a trusted certificate belongs to an https address")
+	}
+	if s.CACert != "" {
+		return invalid("a trusted certificate and a certificate authority file are two ways to say who to trust: set one")
+	}
+	if _, err := certpin.Parse(s.CertPEM, time.Time{}); err != nil {
+		return invalid("%s", certpin.Words(err))
+	}
+	return nil
 }
 
 // validToolNames holds one list of a server's tool names to its bounds; what says what the list is for, in the refusal.
@@ -163,10 +200,22 @@ func (a Auth) Validate() error {
 		if !headerPattern.MatchString(a.Header) || slices.Contains(headersOwned, strings.ToLower(a.Header)) {
 			return invalid("the header name must be letters, digits and hyphens, at most %d characters, and not one the client sets itself", maxHeaderNameLen)
 		}
+	case AuthQuery:
+		if !paramPattern.MatchString(a.Header) {
+			return invalid("the query parameter's name must start with a letter, hold letters, digits, - _ or ., and be at most %d characters", maxParamNameLen)
+		}
 	default:
-		return invalid("the sign-in must be %q, %q, %q or %q", AuthNone, AuthBearer, AuthBasic, AuthHeader)
+		return invalid("the sign-in must be %q, %q, %q, %q or %q", AuthNone, AuthBearer, AuthBasic, AuthHeader, AuthQuery)
 	}
 	return nil
+}
+
+// QueryParam is the name of the query parameter that carries the key, or "" when the sign-in is not a key in the query.
+func (a Auth) QueryParam() string {
+	if a.Kind == AuthQuery {
+		return a.Header
+	}
+	return ""
 }
 
 // Headers returns the request headers for an opened secret. An empty secret on a kind that needs one is an error: a half-set sign-in never goes out as none.
@@ -190,16 +239,24 @@ func (a Auth) Headers(secret string) (map[string]string, error) {
 			return nil, invalid("the header value is missing")
 		}
 		return map[string]string{a.Header: secret}, nil
+	case AuthQuery:
+		// No header: the request adds the key to its query. An empty key is still refused here, so a half-set sign-in never goes out as none.
+		if secret == "" {
+			return nil, invalid("the key is missing")
+		}
+		return nil, nil
 	}
 	return nil, invalid("the sign-in kind is unknown")
 }
 
 // NeedsSecret reports whether the sign-in kind carries a value.
-func (a Auth) NeedsSecret() bool { return a.Kind == AuthBearer || a.Kind == AuthBasic || a.Kind == AuthHeader }
+func (a Auth) NeedsSecret() bool {
+	return a.Kind == AuthBearer || a.Kind == AuthBasic || a.Kind == AuthHeader || a.Kind == AuthQuery
+}
 
 // sameConnection reports whether two entries open the same connection: when it is true a change between them needs no reconnect.
 func (s Server) sameConnection(o Server) bool {
-	return s.URL == o.URL && s.Auth == o.Auth && s.CACert == o.CACert && s.Enabled == o.Enabled
+	return s.URL == o.URL && s.Auth == o.Auth && s.CACert == o.CACert && s.CertPEM == o.CertPEM && s.Enabled == o.Enabled
 }
 
 // IsToolName says name is shaped like a server tool's offered name (never a guide's, which has its own prefix).

@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"llm-proxy-stacks/agents/certpin"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -81,8 +82,8 @@ func TestFetch_AnUnknownCertificateIsHandedOnForTheOwnerToTrust(t *testing.T) {
 	srv, certPEM, hits := tlsService(t)
 	src := Source{Name: "pt", URL: srv.URL, Enabled: true, Reads: one("/api/stacks")}
 	_, err := tlsReader().Fetch(context.Background(), src, src.Reads[0])
-	var u *UntrustedError
-	if !errors.Is(err, ErrUntrusted) || !errors.As(err, &u) {
+	var u *certpin.UntrustedError
+	if !errors.Is(err, certpin.ErrUntrusted) || !errors.As(err, &u) {
 		t.Fatalf("an unknown certificate is its own failure, not 'could not be reached': %v", err)
 	}
 	if strings.TrimSpace(u.Cert.PEM) != certPEM[:len(certPEM)-1] || u.Changed || u.Cert.Fingerprint == "" {
@@ -112,7 +113,7 @@ func TestFetch_ATrustedCertificateIsAcceptedAndAnotherOneIsSaid(t *testing.T) {
 	defer other.Close()
 	src.URL = other.URL
 	_, err := tlsReader().Fetch(context.Background(), src, src.Reads[0])
-	var u *UntrustedError
+	var u *certpin.UntrustedError
 	if !errors.As(err, &u) || !u.Changed {
 		t.Errorf("another certificate than the trusted one is a change, with the new one handed on: %v", err)
 	}
@@ -150,7 +151,7 @@ func TestValidate_ACertificateIsOnlyACertificateOnAnHTTPSAddress(t *testing.T) {
 		"only a key":           {pem: key},
 		"not PEM":              {pem: "hello"},
 		"a damaged one":        {pem: "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"},
-		"too large":            {pem: strings.Repeat("A", maxCertPEMLen+1)},
+		"too large":            {pem: strings.Repeat("A", 8*1024+1)},
 		"on plain http":        {pem: certPEM, url: "http://192.168.50.10:9000"},
 		"nothing (the system)": {pem: "", ok: true},
 	}
@@ -173,14 +174,14 @@ func TestValidate_ACertificateIsOnlyACertificateOnAnHTTPSAddress(t *testing.T) {
 
 func TestCertificate_SaysWhoItNamesAndWhenItEnds(t *testing.T) {
 	_, certPEM, _ := tlsService(t)
-	c, err := ParseCertificate(certPEM, time.Now())
+	c, err := certpin.Parse(certPEM, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(c.Fingerprint) != 95 || c.Expired || c.Expires.IsZero() {
 		t.Errorf("a fingerprint of 32 pairs, not expired: %+v", c)
 	}
-	if late, _ := ParseCertificate(certPEM, c.Expires.Add(time.Hour)); !late.Expired {
+	if late, _ := certpin.Parse(certPEM, c.Expires.Add(time.Hour)); !late.Expired {
 		t.Error("a certificate past its end date says so")
 	}
 }
@@ -194,13 +195,13 @@ func TestUntrusted_ACertificateIsOfferedOnlyForAnAddressOnTheOwnersNetwork(t *te
 	}
 	failure := &url.Error{Op: "Get", URL: "https://x", Err: &tls.CertificateVerificationError{UnverifiedCertificates: []*x509.Certificate{leaf}, Err: errors.New("unknown authority")}}
 	for url, offered := range map[string]bool{"https://192.168.50.10:9443": true, "https://portainer.local": true, "https://127.0.0.1:1": true, "https://bank.example.com": false, "https://8.8.8.8": false} {
-		got, ok := untrusted(failure, Source{URL: url}, time.Now())
-		var u *UntrustedError
-		if !ok || !errors.Is(got, ErrUntrusted) || errors.As(got, &u) != offered {
+		got, ok := certpin.Untrusted(failure, url, "", time.Now())
+		var u *certpin.UntrustedError
+		if !ok || !errors.Is(got, certpin.ErrUntrusted) || errors.As(got, &u) != offered {
 			t.Errorf("%s: offered=%v, got %v", url, offered, got)
 		}
 	}
-	if _, ok := untrusted(errors.New("connection refused"), Source{URL: "https://192.168.50.10"}, time.Now()); ok {
+	if _, ok := certpin.Untrusted(errors.New("connection refused"), "https://192.168.50.10", "", time.Now()); ok {
 		t.Error("only a certificate failure is one")
 	}
 }

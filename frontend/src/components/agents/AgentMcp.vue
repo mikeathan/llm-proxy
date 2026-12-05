@@ -44,7 +44,7 @@ function openAdd(): void {
 function openEdit(server: McpServer): void {
   m.actionError.value = ""
   m.clearTest(server.name)
-  form.value = { name: server.name, url: server.url, trust: server.trust, auth_kind: server.auth_kind, auth_header: server.auth_header ?? "", secret: "", ca_cert: server.ca_cert ?? "" }
+  form.value = { name: server.name, url: server.url, trust: server.trust, auth_kind: server.auth_kind, auth_header: server.auth_header ?? "", secret: "", ca_cert: server.ca_cert ?? "", cert_pem: server.cert_pem ?? "", ...(server.certificate ? { cert_info: server.certificate } : {}) }
   editing.value = server.name
 }
 
