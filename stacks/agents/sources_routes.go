@@ -460,11 +460,11 @@ func (s *Stack) persistSources(ctx context.Context, t *toolsState, list []source
 }
 
 // proposeSourceDescription tells the model what a source is and that it never holds the key.
-const proposeSourceDescription = "Draft an HTTP source for the owner to set up: a service on their network or the internet " +
-	"with one base address and named reads, each a GET path under it (with its query) and optionally the values to pick out of its JSON answer " +
-	"(paths: keys joined by dots, [n] for a position, [*] for every item). Never ask for or put a key or token anywhere: the owner types it in the form. " +
-	"To add a read to a saved source, give its name and address and only the new reads; the rest is kept. " +
+const proposeSourceDescription = "Draft an HTTP source for the owner to set up: a service with one base address and named reads, each a GET path under it and optionally the values to pick out of its JSON answer " +
+	"(paths: keys joined by dots, [n] for a position, [*] for every item). Never put a key or token anywhere: the owner types it in the form. " +
+	"To add a read to a saved source, give its name, address and only the new reads. " +
 	"For a list, pick only the values the answer needs (list[*].field, and a total if any); a time or size number gets the unit the service sends (ticks, ms, s, min, h, d, B, KB…TB), never your conversion. The owner tests and saves the card; this tool saves and reads nothing. " +
+	"Not for weather: panels read it as the weather tool; never look the place up. " +
 	"Draft when the owner asks for a source or a read, or no saved read can answer. " + stacksdk.DraftFixRule
 
 // sourceFull is propose_source's answer when the reads it adds would take a saved source past its bound.

@@ -3,6 +3,10 @@ package capabilities
 import (
 	"fmt"
 	"strings"
+
+	"llm-proxy-stacks/sdk"
+
+	"llm-proxy/models"
 )
 
 // The services area (ADR-0099): the owner's own MCP servers and HTTP sources, each a line with how it stands, what it offers and sentences to
@@ -48,9 +52,13 @@ type Part struct {
 
 func servicesArea(f Facts) Area {
 	a := Area{ID: areaServices, Title: "Your services", Summary: servicesSummary(f.Services)}
+	if f.Visible[models.ToolWeather] {
+		a.Items = append(a.Items, weatherItem(f))
+		a.Summary = servicesSummary(append([]Service{{Status: ServiceReady}}, f.Services...))
+	}
 	if len(f.Services) == 0 {
-		a.Items = []Item{{Label: "Connect a service (an MCP server or an HTTP source)", Status: StatusOff,
-			Fix: "Add one under Agents, Tools. Then the assistant can read it, and draft panels from it.", FixTo: FixToAgentTools}}
+		a.Items = append(a.Items, Item{Label: "Connect a service (an MCP server or an HTTP source)", Status: StatusOff,
+			Fix: "Add one under Agents, Tools. Then the assistant can read it, and draft panels from it.", FixTo: FixToAgentTools})
 		return a
 	}
 	for _, sv := range f.Services {
@@ -178,4 +186,18 @@ func firstWords(s, fallback string) string {
 		return s
 	}
 	return fallback
+}
+
+// weatherPanelSay is the sentence that asks for a panel from the weather, which a panel reads as a built-in read (ADR-0118).
+const weatherPanelSay = "Make a dashboard panel with today's weather"
+
+// weatherItem is the built-in weather line: not a server or a source the owner connected, but the weather they set up once, which the chat, an
+// automation and a dashboard panel can all read. It is listed here so the assistant finds it where it looks for what the owner can read.
+func weatherItem(f Facts) Item {
+	it := Item{Label: "Read the weather at your saved place (built in)", Status: StatusReady, Tool: models.ToolWeather,
+		Detail: "Chat, automations and dashboard panels can read it; it needs no source or server.", Try: "Will it rain today?"}
+	if f.Visible[stacksdk.ProposePanelTool] {
+		it.More = []Hint{{Say: weatherPanelSay}}
+	}
+	return it
 }

@@ -442,6 +442,9 @@ func (s *AppServices) newAgentsHost(policy agentsPolicy, notify func(ctx context
 		HTTP:  stackport.HTTP{Dial: refuseWhileLockedDown(ports.Dial, s.AppCtx.LockedDown)},
 		// A value watch tells the owner in fixed words around their own label and numbers, through the connectors they enabled (ADR-0110).
 		Notify: s.notifyPort(),
+		// A panel may read the weather of the owner's saved place, cache only and without the place's name: the one core read it is given (ADR-0118).
+		// s.weather must already be built: wireWeather runs before wireNetaudit (bootstrap.go), and a nil service would panic on the first refresh.
+		Weather: stackport.Weather{Source: s.weather},
 	}
 	h, err := newStackHost(st, host)
 	if err != nil {

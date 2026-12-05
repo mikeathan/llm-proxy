@@ -343,9 +343,9 @@ func TestStack_ManifestIsValidAndItsPortsArePinned(t *testing.T) {
 	if m.Settings.Key != "agents" || len(m.Storage) != 4 || m.Storage[0] != "agent-watch.json" || m.Storage[1] != LedgerFile || m.Storage[2] != UsageFile || m.Storage[3] != ValuesFile {
 		t.Errorf("the settings key and the file are unchanged from before the stack: %q %v", m.Settings.Key, m.Storage)
 	}
-	want := []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify}
+	want := []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify, stacksdk.PortWeather}
 	if strings.Join(m.Requires, ",") != strings.Join(want, ",") {
-		t.Errorf("requires %v; want exactly %v (no direct dial, no fetch, no program: the guarded client is the only way out)", m.Requires, want)
+		t.Errorf("requires %v; want exactly %v (no direct dial, no fetch, no program: the guarded client is the only way out; weather is the one read the core hands over, read-only, ADR-0118)", m.Requires, want)
 	}
 	if !m.DynamicTools {
 		t.Error("the Tools layer offers tools the core did not list at start")

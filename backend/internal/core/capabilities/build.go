@@ -54,6 +54,9 @@ func panelItem(f Facts) Item {
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Make a dashboard panel that shows "
+	if f.Visible[models.ToolWeather] {
+		it.More = append(it.More, Hint{Say: weatherPanelSay})
+	}
 	for _, sv := range f.Services {
 		if len(it.More) == maxPanelExamples {
 			break

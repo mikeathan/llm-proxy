@@ -71,3 +71,32 @@ func TestBuildArea_PanelExamplesNameTheOwnersServices(t *testing.T) {
 		t.Errorf("more = %v", got)
 	}
 }
+
+// The weather the owner set up is found where the owner's services are listed, and a panel can be asked for from it: the assistant should not need
+// to probe five tools to learn that (ADR-0118).
+func TestServicesArea_ListsTheBuiltInWeatherAndOffersAPanelFromIt(t *testing.T) {
+	v := visibleAll()
+	v[models.ToolWeather] = true
+	v[stacksdk.ProposePanelTool] = true
+	p := BuildPanel(Facts{Workspace: "ws", Visible: v})
+	w := item(t, p, areaServices, "Read the weather")
+	if w.Status != StatusReady || w.Tool != models.ToolWeather || w.Try == "" || !strings.Contains(w.Detail, "panels") {
+		t.Errorf("the weather line: %+v", w)
+	}
+	if !slices.Contains(says(w.More), "Make a dashboard panel with today's weather") {
+		t.Errorf("a panel is offered from it: %v", says(w.More))
+	}
+	if panel := item(t, p, AreaBuild, "Make a dashboard panel"); !slices.Contains(says(panel.More), "Make a dashboard panel with today's weather") {
+		t.Errorf("the Build line offers it first: %v", says(panel.More))
+	}
+
+	delete(v, models.ToolWeather)
+	p = BuildPanel(Facts{Workspace: "ws", Visible: v})
+	for _, a := range p.Areas {
+		for _, it := range a.Items {
+			if a.ID == areaServices && strings.Contains(it.Label, "weather") {
+				t.Errorf("a chat that is not shown the weather tool is not told of it: %+v", it)
+			}
+		}
+	}
+}

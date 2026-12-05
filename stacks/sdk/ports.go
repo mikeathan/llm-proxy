@@ -837,11 +837,36 @@ type WeatherHour struct {
 	WindKmh        float64 `json:"wind_kmh,omitempty"`
 }
 
-// WeatherView is the answer of the Weather port: the place's name as the owner picked it, the next hours (temperatures in °C), the service's attribution,
-// and, when a refresh failed and this is the last good forecast, Stale with its age in minutes.
+// MaxWeatherDays bounds the days one answer carries, the same bound the core's own reading keeps.
+const MaxWeatherDays = 5
+
+// WeatherDay is the weather for one day: Date is YYYY-MM-DD in the place's own time, Condition one of the core's words, and a high, low or chance of
+// rain the service did not give is not known (its Has flag is false and the number beside it must not be shown).
+type WeatherDay struct {
+	Date          string  `json:"date"`
+	Condition     string  `json:"condition"`
+	HasHigh       bool    `json:"has_high,omitempty"`
+	High          float64 `json:"high,omitempty"`
+	HasLow        bool    `json:"has_low,omitempty"`
+	Low           float64 `json:"low,omitempty"`
+	HasRainChance bool    `json:"has_rain_chance,omitempty"`
+	RainChance    float64 `json:"rain_chance,omitempty"`
+}
+
+// The keys of one hour and one day in the weather an agent reads: the assistant's weather tool and a dashboard panel's weather read both answer
+// {"hours":[...],"days":[...]} with these keys (a value that is not known is left out), so a path the model tried in chat reads the same value in a panel
+// (ADR-0118). A test on each side holds its answer to these lists.
+var (
+	WeatherAnswerHourKeys = []string{"time", "condition", "temperature", "rain_chance", "wind_kmh"}
+	WeatherAnswerDayKeys  = []string{"date", "condition", "high", "low", "rain_chance"}
+)
+
+// WeatherView is the answer of the Weather port: the place's name as the owner picked it, the next hours (temperatures in °C), the coming days, the
+// service's attribution, and, when a refresh failed and this is the last good forecast, Stale with its age in minutes.
 type WeatherView struct {
 	Place       string        `json:"place"`
 	Hours       []WeatherHour `json:"hours"`
+	Days        []WeatherDay  `json:"days,omitempty"`
 	Attribution string        `json:"attribution"`
 	Stale       bool          `json:"stale,omitempty"`
 	AgeMinutes  int           `json:"age_minutes,omitempty"`
@@ -1080,5 +1105,5 @@ type ServicePart struct {
 // PortTypes are the request, result and event types that cross a port. A test checks that each is plain data and survives a JSON
 // round trip (Constitution IV.6).
 func PortTypes() []any {
-	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ToolCard{}, Service{}, ServicePart{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeWeather{}, BriefNoticeRequest{}}
+	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ToolCard{}, Service{}, ServicePart{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherDay{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeWeather{}, BriefNoticeRequest{}}
 }
