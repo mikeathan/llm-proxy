@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, onUnmounted, ref, watch } from "vue"
 import { useRoute } from "vue-router"
 import RunActivityPill from "./RunActivityPill.vue"
 import HostStats from "./HostStats.vue"
@@ -7,6 +7,7 @@ import BrandMark from "./BrandMark.vue"
 import WorkspaceSwitcher from "./WorkspaceSwitcher.vue"
 import { PRODUCT_NAME } from "../../config/brand"
 import { homeLocation } from "../../utils/navigation"
+import { useHeaderSections } from "../../composables/ui/useHeaderSections"
 
 // The top strip: where you are, plus the host stats and the global run pill,
 // visible on every destination (plan D10). Navigation lives in AppSidebar (a wide
@@ -14,7 +15,7 @@ import { homeLocation } from "../../utils/navigation"
 // since the rail is hidden. The strip sits above the phone's bottom bar so the bottom
 // sheets its controls open (stats, runs, workspaces) cover the bar.
 
-defineProps<{
+const props = defineProps<{
   mobile: boolean
 }>()
 
@@ -22,6 +23,21 @@ const home = computed(() => homeLocation())
 
 const route = useRoute()
 const title = computed(() => route.meta.title ?? "")
+
+// Where a workspace page puts its section links on a wide screen (see useHeaderSections). A phone has no room
+// for them, so there is no place and the page keeps its own row.
+const { target: sectionsTarget, occupied: sectionsOccupied } = useHeaderSections()
+const sectionsPlace = ref<HTMLElement | null>(null)
+watch(
+  [sectionsPlace, () => props.mobile],
+  ([el, mobile]) => {
+    sectionsTarget.value = el && !mobile ? el : null
+  },
+  { immediate: true, flush: "post" },
+)
+onUnmounted(() => {
+  sectionsTarget.value = null
+})
 </script>
 
 <template>
@@ -41,9 +57,10 @@ const title = computed(() => route.meta.title ?? "")
     <WorkspaceSwitcher :mobile="mobile" />
     <!-- On a phone the bottom bar already says where you are and the title was squeezed to "A…": it stays for
          screen readers, and the spacer keeps the stats on the right. -->
-    <nav aria-label="Breadcrumb" :class="mobile ? 'sr-only' : 'min-w-0 flex-1 truncate font-mono text-[length:var(--text-small)]'">
+    <nav aria-label="Breadcrumb" :class="mobile || sectionsOccupied ? 'sr-only' : 'min-w-0 flex-1 truncate font-mono text-[length:var(--text-small)]'">
       <span aria-current="page" class="text-primary">{{ title }}</span>
     </nav>
+    <div v-if="!mobile" ref="sectionsPlace" :class="sectionsOccupied ? 'min-w-0 flex-1' : 'hidden'" />
     <span v-if="mobile" class="flex-1" aria-hidden="true" />
 
     <HostStats />

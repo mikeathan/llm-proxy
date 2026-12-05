@@ -45,11 +45,9 @@ describe('AskField', () => {
     expect(useAskPanel().open.value).toBe(false)
   })
 
-  it('invites a question in words on a wide screen, and is a named icon on a narrow one', async () => {
+  it('invites a question in words on a wide screen, and is absent on a narrow one, whose tab bar has the Assistant', async () => {
     expect((await mountField()).w.text()).toContain('Ask the agent')
-    const icon = (await mountField('/dashboard', true)).w.get('button')
-    expect(icon.text()).toBe('')
-    expect(icon.attributes('aria-label')).toBe('Ask the assistant')
+    expect((await mountField('/dashboard', true)).w.find('button').exists()).toBe(false)
   })
 
   it('shrinks to the icon while the panel is open, which has the room', async () => {

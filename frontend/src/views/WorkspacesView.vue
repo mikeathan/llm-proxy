@@ -351,7 +351,8 @@ usePolling(() => {
         :chat-running="assistantRunning"
         :external-access="!!workspaceExternalAccess[ws]"
       >
-        <template #actions>
+        <!-- The Assistant section has no Monitor: the header's run pill already lists what runs (audit N8). -->
+        <template v-if="section !== 'assistant'" #actions>
           <BaseButton variant="secondary" icon="nav-activity" :aria-expanded="monitorOpen" @click="monitorOpen = true">Monitor</BaseButton>
         </template>
       </WorkspaceHeader>
@@ -404,12 +405,12 @@ usePolling(() => {
         </Panel>
       </div>
 
-      <!-- Below lg the chat is fixed between the top strip and the tab bar; on a phone the strip steps aside (App.vue) and
+      <!-- From lg the section links are in the header strip, so the chat gets the row they used (6rem is the strip, the page padding and a margin). Below lg the chat is fixed between the top strip and the tab bar; on a phone the strip steps aside (App.vue) and
            the tab bar too while the message box has the keyboard. -->
       <div
         v-else-if="activeMainView === 'assistant'"
         :class="[
-          'h-[calc(100dvh-10rem)] min-h-[480px] overflow-hidden rounded-[var(--radius-md)] max-lg:fixed max-lg:inset-x-0 max-lg:z-20 max-lg:h-auto max-lg:min-h-0 max-lg:rounded-none',
+          'h-[calc(100dvh-10rem)] lg:h-[calc(100dvh-6rem)] min-h-[480px] overflow-hidden rounded-[var(--radius-md)] max-lg:fixed max-lg:inset-x-0 max-lg:z-20 max-lg:h-auto max-lg:min-h-0 max-lg:rounded-none',
           phone ? 'max-lg:top-0' : 'max-lg:top-12',
           phone && composerFocused ? 'max-lg:bottom-0' : 'max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]',
         ]"

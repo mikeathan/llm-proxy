@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { computed, onActivated, onDeactivated, onUnmounted, watchEffect } from "vue"
 import type { RouteLocationNamedRaw } from "vue-router"
 import { toWorkspaceAssistant, toWorkspaceFile, toWorkspaceSection } from "../../../router/routes"
 import type { WorkspaceNavSection } from "../../../types/routes"
 import StatusTag from "../../common/display/StatusTag.vue"
+import { useHeaderSections } from "../../../composables/ui/useHeaderSections"
 
 // A workspace page's header: move between its sections (real links, so each section
 // is addressable and back/forward works). Which workspace it is is the header chip's
@@ -16,6 +18,25 @@ const props = defineProps<{
 }>()
 
 defineSlots<{ actions?(): unknown }>()
+
+// On a wide screen the links move into the app header's strip (one bar, not two); on a phone they stay here.
+const { target, occupied } = useHeaderSections()
+const inHeader = computed(() => !!target.value)
+let active = true
+watchEffect(() => {
+  occupied.value = active && inHeader.value
+})
+onActivated(() => {
+  active = true
+  occupied.value = inHeader.value
+})
+onDeactivated(() => {
+  active = false
+  occupied.value = false
+})
+onUnmounted(() => {
+  occupied.value = false
+})
 
 interface SectionLink {
   id: WorkspaceNavSection
@@ -34,7 +55,8 @@ const SECTIONS: SectionLink[] = [
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-3">
+  <div class="flex flex-wrap items-center gap-3 empty:hidden">
+    <Teleport :to="target" :disabled="!inHeader">
     <nav aria-label="Workspace sections" class="inline-flex max-w-full overflow-x-auto rounded-[var(--radius-md)] border border-control">
       <RouterLink
         v-for="(link, index) in SECTIONS"
@@ -54,6 +76,7 @@ const SECTIONS: SectionLink[] = [
         </span>
       </RouterLink>
     </nav>
+    </Teleport>
     <StatusTag v-if="props.externalAccess" state="info" label="External access" />
     <div v-if="$slots.actions" class="ml-auto flex items-center gap-2"><slot name="actions" /></div>
   </div>
