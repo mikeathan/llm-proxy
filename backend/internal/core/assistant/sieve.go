@@ -38,7 +38,7 @@ type physicalSieve struct {
 	contextBudget int
 	overhead      int            // chars the request carries beyond the history (system enrichment, tool schemas)
 	ledger        *proxy.Message // progress ledger inserted after the note; nil when nothing has run
-	warn          bool           // append the one-time "wrap up now" warning
+	warn          bool           // the one-time "wrap up now" warning is still owed this run; it is sent only once the run has made progress (ledger != nil)
 	warned        bool           // set when the warning was actually appended
 }
 
@@ -100,7 +100,9 @@ func (p *physicalSieve) prune(history []proxy.Message) []proxy.Message {
 	newHistory = append(newHistory, keptQuestion(clean, len(head), from)...)
 	newHistory = appendNoteAndLedger(newHistory, p.ledger)
 	newHistory = append(newHistory, clean[from:]...)
-	if p.warn {
+	// A run that has done nothing yet (no ledger) is not told to stop: the overflow came from earlier turns, and "no more tools" there
+	// ends the run with no work done (vertex 2026-12-05, a 30000 budget on a 1M window).
+	if p.warn && p.ledger != nil {
 		newHistory = append(newHistory, proxy.Message{
 			Role:    proxy.UserRole,
 			Content: prompts.ContextSieveWarning,
@@ -209,7 +211,7 @@ func isSieveMessage(m proxy.Message) bool {
 		return false
 	}
 	return m.Content == prompts.SieveSystemNote ||
-		m.Content == prompts.ContextSieveWarning ||
+		strings.HasPrefix(m.Content, prompts.ContextSieveWarningPrefix) ||
 		strings.HasPrefix(m.Content, prompts.SieveLedgerHeader)
 }
 

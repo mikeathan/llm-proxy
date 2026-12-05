@@ -829,7 +829,6 @@ func IsAgentControlMessage(m proxy.Message) bool {
 		prompts.ToolErrorNagPrompt,
 		prompts.ReasoningStuckNag,
 		prompts.ReasoningStuckEscalatedNag,
-		prompts.ContextSieveWarning,
 		prompts.SieveSystemNote,
 		prompts.PreSieveMemoryNudge,
 		prompts.AutomationContentTooLongPrompt,
@@ -840,7 +839,8 @@ func IsAgentControlMessage(m proxy.Message) bool {
 		prompts.LengthContinuationPrompt:
 		return true
 	}
-	if strings.HasPrefix(content, prompts.RetrySignal) || strings.HasPrefix(content, prompts.SieveLedgerHeader) {
+	if strings.HasPrefix(content, prompts.RetrySignal) || strings.HasPrefix(content, prompts.SieveLedgerHeader) ||
+		strings.HasPrefix(content, prompts.ContextSieveWarningPrefix) {
 		return true
 	}
 	// ParseError.Feedback / escalation — owned prefixes with dynamic tool lists.

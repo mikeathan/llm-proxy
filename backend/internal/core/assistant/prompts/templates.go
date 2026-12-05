@@ -523,8 +523,13 @@ const SieveLedgerHeader = "[Progress ledger — recorded by the system, not by y
 // SieveLedgerOmitted leads a ledger whose older steps were cut to fit; %d is the count.
 const SieveLedgerOmitted = "(+%d earlier steps omitted)"
 
+// ContextSieveWarningPrefix is the owned start of ContextSieveWarning. Sieve warnings are saved with a conversation's history, so a
+// copy written under an earlier wording must still be recognised as the agent's own message (not stripped on the next prune, not taken
+// for the user's question): isSieveMessage and IsAgentControlMessage match this prefix, as they do SieveLedgerHeader.
+const ContextSieveWarningPrefix = "SYSTEM: HISTORY PRUNED"
+
 // ContextSieveWarning is injected after the physical sieve prunes intermediate history.
-const ContextSieveWarning = "SYSTEM: HISTORY PRUNED — context window full. Deliver your final answer NOW as an assistant message. Do NOT call more tools — write what you have and stop."
+const ContextSieveWarning = "SYSTEM: HISTORY PRUNED — history budget reached. Deliver your final answer NOW as an assistant message. Do NOT call more tools — write what you have and stop."
 
 // ── Memory-system prompt constants ─────────────────────────────────────────
 

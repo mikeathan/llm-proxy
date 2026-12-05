@@ -473,6 +473,34 @@ func validateLoopStrategy(w http.ResponseWriter, loopStrategy string) bool {
 	return false
 }
 
+// addPrefill is what an ADD request carries as deliberate choices of the owner (a zero is "left at the form's own value").
+type addPrefill struct{ MaxTokens, ContextBudget, MaxSteps int }
+
+// explicitTuningOnAdd returns the max_tokens, context_budget and max_steps an ADD request carries as deliberate choices. The add form is
+// pre-filled with the provider's tier defaults (provider_defaults, built from assistant.ProviderTiers), so a value equal to the tier default is
+// the form's own and not an edit: counting it as explicit made the save pin a model with a published 1M window to the tier's 30000 (vertex
+// 2026-12-05, deepseek-v4.1-flash), and every later restart applied that override over the derived budget. One rule for every pre-filled
+// field; a max_steps equal to the tier is kept on the model but not saved as an override, so an override never pins an old tier value.
+// A value the owner typed still counts. Only the add path calls this: an edit form shows the model's current values, so what it submits is
+// what the owner left or changed. A provider with no tier row has no pre-fill to recognise, so its values pass through unchanged.
+func explicitTuningOnAdd(req modelFormRequest) addPrefill {
+	out := addPrefill{MaxTokens: req.MaxTokens, ContextBudget: req.ContextBudget, MaxSteps: req.MaxSteps}
+	tier, ok := assistant.ProviderTiers()[req.Provider]
+	if !ok {
+		return out
+	}
+	if out.MaxTokens == tier.MaxTokens {
+		out.MaxTokens = 0
+	}
+	if out.ContextBudget == tier.ContextBudget {
+		out.ContextBudget = 0
+	}
+	if out.MaxSteps == tier.MaxSteps {
+		out.MaxSteps = 0
+	}
+	return out
+}
+
 // hasModelOverrides returns true when the model config contains at least one
 // non-zero agent-tuning field that should be persisted as a user override.
 // MaxTokens/ContextBudget are decided separately via modelBudgetOverride
@@ -752,8 +780,8 @@ func (h *ModelHandlers) handleAddModel(w http.ResponseWriter, r *http.Request) {
 	// Capture the submitted budget values BEFORE enrichment zeroes derived
 	// fields, so explicit cloud edits can be distinguished from the derived
 	// baseline (Phase 3).
-	submittedMaxTokens := req.MaxTokens
-	submittedCtxBudget := req.ContextBudget
+	explicit := explicitTuningOnAdd(req)
+	submittedMaxTokens, submittedCtxBudget := explicit.MaxTokens, explicit.ContextBudget
 
 	// Register the model through the shared pipeline (registerModelFromRequest),
 	// which pulls the published context window / output cap from the live
@@ -771,6 +799,7 @@ func (h *ModelHandlers) handleAddModel(w http.ResponseWriter, r *http.Request) {
 
 	h.launchAvailabilityProbe(r.Context(), runtimeCfg)
 
+	runtimeCfg.MaxSteps = explicit.MaxSteps // the model is registered; this copy only feeds the override write
 	h.persistAndWriteOverrides(w, req, filename, h.admin.PersistModel, "saved model but failed to persist config: ", runtimeCfg, submittedMaxTokens, submittedCtxBudget)
 }
 

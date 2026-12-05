@@ -1,9 +1,9 @@
 ---
 id: SPEC-001
 title: Agent Loop
-version: "1.17"
+version: "1.19"
 status: stable
-last_updated: 2026-10-23
+last_updated: 2026-12-05
 constitution_references: [II.4, II.5, II.6, II.7, II.8, II.10]
 related_specs: [SPEC-002, SPEC-004, SPEC-005]
 supersedes:
@@ -13,6 +13,12 @@ supersedes:
 
 ## Changelog
 
+- **1.19 (2026-12-05, v0.171.1)** — **The sieve's stop warning follows progress and names the budget.** `ContextSieveWarning` is
+  appended only when the run has a progress ledger (at least one finished tool call); before that the prune adds the note
+  alone and the warning stays owed (`contextWarned` unset) for a later turn. It is matched by the owned prefix `ContextSieveWarningPrefix` (saved histories can hold older wordings) and now reads "history budget reached", not
+  "context window full": the limit is the model's configured budget, which can be far below its window. Before, a chat whose
+  stored history crossed a mistaken 30000 budget was told "no more tools" on its first turn and ended with no work done
+  (vertex 2026-12-05). `applyPhysicalSieve`, `physicalSieve.prune`; `TestAgent_SieveNoWarningBeforeTheRunHasProgressed`.
 - **1.18 (2026-11-26)** — **A chat on a small local window is shown the core tools, and the native tool reference names
   tools only.** A General chat on an 8192-token local model failed before the question was read (8724 tokens, vertex
   2026-11-21): every tool's description went both in `req.Tools` and in the system prompt's "AVAILABLE TOOLS" list.
@@ -245,7 +251,7 @@ The agent loop (`assistant/agent.go`) executes multi-turn tool-augmented convers
   (`measureRequest`, `requestLimit`, `shrinkHistory`, `shrinkToReportedWindow`); `sieve.go` keeps the message-dropping
   sieves and calls `shrinkHistory` last.
 - **One-time wrap-up warning**: `ContextSieveWarning` ("deliver your final answer NOW …") is appended by the first
-  physical prune of a run only (`runSession.sieve.contextWarned`, decision 2026-10-01); later prunes add the note and
+  physical prune of a run that has made progress (non-empty ledger, 1.19) only (`runSession.sieve.contextWarned`, decision 2026-10-01); later prunes add the note and
   ledger but no warning, so a run that keeps working is not told to stop each turn. The reactive and aggressive
   sieves (context-overflow recovery) never added it.
 - **Critical**: `recentCalls` (repetition detector) MUST survive the sieve boundary.
