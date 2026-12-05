@@ -464,7 +464,7 @@ const proposeSourceDescription = "Draft an HTTP source for the owner to set up: 
 	"(paths: keys joined by dots, [n] for a position, [*] for every item). Never put a key or token anywhere: the owner types it in the form. " +
 	"To add a read to a saved source, give its name, address and only the new reads. " +
 	"For a list, pick only the values the answer needs (list[*].field, and a total if any); a time or size number gets the unit the service sends (ticks, ms, s, min, h, d, B, KB…TB), never your conversion. The owner tests and saves the card; this tool saves and reads nothing. " +
-	"Not for weather: panels read it as the weather tool; never look the place up. " +
+	"Not for weather: it is built in (the weather tool); never look the place up. " +
 	"Draft when the owner asks for a source or a read, or no saved read can answer. " + stacksdk.DraftFixRule
 
 // sourceFull is propose_source's answer when the reads it adds would take a saved source past its bound.

@@ -37,7 +37,9 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	}
 	set := s.settingsNow(ctx)
 	out := dataTools(t, set)
-	if !set.PanelsOff && len(readable(panelData(t, set), set.MCPServers)) > 0 && len(out) < stacksdk.MaxDynamicTools {
+	// propose_panel costs bytes on every request, so the weather alone (a core read the dashboard's Weather card already shows) never offers it: it
+	// appears once an MCP server or an HTTP source can be read, and the weather can then be combined with it (ADR-0118).
+	if !set.PanelsOff && len(readable(out, set.MCPServers)) > 0 && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposePanelTool(set.Panels))
 	}
 	if items := s.setupItems(t, set); len(items) > 0 && len(out) < stacksdk.MaxDynamicTools {

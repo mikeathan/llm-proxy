@@ -194,9 +194,10 @@ const weatherPanelSay = "Make a dashboard panel with today's weather"
 // weatherItem is the built-in weather line: not a server or a source the owner connected, but the weather they set up once, which the chat, an
 // automation and a dashboard panel can all read. It is listed here so the assistant finds it where it looks for what the owner can read.
 func weatherItem(f Facts) Item {
-	it := Item{Label: "Read the weather at your saved place (built in)", Status: StatusReady, Tool: models.ToolWeather,
-		Detail: "Chat, automations and dashboard panels can read it; it needs no source or server.", Try: "Will it rain today?"}
+	it := Item{Label: "Read the weather at your saved place (built in)", Status: StatusReady, Tool: models.ToolWeather, Try: "Will it rain today?",
+		Detail: "Chat and automations can read it, and the dashboard's Weather card shows it. A panel can combine it with a service you connect."}
 	if f.Visible[stacksdk.ProposePanelTool] {
+		it.Detail = "Chat, automations and dashboard panels can read it, and the dashboard's Weather card shows it."
 		it.More = []Hint{{Say: weatherPanelSay}}
 	}
 	return it

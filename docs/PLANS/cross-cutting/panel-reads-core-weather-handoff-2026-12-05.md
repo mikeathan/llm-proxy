@@ -14,7 +14,7 @@ evidence: Owner, 2026-12-05, after the vertex chat conv_20261205132249 (a weathe
 
 ## Built
 1. Agents stack requires the Weather port; the host gives it (`app/stacks.go`). The port carries days (`WeatherDay`).
-2. A closed list of core reads a panel may name (`stacks/agents/corereads.go`, `weather` only), served from the port, added to `panelData` and never to `ListTools`.
+2. A closed list of core reads a panel may name (`stacks/agents/corereads.go`, `weather` only), served from the port, added to `panelData` and never to `ListTools`. `propose_panel` is offered only once a server or source can be read (the weather alone never adds its ~3.25 KB to every request).
 3. One answer shape for the chat tool and the panel read, held by a test on each side (`WeatherAnswerHourKeys/DayKeys`).
 4. A refusal names what a panel can read and says never to look up the owner's place; `weather`, `propose_panel` and `propose_source` say the same.
 5. Capabilities: "Read the weather at your saved place (built in)" under Your services, and the same panel sentence first on the Build line.

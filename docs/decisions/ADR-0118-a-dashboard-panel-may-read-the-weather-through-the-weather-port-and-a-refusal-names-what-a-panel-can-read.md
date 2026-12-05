@@ -40,9 +40,9 @@ existing pattern (the Newsroom's Weather, Home and Day ports).
 - P2 is amended: weather (only) is readable by a panel, through a port. Network and radio keep their own cards.
 - No new listener, outbound call, credential or stack-to-stack call: the data is the core service's cached reading, behind admin sign-in, and the place's name
   and coordinates never cross the port into a panel answer.
-- `propose_panel` is now offered in every chat while the Panels module is on, even with no MCP server or source connected and even before a weather place is set up
-  (the stack must not ask the port from `ListTools`, a path that cannot wait on a fetch). That costs about 2 KB of tool list on each request for an owner with nothing
-  connected; a draft that reads an unset weather is refused in the port's fixed words ("weather is not set up").
+- **`propose_panel` is still offered only once an MCP server or an HTTP source can be read** (measured: its description and schema are about 3.25 KB, on every
+  request). The weather alone never offers it: a weather-only panel repeats the dashboard's Weather card, and `ListTools` cannot ask the port whether a place is set up
+  (a path that cannot wait on a fetch). With a service connected the tool is offered and the weather can be combined with it. The cost per request is unchanged by this ADR.
 - **Small windows, decided: no change.** A tool outside the built-in catalog (every tool of a stack) is already dropped on a small window
   (`toolpolicy.KeptOnSmallWindow`), so `propose_panel` was never there; the dead end is older than this change and a prompt note would spend the scarcest budget to
   repeat what the capabilities tool's hidden-tool fix already says. A saved panel still refreshes.
@@ -53,6 +53,9 @@ existing pattern (the Newsroom's Weather, Home and Day ports).
 - *Any core tool readable by a panel*: a saved panel runs unattended on a timer, so each core tool needs its own privacy review; one reviewed entry at a time.
 - *Weather as a card only*: leaves the assistant with nothing to say to "make a weather panel", and the dashboard Weather card cannot be combined with other readings.
 
+- *Offer `propose_panel` whenever the weather can be read*: built first, and rejected by the owner: about 3 KB on every request of an owner with nothing connected, for a panel
+  that repeats a dashboard card.
+- *Offer it when a weather place is set up (a `SetUp()` on the port)*: a weather-only owner still pays the 3 KB for a duplicate, and the port contract and every fake change.
 - *A prompt line "never infer the owner's location from an IP address"*: a business rule in a prompt (rule file: prompts hold no rules) that costs tokens on every chat.
 - *A network-policy block on location services*: a list of hosts the model can route around, and every outbound request already shows the owner's address; false safety.
 - *A latitude/longitude guard on `propose_source`*: the coordinates in the chat went out through `fetch_url` to the forecast host, which the guard would not have seen, and it

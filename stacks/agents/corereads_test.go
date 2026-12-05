@@ -50,17 +50,23 @@ const weatherPanel = `{"title":"Weather today","every":900,"pieces":[
  {"kind":"number","title":"Next hour","tool":"weather","args":{"hours":2},"path":"hours[1].temperature","unit":"°C"},
  {"kind":"table","title":"Days","tool":"weather","path":"days","columns":[{"label":"Day","path":"date"},{"label":"High","path":"high","unit":"°C"}]}]}`
 
-// The weather the owner set up once is something a panel can read with nothing else connected: propose_panel is offered, the draft is run once, and
-// the card carries the panel. Nothing of the place crosses.
-func TestCoreReads_AWeatherPanelNeedsNoSourceOrServer(t *testing.T) {
+// The weather alone never offers propose_panel: the tool costs bytes on every request, and a weather-only panel repeats the dashboard's Weather card. Once
+// something else can be read the tool is offered, and the weather may be combined with it (ADR-0118).
+func TestCoreReads_TheWeatherAloneDoesNotOfferProposePanel(t *testing.T) {
 	s := startedWithWeather(t, &fakeWeather{view: sunnyView()})
 	tools, _ := s.ListTools(t.Context())
-	names := strings.Join(toolNames(tools), ",")
-	if !strings.Contains(names, ProposePanelTool) {
-		t.Fatalf("propose_panel is offered when the weather can be read: %s", names)
+	if names := toolNames(tools); slices.Contains(names, ProposePanelTool) || slices.Contains(names, "weather") {
+		t.Fatalf("with only the weather to read, no panel tool and no second weather tool: %v", names)
 	}
-	if slices.Contains(toolNames(tools), "weather") {
-		t.Errorf("the chat already has its own weather tool; the stack must not offer a second: %s", names)
+}
+
+func TestCoreReads_AWeatherPieceRidesAlongWithAnotherRead(t *testing.T) {
+	ts, _ := jsonServer(t, `{"ads_blocked_today":1234}`)
+	s := startedWithWeather(t, &fakeWeather{view: sunnyView()})
+	call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
+	tools, _ := s.ListTools(t.Context())
+	if names := toolNames(tools); !slices.Contains(names, ProposePanelTool) || slices.Contains(names, "weather") {
+		t.Fatalf("a readable source offers propose_panel, and the stack never offers a second weather tool: %v", names)
 	}
 	res, err := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(weatherPanel))
 	if err != nil || res.IsError || res.Card.Kind != PanelCardKind {

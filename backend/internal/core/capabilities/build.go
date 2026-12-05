@@ -51,6 +51,9 @@ func panelItem(f Facts) Item {
 	it := Item{Label: "Make a dashboard panel", Tool: stacksdk.ProposePanelTool}
 	if !f.Visible[stacksdk.ProposePanelTool] {
 		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Connect a service a panel may read (an HTTP source, or an MCP server set to Allow) under Agents, Tools.", FixToAgentTools
+		if f.Visible[models.ToolWeather] {
+			it.Fix += " The weather already has its own Weather card on the dashboard; a panel can add it beside a service once one is connected."
+		}
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Make a dashboard panel that shows "

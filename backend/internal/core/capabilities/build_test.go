@@ -90,6 +90,17 @@ func TestServicesArea_ListsTheBuiltInWeatherAndOffersAPanelFromIt(t *testing.T) 
 		t.Errorf("the Build line offers it first: %v", says(panel.More))
 	}
 
+	// No panel tool (nothing a panel may read is connected): the weather line says where the weather is shown, and the Build line says what to connect.
+	delete(v, stacksdk.ProposePanelTool)
+	p = BuildPanel(Facts{Workspace: "ws", Visible: v})
+	w = item(t, p, areaServices, "Read the weather")
+	if len(w.More) != 0 || !strings.Contains(w.Detail, "Weather card") || strings.Contains(w.Detail, "dashboard panels can read") {
+		t.Errorf("without a panel tool the weather line promises no panel: %+v", w)
+	}
+	if panel := item(t, p, AreaBuild, "Make a dashboard panel"); panel.Status != StatusNeedsYou || !strings.Contains(panel.Fix, "Weather card") || len(panel.More) != 0 {
+		t.Errorf("the Build line points at the weather's own card: %+v", panel)
+	}
+
 	delete(v, models.ToolWeather)
 	p = BuildPanel(Facts{Workspace: "ws", Visible: v})
 	for _, a := range p.Areas {
