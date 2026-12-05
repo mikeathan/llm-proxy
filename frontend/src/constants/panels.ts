@@ -70,7 +70,10 @@ export const PANEL_REFRESH_CHOICES: readonly { value: PanelRefresh; label: strin
   { value: 60, label: 'Every minute' },
   { value: 300, label: 'Every 5 minutes' },
   { value: 900, label: 'Every 15 minutes' },
+  { value: 1800, label: 'Every 30 minutes' },
   { value: 3600, label: 'Every hour' },
+  { value: 21600, label: 'Every 6 hours' },
+  { value: 86400, label: 'Once a day' },
 ]
 export const PANEL_SETTINGS = 'Settings'
 export const PANEL_REFRESH_NOW = 'Refresh'

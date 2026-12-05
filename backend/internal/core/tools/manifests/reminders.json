@@ -36,6 +36,18 @@
         "required": ["message"]
       }
     },
+    "schedule_followup": {
+      "description": "Leave yourself a note to act on later, on your own: 'the parcel has not shipped, I will check again tomorrow at 10'. At that time you run alone (the owner is not there) with the same tools and access this chat has, never more, and tell the owner what you found. Use it only when the owner agrees or asks you to come back to something, never to do work now and never for a plain reminder (use schedule_reminder for that). The task must say everything you will need, because you will not remember this chat: what to look at and what to report. Pass either 'in_minutes' (at least 15) or 'when' (local 'YYYY-MM-DD HH:MM' in the owner's zone, at most 30 days ahead). At most 10 are open per workspace. The result states the exact time: repeat it to the owner. If this tool returns an error, nothing was saved: tell the owner.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "task": { "type": "string", "description": "What to do when it comes due and what to report, written for yourself, self-contained. At most 2000 characters." },
+          "in_minutes": { "type": "integer", "description": "Minutes from now, at least 15." },
+          "when": { "type": "string", "description": "Local date and time as 'YYYY-MM-DD HH:MM' in the owner's zone. Not together with in_minutes." }
+        },
+        "required": ["task"]
+      }
+    },
     "list_reminders": {
       "description": "List the user's open (not yet delivered) reminders with their ids, times and channels. Use it to answer 'what reminders do I have?' or to find the id to cancel.",
       "parameters": { "type": "object", "properties": {}, "required": [] }

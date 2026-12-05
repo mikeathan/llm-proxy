@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { nextSort, sortedRows, argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshOf, withRefresh } from '../../domain/panels'
+import { nextSort, sortedRows, argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh } from '../../domain/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -51,12 +51,20 @@ it('argsText shows the exact call compactly, cut when long, and nothing for no a
 })
 
 describe('a panel card refresh', () => {
-  it('reads the saved period as the nearest choice, and manual as manual', () => {
+  it('reads the saved period as it is (within what the server allows), and manual as manual', () => {
     expect(refreshOf({})).toBe(60)
-    expect(refreshOf({ every: 30 })).toBe(60)
-    expect(refreshOf({ every: 600 })).toBe(900)
-    expect(refreshOf({ every: 86400 })).toBe(3600)
+    expect(refreshOf({ every: 30 })).toBe(30)
+    expect(refreshOf({ every: 600 })).toBe(600)
+    expect(refreshOf({ every: 86400 })).toBe(86400)
+    expect(refreshOf({ every: 10 })).toBe(30)
+    expect(refreshOf({ every: 999999 })).toBe(86400)
     expect(refreshOf({ every: 60, manual: true })).toBe('manual')
+  })
+
+  it('says any period plainly', () => {
+    expect([30, 60, 120, 300, 1800, 3600, 7200, 21600, 86400, 172800, 90].map(refreshLabel)).toEqual([
+      'Every 30 seconds', 'Every minute', 'Every 2 minutes', 'Every 5 minutes', 'Every 30 minutes', 'Every hour', 'Every 2 hours', 'Every 6 hours', 'Once a day', 'Every 2 days', 'Every 90 seconds',
+    ])
   })
 
   it('writes a choice back, and polls only a panel that is not manual', () => {

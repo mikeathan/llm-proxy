@@ -334,7 +334,8 @@ test('the feed offers "Not for me" with a finger-sized target, and the watch for
   await page.goto(FEED)
   const notForMe = page.locator('[data-test="not-for-me"]').first()
   await expect(notForMe).toBeVisible()
-  await expectTapArea(notForMe)
+  // The finger-sized area is the phone's: the button is 44 px high only below the md breakpoint (NewsroomEntryItem.vue), a desktop pointer needs no more.
+  if (testInfo.project.name === 'mobile') await expectTapArea(notForMe)
   await expect(page.locator('[data-test="alerts-setup"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'alerts', true)

@@ -333,7 +333,8 @@ export interface SourceForm {
 }
 
 /** How often a panel card reads its panel: only when shown and on Refresh, or every so many seconds. */
-export type PanelRefresh = 'manual' | 60 | 300 | 900 | 3600
+/** How a panel refreshes: only when opened, or every N seconds (30 to 86400). The card offers presets; a period saved some other way (by the assistant) is kept as it is. */
+export type PanelRefresh = 'manual' | number
 
 /** Where a dashboard panel card is: reading, showing, its panel gone, or a read that failed. */
 export type PanelState = 'loading' | 'ready' | 'removed' | 'failed'

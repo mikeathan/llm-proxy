@@ -171,6 +171,7 @@ var panelTable = []itemDef{
 	{label: "See what uses CPU and memory", tools: []string{models.ToolTopProcesses}, try: "What is using my memory?"},
 	{label: "Weather at my place", tools: []string{models.ToolWeather}, try: "Will it rain today?"},
 	{label: "Remind me at a time", tools: []string{models.ToolScheduleReminder}, try: "Remind me in 10 minutes to ", more: fixedHints("Remind me tomorrow at 9 to ", "Remind me every Monday at 9 to ")},
+	{label: "Come back to it later", tools: []string{models.ToolScheduleFollowUp}, try: "Check again tomorrow morning and tell me what you find: "},
 	{label: "List my reminders", tools: []string{models.ToolListReminders}, try: "List my reminders"},
 	{label: "Cancel a reminder", tools: []string{models.ToolCancelReminder}, try: "Cancel my reminder about "},
 	{label: "Recall what I remember", tools: []string{models.ToolMemorySearch}, try: "What do you remember about "},

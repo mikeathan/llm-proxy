@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"llm-proxy/internal/core/egress"
+	"llm-proxy/internal/core/followup"
 	"llm-proxy/internal/core/netaudit"
 
 	assistantPkg "llm-proxy/internal/core/assistant"
@@ -260,6 +261,7 @@ func (c *Container) BuildAppServices() *AppServices {
 	s.wireAuth(c.Core.AppCtx.dataMgr.RootDir())
 	c.watchConnectorConfig(s)
 	c.initReminders(s)
+	c.initFollowUps(s)
 	c.initGrantedFolders(s)
 	c.initProcessTool(s)
 	c.initWeatherTool(s)
@@ -521,6 +523,8 @@ type AppServices struct {
 	// Reminders delivers stored reminders; nil when the database or the connector
 	// registry is unavailable. Its Run loop is started by the app lifecycle.
 	Reminders *remindersPort
+	// followups keeps the assistant's notes to itself and runs them when their timer (held by the Reminders stack) comes due; nil when the stack is missing.
+	followups *followup.Service
 	// subRunner runs delegated tasks. The runner keeps its own copy of these services taken before this is set, so a
 	// child run has none: delegation is one level deep by construction.
 	subRunner assistantPkg.SubRunner

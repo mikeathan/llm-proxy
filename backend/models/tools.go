@@ -254,6 +254,8 @@ const (
 	// ToolWeather reads the saved place's forecast from the one weather service (ADR-0092): the next hours and days, or why there is none. It
 	// changes nothing and names neither the place nor its coordinates (the system category).
 	ToolWeather = "weather"
+	// ToolScheduleFollowUp makes a note to itself the assistant acts on later (ADR-0117): the core keeps the task and the Reminders stack keeps only a timer.
+	ToolScheduleFollowUp = "schedule_followup"
 	// ToolAuditStart starts one of the owner's network audits now, with the settings and ranges it already has. It is offered in attended chat
 	// only (the netaudit category: it scans the local network).
 	ToolAuditStart = "audit_start"

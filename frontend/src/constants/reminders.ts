@@ -1,3 +1,4 @@
+import type { FollowUpStatus } from '../types/followups'
 import type { ReminderStatus } from '../types/reminders'
 import type { ScheduleKind } from '../types/schedule'
 import type { StatusState } from '../types/ui'
@@ -35,6 +36,20 @@ export const REMINDER_SNOOZE_CHOICES = [
   { minutes: 1440, label: 'Tomorrow' },
 ] as const
 export const REMINDER_SNOOZE_PROMPT = 'Snooze…'
+
+// Follow-ups: notes the assistant left for itself (ADR-0117). The section appears only while there is one.
+export const FOLLOWUPS_TITLE = 'Follow-ups'
+export const FOLLOWUPS_HINT = 'Things the assistant will look into again by itself. It runs with the access that chat had, never more, and tells you what it finds.'
+export const FOLLOWUP_TAG: Record<FollowUpStatus, { state: StatusState; label: string }> = {
+  open: { state: 'queued', label: 'Waiting' },
+  running: { state: 'running', label: 'Running' },
+  done: { state: 'success', label: 'Done' },
+  failed: { state: 'error', label: 'Failed' },
+  missed: { state: 'warning', label: 'Missed' },
+  cancelled: { state: 'neutral', label: 'Cancelled' },
+}
+export const FOLLOWUP_CANCEL = 'Cancel follow-up'
+export const FOLLOWUPS_RECENT_SHOWN = 5
 
 // A paused repeating reminder, shown beside the upcoming ones.
 export const REMINDER_PAUSED_TAG = { state: 'neutral', label: 'Paused' } as const satisfies { state: StatusState; label: string }

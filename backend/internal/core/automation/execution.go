@@ -55,7 +55,14 @@ func (d *Dispatcher) runContext(ctx context.Context, entry *AutomationEntry) (co
 	return context.WithTimeout(ctx, timeout)
 }
 
-func (d *Dispatcher) executeAutomation(ctx context.Context, entry *AutomationEntry, recordingRefOverride string) (retErr error) {
+func (d *Dispatcher) executeAutomation(ctx context.Context, entry *AutomationEntry, recordingRefOverride string) error {
+	_, err := d.runAutomation(ctx, entry, recordingRefOverride)
+	return err
+}
+
+// runAutomation is executeAutomation that also hands back the executor's response (the run's report), for a caller that needs the answer: a one-off
+// run (RunOneOff). A run that did not reach the executor answers nil.
+func (d *Dispatcher) runAutomation(ctx context.Context, entry *AutomationEntry, recordingRefOverride string) (resp *ExecuteResponse, retErr error) {
 	start := time.Now()
 	defer d.recoverRunPanic(entry, start, &retErr)
 
@@ -67,7 +74,7 @@ func (d *Dispatcher) executeAutomation(ctx context.Context, entry *AutomationEnt
 		// Waiting for the workspace flock consumed the run ctx: the run never
 		// started, so it counts as skipped — never failed (no history entry).
 		d.metrics.RecordExecution(false, true, time.Since(start))
-		return fmt.Errorf("automation skipped (workspace locked): %w", err)
+		return nil, fmt.Errorf("automation skipped (workspace locked): %w", err)
 	}
 	defer d.persistence.ReleaseLock(f)
 
@@ -88,7 +95,7 @@ func (d *Dispatcher) executeAutomation(ctx context.Context, entry *AutomationEnt
 			d.metrics.RecordExecution(false, false, time.Since(start))
 			d.reportPrepareFailure(entry, err, start)
 			d.notifyPreflight(ctx, entry, err)
-			return err
+			return nil, err
 		}
 	}
 
@@ -96,7 +103,7 @@ func (d *Dispatcher) executeAutomation(ctx context.Context, entry *AutomationEnt
 	if err != nil {
 		d.metrics.RecordExecution(false, false, time.Since(start))
 		d.reportPrepareFailure(entry, err, start)
-		return err
+		return nil, err
 	}
 
 	recordingRef := entry.RecordingRef
@@ -107,13 +114,13 @@ func (d *Dispatcher) executeAutomation(ctx context.Context, entry *AutomationEnt
 	task := d.withJournal(entry, withSeenHint(entry, taskContent, ledger))
 	req := newExecuteRequest(entry, state, task, recordingRef)
 
-	resp, err := d.executor.Execute(stratCtx, req)
+	resp, err = d.executor.Execute(stratCtx, req)
 	elapsed := time.Since(start)
 
 	if err != nil {
 		runErr := d.failRun(entry, state, execCtx, err, elapsed)
 		d.notifyFailure(ctx, entry, runErr)
-		return runErr
+		return nil, runErr
 	}
 
 	d.succeedRun(entry, state, resp)
@@ -121,7 +128,7 @@ func (d *Dispatcher) executeAutomation(ctx context.Context, entry *AutomationEnt
 	d.failureNotices.reset(failureNoticeKey(entry))
 	d.preflightNotices.reset(failureNoticeKey(entry))
 	d.deliverAndRecord(ctx, entry, resp, ledger)
-	return nil
+	return resp, nil
 }
 
 // recoverRunPanic contains a panic in a single run so a bad run can never crash

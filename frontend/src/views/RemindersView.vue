@@ -11,12 +11,14 @@ import StackTabs from "../components/stacks/StackTabs.vue"
 import StackModules from "../components/stacks/StackModules.vue"
 import ReminderEditor from "../components/reminders/ReminderEditor.vue"
 import ReminderRow from "../components/reminders/ReminderRow.vue"
+import FollowUpRow from "../components/reminders/FollowUpRow.vue"
 import { useReminders } from "../composables/reminders/useReminders"
 import { useReminderChannels } from "../composables/reminders/useReminderChannels"
+import { useFollowUps } from "../composables/reminders/useFollowUps"
 import { useConfirm } from "../composables/ui/useConfirm"
 import { useToast } from "../composables/useToast"
 import { browserTimeZone, defaultReminderTime } from "../utils/format/timezone"
-import { REMINDER_EXAMPLE, RELOAD_HINT } from "../constants/reminders"
+import { FOLLOWUPS_HINT, FOLLOWUPS_RECENT_SHOWN, FOLLOWUPS_TITLE, REMINDER_EXAMPLE, RELOAD_HINT } from "../constants/reminders"
 import { REMINDERS_LIST_LABEL, REMINDERS_TAB_LABELS } from "../constants/stacks"
 import { toReminders } from "../router/routes"
 import type { StackTabItem } from "../types/stacks"
@@ -37,12 +39,17 @@ const NEW = "new" as const
 
 const { reminders, loading, error, actionError, saving, create, save, remove, pause, resume, skip, snooze } = useReminders()
 const channels = useReminderChannels()
+const followUps = useFollowUps()
+// The assistant's follow-ups: the waiting ones, then the last few that ended. The section is there only while there is one.
+const waitingFollowUps = computed(() => followUps.items.value.filter((f) => f.status === "open" || f.status === "running"))
+const endedFollowUps = computed(() => followUps.items.value.filter((f) => f.status !== "open" && f.status !== "running").slice(0, FOLLOWUPS_RECENT_SHOWN))
+const shownFollowUps = computed(() => [...waitingFollowUps.value, ...endedFollowUps.value])
 const { confirm } = useConfirm()
 const toast = useToast()
 
 // Which row's form is open: a reminder id, or NEW for the "New reminder" form.
 const editing = ref<number | typeof NEW | null>(null)
-const empty = computed(() => !reminders.value.open.length && !reminders.value.recent.length)
+const empty = computed(() => !reminders.value.open.length && !reminders.value.recent.length && !shownFollowUps.value.length)
 
 function blankReminder(): ReminderItem {
   const zone = browserTimeZone()
@@ -119,6 +126,16 @@ const act = (run: (id: number) => Promise<boolean>, r: ReminderItem) => {
               @skip="act(skip, r)"
               @snooze="(minutes: number) => act((id) => snooze(id, minutes), r)"
             />
+          </li>
+        </ul>
+      </Panel>
+
+      <Panel v-if="shownFollowUps.length" :title="FOLLOWUPS_TITLE" data-test="followups">
+        <p class="m-0 mb-2 text-[length:var(--text-small)] text-muted">{{ FOLLOWUPS_HINT }}</p>
+        <p v-if="followUps.actionError.value" role="alert" class="m-0 mb-2 text-[length:var(--text-small)] text-state-error">{{ followUps.actionError.value }}</p>
+        <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0" aria-label="Follow-ups">
+          <li v-for="f in shownFollowUps" :key="f.id" class="py-3 first:pt-0 last:pb-0">
+            <FollowUpRow :item="f" @cancel="followUps.cancel(f.id)" @snooze="(minutes: number) => followUps.snooze(f.id, minutes)" />
           </li>
         </ul>
       </Panel>

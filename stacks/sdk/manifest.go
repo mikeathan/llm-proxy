@@ -221,9 +221,12 @@ const (
 	// condition word, a temperature, a chance of rain and a wind speed for each hour, and the service's attribution. The core fetches and caches it; the stack
 	// never holds a network address, a key or the coordinates for it.
 	PortWeather = "weather"
+	// PortFollowUp lets a stack tell the core that a follow-up timer it holds has come due, by the id the core gave it and nothing else (ADR-0117). The
+	// core holds the task and decides whether and how to run it; the stack never sees or sends the task text.
+	PortFollowUp = "followup"
 )
 
-var portNames = []string{PortConfig, PortEvents, PortLog, PortDataDir, PortGuard, PortFetch, PortGateway, PortIsolation, PortPrivileged, PortScopedGuard, PortSecretScan, PortVault, PortLAN, PortMeshClients, PortOwnNetworks, PortNotify, PortSchedule, PortHTTP, PortModel, PortNotice, PortHome, PortDay, PortWeather}
+var portNames = []string{PortConfig, PortEvents, PortLog, PortDataDir, PortGuard, PortFetch, PortGateway, PortIsolation, PortPrivileged, PortScopedGuard, PortSecretScan, PortVault, PortLAN, PortMeshClients, PortOwnNetworks, PortNotify, PortSchedule, PortHTTP, PortModel, PortNotice, PortHome, PortDay, PortWeather, PortFollowUp}
 
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 

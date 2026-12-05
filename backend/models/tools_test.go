@@ -73,7 +73,7 @@ func TestUnavailableReason(t *testing.T) {
 
 func TestToolsInCategory(t *testing.T) {
 	got := ToolsInCategory(CategoryReminders)
-	want := []string{ToolScheduleReminder, ToolListReminders, ToolCancelReminder}
+	want := []string{ToolScheduleReminder, ToolListReminders, ToolCancelReminder, ToolScheduleFollowUp}
 	if len(got) != len(want) {
 		t.Fatalf("ToolsInCategory(reminders) = %v, want %v", got, want)
 	}

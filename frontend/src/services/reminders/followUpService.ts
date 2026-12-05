@@ -1,0 +1,28 @@
+import type { FollowUpItem, FollowUpList } from '../../types/followups'
+import { apiFetch } from '../httpClient'
+import { failureReason } from '../failureReason'
+
+/** The assistant's follow-ups (ADR-0117): listed, snoozed and cancelled here; only the assistant makes one, in a chat. */
+export class FollowUpService {
+  static async list(): Promise<FollowUpList> {
+    const res = await apiFetch('/admin/api/followups')
+    if (!res.ok) throw await failureReason(res, 'list follow-ups')
+    return res.json()
+  }
+
+  static async cancel(id: string): Promise<void> {
+    const res = await apiFetch(`/admin/api/followups/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
+    if (!res.ok) throw await failureReason(res, 'cancel follow-up')
+  }
+
+  /** Moves an open follow-up later by this many minutes (the server allows 1 to 1440). */
+  static async snooze(id: string, minutes: number): Promise<FollowUpItem> {
+    const res = await apiFetch(`/admin/api/followups/${encodeURIComponent(id)}/snooze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ minutes }),
+    })
+    if (!res.ok) throw await failureReason(res, 'snooze follow-up')
+    return res.json()
+  }
+}
