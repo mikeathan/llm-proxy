@@ -443,6 +443,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Get("/admin/api/helpers", hs.Helpers.Status, jsonMethodNotAllowed)
 	router.Get("/admin/api/weather/search", hs.Weather.Search, jsonMethodNotAllowed)
 	router.Post("/admin/api/weather/test", hs.Weather.Test, jsonMethodNotAllowed)
+	router.Get("/admin/api/weather", hs.Weather.Current, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/footprint", hs.Footprint.Get, jsonMethodNotAllowed)
 	router.Put("/admin/api/netaudit/footprint", hs.Footprint.Put, jsonMethodNotAllowed)
 	router.Put("/admin/api/netaudit/footprint/key", hs.Footprint.PutKey, jsonMethodNotAllowed)

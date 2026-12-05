@@ -98,24 +98,25 @@ func (h *WeatherHandlers) Test(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func weatherProblemState(err error) string {
-	switch {
-	case errors.Is(err, weather.ErrNotSetUp):
-		return "not_set_up"
-	case errors.Is(err, weather.ErrNoKey):
-		return "no_key"
-	case errors.Is(err, weather.ErrCredential):
-		return "key_refused"
-	}
-	return "unavailable"
-}
+func weatherProblemState(err error) string { return string(weather.StateOf(err)) }
 
+// weatherProblemWords is the Settings test's wording: it sits beside the form, so it says what to do there and may carry the service's own message.
 func weatherProblemWords(err error) string {
-	switch weatherProblemState(err) {
-	case "not_set_up":
+	switch weather.StateOf(err) {
+	case weather.StateNotSetUp:
 		return "Choose a place and a service, save, then test."
-	case "no_key":
+	case weather.StateNoKey:
 		return "This service needs a key. Paste it, save, then test."
 	}
 	return err.Error()
+}
+
+// currentHours is how many hours a card shows.
+const currentHours = 6
+
+// Current is what the dashboard's Weather card reads: the saved place's next hours and days from the service's own cache (it never forces a fetch), or the
+// state and its words when there is none. It answers 200 either way so the card can say the cause; the place name is shown on screen only.
+func (h *WeatherHandlers) Current(w http.ResponseWriter, r *http.Request) {
+	res, err := h.weather.Forecast(r.Context(), false)
+	respondJSON(w, weather.Read(res, err, h.now(), currentHours))
 }

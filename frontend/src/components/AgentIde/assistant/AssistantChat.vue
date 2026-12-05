@@ -7,6 +7,8 @@ import { useMemoryReview } from "../../../composables/memory/useMemoryReview";
 import { useToast } from "../../../composables/useToast";
 import MemoryReviewDialog from "../memory/MemoryReviewDialog.vue";
 import { AssistantService } from "../../../services/assistant/assistantService";
+import { MemoryService } from "../../../services/memory/memoryService";
+import type { MemoryRef } from "../../../types/assistant";
 import { CommandService } from "../../../services/commands/commandService";
 import type { CommandTurn } from "../../../types/commands";
 import { groupTurns } from "../../../utils/message/turnGrouper";
@@ -70,7 +72,7 @@ const compact = computed(() => props.variant === "panel" || isMobile.value);
 const {
   loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
-  fetchSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
+  fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
   liveEvents, sseConnected, conversationProfile, helpersOn,
 } = useAssistant();
@@ -142,6 +144,8 @@ const messageQueue = useMessageQueue({
 const { assistantModel: serverRunModel, polledWorkspaceId } = runningActivitySnapshot();
 const startedHere = ref<string | null>(null);
 watch(loading, (running) => { if (!running) startedHere.value = null; });
+// A run has ended, well or not: re-read the list so it shows how (a failed turn is tagged Failed in it).
+watch(runEnd, () => { void refreshSessions(props.workspaceId); });
 const liveRunModel = computed(() => {
   if (!loading.value) return "";
   if (startedHere.value !== null) return startedHere.value || primaryModel.value;
@@ -369,8 +373,14 @@ const confirmDelete = (title: string, message: string) =>
     await submitText(text);
   };
 
-const handleRetry = (text: string) => {
-  void launchRun(text);
+// "Try again" re-sends the message; with a model chosen on the failed turn it runs on that one, this time only.
+const handleRetry = (text: string, retryModel?: string) => {
+  void launchRun(text, undefined, retryModel);
+};
+
+// Undo on "Remembered": the entries the turn created are deleted where they live (a delete of one already gone succeeds).
+const undoMemory = async (refs: MemoryRef[]) => {
+  await Promise.all(refs.map((ref) => MemoryService.delete(ref.workspace, ref.id)));
 };
 
 // A busy local model means the run is waiting (see useMessageBuilder's
@@ -546,8 +556,8 @@ const handleDeleteGroup = async (ids: string[]) => {
             :disabled="loading"
             :sheet="true"
           />
-          <!-- The tab bar leaves the Assistant page on a phone; the ask panel closes. -->
-          <BaseButton v-if="variant === 'panel' || !isMobile" variant="ghost" size="sm" icon="close" icon-only label="Close the assistant" @click="emit('close')" />
+          <!-- Only the ask panel closes: on the Assistant page the workspace tabs above already lead elsewhere, so a close button there was a second door to Files. -->
+          <BaseButton v-if="variant === 'panel'" variant="ghost" size="sm" icon="close" icon-only label="Close the assistant" @click="emit('close')" />
         </div>
       </header>
 
@@ -577,6 +587,8 @@ const handleDeleteGroup = async (ids: string[]) => {
         :is-inset-collapsed="isInsetCollapsed"
         :is-seg-expanded="isSegExpanded"
         :phase="phase"
+        :retry-models="modelOptions"
+        :undo-memory="undoMemory"
         @retry="handleRetry"
         @open-capabilities="openCapabilities"
         @use-capability="useCapability"

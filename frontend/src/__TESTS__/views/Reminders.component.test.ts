@@ -5,12 +5,12 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { ROUTE_NAMES } from '../../types/routes'
 import type { ReminderItem, ReminderList } from '../../types/reminders'
 
-const { listMock, editMock, removeMock, confirmMock, createMock, pauseMock, resumeMock, skipMock } = vi.hoisted(() => ({
+const { listMock, editMock, removeMock, confirmMock, createMock, pauseMock, resumeMock, skipMock, snoozeMock } = vi.hoisted(() => ({
   listMock: vi.fn(), editMock: vi.fn(), removeMock: vi.fn(), confirmMock: vi.fn(),
-  createMock: vi.fn(), pauseMock: vi.fn(), resumeMock: vi.fn(), skipMock: vi.fn(),
+  createMock: vi.fn(), pauseMock: vi.fn(), resumeMock: vi.fn(), skipMock: vi.fn(), snoozeMock: vi.fn(),
 }))
 vi.mock('../../services/reminders/reminderService', () => ({
-  ReminderService: { list: listMock, edit: editMock, remove: removeMock, create: createMock, pause: pauseMock, resume: resumeMock, skip: skipMock },
+  ReminderService: { list: listMock, edit: editMock, remove: removeMock, create: createMock, pause: pauseMock, resume: resumeMock, skip: skipMock, snooze: snoozeMock },
 }))
 vi.mock('../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
 vi.mock('../../composables/models/useModels', () => ({
@@ -206,6 +206,33 @@ describe('RemindersView', () => {
       await w.find('form').trigger('submit')
       await flushPromises()
       expect(editMock).toHaveBeenCalledWith(9, expect.objectContaining({ message: 'Old one', fire_at: expect.stringContaining('2099-11-01') }))
+    })
+  })
+
+  describe('snooze', () => {
+    it('offers it on an upcoming reminder, pushes it by the choice and goes back to its prompt', async () => {
+      const w = await mountView({ open: [item({ id: 4, message: 'Call the bank' })], recent: [item({ id: 8, status: 'done' })] })
+      expect(w.findAll('[data-test="reminder-snooze"]')).toHaveLength(1) // not on the finished one in the history
+      snoozeMock.mockResolvedValue(item({ id: 4 }))
+      const select = w.get('[data-test="reminder-snooze"]')
+      expect(select.findAll('option').map((o) => o.text())).toEqual(['Snooze…', '10 minutes', '1 hour', '3 hours', 'Tomorrow'])
+      await select.setValue('60')
+      await flushPromises()
+      expect(snoozeMock).toHaveBeenCalledWith(4, 60)
+      expect((select.element as HTMLSelectElement).value).toBe('')
+    })
+
+    it('is not offered on a paused reminder', async () => {
+      const paused = await mountView({ open: [item({ id: 5, cron: '0 9 * * 1', status: 'paused' })], recent: [] })
+      expect(paused.find('[data-test="reminder-snooze"]').exists()).toBe(false)
+    })
+
+    it('says a refusal in the page', async () => {
+      const w = await mountView({ open: [item({ id: 4 })], recent: [] })
+      snoozeMock.mockRejectedValue(new Error('that is past its end date'))
+      await w.get('[data-test="reminder-snooze"]').setValue('180')
+      await flushPromises()
+      expect(w.get('[role="alert"]').text()).toContain('past its end date')
     })
   })
 

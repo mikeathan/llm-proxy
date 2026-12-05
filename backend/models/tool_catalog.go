@@ -97,6 +97,9 @@ var toolCatalog = []ToolSpec{
 	{Name: ToolDraftSetup, Category: CategorySystem, Effect: EffectReadOnly},
 	// top_processes reads this computer's process table: no network, nothing it can change.
 	{Name: ToolTopProcesses, Category: CategorySystem, Effect: EffectReadOnly},
+	// weather reads the owner's chosen forecast service through the weather core, whose own guarded client asks (CONSTITUTION I.2). It has no Reach
+	// or Gate: those name the model-chosen destinations a run's network scope governs, and this tool's one destination is the owner's Settings choice.
+	{Name: ToolWeather, Category: CategorySystem, Effect: EffectReadOnly},
 	{Name: ToolDelegate, Category: CategoryDelegation},
 }
 

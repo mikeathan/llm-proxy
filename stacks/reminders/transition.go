@@ -201,6 +201,34 @@ func Resume(c stacksdk.Schedule, r Reminder, now time.Time) (Reminder, error) {
 	return r, nil
 }
 
+// The least and the most a snooze may push a reminder: a minute is the shortest wait that is not a double press, a day the longest that is still "later".
+const (
+	MinSnooze = time.Minute
+	MaxSnooze = 24 * time.Hour
+)
+
+// Snooze pushes a scheduled reminder later by d: from its time when that is still ahead, from now when it is already due (a late one waiting for a retry).
+// A repeating reminder moves only this occurrence; the schedule carries on after it. A snooze that would pass the end date of a repeating reminder is
+// refused rather than silently ending it.
+func Snooze(r Reminder, now time.Time, d time.Duration) (Reminder, error) {
+	if r.Status != StatusScheduled {
+		return r, fmt.Errorf("%w: only a scheduled reminder can be snoozed", ErrInvalid)
+	}
+	if d < MinSnooze || d > MaxSnooze {
+		return r, fmt.Errorf("%w: snooze for between %s and %s", ErrInvalid, MinSnooze, MaxSnooze)
+	}
+	at := r.FireAt
+	if at.Before(now) {
+		at = now
+	}
+	at = at.Add(d)
+	if r.Until != nil && at.After(*r.Until) {
+		return r, fmt.Errorf("%w: that is past its end date: edit the end date or choose a shorter snooze", ErrInvalid)
+	}
+	r.FireAt, r.Attempts, r.LastError = at, 0, ""
+	return r, nil
+}
+
 // SkipNext moves a repeating reminder past its next occurrence (the one coming
 // up is not sent; the one after it is).
 func SkipNext(c stacksdk.Schedule, r Reminder) (Reminder, error) {

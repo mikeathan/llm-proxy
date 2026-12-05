@@ -573,6 +573,8 @@ type SaveResult struct {
 	Outcome SaveOutcome
 	ID      int64
 	Type    memory.MemoryType
+	// Workspace is the memory workspace the entry lives in, set by SaveFact (scope routing can move a fact out of the chat's).
+	Workspace string
 	// Existing is the similar fact's text, set for SaveConflict.
 	Existing string
 }
@@ -625,7 +627,9 @@ func (m *MemoryToolProvider) SaveFact(ctx context.Context, workspaceID string, f
 		return SaveResult{}, err
 	}
 	ctx = models.WithWorkspaceID(ctx, route.WorkspaceID)
-	return m.insertFact(ctx, saveRequest{workspaceID: route.WorkspaceID, content: f.Content, tags: route.Tags, memType: memory.MemoryType(route.MemoryType), source: f.Source, typing: typing, onOverlap: overlapReplace})
+	res, err := m.insertFact(ctx, saveRequest{workspaceID: route.WorkspaceID, content: f.Content, tags: route.Tags, memType: memory.MemoryType(route.MemoryType), source: f.Source, typing: typing, onOverlap: overlapReplace})
+	res.Workspace = route.WorkspaceID
+	return res, err
 }
 
 // HasFact reports whether the workspace already holds this fact, exactly or as a near-duplicate.

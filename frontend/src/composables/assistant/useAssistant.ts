@@ -239,32 +239,47 @@ export function useAssistant() {
     loading.value = false
   }
 
+  // readSessions replaces the list with the server's, keeping what only this page knows (which conversation is running). It throws on failure.
+  const readSessions = async (workspaceId: string) => {
+    // Preserve in-memory running state — the disk doesn't store it and
+    // SSE events update it faster than ListSessions re-reads.
+    // Capture after the API call so SSE events that arrived during the
+    // request are reflected (avoids a race between connectSSE and fetch).
+    const result = await AssistantService.listSessions(workspaceId)
+    const runningIds = new Set(sessions.value.filter(s => s.running).map(s => s.id))
+    sessions.value = (result || []).map(s => ({
+      ...s,
+      running: s.running ?? runningIds.has(s.id)
+    }))
+    // Mark the backend-reported running conversation (if any) so a page
+    // refresh immediately shows the correct session as running — the
+    // per-session flag is not persisted, so this restores it from the
+    // authoritative /active-runs source without waiting for the poll. Before the
+    // poll has answered there is nothing to restore: an unknown id must not clear
+    // the flag session_started just set (the poll clears a finished run's flag).
+    if (lastRunningConversationId) reconcileRunningConversation(lastRunningConversationId)
+  }
+
   const fetchSessions = async (workspaceId: string) => {
     loading.value = true
     clearBanner()
     try {
-      // Preserve in-memory running state — the disk doesn't store it and
-      // SSE events update it faster than ListSessions re-reads.
-      // Capture after the API call so SSE events that arrived during the
-      // request are reflected (avoids a race between connectSSE and fetch).
-      const result = await AssistantService.listSessions(workspaceId)
-      const runningIds = new Set(sessions.value.filter(s => s.running).map(s => s.id))
-      sessions.value = (result || []).map(s => ({
-        ...s,
-        running: s.running ?? runningIds.has(s.id)
-      }))
-      // Mark the backend-reported running conversation (if any) so a page
-      // refresh immediately shows the correct session as running — the
-      // per-session flag is not persisted, so this restores it from the
-      // authoritative /active-runs source without waiting for the poll. Before the
-      // poll has answered there is nothing to restore: an unknown id must not clear
-      // the flag session_started just set (the poll clears a finished run's flag).
-      if (lastRunningConversationId) reconcileRunningConversation(lastRunningConversationId)
+      await readSessions(workspaceId)
     } catch (err) {
       showBanner({ severity: 'error', message: err instanceof Error ? err.message : 'Failed to fetch sessions' })
       console.error(err)
     } finally {
       loading.value = false
+    }
+  }
+
+  // refreshSessions is the list's quiet re-read, for when a run has just ended and the list must show how it ended (the Failed tag): it leaves the busy
+  // state and the banner alone, so it cannot mark a run that is still going as finished.
+  const refreshSessions = async (workspaceId: string) => {
+    try {
+      await readSessions(workspaceId)
+    } catch (err) {
+      console.error(err)
     }
   }
 
@@ -636,6 +651,7 @@ export function useAssistant() {
     dismissModelBusy,
     cancel,
     fetchSessions,
+    refreshSessions,
     loadSession,
     newSession,
     openWorkspace,

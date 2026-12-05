@@ -4,7 +4,7 @@ import StatusTag from "../common/display/StatusTag.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { formatRelativeTime } from "../../utils/format/time"
 import { reminderEnds, reminderRepeat, reminderWhen } from "../../utils/reminders/present"
-import { REMINDER_OUTCOME_TAG, REMINDER_PAUSED_TAG } from "../../constants/reminders"
+import { REMINDER_OUTCOME_TAG, REMINDER_PAUSED_TAG, REMINDER_SNOOZE_CHOICES, REMINDER_SNOOZE_PROMPT } from "../../constants/reminders"
 import type { ReminderItem } from "../../types/reminders"
 
 // One reminder in a list, with the actions that fit its state: upcoming ones can
@@ -13,13 +13,14 @@ import type { ReminderItem } from "../../types/reminders"
 
 // `readonly` shows the row without actions (the Overview summary).
 const props = defineProps<{ reminder: ReminderItem; readonly?: boolean }>()
-defineEmits<{
+const emit = defineEmits<{
   (e: "edit"): void
   (e: "delete"): void
   (e: "pause"): void
   (e: "resume"): void
   (e: "skip"): void
   (e: "reschedule"): void
+  (e: "snooze", minutes: number): void
 }>()
 
 const r = computed(() => props.reminder)
@@ -28,6 +29,15 @@ const paused = computed(() => r.value.status === "paused")
 const repeating = computed(() => Boolean(r.value.cron))
 const tag = computed(() => (paused.value ? REMINDER_PAUSED_TAG : REMINDER_OUTCOME_TAG[r.value.status]))
 const label = (what: string) => `${what}: ${r.value.message}`
+// A snooze pushes the next time later; a paused reminder has none to push, so it is offered only on a scheduled one.
+const snoozable = computed(() => r.value.status === "scheduled")
+// The choice is an action, not a setting: the box goes back to its prompt after it is taken.
+function snoozeBy(e: Event) {
+  const el = e.target as HTMLSelectElement
+  const minutes = Number(el.value)
+  el.value = ""
+  if (minutes) emit("snooze", minutes)
+}
 </script>
 
 <template>
@@ -48,6 +58,10 @@ const label = (what: string) => `${what}: ${r.value.message}`
         <BaseButton variant="ghost" size="sm" icon="refresh" icon-only :label="label('Reschedule reminder')" @click="$emit('reschedule')" />
       </template>
       <template v-else>
+        <select v-if="snoozable" class="reminder-snooze" data-test="reminder-snooze" :aria-label="label('Snooze reminder')" @change="snoozeBy">
+          <option value="">{{ REMINDER_SNOOZE_PROMPT }}</option>
+          <option v-for="c in REMINDER_SNOOZE_CHOICES" :key="c.minutes" :value="c.minutes">{{ c.label }}</option>
+        </select>
         <BaseButton v-if="repeating && !paused" variant="ghost" size="sm" icon="pause" icon-only :label="label('Pause reminder')" @click="$emit('pause')" />
         <BaseButton v-if="paused" variant="ghost" size="sm" icon="play" icon-only :label="label('Resume reminder')" @click="$emit('resume')" />
         <BaseButton v-if="repeating && !paused" variant="ghost" size="sm" icon="skip" icon-only :label="label('Skip next occurrence')" @click="$emit('skip')" />
@@ -57,3 +71,8 @@ const label = (what: string) => `${what}: ${r.value.message}`
     </div>
   </div>
 </template>
+
+<style scoped>
+.reminder-snooze { @apply min-h-8 rounded-[var(--radius-md)] border border-hairline bg-surface px-2 font-mono text-[length:var(--text-small)] text-muted hover:text-secondary; }
+@media (pointer: coarse) { .reminder-snooze { @apply min-h-11; } }
+</style>

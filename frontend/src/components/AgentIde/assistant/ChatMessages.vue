@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue'
 import type { Turn } from '../../../types/message'
-import type { AssistantMessage } from '../../../types/assistant'
+import type { AssistantMessage, MemoryRef } from '../../../types/assistant'
+import type { ChoiceOption } from '../../../types/ui'
 import { useAutoScroll } from '../../../composables/ui/useAutoScroll'
 import ChatBubble from './ChatBubble.vue'
 import AssistantHome from './AssistantHome.vue'
@@ -34,6 +35,10 @@ const props = defineProps<{
   nextSteps?: NextStep[]
   /** Steps were said to be coming and have not arrived yet (useNextSteps). */
   nextStepsWaiting?: boolean
+  /** Models a failed turn may be tried with (the chat page only; an automation run has no one to retry for). */
+  retryModels?: ChoiceOption[]
+  /** Takes back the memory entries a turn created. */
+  undoMemory?: (refs: MemoryRef[]) => Promise<void>
 }>()
 
 // In automation mode there is no chat prompt, so the welcome/retry affordances
@@ -41,7 +46,7 @@ const props = defineProps<{
 const isAutomation = computed(() => props.mode === 'automation')
 
 const emit = defineEmits<{
-  retry: [text: string]
+  retry: [text: string, model?: string]
   openCapabilities: []
   useCapability: [text: string]
   toggleInset: [idx: number]
@@ -186,7 +191,10 @@ defineExpose({
         :is-seg-expanded="isSegExpanded"
         @toggle-inset="emit('toggleInset', idx)"
         @toggle-segment="(turnIdx, segIdx) => emit('toggleSegment', turnIdx, segIdx)"
-        @retry="emit('retry', turn.userMessage)"
+        :read-only="isAutomation"
+        :retry-models="retryModels"
+        :undo-memory="undoMemory"
+        @retry="(model?: string) => emit('retry', turn.userMessage, model)"
       />
     </section>
 

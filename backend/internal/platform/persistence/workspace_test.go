@@ -97,6 +97,24 @@ func TestWorkspaceManager_Sessions(t *testing.T) {
 		}
 	})
 
+	t.Run("List marks a conversation whose last turn failed", func(t *testing.T) {
+		failed := &models.AssistantSession{ID: "session-failed", WorkspaceID: workspaceID, History: []models.Message{
+			{Role: models.UserRole, Content: "Try this"}, {Role: models.AssistantRole, Error: "HTTP 429"},
+		}}
+		if err := mgr.WriteSession(workspaceID, failed); err != nil {
+			t.Fatalf("failed to write session: %v", err)
+		}
+		briefs, err := mgr.ListSessions(workspaceID)
+		if err != nil {
+			t.Fatalf("failed to list sessions: %v", err)
+		}
+		for _, b := range briefs {
+			if want := b.ID == "session-failed"; b.Failed != want {
+				t.Errorf("%s: Failed = %v, want %v", b.ID, b.Failed, want)
+			}
+		}
+	})
+
 	t.Run("Session Not Found", func(t *testing.T) {
 		read, err := mgr.ReadSession(workspaceID, "non-existent")
 		if err != nil {

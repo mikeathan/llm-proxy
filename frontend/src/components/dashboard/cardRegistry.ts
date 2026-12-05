@@ -1,5 +1,5 @@
 import { defineAsyncComponent } from 'vue'
-import { toActivity, toAgents, toAutomations, toModels, toNetwork, toNetworkSettings, toNewsroom, toRadio, toReminders, toWorkspaces } from '../../router/routes'
+import { toActivity, toAgents, toAutomations, toModels, toNetwork, toNetworkSettings, toNewsroom, toRadio, toReminders, toSettings, toWorkspaces } from '../../router/routes'
 import { ACTIVITY_TITLE } from '../../constants/netaudit'
 import type { DashboardCardDef } from '../../types/dashboard'
 
@@ -13,6 +13,7 @@ export const CARD_DEFS: readonly DashboardCardDef[] = [
   { id: 'assistant-recent', source: 'assistant', title: 'Recent conversations', component: card('AssistantRecentCard'), cols: 4, rows: 1, control: () => toWorkspaces() },
   { id: 'agents-activity', source: 'agents', title: 'Agent activity', component: card('AgentsActivityCard'), cols: 6, rows: 1, control: () => toAgents() },
   { id: 'host-health', source: 'host', title: 'Host health', component: card('HostHealthCard'), cols: 12, rows: 1, control: toModels },
+  { id: 'weather', source: 'host', title: 'Weather', component: card('WeatherCard'), cols: 4, rows: 1, control: () => toSettings('weather') },
   { id: 'running-now', source: 'host', title: 'Running now', component: card('RunningNowCard'), cols: 4, rows: 1, control: () => toActivity() },
   { id: 'recent-runs', source: 'automations', title: 'Recent runs', component: card('RecentRunsCard'), cols: 8, rows: 1, control: toAutomations },
   { id: 'reminders', source: 'reminders', title: 'Reminders', component: card('RemindersCard'), cols: 4, rows: 1, control: toReminders },

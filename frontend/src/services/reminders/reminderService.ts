@@ -35,6 +35,17 @@ export class ReminderService {
   static resume = (id: number) => ReminderService.act(id, 'resume')
   static skip = (id: number) => ReminderService.act(id, 'skip')
 
+  /** Pushes a scheduled reminder later by this many minutes (the server allows 1 to 1440). */
+  static async snooze(id: number, minutes: number): Promise<ReminderItem> {
+    const res = await apiFetch(`/admin/api/reminders/${id}/snooze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ minutes }),
+    })
+    if (!res.ok) throw await failureReason(res, 'snooze reminder')
+    return res.json()
+  }
+
   private static async act(id: number, action: 'pause' | 'resume' | 'skip'): Promise<ReminderItem> {
     const res = await apiFetch(`/admin/api/reminders/${id}/${action}`, { method: 'POST' })
     if (!res.ok) throw await failureReason(res, `${action} reminder`)

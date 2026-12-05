@@ -843,6 +843,7 @@ func (m *WorkspaceManager) ListSessions(workspaceID string) ([]models.SessionBri
 			Snippet:   snippet,
 			UpdatedAt: session.UpdatedAt,
 			Source:    models.SessionSource(session.ID),
+			Failed:    models.EndsInFailure(session.History),
 		})
 	}
 

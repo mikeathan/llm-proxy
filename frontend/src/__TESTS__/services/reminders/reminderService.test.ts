@@ -74,6 +74,21 @@ describe('ReminderService.create', () => {
   })
 })
 
+describe('ReminderService.snooze', () => {
+  it('posts the minutes and returns the item', async () => {
+    const item = { id: 3, status: 'scheduled' }
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => item })
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await ReminderService.snooze(3, 60)).toEqual(item)
+    expect(fetchMock).toHaveBeenCalledWith('/admin/api/reminders/3/snooze', expect.objectContaining({ method: 'POST', body: '{"minutes":60}' }))
+  })
+
+  it('reports a refusal', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 400, text: async () => '{"error":"invalid reminder: that is past its end date"}' }))
+    await expect(ReminderService.snooze(3, 60)).rejects.toThrow('past its end date')
+  })
+})
+
 describe.each(['pause', 'resume', 'skip'] as const)('ReminderService.%s', (action) => {
   it('posts to the reminders action and returns the item', async () => {
     const item = { id: 3, status: 'paused' }

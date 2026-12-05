@@ -164,6 +164,7 @@ function rowAction(action: () => void) {
                 </span>
                 <span class="flex items-center gap-2">
                   <StatusTag v-if="session.running" state="running" label="Running" />
+                  <StatusTag v-else-if="session.failed" state="error" label="Failed" />
                   <time
                     v-if="session.updated_at"
                     :datetime="session.updated_at"

@@ -169,6 +169,7 @@ var panelTable = []itemDef{
 	{label: "Check this computer for changes", tools: []string{models.ToolHostCheck}, try: "Check this computer for changes"},
 	{label: "Look for secrets in agent files", tools: []string{models.ToolAgentSecrets}, try: "Look for secrets in agent files"},
 	{label: "See what uses CPU and memory", tools: []string{models.ToolTopProcesses}, try: "What is using my memory?"},
+	{label: "Weather at my place", tools: []string{models.ToolWeather}, try: "Will it rain today?"},
 	{label: "Remind me at a time", tools: []string{models.ToolScheduleReminder}, try: "Remind me in 10 minutes to ", more: fixedHints("Remind me tomorrow at 9 to ", "Remind me every Monday at 9 to ")},
 	{label: "List my reminders", tools: []string{models.ToolListReminders}, try: "List my reminders"},
 	{label: "Cancel a reminder", tools: []string{models.ToolCancelReminder}, try: "Cancel my reminder about "},
@@ -213,6 +214,7 @@ var toolArea = map[string]string{
 	models.ToolAgentSecrets: areaComputer,
 	models.ToolTopProcesses: areaComputer,
 	models.ToolNetworkFetch: areaWeb,
+	models.ToolWeather:      areaWeb,
 }
 
 // areaOf is where a row is shown: its first tool's override, else its category's area.

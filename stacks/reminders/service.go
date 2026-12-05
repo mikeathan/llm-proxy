@@ -210,6 +210,14 @@ func (s *Service) Resume(ctx context.Context, id int64) (Reminder, error) {
 	return s.change(ctx, id, StatusPaused, func(r Reminder) (Reminder, error) { return Resume(s.cfg.Schedule, r, s.clock.Now()) })
 }
 
+// Snooze pushes a scheduled reminder later by d; see Snooze.
+func (s *Service) Snooze(ctx context.Context, id int64, d time.Duration) (Reminder, error) {
+	if !s.on() {
+		return Reminder{}, ErrOff
+	}
+	return s.change(ctx, id, StatusScheduled, func(r Reminder) (Reminder, error) { return Snooze(r, s.clock.Now(), d) })
+}
+
 // Skip moves a repeating reminder past its next occurrence.
 func (s *Service) Skip(ctx context.Context, id int64) (Reminder, error) {
 	return s.change(ctx, id, StatusScheduled, func(r Reminder) (Reminder, error) { return SkipNext(s.cfg.Schedule, r) })

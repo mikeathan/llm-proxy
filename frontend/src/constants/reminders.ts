@@ -27,6 +27,15 @@ export const TIMEZONE_HINT =
   'Used when a reminder comes from a chat app, which does not report your timezone. The web UI always uses your browser timezone.'
 export const UNKNOWN_TIMEZONE_ERROR = 'Not a known timezone. Use a name such as Europe/London.'
 
+// Snooze: how far an upcoming reminder can be pushed with one choice (minutes; the server allows 1 to 1440).
+export const REMINDER_SNOOZE_CHOICES = [
+  { minutes: 10, label: '10 minutes' },
+  { minutes: 60, label: '1 hour' },
+  { minutes: 180, label: '3 hours' },
+  { minutes: 1440, label: 'Tomorrow' },
+] as const
+export const REMINDER_SNOOZE_PROMPT = 'Snooze…'
+
 // A paused repeating reminder, shown beside the upcoming ones.
 export const REMINDER_PAUSED_TAG = { state: 'neutral', label: 'Paused' } as const satisfies { state: StatusState; label: string }
 

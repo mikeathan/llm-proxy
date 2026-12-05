@@ -190,6 +190,36 @@ export interface WeatherPlace {
   longitude: number
 }
 
+// What the Weather card reads (backend weather.Reading): the next hours and days from the service's cache, or the state and its words when there is none.
+export type WeatherState = 'ok' | 'not_set_up' | 'no_key' | 'key_refused' | 'unavailable'
+
+export interface WeatherReadingHour {
+  time: string
+  condition: string
+  temperature?: number
+  rain_chance?: number
+  wind_kmh?: number
+}
+
+export interface WeatherReadingDay {
+  date: string
+  condition: string
+  high?: number
+  low?: number
+  rain_chance?: number
+}
+
+export interface WeatherReading {
+  state: WeatherState
+  problem?: string
+  place?: string
+  hours?: WeatherReadingHour[]
+  days?: WeatherReadingDay[]
+  stale?: boolean
+  age_minutes?: number
+  attribution?: string
+}
+
 export interface WeatherConfig {
   provider?: string
   place?: WeatherPlace

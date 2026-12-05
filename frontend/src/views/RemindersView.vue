@@ -35,7 +35,7 @@ const tabs: readonly StackTabItem[] = [
 
 const NEW = "new" as const
 
-const { reminders, loading, error, actionError, saving, create, save, remove, pause, resume, skip } = useReminders()
+const { reminders, loading, error, actionError, saving, create, save, remove, pause, resume, skip, snooze } = useReminders()
 const channels = useReminderChannels()
 const { confirm } = useConfirm()
 const toast = useToast()
@@ -117,6 +117,7 @@ const act = (run: (id: number) => Promise<boolean>, r: ReminderItem) => {
               @pause="act(pause, r)"
               @resume="act(resume, r)"
               @skip="act(skip, r)"
+              @snooze="(minutes: number) => act((id) => snooze(id, minutes), r)"
             />
           </li>
         </ul>

@@ -67,6 +67,13 @@ type SubagentRun struct {
 	CompletionTokens int    `json:"completion_tokens,omitempty"`
 }
 
+// MemoryRef names one memory entry a turn created: the memory workspace it lives in, its id and its text.
+type MemoryRef struct {
+	Workspace string `json:"workspace"`
+	ID        int64  `json:"id"`
+	Text      string `json:"text"`
+}
+
 type TurnRun struct {
 	Model      string    `json:"model,omitempty"`
 	StartedAt  time.Time `json:"started_at,omitzero"`
@@ -81,6 +88,9 @@ type TurnRun struct {
 	CachedTokens int `json:"cached_tokens,omitempty"`
 	// MemorySaved lists the facts saved from the user's message before the run started (an explicit "remember …").
 	MemorySaved []string `json:"memory_saved,omitempty"`
+	// MemoryCreated is the part of MemorySaved that made a new entry; the chat offers Undo for these only, because a fact
+	// merged into an older one cannot be taken back by deleting an entry.
+	MemoryCreated []MemoryRef `json:"memory_created,omitempty"`
 	// Subagents are the tasks the turn delegated, one record each; their tokens are not in the counts above.
 	Subagents []SubagentRun `json:"subagents,omitempty"`
 	// ContextOverflows counts the times the model's server rejected a request as too large during the turn; each
