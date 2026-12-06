@@ -79,7 +79,7 @@ const listIndexSQL = `SELECT m.id, m.workspace_id, m.memory_type, m.title, m.con
                       FROM memories m
                       WHERE (m.workspace_id = 'global' OR m.workspace_id = ?)
                         AND NOT EXISTS (SELECT 1 FROM json_each(m.tags) WHERE value = 'hot')
-                        AND m.source NOT LIKE 'run:%'
+                        AND COALESCE(m.source, '') NOT LIKE 'run:%'
                       ORDER BY (m.workspace_id = 'global') DESC, (m.injected_count + m.searched_count) DESC, m.updated_at DESC, m.id DESC
                       LIMIT ?`
 

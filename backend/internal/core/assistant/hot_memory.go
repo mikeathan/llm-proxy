@@ -104,7 +104,7 @@ func (a *Agent) buildHotMemoryBlock(entries, index []memory.MemoryEntry, notes m
 // hotMemoryInput is everything that decides the injected block.
 type hotMemoryInput struct {
 	entries       []memory.MemoryEntry // newest first, as SearchHot returns them
-	index         []memory.MemoryEntry // on-demand facts, most used first (Store.ListIndex): one clipped line each, after the facts
+	index         []memory.MemoryEntry // on-demand facts in Store.ListIndex order (the user's first): one clipped line each, after the facts
 	notes         memory.OperatorNotes // operator notes: global, then workspace
 	contextBudget int
 	workload      models.WorkloadClass
