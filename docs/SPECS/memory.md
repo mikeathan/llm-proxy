@@ -1,7 +1,7 @@
 ---
 id: SPEC-004
 title: Memory System
-version: "3.10"
+version: "3.11"
 status: stable
 last_updated: 2026-12-06
 constitution_references: [II.12]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **3.11 (2026-12-06)** — §4.1 Query: a term that the index **stems into a stop word** is dropped too (`Store.RecallQueryFor`; "one" is stemmed to "on", which is in every fact saying "on screen"); `memory_search` drops them from the model's query the same way (`searchTerms`; a query made only of such words is kept as written). Before, a generic question such as "What is a wiki, in one sentence?" recalled two unrelated facts and counted them as used.
 - **3.10 (2026-12-06)** — §9 completed: **Keep** (`POST /keep`, `reviewed_at`: a fact is left out of the sweep for 30 days, and a restore stamps the same, neither is an edit), the sweep flushes pending usage first, and a fact whose **index line the answer used counts as used** (`creditIndexAnswer`, §4.2; two distinctive words of the line as the model saw it, none supplied by the question, recall or a tool result). The memory panel's "Unused" filter is now **Clean up** (review, archive, keep, restore, undo a run). A scheduled run is not built (ADR-0121).
 - **3.9 (2026-12-06)** — **Archive and stale sweep** (§9): the operator can retire facts that were never used without deleting them. A deterministic sweep proposes, the operator approves, the facts move to `memories_archive` (out of every search, index and injection), and they can be restored by id or by run. No model is involved; nothing runs on a schedule yet. Admin API: `GET /stale`, `POST /archive`, `GET /archived`, `POST /archive/restore` under `/admin/api/memory/{workspace}`. First slice of the plan's Phase 4.
 - **3.8 (2026-12-06)** — The operator's own chat now carries an **index of the saved facts that are not always loaded** (§4.2, ADR-0120): one clipped line each, after the
@@ -269,7 +270,7 @@ Only `mode: "always"` entries are injected. The `resolveParams()` strategy map i
   able to pull the owner's facts into a reply. Automations keep the search instruction (§II.5) instead.
 - **When.** Once per run (`Execute`), right after the hot snapshot, so every request of the run carries the same
   text. The query is the run's user message — the last message of the history when the run starts.
-- **Query.** `memory.RecallQuery` keeps the words that carry meaning: the FTS stop words plus a chat stop list
+- **Query.** (3.11: the run uses `Store.RecallQueryFor`, which also drops a term the index stems into a stop word, asked of SQLite through `recall_stop_fts`, an index with the same tokenizer.) `memory.RecallQuery` keeps the words that carry meaning: the FTS stop words plus a chat stop list
   (question words, pronouns, generic words such as `project`, `user`, `please`, `help`), letters and digits only,
   one-letter fragments dropped, at most `recallMaxTerms` distinct terms. No terms left = no recall. The terms are
   OR-matched with BM25 ranking across the workspace and user scopes, like an unscoped `memory_search`.

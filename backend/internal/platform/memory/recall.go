@@ -35,6 +35,9 @@ var chatStopWords = map[string]bool{
 // facts for it: lower-cased letters and digits, without stop words or one-letter
 // fragments, de-duplicated, at most recallMaxTerms, joined by spaces. It returns
 // "" when nothing meaningful is left, and the caller then recalls nothing.
+//
+// This is the part that needs no store. The index stems words, so a word that is not a stop word can still reduce to one
+// ("one" to "on"); Store.RecallQueryFor drops those too.
 func RecallQuery(message string) string {
 	words := strings.FieldsFunc(strings.ToLower(message), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
