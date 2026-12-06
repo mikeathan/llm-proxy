@@ -24,7 +24,7 @@ Replaces the earlier handoff of the same name. Delete this file when option B is
   - **Session cases:** S2 never called `session_search`; S4 and S5 called it, got a hit, and still answered "not found" (the excerpt needs reading: run the case alone and open the conversation). One run per model is a small sample: an earlier run of the same model found P1, P3 and S2 (files `scripts/p0b-*.json`), so treat single cases as noisy and compare totals.
 - **Checks run for this handoff:** the scratch server was started on :4001 (nothing was listening before), stopped after the run, and verified stopped. No code changed in this step.
 
-## What option B has to solve
+## What option B has to solve (levers, as first listed; ADR-0120 below picks one)
 
 The needed fact is in the store but the model's query shares no word with it, and the only candidate list we show is "latest 8". Three levers, cheapest first:
 
@@ -46,21 +46,36 @@ Only what I opened. Paths are in that repo.
 - **Query rewrite** (`plugins/memory/query_rewrite.py`): any memory provider can rewrite the latest user message into a clean retrieval query with an auxiliary model (`auxiliary.memory_query_rewrite`), capped at 320 characters, with checks against instruction leaks. This targets exactly our P-cases: the model's search words differ from the fact's. One cheap model call per search, no index. A fourth lever for B.
 - **Many providers behind one interface** (`website/docs/user-guide/features/memory-providers.md`: Honcho, OpenViking, Mem0, Hindsight, Holographic, Supermemory, ...): they got meaning search by plugging external stores in, not by building it into core. Not our direction (local-first), but the provider list is a catalogue of approaches to read before the ADR.
 
-## Decisions for you (discuss, then write the ADR)
+## Checks made after the measurement (2026-12-06, read-only, scratch data dir)
 
-| # | Decision | Options | My lean |
+1. **S4 and S5 are not a self-match bug alone.** The statement of S4 ("the audit with the external assessor ... second week of June") shares no word with the question ("security review by the outside company"), so no word search finds it. The result did spend slots on the current question and on long assistant explanations. S5's statement was found, but the date is in another message. So `session_search` needs: skip the current conversation, rank the owner's messages above the assistant's, and it still cannot bridge a paraphrase.
+2. **P6 missed because recall is keyword-only too** (`internal/platform/memory/recall.go`: the message's words, OR-matched, top 3, `internal/core/assistant/recall_memory.go`). User-scope facts are searched, but "foods to stay away from" and "can't eat anything with pistachio" share no word. Also: the eval seeds every fact `on_demand`; a preference like this is normally an `always` fact, which is always in the prompt (`hot_memory.go`). So P6 is partly an eval artifact: check how the save loop routes such facts before counting it.
+3. **The budget knob exists.** `hotMemoryCharBudget` already scales the memory block by context window and local/cloud (8% / 5%, 400 to 6000 characters). **No embedding code exists** in the repository. The scratch model was a vertex entry of type `openai`; whether the classifier labelled it local or cloud was not checked (it matters only for the budget share).
+4. **Eval caveats:** the question chats of earlier cases stay in the workspace and show up in later `session_search` results (S2's question appeared in S4's result); one run per cell; tool results are not saved in the JSON.
+
+## Proposal: ADR-0120 (status proposed), `docs/decisions/ADR-0120-*.md`
+
+One path for local and cloud, adapted by the existing budget, no per-class logic. (a) A frozen index of the saved facts in the hot block's budget, one clipped line each, most used then newest, with a "+N more" line. (b) `session_search` skips the current conversation and ranks the owner's messages first. (c) Embeddings, query rewrite and aliases are not part of it. (d) Dream follows the curator pattern. (e) Cloud-only logic is not added until a cloud run shows a difference. Number 0120 was the next free one on this branch: renumber if main has taken it.
+
+## Decisions for you
+
+| # | Decision | Recommendation | Why |
 |---|---|---|---|
-| B1 | First lever | index of all facts / aliases at save / query rewrite / embeddings | Index first: no dependency, testable with the same eval, and hermes shows an always-loaded short index is what works at small scale |
-| B2 | If an index: always loaded in the prompt, or only on a weak/empty search | always (costs tokens every turn) / on weak search (costs a failed search first) | On weak search; always-loaded only if the eval shows models skip searching (P6, S2) |
-| B3 | Models skipping the search (P6, S2) | prompt wording / always inject recall for user-scope facts / accept | Look at what the recall block carries for user-scope facts before changing wording |
-| B4 | Embeddings | ADR now / only if lever 1 fails the eval | Only if lever 1 fails |
-| B5 | Phase 4 first slice | stale/unused sweep with pin, pause, backup and rollback (curator model) | Yes, as a separate PR; the frontend review surface is the large part |
+| B1 | Accept ADR-0120: the frozen index as the first lever | Yes | Works without the model choosing to search; no dependency; uses the budget that exists; the latest-facts list rescued P1 at 10 facts, so the model can recognise a paraphrase in a short list |
+| B2 | Index always loaded (in the hot block) or only after a weak search | Always loaded, bounded by the existing share | Models skipped searching (P6, S2); a failed search first costs a round trip, which is slower on a local server |
+| B3 | `session_search`: skip current chat, rank owner messages first | Yes, build with B1 | Deterministic; needs the conversation id in the tool context (a small interface change: your yes) |
+| B4 | Embeddings | Not now; decide after B1 is measured and you tell me how many facts your workspaces hold | Heavy dependency, a second model beside the chat model, and no evidence yet that the index fails |
+| B5 | Is cloud better? | Do not assume; run the eval once with one cloud model (needs your key and a yes) and twice more with Qwen3.6 | All current numbers are local; the design is the same either way, so this validates rather than blocks |
+| B6 | Cloud-only extras (query rewrite, LLM consolidation) | Not now; consolidation stays opt-in and off for cloud by default (D3) | Extra calls cost latency on a local single slot and money on cloud; add only where measured |
+| B7 | Phase 4 first slice | Stale/unused sweep with pin, pause, backup and rollback, no model, separate PR | Deterministic, testable, matches the curator pattern; the review screen is the large part |
+| B8 | Facts that are preferences about the user | Check the save loop routes them to `always` | If they do, P6 is solved by the hot block today and the eval should seed them that way |
 
 ## Left, in order
 
-1. Decide B1 to B3 with the owner; write the ADR for the chosen lever (`docs/decisions/`).
-2. Build it test-first; re-measure with `scripts/memory-search-eval.py` (same 17 cases, same model; run twice, because single runs vary). Acceptance: P1, P3 found without lowering K or N cases.
-3. Separate: Qwen4 `reasoning_effort` 400 and the Nemotron entry on vertex (read-only via the :4001 API with an admin token), and the Phase 4 stale sweep.
+1. Your decisions B1 to B8. Nothing is built before B1 and B3 (AGENTS.md: ask before a public-interface change).
+2. Build the index and the `session_search` change test-first; extend the eval first (seed preferences as the save loop would, clear question chats between cases).
+3. Measure: eval twice with Qwen3.6, once with a cloud model; report prompt tokens and first-token time with and without the index.
+4. Separate: Qwen4 `reasoning_effort` 400 and the Nemotron entry on vertex (read-only via the :4001 API with an admin token); the Phase 4 stale sweep.
 
 ## Traps
 
