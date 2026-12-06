@@ -917,8 +917,16 @@ func TestMemorySearchTool_AMissShowsTheLatestFactsToCheckByMeaning(t *testing.T)
 			facts = append(facts, fmt.Sprintf("Distinct%c%c subject number %d stays unique.", 'a'+i, 'k'+i, i))
 		}
 		got := search(seed(t, facts...))
-		if !strings.Contains(got, "number 1 ") { // odd-numbered facts are the user's (saved in the same second, so no fact is "latest": check by scope only)
-			t.Errorf("a user-scope fact is missing from the list:\n%s", got)
+		// Odd-numbered facts are the user's. They are saved in the same second, so which ones are "latest" is not
+		// fixed: count the user's facts by scope only. Alternation gives each scope half of the list.
+		userFacts := 0
+		for i := 1; i < 2*searchMissFactLimit+2; i += 2 {
+			if strings.Contains(got, fmt.Sprintf("number %d ", i)) {
+				userFacts++
+			}
+		}
+		if userFacts != searchMissFactLimit/2 {
+			t.Errorf("listed %d user-scope facts, want %d:\n%s", userFacts, searchMissFactLimit/2, got)
 		}
 	})
 	t.Run("an outside sender in a connector chat is never shown the owner's facts", func(t *testing.T) {
