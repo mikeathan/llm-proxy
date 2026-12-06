@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: partial
 date: 2026-11-30
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-06
 related_specs: [SPEC-004, SPEC-001, SPEC-007]
 constitution_references: [II.12, II.13, V.2, V.3]
 related_plans: [memory-consolidation.md, memory-gaps-plan.md, memory-improvements-implementation-plan.md, ../../audits/2026-10-15-next-work-analysis.md]
@@ -10,7 +10,7 @@ evidence: scripts/memory-eval.py, scripts/memory-recall.py, backend/internal/cor
 
 # Memory: Honest Recall, Wider Session Search, Reviewed "Dream" Consolidation
 
-**Status:** proposed — planned work only; nothing here is built. The Feature Builder is the next phase of work; this plan waits behind it.
+**Status:** partial (2026-12-06) — Phase 0 measured (`docs/audits/2026-12-06-memory-recall-measure.md`), Phase 1 skipped, Phase 2 built (SPEC-004 3.6); Phases 3 and 4 open.
 
 ## Why this plan exists
 
@@ -110,4 +110,8 @@ fold into that plan when it is started:
 - Risk: the talk's numbers come from its own Pokémon and agent setups; they motivate the design but are not our baseline. Our baseline is Phase 0.
 
 ## Remaining Work
-All phases (0–4). Start with Phase 0 after the Feature Builder work. First file to open: `scripts/memory-eval.py`, then `docs/guides/memory-testing.md`.
+- **Done 2026-12-06:** Phase 0 (audit above; Nemotron not measured, run `scripts/memory-search-eval.py` with it), Phase 1 skipped (0 of 10 answers invented), Phase 2 built on branch `memory-recall-measure` (not committed).
+- **Phase 3** — trigger met (3 of 7 paraphrases missed on both models; the miss is unrelated stem matches, not wording). Needs an ADR and the owner's approval. A cheaper first step to weigh in the ADR: rank `memory_search` results and show the fallback list when no result matches most of the query's words.
+- **Small fix, no decision needed:** the miss fallback list leaves out user-scope facts when 8 or more workspace facts exist (`missMessage`, `memory_tools.go`).
+- **Phase 4** — unchanged; the stale/unused sweep (no model) is the cheap first slice.
+- Owner decisions: where in-memory search counters would be shown; the Qwen4 `reasoning_effort=medium` rejection (audit finding 6).

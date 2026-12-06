@@ -911,6 +911,16 @@ func TestMemorySearchTool_AMissShowsTheLatestFactsToCheckByMeaning(t *testing.T)
 			t.Errorf("listed %d facts, want exactly %d:\n%s", lines, searchMissFactLimit, got)
 		}
 	})
+	t.Run("workspace facts do not crowd out the user's facts", func(t *testing.T) {
+		var facts []string
+		for i := 0; i < 2*searchMissFactLimit+2; i++ { // more than the limit in each scope
+			facts = append(facts, fmt.Sprintf("Distinct%c%c subject number %d stays unique.", 'a'+i, 'k'+i, i))
+		}
+		got := search(seed(t, facts...))
+		if !strings.Contains(got, "number 1 ") { // odd-numbered facts are the user's (saved in the same second, so no fact is "latest": check by scope only)
+			t.Errorf("a user-scope fact is missing from the list:\n%s", got)
+		}
+	})
 	t.Run("an outside sender in a connector chat is never shown the owner's facts", func(t *testing.T) {
 		provider := seed(t, "Alpha lanterns glow at dusk.")
 		got, err := provider.Search(models.WithOriginConnector(ctx, "telegram"), searchArgs("zzqxj"))
@@ -1244,5 +1254,30 @@ func TestSaveResultMessage_DuplicatesSayNothingMoreIsNeeded(t *testing.T) {
 		if !strings.Contains(got, "already saved") || !strings.Contains(got, "do not call memory_update again") {
 			t.Errorf("%s: %q", name, got)
 		}
+	}
+}
+
+// A paraphrase shares word stems with unrelated facts, so a result that matched only a minority of the query's words
+// is followed by the latest facts; a result that matched most of them stands alone.
+func TestMemorySearchTool_AWeakMatchAlsoShowsTheLatestFacts(t *testing.T) {
+	ctx := models.WithWorkspaceID(context.Background(), "ws-1")
+	provider := NewMemoryToolProvider(newRealTestStore(t))
+	for _, c := range []string{"Street lights were repaired on Monday.", "The dentist appointment is on the fifth."} {
+		if _, err := provider.Update(ctx, MemoryUpdateArgs{Content: c, Scope: memory.ScopeWorkspace, Mode: memory.ModeOnDemand, Keep: memory.KeepPermanent, Separate: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	search := func(q string) string {
+		got, err := provider.Search(ctx, searchArgs(q))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(string)
+	}
+	if got := search("when do I see the dentist for teeth cleaning"); !strings.Contains(got, searchWeakIntro[2:20]) || !strings.Contains(got, "Street lights") {
+		t.Errorf("a weak match must be followed by the latest facts:\n%s", got)
+	}
+	if got := search("dentist appointment"); strings.Contains(got, "Street lights") {
+		t.Errorf("a good match must stand alone:\n%s", got)
 	}
 }

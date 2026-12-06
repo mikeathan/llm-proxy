@@ -170,7 +170,40 @@ func (m *MemoryToolProvider) Search(ctx context.Context, args struct {
 		b.WriteString("\n")
 		b.WriteString(typingLine(e))
 	}
+	if weakMatch(query, entries) {
+		b.WriteString(m.fallbackList(ctx, wsID, args.Scope, searchWeakIntro))
+	}
 	return b.String(), nil
+}
+
+// weakMatch reports whether a multi-word query found only entries that share a minority of its words: the right fact
+// may then have been missed (a paraphrase shares word stems with unrelated facts), so the latest facts are shown too.
+func weakMatch(query string, entries []memory.MemoryEntry) bool {
+	var words []string
+	for _, w := range strings.FieldsFunc(strings.ToLower(query), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len([]rune(w)) >= 3 {
+			words = append(words, w)
+		}
+	}
+	if len(words) < 2 {
+		return false
+	}
+	best := 0
+	for _, e := range entries {
+		text := strings.ToLower(e.Title + " " + e.Content)
+		n := 0
+		for _, w := range words {
+			stem := []rune(w)
+			if len(stem) > 5 {
+				stem = stem[:len(stem)-2] // crude stem: "birthdays" matches "birthday"
+			}
+			if strings.Contains(text, string(stem)) {
+				n++
+			}
+		}
+		best = max(best, n)
+	}
+	return best*2 < len(words)
 }
 
 // typingLine is the line under a search result that says why the fact matters and when it expires ("" when neither).
@@ -192,6 +225,7 @@ const (
 	searchMissNothing  = "no memories found matching that query"
 	searchMissIntro    = "no saved fact contains those words. These are the latest saved facts; if the user phrased the question differently, one of them may answer it by meaning:"
 	searchMissFactClip = 160
+	searchWeakIntro    = "\n\nThose entries share only some of the query's words. These are also the latest saved facts; if one answers the question by meaning, use it:"
 )
 
 // missMessage is the result of a search that matched nothing. Keyword search finds a fact by the words it was saved with,
@@ -202,16 +236,53 @@ func (m *MemoryToolProvider) missMessage(ctx context.Context, wsID string, scope
 	if models.OriginConnector(ctx) != "" {
 		return searchMissNothing // an outside sender is never shown the owner's facts, as with recall
 	}
-	facts, err := m.listAllMemories(ctx, wsID, scope, searchMissFactLimit)
+	if list := m.fallbackList(ctx, wsID, scope, searchMissIntro); list != "" {
+		return list
+	}
+	return searchMissNothing
+}
+
+// fallbackList is intro followed by the latest saved facts, one line each ("" for a connector chat, an empty memory or
+// a failed listing). With no scope given, both scopes get their share: workspace facts alone must not fill the list.
+func (m *MemoryToolProvider) fallbackList(ctx context.Context, wsID string, scope memory.Scope, intro string) string {
+	if models.OriginConnector(ctx) != "" {
+		return ""
+	}
+	facts, err := m.fallbackFacts(ctx, wsID, scope)
 	if err != nil || len(facts) == 0 {
-		return searchMissNothing
+		return ""
 	}
 	var b strings.Builder
-	b.WriteString(searchMissIntro)
+	b.WriteString(intro)
 	for _, e := range facts {
 		fmt.Fprintf(&b, "\n- %s", clipFact(e.Content, searchMissFactClip))
 	}
 	return b.String()
+}
+
+// fallbackFacts lists up to searchMissFactLimit latest facts; across both scopes it alternates workspace and user facts.
+func (m *MemoryToolProvider) fallbackFacts(ctx context.Context, wsID string, scope memory.Scope) ([]memory.MemoryEntry, error) {
+	if scope == memory.ScopeUser || scope == memory.ScopeWorkspace {
+		return m.listAllMemories(ctx, wsID, scope, searchMissFactLimit)
+	}
+	ws, err := m.store.List(ctx, wsID, "", searchMissFactLimit, 0)
+	if err != nil {
+		return nil, err
+	}
+	user, err := m.store.List(ctx, "global", "", searchMissFactLimit, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]memory.MemoryEntry, 0, searchMissFactLimit)
+	for i := 0; len(out) < searchMissFactLimit && (i < len(ws) || i < len(user)); i++ {
+		if i < len(ws) {
+			out = append(out, ws[i])
+		}
+		if i < len(user) && len(out) < searchMissFactLimit {
+			out = append(out, user[i])
+		}
+	}
+	return out, nil
 }
 
 // clipFact shortens a fact to one line of at most limit characters.

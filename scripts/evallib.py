@@ -50,7 +50,7 @@ def turn(h, expect_users):
     calls = []
     for m in seg:
         for tc in m.get('tool_calls') or []:
-            calls.append({'tool': tc['function']['name'], 'args': tc['function']['arguments'], 'result': results.get(tc['id'], '')[:200]})
+            calls.append({'tool': tc['function']['name'], 'args': tc['function']['arguments'], 'result': results.get(tc['id'], '')[:600]})
     last = seg[-1]
     return {'tool_calls': calls, 'saves': [c for c in calls if c['tool'] == 'memory_update'],
             'run': h[start].get('run') or {},
