@@ -39,6 +39,16 @@ func TurnTimeNote(now time.Time, zone string) string {
 	return LocalTimeNoteHeader + "\n" + LocalTimeBlock(now, zone)
 }
 
+// StripContextNotes returns message without the model-only notes the chat appended after it (each opens with
+// ContextNotePrefix on a new paragraph, see withLocalTime and withHelpersNote in the chat package). A message without a
+// note is returned as it is.
+func StripContextNotes(message string) string {
+	if i := strings.Index(message, "\n\n"+ContextNotePrefix); i >= 0 {
+		return message[:i]
+	}
+	return message
+}
+
 // LocalTimeBlock is the user's local date and time plus the next days' calendar, in
 // zone (UTC when it is empty or unknown). The prompt gives the model a calendar so
 // "Sunday the 18th" is read off it, not worked out.

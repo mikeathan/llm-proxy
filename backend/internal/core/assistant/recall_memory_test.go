@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"llm-proxy/internal/core/assistant/profile"
 	"llm-proxy/internal/core/assistant/prompts"
@@ -277,5 +278,32 @@ func TestIndex_PreviewMatchesWhatTheRunInjects(t *testing.T) {
 	preview := PreviewHotMemoryWithIndex(nil, index, memory.OperatorNotes{}, opts)
 	if want := memoryBlockOf(t, headOf(requests)); preview.Block != want {
 		t.Errorf("preview differs from the injected block:\npreview  %q\ninjected %q", preview.Block, want)
+	}
+}
+
+// The request copy of the run's user message carries model-only notes (the local time, the helpers switch). They are
+// not the user's words: recall must search what the user typed, or "Saturday", "Dec" and "2026" in the time note pull
+// unrelated facts into every turn (vertex, 2026-12-06, docs/learnings/memory.md).
+func TestRecall_SearchesTheUsersWordsNotTheContextNotes(t *testing.T) {
+	store := recallStore(t, false)
+	if _, err := store.Insert(context.Background(), memory.NewEntry{WorkspaceID: "ws-1", MemoryType: memory.LongTerm, Title: "review", Content: "The review meets every Saturday in December 2026, a few days before the dates are fixed.", Source: "agent"}); err != nil {
+		t.Fatal(err)
+	}
+	notes := map[string]string{
+		"time":    prompts.TurnTimeNote(time.Date(2026, 12, 5, 18, 45, 0, 0, time.UTC), "UTC"),
+		"helpers": prompts.HelpersNote,
+		"both":    prompts.TurnTimeNote(time.Date(2026, 12, 5, 18, 45, 0, 0, time.UTC), "UTC") + "\n\n" + prompts.HelpersNote,
+	}
+	for name, note := range notes {
+		t.Run(name, func(t *testing.T) {
+			got, err := recallFacts(context.Background(), store, "ws-1", "What is 12 times 12?\n\n"+note, nil)
+			if err != nil || len(got) != 0 {
+				t.Errorf("a message with no topic recalled %d facts (err %v): %+v", len(got), err, got)
+			}
+			got, err = recallFacts(context.Background(), store, "ws-1", recallQuestion+"\n\n"+note, nil)
+			if err != nil || len(got) != 1 || !strings.Contains(got[0].Content, "BLUEHERON") {
+				t.Errorf("the user's own topic was not recalled beside the note (err %v): %+v", err, got)
+			}
+		})
 	}
 }
