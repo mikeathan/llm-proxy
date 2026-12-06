@@ -112,6 +112,6 @@ fold into that plan when it is started:
 ## Remaining Work
 - **Done 2026-12-06:** Phase 0 (audit above; Nemotron not measured, run `scripts/memory-search-eval.py` with it), Phase 1 skipped (0 of 10 answers invented), Phase 2 built on branch `memory-recall-measure` (not committed).
 - **Phase 3** — trigger met (3 of 7 paraphrases missed on both models; the miss is unrelated stem matches, not wording). Needs an ADR and the owner's approval. A cheaper first step to weigh in the ADR: rank `memory_search` results and show the fallback list when no result matches most of the query's words.
-- **Small fix, no decision needed:** the miss fallback list leaves out user-scope facts when 8 or more workspace facts exist (`missMessage`, `memory_tools.go`).
+- **Built (v0.177.0, merged):** the weak-match fallback list and the scope-balanced fallback list (SPEC-004 3.7). **Measured 2026-12-06 (audit, "Re-measure after v0.177.0"): no change in P1, P3, P6** — the list shows the 8 latest of about 50 facts, which rarely holds the needed one. Option B (better candidate list, aliases, query rewrite, embeddings; what hermes-agent does) is in `memory-recall-handoff-2026-12-06.md`.
 - **Phase 4** — unchanged; the stale/unused sweep (no model) is the cheap first slice.
 - Owner decisions: where in-memory search counters would be shown; the Qwen4 `reasoning_effort=medium` rejection (audit finding 6).
