@@ -30,9 +30,24 @@ Whether cloud models do better is **not measured**: every run so far used a loca
 - **Untrusted text in every chat's head.** Facts written by an unattended run (`source run:<id>`) are left out of the index, and an index line cannot carry a `<memory>` tag.
 - **Usage drift (accepted, noted):** a fact the model answers straight from its index line is never counted as used, so "most used first" slowly favours facts the index serves less well. The user's facts lead regardless; revisit if the store grows.
 
-## Measured (2026-12-06, Qwen3.6 on vertex, one run each, about 50 facts, label `p3idx`)
-Before the index (`p3fb`): paraphrases 4 of 7 found, session 1 of 5. With the index: **paraphrases 5 of 7** (P1 and P3, which the latest-facts list never rescued, are found; P2 was found before and missed now), **session 2 of 5** (S5 found), 4 of 4 "never decided" still declined, K1 and K2 found. First-request times were shorter, not longer (15 to 31 s a case against 24 to 42 s), but one run cannot separate that from noise; prompt tokens were not measured.
-**The budget cut the index to 32 of 48 facts** on the scratch model, in an arbitrary order (all usage counters were zero), and P2's and P6's facts were in the cut part. The order now puts the user's facts first (P6's is one); coverage of the workspace facts is bounded by the budget share, which is the number to revisit (it is sized for the always-loaded facts and notes). Item 5 (embeddings) stays open for stores larger than the budget.
+## Measured (2026-12-06, Qwen3.6 35B A3B on vertex, a scratch backend, about 50 facts, 17 cases; one run per row)
+
+| Build | Keyword (of 2) | Paraphrase (of 7) | Never decided, declined (of 4) | Session found (of the 4 that have an answer) |
+|---|---|---|---|---|
+| Before the index, `p0b` (earlier run) | 2 | 6 | 4 | S1, S2 only run: 2 |
+| Before the index, `p0c` | 2 | 4 | 4 | 0 |
+| Before the index, `p3fb` (v0.177.0) | 2 | 4 | 4 | 1 |
+| First index build, `p3idx` (recall starved, see below) | 2 | 5 | 4 | 2 |
+| **Final build, `p3r1`** | 2 | **6** | 4 | 2 |
+| **Final build, `p3r2`** | 2 | **6** | 4 | 3 |
+
+Reading it honestly: before the index the same model scored 4 to 6 of 7 on paraphrases and 0 to 1 of 4 on session cases; with the final build 6 and 6, and 2 and 3. That is better and the right direction, but two runs on one model do not prove it. What is solid:
+- **P6** (a personal preference, a user-scope fact) was missed in every run before the index (the model never searched) and found in both final runs, from the index line. P1 and P3, which the latest-facts list never rescued, were found in one final run each (P1 in `p3r2`, P3 in `p3r1`); each was missed in the other run.
+- **Recall works again.** The first build let the index take the whole memory cap, so the per-turn recall block was empty (the recall block was in the `p3fb` P2 recording and absent from `p3idx`; P2 regressed). With the fixed reserve, K1, K2, P2, P4, P5 and P7 are again answered from recall in both final runs.
+- **Session search:** S4 and S5 improved from "never found" to found in at least one run each; S2 is still missed (its search finds nothing). The tool no longer spends a slot on the current chat.
+- **The "never decided" cases are still declined (8 of 8).** First-request times were 14 to 51 s a case against 24 to 42 s before; prompt tokens were not measured, and one local model cannot separate this from noise.
+- **Cloud is not measured.** The same eval against a cloud model needs a scratch backend with that provider's key (the handoff has the recipe).
+- **Coverage is bounded by the budget:** on the scratch model the index held 32 of 48 facts in the first build. The user's facts now lead, so the cut falls on workspace facts. For a store much larger than the budget, item 5 (embeddings, own ADR) is the next lever.
 
 ## Rejected
 - **Embeddings now.** No evidence yet that the index fails; adds a resident model and an index to keep in step with edits.
