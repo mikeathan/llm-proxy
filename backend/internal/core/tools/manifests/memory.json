@@ -86,7 +86,7 @@
         "properties": {
           "query": {
             "type": "string",
-            "description": "The words to look for; every word must appear in a message"
+            "description": "The words to look for; a message holding more of them ranks first"
           },
           "limit": {
             "type": "integer",

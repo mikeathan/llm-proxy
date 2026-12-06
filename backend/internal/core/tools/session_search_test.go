@@ -72,12 +72,62 @@ func TestSessionSearch_FindsTheWordsOfEarlierConversations(t *testing.T) {
 	}
 }
 
-// The limit bounds the excerpts, and a search stops reading once it has them.
-func TestSessionSearch_TheLimitBoundsTheExcerptsAndTheReads(t *testing.T) {
+// The limit bounds the excerpts. Ranking needs every candidate, so every conversation in the window is read before the best are cut.
+func TestSessionSearch_TheLimitBoundsTheExcerpts(t *testing.T) {
 	f := sessionsRig()
 	got := search(t, NewSessionSearchTools(f), "router", 1)
-	if strings.Count(got, "- conversation") != 1 || f.reads != 1 {
+	if strings.Count(got, "- conversation") != 1 || f.reads != 2 {
 		t.Errorf("excerpts = %d, reads = %d: %q", strings.Count(got, "- conversation"), f.reads, got)
+	}
+}
+
+// A message that shares only some of the query's words is found: the words a model searches with are seldom the words that were said.
+func TestSessionSearch_AMessageWithSomeOfTheWordsIsFound(t *testing.T) {
+	f := &fakeSessions{order: []string{"a"}, sessions: map[string]*models.AssistantSession{
+		"a": {ID: "a", UpdatedAt: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC), History: []models.Message{
+			{Role: models.UserRole, Content: "For the export job we agreed to deliver a nightly CSV."},
+		}},
+	}}
+	got := search(t, NewSessionSearchTools(f), "export get delivered", 0)
+	if !strings.Contains(got, "nightly CSV") {
+		t.Errorf("a message with one of the words was not found: %q", got)
+	}
+}
+
+// The message with more of the query's words comes first, whatever its age; equal matches keep newest first.
+func TestSessionSearch_MoreMatchedWordsRankFirst(t *testing.T) {
+	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+	f := &fakeSessions{order: []string{"new", "old"}, sessions: map[string]*models.AssistantSession{
+		"new": {ID: "new", UpdatedAt: at, History: []models.Message{{Role: models.UserRole, Content: "The router is white."}}},
+		"old": {ID: "old", UpdatedAt: at.AddDate(0, 0, -7), History: []models.Message{{Role: models.UserRole, Content: "The router backup runs on Sunday."}}},
+	}}
+	got := search(t, NewSessionSearchTools(f), "router backup", 0)
+	if strings.Index(got, "conversation old") > strings.Index(got, "conversation new") {
+		t.Errorf("the two-word match must come first: %q", got)
+	}
+}
+
+// A word of one or two letters matches almost every message, so it does not count; a query of only such words still searches.
+func TestSessionSearch_ShortWordsDoNotMatch(t *testing.T) {
+	f := &fakeSessions{order: []string{"a"}, sessions: map[string]*models.AssistantSession{
+		"a": {ID: "a", UpdatedAt: time.Now(), History: []models.Message{{Role: models.UserRole, Content: "We went on a trip."}}},
+	}}
+	if got := search(t, NewSessionSearchTools(f), "on sauna", 0); !strings.HasPrefix(got, "No earlier conversation") {
+		t.Errorf("'on' alone must not match: %q", got)
+	}
+	if got := search(t, NewSessionSearchTools(f), "on", 0); !strings.Contains(got, "We went on a trip.") {
+		t.Errorf("a query of only short words still searches: %q", got)
+	}
+}
+
+// The excerpt is centred on a word that matched, not on a query word the message lacks.
+func TestSessionSearch_TheExcerptIsCentredOnAMatchedWord(t *testing.T) {
+	text := strings.Repeat("filler ", 100) + "the router restarts nightly" + strings.Repeat(" filler", 100)
+	f := &fakeSessions{order: []string{"a"}, sessions: map[string]*models.AssistantSession{
+		"a": {ID: "a", UpdatedAt: time.Now(), History: []models.Message{{Role: models.UserRole, Content: text}}},
+	}}
+	if got := search(t, NewSessionSearchTools(f), "sauna router", 0); !strings.Contains(got, "router restarts") {
+		t.Errorf("excerpt not centred on the matched word: %q", got)
 	}
 }
 
