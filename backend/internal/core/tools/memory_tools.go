@@ -101,6 +101,18 @@ func ResolveMemoryRoute(scope memory.Scope, mode memory.Mode, keep memory.Keep, 
 
 // ── Search ────────────────────────────────────────────────────────────────
 
+// searchTerms is the model's query without the words the index stems into a stop word ("one" is stemmed to "on", which
+// matches every fact that says "on screen"), the same rule per-turn recall applies. A query made only of such words is kept
+// as written: the model asked for it on purpose and an empty query would list everything instead.
+func (m *MemoryToolProvider) searchTerms(ctx context.Context, query string) string {
+	words := strings.FieldsFunc(query, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	kept, err := m.store.WithoutStemStopWords(ctx, words)
+	if err != nil || len(kept) == 0 || len(kept) == len(words) {
+		return query
+	}
+	return strings.Join(kept, " ")
+}
+
 // Search runs a full-text query against stored memories and returns results
 // prefixed with Entry N/M so the model can always determine the exact count.
 //
@@ -142,7 +154,7 @@ func (m *MemoryToolProvider) Search(ctx context.Context, args struct {
 		default:
 			opt.SearchAllWorkspaces = true
 		}
-		entries, err = m.store.Search(ctx, wsID, query, args.Limit, opt)
+		entries, err = m.store.Search(ctx, wsID, m.searchTerms(ctx, query), args.Limit, opt)
 		if err != nil && strings.Contains(err.Error(), "fts5: syntax error") {
 			return "Invalid search query. Use plain words separated by spaces (e.g. 'birthday TypeScript'). No special characters, wildcards, or operators.", nil
 		}

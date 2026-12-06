@@ -5,14 +5,12 @@ import "strings"
 // isFTSStopWord returns true for words that are common in task-file structure
 // headings but carry no semantic value for FTS5 content search. Filtering them
 // out improves BM25 ranking of task-relevant memory entries.
-func isFTSStopWord(w string) bool {
-	switch w {
-	case "step", "task", "run", "use", "check", "the", "a", "an",
-		"and", "or", "to", "in", "of", "for", "with", "on", "by",
-		"at", "is", "be", "do", "not", "are", "was", "will", "can":
-		return true
-	}
-	return false
+func isFTSStopWord(w string) bool { return ftsStopWords[w] }
+
+var ftsStopWords = map[string]bool{
+	"step": true, "task": true, "run": true, "use": true, "check": true, "the": true, "a": true, "an": true,
+	"and": true, "or": true, "to": true, "in": true, "of": true, "for": true, "with": true, "on": true, "by": true,
+	"at": true, "is": true, "be": true, "do": true, "not": true, "are": true, "was": true, "will": true, "can": true,
 }
 
 // sanitiseFTSQuery removes characters that would cause FTS MATCH syntax errors.

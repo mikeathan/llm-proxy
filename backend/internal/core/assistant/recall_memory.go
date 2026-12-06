@@ -23,7 +23,10 @@ const (
 
 // recallFacts returns the best-ranked facts for message, skipping ids already injected, at most recallMaxFacts.
 func recallFacts(ctx context.Context, store *memory.Store, workspaceID, message string, skip map[int64]bool) ([]memory.MemoryEntry, error) {
-	query := memory.RecallQuery(message)
+	query, err := store.RecallQueryFor(ctx, message)
+	if err != nil {
+		return nil, err
+	}
 	if query == "" {
 		return nil, nil
 	}

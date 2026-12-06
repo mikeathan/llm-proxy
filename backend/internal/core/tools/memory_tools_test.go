@@ -1289,3 +1289,30 @@ func TestMemorySearchTool_AWeakMatchAlsoShowsTheLatestFacts(t *testing.T) {
 		t.Errorf("a good match must stand alone:\n%s", got)
 	}
 }
+
+// The index stems "one" to "on", which is in every fact that says "on screen": a query holding "one" must not return those
+// facts (same collision as per-turn recall, 2026-12-06). A query made only of such words is kept as written.
+func TestMemorySearchTool_QueryWordsThatStemToAStopWordMatchNothing(t *testing.T) {
+	store := newRealTestStore(t)
+	provider := NewMemoryToolProvider(store)
+	ctx := models.WithWorkspaceID(context.Background(), "ws-1")
+	provider.Update(ctx, MemoryUpdateArgs{Content: "The garden panel refreshes on screen.", Scope: "workspace", Mode: "on_demand", Keep: "permanent"})
+	search := func(q string) string {
+		out, err := provider.Search(ctx, struct {
+			Query interface{}  `json:"query"`
+			Limit int          `json:"limit"`
+			Scope memory.Scope `json:"scope"`
+			Tags  []string     `json:"tags"`
+		}{Query: q, Limit: 5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.(string)
+	}
+	if got := search("wiki one sentence"); strings.Contains(got, "Entry 1/") {
+		t.Errorf("a query with \"one\" returned the \"on screen\" fact as a match:\n%s", got)
+	}
+	if got := search("one garden"); !strings.Contains(got, "Entry 1/") {
+		t.Errorf("a topical word beside \"one\" lost its match:\n%s", got)
+	}
+}

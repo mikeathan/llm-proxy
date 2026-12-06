@@ -178,6 +178,9 @@ func New(p db.Provider) (*Store, error) {
 	if _, err := database.Exec(archiveSQL); err != nil {
 		return nil, fmt.Errorf("memory archive migrate: %w", err)
 	}
+	if err := seedRecallStopWords(database); err != nil {
+		return nil, err
+	}
 	// Rebuild FTS index for entries that existed before the drop/create above.
 	// The triggers will keep the index in sync going forward, but existing rows
 	// need an initial population.
