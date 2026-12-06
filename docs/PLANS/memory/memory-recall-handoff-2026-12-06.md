@@ -34,7 +34,7 @@ Replaces the earlier handoff of the same name. Delete this file when the dream s
 1. **Cloud measurement: skipped by the owner** (no key can be given). Local numbers stand. To run it later: scratch backend only (the eval deletes memories), add the provider key and the model, then `python3 scripts/memory-search-eval.py <scratch url> <label> "<model name>"` twice.
 2. **Dream, next slices:** the scheduled run and pause switch are **decided, not built** (ADR-0121; revisit after about 30 days of use, when few proposals get a Keep). The model passes (check facts against conversations, merge) only after D3. Open: check on a real store that the credit rule does not credit too much or too little (compare Keep presses with archives).
 3. **Embeddings** (ADR item 5): only if the index fails on a store larger than its budget. Tell us how many facts your real workspaces hold; that decides it.
-4. **Usage drift:** closed by the credit rule above, unmeasured.
+4. **Usage drift:** the credit rule over-credited on its first live run (2026-12-06) and was tightened (two words, the clipped line, words from tools and recall excluded); re-measure on vertex after deploy: ask a question only an index line answers, and compare the usage counts before and after.
 5. **Elsewhere, unchanged:** Qwen4 `reasoning_effort` 400 and the Nemotron entry on vertex (check read-only through the :4001 API).
 
 ## What hermes-agent does (read-only look at `/Users/mikeathan/dev/hermes-agent`, commit `9efc37608a`)

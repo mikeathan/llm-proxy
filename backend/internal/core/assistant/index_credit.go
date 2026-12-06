@@ -4,13 +4,16 @@ import (
 	"strings"
 	"unicode"
 
+	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/memory"
 )
 
 // A fact the model answers from its index line (SPEC-004 §4.2) is never fetched, so neither memory_search nor injection
 // counts it, and the stale sweep (SPEC-004 §9) would propose a fact that is in daily use. The only evidence left is the
-// answer itself: if it carries a word that only that line has and the question did not, the model read the line. The rule
-// errs the safe way: a wrong match only keeps a fact out of the sweep.
+// answer itself: if it carries distinctive words that only that line has, and that nothing else in the run (question, recalled
+// block, tool results) supplied, the model read the line. A wrong match keeps a fact out of the sweep, which hides stale
+// facts; a miss proposes a fact in use, which the owner can Keep. The first build credited on one shared word and on text
+// past the line's clip, and over-credited on vertex (docs/learnings/memory.md, 2026-12-06), so the rule is strict.
 
 // indexCreditMinLetters is the shortest word that counts; a number counts from two digits.
 const indexCreditMinLetters = 4
@@ -48,31 +51,66 @@ func isDistinctiveWord(w string) bool {
 	return len([]rune(w)) >= indexCreditMinLetters
 }
 
-// answeredIndexFacts returns the index facts whose line the answer used: the answer holds a distinctive word of the line that
-// the question lacks and no other line in the index holds.
-func answeredIndexFacts(index []memory.MemoryEntry, question, answer string) []memory.MemoryEntry {
+// indexCreditNeed is how many of its own distinctive words a line must see in the answer: two, or all of them when the line
+// has fewer than two. One shared common word ("sensor", "minutes") is not evidence that the model read the line (live case
+// 2026-12-06, docs/learnings/memory.md).
+const indexCreditNeed = 2
+
+// evidenceText is every word the answer could have taken from somewhere other than an index line: the question, the
+// recalled block (those facts are already counted by recall) and the tool results of the run.
+func evidenceText(question, recallBlock string, history []proxy.Message) string {
+	var b strings.Builder
+	b.WriteString(question)
+	b.WriteByte('\n')
+	b.WriteString(recallBlock)
+	for _, m := range history {
+		if m.Role == proxy.ToolRole {
+			b.WriteByte('\n')
+			b.WriteString(m.Content)
+		}
+	}
+	return b.String()
+}
+
+// answeredIndexFacts returns the index facts whose line the answer used. It reads the line as the model saw it
+// (clipIndexLine, the same text renderIndexSection put in the prompt) and counts the distinctive words that no other line
+// holds, that the evidence text (see evidenceText) lacks, and that the answer carries; a line needs indexCreditNeed of
+// them, or all of its own when it has fewer.
+func answeredIndexFacts(index []memory.MemoryEntry, seen, answer string) []memory.MemoryEntry {
 	if len(index) == 0 || strings.TrimSpace(answer) == "" {
 		return nil
 	}
 	lineWords := make([]map[string]bool, len(index))
 	holders := map[string]int{} // word -> how many lines hold it
 	for i, e := range index {
-		lineWords[i] = indexCreditWords(factText(e))
+		lineWords[i] = indexCreditWords(clipIndexLine(factText(e)))
 		for w := range lineWords[i] {
 			holders[w]++
 		}
 	}
-	asked, said := indexCreditWords(question), indexCreditWords(answer)
+	known, said := indexCreditWords(seen), indexCreditWords(answer)
 	var used []memory.MemoryEntry
 	for i, e := range index {
-		for w := range lineWords[i] {
-			if holders[w] == 1 && !asked[w] && said[w] && isDistinctiveWord(w) {
-				used = append(used, e)
-				break
-			}
+		own, hit := lineEvidence(lineWords[i], holders, known, said)
+		if hit > 0 && hit >= min(indexCreditNeed, own) {
+			used = append(used, e)
 		}
 	}
 	return used
+}
+
+// lineEvidence counts a line's own distinctive words (held by no other line) and how many of them only the answer supplied.
+func lineEvidence(words map[string]bool, holders map[string]int, known, said map[string]bool) (own, hit int) {
+	for w := range words {
+		if holders[w] != 1 || !isDistinctiveWord(w) {
+			continue
+		}
+		own++
+		if !known[w] && said[w] {
+			hit++
+		}
+	}
+	return own, hit
 }
 
 // creditIndexAnswer counts the index facts the run's final answer read as used (in memory only, like every usage count).
@@ -80,7 +118,8 @@ func (a *Agent) creditIndexAnswer(answer string) {
 	if a.runS == nil || a.deps.MemoryStore == nil || len(a.runS.prompt.indexShown) == 0 || a.runS.prompt.recallAnchor == "" {
 		return
 	}
-	if used := answeredIndexFacts(a.runS.prompt.indexShown, a.runS.prompt.recallAnchor, answer); len(used) > 0 {
+	seen := evidenceText(a.runS.prompt.recallAnchor, a.runS.prompt.recallBlock, a.runS.history)
+	if used := answeredIndexFacts(a.runS.prompt.indexShown, seen, answer); len(used) > 0 {
 		a.deps.MemoryStore.RecordSearched(used)
 	}
 }
