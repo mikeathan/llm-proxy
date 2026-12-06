@@ -22,7 +22,12 @@ const (
 	hotMemoryMinChars      = 400  // floor so a tiny window still carries a fact
 	hotMemoryMaxChars      = 6000 // ceiling so a huge window is not flooded
 	hotMemoryFallbackChars = 2000 // used when ContextBudget is unresolved (<= 0)
-	hotMemoryMinFactRoom   = 80   // below this much room a clipped fact is noise: show only the overflow hint
+	// hotIndexClip is the most characters of a fact its index line shows: a line is there to be recognised, not read.
+	hotIndexClip = 100
+	// HotIndexMaxFacts bounds how many facts are read for the index; the budget cuts it further.
+	HotIndexMaxFacts = 300
+
+	hotMemoryMinFactRoom = 80 // below this much room a clipped fact is noise: show only the overflow hint
 
 	// hotMemoryFactsReserve is the share of the block the saved facts may claim before the operator notes: the notes outrank
 	// the facts, but a block of notes alone would push every fact out. The facts reserve only what they need up to this
@@ -70,7 +75,7 @@ func (a *Agent) snapshotHotMemory(ctx context.Context) {
 	if err != nil && a.deps.Logger != nil {
 		a.deps.Logger.Warn("operator notes unreadable; running without them", "error", err)
 	}
-	block, kept := a.buildHotMemoryBlock(entries, notes)
+	block, kept := a.buildHotMemoryBlock(entries, a.indexForRun(ctx), notes)
 	a.runS.prompt.memoryBlock = block
 	a.runS.prompt.hotIDs = make(map[int64]bool, kept)
 	for _, e := range entries[:kept] {
@@ -84,9 +89,9 @@ func (a *Agent) snapshotHotMemory(ctx context.Context) {
 // buildHotMemoryBlock wraps the operator notes and the entries that fit the
 // context-derived budget in <memory> tags, or returns "" when there is nothing
 // to inject; kept is how many leading entries made it in.
-func (a *Agent) buildHotMemoryBlock(entries []memory.MemoryEntry, notes memory.OperatorNotes) (block string, kept int) {
+func (a *Agent) buildHotMemoryBlock(entries, index []memory.MemoryEntry, notes memory.OperatorNotes) (block string, kept int) {
 	r := renderHotMemory(hotMemoryInput{
-		entries: entries, notes: notes,
+		entries: entries, index: index, notes: notes,
 		contextBudget: a.config.ContextBudget, workload: a.config.WorkloadClass,
 	})
 	return r.block, r.kept
@@ -95,6 +100,7 @@ func (a *Agent) buildHotMemoryBlock(entries []memory.MemoryEntry, notes memory.O
 // hotMemoryInput is everything that decides the injected block.
 type hotMemoryInput struct {
 	entries       []memory.MemoryEntry // newest first, as SearchHot returns them
+	index         []memory.MemoryEntry // on-demand facts, most used first (Store.ListIndex): one clipped line each, after the facts
 	notes         memory.OperatorNotes // operator notes: global, then workspace
 	contextBudget int
 	workload      models.WorkloadClass
@@ -106,6 +112,8 @@ type hotMemoryRender struct {
 	block    string
 	kept     int
 	notesCut int
+	// indexKept is how many index lines are in the block; the facts after them did not fit.
+	indexKept int
 }
 
 // renderHotMemory is the single code path that turns notes and hot entries into
@@ -117,7 +125,7 @@ type hotMemoryRender struct {
 // notes that do not fit are cut with a visible hint (fitNotes). The facts fill what the notes leave.
 func renderHotMemory(in hotMemoryInput) hotMemoryRender {
 	notesText := in.notes.Text()
-	if notesText == "" && len(in.entries) == 0 {
+	if notesText == "" && len(in.entries) == 0 && len(in.index) == 0 {
 		return hotMemoryRender{}
 	}
 	budget := hotMemoryCharBudget(in.contextBudget, in.workload) - len(hotMemoryOpenTag) - len(hotMemoryCloseTag)
@@ -143,11 +151,65 @@ func renderHotMemory(in hotMemoryInput) hotMemoryRender {
 		} else {
 			facts, r.kept = buildHotInjection(in.entries, budget)
 		}
-		b.WriteString(strings.TrimSuffix(facts, "\n"))
+		facts = strings.TrimSuffix(facts, "\n")
+		b.WriteString(facts)
+		budget -= len(facts)
+	}
+	if len(in.index) > 0 {
+		sep := ""
+		if b.Len() > len(hotMemoryOpenTag) {
+			sep = "\n\n"
+		}
+		section, kept := renderIndexSection(in.index, budget-len(sep))
+		if section != "" {
+			b.WriteString(sep + section)
+		}
+		r.indexKept = kept
 	}
 	b.WriteString(hotMemoryCloseTag)
 	r.block = b.String()
 	return r
+}
+
+// renderIndexSection is the index of on-demand facts within room characters: the header, one clipped line per fact (the
+// list is already ordered, so the cut drops the least used), and the overflow hint when some did not fit. It returns ""
+// when not even the hint fits, and only the hint when no line fits, so the model still learns that facts exist.
+func renderIndexSection(index []memory.MemoryEntry, room int) (section string, kept int) {
+	header := prompts.HotMemoryIndexHeader + "\n"
+	hint := func(left int) string { return fmt.Sprintf(prompts.HotMemoryOverflowHint, left) }
+	lines := make([]string, len(index))
+	total := len(header)
+	for i, e := range index {
+		lines[i] = "- " + clipIndexLine(factText(e)) + "\n"
+		total += len(lines[i])
+	}
+	if total-1 <= room { // the last line's newline is the close tag's
+		return strings.TrimSuffix(header+strings.Join(lines, ""), "\n"), len(index)
+	}
+	used := len(header) + len(hint(len(index))) + 1
+	for _, line := range lines {
+		if used+len(line) > room {
+			break
+		}
+		used += len(line)
+		kept++
+	}
+	if kept == 0 {
+		if only := hint(len(index)); len(only) <= room {
+			return only, 0
+		}
+		return "", 0
+	}
+	return header + strings.Join(lines[:kept], "") + hint(len(index)-kept), kept
+}
+
+// clipIndexLine is a fact on one line of at most hotIndexClip characters.
+func clipIndexLine(text string) string {
+	line := []rune(strings.Join(strings.Fields(text), " "))
+	if len(line) > hotIndexClip {
+		return string(line[:hotIndexClip]) + "…"
+	}
+	return string(line)
 }
 
 // factsReserve is the room the saved facts keep before the operator notes are fitted: what the facts need (their lines
@@ -256,18 +318,42 @@ type HotMemoryPreview struct {
 	BudgetChars        int                     `json:"budget_chars"`         // cap for the block
 	ContextBudgetChars int                     `json:"context_budget_chars"` // the model's context budget; 0 = unresolved
 	OperatorChars      int                     `json:"operator_chars"`       // size of the operator notes (all of them, shown or not)
+	IndexIncluded      int                     `json:"index_included"`       // on-demand facts listed in the block
+	IndexTotal         int                     `json:"index_total"`          // on-demand facts there are
 	NotesCutChars      int                     `json:"notes_cut_chars"`      // how much of the operator notes did not fit the budget
 	Included           []HotMemoryPreviewEntry `json:"included"`
 	Cut                []HotMemoryPreviewEntry `json:"cut"`
 }
 
-// PreviewHotMemory renders what a run configured by opts would inject for the
-// given operator notes and hot entries (newest first, as SearchHot returns
-// them), and which entries made it in. Only ContextBudget and WorkloadClass of
-// opts are read.
+// indexForRun is the index of on-demand facts for the run's memory block, only in the operator's own assistant chat (an
+// outside sender in a connector chat is never shown the owner's facts, as with recall). A read failure costs the run its
+// index, not its saved facts.
+func (a *Agent) indexForRun(ctx context.Context) []memory.MemoryEntry {
+	if !a.operatorMemoryChat() {
+		return nil
+	}
+	index, err := a.deps.MemoryStore.ListIndex(ctx, a.config.WorkspaceID, HotIndexMaxFacts)
+	if err != nil {
+		if a.deps.Logger != nil {
+			a.deps.Logger.Warn("memory index unreadable; running without it", "error", err)
+		}
+		return nil
+	}
+	return index
+}
+
+// PreviewHotMemory is PreviewHotMemoryWithIndex for a workspace with no on-demand facts to list.
 func PreviewHotMemory(entries []memory.MemoryEntry, notes memory.OperatorNotes, opts AgentOptions) HotMemoryPreview {
+	return PreviewHotMemoryWithIndex(entries, nil, notes, opts)
+}
+
+// PreviewHotMemoryWithIndex renders what a run configured by opts would inject for the
+// given operator notes, hot entries (newest first, as SearchHot returns
+// them) and index of on-demand facts, and which entries made it in. Only ContextBudget and WorkloadClass of
+// opts are read.
+func PreviewHotMemoryWithIndex(entries, index []memory.MemoryEntry, notes memory.OperatorNotes, opts AgentOptions) HotMemoryPreview {
 	r := renderHotMemory(hotMemoryInput{
-		entries: entries, notes: notes,
+		entries: entries, index: index, notes: notes,
 		contextBudget: opts.ContextBudget, workload: opts.WorkloadClass,
 	})
 	block, kept := r.block, r.kept
@@ -279,6 +365,8 @@ func PreviewHotMemory(entries []memory.MemoryEntry, notes memory.OperatorNotes, 
 		BudgetChars:        budget,
 		OperatorChars:      len(notes.Text()),
 		NotesCutChars:      r.notesCut,
+		IndexIncluded:      r.indexKept,
+		IndexTotal:         len(index),
 		ContextBudgetChars: max(opts.ContextBudget, 0),
 		Included:           []HotMemoryPreviewEntry{},
 		Cut:                []HotMemoryPreviewEntry{},

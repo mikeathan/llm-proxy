@@ -713,3 +713,92 @@ func TestSaveGuidance_IsByteStableAcrossARunsRequests(t *testing.T) {
 		t.Error("the guidance is missing from the head")
 	}
 }
+
+// ── The index of on-demand facts ─────────────────────────────────────────
+
+func indexEntries(contents ...string) []memory.MemoryEntry {
+	out := make([]memory.MemoryEntry, len(contents))
+	for i, c := range contents {
+		out[i] = memory.MemoryEntry{ID: int64(100 + i), Title: c, Content: c}
+	}
+	return out
+}
+
+// A fact the model can only find by searching is listed, one clipped line each, so it can tell a question is about a
+// fact it was never shown in words that share nothing with it.
+func TestRenderHotMemory_IndexListsOnDemandFacts(t *testing.T) {
+	r := renderHotMemory(hotMemoryInput{
+		index:         indexEntries("The mobile app is built with Ionic.", "Log retention is 30 days."),
+		contextBudget: 16384, workload: models.WorkloadLocal,
+	})
+	for _, want := range []string{"<memory>", prompts.HotMemoryIndexHeader, "- The mobile app is built with Ionic.", "- Log retention is 30 days."} {
+		if !strings.Contains(r.block, want) {
+			t.Errorf("block lacks %q:\n%s", want, r.block)
+		}
+	}
+	if r.indexKept != 2 {
+		t.Errorf("indexKept = %d, want 2", r.indexKept)
+	}
+}
+
+func TestRenderHotMemory_IndexFollowsTheAlwaysFactsAndNeverExceedsTheBudget(t *testing.T) {
+	var contents []string
+	for i := 0; i < 200; i++ {
+		contents = append(contents, fmt.Sprintf("Fact number %d says something about subject %d that is long enough to take room.", i, i))
+	}
+	in := hotMemoryInput{
+		entries:       []memory.MemoryEntry{{ID: 1, Title: "t", Content: "I can't eat pistachio."}},
+		index:         indexEntries(contents...),
+		contextBudget: 8192, workload: models.WorkloadLocal,
+	}
+	r := renderHotMemory(in)
+	if limit := hotMemoryCharBudget(in.contextBudget, in.workload); len(r.block) > limit {
+		t.Errorf("block is %d chars, over the %d budget", len(r.block), limit)
+	}
+	if strings.Index(r.block, "pistachio") > strings.Index(r.block, prompts.HotMemoryIndexHeader) {
+		t.Errorf("the always-loaded facts must come before the index:\n%s", r.block)
+	}
+	if r.indexKept == 0 || r.indexKept >= 200 {
+		t.Errorf("indexKept = %d, want some but not all of 200", r.indexKept)
+	}
+	if want := fmt.Sprintf(prompts.HotMemoryOverflowHint, 200-r.indexKept); !strings.Contains(r.block, want) {
+		t.Errorf("block must say how many facts are not shown (%q):\n%s", want, r.block[len(r.block)-200:])
+	}
+}
+
+// A long fact is clipped to one line so a few long facts cannot take the whole index.
+func TestRenderHotMemory_IndexClipsLongFacts(t *testing.T) {
+	long := strings.Repeat("word ", 100)
+	r := renderHotMemory(hotMemoryInput{index: indexEntries(long), contextBudget: 16384, workload: models.WorkloadLocal})
+	for _, line := range strings.Split(r.block, "\n") {
+		if strings.HasPrefix(line, "- ") && len([]rune(line)) > hotIndexClip+5 {
+			t.Errorf("an index line is %d characters, want at most about %d: %q", len([]rune(line)), hotIndexClip, line)
+		}
+	}
+}
+
+func TestRenderHotMemory_NoIndexNoBlock(t *testing.T) {
+	if r := renderHotMemory(hotMemoryInput{contextBudget: 16384, workload: models.WorkloadLocal}); r.block != "" {
+		t.Errorf("nothing to show must give no block, got %q", r.block)
+	}
+}
+
+// Operator notes outrank the index: when they take the room, the index shrinks to the count hint or nothing.
+func TestRenderHotMemory_NotesOutrankTheIndex(t *testing.T) {
+	notes := memory.OperatorNotes{Workspace: strings.Repeat("A note line that is quite long.\n", 400)}
+	in := hotMemoryInput{notes: notes, index: indexEntries("One indexed fact."), contextBudget: 8192, workload: models.WorkloadLocal}
+	r := renderHotMemory(in)
+	if limit := hotMemoryCharBudget(in.contextBudget, in.workload); len(r.block) > limit {
+		t.Errorf("block is %d chars, over the %d budget", len(r.block), limit)
+	}
+	if !strings.Contains(r.block, "A note line") {
+		t.Error("the operator notes must still be shown")
+	}
+}
+
+func TestPreviewHotMemory_ShowsTheIndexTheRunWouldGet(t *testing.T) {
+	p := PreviewHotMemoryWithIndex(nil, indexEntries("The VPN gateway is called harbor."), memory.OperatorNotes{}, AgentOptions{ContextBudget: 16384, WorkloadClass: models.WorkloadLocal})
+	if !strings.Contains(p.Block, "harbor") || p.IndexIncluded != 1 {
+		t.Errorf("preview must carry the index (included %d):\n%s", p.IndexIncluded, p.Block)
+	}
+}

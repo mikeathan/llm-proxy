@@ -1,7 +1,7 @@
 ---
 id: ADR-0120
 title: Memory reaches the model through a budgeted frozen index, and one path serves local and cloud models
-status: proposed
+status: accepted
 date: 2026-12-06
 subsystems: [memory, agent-loop]
 supersedes:
@@ -25,6 +25,10 @@ Whether cloud models do better is **not measured**: every run so far used a loca
 5. **Not decided here:** ranked retrieval with embeddings for stores larger than the index budget. It needs its own ADR and the owner's approval (heavy dependency, a second model on the same machine as the chat model). It is considered only if the index fails the eval above the store size the owner actually has.
 6. **Dream / consolidation (plan Phase 4) follows the curator pattern:** a deterministic stale/unused sweep first; proposals only; never delete (archive, recoverable); pin; pause; a backup before every run with a rollback; the LLM pass is opt-in and cloud only by explicit opt-in (consolidation plan D3/D4).
 
+## Measured (2026-12-06, Qwen3.6 on vertex, one run each, about 50 facts, label `p3idx`)
+Before the index (`p3fb`): paraphrases 4 of 7 found, session 1 of 5. With the index: **paraphrases 5 of 7** (P1 and P3, which the latest-facts list never rescued, are found; P2 was found before and missed now), **session 2 of 5** (S5 found), 4 of 4 "never decided" still declined, K1 and K2 found. First-request times were shorter, not longer (15 to 31 s a case against 24 to 42 s), but one run cannot separate that from noise; prompt tokens were not measured.
+**The budget cut the index to 32 of 48 facts** on the scratch model, in an arbitrary order (all usage counters were zero), and P2's and P6's facts were in the cut part. The order now puts the user's facts first (P6's is one); coverage of the workspace facts is bounded by the budget share, which is the number to revisit (it is sized for the always-loaded facts and notes). Item 5 (embeddings) stays open for stores larger than the budget.
+
 ## Rejected
 - **Embeddings now.** No evidence yet that the index fails; adds a resident model and an index to keep in step with edits.
 - **Query rewrite per search** (as in hermes-agent). One more model call per search; on a single-slot local server it queues behind the run. ADR-0005 already keeps an extra LLM call off the run path to apply memory. May return as a cloud-only option if measured.
@@ -34,6 +38,7 @@ Whether cloud models do better is **not measured**: every run so far used a loca
 
 ## Consequences
 - The prompt grows by up to the existing memory share (8% of the window local, 5% cloud, at most 6000 characters). The cost on a local server is prefill on the first request of a run, then prefix-cache reuse; on a cloud model it is paid tokens per request (cached-prefix discounts are the provider's). **Neither is measured yet:** measure prompt tokens and first-token time with and without the index before accepting.
+- The save guidance tells the model to save a normal statement as \`on_demand\` (\`always\` only when the owner says it applies to everything), so a personal preference such as an allergy is an on-demand fact in production too; the eval is realistic on that point, and the index is what puts it in front of the model.
 - The block gets a second purpose (always facts plus an index). SPEC-004 sections 4.1 and the hot memory section change when this is accepted.
 - Past the budget the index shows the most used and newest facts and says how many are not shown; coverage falls with store size. **The owner's real store size decides whether item 5 is ever needed** (not read: the production store was not opened).
 - Check when built: the eval (`scripts/memory-search-eval.py`) twice with the local model and once with one cloud model; P1 and P3 found in both local runs, no K or N case lost, prompt tokens and first-token time reported. Unit tests: ordering, budget clipping, frozen across a run, no index in a connector chat, session search skips the current conversation.

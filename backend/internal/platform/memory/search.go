@@ -71,6 +71,27 @@ func (s *Store) Search(ctx context.Context, workspaceID, query string, limit int
 // SearchHot fetches all entries tagged with "hot" — these are the mode:"always"
 // entries that get injected into every session.  Global entries (workspace_id =
 // 'global') are included alongside entries for the given workspace.
+// listIndexSQL selects the facts the model is told exist but not the text of: the workspace's and the user's facts that
+// are not tagged "hot", the user's first (facts about the person are few and stable), then the most used (injected plus searched), then the newest.
+const listIndexSQL = `SELECT m.id, m.workspace_id, m.memory_type, m.title, m.content,
+                             m.tags, m.source, m.priority, m.injected_count, m.searched_count, m.last_used_at, m.created_at, m.updated_at, m.kind, m.why, m.expires_at
+                      FROM memories m
+                      WHERE (m.workspace_id = 'global' OR m.workspace_id = ?)
+                        AND NOT EXISTS (SELECT 1 FROM json_each(m.tags) WHERE value = 'hot')
+                      ORDER BY (m.workspace_id = 'global') DESC, (m.injected_count + m.searched_count) DESC, m.updated_at DESC, m.id DESC
+                      LIMIT ?`
+
+// ListIndex returns up to limit on-demand facts of the workspace and the user for the index in the memory block, in the order
+// the budget should cut them last to first (listIndexSQL).
+func (s *Store) ListIndex(ctx context.Context, wsID string, limit int) ([]MemoryEntry, error) {
+	rows, err := s.db.QueryContext(ctx, listIndexSQL, wsID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("memory list index: %w", err)
+	}
+	defer rows.Close()
+	return scanRows(rows)
+}
+
 func (s *Store) SearchHot(ctx context.Context, wsID string) ([]MemoryEntry, error) {
 	rows, err := s.db.QueryContext(ctx, searchHotSQL, wsID)
 	if err != nil {

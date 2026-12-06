@@ -162,3 +162,40 @@ func TestExcerptAround_CutsOnCharactersAndMarksTheCut(t *testing.T) {
 		t.Fatal("cut inside a character")
 	}
 }
+
+// The current chat's own question matches every word and would take a slot from the statement the owner is asking about.
+func TestSessionSearch_SkipsTheCurrentConversation(t *testing.T) {
+	f := sessionsRig()
+	ctx := models.WithConversationID(models.WithWorkspaceID(context.Background(), "ws1"), "new")
+	got, err := NewSessionSearchTools(f).Search(ctx, struct {
+		Query string `json:"query"`
+		Limit int    `json:"limit"`
+	}{"router backup", 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := got.(string)
+	if strings.Contains(text, "conversation new ") || strings.Contains(text, "agreed the router backup runs on Sundays") {
+		t.Errorf("the current conversation must not be searched:\n%s", text)
+	}
+	if !strings.Contains(text, "conversation old ") {
+		t.Errorf("the earlier conversation must still be found:\n%s", text)
+	}
+}
+
+// What the owner said is the record; a long assistant explanation of the same topic must not outrank it at equal score.
+func TestSessionSearch_OwnersMessagesOutrankTheAssistantsAtEqualScore(t *testing.T) {
+	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+	f := &fakeSessions{order: []string{"newer", "older"}, sessions: map[string]*models.AssistantSession{
+		"newer": {ID: "newer", UpdatedAt: at, History: []models.Message{
+			{Role: models.AssistantRole, Content: "An audit is when an assessor reviews your controls."},
+		}},
+		"older": {ID: "older", UpdatedAt: at.AddDate(0, 0, -3), History: []models.Message{
+			{Role: models.UserRole, Content: "The audit with the assessor is in June."},
+		}},
+	}}
+	got := search(t, NewSessionSearchTools(f), "audit assessor", 1)
+	if !strings.Contains(got, "in June") {
+		t.Errorf("with room for one excerpt the owner's statement must win:\n%s", got)
+	}
+}
