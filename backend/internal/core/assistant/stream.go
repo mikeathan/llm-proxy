@@ -102,6 +102,7 @@ func (a *Agent) buildChatRequest(
 	prepared []proxy.Message,
 	llmTools []proxy.Tool,
 ) proxy.ChatRequest {
+	a.noteToolText(llmTools)
 	req := proxy.ChatRequest{
 		Messages:  prepared,
 		Tools:     llmTools,

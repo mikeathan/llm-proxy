@@ -101,11 +101,11 @@ func TestAnsweredIndexFacts_WordsPastTheClipDoNotCount(t *testing.T) {
 // A word that came back in a tool result or the recalled block may have come from there, not from the index line.
 func TestAnsweredIndexFacts_WordsFromToolResultsAndRecallAreExcluded(t *testing.T) {
 	index := []memory.MemoryEntry{indexFact(1, "The VPN gateway is called harbor.")}
-	seen := evidenceText("what is the gateway's name?", "", []proxy.Message{{Role: proxy.ToolRole, Content: "name: harbor, status called"}})
+	seen := evidenceText("what is the gateway's name?", "", "", []proxy.Message{{Role: proxy.ToolRole, Content: "name: harbor, status called"}})
 	if got := answeredIndexFacts(index, seen, "It is called harbor."); len(got) != 0 {
 		t.Fatalf("the tool result already held those words: %v", got)
 	}
-	seen = evidenceText("what is the gateway's name?", "<recalled_memory>- The VPN gateway is called harbor.</recalled_memory>", nil)
+	seen = evidenceText("what is the gateway's name?", "<recalled_memory>- The VPN gateway is called harbor.</recalled_memory>", "", nil)
 	if got := answeredIndexFacts(index, seen, "It is called harbor."); len(got) != 0 {
 		t.Fatalf("the recall block already counted the fact: %v", got)
 	}
@@ -126,8 +126,32 @@ func TestAnsweredIndexFacts_LiveGardenCase(t *testing.T) {
 	question := "Where do I see my garden temperature?"
 	recall := "<recalled_memory>\n- " + garden + "\n- " + sparse + "\n</recalled_memory>"
 	answer := "On your Home dashboard, the card titled Garden. It refreshes itself every 15 minutes. The sensor only reports in occasional batches, so it is often blank early in the day."
-	if got := answeredIndexFacts(index, evidenceText(question, recall, nil), answer); len(got) != 0 {
+	if got := answeredIndexFacts(index, evidenceText(question, recall, "", nil), answer); len(got) != 0 {
 		t.Fatalf("nothing in the answer came only from an index line: %v", creditedIDs(got))
+	}
+}
+
+// Live case on vertex v0.182.0, 2026-12-06: a fuel answer said "dashboard panel" and credited the garden line (words
+// dashboard + panel), but those words were in the model's own tool descriptions (propose_panel, check_setup) and system
+// prompt. What the request carried besides the index lines is evidence too.
+func TestEvidenceText_HoldsTheSystemPromptAndToolDescriptions(t *testing.T) {
+	index := []memory.MemoryEntry{
+		indexFact(46, "Garden temperature/humidity is shown on the owner's Home dashboard as the \"garden\" panel (query_device)."),
+		indexFact(38, "Workspace has an HTTP source named \"jellyfin\" with reads that refresh every few minutes."),
+	}
+	answer := "The cheapest fuel near you is on a dashboard panel that reads the same integration."
+	history := []proxy.Message{{Role: proxy.SystemRole, Content: "You are the operator's assistant."}}
+	without := evidenceText("Where do the fuel prices come from?", "", "", history)
+	if got := answeredIndexFacts(index, without, answer); len(got) != 1 {
+		t.Fatalf("setup: without the request text the generic words credit the line: %v", creditedIDs(got))
+	}
+	with := evidenceText("Where do the fuel prices come from?", "", "propose_panel: Draft a dashboard panel from the owner's tools", history)
+	if got := answeredIndexFacts(index, with, answer); len(got) != 0 {
+		t.Fatalf("words from the tool descriptions are not evidence the line was read: %v", creditedIDs(got))
+	}
+	head := []proxy.Message{{Role: proxy.SystemRole, Content: "Show the dashboard panel."}}
+	if got := answeredIndexFacts(index, evidenceText("q", "", "", head), answer); len(got) != 0 {
+		t.Fatalf("words from the system prompt are not evidence either: %v", creditedIDs(got))
 	}
 }
 
@@ -150,5 +174,20 @@ func TestCreditIndexAnswer_RecordsUseForTheFactsTheAnswerRead(t *testing.T) {
 	stale, _ := store.ListUnused(ctx, "ws-1", 10, 0)
 	if len(stale) != 0 {
 		t.Fatalf("the fact was answered from the index, so it is used: %+v", stale)
+	}
+}
+
+// The tool list grows mid-run (a guide tool opens a server's tools); the words of a tool added later count as evidence too.
+func TestNoteToolText_AccumulatesToolsAddedMidRun(t *testing.T) {
+	agent := NewAgent(&MockClient{}, &MockProvider{}, &MockEngine{}, AgentOptions{MaxSteps: 5})
+	agent.runS = newRunSession(agent, context.Background(), nil)
+	agent.noteToolText([]proxy.Tool{{Type: "function", Function: proxy.FunctionSchema{Name: "guide", Description: "opens a server"}}})
+	agent.noteToolText([]proxy.Tool{
+		{Type: "function", Function: proxy.FunctionSchema{Name: "guide", Description: "opens a server"}},
+		{Type: "function", Function: proxy.FunctionSchema{Name: "list_integrations", Description: "lists fuel integrations"}},
+	})
+	text := agent.runS.prompt.toolText
+	if strings.Count(text, "guide opens a server") != 1 || !strings.Contains(text, "lists fuel integrations") {
+		t.Fatalf("tool text = %q", text)
 	}
 }

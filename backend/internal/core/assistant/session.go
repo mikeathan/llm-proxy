@@ -158,6 +158,7 @@ type promptState struct {
 	indexShown           []memory.MemoryEntry // the index facts that made it into memoryBlock, for crediting the ones the answer read (index_credit.go)
 	recallBlock          string               // frozen <recalled_memory> block for the run's user message (recall_memory.go)
 	recallAnchor         string               // the run's user message, which recallBlock is appended to
+	toolText             string               // the names and descriptions of the run's tools, as evidence for index credit (index_credit.go)
 	saveReminder         string               // MemorySaveReminder, appended beside the same message in the operator's own memory chats
 	prefillDisabled      bool                 // runtime override to skip prefill on retry
 	lastContentWithTools string               // content saved from a turn that had both text and tool calls

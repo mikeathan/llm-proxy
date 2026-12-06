@@ -15,8 +15,9 @@ import (
 // tool call; the stored history and the head system message never change.
 const (
 	recallMaxFacts = 3
-	// recallSearchLimit leaves room to skip facts already in the hot block.
-	recallSearchLimit = recallMaxFacts * 3
+	// recallCandidates is how many matches the search returns before the overlap filter, so a run of one-word matches
+	// cannot push out a fact that shares two words.
+	recallCandidates = 30
 	// recallDateLen is the date part ("2026-10-08") of a stored timestamp.
 	recallDateLen = len("2006-01-02")
 )
@@ -31,7 +32,12 @@ func recallFacts(ctx context.Context, store *memory.Store, workspaceID, message 
 	if query == "" {
 		return nil, nil
 	}
-	found, err := store.Search(ctx, workspaceID, query, recallSearchLimit, memory.SearchOption{SearchAllWorkspaces: true})
+	found, err := store.Search(ctx, workspaceID, query, recallCandidates, memory.SearchOption{SearchAllWorkspaces: true})
+	if err != nil {
+		return nil, err
+	}
+	// One shared word is as often chance as topic, so a fact must share two of the question's words.
+	found, err = store.RecallOverlap(ctx, query, found)
 	if err != nil {
 		return nil, err
 	}

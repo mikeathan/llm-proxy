@@ -61,16 +61,17 @@ Only what I opened. Paths are in that repo.
 
 `docs/decisions/ADR-0120-memory-reaches-the-model-through-a-budgeted-frozen-index-and-the-same-path-serves-local-and-cloud-models.md`, then SPEC-004 section 4.2, then `docs/PLANS/memory/memory-recall-and-dream-plan.md` (Remaining Work).
 
-## Try the v0.182.0 fix (recall ignores the context notes), owner steps
+## Try the v0.183.0 fix (recall and credit ignore chance words), owner steps
 
-Branch `memory-recall-time-note-finding`, PR title "Memory: per-turn recall searches the user's words, not the context notes (v0.182.0)". Merge, then deploy to vertex (the owner deploys; no SSH from here).
+Branch `memory-recall-overlap-credit-evidence`. Merge, then deploy to vertex (the owner deploys; no SSH from here). v0.182.0 was checked live on 2026-12-06: the context-note fix held, but math, fuel and garden still recalled chance matches (ledger 2026-12-06, pitfall 85).
 
-1. **Check the version:** `curl -s http://vertex.local:4001/admin/api/version` shows `v0.182.0`.
-2. **Control runs, in the assistant chat on workspace-1** (a new chat each, wait 40 s after each reply, because usage flushes every 30 s): "What is a wiki, in one sentence?", "Hello", "What is 12 times 12?". Then Memory > the fact list: **no fact's used count should have gone up** (before the fix each run raised three, always including the NodeHerder MCP fact). Leave the page idle for 40 s first and note the counts as the baseline.
-3. **Still recalls:** ask "Where do the fuel prices come from?" and "Where do I see my garden temperature?" (new chats). Only the facts about fuel/postcode and the garden panel should rise, by one each.
-4. **Scripted version** (needs `LLM_PROXY_TOKEN` in the shell, an admin token): `python3 -I <scratchpad>/ctl.py` shape: `evallib.Backend('http://vertex.local:4001').ask('workspace-1', '<conv id>', '<question>', 1)`, then `GET /admin/api/memory/workspace-1` before and 40 s after; compare `searched_count`. The earlier scripts are in the session scratchpad only; the shape is in the ledger entry.
-5. **See what a run really got:** `GET /admin/api/recordings` lists runs; `GET /admin/api/recordings/content/<id>` on the newest and search for `recalled_memory`. For "What is 12 times 12?" there should be none. The injection preview alone cannot show this.
-6. **Unit level (no vertex):** `cd backend && go test ./internal/core/assistant/ -run 'TestRecall_SearchesTheUsers|TestStripContextNotes'` and `go test ./internal/core/assistant/prompts/`.
+1. **Version:** `curl -s -H "Authorization: Bearer $LLM_PROXY_TOKEN" http://vertex.local:4001/admin/api/version` shows `v0.183.0`.
+2. **Control runs** (new chat each, wait 40 s after each reply; note counts after 40 s idle as the baseline). Expected rises on workspace-1's facts:
+   - "What is a wiki, in one sentence?", "Hello", "What is 12 times 12?": **no fact's count rises.**
+   - "Where do the fuel prices come from?": **only the fuel/postcode fact (#49 on 2026-12-06) rises.** If the garden fact (#46) rises too, that is index credit: read the recording's answer for words only that line has.
+   - "Where do I see my garden temperature?": the garden facts rise (#46, and #45 and #44, which are about garden sensors). That is now expected, not a failure.
+3. **Scripted:** `evallib.Backend('http://vertex.local:4001').ask('workspace-1', '<conv id>', '<question>', 1)`, then `GET /admin/api/memory/workspace-1` before and 40 s after; compare `searched_count`.
+4. **See what a run got:** `GET /admin/api/recordings`, then `/admin/api/recordings/content/<id>`, search `recalled_memory`: none for wiki, hello, math.
+5. **Unit level:** `cd backend && go test ./internal/platform/memory/ -run RecallOverlap && go test ./internal/core/assistant/ -run 'AnsweredIndexFacts|EvidenceText|NoteToolText'`.
 
-Pass: steps 2 and 5 show no recall for topic-less questions and step 3 still recalls. Fail signs: counts still rise on wiki/hello/math (the note is still reaching the query: check `recallFacts` in `recall_memory.go`), or a topic question recalls nothing (the strip cut too much: the message must not contain a paragraph that starts with "[Context for this message, not written by the user.").
-Test chats left on vertex (`live-check-*`, `ctl-*`) can be deleted from the chat list.
+Not measured: how many index lines fall under the two-word credit bar now that the evidence is wider. If Keep presses on proposed facts rise, the credit rule is too strict (owner's call). Trade-offs: recall drops ports 22, 53 and 80 (1-2 digit numbers); `memory_search` also drops "time"/"times" (shared stop index). Test chats on vertex (`ctl-*`, `live-check-*`) can be deleted.

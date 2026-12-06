@@ -29,6 +29,25 @@ var chatStopWords = map[string]bool{
 	"than": true, "then": true, "also": true, "just": true, "like": true, "want": true, "need": true, "get": true,
 	"give": true, "show": true, "ok": true, "okay": true, "thanks": true, "thank": true, "hi": true, "hello": true, "hey": true,
 	"yes": true, "no": true,
+	// "times" stems to "time", which is in every fact that names a time_scope or a time of day.
+	"time": true, "times": true,
+}
+
+// recallMaxNumberLen is the longest digit-only word that is dropped. A one or two digit number is a day, a month or a count
+// and matches the fragments of dates ("12" in "2026-12-05"); a longer one ("4001", a port) can name the topic.
+const recallMaxNumberLen = 2
+
+// isNumber is true for a short word of digits only (see recallMaxNumberLen).
+func isNumber(w string) bool {
+	if len(w) > recallMaxNumberLen {
+		return false
+	}
+	for _, r := range w {
+		if !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return w != ""
 }
 
 // RecallQuery turns a chat message into the search terms used to recall saved
@@ -48,7 +67,7 @@ func RecallQuery(message string) string {
 		if len(terms) == recallMaxTerms {
 			break
 		}
-		if len(w) < recallMinTermLen || seen[w] || isFTSStopWord(w) || chatStopWords[w] {
+		if len(w) < recallMinTermLen || seen[w] || isFTSStopWord(w) || chatStopWords[w] || isNumber(w) {
 			continue
 		}
 		seen[w] = true

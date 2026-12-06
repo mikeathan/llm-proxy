@@ -49,7 +49,7 @@ func (s *Store) RecallQueryFor(ctx context.Context, message string) (string, err
 }
 
 // WithoutStemStopWords returns the terms (plain letters and digits) that the index does not stem into a stop word. A
-// memory_search query goes through it too (see MemoryToolProvider.Search), so the tool and per-turn recall agree.
+// memory_search query goes through it too (see MemoryToolProvider.Search). Recall alone also drops short numbers and compares overlap (recall.go, recall_overlap.go).
 func (s *Store) WithoutStemStopWords(ctx context.Context, terms []string) ([]string, error) {
 	kept := make([]string, 0, len(terms))
 	for _, t := range terms {
