@@ -1,8 +1,8 @@
 // 0 = cut first, 1 = normal, 2 = cut last.
 export type MemoryPriority = 0 | 1 | 2
 
-// Server-side views of the list: the always-sent facts, or those never used.
-export type MemoryView = 'hot' | 'unused'
+// Server-side view of the list: the always-sent facts.
+export type MemoryView = 'hot'
 
 // What a fact is about (backend memory.Kind); '' / absent = untyped.
 export type MemoryKind = 'user' | 'feedback' | 'project' | 'reference'
@@ -112,4 +112,28 @@ export interface MemoryImportResult {
   created: number
   skipped: number
   issues: MemoryImportIssue[]
+}
+
+// A fact the sweep suggests archiving (GET …/stale), with the reason in words.
+export interface StaleMemory extends MemoryEntry {
+  reason: string
+}
+
+// An archived fact: when it left memory, in which archive run (one run undoes together) and why.
+export interface ArchivedMemory extends MemoryEntry {
+  archived_at: string
+  run: string
+  reason: string
+}
+
+export interface StaleAnswer {
+  proposals: StaleMemory[]
+  after_days: number
+}
+
+// What an archive request did: the run to undo, the facts moved, and the ones left alone (used, edited or kept since the list was drawn).
+export interface ArchiveAnswer {
+  run: string
+  archived: number[]
+  skipped: number[]
 }

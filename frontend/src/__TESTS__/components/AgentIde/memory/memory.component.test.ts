@@ -85,7 +85,7 @@ describe('MemoryPanel', () => {
   it('offers Hot, Session and User filters next to the existing ones', async () => {
     const w = track(mount(MemoryPanel, { props: { workspaceId: 'ws' }, global: { stubs: { Icon: true } } }))
     const labels = w.findAll('[role="radio"]').map((r) => r.text())
-    expect(labels).toEqual(expect.arrayContaining(['All', 'Hot', 'Permanent', 'Daily', 'Session', 'User', 'Unused']))
+    expect(labels).toEqual(expect.arrayContaining(['All', 'Hot', 'Permanent', 'Daily', 'Session', 'User', 'Clean up']))
   })
 
   it('Hot loads the always-injected facts from the injection query, not the capped list', async () => {
@@ -95,19 +95,19 @@ describe('MemoryPanel', () => {
     expect(mem.fetchMemories).toHaveBeenLastCalledWith('ws', undefined, 'hot')
   })
 
-  it('Unused lists the facts never sent to a model or found by search, and explains the caveat', async () => {
-    const w = track(mount(MemoryPanel, { props: { workspaceId: 'ws' }, global: { stubs: { Icon: true } } }))
-    await byText(w, 'Unused').trigger('click')
+  it('Clean up shows the archive review in place of the list, which loads its own data', async () => {
+    const w = track(mount(MemoryPanel, { props: { workspaceId: 'ws' }, global: { stubs: { Icon: true, MemoryCleanUp: { template: '<div data-test="cleanup-stub" />' } } } }))
+    await byText(w, 'Clean up').trigger('click')
     await flushPromises()
-    expect(mem.fetchMemories).toHaveBeenLastCalledWith('ws', undefined, 'unused')
-    expect(w.text()).toContain('Counting began when usage tracking was added')
+    expect(w.find('[data-test="cleanup-stub"]').exists()).toBe(true)
+    expect(w.find('[data-test="memory-item"]').exists()).toBe(false)
   })
 
-  it('has nothing sensible to bulk-clear in the Hot and Unused views', async () => {
+  it('has nothing sensible to bulk-clear in the Hot and Clean up views', async () => {
     const w = track(mount(MemoryPanel, { props: { workspaceId: 'ws' }, global: { stubs: { Icon: true } } }))
     expect(w.text()).toContain('Clear all')
-    await byText(w, 'Unused').trigger('click')
-    expect(w.text()).not.toContain('Clear unused')
+    await byText(w, 'Clean up').trigger('click')
+    expect(w.text()).not.toContain('Clear clean up')
   })
 
   it('shows when a fact was saved, when it was last edited and when it was last used', async () => {

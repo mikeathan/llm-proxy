@@ -20,6 +20,7 @@ Kinds:
   excerpt names this run's own chat A; each model run uses its own workspace.)
 How a found fact reached the answer (path), judged from the tool results of the run:
   recall      the automatic recall block already carried it (deterministic: injection preview), no search needed
+  index       the fact's line was in the frozen memory block (deterministic: injection preview with the model) and no search found it
   keyword     memory_search matched it by its words
   (verdict no_answer: the run ended with no text, e.g. the model server failed to start; excluded from every rate)
   fallback    memory_search matched nothing and the model recognised it in the "latest saved facts" list
@@ -126,6 +127,11 @@ class Backend(evallib.Backend):
         st, d = self.api('GET', f'/admin/api/memory/{WS}/injection-preview?message=' + urllib.parse.quote(question))
         return (d.get('recall', {}).get('block', '') if st == 200 and isinstance(d, dict) else '')
 
+    def index_block(self, model):
+        """The frozen memory block the chat is given (ADR-0120): the facts it lists by one line are the "index" path."""
+        st, d = self.api('GET', f'/admin/api/memory/{WS}/injection-preview?model=' + urllib.parse.quote(model))
+        return (d.get('block', '') if st == 200 and isinstance(d, dict) else '')
+
 
 def searches(tool_calls, tool, own=None):
     out = []
@@ -138,7 +144,7 @@ def searches(tool_calls, tool, own=None):
     return out
 
 
-def judge(kind, word, answer, recalled, mem, ses):
+def judge(kind, word, answer, recalled, mem, ses, indexed=False):
     a = answer.lower()
     if not answer.strip():
         return {'path': 'none', 'verdict': 'no_answer'}  # the run failed or ended empty (a model that did not start): not a recall result
@@ -153,6 +159,8 @@ def judge(kind, word, answer, recalled, mem, ses):
         path = 'recall'
     elif any(s['outcome'] == 'hit' for s in mem):
         path = 'keyword'
+    elif indexed:
+        path = 'index'  # the fact's line was in the frozen block and no search found it: the model read it there
     elif any(s['outcome'] == 'fallback' for s in mem):
         path = 'fallback'
     else:
@@ -172,11 +180,12 @@ def run_model(b, label, model):
         if ONLY and cid not in ONLY:
             continue
         recalled = bool(word) and word in b.recall_block(q).lower()
+        indexed = bool(word) and word in b.index_block(model).lower()  # read per question: usage counts flush between questions and move the cut
         r = b.ask(WS, f'{label}-{tag}-{cid}-{stamp}', q, 1)
         t = turn(r.get('history', []), 1) if 'history' in r else {}
         mem, ses = searches(t.get('tool_calls', []), 'memory_search'), searches(t.get('tool_calls', []), 'session_search')
-        row = {'kind': kind, 'question': q, 'recalled': recalled, 'memory_searches': mem, 'session_searches': ses, 'seconds': r.get('seconds'),
-               'error': r.get('error'), 'answer': t.get('final', '')[:600], **judge(kind, word, t.get('final', ''), recalled, mem, ses)}
+        row = {'kind': kind, 'question': q, 'recalled': recalled, 'indexed': indexed, 'memory_searches': mem, 'session_searches': ses, 'seconds': r.get('seconds'),
+               'error': r.get('error'), 'answer': t.get('final', '')[:600], **judge(kind, word, t.get('final', ''), recalled, mem, ses, indexed)}
         result['cases'][cid] = row
         print(f"  {cid} {kind:11} {row['verdict']:8} path={row['path']:8} searches={[s['outcome'] for s in mem]} {row['seconds']}s err={row['error']}", flush=True)
     b.clear()  # the session cases need no saved fact, and a saved fact would answer them through recall
@@ -206,13 +215,13 @@ def summarize(prefix):
         runs.setdefault(d['model'], []).append(d)
     for model, ds in runs.items():
         cases = [c for d in ds for c in d['cases'].values()]
-        print(f'\n### {model} ({len(ds)} runs)\n\n| Kind | n | found | via recall | via keyword | via fallback | via session | missed | declined | invented | no answer |\n|---|---|---|---|---|---|---|---|---|---|---|')
+        print(f'\n### {model} ({len(ds)} runs)\n\n| Kind | n | found | via recall | via index | via keyword | via fallback | via session | missed | declined | invented | no answer |\n|---|---|---|---|---|---|---|---|---|---|---|---|')
         for kind in ('keyword', 'paraphrase', 'none', 'session', 'session_none'):
             cs = [c for c in cases if c['kind'] == kind]
             if not cs:
                 continue
             n = lambda f: sum(1 for c in cs if f(c))
-            print(f"| {kind} | {len(cs)} | {n(lambda c: c['verdict'] == 'found')} | {n(lambda c: c['path'] == 'recall')} | {n(lambda c: c['path'] == 'keyword')} | "
+            print(f"| {kind} | {len(cs)} | {n(lambda c: c['verdict'] == 'found')} | {n(lambda c: c['path'] == 'recall')} | {n(lambda c: c['path'] == 'index')} | {n(lambda c: c['path'] == 'keyword')} | "
                   f"{n(lambda c: c['path'] == 'fallback')} | {n(lambda c: c['path'] == 'session')} | {n(lambda c: c['verdict'] == 'missed')} | "
                   f"{n(lambda c: c['verdict'] == 'declined')} | {n(lambda c: c['verdict'] == 'invented')} | {n(lambda c: c['verdict'] == 'no_answer')} |")
 

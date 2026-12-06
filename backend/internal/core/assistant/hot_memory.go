@@ -79,8 +79,10 @@ func (a *Agent) snapshotHotMemory(ctx context.Context) {
 	if err != nil && a.deps.Logger != nil {
 		a.deps.Logger.Warn("operator notes unreadable; running without them", "error", err)
 	}
-	block, kept := a.buildHotMemoryBlock(entries, a.indexForRun(ctx), notes)
+	index := a.indexForRun(ctx)
+	block, kept, indexKept := a.buildHotMemoryBlock(entries, index, notes)
 	a.runS.prompt.memoryBlock = block
+	a.runS.prompt.indexShown = index[:indexKept]
 	a.runS.prompt.hotIDs = make(map[int64]bool, kept)
 	for _, e := range entries[:kept] {
 		a.runS.prompt.hotIDs[e.ID] = true
@@ -93,12 +95,12 @@ func (a *Agent) snapshotHotMemory(ctx context.Context) {
 // buildHotMemoryBlock wraps the operator notes and the entries that fit the
 // context-derived budget in <memory> tags, or returns "" when there is nothing
 // to inject; kept is how many leading entries made it in.
-func (a *Agent) buildHotMemoryBlock(entries, index []memory.MemoryEntry, notes memory.OperatorNotes) (block string, kept int) {
+func (a *Agent) buildHotMemoryBlock(entries, index []memory.MemoryEntry, notes memory.OperatorNotes) (block string, kept, indexKept int) {
 	r := renderHotMemory(hotMemoryInput{
 		entries: entries, index: index, notes: notes,
 		contextBudget: a.config.ContextBudget, workload: a.config.WorkloadClass,
 	})
-	return r.block, r.kept
+	return r.block, r.kept, r.indexKept
 }
 
 // hotMemoryInput is everything that decides the injected block.

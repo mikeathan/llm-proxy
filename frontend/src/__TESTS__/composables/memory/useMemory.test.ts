@@ -84,9 +84,8 @@ describe('useMemory.fetchMemories', () => {
     const m = useMemory()
     await m.fetchMemories('ws', 'daily')
     await m.fetchMemories('ws', undefined, 'hot')
-    await m.fetchMemories('ws', undefined, 'unused')
     await m.fetchMemories('global', 'user_profile')
-    expect(svc.list).toHaveBeenCalledTimes(4)
+    expect(svc.list).toHaveBeenCalledTimes(3)
   })
 
   it('still shows the workspace facts when the user-wide ones cannot be loaded', async () => {

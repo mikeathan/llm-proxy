@@ -224,6 +224,7 @@ export function useMemory() {
     injectionPreview,
     operatorNotes,
     memoryRevision,
+    markChanged,
     fetchMemories,
     search,
     deleteMemory,

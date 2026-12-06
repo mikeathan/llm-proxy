@@ -45,10 +45,11 @@ type MemoryHandlers struct {
 	store        *memory.Store
 	resolveModel ModelConfigResolver
 	retention    func() time.Duration
+	now          func() time.Time // the clock the stale sweep reads; a test moves it
 }
 
 func NewMemoryHandlers(store *memory.Store) *MemoryHandlers {
-	return &MemoryHandlers{store: store}
+	return &MemoryHandlers{store: store, now: time.Now}
 }
 
 // WithModelResolver enables the injection preview to size its block from a

@@ -17,10 +17,25 @@ describe('MemoryService', () => {
     expect(fetchMock).toHaveBeenCalledWith('/admin/api/memory/ws?hot=true', SAME_ORIGIN)
   })
 
-  it('lists the facts never sent or found with unused=true', async () => {
-    fetchMock.mockResolvedValue(json([]))
-    await MemoryService.list('ws', undefined, 'unused')
-    expect(fetchMock).toHaveBeenCalledWith('/admin/api/memory/ws?unused=true', SAME_ORIGIN)
+  it('reads the clean-up list and the archive, and posts archive, keep and restore as JSON', async () => {
+    fetchMock.mockResolvedValue(json({ proposals: [], after_days: 30 }))
+    await MemoryService.stale('ws')
+    expect(fetchMock).toHaveBeenLastCalledWith('/admin/api/memory/ws/stale', SAME_ORIGIN)
+
+    fetchMock.mockResolvedValue(json({ archived: [{ id: 1 }] }))
+    expect(await MemoryService.archived('ws')).toEqual([{ id: 1 }])
+
+    fetchMock.mockResolvedValue(json({ run: 'r', archived: [1], skipped: [] }))
+    await MemoryService.archive('ws', [1])
+    expect(fetchMock).toHaveBeenLastCalledWith('/admin/api/memory/ws/archive', expect.objectContaining({ method: 'POST', body: '{"ids":[1]}' }))
+
+    fetchMock.mockResolvedValue(json({ kept: 1 }))
+    await MemoryService.keep('ws', [2])
+    expect(fetchMock).toHaveBeenLastCalledWith('/admin/api/memory/ws/keep', expect.objectContaining({ body: '{"ids":[2]}' }))
+
+    fetchMock.mockResolvedValue(json({ restored: 2, skipped: [] }))
+    await MemoryService.restore('ws', { run: 'r' })
+    expect(fetchMock).toHaveBeenLastCalledWith('/admin/api/memory/ws/archive/restore', expect.objectContaining({ body: '{"run":"r"}' }))
   })
 
   it('still lists by type', async () => {
