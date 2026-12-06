@@ -294,6 +294,10 @@ Only `mode: "always"` entries are injected. The `resolveParams()` strategy map i
   injected plus searched — then the newest. The budget cuts from the end.
 - **Budget.** It takes only what the always-loaded facts and the operator notes leave of the block's cap (`hotMemoryCharBudget`: a share of the model's context budget, 8% local, 5% cloud,
   400 to 6000 characters). Facts that do not fit are counted in `prompts.HotMemoryOverflowHint`; if no line fits, only that hint is shown. The always-loaded facts and the notes outrank it.
+- **Recall reserve.** The index stops `min(hotRecallReserve (900), a third of the block)` characters short of the cap, a fixed amount (not the size of this turn's recall), so the per-turn recall block
+  (§4.1, which is sized from what the hot block leaves) is never starved and the head stays identical on every turn. Without it the index took the whole cap and recall produced nothing.
+- **Untrusted text.** Facts written by an unattended run (`source` `run:<id>`, which may have read a web page) are left out of the index: they stay searchable and recallable, but their text never goes
+  into the head of every chat. An index line has any `<memory>` / `</memory>` tag removed, however cased or spaced, so a fact cannot close the block.
 - **Who.** The operator's own assistant chat only (`operatorMemoryChat`), like recall: never a connector chat, never an automation.
 - **Frozen.** Taken once per run with the hot block, so the head system message is identical on every request of the run; facts saved during the run appear from the next run.
   Index facts are not counted as injected (their text is not sent in full).

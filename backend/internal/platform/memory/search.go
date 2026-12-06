@@ -72,12 +72,14 @@ func (s *Store) Search(ctx context.Context, workspaceID, query string, limit int
 // entries that get injected into every session.  Global entries (workspace_id =
 // 'global') are included alongside entries for the given workspace.
 // listIndexSQL selects the facts the model is told exist but not the text of: the workspace's and the user's facts that
-// are not tagged "hot", the user's first (facts about the person are few and stable), then the most used (injected plus searched), then the newest.
+// are not tagged "hot" and were not written by an unattended run (source "run:<id>": it may have read a web page, and this text
+// goes into the head of every chat), the user's first (facts about the person are few and stable), then the most used (injected plus searched), then the newest.
 const listIndexSQL = `SELECT m.id, m.workspace_id, m.memory_type, m.title, m.content,
                              m.tags, m.source, m.priority, m.injected_count, m.searched_count, m.last_used_at, m.created_at, m.updated_at, m.kind, m.why, m.expires_at
                       FROM memories m
                       WHERE (m.workspace_id = 'global' OR m.workspace_id = ?)
                         AND NOT EXISTS (SELECT 1 FROM json_each(m.tags) WHERE value = 'hot')
+                        AND m.source NOT LIKE 'run:%'
                       ORDER BY (m.workspace_id = 'global') DESC, (m.injected_count + m.searched_count) DESC, m.updated_at DESC, m.id DESC
                       LIMIT ?`
 

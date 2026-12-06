@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -24,6 +25,9 @@ const (
 	hotMemoryFallbackChars = 2000 // used when ContextBudget is unresolved (<= 0)
 	// hotIndexClip is the most characters of a fact its index line shows: a line is there to be recognised, not read.
 	hotIndexClip = 100
+	// hotRecallReserve is the room the index always leaves for the per-turn recall block (recallMaxFacts lines and the tags),
+	// whatever the message: a fixed amount, so the head system message stays identical on every turn of a chat. At most a third of the block.
+	hotRecallReserve = 900
 	// HotIndexMaxFacts bounds how many facts are read for the index; the budget cuts it further.
 	HotIndexMaxFacts = 300
 
@@ -160,7 +164,7 @@ func renderHotMemory(in hotMemoryInput) hotMemoryRender {
 		if b.Len() > len(hotMemoryOpenTag) {
 			sep = "\n\n"
 		}
-		section, kept := renderIndexSection(in.index, budget-len(sep))
+		section, kept := renderIndexSection(in.index, budget-len(sep)-min(hotRecallReserve, budget/3))
 		if section != "" {
 			b.WriteString(sep + section)
 		}
@@ -203,9 +207,12 @@ func renderIndexSection(index []memory.MemoryEntry, room int) (section string, k
 	return header + strings.Join(lines[:kept], "") + hint(len(index)-kept), kept
 }
 
+// memoryTagRe matches the block's open and close tags however they are cased or spaced, so a fact cannot close the block it sits in.
+var memoryTagRe = regexp.MustCompile(`(?i)<\s*/?\s*memory\s*>`)
+
 // clipIndexLine is a fact on one line of at most hotIndexClip characters.
 func clipIndexLine(text string) string {
-	line := []rune(strings.Join(strings.Fields(text), " "))
+	line := []rune(strings.Join(strings.Fields(memoryTagRe.ReplaceAllString(text, "")), " "))
 	if len(line) > hotIndexClip {
 		return string(line[:hotIndexClip]) + "…"
 	}

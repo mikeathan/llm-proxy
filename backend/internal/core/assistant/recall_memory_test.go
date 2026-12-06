@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -228,6 +229,23 @@ func TestIndex_OperatorChatListsOnDemandFactsAndIsFrozenForTheRun(t *testing.T) 
 		if req[0].Content != head {
 			t.Fatalf("request %d has a different head: the index must not change within a run", i+1)
 		}
+	}
+}
+
+// A full index must not take the room recall needs: a message that names a stored fact still gets it appended.
+func TestIndex_DoesNotStarveRecall(t *testing.T) {
+	store := recallStore(t, false)
+	for i := 0; i < 200; i++ {
+		if _, err := store.Insert(context.Background(), memory.NewEntry{WorkspaceID: "ws-1", MemoryType: memory.LongTerm, Title: "filler",
+			Content: fmt.Sprintf("Filler fact %d is about nothing in particular and only fills the index.", i), Source: "agent"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	opts := operatorChat()
+	opts.ContextBudget = 30000
+	requests, _ := streamingToolRunWith(t, store, opts, recallQuestion, 0)
+	if turn := userTurnOf(requests[0], recallQuestion); !strings.Contains(turn, "BLUEHERON") {
+		t.Errorf("recall was starved by the index; the user turn is %q", turn)
 	}
 }
 

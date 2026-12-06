@@ -42,6 +42,30 @@ func TestListIndex_OnDemandFactsOfTheWorkspaceAndTheUser(t *testing.T) {
 	}
 }
 
+// A fact written by an unattended run (it may have read a web page) is searchable and recallable but is never put in the head of
+// every chat as an index line.
+func TestListIndex_LeavesOutFactsWrittenByUnattendedRuns(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	for _, f := range []struct{ source, content string }{{"agent", "typed by the owner's chat"}, {"run:abc123", "written by an automation"}, {"capture", "saved from a chat review"}} {
+		if _, err := store.Insert(ctx, NewEntry{WorkspaceID: "ws-1", MemoryType: LongTerm, Title: f.content, Content: f.content, Source: f.source}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := store.ListIndex(ctx, "ws-1", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range got {
+		if e.Content == "written by an automation" {
+			t.Errorf("an unattended run's fact must stay out of the index")
+		}
+	}
+	if len(got) != 2 {
+		t.Errorf("index has %d facts, want the 2 written in chats", len(got))
+	}
+}
+
 // Facts about the person are few, stable and relevant to any question, so when the budget cuts the index they are the last to go.
 func TestListIndex_TheUsersFactsComeFirst(t *testing.T) {
 	store := newTestStore(t)
