@@ -1,7 +1,7 @@
 ---
 id: SPEC-004
 title: Memory System
-version: "3.8"
+version: "3.10"
 status: stable
 last_updated: 2026-12-06
 constitution_references: [II.12]
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **3.10 (2026-12-06)** — §9 completed: **Keep** (`POST /keep`, `reviewed_at`: a fact is left out of the sweep for 30 days, and a restore stamps the same, neither is an edit), the sweep flushes pending usage first, and a fact whose **index line the answer used counts as used** (`creditIndexAnswer`, §4.2). The memory panel's "Unused" filter is now **Clean up** (review, archive, keep, restore, undo a run). A scheduled run is not built (ADR-0121).
+- **3.9 (2026-12-06)** — **Archive and stale sweep** (§9): the operator can retire facts that were never used without deleting them. A deterministic sweep proposes, the operator approves, the facts move to `memories_archive` (out of every search, index and injection), and they can be restored by id or by run. No model is involved; nothing runs on a schedule yet. Admin API: `GET /stale`, `POST /archive`, `GET /archived`, `POST /archive/restore` under `/admin/api/memory/{workspace}`. First slice of the plan's Phase 4.
 - **3.8 (2026-12-06)** — The operator's own chat now carries an **index of the saved facts that are not always loaded** (§4.2, ADR-0120): one clipped line each, after the
   always-loaded facts, inside the same memory budget, frozen with the hot block. `session_search` no longer searches the chat it is asked in and ranks the owner's
   messages above the assistant's at equal score (the tool's context now carries the conversation id, `models.WithConversationID`). Why: keyword recall and
@@ -369,6 +371,21 @@ and, when its behaviour is new, a golden case in `extract_test.go`).
   copy only, never to stored history or the head, so the prefix still does not move. Run safety:
   three identical consecutive `memory_update` calls give the duplicate nudge instead of the loop error, and "already
   saved" results say not to call again.
+
+### 9. Archive and stale sweep
+
+Plan: `docs/PLANS/memory/memory-recall-and-dream-plan.md`, Phase 4 first slice. Backend only; there is no screen yet.
+
+- **Sweep** (`Store.StaleProposals`, `GET /admin/api/memory/{ws}/stale`): proposes a fact of that workspace when it is long-term, has never been injected or returned by `memory_search` (both counters 0 and no `last_used_at`), and was neither created nor edited in the last `StaleAfterDays` (30) days. **Exempt:** always-loaded (`hot`) facts, priority `high` (the pin), facts of kind `user`, facts with an expiry (the reaper owns them), session and daily facts. The user scope is swept by asking for the workspace id `global`. The sweep changes nothing.
+- **Archive** (`Store.ArchiveStale`, `POST /archive {ids}`, at most 500): re-runs the sweep and moves only the ids it still proposes, in one transaction, under one new run id; the others come back in `skipped`, so a review screen that is out of date cannot retire a fact that has since been used, edited or pinned. A moved fact leaves `memories` (so `memory_search`, the index, recall and injection no longer see it) and keeps every column plus when, why and in which run it was archived. **Nothing is deleted**, and the archive is the backup: there is no separate file copy.
+- **Keep** (`Store.KeepFacts`, `POST /keep {ids}`): stamps `reviewed_at`; the sweep skips a fact reviewed within `StaleAfterDays`. Not an edit: `updated_at`, which orders the index, does not move. Restore stamps `reviewed_at` the same way.
+- **Pending usage:** the sweep and the archive call `FlushUsage` first, so a use recorded in memory but not yet written is not lost when its row moves.
+- **Answered from the index:** at the end of a chat run, each index fact whose line shares a word with the answer that no other index line has, that the user's message lacked, of four letters or more (or a number of two digits or more), is recorded as searched (`searched_count`, `last_used_at`). This also orders `ListIndex` ("most used first"). A wrong match only keeps a fact out of the sweep.
+- **Screen:** the memory panel's Clean up filter (`MemoryCleanUp.vue`) lists the proposals with Archive selected and Keep, a toast with Undo for the run, and the archived facts with Restore.
+- **Restore** (`Store.RestoreArchived`, `POST /archive/restore {ids}` or `{run}`): moves facts back under their old ids. A restored fact is stamped as reviewed, so the sweep does not propose it again at once. A fact whose text was saved again meanwhile is left in the archive (reported in `skipped`) instead of duplicated. `{run}` is the rollback of a whole archive run.
+- **Listing** (`GET /archived`): the workspace's archived facts, newest first.
+- **Clearing** a workspace (`DELETE /admin/api/memory/{ws}`, no type) also clears its archive; clearing by type does not touch it.
+- **Limits:** usage counters count injections, `memory_search` results and index lines the answer used; a fact older than the counters (added with the usage columns) shows zero, and an answer that shares no distinctive word with its fact's line is not credited. The sweep may therefore still propose a used fact, which is why it only proposes: the operator reads the list and presses Keep. The priority "pin" can only be set on an always-loaded fact in the UI (the select is disabled otherwise), so it adds nothing to the always-loaded exemption; Keep covers an on-demand fact. No scheduled run exists (ADR-0121).
 
 ## III. Error Handling
 

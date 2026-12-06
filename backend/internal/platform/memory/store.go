@@ -168,11 +168,15 @@ func New(p db.Provider) (*Store, error) {
 		{"tags", []string{`tags TEXT NOT NULL DEFAULT '[]'`}},
 		{"priority", []string{`priority INTEGER NOT NULL DEFAULT 1`}}, // orders hot facts under budget pressure
 		{"usage", []string{`injected_count INTEGER NOT NULL DEFAULT 0`, `searched_count INTEGER NOT NULL DEFAULT 0`, `last_used_at DATETIME`}},
+		{"review", []string{`reviewed_at DATETIME`}}, // when the operator last kept or restored the fact (archive.go): not an edit
 		{"typing", []string{`kind TEXT NOT NULL DEFAULT ''`, `why TEXT NOT NULL DEFAULT ''`, `expires_at DATETIME`}},
 	} {
 		if err := addColumns(database, step.what, step.cols...); err != nil {
 			return nil, err
 		}
+	}
+	if _, err := database.Exec(archiveSQL); err != nil {
+		return nil, fmt.Errorf("memory archive migrate: %w", err)
 	}
 	// Rebuild FTS index for entries that existed before the drop/create above.
 	// The triggers will keep the index in sync going forward, but existing rows
@@ -377,6 +381,11 @@ func (s *Store) DeleteAllByWorkspace(ctx context.Context, workspaceID string, me
 	}
 	if err != nil {
 		return 0, fmt.Errorf("memory delete all: %w", err)
+	}
+	if memoryType == "" { // clearing a workspace must not leave its retired facts behind
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM memories_archive WHERE workspace_id = ?`, workspaceID); err != nil {
+			return 0, fmt.Errorf("memory delete all archive: %w", err)
+		}
 	}
 	return res.RowsAffected()
 }

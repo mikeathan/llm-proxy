@@ -16,6 +16,7 @@ import BaseButton from '../../common/buttons/BaseButton.vue'
 import LoadingState from '../../common/feedback/LoadingState.vue'
 import EmptyState from '../../common/feedback/EmptyState.vue'
 import MemoryAddForm from './MemoryAddForm.vue'
+import MemoryCleanUp from './MemoryCleanUp.vue'
 import MemoryAssistantSwitch from './MemoryAssistantSwitch.vue'
 import MemoryImportExport from './MemoryImportExport.vue'
 import MemoryNotesEditor from './MemoryNotesEditor.vue'
@@ -42,6 +43,7 @@ const {
   deleteMemory,
   selectMemory,
   clearAllMemories,
+  markChanged,
 } = useMemory()
 const { confirm } = useConfirm()
 const toast = useToast()
@@ -54,7 +56,6 @@ const ALL_TYPES = ''
 const HOT_FILTER = 'hot'
 const UNUSED_FILTER = 'unused'
 const USER_FILTER = 'user_profile'
-const UNUSED_NOTE = 'Facts never sent to a model and never found by search. Counting began when usage tracking was added, so older facts appear here until they are first used.'
 const FILTERS: ChoiceOption[] = [
   { value: ALL_TYPES, label: 'All' },
   { value: HOT_FILTER, label: 'Hot' },
@@ -62,7 +63,7 @@ const FILTERS: ChoiceOption[] = [
   { value: 'daily', label: MEMORY_TYPE_LABEL.daily },
   { value: 'session', label: MEMORY_TYPE_LABEL.session },
   { value: USER_FILTER, label: 'User' },
-  { value: UNUSED_FILTER, label: 'Unused' },
+  { value: UNUSED_FILTER, label: 'Clean up' },
 ]
 
 const filterType = ref<string>(ALL_TYPES)
@@ -80,7 +81,7 @@ function load() {
   if (filterType.value === HOT_FILTER) {
     fetchMemories(props.workspaceId, undefined, 'hot')
   } else if (filterType.value === UNUSED_FILTER) {
-    fetchMemories(props.workspaceId, undefined, 'unused')
+    return // the clean-up view loads its own lists (MemoryCleanUp)
   } else if (filterType.value === USER_FILTER) {
     fetchMemories(GLOBAL_MEMORY_WORKSPACE, USER_FILTER)
   } else {
@@ -108,7 +109,7 @@ const typingLine = (entry: MemoryEntry) =>
 const wasEdited = (entry: MemoryEntry) => !!entry.updated_at && entry.updated_at !== entry.created_at
 const isUserWide = (entry: MemoryEntry) => entry.workspace_id === GLOBAL_MEMORY_WORKSPACE
 const isHot = (entry: MemoryEntry) => (entry.tags ?? []).includes(HOT_TAG)
-// Hot and Unused are views, not buckets of memories: there is nothing sensible to bulk-clear.
+// Hot and Clean up are views, not buckets of memories: there is nothing sensible to bulk-clear.
 const canClear = computed(() => displayEntries.value.length > 0 && filterType.value !== HOT_FILTER && filterType.value !== UNUSED_FILTER)
 
 async function handleSearch() {
@@ -194,9 +195,9 @@ const snippet = (content: string) => (content.length > SNIPPET_CHARS ? `${conten
 
     <MemoryAddForm v-if="showAdd && workspaceId" :workspace-id="workspaceId" @created="handleCreated" />
 
-    <p v-if="filterType === UNUSED_FILTER" class="m-0 text-[length:var(--text-small)] text-muted">{{ UNUSED_NOTE }}</p>
+    <MemoryCleanUp v-if="filterType === UNUSED_FILTER && workspaceId" :workspace-id="workspaceId" @changed="markChanged" />
 
-    <LoadingState v-if="loading" label="Loading memories" :rows="3" />
+    <LoadingState v-else-if="loading" label="Loading memories" :rows="3" />
     <template v-else>
       <p v-if="isSearching && searchResults.length > 0" class="m-0 font-mono text-[length:var(--text-small)] text-muted">
         {{ searchResults.length }} search result{{ searchResults.length === 1 ? '' : 's' }}

@@ -10,7 +10,7 @@ evidence: docs/decisions/ADR-0120-memory-reaches-the-model-through-a-budgeted-fr
 
 # Memory recall: what is built (ADR-0120) and what is left, handoff 2026-12-06
 
-Replaces the earlier handoff of the same name. Delete this file when the cloud measurement and the dream slice are done (harvest into the plan first).
+Replaces the earlier handoff of the same name. Delete this file when the dream slices are done (harvest into the plan first).
 
 ## State
 
@@ -22,14 +22,20 @@ Replaces the earlier handoff of the same name. Delete this file when the cloud m
 - **Checks run:** `go build ./...`, `go test ./...`, `go run ./tools/check-complexity/` (no new violations), `./scripts/check-agent-harness.sh`. **Not run:** frontend (no frontend code changed; the preview JSON gained `index_included` and `index_total`, nothing reads them yet), `-race` (no concurrency changed).
 - **Measured** (Qwen3.6 on vertex, one scratch backend, 17 cases, table in the ADR): paraphrases 4 to 6 of 7 before the index and 6 and 6 after; session cases 0 to 1 of 4 before and 2 and 3 after; P6 (a personal preference) found in both final runs; the "never decided" cases still declined 8 of 8. A direction, not a proof: one model, two runs.
 
-## Not built (ADR-0120 items 5 and 6) and open
+## Built since (branch, see git for its commit state)
 
-1. **Cloud measurement.** Not run: every number above is a local model. To run it, **on a scratch backend only** (the eval deletes memories): add the provider's key (`PUT /admin/api/secrets/keys?provider=<id>`, needs the passphrase cookie from `POST /admin/api/auth/reauth`) and the model (`POST /admin/api/models`), then `python3 scripts/memory-search-eval.py <scratch url> <label> "<model name>"` with `LLM_PROXY_TOKEN` set to a scratch admin token. The eval sets that model as primary itself, so a cloud model as the scratch primary works the same as a local one. Synthetic facts go to the provider and it costs tokens: needs your yes and your key. The cloud model gets the smaller memory share (5% against 8%), so its index will be shorter. Run it twice and report totals.
-2. **Dream / consolidation first slice (plan Phase 4)** is not built; recommended as its own PR. It needs an archive state on a fact (a schema change), a deterministic stale/unused sweep (usage counters both zero for 30 days, with an exemption for pinned and always-loaded facts), a backup before every run with a rollback, an admin API, and a review screen. The first reviewable cut is the backend (archive, sweep, backup, rollback) with the sweep as a proposal list; the screen follows. Use the curator pattern below.
+- **Eval label `index`** (`scripts/memory-search-eval.py`): a found fact whose line was in the frozen block (read per question from `injection-preview?model=`) and that no search found is `path=index`; the summary has a `via index` column. Only the syntax and `summarize` on old results were checked: **no live eval run** with the new label.
+- **Phase 4 first slice** (SPEC-004 §9, ADR-0121): `platform/memory/archive.go` (sweep, archive, keep, restore, rollback; `reviewed_at` column; the sweep flushes usage first), `handlers/memory_archive_handlers.go`, five routes (`stale`, `archived`, `archive`, `archive/restore`, `keep`), the screen `MemoryCleanUp.vue` (the panel's "Clean up" filter replaced "Unused", and the frontend `unused` view was removed; the backend `?unused=true` list remains).
+- **Proposing fix:** `assistant/index_credit.go` counts an index fact as used when the answer holds a word only its line has and the question lacked (also orders the index by use, closing the usage-drift item).
+- **Checks:** see the PR; the memory, handlers, app and assistant Go tests, the frontend `npm test` and `npm run build`, the complexity tool and the harness check. **Not run:** `-race`, `test:visual` (no spec covers the memory panel), any live call against a running backend or model, a live eval.
+
+## Not built and open
+
+1. **Cloud measurement: skipped by the owner** (no key can be given). Local numbers stand. To run it later: scratch backend only (the eval deletes memories), add the provider key and the model, then `python3 scripts/memory-search-eval.py <scratch url> <label> "<model name>"` twice.
+2. **Dream, next slices:** the scheduled run and pause switch are **decided, not built** (ADR-0121; revisit after about 30 days of use, when few proposals get a Keep). The model passes (check facts against conversations, merge) only after D3. Open: check on a real store that the credit rule does not credit too much or too little (compare Keep presses with archives).
 3. **Embeddings** (ADR item 5): only if the index fails on a store larger than its budget. Tell us how many facts your real workspaces hold; that decides it.
-4. **Usage drift:** a fact answered straight from its index line is never counted as used, so "most used first" slowly favours facts the index serves less well. Watch it as the store grows.
-5. **Eval:** the script has no label for "answered from the index" (those cases print `path=unknown` or `keyword`); adding one makes runs readable. Facts are seeded as the save guidance would save them (`on_demand`).
-6. **Elsewhere, unchanged:** Qwen4 `reasoning_effort` 400 and the Nemotron entry on vertex (check read-only through the :4001 API).
+4. **Usage drift:** closed by the credit rule above, unmeasured.
+5. **Elsewhere, unchanged:** Qwen4 `reasoning_effort` 400 and the Nemotron entry on vertex (check read-only through the :4001 API).
 
 ## What hermes-agent does (read-only look at `/Users/mikeathan/dev/hermes-agent`, commit `9efc37608a`)
 

@@ -1,4 +1,4 @@
-import type { MemoryEntry, MemoryImportResult, MemoryInjectionPreview, MemoryPriority, MemoryView, NewMemory, NotesScope, OperatorNotes } from '../../types/memory'
+import type { ArchiveAnswer, ArchivedMemory, StaleAnswer, MemoryEntry, MemoryImportResult, MemoryInjectionPreview, MemoryPriority, MemoryView, NewMemory, NotesScope, OperatorNotes } from '../../types/memory'
 import { apiFetch } from '../httpClient'
 
 // The backend answers errors as {"error": "…"}; show the reason, not the JSON.
@@ -15,13 +15,11 @@ async function failureReason(res: Response, what: string): Promise<Error> {
 
 export class MemoryService {
   // view 'hot' lists exactly the facts every run carries (workspace + user-wide),
-  // from the injection query rather than the capped list; 'unused' lists the
-  // facts never sent to a model and never returned by search.
+  // from the injection query rather than the capped list.
   static async list(workspaceId: string, type?: string, view?: MemoryView): Promise<MemoryEntry[]> {
     const params = new URLSearchParams()
     if (type) params.set('type', type)
     if (view === 'hot') params.set('hot', 'true')
-    if (view === 'unused') params.set('unused', 'true')
     const query = params.toString() ? `?${params.toString()}` : ''
     const res = await apiFetch(`/admin/api/memory/${workspaceId}${query}`)
     if (!res.ok) {
@@ -69,6 +67,42 @@ export class MemoryService {
       body: JSON.stringify(memory),
     })
     if (!res.ok) throw await failureReason(res, 'save memory')
+    return res.json()
+  }
+
+  // Clean-up: facts never used and untouched for a month, archive (moves them out of memory, nothing is deleted), keep
+  // (stop suggesting for a month), and bring archived facts back by id or as a whole run.
+  static async stale(workspaceId: string): Promise<StaleAnswer> {
+    const res = await apiFetch(`/admin/api/memory/${workspaceId}/stale`)
+    if (!res.ok) throw await failureReason(res, 'load the clean-up list')
+    return res.json()
+  }
+
+  static async archive(workspaceId: string, ids: number[]): Promise<ArchiveAnswer> {
+    return MemoryService.post(workspaceId, 'archive', { ids }, 'archive memories')
+  }
+
+  static async keep(workspaceId: string, ids: number[]): Promise<{ kept: number }> {
+    return MemoryService.post(workspaceId, 'keep', { ids }, 'keep memories')
+  }
+
+  static async archived(workspaceId: string): Promise<ArchivedMemory[]> {
+    const res = await apiFetch(`/admin/api/memory/${workspaceId}/archived`)
+    if (!res.ok) throw await failureReason(res, 'load archived memories')
+    return ((await res.json()) as { archived: ArchivedMemory[] }).archived
+  }
+
+  static async restore(workspaceId: string, target: { ids: number[] } | { run: string }): Promise<{ restored: number; skipped: number[] }> {
+    return MemoryService.post(workspaceId, 'archive/restore', target, 'restore memories')
+  }
+
+  private static async post<T>(workspaceId: string, path: string, body: object, what: string): Promise<T> {
+    const res = await apiFetch(`/admin/api/memory/${workspaceId}/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) throw await failureReason(res, what)
     return res.json()
   }
 
