@@ -505,12 +505,13 @@ func TestInjectActiveMemory_HotEntriesInjected(t *testing.T) {
 	}
 	resultSystem = sb.String()
 
-	// Only the hot-tagged entry should be injected. The non-hot entry is excluded.
+	// Only the hot-tagged entry is injected as a saved fact. The non-hot entry is not loaded: it is at most a line of the
+	// index that follows the saved facts.
 	if !strings.Contains(resultSystem, "go build") {
 		t.Error("hot entry should be injected")
 	}
-	if strings.Contains(resultSystem, "Completed Steps 1-6") {
-		t.Error("non-hot entry should NOT be injected")
+	if at := strings.Index(resultSystem, "Completed Steps 1-6"); at >= 0 && at < strings.Index(resultSystem, prompts.HotMemoryIndexHeader) {
+		t.Error("non-hot entry should NOT be injected as a saved fact (only as an index line)")
 	}
 }
 
@@ -550,8 +551,8 @@ func TestInjectActiveMemory_HotOnly(t *testing.T) {
 	}
 	resultSystem = sb.String()
 
-	if strings.Contains(resultSystem, "TypeScript") {
-		t.Error("non-hot memory should NOT be injected")
+	if at := strings.Index(resultSystem, "TypeScript"); at >= 0 && at < strings.Index(resultSystem, prompts.HotMemoryIndexHeader) {
+		t.Error("non-hot memory should NOT be injected as a saved fact (only as an index line)")
 	}
 }
 

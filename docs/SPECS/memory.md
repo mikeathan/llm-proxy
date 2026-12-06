@@ -1,7 +1,7 @@
 ---
 id: SPEC-004
 title: Memory System
-version: "3.7"
+version: "3.8"
 status: stable
 last_updated: 2026-12-06
 constitution_references: [II.12]
@@ -13,6 +13,10 @@ supersedes:
 
 ## Changelog
 
+- **3.8 (2026-12-06)** — The operator's own chat now carries an **index of the saved facts that are not always loaded** (§4.2, ADR-0120): one clipped line each, after the
+  always-loaded facts, inside the same memory budget, frozen with the hot block. `session_search` no longer searches the chat it is asked in and ranks the owner's
+  messages above the assistant's at equal score (the tool's context now carries the conversation id, `models.WithConversationID`). Why: keyword recall and
+  search cannot bridge a paraphrase; a model shown one line per fact can (audit `docs/audits/2026-12-06-memory-recall-measure.md`).
 - **3.7 (2026-12-06)** — `memory_search` also shows the latest saved facts after a **weak match**: a query of two or more words (3+ letters) whose best
   result holds fewer than half of the words (crude stem: a word longer than five letters loses its last two letters) is followed by the same bounded list a
   miss shows, because a paraphrase shares word stems with unrelated facts and the right fact was never in the result. The list now alternates workspace and
@@ -282,6 +286,23 @@ Only `mode: "always"` entries are injected. The `resolveParams()` strategy map i
   before adding either).
 - **Preview.** `GET /admin/api/memory/{ws}/injection-preview?message=…` also returns the recall block and fact ids
   that message would get, through the same function the agent uses.
+
+### 4.2 Index of on-demand facts (operator chat)
+
+- **What.** After the always-loaded facts the `<memory>` block lists the workspace's and the user's facts that are not tagged `hot`, one line each (`- <fact>`, whitespace collapsed,
+  at most `hotIndexClip` (100) characters), under `prompts.HotMemoryIndexHeader`. Source: `Store.ListIndex` (at most `HotIndexMaxFacts` (300) facts): the user's facts first (few, stable, relevant to any question), then the most used —
+  injected plus searched — then the newest. The budget cuts from the end.
+- **Budget.** It takes only what the always-loaded facts and the operator notes leave of the block's cap (`hotMemoryCharBudget`: a share of the model's context budget, 8% local, 5% cloud,
+  400 to 6000 characters). Facts that do not fit are counted in `prompts.HotMemoryOverflowHint`; if no line fits, only that hint is shown. The always-loaded facts and the notes outrank it.
+- **Recall reserve.** The index stops `min(hotRecallReserve (900), a third of the block)` characters short of the cap, a fixed amount (not the size of this turn's recall), so the per-turn recall block
+  (§4.1, which is sized from what the hot block leaves) is never starved and the head stays identical on every turn. Without it the index took the whole cap and recall produced nothing.
+- **Untrusted text.** Facts written by an unattended run (`source` `run:<id>`, which may have read a web page) are left out of the index: they stay searchable and recallable, but their text never goes
+  into the head of every chat. An index line has any `<memory>` / `</memory>` tag removed, however cased or spaced, so a fact cannot close the block.
+- **Who.** The operator's own assistant chat only (`operatorMemoryChat`), like recall: never a connector chat, never an automation.
+- **Frozen.** Taken once per run with the hot block, so the head system message is identical on every request of the run; facts saved during the run appear from the next run.
+  Index facts are not counted as injected (their text is not sent in full).
+- **Preview.** `PreviewHotMemoryWithIndex` (the injection preview endpoint) renders the same block and reports `index_included` and `index_total`.
+- **Overlap.** A fact the recall block also selects appears twice in a turn (as an index line and in full). Accepted: recall is per message, the index is per run.
 
 ### 5. Memory Tools
 

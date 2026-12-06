@@ -5,54 +5,52 @@ last_reviewed: 2026-12-06
 related_specs: [SPEC-004, SPEC-001, SPEC-007]
 constitution_references: [II.12]
 related_plans: [memory-recall-and-dream-plan.md, memory-consolidation.md]
-evidence: docs/audits/2026-12-06-memory-recall-measure.md, scripts/memory-search-eval.py
+evidence: docs/decisions/ADR-0120-memory-reaches-the-model-through-a-budgeted-frozen-index-and-the-same-path-serves-local-and-cloud-models.md, docs/audits/2026-12-06-memory-recall-measure.md, scripts/memory-search-eval.py
 ---
 
-# Memory recall and dream: what is left (handoff, 2026-12-06)
+# Memory recall: what is built (ADR-0120) and what is left, handoff 2026-12-06
 
-Replaces nothing; delete this file when the decisions below are made and built (harvest into the plan first).
+Replaces the earlier handoff of the same name. Delete this file when the cloud measurement and the dream slice are done (harvest into the plan first).
 
 ## State
 
-- **Branch:** `memory-recall-measure`, off `main` at `ef449ef6` (v0.176.0 merged). **Nothing is committed or pushed; version not bumped.** Check with `git status`.
-- **Built (uncommitted):**
-  - `session_search` matches any word (3+ letters), ranks by distinct words matched, newest first among equals, reads all 100 conversations then cuts to the limit
-    (`backend/internal/core/tools/session_search.go`, tests in `session_search_test.go`, manifest text in `manifests/memory.json`; SPEC-004 3.6).
-  - `scripts/memory-search-eval.py` (Phase 0 eval; header says how to run it against a scratch backend only: it deletes memories) and a one-number change in `scripts/evallib.py` (tool result kept to 600 chars).
-  - Docs: audit `docs/audits/2026-12-06-memory-recall-measure.md`, plan status, SPEC-004 3.6, learnings line, README rows.
-- **Checks run:** `go build ./...`; `go test ./internal/core/tools/ ./internal/core/toolregistry/` pass; complexity check OK (no new violations); harness check PASS.
-  **Not run:** the full `go test ./...`, frontend, `-race` (no concurrency changed).
-- **Not measured after the change:** only Qwen4 S1 and S2 were re-run on the Phase 2 build (both found via `session_search`); Qwen3.6, S4 and S5 were not.
-- **Untracked result files** `scripts/p0b-*.json`, `p0c-*.json`, `p0e-*.json`: leave them out of the commit (the audit has the tables).
+- **Merged:** #382 (v0.177.0): any-word `session_search`, the weak-match list, the eval script and the audit.
+- **This PR (v0.178.0, branch `memory-index-adr-0120`, off `origin/main` `cec3ca81`):** ADR-0120 accepted and built.
+  - **Index of on-demand facts** in the operator chat's frozen `<memory>` block (SPEC-004 3.8, section 4.2): `Store.ListIndex`, `renderIndexSection` in `internal/core/assistant/hot_memory.go`, preview via `PreviewHotMemoryWithIndex`. User facts first, then most used, then newest; inside the existing budget; a fixed `hotRecallReserve` (900 characters, at most a third of the block) stays free so per-turn recall is not starved; facts written by unattended runs (`source run:<id>`) are left out; an index line cannot carry a `<memory>` tag.
+  - **`session_search`** skips the conversation it is asked in and ranks the owner's messages above the assistant's at equal score; `models.WithConversationID` / `models.ConversationID`, set in `Agent.toolContext`.
+- **Review:** an independent review found that the first build starved recall, put unattended-run text into the head of every chat, and sat on a branch that conflicts with the squash-merged #382. All three are fixed (red tests first for the first two; the branch was rebuilt from `origin/main`).
+- **Checks run:** `go build ./...`, `go test ./...`, `go run ./tools/check-complexity/` (no new violations), `./scripts/check-agent-harness.sh`. **Not run:** frontend (no frontend code changed; the preview JSON gained `index_included` and `index_total`, nothing reads them yet), `-race` (no concurrency changed).
+- **Measured** (Qwen3.6 on vertex, one scratch backend, 17 cases, table in the ADR): paraphrases 4 to 6 of 7 before the index and 6 and 6 after; session cases 0 to 1 of 4 before and 2 and 3 after; P6 (a personal preference) found in both final runs; the "never decided" cases still declined 8 of 8. A direction, not a proof: one model, two runs.
 
-## Findings that need your decision
+## Not built (ADR-0120 items 5 and 6) and open
 
-1. **Phase 3, meaning-based search.** Trigger met: 3 of 7 paraphrases missed on both Qwens. The cause is `memory_search` returning unrelated facts that share word stems
-   (the right fact was never in the result), which also suppresses the "latest facts" fallback. Needs an ADR and your approval (AGENTS.md: heavy dependency). A cheaper first
-   option for the ADR to weigh: rank results and show the fallback list unless most of the query's words matched.
-2. **Qwen4 reasoning.** Vertex starts it with `--chat-template-kwargs {"reasoning_effort":"low"}`, but the app sends `reasoning_effort=medium` and the server answers 400
-   (accepts low, high, xhigh). Check the production model entry; in the scratch runs it only worked with `reasoning_enabled:false`.
-3. **Nemotron entry.** One run works but is slow (30–175 s a question) and three answers were the question repeated back (N1, N4, P3). Looks like a template/reasoning setting.
-4. **Search counters.** In-memory counters of misses were skipped; where would they show (an admin endpoint, the Memory page)? Your call.
-5. **Fallback list omits user-scope facts** once there are 8 or more workspace facts (`missMessage` in `memory_tools.go`). Small generic fix, no decision needed unless you want it in this PR.
+1. **Cloud measurement.** Not run: every number above is a local model. To run it, **on a scratch backend only** (the eval deletes memories): add the provider's key (`PUT /admin/api/secrets/keys?provider=<id>`, needs the passphrase cookie from `POST /admin/api/auth/reauth`) and the model (`POST /admin/api/models`), then `python3 scripts/memory-search-eval.py <scratch url> <label> "<model name>"` with `LLM_PROXY_TOKEN` set to a scratch admin token. The eval sets that model as primary itself, so a cloud model as the scratch primary works the same as a local one. Synthetic facts go to the provider and it costs tokens: needs your yes and your key. The cloud model gets the smaller memory share (5% against 8%), so its index will be shorter. Run it twice and report totals.
+2. **Dream / consolidation first slice (plan Phase 4)** is not built; recommended as its own PR. It needs an archive state on a fact (a schema change), a deterministic stale/unused sweep (usage counters both zero for 30 days, with an exemption for pinned and always-loaded facts), a backup before every run with a rollback, an admin API, and a review screen. The first reviewable cut is the backend (archive, sweep, backup, rollback) with the sweep as a proposal list; the screen follows. Use the curator pattern below.
+3. **Embeddings** (ADR item 5): only if the index fails on a store larger than its budget. Tell us how many facts your real workspaces hold; that decides it.
+4. **Usage drift:** a fact answered straight from its index line is never counted as used, so "most used first" slowly favours facts the index serves less well. Watch it as the store grows.
+5. **Eval:** the script has no label for "answered from the index" (those cases print `path=unknown` or `keyword`); adding one makes runs readable. Facts are seeded as the save guidance would save them (`on_demand`).
+6. **Elsewhere, unchanged:** Qwen4 `reasoning_effort` 400 and the Nemotron entry on vertex (check read-only through the :4001 API).
 
-## Left, in order
+## What hermes-agent does (read-only look at `/Users/mikeathan/dev/hermes-agent`, commit `9efc37608a`)
 
-1. Commit the branch (needs your yes): code + tests + docs; `git diff HEAD` review first. Suggest the PR text via `pr-commit-message`.
-2. Decide items 1–5 above.
-3. Phase 3 ADR (if yes), then build and re-measure with `scripts/memory-search-eval.py` against a scratch backend (about 10 min per Qwen, 20 for Nemotron).
-4. Phase 4 reviewed consolidation (`memory-consolidation.md`); cheap first slice: stale/unused sweep with no model.
+Only what I opened. Paths are in that repo.
+
+- **Built-in memory is two small files, not a search index** (`tools/memory_tool.py`, `tools/memory_tool_store.py`): `MEMORY.md` (environment facts) and `USER.md` (who the user is), entries joined by `§`, budgets in characters (2200 and 1375, `cli-config.yaml.example` ~1057). Both are **frozen into the system prompt at session start**; mid-session writes go to disk but never change the prompt, so the prefix cache stays intact. Nothing needs searching because everything is always loaded. This is the opposite trade to ours (large store, search on demand) and it explains why they have no paraphrase problem: a bounded store the model can read whole. Relevant to option B lever 1: an always-loaded **short index** is the same idea at our scale.
+- **One fact goes to one store.** The review prompt (`agent/background_review.py`, `_MEMORY_ROUTING_BLOCK`, ~line 441) says so because writing both bloated both files (their issue #30220). Same "save only facts grounded in this conversation, never infer traits or turn a one-off request into a standing preference" rule. Worth comparing with `internal/memorycapture` prompts.
+- **Background review after a turn** (`agent/background_review.py`, header): a daemon thread forks the agent on a conversation snapshot, asks "should any skill/memory be saved or updated?", under a tool whitelist, inheriting the parent's prefix cache; the main conversation is never touched. `nudge_interval: 10` also reminds the main agent every 10 user turns. Ours is the chat capture path; the fork-with-shared-cache idea matters if capture cost is a concern.
+- **Curator** (`agent/curator.py`, `agent/curator_backup.py`, docs `website/docs/user-guide/features/curator.md`): the closest thing to our Phase 4, but for **skills**, not facts. Inactivity-triggered (no cron): runs when idle and the last run is older than `interval_hours` (7 days). A free deterministic sweep (usage counters: stale after 14 days, archive after 30) always runs; the LLM "consolidate overlapping items into umbrellas" pass is **off by default** (`curator.consolidate`). Never deletes, only archives (recoverable); pinned items exempt; pre-run tar.gz backup and `rollback`; usage sidecar with `use_count`, `view_count`, `last_activity_at`, `state`, `pinned`; CLI verbs `status|run|pause|pin|archive|restore|rollback`. This matches the plan's cheap first slice (stale/unused sweep, no model) and adds three things we lack: **pin**, **backup + rollback before every run**, and **pause**.
+- **Dreaming is a community plugin, not core** (`plugin-catalog/dreaming.yaml`, `dreamer.yaml`; metadata only, the plugin code is not in the repo). `dreaming` (hsyvy/dreaming-memory) is described as built from the same Anthropic talk our plan cites: every turn kept as a transcript, quick notes, and an **offline dream pass that checks notes against transcripts, resolves changes stated by reference ("she handed everything over", nicknames, "what I said last time"), rewrites a linked wiki plus a short index loaded into every session**; tools `mem_search`, `mem_read`, `mem_write`; the pass runs in a background thread at session start by default and sends transcript excerpts to the configured model. `dreamer` (Cosmonautic1) is different: it replays idle-time session residue into a short "dream" and injects up to 3 insights into the next session; it reads all sessions on the profile unattended. **I could not read either implementation; the descriptions are the only evidence.** Both are listed with a disclosure that they send data to the model, which is the cost our D3 (no cloud models for consolidation) is about.
+- **Query rewrite** (`plugins/memory/query_rewrite.py`): any memory provider can rewrite the latest user message into a clean retrieval query with an auxiliary model (`auxiliary.memory_query_rewrite`), capped at 320 characters, with checks against instruction leaks. This targets exactly our P-cases: the model's search words differ from the fact's. One cheap model call per search, no index. A fourth lever for B.
+- **Many providers behind one interface** (`website/docs/user-guide/features/memory-providers.md`: Honcho, OpenViking, Mem0, Hindsight, Holographic, Supermemory, ...): they got meaning search by plugging external stores in, not by building it into core. Not our direction (local-first), but the provider list is a catalogue of approaches to read before the ADR.
 
 ## Traps
 
-- The eval deletes every memory in its workspace and the user scope. **Scratch backend only**, started with cwd outside `backend/` and `--data <scratch>`; sign-in is compulsory
-  (setup code, passphrase, then `POST /admin/api/auth/reauth` and `/auth/tokens` for an admin token). Models were added as `openai` type with a key whose `base_url` is
-  `http://vertex.local:4001/v1` (key value unused). Warm each model before a run: the first call returns `{"status":"starting"}`.
-- Conversations are not cleared with memories: use a workspace per run (the script does).
-- `session_search` includes the current chat's own question, which matches every word and takes a slot. No conversation id reaches the tool's context today.
-- A "found" verdict is a word check; a negative answer that repeats the word counts as found. Read the answers in the JSON.
-- The scratch server was stopped (it was started from `scratchpad/lp-bin`; check `lsof -tiTCP:4001` and the command line before killing anything).
+- The eval **deletes every memory in its workspace and the user scope**: scratch backend only, never :4001 of a real install. Recipe used here, all under the scratchpad: build to `lp-bin/llm-proxy`; `./llm-proxy auth setup-code --data <dir>`; start `./llm-proxy --data <dir>` (default :4001: check `lsof -nP -iTCP:4001 -sTCP:LISTEN` first, a browser also appears in plain `lsof -i`); `POST /admin/api/auth/setup {code,passphrase}`; `POST /admin/api/auth/reauth {passphrase}`; `POST /admin/api/auth/tokens {name,scope:"admin"}`. Warm the model first (the first calls on vertex return `starting`). Before killing a server, read its command line.
+- The memory block is injected into the request copy only: the stored session holds the plain system message. To see the index a run received, search the run's `recording.jsonl` under the scratch data dir for "Other saved facts". The eval JSON keeps no tool results.
+- `ListIndex` and `List` order by `updated_at` at one-second resolution: facts seeded in one second have no order beyond the id.
+- The memory cap is small (a few thousand characters): on the scratch model the first build listed 32 of 48 facts. Size the index share against real stores before raising it.
+- Results `scripts/p0*.json`, `p3fb`, `p3idx`, `p3r1`, `p3r2` stay untracked; the ADR has the table.
 
 ## First file to open
 
-`docs/audits/2026-12-06-memory-recall-measure.md`, then `docs/PLANS/memory/memory-recall-and-dream-plan.md` (Remaining Work).
+`docs/decisions/ADR-0120-memory-reaches-the-model-through-a-budgeted-frozen-index-and-the-same-path-serves-local-and-cloud-models.md`, then SPEC-004 section 4.2, then `docs/PLANS/memory/memory-recall-and-dream-plan.md` (Remaining Work).

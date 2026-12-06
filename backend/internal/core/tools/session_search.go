@@ -70,11 +70,29 @@ func (s *SessionSearchTools) Search(ctx context.Context, args struct {
 	if limit <= 0 || limit > sessionSearchMaxLimit {
 		limit = sessionSearchDefaultLimit
 	}
-	ws := models.GetWorkspaceID(ctx)
+	hits := s.collectHits(ctx, words)
+	// Stable: more words first; at equal scores the owner's own words before the assistant's (an explanation of the topic is not the
+	// record of what was decided); then the order they were read in, newest conversation first.
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].score != hits[j].score {
+			return hits[i].score > hits[j].score
+		}
+		return hits[i].role == string(models.UserRole) && hits[j].role != string(models.UserRole)
+	})
+	return sessionSearchAnswer(args.Query, hits[:min(len(hits), limit)]), nil
+}
+
+// collectHits reads every conversation in the window, except the chat being asked in: it holds the question, which matches
+// every word and says nothing new.
+func (s *SessionSearchTools) collectHits(ctx context.Context, words []string) []sessionHit {
+	ws, current := models.GetWorkspaceID(ctx), models.ConversationID(ctx)
 	var hits []sessionHit
 	for _, id := range s.sessions.RecentSessionIDs(ws, sessionSearchMaxConversations) {
 		if ctx.Err() != nil {
 			break
+		}
+		if id == current && current != "" {
+			continue
 		}
 		session, err := s.sessions.ReadSession(ws, id)
 		if err != nil || session == nil {
@@ -82,9 +100,7 @@ func (s *SessionSearchTools) Search(ctx context.Context, args struct {
 		}
 		hits = append(hits, sessionHits(session, words)...)
 	}
-	// Stable: equal scores keep the order they were read in, newest conversation first.
-	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
-	return sessionSearchAnswer(args.Query, hits[:min(len(hits), limit)]), nil
+	return hits
 }
 
 // queryWords are the query's distinct lower-case words, at most sessionSearchMaxWords.

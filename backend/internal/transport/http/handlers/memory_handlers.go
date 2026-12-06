@@ -322,7 +322,12 @@ func (h *MemoryHandlers) InjectionPreview(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("preview failed: %v", err))
 		return
 	}
-	resp.HotMemoryPreview = assistant.PreviewHotMemory(entries, notes, opts)
+	index, err := h.store.ListIndex(r.Context(), wsID, assistant.HotIndexMaxFacts)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("preview failed: %v", err))
+		return
+	}
+	resp.HotMemoryPreview = assistant.PreviewHotMemoryWithIndex(entries, index, notes, opts)
 	if message := r.URL.Query().Get("message"); message != "" {
 		recall, err := assistant.PreviewRecall(r.Context(), h.store, wsID, message, resp.HotMemoryPreview, opts)
 		if err != nil {

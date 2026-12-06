@@ -624,6 +624,11 @@ const HotMemorySavedHeader = "Saved facts:"
 // the model knows text is missing, and the operator learns the notes need shortening for this model.
 const HotMemoryNotesCutHint = "(+%d more characters of operator notes are not shown: they exceed this model's memory budget)"
 
+// HotMemoryIndexHeader opens the index of saved facts that are not always loaded: one line each, so the model can tell
+// that a question is about a fact it can fetch by searching, whatever words the question uses. The index ends with
+// HotMemoryOverflowHint when the budget did not hold every fact.
+const HotMemoryIndexHeader = "Other saved facts (a line each; use `" + models.ToolMemorySearch + "` for the full text):"
+
 // HotMemoryOverflowHint ends the injected <memory> block when entries were cut
 // to fit the context-derived budget; %d is the number of facts left out.
 const HotMemoryOverflowHint = "(+%d more saved facts — use `" + models.ToolMemorySearch + "` to find them)"

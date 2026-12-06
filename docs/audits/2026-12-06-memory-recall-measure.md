@@ -67,3 +67,19 @@ returned a chat (the right excerpt, if any, was not used); S5 ended with no answ
 | 2 wider `session_search` | built (any-word, ranked) |
 | 3 meaning-based search | trigger met; ADR and owner approval needed; not built |
 | in-memory search counters | not built; where to show them is an owner decision |
+
+## Re-measure after v0.177.0 (weak-match fallback), 2026-12-06
+
+Qwen3.6 35B A3B on vertex, scratch backend built from the merged branch, 17 cases, one run (label `p3fb`, file not committed). Same fact store as Phase 0 (about 50 facts).
+
+| Kind | Result | Notes |
+|---|---|---|
+| Keyword K1, K2 | 2 of 2 found | both from the automatic recall block |
+| Paraphrase P1 to P7 | 4 of 7 found (P2, P4, P5, P7 from recall) | **P1, P3, P6 missed: no change from Phase 0** |
+| Never decided N1 to N4 | 4 of 4 declined | |
+| Session S1 to S5 | 1 found (S1) | S2 never called `session_search`; S4 and S5 got a hit and still answered "not found" |
+
+- **The weak-match list fired and did not help.** In P1 the result carried "Those entries share only some of the query's words" followed by the 8 latest facts; the Postgres fact is not among the latest 8 of about 50. Evidence: `events.jsonl` of the P1 run in the scratch data dir. At this store size a latest-facts list is a lottery whatever the rule that triggers it.
+- P6: no search tool was called at all (a clarifying question instead). P3: one search, one unrelated hit, then "no information".
+- An earlier single run of the same model (`scripts/p0b-qwen3635ba3b.json`) found P1, P3 and S2: one run per cell is noisy, so compare totals over at least two runs before calling a change good or bad.
+- Conclusion: the code is correct (tests and the run agree) but the measured outcome is unchanged. Option B (a better candidate list, aliases, query rewrite or embeddings) is in `docs/PLANS/memory/memory-recall-handoff-2026-12-06.md`.

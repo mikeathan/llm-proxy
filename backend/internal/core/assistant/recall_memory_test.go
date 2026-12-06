@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -61,8 +62,8 @@ func TestRecall_AppendsMatchingFactsToTheUserTurnOnly(t *testing.T) {
 		if got := userTurnOf(req, recallQuestion); got != turn {
 			t.Fatalf("request %d carries a different user turn:\n%q\nvs\n%q", i+1, got, turn)
 		}
-		if strings.Contains(req[0].Content, "BLUEHERON") {
-			t.Errorf("request %d: the recalled fact leaked into the head system message", i+1)
+		if strings.Contains(req[0].Content, prompts.RecalledMemoryOpenTag) {
+			t.Errorf("request %d: the recall block leaked into the head system message", i+1)
 		}
 	}
 	for _, m := range history {
@@ -206,5 +207,75 @@ func TestPreviewRecall_MatchesWhatTheRunInjects(t *testing.T) {
 	}
 	if empty, _ := PreviewRecall(context.Background(), store, "ws-1", "Can you help me with this project?", hot, AgentOptions{}); empty.Block != "" || len(empty.IDs) != 0 {
 		t.Errorf("a generic message should preview no recall: %+v", empty)
+	}
+}
+
+// ── The index of on-demand facts (ADR-0120) ──────────────────────────────
+
+// headOf is the head system message of the run's first request.
+func headOf(requests [][]proxy.Message) string { return requests[0][0].Content }
+
+// The operator's chat is told, in the frozen head, which on-demand facts exist, so a question that shares no word with
+// one can still lead to it. The block is identical on every request of the run (the prompt prefix is reused).
+func TestIndex_OperatorChatListsOnDemandFactsAndIsFrozenForTheRun(t *testing.T) {
+	requests, _ := streamingToolRunWith(t, recallStore(t, false), operatorChat(), "Which editor do I like?", 2)
+	head := headOf(requests)
+	for _, want := range []string{prompts.HotMemoryIndexHeader, "The preferred editor is Zed.", "The codename is BLUEHERON."} {
+		if !strings.Contains(head, want) {
+			t.Errorf("the head lacks %q:\n%s", want, head)
+		}
+	}
+	for i, req := range requests {
+		if req[0].Content != head {
+			t.Fatalf("request %d has a different head: the index must not change within a run", i+1)
+		}
+	}
+}
+
+// A full index must not take the room recall needs: a message that names a stored fact still gets it appended.
+func TestIndex_DoesNotStarveRecall(t *testing.T) {
+	store := recallStore(t, false)
+	for i := 0; i < 200; i++ {
+		if _, err := store.Insert(context.Background(), memory.NewEntry{WorkspaceID: "ws-1", MemoryType: memory.LongTerm, Title: "filler",
+			Content: fmt.Sprintf("Filler fact %d is about nothing in particular and only fills the index.", i), Source: "agent"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	opts := operatorChat()
+	opts.ContextBudget = 30000
+	requests, _ := streamingToolRunWith(t, store, opts, recallQuestion, 0)
+	if turn := userTurnOf(requests[0], recallQuestion); !strings.Contains(turn, "BLUEHERON") {
+		t.Errorf("recall was starved by the index; the user turn is %q", turn)
+	}
+}
+
+// An outside sender in a connector chat and an unattended automation never see the owner's facts listed.
+func TestIndex_NotInConnectorChatsOrAutomations(t *testing.T) {
+	for name, opts := range map[string]AgentOptions{
+		"a connector chat": {WorkspaceID: "ws-1", ConversationID: "wb_telegram_chat42"},
+		"an automation":    {WorkspaceID: "ws-1", Channel: ChannelAutomation},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requests, _ := streamingToolRunWith(t, recallStore(t, false), opts, recallQuestion, 0)
+			if strings.Contains(headOf(requests), prompts.HotMemoryIndexHeader) {
+				t.Errorf("the index must not reach %s", name)
+			}
+		})
+	}
+}
+
+// What the preview shows is what the run gets.
+func TestIndex_PreviewMatchesWhatTheRunInjects(t *testing.T) {
+	store := recallStore(t, false)
+	opts := operatorChat()
+	opts.ContextBudget = 21848
+	requests, _ := streamingToolRunWith(t, store, opts, "hello", 0)
+	index, err := store.ListIndex(context.Background(), "ws-1", HotIndexMaxFacts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := PreviewHotMemoryWithIndex(nil, index, memory.OperatorNotes{}, opts)
+	if want := memoryBlockOf(t, headOf(requests)); preview.Block != want {
+		t.Errorf("preview differs from the injected block:\npreview  %q\ninjected %q", preview.Block, want)
 	}
 }

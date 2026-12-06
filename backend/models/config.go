@@ -27,6 +27,7 @@ const (
 	RunNetworkScopeKey   contextKey = "run_network_scope"
 	UnattendedRunKey     contextKey = "unattended_run"
 	OriginConnectorKey   contextKey = "origin_connector"
+	ConversationIDKey    contextKey = "conversation_id"
 	ChatTimezoneKey      contextKey = "chat_timezone"
 	JournalRunKey        contextKey = "journal_run"
 	ModelOverrideKey     contextKey = "model_override"
@@ -246,6 +247,21 @@ func OriginConnector(ctx context.Context) string {
 		return ""
 	}
 	v, _ := ctx.Value(OriginConnectorKey).(string)
+	return v
+}
+
+// WithConversationID records the id of the chat a tool call belongs to, so a tool can leave that chat out of what it
+// reads (session_search must not find the question being asked).
+func WithConversationID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, ConversationIDKey, id)
+}
+
+// ConversationID is the id of the chat the run belongs to, "" when the run has none. Nil-safe.
+func ConversationID(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	v, _ := ctx.Value(ConversationIDKey).(string)
 	return v
 }
 

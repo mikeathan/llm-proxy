@@ -456,6 +456,16 @@ func (a *Agent) toolFailureIsRunFatal(err error) bool {
 	return errors.Is(err, models.ErrToolUnavailable) || errors.Is(err, errToolFailureLimit)
 }
 
+// toolContext is the context a tool call runs in: the run's workspace and result cap, and the chat it belongs to (so a tool
+// can leave that chat out of what it reads).
+func (a *Agent) toolContext(ctx context.Context) context.Context {
+	toolCtx := models.WithResultCap(models.WithWorkspaceID(ctx, a.config.WorkspaceID), a.currentResultCap())
+	if a.config.ConversationID != "" {
+		toolCtx = models.WithConversationID(toolCtx, a.config.ConversationID)
+	}
+	return toolCtx
+}
+
 // executeSingleToolStep resolves guardrails, executes one tool, appends
 // the result to history, and fires notifications.
 // Returns stopBatch (guardrail denied) and execErr (execution failed).
@@ -480,7 +490,7 @@ func (a *Agent) executeSingleToolStep(
 	}
 
 	a.notifyToolCall(tc)
-	toolCtx := models.WithResultCap(models.WithWorkspaceID(ctx, a.config.WorkspaceID), a.currentResultCap())
+	toolCtx := a.toolContext(ctx)
 	if approved {
 		toolCtx = models.WithGuardrailApproved(toolCtx)
 	}
