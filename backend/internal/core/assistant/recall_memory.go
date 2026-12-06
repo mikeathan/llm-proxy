@@ -23,7 +23,8 @@ const (
 
 // recallFacts returns the best-ranked facts for message, skipping ids already injected, at most recallMaxFacts.
 func recallFacts(ctx context.Context, store *memory.Store, workspaceID, message string, skip map[int64]bool) ([]memory.MemoryEntry, error) {
-	query, err := store.RecallQueryFor(ctx, message)
+	// The run's user message carries model-only notes (local time, helpers); their words are not the user's topic.
+	query, err := store.RecallQueryFor(ctx, prompts.StripContextNotes(message))
 	if err != nil {
 		return nil, err
 	}
