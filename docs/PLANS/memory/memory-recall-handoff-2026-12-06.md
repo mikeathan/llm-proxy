@@ -61,17 +61,16 @@ Only what I opened. Paths are in that repo.
 
 `docs/decisions/ADR-0120-memory-reaches-the-model-through-a-budgeted-frozen-index-and-the-same-path-serves-local-and-cloud-models.md`, then SPEC-004 section 4.2, then `docs/PLANS/memory/memory-recall-and-dream-plan.md` (Remaining Work).
 
-## Try the v0.183.0 fix (recall and credit ignore chance words), owner steps
+## v0.183.0 checked live on vertex (2026-12-07): the recall and credit fix held
 
-Branch `memory-recall-overlap-credit-evidence`. Merge, then deploy to vertex (the owner deploys; no SSH from here). v0.182.0 was checked live on 2026-12-06: the context-note fix held, but math, fuel and garden still recalled chance matches (ledger 2026-12-06, pitfall 85).
+Deployed build: `/admin/api/version` gave `v0.183.0`, commit `79048656`, built 2026-12-07 11:30Z. Unit level: `go test ./internal/platform/memory/ -run RecallOverlap` and `go test ./internal/core/assistant/ -run 'AnsweredIndexFacts|EvidenceText|NoteToolText'` pass. Live: workspace-1 (16 facts), a new chat per question, the model configured on vertex (not checked), `searched_count` read 40 s after each reply and after a 40 s idle baseline (`evallib.Backend.ask` plus `GET /admin/api/memory/workspace-1`).
 
-1. **Version:** `curl -s -H "Authorization: Bearer $LLM_PROXY_TOKEN" http://vertex.local:4001/admin/api/version` shows `v0.183.0`.
-2. **Control runs** (new chat each, wait 40 s after each reply; note counts after 40 s idle as the baseline). Expected rises on workspace-1's facts:
-   - "What is a wiki, in one sentence?", "Hello", "What is 12 times 12?": **no fact's count rises.**
-   - "Where do the fuel prices come from?": **only the fuel/postcode fact (#49 on 2026-12-06) rises.** If the garden fact (#46) rises too, that is index credit: read the recording's answer for words only that line has.
-   - "Where do I see my garden temperature?": the garden facts rise (#46, and #45 and #44, which are about garden sensors). That is now expected, not a failure.
-3. **Scripted:** `evallib.Backend('http://vertex.local:4001').ask('workspace-1', '<conv id>', '<question>', 1)`, then `GET /admin/api/memory/workspace-1` before and 40 s after; compare `searched_count`.
-4. **See what a run got:** `GET /admin/api/recordings`, then `/admin/api/recordings/content/<id>`, search `recalled_memory`: none for wiki, hello, math.
-5. **Unit level:** `cd backend && go test ./internal/platform/memory/ -run RecallOverlap && go test ./internal/core/assistant/ -run 'AnsweredIndexFacts|EvidenceText|NoteToolText'`.
+| Question | Counts that rose | Expected |
+|---|---|---|
+| "What is a wiki, in one sentence?" | none | none: pass |
+| "Hello" | none | none: pass |
+| "What is 12 times 12?" | none | none: pass |
+| "Where do the fuel prices come from?" | #49 (postcode and fuel) 6 to 7 | only #49: pass (the garden fact #46 did not rise) |
+| "Where do I see my garden temperature?" | #46, #45, #44 (+1 each) | the garden facts: pass |
 
-Not measured: how many index lines fall under the two-word credit bar now that the evidence is wider. If Keep presses on proposed facts rise, the credit rule is too strict (owner's call). Trade-offs: recall drops ports 22, 53 and 80 (1-2 digit numbers); `memory_search` also drops "time"/"times" (shared stop index). Test chats on vertex (`ctl-*`, `live-check-*`) can be deleted.
+On v0.182.0 math, fuel and garden still recalled chance matches; they no longer do. **Not done:** reading the recordings for `recalled_memory` on wiki, hello and math (the unchanged counts imply none); measuring how many index lines fall under the two-word credit bar (watch Keep presses on proposed facts: if they rise, credit is too strict, owner's call); the eval script (it deletes memories). The five `ctl-<timestamp>-<name>` test chats are left in workspace-1 and can be deleted.

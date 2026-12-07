@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"llm-proxy/internal/core/assistant"
@@ -323,7 +324,14 @@ func (s *conversationService) Hold(req ExecuteRequest) error {
 	if err != nil {
 		return fmt.Errorf("hold the message: %w", err)
 	}
-	session.History = append(session.History, proxy.Message{Role: proxy.UserRole, Content: req.Message})
+	if endsWithUserMessage(session.History, req.Message) {
+		// A resend of a message no reply followed (a failed or stopped turn) is that same message, not a new one.
+		// A Stop marked it cancelled; it is about to run again.
+		last := len(session.History) - 1
+		session.CancelledIndices = slices.DeleteFunc(session.CancelledIndices, func(i int) bool { return i == last })
+	} else {
+		session.History = append(session.History, proxy.Message{Role: proxy.UserRole, Content: req.Message})
+	}
 	if err := s.persistence.WriteSession(workspaceID, session); err != nil {
 		return fmt.Errorf("hold the message: %w", err)
 	}

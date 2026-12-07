@@ -1692,3 +1692,52 @@ func (l *infoLog) Info(msg string, args ...any) {
 	}
 	l.lines = append(l.lines, line)
 }
+
+// A message resent after a turn that left no reply (a failed or stopped run) must not pile up as identical copies: the
+// conversation ends with the same unanswered user message, so Hold keeps that one (conv_20261205084737 held three).
+func TestHold_ResendOfAnUnansweredMessageIsNotAppendedAgain(t *testing.T) {
+	pm := newTestPersistence(t)
+	svc := &conversationService{deps: newMockConvDeps(), persistence: pm}
+	req := ExecuteRequest{WorkspaceID: "ws-hold", ConversationID: "conv-hold", Message: "make a panel", Log: logging.NewNopLogger()}
+
+	for i := 0; i < 3; i++ {
+		if err := svc.Hold(req); err != nil {
+			t.Fatalf("Hold %d: %v", i, err)
+		}
+	}
+	session, err := pm.ReadSession("ws-hold", "conv-hold")
+	if err != nil || session == nil {
+		t.Fatalf("ReadSession = %v, %v", session, err)
+	}
+	users := 0
+	for _, m := range session.History {
+		if m.Role == proxy.UserRole && m.Content == "make a panel" {
+			users++
+		}
+	}
+	if users != 1 {
+		t.Fatalf("held copies = %d, want 1: %+v", users, session.History)
+	}
+}
+
+// The same words after an answered turn are a new question and are kept.
+func TestHold_SameWordsAfterAnAnswerAreKept(t *testing.T) {
+	pm := newTestPersistence(t)
+	svc := &conversationService{deps: newMockConvDeps(), persistence: pm}
+	req := ExecuteRequest{WorkspaceID: "ws-hold2", ConversationID: "conv-hold2", Message: "again", Log: logging.NewNopLogger()}
+	if err := svc.Hold(req); err != nil {
+		t.Fatal(err)
+	}
+	session, _ := pm.ReadSession("ws-hold2", "conv-hold2")
+	session.History = append(session.History, proxy.Message{Role: proxy.AssistantRole, Content: "done"})
+	if err := pm.WriteSession("ws-hold2", session); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Hold(req); err != nil {
+		t.Fatal(err)
+	}
+	session, _ = pm.ReadSession("ws-hold2", "conv-hold2")
+	if n := len(session.History); n != 3 {
+		t.Fatalf("history has %d messages, want 3 (question, answer, question): %+v", n, session.History)
+	}
+}

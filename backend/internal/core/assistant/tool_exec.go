@@ -943,12 +943,13 @@ func (a *Agent) executePlan(ctx context.Context, history []proxy.Message, plan *
 }
 
 // executeTool runs one tool call: the delegate tool here, every other tool through the engine. The capabilities tool is
-// handed the tools this model is shown, so it answers for this chat and not for the registry.
+// handed the tools this model is shown, so it answers for this chat and not for the registry; schedule_followup is handed
+// them too, because a follow-up may use no tool its chat lacks.
 func (a *Agent) executeTool(ctx context.Context, tc proxy.ToolCall) (any, error) {
 	if tc.Function.Name == models.ToolDelegate && a.deps.SubRunner != nil {
 		return a.runDelegate(ctx, tc)
 	}
-	if tc.Function.Name == models.ToolCapabilities {
+	if tc.Function.Name == models.ToolCapabilities || tc.Function.Name == models.ToolScheduleFollowUp {
 		ctx = a.withShownTools(ctx)
 	}
 	return a.deps.Engine.ExecuteTool(ctx, tc)
