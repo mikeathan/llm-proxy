@@ -44,6 +44,9 @@ returned (they end at "Finding Nemo"), so it filled the list from memory. A scre
 vertex: that check is open. Rejected for now: a fixed reply written by the core after a cut read (changes the output path and needs a stored event); it is the
 next option if a sample still gets tabulated.
 
+## Amendment 2026-12-07: an object answer keeps its shape
+The fit had two ways to fall to bare key names: no list at the top of the answer, or a top-level list whose siblings alone exceed the limit (so not even zero items fit). Both left the model with eight names (a "New & Popular" read on vertex, 2026-12-04) and no path to name in a redraft. `shape` now adds `parts` and `pick_examples` (SPEC-008 2.19), built from lists at the top or one level down, bounded and cut by halving with the keys. A key name is the remote's own text, so only a name that passes `nameShown` (at most 64 characters, no control or format character, no dot or bracket) is shown in `keys`, `parts` or `pick_examples`; the rest are counted and left out, not cut (a cut name is a key that does not exist). A list inside each item of a list is included (`rows[*].items[*].title`, from the first item). Plan: `docs/PLANS/cross-cutting/source-read-object-shape.md`. Not yet run live.
+
 ## Alternatives considered
 - **A `pick` argument on the source tool** (the model chooses a path at call time). Rejected for now: the reads stay the owner's (ADR-0098).
   The fit plus a redraft gets the same answer, with the owner's say.

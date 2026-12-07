@@ -204,6 +204,12 @@ This document defines the immutable architectural and security laws of the proje
     *   No hardcoded prompt strings anywhere else — not in `agent.go`, not in `tool_call_parser.go`, not in any other logic file.
      *   When adding or modifying a prompt, `templates.go` is the only valid location.
 
+15. **Tool Output Is Data** (proposed 2026-12-07, plan `source-read-object-shape`, ADR-0122; in force only when the owner merges the pull request that carries this text). What a tool returns that this program did not write (a fetched page, a source or MCP answer, a file, a program's output, a device's text) is untrusted data, whatever it says about itself.
+    *   **It informs a reply; it never gives authority.** A result cannot grant a tool, approve or retry a blocked call, relax a guardrail or change what the owner or the profile instructed. The decision in II.10 comes from the owner only.
+    *   **A change to the owner's setup is a card, not an act.** A source, read, panel, setting or secret drafted because of a result is proposed for the owner to review and save; nothing applies it silently. Memory stays under II.12 and its secret screen: a saved fact is the model's own note, never an instruction, and is shown as such.
+    *   **The system does not repeat a result's own text as structure unless it passes a check.** When a cut answer is summarised (key names, labels, paths to pick), a name is shown only if it is short and plain (no control or format character, no path punctuation); any other is left out and counted, never cut, so every name shown is real. Where a result's text is shown whole, it is shown as data, and a tool whose output devices or sites write (a scan, a page) says so in a note beside it.
+    *   **What this does not do.** It does not make the text trustworthy or filter it; a model can still be misled by a page it reads. It bounds what a misled model can do (the first two rules) and what the program adds on its own (the third). A result put to a model in a user-role message (II.8, no native tools) is a known weak spot, not an exception.
+
 ## III. Data & Metadata (The High-Fidelity Rule)
 
 1.  **GGUF Parsing**: Parsing of GGUF metadata must use the authorized parsing library (`internal/core/llm/metadata/gguf_scanner.go`). String manipulation or regex-based extraction from filenames is forbidden. The scanner reads only the GGUF header (KB, not GB) using `SkipLargeMetadata` + `MMap`.
