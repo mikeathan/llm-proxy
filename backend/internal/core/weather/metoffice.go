@@ -94,7 +94,8 @@ func metOfficeHours(s metOfficeSeries) []Hour {
 		out = append(out, Hour{
 			Time: t, Condition: metOfficeCondition(row["significantWeatherCode"]),
 			Temperature: within(number(row["screenTemperature"]), minTemperature, maxTemperature), PrecipitationProbability: within(number(row["probOfPrecipitation"]), 0, 100),
-			Wind: within(scaled(number(row["windSpeed10m"]), metersPerSecondToKmh), 0, maxWind),
+			Wind:  within(scaled(number(row["windSpeed10m"]), metersPerSecondToKmh), 0, maxWind),
+			Night: isMetOfficeNight(row["significantWeatherCode"]),
 		})
 	}
 	return out
@@ -148,6 +149,12 @@ func metOfficeTime(v any) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// isMetOfficeNight is true for the codes the service uses only after dark: 0 (clear night) and 2 (partly cloudy night). Their day twins, 1 and 3, map to the same words.
+func isMetOfficeNight(v any) bool {
+	n := number(v)
+	return n != nil && (int(*n) == 0 || int(*n) == 2)
 }
 
 func metOfficeCondition(v any) Condition {

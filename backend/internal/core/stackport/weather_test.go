@@ -81,3 +81,14 @@ func TestWeatherPortGivesTheComingDaysBoundedWithUnknownsFlagged(t *testing.T) {
 		t.Errorf("%+v", d)
 	}
 }
+
+func TestWeatherPortCarriesNightAndOnlyNight(t *testing.T) {
+	now := time.Date(2026, 11, 28, 22, 20, 0, 0, time.UTC)
+	hours := hoursFrom(now.Truncate(time.Hour), 4)
+	hours[1].Night = true // the first hour after now
+	src := fakeSource{res: weather.Result{Forecast: weather.Forecast{Place: weather.Place{Name: "Bristol"}, Hours: hours}}}
+	got, err := Weather{Source: src, Now: func() time.Time { return now }}.NextHours(context.Background(), 3)
+	if err != nil || len(got.Hours) != 3 || !got.Hours[0].Night || got.Hours[1].Night {
+		t.Fatalf("night must cross the port hour by hour: %+v, %v", got.Hours, err)
+	}
+}

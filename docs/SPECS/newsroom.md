@@ -1,9 +1,9 @@
 ---
 id: SPEC-013
 title: Newsroom
-version: "1.43"
+version: "1.44"
 status: stable
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 constitution_references: [I.1, III.6, IV.6, V.2]
 related_specs: [SPEC-011, SPEC-009, SPEC-003]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.44 (2026-12-07)** — **Weather art knows the dark.** `core/weather.Hour.Night` (and `HourReading.Night`, `stacksdk.WeatherHour.Night`, JSON `night`, omitted when false) is set from each service's own word: Open-Meteo and WeatherAPI `is_day` = 0, Met Office significant weather codes 0 and 2. An hour with no such word is not night (the day art). The band and the dashboard card draw a crescent moon instead of the sun for clear, partly cloudy and showers hours; other scenes are the same by day and night. The port-contract addition is one optional field; it is not sent to a connector and the phone line is unchanged. An edition stored before has no `night`, so it reads as day.
 - **1.43 (2026-12-05)** — **The phone summary carries one weather line (ADR-0116, amends ADR-0083).** `BriefNoticeRequest.Weather` (`BriefNoticeWeather`: a condition word, a temperature, a rain chance, each with a Has flag) is the first coming hour of the issue's own stored forecast (`brief.summaryWeather`); the core words it again from its own table ("Weather: Showers, 7°C, 60% rain") under the brief's name and drops it when the condition has no words. The place is never sent. Not set up, unreadable, no hours and a last-good forecast send no line; weather alone is not a brief. The edition's Weather switch controls it.
 - **1.42 (2026-11-30)** — **Several Mastodon tags in one source.** The Tags field takes tags separated by spaces or commas (with or without `#`, repeats dropped); the watch form saves them as one `mastodon` source per tag on the same server, so the stored contract is unchanged (one tag per source). More than 10 resulting sources is refused in the form with a message. A look-up previews one tag only; suggestions follow the last tag typed. Tests: `sourceCheck.test.ts`, `NewsroomWatchEditor.component.test.ts`.
 - **1.41 (2026-11-29)** — **A Mastodon account source.** A new source kind, `mastodonuser`, follows one Mastodon account's own posts with no login: Instance is the server and Target the user name. The reader makes two guarded GETs per check, the server's account look-up (`/api/v1/accounts/lookup?acct=`) and then the account's posts (`/api/v1/accounts/{id}/statuses?limit=30&exclude_replies=true&exclude_reblogs=true`), through the tag source's own post parser; the id the server returns is used only when it is digits (anything else is a failing source with no second request). Pasted forms reduce to a user name and a server (`@user`, `user@host`, `@user@host`, `https://host/@user`, `https://host/users/user`); a server inside the pasted value wins over the Server field. A server that hides its posts from visitors, or an account that is not there, is a failing source, never "nothing new". Look-up, the assistant's follow tool and the watch form take it; **Watches only**, not Brief topics (as `xsearch`). The core's `newsroom_follow` manifest listed only five kinds (no `newssearch` or `xsearch`), so the assistant could not name them: it now lists all eight. Tests: `sources/mastodon_account_test.go`, `sources_routes_test.go`, `watches_test.go`, `brief/types_test.go`, `sourceCheck.test.ts`, `NewsroomWatchEditor.component.test.ts`.

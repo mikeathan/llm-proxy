@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { mockAdminApi } from './support/adminApi'
 
 // Keys and version mirror src/composables/ui/useTheme.ts (contract-tested there).
 const SELECTION_KEY = 'admin-ui:theme-selection'
@@ -27,6 +28,8 @@ async function storeTheme(page: Page, id: keyof typeof SCHEMES) {
 
 for (const id of Object.keys(SCHEMES) as (keyof typeof SCHEMES)[]) {
   test(`/design in ${id}`, async ({ page }) => {
+    // A backend running on this machine would answer the auth check with its sign-in page; the reference must not depend on one.
+    await mockAdminApi(page)
     await storeTheme(page, id)
     await page.goto('design')
     await expect(page.locator('html')).toHaveAttribute('data-theme', id)

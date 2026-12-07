@@ -23,16 +23,16 @@ Frontend `npm test` (407 files, 3763 tests) and `npm run build`; backend `go tes
 `./scripts/check-agent-harness.sh`. **Not run:** `npm run test:visual`, `-race`, anything on vertex, a good key on WeatherAPI or the Met Office (the owner tested the connector by hand and it works).
 
 ## Left, in order (each needs the owner's eye where marked)
-1. **Telegram weather line (the ADR-0083 amendment).** Write the amendment first: one line when there is weather, none when there is not; a failure or "not set up" sends no line, never a
+1. ~~**Telegram weather line (the ADR-0083 amendment).**~~ Built (ADR-0116 item 4; `brief/send.go` `summaryWeather`, `core/stackport/notice.go` `briefWeatherLine`, no place sent). Original note: Write the amendment first: one line when there is weather, none when there is not; a failure or "not set up" sends no line, never a
    guess. `stacksdk.BriefNoticeRequest` (`stacks/sdk/ports.go`) is the typed summary the core words, so add a typed field (a condition word, a temperature, a rain chance and the place's
    name only if the owner agrees it may be sent: **owner call**, the place is the owner's location). `brief.Summary` (`brief/send.go`) fills it from `Issue.Weather`; the core re-words it from
    its own table like the home facts, and drops a condition it has no words for. Test that nothing from the service's text crosses. Add the new type to `PortTypes()`.
-2. **The band beside the masthead, with line art.** The plan [day-log-and-edition-art.md](day-log-and-edition-art.md) has the owner's layout (A's masthead with B's band, next 4 to 6 hours).
+2. ~~**The band beside the masthead, with line art.**~~ Built (#326–#329); the night scenes (moon) are built 2026-12-07 (SPEC-013 1.44). Original note: The plan [day-log-and-edition-art.md](day-log-and-edition-art.md) has the owner's layout (A's masthead with B's band, next 4 to 6 hours).
    Replace the side-column card as the main place for weather, or keep a compact card on phones. Line art for each `weather.Condition` (`core/weather/weather.go`): clear, partly_cloudy, cloudy,
    fog, drizzle, rain, showers, snow, thunderstorm, plus the **missing scenes** (fog, snow, drizzle, night rain; night needs sunrise/sunset, which `Forecast` holds). Look at it with the owner.
-3. **A dashboard card.** `components/dashboard/cardRegistry.ts` lists the cards (`newsroom-today` is the nearest). A Weather card needs the forecast outside an issue: add a read-only route on the
+3. ~~**A dashboard card.**~~ Built: the `weather` card is in `cardRegistry.ts`. Original note: `components/dashboard/cardRegistry.ts` lists the cards (`newsroom-today` is the nearest). A Weather card needs the forecast outside an issue: add a read-only route on the
    core (the service has a 30-minute cache, `Forecast(ctx, false)`), not a new fetch. It must show not set up / unavailable in words and link to Settings → Weather. Add it to the registry and its test.
-4. **An assistant weather tool.** Tools of the Newsroom live in `backend/internal/app/newsroom_tools.go`; a core tool (not a stack tool) is the better home because weather is a core service.
+4. ~~**An assistant weather tool.**~~ Built: `backend/internal/app/weathertool.go`. Original note: Tools of the Newsroom live in `backend/internal/app/newsroom_tools.go`; a core tool (not a stack tool) is the better home because weather is a core service.
    Read-only, `NextHours` shaped, same "not set up"/"unavailable" words, no key or coordinates in the answer. Add to the tool registry docs and the capability list the way the other tools do.
 5. ~~Default for new editions~~ **Decided 2026-11-29 (owner): on by default while weather is set up** (SPEC-013 1.38, ADR-0092 amendment). A weather-only edition is no longer valid.
 6. **Measure on vertex:** a real brief with the block, and the first live forecast through each service the owner uses.

@@ -69,6 +69,8 @@ type Hour struct {
 	Temperature              *float64  `json:"temperature,omitempty"`
 	PrecipitationProbability *float64  `json:"precipitation_probability,omitempty"`
 	Wind                     *float64  `json:"wind,omitempty"`
+	// Night is true when the service says the hour is dark (its own is_day or night code). An hour with no such word is not night: the art stays the day art.
+	Night bool `json:"night,omitempty"`
 }
 
 // Day is the forecast for one calendar day at the place. A nil value is unknown.

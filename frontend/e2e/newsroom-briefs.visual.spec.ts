@@ -201,6 +201,25 @@ test('the edition page: news beside Home and Your watches on a wide screen, betw
   await lookAt(page, testInfo, 'edition', true)
 })
 
+// The band at night: an hour the service says is dark draws a crescent moon where the day draws a sun (clear, partly cloudy, showers), and a rainy or cloudy
+// hour is the same scene by day and night. The zone and locale are fixed so the clock labels do not move with the machine running the check.
+test.describe('the weather band after dark', () => {
+  test.use({ timezoneId: 'Europe/London', locale: 'en-GB' })
+  const hour = (t: string, condition: string, over: Record<string, unknown> = {}) => ({ time: `2026-11-26T${t}:00Z`, condition, has_temperature: true, temperature: 6, has_rain_chance: true, rain_chance: 10, ...over })
+  test('draws the moon for a dark clear hour, in the large scene and in its slot, and keeps rain as it was', async ({ page }) => {
+    const issue = { ...(EDITION_ANSWERS['/briefs/issues'][0] as object), weather: { view: { place: 'Bristol, England, United Kingdom', attribution: 'Weather data by Open-Meteo', hours: [
+      hour('22:00', 'clear', { night: true }), hour('23:00', 'partly_cloudy', { night: true }), hour('00:00', 'showers', { night: true, rain_chance: 50 }), hour('01:00', 'rain', { night: true, rain_chance: 80 }), hour('07:00', 'clear'), hour('08:00', 'partly_cloudy'),
+    ] } } }
+    await mockAdminApi(page, { answers: { ...EDITION_ANSWERS, '/briefs/issues': [issue], '/briefs/issues/5': issue } })
+    await page.goto(READER)
+    const band = page.locator('[data-test="weather-block"]')
+    await expect(band).toBeVisible()
+    await expect(band.locator('[data-test="moon"]')).toHaveCount(4)
+    await page.evaluate(() => document.fonts.ready)
+    await expect(band).toHaveScreenshot('newsroom-weather-night.png')
+  })
+})
+
 // The model use block under Home: folded to one line with a small trend, then open into the week and today's models. Aligned inside its column on a phone and a
 // wide screen, nothing scrolls sideways, and long model names wrap instead of pushing the call count off the card.
 test('the model use block opens into the week and today by model, and stays inside its column', async ({ page }, testInfo) => {

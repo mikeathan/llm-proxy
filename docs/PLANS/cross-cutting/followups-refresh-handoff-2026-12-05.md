@@ -20,10 +20,10 @@ evidence: Owner, 2026-12-05 - do ADR-0116 and ADR-0117, measure fetch_url on ver
 - **Visual triage** (see learnings/admin-ui.md): on a pristine main 5 specs failed, not 21; one was a test bug (fixed); 4 mobile specs (settings-storage x2, settings-weather x2) are 11-12 px narrower than baseline - cause not proven (suspect the OS scrollbar), left failing.
 
 ## Not done / needs the owner
-1. **Large Result Storage:** vertex's logs (app-logs, processlogs) show no `tool result cut` line for `fetch_url`; the two fetches seen were not cut. The line already exists (`network.go reportCut`), so no code was added. Measure after deploy by fetching a long page and reading app-logs. Phase 1 stays parked.
+1. **Large Result Storage:** vertex's logs (app-logs, processlogs) show no `tool result cut` line for `fetch_url`; the two fetches seen were not cut. The line already exists (`network.go reportCut`), so no code was added. Measured 2026-12-07 from the journal and recordings: no answer was hurt, so Phase 1 stays parked. Nothing owed.
 2. **Vertex checks:** ask the assistant to "check again in 20 minutes" in a chat; see it in Reminders > Follow-ups; confirm the answer arrives. A restart while one is running marks it failed.
 3. ADR-0113 to 0115 are still `proposed`; owner call.
-4. The 4 mobile visual failures: re-baseline only after confirming on another machine.
+4. ~~The 4 mobile visual failures~~: regenerated 2026-12-07 on a Linux machine with Chrome (learnings/admin-ui.md); the full mobile suite passes.
 
 ## Vertex check 2026-12-07 (v0.183.0)
 - Follow-ups: `schedule_followup` failed on every call ("this chat's tools could not be read"); fixed in v0.183.1 (ledger `orchestrator.md` 2026-12-07). Still owed after that deploy: "check again in 2 minutes", see it under Reminders > Follow-ups, answer arrives.

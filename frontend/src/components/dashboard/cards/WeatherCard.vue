@@ -40,7 +40,7 @@ const rain = (v: number | undefined): string => (v === undefined ? "" : `${Math.
     </p>
     <template v-else>
       <div v-if="first" class="flex min-w-0 items-center gap-3" data-test="weather-card-now">
-        <NewsroomWeatherArt :condition="first.condition" class="h-10 w-20 flex-none" />
+        <NewsroomWeatherArt :condition="first.condition" :night="first.night" class="h-10 w-20 flex-none" />
         <div class="min-w-0">
           <p v-if="ok.place" class="m-0 truncate font-mono text-[length:var(--text-small)] text-muted" :title="ok.place" data-test="weather-card-place">{{ ok.place }}</p>
           <p class="m-0 flex flex-wrap items-baseline gap-x-2">

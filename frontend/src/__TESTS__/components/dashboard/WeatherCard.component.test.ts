@@ -42,6 +42,12 @@ describe('WeatherCard', () => {
     expect(w.get('[data-test="weather-card-attribution"]').text()).toBe('Open-Meteo')
   })
 
+  it('draws the moon for the next hour when the service says it is dark', async () => {
+    service.weather.mockResolvedValue(reading({ hours: [hour(22, { condition: 'clear', night: true })] }))
+    const w = await mountCard()
+    expect(w.get('[data-test="weather-card-now"]').find('[data-test="moon"]').exists()).toBe(true)
+  })
+
   it('leaves out what the size cannot hold, and never a value the service did not give', async () => {
     service.weather.mockResolvedValue(reading({ hours: [hour(8, { temperature: undefined, rain_chance: undefined })] }))
     const w = await mountCard('sm')
