@@ -319,6 +319,8 @@ export interface BriefWeatherHour {
   temperature?: number
   has_rain_chance?: boolean
   rain_chance?: number
+  /** The service says this hour is dark: the art shows the moon, not the sun. Absent means day. */
+  night?: boolean
 }
 
 /** The weather block: a forecast (`view`), or `unavailable` when weather is set up but could not be read this time (never drawn as fine weather). Weather that is not set up makes no block. */

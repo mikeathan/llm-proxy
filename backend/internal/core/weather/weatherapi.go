@@ -64,6 +64,7 @@ type weatherAPIAnswer struct {
 				Epoch     int64    `json:"time_epoch"`
 				Temp      *float64 `json:"temp_c"`
 				Wind      *float64 `json:"wind_kph"`
+				IsDay     *float64 `json:"is_day"`
 				Rain      *float64 `json:"chance_of_rain"`
 				Condition struct {
 					Code int `json:"code"`
@@ -118,7 +119,7 @@ func buildWeatherAPI(p Place, raw weatherAPIAnswer) (Forecast, error) {
 			}
 			f.Hours = append(f.Hours, Hour{
 				Time: time.Unix(h.Epoch, 0).UTC(), Condition: weatherAPICondition(h.Condition.Code),
-				Temperature: within(h.Temp, minTemperature, maxTemperature), PrecipitationProbability: within(h.Rain, 0, 100), Wind: within(h.Wind, 0, maxWind),
+				Temperature: within(h.Temp, minTemperature, maxTemperature), PrecipitationProbability: within(h.Rain, 0, 100), Wind: within(h.Wind, 0, maxWind), Night: isNight(h.IsDay),
 			})
 		}
 		if _, err := time.Parse("2006-01-02", d.Date); err != nil {

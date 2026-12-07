@@ -84,6 +84,7 @@ type openMeteoForecast struct {
 		Code        []*float64 `json:"weather_code"`
 		Rain        []*float64 `json:"precipitation_probability"`
 		Wind        []*float64 `json:"wind_speed_10m"`
+		IsDay       []*float64 `json:"is_day"`
 	} `json:"hourly"`
 	Daily struct {
 		Time    []int64    `json:"time"`
@@ -110,7 +111,7 @@ func (o *OpenMeteo) Forecast(ctx context.Context, p Place) (Forecast, error) {
 	q.Set("forecast_days", strconv.Itoa(forecastDays))
 	q.Set("wind_speed_unit", "kmh")
 	q.Set("temperature_unit", "celsius")
-	q.Set("hourly", "temperature_2m,weather_code,precipitation_probability,wind_speed_10m")
+	q.Set("hourly", "temperature_2m,weather_code,precipitation_probability,wind_speed_10m,is_day")
 	q.Set("daily", "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset")
 	var raw openMeteoForecast
 	if err := o.get(ctx, o.forecastBase()+"/v1/forecast?"+q.Encode(), &raw); err != nil {
@@ -129,7 +130,7 @@ func buildForecast(p Place, raw openMeteoForecast) (Forecast, error) {
 	if _, err := time.LoadLocation(raw.Timezone); err != nil || raw.Timezone == "" {
 		return Forecast{}, fmt.Errorf("%w: the answer names no known time zone", ErrUnavailable)
 	}
-	if !aligned(len(h.Time), len(h.Temperature), len(h.Code), len(h.Rain), len(h.Wind)) || !aligned(len(d.Time), len(d.High), len(d.Low), len(d.Code), len(d.Rain), len(d.Sunrise), len(d.Sunset)) {
+	if !aligned(len(h.Time), len(h.Temperature), len(h.Code), len(h.Rain), len(h.Wind), len(h.IsDay)) || !aligned(len(d.Time), len(d.High), len(d.Low), len(d.Code), len(d.Rain), len(d.Sunrise), len(d.Sunset)) {
 		return Forecast{}, fmt.Errorf("%w: the columns do not line up with their times", ErrUnavailable)
 	}
 	f := Forecast{Place: p, Timezone: raw.Timezone, FetchedAt: time.Now().UTC(), Attribution: OpenMeteoAttribution}
@@ -137,6 +138,7 @@ func buildForecast(p Place, raw openMeteoForecast) (Forecast, error) {
 		f.Hours = append(f.Hours, Hour{
 			Time: time.Unix(ts, 0).UTC(), Condition: conditionAt(h.Code, i),
 			Temperature: within(at(h.Temperature, i), minTemperature, maxTemperature), PrecipitationProbability: within(at(h.Rain, i), 0, 100), Wind: within(at(h.Wind, i), 0, maxWind),
+			Night: isNight(at(h.IsDay, i)),
 		})
 	}
 	for i, ts := range d.Time[:min(len(d.Time), maxDays)] {
@@ -148,6 +150,9 @@ func buildForecast(p Place, raw openMeteoForecast) (Forecast, error) {
 	}
 	return f, nil
 }
+
+// isNight reads a service's is_day flag (1 day, 0 night); a missing value is not night.
+func isNight(isDay *float64) bool { return isDay != nil && *isDay == 0 }
 
 // aligned reports whether every column that is present is as long as its times.
 func aligned(times int, columns ...int) bool {

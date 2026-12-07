@@ -26,7 +26,7 @@ evidence: vertex 2026-12-05, conversation conv_20261205084737 (workspace-1) fail
 - Verify with log level DEBUG: `ListModels returning | model <name> ... context_budget N` shows the derived value (the startup `Sync: model metadata applied` lines run before overrides and do not). Then re-send "Make a dashboard panel from my nodeherder MCP server." in `conv_20261205084737`.
 - Vertex's log level was set to DEBUG on 2026-12-05 08:58; a log-level change restarts the local model (audit B2). Set it back to INFO when done.
 
-### 2. Repeated user message after a failed turn (design call)
+### 2. ~~Repeated user message after a failed turn~~ — fixed in v0.183.1 (#389): `Hold` keeps the trailing unanswered copy when the text is the same. The note below is the original analysis.
 **Cause not verified.** Candidates: `Hold` (`core/chat/conversation_service.go`, `Hold`) appends the message before the turn runs, and `initSession` skips its own append only when the stored last message equals it; a resend after a turn that ended with no assistant message appends another identical copy (3 in `conv_20261205084737`). Not fixed: the fix is a product choice (drop a trailing unanswered duplicate, or remove the message when the turn fails) and needs a decision, plus a test in `core/chat`.
 
 ## Checks

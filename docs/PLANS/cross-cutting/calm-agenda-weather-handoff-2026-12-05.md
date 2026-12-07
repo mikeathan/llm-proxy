@@ -32,7 +32,7 @@ evidence: Owner, 2026-12-05, after v0.171.1 was merged and deployed: do the calm
 1. **Owner:** accept or change ADR-0116 (place left out of the phone line; the weather tool has no `Reach`, so network scope does not hide it: a guardrail call).
 2. **Owner:** ADR-0117 needs a yes before any build (may a stack fire a core run by id? limits D1; lane kind D4).
 3. ~~Desktop one-bar header and the three doors (N8)~~ and ~~the 14 px home overflow~~: built in v0.173.0.
-4. ~~Large Result Storage Phase 1 step 1~~: this line was wrong. Step 1 was done 2026-10-21 and the rest of Phase 1 is parked until a measurement of `fetch_url` cuts (see `agent-loop/large-result-storage.md`, Remaining Work). The next real step there is that measurement on vertex.
+4. ~~Large Result Storage Phase 1 step 1~~: this line was wrong. Step 1 was done 2026-10-21 and the rest of Phase 1 is parked until a measurement of `fetch_url` cuts (see `agent-loop/large-result-storage.md`, Remaining Work). The measurement was made 2026-12-07 (no answer hurt), so the spill stays parked and nothing is owed here.
 5. Vertex checks after deploy: the Weather card with the real saved place, a Telegram brief with the weather line, snooze on a real reminder, a failed turn's Try another model.
 
 ## Traps

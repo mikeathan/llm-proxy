@@ -42,6 +42,14 @@ describe('NewsroomEditionWeather', () => {
     expect(w.findAll('[data-test="weather-hour"]')[1]!.find('svg[data-scene="clear"]').exists()).toBe(true)
   })
 
+  it('draws the moon for an hour the service says is dark, in the large scene and in its slot, and the sun for the others', () => {
+    const w = mountW({ view: { place: 'Leeds', attribution: '', hours: [hour({ condition: 'clear', night: true }), hour({ time: '2026-11-29T10:00:00Z', condition: 'clear' })] } })
+    expect(w.get('[data-test="weather-now"]').find('[data-test="moon"]').exists()).toBe(true)
+    expect(w.findAll('[data-test="weather-hour"]')[0]!.find('[data-test="moon"]').exists()).toBe(true)
+    expect(w.findAll('[data-test="weather-hour"]')[1]!.find('[data-test="moon"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="weather-hour"]')[1]!.find('circle').exists()).toBe(true)
+  })
+
   it('keeps the full place in a title so a phone can cut the label line short', () => {
     const w = mountW({ view: { place: 'Sheffield, England, United Kingdom', attribution: '', hours: [hour()] } })
     expect(w.get('[data-test="weather-place"]').attributes('title')).toBe('Sheffield, England, United Kingdom')

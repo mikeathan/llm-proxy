@@ -30,7 +30,7 @@ const rain = (h: BriefWeatherHour): string => (h.has_rain_chance ? `${Math.round
     <template v-else>
       <div class="flex flex-col gap-3 p-3 max-md:gap-2 md:flex-row md:items-center md:gap-6">
         <div v-if="first" class="flex min-w-0 flex-none items-center gap-4 max-md:gap-3" data-test="weather-now">
-          <NewsroomWeatherArt :condition="first.condition" class="h-[72px] w-[144px] flex-none max-md:h-10 max-md:w-20" />
+          <NewsroomWeatherArt :condition="first.condition" :night="first.night" class="h-[72px] w-[144px] flex-none max-md:h-10 max-md:w-20" />
           <div class="min-w-0 max-md:flex-1">
             <!-- On a phone the label line is cut to one line (the full place stays in the title and in the page text); the temperature and the words share the next line. -->
             <p class="m-0 font-mono text-[length:var(--text-small)] uppercase tracking-wider text-muted max-md:truncate"><span data-test="weather-title">{{ WEATHER_BLOCK_LABEL }}</span> · <span class="normal-case" data-test="weather-place" :title="view.place">{{ view.place }}</span></p>
@@ -43,7 +43,7 @@ const rain = (h: BriefWeatherHour): string => (h.has_rain_chance ? `${Math.round
         <ul class="m-0 flex min-w-0 flex-1 list-none gap-2 overflow-x-auto p-0 max-md:snap-x max-md:snap-mandatory md:justify-end md:gap-4">
           <li v-for="h in view.hours" :key="h.time" class="flex min-w-0 flex-col items-center gap-0.5 w-16 flex-none text-center font-mono md:w-20 text-[length:var(--text-small)] max-md:snap-start" data-test="weather-hour">
             <span class="text-muted">{{ clock(h.time) }}</span>
-            <NewsroomWeatherArt :condition="h.condition" class="h-8 w-16" />
+            <NewsroomWeatherArt :condition="h.condition" :night="h.night" class="h-8 w-16" />
             <span class="tabular-nums text-primary">{{ temp(h) }}</span>
             <span class="text-faint">{{ words(h) }}</span>
             <span class="tabular-nums text-faint">{{ rain(h) }}</span>

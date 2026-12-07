@@ -56,6 +56,7 @@ type HourReading struct {
 	Temp       *float64  `json:"temperature,omitempty"`
 	RainChance *float64  `json:"rain_chance,omitempty"`
 	WindKmh    *float64  `json:"wind_kmh,omitempty"`
+	Night      bool      `json:"night,omitempty"`
 }
 
 type DayReading struct {
@@ -94,7 +95,7 @@ func Read(res Result, err error, now time.Time, hours int) Reading {
 		out.AgeMinutes = int(res.Age / time.Minute)
 	}
 	for _, h := range f.NextHours(now, hours) {
-		out.Hours = append(out.Hours, HourReading{Time: h.Time, Condition: h.Condition, Temp: h.Temperature, RainChance: h.PrecipitationProbability, WindKmh: h.Wind})
+		out.Hours = append(out.Hours, HourReading{Time: h.Time, Condition: h.Condition, Temp: h.Temperature, RainChance: h.PrecipitationProbability, WindKmh: h.Wind, Night: h.Night})
 	}
 	for _, d := range f.Days {
 		if len(out.Days) == MaxDays {

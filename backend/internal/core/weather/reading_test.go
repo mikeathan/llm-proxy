@@ -73,3 +73,12 @@ func TestRead_SaysWhenItIsTheLastGoodReading(t *testing.T) {
 		t.Errorf("reading = %+v", r)
 	}
 }
+
+func TestRead_CarriesNightForTheCardsArt(t *testing.T) {
+	now := time.Date(2026, 12, 5, 22, 20, 0, 0, time.UTC)
+	f := Forecast{Place: Place{Name: "Home"}, Hours: []Hour{{Time: now.Add(time.Hour), Condition: ConditionClear, Night: true}, {Time: now.Add(2 * time.Hour), Condition: ConditionClear}}}
+	r := Read(Result{Forecast: f}, nil, now, 2)
+	if len(r.Hours) != 2 || !r.Hours[0].Night || r.Hours[1].Night {
+		t.Fatalf("night must follow its hour: %+v", r.Hours)
+	}
+}

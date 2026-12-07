@@ -848,6 +848,8 @@ type WeatherHour struct {
 	RainChance     float64 `json:"rain_chance,omitempty"`
 	HasWind        bool    `json:"has_wind,omitempty"`
 	WindKmh        float64 `json:"wind_kmh,omitempty"`
+	// Night is true when the service says the hour is dark; false (also when the service said nothing) draws the day art. It is not sent to a connector.
+	Night bool `json:"night,omitempty"`
 }
 
 // MaxWeatherDays bounds the days one answer carries, the same bound the core's own reading keeps.

@@ -65,6 +65,7 @@ func hourViews(hours []weather.Hour) []stacksdk.WeatherHour {
 		if h.Wind != nil {
 			wh.HasWind, wh.WindKmh = true, *h.Wind
 		}
+		wh.Night = h.Night
 		out = append(out, wh)
 	}
 	return out

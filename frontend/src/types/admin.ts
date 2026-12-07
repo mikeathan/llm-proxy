@@ -199,6 +199,8 @@ export interface WeatherReadingHour {
   temperature?: number
   rain_chance?: number
   wind_kmh?: number
+  /** The service says this hour is dark: the card draws the moon. Absent means day. */
+  night?: boolean
 }
 
 export interface WeatherReadingDay {
