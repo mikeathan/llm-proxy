@@ -12,7 +12,7 @@ related_specs: [SPEC-001]
 >   SPEC-010 (`ARCHIVE/agent-loop/agent-loop-strategies.md`, complete).
 > - **Still potentially valid:** Phase 4 (tool deduplication for MCP re-listing — revisit
 >   against SPEC-008), Phase 5 (UsageTracker), Phase 7 remainder (sub-agent auto-wrap).
-> **Checked 2026-12-07:** Phase 4 is built (`core/toolregistry/tool_provider.go:38`, `deduplicateTools`). Phase 5 (UsageTracker) has no code and overlaps the proposed Cost and Savings Ledger plan; build it only through that plan.
+> **Checked 2026-12-07:** Phase 4 is built (`core/toolregistry/tool_provider.go:38`, `deduplicateTools`). Phase 5 (UsageTracker) is built as `usage.Tracker` (`core/assistant/usage/usagetracker.go`); the durable cost record is the separate, proposed Cost and Savings Ledger plan.
 > Re-validate each against current code before implementing; do not treat the sketches
 > below as current-state descriptions.
 
