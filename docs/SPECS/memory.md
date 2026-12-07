@@ -1,7 +1,7 @@
 ---
 id: SPEC-004
 title: Memory System
-version: "3.12"
+version: "3.13"
 status: stable
 last_updated: 2026-12-06
 constitution_references: [II.12]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **3.13 (2026-12-06)** — §4.1 Query and §4.2 credit: recall no longer returns a fact on one chance word. `RecallQuery` drops one- and two-digit numbers ("12" matched "2026-12-05") and the words `time`/`times` (stemmed to `time`, in every `time_scope` fact); `recallFacts` searches 30 candidates and `Store.RecallOverlap` keeps the facts within one shared query word of the best match (the best always stays: an absolute two-word floor lost 5 of the eval's 9 recallable targets). Index credit's evidence now includes the system prompt and the descriptions of every tool of the run, whose words ("dashboard", "panel") the model uses without memory.
 - **3.12 (2026-12-06)** — §4.1 Query: recall searches **what the user typed**. The run's user message carries model-only notes (the local-time note, the helpers note, each opening with `prompts.ContextNotePrefix`); `recallFacts` cuts the message at the first one (`prompts.StripContextNotes`) before building the query. Before, the time note's words ("Saturday", "Dec", "2026", "days", "dates") matched facts, so every chat turn recalled three unrelated facts and counted them as used. `recallAnchor` stays the full message: `injectRecall` finds the request copy by it, and index credit treats the notes as evidence the model saw.
 - **3.11 (2026-12-06)** — §4.1 Query: a term that the index **stems into a stop word** is dropped too (`Store.RecallQueryFor`; "one" is stemmed to "on", which is in every fact saying "on screen"); `memory_search` drops them from the model's query the same way (`searchTerms`; a query made only of such words is kept as written). Before, a generic question such as "What is a wiki, in one sentence?" recalled two unrelated facts and counted them as used.
 - **3.10 (2026-12-06)** — §9 completed: **Keep** (`POST /keep`, `reviewed_at`: a fact is left out of the sweep for 30 days, and a restore stamps the same, neither is an edit), the sweep flushes pending usage first, and a fact whose **index line the answer used counts as used** (`creditIndexAnswer`, §4.2; two distinctive words of the line as the model saw it, none supplied by the question, recall or a tool result). The memory panel's "Unused" filter is now **Clean up** (review, archive, keep, restore, undo a run). A scheduled run is not built (ADR-0121).
@@ -270,7 +271,7 @@ Only `mode: "always"` entries are injected. The `resolveParams()` strategy map i
   enables the save guidance (`operatorMemoryChat`). Connector chats never get recall — an outside sender must not be
   able to pull the owner's facts into a reply. Automations keep the search instruction (§II.5) instead.
 - **When.** Once per run (`Execute`), right after the hot snapshot, so every request of the run carries the same
-  text. The query is the run's user message — the last message of the history when the run starts — without the model-only context notes appended to it (3.12).
+  text. The query is the run's user message — the last message of the history when the run starts — without the model-only context notes appended to it (3.12). Recall keeps only facts within one query word of the best match (3.13).
 - **Query.** (3.11: the run uses `Store.RecallQueryFor`, which also drops a term the index stems into a stop word, asked of SQLite through `recall_stop_fts`, an index with the same tokenizer.) `memory.RecallQuery` keeps the words that carry meaning: the FTS stop words plus a chat stop list
   (question words, pronouns, generic words such as `project`, `user`, `please`, `help`), letters and digits only,
   one-letter fragments dropped, at most `recallMaxTerms` distinct terms. No terms left = no recall. The terms are

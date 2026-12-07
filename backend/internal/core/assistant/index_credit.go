@@ -57,14 +57,18 @@ func isDistinctiveWord(w string) bool {
 const indexCreditNeed = 2
 
 // evidenceText is every word the answer could have taken from somewhere other than an index line: the question, the
-// recalled block (those facts are already counted by recall) and the tool results of the run.
-func evidenceText(question, recallBlock string, history []proxy.Message) string {
+// recalled block (those facts are already counted by recall), the tool results of the run, and the rest of the request:
+// the system prompt and the tool descriptions, whose words ("dashboard", "panel") the model uses without any memory.
+func evidenceText(question, recallBlock, toolText string, history []proxy.Message) string {
 	var b strings.Builder
 	b.WriteString(question)
 	b.WriteByte('\n')
 	b.WriteString(recallBlock)
+	b.WriteByte('\n')
+	b.WriteString(toolText)
 	for _, m := range history {
-		if m.Role == proxy.ToolRole {
+		// The stored system message is the plain head: the index lines are added to the request copy only.
+		if m.Role == proxy.ToolRole || m.Role == proxy.SystemRole {
 			b.WriteByte('\n')
 			b.WriteString(m.Content)
 		}
@@ -113,12 +117,32 @@ func lineEvidence(words map[string]bool, holders map[string]int, known, said map
 	return own, hit
 }
 
+// noteToolText adds the names and descriptions of tools the run has not carried before: the list grows mid-run (a guide
+// tool opens a server's tools), and the words of a later tool are the model's vocabulary too.
+func (a *Agent) noteToolText(tools []proxy.Tool) {
+	if a.runS == nil {
+		return
+	}
+	var b strings.Builder
+	b.WriteString(a.runS.prompt.toolText)
+	for _, t := range tools {
+		if strings.Contains(a.runS.prompt.toolText, "\n"+t.Function.Name+" ") || strings.HasPrefix(a.runS.prompt.toolText, t.Function.Name+" ") {
+			continue
+		}
+		b.WriteString(t.Function.Name)
+		b.WriteByte(' ')
+		b.WriteString(t.Function.Description)
+		b.WriteByte('\n')
+	}
+	a.runS.prompt.toolText = b.String()
+}
+
 // creditIndexAnswer counts the index facts the run's final answer read as used (in memory only, like every usage count).
 func (a *Agent) creditIndexAnswer(answer string) {
 	if a.runS == nil || a.deps.MemoryStore == nil || len(a.runS.prompt.indexShown) == 0 || a.runS.prompt.recallAnchor == "" {
 		return
 	}
-	seen := evidenceText(a.runS.prompt.recallAnchor, a.runS.prompt.recallBlock, a.runS.history)
+	seen := evidenceText(a.runS.prompt.recallAnchor, a.runS.prompt.recallBlock, a.runS.prompt.toolText, a.runS.history)
 	if used := answeredIndexFacts(a.runS.prompt.indexShown, seen, answer); len(used) > 0 {
 		a.deps.MemoryStore.RecordSearched(used)
 	}
