@@ -151,6 +151,24 @@ func TestScheduleLimits(t *testing.T) {
 	}
 }
 
+// The tool turns in_minutes into a time from its own clock a moment before Schedule checks it, and a "when" is given to the
+// minute, so a request for the minimum itself (found live on vertex, v0.183.1) must not be refused for being a little short.
+func TestTheMinimumItselfIsAccepted(t *testing.T) {
+	for _, short := range []time.Duration{time.Millisecond, 20 * time.Second, aheadGrace} {
+		r := newRig(t)
+		q := r.req("look again", MinAhead-short)
+		if _, err := r.svc.Schedule(context.Background(), q); err != nil {
+			t.Fatalf("%v short of the minimum: %v", short, err)
+		}
+	}
+	for _, short := range []time.Duration{aheadGrace + time.Second, 10 * time.Minute} {
+		r := newRig(t)
+		if _, err := r.svc.Schedule(context.Background(), r.req("look again", MinAhead-short)); !errors.Is(err, ErrTooSoon) {
+			t.Fatalf("%v short of the minimum: got %v, want ErrTooSoon", short, err)
+		}
+	}
+}
+
 func TestAtMostTenOpenPerWorkspace(t *testing.T) {
 	r := newRig(t)
 	for i := range MaxOpen {

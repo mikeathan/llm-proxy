@@ -23,6 +23,9 @@ const (
 	MaxOpen = 10
 	// MinAhead is the soonest a follow-up may be due, so a note cannot become a tight loop of runs.
 	MinAhead = 15 * time.Minute
+	// aheadGrace is how far short of MinAhead a request may fall and still be taken as the minimum: the tool computes its time from
+	// its own clock a moment before the check, and a "when" is given to the minute. One minute still stops a tight loop.
+	aheadGrace = time.Minute
 	// MaxAhead is the furthest a follow-up may be due.
 	MaxAhead = 30 * 24 * time.Hour
 	// MaxLate is how late a follow-up may still run (a service that was off); later than this it is missed, never run (D3).
@@ -233,7 +236,7 @@ func check(q Request, now time.Time) (string, error) {
 		return "", fmt.Errorf("%w: say what to do when it comes due", ErrInvalid)
 	case len(task) > MaxTask:
 		return "", fmt.Errorf("%w: the note is longer than %d characters", ErrInvalid, MaxTask)
-	case q.At.Before(now.Add(MinAhead)):
+	case q.At.Before(now.Add(MinAhead - aheadGrace)):
 		return "", ErrTooSoon
 	case q.At.After(now.Add(MaxAhead)):
 		return "", ErrTooFar
