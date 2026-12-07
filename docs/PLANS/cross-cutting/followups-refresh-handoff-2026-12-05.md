@@ -25,5 +25,10 @@ evidence: Owner, 2026-12-05 - do ADR-0116 and ADR-0117, measure fetch_url on ver
 3. ADR-0113 to 0115 are still `proposed`; owner call.
 4. The 4 mobile visual failures: re-baseline only after confirming on another machine.
 
+## Vertex check 2026-12-07 (v0.183.0)
+- Follow-ups: `schedule_followup` failed on every call ("this chat's tools could not be read"); fixed in v0.183.1 (ledger `orchestrator.md` 2026-12-07). Still owed after that deploy: "check again in 2 minutes", see it under Reminders > Follow-ups, answer arrives.
+- Weather: `GET /admin/api/weather` answers with the saved place and a Met Office attribution; the assistant drafted a Weather panel card (8 pieces, 30 min refresh) with real values. Adding the card and a restart are the owner's clicks.
+- The 4 mobile visual specs were not re-run: vertex has no Chrome (`/opt/google/chrome/chrome`; the config uses the `chrome` channel), and the baselines come from another machine.
+
 ## First file to open
 `backend/internal/core/followup/service.go`.

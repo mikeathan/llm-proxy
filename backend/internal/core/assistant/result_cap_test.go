@@ -194,3 +194,21 @@ func TestNewAgent_AdaptiveResultCapReachesTheAgent(t *testing.T) {
 		}
 	}
 }
+
+// schedule_followup reads the chat's own tools from the context to bound the follow-up (followuptool.grants), so it is
+// handed the shown list too; without it every follow-up failed live with "this chat's tools could not be read".
+func TestExecuteTool_ScheduleFollowUpIsHandedWhatTheModelIsShown(t *testing.T) {
+	eng := &shownEngine{shown: map[string]map[string]bool{}}
+	tool := func(name string) proxy.Tool {
+		return proxy.Tool{Type: "function", Function: proxy.FunctionSchema{Name: name, Description: name + " does a thing."}}
+	}
+	provider := &MockProvider{Tools: []proxy.Tool{tool(models.ToolScheduleFollowUp), tool("weather"), tool("hidden_tool")}}
+	a := NewAgent(&MockClient{}, provider, eng, AgentOptions{MaxSteps: 5, AllowedTools: []string{models.ToolScheduleFollowUp, "weather"}})
+	if _, err := a.executeTool(context.Background(), proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolScheduleFollowUp, Arguments: "{}"}}); err != nil {
+		t.Fatal(err)
+	}
+	got := eng.shown[models.ToolScheduleFollowUp]
+	if len(got) != 2 || !got["weather"] || got["hidden_tool"] {
+		t.Errorf("schedule_followup must see exactly the shown tools, got %v", got)
+	}
+}

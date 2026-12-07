@@ -10,6 +10,8 @@ evidence: Design written 2026-12-05 from nodeherder specs 034/035 and llm-proxy 
 
 # Household signals: handoff
 
+**Parked 2026-12-07 (owner):** the providers (weather, bins, warnings, fuel) are read from nodeherder, which already has them, over MCP; this plan is set aside and nothing is built here. Answers given before parking, in case it reopens: D7a yes (an always-on refresh loop, opt-in per signal); D7b yes (postcode or address to a third party, one on-screen disclosure per signal); D5 the owner would get the WhenIsBins token, Met Office Warnings and Fuel Finder credentials. ADR-0119 stays `proposed`.
+
 **Status:** partial. Design only.
 
 - **Branch and state:** `household-signals-exploration` in the worktree `/Users/mikeathan/dev/llm-proxy-signals`, from `origin/main` (b467e118, v0.175.0). One docs-only commit, not pushed. No PR.

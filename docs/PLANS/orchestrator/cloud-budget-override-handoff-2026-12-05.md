@@ -11,7 +11,8 @@ evidence: vertex 2026-12-05, conversation conv_20261205084737 (workspace-1) fail
 # Cloud budget override: what is left (handoff, v0.171.1)
 
 ## Branch and commit state
-- Branch `fix-cloud-budget-override`, cut from `origin/main` at 880bcc7e (v0.171.0, #374 merged). **Nothing is committed or pushed.** Push with `git push -u origin fix-cloud-budget-override`, never a bare `git push`. Commit, push and PR need the owner's yes.
+- **Update 2026-12-07:** merged as #375 (v0.171.1). Items 1 and 2 below are done: vertex's `settings.yml` holds no `context_budget` override, and `Hold` no longer appends a repeat of an unanswered message (v0.183.1, ledger `orchestrator.md` 2026-12-07). The text below is the 2026-12-05 state.
+- Branch `fix-cloud-budget-override`, cut from `origin/main` at 880bcc7e (v0.171.0, #374 merged).
 - No frontend change, so no `index.html` to rebuild.
 
 ## Built (uncommitted)
