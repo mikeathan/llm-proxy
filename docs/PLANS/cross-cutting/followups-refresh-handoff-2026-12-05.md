@@ -30,5 +30,11 @@ evidence: Owner, 2026-12-05 - do ADR-0116 and ADR-0117, measure fetch_url on ver
 - Weather: `GET /admin/api/weather` answers with the saved place and a Met Office attribution; the assistant drafted a Weather panel card (8 pieces, 30 min refresh) with real values. Adding the card and a restart are the owner's clicks.
 - The 4 mobile visual specs were not re-run: vertex has no Chrome (`/opt/google/chrome/chrome`; the config uses the `chrome` channel), and the baselines come from another machine.
 
+## Vertex check 2026-12-07 (v0.183.1, fix in v0.183.2)
+- `schedule_followup` works in real chats. A 20-minute request in `workspace-1` was listed `open` under `GET /admin/api/followups`, fired at its due time, ran, and ended `done` with its answer kept. The run's `notify_user` was blocked by the manual-approval guardrail (an unattended run cannot message the owner), so the answer is in the follow-up record, not a message: owner's call whether that is wanted.
+- **Bug found and fixed (v0.183.2):** a request for exactly the 15-minute minimum was refused ("at least 15 minutes from now") because the tool's clock is read before the service's. `check` now allows one minute of grace (ledger `orchestrator.md` 2026-12-07). **After the v0.183.2 deploy, still owed:** one request for exactly 15 minutes ("check again in 15 minutes") must be listed `open`.
+- The earlier owed check said "2 minutes"; it can never pass, the minimum is 15.
+- **Trap:** the vertex workspace id is `workspace-1`. A test chat sent with workspace `1` ran, but its follow-up failed when due ("The workspace it belonged to is gone."). Test chats `fu-test-*` / `fu-test2-*` / `fu-test3-*` are left on vertex; delete them from the UI if unwanted.
+
 ## First file to open
 `backend/internal/core/followup/service.go`.
