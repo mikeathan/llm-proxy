@@ -1,9 +1,9 @@
 ---
 id: SPEC-008
 title: MCP Integration
-version: "2.18"
+version: "2.19"
 status: stable
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 constitution_references: []
 related_specs: [SPEC-001, SPEC-006]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.19 (2026-12-07)** — ADR-0102 amendment: an over-limit source answer that has no list to sample (the lists are beside siblings larger than the limit, or one level down inside an object) still names its top-level `keys`, and now adds `parts` (a list as `list of N`, an object as its keys with the size of any list in it, at most 8) and `pick_examples` (up to 4 paths a list, 12 in all, from the first item's plain fields of each list that is a top-level key or sits directly inside a top-level object, as `rows[*].title`, `page.items[*].title`, and, for a list of objects whose first item holds lists, through both: `rows[*].items[*].title`, with `parts` saying `each with lists: items`); a text over 100 characters has a `text, N chars` entry and an empty object `empty object`. A key of the remote's answer is named in `keys`, `parts` or `pick_examples` only if it is at most 64 characters, has no control or format character (newline, NUL, bidi override) and no dot or bracket; any other is left out, never cut, and counted (`omitted_keys` for the top level, `and N more` inside an object), so every name shown is real and can be picked. This bounds the summary; it does not make the remote's text trusted, because values still reach the model whole when an answer fits. The five-row sample of a list that fits is unchanged. `stacks/agents/sources/fit.go` (`shape`, `setShape`, `itemPicks`).
 - **2.18 (2026-12-05, v0.174.0)** — ADR-0118 (II.10): **a panel may read the weather.** The Agents stack requires the Weather port; a closed list of core reads (`weather` only) is added to the names a panel may read, not to the chat's tools. The answer is `{"hours","days"}` with the keys the `weather` tool uses (`stacksdk.WeatherAnswerHourKeys/DayKeys`), no place, `hours` 1–12; the port gains `days`. A piece naming a tool a panel cannot read is refused with the readable names and "never look up the owner's place". `propose_panel` is still offered only when an MCP server or an HTTP source can be read (the weather alone never adds it: per-request cost). Amends plan decision P2.
 - **2.17 (2026-12-05, v0.171.0)** — ADR-0113/0114/0115 (II.10, II.11): **amends "a read is a GET"** — a read has `method` GET or POST and a fixed JSON `body` (≤ 4096 bytes, no secret-looking keys, never on a chained read); a POST is sent once, never retried. `auth_kind: query` adds a sealed key as one query parameter at send time only (never saved in an address, never in an error). Source reads share one HTTP client per trust (idle 2 min). A transient failure (unreachable, timeout, 5xx) keeps a panel piece's last good reading with `kept_at`. A 404 on a read that worked is outcome `moved`. Sources list `templates` (the usual panel, offered only when the read and value exist). MCP servers take `cert_pem` (certificate pin, https only) and `auth_kind: basic`; they refuse `query`.
 - **2.16 (2026-12-04, v0.170.0)** — ADR-0112 (II.10): a source's read drops its idle connection when it ends and tries once more, after 400 ms, when the first try met a dropped or refused connection or a 502, 503 or 504 (any other answer is final); `auth_kind: basic` signs in with a sealed `user:password` as `Authorization: Basic` (refused before any request without a user and a colon).

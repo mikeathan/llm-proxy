@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"llm-proxy-stacks/agents/pick"
@@ -25,6 +26,12 @@ const (
 	minFit = 512
 	// maxShapeKeys bounds the keys named when an answer has no list to shorten.
 	maxShapeKeys = 40
+	// maxPartKeys bounds the keys named for one object in parts.
+	maxPartKeys = 8
+	// maxNameRunes is the longest key of the remote's answer the summary will name.
+	maxNameRunes = 64
+	// maxShapePicks is the most paths taken from one list when the answer has no list to sample; the labels a person reads by come first.
+	maxShapePicks = 4
 	// maxPickExamples bounds the value paths a cut list suggests.
 	maxPickExamples = 12
 	// maxCutSample is the most items of a list shown when it did not fit. A cut list is a sample, not an answer: with a screenful of rows the
@@ -41,7 +48,7 @@ const redraftAdvice = "Say in one line why the list could not be shown, and fix 
 // The notes a shortened answer carries.
 const (
 	listCutNote  = "The answer was too large for this chat, so only a sample of its first items is shown, which is not the list: never write the rest of it from memory or call the sample the list (see shown; pick_examples are paths this list's own fields allow). " + redraftAdvice
-	shapeCutNote = "The answer was too large for this chat and has no list to shorten, so only its top-level keys are shown. " + redraftAdvice
+	shapeCutNote = "The answer was too large for this chat and has no list to shorten, so only its top-level keys are shown, with what each list or object holds (parts) and paths to pick from the lists (pick_examples). " + redraftAdvice
 	textCutNote  = "The answer was too large for this chat, so only its start is shown. " + redraftAdvice
 )
 
@@ -185,17 +192,22 @@ func (r Reading) withFirst(s listSlot, n int) map[string]any {
 // fixed count taken in key order would miss the ones that matter. A path the picker would refuse (a key with a dot or a bracket) is left
 // out. Only a list of the answer is covered: a list the read already picked has no path to build on here.
 func pickExamples(s listSlot) []string {
-	if s.value >= 0 || s.rows || len(s.items) == 0 {
+	if s.value >= 0 || s.rows {
 		return nil
 	}
-	first, ok := s.items[0].(map[string]any)
+	return itemPicks(s.key+"[*].", s.items, maxPickExamples)
+}
+
+// itemPicks are up to most paths under prefix, built from the plain fields of the first of items (see pickExamples).
+func itemPicks(prefix string, items []any, most int) []string {
+	first, ok := firstMap(items)
 	if !ok {
 		return nil
 	}
-	prefix := s.key + "[*]."
 	var keys []string
 	for _, k := range slices.Sorted(maps.Keys(first)) {
-		if plainField(first[k]) {
+		// A key that is no fit to name (nameShown) is no pick: a dot or bracket would read as path steps, and the rest is the remote's text.
+		if plainField(first[k]) && nameShown(k) {
 			keys = append(keys, k)
 		}
 	}
@@ -206,7 +218,7 @@ func pickExamples(s listSlot) []string {
 			continue
 		}
 		out = append(out, prefix+k)
-		if len(out) == maxPickExamples {
+		if len(out) == most {
 			break
 		}
 	}
@@ -282,24 +294,189 @@ func (r Reading) fitText(s string, limit int) string {
 	}
 }
 
-// shape names the answer's top-level keys in place of an answer too large to send and with no list to shorten.
+// shape names the answer's top-level keys in place of an answer too large to send and with no list to shorten, and says what each list or object
+// holds and which paths a read could pick, so a model that offers to redraft the read can name real ones.
 func (r Reading) shape(limit int) string {
 	out := r.header()
 	out["note"] = shapeCutNote
 	keys := []string{}
-	if body, ok := r.Body.(map[string]any); ok && r.Values == nil {
-		keys = slices.Sorted(maps.Keys(body))
+	var body map[string]any
+	if b, ok := r.Body.(map[string]any); ok && r.Values == nil {
+		body = b
+		var omitted int
+		keys, omitted = shownNames(slices.Sorted(maps.Keys(body)))
+		if omitted > 0 {
+			out["omitted_keys"] = omitted
+		}
 	}
 	for _, v := range r.Values {
 		keys = append(keys, v.Label)
 	}
 	for n := min(len(keys), maxShapeKeys); n >= 0; n /= 2 {
 		out["keys"] = keys[:n]
+		setShape(out, body, keys[:n])
 		if text, ok := encodeWithin(out, limit); ok || n == 0 {
 			return text
 		}
 	}
 	return mustEncode(out)
+}
+
+// setShape adds parts (what each list or object of body holds) and pick_examples (paths into those lists) for keys, or removes them when there are none.
+func setShape(out, body map[string]any, keys []string) {
+	parts, lists := map[string]any{}, []shapeList{}
+	for _, k := range keys {
+		v, ok := body[k]
+		if !ok {
+			continue
+		}
+		if d := describeValue(v); d != "" {
+			parts[k] = d
+		}
+		lists = append(lists, listsOf(k, v)...)
+	}
+	picks := []string{}
+	for _, l := range lists {
+		picks = append(picks, itemPicks(l.prefix+"[*].", l.items, min(maxShapePicks, maxPickExamples-len(picks)))...)
+		if len(picks) >= maxPickExamples {
+			break
+		}
+	}
+	setOrDelete(out, "parts", len(parts) > 0, parts)
+	setOrDelete(out, "pick_examples", len(picks) > 0, picks)
+}
+
+func setOrDelete(out map[string]any, key string, has bool, v any) {
+	if has {
+		out[key] = v
+		return
+	}
+	delete(out, key)
+}
+
+// shapeList is a list of the answer: the path to it (rows, page.items) and its items.
+type shapeList struct {
+	prefix string
+	items  []any
+}
+
+// nameShown says whether a key of the remote's answer may be named in a cut answer's summary (keys, parts, pick_examples). The key is the remote's own text,
+// so a name that is long, holds a control or format character (a newline, a bidi override) or would read as path steps is left out and counted, never cut: a
+// cut name is a key that does not exist, and a path built from it reads nothing. Every name shown is real and can be picked.
+func nameShown(k string) bool {
+	if k == "" || utf8.RuneCountInString(k) > maxNameRunes || !utf8.ValidString(k) || strings.ContainsAny(k, ".[]") {
+		return false
+	}
+	for _, r := range k {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return false
+		}
+	}
+	return true
+}
+
+// shownNames are the keys that pass nameShown, in order, and how many did not.
+func shownNames(keys []string) (shown []string, omitted int) {
+	shown = []string{} // never nil: it is written as JSON
+	for _, k := range keys {
+		if nameShown(k) {
+			shown = append(shown, k)
+		}
+	}
+	return shown, len(keys) - len(shown)
+}
+
+// listsOf is the list that v is under key, or the lists directly inside v when it is an object (one level, in key order).
+func listsOf(key string, v any) []shapeList {
+	if !nameShown(key) {
+		return nil
+	}
+	switch x := v.(type) {
+	case []any:
+		return append([]shapeList{{key, x}}, innerLists(key+"[*]", x)...)
+	case map[string]any:
+		var out []shapeList
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			if items, ok := x[k].([]any); ok && nameShown(k) {
+				out = append(out, shapeList{key + "." + k, items})
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// innerLists are the lists inside the first item of items, as paths through each item (rows[*].items), for a list whose items hold lists of their own.
+// The first item stands for the others, as in itemPicks.
+func innerLists(prefix string, items []any) []shapeList {
+	first, _ := firstMap(items)
+	var out []shapeList
+	for _, k := range slices.Sorted(maps.Keys(first)) {
+		if inner, ok := first[k].([]any); ok && nameShown(k) {
+			out = append(out, shapeList{prefix + "." + k, inner})
+		}
+	}
+	return out
+}
+
+// firstMap is the first of items when it is an object.
+func firstMap(items []any) (map[string]any, bool) {
+	if len(items) == 0 {
+		return nil, false
+	}
+	m, ok := items[0].(map[string]any)
+	return m, ok
+}
+
+// describeValue is one short line on a list, an object or a long text; a short plain value has none, its key is enough.
+func describeValue(v any) string {
+	switch x := v.(type) {
+	case []any:
+		return fmt.Sprintf("list of %d%s", len(x), eachHolds(x))
+	case map[string]any:
+		if len(x) == 0 {
+			return "empty object"
+		}
+		return "object: " + objectKeys(x)
+	case string:
+		if n := utf8.RuneCountInString(x); n > maxPlainRunes {
+			return fmt.Sprintf("text, %d chars", n)
+		}
+	}
+	return ""
+}
+
+// eachHolds says, for a list of objects, which lists each item holds (", each with lists: items"), or nothing.
+func eachHolds(items []any) string {
+	var names []string
+	for _, l := range innerLists("", items) {
+		names = append(names, strings.TrimPrefix(l.prefix, "."))
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return ", each with lists: " + strings.Join(names[:min(len(names), maxPartKeys)], ", ")
+}
+
+// objectKeys names up to maxPartKeys keys of m, with the size of a key that is a list.
+func objectKeys(m map[string]any) string {
+	keys, hidden := shownNames(slices.Sorted(maps.Keys(m)))
+	if len(keys) > maxPartKeys {
+		hidden += len(keys) - maxPartKeys
+		keys = keys[:maxPartKeys]
+	}
+	names := make([]string, len(keys))
+	for i, k := range keys {
+		names[i] = k
+		if items, ok := m[k].([]any); ok {
+			names[i] = fmt.Sprintf("%s (list of %d)", k, len(items))
+		}
+	}
+	more := ""
+	if hidden > 0 {
+		more = fmt.Sprintf(", and %d more", hidden)
+	}
+	return strings.Join(names, ", ") + more
 }
 
 func mustEncode(v any) string {
