@@ -248,7 +248,7 @@ func (b *SecretStore) SetSecret(category, provider, value string) error {
 	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("refusing to store an empty %s:%s secret; delete it instead", category, provider)
 	}
-	if IsMasked(value) {
+	if looksMasked(category, value) {
 		return fmt.Errorf("refusing to store a masked value as the %s:%s secret: re-enter the full key", category, provider)
 	}
 	key := category + ":" + provider
@@ -349,11 +349,19 @@ func (b *SecretStore) ResolveMaskedKey(provider, maskedKey string) (string, erro
 		return "", fmt.Errorf("provided key is not masked")
 	}
 
+	// Short keys share one mask ("***"), so a mask that fits more than one key names none of them.
+	found, matches := "", 0
 	for _, k := range keys {
 		if MaskKey(k.Key) == maskedKey {
-			return k.Key, nil
+			found = k.Key
+			matches++
 		}
 	}
-
-	return "", fmt.Errorf("no key matching mask found for %q", provider)
+	switch matches {
+	case 0:
+		return "", fmt.Errorf("no key matching mask found for %q", provider)
+	case 1:
+		return found, nil
+	}
+	return "", fmt.Errorf("mask matches %d keys for %q; resolve by key id", matches, provider)
 }

@@ -165,16 +165,36 @@ func (c *CommunicationTools) NotifyAllPlain(ctx context.Context, message string,
 }
 
 func (c *CommunicationTools) notify(ctx context.Context, message, connectorType string, send func(Connector, context.Context, string) error) error {
-	var errs []error
 	var matched bool
 	connectors := c.snapshot()
+	// Connectors send at the same time: a slow one (an unreachable mail server can take over a minute) must not hold
+	// up the others. Results sit in a slot per connector so the error order does not depend on the finish order.
+	names := make([]string, 0, len(connectors))
 	for name, nc := range connectors {
 		if connectorType != "" && !strings.EqualFold(nc.connType, connectorType) {
 			continue
 		}
 		matched = true
-		if err := send(nc.connector, ctx, message); err != nil {
-			errs = append(errs, fmt.Errorf("%s (%s): %w", name, nc.connector.Name(), err))
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	results := make([]error, len(names))
+	var wg sync.WaitGroup
+	for i, name := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			nc := connectors[name]
+			if err := send(nc.connector, ctx, message); err != nil {
+				results[i] = fmt.Errorf("%s (%s): %w", name, nc.connector.Name(), err)
+			}
+		}()
+	}
+	wg.Wait()
+	var errs []error
+	for _, err := range results {
+		if err != nil {
+			errs = append(errs, err)
 		}
 	}
 	if connectorType != "" && !matched {

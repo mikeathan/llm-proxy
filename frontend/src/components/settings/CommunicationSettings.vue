@@ -6,6 +6,8 @@ import { AdminApiService } from "../../services/admin/adminService"
 import { useWebhook } from "../../composables/useWebhook"
 import { useToolSecrets } from "../../composables/useToolSecrets"
 import { useConfirm } from "../../composables/ui/useConfirm"
+import { useToast } from "../../composables/useToast"
+import { AuthService } from "../../services/auth/authService"
 import { newWebhookSecret, needsWebhookSecret } from "../../utils/webhookSecret"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import BaseToggle from "../common/buttons/BaseToggle.vue"
@@ -16,6 +18,7 @@ import FormField from "../common/forms/FormField.vue"
 import SettingsActions from "./SettingsActions.vue"
 import WebhookPanel from "./WebhookPanel.vue"
 import TelegramSetupHelp from "./TelegramSetupHelp.vue"
+import EmailConnectorFields from "./EmailConnectorFields.vue"
 
 // Settings · Communication: connectors the agent sends notifications and
 // reports through. Connectors live in the shared configuration; each bot token
@@ -36,8 +39,19 @@ const emit = defineEmits<{
   (e: "dirty-change", dirty: boolean): void
 }>()
 
-const CONNECTOR_TYPES = [{ value: "telegram", label: "Telegram" }]
-const EMPTY_FORM: ConnectorForm = { name: "", type: "telegram", chat_id: "", workspace_id: "", token: "", webhook_token: "" }
+const TYPE_TELEGRAM = "telegram"
+const TYPE_EMAIL = "email"
+const CONNECTOR_TYPES = [
+  { value: TYPE_TELEGRAM, label: "Telegram" },
+  { value: TYPE_EMAIL, label: "Email" },
+]
+const EMPTY_FORM: ConnectorForm = {
+  name: "", type: TYPE_TELEGRAM, chat_id: "", workspace_id: "", token: "", webhook_token: "",
+  host: "", port: "", security: "tls", username: "", from: "", to: "",
+}
+const EMAIL_SETTING_KEYS = ["host", "port", "security", "username", "from", "to"] as const
+const NO_CONFINEMENT = "none"
+const TEST_SENT = "Test email sent. Check the inbox it was sent to."
 const SECRET_MASK = "********"
 const SECRET_NOT_SET = "Not set"
 const SECRET_STORED = "Stored"
@@ -56,6 +70,7 @@ const withoutSecret = computed(() => connectorNames.value.filter((name) => needs
 const withInbound = computed(() => connectorNames.value.filter((name) => connectors.value[name]?.settings?.workspace_id))
 
 const showForm = ref(false)
+const isEmailForm = computed(() => form.value.type === TYPE_EMAIL)
 const showTelegramHelp = ref(false)
 const editingName = ref<string | null>(null)
 const form = ref<ConnectorForm>({ ...EMPTY_FORM })
@@ -63,6 +78,7 @@ const form = ref<ConnectorForm>({ ...EMPTY_FORM })
 const saveError = ref("")
 const tokenMgr = useToolSecrets("connector")
 const { confirm } = useConfirm()
+const toast = useToast()
 
 watch(tokenMgr.isDirty, (dirty) => emit("dirty-change", dirty), { immediate: true })
 const dirty = computed(() => !!props.configDirty || tokenMgr.isDirty.value)
@@ -82,6 +98,12 @@ const botTokenStatus = computed(() => form.value.token || editedToken.value?.dir
 const webhookSecretPlaceholder = computed(() => editedConnector.value?.settings?.webhook_token ? SECRET_MASK : SECRET_NOT_SET)
 const webhookSecretStatus = computed(() => form.value.webhook_token ? SECRET_PENDING : editedConnector.value?.settings?.webhook_token ? SECRET_CONFIGURED : SECRET_NOT_SET)
 // Adding under an existing name would silently replace that connector.
+const nameHint = computed(() => {
+  if (isEmailForm.value) return isEditing.value ? "Your label for this connector. The name cannot change." : "A label you choose, e.g. my-email."
+  return isEditing.value
+    ? "Your label for this connector. The name cannot change and is used in its webhook URL."
+    : "A label you choose, e.g. my-telegram. The app uses it in the webhook URL; it does not need to match your Telegram bot name."
+})
 const nameTaken = computed(() => !isEditing.value && form.value.name.trim() in connectors.value)
 const canSubmit = computed(() => !!form.value.name.trim() && !nameTaken.value)
 
@@ -110,6 +132,7 @@ function editConnector(name: string) {
     type: cfg.type,
     chat_id: cfg.settings?.chat_id ?? "",
     workspace_id: cfg.settings?.workspace_id ?? "",
+    ...Object.fromEntries(EMAIL_SETTING_KEYS.map((key) => [key, cfg.settings?.[key] ?? EMPTY_FORM[key]])),
   }
   showForm.value = true
 }
@@ -121,12 +144,7 @@ function applyForm() {
   if (!canSubmit.value) return
 
   const existing = connectors.value[name]
-  const settings: Record<string, string> = {}
-  if (form.value.chat_id) settings.chat_id = form.value.chat_id
-  if (form.value.workspace_id) settings.workspace_id = form.value.workspace_id
-  if (form.value.webhook_token) settings.webhook_token = form.value.webhook_token
-  else if (isEditing.value && existing?.settings?.webhook_token) settings.webhook_token = existing.settings.webhook_token
-  else if (settings.workspace_id) settings.webhook_token = newWebhookSecret()
+  const settings = isEmailForm.value ? emailSettings() : telegramSettings(existing)
 
   const updated = { ...connectors.value }
   updated[name] = existing && isEditing.value
@@ -141,12 +159,66 @@ function applyForm() {
   closeForm()
 }
 
+// An email connector has no chat, workspace or webhook: only the fields the server accepts for it, with blanks left out.
+function emailSettings(): Record<string, string> {
+  const settings: Record<string, string> = {}
+  for (const key of EMAIL_SETTING_KEYS) {
+    const value = form.value[key].trim()
+    if (value) settings[key] = value
+  }
+  return settings
+}
+
+function telegramSettings(existing: ConnectorConfig | undefined): Record<string, string> {
+  const settings: Record<string, string> = {}
+  if (form.value.chat_id) settings.chat_id = form.value.chat_id
+  if (form.value.workspace_id) settings.workspace_id = form.value.workspace_id
+  if (form.value.webhook_token) settings.webhook_token = form.value.webhook_token
+  else if (isEditing.value && existing?.settings?.webhook_token) settings.webhook_token = existing.settings.webhook_token
+  else if (settings.workspace_id) settings.webhook_token = newWebhookSecret()
+  return settings
+}
+
+// Agents run as the same user as this service. Without file confinement, a command an agent runs can read the file that
+// holds the stored password; say so where the password is entered. Asked once, only when email is in play.
+const unconfined = ref(false)
+const confinementChecked = ref(false)
+const emailInPlay = computed(() => connectorNames.value.some((n) => connectors.value[n]?.type === TYPE_EMAIL) || (showForm.value && isEmailForm.value))
+watch(emailInPlay, async (inPlay) => {
+  if (!inPlay || confinementChecked.value) return
+  confinementChecked.value = true
+  try {
+    unconfined.value = (await AuthService.exposure()).sandbox.filesystem === NO_CONFINEMENT
+  } catch {
+    // The notice is advice; without the answer there is nothing to show.
+  }
+}, { immediate: true })
+
+const testing = ref<string | null>(null)
+const testFailure = ref<{ name: string; message: string } | null>(null)
+
+// Sends the fixed test message through the saved connector (the server asks for the passphrase again).
+async function sendTest(name: string) {
+  testing.value = name
+  testFailure.value = null
+  try {
+    await AdminApiService.testConnector(name)
+    toast.success(TEST_SENT)
+  } catch (err) {
+    testFailure.value = { name, message: err instanceof Error ? err.message : String(err) }
+  } finally {
+    testing.value = null
+  }
+}
+
 async function removeConnector(name: string) {
   const cfg = connectors.value[name]
   if (!cfg) return
   const ok = await confirm({
     title: `Remove ${name}?`,
-    message: "Its saved webhook is unregistered before its stored bot token is deleted. These actions happen now; the connector itself is removed when you save.",
+    message: cfg.type === TYPE_EMAIL
+      ? "Its stored password is deleted now; the connector itself is removed when you save."
+      : "Its saved webhook is unregistered before its stored bot token is deleted. These actions happen now; the connector itself is removed when you save.",
     type: "warning",
     confirmText: "Remove",
   })
@@ -207,7 +279,7 @@ function discard() {
 const COLUMNS: DataTableColumn<string>[] = [
   { key: "name", label: "Connector", value: (name) => name },
   { key: "type", label: "Type" },
-  { key: "target", label: "Chat" },
+  { key: "target", label: "Sends to" },
   { key: "enabled", label: "Enabled" },
   { key: "actions", label: "Actions" },
 ]
@@ -222,6 +294,11 @@ const COLUMNS: DataTableColumn<string>[] = [
       </template>
     </Callout>
 
+    <Callout v-if="unconfined && emailInPlay" tone="warning" title="Agents are not confined from this computer's files">
+      The email password is stored encrypted, but its key sits in the same folder, and a command an agent runs can read that folder while file confinement is off. Use a send-only key or an app password made for this alone, and turn file confinement on in Settings, Security.
+    </Callout>
+    <Callout v-if="testFailure" tone="error" :title="`Test email to ${testFailure.name} failed`">{{ testFailure.message }}</Callout>
+
     <Panel title="Connectors" flush>
       <template #actions>
         <BaseButton variant="ghost" size="sm" @click="showTelegramHelp = true">Telegram setup help</BaseButton>
@@ -233,18 +310,26 @@ const COLUMNS: DataTableColumn<string>[] = [
         :row-key="(name) => name"
         caption="Connectors"
         empty-title="No connectors"
-        empty-body="Add a Telegram connector so the agent can send notifications and reports."
+        empty-body="Add a Telegram or email connector so the agent can send notifications and reports."
       >
         <template #cell-name="{ row }"><span class="font-mono text-primary">{{ row }}</span></template>
         <template #cell-type="{ row }"><span class="capitalize">{{ connectors[row]?.type }}</span></template>
         <template #cell-target="{ row }">
-          <span class="font-mono text-muted">{{ connectors[row]?.settings?.chat_id || "—" }}</span>
+          <span class="font-mono text-muted">{{ connectors[row]?.settings?.chat_id || connectors[row]?.settings?.to || "—" }}</span>
         </template>
         <template #cell-enabled="{ row }">
           <BaseToggle :model-value="!!connectors[row]?.enabled" :label="`Enable ${row}`" hide-label @update:model-value="setEnabled(row, $event)" />
         </template>
         <template #cell-actions="{ row }">
           <span class="inline-flex items-center gap-1">
+            <BaseButton
+              v-if="connectors[row]?.type === TYPE_EMAIL"
+              variant="ghost"
+              size="sm"
+              :disabled="dirty || testing === row"
+              :title="dirty ? 'Save your changes first: the test uses the saved settings.' : 'Send one test message to the saved address'"
+              @click="sendTest(row)"
+            >Send test email</BaseButton>
             <BaseButton variant="ghost" size="sm" icon="edit" icon-only :label="`Edit ${row}`" @click="editConnector(row)" />
             <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`Remove ${row}`" @click="removeConnector(row)" />
           </span>
@@ -254,13 +339,16 @@ const COLUMNS: DataTableColumn<string>[] = [
 
     <Panel v-if="showForm" :title="isEditing ? `Edit ${editingName}` : 'New connector'" preserve-case>
       <form class="flex flex-col gap-4" @submit.prevent="applyForm">
-        <p class="m-0 text-[length:var(--text-small)] text-muted">
+        <p v-if="isEmailForm" class="m-0 text-[length:var(--text-small)] text-muted">
+          The assistant can only send you email: nothing is read from your mailbox and nothing can reply to it. A dedicated sending account or a send-only key is safest.
+        </p>
+        <p v-else class="m-0 text-[length:var(--text-small)] text-muted">
           For outgoing notifications, enter a bot token and a destination Chat ID. To receive messages too, add a workspace and register an inbound webhook after saving.
         </p>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
           <FormField
             label="Connector name"
-            :hint="isEditing ? 'Your label for this connector. The name cannot change and is used in its webhook URL.' : 'A label you choose, e.g. my-telegram. The app uses it in the webhook URL; it does not need to match your Telegram bot name.'"
+            :hint="nameHint"
             :error="nameTaken ? `A connector named ${form.name.trim()} already exists — edit it instead.` : undefined"
           >
             <template #default="{ id, describedBy, invalid }">
@@ -274,6 +362,15 @@ const COLUMNS: DataTableColumn<string>[] = [
               </select>
             </template>
           </FormField>
+          <EmailConnectorFields
+            v-if="isEmailForm"
+            :form="form"
+            :is-editing="isEditing"
+            :password-placeholder="botTokenPlaceholder"
+            :password-status="botTokenStatus"
+            @update:form="form = $event"
+          />
+          <template v-else>
           <FormField label="Chat ID" hint="The destination chat, e.g. 987654321 or -1001234567890 for a group. This is separate from the bot token and its numeric prefix.">
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.chat_id" :aria-describedby="describedBy" type="text" class="form-control font-mono" autocomplete="off" />
@@ -296,8 +393,9 @@ const COLUMNS: DataTableColumn<string>[] = [
               <input :id="id" v-model="form.webhook_token" :placeholder="webhookSecretPlaceholder" :aria-describedby="describedBy" type="password" class="form-control font-mono" autocomplete="new-password" data-1p-ignore data-lpignore="true" />
             </template>
           </FormField>
+          </template>
         </div>
-        <details class="text-[length:var(--text-small)] text-muted">
+        <details v-if="!isEmailForm" class="text-[length:var(--text-small)] text-muted">
           <summary class="cursor-pointer text-secondary focus-visible:outline-none focus-visible:ring-2">How to find your Telegram values</summary>
           <ol class="m-0 mt-3 list-decimal space-y-2 pl-5">
             <li>
@@ -315,7 +413,9 @@ const COLUMNS: DataTableColumn<string>[] = [
           </ol>
         </details>
         <p class="m-0 text-[length:var(--text-small)] text-muted">
-          {{ isEditing ? 'Click Apply changes' : 'Click Add connector' }}, then Save communication settings. If you entered a workspace, use the Inbound webhook panel's Public host and Register button to register with Telegram.
+          {{ isEditing ? 'Click Apply changes' : 'Click Add connector' }}, then Save communication settings.
+          <template v-if="isEmailForm">Then use Send test email to check it. Saving a new address or server asks for your passphrase.</template>
+          <template v-else>If you entered a workspace, use the Inbound webhook panel's Public host and Register button to register with Telegram.</template>
         </p>
         <div class="flex flex-wrap justify-end gap-2">
           <BaseButton variant="ghost" @click="closeForm">Cancel</BaseButton>

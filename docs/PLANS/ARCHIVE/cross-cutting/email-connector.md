@@ -1,8 +1,9 @@
 ---
-status: proposed
+status: complete
 date: 2026-11-20
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-08
 related_specs: [SPEC-009, SPEC-006]
+related_adrs: [ADR-0123]
 constitution_references: [I.1, III.6, V.2]
 related_plans: [sources-and-more-connectors.md, ../ARCHIVE/autonomy/topic-watch.md, ../ARCHIVE/autonomy/morning-paper.md, connector-auto-reply.md]
 evidence: Read 2026-11-20 - CONSTITUTION.md (secrets encrypted III.6, step-up for stored secrets, connector webhooks carry a mandatory secret), models/config.go (ConnectorTypeTelegram is the only type), core/tools/notifiers (telegram.go only), sources-and-more-connectors.md, ADR-0068 (the notify port names a channel type, never an address). SMTP and TLS behaviour below is general knowledge, not re-checked; Go's net/smtp was not read for this plan.
@@ -10,7 +11,7 @@ evidence: Read 2026-11-20 - CONSTITUTION.md (secrets encrypted III.6, step-up fo
 
 # Email connector — a send-only SMTP channel the owner configures, kept out of reach of models and agents
 
-**Status:** proposed (2026-11-20). The owner asked for email support, configurable by the user, with top-level security, encryption and no reach for LLMs or agents.
+**Status:** complete (built 2026-12-08, v0.186.0; as built below). Proposed 2026-11-20. The owner asked for email support, configurable by the user, with top-level security, encryption and no reach for LLMs or agents.
 
 ## Why this plan exists
 
@@ -30,7 +31,7 @@ Telegram is the only connector. Email suits what Topic Watch and the Morning Pap
 | S4 | **A model or stack cannot choose who gets mail** | The recipients, the From and any Reply-To are the owner's settings only. The notify port names a channel type, never an address (ADR-0068), so a stack cannot redirect a message. No CC or BCC from a message |
 | S5 | **No header injection** | Subject and body are built in code from fixed templates; every value placed in a header has CR and LF removed and is length-bounded; the body is plain text (a rendered HTML part, if added later, is built from escaped fields by code, never from model markup) |
 | S6 | **No mail bombing** | A rate limit (for example 30 an hour, 200 a day, set in code, lower only by the owner), a size cap (256 KiB), and an unbounded retry is refused: one retry with backoff, then the failure is shown |
-| S7 | **Guarded egress** | The connection is dialled through the guarded dial, so the internet boundary and the operator's egress grant apply; the SMTP host needs a grant like any host (Constitution I.1). A LAN mail host works only if the operator allows the LAN |
+| S7 | **Guarded egress** | The connection is dialled through the guarded dial (`NetworkTools.DialContext()`: the internet and LAN guardrails, blocked domains, every resolved address checked). Constitution I.1 and I.2 require that dial and forbid a raw socket; they do not name the egress allow-list. The allow-list is the egress proxy's policy and applies only while the proxy runs (`sandboxing.egress_proxy` > 0), so the notifier asks the same policy first, under the same condition, before it dials (ADR-0123). A LAN mail host works only if the operator allows the LAN |
 | S8 | **Minimal logging** | One line per send: connector, recipient domain count, size, result code. Never the body, the subject or an address |
 | S9 | **Test send is fixed** | A Test button sends one fixed message to the configured recipient; it needs step-up |
 | S10 | **No new dependency** | Go's standard `net/smtp` over the guarded connection if it fits (its client is given an already-open TLS connection). To verify in Phase 0; a dependency is an owner decision |
@@ -60,6 +61,17 @@ A provider that blocks app passwords or rate-limits a new sender (the owner sees
 - **Settings fields:** `host`, `port`, `security` (`tls` or `starttls`, no other value), `username`, `from`, `to`; the app password is the stored secret. No CC, BCC or Reply-To field exists (S4).
 - **Not yet read:** the step-up wiring for the connector secret route (S2) and the `MaskedSecret` code path; read both at the start of Phase 2.
 
+## As built (2026-12-08)
+
+All phases shipped in one PR (v0.186.0). Authority: [SPEC-009 §7](../../SPECS/communication.md), [ADR-0123](../../decisions/ADR-0123-email-is-sent-over-smtp-to-the-owner-only-and-its-password-is-scrubbed-by-exact-value.md).
+
+- **Transport: SMTP**, not a relay's HTTPS API. A relay API serves one vendor and, in the case checked (Resend), needs a domain you own: its test sender reaches only the account's own address. SMTP works with any provider, with or without a domain.
+- `models/email.go` validates the settings (`tls` or `starttls` only; one plain address for `from` and `to`; unknown settings, including a webhook secret or workspace, refused). The save needs the passphrase when it adds an email connector or changes where one sends.
+- `core/tools/notifiers/email.go` (+ `email_message.go`, `email_limit.go`): fixed error sentences only, a rate limit that survives connector rebuilds (30 an hour, 200 a day), a 256 KiB cap, one retry on a transient failure, the egress allow-list before the dial.
+- `POST /admin/api/connectors/{name}/test` (step-up, a fixed message).
+- Shared pieces: `MaskKey` shows nothing of a secret under 32 characters; `RegisterExactSecret` scrubs a connector's password by exact value from recordings and errors.
+- UI: Settings, Communication, type Email (`EmailConnectorFields.vue`), Send test email, and a notice when file confinement is off.
+
 ## Remaining Work
 
-Phases 1 to 4. First step: the owner's call on the S7 open point, then Phase 1 (the notifier with a fake SMTP server in tests).
+None for this plan. Follow-ups, each its own decision: OAuth for providers that retire app passwords; a bundled provider preset table; a relay HTTPS API as a second backend if a vendor without a domain requirement is wanted.

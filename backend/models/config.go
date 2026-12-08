@@ -613,6 +613,7 @@ func (c *AgentGuardrailsConfig) MergeWith(other *AgentGuardrailsConfig) {
 // ConnectorType values for CommunicationConfig.Connectors[].Type
 const (
 	ConnectorTypeTelegram = "telegram"
+	ConnectorTypeEmail    = "email"
 )
 
 // MaskedSecret stands for a stored secret in a response: the value is set, and the reader cannot see it. A request that

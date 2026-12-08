@@ -2,7 +2,7 @@
 name: connector-patterns
 description: "Communication connector implementation guide: outbound connector steps, inbound webhook, CONSTITUTION checklist, and common errors. Use when adding or changing a connector."
 metadata:
-  last_reviewed: "2026-10-26"
+  last_reviewed: "2026-12-08"
 ---
 
 # Communication Connector Implementation Guide
@@ -53,6 +53,7 @@ Inbound messages are handled by `WebhookHandler` (`POST /api/v1/webhooks/{connec
 
 ## Common Errors
 
+- **A connector that opens its own socket (email) is not HTTP.** Dial through `network.DialContext()`, ask `network.EgressAllows(host)` first, return only fixed error sentences (a server reply can quote the password), register the password with `tools.RegisterExactSecret`, and keep rate-limit state at package level (pitfall 87). See `notifiers/email.go`.
 - **Connectors are rebuilt live.** `CommunicationTools.Reload` rebuilds every connector whenever the registry or
   secrets change (SPEC-009 1.4), so a factory must be cheap and side-effect free: no goroutines, timers or network
   calls at construction. Startup-only work (webhook re-registration) belongs in `initCommunicationTools`, not the
@@ -63,5 +64,6 @@ Inbound messages are handled by `WebhookHandler` (`POST /api/v1/webhooks/{connec
 | Connector silently skipped at init | Token not saved to secrets store | Call `PUT /admin/api/secrets/tools?category=connector&provider=<name>` from frontend |
 | "some notifications failed" in agent response | One or more connectors returned an error | Check individual errors in the combined message |
 | 401 from Telegram API | Token invalid or revoked | Update token via Communication Settings UI |
+| An email connector never comes up | Settings failed `models.ParseEmailSettings`, the password is missing, or no network tools | Fix the settings; the factory returns `(nil, false)` without saying why, so check the save response first |
 | Webhook returns 404 | Connector name doesn't match config map | Check the connector_name in the URL matches the config key |
 | HTTP call never reaches target | Client injected but nil | Verify `network.HTTPClient()` returned non-nil |

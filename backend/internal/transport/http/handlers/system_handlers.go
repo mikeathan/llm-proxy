@@ -134,7 +134,7 @@ func writeSystemUpdateError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &notFound):
 		writeJSONError(w, http.StatusBadRequest, notFound.Error())
-	case models.IsSearchConfigError(err) || models.IsWeatherConfigError(err) || models.IsSchedulerConfigError(err) || models.IsAgentConfigError(err) || models.IsRemindersConfigError(err):
+	case models.IsSearchConfigError(err) || models.IsWeatherConfigError(err) || models.IsSchedulerConfigError(err) || models.IsAgentConfigError(err) || models.IsRemindersConfigError(err) || models.IsCommunicationConfigError(err):
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 	default:
 		writeJSONError(w, http.StatusInternalServerError, "failed to update config: "+err.Error())

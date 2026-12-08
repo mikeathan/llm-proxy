@@ -22,6 +22,13 @@ export interface ConnectorForm {
   workspace_id: string
   token: string
   webhook_token: string
+  // Email connector fields (the password is `token`).
+  host: string
+  port: string
+  security: string
+  username: string
+  from: string
+  to: string
 }
 
 // The Settings tabs, in order. Each holds one or more Settings sections (routes).

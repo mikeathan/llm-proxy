@@ -383,3 +383,35 @@ func writeExclusiveSecrets(t *testing.T, dir string, cipher, nonce string) error
 	}
 	return os.WriteFile(filepath.Join(dir, models.SecretsFilename), payload, 0600)
 }
+
+// Short keys all mask to the same text, so a mask that fits two keys must not resolve to either: the first match
+// would be the wrong credential.
+func TestSecretStore_ResolveMaskedKey_AmbiguousShortKeysAreRefused(t *testing.T) {
+	ss, _, _ := newTestSecretStore(t)
+	if err := ss.SetProviderKeys("openai", []models.APIKeyItem{
+		{ID: "k1", Name: "a", Key: "sk-aaaaaaaa1111"},
+		{ID: "k2", Name: "b", Key: "sk-bbbbbbbb2222"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ss.ResolveMaskedKey("openai", MaskKey("sk-aaaaaaaa1111")); err == nil {
+		t.Fatalf("ambiguous mask resolved to %q", got)
+	}
+}
+
+// A person chooses an email password, so one that happens to contain "..." is real and must be stored. Only the
+// mask this store itself shows (`***` or four characters, three dots, four characters) is refused for a connector.
+func TestSetSecret_ConnectorPasswordMayContainDots(t *testing.T) {
+	ss, _, _ := newTestSecretStore(t)
+	if err := ss.SetSecret("connector", "mail", "abc...xyz!"); err != nil {
+		t.Fatalf("a password with dots must be stored: %v", err)
+	}
+	if got := ss.GetSecret("connector", "mail"); got != "abc...xyz!" {
+		t.Errorf("stored %q", got)
+	}
+	for _, masked := range []string{"***", "abcd...wxyz"} {
+		if err := ss.SetSecret("connector", "mail", masked); err == nil {
+			t.Errorf("SetSecret(%q) should be refused as a mask", masked)
+		}
+	}
+}

@@ -54,7 +54,7 @@ type RuntimeService interface {
 type AdminService interface {
 	// Tier 1: Infrastructure
 	GetSystem() models.SystemConfig
-	// SystemUpdateChangesWhatRuns: the update changes a program the server runs or its arguments or environment.
+	// SystemUpdateChangesWhatRuns: the update changes a program the server runs or its arguments or environment, or sends an email connector's mail somewhere new.
 	SystemUpdateChangesWhatRuns(models.SystemUpdatePayload) bool
 	UpdateSystem(func(*models.SystemConfig)) error
 

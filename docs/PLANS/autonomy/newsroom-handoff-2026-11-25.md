@@ -4,7 +4,7 @@ date: 2026-11-25
 last_reviewed: 2026-11-26
 related_specs: [SPEC-013, SPEC-003]
 constitution_references: [IV.6, V.2]
-related_plans: [../ARCHIVE/autonomy/morning-paper.md, ../ARCHIVE/autonomy/topic-watch.md, ../ARCHIVE/autonomy/newsroom-review-2026-11-25.md, ../cross-cutting/email-connector.md, attention-policy.md]
+related_plans: [../ARCHIVE/autonomy/morning-paper.md, ../ARCHIVE/autonomy/topic-watch.md, ../ARCHIVE/autonomy/newsroom-review-2026-11-25.md, ../ARCHIVE/cross-cutting/email-connector.md, attention-policy.md]
 evidence: Read of vertex (v0.135.0, commit 90a08290) through the admin API on 2026-11-25 16:42-16:43 UTC, GETs plus one "Check now" on watch 1; GETs of /version and the brief issues on vertex (v0.138.0) at 18:52 UTC. On 2026-11-26 (v0.141.0): GETs of /version, the issues, /system/storage, the feed and watches; POST feed/skip [23, 26, 27] and feed/keep [38] and one "Check now" on watch 1 (09:30 UTC); the analyst runs from a scratch harness against /v1 on vertex.
 ---
 
@@ -48,7 +48,7 @@ review (`../ARCHIVE/autonomy/`). SPEC-013 is the contract. This page holds only 
    steps; a real Telegram send (no edition has `send_to` set).
 2. **Parked by the owner (future work):** an https address so the Telegram summary can carry a link (since v0.141.0 the link is
    `/admin/dashboard?board=newsroom`); Telegram channels as brief sources (the shared slot keyed by channel, `stacks/newsroom/brief/types.go`);
-   keyed sources (Reddit, Bluesky, X) when the owner brings credentials; email as a channel (`../cross-cutting/email-connector.md`); held
+   keyed sources (Reddit, Bluesky, X) when the owner brings credentials; email as a channel (`../ARCHIVE/cross-cutting/email-connector.md`); held
    notices as a brief section (`attention-policy.md`, D9 of Briefs).
 
 ## Traps
