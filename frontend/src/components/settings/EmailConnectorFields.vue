@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
-import type { ConnectorForm } from "../../types/admin"
+import type { ConnectorForm, EmailProviderPreset } from "../../types/admin"
+import EmailSetupHelp from "./EmailSetupHelp.vue"
 import FormField from "../common/forms/FormField.vue"
 
 // The email-specific fields of the connector form. The password is the form's `token` (a stored secret, write-only).
@@ -21,12 +22,18 @@ const SECURITY_OPTIONS = [
 
 const defaultPort = computed(() => SECURITY_OPTIONS.find((o) => o.value === props.form.security)?.port ?? "465")
 
+// A provider preset fills the connection only; the account, password and recipient stay as typed.
+function applyPreset(preset: EmailProviderPreset) {
+  emit("update:form", { ...props.form, host: preset.host, security: preset.security, port: preset.port })
+}
+
 function set(key: keyof ConnectorForm, event: Event) {
   emit("update:form", { ...props.form, [key]: (event.target as HTMLInputElement).value })
 }
 </script>
 
 <template>
+  <EmailSetupHelp @apply="applyPreset" />
   <FormField label="SMTP server" hint="The mail server's host name, e.g. smtp.example.com. No port and no https://.">
     <template #default="{ id, describedBy }">
       <input :id="id" :value="form.host" :aria-describedby="describedBy" type="text" class="form-control font-mono" autocomplete="off" @input="set('host', $event)" />

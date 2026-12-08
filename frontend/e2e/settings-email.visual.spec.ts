@@ -41,3 +41,17 @@ test('the email form has no unencrypted option and keeps the stored password out
   await expect(page).toHaveScreenshot('settings-email-form.png', { fullPage: true })
   await lookAt(page, testInfo, 'email-form', true)
 })
+
+test('the email setup help lists providers, fits the screen and fills only the connection', async ({ page }, testInfo) => {
+  await mockAdminApi(page, { config: config(), answers: { '/secrets/tools': { secret: '***' }, '/auth/exposure': { ...EXPOSURE, sandbox: { enabled: true, filesystem: 'landlock' } } } })
+  await page.goto('settings/communication')
+  await page.getByRole('button', { name: 'Edit mail', exact: true }).click()
+  await page.getByText('How to get your email settings').click()
+  await expect(page.getByText('Outlook.com and Microsoft 365')).toBeVisible()
+  await page.getByTestId('use-settings-icloud').click()
+  await expect(page.getByLabel('SMTP server')).toHaveValue('smtp.mail.me.com')
+  await expect(page.getByLabel('Username')).toHaveValue('robot@example.com')
+  await expectNoSidewaysScroll(page)
+  await expect(page).toHaveScreenshot('settings-email-help.png', { fullPage: true })
+  await lookAt(page, testInfo, 'email-help', true)
+})

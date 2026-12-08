@@ -156,3 +156,61 @@ describe('CommunicationSettings · email connector', () => {
     expect(AdminApiService.deleteConnectorWebhook).not.toHaveBeenCalled()
   })
 })
+
+describe('CommunicationSettings · email setup help', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(AdminApiService.fetchToolSecret).mockResolvedValue('')
+    vi.mocked(AuthService.exposure).mockResolvedValue({ sandbox: { enabled: true, filesystem: 'landlock' } } as never)
+  })
+
+  it('offers the provider help on the email form only', async () => {
+    const { w, button } = await mountCommunication()
+    await button(/add connector/i).trigger('click')
+    expect(w.text()).not.toMatch(/How to get your email settings/i)
+    await fieldByLabel(w, /^type$/i).setValue('email')
+    expect(w.text()).toMatch(/How to get your email settings/i)
+  })
+
+  it('links each provider page safely and drops the Gmail password spaces in its note', async () => {
+    const { w, button } = await mountCommunication()
+    await openEmailForm(button, w)
+    const gmail = w.find('a[href="https://myaccount.google.com/apppasswords"]')
+    expect(gmail.exists()).toBe(true)
+    expect(gmail.attributes('target')).toBe('_blank')
+    expect(gmail.attributes('rel')).toBe('noopener noreferrer')
+    expect(w.find('[data-testid="email-provider-gmail"]').text()).toMatch(/spaces/i)
+    for (const a of w.findAll('[data-testid^="email-provider-"] a')) expect(a.attributes('rel')).toBe('noopener noreferrer')
+  })
+
+  it('says Microsoft accounts are not supported yet instead of offering settings', async () => {
+    const { w, button } = await mountCommunication()
+    await openEmailForm(button, w)
+    expect(w.text()).toMatch(/Outlook.*not supported yet/is)
+    expect(w.find('[data-testid="use-settings-outlook"]').exists()).toBe(false)
+  })
+
+  it('fills the server, security and port from a provider and leaves everything else alone', async () => {
+    const { w, button } = await mountCommunication()
+    await openEmailForm(button, w)
+    await fieldByLabel(w, /^username/i).setValue('me@icloud.com')
+    await fieldByLabel(w, /^password/i).setValue('typed-secret')
+    await fieldByLabel(w, /send to/i).setValue('me@icloud.com')
+    await w.find('[data-testid="use-settings-icloud"]').trigger('click')
+    expect((fieldByLabel(w, /smtp server/i).element as HTMLInputElement).value).toBe('smtp.mail.me.com')
+    expect((fieldByLabel(w, /connection security/i).element as HTMLSelectElement).value).toBe('starttls')
+    expect((fieldByLabel(w, /^port/i).element as HTMLInputElement).value).toBe('587')
+    expect((fieldByLabel(w, /^username/i).element as HTMLInputElement).value).toBe('me@icloud.com')
+    expect((fieldByLabel(w, /^password/i).element as HTMLInputElement).value).toBe('typed-secret')
+    expect((fieldByLabel(w, /send to/i).element as HTMLInputElement).value).toBe('me@icloud.com')
+  })
+
+  it('fills Gmail with implicit TLS on 465', async () => {
+    const { w, button } = await mountCommunication()
+    await openEmailForm(button, w)
+    await w.find('[data-testid="use-settings-gmail"]').trigger('click')
+    expect((fieldByLabel(w, /smtp server/i).element as HTMLInputElement).value).toBe('smtp.gmail.com')
+    expect((fieldByLabel(w, /connection security/i).element as HTMLSelectElement).value).toBe('tls')
+    expect((fieldByLabel(w, /^port/i).element as HTMLInputElement).value).toBe('465')
+  })
+})
