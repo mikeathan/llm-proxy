@@ -42,7 +42,7 @@ func reasoningRepeating(reasoning string, checkedLen *int) bool {
 		return false
 	}
 	*checkedLen = len(reasoning)
-	tail := normalizeForRepeat(reasoningTail(reasoning))
+	tail := normalizeForRepeat(dropDrawingLines(reasoningTail(reasoning)))
 	if len(tail) < reasoningRepeatMinTail {
 		return false
 	}

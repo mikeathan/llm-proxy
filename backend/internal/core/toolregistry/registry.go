@@ -709,8 +709,15 @@ func (r *LocalToolRegistry) registerFileSystemTools() {
 		Path    string `json:"path"`
 		Content string `json:"content"`
 	}) (any, error) {
-		if err := r.FileSystem.WriteFile(ctx, args.Path, args.Content); err != nil {
+		content, repaired, err := tools.RepairEscapedMarkup(args.Path, args.Content)
+		if err != nil {
 			return "", err
+		}
+		if err := r.FileSystem.WriteFile(ctx, args.Path, content); err != nil {
+			return "", err
+		}
+		if repaired {
+			return "File written successfully (its tags were written as HTML entities; they were turned into raw < and > characters. Write markup with raw < and > next time.)", nil
 		}
 		return "File written successfully", nil
 	})

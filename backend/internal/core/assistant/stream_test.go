@@ -610,6 +610,15 @@ func TestProcessStream_NotifyCoalescing_Dedupe(t *testing.T) {
 	}
 }
 
+// A flood of one character is not a repeated fragment, so the repetition guard leaves it; the content char cap is what ends it.
+func TestSingleCharacterFloodStopsAtTheContentCap(t *testing.T) {
+	agent := &Agent{config: AgentConfig{MaxTokens: 2730}}
+	msg := &proxy.Message{Content: strings.Repeat("─", 12000)}
+	if !agent.exceedsContentCharCap(msg) {
+		t.Fatal("a 12000-character flood must exceed the content char cap")
+	}
+}
+
 func TestIsRepetitionDominated(t *testing.T) {
 	tests := []struct {
 		name string
@@ -622,6 +631,11 @@ func TestIsRepetitionDominated(t *testing.T) {
 		{"distinct structured lines not repetition", distinctStructuredLines(30), false},
 		{"single-line repeated closing tag is repetition", "intro" + strings.Repeat("</konjll>", 60), true},
 		{"repeated identical line dominates", strings.Repeat("a long repeated line of text that is clearly echoing.\n", 12), true},
+		{"ascii box diagram with long rules is an answer", asciiBoxDiagramAnswer(), false},
+		{"a long run of one character is not a repeated fragment", distinctReportProse(6) + strings.Repeat("─", 400) + "\n", false},
+		{"grid lines and empty box rows are drawings", asciiGridDiagramAnswer(), false},
+		{"a flood of one character is left to the content cap", strings.Repeat("─", 12000), false},
+		{"a tag loop after a diagram is still repetition", asciiBoxDiagramAnswer() + strings.Repeat("</konjll>", 80), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -630,6 +644,39 @@ func TestIsRepetitionDominated(t *testing.T) {
 			}
 		})
 	}
+}
+
+// asciiBoxDiagramAnswer is a real answer shape that was cut as a "loop" (conv_20261208075428): prose, then a plan drawn
+// in box characters whose horizontal rules are long runs of one character.
+func asciiBoxDiagramAnswer() string {
+	rule := strings.Repeat("─", 60)
+	var b strings.Builder
+	b.WriteString("Drawn and saved as attic-floor-plan.svg in the workspace; here is the same layout as text.\n\n```\n")
+	b.WriteString("  ┌" + rule + "┐\n")
+	for i, d := range []string{"air sensor", "smoke alarm", "room light", "temp sensor", "power socket", "siren"} {
+		b.WriteString(fmt.Sprintf("  │  device %d: %-12s at metre %d of nine        │\n", i+1, d, i+1))
+	}
+	b.WriteString("  ├" + rule + "┤\n")
+	b.WriteString("  │  loft hatch, 600 x 900 mm, assumed in the south-west corner │\n")
+	b.WriteString("  └" + rule + "┘\n```\n")
+	return b.String()
+}
+
+// asciiGridDiagramAnswer is a room plan: grid lines whose cells repeat with a short period, and tall boxes whose interior
+// rows are only spaces and bars. The text between them is varied, as an answer's is.
+func asciiGridDiagramAnswer() string {
+	grid := "├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤\n"
+	blank := "│          │          │          │          │          │\n"
+	var b strings.Builder
+	b.WriteString("Here is the plan of the attic as rooms and the devices in each.\n```\n")
+	for i, room := range []string{"loft hatch landing", "water tank corner", "eaves storage south", "eaves storage north", "chimney breast"} {
+		b.WriteString(grid)
+		b.WriteString(strings.Repeat(blank, 4))
+		b.WriteString(fmt.Sprintf("│ room %d: %s, about %d square metres of floor │\n", i+1, room, 3+i*2))
+		b.WriteString(strings.Repeat(blank, 4))
+	}
+	b.WriteString(grid + "```\n")
+	return b.String()
 }
 
 // distinctReportProse builds varied sentences with no shared 60+ char window.

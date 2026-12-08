@@ -56,6 +56,24 @@ func firstRepeatFlag(text string) int {
 	return -1
 }
 
+// A model drafting an ASCII plan in its reasoning writes long rules and empty box rows. That is a drawing, not a loop: flagging it
+// cuts the stream and steps the effort down for the same false reason as in the answer (conv_20261208075428).
+func TestReasoningRepeating_DraftedDrawingIsNotALoop(t *testing.T) {
+	grid := "├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤\n"
+	blank := "│          │          │          │          │          │\n"
+	var b strings.Builder
+	b.WriteString(variedReasoning(600))
+	b.WriteString("\nDraft of the plan:\n")
+	for i := 0; i < 12; i++ {
+		b.WriteString(grid + strings.Repeat(blank, 6))
+		fmt.Fprintf(&b, "│ room %d: %s │\n", i+1, variedReasoning(30+i))
+	}
+	b.WriteString(grid)
+	if at := firstRepeatFlag(b.String()); at != -1 {
+		t.Fatalf("a drafted drawing was flagged as a loop at %d chars", at)
+	}
+}
+
 func TestReasoningRepeating(t *testing.T) {
 	prefix := variedReasoning(6000)
 	cycle := func(unit string, total int) string {

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"llm-proxy/internal/core"
 	"llm-proxy/internal/core/assistant/failures"
@@ -604,6 +605,7 @@ func containsSubstantiveToolCall(s string) bool {
 // the guard cannot confidently judge). Model- and provider-agnostic: it keys
 // purely off the streamed bytes, so it is independent of grammar/tool format.
 func isRepetitionDominated(text string) bool {
+	text = dropDrawingLines(text)
 	n := len(text)
 	if n < minRepetitionFragmentLen {
 		return false
@@ -621,15 +623,51 @@ func isRepetitionDominated(text string) bool {
 	// exact: ratio/window = 0.5/60 = 1/120, so the required count is
 	// ceil(n/120) = (n+119)/120.
 	needed := max(minRepetitionCount, (n+repetitionWindow-1)/(repetitionWindow*2))
-	counts := make(map[string]int, n-repetitionWindow+1)
+	// Count only non-overlapping occurrences, so a count is the number of times the fragment really repeats (the coverage rule
+	// above) and a short-period pattern is not counted once per start position.
+	type tally struct{ count, nextFree int }
+	seen := make(map[string]*tally, n-repetitionWindow+1)
 	for i := 0; i <= n-repetitionWindow; i++ {
 		key := text[i : i+repetitionWindow]
-		counts[key]++
-		if counts[key] >= needed {
+		t := seen[key]
+		if t == nil {
+			t = &tally{}
+			seen[key] = t
+		}
+		if i < t.nextFree {
+			continue
+		}
+		t.count++
+		t.nextFree = i + repetitionWindow
+		if t.count >= needed {
 			return true
 		}
 	}
 	return false
+}
+
+// dropDrawingLines removes every line with no letter or digit: drawn rules, grid lines, table separators and empty box rows
+// ("┌────┐", "├──┼──┤", "|---|", "│    │"). Both repetition guards share it, because a drawing is a legitimate answer or draft
+// whose rows repeat by design, and counting it cut a good reply three times (conv_20261208075428). A repeated word, tag or
+// sentence has letters, so a real loop still shows. A loop of pure punctuation is no longer seen here and ends at the content
+// char cap (or the stream cap) instead.
+func dropDrawingLines(text string) string {
+	if !strings.ContainsFunc(text, isRuleRune) {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	for _, line := range strings.SplitAfter(text, "\n") {
+		if strings.ContainsFunc(line, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+			b.WriteString(line)
+		}
+	}
+	return b.String()
+}
+
+// isRuleRune reports a rune that can only be part of a drawn line, so text without one skips the line scan.
+func isRuleRune(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsSpace(r)
 }
 
 func lineRepetitionDominated(text string, n int) bool {
