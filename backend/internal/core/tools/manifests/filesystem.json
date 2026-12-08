@@ -105,6 +105,7 @@
       ".log",
       ".csv",
       ".xml",
+      ".svg",
       ".yaml",
       ".yml",
       ".ts",

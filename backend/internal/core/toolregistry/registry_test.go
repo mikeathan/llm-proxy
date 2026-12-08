@@ -69,6 +69,34 @@ func TestLocalToolRegistry_TerminalExecution(t *testing.T) {
 	}
 }
 
+// write_file repairs entity-escaped markup it can prove valid, writes the raw file, and says so in the result the model reads.
+func TestLocalToolRegistry_WriteFileRepairsEscapedMarkup(t *testing.T) {
+	wsDir := t.TempDir()
+	r := NewLocalToolRegistry(nil, nil, nil, tools.NewFileSystemTools(func(ctx context.Context) models.FileSystemGuardrailsConfig {
+		return models.FileSystemGuardrailsConfig{Enabled: true, AllowedPaths: []string{wsDir}}
+	}), nil, nil)
+	call := func(content string) proxy.ToolCall {
+		args, _ := json.Marshal(map[string]string{"path": "plan.svg", "content": content})
+		return proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolFileWrite, Arguments: string(args)}}
+	}
+
+	result, err := r.ExecuteTool(context.Background(), call("&lt;svg&gt;&lt;circle r=\"5\"/&gt;&lt;/svg&gt;"))
+	if err != nil {
+		t.Fatalf("a repairable write should succeed: %v", err)
+	}
+	if s, _ := result.(string); !strings.Contains(s, "File written successfully") || !strings.Contains(s, "entities") {
+		t.Errorf("the result must report success and the repair, got %q", s)
+	}
+	b, _ := os.ReadFile(filepath.Join(wsDir, "plan.svg"))
+	if string(b) != "<svg><circle r=\"5\"/></svg>" {
+		t.Errorf("file on disk = %q, want raw markup", b)
+	}
+
+	if _, err := r.ExecuteTool(context.Background(), call("&lt;svg&gt;&lt;g&gt;&lt;/svg&gt;")); err == nil || !strings.Contains(err.Error(), "raw < and > characters") {
+		t.Errorf("an unrepairable write must be refused with the fix named, got %v", err)
+	}
+}
+
 // TestLocalToolRegistry_WriteErrorIsTruthful verifies write_file/append_file
 // report failures as errors, never as their success string. Previously the
 // handlers returned ("File written successfully", err), and

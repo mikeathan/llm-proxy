@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -381,10 +382,65 @@ func (w fileWindow) render(want, capChars int) string {
 	return fmt.Sprintf("[bytes %d-%d of %d]\n%s%s", start, end, w.total, text, note)
 }
 
+// markupExtensions are the file types whose content is tags; a document of one of them with no raw "<" is not markup. The value
+// says whether the text is XML, which can be checked by parsing it (HTML cannot).
+var markupExtensions = map[string]bool{
+	".svg": true, ".xml": true, ".xhtml": true, ".xsl": true, ".xslt": true, ".xsd": true, ".rss": true, ".atom": true,
+	".kml": true, ".gpx": true, ".plist": true,
+	".html": false, ".htm": false,
+}
+
+// isEntityEscapedMarkup reports a markup file whose tags arrive as HTML entities ("&lt;svg&gt;") with no raw "<" anywhere. Some
+// models write tags that way, and the file then fails to parse; one cost about eight steps to find and repair
+// (conv_20261208075428). A file that mixes raw tags with an entity is left alone, as are prose types (.md, .txt), where an entity
+// is ordinary text.
+func isEntityEscapedMarkup(path, content string) bool {
+	_, markup := markupExtensions[strings.ToLower(filepath.Ext(path))]
+	return markup && strings.Contains(content, "&lt;") && !strings.Contains(content, "<")
+}
+
+// RepairEscapedMarkup undoes entity-escaped tags in an XML file when the result parses, so the model does not resend a whole
+// file it already wrote. Only &lt; and &gt; are replaced, never a full HTML unescape: the model's own &amp; stays. repaired says
+// the content was changed. What it cannot prove valid (HTML, or XML that still does not parse) is refused with the fix named.
+func RepairEscapedMarkup(path, content string) (fixed string, repaired bool, err error) {
+	if !isEntityEscapedMarkup(path, content) {
+		return content, false, nil
+	}
+	if markupExtensions[strings.ToLower(filepath.Ext(path))] {
+		candidate := strings.NewReplacer("&lt;", "<", "&gt;", ">").Replace(content)
+		if parsesAsXML(candidate) {
+			return candidate, true, nil
+		}
+	}
+	return "", false, fmt.Errorf(models.ToolEscapedMarkupMsg, filepath.Base(path))
+}
+
+// parsesAsXML reports whether text is well-formed XML with at least one element.
+func parsesAsXML(text string) bool {
+	dec := xml.NewDecoder(strings.NewReader(text))
+	elements := 0
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return elements > 0
+		}
+		if err != nil {
+			return false
+		}
+		if _, ok := tok.(xml.StartElement); ok {
+			elements++
+		}
+	}
+}
+
 func (f *FileSystemTools) WriteFile(ctx context.Context, path string, content string) error {
 	absPath, err := f.ValidatePath(ctx, path, true)
 	if err != nil {
 		return err
+	}
+	// The tool handler repairs what it can first (RepairEscapedMarkup); a write that still arrives escaped is refused.
+	if isEntityEscapedMarkup(path, content) {
+		return fmt.Errorf(models.ToolEscapedMarkupMsg, filepath.Base(path))
 	}
 
 	cfg := f.configProvider(ctx)

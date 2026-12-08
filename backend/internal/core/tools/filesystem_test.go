@@ -249,6 +249,88 @@ func TestFileSystemTools_WriteFile_AnyLength(t *testing.T) {
 	}
 }
 
+// A model that writes markup as HTML entities ("&lt;svg …&gt;") makes a file that is not markup; the write is refused with
+// the fix named, so the model sends raw characters at once instead of spending steps finding and repairing it
+// (conv_20261208075428: about 8 steps).
+func TestFileSystemTools_WriteFile_RefusesEntityEscapedMarkup(t *testing.T) {
+	tmpDir := t.TempDir()
+	tools := NewFileSystemTools(func(ctx context.Context) models.FileSystemGuardrailsConfig {
+		return models.FileSystemGuardrailsConfig{Enabled: true, AllowedPaths: []string{tmpDir}}
+	})
+	escaped := "&lt;?xml version=\"1.0\"?&gt;\n&lt;svg xmlns=\"http://www.w3.org/2000/svg\"&gt;&lt;circle r=\"5\"/&gt;&lt;/svg&gt;\n"
+	raw := "<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"5\"/></svg>\n"
+	prose := "Use &lt;b&gt; for bold text.\n"
+
+	tests := []struct {
+		name, file, content string
+		refused             bool
+	}{
+		{"escaped svg", "plan.svg", escaped, true},
+		{"escaped html, upper-case extension", "page.HTML", escaped, true},
+		{"escaped xml", "data.xml", escaped, true},
+		{"raw svg", "ok.svg", raw, false},
+		{"svg that mixes raw tags and an entity", "mixed.svg", raw + "<text>a &lt; b</text>", false},
+		{"markdown explaining entities is prose", "notes.md", prose, false},
+		{"text file with an entity", "notes.txt", prose, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(tmpDir, tt.file)
+			err := tools.WriteFile(context.Background(), path, tt.content)
+			if tt.refused {
+				if err == nil || !strings.Contains(err.Error(), "raw < and > characters") {
+					t.Fatalf("want a refusal naming raw < and >, got %v", err)
+				}
+				if _, statErr := os.Stat(path); statErr == nil {
+					t.Fatal("a refused write must not leave a file")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("write should succeed: %v", err)
+			}
+		})
+	}
+}
+
+// RepairEscapedMarkup turns entity-escaped tags back into markup when the result parses, so the model does not have to resend a
+// 7,000-token file; what it cannot prove valid it refuses.
+func TestRepairEscapedMarkup(t *testing.T) {
+	escaped := "&lt;?xml version=\"1.0\"?&gt;\n&lt;svg xmlns=\"http://www.w3.org/2000/svg\"&gt;&lt;text&gt;R&amp;amp;D &amp;amp;lt; 5&lt;/text&gt;&lt;/svg&gt;\n"
+	want := "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"><text>R&amp;amp;D &amp;amp;lt; 5</text></svg>\n"
+
+	t.Run("escaped svg is repaired and keeps the model's own entities", func(t *testing.T) {
+		got, repaired, err := RepairEscapedMarkup("plan.svg", escaped)
+		if err != nil || !repaired || got != want {
+			t.Fatalf("got (%q, %v, %v), want (%q, true, nil)", got, repaired, err, want)
+		}
+	})
+	t.Run("raw markup is untouched", func(t *testing.T) {
+		got, repaired, err := RepairEscapedMarkup("plan.svg", want)
+		if err != nil || repaired || got != want {
+			t.Fatalf("got (%q, %v, %v), want it unchanged", got, repaired, err)
+		}
+	})
+	t.Run("prose and other types are untouched", func(t *testing.T) {
+		got, repaired, err := RepairEscapedMarkup("notes.md", escaped)
+		if err != nil || repaired || got != escaped {
+			t.Fatalf("got (%q, %v, %v), want it unchanged", got, repaired, err)
+		}
+	})
+	t.Run("escaped markup that does not parse once repaired is refused", func(t *testing.T) {
+		_, repaired, err := RepairEscapedMarkup("plan.svg", "&lt;svg&gt;&lt;g&gt;&lt;/svg&gt;")
+		if repaired || err == nil || !strings.Contains(err.Error(), "raw < and > characters") {
+			t.Fatalf("want a refusal, got repaired=%v err=%v", repaired, err)
+		}
+	})
+	t.Run("escaped html is refused, not guessed at", func(t *testing.T) {
+		_, repaired, err := RepairEscapedMarkup("page.html", "&lt;p&gt;hello&lt;/p&gt;")
+		if repaired || err == nil {
+			t.Fatalf("want a refusal, got repaired=%v err=%v", repaired, err)
+		}
+	})
+}
+
 func TestFileSystemTools_WritePermissions(t *testing.T) {
 	tmpDir := t.TempDir()
 	tools := NewFileSystemTools(func(ctx context.Context) models.FileSystemGuardrailsConfig {

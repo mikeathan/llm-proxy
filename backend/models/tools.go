@@ -312,6 +312,9 @@ const (
 const (
 	ToolMissingForAppendMsg = "file does not exist: use %s first, then %s to add more content"
 	ToolMissingForEditMsg   = "file does not exist: use %s to create it, or verify the path"
+	// ToolEscapedMarkupMsg is the refusal of markup whose tags are written as HTML entities (&lt;svg&gt;): such a file is not
+	// markup. Use with the file name.
+	ToolEscapedMarkupMsg = "%s was not written: its content has entity-escaped tags (&lt; and &gt;) and no < at all, so it is not valid markup; send the whole file again with raw < and > characters, no entities for tags"
 )
 
 // CategoryOf returns the category a tool belongs to, or CategoryGeneral for a tool outside the built-in table.
