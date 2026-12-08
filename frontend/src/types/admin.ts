@@ -31,6 +31,23 @@ export interface ConnectorForm {
   to: string
 }
 
+// A mail provider the email connector help can fill in: only the connection (server, security, port), never the
+// account, the password or the recipient.
+export interface EmailProviderPreset {
+  id: string
+  name: string
+  host: string
+  security: 'tls' | 'starttls'
+  port: string
+  /** Where the app password comes from, in words (a menu path or a page). */
+  passwordSteps: string
+  /** The page that creates the app password, when it is a verified stable address. */
+  passwordUrl?: string
+  passwordUrlLabel?: string
+  /** One thing that commonly goes wrong with this provider. */
+  note: string
+}
+
 // The Settings tabs, in order. Each holds one or more Settings sections (routes).
 export const SETTINGS_GROUP_IDS = ['general', 'safety', 'connectors', 'appearance'] as const
 export type SettingsGroupId = (typeof SETTINGS_GROUP_IDS)[number]
