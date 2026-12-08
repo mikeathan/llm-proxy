@@ -806,3 +806,20 @@ func TestLocalToolRegistry_ReminderToolsHiddenWhileTheModuleIsOff(t *testing.T) 
 		t.Error("switching the module on lists the tools again")
 	}
 }
+
+// A removed or disabled connector's password must stop being scrubbed-as-held: the rebuild forgets every connector that is
+// no longer built, so the exact-value scrubber does not keep stale secrets until a restart.
+func TestBuildConnectors_ForgetsTheSecretOfAConnectorThatIsGone(t *testing.T) {
+	const pw = "stale-connector-pw-99"
+	tools.RegisterExactSecret(tools.ConnectorSecretOwner("gone"), pw)
+	t.Cleanup(func() { tools.UnregisterExactSecret(tools.ConnectorSecretOwner("gone")) })
+	if got := tools.RedactExact(pw); got == pw {
+		t.Fatal("setup: not registered")
+	}
+
+	buildConnectors(fakeSearchAppCtx{reg: models.RegistryData{}, sec: stubSearchSecrets{}}, nil)
+
+	if got := tools.RedactExact(pw); got != pw {
+		t.Fatalf("the removed connector's secret is still held: %q", got)
+	}
+}

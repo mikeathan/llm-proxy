@@ -150,6 +150,7 @@ export const API_ENDPOINTS = {
   terminalSessions: `${API_BASE}/host/terminal/sessions`,
   processes: `${API_BASE}/runtime/processes`,
   connectorWebhook: (name: string) => `${API_BASE}/connectors/${encodeURIComponent(name)}/webhook`,
+  connectorTest: (name: string) => `${API_BASE}/connectors/${encodeURIComponent(name)}/test`,
   activeRuns: (workspaceId: string) => `${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/active-runs`,
   activeRunsGlobal: `${API_BASE}/active-runs`,
   // Operator actions on a queued inbound caller (external /v1 request waiting

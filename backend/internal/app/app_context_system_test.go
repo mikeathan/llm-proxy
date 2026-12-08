@@ -434,3 +434,41 @@ func TestEnvironmentSecrets_AMaskedSaveChangesNothing(t *testing.T) {
 		t.Error("an ordinary variable changed beside a masked one must still count")
 	}
 }
+
+func emailComm(to string) *models.CommunicationConfig {
+	return &models.CommunicationConfig{Connectors: map[string]models.ConnectorConfig{"mail": {
+		Type: models.ConnectorTypeEmail, Enabled: true,
+		Settings: map[string]string{"host": "smtp.example.com", "port": "465", "security": "tls", "username": "robot@example.com", "from": "robot@example.com", "to": to},
+	}}}
+}
+
+// Pointing the owner's mail at another address, or another server, needs the passphrase again; an ordinary save that
+// sends back what it read does not.
+func TestSystemUpdateChangesWhatRuns_CountsAnEmailRedirect(t *testing.T) {
+	srv := newSystemTestServer(t)
+	ctx := context.Background()
+	if err := srv.ApplySystemUpdate(ctx, models.SystemUpdatePayload{Communication: emailComm("owner@example.com")}); err != nil {
+		t.Fatal(err)
+	}
+	if srv.SystemUpdateChangesWhatRuns(models.SystemUpdatePayload{Communication: emailComm("owner@example.com")}) {
+		t.Error("an unchanged email connector asked for the passphrase")
+	}
+	if !srv.SystemUpdateChangesWhatRuns(models.SystemUpdatePayload{Communication: emailComm("else@example.com")}) {
+		t.Error("a new recipient did not ask for the passphrase")
+	}
+}
+
+func TestApplySystemUpdate_RefusesAnInsecureEmailConnector(t *testing.T) {
+	srv := newSystemTestServer(t)
+	comm := emailComm("owner@example.com")
+	c := comm.Connectors["mail"]
+	c.Settings["security"] = "plain"
+	comm.Connectors["mail"] = c
+	err := srv.ApplySystemUpdate(context.Background(), models.SystemUpdatePayload{Communication: comm})
+	if !models.IsCommunicationConfigError(err) {
+		t.Fatalf("want a communication config error, got %v", err)
+	}
+	if _, ok := srv.GetRegistry().Communication.Connectors["mail"]; ok {
+		t.Error("the refused connector was saved")
+	}
+}

@@ -85,6 +85,9 @@ export const AdminApiService = {
   // The Weather card: the saved place's forecast from the service's cache (never a forced fetch), or why there is none.
   weather: (): Promise<WeatherReading> => get<WeatherReading>(API_ENDPOINTS.weather),
 
+  // Sends the fixed test message through a saved email connector (needs the passphrase again).
+  testConnector: (name: string): Promise<{ status: string }> => post<{ status: string }>(API_ENDPOINTS.connectorTest(name), {}),
+
   createConnectorWebhook: (name: string, url: string): Promise<{ status: string; url: string }> =>
     post<{ status: string; url: string }>(API_ENDPOINTS.connectorWebhook(name), { action: 'create', url }),
 

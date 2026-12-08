@@ -253,6 +253,7 @@ func (c *Container) BuildAppServices() *AppServices {
 			Observer:     streamObserver,
 			EgressProxy:  egressProxyURL,
 			EgressEnv:    egressEnv,
+			EgressAllows: egressAllows(s, egressProxyURL),
 		},
 	)
 	// The weather service comes first: the Newsroom host that wireNetaudit builds hands it to the brief as a port (ADR-0092).
@@ -401,6 +402,22 @@ func newEgressToken() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
+// egressPolicy is the operator's domain policy (plan §4.5/1d): allow list non-empty ⇒ default deny (only listed hosts);
+// deny always wins. The proxy enforces it, and so does a connector that dials its own socket (email).
+func egressPolicy(s *AppServices) egress.HostListPolicy {
+	allow, deny, defaultDeny := s.AppCtx.HostSettings().Sandboxing.EgressPolicy()
+	return egress.HostListPolicy{Allow: allow, Deny: deny, DefaultDeny: defaultDeny}
+}
+
+// egressAllows is that policy as a host check, or nil when the proxy is off: with no proxy the allow-list is not
+// enforced for anything, and email follows the same rule as Telegram.
+func egressAllows(s *AppServices, proxy *url.URL) func(string) bool {
+	if proxy == nil {
+		return nil
+	}
+	return egressPolicy(s).AllowHost
+}
+
 // startEgressProxy enables the agent egress proxy when sandboxing.egress_proxy
 // is a valid port, returning its proxy URL and the env vars shells need. The
 // returned cancel func is invoked by AppServices.Shutdown.
@@ -416,12 +433,7 @@ func startEgressProxy(s *AppServices) (*url.URL, func() []string, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.egressCancel = cancel
 
-	sb := s.AppCtx.HostSettings().Sandboxing
-	// Operator domain policy (plan §4.5/1d): allow list non-empty ⇒ default
-	// deny (only listed hosts); deny always wins.
-	allow, deny, defaultDeny := sb.EgressPolicy()
-	policy := egress.HostListPolicy{Allow: allow, Deny: deny, DefaultDeny: defaultDeny}
-	srv := egress.New(policy)
+	srv := egress.New(egressPolicy(s))
 
 	// Local-abuse hardening (plan §9 T5): a per-process shared secret. Only the
 	// agent's own transports and shells receive it, so other local processes

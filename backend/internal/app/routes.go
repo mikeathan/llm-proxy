@@ -24,60 +24,61 @@ import (
 
 // HandlerSet bundles all constructed HTTP handler types.
 type HandlerSet struct {
-	Admin        *handlers.AdminHandlers
-	System       *handlers.SystemHandlers
-	Storage      *handlers.StorageHandlers
-	Secrets      *handlers.SecretsHandlers
-	Process      *handlers.ProcessHandlers
-	Model        *handlers.ModelHandlers
-	Proxy        *handlers.ProxyHandlers
-	Turns        *chat.Service
-	Assistant    *handlers.AssistantMessageHandler
-	ActiveRuns   *handlers.ActiveRunsHandler
-	Dispatcher   *handlers.DispatcherHandlers
-	Recordings   *handlers.RecordingHandlers
-	ModelStats   *handlers.ModelStatsHandlers
-	Memory       *handlers.MemoryHandlers
-	Profiles     *handlers.ProfileHandlers
-	Helpers      *handlers.HelpersHandlers
-	Netaudit     *handlers.NetauditHandlers
-	Stacks       *handlers.StackHandlers
-	KnownBad     *handlers.NetauditKnownBadHandlers
-	DestOwners   *handlers.NetauditDestinationDataHandlers
-	DestPlaces   *handlers.NetauditDestinationDataHandlers
-	RouteTrace   *handlers.NetauditRouteTraceHandlers
-	Lookups      *handlers.NetauditLookupsHandlers
-	RouterConn   *handlers.NetauditRouterConnHandlers
-	Footprint    *handlers.NetauditFootprintHandlers
-	Weather      *handlers.WeatherHandlers
-	FollowUps    *handlers.FollowUpHandlers
-	VulnData     *handlers.VulnDataHandlers
-	Devices      *handlers.NetauditDevicesHandlers
-	Overview     *handlers.NetauditOverviewHandlers
-	Activity     *handlers.NetauditActivityHandlers
-	UbuntuData   *handlers.UbuntuDataHandlers
-	Timeline     *handlers.NetauditSummaryHandlers
-	Summary      *handlers.NetauditSwitchHandlers
-	DeviceNames  *handlers.NetauditSwitchHandlers
-	FollowUp     *handlers.NetauditSwitchHandlers
-	CheckIn      *handlers.NetauditSwitchHandlers
-	Decoys       *handlers.NetauditDecoyHandlers
-	ScanProfiles *handlers.NetauditProfileHandlers
-	Grants       *handlers.GrantHandlers
-	Capability   *handlers.CapabilityHandlers
-	RouterLog    *handlers.NetauditRouterLogHandlers
-	Wifi         *handlers.NetauditWifiHandlers
-	OutsideLook  *handlers.NetauditOutsideLookupHandlers
-	Nearby       *handlers.NetauditNearbyHandlers
-	Alerts       *handlers.NetauditAlertHandlers
-	Lockdown     *handlers.LockdownHandlers
-	Dashboard    *handlers.DashboardHandlers
-	Discovery6   *handlers.NetauditDiscovery6Handlers
-	Commands     *handlers.CommandHandlers
-	Webhook      *handlers.WebhookHandler
-	Auth         *handlers.AuthHandlers
-	Exposure     *handlers.ExposureHandlers
-	Helper       *helperRoutes
+	Admin         *handlers.AdminHandlers
+	System        *handlers.SystemHandlers
+	Storage       *handlers.StorageHandlers
+	Secrets       *handlers.SecretsHandlers
+	Process       *handlers.ProcessHandlers
+	Model         *handlers.ModelHandlers
+	Proxy         *handlers.ProxyHandlers
+	Turns         *chat.Service
+	Assistant     *handlers.AssistantMessageHandler
+	ActiveRuns    *handlers.ActiveRunsHandler
+	Dispatcher    *handlers.DispatcherHandlers
+	Recordings    *handlers.RecordingHandlers
+	ModelStats    *handlers.ModelStatsHandlers
+	Memory        *handlers.MemoryHandlers
+	Profiles      *handlers.ProfileHandlers
+	Helpers       *handlers.HelpersHandlers
+	Netaudit      *handlers.NetauditHandlers
+	Stacks        *handlers.StackHandlers
+	KnownBad      *handlers.NetauditKnownBadHandlers
+	DestOwners    *handlers.NetauditDestinationDataHandlers
+	DestPlaces    *handlers.NetauditDestinationDataHandlers
+	RouteTrace    *handlers.NetauditRouteTraceHandlers
+	Lookups       *handlers.NetauditLookupsHandlers
+	RouterConn    *handlers.NetauditRouterConnHandlers
+	Footprint     *handlers.NetauditFootprintHandlers
+	Weather       *handlers.WeatherHandlers
+	FollowUps     *handlers.FollowUpHandlers
+	VulnData      *handlers.VulnDataHandlers
+	Devices       *handlers.NetauditDevicesHandlers
+	Overview      *handlers.NetauditOverviewHandlers
+	Activity      *handlers.NetauditActivityHandlers
+	UbuntuData    *handlers.UbuntuDataHandlers
+	Timeline      *handlers.NetauditSummaryHandlers
+	Summary       *handlers.NetauditSwitchHandlers
+	DeviceNames   *handlers.NetauditSwitchHandlers
+	FollowUp      *handlers.NetauditSwitchHandlers
+	CheckIn       *handlers.NetauditSwitchHandlers
+	Decoys        *handlers.NetauditDecoyHandlers
+	ScanProfiles  *handlers.NetauditProfileHandlers
+	Grants        *handlers.GrantHandlers
+	Capability    *handlers.CapabilityHandlers
+	RouterLog     *handlers.NetauditRouterLogHandlers
+	Wifi          *handlers.NetauditWifiHandlers
+	OutsideLook   *handlers.NetauditOutsideLookupHandlers
+	Nearby        *handlers.NetauditNearbyHandlers
+	Alerts        *handlers.NetauditAlertHandlers
+	Lockdown      *handlers.LockdownHandlers
+	Dashboard     *handlers.DashboardHandlers
+	Discovery6    *handlers.NetauditDiscovery6Handlers
+	Commands      *handlers.CommandHandlers
+	Webhook       *handlers.WebhookHandler
+	ConnectorTest *handlers.ConnectorTestHandler
+	Auth          *handlers.AuthHandlers
+	Exposure      *handlers.ExposureHandlers
+	Helper        *helperRoutes
 	// Hosted are the stacks running in the service; each declares its routes as data and the core mounts them (plan P3b D5).
 	Hosted []stacksdk.Stack
 }
@@ -211,6 +212,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	if disp != nil {
 		automationEvents = disp.Events()
 	}
+	hs.ConnectorTest = &handlers.ConnectorTestHandler{Registry: s.AppCtx.GetRegistry, CommTools: commTools}
 	hs.Webhook = &handlers.WebhookHandler{
 		Commands:         registry,
 		Registry:         s.AppCtx.GetRegistry,
@@ -292,6 +294,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Get("/admin/api/state", hs.Admin.AdminStateHandler, textMethodNotAllowed)
 	router.Get("/admin/api/orchestrator/balance", hs.Admin.AdminICUBalanceHandler, jsonMethodNotAllowed)
 	router.Post("/admin/api/connectors/{name}/webhook", hs.Admin.AdminConnectorWebhookHandler, jsonMethodNotAllowed)
+	router.Post("/admin/api/connectors/{name}/test", hs.ConnectorTest.ServeHTTP, jsonMethodNotAllowed)
 	router.Get("/admin/", hs.Admin.AdminPageHandler, textMethodNotAllowed)
 
 	// System — version, config, host, terminal, restart

@@ -29,6 +29,11 @@ type NetworkTools struct {
 	// the proxied target, not to the proxy itself. Set once at construction
 	// (composition root) before the client serves any request.
 	proxyAddr string
+
+	// egressAllows is the operator's egress allow-list, set only when the egress proxy runs (SetEgressPolicy). HTTP
+	// traffic meets it in the proxy; a connector that dials a socket itself, such as SMTP, asks EgressAllows first so the
+	// list means the same for every connector.
+	egressAllows func(host string) bool
 }
 
 func NewNetworkTools(provider func(ctx context.Context) models.NetworkGuardrailsConfig, logger logging.Logger) *NetworkTools {
@@ -482,6 +487,15 @@ func (n *NetworkTools) SetProxy(proxyURL *url.URL) {
 	}
 	n.proxyAddr = proxyURL.Host
 	tr.Proxy = http.ProxyURL(proxyURL)
+}
+
+// SetEgressPolicy sets the host check EgressAllows applies. Called at start-up, with the same policy the egress proxy
+// enforces, and only when the proxy runs.
+func (n *NetworkTools) SetEgressPolicy(allows func(host string) bool) { n.egressAllows = allows }
+
+// EgressAllows reports whether the operator's egress policy lets this host be reached. True when no policy is set.
+func (n *NetworkTools) EgressAllows(host string) bool {
+	return n.egressAllows == nil || n.egressAllows(host)
 }
 
 // DialContext returns a guarded dial function compatible with http.Transport.DialContext.

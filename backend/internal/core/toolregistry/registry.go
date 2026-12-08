@@ -193,6 +193,9 @@ type AgentStackDeps struct {
 	Observer     tools.StreamObserver
 	EgressProxy  *url.URL
 	EgressEnv    func() []string
+	// EgressAllows is the operator's host policy, the one the egress proxy enforces; nil when the proxy is off. A
+	// connector that opens its own socket (email) asks it before dialling.
+	EgressAllows func(host string) bool
 }
 
 // configSecretsReader is the live config + secret read surface the tool
@@ -269,14 +272,18 @@ func initCommunicationTools(appCtx configSecretsReader, network *tools.NetworkTo
 // type is known and whose credentials resolve.
 func buildConnectors(appCtx configSecretsReader, network *tools.NetworkTools) []tools.NamedConnector {
 	var out []tools.NamedConnector
+	keep := map[string]bool{}
 	for name, cfg := range appCtx.GetRegistry().Communication.Connectors {
 		if !cfg.Enabled {
 			continue
 		}
 		if conn, ok := buildConnector(name, cfg, appCtx.Secrets(), network); ok {
 			out = append(out, tools.NamedConnector{Name: name, Type: cfg.Type, Conn: conn})
+			keep[tools.ConnectorSecretOwner(name)] = true
 		}
 	}
+	// A factory registers the password it holds with the exact-value scrubber; forget the ones whose connector is gone.
+	tools.PruneExactSecrets(tools.ConnectorSecretPrefix, keep)
 	return out
 }
 
@@ -334,6 +341,7 @@ func initNetworkTools(s stackCtx) *tools.NetworkTools {
 	}, s.deps.Logger)
 	if s.deps.EgressProxy != nil {
 		netTools.SetProxy(s.deps.EgressProxy)
+		netTools.SetEgressPolicy(s.deps.EgressAllows)
 	}
 	return netTools
 }

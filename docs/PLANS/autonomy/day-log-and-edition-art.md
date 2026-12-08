@@ -4,7 +4,7 @@ date: 2026-11-27
 last_reviewed: 2026-11-27
 related_specs: [SPEC-013, SPEC-003]
 constitution_references: [I.2, IV.6, V.2]
-related_plans: [newsroom-handoff-2026-11-25.md, read-today-and-weather-handoff-2026-11-27.md, ../cross-cutting/email-connector.md]
+related_plans: [newsroom-handoff-2026-11-25.md, read-today-and-weather-handoff-2026-11-27.md, ../ARCHIVE/cross-cutting/email-connector.md]
 evidence: Code read on 2026-11-27 (stacks/newsroom/watches/store.go, runner.go, journal.go; backend/internal/core/tools/searchproviders; nodeherder's weather capability for the condition vocabulary and freshness idea). Mocks use invented data. Nothing measured on vertex.
 ---
 

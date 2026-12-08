@@ -1,9 +1,9 @@
 ---
 id: SPEC-009
 title: Communication Connector System
-version: "1.9"
+version: "1.10"
 status: stable
-last_updated: 2026-11-05
+last_updated: 2026-12-08
 constitution_references: [II.4, II.5, V]
 related_specs: [SPEC-001, SPEC-006]
 supersedes:
@@ -13,6 +13,10 @@ supersedes:
 
 ## Changelog
 
+- **1.10 (2026-12-08)** — The email connector (`type: "email"`, §7): send only, SMTP over TLS or STARTTLS, to the one address the
+  owner sets. `POST /admin/api/connectors/{name}/test` sends one fixed message (step-up). A system update that adds an email
+  connector or changes where one sends needs the passphrase again, and an invalid email connector is refused with `400`.
+  Section numbers after 6 move down by one. [ADR-0123](../decisions/ADR-0123-email-is-sent-over-smtp-to-the-owner-only-and-its-password-is-scrubbed-by-exact-value.md).
 - **1.9 (2026-11-05)** — While lock down is on, `POST /api/v1/webhooks/{connector}` checks the secret as before and then drops the
   message with `200 {"status":"locked_down"}`, so the platform does not retry it; nothing reaches the agent or a command. Outbound sends
   (alerts) are unaffected.
@@ -121,6 +125,7 @@ Connector type strings are typed constants in `models/config.go`:
 ```go
 const (
     ConnectorTypeTelegram = "telegram"
+    ConnectorTypeEmail    = "email"
 )
 ```
 
@@ -181,7 +186,26 @@ Implementation details:
 - Response body read (up to 1KB) on error for diagnostic detail
 - Uses injected `*http.Client`, never `http.DefaultClient`
 
-### 7. Error Handling
+### 7. Email Connector
+
+`EmailNotifier` (`core/tools/notifiers/email.go`) sends one plain-text message to the owner's own address through the owner's SMTP account. Send only: nothing is read, there is no inbound path (an email connector has no `webhook_token` or `workspace_id`, and the save refuses them).
+
+| Field | Source |
+|-------|--------|
+| Password | `SecretsStore.GetSecret("connector", name)`, a stored secret; never in settings |
+| host, port, security, username, from, to | `cfg.Settings`, validated by `models.ParseEmailSettings`; no other key is accepted, so there is no Cc, Bcc or Reply-To |
+| Dial | `network.DialContext()` (the guarded dial); the egress allow-list is asked first when the egress proxy runs |
+
+- **Always encrypted.** `security` is `tls` (implicit, default port 465) or `starttls` (default 587; the server must offer it, or nothing is sent). TLS 1.2 or newer; the certificate is verified against the host name. Any other value is refused, never read as plaintext.
+- **Fixed errors.** A failure is one of a short list of fixed sentences (`EmailReason`); a mail server's reply, which can quote the password, is never passed on. A refused sign-in is a `ToolUnavailableError` and is not retried; a connection failure or a 4xx reply is retried once after 2 seconds.
+- **Limits.** 30 sends an hour and 200 a day per connector (package-level state, so a rebuild does not reset it), a 256 KiB message cap, a 45 second session deadline; cancelling the context closes the connection.
+- **Message.** Built in code: `Date`, `From`, `To`, a `Subject` of "Notification: " and the first line of the text (control characters removed, 100 characters at most), a `Message-ID`, and a quoted-printable UTF-8 plain-text body.
+- **Password scrubbing.** The factory registers the password with `tools.RegisterExactSecret`; `RedactForRecording` and the notifier's errors scrub it by exact match, and a rebuild forgets the passwords of connectors that are gone.
+- **Logging.** One line per send: connector name, size and result. Never the text, the subject or an address.
+- **Test.** `POST /admin/api/connectors/{name}/test` (step-up) sends the fixed message `connectorTestMessage` and answers `200 {"status":"sent"}`, or `502` with one fixed sentence; `409` when the connector is not built, `400` for another type.
+- **Redirect needs the passphrase.** `SystemUpdateChangesWhatRuns` is true when an update adds an email connector, turns one on, or changes any of its settings.
+
+### 8. Error Handling
 
 - `NotifyAll()` collects errors from all connectors into a combined error.
 - Each error is attributed to the connector name + platform name (e.g. `"my-telegram (Telegram): ..."`).
@@ -255,4 +279,5 @@ Agent calls notify_user({"message": "..."})
 
 - **Inbound webhook**: Receive messages from external platforms (e.g. Telegram Bot webhook -> inject into active session).
 - **`check_incoming_messages` tool**: Poll-based inbound for agents to check for user updates.
-- **Additional connector types**: Slack, Discord, email, etc. — each needs a `Connector` implementation and a switch case.
+- **Additional connector types**: Slack, Discord, etc. — each needs a `Connector` implementation and a switch case.
+- **Email**: OAuth sign-in for providers that stop accepting app passwords, a provider preset table, a relay's HTTPS API as a second backend.

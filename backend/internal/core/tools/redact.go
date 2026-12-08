@@ -41,9 +41,11 @@ var credentialValue = regexp.MustCompile(`(?i)(\b(?:password|passwd|passphrase|s
 
 const redactedMarker = "[REDACTED]"
 
-// RedactForRecording returns s with credential-shaped substrings replaced by "[REDACTED]". Text with nothing to mask
+// RedactForRecording returns s with registered secrets (RedactExact) and credential-shaped substrings replaced by
+// "[REDACTED]". Text with nothing to mask
 // is returned as it is, and masking twice gives the same text.
 func RedactForRecording(s string) string {
+	s = RedactExact(s)
 	if !mayHoldSecret(s) {
 		return s
 	}

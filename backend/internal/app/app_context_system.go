@@ -168,6 +168,11 @@ func validateSystemUpdate(req models.SystemUpdatePayload) error {
 			return err
 		}
 	}
+	if req.Communication != nil {
+		if err := req.Communication.Validate(); err != nil {
+			return err
+		}
+	}
 	return req.Reminders.Validate()
 }
 
@@ -339,8 +344,12 @@ func applyServiceCredentials(req models.SystemUpdatePayload) {
 // SystemUpdateChangesWhatRuns reports whether a system update changes a program the server runs or what it is started with:
 // the environment and arguments of the model server, the model server's own path, or the GPU-stats program. That is
 // command execution as the service user, so the admin API asks for the passphrase again before it. A value equal to the
-// current one is not a change: the settings page sends back what it read, and an ordinary save must not ask.
+// current one is not a change: the settings page sends back what it read, and an ordinary save must not ask. A save that
+// adds an email connector or changes where one sends counts too: it would send the owner's mail somewhere else.
 func (s *AppContext) SystemUpdateChangesWhatRuns(req models.SystemUpdatePayload) bool {
+	if req.Communication != nil && models.EmailConnectorsChanged(*req.Communication, s.GetRegistry().Communication) {
+		return true
+	}
 	sys, set := s.GetSystem(), s.GetSettings()
 	if req.Environment != nil && !equalEnvironment(models.KeepStoredEnvironmentSecrets(req.Environment, sys.Server.Environment), sys.Server.Environment) {
 		return true
