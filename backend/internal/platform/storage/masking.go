@@ -20,6 +20,16 @@ func MaskKey(key string) string {
 	return key[:prefixLen] + "..." + key[len(key)-suffixLen:]
 }
 
+// looksMasked is IsMasked for a value that is about to be stored. A connector password is chosen by a person and can
+// hold "..." or "***", so for a connector only the mask this store itself shows is refused: "***", or four characters,
+// three dots and four characters.
+func looksMasked(category, value string) bool {
+	if category != "connector" {
+		return IsMasked(value)
+	}
+	return value == "***" || (len(value) == 11 && value[4:7] == "...")
+}
+
 // IsMasked returns true if a key string appears to be a redacted placeholder
 // rather than a real credential.
 func IsMasked(key string) bool {

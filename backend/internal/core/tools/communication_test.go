@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"llm-proxy/models"
 )
@@ -242,5 +243,37 @@ func TestNotifyAllPlain_UsesPlainPathWhenAvailable(t *testing.T) {
 	}
 	if err := c.NotifyAllPlain(context.Background(), "hi", "nope"); err == nil {
 		t.Fatal("unknown type must error")
+	}
+}
+
+// rendezvousConnector starts, signals it has started, then waits for its peer to have started too. Run one after the
+// other the first would wait for ever, so a slow connector must not hold up the rest.
+type rendezvousConnector struct {
+	name    string
+	started chan struct{}
+	peer    chan struct{}
+}
+
+func (r *rendezvousConnector) Name() string { return r.name }
+
+func (r *rendezvousConnector) Send(ctx context.Context, _ string) error {
+	close(r.started)
+	select {
+	case <-r.peer:
+		return nil
+	case <-time.After(2 * time.Second):
+		return errors.New("peer never started: sends are sequential")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestCommunicationTools_NotifyAll_ConnectorsDoNotWaitForEachOther(t *testing.T) {
+	a, b := make(chan struct{}), make(chan struct{})
+	ct := NewCommunicationTools()
+	ct.AddConnector("a", "email", &rendezvousConnector{name: "a", started: a, peer: b})
+	ct.AddConnector("b", "telegram", &rendezvousConnector{name: "b", started: b, peer: a})
+	if err := ct.NotifyAll(context.Background(), "hi", ""); err != nil {
+		t.Fatalf("NotifyAll: %v", err)
 	}
 }

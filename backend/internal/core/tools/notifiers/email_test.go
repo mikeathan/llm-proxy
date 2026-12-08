@@ -15,6 +15,7 @@ import (
 	"mime"
 	"net"
 	"net/mail"
+	"net/textproto"
 	"strings"
 	"sync"
 	"testing"
@@ -432,4 +433,28 @@ func TestEmailFactory(t *testing.T) {
 
 func mapSecrets(m map[string]string) *mocks.MockSecretsStore {
 	return &mocks.MockSecretsStore{GetSecretFunc: func(category, name string) string { return m[category+":"+name] }}
+}
+
+// A timeout or a dropped link after the body was sent may have been delivered anyway: a retry would send it twice.
+// A 4xx reply to the end of the data is a definite refusal and stays retryable.
+func TestEmailNotifier_ATimeoutAfterTheBodyIsNotRetried(t *testing.T) {
+	e := &EmailNotifier{}
+	for _, tc := range []struct {
+		name      string
+		err       error
+		transient bool
+	}{
+		{"timeout", &net.DNSError{IsTimeout: true}, false},
+		{"dropped link", errors.New("connection reset"), false},
+		{"4xx reply", &textproto.Error{Code: 451}, true},
+	} {
+		err := e.afterBody(context.Background(), tc.err)
+		var f *emailFailure
+		if !errors.As(err, &f) {
+			t.Fatalf("%s: want a fixed failure, got %v", tc.name, err)
+		}
+		if f.transient != tc.transient {
+			t.Errorf("%s: transient = %v, want %v", tc.name, f.transient, tc.transient)
+		}
+	}
 }

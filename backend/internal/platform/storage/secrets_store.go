@@ -248,7 +248,7 @@ func (b *SecretStore) SetSecret(category, provider, value string) error {
 	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("refusing to store an empty %s:%s secret; delete it instead", category, provider)
 	}
-	if IsMasked(value) {
+	if looksMasked(category, value) {
 		return fmt.Errorf("refusing to store a masked value as the %s:%s secret: re-enter the full key", category, provider)
 	}
 	key := category + ":" + provider

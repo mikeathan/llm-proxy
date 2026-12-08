@@ -205,13 +205,29 @@ func (e *EmailNotifier) transact(ctx context.Context, c *smtp.Client, msg []byte
 		return e.classify(ctx, err, emailReasonRejected)
 	}
 	if _, err := w.Write(msg); err != nil {
-		return e.classify(ctx, err, emailReasonConnect)
+		return e.afterBody(ctx, err)
 	}
 	if err := w.Close(); err != nil {
-		return e.classify(ctx, err, emailReasonRejected)
+		return e.afterBody(ctx, err)
 	}
 	_ = c.Quit()
 	return nil
+}
+
+// afterBody classifies an error once the body has started to go out. A timeout or a dropped link may mean the server
+// kept the message and only its answer was lost, so it is not retried: a retry could deliver it twice. A 4xx reply is a
+// definite refusal and stays retryable.
+func (e *EmailNotifier) afterBody(ctx context.Context, err error) error {
+	var proto *textproto.Error
+	if errors.As(err, &proto) {
+		return e.classify(ctx, err, emailReasonRejected)
+	}
+	err = e.classify(ctx, err, emailReasonConnect)
+	var f *emailFailure
+	if errors.As(err, &f) {
+		f.transient = false
+	}
+	return err
 }
 
 // classify turns a library error into a fixed failure. The library's text is read for its kind and dropped.
