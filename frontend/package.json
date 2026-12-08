@@ -15,12 +15,15 @@
     "@tailwindcss/typography": "^0.5.19",
     "cronstrue": "^3.14.0",
     "marked": "^18.0.0",
+    "mermaid": "^11.17.2",
+    "three": "^0.187.0",
     "vue": "^3.5.44",
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/node": "^24.10.1",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-vue": "^6.0.2",
     "@vitest/coverage-v8": "^4.1.12",
     "@vue/test-utils": "^2.4.11",

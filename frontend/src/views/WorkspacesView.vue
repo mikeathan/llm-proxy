@@ -391,6 +391,7 @@ usePolling(() => {
           </template>
           <FileEditor
             v-if="activeMainView === 'editor' && selectedFile"
+            :workspace="selectedFile.workspace"
             :filename="selectedFile.filename"
             :content="fileContent"
             :loading="loadingFile"

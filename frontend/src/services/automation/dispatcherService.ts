@@ -58,6 +58,11 @@ export const DispatcherService = {
     return data.content
   },
 
+  // The address of an image file's own bytes (the server serves only its listed image types this way), for an <img>.
+  rawWorkspaceFileUrl(workspace: string, file: string): string {
+    return `${BASE_URL}/workspaces/${workspace}/files/${encodeFilePath(file)}?raw=1`
+  },
+
   async writeWorkspaceFile(workspace: string, file: string, content: string): Promise<void> {
     return put<void>(`${BASE_URL}/workspaces/${workspace}/files/${encodeFilePath(file)}`, { content })
   },

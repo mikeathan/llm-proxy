@@ -25,6 +25,56 @@ func (m *memStore) Write(d models.Dashboard) error {
 }
 func (m *memStore) Delete() error { m.deleted = true; m.d = models.Dashboard{}; return nil }
 
+func canvasCard(id, kind, path string) models.DashboardCard {
+	return models.DashboardCard{ID: id, Cols: 6, Rows: 1, Canvas: &models.DashboardCanvas{Kind: kind, Title: "Plan", Workspace: "assistant", Path: path}}
+}
+
+func TestPut_CanvasCards(t *testing.T) {
+	okLayout := func(cards ...models.DashboardCard) models.Dashboard {
+		return models.Dashboard{Boards: []models.DashboardBoard{board("home", "Home", cards...)}}
+	}
+	badWS := canvasCard("canvas-a1", "svg", "canvases/a.svg")
+	badWS.Canvas.Workspace = "../x"
+	cases := []struct {
+		name    string
+		in      models.Dashboard
+		wantErr string
+	}{
+		{"valid svg", okLayout(canvasCard("canvas-a1", "svg", "canvases/a.svg")), ""},
+		{"valid mermaid", okLayout(canvasCard("canvas-a1", "mermaid", "canvases/a.MMD")), ""},
+		{"valid scene", okLayout(canvasCard("canvas-a1", "scene", "a.scene.json")), ""},
+		{"unknown kind", okLayout(canvasCard("canvas-a1", "html", "a.html")), "kind"},
+		{"kind and suffix disagree", okLayout(canvasCard("canvas-a1", "svg", "secrets.yaml")), "must end"},
+		{"traversal", okLayout(canvasCard("canvas-a1", "svg", "../a.svg")), "path"},
+		{"absolute", okLayout(canvasCard("canvas-a1", "svg", "/etc/a.svg")), "path"},
+		{"unclean", okLayout(canvasCard("canvas-a1", "svg", "a/../b.svg")), "path"},
+		{"bad workspace", okLayout(badWS), "workspace"},
+		{"canvas on a non-canvas id", okLayout(canvasCard("host-health", "svg", "a.svg")), "canvas"},
+		{"canvas id without a canvas", okLayout(card("canvas-a1", 6, 1)), "canvas"},
+		{"too many canvases", okLayout(func() []models.DashboardCard {
+			var cs []models.DashboardCard
+			for i := 0; i <= MaxCanvases; i++ {
+				cs = append(cs, canvasCard("canvas-"+string(rune('a'+i)), "svg", "a.svg"))
+			}
+			return cs
+		}()...), "canvas"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := New(&memStore{}).Put(c.in)
+			if c.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Put() error = %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("Put() error = %v, want ErrInvalid mentioning %q", err, c.wantErr)
+			}
+		})
+	}
+}
+
 func card(id string, cols, rows int) models.DashboardCard {
 	return models.DashboardCard{ID: id, Cols: cols, Rows: rows}
 }

@@ -1,0 +1,57 @@
+import type { InjectionKey } from 'vue'
+import type { CanvasKind, CanvasSource, SceneShape } from '../types/canvas'
+
+// Limits and words of the canvas renderer (ADR-0117). Everything a canvas draws came from a model, so each source is bounded.
+
+/** The fence words that start a canvas in a reply, and what each draws. */
+export const CANVAS_FENCES: ReadonlyMap<string, CanvasKind> = new Map<string, CanvasKind>([['svg', 'svg'], ['mermaid', 'mermaid'], ['scene', 'scene']])
+
+/** The source a model or a file may give one canvas, in characters (an <img> draws it sandboxed, so this only guards the page's speed); a renderer's own output is not held to it. */
+export const CANVAS_MAX_SOURCE = 256000
+/** A scene's most solids. */
+export const SCENE_MAX_OBJECTS = 200
+export const SCENE_SHAPES: readonly SceneShape[] = ['box', 'sphere', 'cylinder', 'cone', 'torus', 'plane']
+/** A scene's numbers are kept within this magnitude so a typo cannot make a huge or infinite solid. */
+export const SCENE_LIMIT = 1000
+export const SCENE_DEFAULT_CAMERA = [4, 3, 6] as const
+export const SCENE_DEFAULT_SIZE = [1, 1, 1] as const
+export const SCENE_ORIGIN = [0, 0, 0] as const
+export const SCENE_DEFAULT_COLOR = 'steelblue'
+/** Colours a scene may use: a hex value or a plain colour word. Anything else falls back to the default. */
+export const SCENE_COLOR = /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20})$/
+
+export const CANVAS_LABELS: Readonly<Record<CanvasKind, string>> = { svg: 'SVG picture', mermaid: 'Diagram', scene: '3D scene' }
+export const CANVAS_TOO_LARGE = 'This drawing is too large to show. Its source is below.'
+export const CANVAS_NOT_SVG = 'This is not a valid SVG picture, so it is shown as text.'
+export const CANVAS_DRAWING = 'Drawing…'
+export const CANVAS_PIN_LABEL = 'Pin to dashboard'
+export const CANVAS_PINNED_LABEL = 'Pinned'
+export const CANVAS_SOURCE_LABEL = 'Source'
+export const CANVAS_MERMAID_FAILED = 'The diagram could not be drawn. Its source is below.'
+export const CANVAS_SCENE_NO_WEBGL = 'This browser cannot draw 3D scenes.'
+/** The scene picture's size in pixels, its field of view and its light's colour. */
+export const SCENE_VIEW = { width: 800, height: 500, fov: 45, sun: 0xffffff } as const
+/** A turn button moves the view this many degrees. */
+export const SCENE_TURN_STEP = 45
+export const SCENE_TURN_LEFT = 'Turn left'
+export const SCENE_TURN_RIGHT = 'Turn right'
+export const CANVAS_CACHE_MAX = 40
+/** The card id of a pinned canvas starts with this; the server enforces the same prefix. */
+export const CANVAS_CARD_PREFIX = 'canvas-'
+/** The server's limit on pinned canvases across the layout. */
+export const CANVAS_MAX_CARDS = 8
+export const CANVAS_PIN_FOLDER = 'canvases'
+export const CANVAS_FILE_SUFFIX: Readonly<Record<CanvasKind, string>> = { svg: '.svg', mermaid: '.mmd', scene: '.scene.json' }
+export const CANVAS_PINNED_TOAST = 'Pinned to the dashboard Home'
+export const CANVAS_PIN_FAILED = 'The canvas could not be pinned.'
+export const CANVAS_PIN_FULL = `The dashboard holds at most ${CANVAS_MAX_CARDS} pinned canvases. Remove one first.`
+export const CANVAS_FILE_GONE = 'The file this card draws is gone or empty.'
+export const CANVAS_CARD_COLS = 6
+/** The assistant chat provides how a canvas in an answer is pinned to the dashboard; an answer elsewhere (a report) has none and offers no Pin. */
+export const CANVAS_PIN: InjectionKey<(canvas: CanvasSource) => Promise<boolean>> = Symbol('canvas-pin')
+export const CANVAS_DOWNLOAD_LABEL = 'Download'
+export const CANVAS_MIN_SIZE = 0.01
+/** Words a model may use for a shape, mapped to the ones the scene knows. */
+export const SCENE_SHAPE_ALIASES: Readonly<Record<string, string>> = { cube: 'box', ball: 'sphere', circle: 'sphere' }
+/** How much room round the scene the camera leaves (1 is edge to edge). */
+export const SCENE_FRAME_MARGIN = 0.85

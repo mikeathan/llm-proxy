@@ -5,6 +5,7 @@ package dashboard
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode"
@@ -19,6 +20,11 @@ const (
 	MaxCards   = 40
 	MaxIDLen   = 40
 	MaxNameLen = 40
+	// A canvas card points at a workspace file (see models.DashboardCanvas); at most this many sit in the layout.
+	MaxCanvases   = 8
+	MaxCanvasPath = 200
+	// CanvasIDPrefix starts the id of a card that holds a canvas.
+	CanvasIDPrefix = "canvas-"
 )
 
 // ErrInvalid marks a layout the server refuses; the message says which part and why.
@@ -27,11 +33,17 @@ var ErrInvalid = errors.New("the dashboard layout is not valid")
 // idPattern is a short lower-case word with digits and hyphens: safe to show, store and use as a key.
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
+// workspacePattern is the id rule every workspace route applies.
+var workspacePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+
 // allowedCols are the widths the grid offers (S, M, M+, L, Full on a grid of twelve columns); allowedRows the heights.
 var (
 	allowedCols = map[int]bool{3: true, 4: true, 6: true, 8: true, 12: true}
 	allowedRows = map[int]bool{1: true, 2: true}
 )
+
+// canvasSuffixes: a canvas card's file must end as its kind says, so a card cannot point a diagram at some other file.
+var canvasSuffixes = map[string][]string{"svg": {".svg"}, "mermaid": {".mmd", ".mermaid"}, "scene": {".scene.json"}}
 
 // Store keeps the layout. A missing file is an empty layout.
 type Store interface {
@@ -90,6 +102,7 @@ func validate(d models.Dashboard) error {
 		return invalid("at most %d boards", MaxBoards)
 	}
 	seen := map[string]bool{}
+	canvases := 0
 	for _, b := range d.Boards {
 		if err := validateID("board", b.ID); err != nil {
 			return err
@@ -104,8 +117,22 @@ func validate(d models.Dashboard) error {
 		if err := validateCards(b); err != nil {
 			return err
 		}
+		canvases += countCanvases(b)
+	}
+	if canvases > MaxCanvases {
+		return invalid("at most %d canvas cards", MaxCanvases)
 	}
 	return nil
+}
+
+func countCanvases(b models.DashboardBoard) int {
+	n := 0
+	for _, c := range b.Cards {
+		if c.Canvas != nil {
+			n++
+		}
+	}
+	return n
 }
 
 func validateID(what, id string) error {
@@ -146,6 +173,62 @@ func validateCards(b models.DashboardBoard) error {
 		}
 		if !allowedRows[c.Rows] {
 			return invalid("card %q has a height of %d rows; the grid offers 1 or 2", c.ID, c.Rows)
+		}
+		if err := validateCanvas(c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateCanvas checks the reference a canvas card carries: only a "canvas-" card has one, every such card has one, its kind is
+// known, and it names a clean workspace-relative path that ends as the kind says. The server never reads the file.
+func validateCanvas(c models.DashboardCard) error {
+	isCanvasID := strings.HasPrefix(c.ID, CanvasIDPrefix)
+	if c.Canvas == nil {
+		if isCanvasID {
+			return invalid("canvas card %q has no canvas", c.ID)
+		}
+		return nil
+	}
+	if !isCanvasID {
+		return invalid("card %q carries a canvas but its id does not start with %q", c.ID, CanvasIDPrefix)
+	}
+	if !workspacePattern.MatchString(c.Canvas.Workspace) {
+		return invalid("canvas card %q has an invalid workspace", c.ID)
+	}
+	if err := validateCanvasPath(c); err != nil {
+		return err
+	}
+	return validateCanvasTitle(c)
+}
+
+func validateCanvasPath(c models.DashboardCard) error {
+	p := c.Canvas.Path
+	suffixes, known := canvasSuffixes[c.Canvas.Kind]
+	if !known {
+		return invalid("canvas card %q has an unknown kind %q", c.ID, c.Canvas.Kind)
+	}
+	if len(p) > MaxCanvasPath || p == "" || !filepath.IsLocal(p) || filepath.Clean(p) != p {
+		return invalid("canvas card %q has an invalid path", c.ID)
+	}
+	lower := strings.ToLower(p)
+	for _, s := range suffixes {
+		if strings.HasSuffix(lower, s) {
+			return nil
+		}
+	}
+	return invalid("canvas card %q: the path must end in %s", c.ID, strings.Join(suffixes, " or "))
+}
+
+func validateCanvasTitle(c models.DashboardCard) error {
+	n := utf8.RuneCountInString(c.Canvas.Title)
+	if n == 0 || n > MaxNameLen {
+		return invalid("canvas card %q needs a title of 1 to %d characters", c.ID, MaxNameLen)
+	}
+	for _, r := range c.Canvas.Title {
+		if unicode.IsControl(r) {
+			return invalid("canvas card %q has a control character in its title", c.ID)
 		}
 	}
 	return nil

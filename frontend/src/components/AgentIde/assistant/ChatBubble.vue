@@ -334,7 +334,7 @@ watch(
     </div>
 
     <div v-if="resultVisible && turn.finalAnswer" class="turn-answer">
-      <MarkdownViewer :content="turn.finalAnswer" variant="document" :labels="deviceLabels" />
+      <MarkdownViewer :content="turn.finalAnswer" variant="document" :labels="deviceLabels" canvas />
     </div>
 
     <!-- A failed run: what went wrong and what to do, with the raw error one tap away. -->

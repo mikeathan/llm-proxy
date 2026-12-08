@@ -106,6 +106,8 @@
       ".csv",
       ".xml",
       ".svg",
+      ".mmd",
+      ".mermaid",
       ".yaml",
       ".yml",
       ".ts",

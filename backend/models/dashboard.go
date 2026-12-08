@@ -20,4 +20,15 @@ type DashboardCard struct {
 	ID   string `json:"id"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
+	// Canvas names the workspace file a pinned canvas card (an id starting "canvas-") draws. Any other card has none.
+	Canvas *DashboardCanvas `json:"canvas,omitempty"`
+}
+
+// DashboardCanvas points at a diagram, SVG or 3D scene the owner pinned from the assistant. The picture itself stays in the
+// workspace file (so rewriting the file updates the card); the layout keeps only this reference, which the server bounds.
+type DashboardCanvas struct {
+	Kind      string `json:"kind"`
+	Title     string `json:"title"`
+	Workspace string `json:"workspace"`
+	Path      string `json:"path"`
 }

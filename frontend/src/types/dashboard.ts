@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import type { CanvasKind } from './canvas'
 import type { RouteLocationRaw } from 'vue-router'
 
 // The dashboard: boards (tabs) of cards. The server keeps the layout (which card, in what order, how large); what a card shows
@@ -15,6 +16,16 @@ export interface DashboardPlacement {
   id: string
   cols: DashboardCols
   rows: DashboardRows
+  /** Set on a pinned canvas card (an id starting "canvas-"): the workspace file it draws. */
+  canvas?: DashboardCanvasRef
+}
+
+/** Where a pinned canvas lives: the card keeps this reference, never the picture, so rewriting the file updates the card. */
+export interface DashboardCanvasRef {
+  kind: CanvasKind
+  title: string
+  workspace: string
+  path: string
 }
 
 export interface DashboardBoard {
@@ -105,3 +116,6 @@ export interface CardSpot {
   index: number
   card: DashboardPlacement
 }
+
+/** The result of pinning a canvas card to Home: the new layout, or why it was refused. */
+export type PinOutcome = { ok: true; layout: DashboardLayout } | { ok: false; reason: 'full' }
