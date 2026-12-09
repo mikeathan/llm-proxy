@@ -440,3 +440,71 @@ func TestWithSceneNote(t *testing.T) {
 		t.Error("recall would search the note")
 	}
 }
+
+func TestAnimationWanted(t *testing.T) {
+	user := func(c string) proxy.Message { return proxy.Message{Role: proxy.UserRole, Content: c} }
+	asst := func(c string) proxy.Message { return proxy.Message{Role: proxy.AssistantRole, Content: c} }
+	still := asst("Here.\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/></svg>\n```")
+	moving := asst("Here.\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\"><rect><animate attributeName=\"x\"/></rect></svg>\n```")
+	css := asst("```svg\n<svg><style>@keyframes a{to{opacity:0}}</style></svg>\n```")
+	xmlFence := asst("```xml\n<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/></svg>\n```")
+	htmlMoving := asst("```html\n<svg viewBox=\"0 0 1 1\"><circle><animateTransform/></circle></svg>\n```")
+	cases := []struct {
+		name    string
+		history []proxy.Message
+		want    bool
+	}{
+		{"an animated svg", []proxy.Message{user("an animated svg logo")}, true},
+		{"an animated drawing", []proxy.Message{user("make an animated drawing of a cat")}, true},
+		{"animate it after a still svg answer", []proxy.Message{user("draw a cat"), still, user("animate it")}, true},
+		{"an edit of a moving svg", []proxy.Message{user("x"), moving, user("make it slower")}, true},
+		{"an edit of a css-animated svg", []proxy.Message{user("x"), css, user("make it slower")}, true},
+		{"animate it after an svg fenced as xml", []proxy.Message{user("draw a cat"), xmlFence, user("animate it")}, true},
+		{"an edit of a moving svg fenced as html", []proxy.Message{user("x"), htmlMoving, user("make it bigger")}, true},
+		{"animated movies are not artwork", []proxy.Message{user("recommend animated movies")}, false},
+		{"animate with no svg in the chat", []proxy.Message{user("animate it")}, false},
+		{"the note itself is not the user's words", []proxy.Message{user("hello\n\n" + prompts.AnimationNote + " animated svg")}, false},
+		{"an older svg further back does not count", []proxy.Message{user("x"), moving, user("thanks"), asst("welcome"), user("what is 2+2")}, false},
+		{"no user message last", []proxy.Message{user("an animated svg"), asst("ok")}, false},
+		{"empty", nil, false},
+	}
+	for _, tc := range cases {
+		if got := animationWanted(tc.history); got != tc.want {
+			t.Errorf("%s: animationWanted = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestWithAnimationNote(t *testing.T) {
+	plain := []proxy.Message{{Role: proxy.UserRole, Content: "what is 2+2"}}
+	if got := withAnimationNote(plain, false); &got[0] != &plain[0] {
+		t.Error("an ungated history was copied or changed")
+	}
+	asked := []proxy.Message{{Role: proxy.UserRole, Content: "an animated svg cat"}}
+	got := withAnimationNote(asked, false)
+	if !strings.HasSuffix(got[0].Content, prompts.AnimationNote) || !strings.HasPrefix(got[0].Content, "an animated svg cat\n\n"+prompts.ContextNotePrefix) {
+		t.Errorf("the note is missing or misplaced: %q", got[0].Content)
+	}
+	if asked[0].Content != "an animated svg cat" {
+		t.Errorf("the stored history was changed: %q", asked[0].Content)
+	}
+	if prompts.StripContextNotes(got[0].Content) != "an animated svg cat" {
+		t.Error("recall would search the note")
+	}
+	// A 3D scene takes over (words, a scene answer, or the switch), so the two notes never land on one message.
+	for name, h := range map[string][]proxy.Message{
+		"3d words":     {{Role: proxy.UserRole, Content: "an animated pelican in 3D"}},
+		"svg and 3d":   {{Role: proxy.UserRole, Content: "an animated svg of a 3d cube"}},
+		"scene answer": {{Role: proxy.UserRole, Content: "x"}, {Role: proxy.AssistantRole, Content: "```scene\n{}\n```"}, {Role: proxy.UserRole, Content: "animate the image"}},
+	} {
+		if got := withAnimationNote(h, false); &got[0] != &h[0] {
+			t.Errorf("%s: the scene note should win, but the animation note was added", name)
+		}
+	}
+	if got := withAnimationNote(asked, true); &got[0] != &asked[0] {
+		t.Error("with the scene switch on the animation note must not be added")
+	}
+	if len(prompts.AnimationNote) > 450 {
+		t.Errorf("the note is %d characters; it is paid on every gated message", len(prompts.AnimationNote))
+	}
+}

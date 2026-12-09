@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { ref } from 'vue'
 import { MODEL_BUSY_NOTICE, MODEL_STARTING_NOTICE } from '../../../constants/labels'
 import { useMessageBuilder } from '../../../utils/message/messageBuilder'
+import { groupTurns } from '../../../utils/message/turnGrouper'
 import type { AssistantMessage, Segment } from '../../../types/assistant'
 import type { AgentEvent } from '../../../types/dispatcher'
 
@@ -406,5 +407,29 @@ describe('useMessageBuilder sub-agent progress', () => {
     const builder = useMessageBuilder(messages)
     builder.handleEvent(sub({ run_id: 'r1', agent: 'web-researcher', kind: 'started', detail: 'x' }))
     expect(messages.value[messages.value.length - 1]?.segments ?? []).toHaveLength(0)
+  })
+})
+
+// A final answer cut by the output cap arrives as fragments, with the backend's continuation note between them. The first
+// fragment is not the end of the answer: the builder keeps the turn open, and the turn reads as one answer.
+describe('useMessageBuilder length-continued answers', () => {
+  const NOTE = '[System: Your previous response was truncated by the output length limit. Continue exactly where you left off.]'
+  const msg = (role: string, content: string) => ({ type: 'message', payload: { role, content } }) as unknown as AgentEvent
+  it('does not finish on a cut fragment and joins the fragments into one answer', () => {
+    const messages = ref<AssistantMessage[]>([{ role: 'user', content: 'make a scene' }])
+    const builder = useMessageBuilder(messages, { finalizeOn: 'lifecycle' })
+    builder.handleEvent(msg('assistant', '```scene\n{"a":"mat'))
+    builder.handleEvent(msg('user', NOTE))
+    expect(builder.phase.value, 'the answer is still being written').not.toBe('done')
+    builder.handleEvent(msg('assistant', 'te"}\n```'))
+    expect(builder.phase.value).toBe('done')
+    expect(groupTurns(messages.value)[0]!.finalAnswer).toBe('```scene\n{"a":"matte"}\n```')
+  })
+  it('still finishes on an ordinary answer', () => {
+    const messages = ref<AssistantMessage[]>([{ role: 'user', content: 'hi' }])
+    const builder = useMessageBuilder(messages, { finalizeOn: 'lifecycle' })
+    builder.handleEvent(msg('assistant', 'hello'))
+    expect(builder.phase.value).toBe('done')
+    expect(groupTurns(messages.value)[0]!.finalAnswer).toBe('hello')
   })
 })

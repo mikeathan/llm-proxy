@@ -7,7 +7,7 @@ import FormField from "../../common/forms/FormField.vue"
 import SelectInput from "../../common/forms/SelectInput.vue"
 import PopoverPanel from "../../common/layout/PopoverPanel.vue"
 import BaseToggle from "../../common/buttons/BaseToggle.vue"
-import { SCENE_FIELD_HINT, SCENE_FIELD_LABEL, SCENE_TOGGLE_LABEL, AGENT_LABEL, HELPERS_FIELD_LABEL, HELPERS_ON_SUFFIX, HELPERS_TOGGLE_LABEL, helpersHelp } from "../../../constants/labels"
+import { SCENE_FIELD_HINT, SCENE_FIELD_LABEL, SCENE_TOGGLE_LABEL, AGENT_LABEL, HELPERS_FIELD_LABEL, HELPERS_ON_SUFFIX, HELPERS_TOGGLE_LABEL, SCENE_ON_SUFFIX, helpersHelp } from "../../../constants/labels"
 import { toModels } from "../../../router/routes"
 import type { HelpersProblem } from "../../../types/helpers"
 
@@ -38,7 +38,7 @@ const profile = defineModel<string>("profile", { required: true })
 const model = defineModel<string>("model", { default: "" })
 /** Helpers are switched on for the next messages of this conversation. */
 const helpers = defineModel<boolean>("helpers", { default: false })
-/** The 3D scene chip: the same switch as the composer's, so a phone (which has no tools row) can reach it. */
+/** Teach the assistant the 3D scene extras in this chat: one switch here, on the phone and the desktop alike. */
 const scene = defineModel<boolean>("scene", { default: false })
 
 const open = ref(false)
@@ -55,7 +55,7 @@ const modelHint = computed(() => (chosenOption.value?.group ? `Runs on ${chosenO
 // With no problem given but helpers unavailable, the model was simply never chosen.
 const helpersHelpText = computed(() => helpersHelp(props.helpersAvailable ? "" : (props.helpersProblem || "unset"), props.helpersModel ?? ""))
 const helpersOn = computed(() => helpers.value && !!props.helpersShown && !!props.helpersAvailable)
-const buttonLabel = computed(() => `Run settings: ${props.profileName} agent${modelLabel.value ? `, ${modelLabel.value}` : ""}${helpersOn.value ? ", helpers on" : ""}. Change`)
+const buttonLabel = computed(() => `Run settings: ${props.profileName} agent${modelLabel.value ? `, ${modelLabel.value}` : ""}${helpersOn.value ? ", helpers on" : ""}${scene.value ? ", 3D scene extras on" : ""}. Change`)
 </script>
 
 <template>
@@ -69,10 +69,10 @@ const buttonLabel = computed(() => `Run settings: ${props.profileName} agent${mo
       :aria-label="buttonLabel"
       :disabled="disabled"
       class="trigger"
-      :class="{ 'trigger--helpers': helpersOn }"
+      :class="{ 'trigger--helpers': helpersOn || scene }"
       @click="open = !open"
     >
-      <span class="truncate">{{ profileName }}<template v-if="helpersOn"> · {{ HELPERS_ON_SUFFIX }}</template></span>
+      <span class="truncate">{{ profileName }}<template v-if="helpersOn"> · {{ HELPERS_ON_SUFFIX }}</template><template v-if="scene"> · {{ SCENE_ON_SUFFIX }}</template></span>
       <Icon name="chevron-up" size="xs" class-name="flex-none" />
     </button>
 

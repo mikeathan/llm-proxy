@@ -9,7 +9,6 @@ import { useComposerFocus } from '../../../composables/ui/useComposerFocus'
 import { useDismissable } from '../../../composables/ui/useDismissable'
 import PopoverPanel from '../../common/layout/PopoverPanel.vue'
 import Icon from '../../icons/Icon.vue'
-import { SCENE_CHIP_LABEL, SCENE_CHIP_TITLE } from '../../../constants/labels'
 import type { CommandInfo } from '../../../types/commands'
 
 // On a phone the stream is the point: the box starts one line tall, sits in one row with send/stop, and the
@@ -33,9 +32,6 @@ const props = defineProps<{
   /** The chat's workspace: a command's preview names what it would do there (/run). */
   workspaceId?: string
 }>()
-
-/** The 3D scene chip is on: each message of this conversation teaches the assistant the scene extras (ADR-0129). */
-const scene = defineModel<boolean>('scene', { default: false })
 
 defineSlots<{
   /** More controls in the tools group beside Commands and Memory (what the next message runs with). */
@@ -244,7 +240,6 @@ onUnmounted(() => {
         </BaseButton>
         <BaseButton variant="ghost" size="sm" icon="tool" data-test="tools-capabilities" title="What the assistant can do in this workspace" :class-name="TOOL_TOUCH" @click="emit('capabilities')">What I can do</BaseButton>
         <BaseButton variant="ghost" size="sm" icon="memory" title="Ask the model which facts in this conversation are worth remembering" :disabled="!canReview || loading" :class-name="TOOL_TOUCH" @click="emit('review')">Memory</BaseButton>
-        <BaseButton :variant="scene ? 'secondary' : 'ghost'" size="sm" data-test="scene-chip" :aria-pressed="scene" :title="SCENE_CHIP_TITLE" :class-name="TOOL_TOUCH" @click="scene = !scene">{{ SCENE_CHIP_LABEL }}</BaseButton>
         <slot name="tools" />
       </div>
       <div class="composer-buttons flex shrink-0 items-center gap-2">

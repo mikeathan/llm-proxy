@@ -10,12 +10,15 @@ import type { Turn } from '../../types/message'
 // when a prompt there is not matched here. Prompts the backend compares whole
 // are matched on their distinctive opening, not a bare tag, so an operator
 // message such as "CRITICAL: prod is down" still shows.
+// The note the backend injects after a final answer was cut off by the output cap. The reply after it carries on the
+// same answer, so it is joined to the fragment before it (every other control message separates two distinct attempts).
+export const LENGTH_CONTINUATION_PREFIX = '[System: Your previous response was truncated'
 const CONTROL_PREFIXES = [
   'SYSTEM:',
   'SYSTEM CRITICAL:',
   'CRITICAL: You are stuck in an analysis loop',
   '[System Note: History distilled',
-  '[System: Your previous response was truncated',
+  LENGTH_CONTINUATION_PREFIX,
   '[Progress ledger — recorded by the system',
   '[Retry after the previous model attempt failed or timed out]',
   'The conversation history is about to be compressed',
@@ -63,12 +66,19 @@ export function groupTurns(messages: AssistantMessage[]): Turn[] {
     i++
 
     const assistantMsgs: AssistantMessage[] = []
+    // The pieces of the last answer: a reply cut off by the output cap and carried on after the continuation note is
+    // one answer, joined exactly as the model wrote it (the cut can fall inside a word, a number or a JSON string).
+    let answerParts: string[] = []
+    let continued = false
     while (i < messages.length) {
       const msg = messages[i]
       if (!msg || (msg.role === 'user' && !isInternalMessage(msg))) break
+      if (msg.role === 'user') continued = msg.content.startsWith(LENGTH_CONTINUATION_PREFIX)
       if (msg.role === 'assistant' && !isInternalMessage(msg)) {
         assistantMsgs.push(msg)
         turn.messages.push(msg)
+        answerParts = continued && answerParts.length ? [...answerParts, msg.content] : [msg.content]
+        continued = false
       }
       i++
     }
@@ -82,8 +92,7 @@ export function groupTurns(messages: AssistantMessage[]): Turn[] {
         turn.finalAnswer = only.content
       }
     } else if (assistantMsgs.length > 1) {
-      const last = assistantMsgs[assistantMsgs.length - 1]
-      if (last) turn.finalAnswer = last.content
+      turn.finalAnswer = answerParts.join('')
 
       // Aggregate segments from ALL assistant messages, not just the last.
       // The final summary message has the finalAnswer but often no segments
