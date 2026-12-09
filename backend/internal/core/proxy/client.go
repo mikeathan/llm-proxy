@@ -586,7 +586,7 @@ func (c *LLMClient) doRequest(ctx context.Context, kind, url string, headers htt
 			return resp, nil
 		}
 
-		b, _ := io.ReadAll(resp.Body)
+		b := providers.ReadErrorBody(resp.Body)
 		resp.Body.Close()
 		httpErr := &LLMHTTPError{Kind: kind, StatusCode: resp.StatusCode, Body: string(b)}
 		// An output-cap 400 is a deterministic capability failure: convert it

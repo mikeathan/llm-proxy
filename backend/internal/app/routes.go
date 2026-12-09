@@ -127,6 +127,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	})
 	hs.Admin = handlers.NewAdminHandlers(s.Runtime, s.AppCtx, s.Logger(), buildInfo, s.AppCtx.Orchestrator())
 	hs.System = handlers.NewSystemHandlers(s.AppCtx, s.Logger(), buildInfo)
+	hs.System.SetExitRequester(s.requestExit) // nil (no lifecycle) keeps the handler's direct exit
 	hs.Storage = handlers.NewStorageHandlers(s.StorageReport)
 	hs.Secrets = handlers.NewSecretsHandlers(s.AppCtx)
 	hs.Process = handlers.NewProcessHandlers(s.Runtime, s.AppCtx, s.Logger())

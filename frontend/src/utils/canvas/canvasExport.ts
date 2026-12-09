@@ -1,7 +1,6 @@
 import { CANVAS_FILE_SUFFIX, CANVAS_PNG_SCALE } from '../../constants/canvas'
 import type { CanvasExportFormat, CanvasKind, ExportedFile } from '../../types/canvas'
 import { parseScene } from './scene'
-import { buildWorld } from './sceneWorld'
 
 // A canvas as a file: its source (text that can be loaded again), a PNG of a drawing, or a model of a scene. The model exporters ship with three.js and are
 // fetched only when one is used (the build already holds a large chunk). A scene is exported from a fresh world at the start of its motion, without
@@ -30,6 +29,9 @@ async function rasterize(url: string): Promise<Blob> {
 async function exportScene(source: string, format: 'glb' | 'obj' | 'stl'): Promise<Blob> {
   const parsed = parseScene(source)
   if (!parsed.ok) throw new Error(parsed.problem)
+  // sceneWorld brings all of three.js: loaded here, when a scene is exported, never with the page (this module sits in
+  // the chat's static graph through CanvasView).
+  const { buildWorld } = await import('./sceneWorld')
   const built = buildWorld(parsed.scene)
   try {
     built.pose(0)

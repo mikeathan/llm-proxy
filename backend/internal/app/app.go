@@ -10,6 +10,7 @@ import (
 	"llm-proxy/internal/buildinfo"
 	"llm-proxy/internal/core/automation"
 	"llm-proxy/internal/core/runlane"
+	"llm-proxy/internal/platform/lifecycle"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/memory"
 	"llm-proxy/internal/platform/network"
@@ -24,6 +25,19 @@ type App struct {
 	dispatcher   *automation.Dispatcher
 	runLane      *runlane.Scheduler
 	serverCancel context.CancelFunc
+	// exit ends the app's context on a Restart request and keeps the code the process leaves with.
+	exit *lifecycle.Exit
+	done <-chan struct{}
+}
+
+// Done is closed when the app should shut down: the process was signalled, or something asked to exit (Restart).
+func (a *App) Done() <-chan struct{} {
+	return a.done
+}
+
+// ExitCode is the code the process should leave with after Shutdown: 0 on a signal, the asked code otherwise.
+func (a *App) ExitCode() int {
+	return a.exit.Code()
 }
 
 func (a *App) Handler() http.Handler {
@@ -109,6 +123,9 @@ func bindAddress(sys models.SystemConfig) string {
 }
 
 func New(ctx context.Context, dataMgr *storage.DataManager, logger logging.Logger, buildInfo *buildinfo.Info, recordEnabled bool, enableRuns bool) *App {
+	// Everything below is tethered to this context, so a Restart request ends it like a signal does, and Serve then
+	// runs the normal Shutdown (lifecycle package).
+	ctx, exit := lifecycle.WithExit(ctx)
 	// Before the connectors are built, so their startup webhook re-registration carries any secret created here.
 	ensureWebhookSecrets(dataMgr)
 	container := bootstrap(dataMgr, logger, recordEnabled, enableRuns)
@@ -160,6 +177,7 @@ func New(ctx context.Context, dataMgr *storage.DataManager, logger logging.Logge
 		go disp.Start(ctx)
 	}
 
+	svc.requestExit = exit.Request
 	router := buildHTTP(svc, container.Dispatcher, buildInfo)
 	bindAddr := ResolveBindAddr(dataMgr)
 
@@ -179,6 +197,8 @@ func New(ctx context.Context, dataMgr *storage.DataManager, logger logging.Logge
 		dispatcher:   container.Dispatcher,
 		runLane:      container.RunLane,
 		serverCancel: serverCancel,
+		exit:         exit,
+		done:         ctx.Done(),
 	}
 }
 

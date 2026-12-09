@@ -69,14 +69,17 @@ func TestAdminWipeoutHandler_SuccessStopsProcess(t *testing.T) {
 // TestAdminRestartHandler_ExitsNonZeroSoSupervisorRelaunches guards the
 // "Restart now never came back" bug: systemd (Restart=on-failure) and launchd
 // (KeepAlive SuccessfulExit=false) treat exit 0 as an intentional stop and do
-// not relaunch, so a restart must exit non-zero.
+// not relaunch, so a restart must exit non-zero. It also guards the clean path:
+// the restart asks the app to shut down (App.Shutdown drains runs, flushes
+// counters, stops model servers) instead of killing the process itself.
 func TestAdminRestartHandler_ExitsNonZeroSoSupervisorRelaunches(t *testing.T) {
 	orig := shutdownAfterResponse
-	exitCalled := make(chan int, 1)
-	shutdownAfterResponse = func(code int) { exitCalled <- code }
 	t.Cleanup(func() { shutdownAfterResponse = orig })
+	shutdownAfterResponse = func(int) { t.Error("restart must not exit the process directly; it asks for a clean shutdown") }
 
+	var asked []int
 	h := NewSystemHandlers(&mocks.MockAdminService{}, &mocks.MockLogger{}, &buildinfo.Info{})
+	h.SetExitRequester(func(code int) { asked = append(asked, code) })
 
 	req := httptest.NewRequest(http.MethodPost, "/admin/api/system/restart", nil)
 	rr := httptest.NewRecorder()
@@ -85,10 +88,25 @@ func TestAdminRestartHandler_ExitsNonZeroSoSupervisorRelaunches(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rr.Code)
 	}
+	if len(asked) != 1 || asked[0] == 0 {
+		t.Fatalf("restart must ask once for a non-zero exit; exit 0 is treated as a clean stop and never relaunched; asked %v", asked)
+	}
+}
+
+// Without a lifecycle wired (a test or a tool building handlers alone), Restart still restarts, the old way.
+func TestAdminRestartHandler_WithoutRequesterFallsBackToExit(t *testing.T) {
+	orig := shutdownAfterResponse
+	exitCalled := make(chan int, 1)
+	shutdownAfterResponse = func(code int) { exitCalled <- code }
+	t.Cleanup(func() { shutdownAfterResponse = orig })
+
+	h := NewSystemHandlers(&mocks.MockAdminService{}, &mocks.MockLogger{}, &buildinfo.Info{})
+	h.AdminRestartHandler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/admin/api/system/restart", nil))
+
 	select {
 	case code := <-exitCalled:
 		if code == 0 {
-			t.Fatal("restart must exit non-zero; exit 0 is treated as a clean stop and never relaunched")
+			t.Fatal("restart must exit non-zero")
 		}
 	case <-time.After(time.Second):
 		t.Fatal("expected the process-shutdown to be scheduled")

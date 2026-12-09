@@ -414,9 +414,8 @@ func (p *OpenAICompatibleProvider) ProbeChatModel(ctx context.Context, modelID s
 		return fmt.Errorf("model %q unreachable: %w", modelID, err)
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		msg := strings.TrimSpace(string(b))
+		msg := strings.TrimSpace(string(ReadErrorBody(resp.Body)))
 		if msg == "" {
 			msg = "(no response body)"
 		}

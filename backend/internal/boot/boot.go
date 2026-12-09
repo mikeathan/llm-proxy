@@ -163,9 +163,9 @@ func LogStartupRecording() {
 	logging.Info("Recording enabled — LLM responses saved under {data}/runs/")
 }
 
-// Serve launches the HTTP server in a goroutine and blocks until ctx is
-// cancelled, then performs a bounded graceful shutdown.
-func Serve(ctx context.Context, proxyApp *app.App, bindAddr, rootDir string) {
+// Serve launches the HTTP server in a goroutine and blocks until the app is told to stop (a signal, or a Restart
+// request), then performs a bounded graceful shutdown and returns the exit code the process should leave with.
+func Serve(proxyApp *app.App, bindAddr, rootDir string) int {
 	// The data folder says a server is running on it, so `llm-proxy auth …` can tell a setup code written to the wrong
 	// folder from one this server reads. A failure to write it must not stop the server.
 	if err := app.WriteServerMarker(rootDir, bindAddr); err != nil {
@@ -179,7 +179,7 @@ func Serve(ctx context.Context, proxyApp *app.App, bindAddr, rootDir string) {
 		}
 	}()
 
-	<-ctx.Done()
+	<-proxyApp.Done()
 	logging.Info("Shutting down...")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -190,6 +190,7 @@ func Serve(ctx context.Context, proxyApp *app.App, bindAddr, rootDir string) {
 	}
 
 	logging.Info("Exit complete")
+	return proxyApp.ExitCode()
 }
 
 // CheckPortAvailable verifies that the given TCP address is not already bound.

@@ -512,6 +512,8 @@ func (c *Container) initShellOrchestrator(s *AppServices) (shell.ShellProvider, 
 }
 
 type AppServices struct {
+	// requestExit asks the app to shut down cleanly and exit with a code (Restart in Settings); set by New.
+	requestExit            func(code int)
 	Runtime                llm.RuntimeManager
 	AppCtx                 *AppContext
 	dynamicTools           *toolregistry.StackTools

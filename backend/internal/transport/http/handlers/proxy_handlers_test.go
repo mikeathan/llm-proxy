@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -302,5 +303,41 @@ func TestEnsureModelProxyHandler_CountsAStreamThatWasAbortedHalfWay(t *testing.T
 	}()
 	if len(sink.calls) != 1 || sink.calls[0].Model != "qwen" {
 		t.Errorf("counted %+v", sink.calls)
+	}
+}
+
+// An outside caller's body is held in memory (the model name is read from it, and a cloud call rewrites it), so it is
+// bounded: one over the limit is refused with 413 before any model is started or any provider is called.
+func TestEnsureModelProxyHandler_RefusesOversizedBody(t *testing.T) {
+	rt := &fakeRuntime{instance: llm.ModelInstance{Name: "m", URL: "http://127.0.0.1:1/never"}}
+	body := `{"model":"m","messages":[{"role":"user","content":"` + strings.Repeat("a", maxInferenceBody) + `"}]}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	rr := httptest.NewRecorder()
+	NewProxyHandlers(rt).EnsureModelProxyHandler(rr, req)
+
+	if rr.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413: %s", rr.Code, rr.Body.String())
+	}
+	if rt.ensureCalls != 0 {
+		t.Fatalf("an oversized request must not start a model (EnsureModel called %d times)", rt.ensureCalls)
+	}
+}
+
+// A body under the limit still reaches the model whole, read once and handed on.
+func TestEnsureModelProxyHandler_BodyUnderTheLimitIsForwardedWhole(t *testing.T) {
+	var got string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		got = string(raw)
+	}))
+	defer upstream.Close()
+	host, portText, _ := strings.Cut(strings.TrimPrefix(upstream.URL, "http://"), ":")
+	port, _ := strconv.Atoi(portText)
+	rt := &fakeRuntime{instance: llm.ModelInstance{Name: "m", Host: host, Port: port}}
+	body := `{"model":"m","messages":[{"role":"user","content":"` + strings.Repeat("b", 1<<20) + `"}]}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	NewProxyHandlers(rt).EnsureModelProxyHandler(httptest.NewRecorder(), req)
+	if got != body {
+		t.Fatalf("upstream got %d bytes, want the whole %d-byte body", len(got), len(body))
 	}
 }

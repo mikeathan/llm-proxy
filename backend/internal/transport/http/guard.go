@@ -63,9 +63,14 @@ func sameOrigin(r *http.Request, cross *http.CrossOriginProtection) bool {
 	return cross.Check(r) == nil
 }
 
+// adminCSP refuses framing, and limits images to this server (plus data: and blob: pictures the UI draws itself). A
+// model answer can name an image on another server; the browser must not fetch it, because a prompt injection could put
+// a secret in its address. The markdown renderer already shows such an image as a link; this is the second layer.
+const adminCSP = "frame-ancestors 'none'; img-src 'self' data: blob:"
+
 func setBrowserHeaders(h http.Header, api bool) {
 	h.Set("X-Frame-Options", "DENY")
-	h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", adminCSP)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	if api {

@@ -32,6 +32,7 @@ harness checks the plan's own status line matches this table).
 
 | Plan | Status | Date | Related Specs | What's left |
 |------|--------|------|---------------|-------------|
+| [Service review fixes: clean restart, no image leaks, lighter first load, request caps](cross-cutting/service-review-fixes.md) | active | 2026-12-09 | SPEC-003, SPEC-005, SPEC-006 | One PR for the review's top findings (S1, X1, P1, X2, S3, S4); left: owner restart check on vertex |
 | [3D scene topics, taught only when a request needs them](assistant-ui/scene-topics-on-demand.md) | active | 2026-12-09 | SPEC-003, SPEC-012 | Built in PR #402: per-request topic note behind a chip, groups, text, paths, charts, builders, save and export, bloom and occlusion; left: a real-phone check |
 | [3D scene controls: handoff](assistant-ui/canvas-scene-controls-handoff-2026-12-09.md) | partial | 2026-12-09 | SPEC-003 | Zoom, reset, expand and a smaller inline size built and checked, not committed; left: a real-phone pinch check, the inline size call |
 | [Prompt placeholders: handoff](cross-cutting/prompt-placeholders-handoff-2026-12-09.md) | partial | 2026-12-09 | SPEC-012, SPEC-003 | Scene contract and tests built and checked, not committed; left: audit other profiles for code-owned words, more real scenes for framing |

@@ -490,8 +490,7 @@ func (h *DispatcherHandlers) UpdateWorkspaceConfig(w http.ResponseWriter, r *htt
 	}
 
 	var cfg models.WorkspaceConfig
-	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
-		respondError(w, http.StatusBadRequest, "invalid request")
+	if !decodeDispatcherJSON(w, r, &cfg) {
 		return
 	}
 
@@ -650,8 +649,7 @@ func (h *DispatcherHandlers) CreateWorkspace(w http.ResponseWriter, r *http.Requ
 	var req struct {
 		ID string `json:"id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondError(w, http.StatusBadRequest, "invalid request")
+	if !decodeDispatcherJSON(w, r, &req) {
 		return
 	}
 
@@ -771,8 +769,7 @@ func (h *DispatcherHandlers) WriteWorkspaceFile(w http.ResponseWriter, r *http.R
 	var req struct {
 		Content string `json:"content"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondError(w, http.StatusBadRequest, "invalid request")
+	if !decodeDispatcherJSON(w, r, &req) {
 		return
 	}
 
@@ -790,8 +787,7 @@ func (h *DispatcherHandlers) UpdateAutomation(w http.ResponseWriter, r *http.Req
 	}
 
 	var auto models.Automation
-	if err := json.NewDecoder(r.Body).Decode(&auto); err != nil {
-		respondError(w, http.StatusBadRequest, "invalid request")
+	if !decodeDispatcherJSON(w, r, &auto) {
 		return
 	}
 
@@ -849,8 +845,7 @@ func (h *DispatcherHandlers) CreateAutomation(w http.ResponseWriter, r *http.Req
 	}
 
 	var auto models.Automation
-	if err := json.NewDecoder(r.Body).Decode(&auto); err != nil {
-		respondError(w, http.StatusBadRequest, "invalid request")
+	if !decodeDispatcherJSON(w, r, &auto) {
 		return
 	}
 
@@ -1099,4 +1094,24 @@ func (h *DispatcherHandlers) PreviewSchedule(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	respondJSON(w, automation.PreviewSchedule(req.Trigger, time.Now(), req.Count))
+}
+
+// maxDispatcherJSONBody bounds a dispatcher request body (a workspace config, an automation, a task file's text). A
+// body is decoded into memory, so without a limit a caller could make the service hold any amount.
+const maxDispatcherJSONBody = 8 << 20
+
+// decodeDispatcherJSON decodes the request body into v, refusing one over maxDispatcherJSONBody with 413 and an
+// unreadable one with 400. It reports whether the handler may go on.
+func decodeDispatcherJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxDispatcherJSONBody)).Decode(v)
+	if err == nil {
+		return true
+	}
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		respondError(w, http.StatusRequestEntityTooLarge, "request body too large")
+		return false
+	}
+	respondError(w, http.StatusBadRequest, "invalid request")
+	return false
 }

@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -115,15 +116,21 @@ func TestGuard_SecurityHeaders(t *testing.T) {
 	api := do(h, http.MethodGet, "/admin/api/state", nil).Header()
 	for k, want := range map[string]string{
 		"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-		"Content-Security-Policy": "frame-ancestors 'none'", "Cache-Control": "no-store",
+		"Content-Security-Policy": adminCSP, "Cache-Control": "no-store",
 	} {
 		if got := api.Get(k); got != want {
 			t.Errorf("/admin/api %s = %q, want %q", k, got, want)
 		}
 	}
 	shell := do(h, http.MethodGet, "/admin/", nil).Header()
-	if shell.Get("X-Frame-Options") != "DENY" || shell.Get("Content-Security-Policy") != "frame-ancestors 'none'" {
+	if shell.Get("X-Frame-Options") != "DENY" || shell.Get("Content-Security-Policy") != adminCSP {
 		t.Errorf("the shell must refuse framing too: %v", shell)
+	}
+	// A model answer that names an image on another server must not make the browser fetch it (a prompt injection
+	// could put a secret in the address); the markdown renderer turns it into a link, and the CSP is the second layer.
+	csp := shell.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "frame-ancestors 'none'") || !strings.Contains(csp, "img-src 'self' data: blob:") {
+		t.Errorf("CSP = %q, want framing refused and images limited to this server", csp)
 	}
 	if shell.Get("Cache-Control") == "no-store" {
 		t.Error("the shell's assets may be cached")
