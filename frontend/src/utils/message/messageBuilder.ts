@@ -6,6 +6,7 @@ import { getToolCallPayload, getToolResPayload, getViolationPayload } from '../d
 import type { InsetPhase } from '../../types/inset'
 import type { MessageBuilderOptions } from '../../types/message'
 import { MODEL_BUSY_NOTICE, MODEL_STARTING_NOTICE, STUCK_RESTART_NOTICE, TRANSPORT_ERROR_LABEL, UPSTREAM_RETRYING_TEMPLATE } from '../../constants/labels'
+import { LENGTH_CONTINUATION_PREFIX } from './turnGrouper'
 
 // Tool-call markup patterns, hoisted to module scope: stripToolCallXml runs on
 // every stream event (10–100/sec during a stream) and the finalize guard on
@@ -370,6 +371,14 @@ export function useMessageBuilder(
         // the answer itself so completion never depends on a follow-up
         // lifecycle/HTTP signal that may not arrive for some models.
         const msg = ev.payload as AssistantMessage
+        // The backend's note after an answer was cut by the output cap: the fragment just shown was not the whole answer, so
+        // the turn stays open and the note is kept between the fragments for groupTurns to join them (as a reload does).
+        if (msg.role === 'user' && msg.content.startsWith(LENGTH_CONTINUATION_PREFIX)) {
+          finalized = false
+          messages.value.push(msg)
+          phase.value = 'generating' // done is terminal for setPhase, and the first fragment finalized the turn
+          return
+        }
         if (msg.role === 'assistant' && msg.content && !containsToolCallMarkup(msg.content) && (!msg.tool_calls || msg.tool_calls.length === 0)) {
           if (!finalized && (phase.value === 'thinking' || phase.value === 'working' || phase.value === 'idle')) {
             setPhase('generating')

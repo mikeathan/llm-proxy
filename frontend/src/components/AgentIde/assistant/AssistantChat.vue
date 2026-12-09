@@ -636,7 +636,6 @@ const handleDeleteGroup = async (ids: string[]) => {
         :queued="queuedText"
         :model-note="modelNote"
         :workspace-id="workspaceId"
-        v-model:scene="sceneOn"
         @send="handleSend"
         @unqueue="messageQueue.remove()"
         @cancel="cancel"

@@ -77,13 +77,20 @@ describe('RunSettings', () => {
     expect(mountSettings({ disabled: true }).get('[data-test="run-settings"]').attributes('disabled')).toBeDefined()
   })
 
-  it('has a 3D scene switch that reports its toggle, so a phone without the composer chip can reach it', async () => {
+  it('has a 3D scene switch that reports its toggle, the one place to turn it on', async () => {
     const w = mountSettings({ profile: 'research' })
     await w.get('[data-test="run-settings"]').trigger('click')
     expect(w.text()).toContain('3D scenes')
     const toggle = w.findAll('input[type="checkbox"]').find((el) => (el.element.closest('div')?.textContent ?? '').includes('scene extras'))
     await (toggle ?? w.get('input[type="checkbox"]')).setValue(true)
     expect(w.emitted('update:scene')?.[0]).toEqual([true])
+  })
+
+  it('says on the button when the 3D scene extras are on, so a closed menu still shows it', () => {
+    const button = mountSettings({ scene: true }).get('[data-test="run-settings"]')
+    expect(button.text()).toBe('General · 3D')
+    expect(button.attributes('aria-label')).toContain('3D scene extras on')
+    expect(mountSettings().get('[data-test="run-settings"]').text()).toBe('General')
   })
 
   // The "Use helpers" row: shown when the profile names helpers, enabled when the server says they can run.

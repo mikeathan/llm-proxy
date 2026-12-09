@@ -27,10 +27,13 @@ everyday chat costs nothing (the always-on line stays at the core, 473 character
    expanded phone test, so occlusion is for a picture drawn once.
 6. **The scene lives in the workspace and exports.** `canvases/<key>` via the workspace write, plus PNG, GLB, OBJ, STL and source (`canvasExport.ts`, exporters loaded on use).
 
+## Amendment 2026-12-09: animated 2D artwork uses the same pattern
+`AnimationNote` (about 400 characters) is added to the model's copy of a message that asks for animated artwork: an animation word (animate, animated, animation, gif) beside an art word (svg, drawing, image, logo, icon...), or "animate it" after an `svg` answer, or an edit of an svg that holds `<animate` or `@keyframes`. A 3D scene context (words, a scene answer or the switch) takes over, so the two notes never share a message. An svg answer is found by its `<svg` markup, not its fence word. It is conditional ("if you draw it") so a coding question that trips the gate is not told to draw. An `<img>` plays SMIL and CSS keyframes (checked in a real browser), so the note names both. Chat canvases that move stay inline; PNG export is a still.
+
 ## Alternatives considered
 - **A `scene_reference` tool:** charges every request or adds a round trip.
 - **Phrase matching inside the gate:** not needed; all topics fit.
-- **Keyword triggers on the user's text:** generic words over-trigger; the vendors route by model or an explicit user control, and we offer the control (the chip).
+- **Keyword triggers on the user's text:** generic words over-trigger; the vendors route by model or an explicit user control, and we offer the control (the chip). For animation there is no switch: the same words-and-context gate is the only trigger.
 
 ## Links
 Amends ADR-0125 and ADR-0128; builds on ADR-0126, ADR-0127. Plan `docs/PLANS/assistant-ui/scene-topics-on-demand.md`; SPEC-003 changelog 2.116; learnings `docs/learnings/admin-ui.md`.

@@ -453,7 +453,10 @@ func (s *runSession) maybeContinueTruncated(turnMsg proxy.Message, parseErr *pro
 	s.finalize.truncatedParts = append(s.finalize.truncatedParts, content)
 	s.history = append(s.history, turnMsg)
 	s.agent.notify(EventMessage, turnMsg)
-	s.history = append(s.history, proxy.Message{Role: proxy.UserRole, Content: prompts.LengthContinuationPrompt})
+	note := proxy.Message{Role: proxy.UserRole, Content: prompts.LengthContinuationPrompt}
+	s.history = append(s.history, note)
+	// The live chat is told too: the fragment above is not the whole answer, and the next reply carries it on.
+	s.agent.notify(EventMessage, note)
 	s.agent.deps.Logger.Warn("final answer truncated (finish_reason=length), nudging continuation",
 		"content_chars", len(content),
 		"continuation", s.finalize.lengthContinuationCount,

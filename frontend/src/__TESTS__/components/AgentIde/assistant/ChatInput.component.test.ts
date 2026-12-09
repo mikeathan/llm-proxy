@@ -29,19 +29,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('ChatInput 3D scene chip', () => {
-  it('is a pressed-state button in the tools row that reports its toggle', async () => {
-    const w = mountInput()
-    const chip = w.get('[data-test="scene-chip"]')
-    expect(chip.attributes('aria-pressed')).toBe('false')
-    expect(chip.text()).toContain('3D scene')
-    await chip.trigger('click')
-    expect(w.emitted('update:scene')?.[0]).toEqual([true])
-  })
-  it('shows as pressed while the scene switch is on', async () => {
-    const w = mount(ChatInput, { props: { loading: false, inputMessage: '', scene: true }, global: { stubs: { Icon: true, teleport: true } }, attachTo: document.body })
-    mounted.push(w)
-    expect(w.get('[data-test="scene-chip"]').attributes('aria-pressed')).toBe('true')
+describe('ChatInput 3D scene switch', () => {
+  it('is not a chip in the tools row: it lives in the run settings next to the agent', () => {
+    expect(mountInput().find('[data-test="scene-chip"]').exists()).toBe(false)
   })
 })
 

@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { buildSegmentsFromHistory, groupTurns } from '../../../utils/message/turnGrouper'
 import type { AssistantMessage } from '../../../types/assistant'
+import { parseScene } from '../../../utils/canvas/scene'
+import { splitCanvasBlocks } from '../../../utils/canvas/canvasBlocks'
+
+const CONTINUE = '[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]'
 
 describe('buildSegmentsFromHistory', () => {
   it('maps a persisted terminal error to an error segment', () => {
@@ -87,5 +91,35 @@ describe('groupTurns with run records', () => {
     ])
     expect(turns[0]!.run).toBeUndefined()
     expect(turns[1]!.run).toEqual(run)
+  })
+})
+
+// A final answer cut off by the output cap is stored as separate fragments with the continuation prompt between them.
+// The chat shows them as ONE answer: a scene fence cut mid-array must reach the canvas whole, not as two broken halves.
+describe('groupTurns length-continued answers', () => {
+  const scene = '{"lighting":"sunset","objects":[{"shape":"box","size":[1,2,3],"material":"matte"}]}'
+  const cut = scene.indexOf('"mat') + 4 // inside a string value
+  it('stitches the fragments into one final answer a scene canvas can read', () => {
+    const messages: AssistantMessage[] = [
+      { role: 'user', content: 'make a scene' },
+      { role: 'assistant', content: '' },
+      { role: 'user', content: 'SYSTEM: Your last reply was empty.\n\nIf you need a tool, call it.' },
+      { role: 'assistant', content: '```scene\n' + scene.slice(0, cut) },
+      { role: 'user', content: CONTINUE },
+      { role: 'assistant', content: scene.slice(cut) + '\n```\n\nA box.' },
+    ]
+    const [turn] = groupTurns(messages)
+    expect(turn!.finalAnswer).toBe('```scene\n' + scene + '\n```\n\nA box.')
+    const canvas = splitCanvasBlocks(turn!.finalAnswer).find((x) => x.type === 'canvas')
+    expect(canvas && canvas.type === 'canvas' && parseScene(canvas.source).ok).toBe(true)
+  })
+  it('does not merge two answers separated by any other control message', () => {
+    const messages: AssistantMessage[] = [
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: 'first try' },
+      { role: 'user', content: 'SYSTEM: Your last reply was empty.' },
+      { role: 'assistant', content: 'second try' },
+    ]
+    expect(groupTurns(messages)[0]!.finalAnswer).toBe('second try')
   })
 })

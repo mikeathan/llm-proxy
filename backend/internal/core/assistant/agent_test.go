@@ -5085,6 +5085,25 @@ func TestHandleTextTurn_LengthTruncationNudgesContinuation(t *testing.T) {
 	}
 }
 
+// The chat's live view must see the continuation note after the cut fragment (it is the cue that the answer is not finished, and
+// that the next reply carries it on), in the same order as the stored history.
+func TestHandleTextTurn_LengthTruncationNotifiesTheNote(t *testing.T) {
+	var got []proxy.Message
+	agent := NewAgent(&MockClient{}, &MockProvider{}, &MockEngine{}, AgentOptions{Observer: func(ev AgentEvent) {
+		if m, ok := ev.Payload.(proxy.Message); ok && ev.Type == EventMessage {
+			got = append(got, m)
+		}
+	}})
+	s := newRunSession(agent, context.Background(), []proxy.Message{{Role: proxy.UserRole, Content: "go"}, {Role: proxy.ToolRole, Content: "ok"}})
+	agent.runS = s
+	if _, _, err := s.handleTextTurn(proxy.Message{Role: proxy.AssistantRole, Content: "# Report\n## 1. Filesystem\nlisted files...", FinishReason: "length"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Role != proxy.AssistantRole || got[1].Role != proxy.UserRole || got[1].Content != prompts.LengthContinuationPrompt {
+		t.Errorf("want the fragment then the continuation note, got %+v", got)
+	}
+}
+
 // TestHandleTextTurn_LengthContinuationBounded verifies the continuation nudge
 // stops after lengthContinuationMax — a model that keeps hitting the output
 // cap cannot push the run past the bound.

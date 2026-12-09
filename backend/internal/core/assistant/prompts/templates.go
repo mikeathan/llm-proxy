@@ -922,6 +922,11 @@ const (
 	SubagentErrRunLimit      = "this conversation has already delegated %d tasks in this turn, the most allowed; finish with what you have"
 )
 
+// AnimationNote is added to the model's copy of a message that asks for animated artwork (the chat package decides which): how
+// motion works in an svg block. It is conditional so a coding question that trips the gate is not told to draw. Chat images are
+// drawn by an <img>, which plays SMIL and CSS keyframes and runs no script (checked in a real browser, 2026-12-09).
+const AnimationNote = ContextNotePrefix + " Animated artwork: if you draw it, use one svg block (with a viewBox) and put the motion inside it, with SMIL (<animate>, <animateTransform>, <animateMotion>, repeatCount=\"indefinite\") or CSS @keyframes in a <style>. It is shown as an image: no script, no hover or click, no outside files. A GIF or video cannot be made here.]"
+
 // HelpersNote is added to the model's copy of a message whose user switched on helpers (the composer's "Use helpers"),
 // in the same form as the local-time note: context, not something the user wrote.
 const HelpersNote = ContextNotePrefix + " The user switched on helpers for this message: hand each independent part of the task to a helper with delegate_task, one task per part, each written to stand alone, then answer from their summaries.]"

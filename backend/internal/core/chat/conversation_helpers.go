@@ -332,6 +332,57 @@ func withSceneNote(history []proxy.Message, switchedOn bool) []proxy.Message {
 	return out
 }
 
+// Animated artwork is asked for with an animation word beside an art word, or with "animate" alone after an svg answer. Generic words are
+// left out on purpose: "animated movies" and "an image of" alone are not it.
+var (
+	animationWords = regexp.MustCompile(`(?i)\banimat(?:e|es|ed|ing|ion|ions)\b|\bgif\b`)
+	artWords       = regexp.MustCompile(`(?i)\bsvg\b|\bartwork\b|\billustrations?\b|\bdrawings?\b|\bpictures?\b|\bimages?\b|\bgraphics?\b|\bicons?\b|\blogos?\b|\bstickers?\b|\bcartoons?\b|\bbanners?\b|\b2d\b`)
+	// An svg answer is found by its markup, not its fence word: models fence svg as xml or html too (canvasBlocks.ts does the same).
+	svgMarkup = regexp.MustCompile(`(?i)<svg[\s>/]`)
+	movingSVG = regexp.MustCompile(`<animate|@keyframes`)
+)
+
+// lastAssistantAnswer is the content of the newest non-empty assistant message before the last message, or "".
+func lastAssistantAnswer(history []proxy.Message) string {
+	for i := len(history) - 2; i >= 0; i-- {
+		if history[i].Role == proxy.AssistantRole && history[i].Content != "" {
+			return history[i].Content
+		}
+	}
+	return ""
+}
+
+// animationWanted says whether the last message is about animated 2D artwork: the user's own words ask for it (an animation word beside an
+// art word, or beside an svg in the last answer), or the last answer was a moving svg (an edit). Only the last answer counts, so a later
+// turn of the chat does not pay for it.
+func animationWanted(history []proxy.Message) bool {
+	last := len(history) - 1
+	if last < 0 || history[last].Role != proxy.UserRole {
+		return false
+	}
+	text := prompts.StripContextNotes(history[last].Content)
+	answer := lastAssistantAnswer(history)
+	hasSVG := svgMarkup.MatchString(answer)
+	if animationWords.MatchString(text) && (artWords.MatchString(text) || hasSVG) {
+		return true
+	}
+	return hasSVG && movingSVG.MatchString(answer)
+}
+
+// withAnimationNote returns history with the animation note appended to the last user message when animationWanted, for the model only,
+// like withSceneNote. A 3D scene takes over (sceneWanted, which also holds while the scene switch is on): the two notes never land on
+// one message, which keeps a small window's request inside its size. A message that is not about animated artwork is unchanged.
+func withAnimationNote(history []proxy.Message, sceneSwitchOn bool) []proxy.Message {
+	if sceneWanted(history, sceneSwitchOn) || !animationWanted(history) {
+		return history
+	}
+	last := len(history) - 1
+	out := make([]proxy.Message, len(history))
+	copy(out, history)
+	out[last].Content += "\n\n" + prompts.AnimationNote
+	return out
+}
+
 // withLocalTime returns history with the user's local time appended to the last
 // user message, for the model only: the stored session is not touched, so the
 // note is current on every turn however long the conversation has been open.
