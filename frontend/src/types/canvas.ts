@@ -14,6 +14,9 @@ export type CanvasSegment =
   | { type: 'markdown'; text: string }
   | { type: 'canvas'; kind: CanvasKind; source: string }
 
+/** A file a canvas can be exported as besides its own picture: `source` is the text it was written in. */
+export type CanvasExportFormat = 'glb' | 'obj' | 'stl' | 'png' | 'source'
+
 export type SceneShape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane'
   /** Extras taught only to a message about a scene (ADR-0129); `wedge` is made only by a pie chart, never named by a model. */
   | 'group' | 'text' | 'extrude' | 'lathe' | 'tube' | 'wedge'

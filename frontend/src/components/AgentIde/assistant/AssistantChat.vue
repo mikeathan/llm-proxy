@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onMounted, onBeforeUnmount, provide, toRef } from "vue";
 import { usePinCanvas } from "../../../composables/canvas/usePinCanvas";
-import { CANVAS_PIN } from "../../../constants/canvas";
+import { CANVAS_PIN, CANVAS_SAVE } from "../../../constants/canvas";
+import { useSaveCanvas } from "../../../composables/canvas/useSaveCanvas";
 import { useAssistant } from "../../../composables/assistant/useAssistant";
 import { useMessageQueue } from "../../../composables/assistant/useMessageQueue";
 import { peekDraft, stashDraft } from "../../../composables/assistant/useComposerDraft";
@@ -67,6 +68,7 @@ const emit = defineEmits<{
 
 // A canvas in an answer can be pinned to the dashboard: the answer's viewer asks, and the file goes to this chat's workspace.
 provide(CANVAS_PIN, usePinCanvas(() => props.workspaceId).pin);
+provide(CANVAS_SAVE, useSaveCanvas(() => props.workspaceId).save);
 
 // The session list becomes a slide-over below `sm`.
 const { breakpoint } = useResponsiveLayout();

@@ -41,6 +41,40 @@ test('an answer draws its svg, diagrams and 3D scene as images, and says why a b
   for (let i = 0; i < 4; i++) await lookAt(images.nth(i), info, `canvas-${i}`)
 })
 
+// Exports in a real browser: a PNG of an SVG and of a Mermaid diagram (an image can taint a canvas, so only a browser proves it does not), a model file of a scene,
+// and the source as text.
+test('a canvas exports as a PNG, a model file and its source', async ({ page }) => {
+  await mockAdminApi(page, {
+    answers: {
+      '/dispatcher/workspaces': [{ id: WORKSPACE }],
+      [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'pictures', updated_at: '2026-12-08T09:00:00Z', source: 'manual' }],
+      [`/conversation/sessions/${WORKSPACE}/${CONV}`]: HISTORY,
+      '/active-runs': { holders: [], queued: [], lanes: [] },
+    },
+  })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
+  const views = page.locator('[data-test="canvas-view"]')
+  await expect(page.locator('[data-test="canvas-view"] img')).toHaveCount(4, { timeout: 30_000 })
+  const download = async (view: number, format: string) => {
+    const [d] = await Promise.all([page.waitForEvent('download'), views.nth(view).locator(`[data-test="canvas-export-${format}"]`).click()])
+    const path = await d.path()
+    return { name: d.suggestedFilename(), bytes: readFileSync(path) }
+  }
+  const png = await download(0, 'png')
+  expect(png.name).toBe('drawing.png')
+  expect(png.bytes.subarray(1, 4).toString()).toBe('PNG')
+  const diagram = await download(1, 'png')
+  expect(diagram.name).toBe('diagram.png')
+  expect(diagram.bytes.subarray(1, 4).toString()).toBe('PNG')
+  const glb = await download(3, 'glb')
+  expect(glb.name).toBe('scene.glb')
+  expect(glb.bytes.subarray(0, 4).toString()).toBe('glTF')
+  const source = await download(3, 'source')
+  expect(source.name).toBe('scene.scene.json')
+  expect(JSON.parse(source.bytes.toString()).objects).toHaveLength(3)
+})
+
 // A real answer (vertex, 2026-12-09): the solar system as a bare list of 24 solids, a ring and far stars. It was refused once for lacking
 // "objects"; it must now draw, and a person can see by eye (the screenshot) whether the planets and Saturn's ring still read.
 test('a solar system written as a bare list draws as an image', async ({ page }, info) => {

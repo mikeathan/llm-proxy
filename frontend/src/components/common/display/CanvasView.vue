@@ -2,8 +2,9 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, toRef, watch } from 'vue'
 import BaseButton from '../buttons/BaseButton.vue'
 import { useCanvasImage } from '../../../composables/canvas/useCanvasImage'
+import { useCanvasExport } from '../../../composables/canvas/useCanvasExport'
 import { useLiveScene } from '../../../composables/canvas/useLiveScene'
-import { APP_ROOT_ID, CANVAS_DOWNLOAD_LABEL, CANVAS_DRAWING, CANVAS_LABELS, CANVAS_PIN, CANVAS_PINNED_LABEL, CANVAS_PIN_LABEL, CANVAS_SOURCE_LABEL, SCENE_CLOSE, SCENE_DRAG_HINT, SCENE_EXPANDED_LABEL, SCENE_EXPAND, SCENE_HINT_MS, SCENE_RESET, SCENE_TURN_LEFT, SCENE_TURN_RIGHT, SCENE_TURN_STEP, SCENE_WHEEL_HINT, SCENE_ZOOM_IN, SCENE_ZOOM_OUT, SCENE_ZOOM_STEP } from '../../../constants/canvas'
+import { APP_ROOT_ID, CANVAS_DOWNLOAD_LABEL, CANVAS_DRAWING, CANVAS_LABELS, CANVAS_EXPORT_LABELS, CANVAS_PIN, CANVAS_PINNED_LABEL, CANVAS_SAVE, CANVAS_SAVE_LABEL, canvasExportTitle, CANVAS_PIN_LABEL, CANVAS_SOURCE_LABEL, SCENE_CLOSE, SCENE_DRAG_HINT, SCENE_EXPANDED_LABEL, SCENE_EXPAND, SCENE_HINT_MS, SCENE_RESET, SCENE_TURN_LEFT, SCENE_TURN_RIGHT, SCENE_TURN_STEP, SCENE_WHEEL_HINT, SCENE_ZOOM_IN, SCENE_ZOOM_OUT, SCENE_ZOOM_STEP } from '../../../constants/canvas'
 import type { CanvasKind } from '../../../types/canvas'
 
 // One canvas: a diagram, an SVG picture or a 3D scene a model wrote (or a workspace file holds), drawn as an image. Nothing the
@@ -76,6 +77,20 @@ function turnBy(direction: 1 | -1) {
   else rotate(direction)
 }
 
+// Save to workspace and the exports are offered on a canvas in an answer: the save only where the chat provides it (it needs a workspace).
+const saveCanvas = props.variant === 'answer' ? inject(CANVAS_SAVE, undefined) : undefined
+const saving = ref(false)
+async function saveToWorkspace() {
+  if (!saveCanvas || saving.value) return
+  saving.value = true
+  try {
+    await saveCanvas({ kind: props.kind, source: props.source })
+  } finally {
+    saving.value = false
+  }
+}
+const { formats, busy: exporting, run: exportAs } = useCanvasExport(toRef(props, 'kind'), toRef(props, 'source'), url)
+
 // Pin is offered only where the chat provides it, and only on a canvas in an answer. It reads Pinned only once the pin has succeeded.
 const pinCanvas = props.variant === 'answer' ? inject(CANVAS_PIN, undefined) : undefined
 const pinning = ref(false)
@@ -120,6 +135,10 @@ async function pin() {
     <figcaption v-if="variant !== 'card'" class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span v-if="variant === 'answer'" class="font-mono text-[length:var(--text-micro)] uppercase text-faint">{{ label }}</span>
       <a v-if="url" :href="url" :download="download" class="font-mono text-[length:var(--text-small)] text-muted hover:text-primary" data-test="canvas-download" @click="saveView">{{ CANVAS_DOWNLOAD_LABEL }}</a>
+      <template v-if="variant === 'answer' && url">
+        <button v-for="format in formats[kind]" :key="format" type="button" class="canvas-export" :disabled="exporting !== null" :title="canvasExportTitle(format)" :aria-label="canvasExportTitle(format)" :data-test="`canvas-export-${format}`" @click="exportAs(format)">{{ CANVAS_EXPORT_LABELS[format] }}</button>
+        <BaseButton v-if="saveCanvas" variant="secondary" size="sm" :disabled="saving" :loading="saving" data-test="canvas-save" @click="saveToWorkspace">{{ CANVAS_SAVE_LABEL }}</BaseButton>
+      </template>
       <BaseButton v-if="pinCanvas && url" variant="secondary" size="sm" :disabled="pinned || pinning" :loading="pinning" data-test="canvas-pin" @click="pin">
         {{ pinned ? CANVAS_PINNED_LABEL : CANVAS_PIN_LABEL }}
       </BaseButton>
@@ -163,6 +182,8 @@ async function pin() {
 .canvas-hint { @apply pointer-events-none absolute left-1/2 top-2 m-0 -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-sm)] bg-surface/90 px-2 py-1 font-mono text-[length:var(--text-small)] text-secondary; }
 .canvas-img { @apply w-full; aspect-ratio: 1040 / 650; }
 .canvas-img { @apply m-0 h-auto max-w-full; }
+.canvas-export { @apply cursor-pointer font-mono text-[length:var(--text-small)] text-muted hover:text-primary disabled:cursor-wait disabled:opacity-60; }
+@media (pointer: coarse) { .canvas-export { @apply min-h-11 px-1; } }
 .canvas-source summary { @apply py-0.5; }
 .canvas-pre { @apply m-0 mt-1 max-h-64 overflow-auto font-mono text-[12px] leading-[1.5] text-secondary; }
 </style>

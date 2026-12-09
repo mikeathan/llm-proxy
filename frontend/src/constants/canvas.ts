@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue'
-import type { CanvasKind, CanvasSource, SceneLighting, SceneMaterial, SceneShape } from '../types/canvas'
+import type { CanvasExportFormat, CanvasKind, CanvasSource, SceneLighting, SceneMaterial, SceneShape } from '../types/canvas'
 
 // Limits and words of the canvas renderer (ADR-0117). Everything a canvas draws came from a model, so each source is bounded.
 
@@ -117,3 +117,16 @@ export const SCENE_MATERIAL_ALIASES: Readonly<Record<string, string>> = {
 export const SCENE_LIGHTING_ALIASES: Readonly<Record<string, string>> = {
   default: 'studio', day: 'studio', daylight: 'studio', bright: 'studio', dusk: 'sunset', evening: 'sunset', warm: 'sunset', dawn: 'sunset', dark: 'night', moon: 'night', moonlight: 'night',
 }
+
+/** The workspace save (no pin): the assistant chat provides it, and answers the saved path, or null when it failed. */
+export const CANVAS_SAVE: InjectionKey<(canvas: CanvasSource) => Promise<string | null>> = Symbol('canvas-save')
+export const CANVAS_SAVE_LABEL = 'Save to workspace'
+export const CANVAS_SAVED_TOAST = (path: string) => `Saved to ${path}`
+export const CANVAS_SAVE_FAILED = 'The canvas could not be saved.'
+/** What each kind can be exported as besides its own Download (the picture): a model file for a scene, a PNG for a drawing, and always the source, which can be loaded again. */
+export const CANVAS_EXPORTS: Readonly<Record<CanvasKind, readonly CanvasExportFormat[]>> = { scene: ['glb', 'obj', 'stl', 'source'], svg: ['png', 'source'], mermaid: ['png', 'source'] }
+export const CANVAS_EXPORT_LABELS: Readonly<Record<CanvasExportFormat, string>> = { glb: 'GLB', obj: 'OBJ', stl: 'STL', png: 'PNG', source: 'Source' }
+export const canvasExportTitle = (format: CanvasExportFormat) => format === 'source' ? 'Download the source file, which can be loaded again' : `Download as ${CANVAS_EXPORT_LABELS[format]}`
+export const CANVAS_EXPORT_FAILED = 'The canvas could not be exported.'
+/** A PNG of a drawing is this many times its own pixel size, so it stays sharp. */
+export const CANVAS_PNG_SCALE = 2
