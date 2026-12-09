@@ -12,6 +12,7 @@ const FULL_TURN = 360
 export function useCanvasImage(kind: Ref<CanvasKind>, source: Ref<string>) {
   const url = ref<string | null>(null)
   const problem = ref<string | null>(null)
+  const note = ref<string | null>(null)
   const drawing = ref(true)
   const turn = ref(0)
   let latest = 0
@@ -25,6 +26,7 @@ export function useCanvasImage(kind: Ref<CanvasKind>, source: Ref<string>) {
     if (!alive || mine !== latest) return
     url.value = image.ok ? image.url : null
     problem.value = image.ok ? null : image.problem
+    note.value = image.ok ? image.note ?? null : null
     drawing.value = false
   }
 
@@ -34,5 +36,5 @@ export function useCanvasImage(kind: Ref<CanvasKind>, source: Ref<string>) {
     turn.value = (turn.value + direction * SCENE_TURN_STEP + FULL_TURN) % FULL_TURN
     void draw()
   }
-  return { url, problem, drawing, turn, rotate }
+  return { url, problem, note, drawing, turn, rotate }
 }

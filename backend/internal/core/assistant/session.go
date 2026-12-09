@@ -154,6 +154,7 @@ type sieveState struct {
 type promptState struct {
 	memoryFlushSent      bool                 // prevents repeated pre-sieve nudges across turns
 	memoryBlock          string               // frozen <memory> block for the whole run (hot_memory.go)
+	memoryCap            int                  // the run's cap on the memory block and recall together, fixed with it (elasticMemoryChars); 0 before the snapshot
 	hotIDs               map[int64]bool       // facts in memoryBlock, so recall does not repeat them
 	indexShown           []memory.MemoryEntry // the index facts that made it into memoryBlock, for crediting the ones the answer read (index_credit.go)
 	recallBlock          string               // frozen <recalled_memory> block for the run's user message (recall_memory.go)

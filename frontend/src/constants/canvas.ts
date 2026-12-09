@@ -28,6 +28,8 @@ export const CANVAS_PIN_LABEL = 'Pin to dashboard'
 export const CANVAS_PINNED_LABEL = 'Pinned'
 export const CANVAS_SOURCE_LABEL = 'Source'
 export const CANVAS_MERMAID_FAILED = 'The diagram could not be drawn. Its source is below.'
+export const sceneSkippedNote = (n: number) => `${n} ${n === 1 ? 'object' : 'objects'} with no known shape ${n === 1 ? 'was' : 'were'} left out.`
+export const sceneCroppedNote = (n: number) => `${n} far-off ${n === 1 ? 'object is' : 'objects are'} outside the picture.`
 export const CANVAS_SCENE_NO_WEBGL = 'This browser cannot draw 3D scenes.'
 /** The scene picture's size in pixels, its field of view and its light's colour. */
 export const SCENE_VIEW = { width: 800, height: 500, fov: 45, sun: 0xffffff } as const
@@ -51,7 +53,13 @@ export const CANVAS_CARD_COLS = 6
 export const CANVAS_PIN: InjectionKey<(canvas: CanvasSource) => Promise<boolean>> = Symbol('canvas-pin')
 export const CANVAS_DOWNLOAD_LABEL = 'Download'
 export const CANVAS_MIN_SIZE = 0.01
-/** Words a model may use for a shape, mapped to the ones the scene knows. */
-export const SCENE_SHAPE_ALIASES: Readonly<Record<string, string>> = { cube: 'box', ball: 'sphere', circle: 'sphere' }
+/** Words a model may use for a shape, mapped to the ones the scene knows. Held equal to backend/internal/core/assistant/prompts/scene_contract.json by scenePrompt.test.ts. */
+export const SCENE_SHAPE_ALIASES: Readonly<Record<string, string>> = {
+  cube: 'box', cuboid: 'box', block: 'box', brick: 'box', ball: 'sphere', circle: 'sphere', globe: 'sphere', orb: 'sphere', ellipsoid: 'sphere',
+  ring: 'torus', donut: 'torus', tube: 'cylinder', pipe: 'cylinder', disc: 'cylinder', disk: 'cylinder', pyramid: 'cone',
+}
 /** How much room round the scene the camera leaves (1 is edge to edge). */
 export const SCENE_FRAME_MARGIN = 0.85
+/** From this many solids a far-off solid may be cropped; one is far off when its reach is this many times the middle solid's (frameOf). */
+export const SCENE_FRAME_MIN_OBJECTS = 12
+export const SCENE_FRAME_OUTLIER = 3

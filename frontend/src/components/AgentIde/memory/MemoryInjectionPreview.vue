@@ -56,13 +56,13 @@ const formatNumber = (n: number) => n.toLocaleString('en-US')
 
       <Callout v-if="preview.notes_cut_chars > 0" tone="warning" title="Part of your operator notes is not sent">
         {{ formatNumber(preview.notes_cut_chars) }} of {{ formatNumber(preview.operator_chars) }} characters of your operator notes were cut
-        to fit this model's {{ formatNumber(preview.budget_chars) }}-char memory budget, which they share with saved facts. Shorten the notes
+        to fit this model's memory budget (up to {{ formatNumber(preview.budget_chars) }} chars), which they share with saved facts. Shorten the notes
         or choose a larger model.
       </Callout>
 
       <p class="m-0 font-mono text-[length:var(--text-small)] text-secondary">
         ~{{ formatNumber(preview.tokens_estimate) }} tokens ·
-        {{ formatNumber(preview.chars) }} of {{ formatNumber(preview.budget_chars) }} chars<template v-if="windowShare !== null"> · {{ windowShare }}% of the context window</template>
+        {{ formatNumber(preview.chars) }} of up to {{ formatNumber(preview.budget_chars) }} chars<template v-if="windowShare !== null"> · {{ windowShare }}% of the context window</template>
         <template v-if="preview.operator_chars > 0"> · {{ formatNumber(preview.operator_chars) }} of those chars are your notes</template>
       </p>
 

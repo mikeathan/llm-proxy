@@ -28,7 +28,7 @@ outside `renderMarkdown`). The first-request budget for an 8K window had about 1
 4. **A pinned card keeps a reference, not the picture.** `canvas: {kind, title, workspace, path}` on a `canvas-<key>` card; the picture is a file in the chat's workspace
    (`canvases/<key>.<ext>`), so an agent that rewrites the file updates the card. The server bounds the reference (clean relative path ending as the kind says, at most 8 cards).
    Pinning writes the file, then saves the layout (and removes the file if that fails); an open dashboard reads the layout again after a pin.
-5. **The prompt costs one line** ("PICTURES. Fenced block: mermaid, svg, or scene (3D JSON objects[{shape,size,position,color}])."), made room for by trimming two sentences of the
+5. **The prompt costs one line** ("PICTURES. Fenced block: mermaid, svg, or scene (3D JSON objects[{shape,size,position,color}])." — since replaced by placeholders filled from one contract, ADR-0125, after a model read the first form as a bare array, 2026-12-09), made room for by trimming two sentences of the
    General profile. Robustness (aliases such as `type`/`cube`, xml fences) lives in code, not in prompt text.
 
 ## Consequences

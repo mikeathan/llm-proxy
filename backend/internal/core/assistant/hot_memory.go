@@ -23,6 +23,9 @@ const (
 	hotMemoryMinChars      = 400  // floor so a tiny window still carries a fact
 	hotMemoryMaxChars      = 6000 // ceiling so a huge window is not flooded
 	hotMemoryFallbackChars = 2000 // used when ContextBudget is unresolved (<= 0)
+	// hotMemoryConversationShare is the share of a local request limit the memory block never takes, so the first question
+	// and its answer have room before the sieve starts cutting history (ADR-0126).
+	hotMemoryConversationShare = 0.04
 	// hotIndexClip is the most characters of a fact its index line shows: a line is there to be recognised, not read.
 	hotIndexClip = 100
 	// hotRecallReserve is the room the index always leaves for the per-turn recall block (recallMaxFacts lines and the tags),
@@ -57,6 +60,49 @@ func hotMemoryCharBudget(contextBudget int, workload models.WorkloadClass) int {
 	return contextShare(contextBudget, share, hotMemoryMinChars, hotMemoryMaxChars, hotMemoryFallbackChars)
 }
 
+// elasticMemoryChars is the cap on the memory block when the request limit is known: the share's cap, cut so that the fixed
+// parts of the request (system prompt, tool schemas, save guidance, measured without any memory) plus the conversation share
+// still fit the limit, but never below the floor. A window that fits everything keeps the cap, so only a small window gives
+// memory up when the prompt or the tools grow; the fixed parts alone are the test's concern (TestFirstChatRequest_FitsAnEightKWindow).
+func elasticMemoryChars(capChars, limit, fixed int) int {
+	if limit <= 0 {
+		return capChars
+	}
+	room := limit - fixed - int(float64(limit)*hotMemoryConversationShare)
+	return min(capChars, max(room, hotMemoryMinChars))
+}
+
+// elasticMemoryCap is the run's cap on memory: the share's cap, made elastic on a local window by the head system message and
+// the tools the run is offered. Only those two are measured, never the conversation so far, so a long chat does not lose its
+// memory. Decided once per run, so the block stays byte-identical on every turn.
+func (a *Agent) elasticMemoryCap(ctx context.Context) int {
+	capChars := hotMemoryCharBudget(a.config.ContextBudget, a.config.WorkloadClass)
+	if a.runS == nil || a.config.ContextBudget <= 0 || !a.isLocalWorkload() {
+		return capChars
+	}
+	var head []proxy.Message
+	if h := a.runS.history; len(h) > 0 && h[0].Role == proxy.SystemRole {
+		head = h[:1]
+	}
+	tools, err := a.deps.Provider.ListTools(ctx)
+	if err != nil {
+		return capChars
+	}
+	fixed := a.measureRequest(head, tools).chars
+	if a.guidesMemorySaves() {
+		fixed += len(prompts.MemorySaveReminder) // rides on the run's user message, after the cap is decided (snapshotRecall)
+	}
+	return elasticMemoryChars(capChars, a.requestLimit(), fixed)
+}
+
+// memoryCapChars is the cap this run's memory block and recall share: the frozen elastic one, or the plain share before a snapshot.
+func (a *Agent) memoryCapChars() int {
+	if a.runS != nil && a.runS.prompt.memoryCap > 0 {
+		return a.runS.prompt.memoryCap
+	}
+	return hotMemoryCharBudget(a.config.ContextBudget, a.config.WorkloadClass)
+}
+
 // snapshotHotMemory freezes the run's <memory> block. It is taken once per
 // Execute so every request carries byte-identical memory: the llama.cpp KV
 // cache is reused only for an identical prompt prefix, and a block that moved
@@ -66,6 +112,7 @@ func (a *Agent) snapshotHotMemory(ctx context.Context) {
 	if a.runS == nil || !a.config.EnableHotMemory || a.deps.MemoryStore == nil {
 		return
 	}
+	a.runS.prompt.memoryCap = a.elasticMemoryCap(ctx) // before any early return, so recall shares the same cap
 	entries, err := a.deps.MemoryStore.SearchHot(ctx, a.config.WorkspaceID)
 	if err != nil {
 		if a.deps.Logger != nil {
@@ -98,7 +145,7 @@ func (a *Agent) snapshotHotMemory(ctx context.Context) {
 func (a *Agent) buildHotMemoryBlock(entries, index []memory.MemoryEntry, notes memory.OperatorNotes) (block string, kept, indexKept int) {
 	r := renderHotMemory(hotMemoryInput{
 		entries: entries, index: index, notes: notes,
-		contextBudget: a.config.ContextBudget, workload: a.config.WorkloadClass,
+		contextBudget: a.config.ContextBudget, workload: a.config.WorkloadClass, capChars: a.memoryCapChars(),
 	})
 	return r.block, r.kept, r.indexKept
 }
@@ -110,6 +157,15 @@ type hotMemoryInput struct {
 	notes         memory.OperatorNotes // operator notes: global, then workspace
 	contextBudget int
 	workload      models.WorkloadClass
+	capChars      int // the run's own cap (elasticMemoryChars); 0 takes the share of contextBudget, as the preview does
+}
+
+// cap is the most characters the block may take: the run's own cap, or the share of the context budget.
+func (in hotMemoryInput) cap() int {
+	if in.capChars > 0 {
+		return in.capChars
+	}
+	return hotMemoryCharBudget(in.contextBudget, in.workload)
 }
 
 // hotMemoryRender is the rendered <memory> block: how many leading entries are in it and how much of the operator notes
@@ -134,7 +190,7 @@ func renderHotMemory(in hotMemoryInput) hotMemoryRender {
 	if notesText == "" && len(in.entries) == 0 && len(in.index) == 0 {
 		return hotMemoryRender{}
 	}
-	budget := hotMemoryCharBudget(in.contextBudget, in.workload) - len(hotMemoryOpenTag) - len(hotMemoryCloseTag)
+	budget := in.cap() - len(hotMemoryOpenTag) - len(hotMemoryCloseTag)
 
 	var b strings.Builder
 	b.WriteString(hotMemoryOpenTag)
@@ -324,7 +380,7 @@ type HotMemoryPreview struct {
 	Block              string                  `json:"block"`
 	Chars              int                     `json:"chars"`
 	TokensEstimate     int                     `json:"tokens_estimate"`
-	BudgetChars        int                     `json:"budget_chars"`         // cap for the block
+	BudgetChars        int                     `json:"budget_chars"`         // upper bound for the block: the share's cap; a run on a small local window may cut it further (elasticMemoryChars)
 	ContextBudgetChars int                     `json:"context_budget_chars"` // the model's context budget; 0 = unresolved
 	OperatorChars      int                     `json:"operator_chars"`       // size of the operator notes (all of them, shown or not)
 	IndexIncluded      int                     `json:"index_included"`       // on-demand facts listed in the block
