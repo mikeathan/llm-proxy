@@ -10,6 +10,8 @@ evidence: Owner, 2026-12-05 - do ADR-0116 and ADR-0117, measure fetch_url on ver
 
 # Follow-ups, refresh periods, visual triage (handoff, v0.175.0)
 
+**Merged (checked 2026-12-09):** in #379 (`b467e118`, v0.175.0). "PR open" and "owner to merge" below are history; the checks listed are still open.
+
 **Branch:** `dashboard-followups-visual-fb-batch`. One PR; not merged. Merge order: none (single PR).
 
 ## Built

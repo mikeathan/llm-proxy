@@ -4,6 +4,7 @@ const API_BASE = '/admin/api'
 export const API_ENDPOINTS = {
   state: `${API_BASE}/state`,
   version: `${API_BASE}/version`,
+  health: `${API_BASE}/health`,
   metrics: `${API_BASE}/metrics`,
   metricsFootprint: `${API_BASE}/metrics/footprint`,
   logs: `${API_BASE}/logs`,

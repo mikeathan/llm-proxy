@@ -9,6 +9,8 @@ evidence: Built 2026-11-19 on branch network-subtabs-and-scrollbar-fix from orig
 
 # Network sub-tabs and the scrollbar fix: handoff
 
+**Merged (checked 2026-12-09):** in #281 (`916bd906`, v0.113.0). "PR open" and "owner to merge" below are history; the checks listed are still open.
+
 **Status:** partial (2026-11-19). Decision: ADR-0070 (proposed); contract: SPEC-003 2.74.
 
 ## Branch and state

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, useId, watch } from "vue"
+import { trapTab } from "../../utils/ui/keepFocusInside"
 import BaseButton from "../common/buttons/BaseButton.vue"
 
 // Right-hand overlay for detail / monitor content (plan Phase 2): replaces the
@@ -43,7 +44,7 @@ watch(
     <div data-test="drawer-scrim" class="fixed inset-0 z-40 bg-scrim/60" aria-hidden="true" @click="close"></div>
     <div
       role="dialog"
-      aria-modal="true"
+      aria-modal="true" @keydown.tab="trapTab"
       :aria-labelledby="titleId"
       :class="['fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-hairline bg-canvas', wide ? 'max-w-[720px]' : 'max-w-[360px]']"
       @keydown.escape="close"

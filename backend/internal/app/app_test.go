@@ -350,3 +350,30 @@ func TestRestartEndsTheAppWithTheRestartCode(t *testing.T) {
 	}
 	_ = a.Shutdown(context.Background())
 }
+
+// Health answers someone signed in (the page that pressed Restart polls it) and no one else: it is an admin route.
+func TestHealthAnswersSignedInOnly(t *testing.T) {
+	utils.SetRequiredEnv(t)
+
+	dataMgr := minimalTestDataManager(t)
+	a := app.New(context.Background(), dataMgr, &mocks.MockLogger{}, &buildinfo.Info{}, false, false)
+	cookie := signInThroughTheCLI(t, a, dataMgr)
+
+	get := func(withCookie bool) int {
+		req := httptest.NewRequest("GET", "/admin/api/health", nil)
+		req.Host = testHost
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		if withCookie {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		a.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := get(true); code != http.StatusOK {
+		t.Fatalf("signed in: health = %d, want 200", code)
+	}
+	if code := get(false); code != http.StatusUnauthorized {
+		t.Fatalf("not signed in: health = %d, want 401", code)
+	}
+}

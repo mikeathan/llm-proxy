@@ -6,6 +6,8 @@ specs: [SPEC-003, SPEC-013]
 
 # Handoff: Storage redesign, Stacks in Settings, explanations behind an (i), and where weather lives
 
+**Merged (checked 2026-12-09):** in #325 (`fe858c68`), with ADR-0092's weather service. The branch and "uncommitted" lines below are history. Item 1 is decided (ADR-0092 accepted and built); items 0, 2 and 3 are still open.
+
 **Branch:** `storage-redesign-quiet-ui`, made from `origin/main` (32bbd3d2) on 2026-11-28. **Nothing is committed or pushed.** The rebuilt
 `backend/internal/transport/http/frontend_dist/` belongs in the commit (the built `index.html` and the assets it names).
 

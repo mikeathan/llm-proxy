@@ -69,7 +69,7 @@ const extraIPv6 = computed(() => (props.advanced && props.device.ip && props.dev
       data-test="device-toggle"
       @click="emit('toggle')"
     >
-      <Icon name="chevron-right" size="xs" :class-name="['flex-none text-muted transition-transform duration-[var(--motion-fast)]', expanded ? 'rotate-90' : ''].join(' ')" />
+      <Icon name="chevron-right" size="xs" :class-name="['flex-none text-muted transition-transform duration-fast', expanded ? 'rotate-90' : ''].join(' ')" />
       <span class="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
         <span class="flex min-w-0 flex-wrap items-center gap-2">
           <span class="min-w-0 break-words text-primary">{{ deviceLabel(device) }}</span>

@@ -9,6 +9,8 @@ evidence: Built 2026-11-19 on branch stack-sensors-agents-and-next-stack from or
 
 # The Reminders stack
 
+**Merged (checked 2026-12-09):** in #278 (`dff8b023`, v0.112.0), followed by #279. Item 1 (commit and PR) is done; the vertex checks and dropping the old table are still open.
+
 **Status:** partial (2026-11-19). Built and tested; waits on the owner's merge, a check on vertex and the removal of the old table.
 **Decisions:** [ADR-0068](../../decisions/ADR-0068-reminders-are-a-stack-with-its-own-store-a-notify-port-and-a-schedule-port.md) (proposed).
 **Owner decisions (2026-11-19, asked once, all the recommended option):** a narrow delivery port for the owner's own text (amends ADR-0036); Reminders gets a module

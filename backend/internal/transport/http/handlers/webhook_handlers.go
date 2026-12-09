@@ -54,6 +54,22 @@ type WebhookHandler struct {
 	Commands *commands.Registry
 	// LockedDown, when it reports true, drops every inbound message after its secret is checked (lock down).
 	LockedDown func() bool
+	// Root returns the application's lifecycle context. A connector's turn, command and automation follow-up derive
+	// from it, so shutdown (or a Restart) ends them. nil: context.Background (tests).
+	Root func() context.Context
+}
+
+// replySendTimeout bounds one reply to a connector: a platform that never answers cannot hold the goroutine.
+const replySendTimeout = 30 * time.Second
+
+// base is the context a connector-originated piece of work derives from: the app's lifecycle context.
+func (h *WebhookHandler) base() context.Context {
+	if h.Root != nil {
+		if ctx := h.Root(); ctx != nil {
+			return ctx
+		}
+	}
+	return context.Background()
 }
 
 // agentTimezone is the zone a connector-originated run reports to the agent: the
@@ -171,7 +187,7 @@ type inbound struct {
 // reports whether the message was one. A turn command's turn then runs the way
 // any message does, its answer sent back to the chat.
 func (h *WebhookHandler) handleCommand(in inbound, message string) bool {
-	reply, handled := h.Commands.Execute(agentRunContext(in.connectorType), message, commands.Env{Zone: h.agentTimezone(), WorkspaceID: in.workspaceID})
+	reply, handled := h.Commands.Execute(h.agentRunContext(in.connectorType), message, commands.Env{Zone: h.agentTimezone(), WorkspaceID: in.workspaceID})
 	if !handled {
 		return false
 	}
@@ -195,7 +211,7 @@ func (h *WebhookHandler) followAutomation(in inbound, name string) {
 	// must not be taken for it.
 	stream := assistant.AutomationStream(name)
 	sub, _ := h.AutomationEvents.Subscribe(in.workspaceID, stream)
-	ctx := h.execCtx(in.workspaceID)
+	ctx := h.base() // the app's lifecycle context: shutdown ends the wait
 
 	safe.Go("webhook automation monitor", func() {
 		defer h.AutomationEvents.Unsubscribe(in.workspaceID, stream, sub)
@@ -274,13 +290,14 @@ func (h *WebhookHandler) agentRequest(in inbound, turn commands.TurnSpec) *chat.
 
 // agentRunContext is the context of a connector-originated run: it records which
 // connector the message came from so a reminder asked for there is answered there.
-func agentRunContext(connectorType string) context.Context {
-	return models.WithOriginConnector(context.Background(), connectorType)
+// It derives from the app's lifecycle context, so shutdown ends the run.
+func (h *WebhookHandler) agentRunContext(connectorType string) context.Context {
+	return models.WithOriginConnector(h.base(), connectorType)
 }
 
 // runAgentReply runs the message as a chat turn and sends the answer back via the connector.
 func (h *WebhookHandler) runAgentReply(connectorName, connectorType string, payload *chat.Request) {
-	result, err := h.Turns.Run(agentRunContext(connectorType), payload, h.Logger)
+	result, err := h.Turns.Run(h.agentRunContext(connectorType), payload, h.Logger)
 	if err != nil {
 		h.Logger.Error("webhook agent execution failed", "error", err)
 		return
@@ -312,14 +329,11 @@ func (h *WebhookHandler) reply(connectorName, message string, plain bool) {
 	if p, isPlain := conn.(tools.PlainSender); plain && isPlain {
 		send = p.SendPlain
 	}
-	if err := send(context.Background(), message); err != nil {
+	ctx, cancel := context.WithTimeout(h.base(), replySendTimeout)
+	defer cancel()
+	if err := send(ctx, message); err != nil {
 		h.Logger.Error("webhook reply failed", "connector", connectorName, "error", err)
 	}
-}
-
-// execCtx returns a background context tied to the workspace for cancellations.
-func (h *WebhookHandler) execCtx(workspaceID string) context.Context {
-	return context.Background()
 }
 
 // webhookSessionKey builds a unique conversation ID per inbound webhook

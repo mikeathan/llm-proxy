@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, useId, watch } from 'vue'
+import { trapTab } from '../../utils/ui/keepFocusInside'
 import type { DialogType } from '../../types/ui'
 import BaseButton from '../common/buttons/BaseButton.vue'
 
@@ -58,7 +59,7 @@ watch(
   <div v-if="modelValue" class="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4">
     <div
       role="alertdialog"
-      aria-modal="true"
+      aria-modal="true" @keydown.tab="trapTab"
       :aria-labelledby="titleId"
       :aria-describedby="messageId"
       :data-type="type"

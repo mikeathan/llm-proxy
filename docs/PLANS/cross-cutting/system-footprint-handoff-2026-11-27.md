@@ -6,6 +6,8 @@ specs: [SPEC-003]
 
 # Handoff: System stats "This service" (footprint) and the models visual baselines
 
+**Merged (checked 2026-12-09):** in #324 (`32bbd3d2`). The branch and "nothing is committed" lines below are history; what is left is the owner's vertex checks.
+
 **Branch:** `system-footprint-and-visual-fix`, from `origin/main` (309f0f75). **Nothing is committed or pushed.** Push with
 `git push -u origin system-footprint-and-visual-fix` (a bare push would target main, the upstream it was created from).
 `backend/internal/transport/http/frontend_dist/index.html` is rebuilt and belongs in the commit.

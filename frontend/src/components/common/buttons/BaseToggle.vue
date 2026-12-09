@@ -41,7 +41,7 @@ function change(event: Event) {
     />
     <span
       aria-hidden="true"
-      class="relative h-4 w-[30px] flex-none rounded-[2px] border border-control transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-2.5 after:w-2.5 after:bg-text-muted after:transition-transform after:duration-[var(--motion-fast)] after:content-[''] peer-checked:border-state-success peer-checked:after:translate-x-[14px] peer-checked:after:bg-state-success peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring"
+      class="relative h-4 w-[30px] flex-none rounded-[2px] border border-control transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-2.5 after:w-2.5 after:bg-text-muted after:transition-transform after:duration-fast after:content-[''] peer-checked:border-state-success peer-checked:after:translate-x-[14px] peer-checked:after:bg-state-success peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring"
     ></span>
     <span :class="hideLabel ? 'sr-only' : 'text-[length:var(--text-small)]'">{{ label }}</span>
   </label>

@@ -132,7 +132,11 @@ describe('NewsroomView', () => {
     await flushPromises()
     expect(markReadMock).toHaveBeenCalledWith([2, 1], true)
     markReadMock.mockClear()
-    await w.get('section[aria-label="Today"] ul a').trigger('click')
+    // The link opens the finding in a new tab; the test DOM would really fetch it (a network call to the finding's site),
+    // so its default is stopped. The component's own click handler still runs.
+    const link = w.get('section[aria-label="Today"] ul a')
+    link.element.addEventListener('click', (e) => e.preventDefault())
+    await link.trigger('click')
     await flushPromises()
     expect(markReadMock).toHaveBeenCalledWith([2], true)
   })

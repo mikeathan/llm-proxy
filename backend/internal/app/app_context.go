@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -223,6 +224,27 @@ func (s *AppContext) SetWorkspacesDir(dir string) {
 
 func (s *AppContext) SetRootContext(ctx context.Context) {
 	s.rootCtx = ctx
+}
+
+// HealthCheck reports whether the service can do its work: the shared database answers a ping. A service started
+// without the database (it failed to open) has nothing to check here and reports healthy, as it runs that way.
+func (s *AppContext) HealthCheck(ctx context.Context) error {
+	if s.dbProvider == nil || s.dbProvider.DB() == nil {
+		return nil
+	}
+	if err := s.dbProvider.DB().PingContext(ctx); err != nil {
+		return fmt.Errorf("database: %w", err)
+	}
+	return nil
+}
+
+// RootContext is the application lifecycle context set by app.New, or context.Background before it is set. Work that
+// outlives a request (a connector's turn) derives from it, so shutdown ends it.
+func (s *AppContext) RootContext() context.Context {
+	if s.rootCtx == nil {
+		return context.Background()
+	}
+	return s.rootCtx
 }
 
 func (s *AppContext) SetActiveWorkChecker(fn func() bool) {

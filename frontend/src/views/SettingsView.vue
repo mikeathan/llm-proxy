@@ -6,6 +6,7 @@ import { useToast } from "../composables/useToast"
 import { useConfirm } from "../composables/ui/useConfirm"
 import { useUnsavedChangesGuard } from "../composables/ui/useUnsavedChangesGuard"
 import { useSettingsSection } from "../composables/settings/useSettingsSection"
+import { waitForRestart } from "../utils/system/waitForRestart"
 import { AdminApiService } from "../services/admin/adminService"
 import { getSettingsTabGroups, isSettingsSection } from "../domain/settings"
 import { GENERAL_PANEL_SECTION, SETTINGS_SECTION_LABELS } from "../constants/settings"
@@ -36,11 +37,14 @@ import WeatherSettings from "../components/settings/WeatherSettings.vue"
 // ends with the same Discard / Save row, and leaving with unsaved edits asks
 // first. Everything about models is on the Models page.
 
-// The backend exits and comes back; the page reloads once it has had time to.
-const RESTART_RELOAD_MS = 5000
+// The backend finishes its work, stops and comes back; the page reloads once the new process answers
+// (utils/system/waitForRestart), not at a fixed time that a slow shutdown could outlast.
+const RESTART_WAIT = { intervalMs: 1000, downWaitMs: 20_000, timeoutMs: 90_000 } as const
+const RESTART_WAITING = "Restarting… the page reloads when the backend is back."
+const RESTART_TIMED_OUT = "The backend has not come back after 90 seconds. Check the service on the host, then reload this page."
 const RESTART_PROMPT = {
   title: "Restart the backend?",
-  message: "Running models, terminal sessions and automations stop. The page reloads in about 5 seconds.",
+  message: "Running models, terminal sessions and automations stop. The page reloads when the backend is back.",
   type: "warning",
   confirmText: "Restart",
 } as const
@@ -91,12 +95,21 @@ async function restartBackend() {
   if (!(await confirm(RESTART_PROMPT))) return
   try {
     await AdminApiService.restartSystem()
-    toast.info("Restart requested. Reconnecting in about 5 seconds…")
-    setTimeout(() => window.location.reload(), RESTART_RELOAD_MS)
+    toast.info(RESTART_WAITING)
   } catch (e) {
     toast.error(`Could not restart the backend: ${errorMessage(e)}`)
+    return
   }
+  const result = await waitForRestart({
+    probe: AdminApiService.probeHealth,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    now: Date.now,
+    ...RESTART_WAIT,
+  })
+  if (result === "back") window.location.reload()
+  else toast.error(RESTART_TIMED_OUT)
 }
+
 
 async function load() {
   await fetchConfig()

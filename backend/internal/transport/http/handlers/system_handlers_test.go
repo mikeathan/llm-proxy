@@ -159,3 +159,26 @@ func TestAdminConfigUpdateHandler_SearchValidationIsBadRequest(t *testing.T) {
 		})
 	}
 }
+
+// Health answers 200 while the service can do its work (its database answers), and 503 when it cannot: the page
+// that pressed Restart polls it to know when the new process is up.
+func TestAdminHealthHandler(t *testing.T) {
+	for name, tc := range map[string]struct {
+		check func(context.Context) error
+		want  int
+	}{
+		"healthy":        {func(context.Context) error { return nil }, http.StatusOK},
+		"database down":  {func(context.Context) error { return errors.New("database is closed") }, http.StatusServiceUnavailable},
+		"no check wired": {nil, http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := NewSystemHandlers(&mocks.MockAdminService{}, &mocks.MockLogger{}, &buildinfo.Info{})
+			h.SetHealthCheck(tc.check)
+			rr := httptest.NewRecorder()
+			h.AdminHealthHandler(rr, httptest.NewRequest(http.MethodGet, "/admin/api/health", nil))
+			if rr.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", rr.Code, tc.want, rr.Body.String())
+			}
+		})
+	}
+}

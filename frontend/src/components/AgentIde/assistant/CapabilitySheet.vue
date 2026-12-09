@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { keepFocusInside } from '../../../utils/ui/keepFocusInside'
 import { computed, nextTick, ref, watch } from 'vue'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import Icon from '../../icons/Icon.vue'
@@ -34,25 +35,8 @@ function useLine(text: string) {
 }
 const dialog = ref<HTMLElement | null>(null)
 
-// It says aria-modal, so Tab must stay inside it: from the last control it goes to the first, and Shift+Tab from the first to the last. A
-// control inside a folded area is not reachable, so it is skipped (the area's own summary is).
-const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]), [tabindex]:not([tabindex="-1"])'
-function keepFocusInside(e: KeyboardEvent) {
-  const root = dialog.value
-  if (!root) return
-  const stops = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
-    const folded = el.closest('details:not([open])')
-    return !folded || (el.tagName === 'SUMMARY' && el.parentElement === folded)
-  })
-  const first = stops[0]
-  const last = stops[stops.length - 1]
-  if (!first || !last) return
-  const at = document.activeElement
-  if (!root.contains(at) || (e.shiftKey && at === first) || (!e.shiftKey && at === last)) {
-    e.preventDefault()
-    ;(e.shiftKey ? last : first).focus()
-  }
-}
+// It says aria-modal, so Tab must stay inside it (utils/ui/keepFocusInside).
+const keepFocus = (e: KeyboardEvent) => keepFocusInside(dialog.value, e)
 
 
 // The find box. The panel is a few dozen lines, so matching runs on each key press without a delay.
@@ -98,7 +82,7 @@ watch(
         role="dialog"
         aria-modal="true"
         :aria-label="CAPABILITY_TITLE"
-        @keydown.tab="keepFocusInside"
+        @keydown.tab="keepFocus"
         :class="[
           'absolute flex flex-col border-hairline bg-surface',
           compact ? 'inset-x-0 bottom-0 mx-auto h-[78%] max-w-[32rem] rounded-t-[var(--radius-lg)] border-t' : 'inset-y-0 right-0 w-[24rem] max-w-full border-l',

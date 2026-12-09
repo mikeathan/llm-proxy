@@ -1,5 +1,7 @@
 # Prompt placeholders: handoff
 
+**Merged (checked 2026-12-09):** in #397 (`1b99a328`, v0.189.0). The "nothing committed" line below is history; item 1 (the profile audit) and more real scenes for framing are still open.
+
 **Status:** partial (2026-12-09)
 **Related:** ADR-0125, ADR-0124, SPEC-012 (prompt profiles), pitfall 88; CONSTITUTION II.13
 

@@ -35,18 +35,26 @@ gaps at the edges, not rot in the core.
 
 Severity: **H** = can lose data or leak data now · **M** = real defect or risk with a narrow trigger · **L** = hardening or cleanup.
 
-**Being fixed separately:** S1 (Restart skipped the clean shutdown), X1 (model answers could load images from other
-servers), X2 (no request body limits), P1 (three.js in the first page load) and S3 (provider error bodies read without
-a limit) are fixed in one PR. That work is tracked in [`service-review-fixes`](../PLANS/cross-cutting/service-review-fixes.md),
-and those findings are left out of the tables below. The rest of this document is the backlog.
+**Being fixed separately:** one PR fixes S1 (Restart skipped the clean shutdown), X1 (model answers could load images
+from other servers), X2 (no request body limits), P1 (three.js in the first page load) and S3 (provider error bodies read
+without a limit). A second batch in the same PR fixes S2 (webhook contexts), S5 (a health route; admin-only, see below),
+U1 (focus traps), U3 (restart waits for the backend), M3, M4 and the merged-handoff half of D1. That work is tracked in
+[`service-review-fixes`](../PLANS/cross-cutting/service-review-fixes.md), and those findings are left out of the tables
+below. The rest of this document is the backlog.
+
+**Corrections found while fixing:** U1 said no dialog trapped focus, but `CapabilitySheet.vue` already had a trap that
+the search missed. The trap is now shared by it and the other eight aria-modal dialogs. U3 said the restart button has no
+confirm dialog, but it already had one, and the button is secondary, not primary. What was missing was a reload that
+waits for the backend to come back, and that is now in place. A **public** `/healthz` for systemd is still open: adding a route to the
+public list is a security decision for the owner. The health route that was added, `/admin/api/health`, needs
+sign-in.
 
 ### Stability and bugs
 
 | # | Sev | Finding | Evidence | Fix | Effort |
 |---|-----|---------|----------|-----|--------|
-| S2 | M | Runs started by connector webhooks use `context.Background()`. They are not tied to app shutdown and have no deadline, and a reply send has no timeout. The `execCtx` comment says the context is "tied to the workspace for cancellations", but the function returns `context.Background()`. | verified: `webhook_handlers.go:276-279,315,320-323`; **tracked**: Cross-Channel Conversations plan, Phase 0 ("ctx tethering") | Derive from the app's base context with a run timeout. Give `send` a bounded context. Correct the `execCtx` comment instead of deleting it (AGENTS.md → Boundaries). | S |
 | S4 | L | The run report and meta files are written in place, so a crash mid-write leaves a truncated file. Everything else uses `WriteAtomic`. | verified: `platform/rundir/rundir.go:85,93` | Use `storage.WriteAtomic`. Note that it tightens the run folder from 0755 to 0700 (`atomic.go:32-36`), so decide that on purpose. | XS |
-| S5 | L | The service has no liveness or readiness endpoint. systemd only sees that the process is alive, not that it is healthy (for example a wedged dispatcher). No plan or ADR mentions one. | verified: no `/healthz` in `routes.go`; docs search found no prior art | Add `GET /healthz` (unauthenticated, no data in the body: is the DB reachable, did the dispatcher tick recently) and optionally a systemd `WatchdogSec`. | S |
+| S5b | L | No **unauthenticated** health route for systemd or an outside monitor. `/admin/api/health` (DB ping) exists now but needs sign-in. | verified: `routes.go` | Owner decision: add `/healthz` to the public routes (no data in the body), optionally with a dispatcher-tick check and systemd `WatchdogSec`. | S |
 
 ### Security
 
@@ -67,14 +75,12 @@ and those findings are left out of the tables below. The rest of this document i
 |---|-----|---------|----------|-----|
 | M1 | M | The complexity debt sits in the riskiest code: `proxy.doRequest` (37), **`tools.validateFilePath` (30, the path-traversal guard)**, `playback_bridge.Stream` (29), `buildGPUProvider` (29), `enrichMetadataFromProviders` (27). By package: `core/assistant` 14, `transport/http` 7, `core/llm` 5, `core/proxy` 4, `core/tools` 4. | verified: `cx.txt` from `check-complexity` | Start with `validateFilePath`: split it into small pure predicates, each with its own table test, because a security guard should be easy to read. Then `doRequest`. |
 | M2 | L | The three agent-loop files are 1.4–1.6k lines each (`assistant/session.go` 1616, `tool_exec.go` 1460, `stream.go` 1420), and `core/assistant` changed in 144 files over the last 150 commits. | verified: `wc -l`, `git log` | **tracked**: Assistant Liveness §4.3/§4.4 package extractions, Agent Improvements Phase 7. |
-| M3 | L | Frontend test output is full of happy-dom `NotSupportedError` stack traces from a newsroom fixture that carries a full go.dev page (scripts, GTM iframe). It hides real warnings. | verified: `fetest.txt`; `src/constants/newsroom.ts`, `newsroomService.test.ts`, `Newsroom.component.test.ts` | Remove `<script>`/`<link>`/`<iframe>` from the fixture, or turn off resource loading for that test's environment. |
-| M4 | L | Tailwind warns that `duration-[var(--motion-fast)]` is ambiguous (2 classes). | verified: build log | `duration-[length:var(--motion-fast)]`, or a theme token. |
 
 ### Plan tracker drift (process)
 
 | # | Sev | Finding | Evidence | Fix |
 |---|-----|---------|----------|-----|
-| D1 | M | `docs/PLANS/README.md` lists **116 open plans** (69 partial, 27 proposed, 14 active, 6 approved). At least **8 handoffs describe work as "uncommitted" or "not committed" that has since been merged**, and AGENTS.md says to delete a handoff once its work is done. A fresh session that reads these will try to rebuild merged work. | verified: `git log` | Harvest and delete or archive (`documentation-stewardship`): small-window-tools (→ #317), system-footprint (→ #324), reminders-stack (→ #279), quiet-ui (→ #325), cloud-budget-override (→ #375, v0.171.1), canvas-scene-controls (→ #399/#402), prompt-placeholders (→ #397). Also check feature-builder-discoverability. Then go through the 27 "proposed" plans from October and close the ones that will not happen, so the tracker reflects what is really next. |
+| D1b | M | `docs/PLANS/README.md` lists **116 open plans** (69 partial, 27 proposed, 14 active, 6 approved). The 11 handoffs whose work was merged now say so at the top and in their tracker rows (fixed in `service-review-fixes`). They were not deleted, because each one still lists follow-ups. | verified: `git log` | Harvest the listed follow-ups into their parent plans, then delete those handoffs (`documentation-stewardship`). Go through the 27 "proposed" plans from October and close the ones that will not happen. |
 
 ## 3. UX and UI
 
@@ -85,9 +91,7 @@ the code.
 
 | # | Finding | Evidence | Suggestion |
 |---|---------|----------|------------|
-| U1 | **None of the 14 modal dialogs and sheets traps focus.** Focus moves into the dialog and back out (ConfirmDialog does this well), but Tab still reaches the page behind it. No component uses native `<dialog>`/`showModal()` or `inert`. | verified: `rg 'role="dialog"\|aria-modal'` finds 14 files; 0 hits for `showModal`, `focusTrap`, `inert`; **tracked**: Frontend Redesign v2 ("focus trap in the new sheets") | One `useModal()` composable that sets `inert` on `#app` siblings, or move to `<dialog>.showModal()`, which traps focus, handles Escape and gives a `::backdrop` for free. |
 | U2 | **Settings has two levels of tabs that overflow on a phone.** The top row clips mid-word ("Appe…") with no scroll hint, and a second row of pill tabs sits below it. Some controls apply immediately ("no save needed") while others wait for **Save settings** at the bottom of the same page. | verified: `e2e/__screenshots__/mobile/settings-storage.png` | Use a list → detail layout on phones (Settings as a menu, each section as its own page), and pick one save model per page, ideally save-on-change with a small "Saved" toast. |
-| U3 | **Restart backend** is a primary-looking button beside the Settings title. | verified: same screenshot | Move it under a "System" or "Danger" section with a confirm dialog (ConfirmDialog already exists). Show "restarting…" until `/healthz` answers again (S5). |
 | U4 | **Three "Add model" buttons on one Models screen**, with two wordings ("Add model" in the page header, "Add a model" on the provider and on each key). | verified: `e2e/__screenshots__/desktop/models-provider.png` | Keep the button in context (provider/key), drop the global one on provider views, and use one wording. |
 | U5 | **Storage rows mix plain labels with raw file names** (`briefs-pool.json`, `watches.json`, `radio.db`) in the same list. | verified: `mobile/settings-storage.png` | Have each stack declare a human title for its files (the storage row already has `title`/`described`), and show the file name as secondary text. |
 | U6 | **Visual baselines cover few pages.** 6 of 54 visual specs use screenshots, and the 22 baselines are mostly the design page, Models and Settings. There are none for the Dashboard, Assistant chat, Automations or Activity, which are the pages used most on a phone. | verified: `find e2e/__screenshots__`, `rg toHaveScreenshot` | Add one phone and one desktop baseline each for Dashboard, Assistant (with a streaming answer and a tool card), Automations list and Activity. |
@@ -95,7 +99,8 @@ the code.
 
 ## 4. New features worth considering (none found in plans or ADRs)
 
-1. **`/healthz` and a restart that waits for it** (S5 + U3): the UI shows "restarting…" and reconnects when the endpoint answers.
+1. ~~`/healthz` and a restart that waits for it~~: done in `service-review-fixes`, using the signed-in `/admin/api/health`.
+   A public route is S5b.
 2. **Backup and export of the data folder.** No backup or export route exists, and `storage/reset.go` only makes a backup for a wipe. A "Download backup" button (a tar of `meta/`, settings, memory DB and reminders, with secrets left out) and a matching restore would make wipes and moves between machines safe.
 3. **Operations view of the service itself.** The footprint endpoint already exists. A small history of heap, goroutines and open files, plus a warning when goroutines grow steadily, would catch leaks before they cause outages. This fits **Backend Hot Paths and Leaks Phase 0 (gauges)**, so it belongs in that plan's Phase 0.
 4. **Remote-image policy toggle**: "Show images from the web in answers: ask / never". This would build on the X1 fix (remote images shown as links) and make it a visible choice for the user.
@@ -107,23 +112,24 @@ Attention Policy, Cloud Privacy Firewall, Memory Consolidation, Event-Driven Tri
 
 | Subsystem | Depth this review | Notes |
 |-----------|-------------------|-------|
-| Platform (HTTP, storage, DB, shutdown) | code inspected | S4, S5 (S1 and X2 are being fixed separately) |
+| Platform (HTTP, storage, DB, shutdown) | code inspected | S4, S5b (S1, X2 and S5 are being fixed separately) |
 | Inference / proxy / providers | code inspected | P2, M1 (`doRequest`, `registrar.Build`); S3 is being fixed separately |
-| Communication connectors | code inspected (webhook path) | S2 |
-| Admin UI | code + baselines + build | U1–U7, M3, M4 (X1 and P1 are being fixed separately) |
+| Communication connectors | code inspected (webhook path) | S2 is being fixed separately |
+| Admin UI | code + baselines + build | U2, U4–U7 (X1, P1, U1, U3, M3 and M4 are being fixed separately) |
 | Guardrails / tools | complexity only | M1 `validateFilePath` |
 | Agent loop | size and churn only | M2; 6 open plans |
 | Memory, automation, autonomy, MCP, network audit, newsroom, radio | tracked items only | Not inspected beyond tests passing. Their hubs list 4, 4, 7, 0, 1+ open plans. |
 
 ## 6. Suggested order
 
-S1, X1, X2, P1 and S3 are being fixed in one PR ([`service-review-fixes`](../PLANS/cross-cutting/service-review-fixes.md)). For the rest:
+S1, X1, X2, P1, S3, S2, S5, U1, U3, M3, M4 and part of D1 are being fixed in one PR
+([`service-review-fixes`](../PLANS/cross-cutting/service-review-fixes.md)). For the rest:
 
-1. **S2** webhook contexts (it belongs with the Cross-Channel plan's Phase 0), **S4** atomic run files (also decide
-   whether run folders should be 0700, since `storage.WriteAtomic` would tighten them).
-2. **D1** plan tracker cleanup (docs only).
-3. **U1** shared modal focus trap, **U2/U3** Settings on phones, **U4/U5** copy fixes.
-4. **S5 + feature 1** health endpoint, then **feature 2** backup/export.
+1. **S4** atomic run files (first decide whether run folders should be 0700, since `storage.WriteAtomic` would tighten
+   them).
+2. **D1b** harvest the merged handoffs and close stale proposed plans (docs only).
+3. **U2** Settings on phones, **U4/U5** copy fixes (U4 changes the Models visual baselines).
+4. **S5b** public health route (owner decision), then **feature 2** backup/export.
 5. **M1** refactor `validateFilePath` behind table tests, then `doRequest`.
 6. **P2** read the `/v1` body once into a request struct (measure first). The body is now read once and limited, but
    it is still parsed twice. **P3** smaller mermaid.

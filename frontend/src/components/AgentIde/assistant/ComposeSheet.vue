@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { trapTab } from '../../../utils/ui/keepFocusInside'
 import { formatDraftSize } from '../../../utils/assistant/draftSize'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 
@@ -42,7 +43,7 @@ watch(
   <div
     v-if="open"
     role="dialog"
-    aria-modal="true"
+    aria-modal="true" @keydown.tab="trapTab"
     aria-label="Write a message"
     class="fixed inset-0 z-50 flex flex-col bg-canvas"
     @keydown.escape.stop="emit('close')"

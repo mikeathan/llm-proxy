@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -19,7 +20,12 @@ type SystemHandlers struct {
 	buildInfo *buildinfo.Info
 	// requestExit asks the app to shut down through App.Shutdown and leave with the code (lifecycle.Exit).
 	requestExit func(code int)
+	// healthCheck reports whether the service can do its work (its database answers); nil: always healthy.
+	healthCheck func(ctx context.Context) error
 }
+
+// healthCheckTimeout bounds one health check, so a wedged database answers 503 instead of hanging the caller.
+const healthCheckTimeout = 3 * time.Second
 
 func NewSystemHandlers(admin AdminService, logger logging.Logger, buildInfo *buildinfo.Info) *SystemHandlers {
 	return &SystemHandlers{admin: admin, logger: logger, buildInfo: buildInfo}
@@ -29,6 +35,26 @@ func NewSystemHandlers(admin AdminService, logger logging.Logger, buildInfo *bui
 // servers stop, the database closes) before the process exits with the restart code.
 func (h *SystemHandlers) SetExitRequester(request func(code int)) {
 	h.requestExit = request
+}
+
+// SetHealthCheck sets what AdminHealthHandler checks.
+func (h *SystemHandlers) SetHealthCheck(check func(ctx context.Context) error) {
+	h.healthCheck = check
+}
+
+// AdminHealthHandler handles GET /admin/api/health: 200 while the service can do its work, 503 when its check fails.
+// The page that pressed Restart polls it to know when the new process is up.
+func (h *SystemHandlers) AdminHealthHandler(w http.ResponseWriter, r *http.Request) {
+	if h.healthCheck != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), healthCheckTimeout)
+		defer cancel()
+		if err := h.healthCheck(ctx); err != nil {
+			h.logger.Warn("health check failed", "error", err)
+			writeJSONError(w, http.StatusServiceUnavailable, "unhealthy: "+err.Error())
+			return
+		}
+	}
+	respondJSON(w, map[string]string{"status": "ok"})
 }
 
 // AdminVersionHandler handles GET /admin/api/version
