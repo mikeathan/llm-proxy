@@ -41,6 +41,18 @@ func TestStackStoreKinds_NameEveryHostedStacksFiles(t *testing.T) {
 	t.Fatalf("no kind names reminders.db for the Reminders stack: %+v", kinds)
 }
 
+// A stack's file is shown by the title the stack gives it, not its file name.
+func TestStackStoreKinds_UseTheStacksTitle(t *testing.T) {
+	s := &AppServices{netaudit: &netauditServices{Reminders: &stackHost{stack: remindersStack()}}}
+	kinds, _ := s.stackStoreKinds(context.Background())
+	for _, k := range kinds {
+		if k.Names[0] == "reminders.db" && k.Title != "reminders.db" && k.Title != "" {
+			return
+		}
+	}
+	t.Fatalf("reminders.db has no title of its own: %+v", kinds)
+}
+
 // The workspaces folder is one row, the people's, never also a file nobody described; its size is still in the total.
 func TestWithoutWorkspaces(t *testing.T) {
 	rows := []datausage.Row{{ID: "settings"}, {ID: "other:workspaces", Bytes: 5}}

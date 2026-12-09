@@ -9,7 +9,7 @@ import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import { useStorageReport } from "../../composables/settings/useStorageReport"
 import { NewsroomService } from "../../services/newsroom/newsroomService"
-import { groupStorage } from "../../utils/storage/groups"
+import { groupStorage, storageFileName } from "../../utils/storage/groups"
 import { errorMessage } from "../../utils/errors"
 import { formatBytes } from "../../utils/format/formatters"
 import {
@@ -20,7 +20,7 @@ import type { StatusState } from "../../types/ui"
 import type { StorageAction, StorageRow } from "../../types/storage"
 
 // Settings · Storage & logging · What is stored: the data folder in groups (this service, one group per stack, your workspaces), largest first, one line a
-// row (its name and its size). What a row is, and where it can be removed, is behind its (i); a stack file's cap and record count sit beside its name. The
+// row (its name and its size; a stack's file shows its file name under the stack's words for it). What a row is, and where it can be removed, is behind its (i); a stack file's cap and record count sit beside its name. The
 // files nothing describes are folded into one muted group at the end, still listed, never alarming. It reads, with one exception the owner asked for: the
 // Newsroom file offers to clear its read list and its feed, through the Newsroom's own routes; every other removal stays where it already is.
 const { report, error, busy, load } = useStorageReport()
@@ -90,7 +90,10 @@ onMounted(load)
           <ul v-if="!g.other || showOther" class="m-0 flex list-none flex-col divide-y divide-hairline/60 p-0">
             <li v-for="r in g.rows" :key="r.id" class="flex flex-col gap-1.5 py-1.5" :data-test="`storage-row-${r.id}`">
               <span class="flex min-h-7 items-center gap-2">
-                <span :class="['min-w-0 break-words', g.other ? 'text-muted' : 'text-primary']">{{ r.title }}</span>
+                <span class="flex min-w-0 flex-col">
+                  <span :class="['break-words', g.other ? 'text-muted' : 'text-primary']">{{ r.title }}</span>
+                  <span v-if="storageFileName(r)" class="break-all font-mono text-[length:var(--text-micro)] text-muted" data-test="storage-file">{{ storageFileName(r) }}</span>
+                </span>
                 <span v-if="meta(r)" class="text-[length:var(--text-small)] text-muted">{{ meta(r) }}</span>
                 <InfoTip v-if="r.clean" :text="r.clean" :label="`Where to remove ${r.title}`" data-test="storage-clean" />
                 <span class="ml-auto flex-none whitespace-nowrap font-mono tabular-nums text-[length:var(--text-small)] text-secondary">{{ formatBytes(r.bytes) }}</span>

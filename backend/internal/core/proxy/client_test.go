@@ -1361,3 +1361,56 @@ func TestIsLocalClient(t *testing.T) {
 		t.Error("no client is not local")
 	}
 }
+
+// Busy answers are reported once however many come, so the UI shows one Wait / Cancel prompt, not one per re-check.
+func TestDoRequest_ModelBusyReportedOnce(t *testing.T) {
+	var calls int
+	transport := roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		if calls <= 2 {
+			resp := newTestResponse(http.StatusTooManyRequests, `{"status":"busy","model":"m","message":"busy"}`)
+			resp.Header.Set(inboundStatusHeader, models.ModelStatusBusy)
+			resp.Header.Set("Retry-After", "1")
+			return resp, nil
+		}
+		return newTestResponse(http.StatusOK, `{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`), nil
+	})
+	client := NewLLMClient("http://example.com", "m", &http.Client{Transport: transport}, nil)
+	var infos []RetryInfo
+	ctx := WithRetryObserver(context.Background(), func(info RetryInfo) { infos = append(infos, info) })
+
+	if _, err := client.Chat(ctx, ChatRequest{Model: "m", Messages: []Message{{Role: "user", Content: "hi"}}}); err != nil {
+		t.Fatalf("Chat err = %v, want success", err)
+	}
+	if calls != 3 || len(infos) != 1 {
+		t.Fatalf("calls = %d, observations = %+v; want 3 calls and exactly one model_busy", calls, infos)
+	}
+}
+
+// Waiting for a starting model does not spend the transient-retry budget: after the model is up, a failing upstream
+// still gets every attempt.
+func TestDoRequest_ModelStartingDoesNotSpendRetries(t *testing.T) {
+	restore := models.ModelStartPollInterval
+	models.ModelStartPollInterval = time.Millisecond
+	defer func() { models.ModelStartPollInterval = restore }()
+
+	const starting = 2
+	var calls int
+	transport := roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		if calls <= starting {
+			return newTestResponse(http.StatusAccepted, `{"status":"starting"}`), nil
+		}
+		return newTestResponse(http.StatusBadGateway, `bad gateway`), nil
+	})
+	client := NewLLMClient("http://example.com", "m", &http.Client{Transport: transport}, nil)
+
+	_, err := client.Chat(context.Background(), ChatRequest{Model: "m", Messages: []Message{{Role: "user", Content: "hi"}}})
+	var httpErr *LLMHTTPError
+	if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusBadGateway {
+		t.Fatalf("err = %v, want the 502 after the retries", err)
+	}
+	if calls != starting+httpRetryMaxAttempts {
+		t.Fatalf("calls = %d, want %d starting polls + %d attempts", calls, starting, httpRetryMaxAttempts)
+	}
+}

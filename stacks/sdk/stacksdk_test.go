@@ -549,3 +549,20 @@ func TestManifest_AcceptsTheVaultPort(t *testing.T) {
 		t.Fatalf("a manifest requiring %q must validate: %v", PortVault, err)
 	}
 }
+
+func TestValidate_StorageTitlesNameListedFiles(t *testing.T) {
+	m := validManifest()
+	m.Storage = []string{"radio.db"}
+	m.StorageTitles = map[string]string{"radio.db": "Stations and play history"}
+	if err := m.Validate(); err != nil {
+		t.Fatalf("a title for a listed file refused: %v", err)
+	}
+	m.StorageTitles = map[string]string{"other.db": "Something"}
+	if err := m.Validate(); err == nil {
+		t.Fatal("a title for a file the stack does not list must be refused")
+	}
+	m.StorageTitles = map[string]string{"radio.db": " "}
+	if err := m.Validate(); err == nil {
+		t.Fatal("an empty title must be refused")
+	}
+}

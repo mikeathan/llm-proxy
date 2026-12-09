@@ -3,10 +3,13 @@ import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './s
 import { DEFAULT_CONFIG } from '../src/composables/models/useConfig'
 
 // The dashboard: boards of cards. Home ships minimal (nothing a stack board repeats; the person adds more), a stack ships its own board, and a board re-flows from its
-// layout menu. On a phone every card is one full-width block, one after another. The screenshots are for looking at.
-const seen = new Date(Date.now() - 5 * 60_000).toISOString()
+// layout menu. On a phone every card is one full-width block, one after another. Home and the Network overview are compared with baselines
+// (review 2026-12-09, U6), so those two tests pin the page's clock to NOW and the fixtures are dated from it; the other screenshots are for
+// looking at.
+const NOW = new Date('2026-11-26T16:00:00Z')
+const seen = new Date(NOW.getTime() - 5 * 60_000).toISOString()
 const day = (offset: number, up: number, devices: number, findings: number) => ({
-  date: new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10), devices_up: up, devices, unnamed: 3, findings, serious: findings ? 1 : 0, audited: true,
+  date: new Date(NOW.getTime() - offset * 86_400_000).toISOString().slice(0, 10), devices_up: up, devices, unnamed: 3, findings, serious: findings ? 1 : 0, audited: true,
 })
 const OVERVIEW = {
   posture: 'attention', devices: { known: 12, unnamed: 3, new: 2, active: 9 }, findings: { scanned: true, scanned_at: seen, open: 4, serious: 1, new: 1 },
@@ -17,8 +20,10 @@ const OVERVIEW = {
 const METRICS = { llm_tokens_per_sec: 42.1, load_percent: 31, mem_used_mb: 9_400, mem_total_mb: 32_000, gpu_error: 'No GPU detected' }
 
 test('Home ships minimal: one card no stack board repeats', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(NOW)
   await mockAdminApi(page, { answers: { '/netaudit/overview': OVERVIEW, '/metrics': METRICS, '/dashboard': { boards: [] } } })
   await page.goto('dashboard')
+  await page.evaluate(() => document.fonts.ready)
   await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
   await expect(page.locator('[data-test="board-tab"][aria-current="page"]')).toHaveText('Home')
   await expect(page.locator('[data-test="board-tab"]')).toHaveText(['Home', 'LLM and host', 'Network', 'Radio', 'Agents', 'Automations'])
@@ -26,6 +31,7 @@ test('Home ships minimal: one card no stack board repeats', async ({ page }, tes
   await expect(page.locator('[data-test="dashboard-grid"] > div')).toHaveCount(1)
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'dashboard-home', true)
+  await expect(page).toHaveScreenshot('dashboard-home.png', { fullPage: true })
   if (testInfo.project.name === 'mobile') {
     const grid = await page.locator('[data-test="dashboard-grid"]').boundingBox()
     for (const card of await page.locator('[data-test="dashboard-grid"] > div').all()) expect((await card.boundingBox())?.width).toBeGreaterThan((grid?.width ?? 0) - 2)
@@ -39,8 +45,10 @@ test('Home ships minimal: one card no stack board repeats', async ({ page }, tes
 })
 
 test('Network is one tab with five sub-tabs, and the overview answers "is it all right" on the first screen', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(NOW)
   await mockAdminApi(page, { answers: { '/netaudit/overview': OVERVIEW, '/metrics': METRICS, '/dashboard': { boards: [] } } })
   await page.goto('dashboard?board=network')
+  await page.evaluate(() => document.fonts.ready)
   await expect(page.locator('[data-test="board-tab"][aria-current="page"]')).toHaveText('Network')
   await expect(page.locator('[data-test="board-tab"]')).toHaveCount(6) // Network is one tab, however many views it has
   await expect(page.locator('[data-test="sub-tab"]')).toHaveText(['Overview', 'Devices', 'Traffic', 'Findings', 'Activity'])
@@ -49,6 +57,7 @@ test('Network is one tab with five sub-tabs, and the overview answers "is it all
   await expect(page.locator('[data-test="network-overview-changes"]')).toContainText('192.168.1.77 appeared on the network')
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'dashboard-network', true)
+  await expect(page).toHaveScreenshot('dashboard-network.png', { fullPage: true })
   for (const [name, card] of [['Devices', 'network-devices'], ['Traffic', 'network-traffic'], ['Findings', 'network-findings'], ['Activity', 'network-timeline']] as const) {
     await page.locator('[data-test="sub-tab"]', { hasText: name }).click()
     await expect(page.locator('[data-test="sub-tab"][aria-current="page"]')).toHaveText(name)

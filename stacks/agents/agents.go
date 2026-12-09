@@ -127,6 +127,12 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
 		Storage:  []string{File, LedgerFile, UsageFile, ValuesFile},
+		StorageTitles: map[string]string{
+			File:       "Automation activity record",
+			LedgerFile: "Saved changes to sources and panels",
+			UsageFile:  "When each source, panel and server was last used",
+			ValuesFile: "Value watches' last readings",
+		},
 		Observes: []string{stacksdk.ObservedRefused, stacksdk.ObservedApproval, stacksdk.ObservedFetch},
 		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify, stacksdk.PortWeather},
 	}

@@ -149,6 +149,13 @@ journalctl -u llm-proxy.service -f
 
 - `Restart=on-failure` + `StartLimitBurst=5` prevent infinite crash loops; a
   persistent failure stops the unit after 5 attempts within 5 minutes.
+- **Watchdog** (`Type=notify`, `WatchdogSec=60`): the service tells systemd READY once it serves, then pings every
+  20 s while its database answers and a page is served through its own router (in process; `internal/platform/sdnotify`,
+  `internal/boot/watchdog.go`). A process that runs but stops answering misses its pings and is killed with SIGABRT
+  after 60 s, which prints every goroutine's stack to the journal (`journalctl -u llm-proxy`, look for
+  `Watchdog timeout`), then restarted like a crash. It uses only systemd's local socket; no route is added. After
+  updating, re-run the installer or copy the unit and run `sudo systemctl daemon-reload` for it to take effect: a binary
+  under the old unit just runs without a watchdog. Run directly (no systemd), nothing changes.
 - `MemoryDenyWriteExecute=true` is safe for the Go binary; remove it only if a
   future embedded runtime needs executable-mapping memory. It also binds every
   program the service starts, so a tool that builds code in memory (nuclei did)

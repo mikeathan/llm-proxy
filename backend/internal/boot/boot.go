@@ -179,7 +179,11 @@ func Serve(proxyApp *app.App, bindAddr, rootDir string) int {
 		}
 	}()
 
+	// systemd's watchdog: READY once the service answers, pings while it can work, STOPPING when it stops.
+	stopWatchdog := startWatchdog(proxyApp)
+
 	<-proxyApp.Done()
+	stopWatchdog()
 	logging.Info("Shutting down...")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

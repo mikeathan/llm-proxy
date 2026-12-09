@@ -15,6 +15,7 @@ import (
 	"llm-proxy/models"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -107,63 +108,116 @@ func isInstructionFile(path string) bool {
 // validateFilePath resolves and validates a path without checking file
 // extensions (enforced at guardrail level).  Used by the tool engine so
 // guardrail approvals for extension blocks are respected.
+//
+// The checks run in this order, and the first refusal wins:
+//  1. the filesystem tools are on, and a write is allowed at all (checkAccessMode);
+//  2. a write does not name the instruction file;
+//  3. the path as written is not restricted (isRestrictedPath);
+//  4. it resolves, links followed, inside an allowed root (resolveInRoots);
+//  5. the resolved file may be touched (checkResolvedPath).
 func validateFilePath(path string, isWrite bool, cfg models.FileSystemGuardrailsConfig) (string, error) {
-	if !cfg.Enabled {
-		return "", fmt.Errorf("filesystem tools are disabled in configuration")
-	}
-
-	if isWrite && cfg.ReadOnly {
-		return "", fmt.Errorf("filesystem is in read-only mode")
+	if err := checkAccessMode(isWrite, cfg); err != nil {
+		return "", err
 	}
 	if isWrite && isInstructionFile(path) {
 		return "", ErrInstructionFileReadOnly
 	}
-
-	base := filepath.Base(path)
-	isDot := path == "." || path == "./"
-
-	parts := strings.Split(filepath.ToSlash(path), "/")
-	hasHidden := false
-	for _, p := range parts {
-		if p != "." && p != ".." && strings.HasPrefix(p, ".") {
-			hasHidden = true
-			break
-		}
-	}
-
-	if (!isDot && (hasHidden || strings.Contains(path, "..") || strings.Contains(path, "/."))) ||
-		base == models.ConfigFilename || base == models.StateFilename ||
-		base == models.LockFilename || base == models.SystemConfigFilename ||
-		base == models.SecretsFilename || base == models.RegistryFilename {
+	if isRestrictedPath(path) {
 		return "", fmt.Errorf("path access denied: restricted system file or directory (%s)", path)
 	}
 
 	logging.Debug("Validating filesystem path", "path", path, "isWrite", isWrite, "allowedRoots", cfg.AllowedPaths)
 
-	if !filepath.IsAbs(path) && len(cfg.AllowedPaths) > 0 {
-		path = filepath.Join(cfg.AllowedPaths[0], path)
+	absPath, err := resolveInRoots(path, isWrite, cfg.AllowedPaths)
+	if err != nil {
+		return "", err
 	}
+	if err := checkResolvedPath(absPath, isWrite, cfg); err != nil {
+		return "", err
+	}
+	return absPath, nil
+}
 
-	absPath, err := IsSecurePath(path, cfg.AllowedPaths)
+// checkAccessMode refuses everything while the filesystem tools are off, and a write while they are read-only.
+func checkAccessMode(isWrite bool, cfg models.FileSystemGuardrailsConfig) error {
+	if !cfg.Enabled {
+		return errors.New("filesystem tools are disabled in configuration")
+	}
+	if isWrite && cfg.ReadOnly {
+		return errors.New("filesystem is in read-only mode")
+	}
+	return nil
+}
+
+// restrictedFilenames are the service's own files. They are refused by name wherever they sit, even inside a root.
+var restrictedFilenames = []string{
+	models.ConfigFilename, models.StateFilename, models.LockFilename,
+	models.SystemConfigFilename, models.SecretsFilename, models.RegistryFilename,
+}
+
+// isRestrictedPath reports whether a path is refused as written, before it is resolved: it names one of the service's
+// own files, or (unless it is the current folder) it has a hidden part or a traversal marker.
+func isRestrictedPath(path string) bool {
+	if slices.Contains(restrictedFilenames, filepath.Base(path)) {
+		return true
+	}
+	if isCurrentDir(path) {
+		return false
+	}
+	return hasHiddenSegment(path) || hasTraversalMarker(path)
+}
+
+// isCurrentDir reports whether path names the first root itself.
+func isCurrentDir(path string) bool {
+	return path == "." || path == "./"
+}
+
+// hasHiddenSegment reports whether any part of path starts with a dot, other than "." and "..".
+func hasHiddenSegment(path string) bool {
+	for p := range strings.SplitSeq(filepath.ToSlash(path), "/") {
+		if p != "." && p != ".." && strings.HasPrefix(p, ".") {
+			return true
+		}
+	}
+	return false
+}
+
+// hasTraversalMarker reports whether path holds ".." or "/." anywhere. It is deliberately broader than a ".." part:
+// it also refuses "foo..bar" and "a/./b", which a model has no need to write.
+func hasTraversalMarker(path string) bool {
+	return strings.Contains(path, "..") || strings.Contains(path, "/.")
+}
+
+// resolveInRoots joins a relative path onto the first root, then resolves it, links followed, and requires it to fall
+// inside an allowed root. A path outside every root is refused with an offer to grant its folder.
+func resolveInRoots(path string, isWrite bool, roots []string) (string, error) {
+	if !filepath.IsAbs(path) && len(roots) > 0 {
+		path = filepath.Join(roots[0], path)
+	}
+	absPath, err := IsSecurePath(path, roots)
 	if err != nil {
 		if errors.Is(err, errOutsideRoots) {
 			err = offerFolder(err, path, grantModeFor(isWrite))
 		}
 		return "", err
 	}
+	return absPath, nil
+}
+
+// checkResolvedPath applies the checks that need the real path: a write needs a writable root and must not reach the
+// instruction file through a link, and a blocked file name is refused for reading and writing alike.
+func checkResolvedPath(absPath string, isWrite bool, cfg models.FileSystemGuardrailsConfig) error {
 	if isWrite && !writableUnder(absPath, cfg.AllowedPaths, cfg.ReadOnlyPaths) {
-		return "", offerFolder(fmt.Errorf("path access denied: this folder is granted for reading only"), absPath, models.GrantWrite)
+		return offerFolder(errors.New("path access denied: this folder is granted for reading only"), absPath, models.GrantWrite)
 	}
 	// The resolved path too: a link with another name that points at AGENTS.md is still AGENTS.md.
 	if isWrite && isInstructionFile(absPath) {
-		return "", ErrInstructionFileReadOnly
+		return ErrInstructionFileReadOnly
 	}
-
 	if m := blockedFilename(absPath, effectiveBlockedFilenames(cfg.BlockedFilenames)); m != nil {
-		return "", fmt.Errorf("path access denied: access to sensitive file '%s' is blocked", *m)
+		return fmt.Errorf("path access denied: access to sensitive file '%s' is blocked", *m)
 	}
-
-	return absPath, nil
+	return nil
 }
 
 func (f *FileSystemTools) ListDirectory(ctx context.Context, path string) (any, error) {

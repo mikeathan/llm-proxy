@@ -40,6 +40,11 @@ func (a *App) ExitCode() int {
 	return a.exit.Code()
 }
 
+// HealthCheck reports whether the service can do its work (AppContext.HealthCheck): the watchdog asks it before each ping.
+func (a *App) HealthCheck(ctx context.Context) error {
+	return a.services.AppCtx.HealthCheck(ctx)
+}
+
 func (a *App) Handler() http.Handler {
 	return a.server.Handler
 }

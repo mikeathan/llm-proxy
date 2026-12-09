@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupStorage } from '../../../utils/storage/groups'
+import { groupStorage, storageFileName } from '../../../utils/storage/groups'
 import type { StorageReport, StorageRow } from '../../../types/storage'
 
 const row = (id: string, owner: string, bytes: number, described = true): StorageRow => ({ id, title: id, owner, entries: [id], bytes, described })
@@ -20,5 +20,20 @@ describe('groupStorage', () => {
   it('leaves out a group with nothing in it, and names a stack it does not know by its id', () => {
     const groups = groupStorage(report([row('z', 'mystack', 1)]))
     expect(groups.map((g) => [g.id, g.label])).toEqual([['mystack', 'mystack']])
+  })
+})
+
+describe('storageFileName', () => {
+  const row = (r: Partial<StorageRow>): StorageRow => ({ id: 'x', title: 'x', owner: 'radio', entries: ['radio.db'], bytes: 1, described: true, ...r })
+  it('gives a stack file\'s name when the stack titled it in words', () => {
+    expect(storageFileName(row({ title: 'Radio devices and events heard nearby' }))).toBe('radio.db')
+  })
+  it('gives nothing when the title is already the file name', () => {
+    expect(storageFileName(row({ title: 'radio.db' }))).toBe('')
+  })
+  it('gives nothing for the core\'s stores, the workspaces or an undescribed file', () => {
+    expect(storageFileName(row({ owner: 'core', title: 'Logs', entries: ['logs'] }))).toBe('')
+    expect(storageFileName(row({ owner: 'people', title: 'Workspaces', entries: ['/ws'] }))).toBe('')
+    expect(storageFileName(row({ owner: '', title: 'Other', described: false }))).toBe('')
   })
 })

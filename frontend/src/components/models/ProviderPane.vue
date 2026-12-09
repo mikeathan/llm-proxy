@@ -11,7 +11,8 @@ import type { APIKeyItem, GlobalConfig, ProviderKeyTest, ProviderTestStatus, Pro
 import type { Model } from "../../types/model";
 
 // Models › one cloud provider: its keys (saved at once, masked by the server), and under each key the models it serves, each with Edit.
-// Add a model sits in the header and under each key (it picks that key); Gemini adds its Vertex AI fields, which edit the shared configuration
+// Add a model is the page head's button, which starts from this provider (and its key, when it has one). With two keys or more each key's
+// group also has one, which picks that key; with one key it would only repeat the page's. Gemini adds its Vertex AI fields, which edit the shared configuration
 // draft (the page's Save row saves them). Removing every model or key is in the ⋯ menu.
 
 const props = defineProps<{
@@ -57,7 +58,6 @@ const setVertex = (field: "project_id" | "region", value: string) => {
         <h2 class="m-0 text-[length:var(--text-heading)] font-semibold text-primary">{{ label }}</h2>
         <StatusTag :state="keys.length ? 'success' : 'neutral'" :label="keys.length ? 'Connected' : 'Not set up'" />
       </div>
-      <BaseButton variant="secondary" size="sm" icon="plus" class-name="flex-none max-sm:!h-11" :disabled="!keys.length" @click="emit('add-model')">Add a model</BaseButton>
       <ProviderMenu :label="label" :has-models="models.length > 0" :has-keys="keys.length > 0" @remove-models="emit('remove-models')" @remove-keys="emit('remove-keys')" />
     </header>
 
@@ -82,7 +82,7 @@ const setVertex = (field: "project_id" | "region", value: string) => {
       <div v-for="g in groups" :key="g.key" :data-key-group="g.key" class="border border-hairline">
         <div class="flex items-center gap-2 border-b border-hairline bg-surface-hover px-3 py-1.5">
           <span class="min-w-0 flex-1 truncate font-mono text-[length:var(--text-small)] text-secondary">{{ g.key || NO_KEY_LABEL }}</span>
-          <BaseButton v-if="g.key" variant="ghost" size="sm" icon="plus" @click="emit('add-model', g.key)">Add a model</BaseButton>
+          <BaseButton v-if="g.key && keys.length > 1" variant="ghost" size="sm" icon="plus" @click="emit('add-model', g.key)">Add a model</BaseButton>
         </div>
         <p v-if="!g.models.length" class="m-0 px-3 py-2 text-[length:var(--text-small)] text-muted">No model uses this key yet.</p>
         <ul v-else class="m-0 flex list-none flex-col divide-y divide-hairline p-0">

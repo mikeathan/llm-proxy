@@ -22,6 +22,7 @@ import { useComposerFocus } from './composables/ui/useComposerFocus'
 import { ROUTE_NAMES } from './types/routes'
 import NotificationBell from './components/common/display/NotificationBell.vue'
 import { badgeTarget } from './utils/navigation'
+import LoadingState from './components/common/feedback/LoadingState.vue'
 import type { NavId } from './types/routes'
 import type { NotificationItem } from './types/notifications'
 
@@ -70,6 +71,9 @@ watch(
   { immediate: true },
 )
 // A phone keeps the content clear of the bottom bar (its height plus the home indicator).
+// The first paint, before the service's state and the page's own code have arrived: the shared placeholder, shaped like lines of a page, so a
+// phone on a slow link sees the page coming rather than one word.
+const PAGE_LOADING = 'Loading the page'
 const BOTTOM_BAR_CLEARANCE = 'pb-[calc(3.5rem+env(safe-area-inset-bottom)+1rem)]'
 const contentClass = computed(() => [
   // Every page uses the full width beside the menu; a view that needs a narrower column for a form caps it itself.
@@ -112,14 +116,13 @@ onMounted(() => {
       </AdminHeader>
 
       <main id="content" tabindex="-1" :class="[contentClass, 'focus:outline-none']">
-        <div v-if="!state" class="flex items-center justify-center py-20" role="status" aria-live="polite">
-          <span class="font-mono text-[length:var(--text-small)] text-muted">loading…</span>
-        </div>
+        <LoadingState v-if="!state" :label="PAGE_LOADING" data-test="page-loading" />
 
         <template v-else>
           <AppBanner class="mb-4" />
           <RouterView v-slot="{ Component }">
-            <Transition name="route" mode="out-in">
+            <LoadingState v-if="!Component" :label="PAGE_LOADING" data-test="page-loading" />
+            <Transition v-else name="route" mode="out-in">
               <KeepAlive :include="keepAliveNames" :max="keepAliveNames.length || 1">
                 <component :is="Component" />
               </KeepAlive>

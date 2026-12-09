@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
 	"time"
@@ -96,7 +97,7 @@ func levelWord(l int) string {
 	return datausage.LevelOK
 }
 
-// stackStoreKinds names each hosted stack's files (Manifest.Storage) as a kind of its own, and collects what the stacks that report their
+// stackStoreKinds names each hosted stack's files (Manifest.Storage) as a kind of its own, titled as the stack words it (Manifest.StorageTitles), and collects what the stacks that report their
 // storage say of each file (stacksdk.StorageReporter), keyed by file name. A stack that cannot answer still has its files named.
 func (s *AppServices) stackStoreKinds(ctx context.Context) ([]datausage.Kind, map[string]stacksdk.StorageUse) {
 	var kinds []datausage.Kind
@@ -107,7 +108,7 @@ func (s *AppServices) stackStoreKinds(ctx context.Context) ([]datausage.Kind, ma
 	for _, h := range s.netaudit.hosts() {
 		m := h.stack.Manifest()
 		for _, f := range m.Storage {
-			kinds = append(kinds, datausage.Kind{ID: "stack:" + m.ID + ":" + f, Title: f, Owner: m.ID, Names: []string{f}})
+			kinds = append(kinds, datausage.Kind{ID: "stack:" + m.ID + ":" + f, Title: cmp.Or(m.StorageTitles[f], f), Owner: m.ID, Names: []string{f}})
 		}
 		rep, ok := h.stack.(stacksdk.StorageReporter)
 		if !ok {

@@ -162,7 +162,7 @@ describe('Models page', () => {
 
   it('adds a model by first saying where it runs', async () => {
     const { w } = await mountModels()
-    await button(w, 'Add model').trigger('click')
+    await button(w, 'Add a model').trigger('click')
     await flushPromises()
     expect(w.get('[role="dialog"]').text()).toContain('Add a model')
     const where = fieldByLabel(w, /where it runs/i)
@@ -227,6 +227,37 @@ describe('Models page', () => {
       expect(pane.text()).not.toContain('qwen')
     })
 
+    const addButtons = (w: Mounted) => w.findAll('button').filter((b) => b.text() === 'Add a model')
+
+    it('has one Add a model, in the page head, that starts from the provider and its only key', async () => {
+      withKey()
+      const { w } = await mountModels('/models/providers/openai')
+      await vi.waitFor(() => expect(w.find('[data-key-group="Work"]').exists()).toBe(true))
+      // One button on the screen: the pane's own and the key's would only repeat it.
+      expect(addButtons(w)).toHaveLength(1)
+      expect(w.get('header').findAll('button').map((b) => b.text())).toContain('Add a model')
+      await addButtons(w)[0]!.trigger('click')
+      await flushPromises()
+      expect((fieldByLabel(w, /where it runs/i).element as HTMLSelectElement).value).toBe('openai')
+      expect(models.fetchProviderModels).toHaveBeenCalledWith('openai', 'Work')
+    })
+
+    it('keeps the page head button in place on every pane, so it does not come and go', async () => {
+      withKey()
+      for (const path of ['/models', '/models/providers/local', '/models/providers/openai', '/models/providers/gemini']) {
+        const { w } = await mountModels(path)
+        expect(w.get('header').findAll('button').some((b) => b.text() === 'Add a model'), path).toBe(true)
+        w.unmount()
+      }
+    })
+
+    it('cannot add a model to a provider with no key yet', async () => {
+      withKey()
+      const { w } = await mountModels('/models/providers/gemini')
+      const add = w.get('header').findAll('button').find((b) => b.text() === 'Add a model')!
+      expect(add.attributes('disabled')).toBeDefined()
+    })
+
     it('keeps Add key closed until it is pressed', async () => {
       withKey()
       const { w } = await mountModels('/models/providers/openai')
@@ -246,9 +277,11 @@ describe('Models page', () => {
       expect(fieldByLabel(w, /base url/i).attributes('placeholder')).toBe('https://openrouter.ai/api/v1')
     })
 
-    it('adds a model of the provider under a key from that key\'s group', async () => {
-      withKey()
+    it('with two keys, adds a model under the key of the group it is pressed in', async () => {
+      vi.mocked(AdminApiService.fetchProviderKeys).mockImplementation(async (p) => (p === 'openai' ? [...OPENAI_KEY, { id: 'k2', name: 'Home', key: '••••2222' }] : []))
       const { w } = await mountModels('/models/providers/openai')
+      await vi.waitFor(() => expect(w.find('[data-key-group="Home"]').exists()).toBe(true))
+      expect(w.get('[data-key-group="Home"]').findAll('button').some((b) => /add a model/i.test(b.text()))).toBe(true)
       await vi.waitFor(() => expect(w.find('[data-key-group="Work"]').exists()).toBe(true))
       await w.get('[data-key-group="Work"]').findAll('button').find((b) => /add a model/i.test(b.text()))!.trigger('click')
       await flushPromises()

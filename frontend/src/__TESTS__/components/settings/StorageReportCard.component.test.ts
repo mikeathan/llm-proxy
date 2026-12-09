@@ -13,7 +13,7 @@ const report = (over: Partial<StorageReport> = {}): StorageReport => ({
   root: '/data', total: 3 * 1024 * 1024, free: 40 * 1024 ** 3, size: 100 * 1024 ** 3, level: 'ok',
   rows: [
     { id: 'runs', title: 'Run history and recordings', owner: 'core', entries: ['runs'], bytes: 2 * 1024 * 1024, described: true, clean: 'Clear runtime data (Settings → Security).' },
-    { id: 'stack:radio:radio.db', title: 'radio.db', owner: 'radio', entries: ['radio.db'], bytes: 1024 * 1024, described: true, cap_bytes: 64 * 1024 * 1024, records: 12 },
+    { id: 'stack:radio:radio.db', title: 'Radio devices and events heard nearby', owner: 'radio', entries: ['radio.db'], bytes: 1024 * 1024, described: true, cap_bytes: 64 * 1024 * 1024, records: 12 },
     { id: 'other:mystery.bin', title: 'mystery.bin', owner: '', entries: ['mystery.bin'], bytes: 10, described: false },
   ],
   workspaces: { id: 'workspaces', title: 'Workspaces', owner: 'people', entries: ['/ws'], bytes: 2048, described: true },
@@ -35,7 +35,12 @@ describe('StorageReportCard', () => {
     expect(w.findAll('[data-test^="storage-group-"]').map((g) => g.attributes('data-test'))).toEqual(['storage-group-core', 'storage-group-radio', 'storage-group-people', 'storage-group-other'])
     expect(w.get('[data-test="storage-group-core"]').text()).toContain('This service')
     expect(w.get('[data-test="storage-group-radio"]').text()).toContain('Radio')
-    expect(w.get('[data-test="storage-row-stack:radio:radio.db"]').text()).toContain('at most 64 MB · 12 records')
+    const radio = w.get('[data-test="storage-row-stack:radio:radio.db"]')
+    expect(radio.text()).toContain('at most 64 MB · 12 records')
+    // The stack's words for the file first, its file name second.
+    expect(radio.text()).toContain('Radio devices and events heard nearby')
+    expect(radio.get('[data-test="storage-file"]').text()).toBe('radio.db')
+    expect(w.get('[data-test="storage-row-runs"]').find('[data-test="storage-file"]').exists()).toBe(false)
     expect(w.get('[data-test="storage-group-people"]').text()).toContain('Your workspaces')
   })
 

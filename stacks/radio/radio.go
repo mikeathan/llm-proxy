@@ -142,8 +142,9 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
 		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortVault, stacksdk.PortPrivileged, stacksdk.PortLAN,
 			stacksdk.PortMeshClients, stacksdk.PortOwnNetworks},
-		Storage:    []string{DBFile},
-		ReportsAir: true,
+		Storage:       []string{DBFile},
+		StorageTitles: map[string]string{DBFile: "Radio devices and events heard nearby"},
+		ReportsAir:    true,
 	}
 }
 

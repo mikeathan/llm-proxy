@@ -15,8 +15,16 @@ Environment=APP_ENV=production
 Environment=LLM_PROXY_HOME=/var/lib/llm-proxy
 WorkingDirectory=/var/lib/llm-proxy
 ExecStart=/usr/local/bin/llm-proxy
+# notify + watchdog: the service says READY once it answers, then pings every 20 s while
+# its database answers and its pages are served (internal/platform/sdnotify). A process
+# that still runs but stops answering misses its pings and is restarted after 60 s, the
+# way a crashed one is. No network route is involved: systemd's own local socket only.
+Type=notify
+NotifyAccess=main
+WatchdogSec=60
 # on-failure, not always: a config/permission error (like a read-only root)
-# must trip the start limit instead of crash-looping forever.
+# must trip the start limit instead of crash-looping forever. A missed watchdog
+# counts as a failure, so it restarts too.
 Restart=on-failure
 RestartSec=3
 StartLimitIntervalSec=300

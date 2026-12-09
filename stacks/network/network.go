@@ -76,10 +76,11 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodGet, Path: RoutePath},
 			{Method: http.MethodPut, Path: RoutePath, Access: stacksdk.AccessStepUp},
 		},
-		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
-		Storage:  []string{dnscheck.LogFile},
-		Looks:    []string{UDPModuleID, WebModuleID, RouterModuleID},
-		Requires: []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortGuard, stacksdk.PortFetch, stacksdk.PortGateway, stacksdk.PortScopedGuard},
+		Settings:      stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
+		Storage:       []string{dnscheck.LogFile},
+		StorageTitles: map[string]string{dnscheck.LogFile: "DNS check history"},
+		Looks:         []string{UDPModuleID, WebModuleID, RouterModuleID},
+		Requires:      []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortGuard, stacksdk.PortFetch, stacksdk.PortGateway, stacksdk.PortScopedGuard},
 	}
 }
 
