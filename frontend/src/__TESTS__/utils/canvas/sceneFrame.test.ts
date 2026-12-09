@@ -1,6 +1,6 @@
 import { BoxGeometry, Mesh, Scene as ThreeScene } from 'three'
 import { describe, expect, it } from 'vitest'
-import { frameOf } from '../../../utils/canvas/sceneRender'
+import { frameOf } from '../../../utils/canvas/sceneWorld'
 
 // frameOf needs no WebGL: it reads positions and sizes, so it is tested with plain three.js meshes.
 function world(positions: [number, number, number][]): ThreeScene {

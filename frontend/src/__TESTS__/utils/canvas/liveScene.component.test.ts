@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { made, FakeGl } = vi.hoisted(() => {
+  const made: { domElement: HTMLCanvasElement; renders: number; loop: (() => void) | null; disposed: boolean }[] = []
+  class FakeGl {
+    domElement = document.createElement('canvas')
+    renders = 0
+    loop: (() => void) | null = null
+    constructor() { made.push(this) }
+    setPixelRatio() {}
+    setSize() {}
+    setClearColor() {}
+    render() { this.renders++ }
+    setAnimationLoop(fn: (() => void) | null) { this.loop = fn }
+    dispose() { this.disposed = true }
+    disposed = false
+  }
+  return { made, FakeGl }
+})
+vi.mock('three', async (orig) => ({ ...(await orig<typeof import('three')>()), WebGLRenderer: FakeGl }))
+class FakeResize { observe() {} disconnect() {} }
+
+let startLive: typeof import('../../../utils/canvas/liveScene').startLive
+import { parseScene } from '../../../utils/canvas/scene'
+
+const parsed = parseScene('{"objects":[{"shape":"box"},{"shape":"sphere","position":[3,0,0]}]}')
+const scene = parsed.ok ? parsed.scene : (() => { throw new Error('scene') })()
+const host = () => { const el = document.createElement('div'); Object.defineProperty(el, 'clientWidth', { value: 400 }); Object.defineProperty(el, 'clientHeight', { value: 250 }); document.body.append(el); return el }
+
+// A fresh module per test: the pool of contexts lives in the module.
+beforeEach(async () => {
+  vi.stubGlobal('ResizeObserver', FakeResize)
+  made.length = 0
+  vi.resetModules()
+  startLive = (await import('../../../utils/canvas/liveScene')).startLive
+})
+
+describe('startLive', () => {
+  it('draws once, on the host, and reduced motion does not loop', () => {
+    const h = host()
+    const view = startLive(h, scene, false, () => {})!
+    expect(h.querySelector('canvas')).not.toBeNull()
+    expect(made[0]?.renders).toBeGreaterThan(0)
+    made[0]?.loop?.()
+    expect(made[0]?.loop).toBeNull()
+    view.end()
+  })
+  it('turns without recursing under reduced motion, drawing a bounded number of times', () => {
+    const view = startLive(host(), scene, false, () => {})!
+    expect(() => view.turn(45)).not.toThrow()
+    const gl = made[0]!
+    gl.loop?.()
+    expect(gl.renders).toBeLessThan(20)
+    view.end()
+  })
+  it('spins with motion until it has nothing left to move, and not while off screen', () => {
+    const view = startLive(host(), scene, true, () => {})!
+    const gl = made[0]!
+    expect(gl.loop).not.toBeNull()
+    view.setOnScreen(false)
+    expect(gl.loop).toBeNull()
+    view.setOnScreen(true)
+    expect(gl.loop).not.toBeNull()
+    view.end()
+  })
+  it('keeps drawing frame after frame while a solid moves, and stops when reduced motion keeps it still', () => {
+    const moving = parseScene('{"objects":[{"shape":"sphere","position":[3,0,0],"orbit":40}]}')
+    if (!moving.ok) throw new Error('scene')
+    const view = startLive(host(), moving.scene, true, () => {})!
+    const gl = made[0]!
+    for (let i = 0; i < 5; i++) gl.loop?.()
+    expect(gl.loop).not.toBeNull()
+    view.end()
+    const still = startLive(host(), moving.scene, false, () => {})!
+    made[made.length - 1]?.loop?.()
+    expect(made[made.length - 1]?.loop).toBeNull()
+    still.end()
+  })
+  it('ends once however often it is asked, returns its context and calls onEnd once', () => {
+    const onEnd = vi.fn()
+    const h = host()
+    const view = startLive(h, scene, false, onEnd)!
+    view.end()
+    view.end()
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(h.querySelector('canvas')).toBeNull()
+    // The context was lent back: the next view reuses it and makes no second one.
+    const again = startLive(host(), scene, false, () => {})!
+    expect(made).toHaveLength(1)
+    again.end()
+  })
+  it('shows another scene on the same context, and ends when the context is lost', () => {
+    const onEnd = vi.fn()
+    const h = host()
+    const view = startLive(h, scene, false, onEnd)!
+    view.setScene(scene)
+    expect(made).toHaveLength(1)
+    made[0]!.domElement.dispatchEvent(new Event('webglcontextlost'))
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(made[0]?.disposed).toBe(true)
+    const next = startLive(host(), scene, false, () => {})!
+    expect(made).toHaveLength(2)
+    next.end()
+  })
+  it('keeps the context when it goes off screen, until another view needs it', () => {
+    const first = startLive(host(), scene, false, () => {})!
+    const second = startLive(host(), scene, false, () => {})!
+    const onEnd = vi.fn()
+    const third = startLive(host(), scene, false, () => {})
+    expect(third).toBeNull()
+    first.setOnScreen(false)
+    const fourth = startLive(host(), scene, false, onEnd)
+    expect(fourth).not.toBeNull()
+    second.end()
+    fourth?.end()
+  })
+})

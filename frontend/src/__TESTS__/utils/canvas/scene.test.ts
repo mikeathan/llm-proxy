@@ -4,7 +4,7 @@ import { parseScene } from '../../../utils/canvas/scene'
 describe('parseScene', () => {
   it('checks a scene into fixed fields with defaults', () => {
     const r = parseScene('{"objects":[{"shape":"box"}]}')
-    expect(r).toEqual({ ok: true, scene: { background: null, camera: [4, 3, 6], skipped: 0, objects: [{ shape: 'box', size: [1, 1, 1], position: [0, 0, 0], rotation: [0, 0, 0], color: 'steelblue' }] } })
+    expect(r).toEqual({ ok: true, scene: { background: null, camera: [4, 3, 6], skipped: 0, objects: [{ shape: 'box', size: [1, 1, 1], position: [0, 0, 0], rotation: [0, 0, 0], color: 'steelblue', spin: [0, 0, 0], orbit: 0 }] } })
   })
   it('keeps given values, fills a single number and clamps a huge one', () => {
     const r = parseScene('{"background":"#112233","objects":[{"shape":"sphere","size":2,"position":[1,2,99999],"color":"red"}]}')
@@ -21,7 +21,7 @@ describe('parseScene', () => {
     expect(r.ok && r.scene.objects[0]!.size).toEqual([2, 0.01, 3])
   })
   it('finds the solids in a bare list, under another usual name, or inside a scene wrapper', () => {
-    const want = [{ shape: 'box', size: [1, 1, 1], position: [0, 0, 0], rotation: [0, 0, 0], color: 'steelblue' }]
+    const want = [{ shape: 'box', size: [1, 1, 1], position: [0, 0, 0], rotation: [0, 0, 0], color: 'steelblue', spin: [0, 0, 0], orbit: 0 }]
     for (const src of ['[{"shape":"box"}]', '{"shapes":[{"shape":"box"}]}', '{"elements":[{"shape":"box"}]}', '{"scene":{"objects":[{"shape":"box"}]}}', '{"scene":{"background":"black"},"objects":[{"shape":"box"}]}']) {
       const r = parseScene(src)
       expect(r.ok && r.scene.objects).toEqual(want)

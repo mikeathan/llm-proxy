@@ -27,7 +27,7 @@ test('an answer draws its svg, diagrams and 3D scene as images, and says why a b
       '/active-runs': { holders: [], queued: [], lanes: [] },
     },
   })
-  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
   const views = page.locator('[data-test="canvas-view"]')
   await expect(views).toHaveCount(5)
@@ -53,11 +53,64 @@ test('a solar system written as a bare list draws as an image', async ({ page },
       '/active-runs': { holders: [], queued: [], lanes: [] },
     },
   })
-  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
   const image = page.locator('[data-test="canvas-view"] img')
   await expect(image).toHaveCount(1, { timeout: 30_000 })
   await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 30_000 }).toBe(true)
   await expect(page.locator('[data-test="canvas-problem"]')).toHaveCount(0)
   await lookAt(image, info, 'solar-system')
+})
+
+// A scene on screen is live (ADR-0127): a real WebGL canvas, dragged and turned in a real browser without an error (reduced motion keeps it still for the screenshots).
+test('a scene on screen is live, can be dragged and turned, and raises no error', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await mockAdminApi(page, {
+    answers: {
+      '/dispatcher/workspaces': [{ id: WORKSPACE }],
+      [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'pictures', updated_at: '2026-12-08T09:00:00Z', source: 'manual' }],
+      [`/conversation/sessions/${WORKSPACE}/${CONV}`]: HISTORY,
+      '/active-runs': { holders: [], queued: [], lanes: [] },
+    },
+  })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
+  const frame = page.locator('[data-kind="scene"] [data-test="canvas-frame"]')
+  await frame.scrollIntoViewIfNeeded()
+  await expect(frame.locator('canvas')).toHaveCount(1, { timeout: 30_000 })
+  const box = await frame.boundingBox()
+  if (!box) throw new Error('the scene has no box')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 30, { steps: 8 })
+  await page.mouse.up()
+  await page.getByRole('button', { name: 'Turn right' }).first().click()
+  await expect(frame.locator('canvas')).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
+// A scene with motion of its own moves in a real browser (no reduced motion): the planet orbits, so two looks half a second apart differ, and nothing raises an error.
+test('a scene with an orbiting solid moves on its own and raises no error', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const orbit = '{"objects":[{"shape":"sphere","size":2,"color":"gold","spin":[0,40,0]},{"shape":"sphere","size":0.8,"position":[4,0,0],"color":"skyblue","orbit":90}]}'
+  await mockAdminApi(page, {
+    answers: {
+      '/dispatcher/workspaces': [{ id: WORKSPACE }],
+      [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'orbit', updated_at: '2026-12-09T09:00:00Z', source: 'manual' }],
+      [`/conversation/sessions/${WORKSPACE}/${CONV}`]: { ...HISTORY, history: [HISTORY.history[0], HISTORY.history[1], { role: 'assistant', content: 'Here it is.\n\n```scene\n' + orbit + '\n```' }] },
+      '/active-runs': { holders: [], queued: [], lanes: [] },
+    },
+  })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' })
+  await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
+  const frame = page.locator('[data-kind="scene"] [data-test="canvas-frame"]')
+  await frame.scrollIntoViewIfNeeded()
+  await expect(frame.locator('canvas')).toHaveCount(1, { timeout: 30_000 })
+  const first = await frame.screenshot()
+  await page.waitForTimeout(500)
+  const second = await frame.screenshot()
+  expect(first.equals(second)).toBe(false)
+  expect(errors).toEqual([])
 })
