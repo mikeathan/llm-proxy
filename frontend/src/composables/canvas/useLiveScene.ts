@@ -6,9 +6,9 @@ import type { CanvasKind, LiveScene } from '../../types/canvas'
 /**
  * Makes a scene live (liveScene) while its frame is on screen: it starts when the frame comes into view, pauses when it leaves, follows
  * a changed source on the same context, and ends when the frame goes away. When no context is free it waits for one; where none can be
- * had the still picture stays. `live` is set only once the view has drawn, and is null again whenever the view ends for any reason.
+ * had the still picture stays. `onHint` is called when a plain wheel is left to the page, so the owner can say how to zoom. `live` is set only once the view has drawn, and is null again whenever the view ends for any reason.
  */
-export function useLiveScene(host: Ref<HTMLElement | null>, kind: Ref<CanvasKind>, source: Ref<string>) {
+export function useLiveScene(host: Ref<HTMLElement | null>, kind: Ref<CanvasKind>, source: Ref<string>, onHint?: () => void) {
   const live = shallowRef<LiveScene | null>(null)
   let onScreen = false
   let latest = 0
@@ -35,7 +35,7 @@ export function useLiveScene(host: Ref<HTMLElement | null>, kind: Ref<CanvasKind
       // The frame may have left the screen while the chunk loaded: a view started then would run unseen and never be evictable.
       if (mine !== latest || !onScreen) return
       let view: LiveScene | null = null
-      view = startLive(el, parsed.scene, !prefersReducedMotion(), () => { if (live.value === view) live.value = null })
+      view = startLive(el, parsed.scene, !prefersReducedMotion(), () => { if (live.value === view) live.value = null }, onHint)
       if (view) live.value = view
       else stopWaiting = waitForSlot(() => void ensure())
     } catch {

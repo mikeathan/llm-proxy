@@ -114,4 +114,76 @@ describe('startLive', () => {
     second.end()
     fourth?.end()
   })
+  it('zooms within limits round the framed distance, and ignores a nonsense factor', () => {
+    const view = startLive(host(), scene, false, () => {})!
+    const rendered = made[0]!.renders
+    for (let i = 0; i < 40; i++) view.zoom(1.25)
+    for (let i = 0; i < 40; i++) view.zoom(1 / 1.25)
+    expect(() => { view.zoom(0); view.zoom(-2); view.zoom(NaN) }).not.toThrow()
+    made[0]!.loop?.()
+    expect(made[0]!.renders).toBeGreaterThan(rendered)
+    view.end()
+  })
+  it('lets a plain wheel go to the page with a hint, and takes Ctrl, Meta or any wheel when expanded', () => {
+    const h = host()
+    const hint = vi.fn()
+    const reach = vi.fn()
+    const view = startLive(h, scene, false, () => {}, hint)!
+    const canvas = h.querySelector('canvas')!
+    canvas.addEventListener('wheel', reach)
+    const wheel = (init: WheelEventInit) => { const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100, ...init })
+      // The test DOM does not carry the modifier keys over from the init, a browser does.
+      Object.defineProperties(e, { ctrlKey: { value: !!init.ctrlKey }, metaKey: { value: !!init.metaKey } })
+      canvas.dispatchEvent(e)
+      return e
+    }
+    const plain = wheel({})
+    expect(reach).not.toHaveBeenCalled()
+    expect(plain.defaultPrevented).toBe(false)
+    expect(hint).toHaveBeenCalledTimes(1)
+    const ctrl = wheel({ ctrlKey: true })
+    expect(reach).toHaveBeenCalledTimes(1)
+    expect(ctrl.defaultPrevented).toBe(true)
+    wheel({ metaKey: true })
+    expect(reach).toHaveBeenCalledTimes(2)
+    view.setExpanded(true)
+    const open = wheel({})
+    expect(reach).toHaveBeenCalledTimes(3)
+    expect(open.defaultPrevented).toBe(true)
+    expect(hint).toHaveBeenCalledTimes(1)
+    view.end()
+  })
+  it('gives the touch to the page inline and to the view when expanded', () => {
+    const h = host()
+    const view = startLive(h, scene, false, () => {})!
+    const canvas = h.querySelector('canvas')!
+    expect(canvas.style.touchAction).toBe('pan-y')
+    view.setExpanded(true)
+    expect(canvas.style.touchAction).toBe('none')
+    view.setExpanded(false)
+    expect(canvas.style.touchAction).toBe('pan-y')
+    view.end()
+  })
+  it('resets to the framed view and turns by itself again only where motion is allowed', () => {
+    const moving = startLive(host(), scene, true, () => {})!
+    moving.turn(90)
+    made[0]!.loop?.()
+    moving.reset()
+    expect(made[0]!.loop).not.toBeNull()
+    moving.end()
+    const still = startLive(host(), scene, false, () => {})!
+    still.zoom(2)
+    still.reset()
+    made[made.length - 1]!.loop?.()
+    expect(made[made.length - 1]!.loop).toBeNull()
+    still.end()
+  })
+  it('stops listening for the wheel when it ends', () => {
+    const h = host()
+    const hint = vi.fn()
+    const view = startLive(h, scene, false, () => {}, hint)!
+    view.end()
+    h.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true }))
+    expect(hint).not.toHaveBeenCalled()
+  })
 })

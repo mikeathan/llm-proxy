@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
+import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 
 // Canvases in an answer, in a real browser: an SVG, two Mermaid diagrams and a 3D scene are each drawn as an image that really loads
 // (naturalWidth > 0), a broken SVG says why and keeps its source, and the page does not scroll sideways. This is the check the
@@ -112,5 +112,67 @@ test('a scene with an orbiting solid moves on its own and raises no error', asyn
   await page.waitForTimeout(500)
   const second = await frame.screenshot()
   expect(first.equals(second)).toBe(false)
+  expect(errors).toEqual([])
+})
+
+// Size, zoom and Expand in a real browser, on a desktop and a phone viewport: the inline scene is capped in width (so it is not a screenful),
+// a plain wheel scrolls the page while Ctrl + wheel zooms, Expand fills the window (and the safe area) with the live view kept, and Escape gives the page back.
+// A real two-finger pinch needs a device: it is not proven here.
+test('a scene is capped inline, zooms with Ctrl + wheel only, expands over the window and closes with Escape', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await mockAdminApi(page, {
+    answers: {
+      '/dispatcher/workspaces': [{ id: WORKSPACE }],
+      [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'pictures', updated_at: '2026-12-08T09:00:00Z', source: 'manual' }],
+      [`/conversation/sessions/${WORKSPACE}/${CONV}`]: HISTORY,
+      '/active-runs': { holders: [], queued: [], lanes: [] },
+    },
+  })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
+  const stage = page.locator('[data-kind="scene"] [data-test="canvas-stage"]')
+  const frame = stage.locator('[data-test="canvas-frame"]')
+  await frame.scrollIntoViewIfNeeded()
+  await expect(frame.locator('canvas')).toHaveCount(1, { timeout: 30_000 })
+  const inline = await stage.boundingBox()
+  if (!inline) throw new Error('the scene has no box')
+  expect(inline.width).toBeLessThanOrEqual(30 * 16 * (1040 / 650) + 1)
+  expect(inline.height).toBeLessThanOrEqual(30 * 16 + 1)
+  await lookAt(stage, info, 'scene-inline')
+  // A plain wheel is left to the page (the hint shows); Ctrl + wheel is the view's.
+  await expect(async () => {
+    const now = await stage.boundingBox()
+    if (!now) throw new Error('the scene has no box')
+    await page.mouse.move(now.x + now.width / 2, now.y + now.height / 2)
+    await page.mouse.wheel(0, 10)
+    await expect(page.locator('[data-test="canvas-hint"]')).toBeVisible({ timeout: 800 })
+  }).toPass({ timeout: 10_000 })
+  await expectNoSidewaysScroll(page)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -120)
+  await page.keyboard.up('Control')
+  // Expand: the stage is the window, still live (one canvas, no new context), and the controls are all there.
+  await stage.getByRole('button', { name: 'Expand' }).click()
+  const open = page.getByRole('dialog', { name: '3D scene, expanded' })
+  await expect(open).toBeVisible()
+  const viewport = page.viewportSize()
+  const box = await open.boundingBox()
+  if (!viewport || !box) throw new Error('no box')
+  // The whole window, less a classic scrollbar a desktop browser may keep.
+  expect(box.x).toBe(0)
+  expect(box.y).toBe(0)
+  expect(box.width).toBeGreaterThanOrEqual(viewport.width - 20)
+  expect(box.height).toBeGreaterThanOrEqual(viewport.height - 20)
+  await expect(open.locator('canvas')).toHaveCount(1)
+  for (const name of ['Zoom in', 'Zoom out', 'Reset view', 'Close']) await expect(open.getByRole('button', { name })).toBeVisible()
+  await expectTapArea(open.getByRole('button', { name: 'Close' }), 26)
+  await lookAt(page, info, 'scene-expanded')
+  await open.getByRole('button', { name: 'Zoom in' }).click()
+  await open.getByRole('button', { name: 'Reset view' }).click()
+  await page.keyboard.press('Escape')
+  await expect(open).toHaveCount(0)
+  await expect(stage.getByRole('button', { name: 'Expand' })).toBeFocused()
+  await expect(stage.locator('canvas')).toHaveCount(1)
   expect(errors).toEqual([])
 })
