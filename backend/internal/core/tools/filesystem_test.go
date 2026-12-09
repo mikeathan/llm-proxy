@@ -828,3 +828,132 @@ func TestFileSystemTools_EditFileBlockHonoursReadOnlyMode(t *testing.T) {
 		t.Errorf("the file was changed: %q", got)
 	}
 }
+
+// TestValidateFilePath_Characterization pins every refusal of the path guard, with its exact text, so the guard can be
+// split into named checks without changing what it allows. Each case names the rule it exercises.
+func TestValidateFilePath_Characterization(t *testing.T) {
+	root := t.TempDir()
+	ws := filepath.Join(root, "workspace")
+	ro := filepath.Join(root, "reference")
+	for _, d := range []string{ws, ro, filepath.Join(ws, "sub")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(ws, models.RulesFilename), []byte("rules"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(ws, models.RulesFilename), filepath.Join(ws, "rules-link.md")); err != nil {
+		t.Fatal(err)
+	}
+	base := models.FileSystemGuardrailsConfig{Enabled: true, AllowedPaths: []string{ws, ro}, ReadOnlyPaths: []string{ro}}
+	disabled := base
+	disabled.Enabled = false
+	readOnly := base
+	readOnly.ReadOnly = true
+	blocking := base
+	blocking.BlockedFilenames = []string{"secret"}
+
+	restricted := func(p string) string {
+		return "path access denied: restricted system file or directory (" + p + ")"
+	}
+	cases := []struct {
+		name    string
+		path    string
+		write   bool
+		cfg     models.FileSystemGuardrailsConfig
+		want    string // the resolved path when ok, relative to ws
+		wantErr string // exact error text; "" when the path is allowed
+		errIs   error
+		errSub  string // a substring, for refusals whose text names a folder
+	}{
+		{name: "disabled", path: "a.txt", cfg: disabled, wantErr: "filesystem tools are disabled in configuration"},
+		{name: "read-only mode refuses a write", path: "a.txt", write: true, cfg: readOnly, wantErr: "filesystem is in read-only mode"},
+		{name: "read-only mode allows a read", path: "a.txt", cfg: readOnly, want: "a.txt"},
+		{name: "instruction file write, before resolving", path: "sub/agents.MD", write: true, cfg: base, errIs: ErrInstructionFileReadOnly},
+		{name: "instruction file read", path: models.RulesFilename, cfg: base, want: models.RulesFilename},
+		{name: "instruction file through a link", path: "rules-link.md", write: true, cfg: base, errIs: ErrInstructionFileReadOnly},
+		{name: "dot", path: ".", cfg: base, want: ""},
+		{name: "dot slash", path: "./", cfg: base, want: ""},
+		{name: "dot slash file", path: "./a.txt", cfg: base, want: "a.txt"},
+		{name: "hidden file", path: ".env", cfg: base, wantErr: restricted(".env")},
+		{name: "hidden folder", path: "sub/.git/config", cfg: base, wantErr: restricted("sub/.git/config")},
+		{name: "parent", path: "../x", cfg: base, wantErr: restricted("../x")},
+		{name: "two dots inside a name", path: "foo..bar", cfg: base, wantErr: restricted("foo..bar")},
+		{name: "slash dot inside", path: "sub/./a.txt", cfg: base, wantErr: restricted("sub/./a.txt")},
+		{name: "config file", path: models.ConfigFilename, cfg: base, wantErr: restricted(models.ConfigFilename)},
+		{name: "state file", path: "sub/" + models.StateFilename, cfg: base, wantErr: restricted("sub/" + models.StateFilename)},
+		{name: "lock file", path: models.LockFilename, cfg: base, wantErr: restricted(models.LockFilename)},
+		{name: "system config", path: models.SystemConfigFilename, cfg: base, wantErr: restricted(models.SystemConfigFilename)},
+		{name: "secrets file", path: models.SecretsFilename, cfg: base, wantErr: restricted(models.SecretsFilename)},
+		{name: "registry file", path: models.RegistryFilename, cfg: base, wantErr: restricted(models.RegistryFilename)},
+		{name: "relative joins the first root", path: "sub/a.txt", cfg: base, want: "sub/a.txt"},
+		{name: "absolute inside", path: filepath.Join(ws, "a.txt"), cfg: base, want: "a.txt"},
+		{name: "absolute outside", path: "/etc/hostname", cfg: base, errIs: errOutsideRoots},
+		{name: "write to a reading-only folder", path: filepath.Join(ro, "a.txt"), write: true, cfg: base, errSub: "this folder is granted for reading only"},
+		{name: "read in a reading-only folder", path: filepath.Join(ro, "a.txt"), cfg: base, want: "../reference/a.txt"},
+		{name: "blocked name", path: "sub/secret.txt", cfg: blocking, errSub: "access to sensitive file"},
+		{name: "blocked list does not block others", path: "sub/notes.txt", cfg: blocking, want: "sub/notes.txt"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := validateFilePath(tc.path, tc.write, tc.cfg)
+			switch {
+			case tc.wantErr != "":
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("validateFilePath(%q) error = %v, want %q", tc.path, err, tc.wantErr)
+				}
+			case tc.errIs != nil:
+				if !errors.Is(err, tc.errIs) {
+					t.Fatalf("validateFilePath(%q) error = %v, want %v", tc.path, err, tc.errIs)
+				}
+			case tc.errSub != "":
+				if err == nil || !strings.Contains(err.Error(), tc.errSub) {
+					t.Fatalf("validateFilePath(%q) error = %v, want text %q", tc.path, err, tc.errSub)
+				}
+			default:
+				if err != nil {
+					t.Fatalf("validateFilePath(%q) error = %v, want ok", tc.path, err)
+				}
+				wsReal, _ := filepath.EvalSymlinks(ws)
+				if want := filepath.Join(wsReal, tc.want); got != want {
+					t.Fatalf("validateFilePath(%q) = %q, want %q", tc.path, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestPathGuardPredicates(t *testing.T) {
+	cases := []struct {
+		path                                   string
+		current, hidden, traversal, restricted bool
+	}{
+		{path: ".", current: true},
+		{path: "./", current: true},
+		{path: "notes.txt"},
+		{path: "a/b.txt"},
+		{path: ".env", hidden: true, restricted: true},
+		{path: "a/.git/x", hidden: true, traversal: true, restricted: true},
+		{path: "../x", traversal: true, restricted: true},
+		{path: "foo..bar", traversal: true, restricted: true},
+		{path: "a/./b", traversal: true, restricted: true},
+		{path: "a/" + models.SecretsFilename, restricted: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.path, func(t *testing.T) {
+			if got := isCurrentDir(tc.path); got != tc.current {
+				t.Errorf("isCurrentDir = %v, want %v", got, tc.current)
+			}
+			if got := hasHiddenSegment(tc.path); got != tc.hidden {
+				t.Errorf("hasHiddenSegment = %v, want %v", got, tc.hidden)
+			}
+			if got := hasTraversalMarker(tc.path); got != tc.traversal {
+				t.Errorf("hasTraversalMarker = %v, want %v", got, tc.traversal)
+			}
+			if got := isRestrictedPath(tc.path); got != tc.restricted {
+				t.Errorf("isRestrictedPath = %v, want %v", got, tc.restricted)
+			}
+		})
+	}
+}

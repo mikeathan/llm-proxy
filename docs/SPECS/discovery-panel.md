@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.121"
+version: "2.122"
 status: stable
 last_updated: 2026-12-09
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.122 (2026-12-09)** — **Review backlog (plan `service-review-backlog`).** (1) *Models:* one **Add a model**, in the page head, in the same place on every pane. It starts from the pane on screen: a cloud provider is chosen (with its key when it has only one; disabled while it has none), else a local model. The provider pane's own header button is gone; a key's group has its own Add a model only when the provider has two keys or more, where it picks that key. (2) *Storage:* a stack titles its files in plain words (`Manifest.StorageTitles` in `stacks/sdk`, optional, each key a file `Storage` lists, checked by `Validate`); the row shows the title and the file name under it in small mono text (`storageFileName`). A file with no title still shows its file name. (3) *First paint:* before the service's state and the page's code arrive, the content area shows the shared `LoadingState` placeholder (`data-test="page-loading"`) instead of the word "loading…", and so does an empty router view. (4) *Baselines:* screenshot baselines for Dashboard (Home, Network), Assistant (a chat), Automations (phone list, desktop list, a result) and Activity, at both widths.
 - **2.121 (2026-12-09)** — **Restart waits for the backend; dialogs keep Tab inside.** `GET /admin/api/health` (signed in) pings the database and answers `200 {"status":"ok"}` or `503`. After **Restart backend**, Settings waits for the old process to stop, polls the health route every second for up to 90 s (a `401` also counts as back), then reloads the page, or shows a toast that the backend did not come back (`utils/system/waitForRestart.ts`). The nine `aria-modal` dialogs and sheets wrap Tab and Shift+Tab inside themselves (`utils/ui/keepFocusInside.ts`).
 - **2.120 (2026-12-09)** — **A model answer cannot load images from other servers; Restart shuts down cleanly.** A markdown image whose address is on another server is shown as a link named by its alt text and host (`renderMarkdown.ts`), and the admin CSP adds `img-src 'self' data: blob:`. A web page the agent reads could otherwise make it answer with an image whose address carries a secret, which the browser would fetch as soon as the answer appeared. Images from this server still render. **Restart backend** now runs the normal shutdown (runs drain, counters flush, model servers stop, the database closes) before exiting with code 75. Wipe out still exits at once, because the folder it would flush into is gone. three.js is no longer in the first page load: it loads when a scene is drawn or exported.
 - **2.119 (2026-12-09)** — **A reply cut by the output cap is one answer live as well as on reload.** The backend emits the length-continuation note as a message event after the cut fragment; the chat keeps the turn open on it and joins the fragments exactly as written.

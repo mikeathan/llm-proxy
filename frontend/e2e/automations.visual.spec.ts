@@ -32,6 +32,17 @@ test('a phone lists each automation in one row: schedule, how it last went, Run'
   await expectTapArea(rows.first().getByRole('button', { name: /^Run / }))
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'automations-phone')
+  await expect(page).toHaveScreenshot('automations-phone.png', { fullPage: true })
+})
+
+test('the automations list on a desktop', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'desktop layout')
+  await open(page, 'automations')
+  // A desktop shows the automations as a table in groups; the phone's one-line rows are not used here.
+  await expect(page.locator('[data-test^="group-"]').first()).toBeVisible()
+  await expect(page.locator('a:visible', { hasText: 'radio-watch-report' }).first()).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await expect(page).toHaveScreenshot('automations-desktop.png', { fullPage: true })
 })
 
 test('every automation opens on its result, with Live run, History and Setup beside it', async ({ page }, info) => {
@@ -42,6 +53,7 @@ test('every automation opens on its result, with Live run, History and Setup bes
   await expect(page.getByText('Task file')).toHaveCount(0)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'automation-result')
+  await expect(page).toHaveScreenshot('automation-result.png', { fullPage: true })
   await page.getByRole('radio', { name: 'History' }).click()
   await lookAt(page, info, 'automation-history')
 })

@@ -42,6 +42,13 @@ U1 (focus traps), U3 (restart waits for the backend), M3, M4 and the merged-hand
 [`service-review-fixes`](../PLANS/cross-cutting/service-review-fixes.md), and those findings are left out of the tables
 below. The rest of this document is the backlog.
 
+**Done in the backlog PR** ([`service-review-backlog`](../PLANS/cross-cutting/service-review-backlog.md)): M1 (`validateFilePath`
+and `doRequest` split, both off the complexity baseline), P2 (the `/v1` body is read once and the cloud rewrite no longer
+re-encodes it: 27 ms / 21.6 MB → 20 ms / 9.9 MB for a 1.6 MB chat), U4, U5, U6 (with Activity) and U7 (the entry chunk
+measured at 701.56 KB, 236 KB gzip). S5b was answered by the owner with a systemd watchdog instead of a public route
+(`Type=notify`, `WatchdogSec=60`, `platform/sdnotify`), tested under a real systemd user unit: a frozen process was
+killed on `Watchdog timeout` and restarted. P3 was not built: it is a dependency swap to `@mermaid-js/tiny` 12 and needs the owner.
+
 **Corrections found while fixing:** U1 said no dialog trapped focus, but `CapabilitySheet.vue` already had a trap that
 the search missed. The trap is now shared by it and the other eight aria-modal dialogs. U3 said the restart button has no
 confirm dialog, but it already had one, and the button is secondary, not primary. What was missing was a reload that
@@ -54,7 +61,6 @@ sign-in.
 | # | Sev | Finding | Evidence | Fix | Effort |
 |---|-----|---------|----------|-----|--------|
 | S4 | L | The run report and meta files are written in place, so a crash mid-write leaves a truncated file. Everything else uses `WriteAtomic`. | verified: `platform/rundir/rundir.go:85,93` | Use `storage.WriteAtomic`. Note that it tightens the run folder from 0755 to 0700 (`atomic.go:32-36`), so decide that on purpose. | XS |
-| S5b | L | No **unauthenticated** health route for systemd or an outside monitor. `/admin/api/health` (DB ping) exists now but needs sign-in. | verified: `routes.go` | Owner decision: add `/healthz` to the public routes (no data in the body), optionally with a dispatcher-tick check and systemd `WatchdogSec`. | S |
 
 ### Security
 
@@ -66,14 +72,12 @@ sign-in.
 
 | # | Sev | Finding | Evidence | Fix | Effort |
 |---|-----|---------|----------|-----|--------|
-| P2 | L | `/v1/chat/completions` read and copied the whole body three times (`peekModelName`, `setRequestModel`, `setSessionHeader`) and parses it as JSON twice. For a long chat that is several MB of copying on every call. | verified: `proxy_handlers.go:178-238` | Read once into a request-scoped struct and pass it to the three steps. Measure first (**tracked**: Backend Hot Paths and Leaks, Phase 0). | S |
 | P3 | L | The `mermaid` dependency tree adds 4.4 MB of lazy chunks (cynefin 688 KB, core 665 KB, cytoscape 450 KB, katex 261 KB). They are lazy, so first paint is not affected, but the first diagram on a phone is slow. | verified: build output | Consider `@mermaid-js/tiny` or registering only the diagram types used. | M |
 
 ### Maintainability
 
 | # | Sev | Finding | Evidence | Fix |
 |---|-----|---------|----------|-----|
-| M1 | M | The complexity debt sits in the riskiest code: `proxy.doRequest` (37), **`tools.validateFilePath` (30, the path-traversal guard)**, `playback_bridge.Stream` (29), `buildGPUProvider` (29), `enrichMetadataFromProviders` (27). By package: `core/assistant` 14, `transport/http` 7, `core/llm` 5, `core/proxy` 4, `core/tools` 4. | verified: `cx.txt` from `check-complexity` | Start with `validateFilePath`: split it into small pure predicates, each with its own table test, because a security guard should be easy to read. Then `doRequest`. |
 | M2 | L | The three agent-loop files are 1.4–1.6k lines each (`assistant/session.go` 1616, `tool_exec.go` 1460, `stream.go` 1420), and `core/assistant` changed in 144 files over the last 150 commits. | verified: `wc -l`, `git log` | **tracked**: Assistant Liveness §4.3/§4.4 package extractions, Agent Improvements Phase 7. |
 
 ### Plan tracker drift (process)
@@ -92,10 +96,6 @@ the code.
 | # | Finding | Evidence | Suggestion |
 |---|---------|----------|------------|
 | U2 | **Settings has two levels of tabs that overflow on a phone.** The top row clips mid-word ("Appe…") with no scroll hint, and a second row of pill tabs sits below it. Some controls apply immediately ("no save needed") while others wait for **Save settings** at the bottom of the same page. | verified: `e2e/__screenshots__/mobile/settings-storage.png` | Use a list → detail layout on phones (Settings as a menu, each section as its own page), and pick one save model per page, ideally save-on-change with a small "Saved" toast. |
-| U4 | **Three "Add model" buttons on one Models screen**, with two wordings ("Add model" in the page header, "Add a model" on the provider and on each key). | verified: `e2e/__screenshots__/desktop/models-provider.png` | Keep the button in context (provider/key), drop the global one on provider views, and use one wording. |
-| U5 | **Storage rows mix plain labels with raw file names** (`briefs-pool.json`, `watches.json`, `radio.db`) in the same list. | verified: `mobile/settings-storage.png` | Have each stack declare a human title for its files (the storage row already has `title`/`described`), and show the file name as secondary text. |
-| U6 | **Visual baselines cover few pages.** 6 of 54 visual specs use screenshots, and the 22 baselines are mostly the design page, Models and Settings. There are none for the Dashboard, Assistant chat, Automations or Activity, which are the pages used most on a phone. | verified: `find e2e/__screenshots__`, `rg toHaveScreenshot` | Add one phone and one desktop baseline each for Dashboard, Assistant (with a streaming answer and a tool card), Automations list and Activity. |
-| U7 | No skeleton while the first chat loads on a phone. P1 (three.js) is being fixed separately; the rest of the first load is about 700 KB. | **assumption**: entry size minus three.js core | Add a skeleton for the first chat paint, and measure the entry chunk after P1 lands. |
 
 ## 4. New features worth considering (none found in plans or ADRs)
 

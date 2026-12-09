@@ -94,9 +94,10 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPost, Path: RouteSkip},
 			{Method: http.MethodPost, Path: RouteSnooze},
 		},
-		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
-		Storage:  []string{DBFile},
-		Requires: []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortNotify, stacksdk.PortSchedule, stacksdk.PortFollowUp},
+		Settings:      stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
+		Storage:       []string{DBFile},
+		StorageTitles: map[string]string{DBFile: "Reminders"},
+		Requires:      []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortNotify, stacksdk.PortSchedule, stacksdk.PortFollowUp},
 	}
 }
 

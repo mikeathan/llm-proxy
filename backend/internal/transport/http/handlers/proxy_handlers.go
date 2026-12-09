@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -175,67 +177,75 @@ func llamaCppModelMeta(m models.ModelConfig) openAIModelMeta {
 	return meta
 }
 
-func peekModelName(r *http.Request) string {
-	if r.Body == nil {
-		return ""
-	}
-	bodyBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		return ""
-	}
-	r.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-
+// bodyModel is the "model" a JSON request body names, or "" when it names none or is not JSON.
+func bodyModel(raw []byte) string {
 	var payload struct {
 		Model string `json:"model"`
 	}
-	if err := json.Unmarshal(bodyBytes, &payload); err != nil {
+	if json.Unmarshal(raw, &payload) != nil {
 		return ""
 	}
 	return payload.Model
 }
 
-// setRequestModel names the model in a JSON request body by modelID. Callers address a
-// model as /v1/models lists it; a cloud provider only knows its own id for it. A body that
-// is not a JSON object, or a model without an id, is forwarded untouched.
-func setRequestModel(r *http.Request, modelID string) {
-	if modelID == "" || r.Body == nil {
-		return
+// withModel names the model in a JSON request body by modelID. Callers address a model as /v1/models lists it; a cloud
+// provider only knows its own id for it. known is the body's model when it was already read ("" when not): a body
+// that already names modelID is left as it is, without parsing it again. A body that is not a JSON object, or a model
+// without an id, is forwarded untouched. It reports whether it wrote a new body.
+func withModel(raw []byte, known, modelID string) ([]byte, bool) {
+	if modelID == "" || len(raw) == 0 || known == modelID {
+		return nil, false
 	}
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
-		return
-	}
-	r.Body = io.NopCloser(bytes.NewReader(raw))
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || fields == nil {
-		return
+		return nil, false
 	}
-	id, err := json.Marshal(modelID)
-	if err != nil {
-		return
+	id := mustJSON(modelID)
+	if bytes.Equal(fields["model"], id) {
+		return nil, false
 	}
 	fields["model"] = id
-	rewritten, err := json.Marshal(fields)
-	if err != nil {
-		return
+	return composeObject(fields, len(raw)), true
+}
+
+// mustJSON encodes a string, which cannot fail.
+func mustJSON(s string) json.RawMessage {
+	b, _ := json.Marshal(s)
+	return b
+}
+
+// composeObject writes a JSON object from fields already known to be valid JSON, keys sorted as json.Marshal sorts
+// them. It copies each value as it came instead of re-encoding it: json.Marshal would compact and re-validate every
+// value, which for a long chat is a second full pass over megabytes of messages.
+func composeObject(fields map[string]json.RawMessage, sizeHint int) []byte {
+	out := bytes.NewBuffer(make([]byte, 0, sizeHint+64))
+	out.WriteByte('{')
+	for i, k := range slices.Sorted(maps.Keys(fields)) {
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		out.Write(mustJSON(k))
+		out.WriteByte(':')
+		out.Write(fields[k])
 	}
-	r.Body = io.NopCloser(bytes.NewReader(rewritten))
-	r.ContentLength = int64(len(rewritten))
-	r.Header.Set("Content-Length", strconv.Itoa(len(rewritten)))
+	out.WriteByte('}')
+	return out.Bytes()
+}
+
+// setInferenceBody puts body on the request as the one to forward.
+func setInferenceBody(r *http.Request, body []byte) {
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	r.ContentLength = int64(len(body))
+	r.Header.Set("Content-Length", strconv.Itoa(len(body)))
 }
 
 // setSessionHeader gives an outside caller's request the per-conversation id its provider wants (OpenCode Go's
 // x-opencode-session), unless the caller sent one: a client that already tracks its sessions knows better.
-func setSessionHeader(r *http.Request, header string) {
-	if header == "" || r.Header.Get(header) != "" || r.Body == nil {
+func setSessionHeader(r *http.Request, header string, body []byte) {
+	if header == "" || r.Header.Get(header) != "" {
 		return
 	}
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
-		return
-	}
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	r.Header.Set(header, providers.ConversationSessionID(raw))
+	r.Header.Set(header, providers.ConversationSessionID(body))
 }
 
 // maxInferenceBody bounds an outside caller's /v1 request. The body is held in memory (the model name is read from it
@@ -243,49 +253,54 @@ func setSessionHeader(r *http.Request, header string) {
 // stays well under it.
 const maxInferenceBody = 32 << 20
 
-// bufferInferenceBody reads the request body once, within maxInferenceBody, and puts it back for the steps that read
-// it again. It answers 413 for a body over the limit and 400 for one that cannot be read, and reports whether to go on.
-func bufferInferenceBody(w http.ResponseWriter, r *http.Request) bool {
+// bufferInferenceBody reads the request body once, within maxInferenceBody, puts it back for the reverse proxy with its length, and
+// returns it so the later steps work on these bytes instead of reading the body again. It answers 413 for a body over
+// the limit and 400 for one that cannot be read, and reports whether to go on.
+func bufferInferenceBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	if r.Body == nil || r.Body == http.NoBody {
-		return true
+		return nil, true
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxInferenceBody))
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			writeJSONError(w, http.StatusRequestEntityTooLarge, "request body too large")
-			return false
+			return nil, false
 		}
 		writeJSONError(w, http.StatusBadRequest, "could not read the request body")
-		return false
+		return nil, false
 	}
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	return true
+	// With its length, whether or not a later step rewrites it: a body sent in chunks is forwarded as one known size.
+	setInferenceBody(r, raw)
+	return raw, true
 }
 
 // requestedModel is the model a /v1 call asks for: the X-Model-Name header, else the body's "model", else the primary
-// model. It answers 400 and reports false when none of them names one.
-func (h *ProxyHandlers) requestedModel(w http.ResponseWriter, r *http.Request) (string, bool) {
-	model := r.Header.Get("X-Model-Name")
+// model. It answers 400 and reports false when none of them names one. inBody is the body's own "model" when it was
+// read, so the cloud rewrite can skip a body that already names the provider's id.
+func (h *ProxyHandlers) requestedModel(w http.ResponseWriter, r *http.Request, raw []byte) (model, inBody string, ok bool) {
+	model = r.Header.Get("X-Model-Name")
 	if model == "" {
-		model = peekModelName(r)
+		inBody = bodyModel(raw)
+		model = inBody
 	}
 	if model != "" {
-		return model, true
+		return model, inBody, true
 	}
 	primary, _ := h.runtime.SelectModels()
 	if primary == "" {
 		http.Error(w, "missing model name and no default configured", http.StatusBadRequest)
-		return "", false
+		return "", "", false
 	}
-	return primary, true
+	return primary, inBody, true
 }
 
 func (h *ProxyHandlers) EnsureModelProxyHandler(w http.ResponseWriter, r *http.Request) {
-	if !bufferInferenceBody(w, r) {
+	raw, ok := bufferInferenceBody(w, r)
+	if !ok {
 		return
 	}
-	model, ok := h.requestedModel(w, r)
+	model, inBody, ok := h.requestedModel(w, r, raw)
 	if !ok {
 		return
 	}
@@ -318,26 +333,7 @@ func (h *ProxyHandlers) EnsureModelProxyHandler(w http.ResponseWriter, r *http.R
 	rp := reverseProxyFactory(target)
 
 	// If we have custom headers (e.g. for cloud providers), we need to inject them.
-	inner := rp
-	rp = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// For cloud providers, the mi.URL now contains the FULL endpoint (e.g. .../v1/chat/completions).
-		// We must override the incoming path (/v1/chat/completions) with the target's path.
-		if isCloud {
-			// For cloud providers, the target already contains the full path (e.g., /v1/chat/completions).
-			// We MUST clear the request path so the ReverseProxy doesn't double it.
-			r.URL.Path = ""
-			r.URL.RawPath = ""
-			setRequestModel(r, mi.ModelID)
-		}
-
-		for k, vv := range mi.Headers {
-			for _, v := range vv {
-				r.Header.Set(k, v)
-			}
-		}
-		setSessionHeader(r, mi.SessionHeader)
-		inner.ServeHTTP(w, r)
-	})
+	rp = shapeOutgoing(rp, outgoing{instance: mi, cloud: isCloud, raw: raw, inBody: inBody})
 
 	// An outside program's call goes straight to the model server or the provider, never through the client the service's own calls use, so it is counted
 	// here: the model, whether it is local, and whether the answer was an error. The tokens are not read: the answer is streamed through untouched.
@@ -349,6 +345,46 @@ func (h *ProxyHandlers) EnsureModelProxyHandler(w http.ResponseWriter, r *http.R
 		}()
 	}
 	rp.ServeHTTP(status, r)
+}
+
+// outgoing is what shapeOutgoing needs to prepare an outside caller's request for its model: the model it reached, whether that is a cloud
+// provider, and the body as it was read once (raw), with the model it named (inBody, "" when not read).
+type outgoing struct {
+	instance llm.ModelInstance
+	cloud    bool
+	raw      []byte
+	inBody   string
+}
+
+// shapeOutgoing wraps the reverse proxy so the request it forwards is the one the model expects: a cloud provider's full endpoint path, its
+// own model id in the body, its headers, and the per-conversation session header it asks for.
+func shapeOutgoing(inner http.Handler, o outgoing) http.Handler {
+	mi := o.instance
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := o.raw
+		// For cloud providers, the mi.URL now contains the FULL endpoint (e.g. .../v1/chat/completions).
+		// We must override the incoming path (/v1/chat/completions) with the target's path.
+		if o.cloud {
+			// For cloud providers, the target already contains the full path (e.g., /v1/chat/completions).
+			// We MUST clear the request path so the ReverseProxy doesn't double it.
+			r.URL.Path = ""
+			r.URL.RawPath = ""
+			if rewritten, ok := withModel(o.raw, o.inBody, mi.ModelID); ok {
+				body = rewritten
+				setInferenceBody(r, body)
+			}
+		}
+
+		for k, vv := range mi.Headers {
+			for _, v := range vv {
+				r.Header.Set(k, v)
+			}
+		}
+		if o.raw != nil {
+			setSessionHeader(r, mi.SessionHeader, body)
+		}
+		inner.ServeHTTP(w, r)
+	})
 }
 
 // statusWriter remembers the status code of the answer and passes everything else through, flushes included: a streamed answer depends on them.

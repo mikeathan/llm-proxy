@@ -169,6 +169,11 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
 		Storage:  []string{WatchesFile, BriefsFile, BriefPoolFile},
+		StorageTitles: map[string]string{
+			WatchesFile:   "Watches, feed and read list",
+			BriefsFile:    "Brief topics and editions",
+			BriefPoolFile: "Articles collected for briefs",
+		},
 		Requires: []string{stacksdk.PortConfig, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortFetch, stacksdk.PortModel, stacksdk.PortNotice, stacksdk.PortSchedule, stacksdk.PortHome, stacksdk.PortDay, stacksdk.PortWeather},
 	}
 }

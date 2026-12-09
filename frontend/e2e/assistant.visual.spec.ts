@@ -48,6 +48,28 @@ test('a chat opens at its latest message', async ({ page }, info) => {
   await expect.poll(() => distanceFromBottom(page)).toBeLessThan(4)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'assistant-chat')
+  // A baseline of the page used most on a phone: tool cards, a table, memory saved and a failed turn (review U6).
+  await expect(page).toHaveScreenshot('assistant-chat.png')
+})
+
+test('the first paint is a placeholder shaped like the page, not one word', async ({ page }) => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.clock.setFixedTime(NOW)
+  await mockAdminApi(page, { answers: { '/dispatcher/workspaces': [{ id: 'workspace-1' }], '/conversation/sessions/workspace-1': SESSIONS, '/conversation/sessions/workspace-1/conv_weather': WEATHER } })
+  // Registered last, so it answers first: the service's state is held back, as on a slow link.
+  await page.route('**/admin/api/state', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto('workspaces/workspace-1/assistant/conv_weather')
+  const loading = page.locator('[data-test="page-loading"]')
+  await expect(loading).toBeVisible()
+  await expect(loading).toHaveAttribute('role', 'status')
+  await expect(loading.locator('[data-test="skeleton"]')).toHaveCount(4)
+  release()
+  await expect(page.locator('[data-test="run-failure"]')).toBeVisible()
+  await expect(loading).toHaveCount(0)
 })
 
 test('a failed turn says what went wrong and what to do, the raw error behind Details', async ({ page }) => {

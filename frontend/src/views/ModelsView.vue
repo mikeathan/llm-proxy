@@ -107,6 +107,12 @@ const showSave = computed(() => tab.value !== "models" || cloudProvider.value ==
 // The side panel.
 const editor = ref<ModelEditorOpen | null>(null)
 const addModel = (provider: ProviderType = LOCAL, key?: string) => (editor.value = { kind: "add", provider, key })
+// The page head's Add a model starts from the pane on screen: a cloud provider (and its key, when it has only one), else a local model. It
+// stays in one place on every pane; a provider with no key cannot take a model yet, so there it is disabled.
+const headKeys = computed(() => (cloudProvider.value ? apiKeysOf(cloudProvider.value) : []))
+const headAddDisabled = computed(() => !!cloudProvider.value && headKeys.value.length === 0)
+const addFromHead = () =>
+  cloudProvider.value ? addModel(cloudProvider.value, headKeys.value.length === 1 ? headKeys.value[0]?.name : undefined) : addModel()
 
 async function removeProviderModels(provider: ProviderType) {
   if (!(await confirm(REMOVE_ALL_PROMPT(providerLabel(provider))))) return
@@ -154,7 +160,7 @@ onUnmounted(discardChanges)
   <div class="flex flex-col gap-4">
     <PageHeader title="Models">
       <template #actions>
-        <BaseButton variant="primary" icon="plus" @click="addModel()">Add model</BaseButton>
+        <BaseButton variant="primary" icon="plus" :disabled="headAddDisabled" @click="addFromHead">Add a model</BaseButton>
       </template>
     </PageHeader>
     <StackTabs label="Models" :tabs="tabs" :active="tab" />

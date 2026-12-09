@@ -523,186 +523,253 @@ func inboundBusyDetail(resp *http.Response, body string) string {
 // (not-yet-closed) response on the first 200; the caller owns the body. Each
 // attempt recreates the request body, and the loop bails immediately if ctx is
 // cancelled.
+//
+// Only transport errors and retryable statuses spend an attempt. Waiting for a
+// starting model or for a model another run holds does not: those waits are
+// bounded by ctx (the run timeout or a user cancel) instead.
 func (c *LLMClient) doRequest(ctx context.Context, kind, url string, headers http.Header, body []byte) (*http.Response, error) {
-	var lastErr error
-	start := time.Now()
-	observer := RetryObserverFrom(ctx)
-	attempt := 0
-	busyReported := false
-	for {
-		if attempt > 0 {
-			timer := time.NewTimer(backoffForRetry(attempt))
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return nil, ctx.Err()
-			case <-timer.C:
-			}
+	r := &upstreamRetry{client: c, kind: kind, url: url, body: body, start: time.Now(), observer: RetryObserverFrom(ctx)}
+	for r.attempt < httpRetryMaxAttempts {
+		if err := r.backoff(ctx); err != nil {
+			return nil, err
 		}
-
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+		req, err := c.newUpstreamRequest(ctx, url, headers, body)
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Content-Type", "application/json")
-		for k, vv := range headers {
-			for _, v := range vv {
-				req.Header.Add(k, v)
-			}
-		}
-		if c.sessionHeader != "" && req.Header.Get(c.sessionHeader) == "" {
-			req.Header.Set(c.sessionHeader, providers.ConversationSessionID(body))
-		}
-
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			lastErr = err
-			class := classifyTransportError(err)
-			logging.Warn("LLM upstream transport error, retrying",
-				"attempt", attempt+1, "max", httpRetryMaxAttempts,
-				"model", c.model, "url", url, "kind", kind,
-				"error_class", class, "error", err)
-			if observer != nil && attempt < httpRetryMaxAttempts-1 {
-				observer(RetryInfo{
-					Reason:      RetryReasonTransport,
-					Attempt:     attempt + 1,
-					MaxAttempts: httpRetryMaxAttempts,
-					Error:       err.Error(),
-					ErrClass:    class,
-					ElapsedMs:   time.Since(start).Milliseconds(),
-				})
-			}
-			attempt++
-			if attempt >= httpRetryMaxAttempts {
-				break
-			}
+			r.transportFailed(err)
 			continue
 		}
-
 		if resp.StatusCode == http.StatusOK {
 			return resp, nil
 		}
+		if err := r.statusFailed(ctx, resp); err != nil {
+			return nil, err
+		}
+	}
+	return nil, r.exhausted(ctx)
+}
 
-		b := providers.ReadErrorBody(resp.Body)
-		resp.Body.Close()
-		httpErr := &LLMHTTPError{Kind: kind, StatusCode: resp.StatusCode, Body: string(b)}
-		// An output-cap 400 is a deterministic capability failure: convert it
-		// to the typed OutputCapError immediately (never retried, never parsed
-		// outside the provider edge) so the caller can clamp and retry once.
-		if resp.StatusCode == http.StatusBadRequest {
-			if oe := providers.ParseOutputCapError(httpErr.Body); oe != nil {
-				oe.Requested = reqMaxTokens(body)
-				return nil, oe
-			}
-			// A prompt larger than the window is just as deterministic. Keep the
-			// HTTP error beside the typed one so the failure hint still reads it.
-			if oe := providers.ParseContextOverflowError(httpErr.Body); oe != nil {
-				return nil, fmt.Errorf("%w: %w", oe, httpErr)
-			}
+// newUpstreamRequest builds one attempt's POST: a fresh body reader, the JSON content type, the caller's headers, and
+// the per-conversation session header when the provider wants one and the caller did not set it.
+func (c *LLMClient) newUpstreamRequest(ctx context.Context, url string, headers http.Header, body []byte) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for k, vv := range headers {
+		for _, v := range vv {
+			req.Header.Add(k, v)
 		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if isModelStartingResponse(resp.StatusCode, httpErr.Body) {
-			// The upstream model is still loading — wait for it instead of
-			// failing the run. The poll is bounded by ctx (agent turn / run
-			// timeout) and does not count against the transient-retry budget.
-			if attempt == 0 {
-				logging.Info("upstream model is starting, waiting for it to become ready",
-					"model", c.model, "url", url, "kind", kind)
-				if observer != nil {
-					observer(RetryInfo{
-						Reason:    RetryReasonModelStarting,
-						Attempt:   attempt + 1,
-						Status:    resp.StatusCode,
-						ElapsedMs: time.Since(start).Milliseconds(),
-					})
-				}
-			} else {
-				logging.Debug("upstream model still starting",
-					"model", c.model, "url", url, "kind", kind)
-			}
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(models.ModelStartPollInterval):
-			}
-			continue
-		}
-		// A proxy refusing to evict a model in use is a deliberate answer with
-		// its own reason, not a transient fault — checked BEFORE the generic
-		// retryable-status path, because 429 is otherwise blind-retried against
-		// the transient budget. It is reported once (so the UI can offer Wait /
-		// Cancel), then the caller waits and re-checks: a run holding the model
-		// eventually frees it, and the wait is bounded by ctx (run timeout /
-		// user cancel), not by the transient-retry budget.
-		if detail := inboundBusyDetail(resp, httpErr.Body); detail != "" {
-			logging.Warn("upstream local model is in use by a run, waiting",
-				"model", c.model, "url", url, "kind", kind,
-				"status", resp.StatusCode, "detail", detail)
-			if observer != nil && !busyReported {
-				busyReported = true
-				observer(RetryInfo{
-					Reason:    RetryReasonModelBusy,
-					Attempt:   attempt + 1,
-					Status:    resp.StatusCode,
-					Error:     detail,
-					ElapsedMs: time.Since(start).Milliseconds(),
-				})
-			}
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(modelBusyRetryDelay(resp.Header)):
-			}
-			continue
-		}
-		if !IsRetryableResponse(resp.StatusCode, httpErr.Body) {
-			logging.Warn("LLM upstream non-retryable error",
-				"model", c.model, "url", url, "kind", kind,
-				"status", resp.StatusCode, "error", httpErr.Error())
-			return nil, httpErr
-		}
-		lastErr = httpErr
-		logging.Warn("LLM upstream retryable status, retrying",
-			"attempt", attempt+1, "max", httpRetryMaxAttempts,
-			"model", c.model, "url", url, "kind", kind, "status", resp.StatusCode)
-		if observer != nil && attempt < httpRetryMaxAttempts-1 {
-			observer(RetryInfo{
-				Reason:      RetryReasonStatus,
-				Attempt:     attempt + 1,
-				MaxAttempts: httpRetryMaxAttempts,
-				Status:      resp.StatusCode,
-				ElapsedMs:   time.Since(start).Milliseconds(),
+	}
+	if c.sessionHeader != "" && req.Header.Get(c.sessionHeader) == "" {
+		req.Header.Set(c.sessionHeader, providers.ConversationSessionID(body))
+	}
+	return req, nil
+}
+
+// upstreamRetry is the state of one doRequest call: how many attempts are spent, the last failure, and whether the
+// model-busy answer was already reported.
+type upstreamRetry struct {
+	client       *LLMClient
+	kind, url    string
+	body         []byte
+	start        time.Time
+	observer     RetryObserver
+	attempt      int
+	busyReported bool
+	lastErr      error
+}
+
+// backoff waits before a retry. The first attempt, and a re-check after a wait that spent no attempt, go at once.
+func (r *upstreamRetry) backoff(ctx context.Context) error {
+	if r.attempt == 0 {
+		return nil
+	}
+	timer := time.NewTimer(backoffForRetry(r.attempt))
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// transportFailed records a failed round trip and spends an attempt.
+func (r *upstreamRetry) transportFailed(err error) {
+	c := r.client
+	r.lastErr = err
+	class := classifyTransportError(err)
+	logging.Warn("LLM upstream transport error, retrying",
+		"attempt", r.attempt+1, "max", httpRetryMaxAttempts,
+		"model", c.model, "url", r.url, "kind", r.kind,
+		"error_class", class, "error", err)
+	if r.observer != nil && r.attempt < httpRetryMaxAttempts-1 {
+		r.observer(RetryInfo{
+			Reason:      RetryReasonTransport,
+			Attempt:     r.attempt + 1,
+			MaxAttempts: httpRetryMaxAttempts,
+			Error:       err.Error(),
+			ErrClass:    class,
+			ElapsedMs:   time.Since(r.start).Milliseconds(),
+		})
+	}
+	r.attempt++
+}
+
+// statusFailed handles a non-200 answer. It returns nil to try again (after a wait, or with an attempt spent), or the
+// error that ends the call.
+func (r *upstreamRetry) statusFailed(ctx context.Context, resp *http.Response) error {
+	b := providers.ReadErrorBody(resp.Body)
+	resp.Body.Close()
+	httpErr := &LLMHTTPError{Kind: r.kind, StatusCode: resp.StatusCode, Body: string(b)}
+	if err := r.capacityError(httpErr); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if isModelStartingResponse(resp.StatusCode, httpErr.Body) {
+		return r.waitModelStarting(ctx, resp.StatusCode)
+	}
+	// A proxy refusing to evict a model in use is a deliberate answer with
+	// its own reason, not a transient fault — checked BEFORE the generic
+	// retryable-status path, because 429 is otherwise blind-retried against
+	// the transient budget. It is reported once (so the UI can offer Wait /
+	// Cancel), then the caller waits and re-checks: a run holding the model
+	// eventually frees it, and the wait is bounded by ctx (run timeout /
+	// user cancel), not by the transient-retry budget.
+	if detail := inboundBusyDetail(resp, httpErr.Body); detail != "" {
+		return r.waitModelBusy(ctx, resp, detail)
+	}
+	if !IsRetryableResponse(resp.StatusCode, httpErr.Body) {
+		logging.Warn("LLM upstream non-retryable error",
+			"model", r.client.model, "url", r.url, "kind", r.kind,
+			"status", resp.StatusCode, "error", httpErr.Error())
+		return httpErr
+	}
+	r.statusRetry(httpErr)
+	return nil
+}
+
+// capacityError turns a deterministic 400 into its typed error. An output-cap 400 is a
+// capability failure: it becomes the typed OutputCapError immediately (never retried, never
+// parsed outside the provider edge) so the caller can clamp and retry once.
+func (r *upstreamRetry) capacityError(httpErr *LLMHTTPError) error {
+	if httpErr.StatusCode != http.StatusBadRequest {
+		return nil
+	}
+	if oe := providers.ParseOutputCapError(httpErr.Body); oe != nil {
+		oe.Requested = reqMaxTokens(r.body)
+		return oe
+	}
+	// A prompt larger than the window is just as deterministic. Keep the
+	// HTTP error beside the typed one so the failure hint still reads it.
+	if oe := providers.ParseContextOverflowError(httpErr.Body); oe != nil {
+		return fmt.Errorf("%w: %w", oe, httpErr)
+	}
+	return nil
+}
+
+// waitModelStarting waits one poll interval for a model that is still loading. The upstream model is still loading —
+// wait for it instead of failing the run. The poll is bounded by ctx (agent turn / run timeout) and does not count
+// against the transient-retry budget.
+func (r *upstreamRetry) waitModelStarting(ctx context.Context, status int) error {
+	c := r.client
+	if r.attempt == 0 {
+		logging.Info("upstream model is starting, waiting for it to become ready",
+			"model", c.model, "url", r.url, "kind", r.kind)
+		if r.observer != nil {
+			r.observer(RetryInfo{
+				Reason:    RetryReasonModelStarting,
+				Attempt:   r.attempt + 1,
+				Status:    status,
+				ElapsedMs: time.Since(r.start).Milliseconds(),
 			})
 		}
-		attempt++
-		if attempt >= httpRetryMaxAttempts {
-			break
-		}
+	} else {
+		logging.Debug("upstream model still starting",
+			"model", c.model, "url", r.url, "kind", r.kind)
 	}
+	return sleepCtx(ctx, models.ModelStartPollInterval)
+}
 
+// waitModelBusy reports a model another run holds, once per call, and waits as long as the proxy asks before the
+// re-check.
+func (r *upstreamRetry) waitModelBusy(ctx context.Context, resp *http.Response, detail string) error {
+	logging.Warn("upstream local model is in use by a run, waiting",
+		"model", r.client.model, "url", r.url, "kind", r.kind,
+		"status", resp.StatusCode, "detail", detail)
+	if r.observer != nil && !r.busyReported {
+		r.busyReported = true
+		r.observer(RetryInfo{
+			Reason:    RetryReasonModelBusy,
+			Attempt:   r.attempt + 1,
+			Status:    resp.StatusCode,
+			Error:     detail,
+			ElapsedMs: time.Since(r.start).Milliseconds(),
+		})
+	}
+	return sleepCtx(ctx, modelBusyRetryDelay(resp.Header))
+}
+
+// statusRetry records a retryable status and spends an attempt.
+func (r *upstreamRetry) statusRetry(httpErr *LLMHTTPError) {
+	r.lastErr = httpErr
+	logging.Warn("LLM upstream retryable status, retrying",
+		"attempt", r.attempt+1, "max", httpRetryMaxAttempts,
+		"model", r.client.model, "url", r.url, "kind", r.kind, "status", httpErr.StatusCode)
+	if r.observer != nil && r.attempt < httpRetryMaxAttempts-1 {
+		r.observer(RetryInfo{
+			Reason:      RetryReasonStatus,
+			Attempt:     r.attempt + 1,
+			MaxAttempts: httpRetryMaxAttempts,
+			Status:      httpErr.StatusCode,
+			ElapsedMs:   time.Since(r.start).Milliseconds(),
+		})
+	}
+	r.attempt++
+}
+
+// exhausted is the error once every attempt is spent.
+func (r *upstreamRetry) exhausted(ctx context.Context) error {
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return ctx.Err()
 	}
 	var httpErr *LLMHTTPError
-	if lastErr != nil && !errors.As(lastErr, &httpErr) {
+	if r.lastErr != nil && !errors.As(r.lastErr, &httpErr) {
 		// Transport retries exhausted: surface the classified category alongside
 		// the original error so the raw text (e.g. "unexpected EOF") no longer
 		// hides what actually failed (timeout / closed connection / reset / TLS).
 		// The typed TransportError carries elapsed time and a human hint too.
-		return nil, &TransportError{
-			Class:    classifyTransportError(lastErr),
+		return &TransportError{
+			Class:    classifyTransportError(r.lastErr),
 			Attempts: httpRetryMaxAttempts,
-			Elapsed:  time.Since(start),
-			URL:      url,
-			Err:      lastErr,
+			Elapsed:  time.Since(r.start),
+			URL:      r.url,
+			Err:      r.lastErr,
 		}
 	}
-	return nil, lastErr
+	return r.lastErr
+}
+
+// sleepCtx waits d, or returns ctx's error if ctx ends first.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func (c *LLMClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, error) {

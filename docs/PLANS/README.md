@@ -32,6 +32,7 @@ harness checks the plan's own status line matches this table).
 
 | Plan | Status | Date | Related Specs | What's left |
 |------|--------|------|---------------|-------------|
+| [Service review backlog: the items that need no owner decision](cross-cutting/service-review-backlog.md) | active | 2026-12-09 | SPEC-003 | M1 guard and retry split, P2 /v1 body read once, U4 one Add a model, U5 stack file titles, U7 first-paint skeleton, U6 baselines, S5b systemd watchdog; left: owner review and PR |
 | [Service review fixes: clean restart, no image leaks, lighter first load, request caps, webhook contexts, focus traps](cross-cutting/service-review-fixes.md) | active | 2026-12-09 | SPEC-003, SPEC-005, SPEC-006, SPEC-009 | One PR for the review's findings (S1, X1, P1, X2, S3, S2, S5, U1, U3, M3, M4, D1 handoffs); left: owner restart check on vertex |
 | [3D scene topics, taught only when a request needs them](assistant-ui/scene-topics-on-demand.md) | active | 2026-12-09 | SPEC-003, SPEC-012 | Built in PR #402: per-request topic note behind a chip, groups, text, paths, charts, builders, save and export, bloom and occlusion; left: a real-phone check |
 | [3D scene controls: handoff](assistant-ui/canvas-scene-controls-handoff-2026-12-09.md) | partial | 2026-12-09 | SPEC-003 | Merged in #399 (v0.191.0) and #402; left: a real-phone pinch check, the inline size call |

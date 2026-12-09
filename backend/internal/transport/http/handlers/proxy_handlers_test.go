@@ -211,6 +211,33 @@ func TestEnsureModelProxyHandler_CloudModelIsSentUnderTheProvidersId(t *testing.
 	}
 }
 
+// A body sent in chunks, already naming the provider's id, is not rewritten; it still reaches the provider with its length, as every body
+// did when each cloud call was rewritten.
+func TestEnsureModelProxyHandler_ForwardsTheBodysLength(t *testing.T) {
+	var gotLength int64
+	var gotBody string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotLength = r.ContentLength
+		raw, _ := io.ReadAll(r.Body)
+		gotBody = string(raw)
+	}))
+	defer upstream.Close()
+
+	rt := &fakeRuntime{instance: llm.ModelInstance{Name: "vendor/flash", ModelID: "vendor/flash", URL: upstream.URL + "/v1/chat/completions"}}
+	body := `{"model":"vendor/flash","messages":[{"role":"user","content":"hi"}]}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	req.ContentLength = -1 // sent in chunks
+	req.Header.Del("Content-Length")
+	NewProxyHandlers(rt).EnsureModelProxyHandler(httptest.NewRecorder(), req)
+
+	if gotBody != body {
+		t.Fatalf("upstream body = %q, want it unchanged", gotBody)
+	}
+	if gotLength != int64(len(body)) {
+		t.Fatalf("upstream ContentLength = %d, want %d", gotLength, len(body))
+	}
+}
+
 type countingSink struct {
 	mu    sync.Mutex
 	calls []modelstats.Call
@@ -339,5 +366,97 @@ func TestEnsureModelProxyHandler_BodyUnderTheLimitIsForwardedWhole(t *testing.T)
 	NewProxyHandlers(rt).EnsureModelProxyHandler(httptest.NewRecorder(), req)
 	if got != body {
 		t.Fatalf("upstream got %d bytes, want the whole %d-byte body", len(got), len(body))
+	}
+}
+
+// BenchmarkInferenceBodySteps measures what a /v1 cloud call pays for its body: buffer it, read the model name, set the
+// provider's model id, and set the session header. A long chat of 200 messages is about 1.6 MB. Before the body was
+// read once (2026-12-09): 27 ms and 21.6 MB allocated per call on the review machine; after: 20 ms and 9.9 MB.
+func BenchmarkInferenceBodySteps(b *testing.B) {
+	msgs := make([]map[string]string, 200)
+	for i := range msgs {
+		msgs[i] = map[string]string{"role": "user", "content": strings.Repeat("word ", 1600)}
+	}
+	raw, err := json.Marshal(map[string]any{"model": "cloud-model", "stream": true, "messages": msgs})
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.SetBytes(int64(len(raw)))
+	b.ReportAllocs()
+	for b.Loop() {
+		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(string(raw)))
+		w := httptest.NewRecorder()
+		raw, ok := bufferInferenceBody(w, r)
+		if !ok {
+			b.Fatal("buffer refused the body")
+		}
+		known := bodyModel(raw)
+		if known != "cloud-model" {
+			b.Fatal("model name not read")
+		}
+		body, rewritten := withModel(raw, known, "provider-id")
+		if !rewritten {
+			b.Fatal("model not rewritten")
+		}
+		setInferenceBody(r, body)
+		setSessionHeader(r, "x-session", body)
+	}
+}
+
+func TestWithModel(t *testing.T) {
+	cases := []struct {
+		name, body, known, id string
+		want                  string // "" when the body is left as it is
+	}{
+		{name: "rewrites the model", body: `{"model":"catalog","stream":true}`, known: "catalog", id: "prov-1",
+			want: `{"model":"prov-1","stream":true}`},
+		{name: "adds a missing model", body: `{"messages":[]}`, id: "prov-1", want: `{"messages":[],"model":"prov-1"}`},
+		{name: "keeps values as they came", body: `{"model":"a", "messages": [ {"role":"user"} ]}`, id: "b",
+			want: `{"messages":[ {"role":"user"} ],"model":"b"}`},
+		{name: "already the id, known", body: `{"model":"prov-1"}`, known: "prov-1", id: "prov-1"},
+		{name: "already the id, unknown", body: `{"model":"prov-1"}`, id: "prov-1"},
+		{name: "no id", body: `{"model":"a"}`, known: "a"},
+		{name: "not an object", body: `[1,2]`, id: "prov-1"},
+		{name: "not JSON", body: `nope`, id: "prov-1"},
+		{name: "empty", id: "prov-1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, rewritten := withModel([]byte(tc.body), tc.known, tc.id)
+			if rewritten != (tc.want != "") {
+				t.Fatalf("rewritten = %v, want %v", rewritten, tc.want != "")
+			}
+			if rewritten && string(got) != tc.want {
+				t.Fatalf("body = %s, want %s", got, tc.want)
+			}
+			if rewritten && !json.Valid(got) {
+				t.Fatalf("body %s is not valid JSON", got)
+			}
+		})
+	}
+}
+
+func TestSetSessionHeader(t *testing.T) {
+	body := []byte(`{"model":"glm","messages":[{"role":"user","content":"hi"}]}`)
+
+	r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
+	setSessionHeader(r, "x-opencode-session", body)
+	if id := r.Header.Get("x-opencode-session"); !strings.HasPrefix(id, "ses_") {
+		t.Fatalf("session header = %q, want a ses_ id", id)
+	}
+
+	// A caller that sends its own session id keeps it.
+	r = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+	r.Header.Set("x-opencode-session", "ses_mine")
+	setSessionHeader(r, "x-opencode-session", body)
+	if got := r.Header.Get("x-opencode-session"); got != "ses_mine" {
+		t.Fatalf("caller's session id replaced with %q", got)
+	}
+
+	// No header asked for: nothing added.
+	r = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+	setSessionHeader(r, "", body)
+	if len(r.Header) != 0 {
+		t.Fatalf("headers %v added for a provider that asks for none", r.Header)
 	}
 }

@@ -144,6 +144,9 @@ type Manifest struct {
 	// Storage lists, by plain file name, the files in the data folder that this stack owns (D10). The core refuses a name that two
 	// stacks claim or that one of its own stores uses, and a stack leaves the folder with exactly these files.
 	Storage []string `json:"storage,omitempty"`
+	// StorageTitles names, in plain words, what each Storage file holds, by its file name, for the data management page. A file with no
+	// title is shown under its file name. Every key must be a file Storage lists.
+	StorageTitles map[string]string `json:"storage_titles,omitempty"`
 	// Looks lists the ids of the modules that answer a Looker request during the nightly report: sensors that send to devices (ADR-0038).
 	// The core's registry defines the module itself; this only says which ids the stack will answer for. A stack that lists one must
 	// require PortScopedGuard.
@@ -415,6 +418,11 @@ func (m Manifest) checkStorage() error {
 			return fmt.Errorf("manifest %q: storage %q is listed twice", m.ID, name)
 		}
 		seen[name] = true
+	}
+	for name, title := range m.StorageTitles {
+		if !seen[name] || strings.TrimSpace(title) == "" {
+			return fmt.Errorf("manifest %q: storage title for %q needs a file Storage lists and a non-empty title", m.ID, name)
+		}
 	}
 	return nil
 }
