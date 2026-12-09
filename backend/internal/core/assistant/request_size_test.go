@@ -594,9 +594,9 @@ func TestFirstChatRequest_FitsAnEightKWindowWithTheSceneNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := prompts.BuildSystemMessage(BuildSystemPrompt(nil, "", general, true), true, "conversation-id", "", "Europe/London") + "\n\n" + prompts.MemorySaveGuidance
-	question := "make a 3d scene of a solar system with a label for each planet\n\n" + prompts.SceneTopicsNote()
+	question := "make a 3d scene of a solar system with a label for each planet\n\n" + prompts.HelpersNote + "\n\n" + prompts.SceneTopicsNote()
 	req := agent.measureRequest([]proxy.Message{{Role: proxy.SystemRole, Content: head + "\n\n" + strings.Repeat("m", hotMemoryMinChars)}, {Role: proxy.UserRole, Content: question}}, offered)
-	t.Logf("scene note %d chars; request %d of %d", len(prompts.SceneTopicsNote()), req.chars, req.limit)
+	t.Logf("scene note %d chars, helpers note %d; request %d of %d", len(prompts.SceneTopicsNote()), len(prompts.HelpersNote), req.chars, req.limit)
 	if req.over() {
 		t.Errorf("a 3D scene question with every extra taught is %d characters, over the %d an 8192-token window allows", req.chars, req.limit)
 	}

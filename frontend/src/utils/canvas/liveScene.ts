@@ -47,7 +47,7 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
   let expanded = false
   const homeDirection = new Vector3(0, 0, 1)
   const homeCentre = new Vector3()
-  // Bloom and occlusion run only while expanded (ADR-0129): the rig is made when the view is expanded, remade for a new scene or size, and freed on collapse or end.
+  // Bloom and occlusion run only while expanded (ADR-0129): the rig is made when the view is expanded (or once it has a size), remade for a new scene, resized with the view, and freed on collapse or end.
   let effects: SceneEffects = { bloom: false, occlusion: false }
   let rig: SceneRig | null = null
   let watcher: ResizeObserver | null = null
@@ -59,6 +59,7 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
 
   const stopLoop = () => { running = false; gl.setAnimationLoop(null) }
   const dropRig = () => { rig?.dispose(); rig = null }
+  // Made once per scene and expansion; a resize only resizes it (a dialog animating open fires many).
   const refreshRig = () => {
     dropRig()
     const w = host.clientWidth
@@ -95,7 +96,8 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     refit(Math.min(Math.max(SCENE_FRAME_ASPECT / camera.aspect, 1), SCENE_FIT_MAX))
-    refreshRig()
+    if (rig) rig.resize(w, h)
+    else if (expanded) refreshRig()
     draw()
   }
   const onLost = () => end(true)

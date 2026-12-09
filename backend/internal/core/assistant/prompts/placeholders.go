@@ -68,5 +68,5 @@ var SceneTopicsNote = sync.OnceValue(func() string {
 	for _, t := range sceneContractOnce().Topics {
 		lines = append(lines, "- "+t.Use)
 	}
-	return ContextNotePrefix + " 3D scene extras you may use:]\n" + strings.Join(lines, "\n")
+	return ContextNotePrefix + " 3D scene extras:]\n" + strings.Join(lines, "\n")
 })

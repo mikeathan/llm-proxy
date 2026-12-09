@@ -1,4 +1,5 @@
-import { type PerspectiveCamera, type Scene as ThreeScene, Vector2, type WebGLRenderer } from 'three'
+import { HalfFloatType, type PerspectiveCamera, type Scene as ThreeScene, Vector2, WebGLRenderTarget, type WebGLRenderer } from 'three'
+import { type Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
@@ -10,7 +11,7 @@ import type { Scene, SceneEffects, SceneObject, SceneRig } from '../../types/can
 // shares a few WebGL contexts on a phone. Both run in three.js's own composer; nothing is fetched. One rig is made for a world and a size and freed with it.
 
 
-const BLOOM = { strength: 0.7, radius: 0.5, threshold: 1 } as const
+const BLOOM = { strength: 0.6, radius: 0.5, threshold: 1 } as const
 
 const hasGlow = (list: readonly SceneObject[]): boolean => list.some((o) => o.material === 'glow' || hasGlow(o.children ?? []))
 
@@ -18,17 +19,32 @@ const hasGlow = (list: readonly SceneObject[]): boolean => list.some((o) => o.ma
 export const effectsOf = (scene: Scene, still: boolean): SceneEffects => ({ bloom: scene.background !== null && hasGlow(scene.objects), occlusion: still })
 
 
-/** Makes the rig, or null where the effects cannot be made (a renderer without what the passes need): the caller draws plainly then. */
+const SAMPLES = 4
+
+/** Makes the rig, or null when no effect is wanted or the passes cannot be made (the caller then draws plainly). Its targets are multisampled, so the edges stay as smooth as the plain renderer's. */
 export function makeRig(gl: WebGLRenderer, world: ThreeScene, camera: PerspectiveCamera, effects: SceneEffects, width: number, height: number): SceneRig | null {
+  if (!effects.bloom && !effects.occlusion) return null
+  // A composer frees only its own targets, so every pass added is kept here and freed with it.
+  const passes: Pass[] = []
+  let composer: EffectComposer | null = null
+  const free = () => {
+    for (const pass of passes) pass.dispose()
+    composer?.dispose()
+  }
   try {
-    const composer = new EffectComposer(gl)
+    const pixel = gl.getPixelRatio()
+    const target = new WebGLRenderTarget(width * pixel, height * pixel, { type: HalfFloatType, samples: SAMPLES })
+    composer = new EffectComposer(gl, target)
     composer.setSize(width, height)
-    composer.addPass(new RenderPass(world, camera))
-    if (effects.occlusion) composer.addPass(new GTAOPass(world, camera, width, height))
-    if (effects.bloom) composer.addPass(new UnrealBloomPass(new Vector2(width, height), BLOOM.strength, BLOOM.radius, BLOOM.threshold))
-    composer.addPass(new OutputPass())
-    return { render: () => composer.render(), dispose: () => composer.dispose() }
+    passes.push(new RenderPass(world, camera))
+    if (effects.occlusion) passes.push(new GTAOPass(world, camera, width, height))
+    if (effects.bloom) passes.push(new UnrealBloomPass(new Vector2(width, height), BLOOM.strength, BLOOM.radius, BLOOM.threshold))
+    passes.push(new OutputPass())
+    for (const pass of passes) composer.addPass(pass)
+    const made = composer
+    return { render: () => made.render(), resize: (w, h) => made.setSize(w, h), dispose: free }
   } catch {
+    free()
     return null
   }
 }

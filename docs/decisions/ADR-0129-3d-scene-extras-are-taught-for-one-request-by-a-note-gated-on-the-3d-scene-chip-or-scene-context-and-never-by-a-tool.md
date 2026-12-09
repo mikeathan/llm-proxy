@@ -15,7 +15,7 @@ A scene can say much more than the always-on prompt line teaches (groups, text l
 everyday chat costs nothing (the always-on line stays at the core, 473 characters).
 
 ## Decision
-1. **A note, not a tool.** A tool schema sits in the fixed part of every request (ADR-0126). The extras ride a context note (`prompts.SceneTopicsNote`, 724 characters) appended to the model's
+1. **A note, not a tool.** A tool schema sits in the fixed part of every request (ADR-0126). The extras ride a context note (`prompts.SceneTopicsNote`, 644 characters) appended to the model's
    copy of the last user message only, like the helpers note: never persisted, never in the head system message (the KV cache is kept), ignored by recall (`ContextNotePrefix`).
 2. **Gate on scene context, never on generic words.** The note is added when the "3D scene" chip is on (`use_scene`), or the user's own words match `3d`, `scene` or `.scene.json`, or the last
    assistant message holds a `scene` fence (an edit). Label, text, group, path, model, render, draw and diagram are not triggers.

@@ -123,7 +123,7 @@ export interface SceneDetail { round: number; sphere: [number, number]; side: nu
 export interface SceneEffects { bloom: boolean; occlusion: boolean }
 
 /** A composer for one world, camera and size, and the way to draw it and free it (sceneEffects). */
-export interface SceneRig { render(): void; dispose(): void }
+export interface SceneRig { render(): void; resize(width: number, height: number): void; dispose(): void }
 
 /** A built export: the file and its name (canvasExport). */
 export interface ExportedFile { blob: Blob; filename: string }

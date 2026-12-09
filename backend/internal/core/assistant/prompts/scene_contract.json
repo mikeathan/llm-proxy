@@ -94,7 +94,7 @@
       "fields": [
         "objects"
       ],
-      "use": "group {shape:\"group\",position,rotation,spin,orbit,objects:[solids]} moves its solids as one; nests 3 deep",
+      "use": "group {shape:\"group\",position,rotation,spin,orbit,objects:[solids]} moves its solids as one",
       "example": {
         "shape": "group",
         "position": [
@@ -126,7 +126,7 @@
       "fields": [
         "text"
       ],
-      "use": "text {shape:\"text\",text,size:height,position,color} a label facing you, 40 characters",
+      "use": "text {shape:\"text\",text,size:height,position,color} a label, 40 characters",
       "example": {
         "shape": "text",
         "text": "Hello",
@@ -146,7 +146,7 @@
         "path",
         "duration"
       ],
-      "use": "any solid: path:[[x,y,z]...] (32 points) and duration (seconds) glide it along a smooth loop",
+      "use": "any solid: path:[[x,y,z]...] (32 points) and duration (seconds) glide it round a loop",
       "example": {
         "shape": "sphere",
         "path": [
@@ -183,7 +183,7 @@
         "points",
         "depth"
       ],
-      "use": "extrude {shape:\"extrude\",points:[[x,y]...],depth} lifts a flat outline (64 points)",
+      "use": "extrude {shape:\"extrude\",points:[[x,y]...],depth} lifts a flat outline",
       "example": {
         "shape": "extrude",
         "points": [
@@ -211,7 +211,7 @@
       "fields": [
         "points"
       ],
-      "use": "lathe {shape:\"lathe\",points:[[radius,height]...]} turns a profile (64 points) round the vertical axis",
+      "use": "lathe {shape:\"lathe\",points:[[radius,height]...]} turns a profile round the vertical axis",
       "example": {
         "shape": "lathe",
         "points": [
@@ -243,7 +243,7 @@
         "points",
         "radius"
       ],
-      "use": "tube {shape:\"tube\",points:[[x,y,z]...],radius} a pipe along a curve (64 points)",
+      "use": "tube {shape:\"tube\",points:[[x,y,z]...],radius} a pipe along a curve",
       "example": {
         "shape": "tube",
         "points": [

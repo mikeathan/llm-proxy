@@ -13,7 +13,7 @@ const SURFACES: ReadonlyMap<SceneMaterial, Surface> = new Map<SceneMaterial, Sur
   ['glossy', { roughness: 0.22, metalness: 0.05, clearcoat: 1 }],
   ['metal', { roughness: 0.28, metalness: 1 }],
   ['glass', { roughness: 0.05, metalness: 0.1, opacity: 0.3 }],
-  ['glow', { roughness: 0.5, metalness: 0, emissive: 1.1 }],
+  ['glow', { roughness: 0.5, metalness: 0, emissive: 2 }],
 ])
 
 /** A solid at or below this opacity, and any glass or glow, casts no shadow: a shadow as dark as the solid's own would say it is not see-through. */
