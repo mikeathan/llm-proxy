@@ -22,6 +22,12 @@ const (
 	msgModelNone     = "no model is chosen"
 	msgModelDown     = "no model could answer"
 	msgModelTimedOut = "the model ran out of time"
+	// What a failed call is told, by cause: the stack shows the sentence, so the owner sees what to fix (ADR-0071).
+	msgModelOutOfRoom = "the model used its whole allowance thinking and wrote no answer"
+	msgModelRefused   = "the model's provider refused the key or the request"
+	msgModelLimited   = "the model's provider limit was reached"
+	msgModelNoRoom    = "the question is too long for the model's context window"
+	msgModelCutOff    = "the answer was cut off at the model's limit"
 )
 
 // Bounds of the model port (ADR-0071). The daily limit is the owner's setting, kept between 1 and ModelDailyLimitMax; ModelDailyLimit is what it is
@@ -119,6 +125,16 @@ func (m *Model) release() {
 // ErrNoModel is what Ask returns when the owner has chosen no model; the port answers it with CodeDenied and a fixed sentence.
 var ErrNoModel = errors.New("no model is chosen")
 
+// Why a model call failed, when the app can tell; anything else is a plain failure.
+var (
+	ErrModelFailed      = errors.New("the model call failed")
+	ErrModelOutOfRoom   = errors.New(msgModelOutOfRoom)
+	ErrModelRefused     = errors.New(msgModelRefused)
+	ErrModelRateLimited = errors.New(msgModelLimited)
+	ErrModelNoRoom      = errors.New(msgModelNoRoom)
+	ErrModelCutOff      = errors.New(msgModelCutOff)
+)
+
 // Complete checks the question, makes the call and checks the answer.
 func (m *Model) Complete(ctx context.Context, req stacksdk.ModelRequest) (stacksdk.ModelResponse, error) {
 	switch {
@@ -151,6 +167,8 @@ func (m *Model) finish(req stacksdk.ModelRequest, ans ModelAnswer, err error, to
 	case errors.Is(err, ErrNoModel):
 		// Denied, as for a spent limit: a stack may carry on without a comparison, and a retry cannot help until the owner chooses a model.
 		result, err = "no_model", stacksdk.Errorf(stacksdk.CodeDenied, msgModelNone)
+	case errors.Is(err, ErrModelOutOfRoom), errors.Is(err, ErrModelRefused), errors.Is(err, ErrModelRateLimited), errors.Is(err, ErrModelNoRoom), errors.Is(err, ErrModelCutOff):
+		result, err = "error", stacksdk.Errorf(stacksdk.CodeUnavailable, err.Error())
 	case err != nil:
 		result, err = "error", stacksdk.Errorf(stacksdk.CodeUnavailable, msgModelDown)
 	case len(ans.Text) > stacksdk.MaxModelAnswerBytes:

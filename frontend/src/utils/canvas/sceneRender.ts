@@ -1,5 +1,5 @@
 import { Color, PerspectiveCamera, WebGLRenderer } from 'three'
-import { CANVAS_SCENE_NO_WEBGL, sceneCroppedNote, SCENE_VIEW } from '../../constants/canvas'
+import { CANVAS_SCENE_NO_WEBGL, SCENE_VIEW } from '../../constants/canvas'
 import type { CanvasImage, Scene } from '../../types/canvas'
 import { buildWorld, DEG, placeCamera } from './sceneWorld'
 
@@ -28,11 +28,11 @@ export function renderScene(scene: Scene, turn: number): CanvasImage {
   if (!gl) return { ok: false, problem: CANVAS_SCENE_NO_WEBGL }
   const { world, dispose } = buildWorld(scene)
   const camera = new PerspectiveCamera(SCENE_VIEW.fov, SCENE_VIEW.width / SCENE_VIEW.height)
-  const { cropped } = placeCamera(camera, world, scene.camera, turn * DEG)
+  placeCamera(camera, world, scene.camera, turn * DEG)
   if (scene.background) gl.setClearColor(new Color(scene.background), 1)
   else gl.setClearColor(0x000000, 0)
   gl.render(world, camera)
   const url = gl.domElement.toDataURL('image/png')
   dispose()
-  return cropped > 0 ? { ok: true, url, note: sceneCroppedNote(cropped) } : { ok: true, url }
+  return { ok: true, url }
 }

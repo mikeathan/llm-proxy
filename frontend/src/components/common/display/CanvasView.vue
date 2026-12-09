@@ -117,7 +117,7 @@ async function pin() {
     <p v-else-if="drawing" role="status" class="m-0 py-6 text-center text-muted">{{ CANVAS_DRAWING }}</p>
     <p v-if="note" role="status" class="m-0 text-[length:var(--text-small)] text-muted" data-test="canvas-note">{{ note }}</p>
     <p v-if="problem" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="canvas-problem">{{ problem }}</p>
-    <figcaption v-if="variant !== 'card'" class="flex flex-wrap items-center gap-2">
+    <figcaption v-if="variant !== 'card'" class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span v-if="variant === 'answer'" class="font-mono text-[length:var(--text-micro)] uppercase text-faint">{{ label }}</span>
       <a v-if="url" :href="url" :download="download" class="font-mono text-[length:var(--text-small)] text-muted hover:text-primary" data-test="canvas-download" @click="saveView">{{ CANVAS_DOWNLOAD_LABEL }}</a>
       <BaseButton v-if="pinCanvas && url" variant="secondary" size="sm" :disabled="pinned || pinning" :loading="pinning" data-test="canvas-pin" @click="pin">
@@ -132,8 +132,8 @@ async function pin() {
 </template>
 
 <style scoped postcss>
-.canvas-view { @apply m-0 flex min-w-0 flex-col gap-2; }
-.canvas-view--answer { @apply my-4 rounded-[var(--radius-sm)] border border-hairline bg-surface-raised p-3; }
+.canvas-view { @apply m-0 flex min-w-0 flex-col gap-1.5; }
+.canvas-view--answer { @apply my-4 rounded-[var(--radius-sm)] border border-hairline bg-surface-raised p-2; }
 /* A drawing assumes a white page whatever the theme: black strokes on a dark card would vanish. This is the picture's own paper, not UI chrome. */
 .canvas-frame { @apply flex max-h-[32rem] min-w-0 justify-center overflow-auto rounded-[var(--radius-sm)]; background-color: white; }
 /* A scene is lit and drawn on the theme's own surface (a scene that names a background brings it), is dragged to turn, and zooms with Ctrl/⌘ + wheel or a pinch.
@@ -163,5 +163,6 @@ async function pin() {
 .canvas-hint { @apply pointer-events-none absolute left-1/2 top-2 m-0 -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-sm)] bg-surface/90 px-2 py-1 font-mono text-[length:var(--text-small)] text-secondary; }
 .canvas-img { @apply w-full; aspect-ratio: 1040 / 650; }
 .canvas-img { @apply m-0 h-auto max-w-full; }
-.canvas-pre { @apply m-0 mt-2 max-h-64 overflow-auto font-mono text-[12px] leading-[1.5] text-secondary; }
+.canvas-source summary { @apply py-0.5; }
+.canvas-pre { @apply m-0 mt-1 max-h-64 overflow-auto font-mono text-[12px] leading-[1.5] text-secondary; }
 </style>
