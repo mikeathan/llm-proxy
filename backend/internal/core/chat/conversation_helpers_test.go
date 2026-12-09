@@ -7,6 +7,7 @@ import (
 
 	"llm-proxy/internal/core/assistant"
 	"llm-proxy/internal/core/assistant/profile"
+	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/persistence"
 	"llm-proxy/internal/platform/storage"
@@ -388,5 +389,54 @@ func TestTruncateHistory_PersistedCeilingPreservesToolCalls(t *testing.T) {
 	}
 	if toolMsgs != toolCount {
 		t.Errorf("expected %d tool messages preserved, got %d", toolCount, toolMsgs)
+	}
+}
+
+func TestSceneWanted(t *testing.T) {
+	user := func(c string) proxy.Message { return proxy.Message{Role: proxy.UserRole, Content: c} }
+	asst := func(c string) proxy.Message { return proxy.Message{Role: proxy.AssistantRole, Content: c} }
+	scene := asst("Here.\n\n```scene\n{\"objects\":[]}\n```")
+	cases := []struct {
+		name    string
+		history []proxy.Message
+		on      bool
+		want    bool
+	}{
+		{"an ordinary chat is not about a scene", []proxy.Message{user("group these files and text me the file path")}, false, false},
+		{"model, render, draw and diagram are not scene words", []proxy.Message{user("which model should I render a diagram with? draw me a plan")}, false, false},
+		{"the switch is on", []proxy.Message{user("hello")}, true, true},
+		{"3d in the message", []proxy.Message{user("make a 3D house")}, false, true},
+		{"scene in the message", []proxy.Message{user("a scene of a forest")}, false, true},
+		{"a scene file", []proxy.Message{user("edit canvases/a.scene.json")}, false, true},
+		{"3day is not 3d", []proxy.Message{user("a 3day trip, 23d ago")}, false, false},
+		{"the last answer holds a scene", []proxy.Message{user("draw"), scene, user("make it bigger")}, false, true},
+		{"an older scene further back does not count", []proxy.Message{user("draw"), scene, user("thanks"), asst("welcome"), user("what is 2+2")}, false, false},
+		{"the note itself is not the user's words", []proxy.Message{user("hello\n\n" + prompts.HelpersNote + " scene")}, false, false},
+		{"no user message last", []proxy.Message{user("3d"), asst("ok")}, false, false},
+		{"empty", nil, false, false},
+	}
+	for _, tc := range cases {
+		if got := sceneWanted(tc.history, tc.on); got != tc.want {
+			t.Errorf("%s: sceneWanted = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A message that is not about a scene is the very same history, so a request without a trigger is byte-identical to before; one that is gets the note on a copy.
+func TestWithSceneNote(t *testing.T) {
+	plain := []proxy.Message{{Role: proxy.UserRole, Content: "what is 2+2"}}
+	if got := withSceneNote(plain, false); &got[0] != &plain[0] {
+		t.Error("an ungated history was copied or changed")
+	}
+	asked := []proxy.Message{{Role: proxy.UserRole, Content: "a 3d cube"}}
+	got := withSceneNote(asked, false)
+	if !strings.HasSuffix(got[0].Content, prompts.SceneTopicsNote()) || !strings.HasPrefix(got[0].Content, "a 3d cube\n\n"+prompts.ContextNotePrefix) {
+		t.Errorf("the note is missing or misplaced: %q", got[0].Content)
+	}
+	if asked[0].Content != "a 3d cube" {
+		t.Errorf("the stored history was changed: %q", asked[0].Content)
+	}
+	if prompts.StripContextNotes(got[0].Content) != "a 3d cube" {
+		t.Error("recall would search the note")
 	}
 }

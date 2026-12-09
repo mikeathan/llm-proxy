@@ -24,11 +24,22 @@ type sceneContract struct {
 	MaterialAliases map[string]string `json:"material_aliases"`
 	Lightings       []string          `json:"lightings"`
 	LightingAliases map[string]string `json:"lighting_aliases"`
+	Topics          []sceneTopic      `json:"topics"`
+}
+
+// sceneTopic is one extra a scene may use (groups, text, paths, builders, charts). Its `use` line is what a message about a scene is taught; `example` is
+// only for the frontend's test, which draws it.
+type sceneTopic struct {
+	Name    string          `json:"name"`
+	Shapes  []string        `json:"shapes"`
+	Fields  []string        `json:"fields"`
+	Use     string          `json:"use"`
+	Example json.RawMessage `json:"example"`
 }
 
 var sceneContractOnce = sync.OnceValue(func() sceneContract {
 	var c sceneContract
-	if err := json.Unmarshal(sceneContractJSON, &c); err != nil || c.List == "" || len(c.SceneFields) == 0 || len(c.Fields) == 0 || len(c.Shapes) == 0 || len(c.Materials) == 0 || len(c.Lightings) == 0 {
+	if err := json.Unmarshal(sceneContractJSON, &c); err != nil || c.List == "" || len(c.SceneFields) == 0 || len(c.Fields) == 0 || len(c.Shapes) == 0 || len(c.Materials) == 0 || len(c.Lightings) == 0 || len(c.Topics) == 0 {
 		panic("prompts: embedded scene contract is malformed") // an embed that cannot be read is a build defect
 	}
 	return c
@@ -49,3 +60,13 @@ func RenderPlaceholders(text string) string {
 		"{{scene_lightings}}", strings.Join(c.Lightings, "|"),
 	).Replace(text)
 }
+
+// SceneTopicsNote is the note a message about a 3D scene gets (the chat package decides which): every extra the scene accepts, one line each,
+// from the contract. It opens with ContextNotePrefix like the other notes, so recall never searches it, and it is added to the model's copy only.
+var SceneTopicsNote = sync.OnceValue(func() string {
+	lines := make([]string, 0, len(sceneContractOnce().Topics))
+	for _, t := range sceneContractOnce().Topics {
+		lines = append(lines, "- "+t.Use)
+	}
+	return ContextNotePrefix + " 3D scene extras you may use:]\n" + strings.Join(lines, "\n")
+})

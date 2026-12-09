@@ -120,6 +120,8 @@ export interface RunChoice {
   agent?: string
   /** Ask the assistant to hand the independent parts of this message to helpers (sub-agents). */
   useHelpers?: boolean
+  /** The composer's 3D scene chip is on: this message teaches the scene extras. */
+  useScene?: boolean
 }
 
 export interface ChatRequestPayload {
@@ -136,6 +138,8 @@ export interface ChatRequestPayload {
   agent?: string
   // The user switched helpers on for this message (the composer's "Use helpers"); absent means they did not.
   use_helpers?: boolean
+  // The composer's 3D scene chip is on for this message; absent means it is off.
+  use_scene?: boolean
 }
 
 // ChatResponsePayload is the response to POST /conversation/message. The

@@ -90,7 +90,7 @@ func TestTurnTimeNote(t *testing.T) {
 // Every note the chat adds to the model's copy of a user message opens with ContextNotePrefix, so StripContextNotes
 // removes it from what a search reads, and a note added later is covered by the same rule.
 func TestStripContextNotes(t *testing.T) {
-	for name, note := range map[string]string{"time": TurnTimeNote(time.Date(2026, 10, 14, 20, 29, 0, 0, time.UTC), "UTC"), "helpers": HelpersNote} {
+	for name, note := range map[string]string{"time": TurnTimeNote(time.Date(2026, 10, 14, 20, 29, 0, 0, time.UTC), "UTC"), "helpers": HelpersNote, "scene": SceneTopicsNote()} {
 		if !strings.HasPrefix(note, ContextNotePrefix) {
 			t.Errorf("%s note does not open with ContextNotePrefix: %q", name, note)
 		}

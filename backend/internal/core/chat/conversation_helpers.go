@@ -2,6 +2,8 @@ package chat
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"llm-proxy/internal/core/assistant"
@@ -286,6 +288,47 @@ func withHelpersNote(history []proxy.Message) []proxy.Message {
 	out := make([]proxy.Message, len(history))
 	copy(out, history)
 	out[last].Content += "\n\n" + prompts.HelpersNote
+	return out
+}
+
+// sceneWords are the words in the user's own message that say a message is about a 3D scene: the abbreviation, the word, or a scene file.
+// Generic words (model, render, draw, diagram) are not here on purpose: in this app a model is an LLM and a diagram is Mermaid.
+var sceneWords = regexp.MustCompile(`(?i)\b3d\b|\bscenes?\b|\.scene\.json`)
+
+// sceneWanted says whether a message is about a 3D scene: the switch is on, the user's own words name one, or the assistant's last answer
+// holds one (an edit of an open scene). An earlier scene further back does not count, or every later turn of a chat would pay for it.
+func sceneWanted(history []proxy.Message, switchedOn bool) bool {
+	if switchedOn {
+		return true
+	}
+	last := len(history) - 1
+	if last < 0 || history[last].Role != proxy.UserRole {
+		return false
+	}
+	if sceneWords.MatchString(prompts.StripContextNotes(history[last].Content)) {
+		return true
+	}
+	for i := last - 1; i >= 0; i-- {
+		if history[i].Role == proxy.AssistantRole && history[i].Content != "" {
+			return strings.Contains(history[i].Content, "```scene")
+		}
+	}
+	return false
+}
+
+// withSceneNote returns history with the 3D scene extras appended to the last user message when sceneWanted, for the model only, like the
+// local time and the helpers note: what is stored and shown stays what the user typed. A message that is not about a scene is unchanged.
+func withSceneNote(history []proxy.Message, switchedOn bool) []proxy.Message {
+	if !sceneWanted(history, switchedOn) {
+		return history
+	}
+	last := len(history) - 1
+	if last < 0 || history[last].Role != proxy.UserRole {
+		return history
+	}
+	out := make([]proxy.Message, len(history))
+	copy(out, history)
+	out[last].Content += "\n\n" + prompts.SceneTopicsNote()
 	return out
 }
 

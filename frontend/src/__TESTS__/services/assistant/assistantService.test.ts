@@ -25,6 +25,13 @@ describe('AssistantService.sendMessage', () => {
     expect(bodyOf()).not.toHaveProperty('use_helpers')
   })
 
+  it('sends use_scene only when the 3D scene chip is on', async () => {
+    await AssistantService.sendMessage({ workspace_id: 'ws', message: 'a house', use_scene: true })
+    expect(bodyOf()).toMatchObject({ use_scene: true })
+    await AssistantService.sendMessage({ workspace_id: 'ws', message: 'hello' })
+    expect(bodyOf()).not.toHaveProperty('use_scene')
+  })
+
   it('sends a one-message agent only when a turn command named one', async () => {
     await AssistantService.sendMessage({ workspace_id: 'ws', message: 'compare A and B', agent: 'research' })
     expect(bodyOf()).toMatchObject({ message: 'compare A and B', agent: 'research' })

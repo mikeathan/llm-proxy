@@ -51,3 +51,22 @@ func TestRenderPlaceholders_SceneLineNamesEveryShape(t *testing.T) {
 		}
 	}
 }
+
+// Every extra the scene accepts is taught to a message about a scene, one line each, and the note stays small.
+func TestSceneTopicsNote_NamesEveryTopicAndStaysSmall(t *testing.T) {
+	note := SceneTopicsNote()
+	if !strings.HasPrefix(note, ContextNotePrefix) {
+		t.Errorf("the note does not open with ContextNotePrefix: %q", note)
+	}
+	for _, topic := range sceneContractOnce().Topics {
+		if topic.Name == "" || topic.Use == "" || len(topic.Example) == 0 || !strings.Contains(note, topic.Use) {
+			t.Errorf("topic %q is incomplete or missing from the note", topic.Name)
+		}
+		if len(topic.Use) > 200 {
+			t.Errorf("topic %q teaches in %d characters, over the 200 a line may take", topic.Name, len(topic.Use))
+		}
+	}
+	if len(note) > 800 {
+		t.Errorf("the scene note is %d characters, over the 800 budget", len(note))
+	}
+}

@@ -13,6 +13,12 @@ import { formatTokenCount } from '../utils/format/units'
 // The composer's "Use helpers" row (RunSettings). The model is named because helpers run on a cloud model: what the
 // assistant writes into each task goes there, and nothing else from this machine.
 export const HELPERS_FIELD_LABEL = 'Helpers'
+// The composer's 3D scene chip (ADR-0129): while on, each message teaches the assistant the scene extras (labels, groups, paths, charts, builders).
+export const SCENE_CHIP_LABEL = '3D scene'
+export const SCENE_CHIP_TITLE = 'Teach the assistant the 3D scene extras (labels, groups, paths, charts) for this chat'
+export const SCENE_FIELD_LABEL = '3D scenes'
+export const SCENE_TOGGLE_LABEL = 'Teach the scene extras in this chat'
+export const SCENE_FIELD_HINT = 'Usual scenes need nothing. This adds a few lines to each message so the assistant can use labels, groups, paths, charts and shapes made from outlines.'
 export const HELPERS_TOGGLE_LABEL = 'Use helpers for this chat'
 export const HELPERS_ON_SUFFIX = 'helpers'
 export function helpersHint(model: string): string {

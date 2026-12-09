@@ -33,6 +33,7 @@ const (
 	ModelOverrideKey     contextKey = "model_override"
 	ProfileRequestKey    contextKey = "profile_request"
 	HelpersRequestKey    contextKey = "helpers_request"
+	SceneRequestKey      contextKey = "scene_request"
 	ShownToolsKey        contextKey = "shown_tools"
 	SmallWindowKey       contextKey = "small_window"
 )
@@ -224,6 +225,23 @@ func HelpersRequested(ctx context.Context) bool {
 		return false
 	}
 	asked, _ := ctx.Value(HelpersRequestKey).(bool)
+	return asked
+}
+
+// WithSceneRequest records whether one chat message has the composer's 3D scene switch on; false leaves the context unchanged.
+func WithSceneRequest(ctx context.Context, asked bool) context.Context {
+	if !asked {
+		return ctx
+	}
+	return context.WithValue(ctx, SceneRequestKey, true)
+}
+
+// SceneRequested reports whether the message being run has the 3D scene switch on.
+func SceneRequested(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	asked, _ := ctx.Value(SceneRequestKey).(bool)
 	return asked
 }
 
