@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: active
 date: 2026-12-09
 last_reviewed: 2026-12-09
 related_specs: [SPEC-003, SPEC-012]
@@ -8,7 +8,7 @@ related_plans: []
 
 # 3D scene topics, taught only when a request needs them
 
-**Status:** proposed — design only, nothing built. Builds on ADR-0128 / PR #402 (the scene look and its words); stack on that branch or wait for its merge.
+**Status:** active — built in PR #402 (phases 1-5; decision in ADR-0129); left: a real-phone check, no 2D mode. Builds on ADR-0128 / PR #402 (the scene look and its words); stack on that branch or wait for its merge.
 
 ## Goal
 More of what a scene can say (text labels, groups, animation paths, charts, extruded and lathed shapes), with **no cost to an everyday chat**. A request that
@@ -53,7 +53,7 @@ A scene stays data, never code. No texture or model URLs (egress). Every list ha
 - Add the explicit UI control (c)?
 
 ## Remaining Work
-Everything above. First file to open: `backend/internal/core/assistant/recall_memory.go` (the slot to copy).
+All five phases are built (note + chip, groups/text, paths, charts/builders, save/export, bloom on still/expanded, occlusion on still). Left: a real-phone check of the expanded view with bloom; a 2D scene mode was not built. Once merged, harvest into ADR-0129 and archive.
 
 ## Prior art (searched 2026-12-09; figures are reported by secondary sources and unverified)
 - **Anthropic Agent Skills:** a name and description always loaded, the full body only when a request matches, bundled files only as needed. Our always-on core line is that first tier.

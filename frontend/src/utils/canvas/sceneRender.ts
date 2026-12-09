@@ -1,6 +1,7 @@
 import { Color, PerspectiveCamera, WebGLRenderer } from 'three'
 import { CANVAS_SCENE_NO_WEBGL, SCENE_VIEW } from '../../constants/canvas'
 import type { CanvasImage, Scene } from '../../types/canvas'
+import { effectsOf, makeRig } from './sceneEffects'
 import { attachEnvironment, configureRenderer, releaseEnvironment } from './sceneLook'
 import { buildWorld, DEG, placeCamera } from './sceneWorld'
 
@@ -35,7 +36,12 @@ export function renderScene(scene: Scene, turn: number): CanvasImage {
   if (scene.background) gl.setClearColor(new Color(scene.background), 1)
   else gl.setClearColor(0x000000, 0)
   attachEnvironment(world, gl)
-  gl.render(world, camera)
+  // The still picture is drawn once, so it takes the effects (bloom for a glow on a background, occlusion); where they cannot be made it is drawn plainly.
+  const rig = makeRig(gl, world, camera, effectsOf(scene, true), SCENE_VIEW.width, SCENE_VIEW.height)
+  if (rig) {
+    rig.render()
+    rig.dispose()
+  } else gl.render(world, camera)
   const url = gl.domElement.toDataURL('image/png')
   dispose()
   return { ok: true, url }

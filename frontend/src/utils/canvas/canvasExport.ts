@@ -1,5 +1,5 @@
 import { CANVAS_FILE_SUFFIX, CANVAS_PNG_SCALE } from '../../constants/canvas'
-import type { CanvasExportFormat, CanvasKind } from '../../types/canvas'
+import type { CanvasExportFormat, CanvasKind, ExportedFile } from '../../types/canvas'
 import { parseScene } from './scene'
 import { buildWorld } from './sceneWorld'
 
@@ -7,7 +7,6 @@ import { buildWorld } from './sceneWorld'
 // fetched only when one is used (the build already holds a large chunk). A scene is exported from a fresh world at the start of its motion, without
 // its labels (a label is a picture of words, not a solid) and without the ground and lights, which are staging.
 
-export interface Exported { blob: Blob; filename: string }
 
 const BASE: Readonly<Record<CanvasKind, string>> = { scene: 'scene', svg: 'drawing', mermaid: 'diagram' }
 const named = (kind: CanvasKind, ext: string): string => `${BASE[kind]}.${ext}`
@@ -55,7 +54,7 @@ async function exportScene(source: string, format: 'glb' | 'obj' | 'stl'): Promi
 }
 
 /** The file for `format`: the source as it was written, a PNG of the picture at `imageUrl`, or a model of the scene. Rejects when it cannot be made. */
-export async function exportCanvas(kind: CanvasKind, source: string, format: CanvasExportFormat, imageUrl: string): Promise<Exported> {
+export async function exportCanvas(kind: CanvasKind, source: string, format: CanvasExportFormat, imageUrl: string): Promise<ExportedFile> {
   switch (format) {
     case 'source': return { blob: new Blob([source], { type: 'text/plain' }), filename: `${BASE[kind]}${CANVAS_FILE_SUFFIX[kind]}` }
     case 'png': return { blob: await rasterize(imageUrl), filename: named(kind, 'png') }
@@ -64,7 +63,7 @@ export async function exportCanvas(kind: CanvasKind, source: string, format: Can
 }
 
 /** Offers a file to the browser to save. */
-export function saveFile({ blob, filename }: Exported): void {
+export function saveFile({ blob, filename }: ExportedFile): void {
   const href = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = href

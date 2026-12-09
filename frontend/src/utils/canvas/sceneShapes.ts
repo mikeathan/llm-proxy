@@ -1,20 +1,19 @@
 import { BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, ConeGeometry, CylinderGeometry, ExtrudeGeometry, LatheGeometry, PlaneGeometry, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import type { SceneObject } from '../../types/canvas'
+import type { SceneDetail, SceneObject } from '../../types/canvas'
 
 // How each shape of a checked scene becomes geometry, and how a label becomes a sprite. The solids are drawn from numbers the parser has already
 // bounded; a builder that three.js still refuses (a degenerate outline) answers null, and the solid is simply not drawn.
 
-/** How round a solid is drawn. A crowded scene keeps the coarse counts: a shadow pass over hundreds of fine solids is too much for a phone. */
-export interface Detail { round: number; sphere: [number, number]; side: number; torus: [number, number]; curve: number }
-export const FINE: Detail = { round: 4, sphere: [64, 32], side: 64, torus: [32, 96], curve: 8 }
-export const COARSE: Detail = { round: 0, sphere: [32, 16], side: 32, torus: [16, 48], curve: 4 }
+// A crowded scene keeps the coarse counts: a shadow pass over hundreds of fine solids is too much for a phone.
+export const FINE: SceneDetail = { round: 4, sphere: [64, 32], side: 64, torus: [32, 96], curve: 8 }
+export const COARSE: SceneDetail = { round: 0, sphere: [32, 16], side: 32, torus: [16, 48], curve: 4 }
 
 const LABEL_FONT = 64
 const LABEL_PAD = 24
 const LABEL_MAX_WIDTH = 2048
 
-function box(o: SceneObject, d: Detail): BufferGeometry {
+function box(o: SceneObject, d: SceneDetail): BufferGeometry {
   const [x, y, z] = o.size
   // A box has softened edges that catch the light; the radius is a small part of its thinnest side, so a slab stays a slab.
   return d.round ? new RoundedBoxGeometry(x, y, z, d.round, 0.08 * Math.min(x, y, z)) : new BoxGeometry(x, y, z)
@@ -28,13 +27,13 @@ function extrude(o: SceneObject): BufferGeometry {
   return geometry
 }
 
-function tube(o: SceneObject, d: Detail): BufferGeometry {
+function tube(o: SceneObject, d: SceneDetail): BufferGeometry {
   const curve = new CatmullRomCurve3((o.points ?? []).map(([x, y, z]) => new Vector3(x, y, z)))
   return new TubeGeometry(curve, Math.min((o.points?.length ?? 2) * d.curve, 256), o.radius ?? 0.1, 8, false)
 }
 
 /** The geometry of a solid, or null when there is none to draw (a group, a label, or a shape three.js refused). */
-export function geometryOf(o: SceneObject, d: Detail): BufferGeometry | null {
+export function geometryOf(o: SceneObject, d: SceneDetail): BufferGeometry | null {
   const [x, y] = o.size
   try {
     switch (o.shape) {

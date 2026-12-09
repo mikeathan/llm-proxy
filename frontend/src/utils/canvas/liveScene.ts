@@ -1,8 +1,9 @@
 import { Color, PerspectiveCamera, WebGLRenderer, Vector3, type Scene as ThreeScene } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { SCENE_AUTO_SPIN, SCENE_FIT_MAX, SCENE_FRAME_ASPECT, SCENE_LIVE_MAX, SCENE_VIEW, SCENE_ZOOM_MAX, SCENE_ZOOM_MIN } from '../../constants/canvas'
-import type { ContextOwner, LiveScene, Scene } from '../../types/canvas'
+import type { ContextOwner, LiveScene, Scene, SceneEffects, SceneRig } from '../../types/canvas'
 import { ContextPool } from './liveContexts'
+import { effectsOf, makeRig } from './sceneEffects'
 import { attachEnvironment, configureRenderer, releaseEnvironment } from './sceneLook'
 import { buildWorld, DEG, placeCamera } from './sceneWorld'
 
@@ -46,6 +47,9 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
   let expanded = false
   const homeDirection = new Vector3(0, 0, 1)
   const homeCentre = new Vector3()
+  // Bloom and occlusion run only while expanded (ADR-0129): the rig is made when the view is expanded, remade for a new scene or size, and freed on collapse or end.
+  let effects: SceneEffects = { bloom: false, occlusion: false }
+  let rig: SceneRig | null = null
   let watcher: ResizeObserver | null = null
   const owner: ContextOwner = { seenAt: () => leftAt, evict: () => end() }
   const gl = pool.acquire(owner)
@@ -54,7 +58,14 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
   const camera = new PerspectiveCamera(SCENE_VIEW.fov, SCENE_VIEW.width / SCENE_VIEW.height)
 
   const stopLoop = () => { running = false; gl.setAnimationLoop(null) }
-  const draw = () => { if (world) gl.render(world, camera) }
+  const dropRig = () => { rig?.dispose(); rig = null }
+  const refreshRig = () => {
+    dropRig()
+    const w = host.clientWidth
+    const h = host.clientHeight
+    if (expanded && world && w && h) rig = makeRig(gl, world, camera, effects, w, h)
+  }
+  const draw = () => { if (!world) return; if (rig) rig.render(); else gl.render(world, camera) }
   // Draws only when something moves: spinning and damping keep the loop going; a still view, or a reduced-motion drag, draws once per change.
   // The 'change' listener never draws or updates itself: update() fires 'change' before it records the new position, so that would recurse.
   const frame = () => {
@@ -84,6 +95,7 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     refit(Math.min(Math.max(SCENE_FRAME_ASPECT / camera.aspect, 1), SCENE_FIT_MAX))
+    refreshRig()
     draw()
   }
   const onLost = () => end(true)
@@ -116,6 +128,7 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     disposeWorld()
     const built = buildWorld(next)
     world = built.world
+    effects = effectsOf(next, false)
     attachEnvironment(world, gl!)
     disposeWorld = built.dispose
     pose = built.pose
@@ -137,6 +150,7 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     setLimits()
     controls?.update(0)
     gl!.setClearColor(next.background ? new Color(next.background) : 0x000000, next.background ? 1 : 0)
+    refreshRig()
     draw()
   }
 
@@ -144,6 +158,7 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     if (ended) return
     ended = true
     stopLoop()
+    dropRig()
     controls?.removeEventListener('change', requestFrame)
     controls?.dispose()
     watcher?.disconnect()
@@ -210,6 +225,8 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
       if (ended || on === expanded) return
       expanded = on
       canvas.style.touchAction = on ? 'none' : 'pan-y'
+      refreshRig()
+      requestFrame()
     },
     turn(degrees) {
       if (ended || !controls) return

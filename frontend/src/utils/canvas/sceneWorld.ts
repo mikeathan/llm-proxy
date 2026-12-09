@@ -1,9 +1,9 @@
 import { Box3, CatmullRomCurve3, Group, Mesh, type Object3D, PerspectiveCamera, Scene as ThreeScene, Vector3 } from 'three'
 import { CANVAS_MIN_SIZE, SCENE_FRAME_MARGIN, SCENE_FRAME_MIN_OBJECTS, SCENE_FRAME_OUTLIER, SCENE_HEAVY_OBJECTS, SCENE_VIEW } from '../../constants/canvas'
-import type { Scene, SceneObject, Vec3 } from '../../types/canvas'
+import type { Scene, SceneDetail, SceneObject, Vec3 } from '../../types/canvas'
 import { stageScene } from './sceneLook'
 import { surfaceOf } from './sceneMaterials'
-import { COARSE, FINE, geometryOf, labelOf, type Detail } from './sceneShapes'
+import { COARSE, FINE, geometryOf, labelOf } from './sceneShapes'
 
 // A checked scene (parseScene) built into a three.js world and framed by a camera. The one place that knows how a scene's
 // data becomes solids, shared by the still picture (sceneRender) and the live view (liveScene).
@@ -17,7 +17,7 @@ export const ROOT = 'solids'
 interface Mover { node: Object3D; base: Vector3; rotation: Vec3; spin: Vec3; orbit: number; lap?: { curve: CatmullRomCurve3; duration: number } }
 
 /** What building one solid needs to hand on: how round to draw, what to free later, and what moves. */
-interface Build { detail: Detail; disposables: { dispose(): void }[]; movers: Mover[] }
+interface Build { detail: SceneDetail; disposables: { dispose(): void }[]; movers: Mover[] }
 
 /** The radius of the sphere round a solid's own origin that holds all of it, however it turns: a label's half diagonal, a group's farthest member and what that member reaches. */
 function reachOf(n: Object3D): number {
