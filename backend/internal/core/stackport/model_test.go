@@ -216,7 +216,7 @@ func TestModel_TheLimitIsReadAtEveryCallAndHeldToItsBounds(t *testing.T) {
 
 // A cause the app can name reaches the stack as its own fixed sentence, so the owner sees what to fix; the provider's words still never do.
 func TestModel_ANamedCauseIsItsOwnFixedSentence(t *testing.T) {
-	for cause, want := range map[error]string{ErrModelOutOfRoom: msgModelOutOfRoom, ErrModelRefused: msgModelRefused, ErrModelRateLimited: msgModelLimited, ErrModelNoRoom: msgModelNoRoom, ErrModelCutOff: msgModelCutOff} {
+	for cause, want := range map[error]string{ErrModelOutOfRoom: msgModelOutOfRoom, ErrModelRefused: msgModelRefused, ErrModelRateLimited: msgModelLimited, ErrModelNoRoom: msgModelNoRoom, ErrModelCutOff: msgModelCutOff, ErrModelSlow: msgModelSlow} {
 		r := newModelRig()
 		r.reply = func(context.Context, string, string) (ModelAnswer, error) { return ModelAnswer{}, cause }
 		_, err := ask(r.m, "q")

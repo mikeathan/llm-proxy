@@ -179,3 +179,36 @@ func TestReadLogSurvivesAReload(t *testing.T) {
 		t.Fatalf("reloaded log = %+v", got)
 	}
 }
+
+// A post with no words (a profile or a repost the news search indexed) is not shown to the model and does not take a place in a batch: it is recorded
+// as seen, named in the read log, and counted, so the owner can tell it was dropped and why.
+func TestRunDropsPostsWithNoTextAndCountsThem(t *testing.T) {
+	h := newHarness(t, feedWatch())
+	real, profile := [2]string{"A real post about a new model", "https://e.example/1"}, [2]string{"Alex Kaplan (@alexkaplan0) on X", "https://e.example/2"}
+	h.fetch.bodies[feedURL] = rss(real, profile)
+	h.tick(t, 0)
+	if got := reasons(h.store.ReadLog(0, t0))[profile[0]]; got != ReasonNoText {
+		t.Errorf("profile reason = %q, want %q", got, ReasonNoText)
+	}
+	w, _ := h.store.Get(h.id)
+	if w.LastCoverage.NoText != 1 || w.LastCoverage.Sources != 1 || w.LastCoverage.Read != 1 || w.LastCoverage.Held != 0 {
+		t.Errorf("coverage = %+v, want 1 source read, 1 without text, none held", w.LastCoverage)
+	}
+}
+
+// A batch is the first MaxAnalysed items; the rest wait for the next check, and the watch says how many.
+func TestRunCountsWhatTheBatchHeldOver(t *testing.T) {
+	h := newHarness(t, feedWatch())
+	h.fetch.bodies[feedURL] = rss([2]string{"first", "https://e.example/0"})
+	h.tick(t, 0) // baseline
+	var more [][2]string
+	for i := 1; i <= MaxAnalysed+4; i++ {
+		more = append(more, [2]string{fmt.Sprintf("post %d about models", i), fmt.Sprintf("https://e.example/%d", i)})
+	}
+	h.fetch.bodies[feedURL] = rss(more...)
+	h.tick(t, time.Hour)
+	w, _ := h.store.Get(h.id)
+	if w.LastCoverage.Held != 4 {
+		t.Errorf("held = %d, want 4 (coverage %+v)", w.LastCoverage.Held, w.LastCoverage)
+	}
+}

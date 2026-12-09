@@ -81,8 +81,21 @@ type Watch struct {
 	LastNew    int       `json:"last_new,omitempty"`
 	// LastProblems names each source the last run could not read and why, one sentence each. It is kept apart from LastStatus because a run can
 	// answer from the other sources and still have one dead: the row must go on saying so until that source reads again.
-	LastProblems []string  `json:"last_problems,omitempty"`
+	LastProblems []string `json:"last_problems,omitempty"`
+	// LastCoverage says how much of what the watch follows the last check covered, so the row can say when part of it was not read or not judged.
+	LastCoverage Coverage  `json:"last_coverage,omitzero"`
 	CreatedAt    time.Time `json:"created_at,omitzero"`
+}
+
+// Coverage is what the last check did with what it could have read: how many sources it has, how many answered, were still waiting out their politeness
+// floor or failed; how many items it dropped for having no words; and how many new items waited for the next check because a batch is MaxAnalysed.
+type Coverage struct {
+	Sources int `json:"sources"`
+	Read    int `json:"read"`
+	Waiting int `json:"waiting,omitempty"`
+	Failed  int `json:"failed,omitempty"`
+	NoText  int `json:"no_text,omitempty"`
+	Held    int `json:"held,omitempty"`
 }
 
 // Status is the outcome of a watch's last run, in words the row can show.

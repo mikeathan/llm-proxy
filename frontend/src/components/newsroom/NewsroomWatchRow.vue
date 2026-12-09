@@ -5,7 +5,7 @@ import StatusTag from "../common/display/StatusTag.vue"
 import { formatRelativeTime } from "../../utils/format/time"
 import { compactInterval } from "../../utils/newsroom/interval"
 import {
-  FEED_ONLY_WORDS, INTERVAL_OPTIONS, lastCheckedWords, lookingForWords, NEVER_CHECKED, PAUSED_LABEL, UNREAD_SOURCE_LABEL, RUN_NOW_LABEL, RUNNING_LABEL, RUNNING_WORDS, sendsToWords, WATCH_STATUS_TAG,
+  checkLeftWords, FEED_ONLY_WORDS, INTERVAL_OPTIONS, lastCheckedWords, lookingForWords, NEVER_CHECKED, PAUSED_LABEL, UNREAD_SOURCE_LABEL, RUN_NOW_LABEL, RUNNING_LABEL, RUNNING_WORDS, sendsToWords, WATCH_STATUS_TAG,
 } from "../../constants/newsroom"
 import type { NewsroomWatch } from "../../types/newsroom"
 
@@ -18,6 +18,7 @@ const every = computed(() => {
   const short = compactInterval(props.watch.interval)
   return INTERVAL_OPTIONS.find((o) => o.value === short)?.label ?? short
 })
+const coverage = computed(() => checkLeftWords(props.watch.last_coverage))
 const tag = computed(() => (props.watch.last_status ? WATCH_STATUS_TAG[props.watch.last_status] : null))
 </script>
 
@@ -38,6 +39,7 @@ const tag = computed(() => (props.watch.last_status ? WATCH_STATUS_TAG[props.wat
       <StatusTag state="error" :label="UNREAD_SOURCE_LABEL" />
       <p v-for="p in watch.last_problems" :key="p" class="m-0 break-words text-[length:var(--text-small)] text-secondary">{{ p }}</p>
     </div>
+    <p v-if="coverage.length" class="m-0 break-words text-[length:var(--text-small)] text-faint" data-test="watch-coverage">{{ coverage.join(" · ") }}</p>
     <p v-if="watch.last_detail" class="m-0 break-words text-[length:var(--text-small)] text-faint">{{ watch.last_detail }}</p>
     <p v-if="running" role="status" class="m-0 text-[length:var(--text-small)] text-secondary">{{ RUNNING_WORDS }}</p>
     <div class="flex flex-wrap gap-2">

@@ -86,20 +86,28 @@ func (r *Runner) Run(ctx context.Context, t Watch) Outcome {
 		// Every source is only waiting out its politeness floor: nothing was read, so nothing is recorded and the last result stands.
 		return Outcome{WatchID: t.ID, Status: StatusWaiting, Detail: "this was read a moment ago; try again in a few minutes"}
 	}
+	cov := Coverage{Sources: len(t.Sources), Read: answered, Waiting: waiting, Failed: len(failures)}
 	if answered == 0 {
-		r.keepProblems(t.ID, nil) // every source failed: the run's own detail says so
+		_ = r.Store.SetCoverage(t.ID, cov) // a warning like the problems: a failed save is not the run's failure
+		r.keepProblems(t.ID, nil)          // every source failed: the run's own detail says so
 		return r.finish(t, at, StatusFailing, firstNonEmpty(strings.Join(failures, "; "), "no source could be read"), 0, false)
 	}
 	r.keepProblems(t.ID, failures)
 	detail := ""
-	recent, stale := t.Fresh(r.Store.Unseen(t.ID, items, at), at)
+	unseen, empty := splitNoText(r.Store.Unseen(t.ID, items, at))
+	recent, stale := t.Fresh(unseen, at)
 	fresh, gated := t.Gate(recent)
-	skipped := append(append([]sources.Item{}, gated...), stale...)
+	skipped := append(append(append([]sources.Item{}, gated...), stale...), empty...)
 	// What the keywords and skip words drop is recorded as seen, so it is not looked at again on every run.
 	if err := r.Store.Record(t.ID, skipped, at); err != nil {
 		return r.finish(t, at, StatusFailing, "could not save what was skipped: "+err.Error(), 0, false)
 	}
-	r.logRead(t.ID, at, ReadGroup{Reason: ReasonSkipped, Items: gated}, ReadGroup{Reason: ReasonTooOld, Items: stale})
+	r.logRead(t.ID, at, ReadGroup{Reason: ReasonSkipped, Items: gated}, ReadGroup{Reason: ReasonTooOld, Items: stale}, ReadGroup{Reason: ReasonNoText, Items: empty})
+	cov.NoText = len(empty)
+	if t.Baselined {
+		cov.Held = max(0, len(fresh)-MaxAnalysed)
+	}
+	_ = r.Store.SetCoverage(t.ID, cov)
 	if !t.Baselined {
 		return r.baseline(ctx, t, at, fresh, detail)
 	}
@@ -107,6 +115,18 @@ func (r *Runner) Run(ctx context.Context, t Watch) Outcome {
 		return r.finish(t, at, StatusNothingNew, detail, 0, false)
 	}
 	return r.deliver(ctx, t, at, fresh, detail)
+}
+
+// splitNoText sets apart the items with no words to judge (sources.HasNoText), which are recorded as seen and never reach a model or take a place in a batch.
+func splitNoText(items []sources.Item) (kept, empty []sources.Item) {
+	for _, it := range items {
+		if sources.HasNoText(it) {
+			empty = append(empty, it)
+		} else {
+			kept = append(kept, it)
+		}
+	}
+	return kept, empty
 }
 
 // logRead adds what a run read to the read log. The log is a look-back aid, so a failed save is not the run's failure: the next run writes its own.

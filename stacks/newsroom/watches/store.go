@@ -239,6 +239,18 @@ func (s *Store) SetProblems(id int64, problems []string) error {
 	return s.saveLocked()
 }
 
+// SetCoverage records what the last check covered. It is its own write, like SetProblems, because the run's result is written later and elsewhere.
+func (s *Store) SetCoverage(id int64, c Coverage) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.index(id)
+	if i < 0 {
+		return ErrNotFound
+	}
+	s.doc.Watches[i].LastCoverage = c
+	return s.saveLocked()
+}
+
 // Recent returns the titles of the n most recently reported items, newest first. Entries with no title are skipped. The model step shows them to the
 // model, numbered, so a repeat can cite what it repeats.
 func (s *Store) Recent(id int64, n int) []string {

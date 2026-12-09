@@ -25,12 +25,14 @@ type ReadReason string
 
 // The reasons. Sent is only logged once the message went; an item in the feed of a watch with no channel is InFeed.
 const (
-	ReasonSent      ReadReason = "sent"
-	ReasonInFeed    ReadReason = "in_feed"
-	ReasonLeftOut   ReadReason = "left_out"
-	ReasonRepeat    ReadReason = "repeat"
-	ReasonSkipped   ReadReason = "skipped"
-	ReasonTooOld    ReadReason = "too_old"
+	ReasonSent    ReadReason = "sent"
+	ReasonInFeed  ReadReason = "in_feed"
+	ReasonLeftOut ReadReason = "left_out"
+	ReasonRepeat  ReadReason = "repeat"
+	ReasonSkipped ReadReason = "skipped"
+	ReasonTooOld  ReadReason = "too_old"
+	// ReasonNoText is a profile, a repost or a bare handle: no words to judge, so it was recorded as seen without a model.
+	ReasonNoText    ReadReason = "no_text"
 	ReasonFirstLook ReadReason = "first_look"
 )
 
