@@ -32,9 +32,15 @@ export const sceneSkippedNote = (n: number) => `${n} ${n === 1 ? 'object' : 'obj
 export const sceneCroppedNote = (n: number) => `${n} far-off ${n === 1 ? 'object is' : 'objects are'} outside the picture.`
 export const CANVAS_SCENE_NO_WEBGL = 'This browser cannot draw 3D scenes.'
 /** The scene picture's size in pixels, its field of view and its light's colour. */
-export const SCENE_VIEW = { width: 800, height: 500, fov: 45, sun: 0xffffff } as const
+export const SCENE_VIEW = { width: 1040, height: 650, fov: 45, sun: 0xffffff } as const
+/** A live scene turns by itself at this OrbitControls speed (about 40 seconds a turn) until touched; at most SCENE_LIVE_MAX run at once (a browser allows few WebGL contexts). */
+export const SCENE_AUTO_SPIN = 1.5
+/** The fastest a solid may spin or orbit, in degrees per second: more than this strobes instead of moving. */
+export const SCENE_MAX_SPEED = 360
+export const SCENE_LIVE_MAX = 2
 /** A turn button moves the view this many degrees. */
 export const SCENE_TURN_STEP = 45
+export const SCENE_DRAG_HINT = '3D scene: drag to turn it, or use the Turn buttons'
 export const SCENE_TURN_LEFT = 'Turn left'
 export const SCENE_TURN_RIGHT = 'Turn right'
 export const CANVAS_CACHE_MAX = 40

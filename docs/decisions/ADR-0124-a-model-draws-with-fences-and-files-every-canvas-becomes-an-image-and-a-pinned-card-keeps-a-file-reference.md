@@ -22,7 +22,7 @@ outside `renderMarkdown`). The first-request budget for an 8K window had about 1
 2. **Every canvas becomes an `<img>`.** SVG text is parsed (a parse error is refused) and drawn from a data address; an SVG in an image runs no script and loads nothing,
    so no sanitizer is needed. Mermaid (`securityLevel: strict`, plain-SVG labels, one render at a time) is turned into the same image. A 3D scene is **JSON data, never code**
    (`parseScene` keeps a fixed set of fields, clamps numbers, bounds the object count) drawn once to a PNG by one shared three.js renderer (one WebGL context for the page); a turn
-   button draws another angle. No live context, so no context limit. Mermaid and three.js load on first use (their own chunks) and results are cached in a small LRU.
+   button draws another angle. No live context, so no context limit. **Amended by ADR-0127 (2026-12-09): a scene on screen is also drawn live, on a small pool of contexts; this PNG stays the still.** Mermaid and three.js load on first use (their own chunks) and results are cached in a small LRU.
 3. **Raster images** are served by `GET .../files/{file...}?raw=1` for a fixed extension table, with `nosniff` and `sandbox` headers, refused before the file is read for any other
    type. The editor never loads an image as text (saving it would overwrite the picture).
 4. **A pinned card keeps a reference, not the picture.** `canvas: {kind, title, workspace, path}` on a `canvas-<key>` card; the picture is a file in the chat's workspace

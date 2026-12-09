@@ -1,4 +1,4 @@
-import { CANVAS_MIN_SIZE, SCENE_COLOR, SCENE_SHAPE_ALIASES, SCENE_DEFAULT_CAMERA, SCENE_DEFAULT_COLOR, SCENE_DEFAULT_SIZE, SCENE_LIMIT, SCENE_MAX_OBJECTS, SCENE_ORIGIN, SCENE_SHAPES } from '../../constants/canvas'
+import { CANVAS_MIN_SIZE, SCENE_MAX_SPEED, SCENE_COLOR, SCENE_SHAPE_ALIASES, SCENE_DEFAULT_CAMERA, SCENE_DEFAULT_COLOR, SCENE_DEFAULT_SIZE, SCENE_LIMIT, SCENE_MAX_OBJECTS, SCENE_ORIGIN, SCENE_SHAPES } from '../../constants/canvas'
 import type { Scene, SceneObject, SceneResult, SceneShape, Vec3 } from '../../types/canvas'
 
 // A scene is data, never code: the model describes solids as JSON and this checks every field into a fixed shape. Unknown
@@ -17,6 +17,16 @@ function vec3(v: unknown, fallback: Vec3): Vec3 {
 }
 
 const color = (v: unknown): string => (typeof v === 'string' && SCENE_COLOR.test(v) ? v : SCENE_DEFAULT_COLOR)
+
+/** A speed in degrees per second: a finite number within the limit; anything else is no motion. */
+const speed = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-SCENE_MAX_SPEED, Math.min(SCENE_MAX_SPEED, v)) : 0)
+
+/** A spin: three speeds about the solid's own axes, or one number for a turn about its vertical axis. */
+function spin(v: unknown): Vec3 {
+  if (typeof v === 'number') return [0, speed(v), 0]
+  if (Array.isArray(v) && v.length === 3) return [speed(v[0]), speed(v[1]), speed(v[2])]
+  return SCENE_ORIGIN
+}
 
 /** A size is never zero or negative (an invisible or inside-out solid). Only `size` is read: a sphere, cylinder or cone is as wide as its first number. */
 const positive = (v: Vec3): Vec3 => [Math.max(CANVAS_MIN_SIZE, Math.abs(v[0])), Math.max(CANVAS_MIN_SIZE, Math.abs(v[1])), Math.max(CANVAS_MIN_SIZE, Math.abs(v[2]))]
@@ -38,6 +48,8 @@ function object(raw: unknown): SceneObject | null {
     position: vec3(raw.position, SCENE_ORIGIN),
     rotation: vec3(raw.rotation, SCENE_ORIGIN),
     color: color(raw.color),
+    spin: spin(raw.spin),
+    orbit: speed(raw.orbit),
   }
 }
 

@@ -23,6 +23,10 @@ export interface SceneObject {
   position: Vec3
   rotation: Vec3
   color: string
+  /** Degrees per second about the solid's own axes; a live view turns it. [0,0,0] is still. */
+  spin: Vec3
+  /** Degrees per second round the vertical axis through the origin; a live view moves the solid along that circle. 0 is still. */
+  orbit: number
 }
 
 /** A checked scene: only these fields ever reach the renderer, never model text as code. */
@@ -39,3 +43,25 @@ export type SceneResult = { ok: true; scene: Scene } | { ok: false; problem: str
 
 /** What the one canvas drawer answers: a picture's address, or why it could not be drawn. */
 export type CanvasImage = { ok: true; url: string; note?: string } | { ok: false; problem: string }
+
+/** A scene drawn live (liveScene) on a WebGL context lent by the pool (liveContexts). */
+export interface LiveScene {
+  /** Turns the view by this many degrees around the vertical axis (the Turn buttons). */
+  turn(degrees: number): void
+  /** The view as it is now, as a PNG address (what Download saves). */
+  snapshot(): string
+  /** Shows another scene on the same context (the source changed). */
+  setScene(scene: Scene): void
+  /** Draws only while on screen. A view that left the screen keeps its context until another view needs it. */
+  setOnScreen(on: boolean): void
+  /** The one exit: stops drawing, frees the scene and returns the context. Safe to call twice. */
+  end(): void
+}
+
+/** A live view as the context pool sees it. */
+export interface ContextOwner {
+  /** When it left the screen (a timestamp), or null while it is on screen. */
+  seenAt(): number | null
+  /** Asks it to give its context back: it ends. */
+  evict(): void
+}

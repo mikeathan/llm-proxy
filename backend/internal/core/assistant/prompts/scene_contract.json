@@ -5,7 +5,9 @@
     "size",
     "position",
     "rotation",
-    "color"
+    "color",
+    "spin",
+    "orbit"
   ],
   "shapes": [
     "box",
