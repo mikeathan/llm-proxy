@@ -2,7 +2,7 @@ import { CANVAS_MIN_SIZE, SCENE_COLOR, SCENE_SHAPE_ALIASES, SCENE_DEFAULT_CAMERA
 import type { Scene, SceneObject, SceneResult, SceneShape, Vec3 } from '../../types/canvas'
 
 // A scene is data, never code: the model describes solids as JSON and this checks every field into a fixed shape. Unknown
-// fields are dropped, numbers are clamped, colours are a hex value or a colour word, and the count of solids is bounded.
+// fields are dropped, an object with no known shape is left out (the rest are drawn), numbers are clamped, colours are a hex value or a colour word, and the count of solids is bounded.
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const clamp = (n: number) => Math.max(-SCENE_LIMIT, Math.min(SCENE_LIMIT, n))
@@ -18,7 +18,7 @@ function vec3(v: unknown, fallback: Vec3): Vec3 {
 
 const color = (v: unknown): string => (typeof v === 'string' && SCENE_COLOR.test(v) ? v : SCENE_DEFAULT_COLOR)
 
-/** A size is never zero or negative (an invisible or inside-out solid); `radius` and `height` are common words for it. */
+/** A size is never zero or negative (an invisible or inside-out solid). Only `size` is read: a sphere, cylinder or cone is as wide as its first number. */
 const positive = (v: Vec3): Vec3 => [Math.max(CANVAS_MIN_SIZE, Math.abs(v[0])), Math.max(CANVAS_MIN_SIZE, Math.abs(v[1])), Math.max(CANVAS_MIN_SIZE, Math.abs(v[2]))]
 
 /** The shape a model named: the shape field or `type`, in any case, with a few usual words (cube, ball) mapped to ours. */
@@ -41,6 +41,22 @@ function object(raw: unknown): SceneObject | null {
   }
 }
 
+/** Words a model uses for the list of solids when it does not write "objects". */
+const LIST_KEYS = ['objects', 'shapes', 'elements', 'items', 'meshes', 'entities'] as const
+
+/** The scene record and its list of solids: the JSON may be the bare list, or wrap the scene in a "scene" field. */
+function sceneParts(data: unknown): { record: Record<string, unknown>; list: unknown[] } | null {
+  if (Array.isArray(data)) return { record: {}, list: data }
+  if (!isRecord(data)) return null
+  for (const record of isRecord(data.scene) ? [data.scene, data] : [data]) {
+    for (const key of LIST_KEYS) {
+      const list = record[key]
+      if (Array.isArray(list)) return { record, list }
+    }
+  }
+  return null
+}
+
 export function parseScene(source: string): SceneResult {
   let data: unknown
   try {
@@ -48,12 +64,15 @@ export function parseScene(source: string): SceneResult {
   } catch {
     return { ok: false, problem: 'The scene is not valid JSON.' }
   }
-  if (!isRecord(data) || !Array.isArray(data.objects)) return { ok: false, problem: 'A scene needs an "objects" list.' }
-  if (data.objects.length === 0) return { ok: false, problem: 'The scene has no objects.' }
-  if (data.objects.length > SCENE_MAX_OBJECTS) return { ok: false, problem: `A scene holds at most ${SCENE_MAX_OBJECTS} objects.` }
-  const objects = data.objects.map(object)
-  if (objects.some((o) => o === null)) return { ok: false, problem: `Each object needs a shape: ${SCENE_SHAPES.join(', ')}.` }
-  const background = typeof data.background === 'string' && SCENE_COLOR.test(data.background) ? data.background : null
-  const scene: Scene = { background, camera: vec3(data.camera, SCENE_DEFAULT_CAMERA), objects: objects as SceneObject[] }
+  const parts = sceneParts(data)
+  if (!parts) return { ok: false, problem: 'A scene needs an "objects" list.' }
+  const { record, list } = parts
+  if (list.length === 0) return { ok: false, problem: 'The scene has no objects.' }
+  if (list.length > SCENE_MAX_OBJECTS) return { ok: false, problem: `A scene holds at most ${SCENE_MAX_OBJECTS} objects.` }
+  const objects = list.map(object)
+  const drawn = objects.filter((o): o is SceneObject => o !== null)
+  if (drawn.length === 0) return { ok: false, problem: `Each object needs a shape: ${SCENE_SHAPES.join(', ')}.` }
+  const background = typeof record.background === 'string' && SCENE_COLOR.test(record.background) ? record.background : null
+  const scene: Scene = { background, camera: vec3(record.camera, SCENE_DEFAULT_CAMERA), objects: drawn, skipped: objects.length - drawn.length }
   return { ok: true, scene }
 }

@@ -1,4 +1,4 @@
-import { CANVAS_CACHE_MAX, CANVAS_MAX_SOURCE, CANVAS_TOO_LARGE } from '../../constants/canvas'
+import { CANVAS_CACHE_MAX, CANVAS_MAX_SOURCE, CANVAS_TOO_LARGE, sceneSkippedNote } from '../../constants/canvas'
 import { svgImage } from './svgImage'
 import { parseScene } from './scene'
 import type { CanvasImage, CanvasKind } from '../../types/canvas'
@@ -20,7 +20,9 @@ async function draw(kind: CanvasKind, source: string, turn: number): Promise<Can
   if (kind === 'mermaid') return (await import('./mermaidRender')).renderMermaid(source)
   const parsed = parseScene(source)
   if (!parsed.ok) return { ok: false, problem: parsed.problem }
-  return (await import('./sceneRender')).renderScene(parsed.scene, turn)
+  const image = (await import('./sceneRender')).renderScene(parsed.scene, turn)
+  if (!image.ok || parsed.scene.skipped === 0) return image
+  return { ...image, note: [sceneSkippedNote(parsed.scene.skipped), image.note].filter(Boolean).join(' ') }
 }
 
 /** The picture for one canvas. `turn` (degrees) only matters to a scene. */

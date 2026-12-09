@@ -44,7 +44,7 @@ When adding a communication connector:
 
 When adding an internet-search provider: see the recipe in `.agents/skills/engineering-practices/SKILL.md` ("When adding a search provider"). The contract + `InternetTools` stay in `internal/core/tools/search.go`; providers and the explicit registration table live in `internal/core/tools/searchproviders/`.
 
-When adding a prompt:
+When adding a prompt (a format, list or word set that code also owns goes in through a `{{placeholder}}` from an embedded contract, not as a literal: ADR-0125, pitfall 88):
 
 1. `internal/core/assistant/prompts/templates.go` — ONLY location for prompt text
 2. Logic file (agent.go, tool_call_parser.go) — uses the template, never inlines strings

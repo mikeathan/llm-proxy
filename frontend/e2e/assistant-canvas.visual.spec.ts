@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
 
@@ -37,4 +39,25 @@ test('an answer draws its svg, diagrams and 3D scene as images, and says why a b
   }
   await expectNoSidewaysScroll(page)
   for (let i = 0; i < 4; i++) await lookAt(images.nth(i), info, `canvas-${i}`)
+})
+
+// A real answer (vertex, 2026-12-09): the solar system as a bare list of 24 solids, a ring and far stars. It was refused once for lacking
+// "objects"; it must now draw, and a person can see by eye (the screenshot) whether the planets and Saturn's ring still read.
+test('a solar system written as a bare list draws as an image', async ({ page }, info) => {
+  const solar = readFileSync(fileURLToPath(new URL('./fixtures/solar-system.scene.json', import.meta.url)), 'utf8')
+  await mockAdminApi(page, {
+    answers: {
+      '/dispatcher/workspaces': [{ id: WORKSPACE }],
+      [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'solar', updated_at: '2026-12-09T06:00:00Z', source: 'manual' }],
+      [`/conversation/sessions/${WORKSPACE}/${CONV}`]: { ...HISTORY, history: [HISTORY.history[0], HISTORY.history[1], { role: 'assistant', content: 'Here it is.\n\n```scene\n' + solar + '\n```' }] },
+      '/active-runs': { holders: [], queued: [], lanes: [] },
+    },
+  })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
+  const image = page.locator('[data-test="canvas-view"] img')
+  await expect(image).toHaveCount(1, { timeout: 30_000 })
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 30_000 }).toBe(true)
+  await expect(page.locator('[data-test="canvas-problem"]')).toHaveCount(0)
+  await lookAt(image, info, 'solar-system')
 })

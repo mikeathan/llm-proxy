@@ -59,6 +59,7 @@ supersedes:
   unchanged, `memory_type` stays as the storage class, and user-scope session facts saved before this version cannot be told
   apart from permanent ones and stay.
 
+- **3.x (2026-12-09)** — **The memory cap is elastic on a small local window (ADR-0126).** A run's cap on the `<memory>` block and recall together is the share's cap (8% of the context budget, 400 to 6000 characters) cut so the fixed parts of the request and 4% of the limit for the conversation still fit; large windows and cloud runs keep the share's cap. The size is decided once per run from the head system message and the tools, never from the conversation, so the block stays byte-identical and a long chat does not lose memory. On an 8k window before the model's token ratio is learned, memory is about 1,070 characters instead of 1,747; at the observed ratio it is unchanged. Tests: `TestElasticMemoryChars`, `TestSnapshotHotMemory_CapIsElasticOnASmallLocalWindowAndIgnoresTheConversation`, `TestFirstChatRequest_FitsAnEightKWindow`.
 - **3.1 (2026-10-16)** — Operator notes share the memory cap with the saved facts (§II.4; Constitution II.12 amended). The
   block used to charge the notes first and never clip them, so two long notes files (6,000 chars each) made a block twice the
   cap or more and pushed every saved fact out; measured on the recorded request of a real run, both hot facts, including a
@@ -297,7 +298,7 @@ Only `mode: "always"` entries are injected. The `resolveParams()` strategy map i
 - **What.** After the always-loaded facts the `<memory>` block lists the workspace's and the user's facts that are not tagged `hot`, one line each (`- <fact>`, whitespace collapsed,
   at most `hotIndexClip` (100) characters), under `prompts.HotMemoryIndexHeader`. Source: `Store.ListIndex` (at most `HotIndexMaxFacts` (300) facts): the user's facts first (few, stable, relevant to any question), then the most used —
   injected plus searched — then the newest. The budget cuts from the end.
-- **Budget.** It takes only what the always-loaded facts and the operator notes leave of the block's cap (`hotMemoryCharBudget`: a share of the model's context budget, 8% local, 5% cloud,
+- **Budget.** It takes only what the always-loaded facts and the operator notes leave of the block's cap (`hotMemoryCharBudget`: a share of the model's context budget, 8% local, 5% cloud, On a local window the cap is made elastic once per run (`elasticMemoryChars`, ADR-0126): it is the share's cap, cut so the head system message, the tool schemas and the save guidance, measured without any memory, plus 4% of the request limit kept for the conversation still fit, never below 400 characters; recall shares the same cap. The operator preview shows the share's cap, an upper bound.
   400 to 6000 characters). Facts that do not fit are counted in `prompts.HotMemoryOverflowHint`; if no line fits, only that hint is shown. The always-loaded facts and the notes outrank it.
 - **Recall reserve.** The index stops `min(hotRecallReserve (900), a third of the block)` characters short of the cap, a fixed amount (not the size of this turn's recall), so the per-turn recall block
   (§4.1, which is sized from what the hot block leaves) is never starved and the head stays identical on every turn. Without it the index took the whole cap and recall produced nothing.

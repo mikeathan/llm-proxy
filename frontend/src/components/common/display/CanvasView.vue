@@ -11,7 +11,7 @@ import type { CanvasKind } from '../../../types/canvas'
 // (the picture alone: the card's arrow and the file's Edit switch already lead to the source).
 const props = withDefaults(defineProps<{ kind: CanvasKind; source: string; variant?: 'answer' | 'card' | 'preview' }>(), { variant: 'answer' })
 
-const { url, problem, drawing, rotate } = useCanvasImage(toRef(props, 'kind'), toRef(props, 'source'))
+const { url, problem, note, drawing, rotate } = useCanvasImage(toRef(props, 'kind'), toRef(props, 'source'))
 const label = computed(() => CANVAS_LABELS[props.kind])
 const download = computed(() => `${props.kind}.${props.kind === 'scene' ? 'png' : 'svg'}`)
 
@@ -36,6 +36,7 @@ async function pin() {
       <img :src="url" :alt="label" class="canvas-img" decoding="async" />
     </div>
     <p v-else-if="drawing" role="status" class="m-0 py-6 text-center text-muted">{{ CANVAS_DRAWING }}</p>
+    <p v-if="note" role="status" class="m-0 text-[length:var(--text-small)] text-muted" data-test="canvas-note">{{ note }}</p>
     <p v-if="problem" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="canvas-problem">{{ problem }}</p>
     <figcaption v-if="variant !== 'card' || (kind === 'scene' && url)" class="flex flex-wrap items-center gap-2">
       <span v-if="variant === 'answer'" class="font-mono text-[length:var(--text-micro)] uppercase text-faint">{{ label }}</span>

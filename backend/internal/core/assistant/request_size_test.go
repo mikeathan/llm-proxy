@@ -526,12 +526,13 @@ func manifestTools(t *testing.T) []proxy.Tool {
 	return out
 }
 
-// The first request of a General chat on an 8192-token local window, measured with the real prompt, the real tool
-// manifests and the largest memory block the window allows, fits the window. It failed on vertex before the question
-// was read (2026-11-21, 8724 tokens); a new core tool or a longer prompt that pushes it back over fails here instead.
-// The limit is taken at the default 3.0 characters a token, which a model's first request is sized by; the ratio a
-// model's own counts teach is higher for this mostly-prose request (Inkling: 3.9), which leaves the conversation about
-// a quarter of the window.
+// The first request of a General chat on an 8192-token local window, measured with the real prompt and the real tool manifests,
+// fits the window. It failed on vertex before the question was read (2026-11-21, 8724 tokens). The memory block is the one part
+// that gives way (elasticMemoryChars, ADR-0126), so the guard is the fixed parts alone: system prompt, tool schemas and the save
+// guidance, with the memory floor and the room kept for the conversation, must fit. A new core tool or a longer prompt that
+// breaks that fails here; one that only squeezes memory is logged in the ledger below, not failed.
+// The limit is taken at the default 3.0 characters a token, which a model's first request is sized by; the ratio a model's own
+// counts teach is higher for this mostly-prose request (Inkling: 3.9), which leaves the conversation about a quarter of the window.
 func TestFirstChatRequest_FitsAnEightKWindow(t *testing.T) {
 	const budget, maxTokens = 21848, 2730 // what an 8192-token window derives
 	catalog, err := profile.NewCatalog("", logging.NewNopLogger())
@@ -553,13 +554,45 @@ func TestFirstChatRequest_FitsAnEightKWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	system := prompts.BuildSystemMessage(BuildSystemPrompt(nil, "", general, true), true, "conversation-id", "", "Europe/London") +
-		"\n\n" + strings.Repeat("m", hotMemoryCharBudget(budget, models.WorkloadLocal)) + "\n\n" + prompts.MemorySaveGuidance
-	history := []proxy.Message{{Role: proxy.SystemRole, Content: system}, {Role: proxy.UserRole, Content: "what can you do?"}}
+	head := prompts.BuildSystemMessage(BuildSystemPrompt(nil, "", general, true), true, "conversation-id", "", "Europe/London") + "\n\n" + prompts.MemorySaveGuidance
+	headOnly := []proxy.Message{{Role: proxy.SystemRole, Content: head}}
+	fixed := agent.measureRequest(headOnly, offered)
+	capChars := hotMemoryCharBudget(budget, models.WorkloadLocal)
+	reserve := int(float64(fixed.limit) * hotMemoryConversationShare)
 
-	size := agent.measureRequest(history, offered)
-	t.Logf("%d tools; the first request is %d characters of the %d allowed (%.0f%%)", len(offered), size.chars, size.limit, 100*float64(size.chars)/float64(size.limit))
-	if size.over() {
-		t.Errorf("the first request is %d characters, over the %d an 8192-token window allows before the question is answered", size.chars, size.limit)
+	// The ledger: every part of the first request, and what is left for memory.
+	t.Logf("%d tools: %d chars of schema; head system message with save guidance: %d; limit %d", len(offered), toolSchemaChars(offered), len(head), fixed.limit)
+	t.Logf("fixed parts %d; memory floor %d, cap %d; conversation room %d; memory it gets at 3.0 chars/token: %d", fixed.chars, hotMemoryMinChars, capChars, reserve, elasticMemoryChars(capChars, fixed.limit, fixed.chars))
+	t.Logf("margin for the fixed parts with the floor and the conversation room: %d chars", fixed.limit-fixed.chars-hotMemoryMinChars-reserve)
+
+	if need := fixed.chars + hotMemoryMinChars + reserve; need > fixed.limit {
+		t.Errorf("the fixed parts (%d) with the memory floor (%d) and the room for the conversation (%d) are %d characters, over the %d an 8192-token window allows",
+			fixed.chars, hotMemoryMinChars, reserve, need, fixed.limit)
+	}
+	memory := strings.Repeat("m", elasticMemoryChars(capChars, fixed.limit, fixed.chars))
+	full := agent.measureRequest([]proxy.Message{{Role: proxy.SystemRole, Content: head + "\n\n" + memory}, {Role: proxy.UserRole, Content: "what can you do?"}}, offered)
+	if full.over() {
+		t.Errorf("the first request is %d characters with memory at its elastic size, over the %d allowed", full.chars, full.limit)
+	}
+}
+
+// Memory gives way on a small window and only there: every window that fits keeps today's cap, and the floor holds.
+func TestElasticMemoryChars(t *testing.T) {
+	cases := []struct {
+		name                string
+		capChars, limit, fx int
+		want                int
+	}{
+		{"a 16k window keeps the cap", 3500, 32000, 14700, 3500},
+		{"a 32k window keeps the cap", 6000, 60000, 14700, 6000},
+		{"8k at the observed ratio keeps the cap", 1747, 28402, 14637, 1747},
+		{"8k at the default ratio gives memory up for the conversation", 1747, 16386, 14637, 1094},
+		{"the floor holds when the fixed parts leave nothing", 1747, 16386, 16000, hotMemoryMinChars},
+		{"no known limit keeps the cap", 2000, 0, 14700, 2000},
+	}
+	for _, tc := range cases {
+		if got := elasticMemoryChars(tc.capChars, tc.limit, tc.fx); got != tc.want {
+			t.Errorf("%s: elasticMemoryChars(%d, %d, %d) = %d, want %d", tc.name, tc.capChars, tc.limit, tc.fx, got, tc.want)
+		}
 	}
 }

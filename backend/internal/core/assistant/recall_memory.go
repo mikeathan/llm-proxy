@@ -125,7 +125,7 @@ func (a *Agent) snapshotRecall(ctx context.Context) {
 	if a.guidesMemorySaves() {
 		a.runS.prompt.saveReminder = prompts.MemorySaveReminder
 	}
-	budget := recallBudget(a.config.ContextBudget, a.config.WorkloadClass, a.runS.prompt.memoryBlock)
+	budget := a.memoryCapChars() - len(a.runS.prompt.memoryBlock)
 	block, kept, err := selectRecall(ctx, a.deps.MemoryStore, a.config.WorkspaceID, anchor, a.runS.prompt.hotIDs, budget)
 	if err != nil {
 		if a.deps.Logger != nil {

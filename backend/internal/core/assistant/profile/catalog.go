@@ -58,7 +58,7 @@ func NewCatalog(userDir string, log logging.Logger) (*Catalog, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read built-in profile %s: %w", name, err)
 		}
-		p, err := Parse(strings.TrimSuffix(name, profileExt), Builtin, data)
+		p, err := Parse(strings.TrimSuffix(name, profileExt), Builtin, []byte(prompts.RenderPlaceholders(string(data))))
 		if err != nil {
 			return nil, err
 		}

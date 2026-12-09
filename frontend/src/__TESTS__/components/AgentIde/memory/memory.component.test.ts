@@ -486,7 +486,7 @@ describe('MemoryInjectionPreview (component)', () => {
     const w = await mountPreview()
     expect(w.get('[data-test="injection-block"]').text()).toContain('- build: run go build')
     expect(w.text()).toContain('~10 tokens')
-    expect(w.text()).toContain('40 of 1,747 chars')
+    expect(w.text()).toContain('40 of up to 1,747 chars')
     expect(w.text()).toContain('old fact')
     expect(w.text()).toContain('Not sent')
   })

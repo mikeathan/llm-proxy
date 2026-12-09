@@ -1,0 +1,36 @@
+{
+  "list": "objects",
+  "fields": [
+    "shape",
+    "size",
+    "position",
+    "rotation",
+    "color"
+  ],
+  "shapes": [
+    "box",
+    "sphere",
+    "cylinder",
+    "cone",
+    "torus",
+    "plane"
+  ],
+  "aliases": {
+    "cube": "box",
+    "cuboid": "box",
+    "block": "box",
+    "brick": "box",
+    "ball": "sphere",
+    "circle": "sphere",
+    "globe": "sphere",
+    "orb": "sphere",
+    "ellipsoid": "sphere",
+    "ring": "torus",
+    "donut": "torus",
+    "tube": "cylinder",
+    "pipe": "cylinder",
+    "disc": "cylinder",
+    "disk": "cylinder",
+    "pyramid": "cone"
+  }
+}

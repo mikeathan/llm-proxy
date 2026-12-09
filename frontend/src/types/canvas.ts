@@ -30,10 +30,12 @@ export interface Scene {
   background: string | null
   camera: Vec3
   objects: SceneObject[]
+  /** How many objects had no known shape and were left out. */
+  skipped: number
 }
 
 /** A scene is either checked or refused with a reason the card shows. */
 export type SceneResult = { ok: true; scene: Scene } | { ok: false; problem: string }
 
 /** What the one canvas drawer answers: a picture's address, or why it could not be drawn. */
-export type CanvasImage = { ok: true; url: string } | { ok: false; problem: string }
+export type CanvasImage = { ok: true; url: string; note?: string } | { ok: false; problem: string }
