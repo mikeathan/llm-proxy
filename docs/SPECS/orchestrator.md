@@ -1,9 +1,9 @@
 ---
 id: SPEC-005
 title: Orchestrator / Budget
-version: "1.9"
+version: "1.10"
 status: stable
-last_updated: 2026-12-05
+last_updated: 2026-12-09
 constitution_references: [VI]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.10 (2026-12-09)** — An outside caller's `/v1/chat/completions` body is read once, at most 32 MiB (`maxInferenceBody`); a larger one is refused with 413 before any model starts or any provider is called. A provider's error answer is read up to 64 KiB (`providers.ReadErrorBody`).
 - **1.9 (2026-12-05, v0.171.1)** — An add form's pre-filled tier defaults are not an override. On a model ADD, a `max_tokens`, `context_budget` or `max_steps` equal to the provider's tier default (`provider_defaults`, `assistant.ProviderTiers`) is the form's own value and is not persisted under `model_overrides` (`explicitTuningOnAdd`); a value the owner typed still is. A `max_steps` equal to the tier default stays on the model but is not saved as an override. Before, an untouched add of a cloud model with a published 1M window saved `context_budget: 30000`, and the override was applied over the derived budget on every later sync. Edit, local workloads and the budget policies are unchanged.
 - **1.8 (2026-12-01)** — A loading model is protected only while someone still wants it (v0.151.0). The two-minute
   `loadingGrace` of 1.7 (3) now also needs a caller to have asked for the loading model within the last 15 seconds

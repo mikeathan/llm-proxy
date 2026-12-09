@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -17,10 +18,43 @@ type SystemHandlers struct {
 	admin     AdminService
 	logger    logging.Logger
 	buildInfo *buildinfo.Info
+	// requestExit asks the app to shut down through App.Shutdown and leave with the code (lifecycle.Exit).
+	requestExit func(code int)
+	// healthCheck reports whether the service can do its work (its database answers); nil: always healthy.
+	healthCheck func(ctx context.Context) error
 }
+
+// healthCheckTimeout bounds one health check, so a wedged database answers 503 instead of hanging the caller.
+const healthCheckTimeout = 3 * time.Second
 
 func NewSystemHandlers(admin AdminService, logger logging.Logger, buildInfo *buildinfo.Info) *SystemHandlers {
 	return &SystemHandlers{admin: admin, logger: logger, buildInfo: buildInfo}
+}
+
+// SetExitRequester wires the app's lifecycle: Restart then shuts down cleanly (runs drain, counters flush, model
+// servers stop, the database closes) before the process exits with the restart code.
+func (h *SystemHandlers) SetExitRequester(request func(code int)) {
+	h.requestExit = request
+}
+
+// SetHealthCheck sets what AdminHealthHandler checks.
+func (h *SystemHandlers) SetHealthCheck(check func(ctx context.Context) error) {
+	h.healthCheck = check
+}
+
+// AdminHealthHandler handles GET /admin/api/health: 200 while the service can do its work, 503 when its check fails.
+// The page that pressed Restart polls it to know when the new process is up.
+func (h *SystemHandlers) AdminHealthHandler(w http.ResponseWriter, r *http.Request) {
+	if h.healthCheck != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), healthCheckTimeout)
+		defer cancel()
+		if err := h.healthCheck(ctx); err != nil {
+			h.logger.Warn("health check failed", "error", err)
+			writeJSONError(w, http.StatusServiceUnavailable, "unhealthy: "+err.Error())
+			return
+		}
+	}
+	respondJSON(w, map[string]string{"status": "ok"})
 }
 
 // AdminVersionHandler handles GET /admin/api/version
@@ -146,7 +180,13 @@ func (h *SystemHandlers) AdminRestartHandler(w http.ResponseWriter, r *http.Requ
 	h.logger.Info("Restart requested via Admin UI")
 	respondJSON(w, map[string]string{"status": "restarting", "message": "Backend is restarting..."})
 
-	go shutdownAfterResponse(exitCodeRestart)
+	if h.requestExit == nil {
+		go shutdownAfterResponse(exitCodeRestart)
+		return
+	}
+	// The server's graceful shutdown waits for this handler to return and its response to finish, so the answer
+	// reaches the browser before anything stops.
+	h.requestExit(exitCodeRestart)
 }
 
 // AdminHostSettingsHandler handles GET /admin/api/host
@@ -230,7 +270,9 @@ func (h *SystemHandlers) AdminWipeoutHandler(w http.ResponseWriter, r *http.Requ
 	}
 	respondJSON(w, res)
 
-	// The data the process depends on is gone; stop it after the response flushes.
+	// The data the process depends on is gone; stop it after the response flushes. This one exits directly on
+	// purpose: a graceful shutdown would flush model counts, network records and memory use back into the folder
+	// that was just deleted.
 	go shutdownAfterResponse(exitCodeStop)
 }
 

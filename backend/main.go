@@ -39,12 +39,18 @@ func main() {
 		return
 	}
 
+	os.Exit(serve(opts))
+}
+
+// serve runs the server and returns the process exit code. It is its own function so its deferred cleanup (closing
+// the data manager) runs before main exits: os.Exit skips deferred calls.
+func serve(opts boot.Flags) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
 	booted, err := boot.Startup(ctx, opts, &buildinfo.Info{Version: Version, Commit: Commit, BuildDate: BuildDate})
 	if err != nil {
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -60,5 +66,5 @@ func main() {
 		boot.LogStartupRecording()
 	}
 
-	boot.Serve(ctx, proxyApp, booted.BindAddr, booted.DataManager.RootDir())
+	return boot.Serve(proxyApp, booted.BindAddr, booted.DataManager.RootDir())
 }

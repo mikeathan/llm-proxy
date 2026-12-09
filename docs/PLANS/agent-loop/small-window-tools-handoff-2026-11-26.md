@@ -10,6 +10,8 @@ evidence: vertex app log 2026-11-21T16:19:45Z ("the system prompt, task and tool
 
 # Small local windows: the tools a chat is shown (handoff)
 
+**Merged (checked 2026-12-09):** in #317 (`1a5306f7`, v0.144.0). Item 1 below is done; the vertex checks and the decision are still open.
+
 ## Why
 
 A chat on Inkling 2 Mini at `--ctx-size 8192` failed before the question was read: the first request was 8724 tokens.

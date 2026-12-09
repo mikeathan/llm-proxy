@@ -24,7 +24,7 @@ const toggle = () => emit("update:open", !props.open)
         class="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-[var(--radius-md)] px-3 py-1.5 text-left hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
         @click="toggle"
       >
-        <Icon name="chevron-right" size="xs" :class-name="['flex-none text-muted transition-transform duration-[var(--motion-fast)]', open ? 'rotate-90' : ''].join(' ')" />
+        <Icon name="chevron-right" size="xs" :class-name="['flex-none text-muted transition-transform duration-fast', open ? 'rotate-90' : ''].join(' ')" />
         <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1"><slot name="title" /></span>
       </button>
       <div v-if="$slots.aside" class="flex flex-none items-center gap-1"><slot name="aside" /></div>

@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.113"
+version: "2.121"
 status: stable
-last_updated: 2026-12-05
+last_updated: 2026-12-09
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **2.121 (2026-12-09)** — **Restart waits for the backend; dialogs keep Tab inside.** `GET /admin/api/health` (signed in) pings the database and answers `200 {"status":"ok"}` or `503`. After **Restart backend**, Settings waits for the old process to stop, polls the health route every second for up to 90 s (a `401` also counts as back), then reloads the page, or shows a toast that the backend did not come back (`utils/system/waitForRestart.ts`). The nine `aria-modal` dialogs and sheets wrap Tab and Shift+Tab inside themselves (`utils/ui/keepFocusInside.ts`).
+- **2.120 (2026-12-09)** — **A model answer cannot load images from other servers; Restart shuts down cleanly.** A markdown image whose address is on another server is shown as a link named by its alt text and host (`renderMarkdown.ts`), and the admin CSP adds `img-src 'self' data: blob:`. A web page the agent reads could otherwise make it answer with an image whose address carries a secret, which the browser would fetch as soon as the answer appeared. Images from this server still render. **Restart backend** now runs the normal shutdown (runs drain, counters flush, model servers stop, the database closes) before exiting with code 75. Wipe out still exits at once, because the folder it would flush into is gone. three.js is no longer in the first page load: it loads when a scene is drawn or exported.
 - **2.119 (2026-12-09)** — **A reply cut by the output cap is one answer live as well as on reload.** The backend emits the length-continuation note as a message event after the cut fragment; the chat keeps the turn open on it and joins the fragments exactly as written.
 - **2.118 (2026-12-09)** — **Animated 2D artwork is taught only when asked (ADR-0129 amendment).** A request that puts an animation word beside an art word (or "animate it" after an `svg` answer, or an edit of a moving svg) adds a ~400-character `AnimationNote` to the model's copy of the message (never persisted): one `svg` block, motion with SMIL or CSS keyframes, no script or outside files, no GIF or video. A 3D scene context (words, a scene answer or the scene switch) takes over, so the two notes never share a message; an svg answer is recognised by its `<svg` markup, whatever the fence word. Other messages are unchanged.
 - **2.117 (2026-12-09)** — **A reply cut by the output cap is one answer in the chat, and the 3D scene switch moves.** A final answer the model carried on after the length-continuation note is joined into one answer (a `scene` fence split across the cut now draws); other control notes still separate attempts. The "3D scene" switch is no longer a composer chip: it is the run-settings toggle only, and the settings button reads "<agent> · 3D" while it is on.
@@ -933,7 +935,9 @@ loudly instead of receiving HTML.
 - The UI respects `CONSTITUTION.md`; it talks only to its own origin.
 - Model and user markdown is rendered only through
   `utils/markdown/renderMarkdown.ts`: raw HTML is escaped and only
-  `http`, `https`, `mailto` and relative URLs become links. Each table is wrapped in a
+  `http`, `https`, `mailto` and relative URLs become links. An image on another server is shown as a link (alt
+  text and host), never loaded: an address can carry data out. The admin CSP limits images to
+  `'self' data: blob:` as a second layer. Each table is wrapped in a
   horizontally scrollable box (`.md-table-scroll`, keyboard-focusable) so a wide table never widens
   the page; columns keep a readable width and long URLs wrap.
 - Secrets (provider keys, bot tokens, connector webhook secrets) are write-only in the UI: shown masked, replaced,

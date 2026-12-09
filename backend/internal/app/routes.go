@@ -127,6 +127,8 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	})
 	hs.Admin = handlers.NewAdminHandlers(s.Runtime, s.AppCtx, s.Logger(), buildInfo, s.AppCtx.Orchestrator())
 	hs.System = handlers.NewSystemHandlers(s.AppCtx, s.Logger(), buildInfo)
+	hs.System.SetExitRequester(s.requestExit) // nil (no lifecycle) keeps the handler's direct exit
+	hs.System.SetHealthCheck(s.AppCtx.HealthCheck)
 	hs.Storage = handlers.NewStorageHandlers(s.StorageReport)
 	hs.Secrets = handlers.NewSecretsHandlers(s.AppCtx)
 	hs.Process = handlers.NewProcessHandlers(s.Runtime, s.AppCtx, s.Logger())
@@ -227,6 +229,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 		// keeps "tomorrow morning" meaning the owner's morning.
 		OwnerTimezone: ownerZone,
 		LockedDown:    s.AppCtx.LockedDown,
+		Root:          s.AppCtx.RootContext,
 	}
 
 	return hs
@@ -299,6 +302,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 
 	// System — version, config, host, terminal, restart
 	router.Get("/admin/api/version", hs.System.AdminVersionHandler, jsonMethodNotAllowed)
+	router.Get("/admin/api/health", hs.System.AdminHealthHandler, jsonMethodNotAllowed)
 	router.Get("/admin/api/config", hs.System.AdminConfigHandler, jsonMethodNotAllowed)
 	router.Put("/admin/api/config", hs.System.AdminConfigUpdateHandler, jsonMethodNotAllowed)
 	router.Get("/admin/api/system", hs.System.AdminSystemHandler, jsonMethodNotAllowed)

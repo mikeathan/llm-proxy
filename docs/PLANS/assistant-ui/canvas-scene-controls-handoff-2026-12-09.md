@@ -8,6 +8,8 @@ related_plans: []
 
 # Handoff: 3D scene controls (zoom, reset, expand) and a smaller inline size
 
+**Merged (checked 2026-12-09):** in #399 (`5804f2ad`, v0.191.0) and #402. The "not committed" status below is history. Item 3 is done; the phone pinch check and the inline-cap decision are still open.
+
 **Status:** partial — built and checked on `main`'s working tree, **not committed, no branch, no PR**. What is left is a device check
 (a real two-finger pinch on a phone) and the owner's call on the inline size.
 

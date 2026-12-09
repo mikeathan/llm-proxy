@@ -14,7 +14,10 @@ import type {
 } from '../../types/admin'
 import type { StorageReport } from '../../types/storage'
 import type { Model, ProviderManifest, ProviderModelInfo } from '../../types/model'
-import { get, post, put, del } from '../httpClient'
+import { apiFetch, get, post, put, del } from '../httpClient'
+
+// A backend that asks to sign in again is up: the reload after a restart takes the person to sign-in.
+const HTTP_UNAUTHORIZED = 401
 
 export const AdminApiService = {
   fetchVersion: (): Promise<{ version?: string }> =>
@@ -99,6 +102,16 @@ export const AdminApiService = {
 
   restartSystem: (): Promise<void> =>
     post<void>(API_ENDPOINTS.restart),
+
+  /** True while the backend answers: healthy, or up and asking to sign in again (401). False while it is down or unhealthy. */
+  probeHealth: async (): Promise<boolean> => {
+    try {
+      const res = await apiFetch(API_ENDPOINTS.health, { cache: 'no-store' })
+      return res.ok || res.status === HTTP_UNAUTHORIZED
+    } catch {
+      return false
+    }
+  },
 
   factoryReset: (): Promise<{ key_regenerated: boolean; key_externally_managed: boolean }> =>
     post<{ key_regenerated: boolean; key_externally_managed: boolean }>(API_ENDPOINTS.factoryReset),

@@ -512,3 +512,18 @@ export type NetworkGrant = '' | 'none' | 'lan' | 'internet_only' | 'internet'
 // Host network master-switch state as read for run-grant warnings: 'on'/'off'
 // once the host settings respond, 'unknown' before/if they do not.
 export type HostNetworkState = 'on' | 'off' | 'unknown'
+
+/** How `waitForRestart` ended after Restart backend. */
+export type RestartWait = 'back' | 'timeout'
+
+export interface RestartWaitOptions {
+  /** True while the backend answers (healthy, or up but asking to sign in). */
+  probe: () => Promise<boolean>
+  sleep: (ms: number) => Promise<void>
+  now: () => number
+  intervalMs: number
+  /** How long to wait to see the old process go before an answer counts anyway. */
+  downWaitMs: number
+  /** How long to wait in all before giving up. */
+  timeoutMs: number
+}

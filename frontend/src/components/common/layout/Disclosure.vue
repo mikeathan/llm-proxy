@@ -33,7 +33,7 @@ const toggle = () => emit("update:open", !props.open)
         class="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-md)] px-3 text-left hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
         @click="toggle"
       >
-        <Icon name="chevron-right" size="xs" :class="['flex-none text-muted transition-transform duration-[var(--motion-fast)]', open ? 'rotate-90' : '']" />
+        <Icon name="chevron-right" size="xs" :class="['flex-none text-muted transition-transform duration-fast', open ? 'rotate-90' : '']" />
         <span class="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 sm:flex-row sm:items-center sm:gap-3">
           <span :class="['flex-none text-[length:var(--text-small)] font-medium text-primary', quiet ? '' : 'font-mono uppercase tracking-[0.04em]']">{{ title }}</span>
           <span v-if="summary" class="min-w-0 truncate text-[length:var(--text-small)] text-muted">{{ summary }}</span>

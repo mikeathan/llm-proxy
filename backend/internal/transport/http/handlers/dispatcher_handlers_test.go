@@ -1634,3 +1634,35 @@ func TestReadWorkspaceFile_RawImage(t *testing.T) {
 		t.Fatalf("traversal served: %d", rr.Code)
 	}
 }
+
+// A JSON body over the limit is refused with 413 before it is held in memory: the dispatcher routes once decoded
+// whatever size a caller sent. Every JSON-reading dispatcher handler goes through the same limit.
+func TestDispatcherJSONHandlers_RefuseOversizedBodies(t *testing.T) {
+	tmp := t.TempDir()
+	mgr := persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
+	if err := mgr.WriteConfig("ws", &models.WorkspaceConfig{}); err != nil {
+		t.Fatalf("WriteConfig: %v", err)
+	}
+	h := NewDispatcherHandlers(&testDispatcher{mgr: mgr}, NewWorkspaceService(mgr), logging.NewNopLogger())
+	huge := `{"content":"` + strings.Repeat("a", maxDispatcherJSONBody+1) + `"}`
+
+	for name, handle := range map[string]http.HandlerFunc{
+		"UpdateWorkspaceConfig": h.UpdateWorkspaceConfig,
+		"CreateWorkspace":       h.CreateWorkspace,
+		"WriteWorkspaceFile":    h.WriteWorkspaceFile,
+		"UpdateAutomation":      h.UpdateAutomation,
+		"CreateAutomation":      h.CreateAutomation,
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(huge))
+			req.SetPathValue(models.WorkspaceIDParam, "ws")
+			req.SetPathValue("automation", "a")
+			req.SetPathValue("file", "task.md")
+			rr := httptest.NewRecorder()
+			handle(rr, req)
+			if rr.Code != http.StatusRequestEntityTooLarge {
+				t.Fatalf("status = %d, want 413: %s", rr.Code, rr.Body.String())
+			}
+		})
+	}
+}

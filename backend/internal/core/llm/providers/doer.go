@@ -10,6 +10,7 @@
 package providers
 
 import (
+	"io"
 	"net/http"
 	"time"
 
@@ -35,3 +36,13 @@ const providerRequestTimeout = 45 * time.Second
 // slotsProbeTimeout bounds the /slots (or /v1/props) serving-context probe for
 // local endpoints (S2) — a dead local server must not hang the listing.
 const slotsProbeTimeout = 5 * time.Second
+
+// MaxErrorBody bounds how much of a provider's error answer is read. The text ends up in an error a caller sees and in
+// the logs; a provider (or anything at its address) that sends a huge body must not make the service hold it all.
+const MaxErrorBody = 64 << 10
+
+// ReadErrorBody reads at most MaxErrorBody bytes of an error answer. A read error keeps what was read.
+func ReadErrorBody(r io.Reader) []byte {
+	b, _ := io.ReadAll(io.LimitReader(r, MaxErrorBody))
+	return b
+}

@@ -57,7 +57,7 @@ func TestWebhookHandler_AgentTimezone(t *testing.T) {
 }
 
 func TestAgentRunContext_CarriesTheConnectorType(t *testing.T) {
-	if got := models.OriginConnector(agentRunContext("telegram")); got != "telegram" {
+	if got := models.OriginConnector((&WebhookHandler{}).agentRunContext("telegram")); got != "telegram" {
 		t.Fatalf("origin = %q, want telegram", got)
 	}
 }
@@ -317,5 +317,53 @@ func TestWebhookHandler_LockDownDropsInboundMessages(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "locked_down") || turns.got != nil {
 		t.Errorf("status %d body %q ran=%v; want a dropped message", rec.Code, rec.Body.String(), turns.got != nil)
+	}
+}
+
+// ctxTurns records the context a connector's turn ran with.
+type ctxTurns struct{ ctx context.Context }
+
+func (f *ctxTurns) Run(ctx context.Context, _ *chat.Request, _ logging.Logger) (chat.ExecuteResult, error) {
+	f.ctx = ctx
+	return chat.ExecuteResult{}, nil
+}
+
+// deadlineConn records whether a send was given a deadline.
+type deadlineConn struct{ hadDeadline bool }
+
+func (d *deadlineConn) Send(ctx context.Context, _ string) error {
+	_, d.hadDeadline = ctx.Deadline()
+	return nil
+}
+func (d *deadlineConn) Name() string { return "deadline" }
+
+// A connector's turn ends with the app: shutdown (or a Restart) cancels it instead of leaving it running untethered.
+// It still carries the connector it came from.
+func TestWebhookHandler_TurnEndsWithTheApp(t *testing.T) {
+	root, stop := context.WithCancel(context.Background())
+	turns := &ctxTurns{}
+	h := &WebhookHandler{Turns: turns, CommTools: tools.NewCommunicationTools(), Logger: logging.NewNopLogger(), Root: func() context.Context { return root }}
+
+	h.runAgentReply("tg", "telegram", &chat.Request{WorkspaceID: "ws", Message: "hi"})
+	if turns.ctx == nil || models.OriginConnector(turns.ctx) != "telegram" {
+		t.Fatalf("the turn must run with the connector's origin, got %v", turns.ctx)
+	}
+	stop()
+	select {
+	case <-turns.ctx.Done():
+	default:
+		t.Fatal("ending the app's context must end a connector's turn")
+	}
+}
+
+// A reply to a connector has a deadline: a connector that never answers cannot hold the goroutine forever.
+func TestWebhookHandler_ReplyHasADeadline(t *testing.T) {
+	conn := &deadlineConn{}
+	comm := tools.NewCommunicationTools()
+	comm.AddConnector("tg", "telegram", conn)
+	h := &WebhookHandler{CommTools: comm, Logger: logging.NewNopLogger()}
+	h.replyToChat("tg", "hello")
+	if !conn.hadDeadline {
+		t.Fatal("a connector send must carry a deadline")
 	}
 }

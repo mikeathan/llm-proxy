@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, useId, watch } from "vue"
+import { trapTab } from "../../utils/ui/keepFocusInside"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import CopyButton from "../common/display/CopyButton.vue"
 import { DEEP_INSTALL_HINT, DEEP_TLS_NMAP, DEEP_TLS_TESTSSL, MAX_DEEP_PORTS } from "../../constants/netaudit"
@@ -21,7 +22,7 @@ watch(() => props.open, async (open) => {
 
 <template>
   <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4">
-    <div role="dialog" aria-modal="true" :aria-labelledby="titleId" class="flex max-h-full w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-[var(--radius-sm)] border border-strong bg-surface p-5" data-test="deep-dialog" @keydown.escape="!running && emit('cancel')">
+    <div role="dialog" aria-modal="true" @keydown.tab="trapTab" :aria-labelledby="titleId" class="flex max-h-full w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-[var(--radius-sm)] border border-strong bg-surface p-5" data-test="deep-dialog" @keydown.escape="!running && emit('cancel')">
       <h2 :id="titleId" class="m-0 text-[15px] font-semibold text-primary">Deep check of {{ device }}?</h2>
       <p class="m-0 text-secondary">This looks harder than a normal scan, so it only runs when you ask. For the {{ Math.min(ports.length, MAX_DEEP_PORTS) }} open {{ ports.length === 1 ? "port" : "ports" }} the last scan found<template v-if="ports.length"> ({{ ports.slice(0, MAX_DEEP_PORTS).join(", ") }})</template>, it will:</p>
       <ul class="m-0 flex list-disc flex-col gap-2 pl-5 text-secondary" data-test="deep-sends">

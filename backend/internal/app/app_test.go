@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"llm-proxy/internal/app"
 	"llm-proxy/internal/buildinfo"
@@ -310,5 +311,69 @@ func TestSignIn_ChangingWhatRunsNeedsThePassphraseAgain(t *testing.T) {
 	}
 	if rec := send("PUT", "/admin/api/config", runsCode, elevated, ""); rec.Code != http.StatusNoContent {
 		t.Errorf("after confirming the passphrase = %d %s, want 204", rec.Code, rec.Body.String())
+	}
+}
+
+// Restart in Settings ends the app through its normal shutdown path: Done closes (so Serve runs App.Shutdown, which
+// drains runs and stops model servers) and the process is told to leave with the restart code the supervisor relaunches.
+// Before, the handler called os.Exit itself and none of the shutdown ran.
+func TestRestartEndsTheAppWithTheRestartCode(t *testing.T) {
+	utils.SetRequiredEnv(t)
+
+	dataMgr := minimalTestDataManager(t)
+	a := app.New(context.Background(), dataMgr, &mocks.MockLogger{}, &buildinfo.Info{}, false, false)
+	cookie := signInThroughTheCLI(t, a, dataMgr)
+
+	select {
+	case <-a.Done():
+		t.Fatal("the app must not be done before anything asked")
+	default:
+	}
+
+	req := httptest.NewRequest("POST", "/admin/api/system/restart", nil)
+	req.Host = testHost
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	a.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("restart = %d %s", rec.Code, rec.Body.String())
+	}
+
+	select {
+	case <-a.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("restart must end the app's context so Serve shuts it down")
+	}
+	if a.ExitCode() != 75 {
+		t.Fatalf("exit code = %d, want 75 (EX_TEMPFAIL, relaunched by the supervisor)", a.ExitCode())
+	}
+	_ = a.Shutdown(context.Background())
+}
+
+// Health answers someone signed in (the page that pressed Restart polls it) and no one else: it is an admin route.
+func TestHealthAnswersSignedInOnly(t *testing.T) {
+	utils.SetRequiredEnv(t)
+
+	dataMgr := minimalTestDataManager(t)
+	a := app.New(context.Background(), dataMgr, &mocks.MockLogger{}, &buildinfo.Info{}, false, false)
+	cookie := signInThroughTheCLI(t, a, dataMgr)
+
+	get := func(withCookie bool) int {
+		req := httptest.NewRequest("GET", "/admin/api/health", nil)
+		req.Host = testHost
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		if withCookie {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		a.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := get(true); code != http.StatusOK {
+		t.Fatalf("signed in: health = %d, want 200", code)
+	}
+	if code := get(false); code != http.StatusUnauthorized {
+		t.Fatalf("not signed in: health = %d, want 401", code)
 	}
 }

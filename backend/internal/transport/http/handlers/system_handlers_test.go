@@ -69,14 +69,17 @@ func TestAdminWipeoutHandler_SuccessStopsProcess(t *testing.T) {
 // TestAdminRestartHandler_ExitsNonZeroSoSupervisorRelaunches guards the
 // "Restart now never came back" bug: systemd (Restart=on-failure) and launchd
 // (KeepAlive SuccessfulExit=false) treat exit 0 as an intentional stop and do
-// not relaunch, so a restart must exit non-zero.
+// not relaunch, so a restart must exit non-zero. It also guards the clean path:
+// the restart asks the app to shut down (App.Shutdown drains runs, flushes
+// counters, stops model servers) instead of killing the process itself.
 func TestAdminRestartHandler_ExitsNonZeroSoSupervisorRelaunches(t *testing.T) {
 	orig := shutdownAfterResponse
-	exitCalled := make(chan int, 1)
-	shutdownAfterResponse = func(code int) { exitCalled <- code }
 	t.Cleanup(func() { shutdownAfterResponse = orig })
+	shutdownAfterResponse = func(int) { t.Error("restart must not exit the process directly; it asks for a clean shutdown") }
 
+	var asked []int
 	h := NewSystemHandlers(&mocks.MockAdminService{}, &mocks.MockLogger{}, &buildinfo.Info{})
+	h.SetExitRequester(func(code int) { asked = append(asked, code) })
 
 	req := httptest.NewRequest(http.MethodPost, "/admin/api/system/restart", nil)
 	rr := httptest.NewRecorder()
@@ -85,10 +88,25 @@ func TestAdminRestartHandler_ExitsNonZeroSoSupervisorRelaunches(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rr.Code)
 	}
+	if len(asked) != 1 || asked[0] == 0 {
+		t.Fatalf("restart must ask once for a non-zero exit; exit 0 is treated as a clean stop and never relaunched; asked %v", asked)
+	}
+}
+
+// Without a lifecycle wired (a test or a tool building handlers alone), Restart still restarts, the old way.
+func TestAdminRestartHandler_WithoutRequesterFallsBackToExit(t *testing.T) {
+	orig := shutdownAfterResponse
+	exitCalled := make(chan int, 1)
+	shutdownAfterResponse = func(code int) { exitCalled <- code }
+	t.Cleanup(func() { shutdownAfterResponse = orig })
+
+	h := NewSystemHandlers(&mocks.MockAdminService{}, &mocks.MockLogger{}, &buildinfo.Info{})
+	h.AdminRestartHandler(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/admin/api/system/restart", nil))
+
 	select {
 	case code := <-exitCalled:
 		if code == 0 {
-			t.Fatal("restart must exit non-zero; exit 0 is treated as a clean stop and never relaunched")
+			t.Fatal("restart must exit non-zero")
 		}
 	case <-time.After(time.Second):
 		t.Fatal("expected the process-shutdown to be scheduled")
@@ -137,6 +155,29 @@ func TestAdminConfigUpdateHandler_SearchValidationIsBadRequest(t *testing.T) {
 
 			if rr.Code != http.StatusBadRequest {
 				t.Fatalf("expected 400 for a search-config validation error, got %d: %s", rr.Code, rr.Body.String())
+			}
+		})
+	}
+}
+
+// Health answers 200 while the service can do its work (its database answers), and 503 when it cannot: the page
+// that pressed Restart polls it to know when the new process is up.
+func TestAdminHealthHandler(t *testing.T) {
+	for name, tc := range map[string]struct {
+		check func(context.Context) error
+		want  int
+	}{
+		"healthy":        {func(context.Context) error { return nil }, http.StatusOK},
+		"database down":  {func(context.Context) error { return errors.New("database is closed") }, http.StatusServiceUnavailable},
+		"no check wired": {nil, http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := NewSystemHandlers(&mocks.MockAdminService{}, &mocks.MockLogger{}, &buildinfo.Info{})
+			h.SetHealthCheck(tc.check)
+			rr := httptest.NewRecorder()
+			h.AdminHealthHandler(rr, httptest.NewRequest(http.MethodGet, "/admin/api/health", nil))
+			if rr.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", rr.Code, tc.want, rr.Body.String())
 			}
 		})
 	}

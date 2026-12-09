@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, useId, watch } from "vue"
+import { trapTab } from "../../utils/ui/keepFocusInside"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import PassphraseInput from "./PassphraseInput.vue"
 import { useReauth } from "../../composables/auth/useReauth"
@@ -21,7 +22,7 @@ watch(open, async (isOpen) => {
 
 <template>
   <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4">
-    <div role="dialog" aria-modal="true" :aria-labelledby="titleId" class="flex w-full max-w-sm flex-col gap-3 rounded-[var(--radius-sm)] border border-strong bg-surface p-5" @keydown.escape="cancel">
+    <div role="dialog" aria-modal="true" @keydown.tab="trapTab" :aria-labelledby="titleId" class="flex w-full max-w-sm flex-col gap-3 rounded-[var(--radius-sm)] border border-strong bg-surface p-5" @keydown.escape="cancel">
       <h2 :id="titleId" class="m-0 text-[15px] font-semibold text-primary">Confirm it's you</h2>
       <p class="m-0 text-secondary">This action needs your passphrase again.</p>
       <form ref="form" class="flex flex-col gap-3" novalidate @submit.prevent="submit(passphrase)">

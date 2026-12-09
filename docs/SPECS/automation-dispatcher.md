@@ -1,9 +1,9 @@
 ---
 id: SPEC-007
 title: Automation Dispatcher
-version: "1.26"
+version: "1.27"
 status: stable
-last_updated: 2026-11-12
+last_updated: 2026-12-09
 constitution_references: []
 related_specs: [SPEC-001, SPEC-003, SPEC-005, SPEC-006]
 supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
@@ -13,6 +13,7 @@ supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
 
 ## Changelog
 
+- **1.27 (2026-12-09)** — The dispatcher's JSON routes (workspace config, create workspace, write a task file, create or update an automation) read a body of at most 8 MiB and answer 413 above it; an unreadable body is still 400.
 - **1.26 (2026-11-12)** — §II.5: a run's saved report lives in **a folder per run**, `reports/<automation>/<start time>-<run id>/report.md`, with any
   file a report hook adds beside it (an audit's typed record, `audit.json`, §II.8): a report and its record are never loose pairs. The saved-reports list reads
   both layouts (a report saved before run folders is still `<start time>-<run id>.md` and ages out with the 200-report limit); pruning an old run removes its

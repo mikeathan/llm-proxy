@@ -1,9 +1,9 @@
 ---
 id: SPEC-009
 title: Communication Connector System
-version: "1.10"
+version: "1.11"
 status: stable
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 constitution_references: [II.4, II.5, V]
 related_specs: [SPEC-001, SPEC-006]
 supersedes:
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **1.11 (2026-12-09)** — An agent turn and an automation follow-up started by `POST /api/v1/webhooks/{connector}` run under the
+  app's lifecycle context, so shutdown or restart ends them, and the reply send has a 30 s deadline (`replySendTimeout`). The run
+  length limit is still the agent loop's own global timeout.
 - **1.10 (2026-12-08)** — The email connector (`type: "email"`, §7): send only, SMTP over TLS or STARTTLS, to the one address the
   owner sets. `POST /admin/api/connectors/{name}/test` sends one fixed message (step-up). A system update that adds an email
   connector or changes where one sends needs the passphrase again, and an invalid email connector is refused with `400`.

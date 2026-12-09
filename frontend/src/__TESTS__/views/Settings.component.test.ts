@@ -17,6 +17,7 @@ vi.mock('../../services/admin/adminService', () => ({
     deleteAllProviderKeys: vi.fn(),
     testConnection: vi.fn(),
     restartSystem: vi.fn(),
+    probeHealth: vi.fn(),
   },
 }))
 
@@ -70,6 +71,7 @@ describe('Settings (global)', () => {
     vi.mocked(AdminApiService.fetchProviderKeys).mockResolvedValue([])
     vi.mocked(AdminApiService.updateConfig).mockResolvedValue()
     vi.mocked(AdminApiService.restartSystem).mockResolvedValue()
+    vi.mocked(AdminApiService.probeHealth).mockResolvedValue(false)
     confirm.mockResolvedValue(true)
   })
   afterEach(() => {
@@ -197,6 +199,21 @@ describe('Settings (global)', () => {
     await buttonByText(w, /restart backend/i).trigger('click')
     await flushPromises()
     expect(AdminApiService.restartSystem).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  // The page waits for the new process instead of reloading at a fixed time; one that never comes back is said so.
+  it('says so when the backend does not come back after a restart', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+    const { w } = await mountSettings()
+    await buttonByText(w, /restart backend/i).trigger('click')
+    await flushPromises()
+    expect(toast.info).toHaveBeenCalledWith(expect.stringMatching(/reloads when the backend is back/i))
+    for (let i = 0; i < 100; i++) {
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(AdminApiService.probeHealth).toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/has not come back/i))
     vi.useRealTimers()
   })
 })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue"
+import { trapTab } from "../../utils/ui/keepFocusInside"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import FormField from "../common/forms/FormField.vue"
 import { formatPorts, parsePorts } from "../../utils/netaudit/expectations"
@@ -28,7 +29,7 @@ const save = () => { if (parsed.value) emit("save", parsed.value) }
 
 <template>
   <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4">
-    <div role="dialog" aria-modal="true" :aria-labelledby="titleId" class="flex w-full max-w-md flex-col gap-3 rounded-[var(--radius-sm)] border border-strong bg-surface p-5" @keydown.escape="emit('cancel')">
+    <div role="dialog" aria-modal="true" @keydown.tab="trapTab" :aria-labelledby="titleId" class="flex w-full max-w-md flex-col gap-3 rounded-[var(--radius-sm)] border border-strong bg-surface p-5" @keydown.escape="emit('cancel')">
       <h2 :id="titleId" class="m-0 text-[15px] font-semibold text-primary">Expected ports for {{ device }}</h2>
       <p class="m-0 text-secondary">Any other open port is reported as a problem, and a listed port that does not answer is reported too. Leave it empty if nothing should answer.</p>
       <FormField label="Ports" :hint="`Now: ${formatPorts(ports)}`">

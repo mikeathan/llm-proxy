@@ -238,18 +238,56 @@ func setSessionHeader(r *http.Request, header string) {
 	r.Header.Set(header, providers.ConversationSessionID(raw))
 }
 
-func (h *ProxyHandlers) EnsureModelProxyHandler(w http.ResponseWriter, r *http.Request) {
+// maxInferenceBody bounds an outside caller's /v1 request. The body is held in memory (the model name is read from it
+// and a cloud call rewrites it), and /v1 is open on the LAN until an inference key exists. A long chat with images
+// stays well under it.
+const maxInferenceBody = 32 << 20
+
+// bufferInferenceBody reads the request body once, within maxInferenceBody, and puts it back for the steps that read
+// it again. It answers 413 for a body over the limit and 400 for one that cannot be read, and reports whether to go on.
+func bufferInferenceBody(w http.ResponseWriter, r *http.Request) bool {
+	if r.Body == nil || r.Body == http.NoBody {
+		return true
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxInferenceBody))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeJSONError(w, http.StatusRequestEntityTooLarge, "request body too large")
+			return false
+		}
+		writeJSONError(w, http.StatusBadRequest, "could not read the request body")
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	return true
+}
+
+// requestedModel is the model a /v1 call asks for: the X-Model-Name header, else the body's "model", else the primary
+// model. It answers 400 and reports false when none of them names one.
+func (h *ProxyHandlers) requestedModel(w http.ResponseWriter, r *http.Request) (string, bool) {
 	model := r.Header.Get("X-Model-Name")
 	if model == "" {
 		model = peekModelName(r)
 	}
-	if model == "" {
-		primary, _ := h.runtime.SelectModels()
-		if primary == "" {
-			http.Error(w, "missing model name and no default configured", http.StatusBadRequest)
-			return
-		}
-		model = primary
+	if model != "" {
+		return model, true
+	}
+	primary, _ := h.runtime.SelectModels()
+	if primary == "" {
+		http.Error(w, "missing model name and no default configured", http.StatusBadRequest)
+		return "", false
+	}
+	return primary, true
+}
+
+func (h *ProxyHandlers) EnsureModelProxyHandler(w http.ResponseWriter, r *http.Request) {
+	if !bufferInferenceBody(w, r) {
+		return
+	}
+	model, ok := h.requestedModel(w, r)
+	if !ok {
+		return
 	}
 
 	// An external caller never evicts the local model: a request that would

@@ -10,6 +10,8 @@ evidence: Owner, 2026-12-05, after the vertex chat conv_20261205132249 (a weathe
 
 # A panel reads the weather (handoff, v0.174.0)
 
+**Merged (checked 2026-12-09):** in #378 (`103d02d4`, v0.174.0). "PR open" and "owner to merge" below are history; the checks listed are still open.
+
 **Branch:** `panel-reads-core-weather`, from `origin/main` at v0.173.0. **Pushed; PR #378 is open, not merged.** ADR-0118 is `accepted` (2026-12-05); SPEC-008 is 2.18.
 
 ## Built

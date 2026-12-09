@@ -10,6 +10,8 @@ evidence: Owner request 2026-12-03 after #360 merged and deployed ("all that lef
 
 # Feature Builder: discoverability, typed button values and YAML API descriptions
 
+**Merged (checked 2026-12-09):** PR #361 (`2c9a83b7`). The "built, not merged" status below is history. Item 1 is done; the owner's checks 19 to 22 and G3 are still open.
+
 **Status:** built, not merged: PR #361, branch `feature-builder-discoverability`, off `origin/main` at `dac6de44` (#360). The owner's live checks 1 to 18 in the
 [handoff](feature-builder-tier-a-handoff-2026-12-02.md) are left for later, as the owner asked.
 

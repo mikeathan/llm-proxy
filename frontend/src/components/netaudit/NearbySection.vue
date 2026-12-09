@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue"
+import { trapTab } from "../../utils/ui/keepFocusInside"
 import Panel from "../common/layout/Panel.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Callout from "../common/feedback/Callout.vue"
@@ -160,7 +161,7 @@ onMounted(load)
     </div>
 
     <div v-if="current && (!advanced || onPhone)" class="fixed inset-0 z-40 flex items-end bg-scrim/50 lg:hidden" data-test="nearby-sheet" @click.self="selected = null">
-      <div role="dialog" aria-modal="true" :aria-label="nearbyName(current)" class="flex max-h-[85vh] w-full flex-col gap-3 overflow-y-auto border-t border-strong bg-surface p-4">
+      <div role="dialog" aria-modal="true" @keydown.tab="trapTab" :aria-label="nearbyName(current)" class="flex max-h-[85vh] w-full flex-col gap-3 overflow-y-auto border-t border-strong bg-surface p-4">
         <NearbyDeviceDetail :device="current" :advanced="advanced" />
         <BaseButton variant="secondary" class-name="max-sm:!h-11" data-test="nearby-close" @click="selected = null">{{ NEARBY_CLOSE_DETAIL }}</BaseButton>
       </div>
