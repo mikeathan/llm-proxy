@@ -1,4 +1,4 @@
-import { BoxGeometry, Mesh, Scene as ThreeScene } from 'three'
+import { BoxGeometry, Group, Mesh, Scene as ThreeScene } from 'three'
 import { describe, expect, it } from 'vitest'
 import { frameOf } from '../../../utils/canvas/sceneWorld'
 
@@ -32,5 +32,19 @@ describe('frameOf', () => {
     const f = frameOf(world([[0, 0, 0], [100, 0, 0]]))
     expect(f.cropped).toBe(0)
     expect(f.radius).toBeGreaterThan(49)
+  })
+  it('frames a group as one solid, from where its children really are, whatever the group is moved or turned', () => {
+    const w = new ThreeScene()
+    const group = new Group()
+    group.position.set(10, 0, 0)
+    group.rotation.y = Math.PI / 2
+    const child = new Mesh(new BoxGeometry(1, 1, 1))
+    child.position.set(0, 0, 4)
+    group.add(child)
+    w.add(group)
+    const f = frameOf(w)
+    // The child is at (10 + 4, 0, 0) in the world once the group is turned a quarter: the frame centres there.
+    expect(f.centre.x).toBeCloseTo(14, 5)
+    expect(f.centre.z).toBeCloseTo(0, 5)
   })
 })

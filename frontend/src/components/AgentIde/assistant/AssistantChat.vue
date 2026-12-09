@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onMounted, onBeforeUnmount, provide, toRef } from "vue";
 import { usePinCanvas } from "../../../composables/canvas/usePinCanvas";
-import { CANVAS_PIN } from "../../../constants/canvas";
+import { CANVAS_PIN, CANVAS_SAVE } from "../../../constants/canvas";
+import { useSaveCanvas } from "../../../composables/canvas/useSaveCanvas";
 import { useAssistant } from "../../../composables/assistant/useAssistant";
 import { useMessageQueue } from "../../../composables/assistant/useMessageQueue";
 import { peekDraft, stashDraft } from "../../../composables/assistant/useComposerDraft";
@@ -67,6 +68,7 @@ const emit = defineEmits<{
 
 // A canvas in an answer can be pinned to the dashboard: the answer's viewer asks, and the file goes to this chat's workspace.
 provide(CANVAS_PIN, usePinCanvas(() => props.workspaceId).pin);
+provide(CANVAS_SAVE, useSaveCanvas(() => props.workspaceId).save);
 
 // The session list becomes a slide-over below `sm`.
 const { breakpoint } = useResponsiveLayout();
@@ -79,7 +81,7 @@ const {
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
-  liveEvents, sseConnected, conversationProfile, helpersOn,
+  liveEvents, sseConnected, conversationProfile, helpersOn, sceneOn,
 } = useAssistant();
 // What the next message runs with. The model is remembered per browser (empty = the primary). The profile belongs to
 // the conversation: a new chat starts with the workspace's (else the default for chats) until one is picked here, and
@@ -219,7 +221,7 @@ async function launchRun(text: string, turn?: CommandTurn, modelOverride?: strin
   startedHere.value = modelOverride ?? model.value;
   const helpers = turn ? turn.use_helpers === true : helpersToSend.value;
   await sendMessage(props.workspaceId, text, {
-    model: modelOverride ?? model.value, profile: profileToSend.value, ...(turn?.agent ? { agent: turn.agent } : {}), ...(helpers && { useHelpers: true }),
+    model: modelOverride ?? model.value, profile: profileToSend.value, ...(turn?.agent ? { agent: turn.agent } : {}), ...(helpers && { useHelpers: true }), ...(sceneOn.value && { useScene: true }),
   });
   await scrollToLatest();
 }
@@ -550,6 +552,7 @@ const handleDeleteGroup = async (ids: string[]) => {
             v-model:profile="profileChoice"
             v-model:model="model"
             v-model:helpers="helpersOn"
+            v-model:scene="sceneOn"
             :helpers-shown="helpersShown"
             :helpers-available="helpersStatus.available"
             :helpers-model="helpersStatus.model"
@@ -633,6 +636,7 @@ const handleDeleteGroup = async (ids: string[]) => {
         :queued="queuedText"
         :model-note="modelNote"
         :workspace-id="workspaceId"
+        v-model:scene="sceneOn"
         @send="handleSend"
         @unqueue="messageQueue.remove()"
         @cancel="cancel"
@@ -646,6 +650,7 @@ const handleDeleteGroup = async (ids: string[]) => {
             v-model:profile="profileChoice"
             v-model:model="model"
             v-model:helpers="helpersOn"
+            v-model:scene="sceneOn"
             :helpers-shown="helpersShown"
             :helpers-available="helpersStatus.available"
             :helpers-model="helpersStatus.model"

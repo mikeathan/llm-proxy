@@ -77,6 +77,15 @@ describe('RunSettings', () => {
     expect(mountSettings({ disabled: true }).get('[data-test="run-settings"]').attributes('disabled')).toBeDefined()
   })
 
+  it('has a 3D scene switch that reports its toggle, so a phone without the composer chip can reach it', async () => {
+    const w = mountSettings({ profile: 'research' })
+    await w.get('[data-test="run-settings"]').trigger('click')
+    expect(w.text()).toContain('3D scenes')
+    const toggle = w.findAll('input[type="checkbox"]').find((el) => (el.element.closest('div')?.textContent ?? '').includes('scene extras'))
+    await (toggle ?? w.get('input[type="checkbox"]')).setValue(true)
+    expect(w.emitted('update:scene')?.[0]).toEqual([true])
+  })
+
   // The "Use helpers" row: shown when the profile names helpers, enabled when the server says they can run.
   describe('helpers', () => {
     const HELPERS = { helpersShown: true, helpersAvailable: true, helpersModel: 'deepseek-v4.1-flash' }

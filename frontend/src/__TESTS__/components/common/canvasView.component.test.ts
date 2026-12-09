@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import MarkdownViewer from '../../../components/common/display/MarkdownViewer.vue'
 import FileEditor from '../../../components/AgentIde/workspace/FileEditor.vue'
-import { CANVAS_PIN } from '../../../constants/canvas'
+import { CANVAS_EXPORTS, CANVAS_PIN, CANVAS_SAVE } from '../../../constants/canvas'
 import CanvasView from '../../../components/common/display/CanvasView.vue'
 
 const SVG = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>'
@@ -37,6 +37,28 @@ describe('CanvasView', () => {
     await flushPromises()
     expect(w.get('[data-test="canvas-pin"]').text()).toBe('Pinned')
     expect(w.get('[data-test="canvas-pin"]').attributes('disabled')).toBeDefined()
+  })
+  it('offers the source and a PNG of a drawing in an answer, and a model file for a scene, but never on a card or a preview', async () => {
+    const svg = mount(CanvasView, { props: { kind: 'svg', source: SVG } })
+    await flushPromises()
+    expect(svg.findAll('button.canvas-export').map((b) => b.text())).toEqual(['PNG', 'Source'])
+    // A scene draws only where there is WebGL (e2e checks it); what it offers is the table.
+    expect([...CANVAS_EXPORTS.scene]).toEqual(['glb', 'obj', 'stl', 'source'])
+    for (const variant of ['card', 'preview'] as const) {
+      const w = mount(CanvasView, { props: { kind: 'svg', source: SVG, variant } })
+      await flushPromises()
+      expect(w.find('button.canvas-export').exists()).toBe(false)
+    }
+  })
+  it('offers Save to workspace only where the chat provides it, and saves the canvas as it was written', async () => {
+    expect(mount(CanvasView, { props: { kind: 'svg', source: SVG } }).find('[data-test="canvas-save"]').exists()).toBe(false)
+    const saved: unknown[] = []
+    const provide = { [CANVAS_SAVE as symbol]: async (c: unknown) => { saved.push(c); return 'canvases/x.svg' } }
+    const w = mount(CanvasView, { props: { kind: 'svg', source: SVG }, global: { provide } })
+    await flushPromises()
+    await w.get('[data-test="canvas-save"]').trigger('click')
+    await flushPromises()
+    expect(saved).toEqual([{ kind: 'svg', source: SVG }])
   })
   it('draws a card or a preview as the picture alone, with no Pin and no source', async () => {
     const provide = { [CANVAS_PIN as symbol]: async () => true }

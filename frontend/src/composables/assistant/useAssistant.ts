@@ -28,6 +28,8 @@ const conversationProfile = ref('')
 // Whether the composer's "Use helpers" switch is on. It lasts for the open conversation (a follow-up question keeps
 // it) and is off for any other: a new chat, or one opened from the list.
 const helpersOn = ref(false)
+// Whether the composer's 3D scene chip is on: it lasts for the open conversation, like helpers.
+const sceneOn = ref(false)
 
 const runningSessions = computed(() => sessions.value.filter((s) => s.running))
 
@@ -307,6 +309,7 @@ export function useAssistant() {
       currentSessionId.value = sessionId
       conversationProfile.value = ''
       helpersOn.value = false
+      sceneOn.value = false
       messages.value = []
       loading.value = false
       sse.reset()
@@ -327,6 +330,7 @@ export function useAssistant() {
       currentSessionId.value = session.id
       conversationProfile.value = session.profile ?? ''
       helpersOn.value = false
+      sceneOn.value = false
       messages.value = buildSegmentsFromHistory(session.history || [])
       // Drive the (now historical) turn's bubble into its done state so the
       // result and the expandable reasoning/tool-call inset render — the same
@@ -368,6 +372,7 @@ export function useAssistant() {
     currentSessionId.value = null
     conversationProfile.value = ''
     helpersOn.value = false
+    sceneOn.value = false
     messages.value = []
     sse.reset()
   }
@@ -449,6 +454,7 @@ export function useAssistant() {
         profile: choice.profile || undefined,
         agent: choice.agent || undefined,
         use_helpers: choice.useHelpers || undefined,
+        use_scene: choice.useScene || undefined,
       })
 
       if (!currentSessionId.value && response.conversation_id) {
@@ -657,6 +663,7 @@ export function useAssistant() {
     openWorkspace,
     conversationProfile,
     helpersOn,
+    sceneOn,
     sendMessage,
     deleteSession,
     deleteAllSessions,

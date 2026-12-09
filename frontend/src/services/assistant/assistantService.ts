@@ -28,6 +28,7 @@ export class AssistantService {
         ...(payload.profile ? { profile: payload.profile } : {}),
         ...(payload.agent ? { agent: payload.agent } : {}),
         ...(payload.use_helpers ? { use_helpers: true } : {}),
+        ...(payload.use_scene ? { use_scene: true } : {}),
       }),
     })
 

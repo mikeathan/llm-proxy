@@ -1,3 +1,5 @@
+import type { Material } from 'three'
+
 /** What a canvas can draw (ADR-0124): an SVG picture, a Mermaid diagram, or a declarative 3D scene. */
 export type CanvasKind = 'svg' | 'mermaid' | 'scene'
 
@@ -12,7 +14,21 @@ export type CanvasSegment =
   | { type: 'markdown'; text: string }
   | { type: 'canvas'; kind: CanvasKind; source: string }
 
+/** A file a canvas can be exported as besides its own picture: `source` is the text it was written in. */
+export type CanvasExportFormat = 'glb' | 'obj' | 'stl' | 'png' | 'source'
+
 export type SceneShape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane'
+  /** Extras taught only to a message about a scene (ADR-0129); `wedge` is made only by a pie chart, never named by a model. */
+  | 'group' | 'text' | 'extrude' | 'lathe' | 'tube' | 'wedge'
+
+/** A surface a model may name; `satin` is what a solid with no (or an unknown) material word gets, and is not a word the model is taught. */
+export type SceneMaterial = 'satin' | 'matte' | 'glossy' | 'metal' | 'glass' | 'glow'
+
+/** A solid's material (a three.js material) and whether it casts and receives shadows. */
+export interface Surfaced { material: Material; castShadow: boolean; receiveShadow: boolean }
+
+/** The light a scene may be seen in. */
+export type SceneLighting = 'studio' | 'sunset' | 'night'
 
 export type Vec3 = readonly [number, number, number]
 
@@ -27,12 +43,40 @@ export interface SceneObject {
   spin: Vec3
   /** Degrees per second round the vertical axis through the origin; a live view moves the solid along that circle. 0 is still. */
   orbit: number
+  material: SceneMaterial
+  /** 0.1 to 1; below 1 the solid is see-through whatever its material. */
+  opacity: number
+  /** A group's solids, placed in the group's own frame. */
+  children?: SceneObject[]
+  /** A label's words (clean, at most SCENE_MAX_TEXT characters); its `size[0]` is the letter height. */
+  text?: string
+  /** An outline [x, z] (extrude), a profile [radius, height] (lathe) or a curve [x, y, z] (tube). */
+  points?: number[][]
+  /** How far an extruded outline is lifted (up). */
+  depth?: number
+  /** A tube's radius. */
+  radius?: number
+  /** A smooth closed loop the solid glides along, and how long one lap takes in seconds. */
+  path?: Vec3[]
+  duration?: number
+  /** A pie wedge: where it starts and how far it goes, in radians round the vertical axis. */
+  arc?: readonly [number, number]
+}
+
+/** What one parse may still take: solids left (every group member and chart part counts), labels left, and what was left out. */
+export interface ParseBudget {
+  left: number
+  labels: number
+  skipped: number
 }
 
 /** A checked scene: only these fields ever reach the renderer, never model text as code. */
 export interface Scene {
   background: string | null
   camera: Vec3
+  lighting: SceneLighting
+  /** Whether the solids stand on a ground that catches their shadows. */
+  ground: boolean
   objects: SceneObject[]
   /** How many objects had no known shape and were left out. */
   skipped: number
@@ -71,3 +115,15 @@ export interface ContextOwner {
   /** Asks it to give its context back: it ends. */
   evict(): void
 }
+
+/** How round a solid is drawn (sceneShapes). */
+export interface SceneDetail { round: number; sphere: [number, number]; side: number; torus: [number, number]; curve: number }
+
+/** What a scene gets from post-processing (sceneEffects). */
+export interface SceneEffects { bloom: boolean; occlusion: boolean }
+
+/** A composer for one world, camera and size, and the way to draw it and free it (sceneEffects). */
+export interface SceneRig { render(): void; resize(width: number, height: number): void; dispose(): void }
+
+/** A built export: the file and its name (canvasExport). */
+export interface ExportedFile { blob: Blob; filename: string }

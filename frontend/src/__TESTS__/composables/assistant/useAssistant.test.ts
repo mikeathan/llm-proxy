@@ -85,6 +85,15 @@ describe('useAssistant', () => {
     expect(service.sendMessage.mock.lastCall![0].use_helpers).toBeUndefined()
   })
 
+  it('sends use_scene only while the 3D scene chip is on', async () => {
+    sse.isConnected.value = true
+    const a = await freshAssistant()
+    await a.sendMessage('ws', 'a house', { useScene: true })
+    expect(service.sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ use_scene: true }))
+    await a.sendMessage('ws', 'again', {})
+    expect(service.sendMessage.mock.lastCall![0].use_scene).toBeUndefined()
+  })
+
   it('sends a one-message agent only when one is chosen', async () => {
     sse.isConnected.value = true
     const a = await freshAssistant()

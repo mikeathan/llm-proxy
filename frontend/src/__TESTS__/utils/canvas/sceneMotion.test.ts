@@ -25,7 +25,7 @@ describe('scene motion: the format', () => {
 })
 
 describe('scene motion: pose', () => {
-  const meshOf = (w: ReturnType<typeof buildWorld>, i: number) => w.world.children.filter((c): c is Mesh => c instanceof Mesh)[i] as Mesh
+  const meshOf = (w: ReturnType<typeof buildWorld>, i: number) => w.root.children.filter((c): c is Mesh => c instanceof Mesh)[i] as Mesh
   it('says whether anything moves', () => {
     expect(buildWorld(scene([{ shape: 'box' }])).moving).toBe(false)
     expect(buildWorld(scene([{ shape: 'box', spin: 5 }])).moving).toBe(true)

@@ -119,6 +119,7 @@ func (s *conversationService) Execute(ctx context.Context, req ExecuteRequest) (
 	if s.helpersAsked(ctx, runProfile) {
 		llmHistory = withHelpersNote(llmHistory)
 	}
+	llmHistory = withSceneNote(llmHistory, models.SceneRequested(ctx))
 	reply, updatedHistory, agErr := agent.Execute(execCtx, llmHistory)
 	finishTurnRun(run, usage.FromContext(execCtx), agent.ToolWarnings())
 

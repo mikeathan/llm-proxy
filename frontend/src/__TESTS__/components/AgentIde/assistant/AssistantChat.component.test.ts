@@ -14,6 +14,7 @@ const a = {
   currentSessionId: ref<string | null>(null),
   conversationProfile: ref(''),
   helpersOn: ref(false),
+  sceneOn: ref(false),
   pendingDecision: ref<unknown>(null),
   submitDecision: vi.fn(),
   setupCards: ref<unknown[]>([]),
@@ -112,6 +113,7 @@ describe('AssistantChat', () => {
     dispatcher.getWorkspaceConfig.mockResolvedValue({})
     a.conversationProfile.value = ''
     a.helpersOn.value = false
+    a.sceneOn.value = false
     vi.stubGlobal('localStorage', memoryStorage())
     a.loading.value = false
     a.pendingDecision.value = null
@@ -462,6 +464,16 @@ describe('AssistantChat', () => {
       await w.get('textarea').trigger('keydown', { key: 'Enter' })
       await flushPromises()
       expect(a.sendMessage).toHaveBeenCalledWith('ws', 'find me the changelog', { model: '', profile: 'research' })
+    })
+
+    it('sends useScene with the message only while the 3D scene chip is on', async () => {
+      a.sceneOn.value = true
+      const { w } = mountChat()
+      await flushPromises()
+      await w.get('textarea').setValue('a house')
+      await w.get('textarea').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(a.sendMessage).toHaveBeenCalledWith('ws', 'a house', expect.objectContaining({ useScene: true }))
     })
 
     // "Use helpers": sent only when the switch is on, the profile names helpers and the server says they can run.

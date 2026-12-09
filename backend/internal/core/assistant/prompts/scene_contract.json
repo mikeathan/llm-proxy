@@ -1,5 +1,10 @@
 {
   "list": "objects",
+  "scene_fields": [
+    "background",
+    "lighting",
+    "ground"
+  ],
   "fields": [
     "shape",
     "size",
@@ -7,7 +12,9 @@
     "rotation",
     "color",
     "spin",
-    "orbit"
+    "orbit",
+    "material",
+    "opacity"
   ],
   "shapes": [
     "box",
@@ -34,5 +41,261 @@
     "disc": "cylinder",
     "disk": "cylinder",
     "pyramid": "cone"
-  }
+  },
+  "materials": [
+    "matte",
+    "glossy",
+    "metal",
+    "glass",
+    "glow"
+  ],
+  "material_aliases": {
+    "rough": "matte",
+    "flat": "matte",
+    "shiny": "glossy",
+    "plastic": "glossy",
+    "polished": "glossy",
+    "ceramic": "glossy",
+    "metallic": "metal",
+    "chrome": "metal",
+    "steel": "metal",
+    "transparent": "glass",
+    "clear": "glass",
+    "crystal": "glass",
+    "emissive": "glow",
+    "neon": "glow",
+    "lamp": "glow",
+    "light": "glow"
+  },
+  "lightings": [
+    "studio",
+    "sunset",
+    "night"
+  ],
+  "lighting_aliases": {
+    "default": "studio",
+    "day": "studio",
+    "daylight": "studio",
+    "bright": "studio",
+    "dusk": "sunset",
+    "evening": "sunset",
+    "warm": "sunset",
+    "dawn": "sunset",
+    "dark": "night",
+    "moon": "night",
+    "moonlight": "night"
+  },
+  "topics": [
+    {
+      "name": "groups",
+      "shapes": [
+        "group"
+      ],
+      "fields": [
+        "objects"
+      ],
+      "use": "group {shape:\"group\",position,rotation,spin,orbit,objects:[solids]} moves its solids as one",
+      "example": {
+        "shape": "group",
+        "position": [
+          1,
+          0,
+          0
+        ],
+        "spin": 10,
+        "objects": [
+          {
+            "shape": "box"
+          },
+          {
+            "shape": "sphere",
+            "position": [
+              2,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "text",
+      "shapes": [
+        "text"
+      ],
+      "fields": [
+        "text"
+      ],
+      "use": "text {shape:\"text\",text,size:height,position,color} a label, 40 characters",
+      "example": {
+        "shape": "text",
+        "text": "Hello",
+        "size": 0.5,
+        "position": [
+          0,
+          2,
+          0
+        ],
+        "color": "white"
+      }
+    },
+    {
+      "name": "paths",
+      "shapes": [],
+      "fields": [
+        "path",
+        "duration"
+      ],
+      "use": "any solid: path:[[x,y,z]...] (32 points) and duration (seconds) glide it round a loop",
+      "example": {
+        "shape": "sphere",
+        "path": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            1,
+            0
+          ],
+          [
+            3,
+            0,
+            3
+          ],
+          [
+            0,
+            0,
+            3
+          ]
+        ],
+        "duration": 6
+      }
+    },
+    {
+      "name": "extrude",
+      "shapes": [
+        "extrude"
+      ],
+      "fields": [
+        "points",
+        "depth"
+      ],
+      "use": "extrude {shape:\"extrude\",points:[[x,y]...],depth} lifts a flat outline",
+      "example": {
+        "shape": "extrude",
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "depth": 0.5
+      }
+    },
+    {
+      "name": "lathe",
+      "shapes": [
+        "lathe"
+      ],
+      "fields": [
+        "points"
+      ],
+      "use": "lathe {shape:\"lathe\",points:[[radius,height]...]} turns a profile round the vertical axis",
+      "example": {
+        "shape": "lathe",
+        "points": [
+          [
+            0.5,
+            0
+          ],
+          [
+            1,
+            0.5
+          ],
+          [
+            0.6,
+            1.5
+          ],
+          [
+            0.8,
+            2
+          ]
+        ]
+      }
+    },
+    {
+      "name": "tube",
+      "shapes": [
+        "tube"
+      ],
+      "fields": [
+        "points",
+        "radius"
+      ],
+      "use": "tube {shape:\"tube\",points:[[x,y,z]...],radius} a pipe along a curve",
+      "example": {
+        "shape": "tube",
+        "points": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            1,
+            0
+          ],
+          [
+            4,
+            0,
+            1
+          ]
+        ],
+        "radius": 0.2
+      }
+    },
+    {
+      "name": "charts",
+      "shapes": [
+        "chart"
+      ],
+      "fields": [
+        "kind",
+        "values",
+        "labels"
+      ],
+      "use": "chart {shape:\"chart\",kind:\"bar|line|pie\",values,labels,size:[w,h,d]} 50 values",
+      "example": {
+        "shape": "chart",
+        "kind": "bar",
+        "values": [
+          3,
+          5,
+          2
+        ],
+        "labels": [
+          "a",
+          "b",
+          "c"
+        ],
+        "size": [
+          4,
+          2,
+          1
+        ]
+      }
+    }
+  ]
 }

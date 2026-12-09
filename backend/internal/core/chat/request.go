@@ -18,4 +18,6 @@ type Request struct {
 	Agent string `json:"agent,omitempty"`
 	// UseHelpers asks the assistant to hand the independent parts of this message to helpers (sub-agents).
 	UseHelpers bool `json:"use_helpers,omitempty"`
+	// UseScene is the composer's 3D scene switch: this message teaches the model the scene extras (ADR-0129).
+	UseScene bool `json:"use_scene,omitempty"`
 }

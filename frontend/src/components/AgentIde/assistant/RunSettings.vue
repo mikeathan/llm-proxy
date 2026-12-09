@@ -7,7 +7,7 @@ import FormField from "../../common/forms/FormField.vue"
 import SelectInput from "../../common/forms/SelectInput.vue"
 import PopoverPanel from "../../common/layout/PopoverPanel.vue"
 import BaseToggle from "../../common/buttons/BaseToggle.vue"
-import { AGENT_LABEL, HELPERS_FIELD_LABEL, HELPERS_ON_SUFFIX, HELPERS_TOGGLE_LABEL, helpersHelp } from "../../../constants/labels"
+import { SCENE_FIELD_HINT, SCENE_FIELD_LABEL, SCENE_TOGGLE_LABEL, AGENT_LABEL, HELPERS_FIELD_LABEL, HELPERS_ON_SUFFIX, HELPERS_TOGGLE_LABEL, helpersHelp } from "../../../constants/labels"
 import { toModels } from "../../../router/routes"
 import type { HelpersProblem } from "../../../types/helpers"
 
@@ -38,6 +38,8 @@ const profile = defineModel<string>("profile", { required: true })
 const model = defineModel<string>("model", { default: "" })
 /** Helpers are switched on for the next messages of this conversation. */
 const helpers = defineModel<boolean>("helpers", { default: false })
+/** The 3D scene chip: the same switch as the composer's, so a phone (which has no tools row) can reach it. */
+const scene = defineModel<boolean>("scene", { default: false })
 
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -94,6 +96,11 @@ const buttonLabel = computed(() => `Run settings: ${props.profileName} agent${mo
           </template>
         </FormField>
         <RouterLink v-if="helpersShown" :to="toModels('routing')" class="helpers-link">{{ helpersHelpText.link }}</RouterLink>
+        <FormField :label="SCENE_FIELD_LABEL" :hint="SCENE_FIELD_HINT">
+          <template #default="{ id, describedBy }">
+            <BaseToggle :id="id" v-model="scene" :described-by="describedBy" :label="SCENE_TOGGLE_LABEL" />
+          </template>
+        </FormField>
       </div>
     </PopoverPanel>
     </div>

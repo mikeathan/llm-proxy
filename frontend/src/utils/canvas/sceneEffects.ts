@@ -1,0 +1,50 @@
+import { HalfFloatType, type PerspectiveCamera, type Scene as ThreeScene, Vector2, WebGLRenderTarget, type WebGLRenderer } from 'three'
+import { type Pass } from 'three/examples/jsm/postprocessing/Pass.js'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import type { Scene, SceneEffects, SceneObject, SceneRig } from '../../types/canvas'
+
+// Bloom and ambient occlusion (ADR-0129), only where a frame is worth the cost: the still picture and the expanded view, never an inline live view, which
+// shares a few WebGL contexts on a phone. Both run in three.js's own composer; nothing is fetched. One rig is made for a world and a size and freed with it.
+
+
+const BLOOM = { strength: 0.6, radius: 0.5, threshold: 1 } as const
+
+const hasGlow = (list: readonly SceneObject[]): boolean => list.some((o) => o.material === 'glow' || hasGlow(o.children ?? []))
+
+/** The effects a scene asks for by what it holds. Occlusion is a full extra pass over the depth, fine once for a still but too slow for every frame of a turning view (software GL stalled the page), so only a still takes it. */
+export const effectsOf = (scene: Scene, still: boolean): SceneEffects => ({ bloom: scene.background !== null && hasGlow(scene.objects), occlusion: still })
+
+
+const SAMPLES = 4
+
+/** Makes the rig, or null when no effect is wanted or the passes cannot be made (the caller then draws plainly). Its targets are multisampled, so the edges stay as smooth as the plain renderer's. */
+export function makeRig(gl: WebGLRenderer, world: ThreeScene, camera: PerspectiveCamera, effects: SceneEffects, width: number, height: number): SceneRig | null {
+  if (!effects.bloom && !effects.occlusion) return null
+  // A composer frees only its own targets, so every pass added is kept here and freed with it.
+  const passes: Pass[] = []
+  let composer: EffectComposer | null = null
+  const free = () => {
+    for (const pass of passes) pass.dispose()
+    composer?.dispose()
+  }
+  try {
+    const pixel = gl.getPixelRatio()
+    const target = new WebGLRenderTarget(width * pixel, height * pixel, { type: HalfFloatType, samples: SAMPLES })
+    composer = new EffectComposer(gl, target)
+    composer.setSize(width, height)
+    passes.push(new RenderPass(world, camera))
+    if (effects.occlusion) passes.push(new GTAOPass(world, camera, width, height))
+    if (effects.bloom) passes.push(new UnrealBloomPass(new Vector2(width, height), BLOOM.strength, BLOOM.radius, BLOOM.threshold))
+    passes.push(new OutputPass())
+    for (const pass of passes) composer.addPass(pass)
+    const made = composer
+    return { render: () => made.render(), resize: (w, h) => made.setSize(w, h), dispose: free }
+  } catch {
+    free()
+    return null
+  }
+}
