@@ -1,7 +1,7 @@
-import { DirectionalLight, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShadowMaterial, type Scene as ThreeScene } from 'three'
+import { DirectionalLight, type Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShadowMaterial, type Scene as ThreeScene } from 'three'
 import { describe, expect, it } from 'vitest'
 import { parseScene } from '../../../utils/canvas/scene'
-import { buildWorld, frameOf } from '../../../utils/canvas/sceneWorld'
+import { buildWorld, frameOf, ROOT } from '../../../utils/canvas/sceneWorld'
 
 // The look of a scene needs no WebGL to check: buildWorld makes plain three.js objects (materials, lights, a ground) from a checked scene.
 const build = (src: unknown) => {
@@ -9,7 +9,7 @@ const build = (src: unknown) => {
   if (!r.ok) throw new Error(r.problem)
   return buildWorld(r.scene).world
 }
-const solids = (w: ThreeScene) => w.children.filter((c): c is Mesh => c instanceof Mesh && !c.userData.stage)
+const solids = (w: ThreeScene) => (w.getObjectByName(ROOT) as Group).children.filter((c): c is Mesh => c instanceof Mesh)
 const ground = (w: ThreeScene) => w.children.find((c): c is Mesh => c instanceof Mesh && c.userData.stage === true)
 const key = (w: ThreeScene) => w.children.find((c): c is DirectionalLight => c instanceof DirectionalLight) as DirectionalLight
 

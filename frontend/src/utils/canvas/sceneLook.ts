@@ -1,4 +1,4 @@
-import { Box3, DirectionalLight, HemisphereLight, Mesh, NeutralToneMapping, PCFShadowMap, PlaneGeometry, PMREMGenerator, ShadowMaterial, Vector3, type Scene as ThreeScene, type Texture, type WebGLRenderer } from 'three'
+import { Box3, DirectionalLight, HemisphereLight, Mesh, NeutralToneMapping, type Object3D, PCFShadowMap, PlaneGeometry, PMREMGenerator, ShadowMaterial, Vector3, type Scene as ThreeScene, type Texture, type WebGLRenderer } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { Scene, SceneLighting } from '../../types/canvas'
 
@@ -70,7 +70,7 @@ export function attachEnvironment(world: ThreeScene, gl: WebGLRenderer): void {
  * the shadows. Everything added is tagged `userData.stage` so framing leaves it out, and everything with GPU memory is returned to be disposed.
  * The key light's shadow camera is fitted to the framed sphere (its default covers a few units; a scene may be a thousand wide).
  */
-export function stageScene(world: ThreeScene, scene: Scene, frame: { centre: Vector3; radius: number }, solids: readonly Mesh[]): { dispose(): void }[] {
+export function stageScene(world: ThreeScene, scene: Scene, frame: { centre: Vector3; radius: number }, solids: readonly Object3D[]): { dispose(): void }[] {
   const look = LOOKS.get(scene.lighting) as Look
   const { centre, radius } = frame
   const disposables: { dispose(): void }[] = []
@@ -101,7 +101,7 @@ export function stageScene(world: ThreeScene, scene: Scene, frame: { centre: Vec
 }
 
 /** A plane at the foot of the framed solids that shows only the shadows. The foot is the lowest of the solids inside the frame, so a far-off speck does not sink it. */
-function addGround(world: ThreeScene, centre: Vector3, radius: number, solids: readonly Mesh[]): { dispose(): void }[] {
+function addGround(world: ThreeScene, centre: Vector3, radius: number, solids: readonly Object3D[]): { dispose(): void }[] {
   let foot = Infinity
   for (const m of solids) if (m.position.distanceTo(centre) <= radius) foot = Math.min(foot, new Box3().setFromObject(m).min.y)
   if (!Number.isFinite(foot)) foot = centre.y - radius
