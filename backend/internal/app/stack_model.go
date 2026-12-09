@@ -65,7 +65,7 @@ func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (s
 	// The model has loaded: only the call itself is held to the port's own time, so a slow start cannot eat it.
 	callCtx, cancel := context.WithTimeout(ctx, stackport.ModelTimeout)
 	defer cancel()
-	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true}.Complete(callCtx, system, user)
+	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true}.Complete(callCtx, system, user)
 	if err != nil {
 		return stackport.ModelAnswer{}, stackModelCause(model, err)
 	}
@@ -88,7 +88,10 @@ func stackModelCause(model string, err error) error {
 	cause := stackport.ErrModelFailed
 	var httpErr *proxy.LLMHTTPError
 	var overflow *providers.ContextOverflowError
+	var transport *proxy.TransportError
 	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &transport) && transport.Class == "timeout":
+		cause = stackport.ErrModelSlow
 	case errors.Is(err, chat.ErrOutOfRoom):
 		cause = stackport.ErrModelOutOfRoom
 	case errors.Is(err, chat.ErrCutOff):

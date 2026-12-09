@@ -28,6 +28,10 @@ type Completer struct {
 	Temperature float64
 	// RejectCutOff fails an answer that stopped on the token limit (ErrCutOff) instead of returning its text, for a caller that needs a whole answer.
 	RejectCutOff bool
+	// Stream asks for the answer as a stream and joins it. A cloud gateway sends no response headers until a non-streamed answer is whole, and its
+	// header timeout (45 s) cuts off a reasoning model that thinks longer; a stream sends them at once. A stream that ends with no finish reason was
+	// broken off, so it is ErrCutOff whatever RejectCutOff says: its text is not whole.
+	Stream bool
 }
 
 // Complete returns the model's answer. An empty answer is an error: a thinking model can spend the whole allowance reasoning.
@@ -42,22 +46,54 @@ func (c Completer) Complete(ctx context.Context, system, user string) (string, e
 	if c.Client.ReasoningField() == proxy.ReasoningFieldThinkTokens {
 		reasoning.DisableThinking(&req)
 	}
-	resp, err := c.Client.Chat(ctx, req)
+	content, finish, err := c.ask(ctx, req)
 	if err != nil {
 		return "", err
 	}
-	if len(resp.Choices) == 0 {
-		return "", errNoChoices
+	if c.Stream && finish == "" {
+		return "", ErrCutOff
 	}
-	content := resp.Choices[0].Message.Content
 	if strings.TrimSpace(content) == "" {
-		if resp.Choices[0].FinishReason == "length" {
+		if finish == "length" {
 			return "", ErrOutOfRoom
 		}
 		return "", errNoAnswer
 	}
-	if c.RejectCutOff && resp.Choices[0].FinishReason == "length" {
+	if c.RejectCutOff && finish == "length" {
 		return "", ErrCutOff
 	}
 	return content, nil
+}
+
+// ask sends the question, whole or streamed, and returns the answer's text and its finish reason ("" when a stream ended without one).
+func (c Completer) ask(ctx context.Context, req proxy.ChatRequest) (content, finish string, err error) {
+	if c.Stream {
+		ch, err := c.Client.Stream(ctx, req)
+		if err != nil {
+			return "", "", err
+		}
+		var b strings.Builder
+		for chunk := range ch {
+			if len(chunk.Choices) == 0 {
+				continue
+			}
+			b.WriteString(chunk.Choices[0].Delta.Content)
+			if f := chunk.Choices[0].FinishReason; f != "" {
+				finish = f
+			}
+		}
+		// A stream cut off by the caller's deadline or cancel closes quietly with part of the text; the caller's own error is the cause.
+		if err := ctx.Err(); err != nil {
+			return "", "", err
+		}
+		return b.String(), finish, nil
+	}
+	resp, err := c.Client.Chat(ctx, req)
+	if err != nil {
+		return "", "", err
+	}
+	if len(resp.Choices) == 0 {
+		return "", "", errNoChoices
+	}
+	return resp.Choices[0].Message.Content, resp.Choices[0].FinishReason, nil
 }

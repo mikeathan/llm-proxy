@@ -28,6 +28,7 @@ const (
 	msgModelLimited   = "the model's provider limit was reached"
 	msgModelNoRoom    = "the question is too long for the model's context window"
 	msgModelCutOff    = "the answer was cut off at the model's limit"
+	msgModelSlow      = "the model did not answer in time"
 )
 
 // Bounds of the model port (ADR-0071). The daily limit is the owner's setting, kept between 1 and ModelDailyLimitMax; ModelDailyLimit is what it is
@@ -133,6 +134,7 @@ var (
 	ErrModelRateLimited = errors.New(msgModelLimited)
 	ErrModelNoRoom      = errors.New(msgModelNoRoom)
 	ErrModelCutOff      = errors.New(msgModelCutOff)
+	ErrModelSlow        = errors.New(msgModelSlow)
 )
 
 // Complete checks the question, makes the call and checks the answer.
@@ -167,7 +169,7 @@ func (m *Model) finish(req stacksdk.ModelRequest, ans ModelAnswer, err error, to
 	case errors.Is(err, ErrNoModel):
 		// Denied, as for a spent limit: a stack may carry on without a comparison, and a retry cannot help until the owner chooses a model.
 		result, err = "no_model", stacksdk.Errorf(stacksdk.CodeDenied, msgModelNone)
-	case errors.Is(err, ErrModelOutOfRoom), errors.Is(err, ErrModelRefused), errors.Is(err, ErrModelRateLimited), errors.Is(err, ErrModelNoRoom), errors.Is(err, ErrModelCutOff):
+	case errors.Is(err, ErrModelOutOfRoom), errors.Is(err, ErrModelRefused), errors.Is(err, ErrModelRateLimited), errors.Is(err, ErrModelNoRoom), errors.Is(err, ErrModelCutOff), errors.Is(err, ErrModelSlow):
 		result, err = "error", stacksdk.Errorf(stacksdk.CodeUnavailable, err.Error())
 	case err != nil:
 		result, err = "error", stacksdk.Errorf(stacksdk.CodeUnavailable, msgModelDown)

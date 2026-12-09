@@ -46,7 +46,18 @@ export interface NewsroomWatch {
   last_detail?: string
   /** One sentence per source the last check could not read; kept while the check itself answered from the others. */
   last_problems?: string[]
+  /** What the last check covered: sources it has and read, those still waiting their turn, posts dropped for having no text, new posts held for the next check. */
+  last_coverage?: NewsroomCoverage
   last_new?: number
+}
+
+export interface NewsroomCoverage {
+  sources: number
+  read: number
+  waiting?: number
+  failed?: number
+  no_text?: number
+  held?: number
 }
 
 /** What a create or a save sends. The interval is a duration such as "1h". */

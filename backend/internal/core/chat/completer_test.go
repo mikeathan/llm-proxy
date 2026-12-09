@@ -93,3 +93,48 @@ type cutClient struct{ replyClient }
 func (cutClient) Chat(context.Context, proxy.ChatRequest) (*proxy.ChatResponse, error) {
 	return &proxy.ChatResponse{Choices: []proxy.Choice{{FinishReason: "length", Message: proxy.Message{Content: `{"a":`}}}}, nil
 }
+
+// streamClient answers every Stream with the given chunks; Chat must never be used on a streamed question.
+type streamClient struct {
+	proxy.Client
+	chunks []*proxy.ChatResponse
+}
+
+func (c streamClient) Stream(_ context.Context, _ proxy.ChatRequest) (<-chan *proxy.ChatResponse, error) {
+	ch := make(chan *proxy.ChatResponse, len(c.chunks))
+	for _, k := range c.chunks {
+		ch <- k
+	}
+	close(ch)
+	return ch, nil
+}
+
+func (c streamClient) ReasoningField() string { return proxy.ReasoningFieldBudget }
+
+func delta(text, finish string) *proxy.ChatResponse {
+	return &proxy.ChatResponse{Choices: []proxy.Choice{{Delta: proxy.Message{Content: text}, FinishReason: finish}}}
+}
+
+// A streamed question gets response headers at once, so a cloud gateway's header timeout cannot cut off a model that thinks for a minute.
+func TestCompleter_StreamJoinsTheAnswer(t *testing.T) {
+	c := Completer{Client: streamClient{chunks: []*proxy.ChatResponse{delta("[1,", ""), delta("2]", "stop")}}, Model: "m", Stream: true}
+	got, err := c.Complete(context.Background(), "sys", "user")
+	if err != nil || got != "[1,2]" {
+		t.Fatalf("Complete = %q, %v; want [1,2]", got, err)
+	}
+}
+
+// A stream that ends with no finish reason was broken off (a timeout or a dropped connection): its text is not whole and is never returned.
+func TestCompleter_StreamBrokenOffIsCutOff(t *testing.T) {
+	c := Completer{Client: streamClient{chunks: []*proxy.ChatResponse{delta("[1,", "")}}, Model: "m", Stream: true}
+	if _, err := c.Complete(context.Background(), "sys", "user"); !errors.Is(err, ErrCutOff) {
+		t.Fatalf("err = %v, want ErrCutOff", err)
+	}
+}
+
+func TestCompleter_StreamSpentOnThinkingIsOutOfRoom(t *testing.T) {
+	c := Completer{Client: streamClient{chunks: []*proxy.ChatResponse{delta("", "length")}}, Model: "m", Stream: true}
+	if _, err := c.Complete(context.Background(), "sys", "user"); !errors.Is(err, ErrOutOfRoom) {
+		t.Fatalf("err = %v, want ErrOutOfRoom", err)
+	}
+}

@@ -1,4 +1,4 @@
-import type { BriefReading, BriefStarter, BriefWriteStep, FollowMode, SourceGuide, SourceKind, SourceKindInfo, WatchStatus } from '../types/newsroom'
+import type { BriefReading, BriefStarter, BriefWriteStep, FollowMode, NewsroomCoverage, SourceGuide, SourceKind, SourceKindInfo, WatchStatus } from '../types/newsroom'
 import type { ChoiceOption, StatusState } from '../types/ui'
 
 // The words of the Newsroom screens.
@@ -143,6 +143,16 @@ export const FEED_ONLY_WORDS = 'Feed only'
 export const sendsToWords = (channel: string): string => `Sends to ${channel}`
 export const NEVER_CHECKED = 'Not checked yet'
 export const lastCheckedWords = (relative: string): string => `Checked ${relative}`
+/** What a check left unread, dropped or held, one phrase each; empty when it read everything and held nothing back (a source that failed is named by last_problems). */
+export const checkLeftWords = (c: NewsroomCoverage | undefined): string[] => {
+  if (!c) return []
+  const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many)
+  const out: string[] = []
+  if (c.waiting) out.push(`${c.waiting} ${plural(c.waiting, 'source was', 'sources were')} read too recently to read again; ${plural(c.waiting, 'its', 'their')} new posts come at a later check`)
+  if (c.no_text) out.push(`${c.no_text} ${plural(c.no_text, 'post', 'posts')} with no text (profiles, reposts) not shown to the model`)
+  if (c.held) out.push(`${c.held} more new ${plural(c.held, 'post waits', 'posts wait')} for the next check`)
+  return out
+}
 export const updatesWords = (n: number): string => `${n} ${n === 1 ? 'update' : 'updates'}`
 export const runDoneWords = (found: number): string => (found === 0 ? 'Checked: nothing new' : `Checked: ${found} new`)
 

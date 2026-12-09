@@ -17,4 +17,26 @@ describe('NewsroomWatchRow', () => {
     const w = mount(NewsroomWatchRow, { props: { busy: false, watch: watch({ last_status: 'nothing_new' }) } })
     expect(w.find('[data-test="watch-problems"]').exists()).toBe(false)
   })
+
+  it('says nothing about coverage when the last check read every source and held nothing back', () => {
+    const w = mount(NewsroomWatchRow, { props: { busy: false, watch: watch({ last_status: 'nothing_new', last_coverage: { sources: 3, read: 3 } }) } })
+    expect(w.find('[data-test="watch-coverage"]').exists()).toBe(false)
+  })
+
+  it('says what the last check left unread, dropped or held for the next one', () => {
+    const w = mount(NewsroomWatchRow, {
+      props: { busy: false, watch: watch({ last_status: 'nothing_new', last_coverage: { sources: 9, read: 6, waiting: 3, no_text: 12, held: 4 } }) },
+    })
+    const text = w.get('[data-test="watch-coverage"]').text()
+    expect(text).toContain('3 sources were read too recently')
+    expect(text).toContain('12 posts with no text')
+    expect(text).toContain('4 more new posts wait for the next check')
+  })
+
+  it('uses the singular for one post', () => {
+    const w = mount(NewsroomWatchRow, { props: { busy: false, watch: watch({ last_coverage: { sources: 1, read: 1, no_text: 1, held: 1 } }) } })
+    const text = w.get('[data-test="watch-coverage"]').text()
+    expect(text).toContain('1 post with no text')
+    expect(text).toContain('1 more new post waits')
+  })
 })
