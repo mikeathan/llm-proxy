@@ -62,3 +62,34 @@ func TestCompleter_EmptyAnswerIsAnError(t *testing.T) {
 		t.Errorf("a real answer must pass through, got %q, %v", out, err)
 	}
 }
+
+// An empty answer that stopped on the token limit is the model thinking its whole allowance away, which the owner can fix; any other empty answer is not.
+type lengthClient struct{ replyClient }
+
+func (lengthClient) Chat(context.Context, proxy.ChatRequest) (*proxy.ChatResponse, error) {
+	return &proxy.ChatResponse{Choices: []proxy.Choice{{FinishReason: "length"}}}, nil
+}
+
+func TestCompleter_EmptyAnswerOnTheTokenLimitIsOutOfRoom(t *testing.T) {
+	c := Completer{Client: lengthClient{}, Model: "m"}
+	if _, err := c.Complete(context.Background(), "sys", "user"); !errors.Is(err, ErrOutOfRoom) {
+		t.Fatalf("err = %v, want ErrOutOfRoom", err)
+	}
+}
+
+// A cut-off answer is returned as it came unless the caller needs a whole one.
+func TestCompleter_CutOffAnswerIsRejectedOnlyWhenAsked(t *testing.T) {
+	cut := cutClient{}
+	if out, err := (Completer{Client: cut, Model: "m"}).Complete(context.Background(), "s", "u"); err != nil || out != `{"a":` {
+		t.Errorf("default: got %q, %v", out, err)
+	}
+	if _, err := (Completer{Client: cut, Model: "m", RejectCutOff: true}).Complete(context.Background(), "s", "u"); !errors.Is(err, ErrCutOff) {
+		t.Errorf("RejectCutOff: err = %v, want ErrCutOff", err)
+	}
+}
+
+type cutClient struct{ replyClient }
+
+func (cutClient) Chat(context.Context, proxy.ChatRequest) (*proxy.ChatResponse, error) {
+	return &proxy.ChatResponse{Choices: []proxy.Choice{{FinishReason: "length", Message: proxy.Message{Content: `{"a":`}}}}, nil
+}

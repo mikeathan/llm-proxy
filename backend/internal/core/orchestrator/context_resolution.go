@@ -71,6 +71,20 @@ func ResolveLocalContext(cfg *models.ModelConfig) int {
 	return defaultLocalContextLength
 }
 
+// ContextWindow is the window a call to this model can fill, and whether it is known. A local model's is the window its server serves (never a
+// guess from a cloud table); a cloud model's is the one its provider publishes, and is not known when only a last-resort tier default matched, so a
+// caller can leave such a model unrestricted.
+func ContextWindow(cfg models.ModelConfig) (int, bool) {
+	class := cfg.WorkloadClass
+	if class == "" {
+		class = classifyWorkload(cfg)
+	}
+	if class == models.WorkloadLocal {
+		return ResolveLocalContext(&cfg), true
+	}
+	return resolvePublishedContext(cfg)
+}
+
 // DropStoredServingContext clears the stored serving window (Metadata.Nctx) of a model this app launches whose launch
 // args set its window: until its server answers, the args are the window (ResolveLocalContext then reads them), and the
 // live report replaces them when it does (ReconcileLocalServingContext, in memory). A stored n_ctx on such a model is a

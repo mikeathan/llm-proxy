@@ -100,3 +100,14 @@ func TestDropStoredServingContext(t *testing.T) {
 		}
 	})
 }
+
+// A local model's window is what its server serves, and always known; a local model is never sized from a cloud table.
+func TestContextWindow_LocalIsServedAndKnown(t *testing.T) {
+	cfg := models.ModelConfig{Name: "m", WorkloadClass: models.WorkloadLocal, Metadata: &models.ModelMetadata{Nctx: 16384}}
+	if got, known := ContextWindow(cfg); got != 16384 || !known {
+		t.Errorf("served window: got %d, %v", got, known)
+	}
+	if got, known := ContextWindow(models.ModelConfig{Name: "m", WorkloadClass: models.WorkloadLocal}); got != defaultLocalContextLength || !known {
+		t.Errorf("no metadata: got %d, %v", got, known)
+	}
+}

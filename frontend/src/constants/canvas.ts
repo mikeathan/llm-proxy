@@ -29,7 +29,6 @@ export const CANVAS_PINNED_LABEL = 'Pinned'
 export const CANVAS_SOURCE_LABEL = 'Source'
 export const CANVAS_MERMAID_FAILED = 'The diagram could not be drawn. Its source is below.'
 export const sceneSkippedNote = (n: number) => `${n} ${n === 1 ? 'object' : 'objects'} with no known shape ${n === 1 ? 'was' : 'were'} left out.`
-export const sceneCroppedNote = (n: number) => `${n} far-off ${n === 1 ? 'object is' : 'objects are'} outside the picture.`
 export const CANVAS_SCENE_NO_WEBGL = 'This browser cannot draw 3D scenes.'
 /** The scene picture's size in pixels, its field of view and its light's colour. */
 export const SCENE_VIEW = { width: 1040, height: 650, fov: 45, sun: 0xffffff } as const

@@ -13,6 +13,10 @@ import (
 var (
 	errNoChoices = errors.New("the model returned no choices")
 	errNoAnswer  = errors.New("the model returned no answer")
+	// ErrOutOfRoom is an empty answer whose generation stopped on the token limit: the model spent its whole allowance thinking.
+	ErrOutOfRoom = errors.New("the model used its whole allowance thinking and wrote no answer")
+	// ErrCutOff is an answer that stopped on the token limit part-way: its text is not whole, so it is not returned.
+	ErrCutOff = errors.New("the answer was cut off at the model's limit")
 )
 
 // Completer asks a model one non-streaming, tool-free question: the memory review, the timeline summary and the next steps after a
@@ -22,6 +26,8 @@ type Completer struct {
 	Model       string
 	MaxTokens   int
 	Temperature float64
+	// RejectCutOff fails an answer that stopped on the token limit (ErrCutOff) instead of returning its text, for a caller that needs a whole answer.
+	RejectCutOff bool
 }
 
 // Complete returns the model's answer. An empty answer is an error: a thinking model can spend the whole allowance reasoning.
@@ -45,7 +51,13 @@ func (c Completer) Complete(ctx context.Context, system, user string) (string, e
 	}
 	content := resp.Choices[0].Message.Content
 	if strings.TrimSpace(content) == "" {
+		if resp.Choices[0].FinishReason == "length" {
+			return "", ErrOutOfRoom
+		}
 		return "", errNoAnswer
+	}
+	if c.RejectCutOff && resp.Choices[0].FinishReason == "length" {
+		return "", ErrCutOff
 	}
 	return content, nil
 }

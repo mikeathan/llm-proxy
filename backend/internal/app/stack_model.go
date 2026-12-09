@@ -3,11 +3,12 @@ package app
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"llm-proxy-stacks/sdk"
 
-	"llm-proxy/internal/core/assistant/reasoning"
+	"llm-proxy/internal/core/chat"
+	"llm-proxy/internal/core/llm/providers"
+	"llm-proxy/internal/core/orchestrator"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/stackport"
 	"llm-proxy/internal/platform/logging"
@@ -15,10 +16,10 @@ import (
 )
 
 // What a stack's model call asks of the model (ADR-0071): a short, plain answer and no thinking, as the memory review's call does.
-const (
-	stackModelMaxTokens   = 2000
-	stackModelTemperature = 0.2
-)
+// How much it may write is sized per call from the model's own window and output cap (chat.OneShotAllowance): a cloud reasoning model counts its
+// thinking against the allowance, and a fixed 2000 left it no room, so the newsroom's watches failed for days; a small local window must not be given
+// more than it has.
+const stackModelTemperature = 0.2
 
 // stackModelPort builds the Model port a stack with the given id is handed: the owner's configured model answers one tool-free question, while the
 // module's switch is on, up to the daily limit the owner set (limit; nil means the default). Only a stack whose manifest requires PortModel is given it (checkPorts).
@@ -57,26 +58,50 @@ func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (s
 	if err != nil {
 		return stackport.ModelAnswer{}, err
 	}
-	req := proxy.ChatRequest{
-		Model:       model,
-		Messages:    []proxy.Message{{Role: proxy.SystemRole, Content: system}, {Role: proxy.UserRole, Content: user}},
-		MaxTokens:   stackModelMaxTokens,
-		Temperature: stackModelTemperature,
-	}
-	if client.ReasoningField() == proxy.ReasoningFieldThinkTokens {
-		reasoning.DisableThinking(&req)
+	allowance, err := s.stackModelAllowance(model, len(system)+len(user))
+	if err != nil {
+		return stackport.ModelAnswer{}, stackModelCause(model, err)
 	}
 	// The model has loaded: only the call itself is held to the port's own time, so a slow start cannot eat it.
 	callCtx, cancel := context.WithTimeout(ctx, stackport.ModelTimeout)
 	defer cancel()
-	resp, err := client.Chat(callCtx, req)
+	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true}.Complete(callCtx, system, user)
 	if err != nil {
-		return stackport.ModelAnswer{}, err
+		return stackport.ModelAnswer{}, stackModelCause(model, err)
 	}
-	if len(resp.Choices) == 0 || strings.TrimSpace(resp.Choices[0].Message.Content) == "" {
-		return stackport.ModelAnswer{}, errors.New("the model returned no answer")
+	return stackport.ModelAnswer{Text: text, Local: s.modelIsLocal(model)}, nil
+}
+
+// stackModelAllowance is what the model may write for a question of promptBytes: its own output cap, as far as its window leaves room.
+func (s *AppServices) stackModelAllowance(model string, promptBytes int) (int, error) {
+	cfg, known := s.ModelConfig(model)
+	if !known {
+		return chat.OneShotAllowance(0, 0, promptBytes)
 	}
-	return stackport.ModelAnswer{Text: resp.Choices[0].Message.Content, Local: s.modelIsLocal(model)}, nil
+	window, _ := orchestrator.ContextWindow(cfg)
+	return chat.OneShotAllowance(window, orchestrator.ResolveOutputCap(cfg), promptBytes)
+}
+
+// stackModelCause names why a call failed, as one of the port's causes, and logs it for the owner: the port tells a stack only a fixed sentence, but the
+// owner needs to know whether the key, the limit, the connection or the model's own answer is at fault. The provider's own words are never kept.
+func stackModelCause(model string, err error) error {
+	cause := stackport.ErrModelFailed
+	var httpErr *proxy.LLMHTTPError
+	var overflow *providers.ContextOverflowError
+	switch {
+	case errors.Is(err, chat.ErrOutOfRoom):
+		cause = stackport.ErrModelOutOfRoom
+	case errors.Is(err, chat.ErrCutOff):
+		cause = stackport.ErrModelCutOff
+	case errors.Is(err, chat.ErrTooLong), errors.As(err, &overflow):
+		cause = stackport.ErrModelNoRoom
+	case errors.As(err, &httpErr) && (httpErr.StatusCode == 401 || httpErr.StatusCode == 403):
+		cause = stackport.ErrModelRefused
+	case errors.As(err, &httpErr) && httpErr.StatusCode == 429:
+		cause = stackport.ErrModelRateLimited
+	}
+	logging.Warn("stack model call failed", "model", model, "cause", cause.Error())
+	return cause
 }
 
 var _ stacksdk.Model = (*stackport.Model)(nil)
