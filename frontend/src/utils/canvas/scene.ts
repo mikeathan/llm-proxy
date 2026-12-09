@@ -1,5 +1,5 @@
-import { CANVAS_MIN_SIZE, SCENE_MAX_SPEED, SCENE_COLOR, SCENE_SHAPE_ALIASES, SCENE_DEFAULT_CAMERA, SCENE_DEFAULT_COLOR, SCENE_DEFAULT_SIZE, SCENE_LIMIT, SCENE_MAX_OBJECTS, SCENE_ORIGIN, SCENE_SHAPES } from '../../constants/canvas'
-import type { Scene, SceneObject, SceneResult, SceneShape, Vec3 } from '../../types/canvas'
+import { CANVAS_MIN_SIZE, SCENE_DEFAULT_LIGHTING, SCENE_DEFAULT_MATERIAL, SCENE_LIGHTINGS, SCENE_LIGHTING_ALIASES, SCENE_MATERIALS, SCENE_MATERIAL_ALIASES, SCENE_MIN_OPACITY, SCENE_MAX_SPEED, SCENE_COLOR, SCENE_SHAPE_ALIASES, SCENE_DEFAULT_CAMERA, SCENE_DEFAULT_COLOR, SCENE_DEFAULT_SIZE, SCENE_LIMIT, SCENE_MAX_OBJECTS, SCENE_ORIGIN, SCENE_SHAPES } from '../../constants/canvas'
+import type { Scene, SceneLighting, SceneMaterial, SceneObject, SceneResult, SceneShape, Vec3 } from '../../types/canvas'
 
 // A scene is data, never code: the model describes solids as JSON and this checks every field into a fixed shape. Unknown
 // fields are dropped, an object with no known shape is left out (the rest are drawn), numbers are clamped, colours are a hex value or a colour word, and the count of solids is bounded.
@@ -38,6 +38,24 @@ function shapeOf(raw: Record<string, unknown>): SceneShape | null {
   return SCENE_SHAPES.includes(shape as SceneShape) ? (shape as SceneShape) : null
 }
 
+/** A word the model wrote, in any case, as one of `words` (or through `aliases`); only own entries count, so a word like "constructor" is never a hit. Anything else is null. */
+function word<T extends string>(v: unknown, words: readonly T[], aliases: Readonly<Record<string, string>>): T | null {
+  if (typeof v !== 'string') return null
+  const w = v.trim().toLowerCase()
+  const named = Object.hasOwn(aliases, w) ? (aliases[w] as string) : w
+  return (words as readonly string[]).includes(named) ? (named as T) : null
+}
+
+/** A surface the scene knows, else the usual satin. */
+const material = (v: unknown): SceneMaterial => word(v, SCENE_MATERIALS, SCENE_MATERIAL_ALIASES) ?? SCENE_DEFAULT_MATERIAL
+const lighting = (v: unknown): SceneLighting => word(v, SCENE_LIGHTINGS, SCENE_LIGHTING_ALIASES) ?? SCENE_DEFAULT_LIGHTING
+
+/** Whether solids stand on a ground: yes unless the model wrote false (or the word, or 0). */
+const ground = (v: unknown): boolean => !(v === false || v === 0 || (typeof v === 'string' && /^(false|no|none|off)$/i.test(v.trim())))
+
+/** An opacity from SCENE_MIN_OPACITY to 1; a number out of range is held to it, anything else is solid. */
+const opacity = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(SCENE_MIN_OPACITY, Math.min(1, v)) : 1)
+
 function object(raw: unknown): SceneObject | null {
   if (!isRecord(raw)) return null
   const shape = shapeOf(raw)
@@ -50,6 +68,8 @@ function object(raw: unknown): SceneObject | null {
     color: color(raw.color),
     spin: spin(raw.spin),
     orbit: speed(raw.orbit),
+    material: material(raw.material),
+    opacity: opacity(raw.opacity),
   }
 }
 
@@ -85,6 +105,6 @@ export function parseScene(source: string): SceneResult {
   const drawn = objects.filter((o): o is SceneObject => o !== null)
   if (drawn.length === 0) return { ok: false, problem: `Each object needs a shape: ${SCENE_SHAPES.join(', ')}.` }
   const background = typeof record.background === 'string' && SCENE_COLOR.test(record.background) ? record.background : null
-  const scene: Scene = { background, camera: vec3(record.camera, SCENE_DEFAULT_CAMERA), objects: drawn, skipped: objects.length - drawn.length }
+  const scene: Scene = { background, camera: vec3(record.camera, SCENE_DEFAULT_CAMERA), lighting: lighting(record.lighting), ground: ground(record.ground), objects: drawn, skipped: objects.length - drawn.length }
   return { ok: true, scene }
 }

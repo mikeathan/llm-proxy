@@ -1,3 +1,5 @@
+import type { Material } from 'three'
+
 /** What a canvas can draw (ADR-0124): an SVG picture, a Mermaid diagram, or a declarative 3D scene. */
 export type CanvasKind = 'svg' | 'mermaid' | 'scene'
 
@@ -14,6 +16,15 @@ export type CanvasSegment =
 
 export type SceneShape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane'
 
+/** A surface a model may name; `satin` is what a solid with no (or an unknown) material word gets, and is not a word the model is taught. */
+export type SceneMaterial = 'satin' | 'matte' | 'glossy' | 'metal' | 'glass' | 'glow'
+
+/** A solid's material (a three.js material) and whether it casts and receives shadows. */
+export interface Surfaced { material: Material; castShadow: boolean; receiveShadow: boolean }
+
+/** The light a scene may be seen in. */
+export type SceneLighting = 'studio' | 'sunset' | 'night'
+
 export type Vec3 = readonly [number, number, number]
 
 /** One solid in a scene. Sizes are in scene units; rotation is in degrees. */
@@ -27,12 +38,18 @@ export interface SceneObject {
   spin: Vec3
   /** Degrees per second round the vertical axis through the origin; a live view moves the solid along that circle. 0 is still. */
   orbit: number
+  material: SceneMaterial
+  /** 0.1 to 1; below 1 the solid is see-through whatever its material. */
+  opacity: number
 }
 
 /** A checked scene: only these fields ever reach the renderer, never model text as code. */
 export interface Scene {
   background: string | null
   camera: Vec3
+  lighting: SceneLighting
+  /** Whether the solids stand on a ground that catches their shadows. */
+  ground: boolean
   objects: SceneObject[]
   /** How many objects had no known shape and were left out. */
   skipped: number

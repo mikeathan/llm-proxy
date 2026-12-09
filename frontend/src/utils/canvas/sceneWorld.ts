@@ -1,6 +1,9 @@
-import { Box3, BoxGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, AmbientLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene as ThreeScene, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three'
-import { CANVAS_MIN_SIZE, SCENE_FRAME_MARGIN, SCENE_FRAME_MIN_OBJECTS, SCENE_FRAME_OUTLIER, SCENE_VIEW } from '../../constants/canvas'
+import { Box3, BoxGeometry, ConeGeometry, CylinderGeometry, Mesh, PerspectiveCamera, PlaneGeometry, Scene as ThreeScene, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry } from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { CANVAS_MIN_SIZE, SCENE_FRAME_MARGIN, SCENE_FRAME_MIN_OBJECTS, SCENE_FRAME_OUTLIER, SCENE_HEAVY_OBJECTS, SCENE_VIEW } from '../../constants/canvas'
 import type { Scene, SceneObject, Vec3 } from '../../types/canvas'
+import { stageScene } from './sceneLook'
+import { surfaceOf } from './sceneMaterials'
 
 // A checked scene (parseScene) built into a three.js world and framed by a camera. The one place that knows how a scene's
 // data becomes solids, shared by the still picture (sceneRender) and the live view (liveScene).
@@ -10,14 +13,20 @@ export const DEG = Math.PI / 180
 /** A solid that moves in a live view: where it starts, and its speeds. */
 interface Mover { mesh: Mesh; base: Vector3; rotation: Vec3; spin: Vec3; orbit: number }
 
-function geometry(o: SceneObject): BufferGeometry {
+/** How round a solid is drawn. A crowded scene keeps the coarse counts: a shadow pass over hundreds of fine solids is too much for a phone. */
+interface Detail { round: number; sphere: [number, number]; side: number; torus: [number, number] }
+const FINE: Detail = { round: 4, sphere: [64, 32], side: 64, torus: [32, 96] }
+const COARSE: Detail = { round: 0, sphere: [32, 16], side: 32, torus: [16, 48] }
+
+function geometry(o: SceneObject, d: Detail): BufferGeometry {
   const [x, y, z] = o.size
   switch (o.shape) {
-    case 'box': return new BoxGeometry(x, y, z)
-    case 'sphere': return new SphereGeometry(x / 2, 32, 16)
-    case 'cylinder': return new CylinderGeometry(x / 2, x / 2, y, 32)
-    case 'cone': return new ConeGeometry(x / 2, y, 32)
-    case 'torus': return new TorusGeometry(x / 2, Math.min(y / 2, x / 8), 16, 48)
+    // A box has softened edges that catch the light; the radius is a small part of its thinnest side, so a slab stays a slab.
+    case 'box': return d.round ? new RoundedBoxGeometry(x, y, z, d.round, 0.08 * Math.min(x, y, z)) : new BoxGeometry(x, y, z)
+    case 'sphere': return new SphereGeometry(x / 2, d.sphere[0], d.sphere[1])
+    case 'cylinder': return new CylinderGeometry(x / 2, x / 2, y, d.side)
+    case 'cone': return new ConeGeometry(x / 2, y, d.side)
+    case 'torus': return new TorusGeometry(x / 2, Math.min(y / 2, x / 8), d.torus[0], d.torus[1])
     case 'plane': return new PlaneGeometry(x, y)
   }
 }
@@ -31,11 +40,16 @@ export function buildWorld(scene: Scene): { world: ThreeScene; dispose: () => vo
   const world = new ThreeScene()
   const disposables: { dispose(): void }[] = []
   const movers: Mover[] = []
+  const solids: Mesh[] = []
+  const detail = scene.objects.length > SCENE_HEAVY_OBJECTS ? COARSE : FINE
   for (const o of scene.objects) {
-    const geo = geometry(o)
-    const material = new MeshStandardMaterial({ color: new Color(o.color), side: o.shape === 'plane' ? DoubleSide : FrontSide })
+    const geo = geometry(o, detail)
+    const { material, castShadow, receiveShadow } = surfaceOf(o)
     disposables.push(geo, material)
     const mesh = new Mesh(geo, material)
+    mesh.castShadow = castShadow
+    mesh.receiveShadow = receiveShadow
+    solids.push(mesh)
     mesh.position.set(...o.position)
     mesh.rotation.set(o.rotation[0] * DEG, o.rotation[1] * DEG, o.rotation[2] * DEG)
     // An orbit round the vertical axis moves nothing that stands on the axis.
@@ -50,9 +64,8 @@ export function buildWorld(scene: Scene): { world: ThreeScene; dispose: () => vo
     if (mesh.userData.moves) movers.push({ mesh, base: mesh.position.clone(), rotation: o.rotation, spin: o.spin, orbit })
     world.add(mesh)
   }
-  const sun = new DirectionalLight(SCENE_VIEW.sun, 2.2)
-  sun.position.set(5, 10, 7)
-  world.add(sun, new AmbientLight(SCENE_VIEW.sun, 0.8))
+  // The lights and the ground are fitted to the solids' own frame, so they are staged after the solids are in the world.
+  disposables.push(...stageScene(world, scene, frameOf(world), solids))
   const pose = (t: number) => {
     for (const m of movers) {
       const a = m.orbit * DEG * t
@@ -78,8 +91,10 @@ const sweepReach = (m: Mesh, centre: Vector3) => Math.hypot(Math.hypot(centre.x,
  * scene (a grid, a row) has no solid that far out and is framed whole.
  */
 export function frameOf(world: ThreeScene): { centre: Vector3; radius: number; cropped: number } {
-  const meshes = world.children.filter((c): c is Mesh => c instanceof Mesh)
-  const whole = new Box3().setFromObject(world)
+  // The solids only: the ground and the lights are staged for the frame, they do not set it.
+  const meshes = world.children.filter((c): c is Mesh => c instanceof Mesh && !c.userData.stage)
+  const whole = new Box3()
+  for (const m of meshes) whole.union(new Box3().setFromObject(m))
   // A solid that moves is framed as everything it sweeps (an orbit's whole circle, a spin's whole sphere), not where it starts, or it would leave the picture as it moves.
   for (const m of meshes) {
     if (!m.userData.moves) continue

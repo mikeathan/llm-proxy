@@ -1,5 +1,10 @@
 {
   "list": "objects",
+  "scene_fields": [
+    "background",
+    "lighting",
+    "ground"
+  ],
   "fields": [
     "shape",
     "size",
@@ -7,7 +12,9 @@
     "rotation",
     "color",
     "spin",
-    "orbit"
+    "orbit",
+    "material",
+    "opacity"
   ],
   "shapes": [
     "box",
@@ -34,5 +41,48 @@
     "disc": "cylinder",
     "disk": "cylinder",
     "pyramid": "cone"
+  },
+  "materials": [
+    "matte",
+    "glossy",
+    "metal",
+    "glass",
+    "glow"
+  ],
+  "material_aliases": {
+    "rough": "matte",
+    "flat": "matte",
+    "shiny": "glossy",
+    "plastic": "glossy",
+    "polished": "glossy",
+    "ceramic": "glossy",
+    "metallic": "metal",
+    "chrome": "metal",
+    "steel": "metal",
+    "transparent": "glass",
+    "clear": "glass",
+    "crystal": "glass",
+    "emissive": "glow",
+    "neon": "glow",
+    "lamp": "glow",
+    "light": "glow"
+  },
+  "lightings": [
+    "studio",
+    "sunset",
+    "night"
+  ],
+  "lighting_aliases": {
+    "default": "studio",
+    "day": "studio",
+    "daylight": "studio",
+    "bright": "studio",
+    "dusk": "sunset",
+    "evening": "sunset",
+    "warm": "sunset",
+    "dawn": "sunset",
+    "dark": "night",
+    "moon": "night",
+    "moonlight": "night"
   }
 }

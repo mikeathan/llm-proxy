@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { SCENE_AUTO_SPIN, SCENE_FIT_MAX, SCENE_FRAME_ASPECT, SCENE_LIVE_MAX, SCENE_VIEW, SCENE_ZOOM_MAX, SCENE_ZOOM_MIN } from '../../constants/canvas'
 import type { ContextOwner, LiveScene, Scene } from '../../types/canvas'
 import { ContextPool } from './liveContexts'
+import { attachEnvironment, configureRenderer, releaseEnvironment } from './sceneLook'
 import { buildWorld, DEG, placeCamera } from './sceneWorld'
 
 // A scene drawn live: dragged to orbit (mouse, touch and pen through OrbitControls) and, unless the person asked for reduced motion,
@@ -12,7 +13,11 @@ import { buildWorld, DEG, placeCamera } from './sceneWorld'
 /** The longest time one frame may advance the scene, in seconds, so a slow frame or a resumed tab does not jump. */
 const MAX_STEP = 0.1
 
-const pool = new ContextPool(() => new WebGLRenderer({ antialias: true, alpha: true }), SCENE_LIVE_MAX)
+const pool = new ContextPool(() => {
+  const gl = new WebGLRenderer({ antialias: true, alpha: true })
+  configureRenderer(gl)
+  return gl
+}, SCENE_LIVE_MAX)
 
 /** Calls `retry` once a context may be free; answers how to stop waiting. */
 export const waitForSlot = (retry: () => void) => pool.wait(retry)
@@ -111,6 +116,7 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     disposeWorld()
     const built = buildWorld(next)
     world = built.world
+    attachEnvironment(world, gl!)
     disposeWorld = built.dispose
     pose = built.pose
     t = 0
@@ -147,6 +153,7 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     canvas.remove()
     if (lost) {
       // A lost renderer is not lent again: free what it holds before the pool makes a new one.
+      releaseEnvironment(gl!)
       gl!.dispose()
       pool.drop(gl!)
     } else pool.release(gl!)

@@ -36,13 +36,18 @@ func TestRenderPlaceholders_SceneLineNamesEveryShape(t *testing.T) {
 		}
 	}
 	c := sceneContractOnce()
-	want := `{"` + c.List + `":[{` + strings.Join(c.Fields, ",") + `}]}`
+	want := `{` + strings.Join(c.SceneFields, ",") + `,"` + c.List + `":[{` + strings.Join(c.Fields, ",") + `}]}`
 	if !strings.Contains(out, want) {
 		t.Errorf("General profile lacks the scene format %s", want)
 	}
 	for _, shape := range c.Shapes {
 		if !strings.Contains(out, shape) {
 			t.Errorf("General profile does not name the shape %q", shape)
+		}
+	}
+	for _, word := range append(append([]string{}, c.Materials...), c.Lightings...) {
+		if !strings.Contains(out, word) {
+			t.Errorf("General profile does not name the material or lighting %q", word)
 		}
 	}
 }
