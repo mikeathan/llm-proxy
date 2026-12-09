@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SCENE_LIGHTING_ALIASES, SCENE_LIGHTINGS, SCENE_MATERIAL_ALIASES, SCENE_MATERIALS, SCENE_SHAPE_ALIASES, SCENE_SHAPES } from '../../../constants/canvas'
+import { SCENE_TOPIC_SHAPES, SCENE_LIGHTING_ALIASES, SCENE_LIGHTINGS, SCENE_MATERIAL_ALIASES, SCENE_MATERIALS, SCENE_SHAPE_ALIASES, SCENE_SHAPES } from '../../../constants/canvas'
 import { parseScene } from '../../../utils/canvas/scene'
 
 // The scene format the model is taught comes from one contract (backend/.../prompts/scene_contract.json), put into the General profile
 // through {{scene_format}} and {{scene_shapes}}. This holds the canvas to the same words: when either side changes alone, this fails.
 const PROMPTS = resolve(__dirname, '../../../../../backend/internal/core/assistant/prompts')
-const contract = JSON.parse(readFileSync(resolve(PROMPTS, 'scene_contract.json'), 'utf8')) as { list: string; scene_fields: string[]; fields: string[]; shapes: string[]; aliases: Record<string, string>; materials: string[]; material_aliases: Record<string, string>; lightings: string[]; lighting_aliases: Record<string, string> }
+const contract = JSON.parse(readFileSync(resolve(PROMPTS, 'scene_contract.json'), 'utf8')) as { list: string; scene_fields: string[]; fields: string[]; shapes: string[]; aliases: Record<string, string>; materials: string[]; material_aliases: Record<string, string>; lightings: string[]; lighting_aliases: Record<string, string>; topics: { name: string; shapes: string[]; fields: string[]; use: string; example: Record<string, unknown> }[] }
 
 describe('scene contract shared with the prompt', () => {
   it('the profile takes the format and the shapes from the contract, not from literals', () => {
@@ -55,5 +55,21 @@ describe('scene contract shared with the prompt', () => {
     const words = [...contract.shapes, ...Object.keys(contract.aliases)]
     const all = parseScene(JSON.stringify({ [contract.list]: words.map((shape) => ({ shape })) }))
     expect(all.ok && all.scene.objects.map((o) => o.shape)).toEqual([...contract.shapes, ...Object.values(contract.aliases)])
+  })
+  it('the canvas knows exactly the extra shapes of the contract topics', () => {
+    expect([...SCENE_TOPIC_SHAPES]).toEqual(contract.topics.flatMap((t) => t.shapes))
+  })
+  it('every topic teaches the words it uses, and its example draws as taught', () => {
+    for (const t of contract.topics) {
+      for (const word of [...t.shapes, ...t.fields]) expect(t.use, `${t.name} names ${word}`).toContain(word)
+      const r = parseScene(JSON.stringify({ [contract.list]: [t.example] }))
+      expect(r.ok, t.name).toBe(true)
+      if (!r.ok) continue
+      expect(r.scene.skipped, t.name).toBe(0)
+      const want = t.shapes[0]
+      // A chart is expanded into a group of its parts; a path is a field of an ordinary solid.
+      const drawn = r.scene.objects[0]!
+      expect(drawn.shape, t.name).toBe(want === 'chart' ? 'group' : (want ?? String(t.example.shape)))
+    }
   })
 })

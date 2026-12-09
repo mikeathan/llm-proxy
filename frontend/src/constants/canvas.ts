@@ -11,6 +11,20 @@ export const CANVAS_MAX_SOURCE = 256000
 /** A scene's most solids. */
 export const SCENE_MAX_OBJECTS = 200
 export const SCENE_SHAPES: readonly SceneShape[] = ['box', 'sphere', 'cylinder', 'cone', 'torus', 'plane']
+/** The extra shapes a message about a scene is taught (the contract's topics); `chart` is expanded into a group when the scene is read. */
+export const SCENE_TOPIC_SHAPES: readonly string[] = ['group', 'text', 'extrude', 'lathe', 'tube', 'chart']
+/** How deep groups nest, how long a label is, how many labels, and the longest outline, curve, path and chart. */
+export const SCENE_MAX_DEPTH = 3
+export const SCENE_MAX_TEXT = 40
+export const SCENE_MAX_LABELS = 50
+export const SCENE_MAX_POINTS = 64
+export const SCENE_MAX_PATH = 32
+export const SCENE_MAX_VALUES = 50
+/** A lap of a path takes this long (seconds) unless the scene says; it is held between the least and the most. */
+export const SCENE_PATH_DURATION = { fallback: 8, min: 1, max: 600 } as const
+export const SCENE_LABEL_COLOR = '#ffffff'
+/** A pie's wedges and a bar chart's bars take these in turn unless the chart names a colour. */
+export const SCENE_CHART_COLORS: readonly string[] = ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f', '#edc948', '#b07aa1', '#ff9da7']
 /** From this many solids a scene is drawn with the coarse round counts (no rounded boxes, fewer segments). */
 export const SCENE_HEAVY_OBJECTS = 60
 /** The surface words a model is taught (backend/.../prompts/scene_contract.json holds the same, scenePrompt.test.ts checks); a solid with none is `satin`. */

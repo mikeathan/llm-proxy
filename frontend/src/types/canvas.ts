@@ -15,6 +15,8 @@ export type CanvasSegment =
   | { type: 'canvas'; kind: CanvasKind; source: string }
 
 export type SceneShape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane'
+  /** Extras taught only to a message about a scene (ADR-0129); `wedge` is made only by a pie chart, never named by a model. */
+  | 'group' | 'text' | 'extrude' | 'lathe' | 'tube' | 'wedge'
 
 /** A surface a model may name; `satin` is what a solid with no (or an unknown) material word gets, and is not a word the model is taught. */
 export type SceneMaterial = 'satin' | 'matte' | 'glossy' | 'metal' | 'glass' | 'glow'
@@ -41,6 +43,28 @@ export interface SceneObject {
   material: SceneMaterial
   /** 0.1 to 1; below 1 the solid is see-through whatever its material. */
   opacity: number
+  /** A group's solids, placed in the group's own frame. */
+  children?: SceneObject[]
+  /** A label's words (clean, at most SCENE_MAX_TEXT characters); its `size[0]` is the letter height. */
+  text?: string
+  /** An outline [x, z] (extrude), a profile [radius, height] (lathe) or a curve [x, y, z] (tube). */
+  points?: number[][]
+  /** How far an extruded outline is lifted (up). */
+  depth?: number
+  /** A tube's radius. */
+  radius?: number
+  /** A smooth closed loop the solid glides along, and how long one lap takes in seconds. */
+  path?: Vec3[]
+  duration?: number
+  /** A pie wedge: where it starts and how far it goes, in radians round the vertical axis. */
+  arc?: readonly [number, number]
+}
+
+/** What one parse may still take: solids left (every group member and chart part counts), labels left, and what was left out. */
+export interface ParseBudget {
+  left: number
+  labels: number
+  skipped: number
 }
 
 /** A checked scene: only these fields ever reach the renderer, never model text as code. */
