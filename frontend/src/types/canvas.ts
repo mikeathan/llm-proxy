@@ -48,6 +48,12 @@ export type CanvasImage = { ok: true; url: string; note?: string } | { ok: false
 export interface LiveScene {
   /** Turns the view by this many degrees around the vertical axis (the Turn buttons). */
   turn(degrees: number): void
+  /** Zooms by this factor (above 1 closer, below 1 farther), within the limits set round the framed distance; a button press stops the auto-turn. */
+  zoom(factor: number): void
+  /** Back to the framed view, turning by itself again where motion is allowed. */
+  reset(): void
+  /** The expanded view takes the whole window: one finger turns it any way, a plain wheel zooms. Inline, a vertical swipe and a plain wheel belong to the page. */
+  setExpanded(on: boolean): void
   /** The view as it is now, as a PNG address (what Download saves). */
   snapshot(): string
   /** Shows another scene on the same context (the source changed). */

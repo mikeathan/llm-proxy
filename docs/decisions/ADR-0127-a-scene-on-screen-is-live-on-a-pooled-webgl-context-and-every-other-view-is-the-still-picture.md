@@ -17,7 +17,7 @@ mesh, encode a 1040x650 PNG) stutters on a phone and, kept in the picture cache,
 
 ## Decision
 1. **A scene on screen is live** (`utils/canvas/liveScene.ts`): three.js with `OrbitControls` (mouse, touch, pen), a slow auto-turn until touched (off under
-   `prefers-reduced-motion`), zoom off (it takes the wheel from the chat) and `touch-action: pan-y` (a vertical swipe still scrolls the page).
+   `prefers-reduced-motion`), zoom that does not take the page (amended 2026-12-09: it was first off because a plain wheel would take the chat's scroll; now Ctrl/⌘ + wheel, a trackpad pinch, two fingers and the buttons zoom, and a plain wheel still scrolls the page, the way embedded maps do) and `touch-action: pan-y` (a vertical swipe still scrolls the page; expanded, the view owns every gesture).
 2. **Contexts are pooled** (`utils/canvas/liveContexts.ts`): at most `SCENE_LIVE_MAX` (2) are ever made and then lent. A view that leaves the screen pauses and keeps its context;
    a view that needs one when none is free takes it from the view that has been off screen longest; a view that finds all in use on screen waits for a release;
    a lost context is dropped. One `end()` is the only exit of a view, and the owner (`useLiveScene`) shows the still again whenever it runs.

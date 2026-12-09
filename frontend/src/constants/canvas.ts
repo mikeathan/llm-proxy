@@ -40,7 +40,25 @@ export const SCENE_MAX_SPEED = 360
 export const SCENE_LIVE_MAX = 2
 /** A turn button moves the view this many degrees. */
 export const SCENE_TURN_STEP = 45
-export const SCENE_DRAG_HINT = '3D scene: drag to turn it, or use the Turn buttons'
+export const SCENE_DRAG_HINT = '3D scene: drag to turn it, pinch or use the buttons to zoom'
+/** A zoom button scales the distance by this; the view may come to SCENE_ZOOM_MIN and go to SCENE_ZOOM_MAX times the framed distance. */
+export const SCENE_ZOOM_STEP = 1.25
+export const SCENE_ZOOM_MIN = 0.25
+export const SCENE_ZOOM_MAX = 3
+/** The aspect the scene is framed for; a narrower view (a phone held upright) is pulled back by the ratio, up to SCENE_FIT_MAX, so the sides are not cut off. */
+export const SCENE_FRAME_ASPECT = SCENE_VIEW.width / SCENE_VIEW.height
+export const SCENE_FIT_MAX = 4
+/** How long the "scroll to zoom" hint stays up, in milliseconds. */
+export const SCENE_HINT_MS = 1500
+export const SCENE_WHEEL_HINT = 'Ctrl or ⌘ + scroll to zoom'
+export const SCENE_ZOOM_IN = 'Zoom in'
+export const SCENE_ZOOM_OUT = 'Zoom out'
+export const SCENE_RESET = 'Reset view'
+export const SCENE_EXPAND = 'Expand'
+export const SCENE_CLOSE = 'Close'
+/** The id of the element the app mounts on (index.html); it is made inert while an expanded scene is open. */
+export const APP_ROOT_ID = 'app'
+export const SCENE_EXPANDED_LABEL = '3D scene, expanded'
 export const SCENE_TURN_LEFT = 'Turn left'
 export const SCENE_TURN_RIGHT = 'Turn right'
 export const CANVAS_CACHE_MAX = 40

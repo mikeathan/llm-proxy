@@ -1,6 +1,6 @@
 import { Color, PerspectiveCamera, WebGLRenderer, Vector3, type Scene as ThreeScene } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { SCENE_AUTO_SPIN, SCENE_LIVE_MAX, SCENE_VIEW } from '../../constants/canvas'
+import { SCENE_AUTO_SPIN, SCENE_FIT_MAX, SCENE_FRAME_ASPECT, SCENE_LIVE_MAX, SCENE_VIEW, SCENE_ZOOM_MAX, SCENE_ZOOM_MIN } from '../../constants/canvas'
 import type { ContextOwner, LiveScene, Scene } from '../../types/canvas'
 import { ContextPool } from './liveContexts'
 import { buildWorld, DEG, placeCamera } from './sceneWorld'
@@ -21,7 +21,7 @@ export const waitForSlot = (retry: () => void) => pool.wait(retry)
  * Starts a live view inside `host`, or answers null when no context could be had. `onEnd` is called once when the view ends for any
  * reason (the owner, the pool taking its context, a lost context), so the owner can show the still again.
  */
-export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEnd: () => void): LiveScene | null {
+export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEnd: () => void, onHint: () => void = () => {}): LiveScene | null {
   let ended = false
   let onScreen = true
   let leftAt: number | null = null
@@ -34,6 +34,13 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
   let t = 0
   let last = 0
   let controls: OrbitControls | null = null
+  // The framed view: its distance at the scene's own aspect, the direction and centre a reset returns to, how much a narrow view pulls back, and whether the scene may turn by itself.
+  let framed = 1
+  let fit = 1
+  let spins = false
+  let expanded = false
+  const homeDirection = new Vector3(0, 0, 1)
+  const homeCentre = new Vector3()
   let watcher: ResizeObserver | null = null
   const owner: ContextOwner = { seenAt: () => leftAt, evict: () => end() }
   const gl = pool.acquire(owner)
@@ -71,9 +78,32 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     gl.setSize(w, h, false)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
+    refit(Math.min(Math.max(SCENE_FRAME_ASPECT / camera.aspect, 1), SCENE_FIT_MAX))
     draw()
   }
   const onLost = () => end(true)
+  // The zoom limits follow the framed distance and the pull-back of a narrow view.
+  const setLimits = () => {
+    if (!controls) return
+    controls.minDistance = framed * fit * SCENE_ZOOM_MIN
+    controls.maxDistance = framed * fit * SCENE_ZOOM_MAX
+  }
+  // A narrower view is farther away by the ratio of the change, so what the person zoomed to stays in proportion.
+  function refit(next: number) {
+    if (next === fit) return
+    if (controls) {
+      const offset = camera.position.clone().sub(controls.target).multiplyScalar(next / fit)
+      camera.position.copy(controls.target).add(offset)
+    }
+    fit = next
+    setLimits()
+  }
+  // A wheel over an inline view belongs to the page unless Ctrl or ⌘ is held (a trackpad pinch arrives as Ctrl + wheel); the expanded view takes every wheel.
+  const onWheel = (e: WheelEvent) => {
+    if (expanded || e.ctrlKey || e.metaKey) return
+    e.stopPropagation()
+    onHint()
+  }
 
   function show(next: Scene, keepView = false) {
     // A changed source keeps the view the person turned to: only the framing (centre and distance) follows the new scene.
@@ -87,12 +117,18 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     // Under reduced motion nothing moves, the scene still turns under the hand. A scene with motion of its own does not also turn on its own: two motions are hard to follow.
     animated = motion && built.moving
     if (controls) controls.autoRotate = motion && !built.moving && (!keepView || controls.autoRotate)
+    spins = motion && !built.moving
     const { centre } = placeCamera(camera, world, next.camera, 0)
+    framed = camera.position.distanceTo(centre)
+    homeCentre.copy(centre)
+    homeDirection.copy(camera.position).sub(centre).normalize()
     if (direction) {
       camera.position.copy(centre).addScaledVector(direction, camera.position.distanceTo(centre))
       camera.lookAt(centre)
     }
+    camera.position.sub(centre).multiplyScalar(fit).add(centre)
     controls?.target.copy(centre)
+    setLimits()
     controls?.update(0)
     gl!.setClearColor(next.background ? new Color(next.background) : 0x000000, next.background ? 1 : 0)
     draw()
@@ -105,6 +141,7 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     controls?.removeEventListener('change', requestFrame)
     controls?.dispose()
     watcher?.disconnect()
+    host.removeEventListener('wheel', onWheel, { capture: true })
     canvas.removeEventListener('webglcontextlost', onLost)
     disposeWorld()
     canvas.remove()
@@ -122,9 +159,11 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
     host.appendChild(canvas)
     canvas.addEventListener('webglcontextlost', onLost)
     controls = new OrbitControls(camera, canvas)
-    // A vertical swipe scrolls the chat; a sideways one orbits. Zoom would take the wheel from the page, and a picture that frames itself needs no pan.
+    // Inline, a vertical swipe scrolls the chat and a sideways one orbits; a plain wheel scrolls the page and Ctrl/⌘ + wheel zooms (the way embedded maps do),
+    // so the page is never trapped. Expanded, the view owns every gesture (setExpanded). A picture that frames itself needs no pan.
+    host.addEventListener('wheel', onWheel, { capture: true })
     canvas.style.touchAction = 'pan-y'
-    controls.enableZoom = false
+    controls.enableZoom = true
     controls.enablePan = false
     controls.enableDamping = motion
     controls.autoRotate = motion
@@ -143,10 +182,33 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
   }
 
   return {
+    zoom(factor) {
+      if (ended || !controls || !(factor > 0)) return
+      const offset = camera.position.clone().sub(controls.target).multiplyScalar(1 / factor)
+      camera.position.copy(controls.target).add(offset)
+      controls.autoRotate = false
+      controls.update(0)
+      requestFrame()
+    },
+    reset() {
+      if (ended || !controls) return
+      controls.target.copy(homeCentre)
+      camera.position.copy(homeCentre).addScaledVector(homeDirection, framed * fit)
+      camera.lookAt(homeCentre)
+      controls.autoRotate = spins
+      controls.update(0)
+      requestFrame()
+    },
+    setExpanded(on) {
+      if (ended || on === expanded) return
+      expanded = on
+      canvas.style.touchAction = on ? 'none' : 'pan-y'
+    },
     turn(degrees) {
       if (ended || !controls) return
       const offset = new Vector3().subVectors(camera.position, controls.target).applyAxisAngle(camera.up, degrees * DEG)
       camera.position.copy(controls.target).add(offset)
+      controls.autoRotate = false
       controls.update(0)
       requestFrame()
     },
