@@ -706,12 +706,55 @@ func (h *DispatcherHandlers) ReadWorkspaceFile(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	raw := r.URL.Query().Get(rawFileQuery) != ""
+	contentType, isImage := rawImageTypes[strings.ToLower(filepath.Ext(filename))]
+	if raw && !isImage {
+		// Refused before the file is read: a raw request never loads a file that could not be served.
+		respondError(w, http.StatusUnsupportedMediaType, "this file type cannot be shown as an image")
+		return
+	}
 	content, err := h.workspace.ReadTaskFile(workspaceID, filename)
 	if err != nil {
 		respondError(w, http.StatusNotFound, err.Error())
 		return
 	}
+	if raw {
+		serveRawImage(w, contentType, content)
+		return
+	}
 	respondJSON(w, map[string]string{"content": content})
+}
+
+// rawFileQuery asks ReadWorkspaceFile for a file's own bytes instead of the JSON text envelope.
+const rawFileQuery = "raw"
+
+// maxRawImageBytes bounds one image answer (a workspace image can be as large as the agent wrote it).
+const maxRawImageBytes = 10 << 20
+
+// rawImageTypes is the fixed table of what ?raw=1 will serve, by lower-case extension. Nothing else is served raw, and
+// the type is never taken from the file's content.
+var rawImageTypes = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+	".webp": "image/webp", ".avif": "image/avif", ".bmp": "image/bmp", ".ico": "image/x-icon", ".svg": "image/svg+xml",
+}
+
+// serveRawImage writes an image file's bytes with the type its extension gave. The response forbids sniffing and is
+// sandboxed with no script, so an SVG opened on its own address cannot run anything; drawn in an img element it cannot either.
+func serveRawImage(w http.ResponseWriter, contentType, content string) {
+	if content == "" {
+		respondError(w, http.StatusNotFound, "file not found")
+		return
+	}
+	if len(content) > maxRawImageBytes {
+		respondError(w, http.StatusRequestEntityTooLarge, "the image is too large to show")
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+	h.Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(content))
 }
 
 func (h *DispatcherHandlers) WriteWorkspaceFile(w http.ResponseWriter, r *http.Request) {

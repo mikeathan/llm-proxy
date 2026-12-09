@@ -1,6 +1,7 @@
 import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, PRESET_COLS } from '../constants/dashboard'
 import { STACK_IDS } from '../types/stacks'
 import { isPanelCard } from './panels'
+import { isCanvasCard } from './canvas'
 import type { CardSpot, DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardPreset, DashboardRows, DashboardSource, DashboardTab } from '../types/dashboard'
 
 // The dashboard's layout rules, as pure functions: each takes a layout (or a board's cards) and returns a new one, so the
@@ -44,7 +45,7 @@ export function reconcile(stored: DashboardLayout, knownCards: ReadonlySet<strin
 
 function pruned(layout: DashboardLayout, known: ReadonlySet<string>): DashboardLayout {
   // A board that shows a view has no cards (ADR-0089); a layout saved before that may still list some, which would only confuse the rest of the screen.
-  return { boards: layout.boards.map((b) => ({ ...b, cards: viewOf(b.id) ? [] : b.cards.filter((c) => known.has(c.id) || isPanelCard(c.id)).map((c) => ({ ...c })) })) }
+  return { boards: layout.boards.map((b) => ({ ...b, cards: viewOf(b.id) ? [] : b.cards.filter((c) => known.has(c.id) || isPanelCard(c.id) || (isCanvasCard(c.id) && !!c.canvas)).map((c) => ({ ...c })) })) }
 }
 
 const replaceBoard = (layout: DashboardLayout, id: string, edit: (b: DashboardBoard) => DashboardBoard): DashboardLayout => ({

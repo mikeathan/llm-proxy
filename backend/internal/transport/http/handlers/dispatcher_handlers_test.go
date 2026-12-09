@@ -1593,3 +1593,44 @@ func TestValidateAutomation_ScanSettings(t *testing.T) {
 		})
 	}
 }
+
+// ?raw=1 serves an image file's own bytes so the browser can draw it. The type comes from a fixed table by extension, the
+// response is locked down (no sniffing, sandboxed, so an SVG opened on its own cannot run a script), and anything that
+// is not a listed image type stays on the JSON path and is refused here.
+func TestReadWorkspaceFile_RawImage(t *testing.T) {
+	tmp := t.TempDir()
+	resolver := storage.NewPathResolver(tmp, tmp, t.TempDir())
+	mgr := persistence.NewWorkspaceManager(resolver)
+	mux := fileRoutes(NewDispatcherHandlers(&testDispatcher{mgr: mgr}, NewWorkspaceService(mgr), logging.NewNopLogger()))
+	const wsID = "raw-ws"
+	png := "\x89PNG\r\n\x1a\n\x00\xff\xfe"
+	for name, body := range map[string]string{"pic.png": png, "d/art.svg": "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>", "notes.txt": "hi"} {
+		if err := mgr.WriteTaskFile(wsID, name, body); err != nil {
+			t.Fatalf("seed %s: %v", name, err)
+		}
+	}
+
+	rr := serveFile(mux, "GET", "/ws/"+wsID+"/files/pic.png?raw=1", "")
+	if rr.Code != http.StatusOK || rr.Body.String() != png {
+		t.Fatalf("raw png: %d, bytes equal=%v", rr.Code, rr.Body.String() == png)
+	}
+	if got := rr.Header().Get("Content-Type"); got != "image/png" {
+		t.Fatalf("png content type = %q", got)
+	}
+	rr = serveFile(mux, "GET", "/ws/"+wsID+"/files/d/art.svg?raw=1", "")
+	if got := rr.Header().Get("Content-Type"); got != "image/svg+xml" {
+		t.Fatalf("svg content type = %q", got)
+	}
+	if rr.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(rr.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("raw response is not locked down: %v", rr.Header())
+	}
+	if rr := serveFile(mux, "GET", "/ws/"+wsID+"/files/notes.txt?raw=1", ""); rr.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("raw text file: %d, want 415", rr.Code)
+	}
+	if rr := serveFile(mux, "GET", "/ws/"+wsID+"/files/missing.png?raw=1", ""); rr.Code != http.StatusNotFound {
+		t.Fatalf("raw missing image: %d, want 404", rr.Code)
+	}
+	if rr := serveFile(mux, "GET", "/ws/"+wsID+"/files/../x.png?raw=1", ""); rr.Code == http.StatusOK {
+		t.Fatalf("traversal served: %d", rr.Code)
+	}
+}

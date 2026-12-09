@@ -1,5 +1,6 @@
 import { computed, ref } from "vue"
 import { DispatcherService } from "../../services/automation/dispatcherService"
+import { isRasterImageFile } from "../../utils/canvas/canvasBlocks"
 
 export function useFileEditor(toast: { error: (msg: string) => void }) {
   const selectedFile = ref<{ workspace: string; filename: string } | null>(null)
@@ -14,6 +15,13 @@ export function useFileEditor(toast: { error: (msg: string) => void }) {
     selectedFile.value = { workspace, filename }
     loadingFile.value = true
     fileContent.value = ""
+    // An image is shown from its own address, never read as text: its bytes in the text buffer would be shown as garbage and, saved,
+    // would overwrite the picture. The buffer stays empty and clean.
+    if (isRasterImageFile(filename)) {
+      savedContent.value = ""
+      loadingFile.value = false
+      return
+    }
     try {
       const result = await DispatcherService.readWorkspaceFile(workspace, filename)
       fileContent.value = result

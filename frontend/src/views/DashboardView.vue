@@ -13,6 +13,8 @@ import DashboardStackToolbar from "../components/dashboard/DashboardStackToolbar
 import { CARD_DEFS, CARD_DEFS_BY_ID, KNOWN_CARD_IDS } from "../components/dashboard/cardRegistry"
 import { PANEL_FALLBACK_TITLE, panelCardDef, usePanelCards } from "../composables/panels/usePanelCards"
 import { isPanelCard, panelIdOf } from "../domain/panels"
+import { canvasCardDef } from "../composables/canvas/useCanvasCards"
+import { canvasPinCount } from "../composables/canvas/usePinCanvas"
 import { useEnabledStacks } from "../composables/stacks/useEnabledStacks"
 import { useDashboard } from "../composables/dashboard/useDashboard"
 import { cardsToOffer, groupOf, newShippedCards, templateOf, viewOf } from "../domain/dashboard"
@@ -35,7 +37,11 @@ const defs = computed(() => {
   const all = new Map(CARD_DEFS_BY_ID)
   for (const def of panelCards.defs()) all.set(def.id, def)
   for (const b of d.layout.value?.boards ?? []) {
-    for (const c of b.cards) if (isPanelCard(c.id) && !all.has(c.id)) all.set(c.id, panelCardDef({ id: panelIdOf(c.id), title: PANEL_FALLBACK_TITLE, pieces: [] }))
+    for (const c of b.cards) {
+      if (isPanelCard(c.id) && !all.has(c.id)) all.set(c.id, panelCardDef({ id: panelIdOf(c.id), title: PANEL_FALLBACK_TITLE, pieces: [] }))
+      const canvas = canvasCardDef(c)
+      if (canvas) all.set(c.id, canvas)
+    }
   }
   return all
 })
@@ -94,6 +100,8 @@ onMounted(async () => {
   openFromAddress()
 })
 watch(() => route.query.board, openFromAddress)
+// A canvas pinned from the ask panel while this page is open: read the layout again, or the next move or resize would save the old one over it.
+watch(canvasPinCount, () => void d.load())
 // A stack page links to its board. A layout saved before that board shipped does not have it, so following the link adds the shipped board
 // (the owner asked for it by following the link; the same board is in the Add board menu). A board that is not shipped is not made up.
 function openFromAddress() {

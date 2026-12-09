@@ -390,3 +390,37 @@ func TestProcessStream_ClientReasoningCutIsABackstop(t *testing.T) {
 		}
 	})
 }
+
+// A model that writes an SVG or a Mermaid diagram (the chat draws both) produces many near-identical lines: a grid of <line> or <rect>
+// elements, a diagram of A1 --> B1 edges. Their numbers and ids differ, so neither guard may read them as a loop, in the answer or in
+// a draft made while reasoning.
+func drawnSource() map[string]string {
+	var svg strings.Builder
+	svg.WriteString("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 800 600\">\n")
+	for i := 0; i < 40; i++ {
+		fmt.Fprintf(&svg, "  <line x1=\"0\" y1=\"%d\" x2=\"800\" y2=\"%d\" stroke=\"#ccc\" stroke-width=\"1\"/>\n", i*15, i*15)
+		fmt.Fprintf(&svg, "  <rect x=\"%d\" y=\"%d\" width=\"60\" height=\"40\" fill=\"#eee\" stroke=\"#333\" stroke-width=\"2\"/>\n", 10+i*18, 20+i*11)
+		fmt.Fprintf(&svg, "  <text x=\"%d\" y=\"%d\" font-size=\"12\">Room %d</text>\n", 14+i*18, 44+i*11, i+1)
+	}
+	svg.WriteString("</svg>\n")
+	var mm strings.Builder
+	mm.WriteString("flowchart TD\n")
+	for i := 1; i <= 30; i++ {
+		fmt.Fprintf(&mm, "    S%d[Step %d] --> S%d[Step %d]\n    S%d --> D%d{Check %d}\n", i, i, i+1, i+1, i, i, i)
+	}
+	return map[string]string{"svg grid": svg.String(), "mermaid flow": mm.String()}
+}
+
+func TestRepetitionGuards_DrawnSvgAndMermaidAreNotALoop(t *testing.T) {
+	for name, src := range drawnSource() {
+		t.Run(name, func(t *testing.T) {
+			reply := "Here is the picture:\n```\n" + src + "```\nDone."
+			if isRepetitionDominated(reply) {
+				t.Fatalf("the content guard cut a drawn answer (%d bytes)", len(reply))
+			}
+			if at := firstRepeatFlag(variedReasoning(600) + "\nDraft:\n" + src); at != -1 {
+				t.Fatalf("the reasoning guard flagged a drafted drawing at %d chars", at)
+			}
+		})
+	}
+}

@@ -250,16 +250,16 @@ describe('WorkspaceFiles', () => {
 
 describe('FileEditor', () => {
   it('is a labelled editor that reports edits, and shows loading', async () => {
-    const w = mount(FileEditor, { props: { filename: 'plan.md', content: '# Plan', loading: false } })
+    const w = mount(FileEditor, { props: { workspace: "ws", filename: 'plan.md', content: '# Plan', loading: false } })
     const area = w.get('textarea')
     expect(area.attributes('aria-label')).toBe('Contents of plan.md')
     await area.setValue('# Plan v2')
     expect(w.emitted('update:content')).toEqual([['# Plan v2']])
-    expect(mount(FileEditor, { props: { filename: 'plan.md', content: '', loading: true } }).find('[role="status"]').exists()).toBe(true)
+    expect(mount(FileEditor, { props: { workspace: "ws", filename: 'plan.md', content: '', loading: true } }).find('[role="status"]').exists()).toBe(true)
   })
 
   it('saves with Ctrl/Cmd+S', async () => {
-    const w = mount(FileEditor, { props: { filename: 'plan.md', content: '', loading: false } })
+    const w = mount(FileEditor, { props: { workspace: "ws", filename: 'plan.md', content: '', loading: false } })
     await w.get('textarea').trigger('keydown', { key: 's', ctrlKey: true })
     await w.get('textarea').trigger('keydown', { key: 's', metaKey: true })
     expect(w.emitted('save')).toHaveLength(2)
