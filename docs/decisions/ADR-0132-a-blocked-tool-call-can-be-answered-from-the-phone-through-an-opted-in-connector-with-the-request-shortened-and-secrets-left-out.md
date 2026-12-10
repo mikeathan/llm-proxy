@@ -41,6 +41,12 @@ Decisions D3 (a longer unattended wait) and D4 (Always allow from Telegram) in t
 - **Require step-up for Always allow from the phone** — the web route has none; the phone is no weaker than a signed-in browser for this action. Revisit if the owner wants it stricter.
 - **Persist the pending table** — a restart is rare and a stale button is harmless; not worth a store.
 
+## Amendment (2026-12-10, review of #430): private chats only
+
+Approvals are sent **only to a private chat**. `owner_user_id` limits who can *press*, but a question in a group is read by every member: the tool, the reason and
+the shortened request. A connector whose `chat_id` is a group (negative ID) is skipped, with one warning in the log, and the settings form refuses the switch for it.
+Reversible: allow a group again only with an owner-only way to send (a private message to `owner_user_id`) rather than posting in the group.
+
 ## Links
 - Plan: `docs/PLANS/autonomy/cross-channel-conversations-and-remote-approvals.md` (Phase 3); SPEC-009 1.16, SPEC-006 1.14.
 - Code: `backend/internal/core/remoteapprovals/`, `backend/internal/core/assistant/guardrail_resolve.go`.

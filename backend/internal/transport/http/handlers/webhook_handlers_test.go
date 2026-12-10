@@ -438,33 +438,58 @@ func TestWebhookHandler_OnlyTheConfiguredChatReachesTheAgent(t *testing.T) {
 	}
 }
 
-// The endpoint may be reached from outside the LAN, so calls without the secret must not spend the connector's rate
-// budget: a stranger's flood would otherwise answer the owner's real messages with 429.
-func TestWebhookHandler_CallsWithoutTheSecretDoNotSpendTheRateLimit(t *testing.T) {
+// limitRig is a connector for chat 42 with a real rate limiter and a warning counter; call posts a text message with the given secret
+// from a chat and user, and answers the status.
+func limitRig(t *testing.T) (call func(secret string, chat, user int64) int, logs *warnCounter) {
+	t.Helper()
 	cfg := models.ConnectorConfig{Type: models.ConnectorTypeTelegram, Enabled: true,
-		Settings: map[string]string{"workspace_id": "ws", models.ConnectorSettingWebhookToken: "s3cret"}}
+		Settings: map[string]string{"workspace_id": "ws", "chat_id": "42", models.ConnectorSettingWebhookToken: "s3cret"}}
 	reg := models.RegistryData{Communication: models.CommunicationConfig{Connectors: map[string]models.ConnectorConfig{"tg": cfg}}}
-	h := &WebhookHandler{Registry: func() models.RegistryData { return reg }, Logger: logging.NewNopLogger(),
-		Limiter: ratelimiter.NewLimiter(utils.NewRealClock())}
+	logs = &warnCounter{NopLogger: logging.NewNopLogger()}
+	h := &WebhookHandler{Registry: func() models.RegistryData { return reg }, Logger: logs, Limiter: ratelimiter.NewLimiter(utils.NewRealClock()),
+		Turns: &fakeTurns{ran: make(chan struct{}, 8)}, CommTools: tools.NewCommunicationTools()}
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/v1/webhooks/{connector_name}", h)
-	call := func(secret string) int {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/tg", strings.NewReader("{}"))
+	return func(secret string, chat, user int64) int {
+		body := fmt.Sprintf(`{"message":{"text":"hello","from":{"id":%d},"chat":{"id":%d}}}`, user, chat)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/tg", strings.NewReader(body))
 		req.Header.Set("X-Webhook-Token", secret)
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		return rec.Code
-	}
+	}, logs
+}
+
+// The endpoint may be reached from outside the LAN, so neither a call without the secret nor a message from a stranger who does carry it
+// (anyone who finds the bot) may spend the connector's rate budget: the flood would otherwise answer the owner's real messages with 429.
+func TestWebhookHandler_StrangersDoNotSpendTheOwnersRateLimit(t *testing.T) {
+	call, _ := limitRig(t)
 	for i := 0; i < 5; i++ {
-		if got := call("guess"); got != http.StatusUnauthorized {
-			t.Fatalf("stranger call %d: status = %d, want 401", i, got)
+		if got := call("guess", 42, 42); got != http.StatusUnauthorized {
+			t.Fatalf("call %d without the secret: status = %d, want 401", i, got)
+		}
+		if got := call("s3cret", 43, 43); got != http.StatusOK {
+			t.Fatalf("stranger %d with the secret: status = %d, want 200 (ignored)", i, got)
 		}
 	}
-	if got := call("s3cret"); got != http.StatusOK {
+	if got := call("s3cret", 42, 42); got != http.StatusOK {
 		t.Errorf("owner call after the flood: status = %d, want 200", got)
 	}
-	if got := call("s3cret"); got != http.StatusTooManyRequests {
-		t.Errorf("second owner call within the interval: status = %d, want 429 (the limit still applies)", got)
+	if got := call("s3cret", 42, 42); got != http.StatusTooManyRequests {
+		t.Errorf("second owner call within the interval: status = %d, want 429 (the limit still applies to the owner)", got)
+	}
+}
+
+// A stranger's message is answered 200 every time but logs at most one warning a while,.
+func TestWebhookHandler_StrangerMessagesLogABoundedNumberOfWarnings(t *testing.T) {
+	call, logs := limitRig(t)
+	for i := int64(0); i < 50; i++ {
+		if got := call("s3cret", 1000+i, 1000+i); got != http.StatusOK {
+			t.Fatalf("stranger %d: status = %d, want 200", i, got)
+		}
+	}
+	if logs.warns != 1 {
+		t.Errorf("%d warnings for 50 strangers, want 1", logs.warns)
 	}
 }
 

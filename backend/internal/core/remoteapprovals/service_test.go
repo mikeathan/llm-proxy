@@ -518,3 +518,31 @@ func TestWithTheAgentsOwnApprovalWait(t *testing.T) {
 		t.Errorf("message = %q, want the phone's answer kept", r.phone.edits["1"])
 	}
 }
+
+// Approvals go to a private chat only: a group's members would all read the tool and the request, and owner_user_id only limits who can press.
+func TestAGroupConnectorIsNeverAsked(t *testing.T) {
+	r := newRig(t)
+	cfg := r.cfg["tg"]
+	cfg.Settings = map[string]string{"workspace_id": "ws", "chat_id": "-100123", "owner_user_id": "7", "remote_approvals": "on"}
+	r.cfg["tg"] = cfg
+	r.raise(blocked("d1"))
+	r.raise(blocked("d2"))
+	if len(r.phone.sent) != 0 {
+		t.Errorf("a group was sent %d approval questions: %v", len(r.phone.sent), r.phone.sent)
+	}
+	if len(r.svc.warnedGroup) != 1 {
+		t.Errorf("the group connector was reported %d times, want once", len(r.svc.warnedGroup))
+	}
+}
+
+// A press after the wait timed out says so, instead of "Already answered".
+func TestAPressAfterATimeoutSaysItTimedOut(t *testing.T) {
+	r := newRig(t)
+	r.raise(blocked("d1"))
+	data := r.data(t, 0)
+	r.svc.Handle(assistant.AgentEvent{Type: assistant.EventGuardrailInvalidated, Payload: assistant.GuardrailInvalidatedPayload{DecisionID: "d1", Reason: "timeout"}})
+	r.svc.Press(context.Background(), "tg", "cb1", "1", data)
+	if got := r.phone.answers[len(r.phone.answers)-1]; got != "Timed out" {
+		t.Errorf("the press after a timeout was answered %q, want Timed out", got)
+	}
+}

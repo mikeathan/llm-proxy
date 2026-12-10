@@ -18,6 +18,11 @@ Expose **only** `/api/v1/webhooks/`. The admin pages and `/v1/` must not be reac
 closed: the tunnel's path rule below, and this app's host allow-list (`server.allowed_hosts`), which answers `421` for a host it does not
 list. **Do not add the tunnel's host name to `server.allowed_hosts`.**
 
+**Do not rewrite the Host header** (cloudflared's `httpHostHeader` / `originRequest` setting, or a proxy in front of it that sets
+`Host` to `localhost` or an IP). The host allow-list reads that header, and an address it takes for local is let through to the admin
+sign-in page. The path rule still stops it first, which is why both are kept. After setting up, check that the admin pages are closed from
+outside: `curl -sI https://<your-address>/admin/` must answer **404** (the path rule) or **421** (the host rule), never `200`.
+
 The webhook itself needs the connector's webhook secret (Telegram sends it with every call); a call without it is refused.
 
 ## Cloudflare Tunnel

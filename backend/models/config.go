@@ -634,6 +634,10 @@ const (
 	ConnectorTypeEmail    = "email"
 )
 
+// IsGroupChatID reports whether a Telegram chat ID names a group or channel (a negative ID) rather than one person's chat. Every
+// member of a group is in it, so the sender check and the approvals both treat it differently from a private chat.
+func IsGroupChatID(chatID string) bool { return strings.HasPrefix(chatID, "-") }
+
 // MaskedSecret stands for a stored secret in a response: the value is set, and the reader cannot see it. A request that
 // sends it back means "keep what is stored".
 const MaskedSecret = "********"

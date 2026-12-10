@@ -1,7 +1,7 @@
 ---
 id: SPEC-009
 title: Communication Connector System
-version: "1.18"
+version: "1.19"
 status: stable
 last_updated: 2026-12-10
 constitution_references: [II.4, II.5, V]
@@ -13,6 +13,12 @@ supersedes:
 
 ## Changelog
 
+- **1.19 (2026-12-10)** — Sender check hardened after review. The webhook now runs **secret, lock down, parse, owner check, then the rate limit**: a message from someone
+  who is not the owner (anyone who finds the bot carries Telegram's valid secret) is answered `200 ignored` without spending the connector's budget, so the owner's own
+  messages cannot be made to answer 429; the log line for such a message is bounded (one a minute per connector) and no limiter key is made from the sender. **Remote
+  approvals go to a private chat only** (ADR-0132 amendment): `owner_user_id` limits who can press, not who can read, so a connector whose `chat_id` is a group
+  (`models.IsGroupChatID`) is never asked, with one warning in the log, and the settings form refuses the switch for a group. A press on a question that timed out or was
+  answered elsewhere says so. The model's request and reason are collapsed to one line before they are sent, so a newline cannot forge a `Tool:`/`Why:` line.
 - **1.18 (2026-12-10)** — Webhook upkeep. `RegisterWebhook` (the Register button and the startup re-registration) refuses an address
   `CheckWebhookAddress` would refuse, before calling Telegram, with the code in the error. Registering also sets the bot's command menu
   (`setMyCommands`: `/new` and the registered slash commands; names lowercased, entries Telegram would refuse left out), replacing a menu set in

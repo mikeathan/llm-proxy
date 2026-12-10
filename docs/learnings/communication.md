@@ -47,3 +47,8 @@ _None recorded yet._
 - **A restart used to discard the owner's queued messages.** The startup re-registration called `setWebhook` with `drop_pending_updates=true`, the same call the
   Register button makes, so anything Telegram held while the app was down (a message, an approval press) was thrown away at every restart. `RestoreWebhook`
   (no drop) is now what the startup uses (`tools.WebhookRestorer`); Register by hand still drops, on purpose.
+- 2026-12-10 (review of #430): **An approval question carries the model's own text.** `Args` and `Reason` come from a tool call a prompt injection can steer, so a newline in them
+  drew a fake `Tool:` or `Why:` line in the message the owner approves; `cut` now collapses to one line (`TestNewlinesInTheRequestAndReasonCannotForgeLines`). **The rate limit
+  belongs after the owner check**: the secret only proves the call came from Telegram, so a stranger who finds the bot could use the connector's one-a-second budget and make the
+  owner's messages answer 429 (`TestWebhookHandler_StrangersDoNotSpendTheOwnersRateLimit`). **Do not key a limiter by the sender** (the map would grow with every stranger): one
+  fixed key per connector for the bounded log line. A token tried through the wrong connector must not be consumed (`take` checks the connector under the lock).

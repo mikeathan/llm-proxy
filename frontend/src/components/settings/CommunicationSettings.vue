@@ -122,7 +122,14 @@ const ownerUserError = computed(() => {
   if (owner) return /^\d+$/.test(owner) ? "" : "Use digits only: the number Telegram shows for your account."
   return form.value.chat_id.trim().startsWith("-") ? "A group chat needs an owner user ID: without it nobody in the group is let through." : ""
 })
-const canSubmit = computed(() => !!form.value.name.trim() && !nameTaken.value && !continuityError.value && !ownerUserError.value)
+// Approvals go to a private chat only: a group's members would all read the tool and the request, and the owner user ID limits who can
+// press, not who can read. The server skips a group connector too; the form says so instead of saving a switch that does nothing.
+const approvalsError = computed(() =>
+  !isEmailForm.value && form.value.remote_approvals === "on" && form.value.chat_id.trim().startsWith("-")
+    ? "Approvals are sent to a private chat only: everyone in a group would read the request. Turn this off, or use a private chat ID."
+    : "",
+)
+const canSubmit = computed(() => !!form.value.name.trim() && !nameTaken.value && !continuityError.value && !ownerUserError.value && !approvalsError.value)
 
 onMounted(async () => {
   for (const name of connectorNames.value) {
@@ -414,7 +421,7 @@ const COLUMNS: DataTableColumn<string>[] = [
               <input :id="id" v-model="form.continuity_hours" :aria-describedby="describedBy" type="text" inputmode="numeric" class="form-control font-mono" autocomplete="off" />
             </template>
           </FormField>
-          <FormField label="Approve blocked tool calls from this chat" hint="When a guardrail blocks something the agent wants to run in this workspace, send the question here with Approve once, Deny and Always allow buttons. The tool, its reason and a shortened request are sent to Telegram (a request that looks like it holds a secret is left out). The web prompt still works; whichever answers first wins. Needs the workspace above and a webhook secret, and an owner user ID in a group.">
+          <FormField label="Approve blocked tool calls from this chat" :error="approvalsError" hint="When a guardrail blocks something the agent wants to run in this workspace, send the question here with Approve once, Deny and Always allow buttons. The tool, its reason and a shortened request are sent to Telegram (a request that looks like it holds a secret is left out). The web prompt still works; whichever answers first wins. Needs the workspace above and a webhook secret, and an owner user ID in a group.">
             <template #default="{ id, describedBy }">
               <BaseToggle :id="id" :model-value="form.remote_approvals === 'on'" :described-by="describedBy" label="Approve blocked tool calls from this chat" @update:model-value="form.remote_approvals = $event ? 'on' : ''" />
             </template>

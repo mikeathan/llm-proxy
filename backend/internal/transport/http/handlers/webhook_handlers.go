@@ -128,8 +128,11 @@ func (h *WebhookHandler) acceptedConnector(w http.ResponseWriter, r *http.Reques
 // follows the owner's own message is not refused for it.
 const pressRateLimitKey = "\x00press"
 
-// received answers the stages every authenticated update goes through, in order: lock down, parse, the rate limit. It has
-// answered the request when it reports false.
+// strangerLogKey is the limiter key of the log line for a message from someone who is not the owner.
+const strangerLogKey = "\x00stranger-log"
+
+// received answers the stages every authenticated update goes through, in order: lock down, parse. It has answered the request when
+// it reports false. The rate limit is not here: it comes after the owner check, so a stranger's updates never spend the owner's budget.
 func (h *WebhookHandler) received(w http.ResponseWriter, r *http.Request, connectorName string, cfg models.ConnectorConfig) (inboundUpdate, bool) {
 	if h.droppedWhileLockedDown(w, connectorName) {
 		return inboundUpdate{}, false
@@ -140,7 +143,13 @@ func (h *WebhookHandler) received(w http.ResponseWriter, r *http.Request, connec
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return inboundUpdate{}, false
 	}
-	// Per-connector rate limit: without a bound a flood of (authenticated) messages would spawn unbounded agent runs.
+	return update, true
+}
+
+// withinLimit applies the per-connector rate limit to an update from the owner: without a bound a flood of messages would spawn
+// unbounded agent runs. It answers 429 and reports false when the limit is hit. Presses have a key of their own, so a press that
+// follows the owner's message is not refused for it.
+func (h *WebhookHandler) withinLimit(w http.ResponseWriter, connectorName string, update inboundUpdate) bool {
 	key := connectorName
 	if update.callback != nil {
 		key += pressRateLimitKey
@@ -148,10 +157,10 @@ func (h *WebhookHandler) received(w http.ResponseWriter, r *http.Request, connec
 	if h.Limiter != nil && !h.Limiter.Allow(key, webhookRateLimitInterval) {
 		h.Logger.Warn("webhook: rate limited", "connector", connectorName)
 		writeJSONError(w, http.StatusTooManyRequests, "rate limited")
-		return inboundUpdate{}, false
+		return false
 	}
-	h.Logger.Info("webhook received", "connector", connectorName, "type", cfg.Type)
-	return update, true
+	h.Logger.Info("webhook received", "connector", connectorName)
+	return true
 }
 
 func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -167,6 +176,9 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	message, chatID := update.text, update.chatID
 	if !h.fromOwner(connectorName, cfg, update) {
 		respondJSON(w, map[string]string{"status": "ignored"})
+		return
+	}
+	if !h.withinLimit(w, connectorName, update) {
 		return
 	}
 	if update.callback != nil {
@@ -265,6 +277,11 @@ func (h *WebhookHandler) fromOwner(connectorName string, cfg models.ConnectorCon
 		// An update with no message (a button press, a member change) parses as chat 0: nobody to name in the log.
 		return false
 	}
+	// A stranger can reach the bot and send valid-secret updates all day: the log line is bounded, and no limiter key is made from the
+	// sender's IDs (that would grow with every new stranger).
+	if h.Limiter != nil && !h.Limiter.Allow(connectorName+strangerLogKey, unauthenticatedWarnInterval) {
+		return false
+	}
 	h.Logger.Warn("webhook: message dropped, it is not from the connector's chat_id (and owner_user_id, which a group needs); if this is your own chat, set the connector's Chat ID (and Owner user ID) to these",
 		"connector", connectorName, "from_chat_id", u.chatID, "from_user_id", u.userID, "chat_id_configured", want != "", "owner_user_id_configured", owner != "")
 	return false
@@ -276,7 +293,7 @@ func ownerMatches(chatID, ownerUserID, userID string) bool {
 	if ownerUserID != "" {
 		return userID == ownerUserID
 	}
-	return !strings.HasPrefix(chatID, "-")
+	return !models.IsGroupChatID(chatID)
 }
 
 // press hands an owner's button press to the approvals service.

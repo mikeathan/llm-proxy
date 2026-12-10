@@ -74,8 +74,10 @@ type Service struct {
 	// answered remembers the tokens of questions already answered (by a press here, or by the wait ending elsewhere), so a
 	// second press of the same button, a double tap or Telegram sending the update again, answers "already answered" and
 	// leaves the message as it is instead of marking it stale.
-	answered      map[string]struct{}
+	answered      map[string]string // token -> how it ended: answered here, or the wait's end reason
 	answeredOrder []string
+
+	warnedGroup map[string]struct{} // connectors already reported as a group chat
 }
 
 // entry is one message with buttons that is waiting for an answer.
@@ -85,7 +87,7 @@ type entry struct {
 }
 
 func New(d Deps) *Service {
-	return &Service{deps: d, queue: make(chan assistant.AgentEvent, queueSize), pending: map[string]*entry{}, byID: map[string][]string{}, answered: map[string]struct{}{}}
+	return &Service{deps: d, queue: make(chan assistant.AgentEvent, queueSize), pending: map[string]*entry{}, byID: map[string][]string{}, answered: map[string]string{}, warnedGroup: map[string]struct{}{}}
 }
 
 // Observe is the event bus tap: it hands a blocked or invalidated event to the worker and returns at once (it runs on the
@@ -147,11 +149,27 @@ func (s *Service) optedIn(workspaceID string) []string {
 		st := cfg.Settings
 		if cfg.Enabled && cfg.Type == models.ConnectorTypeTelegram && st[SettingRemoteApprovals] == "on" &&
 			st["workspace_id"] == workspaceID && st["chat_id"] != "" {
+			if models.IsGroupChatID(st["chat_id"]) {
+				// owner_user_id limits who can press, not who can read: every member of a group would see the tool and the request.
+				s.warnGroupOnce(name)
+				continue
+			}
 			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
 	return names
+}
+
+// warnGroupOnce says, once per connector, why a group connector is not asked.
+func (s *Service) warnGroupOnce(name string) {
+	s.mu.Lock()
+	_, seen := s.warnedGroup[name]
+	s.warnedGroup[name] = struct{}{}
+	s.mu.Unlock()
+	if !seen {
+		s.deps.Logger.Warn("remote approvals: not sent, the connector's chat is a group; approvals go to a private chat only", "connector", name)
+	}
 }
 
 func (s *Service) sendBlocked(p assistant.GuardrailBlockedPayload) {
@@ -286,27 +304,27 @@ func (s *Service) pendingCount() int {
 
 // take removes and returns the entry for a token sent through connector (a button works once), or nil. alreadyAnswered reports that the token
 // was answered before.
-func (s *Service) take(token, connector string) (e *entry, alreadyAnswered bool) {
+func (s *Service) take(token, connector string) (e *entry, how string, alreadyAnswered bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e = s.pending[token]; e != nil {
 		if e.connector != connector {
-			return nil, false // another connector's token: not this one's to answer, and not used up by trying
+			return nil, "", false // another connector's token: not this one's to answer, and not used up by trying
 		}
 		s.dropLocked(token)
-		s.markAnsweredLocked(token)
-		return e, false
+		s.markAnsweredLocked(token, endPressed)
+		return e, "", false
 	}
-	_, alreadyAnswered = s.answered[token]
-	return nil, alreadyAnswered
+	how, alreadyAnswered = s.answered[token]
+	return nil, how, alreadyAnswered
 }
 
 // markAnsweredLocked records an answered token, forgetting the oldest beyond maxAnswered. The caller holds s.mu.
-func (s *Service) markAnsweredLocked(token string) {
+func (s *Service) markAnsweredLocked(token, how string) {
 	if _, ok := s.answered[token]; ok {
 		return
 	}
-	s.answered[token] = struct{}{}
+	s.answered[token] = how
 	s.answeredOrder = append(s.answeredOrder, token)
 	for len(s.answeredOrder) > maxAnswered {
 		delete(s.answered, s.answeredOrder[0])
@@ -322,13 +340,29 @@ func (s *Service) followEnd(p assistant.GuardrailInvalidatedPayload) {
 	for _, t := range append([]string(nil), s.byID[p.DecisionID]...) {
 		entries = append(entries, s.pending[t])
 		s.dropLocked(t)
-		s.markAnsweredLocked(t)
+		s.markAnsweredLocked(t, p.Reason)
 	}
 	s.mu.Unlock()
 	text := endText(p.Reason)
 	for _, e := range entries {
 		s.edit(e.connector, e.ref, text)
 	}
+}
+
+// endPressed is the record of a question answered by a press here; any other value is the reason the wait ended.
+const endPressed = "pressed"
+
+// alreadyText is the toast for a press on a question that was answered before: it says how it ended.
+func alreadyText(how string) string {
+	switch how {
+	case "timeout":
+		return "Timed out"
+	case "decision_resolved":
+		return "Answered elsewhere"
+	case "context_cancelled":
+		return "The run was cancelled"
+	}
+	return "Already answered"
 }
 
 func endText(reason string) string {
@@ -352,10 +386,10 @@ func (s *Service) Press(ctx context.Context, connector, callbackID, messageRef, 
 		s.answer(ctx, connector, callbackID, "Unknown button") // stops the spinner on the phone
 		return
 	}
-	e, already := s.take(token, connector)
+	e, how, already := s.take(token, connector)
 	if already {
 		// A repeat of a press already applied: the message keeps what that press (or the end of the wait) wrote on it.
-		s.answer(ctx, connector, callbackID, "Already answered")
+		s.answer(ctx, connector, callbackID, alreadyText(how))
 		return
 	}
 	if e == nil {

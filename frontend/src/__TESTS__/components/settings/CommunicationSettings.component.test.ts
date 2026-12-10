@@ -292,6 +292,19 @@ describe('CommunicationSettings', () => {
     })
   })
 
+  describe('approvals from the phone go to a private chat only', () => {
+    it('refuses to save the switch for a group chat, even with an owner user ID, and says why', async () => {
+      const { w, button, connectorsNow } = await mountCommunication({ tg: { ...TELEGRAM, settings: { ...TELEGRAM.settings, webhook_token: 's' } } })
+      await button(/^edit tg$/i).trigger('click')
+      await fieldByLabel(w, /chat id/i).setValue('-1001234')
+      await fieldByLabel(w, /owner user id/i).setValue('7')
+      await fieldByLabel(w, /approve blocked tool calls/i).setValue(true)
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings).not.toHaveProperty('remote_approvals')
+      expect(w.text()).toMatch(/private chat only/i)
+    })
+  })
+
   describe('conversation continuity (hours a Telegram conversation stays open)', () => {
     it('shows the stored window, keeps it when another field is edited, and saves a new one', async () => {
       const cfg = { ...TELEGRAM, settings: { ...TELEGRAM.settings, webhook_token: 's', continuity_hours: '6' } }
