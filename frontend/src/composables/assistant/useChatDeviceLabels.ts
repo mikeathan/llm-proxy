@@ -1,6 +1,6 @@
 import { ref, type Ref } from 'vue'
 import { NetauditService } from '../../services/netaudit/netauditService'
-import { ownerNamesByAddress } from '../../utils/netaudit/devices'
+import { ownerNamesByAddress } from '../../utils/netaudit/ownerNames'
 
 /** How long the names are used before the inventory is read again, when a chat answer is next shown. */
 const REFRESH_MS = 5 * 60_000

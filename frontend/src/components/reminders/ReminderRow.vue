@@ -55,19 +55,19 @@ function snoozeBy(e: Event) {
       <StatusTag v-if="tag" v-bind="tag" class="mr-1" />
       <template v-if="readonly"></template>
       <template v-else-if="finished">
-        <BaseButton variant="ghost" size="sm" icon="refresh" icon-only :label="label('Reschedule reminder')" @click="$emit('reschedule')" />
+        <BaseButton variant="ghost" size="sm" icon="refresh" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="label('Reschedule reminder')" @click="$emit('reschedule')" />
       </template>
       <template v-else>
         <select v-if="snoozable" class="reminder-snooze" data-test="reminder-snooze" :aria-label="label('Snooze reminder')" @change="snoozeBy">
           <option value="">{{ REMINDER_SNOOZE_PROMPT }}</option>
           <option v-for="c in REMINDER_SNOOZE_CHOICES" :key="c.minutes" :value="c.minutes">{{ c.label }}</option>
         </select>
-        <BaseButton v-if="repeating && !paused" variant="ghost" size="sm" icon="pause" icon-only :label="label('Pause reminder')" @click="$emit('pause')" />
-        <BaseButton v-if="paused" variant="ghost" size="sm" icon="play" icon-only :label="label('Resume reminder')" @click="$emit('resume')" />
-        <BaseButton v-if="repeating && !paused" variant="ghost" size="sm" icon="skip" icon-only :label="label('Skip next occurrence')" @click="$emit('skip')" />
-        <BaseButton variant="ghost" size="sm" icon="edit" icon-only :label="label('Edit reminder')" @click="$emit('edit')" />
+        <BaseButton v-if="repeating && !paused" variant="ghost" size="sm" icon="pause" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="label('Pause reminder')" @click="$emit('pause')" />
+        <BaseButton v-if="paused" variant="ghost" size="sm" icon="play" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="label('Resume reminder')" @click="$emit('resume')" />
+        <BaseButton v-if="repeating && !paused" variant="ghost" size="sm" icon="skip" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="label('Skip next occurrence')" @click="$emit('skip')" />
+        <BaseButton variant="ghost" size="sm" icon="edit" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="label('Edit reminder')" @click="$emit('edit')" />
       </template>
-      <BaseButton v-if="!readonly" variant="ghost" size="sm" icon="trash" icon-only :label="label('Delete reminder')" @click="$emit('delete')" />
+      <BaseButton v-if="!readonly" variant="ghost" size="sm" icon="trash" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="label('Delete reminder')" @click="$emit('delete')" />
     </div>
   </div>
 </template>

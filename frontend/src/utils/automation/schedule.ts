@@ -1,4 +1,4 @@
-import cronstrue from 'cronstrue'
+import { shallowRef } from 'vue'
 import type { TriggerType } from '../../types/automation'
 import type { EveryUnit, Schedule, TimeOfDay, Weekday } from '../../types/schedule'
 
@@ -125,13 +125,34 @@ function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
+// cronstrue (about 56 KB of source) is read in only when a cron schedule is first described, so it stays out of the first-load
+// chunk (docs/learnings/admin-ui.md, 2026-12-10). The reader is a ref: a computed that described a cron before the library
+// arrived shows the cron text, then re-reads itself when it lands.
+const cronReader = shallowRef<((cron: string) => string) | null>(null)
+let cronLoading: Promise<void> | null = null
+
+/** Starts (once) reading in the library that words a cron schedule; resolves when it is ready. A failed load keeps the cron text. */
+export function loadCronReader(): Promise<void> {
+  cronLoading ??= import('cronstrue')
+    .then((m) => {
+      cronReader.value = (cron) => m.default.toString(cron)
+    })
+    .catch(() => undefined)
+  return cronLoading
+}
+
 function describeCustom(type: Exclude<TriggerType, 'manual'>, value: string): string {
   if (!value) return NOT_SET_LABEL
   if (type === 'interval') return `Every ${shortDuration(value)}`
   // cronstrue reads a sixth (seconds) field; the scheduler does not, so do not describe one.
   if (!value.startsWith('@') && value.trim().split(/\s+/).length !== CRON_FIELDS) return `Invalid schedule: ${value}`
+  const read = cronReader.value
+  if (!read) {
+    void loadCronReader()
+    return value
+  }
   try {
-    return cronstrue.toString(value)
+    return read(value)
   } catch {
     return `Invalid schedule: ${value}`
   }

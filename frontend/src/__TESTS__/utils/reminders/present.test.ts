@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { beforeAll, describe, it, expect } from 'vitest'
+import { loadCronReader } from '../../../utils/automation/schedule'
 import { reminderEnds, reminderRepeat, reminderWhen } from '../../../utils/reminders/present'
 import type { ReminderItem } from '../../../types/reminders'
 
@@ -7,6 +8,8 @@ const base: ReminderItem = {
 }
 
 describe('reminder presentation', () => {
+  beforeAll(loadCronReader)
+
   it('shows the time in the reminders own timezone', () => {
     expect(reminderWhen(base, 'en-GB')).toContain('09:00') // BST
     expect(reminderWhen({ ...base, timezone: 'Asia/Tokyo' }, 'en-GB')).toContain('17:00')

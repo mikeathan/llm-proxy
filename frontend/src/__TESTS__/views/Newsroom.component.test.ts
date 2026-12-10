@@ -397,7 +397,9 @@ describe('NewsroomView', () => {
   it('asks before it deletes a watch, and does nothing when declined', async () => {
     confirmMock.mockResolvedValue(false)
     const { w } = await mountWatches()
-    await buttonByName(w, /Delete/)!.trigger('click')
+    // Delete sits behind the watch's ⋯ menu.
+    await w.get('[data-test="watch-more"]').trigger('click')
+    await w.get('[data-test="watch-delete"]').trigger('click')
     await flushPromises()
     expect(confirmMock).toHaveBeenCalled()
     expect(removeMock).not.toHaveBeenCalled()

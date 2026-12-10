@@ -29,6 +29,21 @@ func parseShell(command string) (*syntax.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("command is not valid shell syntax: %w", err)
 	}
+	// mvdan.cc/sh v3.15 ends a heredoc at EOF like bash does, so an unterminated
+	// one no longer fails to parse. The guard must still refuse it: the persistent
+	// shell would let the body swallow the marker that follows the command
+	// (terminal.go, "unterminated quote/heredoc"). ClosePos is unset for a heredoc
+	// that ended at EOF (or inside backquotes, which this also refuses: fail closed).
+	var unterminated bool
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if r, ok := node.(*syntax.Redirect); ok && r.Hdoc != nil && !r.ClosePos.IsValid() {
+			unterminated = true
+		}
+		return !unterminated
+	})
+	if unterminated {
+		return nil, errors.New("command is not valid shell syntax: unterminated here-document")
+	}
 	return file, nil
 }
 

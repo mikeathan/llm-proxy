@@ -101,8 +101,19 @@ test('arranging on a wide screen: resizing never stretches the neighbour, and "l
   await page.locator('[data-test="arrange"]').click()
   const card = (id: string) => page.locator(`[data-test="card-${id}"]`)
   const box = async (id: string) => (await card(id).boundingBox())!
-  // The second row holds Running now (6) and Recent runs (6).
-  const before = await box('recent-runs')
+  // The second row holds Running now (6) and Recent runs (6). The cards load as they are first shown and change height as
+  // they do, so the neighbour's height is read once it has stopped moving (two reads 150 ms apart agree).
+  const settled = async (id: string) => {
+    let last = await box(id)
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(150)
+      const now = await box(id)
+      if (now.height === last.height && now.width === last.width) return now
+      last = now
+    }
+    throw new Error(`${id} never stopped changing size`)
+  }
+  const before = await settled('recent-runs')
   const own = card('running-now')
   await own.locator('[aria-label="Height of Running now"] button', { hasText: '2×' }).click()
   await expect.poll(async () => (await box('running-now')).height).toBeGreaterThan(400)

@@ -95,7 +95,7 @@ const rowKey = (row: WorkspaceRow) => row.id
         <span v-else class="text-faint">Workspace only</span>
       </template>
       <template #cell-actions="{ row }">
-        <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`Delete workspace ${row.id}`" @click="remove(row.id)" />
+        <BaseButton variant="ghost" size="sm" icon="trash" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="`Delete workspace ${row.id}`" @click="remove(row.id)" />
       </template>
     </DataTable>
   </div>

@@ -1,6 +1,6 @@
 import { defineAsyncComponent } from 'vue'
 import { toActivity, toAgents, toAutomations, toModels, toNetwork, toNetworkSettings, toNewsroom, toRadio, toReminders, toSettings, toWorkspaces } from '../../router/routes'
-import { ACTIVITY_TITLE } from '../../constants/netaudit'
+import { ACTIVITY_TITLE } from '../../constants/shellEager'
 import type { DashboardCardDef } from '../../types/dashboard'
 
 // The catalogue of dashboard cards: one entry per card, defined once. A board only places them, so the same card can sit on Home and on its

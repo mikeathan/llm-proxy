@@ -28,6 +28,8 @@ async function open(page: Page) {
     answers: {
       '/dispatcher/workspaces': [{ id: WORKSPACE }],
       '/dispatcher/automations': [],
+      // The form asks the server whether the schedule is valid 300 ms after it fills in; unanswered, a slow run found it invalid and disabled Create.
+      '/dispatcher/schedule/preview': { valid: true, timezone: 'UTC', next_runs: [] },
       [`/conversation/sessions/${WORKSPACE}`]: SESSIONS,
       [`/conversation/sessions/${WORKSPACE}/${CONV}`]: HISTORY,
       '/active-runs': { holders: [], queued: [], lanes: [] },

@@ -41,7 +41,7 @@ function snoozeBy(e: Event) {
           <option value="">{{ REMINDER_SNOOZE_PROMPT }}</option>
           <option v-for="c in REMINDER_SNOOZE_CHOICES" :key="c.minutes" :value="c.minutes">{{ c.label }}</option>
         </select>
-        <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="label(FOLLOWUP_CANCEL)" data-test="followup-cancel" @click="emit('cancel')" />
+        <BaseButton variant="ghost" size="sm" icon="trash" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="label(FOLLOWUP_CANCEL)" data-test="followup-cancel" @click="emit('cancel')" />
       </template>
     </div>
   </div>

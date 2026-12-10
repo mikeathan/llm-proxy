@@ -85,10 +85,12 @@ applies on a phone only (`max-sm:` / `sm:hidden`) unless noted.
 3. **Phone views not yet checked with real data.** The audit used empty answers for Models, Workspaces, Reminders, Network,
    Radio, Agents, Settings and Activity, so "looks fine" there is not evidence. Next: render each with a fixture such as
    `e2e/support/automationFixtures.ts` and repeat the 390 px pass.
+   **Partly done (upkeep branch, uncommitted):** Reminders and Workspaces rendered with fixture data (icon buttons were 26 px, now 44 px on a phone), a nine-page
+   default-data sweep added; Models, Network, Radio, Agents, Settings and Activity not re-rendered with richer data. See the handoff.
 4. **Smaller phone noise seen but left alone** (each a small change, but the owner may like it as it is):
-   - Following → Feed watches: each watch row has three bordered buttons (Check now, Edit, red Delete). Delete could move behind a ⋯.
-   - Following → In your brief: "New section" and "Add an edition" are the page's loudest (primary) buttons, inside panel headers.
-   - The topic row's "Add a topic to News, such as Greece" placeholder is cut off at 390 px.
+   - Following → Feed watches: each watch row has three bordered buttons (Check now, Edit, red Delete). Delete could move behind a ⋯. **Done (uncommitted).**
+   - Following → In your brief: "New section" and "Add an edition" are the page's loudest (primary) buttons, inside panel headers. **Already primary; unchanged (owner to say whether "louder" was the complaint).**
+   - The topic row's "Add a topic to News, such as Greece" placeholder is cut off at 390 px. **Done (uncommitted).**
    - Every alert spends a 44 px line on "Not for me". It stays by ADR-0088; whether that cost is still right is the owner's call.
 5. **The main bundle is 702 KB minified (236 KB gzip)**, over Vite's 500 KB warning on every build. Measure what the first load
    fetches before splitting, as for mermaid (`learnings/admin-ui.md`, P3 in `service-review-backlog`).
@@ -114,8 +116,9 @@ applies on a phone only (`max-sm:` / `sm:hidden`) unless noted.
 ## Remaining Work
 
 - [x] Phases 1, 1b and 2 merged in #407 (v0.199.0) and deployed, as the owner reported on 2026-12-10.
-- [ ] Owner: review phase 1c (frontend `npm audit`, uncommitted on `main`'s working tree), then branch, commit and PR. Once it is
-  on `main`, Dependabot #413 is superseded except for `@playwright/test` and `@vue/tsconfig`.
+- [x] Phase 1c merged in #418 (v0.199.1) and deployed; vertex moved to Node 24 on 2026-12-10. Dependabot #419 now carries the
+  leftover `@playwright/test` 1.65 and `@vue/tsconfig` 0.9.
+- [ ] Owner: review the katex override bump `^0.18.11` → `^0.19.1` (0.18.11 deprecated upstream; uncommitted, `learnings/admin-ui.md` 2026-12-10).
 - [ ] ADR-0131 still reads `proposed`; set it to `accepted` now that #407 has merged (close-out pass).
 - [x] The bump and Dependabot, approved 2026-12-10 (phase 1b); grype enforces.
 - [x] The `mcp-go` v1 upgrade, approved 2026-12-10; both scans enforce.

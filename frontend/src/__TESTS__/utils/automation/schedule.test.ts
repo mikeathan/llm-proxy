@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { describeSchedule, fromTrigger, toTrigger } from '../../../utils/automation/schedule'
+import { beforeAll, describe, it, expect } from 'vitest'
+import { describeSchedule, fromTrigger, loadCronReader, toTrigger } from '../../../utils/automation/schedule'
 import type { Schedule } from '../../../types/schedule'
 
 // Every preset and its exact stored form. The table drives both directions, so
@@ -88,6 +88,8 @@ describe('fromTrigger on the intervals the server returns', () => {
 })
 
 describe('describeSchedule', () => {
+  beforeAll(loadCronReader)
+
   it.each([
     [{ kind: 'manual' }, 'Manual only'],
     [{ kind: 'every', n: 1, unit: 'hours' }, 'Every hour'],

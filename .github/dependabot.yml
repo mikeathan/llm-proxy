@@ -30,6 +30,11 @@ updates:
       day: monday
       time: "05:47"
     open-pull-requests-limit: 5
+    # mermaid 12 grows the first diagram draw from 197 to 658 KB gzip (docs/learnings/admin-ui.md, 2026-12-10), so a
+    # major is a decision for the owner, not a weekly PR.
+    ignore:
+      - dependency-name: mermaid
+        update-types: [version-update:semver-major]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]

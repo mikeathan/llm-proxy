@@ -78,7 +78,7 @@ const KINDS = { bar: bars, line, pie } as const
 
 /** A chart as a group: kind `bar`, `line` or `pie`, up to SCENE_MAX_VALUES values (negatives and non-numbers are left out), labels by position. Null when it has no value to draw. */
 export function expandChart(raw: Record<string, unknown>, common: Common, budget: ParseBudget): SceneObject | null {
-  const kind = typeof raw.kind === 'string' && Object.hasOwn(KINDS, raw.kind.toLowerCase()) ? (raw.kind.toLowerCase() as keyof typeof KINDS) : 'bar'
+  const kind = typeof raw.kind === 'string' && Object.prototype.hasOwnProperty.call(KINDS, raw.kind.toLowerCase()) ? (raw.kind.toLowerCase() as keyof typeof KINDS) : 'bar'
   const values = (Array.isArray(raw.values) ? raw.values : [])
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
     .slice(0, SCENE_MAX_VALUES)

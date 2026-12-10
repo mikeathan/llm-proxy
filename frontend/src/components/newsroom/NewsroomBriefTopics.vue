@@ -120,7 +120,7 @@ const readsOf = (t: BriefTopic): string => topicReads(t).join(", ")
         </li>
       </ul>
       <form v-if="!s.loose" class="flex gap-2" @submit.prevent="addTopic(s.label)">
-        <input v-model="drafts[s.label]" type="text" :aria-label="addTopicLabel(s.label)" :placeholder="addTopicPlaceholder(s.label)" class="form-control min-w-0 flex-1" data-test="add-topic-input" />
+        <input v-model="drafts[s.label]" type="text" :aria-label="addTopicLabel(s.label)" :placeholder="addTopicPlaceholder()" class="form-control min-w-0 flex-1" data-test="add-topic-input" />
         <BaseButton type="submit" variant="secondary" size="sm" :disabled="saving || !(drafts[s.label] ?? '').trim()">{{ ADD_TOPIC_LABEL }}</BaseButton>
       </form>
     </div>

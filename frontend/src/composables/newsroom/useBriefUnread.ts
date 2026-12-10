@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { BriefService } from '../../services/newsroom/briefService'
-import { BRIEF_UNREAD_POLL_MS } from '../../constants/newsroom'
+import { BRIEF_UNREAD_POLL_MS } from '../../constants/shellEager'
 import type { BriefLatest } from '../../types/newsroom'
 
 // Which briefs wait unread: the newest edition of each brief and whether the owner read it. The state is the server's, so a dot is the same on every screen the

@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { NewsroomService } from '../../services/newsroom/newsroomService'
 import { sharedPoll } from '../ui/useSharedPoll'
-import { ALERTS_UNREAD_POLL_MS } from '../../constants/newsroom'
+import { ALERTS_UNREAD_POLL_MS } from '../../constants/shellEager'
 
 // How many alerts wait unread (the Alerts tab's count, the Newsroom dot in the sidebar) and how many items the model left out (the switch's count), read by ONE poller. A server that cannot answer (the module
 // off, the stack not running) shows no count and no error.
