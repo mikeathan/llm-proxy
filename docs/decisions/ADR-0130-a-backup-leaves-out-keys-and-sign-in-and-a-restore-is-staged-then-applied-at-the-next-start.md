@@ -1,7 +1,7 @@
 ---
 id: ADR-0130
 title: A backup leaves out keys and sign-in, and a restore is staged, then applied at the next start
-status: proposed
+status: accepted
 date: 2026-12-09
 subsystems: [platform, admin-ui]
 supersedes:

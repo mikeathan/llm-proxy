@@ -366,7 +366,7 @@ Supports streaming (SSE) with `stream: true`.
 
 ## Public Webhooks
 
-`POST /api/v1/webhooks/{connector_name}` — External platforms post here. Not covered by admin sign-in: each connector has its own webhook secret (`webhook_token`, sent as `X-Webhook-Token` or, from Telegram, `X-Telegram-Bot-Api-Secret-Token`), and a request without it, or any request to a connector with no secret, gets `401`.
+`POST /api/v1/webhooks/{connector_name}` — External platforms post here. Not covered by admin sign-in: each connector has its own webhook secret (`webhook_token`, sent as `X-Webhook-Token` or, from Telegram, `X-Telegram-Bot-Api-Secret-Token`), and a request without it, or any request to a connector with no secret, gets `401`. A message whose chat is not the connector's `chat_id` setting (or any message, when the connector has no `chat_id`) is answered `200 {"status":"ignored"}` and dropped: it reaches no command and no agent, and nothing is sent back.
 
 ---
 
