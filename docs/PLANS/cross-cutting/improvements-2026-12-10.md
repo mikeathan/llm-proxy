@@ -140,3 +140,5 @@ applies on a phone only (`max-sm:` / `sm:hidden`) unless noted.
   a light phone pass over Models, Radio, Network and the Settings and Activity specs found nothing to change (item 3 above: those pages with *richer fixture data* still not re-rendered one by one).
 - [ ] Owner: "Not for me" on every alert stays (ADR-0088, no new evidence); the Workspaces files page keeps its empty editor message (a file tree beside an editor is the usual shape).
 - [ ] Owner, on vertex: the sender-check log line, MCP servers connect, a backup restore, `WatchdogUSec`, and the Reminders old-table check.
+- [x] Dependabot noise (#430): the first run opened 11 PRs at once, and a config change reran it and opened #426 to #429 (majors: actions/cache, vite 8, vue-router 5, @types/node 26). `dependabot.yml` now ignores
+  majors of vite, vue-router and @types/node (with mermaid and tailwindcss), and groups every GitHub Actions update, major ones too, into one PR. Close #426 to #429; #426 also failed CI.
