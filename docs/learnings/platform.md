@@ -16,6 +16,7 @@ eval, audit or merged phase teaches something (newest last within each section).
 
 ## Root causes and fixes that held
 
+- **Tried:** a rename list that skipped a move whose `os.Rename` failed with "not exist" (backup restore, 2026-12-09) → **a missing destination folder was taken for a missing source and skipped, so a failed swap would have been reported as done**. **Lesson:** check the source with `os.Lstat` before the rename and treat every rename error as a failure; `ErrNotExist` from `Rename` does not say which side is missing. Evidence: `backend/internal/platform/backup/apply.go` (`moveAll`), `TestMoveAllUndo`.
 - **Tried:** Bounding the event-bus replay buffer by count only → **tens of MB after a heavy run**. **Lesson:** bound by bytes too (4 MiB/channel). Evidence: [2026-08-28-ops-performance-review.md](../audits/2026-08-28-ops-performance-review.md).
 - **Tried:** Static audits (~100 findings) → **most fixed, none proven at runtime**. **Lesson:** add runtime gauges and a soak test. Evidence: [backend-hot-paths-and-leak-hardening.md](../PLANS/cross-cutting/backend-hot-paths-and-leak-hardening.md), [backend-audit-report.md](../audits/backend-audit-report.md), [codebase-audit-report.md](../audits/codebase-audit-report.md).
 - **Tried:** Rebuilding the metrics service with only the GPU block → **the background sampler never ran; every `/metrics` call spawned a sampler process**. **Lesson:** pass the full metrics config; sample on a timer. Evidence: [gpu-performance-audit.md](../audits/gpu-performance-audit.md).

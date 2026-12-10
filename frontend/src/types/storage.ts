@@ -46,3 +46,19 @@ export interface StorageReport {
   size: number
   level: 'ok' | 'low' | 'critical' | 'unknown'
 }
+
+/** What a backup holds (backend backup.Summary): its manifest, and when staged for a restore, its files and bytes. */
+export interface BackupSummary {
+  format: number
+  created: string
+  version: string
+  entries: string[]
+  files: number
+  bytes: number
+}
+
+/** GET /admin/api/system/restore: whether a checked upload waits for the restart that puts it in place. */
+export interface PendingRestore {
+  pending: boolean
+  backup?: BackupSummary
+}

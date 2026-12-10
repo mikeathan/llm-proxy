@@ -204,8 +204,8 @@ describe('CommunicationSettings', () => {
     expect((fieldByLabel(w, /^bot token/i).element as HTMLInputElement).value).toBe('')
     expect(fieldByLabel(w, /^bot token/i).attributes('placeholder')).toBe('••••9999')
     await w.get('form').trigger('submit')
-    // Nothing changed, so there is nothing to save.
-    expect(button(/^save/i).attributes('disabled')).toBeDefined()
+    // Nothing changed, so there is nothing to save: no Save button is offered.
+    expect(w.findAll('button').some((b) => /^save/i.test(b.text()))).toBe(false)
     expect(onSave).not.toHaveBeenCalled()
   })
 

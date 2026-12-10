@@ -22,10 +22,13 @@ export function useSettingsSection(isKnown: (tab: SettingsTab) => boolean, ready
   const router = useRouter()
   const current = useDestinationRoute(SETTINGS_DESTINATION)
 
-  const activeTab = computed<SettingsTab>(() => {
+  // The address names a section (on a phone, `/settings` alone is the list of sections).
+  const chosen = computed(() => {
     const section = current.value.params.section
-    return typeof section === "string" && section ? (section as SettingsTab) : DEFAULT_SETTINGS_TAB
+    return typeof section === "string" && section !== ""
   })
+  const activeTab = computed<SettingsTab>(() =>
+    chosen.value ? (current.value.params.section as SettingsTab) : DEFAULT_SETTINGS_TAB)
 
   watch([activeTab, ready], ([tab, isReady]) => {
     if (!isReady || isKnown(tab) || route.meta.destination !== SETTINGS_DESTINATION) return
@@ -36,5 +39,5 @@ export function useSettingsSection(isKnown: (tab: SettingsTab) => boolean, ready
     })
   })
 
-  return { activeTab }
+  return { activeTab, chosen }
 }

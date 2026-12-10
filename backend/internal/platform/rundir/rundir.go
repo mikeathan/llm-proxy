@@ -9,9 +9,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"time"
+
+	"llm-proxy/internal/platform/storage"
 )
 
 // RunDir owns a single automation run's output directory.
@@ -46,6 +47,15 @@ type RunMeta struct {
 	NetworkScope string `json:"network_scope,omitempty"`
 }
 
+// runFileClass is the permission policy of a run folder and its files: the folder
+// is the service account's alone (0700) because a run holds whatever the agent
+// read; the files are 0644 inside it, like other workspace content.
+const runFileClass = storage.ClassUserContent
+
+// tempPattern names the temp file a report or meta is written to before the
+// rename that puts it in place.
+const tempPattern = ".run-*.tmp"
+
 // unknownTaskFallback substitutes for an empty task segment so the run
 // directory layout {workspace}/{model}/{task}/{timestamp}_{session} is never
 // silently collapsed by filepath.Join (which drops empty elements, orphaning
@@ -62,7 +72,7 @@ func NewRunDir(parent, workspaceID, task, model string) (*RunDir, error) {
 	timestamp := time.Now().UTC().Format("20060102T150405Z")
 	dirName := fmt.Sprintf("%s_%s", timestamp, sessionID)
 	root := filepath.Join(parent, workspaceID, model, task, dirName)
-	if err := os.MkdirAll(root, 0755); err != nil {
+	if err := storage.MkdirAllClass(root, runFileClass); err != nil {
 		return nil, fmt.Errorf("create run dir %s: %w", root, err)
 	}
 	return &RunDir{Root: root, model: model, task: task}, nil
@@ -82,7 +92,7 @@ func (r *RunDir) RecordingRelPath(parent string) string {
 }
 
 func (r *RunDir) WriteFinalReport(content string) error {
-	return os.WriteFile(r.ReportPath(), []byte(content), 0644)
+	return storage.WriteAtomic(r.ReportPath(), tempPattern, []byte(content), runFileClass)
 }
 
 func (r *RunDir) WriteMeta(meta RunMeta) error {
@@ -90,7 +100,7 @@ func (r *RunDir) WriteMeta(meta RunMeta) error {
 	if err != nil {
 		return fmt.Errorf("marshal run-meta: %w", err)
 	}
-	return os.WriteFile(r.MetaPath(), data, 0644)
+	return storage.WriteAtomic(r.MetaPath(), tempPattern, data, runFileClass)
 }
 
 func generateSessionID() string {

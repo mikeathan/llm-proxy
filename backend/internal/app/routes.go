@@ -129,7 +129,10 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.System = handlers.NewSystemHandlers(s.AppCtx, s.Logger(), buildInfo)
 	hs.System.SetExitRequester(s.requestExit) // nil (no lifecycle) keeps the handler's direct exit
 	hs.System.SetHealthCheck(s.AppCtx.HealthCheck)
-	hs.Storage = handlers.NewStorageHandlers(s.StorageReport)
+	hs.Storage = handlers.NewStorageHandlers(s.StorageReport).WithBackup(handlers.BackupSource{
+		Write: s.writeBackup(buildVersion(buildInfo)), Stage: s.stageRestore, Pending: s.pendingRestore, Cancel: s.cancelRestore,
+		MaxUpload: maxRestoreUpload,
+	})
 	hs.Secrets = handlers.NewSecretsHandlers(s.AppCtx)
 	hs.Process = handlers.NewProcessHandlers(s.Runtime, s.AppCtx, s.Logger())
 	hs.Model = handlers.NewModelHandlers(s.Runtime, s.AppCtx)
@@ -309,6 +312,10 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Put("/admin/api/system", hs.System.AdminSystemPutHandler, jsonMethodNotAllowed)
 	router.Post("/admin/api/system/restart", hs.System.AdminRestartHandler, jsonMethodNotAllowed)
 	router.Get("/admin/api/system/storage", hs.Storage.Get, jsonMethodNotAllowed)
+	router.Post("/admin/api/system/backup", hs.Storage.Backup, jsonMethodNotAllowed)
+	router.Get("/admin/api/system/restore", hs.Storage.PendingRestore, jsonMethodNotAllowed)
+	router.Post("/admin/api/system/restore", hs.Storage.Restore, jsonMethodNotAllowed)
+	router.Delete("/admin/api/system/restore", hs.Storage.CancelRestore, jsonMethodNotAllowed)
 	router.Post("/admin/api/system/factory-reset", hs.System.AdminFactoryResetHandler, jsonMethodNotAllowed)
 	router.Post("/admin/api/system/clear-runtime-data", hs.System.AdminClearRuntimeDataHandler, jsonMethodNotAllowed)
 	router.Post("/admin/api/system/wipeout", hs.System.AdminWipeoutHandler, jsonMethodNotAllowed)

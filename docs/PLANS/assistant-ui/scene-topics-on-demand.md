@@ -53,7 +53,7 @@ A scene stays data, never code. No texture or model URLs (egress). Every list ha
 - Add the explicit UI control (c)?
 
 ## Remaining Work
-All five phases are built (note + chip, groups/text, paths, charts/builders, save/export, bloom on still/expanded, occlusion on still). Left: a real-phone check of the expanded view with bloom; a 2D scene mode was not built. Once merged, harvest into ADR-0129 and archive.
+All five phases are built (note + chip, groups/text, paths, charts/builders, save/export, bloom on still/expanded, occlusion on still). Left: a real-phone check of the expanded view with bloom; a 2D scene mode was not built. Carried from the 3D scene controls handoff (merged in #399, v0.191.0; harvested 2026-12-09): a real two-finger pinch on a phone, inline and expanded (inline `touch-action: pan-y` on iOS Safari is the doubtful case; if the browser takes the pinch, drop inline pinch or try `pan-y pinch-zoom`), and the owner's call on the inline cap (`30rem` in `.canvas-stage--scene`, one number). Trap: happy-dom's `WheelEvent` drops `ctrlKey`; first command `cd frontend && npx playwright test e2e/assistant-canvas-touch.visual.spec.ts --project=mobile`. Once merged, harvest into ADR-0129 and archive.
 
 ## Prior art (searched 2026-12-09; figures are reported by secondary sources and unverified)
 - **Anthropic Agent Skills:** a name and description always loaded, the full body only when a request matches, bundled files only as needed. Our always-on core line is that first tier.

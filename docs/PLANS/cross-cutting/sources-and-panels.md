@@ -44,4 +44,4 @@ source and a panel are data the owner saves with the passphrase.
 
 All five slices are built on branch `sources-panels-mcp-guide` (v0.157.0; ADR-0097, SPEC-008 2.1, SPEC-003 2.101). Merged as #357. The owner's
 vertex check (2026-12-02) passed the guide and found the issues that [services-and-panel-fixes.md](services-and-panel-fixes.md) fixes (v0.158.0).
-Harvest and archive this plan together with that one.
+Harvest and archive this plan together with that one. Carried from the panel-reads-core-weather handoff (merged in #378, v0.174.0; harvested 2026-12-09): on vertex, ask the assistant for "a dashboard panel with today's weather", add the card, and confirm it shows the saved place's hours, survives a restart and never names the place. Found in the same chat and not fixed (`docs/learnings/mcp.md`): `check_setup {"kind":"source"}` with no name errors instead of listing; the stuck detector treats a "Not executed" call as a repeat; `check_setup` does not list the weather.

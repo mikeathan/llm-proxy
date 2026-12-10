@@ -13,6 +13,7 @@ import (
 	"llm-proxy/internal/buildinfo"
 
 	"llm-proxy/internal/app"
+	"llm-proxy/internal/platform/backup"
 	"llm-proxy/internal/platform/env"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/paths"
@@ -109,6 +110,10 @@ func Startup(ctx context.Context, opts Flags, info *buildinfo.Info) (*Booted, er
 	}
 	logging.SetGlobalLogger(logger)
 
+	// A restore staged before the restart goes in place now, before any store opens the data. Seeded defaults are
+	// set aside with the rest; the open log file is safe because logs are never part of a backup.
+	applyPendingRestore(p.DataDir)
+
 	// The two old folder lists become one list per workspace before any store reads them (ADR-0094).
 	if err := app.MigrateGrants(p); err != nil {
 		logging.Error("granted folders: the move did not finish; the old lists stay and the move is tried again at the next start", "error", err)
@@ -144,6 +149,19 @@ func Startup(ctx context.Context, opts Flags, info *buildinfo.Info) (*Booted, er
 		BuildInfo:   info,
 		BindAddr:    bindAddr,
 	}, nil
+}
+
+// applyPendingRestore puts a staged backup in place. A failure leaves the data as it was and the service starts on it;
+// the staged upload stays, so the log says what to do.
+func applyPendingRestore(root string) {
+	sum, applied, err := backup.ApplyPending(root)
+	switch {
+	case err != nil:
+		logging.Error("restore: the backup could not be put in place; the data is as it was", "error", err)
+	case applied:
+		logging.Info("restore: the backup is in place", "made", sum.Created, "made_by", sum.Version, "files", sum.Files,
+			"replaced_kept_in", backup.PreviousDir)
+	}
 }
 
 // LogStartup emits version and bind-address lines.

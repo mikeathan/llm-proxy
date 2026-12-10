@@ -3,3 +3,9 @@
 import { LOG_LEVELS } from '../constants/api'
 
 export type LogLevel = (typeof LOG_LEVELS)[number]
+
+/** A file a request answered with, and the name the server gave it (Content-Disposition), or a fallback. */
+export interface DownloadedFile {
+  blob: Blob
+  filename: string
+}

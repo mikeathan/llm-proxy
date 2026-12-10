@@ -49,5 +49,5 @@ the code (2026-11-19); `DashboardBoard` stores only `{id, name, cards}`, so a bo
 - **Merge the four device lists into one.** Left for the owner (ADR-0065 decision 6); the sub-tabs make the length problem go away without it.
 
 ## Links
-- Plan handoff: `docs/PLANS/cross-cutting/network-subtabs-handoff-2026-11-19.md`; SPEC-003 2.74; code: `frontend/src/domain/dashboard.ts` (`boardTabs`),
+- Plan handoff: merged in #281 and deleted 2026-12-09; its follow-ups are under "Follow-ups left by archived plans" in `docs/PLANS/README.md`; SPEC-003 2.74; code: `frontend/src/domain/dashboard.ts` (`boardTabs`),
   `components/dashboard/DashboardBoardTabs.vue`, `cards/NetworkOverviewCard.vue`.

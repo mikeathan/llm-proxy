@@ -1,3 +1,5 @@
+import type { DownloadedFile } from '../types/api'
+
 const UNAUTHORIZED = 401
 // The sign-in calls answer 401 for a wrong passphrase; that is their result, not a lost session.
 const AUTH_PATH_PREFIX = '/admin/api/auth/'
@@ -112,6 +114,17 @@ export async function put<T>(url: string, body: unknown): Promise<T> {
 export async function del<T = void>(url: string): Promise<T> {
   const res = await apiFetch(url, { method: 'DELETE' })
   return handleResponse<T>(res)
+}
+
+// The name in `Content-Disposition: attachment; filename="…"`, kept to plain file-name characters.
+const DISPOSITION_NAME = /filename="([\w.-]+)"/
+
+/** Sends a POST and answers its body as a file, named as the server named it (or `fallbackName`). */
+export async function postForFile(url: string, fallbackName: string): Promise<DownloadedFile> {
+  const res = await apiFetch(url, { method: 'POST' })
+  if (!res.ok) return handleResponse<never>(res)
+  const filename = DISPOSITION_NAME.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
+  return { blob: await res.blob(), filename }
 }
 
 /** Sends a file as the raw request body (a download-sized upload, not JSON). */

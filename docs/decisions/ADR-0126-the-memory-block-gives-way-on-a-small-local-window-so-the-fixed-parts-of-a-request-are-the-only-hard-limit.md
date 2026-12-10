@@ -30,4 +30,4 @@ We will size the memory block (and recall, which shares its cap) once per run as
 - **A test that only prints the margin** — no protection by itself.
 
 ## Links
-- ADR-0125; `docs/PLANS/cross-cutting/prompt-placeholders-handoff-2026-12-09.md`; `docs/PLANS/agent-loop/small-window-tools-handoff-2026-11-26.md`; SPEC memory.md.
+- ADR-0125; the prompt-placeholders and small-window-tools handoffs (harvested 2026-12-09 into `docs/PLANS/README.md` → Follow-ups left by archived plans); SPEC memory.md.

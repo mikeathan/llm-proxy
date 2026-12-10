@@ -1,4 +1,5 @@
 import { API_ENDPOINTS } from '../../constants/api'
+import { PRODUCT_NAME } from '../../config/brand'
 import type {
   AdminState,
   APIKeyItem,
@@ -12,12 +13,14 @@ import type {
   WeatherReading,
   WeatherTestResult,
 } from '../../types/admin'
-import type { StorageReport } from '../../types/storage'
+import type { BackupSummary, PendingRestore, StorageReport } from '../../types/storage'
+import type { DownloadedFile } from '../../types/api'
 import type { Model, ProviderManifest, ProviderModelInfo } from '../../types/model'
-import { apiFetch, get, post, put, del } from '../httpClient'
+import { apiFetch, get, post, put, del, postFile, postForFile } from '../httpClient'
 
 // A backend that asks to sign in again is up: the reload after a restart takes the person to sign-in.
 const HTTP_UNAUTHORIZED = 401
+const BACKUP_FALLBACK_NAME = `${PRODUCT_NAME}-backup.tar.gz`
 
 export const AdminApiService = {
   fetchVersion: (): Promise<{ version?: string }> =>
@@ -120,6 +123,20 @@ export const AdminApiService = {
     post<void>(API_ENDPOINTS.clearRuntimeData),
   storage: (): Promise<StorageReport> =>
     get<StorageReport>(API_ENDPOINTS.storage),
+
+  /** A backup of the data folder, as a file to save. Needs the passphrase again. */
+  downloadBackup: (): Promise<DownloadedFile> =>
+    postForFile(API_ENDPOINTS.backup, BACKUP_FALLBACK_NAME),
+
+  /** Uploads a backup; the server checks it and puts it in place at the next start. Needs the passphrase again. */
+  stageRestore: (file: Blob): Promise<BackupSummary> =>
+    postFile<BackupSummary>(API_ENDPOINTS.restore, file),
+
+  pendingRestore: (): Promise<PendingRestore> =>
+    get<PendingRestore>(API_ENDPOINTS.restore),
+
+  cancelRestore: (): Promise<void> =>
+    del<void>(API_ENDPOINTS.restore),
 
   wipeout: (): Promise<{ root_dir: string; workspaces_dir: string }> =>
     post<{ root_dir: string; workspaces_dir: string }>(API_ENDPOINTS.wipeout),

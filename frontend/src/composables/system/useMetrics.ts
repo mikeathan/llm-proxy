@@ -77,6 +77,12 @@ const updateLogLevel = async (level: string): Promise<void> => {
   }
 }
 
+/** Saves the level and throws when the server refuses it, for a caller that reports the failure itself (Settings' Save). */
+const saveLogLevel = async (level: string): Promise<void> => {
+  await MetricsApiService.updateLogLevel(level as LogLevel)
+  logLevel.value = level as LogLevel
+}
+
 export function useMetrics() {
   // A consumer counts while it is on screen: a kept-alive view in the
   // background releases the shared poll (Phase 6 leak audit) and takes it back
@@ -128,5 +134,6 @@ export function useLogLevel() {
   return {
     logLevel,
     updateLogLevel,
+    saveLogLevel,
   }
 }

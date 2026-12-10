@@ -256,7 +256,7 @@ describe('SearchSettings', () => {
     const onDirty = vi.fn()
     const wrapper = mount(SearchSettings, { props: { editConfig: makeConfig() }, attrs: { onDirtyChange: onDirty } })
     await flushPromises()
-    expect(button(wrapper, /^save search settings$/i).attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('button').some((b) => /^save search settings$/i.test(b.text()))).toBe(false)
 
     await keyInput(wrapper).setValue('my-key')
     expect(onDirty).toHaveBeenLastCalledWith(true)
