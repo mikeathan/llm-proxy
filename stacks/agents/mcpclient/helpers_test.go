@@ -15,6 +15,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/mark3labs/mcp-go/server/servertest"
 
 	"llm-proxy-stacks/sdk"
 )
@@ -165,7 +166,7 @@ func startSSE(t *testing.T, opts ...server.ServerOption) *fixture {
 	t.Helper()
 	f := &fixture{}
 	f.mcp = newMCPServer(f, opts...)
-	f.http = server.NewTestServer(f.mcp)
+	f.http = servertest.NewTestServer(f.mcp) // moved out of package server in mcp-go v1
 	t.Cleanup(f.http.Close)
 	f.URL = f.http.URL + "/sse"
 	return f

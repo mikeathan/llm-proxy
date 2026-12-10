@@ -103,3 +103,14 @@ export interface ToastAction {
   label: string
   run: () => void | Promise<void>
 }
+
+// One item of an OverflowMenu (the ⋯ button for a row's rarer actions): `id` is what the menu emits when it is picked, `danger` draws it in the
+// error colour (the page still asks before anything is deleted), and `separated` draws a rule above it to start a new group.
+export interface OverflowMenuItem {
+  id: string
+  label: string
+  disabled?: boolean
+  danger?: boolean
+  separated?: boolean
+  dataTest?: string
+}

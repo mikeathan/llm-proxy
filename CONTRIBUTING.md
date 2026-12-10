@@ -104,6 +104,20 @@ per clone).
 
 The same checks run in CI on every PR (jobs `secrets` and `agent-harness`).
 
+### Vulnerability scans
+
+`.github/workflows/security.yml` runs on every PR, weekly and on demand (ADR-0131). **grype** checks every lockfile against
+known vulnerabilities. **govulncheck** reports what each Go module can actually reach, the Go standard library included. Both
+fail the job: grype on a high or critical finding (`ENFORCE_GRYPE`), govulncheck on any vulnerability the code reaches
+(`ENFORCE_GOVULNCHECK`). Dependabot (`.github/dependabot.yml`) proposes updates weekly. The same scans, locally:
+
+```bash
+grype dir:. --config .grype.yaml                                                    # from the repo root
+(cd backend && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...)              # each Go module; stacks with GOWORK=off
+```
+
+Ignore a finding that does not apply in `.grype.yaml`, with its id and a one-line reason. Fix one that has a fix.
+
 ### Fast commit scan and full CI CRAP report
 
 Install the pinned [TypeScript scanner](https://github.com/hbaldwin98/crap) and

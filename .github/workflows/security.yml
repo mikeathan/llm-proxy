@@ -1,0 +1,144 @@
+name: Security
+
+# Known-vulnerability scans (ADR-0131). Two tools, because each sees what the other misses:
+#   - grype reads every lockfile in the repo (go.mod/go.sum of the backend and the stacks, frontend/package-lock.json) and
+#     matches the pinned versions against its vulnerability database. Fast, every ecosystem, but it cannot tell whether
+#     the vulnerable code is used, and it does not report the Go standard library.
+#   - govulncheck (the Go team's tool) reports only what the code can actually reach, the Go standard library included.
+# Also runs weekly: the databases change when the code does not, so a quiet repo still learns about a new advisory.
+on:
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+
+# Least privilege: the scans only read the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # One switch per scan. "true" fails the job: grype on a high or critical finding, govulncheck on any vulnerability the code
+  # reaches. "false" only reports (the step summary and the artifacts say what was found; the job stays green).
+  # Both enforce since the 2026-12-10 bump (Go 1.26.12, golang.org/x/crypto v0.56.0, mcp-go v1.8.0): no high or critical
+  # finding is left in grype and no module reaches a known vulnerability. Turn one off only for a finding with no fix yet,
+  # and say why here; a finding that does not apply goes in .grype.yaml with its reason instead.
+  ENFORCE_GRYPE: "true"
+  ENFORCE_GOVULNCHECK: "true"
+
+jobs:
+  grype:
+    name: Dependencies (grype)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GRYPE_VERSION: 0.122.1
+      # sha256 of grype_<ver>_linux_amd64.tar.gz. Bump both values together, verifying against the release's
+      # grype_<ver>_checksums.txt.
+      GRYPE_SHA256: f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The binary and its database live outside the checkout: `dir:.` reads Go binaries too, and grype found three
+      # vulnerabilities in its own binary when it sat in the scanned folder (measured 2026-12-10).
+      - name: Set the tool and database directories
+        run: |
+          echo "GRYPE_BIN=${RUNNER_TEMP}/grype-bin/grype" >> "$GITHUB_ENV"
+          echo "GRYPE_DB_CACHE_DIR=${RUNNER_TEMP}/grype-db" >> "$GITHUB_ENV"
+      - name: Install pinned grype (sha256-verified)
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$GRYPE_BIN")"
+          curl -sSfL -o "${RUNNER_TEMP}/grype.tar.gz" \
+            "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+          echo "${GRYPE_SHA256}  ${RUNNER_TEMP}/grype.tar.gz" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/grype.tar.gz" -C "$(dirname "$GRYPE_BIN")" grype
+          "$GRYPE_BIN" version
+      - name: Date key for the vulnerability database
+        id: day
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      # The database is about a hundred megabytes; one download a day is enough, and grype still checks it is current.
+      - name: Restore the vulnerability database
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/grype-db
+          key: grype-db-${{ runner.os }}-${{ steps.day.outputs.day }}
+          restore-keys: grype-db-${{ runner.os }}-
+      - name: Scan the lockfiles
+        run: |
+          set -uo pipefail
+          gate=()
+          if [ "$ENFORCE_GRYPE" = "true" ]; then gate=(--fail-on high); fi
+          result=0
+          "$GRYPE_BIN" dir:. --config .grype.yaml "${gate[@]}" \
+            -o table=grype-report.txt -o json=grype-report.json -o cyclonedx-json=grype-sbom.cdx.json || result=$?
+          {
+            echo "### Dependencies (grype ${GRYPE_VERSION})"
+            echo
+            if [ -s grype-report.txt ] && [ "$(wc -l < grype-report.txt)" -gt 1 ]; then
+              echo "$(($(wc -l < grype-report.txt) - 1)) finding(s); the enforce switch is \`${ENFORCE_GRYPE}\`."
+              echo
+              echo '```'
+              head -n 80 grype-report.txt
+              echo '```'
+            else
+              echo "No known vulnerabilities in the lockfiles."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: grype-reports
+          path: |
+            grype-report.txt
+            grype-report.json
+            grype-sbom.cdx.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  govulncheck:
+    name: Go reachability (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [backend, stacks/agents, stacks/example, stacks/network, stacks/newsroom, stacks/radio, stacks/reminders, stacks/sdk]
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    env:
+      GOVULNCHECK_VERSION: v1.10.0
+      # Each module on its own, as it ships (the stack jobs in ci.yml do the same).
+      GOWORK: "off"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The toolchain go.mod names is the one whose standard library is checked, so the report matches what is built.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+      - name: Install pinned govulncheck
+        run: go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+      - name: Scan what the code reaches
+        run: |
+          set -uo pipefail
+          result=0
+          govulncheck ./... > govulncheck.txt 2>&1 || result=$?
+          {
+            echo "### Go reachability: ${{ matrix.module }}"
+            echo
+            echo '```'
+            grep -E '^(Vulnerability #|Your code|No vulnerabilities|    Found in:|    Fixed in:|  Module:)' govulncheck.txt | head -n 120
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 3 means vulnerabilities were found; anything else non-zero is a failure of the scan itself.
+          if [ "$result" -eq 3 ] && [ "$ENFORCE_GOVULNCHECK" != "true" ]; then
+            echo "::warning title=govulncheck (${{ matrix.module }})::the code reaches known vulnerabilities; see the job summary (report only)"
+            exit 0
+          fi
+          exit "$result"

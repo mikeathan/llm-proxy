@@ -1,0 +1,106 @@
+---
+status: active
+date: 2026-12-10
+last_reviewed: 2026-12-10
+related_specs: [SPEC-003, SPEC-013]
+related_plans: [service-review-backlog]
+---
+
+# Improvements of 2026-12-10: vulnerability scans in CI, a quieter Newsroom on a phone, and what comes next
+
+**Status:** active. The owner asked on 2026-12-10, after #406 merged and deployed, for three things: the next improvement tasks;
+a grype scan in CI, plus anything that goes well with it; and phone views that are less noisy and line up, naming the Newsroom
+feed, the briefs and a story's row of action buttons. Phases 1 and 2 are built on `main`'s working tree and not committed (git
+belongs to the owner). The owner then approved the dependency bump and Dependabot, and after that the `mcp-go` v1 upgrade
+(2026-12-10: "yes", twice): phase 1b. Phase 3 is what comes next, in order.
+
+## Phase 1: vulnerability scans (built, ADR-0131)
+
+| Change | Check |
+|--------|-------|
+| `.github/workflows/security.yml`: **grype 0.122.1** over every lockfile (pinned and checked against its sha256, database cached by day; table in the job summary; JSON and CycloneDX as artifacts) and **govulncheck v1.10.0** over each of the 8 Go modules (`GOWORK=off`, the toolchain from each `go.mod`). Runs on PRs, Mondays 05:17 UTC and on demand. `.grype.yaml` holds the excludes and the ignore list (each entry with a reason). | Run locally against a clean `git archive` of e60785a3: report-only exits 0, `--fail-on high` exits 2, all three outputs written, an ignore rule removes its matches. YAML parses. The workflow itself has **not** run on GitHub yet. |
+| One switch per scan: `ENFORCE_GRYPE` and `ENFORCE_GOVULNCHECK`. Both started report-only, because the baseline was red (below). | — |
+| grype and its database are installed under `$RUNNER_TEMP`, not in the checkout. | In the scanned folder, grype reported 3 findings in its own binary (one high). The job's own `run:` scripts were run locally with a stand-in `RUNNER_TEMP` and `GITHUB_ENV`: 35 matches, 0 from a grype binary. |
+
+**Baseline (2026-12-10, e60785a3).** Reports what was found; nothing was changed.
+
+- **grype:** 35 matches, every one with a fix (8 critical, 15 high). All but five are `golang.org/x/crypto v0.29.0` (backend, a
+  direct dependency; fixed by v0.56.0). The rest are `golang.org/x/mod v0.33.0` (backend, radio, reminders; 0.40.0) and
+  `github.com/buger/jsonparser v1.1.1` (backend, agents; 1.1.2, through `mcp-go` → `invopop/jsonschema`). There are no npm findings.
+- **govulncheck, backend:** reaches 37: **28 in the Go 1.26.2 standard library** (fixed by 1.26.11; the first report said 1.26.9,
+  a string-sort mistake, see phase 1b), 8 in `x/crypto`
+  (through `internal/platform/routerssh`: `ssh.NewClientConn`, `Session.Run`), and 1 in `mark3labs/mcp-go` (fixed only in a
+  pseudo-version so far, `v1.5.1-0.20261109144041-2f5b9637ea84`).
+- **govulncheck, stacks:** standard library only, except agents: sdk 8, reminders 8, example 8, radio 8, newsroom 10, network 16, and
+  agents 21 (one of them in a module).
+
+## Phase 1b: the bump and Dependabot (built, owner-approved 2026-12-10)
+
+| Change | Check |
+|--------|-------|
+| **Go 1.26.12** in all 8 `go.mod` files (AGENTS.md and the README badge too). The owner approved 1.26.9, but that rested on my wrong claim: the rescan at 1.26.9 still showed GO-2026-6809 (`crypto/x509`, fixed in 1.26.10) and GO-2026-6859 (`net/http`, 1.26.11). 1.26.12 is the newest 1.26 patch, the same kind of change. | govulncheck after: example, network, newsroom, radio, reminders and sdk clean |
+| `golang.org/x/crypto` v0.29.0 → **v0.56.0** (backend); `golang.org/x/mod` → v0.40.0 (backend, radio, reminders); `buger/jsonparser` → v1.1.2 (backend, agents); `go mod tidy` pulled `x/sync` v0.22.0 and `x/tools` v0.49.0 forward. | backend `go build`, `go vet`, `go test ./...` (133 packages ok), complexity gate OK; `routerssh` and `auth` also with `-race`; every stack module `go build`, `go vet`, `go test` with `GOWORK=off` |
+| **`ENFORCE_GRYPE: "true"`**: grype is down from 35 matches to 4, none high or critical, and passes `--fail-on high`. Every run fails on a new high or critical advisory, including the weekly one (which settles the old item 3 for lockfiles). | grype over an export of the working tree: exit 0 |
+| **`mark3labs/mcp-go` v0.43.2 → v1.8.0** (backend, agents), fixing **GO-2026-6911** (SSRF and credential leak through unchecked redirects and the SSE endpoint origin). New indirect deps: `google/jsonschema-go`, `santhosh-tekuri/jsonschema/v6`, `golang.org/x/text`; agents pinned to `x/text` v0.41.0, because v1.8.0 alone picks v0.14.0 (two high advisories). v1's typed errors broke two `mcpclient` behaviours (a 401 read as unreachable; the old-transport fallback never tried): `statusOf` and `legacyCandidate` read the types now. `server.NewTestServer` moved to `server/servertest`. | Red first: `TestClassify_ReadsTheV1TransportErrors`, then new `TestPool_AForbiddenSignInIsSaidAsForbiddenAfterTheOldTransportIsTried`; the two pool tests that failed after the upgrade pass. Agents `go test -race ./...`, backend `go test ./...` (133 ok), complexity OK, `internal/app` MCP tests with `-race`. |
+| **`ENFORCE_GOVULNCHECK: "true"`**: govulncheck finds nothing in any of the 8 modules; grype is down to 2 matches (`katex` low, an `x/crypto` advisory without a severity) and passes `--fail-on high`. | both scans in enforcing mode over an export of the working tree |
+| **`.github/dependabot.yml`**: weekly (Monday 05:47 UTC) for `gomod` (8 directories), `npm` (frontend), `github-actions`; minor and patch grouped per ecosystem, majors on their own. | not run on GitHub yet |
+
+## Phase 2: the Newsroom on a phone (built)
+
+Measured first at 390 px with invented data shaped like the server's (Playwright, full-page screenshots), then fixed. Each change
+applies on a phone only (`max-sm:` / `sm:hidden`) unless noted.
+
+| Change | Test first |
+|--------|-----------|
+| **`OverflowMenu`** (`components/common/buttons/`): one ⋯ button with a list of items. It is a popover from `sm` up and a bottom sheet on a phone, with 44 px targets, and draws nothing when no item applies. `NewsroomBriefMenu` now uses it (its second use). | `OverflowMenu.component.test.ts`; the existing `NewsroomBriefMenu` test unchanged and green |
+| **Feed toolbar:** Mark all read, Select, Clear read and Clear all sit behind one ⋯ beside the period, and the unread switch has its own line. Before, a row of four words wrapped onto a third line. | `Newsroom.component.test.ts` (menu items and what each does); visual: ⋯ on the period's line, 44 px target |
+| **Watch chips** are one line that scrolls sideways inside itself, where three watches used to make two rows of 44 px boxes. | the feed visual test (no sideways page scroll) |
+| **"Not for me"** lines up with the headline at every width (`-ml-2.5`, the button's own padding). It stays in words on every alert (ADR-0088; `learnings/autonomy.md` 2026-11-25). | visual: the word starts within 2 px of the headline |
+| **A brief story's three actions** (More like this, Less like this, Follow this story) are one ⋯ at the end of its "Reported by" line. That line is not a link, so a tap cannot open the headline. Before, the actions were a 44 px row of words under every story. | `NewsroomEdition.component.test.ts`; visual: tap area, menu → tune and follow |
+| **Following → Feed watches:** New watch shows only its + on a phone (its words stay its accessible name), so "Open the feed →" stays on the same line. | visual: the switch and the link share a line |
+| **Automations header:** Monitor shows only its icon on a phone, and both actions are 44 px, so the title and actions fit on one line. | `automations-phone.png` baseline updated (the only snapshot changed) |
+| **Fixed: phone sheets slid under the bottom tabs.** `PopoverPanel` was z-30, the same layer as the tabs and earlier in the DOM, so the last items of a sheet opened from the page could not be tapped. This includes the brief's ⋯, which shipped this way. The sheet and its scrim are now z-40, the layer of the app's other bottom sheets. | found by the visual test of the story menu (the tabs took the tap); green after |
+
+## Phase 3: what comes next (in order)
+
+1. **Live check on vertex after deploy:** each configured MCP server still connects (Agents → Tools). v1 now refuses a redirect
+   or SSE endpoint on another origin; a server that relied on one shows "can't reach the server" and needs its real address.
+2. **Watch the first Security run on GitHub**: check the job time (expect under 2 minutes for grype once the database is
+   cached), that the summary reads well, the artifacts, and the first Dependabot PRs.
+3. **Phone views not yet checked with real data.** The audit used empty answers for Models, Workspaces, Reminders, Network,
+   Radio, Agents, Settings and Activity, so "looks fine" there is not evidence. Next: render each with a fixture such as
+   `e2e/support/automationFixtures.ts` and repeat the 390 px pass.
+4. **Smaller phone noise seen but left alone** (each a small change, but the owner may like it as it is):
+   - Following → Feed watches: each watch row has three bordered buttons (Check now, Edit, red Delete). Delete could move behind a ⋯.
+   - Following → In your brief: "New section" and "Add an edition" are the page's loudest (primary) buttons, inside panel headers.
+   - The topic row's "Add a topic to News, such as Greece" placeholder is cut off at 390 px.
+   - Every alert spends a 44 px line on "Not for me". It stays by ADR-0088; whether that cost is still right is the owner's call.
+5. **The main bundle is 702 KB minified (236 KB gzip)**, over Vite's 500 KB warning on every build. Measure what the first load
+   fetches before splitting, as for mermaid (`learnings/admin-ui.md`, P3 in `service-review-backlog`).
+
+## Handoff
+
+- **Branch and commit state:** everything is on `main`'s working tree, uncommitted and unpushed. The frontend build also rewrote
+  `backend/internal/transport/http/frontend_dist/index.html` (asset hashes, as in every PR). One visual baseline changed on
+  purpose: `frontend/e2e/__screenshots__/mobile/automations-phone.png`.
+- **Checks run (2026-12-10):** `npm test` (4346 passed), `npm run build` (lint, palette and contrast, vue-tsc, vite), and
+  `npm run test:visual` (578 passed; the baseline before the change was 564/564). The newsroom spec was rerun after the last edit
+  (22 passed). `./scripts/check-agent-harness.sh` passed. grype was run locally, and so were the workflow's own scripts.
+- **Checks run after the bump:** see phase 1b (Go build, vet, tests and complexity for the backend, the 7 stack modules on their own).
+- **Checks not run:** the Security workflow and Dependabot on GitHub (neither has run); actionlint (an unpinned download was declined
+  in-session); `-race` over the whole backend (only `routerssh` and `auth`, the packages on `x/crypto`); a live check on vertex. Its
+  build fetches Go 1.26.12 by itself (GOTOOLCHAIN auto, as it already did for 1.26.2), so it needs network once.
+- **Traps found:** see `learnings/admin-ui.md` and `learnings/platform.md` (2026-12-10): phone sheets under the bottom tabs;
+  shared `.header-link` heights reaching other pages; grype scanning its own binary; an empty `GRYPE_DB_CACHE_DIR` reads as a
+  gate failure; Go versions compared as strings (`v1.26.9` > `v1.26.11`).
+- **First thing to open:** `.github/workflows/security.yml` (the two `ENFORCE_*` lines), then `stacks/agents/mcpclient/conn.go`
+  (`statusOf`, `legacyCandidate`) for the mcp-go v1 change.
+
+## Remaining Work
+
+- [ ] Owner: review phases 1 and 2, then branch, commit and PR (nothing is committed). ADR-0131 is `proposed` until that merge.
+- [x] The bump and Dependabot, approved 2026-12-10 (phase 1b); grype enforces.
+- [x] The `mcp-go` v1 upgrade, approved 2026-12-10; both scans enforce.
+- [ ] Owner, after deploy: the MCP live check (item 1).
+- [ ] After the merge: read the first Security run and the first Dependabot PRs (item 2).
+- [ ] Items 3 to 5, when wanted.

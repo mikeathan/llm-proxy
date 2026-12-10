@@ -590,10 +590,15 @@ func (c *conn) waitReady(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-var statusPattern = regexp.MustCompile(`status (\d{3})`)
+// The new transport says "request failed with status 500", the old one "unexpected status code: 403".
+var statusPattern = regexp.MustCompile(`status(?: code:)? (\d{3})`)
 
-// statusOf reads the HTTP status out of the transport's error text, which has no type of its own; 0 when it names none.
+// statusOf reads the HTTP status of a failed request; 0 when the error names none. mcp-go v1 reports a 401 as an
+// AuthorizationRequiredError, whose text names no status, so that type is read first; every other status is still only in the text.
 func statusOf(err error) int {
+	if errors.Is(err, transport.ErrAuthorizationRequired) || errors.Is(err, transport.ErrUnauthorized) {
+		return 401
+	}
 	m := statusPattern.FindStringSubmatch(err.Error())
 	if m == nil {
 		return 0
@@ -603,7 +608,12 @@ func statusOf(err error) int {
 }
 
 // legacyCandidate reports whether a failed first request may mean the server speaks only the old transport: the specification names 400, 404 and 405.
+// mcp-go v1 turns any 4xx but 401 on initialize into ErrLegacySSEServer, without the status, so a 403 is tried on the old transport too;
+// that attempt's own error is then the one shown.
 func legacyCandidate(err error) bool {
+	if errors.Is(err, transport.ErrLegacySSEServer) {
+		return true
+	}
 	switch statusOf(err) {
 	case 400, 404, 405:
 		return true

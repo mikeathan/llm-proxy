@@ -1,6 +1,6 @@
 # LLM Proxy
 
-[![Go](https://img.shields.io/badge/Go-1.26.2-00ADD8?logo=go)](https://go.dev/)
+[![Go](https://img.shields.io/badge/Go-1.26.12-00ADD8?logo=go)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 A local-first LLM orchestration platform. One Go binary manages llama.cpp

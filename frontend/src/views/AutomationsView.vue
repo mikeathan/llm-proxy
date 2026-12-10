@@ -293,9 +293,10 @@ usePolling(() => {
     <template v-if="page === 'list'">
       <PageHeader eyebrow="Fleet" title="Automations" subtitle="Scheduled and on-demand tasks across every workspace.">
         <template #actions>
-          <BaseButton variant="secondary" icon="nav-activity" :aria-expanded="monitorOpen" @click="monitorOpen = true">Monitor</BaseButton>
+          <!-- On a phone Monitor is its icon alone (the word stays its name), so the title and both actions keep one line instead of the actions wrapping under it. -->
+          <BaseButton variant="secondary" icon="nav-activity" :aria-expanded="monitorOpen" class-name="max-sm:!h-11 max-sm:!w-11 max-sm:!px-0" title="Monitor" @click="monitorOpen = true"><span class="max-sm:sr-only">Monitor</span></BaseButton>
           <RouterLink v-if="recordingsEnabled" :to="toAutomationRecordings()" class="header-link">Recordings</RouterLink>
-          <RouterLink :to="toAutomationNew()" class="header-link header-link--primary offset-brand">+ New automation</RouterLink>
+          <RouterLink :to="toAutomationNew()" class="header-link header-link--primary offset-brand max-sm:!h-11">+ New automation</RouterLink>
         </template>
       </PageHeader>
       <Panel title="All automations" flush>

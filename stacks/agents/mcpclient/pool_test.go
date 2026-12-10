@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mark3labs/mcp-go/client/transport"
 
 	"llm-proxy-stacks/sdk"
 )
@@ -203,6 +207,21 @@ func TestPool_ABearerTokenAndANamedHeaderReachTheServer(t *testing.T) {
 
 func v1(list []string, want string) bool { return contains(list, want) }
 
+// mcp-go v1 sends a 403 on initialize to the old transport (it reports any 4xx but 401 there as "maybe a legacy server"); the old
+// transport is refused too, and the problem must still read as a refused sign-in, not as an unreachable server.
+func TestPool_AForbiddenSignInIsSaidAsForbiddenAfterTheOldTransportIsTried(t *testing.T) {
+	forbidden := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusForbidden) }))
+	t.Cleanup(forbidden.Close)
+	p := newTestPool(t, testHTTP{})
+	s := entry("files", forbidden.URL+"/mcp")
+	s.Auth = Auth{Kind: AuthBearer, Sealed: "sealed:wrong-token"}
+	p.Reconcile([]Server{s}, true)
+	settled(t, p)
+	if v := byName(p.Views(), "files"); v.Status != string(StatusStopped) || v.ProblemCode != string(ProblemForbidden) {
+		t.Fatalf("view: %+v", v)
+	}
+}
+
 func TestPool_ARefusedSignInIsSaidInWordsAndNeverShowsTheValue(t *testing.T) {
 	f := startStreamable(t, func(*http.Request) bool { return false })
 	p := newTestPool(t, testHTTP{})
@@ -395,5 +414,26 @@ func TestClassify_GivesFixedPhrases(t *testing.T) {
 	}
 	if legacyCandidate(errors.New("request failed with status 401: x")) || legacyCandidate(errors.New("dial tcp: refused")) {
 		t.Error("only 400, 404 and 405 mean the old transport")
+	}
+}
+
+// mcp-go v1 reports the first request's refusals as typed errors without a status in the text: a 401 is an
+// AuthorizationRequiredError, any other 4xx on initialize is ErrLegacySSEServer, and the old transport says "unexpected status code".
+func TestClassify_ReadsTheV1TransportErrors(t *testing.T) {
+	cases := map[Problem]error{
+		ProblemSignIn:    &transport.AuthorizationRequiredError{},
+		ProblemForbidden: errors.New("unexpected status code: 403"),
+		ProblemNotMCP:    errors.New("unexpected status code: 500"),
+	}
+	for want, err := range cases {
+		if got := classify(fmt.Errorf("transport error: %w", err)); got != want {
+			t.Errorf("%v → %q, want %q", err, got, want)
+		}
+	}
+	if !legacyCandidate(fmt.Errorf("failed to initialize: %w", transport.ErrLegacySSEServer)) {
+		t.Error("a 4xx on initialize may mean the old transport")
+	}
+	if legacyCandidate(&transport.AuthorizationRequiredError{}) {
+		t.Error("a refused sign-in is not a reason to try the old transport")
 	}
 }

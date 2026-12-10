@@ -1,0 +1,14 @@
+# grype settings for the Security workflow (.github/workflows/security.yml, ADR-0131) and for a local run:
+#   grype dir:. --config .grype.yaml
+# The scan reads the lockfiles a fresh checkout has. Installed modules and build output are skipped, so a local run sees
+# what CI sees.
+exclude:
+  - "./frontend/node_modules/**"
+  - "./frontend/dist/**"
+  - "./.git/**"
+
+# A finding that does not apply goes here with the vulnerability id and a one-line reason, for example:
+#   - vulnerability: GHSA-xxxx-xxxx-xxxx
+#     reason: "only the test helper imports it; the shipped binary does not link it"
+# Never ignore a finding to make the job green while a fix exists: update the dependency instead.
+ignore: []
