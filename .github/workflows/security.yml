@@ -40,7 +40,7 @@ jobs:
       # grype_<ver>_checksums.txt.
       GRYPE_SHA256: f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The binary and its database live outside the checkout: `dir:.` reads Go binaries too, and grype found three
       # vulnerabilities in its own binary when it sat in the scanned folder (measured 2026-12-10).
       - name: Set the tool and database directories
@@ -116,7 +116,7 @@ jobs:
       # Each module on its own, as it ships (the stack jobs in ci.yml do the same).
       GOWORK: "off"
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The toolchain go.mod names is the one whose standard library is checked, so the report matches what is built.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
