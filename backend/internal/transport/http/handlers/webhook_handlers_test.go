@@ -19,8 +19,10 @@ import (
 	"llm-proxy/internal/core/tools"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/persistence"
+	"llm-proxy/internal/platform/ratelimiter"
 	"llm-proxy/internal/platform/storage"
 	"llm-proxy/models"
+	"llm-proxy/utils"
 )
 
 func TestWebhookSessionKey_Format(t *testing.T) {
@@ -373,9 +375,19 @@ func TestWebhookHandler_ReplyHasADeadline(t *testing.T) {
 // chat is `configured` ("" leaves chat_id unset). It returns the response and what the agent was asked to run.
 func senderCall(t *testing.T, configured string, from int64) (*httptest.ResponseRecorder, *fakeTurns) {
 	t.Helper()
+	// In a private chat the person's user ID is the chat's own ID.
+	return senderCallAs(t, configured, "", from, from)
+}
+
+// senderCallAs is senderCall with the connector's owner_user_id setting ("" leaves it unset) and the sending user's ID.
+func senderCallAs(t *testing.T, configured, ownerUserID string, from, user int64) (*httptest.ResponseRecorder, *fakeTurns) {
+	t.Helper()
 	settings := map[string]string{"workspace_id": "ws", models.ConnectorSettingWebhookToken: "s3cret"}
 	if configured != "" {
 		settings["chat_id"] = configured
+	}
+	if ownerUserID != "" {
+		settings["owner_user_id"] = ownerUserID
 	}
 	cfg := models.ConnectorConfig{Type: models.ConnectorTypeTelegram, Enabled: true, Settings: settings}
 	reg := models.RegistryData{Communication: models.CommunicationConfig{Connectors: map[string]models.ConnectorConfig{"tg": cfg}}}
@@ -384,7 +396,7 @@ func senderCall(t *testing.T, configured string, from int64) (*httptest.Response
 		CommTools: tools.NewCommunicationTools()}
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/v1/webhooks/{connector_name}", h)
-	body := fmt.Sprintf(`{"message":{"text":"hello","chat":{"id":%d}}}`, from)
+	body := fmt.Sprintf(`{"message":{"text":"hello","from":{"id":%d},"chat":{"id":%d}}}`, user, from)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/tg", strings.NewReader(body))
 	req.Header.Set("X-Webhook-Token", "s3cret")
 	rec := httptest.NewRecorder()
@@ -406,11 +418,108 @@ func TestWebhookHandler_OnlyTheConfiguredChatReachesTheAgent(t *testing.T) {
 		{"another chat", "42", 43, false},
 		{"a configured chat that only starts the same", "42", 421, false},
 		{"no chat configured refuses everyone", "", 42, false},
-		{"a group (negative id) that matches", "-1001", -1001, true},
+		{"a group (negative id) with no owner_user_id: any member could use it", "-1001", -1001, false},
 		{"an update with no message (chat 0)", "42", 0, false},
 	}
 	for _, tc := range cases {
 		rec, turns := senderCall(t, tc.configured, tc.from)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: status = %d, want 200 so Telegram does not retry", tc.name, rec.Code)
+		}
+		ran := false
+		select {
+		case <-turns.ran:
+			ran = true
+		case <-time.After(150 * time.Millisecond):
+		}
+		if ran != tc.wantRun {
+			t.Errorf("%s: agent ran = %v, want %v", tc.name, ran, tc.wantRun)
+		}
+	}
+}
+
+// The endpoint may be reached from outside the LAN, so calls without the secret must not spend the connector's rate
+// budget: a stranger's flood would otherwise answer the owner's real messages with 429.
+func TestWebhookHandler_CallsWithoutTheSecretDoNotSpendTheRateLimit(t *testing.T) {
+	cfg := models.ConnectorConfig{Type: models.ConnectorTypeTelegram, Enabled: true,
+		Settings: map[string]string{"workspace_id": "ws", models.ConnectorSettingWebhookToken: "s3cret"}}
+	reg := models.RegistryData{Communication: models.CommunicationConfig{Connectors: map[string]models.ConnectorConfig{"tg": cfg}}}
+	h := &WebhookHandler{Registry: func() models.RegistryData { return reg }, Logger: logging.NewNopLogger(),
+		Limiter: ratelimiter.NewLimiter(utils.NewRealClock())}
+	mux := http.NewServeMux()
+	mux.Handle("POST /api/v1/webhooks/{connector_name}", h)
+	call := func(secret string) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/tg", strings.NewReader("{}"))
+		req.Header.Set("X-Webhook-Token", secret)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := 0; i < 5; i++ {
+		if got := call("guess"); got != http.StatusUnauthorized {
+			t.Fatalf("stranger call %d: status = %d, want 401", i, got)
+		}
+	}
+	if got := call("s3cret"); got != http.StatusOK {
+		t.Errorf("owner call after the flood: status = %d, want 200", got)
+	}
+	if got := call("s3cret"); got != http.StatusTooManyRequests {
+		t.Errorf("second owner call within the interval: status = %d, want 429 (the limit still applies)", got)
+	}
+}
+
+// warnCounter counts the warnings it is given and drops everything else.
+type warnCounter struct {
+	*logging.NopLogger
+	mu    sync.Mutex
+	warns int
+}
+
+func (w *warnCounter) Warn(string, ...any) { w.mu.Lock(); w.warns++; w.mu.Unlock() }
+
+// A call without the secret answers 401 every time but writes at most one warning a while per connector, so a flood
+// through a public URL cannot fill the log.
+func TestWebhookHandler_CallsWithoutTheSecretLogABoundedNumberOfWarnings(t *testing.T) {
+	cfg := models.ConnectorConfig{Type: models.ConnectorTypeTelegram, Enabled: true,
+		Settings: map[string]string{"workspace_id": "ws", models.ConnectorSettingWebhookToken: "s3cret"}}
+	reg := models.RegistryData{Communication: models.CommunicationConfig{Connectors: map[string]models.ConnectorConfig{"tg": cfg}}}
+	logs := &warnCounter{NopLogger: logging.NewNopLogger()}
+	h := &WebhookHandler{Registry: func() models.RegistryData { return reg }, Logger: logs, Limiter: ratelimiter.NewLimiter(utils.NewRealClock())}
+	for i := 0; i < 50; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/tg", strings.NewReader("{}"))
+		req.SetPathValue("connector_name", "tg")
+		req.Header.Set("X-Webhook-Token", "guess")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("call %d: status = %d, want 401", i, rec.Code)
+		}
+	}
+	if logs.warns != 1 {
+		t.Errorf("%d warnings for 50 calls without the secret, want 1", logs.warns)
+	}
+}
+
+// A group's chat ID names the group, not the person: every member would pass the chat check. A connector for a group
+// therefore needs owner_user_id and only that user's messages run; a private chat is unaffected unless it is set too.
+func TestWebhookHandler_OnlyTheOwnerUserReachesTheAgentFromAGroup(t *testing.T) {
+	cases := []struct {
+		name       string
+		configured string
+		owner      string
+		from, user int64
+		wantRun    bool
+	}{
+		{"group, the owner", "-1001", "5", -1001, 5, true},
+		{"group, another member", "-1001", "5", -1001, 6, false},
+		{"group, no owner set", "-1001", "", -1001, 5, false},
+		{"group, owner set but the message has no sender", "-1001", "5", -1001, 0, false},
+		{"private chat, no owner set", "42", "", 42, 42, true},
+		{"private chat, owner set and it is them", "42", "42", 42, 42, true},
+		{"private chat, owner set to someone else", "42", "5", 42, 42, false},
+	}
+	for _, tc := range cases {
+		rec, turns := senderCallAs(t, tc.configured, tc.owner, tc.from, tc.user)
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s: status = %d, want 200 so Telegram does not retry", tc.name, rec.Code)
 		}

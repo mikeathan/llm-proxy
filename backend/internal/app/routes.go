@@ -234,6 +234,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 		LockedDown:    s.AppCtx.LockedDown,
 		Root:          s.AppCtx.RootContext,
 	}
+	hs.Webhook.Approvals = s.buttonPresses()
 
 	return hs
 }

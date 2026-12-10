@@ -1293,3 +1293,34 @@ func TestAdminStateHandler_AvailableFollowsWhichModelsAreRegistered(t *testing.T
 		t.Errorf("a removed model is offered again: %v", got)
 	}
 }
+
+// A webhook address Telegram cannot use is refused before any call to Telegram, with a code the page words.
+func TestAdminConnectorWebhookHandler_RefusesUnusableAddress(t *testing.T) {
+	registry := models.RegistryData{}
+	registry.Communication.Connectors = map[string]models.ConnectorConfig{
+		"bot": {Type: models.ConnectorTypeTelegram, Settings: map[string]string{models.ConnectorSettingWebhookToken: "s3cret"}},
+	}
+	secrets := &mocks.MockSecretsStore{GetSecretFunc: func(category, name string) string { return "stored-bot-token" }}
+	admin := &mocks.MockAdminService{
+		GetRegistryFunc: func() models.RegistryData { return registry },
+		SecretsFunc:     func() models.SecretsStore { return secrets },
+	}
+	h := newAdminHandlers(&mocks.MockManager{}, admin)
+	cases := map[string]string{
+		"http://bot.example.com/x":       "needs_https",
+		"https://192.168.1.5/x":          "unreachable_address",
+		"https://bot.example.com:3000/x": "bad_port",
+	}
+	for u, want := range cases {
+		req := httptest.NewRequest(http.MethodPost, "/admin/api/connectors/bot/webhook", strings.NewReader(`{"action":"create","url":"`+u+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.SetPathValue("name", "bot")
+		rr := httptest.NewRecorder()
+		h.AdminConnectorWebhookHandler(rr, req)
+		var body map[string]string
+		_ = json.Unmarshal(rr.Body.Bytes(), &body)
+		if rr.Code != http.StatusBadRequest || body["code"] != want || body["error"] == "" {
+			t.Errorf("%s: status %d body %v, want 400 code %s", u, rr.Code, body, want)
+		}
+	}
+}

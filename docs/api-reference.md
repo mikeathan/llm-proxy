@@ -366,7 +366,7 @@ Supports streaming (SSE) with `stream: true`.
 
 ## Public Webhooks
 
-`POST /api/v1/webhooks/{connector_name}` — External platforms post here. Not covered by admin sign-in: each connector has its own webhook secret (`webhook_token`, sent as `X-Webhook-Token` or, from Telegram, `X-Telegram-Bot-Api-Secret-Token`), and a request without it, or any request to a connector with no secret, gets `401`. A message whose chat is not the connector's `chat_id` setting (or any message, when the connector has no `chat_id`) is answered `200 {"status":"ignored"}` and dropped: it reaches no command and no agent, and nothing is sent back.
+`POST /api/v1/webhooks/{connector_name}` — External platforms post here. Not covered by admin sign-in: each connector has its own webhook secret (`webhook_token`, sent as `X-Webhook-Token` or, from Telegram, `X-Telegram-Bot-Api-Secret-Token`), and a request without it, or any request to a connector with no secret, gets `401` (checked before the rate limit, so such calls spend none of it; an authenticated call is limited to one a second per connector, `429`). A Telegram `callback_query` (a press of a button under the bot's question about a blocked tool call) is checked the same way, on the chat of the message the button is on and the user who pressed it, has its own rate-limit key, and is applied by the remote approvals service (SPEC-009 1.16). A message whose chat is not the connector's `chat_id` setting, or whose sender is not its `owner_user_id` when that is set or the chat is a group (negative ID) (or any message, when the connector has no `chat_id`) is answered `200 {"status":"ignored"}` and dropped: it reaches no command and no agent, and nothing is sent back.
 
 ---
 

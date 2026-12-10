@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -249,6 +250,12 @@ type WebhookInfo struct {
 	URL            string `json:"url"`
 	PendingUpdates int    `json:"pending_updates"`
 	LastError      string `json:"last_error,omitempty"`
+	// LastErrorDate is Unix seconds of Telegram's last failed delivery (0 = none).
+	LastErrorDate int64 `json:"last_error_date,omitempty"`
+	// ErrorCode is the stable ClassifyWebhookProblem code for LastError.
+	ErrorCode string `json:"error_code,omitempty"`
+	// AllowedUpdates is what Telegram will deliver; button presses need callback_query.
+	AllowedUpdates []string `json:"allowed_updates,omitempty"`
 }
 
 func (t *TelegramNotifier) RegisterWebhook(ctx context.Context, webhookURL, secretToken string) error {
@@ -258,7 +265,7 @@ func (t *TelegramNotifier) RegisterWebhook(ctx context.Context, webhookURL, secr
 
 	formData := url.Values{}
 	formData.Set("url", webhookURL)
-	formData.Set("allowed_updates", `["message"]`)
+	formData.Set("allowed_updates", `["message","callback_query"]`)
 	formData.Set("drop_pending_updates", "true")
 	if secretToken != "" {
 		formData.Set("secret_token", secretToken)
@@ -313,10 +320,11 @@ func (t *TelegramNotifier) GetWebhookInfo(ctx context.Context) (*WebhookInfo, er
 		OK          bool   `json:"ok"`
 		Description string `json:"description"`
 		Result      struct {
-			URL            string `json:"url"`
-			PendingUpdates int    `json:"pending_update_count"`
-			LastErrorDate  int64  `json:"last_error_date,omitempty"`
-			LastErrorMsg   string `json:"last_error_message,omitempty"`
+			URL            string   `json:"url"`
+			PendingUpdates int      `json:"pending_update_count"`
+			LastErrorDate  int64    `json:"last_error_date,omitempty"`
+			LastErrorMsg   string   `json:"last_error_message,omitempty"`
+			AllowedUpdates []string `json:"allowed_updates,omitempty"`
 		} `json:"result"`
 	}
 	if err := json.Unmarshal(body, &tgResp); err != nil {
@@ -329,6 +337,9 @@ func (t *TelegramNotifier) GetWebhookInfo(ctx context.Context) (*WebhookInfo, er
 		URL:            tgResp.Result.URL,
 		PendingUpdates: tgResp.Result.PendingUpdates,
 		LastError:      tgResp.Result.LastErrorMsg,
+		LastErrorDate:  tgResp.Result.LastErrorDate,
+		ErrorCode:      ClassifyWebhookProblem(tgResp.Result.LastErrorMsg),
+		AllowedUpdates: tgResp.Result.AllowedUpdates,
 	}, nil
 }
 
@@ -381,4 +392,89 @@ func init() {
 		}
 		return NewTelegramNotifier(token, chatID, network.HTTPClient()), true
 	})
+}
+
+// telegramMaxCallbackData is the longest button data Telegram accepts, in bytes.
+const telegramMaxCallbackData = 64
+
+// call posts one Bot API method with form fields and returns the status and, capped, the body.
+func (t *TelegramNotifier) call(ctx context.Context, method string, form url.Values) (int, []byte, error) {
+	if t.Token == "" || t.client == nil {
+		return 0, nil, fmt.Errorf("telegram connector not fully configured")
+	}
+	apiURL := fmt.Sprintf("https://api.telegram.org/bot%s/%s", t.Token, method)
+	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return 0, nil, t.redact(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return 0, nil, t.redact(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	return resp.StatusCode, body, nil
+}
+
+// callOK is call for a method whose success carries nothing the caller needs: any non-200 answer is an error.
+func (t *TelegramNotifier) callOK(ctx context.Context, method string, form url.Values) ([]byte, error) {
+	status, body, err := t.call(ctx, method, form)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, t.statusError(status, string(body))
+	}
+	return body, nil
+}
+
+// SendWithActions sends message as plain text with one row of buttons under it and returns the message's ID. The text is
+// not parsed as Markdown: it may hold a command or a path.
+func (t *TelegramNotifier) SendWithActions(ctx context.Context, message string, actions []tools.Action) (string, error) {
+	if t.ChatID == "" {
+		return "", fmt.Errorf("telegram connector not fully configured")
+	}
+	type button struct {
+		Text         string `json:"text"`
+		CallbackData string `json:"callback_data"`
+	}
+	row := make([]button, 0, len(actions))
+	for _, a := range actions {
+		if len(a.Data) > telegramMaxCallbackData {
+			return "", fmt.Errorf("telegram button data is %d bytes, over the limit of %d", len(a.Data), telegramMaxCallbackData)
+		}
+		row = append(row, button{Text: a.Label, CallbackData: a.Data})
+	}
+	markup, err := json.Marshal(map[string]any{"inline_keyboard": [][]button{row}})
+	if err != nil {
+		return "", err
+	}
+	form := url.Values{"chat_id": {t.ChatID}, "text": {message}, "reply_markup": {string(markup)}}
+	body, err := t.callOK(ctx, "sendMessage", form)
+	if err != nil {
+		return "", err
+	}
+	var resp struct {
+		Result struct {
+			MessageID int64 `json:"message_id"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil || resp.Result.MessageID == 0 {
+		return "", fmt.Errorf("telegram did not return the sent message's ID")
+	}
+	return strconv.FormatInt(resp.Result.MessageID, 10), nil
+}
+
+// UpdateMessage replaces a sent message's text with plain text and removes its buttons.
+func (t *TelegramNotifier) UpdateMessage(ctx context.Context, messageRef, message string) error {
+	form := url.Values{"chat_id": {t.ChatID}, "message_id": {messageRef}, "text": {message}, "reply_markup": {`{"inline_keyboard":[]}`}}
+	_, err := t.callOK(ctx, "editMessageText", form)
+	return err
+}
+
+// AnswerCallback acknowledges a button press, which stops the button's spinner; text is shown to the person briefly.
+func (t *TelegramNotifier) AnswerCallback(ctx context.Context, callbackID, text string) error {
+	_, err := t.callOK(ctx, "answerCallbackQuery", url.Values{"callback_query_id": {callbackID}, "text": {text}})
+	return err
 }

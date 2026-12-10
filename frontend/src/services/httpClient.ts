@@ -69,11 +69,17 @@ export const isPassphraseRefused = (error: unknown): boolean =>
 export class HttpError extends Error {
   field: string
   status: number
+  // A stable problem code some endpoints add (a webhook registration says why it failed); '' when there is none.
+  code: string
+  // The raw text behind the message, for a "Details" line.
+  detail: string
 
-  constructor(message: string, field = '', status = 0) {
+  constructor(message: string, field = '', status = 0, code = '', detail = '') {
     super(message)
     this.field = field
     this.status = status
+    this.code = code
+    this.detail = detail
   }
 }
 
@@ -83,7 +89,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({})) as Record<string, string>
-    throw new HttpError(err['error'] || res.statusText, err['field'], res.status)
+    throw new HttpError(err['error'] || res.statusText, err['field'], res.status, err['code'] ?? '', err['detail'] ?? '')
   }
   return res.json() as Promise<T>
 }

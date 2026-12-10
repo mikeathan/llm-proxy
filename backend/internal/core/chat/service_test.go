@@ -825,3 +825,57 @@ func TestAssistant_AHeldMessageIsSavedOnce(t *testing.T) {
 		t.Fatalf("user messages = %d, want 1: %+v", users, session.History)
 	}
 }
+
+// A second turn with the same conversation ID continues the conversation: the model is shown the first message and its
+// answer, and the stored session holds both turns. A different ID starts afresh. Connector continuity
+// (SPEC-009 1.14, `continuity_hours`) depends on exactly this.
+func TestAssistant_ARepeatedConversationIDContinuesTheHistory(t *testing.T) {
+	logger := logging.NewNopLogger()
+	mockMCP := mocks.NewMockDynamicTools(nil)
+	mockMCP.SetToolsResult(nil)
+	engine := toolregistry.NewEngine(mockMCP, logger)
+	reply := &mocks.MockLLMClient{Response: proxy.ChatResponse{Choices: []proxy.Choice{{Message: proxy.Message{Role: proxy.AssistantRole, Content: "noted"}}}}}
+	service := mocks.NewMockAssistantService(&mocks.MockLLMClientProvider{Client: reply}, &mocks.MockRateLimiter{}, engine, mockMCP)
+	tmp := t.TempDir()
+	service.PersistenceMgr = persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
+	svc := New(service, nil)
+	run := func(conversation, message string) {
+		t.Helper()
+		if _, err := svc.Run(context.Background(), &Request{WorkspaceID: "ws-cont", ConversationID: conversation, Message: message}, logger); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seenByModel := func(text string) bool {
+		last := reply.Requests[len(reply.Requests)-1]
+		for _, m := range last.Messages {
+			if strings.Contains(m.Content, text) {
+				return true
+			}
+		}
+		return false
+	}
+
+	run("conv-a", "my cat is called Miso")
+	run("conv-a", "what is my cat called?")
+	if !seenByModel("my cat is called Miso") {
+		t.Errorf("the second turn on conv-a was not shown the first message")
+	}
+	session, err := service.PersistenceMgr.ReadSession("ws-cont", "conv-a")
+	if err != nil || session == nil {
+		t.Fatalf("ReadSession = %v, %v", session, err)
+	}
+	var users []string
+	for _, m := range session.History {
+		if m.Role == proxy.UserRole {
+			users = append(users, m.Content)
+		}
+	}
+	if len(users) != 2 || users[0] != "my cat is called Miso" || users[1] != "what is my cat called?" {
+		t.Errorf("stored user messages = %q, want both turns in order", users)
+	}
+
+	run("conv-b", "who am I?")
+	if seenByModel("Miso") {
+		t.Errorf("a new conversation ID was shown another conversation's history")
+	}
+}

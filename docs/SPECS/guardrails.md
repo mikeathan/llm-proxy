@@ -1,7 +1,7 @@
 ---
 id: SPEC-006
 title: Guardrail Engine
-version: "1.13"
+version: "1.14"
 status: stable
 last_updated: 2026-12-03
 constitution_references: [II.3]
@@ -12,6 +12,12 @@ supersedes:
 # SPEC: Guardrail Engine
 
 ## Changelog
+
+- **1.14 (2026-12-10)** — A blocked tool call can also be answered from the owner's phone (SPEC-009 1.16). Answering is one function,
+  `assistant.ResolveGuardrailDecision`, used by the web handler and by a connector's button, so the late "allow and remember" rule
+  (an expired wait takes only that answer, persists the override, and leaves the current call skipped) is the same on both.
+  The web decision route needs a signed-in session but **not** a step-up (it is not in `stepUpExact`), so the phone's "Always allow" does not skip
+  a step the web UI asks for; the phone is authenticated by the connector's webhook secret and the owner check (ADR-0132).
 
 - **1.13 (2026-12-03, v0.162.0)** — **The terminal does not name the owner's saved services (ADR-0104).** After the terminal's own rules, a command that names the host of a saved HTTP source or MCP server as a whole host (case-insensitive; the characters around it are not letters, digits, `.`, `-` or `_`) is refused with `ErrServiceHost`, naming the service and pointing at its tool. The hosts come from the stack's services (`stacksdk.Service.Host`, cleaned by the core) at every call (`GuardrailEngine.SetServiceHosts`, wired in `toolregistry.InitializeAgentStack`). `localhost`, `*.localhost` and loopback addresses are not guarded. An approval of that exact call lets it through. A host spelled another way is not caught. Tests: `guardrails/servicehosts_test.go`, `toolregistry/dynamic_test.go`, `stacks/agents/services_test.go`.
 - **1.12 (2026-11-30)** — **Widening the scan scope asks for the passphrase, and a refused scan can offer the grant in the chat (Feature Builder G2, plan `assistant-ui/feature-builder-assistant-screen.md`).** (1) `PUT /admin/api/netaudit/scope` asks for the passphrase only when it **widens**: an entry that resolves to a block no declared range covers (decided on the resolved blocks, so a name or a range counts; `Scope.Plan`), or `allow_unconfined` turned on. It is decided before anything is saved, and what is saved is the plan that was judged (`Scope.SetResolved`), so a name that resolves differently a second time cannot widen unasked. Narrowing, an unchanged list and the per-device time limit need no passphrase. A script token can never widen the scope (`RefuseStepUp`). (2) `POST /admin/api/netaudit/scope/preview` says what adding one entry would do (`added` with the address count, `widens`, or `refused` with why); it reads and stores nothing. (3) A scan the owner's ranges refuse returns a typed `models.SetupNeeded` (the block parsed from the request, never the model's words); the agent emits a `setup_needed` event only in an attended web chat (not an unattended run, not a connector chat); the chat's card is the only way in, and its button goes through (1). (4) **No tool call widens anything** is a test: `app/no_tool_widens_test.go` fails if any Go source of the backend or the stacks other than the scope handler and `scope.go` calls the scope setters or writes `ScanRanges` / `AllowUnconfined`. Tests: `scope_plan_test.go`, `netaudit_scope_stepup_test.go`, `netaudit_scope_preview_test.go`, `scantool_test.go`, `setup_needed_test.go`.

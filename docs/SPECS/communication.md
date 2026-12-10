@@ -1,7 +1,7 @@
 ---
 id: SPEC-009
 title: Communication Connector System
-version: "1.12"
+version: "1.17"
 status: stable
 last_updated: 2026-12-10
 constitution_references: [II.4, II.5, V]
@@ -13,6 +13,48 @@ supersedes:
 
 ## Changelog
 
+- **1.17 (2026-12-10)** — Public webhook address (ADR-0133). Registering a Telegram webhook refuses, before calling Telegram, an address that
+  is not https, uses a port other than 443/80/88/8443, or names a host the internet cannot reach (IP literal, `localhost`, no dot,
+  `.local`/`.internal`/`.lan`) with `400` and `{error, code}`; a `*.trycloudflare.com` address is accepted with a `warning`. A Telegram
+  refusal answers `502` with `{error, code, detail}`. `getWebhookInfo` (Verify) adds `error_code`, `last_error_date` and `allowed_updates`.
+  `setWebhook` asks for `message` and `callback_query` (button presses). Codes: `dns tls timeout refused unauthorized forbidden not_found
+  rate_limited server_error origin_down needs_https bad_port unreachable_address bot_token other`.
+- **1.16 (2026-12-10)** — Remote approvals (cross-channel plan, Phase 3 first slice; SPEC-006 1.14). A Telegram connector with the
+  setting `remote_approvals` = `on` (off by default; a Settings toggle) is sent every tool call a guardrail blocks in its
+  `workspace_id`, as a plain-text message with **Approve once**, **Deny** and (only when "allow and remember" would change something)
+  **Always allow** buttons. The message carries the tool, its category, the reason, and the request **shortened to 200 characters
+  and left out when it looks like it holds a secret** (`tools.ContainsSecret`), because it goes to a third party. The webhook
+  now also takes Telegram's `callback_query`: it is checked like a message (secret, lock down, then the owner check on the chat
+  of the message the button is on and on the user who pressed it) and has its own rate-limit key, so a press that follows the
+  owner's message is not refused for it. A press resolves the same wait the web prompt does (`assistant.ResolveGuardrailDecision`),
+  edits the message to say what happened ("Approved once ✓", "Denied ✗", or the remembered rules and where to undo them) and
+  answers the press. Whichever surface answers first wins: when the web UI answers, or the wait times out or is cancelled, the
+  message is edited to say so. Button data is `g:<random token>:<a|d|p>`, never the decision ID; a token works once, belongs to one
+  connector, and the table of sent buttons holds the newest 100. After a restart a press finds nothing waiting, answers "No longer
+  waiting" and clears the buttons. The wait is still the agent's approval timeout (5 minutes); a longer unattended wait that does not hold
+  the run lane (plan D3) is not built.
+- **1.15 (2026-12-10)** — The owner check reads the sender as well as the chat. A chat ID names a group as well as a person, and every member
+  of a group is in it, so a connector whose `chat_id` is a group (a negative ID) runs a message only when `owner_user_id` is set and the
+  message's `from.id` equals it. With `owner_user_id` set on a private chat the sender must match too; without it a private chat behaves as
+  in 1.12. A message with no sender (a channel post) is refused whenever `owner_user_id` is set or the chat is a group. A group connector
+  without `owner_user_id` receives nothing: the dropped-message log line names `from_chat_id` and `from_user_id` to copy into Settings.
+  Settings → Communication has the field, requires it for a negative Chat ID and keeps it when another field is edited.
+- **1.14 (2026-12-10)** — Optional conversation continuity for a connector (cross-channel plan, Phase 2 first slice). The
+  connector setting `continuity_hours` (a whole number of hours, 1 to 72; anything else, or absent, is off; a larger number is
+  capped at 72, and the form refuses it) keeps one conversation open **per chat** (workspace, platform and chat ID): a message continues that chat's open
+  conversation when the previous one was at most that long ago, and the window slides with each message. A Telegram private
+  chat's ID is the person's own, so the same person stays in one conversation across the workspace's bots, and a different chat
+  never shares it; recognising one person on different platforms needs linked channels (plan Phase 1, not built). Off (the
+  default) is the old behaviour, a fresh conversation per message. `/new` closes the chat's open conversation, answers "Starting
+  a new conversation." and is not sent to the agent; it is answered by the handler, not the command registry, because it needs the
+  handler's thread state. The ID keeps the `wb_<type>_<chat>_<time>` shape. Open conversations are in memory, so a restart starts
+  afresh. A message sent while the previous turn is still running cancels it (the chat service keeps one turn per workspace,
+  as before); the cancelled turn's message stays in the conversation. Off by default because the recorded re-emission case with a
+  small model (`webhook-fresh-sessions`) has not been replayed against it. Settings → Communication has the field.
+- **1.13 (2026-12-10)** — The webhook checks the secret **before** the per-connector rate limit (1 per second). The endpoint may
+  be reached from outside the LAN, and a stranger's calls without the secret spent the connector's budget, so the owner's real
+  messages could answer `429` (Telegram retries, so the effect was delay). Now a call without the secret is `401` and spends
+  nothing; only authenticated calls count against the limit.
 - **1.12 (2026-12-10)** — `POST /api/v1/webhooks/{connector}` runs a message only when its chat is the connector's `chat_id`
   setting. The secret proves the request came from the platform, not who wrote the message, so before this anyone who found
   the bot could start agent runs. A message from another chat, or from any chat when the connector has no `chat_id`, is

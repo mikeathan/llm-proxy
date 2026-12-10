@@ -20,6 +20,12 @@ export interface ConnectorForm {
   type: string
   chat_id: string
   workspace_id: string
+  // Hours a Telegram conversation stays open after its last message ("" = a fresh conversation per message).
+  continuity_hours: string
+  // The one Telegram user whose messages run; required when chat_id is a group (a negative ID).
+  owner_user_id: string
+  // "on" sends this connector's workspace's blocked tool calls to the chat with buttons to approve or deny; "" is off.
+  remote_approvals: string
   token: string
   webhook_token: string
   // Email connector fields (the password is `token`).
@@ -285,6 +291,9 @@ export interface WebhookInfo {
   url: string
   pending_updates: number
   last_error?: string
+  last_error_date?: number
+  error_code?: string
+  allowed_updates?: string[]
 }
 
 export type VerifyState = 'idle' | 'checking' | 'registered' | 'unregistered' | 'error'
@@ -298,6 +307,10 @@ export interface WebhookUIState {
   verifyState: VerifyState
   verifyMsg: string
   statusMsg: string
+  // A problem with the address, shown in plain words: the code (see constants/webhookProblems.ts) and the raw text.
+  problemCode: string
+  problemDetail: string
+  warning: string
 }
 
 // ReasoningCapability describes whether (and how) a provider's reasoning toggle

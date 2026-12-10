@@ -88,6 +88,22 @@ jobs:
             (cd "$d" && GOWORK=off go build ./... && GOWORK=off go vet ./...)
           done
 
+  # Read-only: the backend replaces every module under stacks/, so a dependency bumped to different versions in two of them (one
+  # Dependabot PR does this) leaves the backend's go.mod untidy and its build fails with "updates to go.mod needed". This names the
+  # module and the fix, instead of leaving a red build to decode. It changes nothing and needs no write permission.
+  go-modules-tidy:
+    name: Go modules are tidy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Check every go.mod and go.sum is tidy
+        run: ./scripts/tidy-go-modules.sh --check
+
   backend:
     name: Backend (test, coverage)
     runs-on: ubuntu-latest

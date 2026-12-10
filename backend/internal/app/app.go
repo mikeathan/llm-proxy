@@ -178,6 +178,8 @@ func New(ctx context.Context, dataMgr *storage.DataManager, logger logging.Logge
 		svc.SetDispatcher(disp)
 		// The agent security record reads the events the dispatcher's bus publishes.
 		svc.AttachAgentWatch(disp.Events())
+		// Blocked tool calls go to the owner's phone when a connector opts in; its button presses reach the webhook handler.
+		svc.AttachRemoteApprovals(ctx, disp.Events())
 		// Start dispatcher in background, tethered to app context
 		go disp.Start(ctx)
 	}

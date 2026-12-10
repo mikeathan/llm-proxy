@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -582,15 +583,25 @@ func (h *AdminHandlers) createConnectorWebhook(ctx context.Context, w http.Respo
 		writeJSONError(w, http.StatusBadRequest, "save a webhook secret for this connector first: the endpoint refuses calls without one")
 		return
 	}
+	code, note := notifiers.CheckWebhookAddress(url)
+	if code != "" {
+		writeWebhookProblem(w, http.StatusBadRequest, code, note, "")
+		return
+	}
 	if err := tg.RegisterWebhook(ctx, url, secret); err != nil {
 		h.logger.Warn("telegram setWebhook failed", "connector", name, "error", err)
-		writeJSONError(w, http.StatusBadGateway, "telegram rejected webhook registration: "+err.Error())
+		writeWebhookProblem(w, http.StatusBadGateway, notifiers.ClassifyWebhookProblem(err.Error()),
+			"telegram rejected webhook registration: "+err.Error(), err.Error())
 		return
 	}
 	if err := h.setConnectorWebhookURL(name, url); err != nil {
 		h.logger.Warn("failed to persist webhook URL", "connector", name, "error", err)
 	}
-	respondJSON(w, map[string]string{"status": "ok", "url": url})
+	resp := map[string]string{"status": "ok", "url": url}
+	if note != "" {
+		resp["warning"] = note
+	}
+	respondJSON(w, resp)
 }
 
 // deleteConnectorWebhook removes the Telegram webhook and clears it from the connector.
@@ -614,4 +625,12 @@ func (h *AdminHandlers) setConnectorWebhookURL(name, url string) error {
 			reg.Communication.Connectors[name] = c
 		}
 	})
+}
+
+// writeWebhookProblem answers a failed webhook registration with a stable code the settings page words in plain
+// language (frontend/src/constants/webhookProblems.ts); detail is the raw text, shown under "Details".
+func writeWebhookProblem(w http.ResponseWriter, status int, code, msg, detail string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg, "code": code, "detail": detail})
 }

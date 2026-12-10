@@ -1,6 +1,10 @@
 # Weekly dependency updates (owner's approval, 2026-12-10; plan improvements-2026-12-10). The Security workflow found
 # golang.org/x/crypto two years behind with nothing proposing updates; these PRs keep the scans green. Minor and patch
 # updates come as one PR per ecosystem; a major version comes on its own, because it can change an API and needs a review.
+# A Go group PR that fails with "go: updates to go.mod needed; go mod tidy" is expected now and then: the backend replaces every
+# module under stacks/, and Dependabot bumps each directory on its own, so a library can land at two versions. Check out the PR's
+# branch, run ./scripts/tidy-go-modules.sh, commit the go.mod and go.sum files it changes, and push (CI's "Go modules are tidy" job
+# names the module). Do not narrow the stacks to direct dependencies here: that stops Dependabot proposing indirect security bumps.
 # The `go` line in each go.mod (the toolchain) is not updated here: bump it by hand across all eight modules together.
 version: 2
 updates:

@@ -109,7 +109,7 @@ The same checks run in CI on every PR (jobs `secrets` and `agent-harness`).
 `.github/workflows/security.yml` runs on every PR, weekly and on demand (ADR-0131). **grype** checks every lockfile against
 known vulnerabilities. **govulncheck** reports what each Go module can actually reach, the Go standard library included. Both
 fail the job: grype on a high or critical finding (`ENFORCE_GRYPE`), govulncheck on any vulnerability the code reaches
-(`ENFORCE_GOVULNCHECK`). Dependabot (`.github/dependabot.yml`) proposes updates weekly. The same scans, locally:
+(`ENFORCE_GOVULNCHECK`). Dependabot (`.github/dependabot.yml`) proposes updates weekly; a Go group PR that fails with `go: updates to go.mod needed` is fixed by running `./scripts/tidy-go-modules.sh` on its branch and committing the result (the CI job "Go modules are tidy" says which module). The same scans, locally:
 
 ```bash
 grype dir:. --config .grype.yaml                                                    # from the repo root

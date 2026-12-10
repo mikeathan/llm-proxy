@@ -94,7 +94,7 @@ func TestConnectorTest_AFailureShowsOnlyAFixedSentence(t *testing.T) {
 
 // An email connector has no inbound path: no webhook secret can exist for it, and no inbound parser is defined.
 func TestParseInboundMessage_EmailHasNoInbound(t *testing.T) {
-	if _, _, err := parseInboundMessage(models.ConnectorTypeEmail, httptest.NewRequest(http.MethodPost, "/", nil)); err == nil {
+	if _, err := parseInboundMessage(models.ConnectorTypeEmail, httptest.NewRequest(http.MethodPost, "/", nil)); err == nil {
 		t.Fatal("email accepted an inbound message")
 	}
 }

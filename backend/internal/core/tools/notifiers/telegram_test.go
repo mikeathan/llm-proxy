@@ -3,6 +3,7 @@ package notifiers
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -219,8 +220,9 @@ func TestTelegramNotifier_RegisterWebhook_Success(t *testing.T) {
 		if r.Form.Get("url") != "https://example.com/webhook/tg-1" {
 			t.Fatalf("expected url=https://example.com/webhook/tg-1, got %s", r.Form.Get("url"))
 		}
-		if r.Form.Get("allowed_updates") != `["message"]` {
-			t.Fatalf("expected allowed_updates=[\"message\"], got %s", r.Form.Get("allowed_updates"))
+		// Button presses (remote approvals) arrive as callback_query updates, which Telegram sends only when asked for.
+		if r.Form.Get("allowed_updates") != `["message","callback_query"]` {
+			t.Fatalf("expected allowed_updates=[\"message\",\"callback_query\"], got %s", r.Form.Get("allowed_updates"))
 		}
 		if r.Form.Get("secret_token") != "sec-123" {
 			t.Fatalf("expected secret_token=sec-123, got %s", r.Form.Get("secret_token"))
@@ -555,4 +557,118 @@ func newTestTelegram(t *testing.T, srv *httptest.Server) *TelegramNotifier {
 		return http.DefaultTransport.RoundTrip(req)
 	})
 	return n
+}
+
+var _ tools.InteractiveSender = (*TelegramNotifier)(nil)
+
+// Buttons ride on a plain-text message (no parse mode: the text may hold a command or a path), and the message's ID comes
+// back as the reference for a later update.
+func TestTelegramNotifier_SendWithActions(t *testing.T) {
+	var form map[string][]string
+	n := newTelegramTestNotifier(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/sendMessage") {
+			t.Errorf("path = %s, want sendMessage", r.URL.Path)
+		}
+		_ = r.ParseForm()
+		form = r.PostForm
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":77}}`))
+	})
+	ref, err := n.SendWithActions(context.Background(), "rm -rf *.tmp", []tools.Action{{Label: "Approve", Data: "g:abc:a"}, {Label: "Deny", Data: "g:abc:d"}})
+	if err != nil || ref != "77" {
+		t.Fatalf("ref, err = %q, %v; want 77, nil", ref, err)
+	}
+	if got := form["parse_mode"]; len(got) != 0 {
+		t.Errorf("parse_mode = %v, want none", got)
+	}
+	if form["chat_id"][0] != "12345" || form["text"][0] != "rm -rf *.tmp" {
+		t.Errorf("form = %v", form)
+	}
+	want := `{"inline_keyboard":[[{"text":"Approve","callback_data":"g:abc:a"},{"text":"Deny","callback_data":"g:abc:d"}]]}`
+	if got := form["reply_markup"][0]; got != want {
+		t.Errorf("reply_markup = %s, want %s", got, want)
+	}
+}
+
+// Telegram refuses callback data over 64 bytes; that is caught before anything is sent.
+func TestTelegramNotifier_SendWithActionsRefusesLongData(t *testing.T) {
+	n := newTelegramTestNotifier(t, func(http.ResponseWriter, *http.Request) { t.Error("a request was sent") })
+	_, err := n.SendWithActions(context.Background(), "x", []tools.Action{{Label: "Go", Data: strings.Repeat("a", 65)}})
+	if err == nil {
+		t.Fatal("want an error for callback data over 64 bytes")
+	}
+}
+
+func TestTelegramNotifier_UpdateMessageRemovesTheButtons(t *testing.T) {
+	var form map[string][]string
+	n := newTelegramTestNotifier(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/editMessageText") {
+			t.Errorf("path = %s, want editMessageText", r.URL.Path)
+		}
+		_ = r.ParseForm()
+		form = r.PostForm
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	if err := n.UpdateMessage(context.Background(), "77", "Approved ✓"); err != nil {
+		t.Fatal(err)
+	}
+	if form["chat_id"][0] != "12345" || form["message_id"][0] != "77" || form["text"][0] != "Approved ✓" {
+		t.Errorf("form = %v", form)
+	}
+	if got := form["reply_markup"][0]; got != `{"inline_keyboard":[]}` {
+		t.Errorf("reply_markup = %s, want an empty keyboard", got)
+	}
+	if len(form["parse_mode"]) != 0 {
+		t.Errorf("parse_mode = %v, want none", form["parse_mode"])
+	}
+}
+
+func TestTelegramNotifier_AnswerCallback(t *testing.T) {
+	var form map[string][]string
+	n := newTelegramTestNotifier(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/answerCallbackQuery") {
+			t.Errorf("path = %s, want answerCallbackQuery", r.URL.Path)
+		}
+		_ = r.ParseForm()
+		form = r.PostForm
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	if err := n.AnswerCallback(context.Background(), "cb1", "Approved"); err != nil {
+		t.Fatal(err)
+	}
+	if form["callback_query_id"][0] != "cb1" || form["text"][0] != "Approved" {
+		t.Errorf("form = %v", form)
+	}
+}
+
+func TestTelegramNotifier_InteractiveCallsReportAnAPIError(t *testing.T) {
+	n := newTelegramTestNotifier(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"ok":false,"description":"message to edit not found"}`))
+	})
+	if err := n.UpdateMessage(context.Background(), "1", "x"); err == nil {
+		t.Error("UpdateMessage: want an error")
+	}
+	if err := n.AnswerCallback(context.Background(), "1", "x"); err == nil {
+		t.Error("AnswerCallback: want an error")
+	}
+	if _, err := n.SendWithActions(context.Background(), "x", nil); err == nil {
+		t.Error("SendWithActions: want an error")
+	}
+}
+
+func TestTelegramNotifier_GetWebhookInfo_ClassifiesLastError(t *testing.T) {
+	n := &TelegramNotifier{Token: "test-token", ChatID: "1", client: &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		body := `{"ok":true,"result":{"url":"https://a.example/w","last_error_date":1700000000,"last_error_message":"Wrong response from the webhook: 502 Bad Gateway","allowed_updates":["message","callback_query"]}}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+	})}}
+	info, err := n.GetWebhookInfo(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ErrorCode != WebhookOriginDown && info.ErrorCode != WebhookServerError {
+		t.Fatalf("502 should classify as origin_down/server_error, got %q", info.ErrorCode)
+	}
+	if info.LastErrorDate != 1700000000 || len(info.AllowedUpdates) != 2 {
+		t.Fatalf("date/allowed_updates not carried: %+v", info)
+	}
 }
