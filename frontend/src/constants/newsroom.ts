@@ -45,6 +45,8 @@ export const CLEAR_READ_LABEL = 'Clear read'
 export const CLEAR_ALL_LABEL = 'Clear all'
 // On a phone the feed-wide actions (mark all read, select, clear) are one ⋯ button: a row of four words beside the filters wrapped onto a line of its own.
 export const FEED_MORE_LABEL = 'More for the feed'
+export const WATCH_MORE_LABEL = 'More for this watch'
+export const WATCH_DELETE_LABEL = 'Delete this watch'
 export const SHOW_OLDER_LABEL = 'Show older days'
 // What the model left out (kept 7 days, at most 50 per watch), shown beside the alerts so a wrong call can be put back.
 export const ALERTS_VIEW_LABEL = 'Show'
@@ -74,8 +76,8 @@ export const EXAMPLES_KIND_LABELS = { want: 'Wanted', skip: 'Not for me' } as co
 export const removeExampleLabel = (title: string): string => `Remove ${title}`
 export const LEFT_OUT_EMPTY = 'Nothing was left out in the last 7 days.'
 export const LEFT_OUT_HINT = 'Posts the model judged not to be what your watch looks for, with its reason. Kept for 7 days.'
-export const ALERTS_UNREAD_POLL_MS = 30000
-export const unreadAlertsWords = (count: number): string => (count === 1 ? '1 unread alert' : `${count} unread alerts`)
+export { ALERTS_UNREAD_POLL_MS } from './shellEager'
+export { unreadAlertsWords } from './shellEager'
 export const SHOW_DETAILS_LABEL = 'Show details'
 export const HIDE_DETAILS_LABEL = 'Hide details'
 export const selectedWords = (n: number): string => `${n} selected`
@@ -564,7 +566,8 @@ export const SECTION_NAME_LABEL = 'Section name'
 export const SECTION_NAME_PLACEHOLDER = 'Section name, such as Sport'
 export const ADD_SECTION_LABEL = 'Add section'
 export const ADD_TOPIC_LABEL = 'Add topic'
-export const addTopicPlaceholder = (section: string): string => `Add a topic to ${section}, such as Greece`
+// Short: the section is the heading above it (and the label says it in full), and a phone's box shows about 30 characters.
+export const addTopicPlaceholder = (): string => 'Add a topic, such as Greece'
 export const addTopicLabel = (section: string): string => `Add a topic to ${section}`
 export const topicCountWords = (n: number): string => `${n} ${n === 1 ? 'topic' : 'topics'}`
 export const NO_SECTION_LABEL = 'No section'
@@ -584,9 +587,9 @@ export const EDITION_NEEDS_SOMETHING = 'Pick at least one thing for the brief.'
 
 // Unread briefs: the dot on the Briefs tab and the dashboard's Newsroom tab, and the dashboard's Brief card.
 export const NEW_BRIEF_LABEL = 'New'
-export const BRIEF_UNREAD_POLL_MS = 30000
-export const unreadBriefWords = (count: number): string => (count === 1 ? '1 new brief' : `${count} new briefs`)
-export const CRITICAL_HOME_DOT = 'Something in the latest brief needs a look'
+export { BRIEF_UNREAD_POLL_MS } from './shellEager'
+export { unreadBriefWords } from './shellEager'
+export { CRITICAL_HOME_DOT } from './shellEager'
 export const BRIEF_CARD_LOAD_FAILED = 'The brief could not be read.'
 export const BRIEF_CARD_RELOAD = 'It tries again by itself every minute.'
 export const BRIEF_CARD_NONE = 'No brief yet. A brief is the news you choose, written at a time you set.'

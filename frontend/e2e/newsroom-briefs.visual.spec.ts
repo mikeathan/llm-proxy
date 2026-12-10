@@ -407,3 +407,30 @@ test('the feed offers "Not for me" with a finger-sized target, and the watch for
   await expectNoSidewaysScroll(page)
   await lookAt(learned, testInfo, 'watch-examples')
 })
+
+// A phone's Following tab: the topic box says what it wants in full (not cut at the edge), and a followed watch keeps Check now and Edit in view with
+// Delete behind a ⋯ that is a finger-sized target.
+test('Following on a phone: the topic placeholder fits, and a watch holds Delete behind a ⋯', async ({ page }, testInfo) => {
+  const watch = { id: 1, name: 'AI news', interval: '1h0m0s', max_age: '72h0m0s', enabled: true, look_for: 'New model releases', last_status: 'nothing_new', channel: '', sources: [{ kind: 'telegram', target: 'aipost' }], examples: { want: [], skip: [] } }
+  await mockAdminApi(page, { answers: { ...ANSWERS, ...ON_DASHBOARD, '/briefs/topics': TOPICS, '/newsroom/watches': [watch], '/newsroom/feed': [], '/newsroom/feed/unread': { count: 0, left_out: 0 } } })
+  await page.goto('newsroom/following')
+  const box = page.locator('[data-test="add-topic-input"]').first()
+  await expect(box).toBeVisible()
+  const fits = await box.evaluate((el: HTMLInputElement) => {
+    const s = getComputedStyle(el)
+    const ctx = document.createElement('canvas').getContext('2d')!
+    ctx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`
+    return ctx.measureText(el.placeholder).width <= el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
+  })
+  expect(fits, 'the whole placeholder is visible').toBe(true)
+  await expectNoSidewaysScroll(page)
+  await page.getByText('Feed watches', { exact: true }).first().click()
+  const row = page.locator('[data-test="watch-more"]')
+  await expect(row).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0)
+  if (testInfo.project.name === 'mobile') await expectTapArea(row)
+  await lookAt(page, testInfo, 'following-watch-row', true)
+  await row.click()
+  await expect(page.locator('[data-test="watch-delete"]')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+})

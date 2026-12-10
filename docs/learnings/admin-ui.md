@@ -122,3 +122,47 @@ eval, audit or merged phase teaches something (newest last within each section).
   js-beautify code it uses into its own dist, and the package's dependencies load only from its CLI, which nothing runs. Forcing them outside js-beautify's ranges
   (`glob ^13`, `editorconfig ^3`) left `npm ls` reporting `invalid`. Never `npm audit fix --force`: it would downgrade mermaid to 10.8.0 and undo the P3 measurement above.
   The in-range bumps grew the main chunk 702.17 → 726.43 KB (gzip 236.27 → 244.00), mostly marked 18.0→18.4, cronstrue 3.14→3.67 and Vue runtime-core.
+- 2026-12-10 (after #418): **katex 0.18.11 is deprecated upstream** ("Accidentally published with breaking changes. Use 0.19.0"); the override is now
+  `mermaid > katex ^0.19.1`. Checks: 4346 unit tests, build, and the KaTeX visual test passed. The full visual run failed 2 unrelated cases
+  (`agents-tools` "with no server…", `assistant-draft-card` "Change it…", click timeouts) that passed when rerun; a rerun of three specs then failed
+  `assistant-canvas` line 21 (`toHaveCount(5)` read 0), which passed 6 of 6 alone: load flakes under a parallel run, as on 2026-12-09.
+  **Vertex moved from Node 20.20.2 to 24.24.0** (NodeSource repo `node_20.x` → `node_24.x`), matching CI. On Node 20 the deploy build printed
+  EBADENGINE for `abbrev@5`/`nopt@10` (js-beautify CLI) and `commander@15` (katex CLI): warnings only, none load at build or run time.
+  npm 11 (Node 24) warns that `esbuild`'s postinstall is not in `allowScripts`; the build passes without it (the binary comes from the
+  platform package); `npm install-scripts approve esbuild` silences it.
+- 2026-12-10 (upkeep branch): **The visual suite's "load flakes" were three test or setup faults, not load alone.** Measured over 3 full runs each:
+  untouched (Playwright 1.63) 1 of 3 clean, the dashboard case failing twice; with the dashboard fix and the warmup (1.63) 3 of 3 clean; after the bump to
+  1.65.2 `assistant-canvas` failed 3 of 3 cold and the draft-card case once; with all three fixes below (1.65.2) 3 of 3 clean (580 passed), and 3 of 3 again (595,
+  with the new phone specs and the lazy cronstrue) on the final tree. So the warmup became necessary with 1.65.2: cold, `assistant-canvas` had passed 3 of 3 on 1.63. (1) `dashboard.visual.spec.ts`
+  "arranging on a wide screen" read the neighbour card's height before its data had loaded (`Expected 137, Received 161`, 1.4 s, so not a timeout):
+  it now waits until two reads agree. (2) `assistant-draft-card` "Change it" never mocked `/dispatcher/schedule/preview`; the form asks it 300 ms after
+  it fills in, an unanswered preview reads as "The schedule is not valid" and disables Create (reproduced 1 in 40 under 12 workers; 0 in 30 after the
+  mock). (3) `assistant-canvas` waits 5 s for lazy views and failed 3 of 3 on a cold dev server; `VISUAL_WARMUP=1` (set by `playwright.config.ts`) makes
+  `vite.config.ts` warm `src/main.ts` and every `.vue`, and it passed 3 of 3. Dead end: serving a built `vite preview` instead, because the suite uses
+  the dev-only `/design` route. No retries, `workers` unchanged. Read the failure's `error-context.md` page snapshot first: it showed the disabled button.
+- 2026-12-10 (upkeep branch): **First load was 244 KB gzip in one chunk; it is now 197.5 KB (726.4 → 592.0 KB).** The entry chunk has no static imports
+  and the other 256 chunks were already lazy, so the weight was what the shell imports. Method: `vite build --sourcemap --outDir <tmp>`, then sum
+  `sourcesContent` length by path from the entry's `.map` (`node_modules/<pkg>` and `src/<dir>`). Findings: a static import of one constant drags the whole
+  file in: `constants/netaudit.ts` (105 KB source) and `constants/newsroom.ts` (50 KB) came in through six shell imports of single strings or functions
+  (`ACTIVITY_TITLE`, the three unread-badge poll or words constants, `CRITICAL_HOME_DOT`, `ownerNamesByAddress` through `utils/netaudit/devices.ts`). They
+  now live in `constants/shellEager.ts` and `utils/netaudit/ownerNames.ts`, and the big files re-export them (−38 KB gzip). `cronstrue` (56 KB source) is
+  read in on first use through a ref in `utils/automation/schedule.ts` (−9 KB gzip): a cron described before it lands shows the cron text, then re-words;
+  tests call `loadCronReader()` first. **Rule:** the shell (router, `useShellNavigation`, `cardRegistry`, the chat's composables) imports only from
+  `shellEager.ts`; a view's wording stays in its own constants file. Still in the first load: vue 430 KB, vue-router 105 KB, marked 57 KB, and the chat
+  (`AssistantChat`, `useAssistant`, `ChatBubble`, about 100 KB source); why they are in the entry chunk was not traced, and is the next place to look.
+- 2026-12-10 (upkeep branch): **Tailwind 4 (#415) is not a dependency step here.** Probed in a scratch copy: with `@import 'tailwindcss'` and
+  `@config '../tailwind.config.js'` the first build fails on `@apply border-control`: v4's JS-config compatibility keeps `theme.colors` but not the
+  per-property `textColor`, `borderColor`, `ringColor` and `placeholderColor` maps that `theme/tailwindTokens.ts` builds. The tokens use one name for
+  different colours by property (`text-primary` against `bg-primary`; 797 `text-muted`, 534 `text-primary`, 459 `text-secondary`, 245 `border-hairline`,
+  70 `border-control` in `.vue` files), and v4 has one `--color-*` namespace. Moving them needs the token registry to emit `@theme` variables or `@utility`
+  definitions, and the `withAlpha` `rgb(var(--x) / α)` scheme re-checked. Left for its own PR: see the handoff.
+- 2026-12-10 (upkeep branch): **ESLint 10 needs `eslint-plugin-vue` 10 and `vue-eslint-parser` 10; npm refuses plugin 10 while plugin 9 is installed**
+  (ERESOLVE naming the parser): `npm uninstall eslint-plugin-vue`, then install plugin and parser together. **`@vitest/coverage-v8` 5 peers `vitest` 5.1.2
+  exactly**, so #416 is a vitest major (4346 tests, the coverage run and its `pct` summary all passed). ESLint 10 reports unused `eslint-disable`
+  directives as warnings: it lints the generated coverage folder under `frontend` (gitignored); remove it after a coverage run. With the new tool versions
+  `vue-tsc` began to flag `Object.hasOwn` and `.at(-1)` against `lib: ES2020`; the code was changed (4 lines), not the lib.
+- 2026-12-10 (upkeep branch): **Phone pass.** Reminder rows' and workspace rows' icon-only buttons were 26 px on a phone (the `expectTapArea` 44 px probe failed);
+  they now carry `max-sm:!h-11 max-sm:!w-11` like `OverflowMenu`. The Feed watch rows keep Check now and Edit and put Delete behind a ⋯
+  (`NewsroomWatchRow.vue`); "New section" and "Add an edition" were already primary buttons in the panel headers (no change). The topic box's placeholder
+  was cut at 390 px ("Add a topic to News, such as Greec"): it is now "Add a topic, such as Greece", and a test measures it. When probing a tap area on a
+  phone, scroll the button to the centre first: the fixed bottom navigation covers the lower edge and fails the probe falsely.

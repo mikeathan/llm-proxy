@@ -37,7 +37,7 @@ const positive = (v: Vec3): Vec3 => [Math.max(CANVAS_MIN_SIZE, Math.abs(v[0])), 
 function word<T extends string>(v: unknown, words: readonly T[], aliases: Readonly<Record<string, string>>): T | null {
   if (typeof v !== 'string') return null
   const w = v.trim().toLowerCase()
-  const named = Object.hasOwn(aliases, w) ? (aliases[w] as string) : w
+  const named = Object.prototype.hasOwnProperty.call(aliases, w) ? (aliases[w] as string) : w
   return (words as readonly string[]).includes(named) ? (named as T) : null
 }
 

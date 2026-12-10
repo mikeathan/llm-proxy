@@ -519,7 +519,7 @@ export const NEARBY_SERVICE_NAMES: Record<string, string> = {
 
 // The Timeline card (dashboard, Network board): one timeline of what happened lately. Simple shows the latest few rows, Advanced a long list with each
 // device's address.
-export const ACTIVITY_TITLE = 'What happened lately'
+export { ACTIVITY_TITLE } from './shellEager'
 /** The Network tab's cards (ADR-0070): sections of the overview, and the views one card switches between. */
 export const OVERVIEW_CHANGES_TITLE = 'What changed'
 export const OVERVIEW_ALL_ACTIVITY = 'All activity'

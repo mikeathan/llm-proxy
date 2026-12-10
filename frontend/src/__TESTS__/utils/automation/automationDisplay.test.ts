@@ -1,10 +1,13 @@
-import { describe, it, expect } from 'vitest'
+import { beforeAll, describe, it, expect } from 'vitest'
+import { loadCronReader } from '../../../utils/automation/schedule'
 import { automationStatus, latestRun, nextRunLabel, reportBody, triggerLabel } from '../../../utils/automation/automationDisplay'
 import type { Automation } from '../../../types/dispatcher'
 
 const auto = (over: Partial<Automation>): Automation => ({ id: 'ws/a', workspace: 'ws', name: 'a', task_file: 't.md', strategy: 'persistent', trigger: 'manual', ...over })
 
 describe('triggerLabel', () => {
+  beforeAll(loadCronReader)
+
   it.each([
     [{ trigger: 'cron', trigger_value: '0 7 * * *' }, 'Every day at 07:00'],
     [{ trigger: 'cron', trigger_value: '*/5 * * * *' }, 'Every 5 minutes'],

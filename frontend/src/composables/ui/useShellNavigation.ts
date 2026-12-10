@@ -4,7 +4,7 @@ import { useLastWorkspace } from "./useLastWorkspace"
 import { useEnabledStacks } from "../stacks/useEnabledStacks"
 import { useBriefUnread } from "../newsroom/useBriefUnread"
 import { useAlertsUnread } from "../newsroom/useAlertsUnread"
-import { CRITICAL_HOME_DOT, unreadAlertsWords, unreadBriefWords } from "../../constants/newsroom"
+import { CRITICAL_HOME_DOT, unreadAlertsWords, unreadBriefWords } from "../../constants/shellEager"
 import { buildNavigation, groupNavigation, homeLocation } from "../../utils/navigation"
 import type { NavId } from "../../types/routes"
 

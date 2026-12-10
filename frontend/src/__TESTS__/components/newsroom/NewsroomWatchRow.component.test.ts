@@ -40,3 +40,17 @@ describe('NewsroomWatchRow', () => {
     expect(text).toContain('1 more new post waits')
   })
 })
+
+describe('NewsroomWatchRow actions', () => {
+  it('keeps Check now and Edit in the row and Delete behind one ⋯, which only says it was picked', async () => {
+    const w = mount(NewsroomWatchRow, { props: { busy: false, watch: watch({}) }, attachTo: document.body, global: { stubs: { Icon: true } } })
+    const names = w.findAll('button').map((b) => b.text())
+    expect(names).toContain('Edit')
+    expect(names).not.toContain('Delete')
+    expect(w.get('[data-test="watch-more"]').attributes('aria-label')).toBe('More for this watch')
+    await w.get('[data-test="watch-more"]').trigger('click')
+    await w.get('[data-test="watch-delete"]').trigger('click')
+    expect(w.emitted('delete')).toHaveLength(1)
+    w.unmount()
+  })
+})

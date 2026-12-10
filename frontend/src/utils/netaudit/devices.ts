@@ -1,4 +1,5 @@
 import { DEVICES_NONE_YET, DEVICE_ONLINE_WINDOW_MS, DEVICE_PRIVATE, DEVICE_UNNAMED, UDP_COVERAGE } from '../../constants/netaudit'
+export { ownerNamesByAddress } from './ownerNames'
 import { formatRelativeTime, isRecorded } from '../format/time'
 import type { DeviceFilter, DeviceListGroup, DeviceStatus, NetworkDevice, PresenceState } from '../../types/netaudit'
 import type { ChoiceOption } from '../../types/ui'
@@ -17,21 +18,6 @@ export function deviceLabel(device: NetworkDevice): string {
 export function namesByAddress(devices: readonly NetworkDevice[]): Record<string, string> {
   const names: Record<string, string> = {}
   for (const d of devices) if (d.ip && (d.name || (d.vendor && !d.randomized))) names[d.ip] = deviceLabel(d)
-  return names
-}
-
-/**
- * The owner's own names, by every address the device holds (IPv4, and IPv6 in lower case), for the labels the chat adds on
- * screen. Only a name the owner typed: a maker or a name the device announced is not the owner's word for it.
- */
-export function ownerNamesByAddress(devices: readonly NetworkDevice[]): Map<string, string> {
-  const names = new Map<string, string>()
-  for (const d of devices) {
-    const name = d.name?.trim()
-    if (!name) continue
-    if (d.ip) names.set(d.ip, name)
-    for (const a of d.ipv6 ?? []) names.set(a.toLowerCase(), name)
-  }
   return names
 }
 
