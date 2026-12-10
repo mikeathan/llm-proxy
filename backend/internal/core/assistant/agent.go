@@ -54,7 +54,7 @@ const (
 	DefaultGuardrailTimeoutBehavior = "fail-open"      // fail-open | fail-closed
 	// DefaultGuardrailApprovalTimeout bounds how long the agent waits for a
 	// human allow/deny decision after a guardrail block (Constitution II.10 and
-	// SPEC guardrails: "Agent blocks on channel for up to 60s"). On expiry the
+	// SPEC guardrails: the agent blocks on a channel until the owner answers or this bound passes). On expiry the
 	// call is treated as denied and the run continues with the violation
 	// recorded. Distinct from DefaultGuardrailTimeout (the validation bound) —
 	// 5s is far too short for a human to read and answer an approval prompt.
@@ -499,8 +499,8 @@ func NewGuardrailDecisionCallback(store *GuardrailDecisionStore, observer Observ
 			return decision, nil
 		case <-ctx.Done():
 			store.Remove(payload.DecisionID)
-			// Distinguish a bounded approval-wait timeout (the 60s guardrail
-			// approval bound) from run cancellation so observers/logs can tell
+			// Distinguish a bounded approval-wait timeout (the guardrail
+			// approval bound, 5 minutes by default) from run cancellation so observers/logs can tell
 			// "the user never answered" apart from "the run was cancelled".
 			reason := "context_cancelled"
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {

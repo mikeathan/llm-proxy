@@ -39,8 +39,7 @@ the owner's call per plan, so it is a list to answer, not a change.
 ## Remaining Work
 
 - [x] Phases 1–7 merged in #405 (v0.197.0).
-- [x] Phases 8–12 built on `main`'s working tree, uncommitted (git is the owner's). Checks: see the final report of 2026-12-09.
-- [ ] Owner: review, then branch, commit and PR. ADR-0130 and the Constitution I.4 line are `proposed` until that merge.
+- [x] Phases 8–12 merged in #406 (v0.198.0). ADR-0130 is `accepted` (2026-12-10); the Constitution I.4 line still says "proposed" in its own text and is in force since that merge: the owner may reword it.
 - [ ] Owner, after deploy on vertex: download a backup (asks for the passphrase), restore it once on the same machine, and check the
   log line "restore: the backup is in place" and that keys and sign-in are unchanged. Delete `.restore-previous/` from Storage when happy.
 - [ ] Owner, after the #405 deploy on vertex: re-run the installer (or copy `docs/services/llm-proxy.service` and `sudo systemctl daemon-reload`), restart, and check `systemctl show llm-proxy -p WatchdogUSec -p Type` reads `60s` / `notify` and the service is `active (running)`.

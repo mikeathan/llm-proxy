@@ -1,9 +1,9 @@
 ---
 id: SPEC-009
 title: Communication Connector System
-version: "1.11"
+version: "1.12"
 status: stable
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 constitution_references: [II.4, II.5, V]
 related_specs: [SPEC-001, SPEC-006]
 supersedes:
@@ -13,6 +13,13 @@ supersedes:
 
 ## Changelog
 
+- **1.12 (2026-12-10)** — `POST /api/v1/webhooks/{connector}` runs a message only when its chat is the connector's `chat_id`
+  setting. The secret proves the request came from the platform, not who wrote the message, so before this anyone who found
+  the bot could start agent runs. A message from another chat, or from any chat when the connector has no `chat_id`, is
+  answered `200 {"status":"ignored"}` (the platform does not retry) and dropped: it reaches no command and no agent, and
+  nothing is sent back, because a connector sends to its own chat, never to the sender. The log line carries the sender's chat
+  ID so a mistyped `chat_id` can be found. The check follows the secret and lock down and precedes everything else, so an
+  update that carries no text from a stranger is dropped too.
 - **1.11 (2026-12-09)** — An agent turn and an automation follow-up started by `POST /api/v1/webhooks/{connector}` run under the
   app's lifecycle context, so shutdown or restart ends them, and the reply send has a 30 s deadline (`replySendTimeout`). The run
   length limit is still the agent loop's own global timeout.

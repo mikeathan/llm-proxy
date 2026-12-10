@@ -1,7 +1,7 @@
 ---
 id: ADR-0131
 title: Known vulnerabilities are scanned by grype over the lockfiles and govulncheck over what the Go code reaches
-status: proposed
+status: accepted
 date: 2026-12-10
 subsystems: [platform, agent-harness]
 supersedes:
