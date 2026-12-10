@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from "vue"
+import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { useAgentsEditor } from "../../composables/settings/useAgentsEditor"
 import AgentForm from "./AgentForm.vue"
 import AgentList from "./AgentList.vue"
@@ -19,6 +20,17 @@ const editor = useAgentsEditor()
 const { profiles, schema, detail, creating, draft, newId, readOnly, dirty, saving, loading, fieldErrors, formError } = editor
 
 watch(dirty, (value) => emit("dirty-change", value), { immediate: true })
+
+// On a desktop an agent is open beside the list whenever none is, as the Models page keeps a provider open: the default for chats, else
+// the first. That holds after a delete or a closed draft too. Opening only reads, so nothing is dirty. A phone shows one pane at a
+// time and starts on the list. `loading` is read, not watched: a failed load must not trigger another try. Settings keeps every section
+// mounted, so only the visible one fetches.
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true })
+const { isMobile } = useResponsiveLayout()
+watch([profiles, isMobile, editor.open, () => props.active], ([list, mobile, isOpen, visible]) => {
+  if (!visible || mobile || isOpen || loading.value || list.length === 0) return
+  void editor.select((list.find((p) => p.default_for.includes("assistant")) ?? list[0]!).id)
+}, { immediate: true })
 
 const helperOptions = computed(() =>
   profiles.value.filter((p) => p.id !== editor.currentId.value).map((p) => ({ value: p.id, label: p.name })),

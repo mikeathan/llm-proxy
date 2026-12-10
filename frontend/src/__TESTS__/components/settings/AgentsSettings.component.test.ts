@@ -21,6 +21,7 @@ const schema: ProfileField[] = [
 const service = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), schema: vi.fn(), save: vi.fn(), remove: vi.fn() }))
 vi.mock('../../../services/profile/profileService', () => ({ ProfileService: service }))
 
+import { fakeMatchMedia } from '../../helpers/fakeMatchMedia'
 import { HttpError } from '../../../services/httpClient'
 import AgentsSettings from '../../../components/settings/AgentsSettings.vue'
 
@@ -30,8 +31,12 @@ async function mountSettings() {
   return w
 }
 
+// The viewport the page is drawn at: a phone by default; a desktop test passes `true`.
+const viewport = (desktop: boolean) => vi.stubGlobal('matchMedia', fakeMatchMedia(desktop ? 1440 : 390).matchMedia)
+
 describe('AgentsSettings', () => {
   beforeEach(() => {
+    viewport(false)
     for (const fn of Object.values(service)) fn.mockReset()
     service.list.mockResolvedValue(listed)
     service.schema.mockResolvedValue(schema)
@@ -110,5 +115,39 @@ describe('AgentsSettings', () => {
     expect(panes()[0]!.classes()).toContain('hidden')
     expect(panes()[1]!.classes()).not.toContain('hidden')
     expect(w.findAll('button').some((b) => b.text() === 'Agents')).toBe(true)
+  })
+
+  it('opens the default agent beside the list on a desktop, read-only and not an edit; a phone starts on the list', async () => {
+    const withDefault = [{ ...research, default_for: ['assistant' as const] }, helper, scout]
+    service.list.mockResolvedValue(withDefault)
+    service.get.mockImplementation(async (id: string) => withDefault.find((p) => p.id === id))
+    viewport(true)
+    const reports: boolean[] = []
+    const w = mount(AgentsSettings, { attachTo: document.body, props: { onDirtyChange: (d: boolean) => reports.push(d) } })
+    await flushPromises()
+    expect(service.get).toHaveBeenCalledTimes(1)
+    expect(service.get).toHaveBeenCalledWith('research')
+    expect(w.text()).not.toContain('Pick an agent to read it')
+    expect(w.findAll('button').some((b) => b.text().includes('Duplicate'))).toBe(true)
+    expect(reports[reports.length - 1]).toBe(false)
+  })
+
+  it('does not fetch an agent while its section is hidden, and opens one when it is shown', async () => {
+    viewport(true)
+    const w = mount(AgentsSettings, { attachTo: document.body, props: { active: false } })
+    await flushPromises()
+    expect(service.get).not.toHaveBeenCalled()
+    await w.setProps({ active: true })
+    await flushPromises()
+    expect(service.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not retry a load that failed (the open attempt is made once)', async () => {
+    viewport(true)
+    service.get.mockRejectedValueOnce(new Error('boom'))
+    const w = mount(AgentsSettings, { attachTo: document.body })
+    await flushPromises()
+    expect(service.get).toHaveBeenCalledTimes(1)
+    expect(w.text()).toContain('could not be read')
   })
 })

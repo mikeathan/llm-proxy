@@ -33,14 +33,14 @@ function facts(profile: PromptProfile): string[] {
     <BaseButton variant="primary" icon="plus" :disabled="creating" class-name="w-full sm:w-auto" @click="$emit('new')">New agent</BaseButton>
     <section v-for="group in groups" :key="group.title" class="flex flex-col gap-1.5">
       <MicroLabel>{{ group.title }}</MicroLabel>
-      <ul class="m-0 flex list-none flex-col gap-1 p-0">
+      <ul class="m-0 flex list-none flex-col gap-1 p-0 lg:gap-0 lg:divide-y lg:divide-hairline lg:border lg:border-hairline lg:bg-surface">
         <li v-for="profile in group.items" :key="profile.id">
           <button
             type="button"
             :aria-current="profile.id === selectedId && !creating ? 'true' : undefined"
             :class="[
-              'flex min-h-11 w-full flex-col items-start gap-0.5 rounded-[var(--radius-md)] px-3 py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2',
-              profile.id === selectedId && !creating ? 'bg-surface-raised' : '',
+              'flex min-h-11 w-full flex-col items-start gap-0.5 rounded-[var(--radius-md)] px-3 py-2 text-left lg:rounded-none hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2',
+              profile.id === selectedId && !creating ? 'bg-surface-raised lg:bg-surface-active' : '',
             ]"
             @click="$emit('select', profile.id)"
           >

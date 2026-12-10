@@ -166,3 +166,13 @@ eval, audit or merged phase teaches something (newest last within each section).
   (`NewsroomWatchRow.vue`); "New section" and "Add an edition" were already primary buttons in the panel headers (no change). The topic box's placeholder
   was cut at 390 px ("Add a topic to News, such as Greec"): it is now "Add a topic, such as Greece", and a test measures it. When probing a tap area on a
   phone, scroll the button to the centre first: the fixed bottom navigation covers the lower edge and fails the probe falsely.
+- 2026-12-10: **Settings → Agents looked like a phone layout on a desktop.** With nothing open it drew a bare 20 rem column beside an empty "Pick an agent" pane. A first fix
+  (a full-width card grid) was **wrong: it was a layout no other page uses**. The house pattern, read from Models (`ProviderRail`), the Traffic devices rail and
+  `AgentSources`' rail: a bordered rail (`border border-hairline bg-surface`, rows split by `divide-hairline`, the open row `bg-surface-active`) with an item
+  already open beside it (Models opens "All", Traffic opens a device). Agents now does the same from `lg`: the rail is bordered and the default for chats
+  (else the first agent) opens on load via `useResponsiveLayout().isMobile`; a phone still starts on the list. Opening only reads, so `dirty` stays false.
+  Test: `AgentsSettings.component.test.ts` (desktop opens the default; phone does not) and `settings-agents.visual.spec.ts`. In component tests `matchMedia`
+  must be stubbed (`viewport(false)` for a phone), or the desktop path runs. **Lesson:** before inventing a layout, find the page that already solved it.
+  `AgentSources` (Agents → Tools → HTTP sources) got the same from `md`: the first source opens (`router.replace` to `?source=`) unless the address names one; a phone starts on the list.
+  A visual spec that asserts "nothing is open" fails on desktop after this. Playwright's summary lists `1 failed` *above* `11 passed`: `tail -2` showed only the failed
+  test's name and the passed count, which read as a pass. Use `tail -6`, or the exit code; the runner does not hide failures.

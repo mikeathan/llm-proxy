@@ -35,6 +35,10 @@ updates:
     ignore:
       - dependency-name: mermaid
         update-types: [version-update:semver-major]
+      # Tailwind 4 (#415, closed 2026-12-10) moves the PostCSS plugin to its own package and drops the per-property colour maps that
+      # theme/tailwindTokens.ts builds, so it is a token rework on its own branch, not a weekly PR (docs/learnings/admin-ui.md).
+      - dependency-name: tailwindcss
+        update-types: [version-update:semver-major]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]

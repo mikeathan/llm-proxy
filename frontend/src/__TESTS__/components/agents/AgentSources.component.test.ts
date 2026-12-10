@@ -25,6 +25,8 @@ const source = (name: string) => ({
   reads: [{ name: 'movies', path: '/m', about: '', method: 'GET' as const, body: '', fields: [] }],
 })
 
+import { fakeMatchMedia } from '../../helpers/fakeMatchMedia'
+
 async function mountAt(query: string) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/agents/:tab?', name: ROUTE_NAMES.agents, component: { template: '<div />' } }] })
   await router.push('/agents/tools?section=sources' + query)
@@ -34,8 +36,12 @@ async function mountAt(query: string) {
   return { w, router }
 }
 
+// The viewport: a phone by default (it starts on the list); `viewport(true)` is a desktop, where the first source opens beside the list.
+const viewport = (desktop: boolean) => vi.stubGlobal('matchMedia', fakeMatchMedia(desktop ? 1440 : 390).matchMedia)
+
 describe('AgentSources', () => {
   beforeEach(() => {
+    viewport(false)
     vi.clearAllMocks()
     vi.stubGlobal('localStorage', memoryStorage())
     useLastWorkspace().remember('workspace-1')
@@ -50,6 +56,24 @@ describe('AgentSources', () => {
     expect(w.findAll('[data-test="source-rail-item"]').map((r) => r.text())).toEqual([expect.stringContaining('jellyfin'), expect.stringContaining('pihole')])
     expect(w.findAll('[data-test="source-form"]')).toHaveLength(1)
     expect(w.get('[data-test="source-form"] h3').text()).toBe('pihole')
+  })
+
+  it('opens the first source beside the list on a desktop, unless the address names one', async () => {
+    viewport(true)
+    const first = await mountAt('')
+    expect(first.router.currentRoute.value.query.source).toBe('jellyfin')
+    expect(first.w.get('[data-test="source-form"] h3').text()).toBe('jellyfin')
+    expect(first.w.find('[data-test="source-pick"]').exists()).toBe(false)
+    const named = await mountAt('&source=pihole')
+    expect(named.w.get('[data-test="source-form"] h3').text()).toBe('pihole')
+  })
+
+  it('opens the first source again when the named one goes away, on a desktop', async () => {
+    viewport(true)
+    const { router } = await mountAt('&source=pihole')
+    await router.push('/agents/tools?section=sources')
+    await flushPromises()
+    expect(router.currentRoute.value.query.source).toBe('jellyfin')
   })
 
   it('asks the owner to choose when none is open, and offers a filter only for a long list', async () => {
