@@ -115,9 +115,11 @@ test('This computer: the local models and the files not added yet', async ({ pag
   await expect(page).toHaveScreenshot('models-this-computer.png', { fullPage: true })
 })
 
-test('Engine: the local engine and one Save', async ({ page }, info) => {
+// The page is read first: Save and Discard show only once something changed (audit 2026-12-09, U2: one quiet save model).
+test('Engine: the local engine, with Save only once something changed', async ({ page }, info) => {
   await open(page, 'models/engine')
-  await expect(page.getByRole('button', { name: 'Save model settings' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save model settings' })).toHaveCount(0)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'models-engine', true)
   await expect(page).toHaveScreenshot('models-engine.png', { fullPage: true })

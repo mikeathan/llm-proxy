@@ -61,7 +61,7 @@ The owner merged the opt-in flag, ran a new brief and saw no weather: nothing sa
 - Service: `backend/internal/core/weather`; routes `GET /admin/api/weather/search`, `POST /admin/api/weather/test`; port `stacks/sdk` `Weather`, `backend/internal/core/stackport/weather.go`
 - Nodeherder's definitions this was checked against: `~/dev/nodeherder/backend/configs/integrations/weather/`
 - [`docs/PLANS/autonomy/read-today-and-weather-handoff-2026-11-27.md`](../PLANS/autonomy/read-today-and-weather-handoff-2026-11-27.md), [`day-log-and-edition-art.md`](../PLANS/autonomy/day-log-and-edition-art.md)
-- [`docs/PLANS/cross-cutting/quiet-ui-handoff-2026-11-28.md`](../PLANS/cross-cutting/quiet-ui-handoff-2026-11-28.md)
+- quiet-ui handoff (harvested 2026-12-09; open items in [`docs/PLANS/README.md`](../PLANS/README.md#follow-ups-left-by-archived-plans))
 
 ## Amendment 2026-12-07: the art knows the dark
 Each hour carries `night`, taken from the service's own day/night word (never computed from sunrise and sunset, which the Met Office answer does not carry and the owner uses), so the moon appears only when a service said so. Port contract: one optional `night` field on `WeatherHour` (SPEC-013 1.44).

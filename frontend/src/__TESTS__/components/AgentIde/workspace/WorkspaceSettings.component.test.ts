@@ -88,7 +88,7 @@ describe('WorkspaceSettings', () => {
 
   it('offers Save and Discard only for changes, and reports them to the page', async () => {
     const { w, button, onDirty } = await mountSettings({ guardrails: structuredClone(GLOBAL) })
-    expect(button(/^save workspace policy$/i)!.attributes('disabled')).toBeDefined()
+    expect(button(/^save workspace policy$/i)).toBeUndefined()
     await fieldByLabel(w, /allowed commands/i).setValue('git')
     expect(onDirty).toHaveBeenLastCalledWith(true)
     await button(/discard changes/i)!.trigger('click')

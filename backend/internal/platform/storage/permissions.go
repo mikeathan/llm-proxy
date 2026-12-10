@@ -56,3 +56,10 @@ func (c FileClass) dirMode() os.FileMode {
 func (c FileClass) fileMode() os.FileMode {
 	return fileClassPolicy[c].filePerm
 }
+
+// MkdirAllClass creates dir and any missing parents with the class's directory
+// mode, so a caller that makes a folder before writing into it uses the same
+// policy as WriteAtomic. Existing folders are left as they are.
+func MkdirAllClass(dir string, class FileClass) error {
+	return os.MkdirAll(dir, class.dirMode())
+}

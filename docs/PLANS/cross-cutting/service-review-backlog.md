@@ -10,8 +10,9 @@ related_plans: [service-review-fixes, backend-hot-paths-and-leak-hardening]
 
 **Status:** active. These are the backlog items from the [2026-12-09 service review](../../audits/2026-12-09-service-review.md)
 that the owner asked to have done without further decisions (2026-12-09: "do all the ones that don't need my decision").
-Items that need a decision stay in the audit: S4 (0700 run folders), U2 (save model), the
-backup feature, the remote-image toggle, and closing proposed plans (D1b second half).
+Phases 1–7 merged in #405 (v0.197.0). The owner then decided the rest (2026-12-09: "bundle all", with S4 at 0700, a clean,
+quiet, phone-first UI, and the remote-image toggle skipped): phases 8–12 below. Closing stale proposed plans (D1b second half) is
+the owner's call per plan, so it is a list to answer, not a change.
 
 ## Scope
 
@@ -25,13 +26,23 @@ backup feature, the remote-image toggle, and closing proposed plans (D1b second 
 | 7 | S5b | **systemd watchdog instead of a public health route** (owner's choice, 2026-12-09). `platform/sdnotify` sends READY once the service answers, a ping every third of `WatchdogSec` while the database answers and `GET /admin/` is served in process, STOPPING at shutdown; `boot.startWatchdog` in `Serve`; the unit sets `Type=notify`, `NotifyAccess=main`, `WatchdogSec=60`. | `sdnotify_test.go`, `watchdog_test.go`; the real binary under a fake socket and under a systemd user unit, frozen with SIGSTOP: killed on `Watchdog timeout` and restarted |
 | 6 | U6 | **Visual baselines for Dashboard, Assistant, Automations and Activity** (desktop and phone), added last so they are generated once. | The baselines themselves (`activity.visual.spec.ts` is new) |
 
-**Not built, reported instead:** P3 (smaller mermaid) would swap `mermaid` 11 for `@mermaid-js/tiny` 12, a dependency
-change that needs the owner (AGENTS.md: heavy dependencies are ask-first).
+### Phases 8–12 (owner-decided, 2026-12-09)
+
+| Phase | Review id | Change | Test first |
+|-------|-----------|--------|------------|
+| 8 | S4 | **Run folders are the service account's alone (0700) and the report and meta are written atomically** (`storage.WriteAtomic`, `storage.MkdirAllClass`, class `ClassUserContent`: files stay 0644). Existing folders keep 0755 until the 30-day reaper removes them; nothing is migrated. | `TestRunDirOwnerOnly`, `TestRunFilesWrittenWhole` (red first: 755) |
+| 9 | P3 | **Measured, not built: mermaid stays at 11.** First flowchart: 11 fetches 197 KB gzip, 12 fetches 658 KB, tiny is one 837 KB file (learnings/admin-ui.md). | The measurement harness (Vite build + Chromium, bytes fetched before the first diagram) |
+| 10 | feature 2 | **Backup and restore** (ADR-0130): `platform/backup` (`Write`, `Stage`, `ApplyPending`), policy in `app/backup.go`, routes `POST /admin/api/system/backup`, `GET/POST/DELETE /admin/api/system/restore` (POSTs step-up), apply at start in `boot.Startup`, Storage row for the restore folders, the Backup card in Settings · Storage, Constitution I.4 list amended. | `backup` package tests (WAL snapshot, refusals, round trip, undo), handler and policy tests, `useBackup`, `BackupCard`, `postForFile`, visual `settings-backup`; a round trip on a copy of a real data folder |
+| 11 | U2 | **Settings on a phone and one quiet save model**: `/settings` is a list of sections on a phone (`SettingsMenu`), each section its own page with a way back; `SettingsActions` shows only with something to save and sticks above the bottom tabs; the log level is saved with the rest (`saveLogLevel`); restart moved to `useRestartBackend` (Settings and a restore share it). | `Settings.component.test.ts` (phone list, back link, edit kept, log level saved and discarded), the updated save-row tests, visual `settings-menu` and the save-bar check |
+| 12 | D1b | **Nine merged handoffs harvested and deleted**: their open items moved to `scene-topics-on-demand`, `sources-and-panels`, `agenda-reminders-and-followups` and README → Follow-ups left by archived plans. | `./scripts/check-agent-harness.sh` |
 
 ## Remaining Work
 
-- [x] Phases 1–6 built. Checks run: backend `go vet ./...`, `go test ./...` (131 packages), `-race` on `core/proxy`, `check-complexity` (47 baseline, 2 removed); stacks `go test` in sdk, newsroom, agents, reminders, network, radio; frontend `npm test` (4318), `npm run build`, `npm run test:visual` twice (573 passed; one load flake, see learnings/admin-ui.md); harness check.
-- [ ] Owner: review, then branch, commit and PR (git is the owner's; the work is uncommitted on `main`).
-- [ ] Not done, needs no decision: D1b first half (copy the follow-ups of the 11 merged handoffs into their parent plans, then delete the handoffs, `documentation-stewardship`). Left for its own docs-only change.
-- [ ] Owner, after deploy on vertex: re-run the installer (or copy `docs/services/llm-proxy.service` and `sudo systemctl daemon-reload`), restart, and check `systemctl show llm-proxy -p WatchdogUSec -p Type` reads `60s` / `notify` and the service is `active (running)`.
-- [ ] Owner decision, still in the audit: P3 (swap `mermaid` for `@mermaid-js/tiny` 12), S4, U2, the backup feature, the remote-image setting, closing proposed plans.
+- [x] Phases 1–7 merged in #405 (v0.197.0).
+- [x] Phases 8–12 built on `main`'s working tree, uncommitted (git is the owner's). Checks: see the final report of 2026-12-09.
+- [ ] Owner: review, then branch, commit and PR. ADR-0130 and the Constitution I.4 line are `proposed` until that merge.
+- [ ] Owner, after deploy on vertex: download a backup (asks for the passphrase), restore it once on the same machine, and check the
+  log line "restore: the backup is in place" and that keys and sign-in are unchanged. Delete `.restore-previous/` from Storage when happy.
+- [ ] Owner, after the #405 deploy on vertex: re-run the installer (or copy `docs/services/llm-proxy.service` and `sudo systemctl daemon-reload`), restart, and check `systemctl show llm-proxy -p WatchdogUSec -p Type` reads `60s` / `notify` and the service is `active (running)`.
+- [ ] Owner decision: which of the proposed plans from October to close (the list is in the final report of 2026-12-09).
+- [ ] Not done: the remote-image setting (skipped by the owner); a public health route (S5b was answered with the watchdog).

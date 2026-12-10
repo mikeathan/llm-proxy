@@ -7,6 +7,7 @@ import BaseToggle from "../common/buttons/BaseToggle.vue";
 import BaseButton from "../common/buttons/BaseButton.vue";
 import ToggleField from "../common/forms/ToggleField.vue";
 import StorageReportCard from "./StorageReportCard.vue";
+import BackupCard from "./BackupCard.vue";
 import { LOG_LEVELS } from "../../constants/api";
 import { useConfigDraftFields } from "../../composables/settings/useConfigDraftFields";
 import type { GlobalConfig, MemoryHotDefaults, SettingsTab } from "../../types/admin";
@@ -20,7 +21,7 @@ import type { ChoiceOption } from "../../types/ui";
 
 // Settings · General: the global configuration as numbered panels. Every
 // field writes a copy of the config through `update:editConfig` (the page owns
-// it and its save); only the log level applies on the spot. The model settings
+// it and its save), the log level included. The model settings
 // (routing, the local engine, the run lanes) are on the Models page.
 
 const props = defineProps<{
@@ -99,6 +100,7 @@ const runLoggingEnabled = computed({
     </Panel>
 
     <StorageReportCard v-if="show('storage')" />
+    <BackupCard v-if="show('storage')" />
 
     <Panel v-show="show('memory')" title="Memory">
       <p class="mb-4 mt-0 max-w-[64ch] text-[length:var(--text-small)] text-muted">
@@ -157,7 +159,7 @@ const runLoggingEnabled = computed({
     </Panel>
 
     <Panel v-show="show('logging')" title="Logging">
-      <FormField label="System log level" hint="Applies immediately — no save needed.">
+      <FormField label="System log level" hint="How much the server writes to its log. Saved with the other settings.">
         <template #default>
           <SegmentedControl :model-value="logLevel" :options="LOG_LEVEL_OPTIONS" label="System log level" class="w-fit" @update:model-value="$emit('updateLogLevel', $event)" />
         </template>

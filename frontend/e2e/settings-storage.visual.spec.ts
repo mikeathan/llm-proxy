@@ -73,3 +73,52 @@ test('Settings has a Stacks section: the way back to a stack that is off', async
   await expect(page).toHaveScreenshot('settings-stacks.png', { fullPage: true })
   await lookAt(page, testInfo, 'stacks', true)
 })
+
+// Settings on a phone (audit 2026-12-09, U2): the sections as a list instead of two rows of tabs, and each section its own page with a way back.
+test('On a phone, Settings opens on the list of sections and each section has a way back', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'the list is the phone layout; wider screens keep the tabs')
+  await mockAdminApi(page, { answers: { '/system/storage': STORAGE } })
+  await page.goto('settings')
+  const menu = page.locator('[data-test="settings-menu"]')
+  await expect(menu).toBeVisible()
+  await expect(page.locator('.settings-tab')).toHaveCount(0)
+  for (const row of await menu.getByRole('link').all()) expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  await expectNoSidewaysScroll(page)
+  await expect(page).toHaveScreenshot('settings-menu.png', { fullPage: true })
+  await lookAt(page, testInfo, 'settings-menu', true)
+  await menu.getByRole('link', { name: 'Storage & logging' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Storage & logging')
+  await page.locator('[data-test="settings-back"]').click()
+  await expect(menu).toBeVisible()
+})
+
+// One quiet save model: a page that is only read has no Save button; an edit brings the bar, and it stays in reach at the bottom of the screen.
+test('Save appears only with an edit, and stays at the bottom of the screen', async ({ page }, testInfo) => {
+  await mockAdminApi(page, { answers: { '/system/storage': STORAGE } })
+  await page.goto('settings/storage')
+  await expect(page.locator('[data-test="storage-group-core"]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save settings' })).toHaveCount(0)
+  await page.getByLabel('Workspaces directory').fill('/srv/workspaces')
+  const save = page.getByRole('button', { name: 'Save settings' })
+  await expect(save).toBeVisible()
+  await page.mouse.wheel(0, -10_000) // back at the top of a long page, Save is still on screen
+  await expect(save).toBeInViewport()
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, testInfo, 'settings-save-bar')
+})
+
+test('Backup: one line and two actions, and a line while a restore waits for its restart', async ({ page }, testInfo) => {
+  const pending = { pending: true, backup: { format: 1, created: '2026-12-09T20:15:00Z', version: 'v0.198.0', entries: ['settings.yml', 'meta'], files: 212, bytes: 4 * MB } }
+  await mockAdminApi(page, { answers: { '/system/storage': STORAGE, '/system/restore': pending } })
+  await page.goto('settings/storage')
+  const card = page.locator('[data-test="backup-card"]')
+  await expect(card).toContainText('API keys and sign-in are never in it')
+  await expect(card.locator('[data-test="backup-pending"]')).toContainText('goes in place at the next restart')
+  await card.scrollIntoViewIfNeeded()
+  await expectNoSidewaysScroll(page)
+  if (testInfo.project.name === 'mobile') {
+    for (const b of await card.getByRole('button').all()) expect((await b.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  }
+  await expect(card).toHaveScreenshot('settings-backup.png')
+  await lookAt(page, testInfo, 'settings-backup')
+})

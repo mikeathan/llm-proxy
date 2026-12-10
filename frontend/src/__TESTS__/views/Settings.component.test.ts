@@ -23,12 +23,15 @@ vi.mock('../../services/admin/adminService', () => ({
 
 const models = { state: ref(null), availableModels: ref([]), refresh: vi.fn() }
 vi.mock('../../composables/models/useModels', () => ({ useModels: () => models }))
-const logLevel = { logLevel: ref('info'), updateLogLevel: vi.fn() }
+const logLevel = { logLevel: ref('info'), updateLogLevel: vi.fn(), saveLogLevel: vi.fn() }
 vi.mock('../../composables/system/useMetrics', () => ({ useLogLevel: () => logLevel }))
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn() }
 vi.mock('../../composables/useToast', () => ({ useToast: () => toast }))
 const confirm = vi.fn()
 vi.mock('../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
+// The viewport: wide unless a test sets 'base' (a phone).
+const layout = { breakpoint: ref<string>('lg'), isMobile: ref(false) }
+vi.mock('../../composables/ui/useResponsiveLayout', () => ({ useResponsiveLayout: () => layout }))
 
 import { fieldByLabel } from '../helpers/fieldByLabel'
 
@@ -73,9 +76,67 @@ describe('Settings (global)', () => {
     vi.mocked(AdminApiService.restartSystem).mockResolvedValue()
     vi.mocked(AdminApiService.probeHealth).mockResolvedValue(false)
     confirm.mockResolvedValue(true)
+    layout.breakpoint.value = 'lg'
+    logLevel.logLevel.value = 'info'
   })
   afterEach(() => {
     document.body.innerHTML = ''
+  })
+
+  // The log level is part of the page's one save model: choosing a level is an unsaved edit, Save sends it, Discard drops it.
+  it('saves the log level with the other settings, never on the spot', async () => {
+    const { w } = await mountSettings()
+    await w.findAll('button').find((b) => /^debug$/i.test(b.text()))!.trigger('click')
+    expect(logLevel.saveLogLevel).not.toHaveBeenCalled()
+    expect(w.text()).toContain('Unsaved changes')
+    await buttonByText(w, /^save settings$/i).trigger('click')
+    await flushPromises()
+    expect(logLevel.saveLogLevel).toHaveBeenCalledWith('DEBUG')
+    expect(AdminApiService.updateConfig).not.toHaveBeenCalled() // only the level changed
+  })
+
+  it('drops a chosen log level on Discard', async () => {
+    const { w } = await mountSettings()
+    await w.findAll('button').find((b) => /^debug$/i.test(b.text()))!.trigger('click')
+    await buttonByText(w, /discard changes/i).trigger('click')
+    await flushPromises()
+    expect(w.text()).not.toContain('Unsaved changes')
+    expect(logLevel.saveLogLevel).not.toHaveBeenCalled()
+  })
+
+  describe('on a phone', () => {
+    beforeEach(() => {
+      layout.breakpoint.value = 'base'
+    })
+
+    it('opens on the list of sections, with no tabs', async () => {
+      const { w } = await mountSettings('/settings')
+      expect(w.find('[data-test="settings-menu"]').exists()).toBe(true)
+      expect(w.find('.settings-tab').exists()).toBe(false)
+      expect(w.find('[data-test="settings-back"]').exists()).toBe(false)
+      expect(w.find('h1').text()).toBe('Settings')
+    })
+
+    it('opens a section as its own page with a way back', async () => {
+      const { w, router } = await mountSettings('/settings')
+      await w.get('[data-test="settings-menu-storage"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/settings/storage')
+      expect(w.find('[data-test="settings-menu"]').exists()).toBe(false)
+      expect(w.find('h1').text()).toBe('Storage & logging')
+      expect(w.find('.settings-tab').exists()).toBe(false)
+      await w.get('[data-test="settings-back"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/settings')
+    })
+
+    it('keeps an edit while moving back to the list', async () => {
+      const { w } = await mountSettings('/settings/storage')
+      await workspacesDir(w).setValue('/data/ws')
+      await w.get('[data-test="settings-back"]').trigger('click')
+      await flushPromises()
+      expect(w.text()).toContain('Unsaved changes')
+    })
   })
 
   it('loads the configuration on mount', async () => {
@@ -127,7 +188,7 @@ describe('Settings (global)', () => {
 
   it('offers Save only once something changed, then saves the whole configuration', async () => {
     const { w } = await mountSettings()
-    expect(buttonByText(w, /^save settings$/i).attributes('disabled')).toBeDefined()
+    expect(w.findAll('button').some((b) => /^save settings$/i.test(b.text()))).toBe(false)
     await workspacesDir(w).setValue('/data/ws')
     expect(w.text()).toContain('Unsaved changes')
     await buttonByText(w, /^save settings$/i).trigger('click')

@@ -30,3 +30,26 @@ export const STORAGE_LEVEL_WORDS: Record<string, string> = {
 export const storageTotalLine = (total: string, free: string, size: string): string => `${total} in the data folder · ${free} free of ${size}`
 export const storageCapLine = (cap: string): string => `at most ${cap}`
 export const storageRecordsLine = (n: number): string => `${n} ${n === 1 ? 'record' : 'records'}`
+
+// Settings · Storage · Backup (plan service-review-backlog, phase 8): one copy of the data folder to download, and a restore from one.
+export const BACKUP_TITLE = 'Backup'
+export const BACKUP_INFO =
+  'A backup holds your settings, models, conversations, memory, dashboards, reminders and what the stacks keep. It never holds API keys or your sign-in, so it is safe to keep elsewhere: after a restore on another computer, add the keys again on Models. Logs, run history and downloaded tables are left out, and so are your workspace folders: copy those yourself.'
+export const BACKUP_LEAD = 'A copy of your settings, conversations and memory. API keys and sign-in are never in it.'
+export const BACKUP_DOWNLOAD = 'Download backup'
+export const BACKUP_DOWNLOADING = 'Preparing…'
+export const BACKUP_RESTORE = 'Restore from file…'
+export const BACKUP_UPLOADING = 'Checking the backup…'
+export const BACKUP_ACCEPT = '.gz,.tgz,application/gzip'
+export const BACKUP_DOWNLOAD_FAILED = 'The backup could not be made'
+export const BACKUP_RESTORE_FAILED = 'The backup could not be restored'
+export const BACKUP_PENDING_FAILED = 'The waiting restore could not be cancelled'
+export const BACKUP_CANCEL = 'Cancel restore'
+export const BACKUP_RESTART_NOW = 'Restart now'
+export const restorePendingLine = (made: string): string => `The backup from ${made} is ready. It goes in place at the next restart.`
+export const restorePrompt = (fileName: string) => ({
+  title: 'Restore from this backup?',
+  message: `${fileName} replaces the settings, conversations and memory it holds, then the backend restarts. What it replaces is kept until the next restore. API keys and sign-in stay as they are.`,
+  type: 'warning',
+  confirmText: 'Restore and restart',
+} as const)

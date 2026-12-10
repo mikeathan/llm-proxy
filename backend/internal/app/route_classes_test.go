@@ -90,6 +90,7 @@ func TestRouteClassification_TheDestructiveRoutesAreAdmin(t *testing.T) {
 	routes := allRoutes(t)
 	for _, want := range []string{
 		"POST /admin/api/system/wipeout", "POST /admin/api/system/factory-reset", "POST /admin/api/system/clear-runtime-data",
+		"POST /admin/api/system/backup", "POST /admin/api/system/restore", "DELETE /admin/api/system/restore",
 		"POST /admin/api/system/restart", "PUT /admin/api/host", "PUT /admin/api/config", "PUT /admin/api/secrets/keys",
 		"POST /admin/api/runtime/processes/{pid}/stop", "PUT /admin/api/netaudit/scope",
 	} {

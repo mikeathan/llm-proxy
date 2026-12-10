@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiFetch, del, get, isPassphraseRefused, post, put, setReauthHandler, setUnauthorizedHandler, signalUnauthorized } from '../../services/httpClient'
+import { apiFetch, del, get, isPassphraseRefused, post, postForFile, put, setReauthHandler, setUnauthorizedHandler, signalUnauthorized } from '../../services/httpClient'
 
 const reply = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -129,5 +129,27 @@ describe('httpClient', () => {
     setUnauthorizedHandler(handler)
     signalUnauthorized()
     expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  describe('postForFile', () => {
+    it('answers the body as a file, named as the server named it', async () => {
+      fetchMock.mockResolvedValueOnce(new Response('gz-bytes', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="app-backup-20261209-2015.tar.gz"' } }))
+      const file = await postForFile('/admin/api/system/backup', 'fallback.tar.gz')
+      expect(file.filename).toBe('app-backup-20261209-2015.tar.gz')
+      expect(await file.blob.text()).toBe('gz-bytes')
+      expect(fetchMock).toHaveBeenCalledWith('/admin/api/system/backup', expect.objectContaining({ method: 'POST' }))
+    })
+
+    it('keeps the fallback name when the server gives none, or one with odd characters', async () => {
+      fetchMock.mockResolvedValueOnce(new Response('x', { status: 200 }))
+      expect((await postForFile('/a', 'fallback.tar.gz')).filename).toBe('fallback.tar.gz')
+      fetchMock.mockResolvedValueOnce(new Response('x', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="../../etc/passwd"' } }))
+      expect((await postForFile('/a', 'fallback.tar.gz')).filename).toBe('fallback.tar.gz')
+    })
+
+    it('throws the server\'s error for a refusal', async () => {
+      fetchMock.mockResolvedValueOnce(reply(503, { error: 'backup is not available' }))
+      await expect(postForFile('/a', 'f')).rejects.toThrow('backup is not available')
+    })
   })
 })

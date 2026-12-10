@@ -92,7 +92,9 @@ var stepUpExact = []StepUpRoute{
 	{http.MethodPost, "/admin/api/system/wipeout"},
 	{http.MethodPost, "/admin/api/system/factory-reset"},
 	{http.MethodPost, "/admin/api/system/clear-runtime-data"},
-	{http.MethodPut, "/admin/api/host"}, // the sandbox and terminal switches
+	{http.MethodPost, "/admin/api/system/backup"},  // a copy of every conversation, memory and setting leaves the computer
+	{http.MethodPost, "/admin/api/system/restore"}, // replaces the data at the next start
+	{http.MethodPut, "/admin/api/host"},            // the sandbox and terminal switches
 	{http.MethodPost, "/admin/api/auth/tokens"},
 	{http.MethodPut, "/admin/api/auth/session-length"},               // a longer session weakens sign-in
 	{http.MethodPost, "/admin/api/netaudit/deep"},                    // an intrusive scan of one device (Constitution II.3): the operator, freshly confirmed

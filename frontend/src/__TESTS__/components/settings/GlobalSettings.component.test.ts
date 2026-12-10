@@ -29,7 +29,7 @@ describe('GlobalSettings sections', () => {
 
   it.each([
     ['memory', ['memory', 'reminders']],
-    ['storage', ['workspace storage', 'what is stored', 'logging']],
+    ['storage', ['workspace storage', 'what is stored', 'backup', 'logging']],
   ] as const)('%s shows only its panels', (section, titles) => {
     expect(visiblePanels(mountGlobal({}, section).w)).toEqual(titles)
   })
@@ -73,7 +73,7 @@ describe('GlobalSettings', () => {
     expect(last().run_logging?.enabled).toBe(true)
   })
 
-  it('changes the log level on the spot', async () => {
+  it('reports a log level choice to the page, which saves it with the rest', async () => {
     const { w, onLogLevel } = mountGlobal({}, 'storage')
     await w.findAll('button').find((b) => /^debug$/i.test(b.text()))!.trigger('click')
     expect(onLogLevel).toHaveBeenCalledWith('DEBUG')

@@ -102,3 +102,70 @@ func TestRunMetaNetworkScopeAudit(t *testing.T) {
 		t.Errorf("inherit (empty) scope must be omitted from run-meta.json:\n%s", data)
 	}
 }
+
+// TestRunDirOwnerOnly: a run folder holds whatever the agent read, so it is the
+// service account's alone (0700), like every other data folder (CONSTITUTION
+// III.5). The files stay 0644 inside it: only the folder decides who gets in.
+func TestRunDirOwnerOnly(t *testing.T) {
+	parent := t.TempDir()
+	rd, err := NewRunDir(parent, "ws-1", "auto", "model-x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rd.WriteFinalReport("# done"); err != nil {
+		t.Fatal(err)
+	}
+	if err := rd.WriteMeta(RunMeta{Model: "model-x"}); err != nil {
+		t.Fatal(err)
+	}
+	for dir := rd.Root; dir != parent; dir = filepath.Dir(dir) {
+		fi, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fi.Mode().Perm(); got != 0o700 {
+			t.Errorf("%s mode = %o, want 700", dir, got)
+		}
+	}
+	for _, f := range []string{rd.ReportPath(), rd.MetaPath()} {
+		fi, err := os.Stat(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fi.Mode().Perm(); got != 0o644 {
+			t.Errorf("%s mode = %o, want 644", filepath.Base(f), got)
+		}
+	}
+}
+
+// TestRunFilesWrittenWhole: the report and meta are replaced in one rename, so
+// a crash mid-write leaves the old file or the new one, never a cut one; no temp
+// file is left beside them.
+func TestRunFilesWrittenWhole(t *testing.T) {
+	rd, err := NewRunDir(t.TempDir(), "ws-1", "auto", "model-x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rd.WriteFinalReport("first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := rd.WriteFinalReport("second"); err != nil {
+		t.Fatal(err)
+	}
+	if err := rd.WriteMeta(RunMeta{Model: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(rd.ReportPath())
+	if err != nil || string(got) != "second" {
+		t.Fatalf("report = %q, %v; want %q", got, err, "second")
+	}
+	entries, err := os.ReadDir(rd.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if name := e.Name(); name != "final-report.md" && name != "run-meta.json" {
+			t.Errorf("unexpected file %q left in the run folder", name)
+		}
+	}
+}

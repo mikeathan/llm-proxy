@@ -8,6 +8,7 @@ import (
 
 	"llm-proxy-stacks/sdk"
 
+	"llm-proxy/internal/platform/backup"
 	"llm-proxy/internal/platform/datausage"
 	"llm-proxy/internal/platform/hostwatch"
 	"llm-proxy/internal/platform/sizewatch"
@@ -38,6 +39,8 @@ var coreStoreKinds = []datausage.Kind{
 	{ID: "dashboard", Title: "Dashboard boards", Owner: "core", Names: []string{"dashboard.json"}},
 	{ID: "grants-moved", Title: "Notice of the folder-list move", Owner: "core", Names: []string{GrantsMovedFile},
 		Clean: "Shown on a workspace's Settings until you save its folders; it can be deleted."},
+	{ID: "restore", Title: "Restore from a backup", Owner: "core", Names: []string{backup.PendingDir, backup.PreviousDir},
+		Clean: "An upload waits here for the restart that puts it in place; after that, this holds what the last restore replaced until the next one. It can be deleted once the restored data looks right."},
 	// Left behind by older versions and read by nothing now: the playbook folder, the Newsroom's first topics file (replaced by watches.json),
 	// the web-check templates (the nuclei checks were removed, v0.51.0) and the setup script's old saved choices (setup.sh keeps them outside this folder).
 	{ID: "legacy", Title: "Old files no version reads now; they can be deleted", Owner: "core", Names: []string{"templates", "topics.json", "netaudit-web-templates", ".setup-paths"}},

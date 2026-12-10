@@ -44,6 +44,7 @@ async function mountSecurity(host = settings(), section: SettingsTab = 'limits')
   await flushPromises()
   // Switch order on the page: master, workspace file confinement, agent network, Unix sockets.
   const [master, filesystem, network, unixSockets] = w.findAllComponents(BaseToggle)
+  // The save row shows only while there is something to save, so a clean page has no Save button at all.
   const save = () => w.findAll('button').find((b) => /save/i.test(b.text()))!
   return { w, onDirty, master: master!, filesystem: filesystem!, network: network!, unixSockets: unixSockets!, save }
 }
@@ -57,7 +58,7 @@ describe('SecuritySettings', () => {
   it('loads the host policy and offers nothing to save until it changes', async () => {
     const { save } = await mountSecurity()
     expect(AdminApiService.fetchHostSettings).toHaveBeenCalledTimes(1)
-    expect(save().attributes('disabled')).toBeDefined()
+    expect(save()).toBeUndefined()
   })
 
   it('turns the master off only after confirmation, then saves the whole policy', async () => {
@@ -65,7 +66,7 @@ describe('SecuritySettings', () => {
     confirm.mockResolvedValueOnce(false)
     master.vm.$emit('update:modelValue', false)
     await flushPromises()
-    expect(save().attributes('disabled')).toBeDefined()
+    expect(save()).toBeUndefined()
 
     confirm.mockResolvedValueOnce(true)
     master.vm.$emit('update:modelValue', false)
@@ -112,7 +113,7 @@ describe('SecuritySettings', () => {
     await w.findAll('button').find((b) => /discard/i.test(b.text()))!.trigger('click')
     await flushPromises()
     expect(onDirty).toHaveBeenLastCalledWith(false)
-    expect(save().attributes('disabled')).toBeDefined()
+    expect(save()).toBeUndefined()
   })
 
   it('monitors terminal sessions only while the section is showing', async () => {
@@ -153,11 +154,12 @@ describe('SecuritySettings', () => {
 
     it('keeps the save row in view wherever there is an unsaved sandbox edit', async () => {
       const { w, master } = await mountSecurity(settings(), 'limits')
-      const saveRow = () => w.findComponent({ name: 'SettingsActions' })
-      expect(saveRow().attributes('style') ?? '').toContain('display: none')
+      const saveRow = () => w.find('[data-test="settings-actions"]')
+      expect(saveRow().exists()).toBe(false)
       confirm.mockResolvedValueOnce(true)
       await master.setValue(false)
       await flushPromises()
+      expect(saveRow().exists()).toBe(true)
       expect(saveRow().attributes('style') ?? '').not.toContain('display: none')
     })
   })

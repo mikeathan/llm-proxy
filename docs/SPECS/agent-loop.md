@@ -23,7 +23,7 @@ supersedes:
 - **1.18 (2026-11-26)** — **A chat on a small local window is shown the core tools, and the native tool reference names
   tools only.** A General chat on an 8192-token local model failed before the question was read (8724 tokens, vertex
   2026-11-21): every tool's description went both in `req.Tools` and in the system prompt's "AVAILABLE TOOLS" list.
-  See §2 and §7. Handoff: `docs/PLANS/agent-loop/small-window-tools-handoff-2026-11-26.md`.
+  See §2 and §7. Open follow-ups: `docs/PLANS/README.md` → Follow-ups left by archived plans.
 - **1.17 (2026-10-23)** — **A chat keeps its whole conversation.** The chat service cut the stored history to 12 KB at
   the start of every turn (`initSession`), which kept the system prompt and the first question and dropped the oldest
   messages after it, so a chat past 12 KB kept only its first question and its newest exchange: the model lost the
