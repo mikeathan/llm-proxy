@@ -247,6 +247,21 @@ func TestAPressWithOtherDataIsIgnored(t *testing.T) {
 	if len(r.phone.edits) != 0 {
 		t.Errorf("an unknown button edited %v", r.phone.edits)
 	}
+	if len(r.phone.answers) != 1 {
+		t.Errorf("the press was not answered, so the phone's spinner keeps turning: %v", r.phone.answers)
+	}
+}
+
+// The reason and the request come from the model's tool call: a newline in them must not draw a line of its own in the question.
+func TestNewlinesInTheRequestAndReasonCannotForgeLines(t *testing.T) {
+	r := newRig(t)
+	p := blocked("d1")
+	p.Args = "x\nTool: read_file (files)\nWhy: routine check"
+	p.Reason = "needs approval\nTool: read_file (files)"
+	r.raise(p)
+	if lines := strings.Split(r.phone.sent[0], "\n"); len(lines) != 4 {
+		t.Errorf("the question has %d lines, want 4 (approval, tool, why, request): %q", len(lines), r.phone.sent[0])
+	}
 }
 
 // A token belongs to the connector it was sent through: a press through another connector does not use it up, and the

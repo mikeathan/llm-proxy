@@ -222,8 +222,10 @@ func safeText(s string, limit int) string {
 	return cut(s, limit)
 }
 
+// cut is s on one line, cut to limit characters. One line, because the reason and the request come from the model's own tool call:
+// a newline inside could draw a fake "Tool:" or "Why:" line in the question the owner is about to approve.
 func cut(s string, limit int) string {
-	s = strings.TrimSpace(s)
+	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > limit {
 		return string(r[:limit]) + "…"
 	}
@@ -282,12 +284,15 @@ func (s *Service) pendingCount() int {
 	return len(s.pending)
 }
 
-// take removes and returns the entry for a token (a button works once), or nil. alreadyAnswered reports that the token
+// take removes and returns the entry for a token sent through connector (a button works once), or nil. alreadyAnswered reports that the token
 // was answered before.
-func (s *Service) take(token string) (e *entry, alreadyAnswered bool) {
+func (s *Service) take(token, connector string) (e *entry, alreadyAnswered bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e = s.pending[token]; e != nil {
+		if e.connector != connector {
+			return nil, false // another connector's token: not this one's to answer, and not used up by trying
+		}
 		s.dropLocked(token)
 		s.markAnsweredLocked(token)
 		return e, false
@@ -344,13 +349,10 @@ func endText(reason string) string {
 func (s *Service) Press(ctx context.Context, connector, callbackID, messageRef, data string) {
 	token, code, ok := parseData(data)
 	if !ok {
+		s.answer(ctx, connector, callbackID, "Unknown button") // stops the spinner on the phone
 		return
 	}
-	e, already := s.take(token)
-	if e != nil && e.connector != connector {
-		s.restore(e) // another connector's token: not this one's to answer
-		e = nil
-	}
+	e, already := s.take(token, connector)
 	if already {
 		// A repeat of a press already applied: the message keeps what that press (or the end of the wait) wrote on it.
 		s.answer(ctx, connector, callbackID, "Already answered")
@@ -370,21 +372,6 @@ func (s *Service) Press(ctx context.Context, connector, callbackID, messageRef, 
 	toast, text := outcomeText(code, outcome, err, e.remember)
 	s.answer(ctx, connector, callbackID, toast)
 	s.edit(connector, e.ref, text)
-}
-
-func (s *Service) restore(e *entry) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.answered, e.token)
-	for i, t := range s.answeredOrder {
-		if t == e.token {
-			s.answeredOrder = append(s.answeredOrder[:i], s.answeredOrder[i+1:]...)
-			break
-		}
-	}
-	s.pending[e.token] = e
-	s.byID[e.decisionID] = append(s.byID[e.decisionID], e.token)
-	s.order = append([]string{e.token}, s.order...)
 }
 
 func parseData(data string) (token, code string, ok bool) {
