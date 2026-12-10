@@ -69,7 +69,8 @@ export function useWebhook(
         webhookState(name).problemCode = problem
         return
       }
-      await AdminApiService.createConnectorWebhook(name, fullUrl)
+      const created = await AdminApiService.createConnectorWebhook(name, fullUrl)
+      webhookState(name).warning = [webhookState(name).warning, created.menu_warning].filter(Boolean).join(" ")
       setConnectorWebhookUrl(name, fullUrl)
       webhookState(name).statusMsg = "Webhook created"
       await verifyWebhook(name)

@@ -1,7 +1,7 @@
 ---
 id: SPEC-009
 title: Communication Connector System
-version: "1.17"
+version: "1.18"
 status: stable
 last_updated: 2026-12-10
 constitution_references: [II.4, II.5, V]
@@ -13,6 +13,14 @@ supersedes:
 
 ## Changelog
 
+- **1.18 (2026-12-10)** — Webhook upkeep. `RegisterWebhook` (the Register button and the startup re-registration) refuses an address
+  `CheckWebhookAddress` would refuse, before calling Telegram, with the code in the error. Registering also sets the bot's command menu
+  (`setMyCommands`: `/new` and the registered slash commands; names lowercased, entries Telegram would refuse left out), replacing a menu set in
+  BotFather; a failure of the menu alone answers `menu_warning` and the webhook stays registered. The Exposure card lists each connector
+  that has a registered address with the address check, the last call that passed the secret check (in memory, empty after a restart) and the
+  last Verify's result, and adds a `webhook_address` attention item for an address Telegram cannot use; it never calls Telegram.
+  The startup re-registration no longer sets `drop_pending_updates`: a message or button press sent while the app restarted is still delivered; the Register
+  button still drops the queue (a fixed tunnel must not replay old messages).
 - **1.17 (2026-12-10)** — Public webhook address (ADR-0133). Registering a Telegram webhook refuses, before calling Telegram, an address that
   is not https, uses a port other than 443/80/88/8443, or names a host the internet cannot reach (IP literal, `localhost`, no dot,
   `.local`/`.internal`/`.lan`) with `400` and `{error, code}`; a `*.trycloudflare.com` address is accepted with a `warning`. A Telegram

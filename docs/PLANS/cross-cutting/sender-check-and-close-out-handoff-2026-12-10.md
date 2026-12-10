@@ -80,3 +80,11 @@ Live check once vertex has https (follow the guide): set up one tunnel → Regis
 a call with a wrong secret gets 401; `/admin/` through the tunnel host answers 421; stop the tunnel / use a wrong port and confirm the panel's
 explanation reads right; confirm Tailscale's `--set-path` forwards the path as the guide's command assumes (version-dependent, unverified).
 Existing webhooks pick up `callback_query` at the next startup re-registration.
+
+## Webhook upkeep (v0.205.0)
+
+Built: a route test pinning what a tunnel check sees, startup/Register refusal of an unusable address, the Telegram command menu set on Register, per-connector
+status on the Exposure card (local facts only), the `govulncheck` "could not run" summary. Live check adds: Register again and look at the bot's `/` menu; the Exposure
+card shows the last message time after one arrives.
+Reported, not built (need you): a second inbound connector (a new dependency, network access and secrets; email only sends today), linked channels (design note
+in the cross-channel plan, Phase 1), sharding the visual suite (it is not in CI; locally about 2.2 minutes, so little to win).

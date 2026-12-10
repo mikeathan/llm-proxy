@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -259,14 +260,31 @@ type WebhookInfo struct {
 }
 
 func (t *TelegramNotifier) RegisterWebhook(ctx context.Context, webhookURL, secretToken string) error {
+	return t.setWebhook(ctx, webhookURL, secretToken, true)
+}
+
+// RestoreWebhook sets the same webhook again without discarding what Telegram queued while the app was down: the startup
+// re-registration uses it, so a message (or an approval button press) sent during a restart is still delivered.
+func (t *TelegramNotifier) RestoreWebhook(ctx context.Context, webhookURL, secretToken string) error {
+	return t.setWebhook(ctx, webhookURL, secretToken, false)
+}
+
+// setWebhook calls setWebhook. dropPending also discards the updates queued at Telegram, which is wanted when a person
+// registers by hand (a fixed tunnel must not replay a day of old messages) and not when the app restarts.
+func (t *TelegramNotifier) setWebhook(ctx context.Context, webhookURL, secretToken string, dropPending bool) error {
 	if t.Token == "" || t.client == nil {
 		return fmt.Errorf("telegram connector not fully configured")
+	}
+	if code, why := CheckWebhookAddress(webhookURL); code != "" {
+		return fmt.Errorf("webhook address refused (%s): %s", code, why)
 	}
 
 	formData := url.Values{}
 	formData.Set("url", webhookURL)
 	formData.Set("allowed_updates", `["message","callback_query"]`)
-	formData.Set("drop_pending_updates", "true")
+	if dropPending {
+		formData.Set("drop_pending_updates", "true")
+	}
 	if secretToken != "" {
 		formData.Set("secret_token", secretToken)
 	}
@@ -476,5 +494,42 @@ func (t *TelegramNotifier) UpdateMessage(ctx context.Context, messageRef, messag
 // AnswerCallback acknowledges a button press, which stops the button's spinner; text is shown to the person briefly.
 func (t *TelegramNotifier) AnswerCallback(ctx context.Context, callbackID, text string) error {
 	_, err := t.callOK(ctx, "answerCallbackQuery", url.Values{"callback_query_id": {callbackID}, "text": {text}})
+	return err
+}
+
+// BotCommand is one entry of the bot's command menu (the list Telegram shows when someone types "/").
+type BotCommand struct {
+	Command     string `json:"command"`
+	Description string `json:"description"`
+}
+
+var botCommandName = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+
+const telegramMaxCommandDescription = 256
+
+// SetCommands replaces the bot's command menu. Telegram accepts only lowercase names of 1-32 letters, digits and
+// underscores with a description of 1-256 characters: names are lowercased, entries that still do not fit are left out
+// and long descriptions are cut, so one odd command never fails the whole menu.
+func (t *TelegramNotifier) SetCommands(ctx context.Context, cmds []BotCommand) error {
+	if t.Token == "" || t.client == nil {
+		return fmt.Errorf("telegram connector not fully configured")
+	}
+	menu := make([]BotCommand, 0, len(cmds))
+	for _, c := range cmds {
+		name := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(c.Command), "/"))
+		desc := strings.TrimSpace(c.Description)
+		if !botCommandName.MatchString(name) || desc == "" {
+			continue
+		}
+		if r := []rune(desc); len(r) > telegramMaxCommandDescription {
+			desc = string(r[:telegramMaxCommandDescription])
+		}
+		menu = append(menu, BotCommand{Command: name, Description: desc})
+	}
+	encoded, err := json.Marshal(menu)
+	if err != nil {
+		return err
+	}
+	_, err = t.callOK(ctx, "setMyCommands", url.Values{"commands": {string(encoded)}})
 	return err
 }

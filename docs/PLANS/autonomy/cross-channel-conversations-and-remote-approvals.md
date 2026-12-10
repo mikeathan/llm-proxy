@@ -117,6 +117,13 @@ to 64 bytes) that maps to the `DecisionID` server-side.
 - Owner config section, linking flow, migration of existing `chat_id`.
 - **Acceptance:** tests for link with valid/expired/reused code; restart keeps links (atomic write, III.2).
 
+**Phase 1 design note (2026-12-10, not built; it changes the one sender check, a SPEC-009 contract, so it needs the owner's go-ahead).**
+Keep `fromOwner` as the only decision. Replace its `chat_id` + `owner_user_id` compare with "this (platform, chat, user) is in the owner's linked set". Linking:
+the owner asks for a code in the web UI (single-use, 10 minutes, stored hashed), sends `/link <code>` from the new chat, and the webhook, having passed the
+secret, adds that (platform, chat_id, user_id). Until the code arrives the chat is still a stranger and gets no reply. The set lives in the registry through the
+atomic write; the existing `chat_id`/`owner_user_id` become the first entry on load (no data change). Tests: valid, expired, reused, wrong chat, a restart
+keeps the links, a group needs the user. Only Telegram receives messages today (the email connector sends only), so "across platforms" has no second platform yet.
+
 ### Phase 2 — Conversation continuity (needs D1, D2; first slice built 2026-12-10, v0.201.0, off by default)
 **Built:** `continuity_hours` per connector (D1: 6 is the recommended value; a Settings → Communication field), `/new`, in-memory threads keyed per chat (`handlers/webhook_threads.go`); the same chat on several Telegram bots shares one. **Not built:** one thread across different chats or platforms (needs Phase 1 linked channels: a thread per workspace was tried and rejected, it would mix two people's history), the channel tag in the UI (Phase 4), the Qwen replay that gates a default of on (D2), a persisted thread.
 - Active-thread resolution, `/new`, channel tag on messages, Qwen regression test from recordings.

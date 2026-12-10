@@ -75,4 +75,13 @@ describe('WebhookPanel problems', () => {
     await flushPromises()
     expect(w.find('[role=alert]').text()).toMatch(/last failed delivery: .*2023/)
   })
+
+  it('registers, and says so when only the command menu could not be set', async () => {
+    vi.mocked(AdminApiService.createConnectorWebhook).mockResolvedValue({ status: 'ok', url: 'https://bot.example.com/api/v1/webhooks/tg', menu_warning: 'The webhook is registered, but Telegram\'s command menu could not be set: boom' })
+    vi.mocked(AdminApiService.verifyConnectorWebhook).mockResolvedValue({ url: 'https://bot.example.com/api/v1/webhooks/tg', pending_updates: 0 })
+    const { w } = mountPanel()
+    await register(w, 'bot.example.com')
+    expect(w.text()).toMatch(/command menu could not be set/i)
+    expect(w.text()).toMatch(/webhook created/i)
+  })
 })

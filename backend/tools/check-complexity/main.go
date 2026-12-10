@@ -64,7 +64,6 @@ var knownComplexityExceptions = map[string]bool{
 	"internal/core/tools/memory_tools.go:Search":                                                 true,
 	"internal/core/tools/terminal.go:checkPathSecurity":                                          true,
 	"internal/core/tools/terminal.go:executeShell":                                               true,
-	"internal/platform/memory/fts.go:sanitiseFTSQuery":                                           true,
 	"internal/platform/metrics/gpu_providers.go:buildGPUProvider":                                true,
 	"internal/platform/metrics/gpu_providers.go:findNestedMemory":                                true,
 	"internal/platform/metrics/gpu_providers.go:parseAmdGpuTopJSON":                              true,
@@ -79,7 +78,6 @@ var knownComplexityExceptions = map[string]bool{
 	"internal/transport/http/handlers/model_handlers.go:enrichMetadataFromProviders":             true,
 	"internal/transport/http/handlers/model_handlers.go:handleAddModel":                          true,
 	"internal/transport/http/handlers/model_handlers.go:handleUpdateModel":                       true,
-	"internal/transport/http/handlers/model_handlers.go:hasModelOverrides":                       true,
 	"internal/transport/http/handlers/model_handlers.go:resolvePublishedCapabilitiesFromCatalog": true,
 	"internal/transport/http/handlers/secrets_handlers.go:AdminProviderKeysPutHandler":           true,
 }

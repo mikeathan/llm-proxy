@@ -310,10 +310,14 @@ func scheduleWebhookReregistration(name string, cfg models.ConnectorConfig, conn
 	if !ok {
 		return
 	}
+	register := wa.RegisterWebhook
+	if restorer, ok := conn.(tools.WebhookRestorer); ok {
+		register = restorer.RestoreWebhook // keep what the platform queued while the app was down
+	}
 	safe.Go("webhook re-registration", func() {
 		regCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := wa.RegisterWebhook(regCtx, cfg.WebhookURL, cfg.Settings[models.ConnectorSettingWebhookToken]); err != nil {
+		if err := register(regCtx, cfg.WebhookURL, cfg.Settings[models.ConnectorSettingWebhookToken]); err != nil {
 			logging.Warn("failed to re-register webhook on startup", "connector", name, "error", err)
 		} else {
 			logging.Info("re-registered webhook on startup", "connector", name, "url", cfg.WebhookURL)

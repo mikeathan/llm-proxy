@@ -8,7 +8,7 @@ import type {
   ProcessListResponse,
   ProcessKillResponse,
   TerminalSessionView,
-  WebhookInfo,
+  WebhookInfo, WebhookCreated,
   WeatherPlace,
   WeatherReading,
   WeatherTestResult,
@@ -94,8 +94,8 @@ export const AdminApiService = {
   // Sends the fixed test message through a saved email connector (needs the passphrase again).
   testConnector: (name: string): Promise<{ status: string }> => post<{ status: string }>(API_ENDPOINTS.connectorTest(name), {}),
 
-  createConnectorWebhook: (name: string, url: string): Promise<{ status: string; url: string }> =>
-    post<{ status: string; url: string }>(API_ENDPOINTS.connectorWebhook(name), { action: 'create', url }),
+  createConnectorWebhook: (name: string, url: string): Promise<WebhookCreated> =>
+    post<WebhookCreated>(API_ENDPOINTS.connectorWebhook(name), { action: 'create', url }),
 
   verifyConnectorWebhook: (name: string): Promise<WebhookInfo> =>
     post<WebhookInfo>(API_ENDPOINTS.connectorWebhook(name), { action: 'verify' }),

@@ -296,6 +296,14 @@ export interface WebhookInfo {
   allowed_updates?: string[]
 }
 
+// What registering a webhook answers: warning (a fragile address) and menu_warning (the command menu could not be set) are optional.
+export interface WebhookCreated {
+  status: string
+  url: string
+  warning?: string
+  menu_warning?: string
+}
+
 export type VerifyState = 'idle' | 'checking' | 'registered' | 'unregistered' | 'error'
 
 export interface WebhookUIState {

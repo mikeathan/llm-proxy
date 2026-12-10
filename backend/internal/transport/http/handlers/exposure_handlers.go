@@ -5,8 +5,11 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
+	"strings"
 	"time"
 
+	"llm-proxy/internal/core/tools/notifiers"
 	"llm-proxy/internal/platform/auth"
 	api "llm-proxy/internal/transport/http"
 	"llm-proxy/models"
@@ -25,9 +28,21 @@ type exposureView struct {
 	Webhooks             struct {
 		Inbound    int `json:"inbound"`
 		WithSecret int `json:"with_secret"`
+		// Connectors says, per connector that has a registered address, what this program knows without asking Telegram.
+		Connectors []exposureWebhook `json:"connectors"`
 	} `json:"webhooks"`
 	Sandbox   exposureSandbox     `json:"sandbox"`
 	Attention []exposureAttention `json:"attention"`
+}
+
+// exposureWebhook is one connector's webhook as this process knows it. AddressProblem is a notifiers code ("" = fine);
+// LastDelivery is the last call that passed the secret check (nil = none since the start); Verified the last Verify.
+type exposureWebhook struct {
+	Name           string           `json:"name"`
+	Address        string           `json:"address"`
+	AddressProblem string           `json:"address_problem,omitempty"`
+	LastDelivery   *time.Time       `json:"last_delivery,omitempty"`
+	Verified       *WebhookVerified `json:"verified,omitempty"`
 }
 
 type exposureSandbox struct {
@@ -62,6 +77,7 @@ type exposureInput struct {
 	Connectors           map[string]models.ConnectorConfig
 	Sandbox              bool
 	FilesystemMechanism  string
+	Activity             *WebhookActivity
 }
 
 // isLoopbackBind reports whether a bind address ("host:port") accepts connections from this machine only. An empty
@@ -96,12 +112,34 @@ func buildExposure(in exposureInput) exposureView {
 			v.Webhooks.WithSecret++
 		}
 	}
+	v.Webhooks.Connectors = exposureWebhooks(in)
 	v.Attention = exposureAttentionItems(v)
 	v.Attention = append(v.Attention, programAttentionItems(in)...)
 	if v.Attention == nil {
 		v.Attention = []exposureAttention{} // an empty list, not null, in the JSON
 	}
 	return v
+}
+
+// exposureWebhooks lists the connectors that have a registered address, by name. It makes no call to Telegram.
+func exposureWebhooks(in exposureInput) []exposureWebhook {
+	out := []exposureWebhook{}
+	for name, c := range in.Connectors {
+		if !c.Enabled || c.WebhookURL == "" {
+			continue
+		}
+		w := exposureWebhook{Name: name, Address: c.WebhookURL}
+		w.AddressProblem, _ = notifiers.CheckWebhookAddress(c.WebhookURL)
+		if at, verified := in.Activity.Snapshot(name); !at.IsZero() || verified != nil {
+			if !at.IsZero() {
+				w.LastDelivery = &at
+			}
+			w.Verified = verified
+		}
+		out = append(out, w)
+	}
+	slices.SortFunc(out, func(a, b exposureWebhook) int { return strings.Compare(a.Name, b.Name) })
+	return out
 }
 
 // exposureAttentionItems are the things worth acting on, most serious first. A closed-down install (loopback, signed in,
@@ -129,6 +167,15 @@ func exposureAttentionItems(v exposureView) []exposureAttention {
 			Text: "A connector that receives messages has no webhook secret, so the server refuses its messages.",
 			Fix:  "Open Settings, Communication, and create a secret for it, then register the webhook again.",
 		})
+	}
+	for _, w := range v.Webhooks.Connectors {
+		if w.AddressProblem != "" {
+			out = append(out, exposureAttention{
+				ID:   "webhook_address",
+				Text: "The webhook address saved for " + w.Name + " is one Telegram cannot deliver to.",
+				Fix:  "Open Settings, Communication, and register the webhook with the https address of your tunnel. The guide is docs/guides/webhook-tunnels.md.",
+			})
+		}
 	}
 	if !v.Sandbox.Enabled {
 		out = append(out, exposureAttention{
@@ -195,6 +242,8 @@ type ExposureSource struct {
 	Registry       func() models.RegistryData
 	Host           func() models.HostSettings
 	TrustedProxies func() []string
+	// Activity is the record the webhook handler and the admin Verify write; nil shows no delivery information.
+	Activity *WebhookActivity
 }
 
 // ExposureHandlers serves GET /admin/api/auth/exposure.
@@ -205,13 +254,16 @@ func NewExposureHandlers(src ExposureSource) *ExposureHandlers { return &Exposur
 // Get answers with the exposure card. It is behind sign-in like the rest of the admin API: it describes the setup.
 func (h *ExposureHandlers) Get(w http.ResponseWriter, r *http.Request) {
 	host := h.src.Host()
+	connectors := h.src.Registry().Communication.Connectors
+	h.src.Activity.Forget(func(name string) bool { _, ok := connectors[name]; return ok }) // a removed connector's record goes
 	in := exposureInput{
 		Bind:                 h.src.Bind(),
 		Encrypted:            api.IsHTTPS(r, h.src.TrustedProxies),
 		InferenceKeyRequired: h.src.Auth.InferenceRequired(),
-		Connectors:           h.src.Registry().Communication.Connectors,
+		Connectors:           connectors,
 		Sandbox:              host.Sandboxing.Enabled,
 		Now:                  time.Now(),
+		Activity:             h.src.Activity,
 	}
 	if h.src.ModelHost != nil {
 		in.ModelHost = h.src.ModelHost()

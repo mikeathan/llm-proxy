@@ -37,7 +37,8 @@ The webhook itself needs the connector's webhook secret (Telegram sends it with 
 
    The last line is required: it answers `404` to everything else.
 4. `sudo cloudflared service install` so it starts at boot.
-5. In the webhook panel, enter `bot.example.com` and press **Register**, then **Verify**.
+5. In the webhook panel, enter `bot.example.com` and press **Register**, then **Verify**. Register also sets the bot's command menu
+   (`/new` and the app's slash commands), replacing a menu set in BotFather.
 
 Avoid `cloudflared tunnel --url …` (a "quick tunnel", `*.trycloudflare.com`): its address changes at every restart. The panel allows it
 with a warning: it has no path rule, so it exposes every page of the app (the host allow-list still refuses `/admin`, but do not rely on that alone).
@@ -50,7 +51,8 @@ with a warning: it has no path rule, so it exposes every page of the app (the ho
 4. In the webhook panel enter that host and press **Register**, then **Verify**.
 
 Funnel serves on ports 443, 8443 and 10000; Telegram accepts 443 and 8443. Tailscale's docs do not say whether `--set-path` strips the
-prefix before forwarding. Check: `curl -i https://<your-address>/api/v1/webhooks/x` must answer **401**. If it answers 404, run the
+prefix before forwarding. Check: `curl -i -X POST https://<your-address>/api/v1/webhooks/<connector-name>` (the real connector name) must answer **401**:
+the app refusing a call that has no secret. An unknown connector name answers 404 and a GET answers 405, so use POST and the real name. If it answers 404, run the
 command again with the target `http://127.0.0.1:4001/api/v1/webhooks/` instead of the bare port.
 
 ## When it does not work
@@ -76,3 +78,8 @@ Approval buttons on your phone need the webhook to be registered by this version
 
 The requests reach this app from the tunnel program on the same machine, so their peer address is local. Nothing in the app trusts a local
 peer for access: the webhook is protected by its secret, and the host allow-list is what refuses `/admin` (pinned by `TestGuard_HostRuleOnlyAppliesToTheBrowserSurface`).
+
+## Seeing the state later
+
+Settings → Sign-in → Exposure lists each registered webhook: whether its address can work, when the last message got through (since the app
+started) and what Telegram reported at your last **Verify**. It never contacts Telegram itself; press **Verify** in the connector's panel for a fresh answer.

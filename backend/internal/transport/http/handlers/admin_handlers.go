@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 
 	"llm-proxy/internal/buildinfo"
 	"llm-proxy/internal/core/assistant"
+	"llm-proxy/internal/core/commands"
 	"llm-proxy/internal/core/orchestrator"
 	"llm-proxy/internal/core/tools/notifiers"
 	"llm-proxy/internal/platform/logging"
@@ -96,6 +98,10 @@ type AdminHandlers struct {
 	buildInfo      *buildinfo.Info
 	discoveryCache modelDiscoveryCache
 	orchestrator   *orchestrator.Orchestrator
+	// Commands is the slash-command registry whose names become the Telegram command menu on Register; nil leaves the menu to /new.
+	Commands *commands.Registry
+	// Activity records the result of each Verify for the Exposure card; nil records nothing.
+	Activity *WebhookActivity
 }
 
 func NewAdminHandlers(
@@ -538,6 +544,7 @@ func (h *AdminHandlers) AdminConnectorWebhookHandler(w http.ResponseWriter, r *h
 			writeJSONError(w, http.StatusBadGateway, "telegram verify failed: "+err.Error())
 			return
 		}
+		h.Activity.Verified(name, WebhookVerified{Code: info.ErrorCode, Pending: info.PendingUpdates, Buttons: deliversButtonPresses(info.AllowedUpdates)})
 		respondJSON(w, info)
 	case "delete":
 		h.deleteConnectorWebhook(ctx, w, tg, name)
@@ -601,6 +608,12 @@ func (h *AdminHandlers) createConnectorWebhook(ctx context.Context, w http.Respo
 	if note != "" {
 		resp["warning"] = note
 	}
+	// Registering also sets the bot's command menu, replacing what was set in BotFather. A failure here is a warning:
+	// the webhook itself is registered.
+	if err := tg.SetCommands(ctx, h.commandMenu()); err != nil {
+		h.logger.Warn("telegram setMyCommands failed", "connector", name, "error", err)
+		resp["menu_warning"] = "The webhook is registered, but Telegram's command menu could not be set: " + err.Error()
+	}
 	respondJSON(w, resp)
 }
 
@@ -633,4 +646,18 @@ func writeWebhookProblem(w http.ResponseWriter, status int, code, msg, detail st
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg, "code": code, "detail": detail})
+}
+
+// commandMenu is the Telegram command menu: /new, then every slash command the registry answers.
+func (h *AdminHandlers) commandMenu() []notifiers.BotCommand {
+	menu := []notifiers.BotCommand{{Command: "new", Description: "Start a new conversation"}}
+	for _, c := range h.Commands.List() {
+		menu = append(menu, notifiers.BotCommand{Command: c.Name, Description: c.Summary})
+	}
+	return menu
+}
+
+// deliversButtonPresses: Telegram reports an empty allowed_updates when the default set applies, and that set includes callback_query.
+func deliversButtonPresses(allowed []string) bool {
+	return len(allowed) == 0 || slices.Contains(allowed, "callback_query")
 }

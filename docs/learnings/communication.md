@@ -37,3 +37,13 @@ _None recorded yet._
   Neither `cloudflared` nor `tailscale` was available when it was built: nothing ran over real HTTPS (the live check is in the plan).
 - **`setWebhook` must list `callback_query`.** `allowed_updates=["message"]` silently drops button presses (phone approvals); a webhook registered
   earlier keeps the old list until it is registered again (startup re-registration does it; the panel tells the person when `getWebhookInfo` lacks it).
+
+- **Tunnel checks need the real route's answers.** A webhook route answers POST only (GET 405), an unknown connector 404 *before* the secret is looked at, a
+  known one without the secret 401. `webhook_route_test.go` pins this through the router and Guard; the Tailscale check in the guide uses a POST to the real
+  connector name for that reason (a first draft said GET to a made-up name, which would have misread a working setup).
+- **`govulncheck` exit codes** (v1.10.0, run 2026-12-10): 0 clean, 3 vulnerabilities reached, 2 the scan failed (bad path, no network). The security
+  workflow now says "could not run" for the last instead of an empty report.
+
+- **A restart used to discard the owner's queued messages.** The startup re-registration called `setWebhook` with `drop_pending_updates=true`, the same call the
+  Register button makes, so anything Telegram held while the app was down (a message, an approval press) was thrown away at every restart. `RestoreWebhook`
+  (no drop) is now what the startup uses (`tools.WebhookRestorer`); Register by hand still drops, on purpose.

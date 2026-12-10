@@ -181,3 +181,17 @@ func TestWebhookPress_AnswersTelegramBeforeThePressIsApplied(t *testing.T) {
 		t.Errorf("presses = %q after release, want 1", got)
 	}
 }
+
+// A call that passes the secret check is noted for the Exposure card; one that fails it is not.
+func TestWebhookHandler_NotesOnlyAuthenticatedCalls(t *testing.T) {
+	rig := newPressRig(t, "42", "")
+	rig.h.Activity = NewWebhookActivity()
+	rig.post("wrong", `{}`)
+	if d, _ := rig.h.Activity.Snapshot("tg"); !d.IsZero() {
+		t.Fatal("a call without the secret was noted as a delivery")
+	}
+	rig.post("s3cret", `{}`)
+	if d, _ := rig.h.Activity.Snapshot("tg"); d.IsZero() {
+		t.Fatal("an authenticated call was not noted")
+	}
+}

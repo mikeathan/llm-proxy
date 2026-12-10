@@ -136,6 +136,18 @@ jobs:
             grep -E '^(Vulnerability #|Your code|No vulnerabilities|    Found in:|    Fixed in:|  Module:)' govulncheck.txt | head -n 120
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # Exit codes (checked against govulncheck v1.10.0): 0 clean, 3 vulnerabilities found, 2 the scan itself failed
+          # (a bad package, no network, a toolchain mismatch). A failed scan says so in the summary instead of showing an empty report.
+          if [ "$result" -ne 0 ] && [ "$result" -ne 3 ]; then
+            {
+              echo
+              echo "**The scan could not run (exit $result): nothing was checked.**"
+              echo '```'
+              tail -n 20 govulncheck.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=govulncheck (${{ matrix.module }}) could not run::exit $result; this is not a finding, the scan did not complete"
+          fi
           # 3 means vulnerabilities were found; anything else non-zero is a failure of the scan itself.
           if [ "$result" -eq 3 ] && [ "$ENFORCE_GOVULNCHECK" != "true" ]; then
             echo "::warning title=govulncheck (${{ matrix.module }})::the code reaches known vulnerabilities; see the job summary (report only)"

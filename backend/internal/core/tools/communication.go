@@ -49,6 +49,12 @@ type WebhookAware interface {
 	RegisterWebhook(ctx context.Context, webhookURL, webhookSecret string) error
 }
 
+// WebhookRestorer is optionally implemented by a WebhookAware connector that can re-apply its webhook without discarding
+// the updates the platform queued meanwhile. The startup re-registration prefers it to RegisterWebhook.
+type WebhookRestorer interface {
+	RestoreWebhook(ctx context.Context, webhookURL, webhookSecret string) error
+}
+
 // ConnectorFactory builds a connector instance for a config entry. It returns
 // ok=false when the connector type is unregistered or its required credentials
 // are missing, in which case the caller skips the connector.

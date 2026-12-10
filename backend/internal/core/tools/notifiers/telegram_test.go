@@ -2,10 +2,12 @@ package notifiers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -670,5 +672,76 @@ func TestTelegramNotifier_GetWebhookInfo_ClassifiesLastError(t *testing.T) {
 	}
 	if info.LastErrorDate != 1700000000 || len(info.AllowedUpdates) != 2 {
 		t.Fatalf("date/allowed_updates not carried: %+v", info)
+	}
+}
+
+func TestTelegramNotifier_RegisterWebhook_RefusesAnAddressTelegramCannotUse(t *testing.T) {
+	called := false
+	n := &TelegramNotifier{Token: "t", ChatID: "1", client: &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		called = true
+		return nil, io.EOF
+	})}}
+	err := n.RegisterWebhook(context.Background(), "http://192.168.1.5/x", "s")
+	if err == nil || called {
+		t.Fatalf("err=%v called=%v: a refused address must fail before any call to Telegram", err, called)
+	}
+	if !strings.Contains(err.Error(), WebhookNeedsHTTPS) {
+		t.Errorf("the error should carry the code: %v", err)
+	}
+}
+
+func TestTelegramNotifier_SetCommands_SendsOnlyValidCommands(t *testing.T) {
+	var sent url.Values
+	n := &TelegramNotifier{Token: "t", ChatID: "1", client: &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		if !strings.HasSuffix(req.URL.Path, "/setMyCommands") {
+			t.Errorf("path %s", req.URL.Path)
+		}
+		b, _ := io.ReadAll(req.Body)
+		sent, _ = url.ParseQuery(string(b))
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"ok":true}`)), Header: http.Header{}}, nil
+	})}}
+	err := n.SetCommands(context.Background(), []BotCommand{
+		{"new", "Start a new conversation"},
+		{"Remind", "uppercase is refused by Telegram"},
+		{"waytoolongcommandnamewaytoolongcommandname", "x"},
+		{"empty", ""},
+		{"run", strings.Repeat("d", 300)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []map[string]string
+	if err := json.Unmarshal([]byte(sent.Get("commands")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0]["command"] != "new" || got[1]["command"] != "remind" || got[2]["command"] != "run" {
+		t.Fatalf("commands = %v", got)
+	}
+	if len(got[2]["description"]) > 256 {
+		t.Errorf("description over 256: %d", len(got[2]["description"]))
+	}
+}
+
+// Registering by hand drops what Telegram queued; the restart's re-registration keeps it.
+func TestTelegramNotifier_RestoreWebhook_KeepsPendingUpdates(t *testing.T) {
+	send := func(call func(n *TelegramNotifier) error) url.Values {
+		var sent url.Values
+		n := &TelegramNotifier{Token: "t", ChatID: "1", client: &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			b, _ := io.ReadAll(req.Body)
+			sent, _ = url.ParseQuery(string(b))
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"ok":true}`)), Header: http.Header{}}, nil
+		})}}
+		if err := call(n); err != nil {
+			t.Fatal(err)
+		}
+		return sent
+	}
+	const addr = "https://bot.example.com/api/v1/webhooks/tg"
+	if got := send(func(n *TelegramNotifier) error { return n.RegisterWebhook(context.Background(), addr, "s") }); got.Get("drop_pending_updates") != "true" {
+		t.Errorf("a manual Register should drop the queue, got %q", got.Get("drop_pending_updates"))
+	}
+	got := send(func(n *TelegramNotifier) error { return n.RestoreWebhook(context.Background(), addr, "s") })
+	if got.Get("drop_pending_updates") != "" || got.Get("url") != addr || got.Get("allowed_updates") != `["message","callback_query"]` {
+		t.Errorf("restore = %v", got)
 	}
 }

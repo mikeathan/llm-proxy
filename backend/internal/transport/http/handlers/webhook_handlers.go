@@ -41,6 +41,8 @@ type ButtonPresses interface {
 // either the slash commands (/remind, /research, /run, ...) or the agent.
 // Replies are sent back through the same connector type.
 type WebhookHandler struct {
+	// Activity notes each call that passed the secret check, for the Exposure card; nil notes nothing.
+	Activity *WebhookActivity
 	Registry func() models.RegistryData
 	// Persistence reads the automation's last run; *persistence.WorkspaceManager satisfies it.
 	Persistence interface {
@@ -157,6 +159,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.Activity.Delivered(connectorName)
 	update, ok := h.received(w, r, connectorName, cfg)
 	if !ok {
 		return

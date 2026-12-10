@@ -38,6 +38,12 @@ describe('webhook problems', () => {
     expect(isQuickTunnel('https://bot.example.com/x')).toBe(false)
   })
 
+  it('tells the person to check a tunnel with a POST to the real connector name, the way the route answers (401)', () => {
+    const tailscale = TUNNEL_GUIDES.find((g) => g.id === 'tailscale')!.steps('4001').join('\n')
+    expect(tailscale).toContain('curl -i -X POST')
+    expect(tailscale).toContain('<connector-name>')
+  })
+
   it('fills the real port into each tunnel guide and links only the official docs', () => {
     for (const g of TUNNEL_GUIDES) {
       expect(g.steps('4001').join('\n')).toContain('4001')

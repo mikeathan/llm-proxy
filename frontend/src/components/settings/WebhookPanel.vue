@@ -69,7 +69,7 @@ async function remove() {
       <StatusTag v-if="verifyTag" v-bind="verifyTag" />
     </template>
     <p class="m-0 mb-4 text-[length:var(--text-small)] text-muted">
-      Save the connector and any secret changes first, then click Register to register this app with Telegram. This is needed to receive messages; outgoing notifications work without a webhook. Register replaces any existing webhook for this bot.
+      Save the connector and any secret changes first, then click Register to register this app with Telegram. This is needed to receive messages; outgoing notifications work without a webhook. Register replaces any existing webhook for this bot and sets the bot's command menu (/new and the app's slash commands), replacing a menu set in BotFather.
     </p>
     <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
       <dt><MicroLabel>Registered</MicroLabel></dt>

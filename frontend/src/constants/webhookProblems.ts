@@ -134,7 +134,7 @@ export const TUNNEL_GUIDES: TunnelGuide[] = [
       '# Admin console: enable MagicDNS and HTTPS certificates, and allow Funnel for this device.',
       `tailscale funnel --bg --set-path=/api/v1/webhooks/ ${port}`,
       'tailscale funnel status   # shows your https://<device>.<tailnet>.ts.net address',
-      `# Tailscale's docs do not say whether --set-path strips the prefix. Test it: curl -i https://<your-address>/api/v1/webhooks/x must answer 401 (the app refusing a call without the secret). If it answers 404, re-run the command with the target http://127.0.0.1:${port}/api/v1/webhooks/ instead of the port.`,
+      `# Tailscale's docs do not say whether --set-path strips the prefix. Test it: curl -i -X POST https://<your-address>/api/v1/webhooks/<connector-name> must answer 401 (the app refusing a call without the secret; use the real connector name, an unknown one answers 404). If it answers 404, re-run the command with the target http://127.0.0.1:${port}/api/v1/webhooks/ instead of the port.`,
     ],
   },
 ]
