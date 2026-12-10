@@ -118,8 +118,8 @@ applies on a phone only (`max-sm:` / `sm:hidden`) unless noted.
 - [x] Phases 1, 1b and 2 merged in #407 (v0.199.0) and deployed, as the owner reported on 2026-12-10.
 - [x] Phase 1c merged in #418 (v0.199.1) and deployed; vertex moved to Node 24 on 2026-12-10. Dependabot #419 now carries the
   leftover `@playwright/test` 1.65 and `@vue/tsconfig` 0.9.
-- [ ] Owner: review the katex override bump `^0.18.11` → `^0.19.1` (0.18.11 deprecated upstream; uncommitted, `learnings/admin-ui.md` 2026-12-10).
-- [ ] ADR-0131 still reads `proposed`; set it to `accepted` now that #407 has merged (close-out pass).
+- [x] katex override `^0.19.1` merged in #420 (v0.199.2) with the Go, Actions, ESLint 10, vitest 5 and Playwright 1.65 updates, the visual-suite fixes, and the first-load cut 244 → 197.5 KB gzip (`learnings/admin-ui.md`, `learnings/platform.md`).
+- [x] ADR-0131 `accepted` (2026-12-10).
 - [x] The bump and Dependabot, approved 2026-12-10 (phase 1b); grype enforces.
 - [x] The `mcp-go` v1 upgrade, approved 2026-12-10; both scans enforce.
 - [ ] Owner, after deploy: the MCP live check (item 1).
@@ -131,4 +131,5 @@ applies on a phone only (`max-sm:` / `sm:hidden`) unless noted.
   together (upload and download artifact majors must match); `@playwright/test` 1.65 with a baseline review. **Close #417 (mermaid 12)**
   for the P3 measurement (`learnings/admin-ui.md`: 197 → 658 KB gzip at first draw), and add a Dependabot `ignore` for mermaid
   majors (a CI config change, so ask first). The majors #414–#416 (eslint 10, Tailwind 4, coverage-v8 5) are the owner's call.
-- [ ] Items 3 to 5, when wanted.
+- [ ] Left from the upkeep work (owner's call): **Tailwind 4 (#415)** is a token rework, not a dependency step (`learnings/admin-ui.md`): its own PR, or a Dependabot `ignore` for majors like mermaid's; the richer-data phone pass for Models, Network, Radio, Agents, Settings and Activity (item 3, optional).
+- [x] Items 4 and 5 built in #420; item 3 done for Reminders and Workspaces.

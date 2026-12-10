@@ -83,19 +83,20 @@ func (h *WebhookHandler) agentTimezone() string {
 	return models.ChatZone(owner, "")
 }
 
-func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// acceptedConnector finds the enabled connector a request is for and lets it through only when it is within the rate limit
+// and carries the connector's secret. It has answered the request when it reports false.
+func (h *WebhookHandler) acceptedConnector(w http.ResponseWriter, r *http.Request) (string, models.ConnectorConfig, bool) {
 	vals, ok := requirePathParams(w, r, "connector_name")
 	if !ok {
-		return
+		return "", models.ConnectorConfig{}, false
 	}
 	connectorName := vals[0]
 
-	reg := h.Registry()
-	cfg, ok := reg.Communication.Connectors[connectorName]
+	cfg, ok := h.Registry().Communication.Connectors[connectorName]
 	if !ok || !cfg.Enabled {
 		h.Logger.Warn("webhook: connector not found or disabled", "connector", connectorName)
 		writeJSONError(w, http.StatusNotFound, "connector not found or disabled")
-		return
+		return "", cfg, false
 	}
 
 	// Per-connector rate limit: the webhook endpoint is public, so without a
@@ -103,12 +104,20 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.Limiter != nil && !h.Limiter.Allow(connectorName, webhookRateLimitInterval) {
 		h.Logger.Warn("webhook: rate limited", "connector", connectorName)
 		writeJSONError(w, http.StatusTooManyRequests, "rate limited")
-		return
+		return "", cfg, false
 	}
 	h.Logger.Info("webhook received", "connector", connectorName, "type", cfg.Type)
 
 	if !h.authorized(r, connectorName, cfg) {
 		writeJSONError(w, http.StatusUnauthorized, "invalid webhook token")
+		return "", cfg, false
+	}
+	return connectorName, cfg, true
+}
+
+func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	connectorName, cfg, ok := h.acceptedConnector(w, r)
+	if !ok {
 		return
 	}
 	if h.droppedWhileLockedDown(w, connectorName) {
@@ -119,6 +128,10 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.Logger.Warn("webhook: parse failed", "connector", connectorName, "type", cfg.Type, "error", err)
 		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !h.fromOwnerChat(connectorName, cfg, chatID) {
+		respondJSON(w, map[string]string{"status": "ignored"})
 		return
 	}
 	if message == "" {
@@ -176,6 +189,25 @@ func (h *WebhookHandler) authorized(r *http.Request, connectorName string, cfg m
 		return false
 	}
 	return true
+}
+
+// fromOwnerChat reports whether a message came from the chat the connector is set up for (its `chat_id` setting). The
+// secret only proves a request came from the platform: anyone who finds the bot can message it, and a message that
+// reached the agent would run with the workspace's tools. A connector with no chat_id accepts nobody (it cannot send
+// anywhere either). Nothing is sent back to a stranger: a connector sends to its own chat, so a reply would go to the
+// owner. The sender's chat ID is logged so a mistyped chat_id can be found; the per-connector rate limit bounds the log.
+func (h *WebhookHandler) fromOwnerChat(connectorName string, cfg models.ConnectorConfig, chatID string) bool {
+	want := cfg.Settings["chat_id"]
+	if want != "" && chatID == want {
+		return true
+	}
+	if chatID == "0" {
+		// An update with no message (a button press, a member change) parses as chat 0: nobody to name in the log.
+		return false
+	}
+	h.Logger.Warn("webhook: message from a chat that is not the connector's chat_id was dropped; if this is your own chat, set the connector's Chat ID to it",
+		"connector", connectorName, "from_chat_id", chatID, "chat_id_configured", want != "")
+	return false
 }
 
 // inbound is where a connector message came from: the workspace its connector serves, the connector, and the chat.

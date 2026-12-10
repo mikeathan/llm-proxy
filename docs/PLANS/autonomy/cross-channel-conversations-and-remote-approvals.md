@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: partial
 date: 2026-10-04
 last_reviewed: 2026-10-04
 related_specs: [SPEC-009, SPEC-006, SPEC-001, SPEC-003]
@@ -9,8 +9,7 @@ related_plans: [autonomy-roadmap.md, attention-policy.md, ../cross-cutting/conne
 
 # Cross-Channel Conversations and Remote Approvals (milestones M1 + M3)
 
-**Status:** proposed. **Phase 0 is a security fix with no open decision and should ship first, ahead of
-the rest of the autonomy program.** Later phases need D1–D4.
+**Status:** partial. Phase 0 (the sender check) is built, v0.200.0; later phases need D1–D4.
 
 ## Why this plan exists
 
@@ -103,7 +102,8 @@ to 64 bytes) that maps to the `DecisionID` server-side.
 
 ## Phases
 
-### Phase 0 — Inbound security and hygiene (no decision needed; ship first)
+### Phase 0 — Inbound security and hygiene (built 2026-12-10, v0.200.0; no decision needed)
+**Built:** the `chat_id` check (SPEC-009 1.12). The context tethering and the owner timezone were already done (SPEC-009 1.11, `agentTimezone`), and the stale "60s" comments are corrected. **Not built, by decision:** a fixed reply to a stranger, because a connector sends only to its configured chat, so the reply would reach the owner; the sender is logged instead. Rate limit: the existing per-connector one.
 - Reject messages whose chat ID is not the connector's configured `chat_id` (later: linked channels);
   fixed reply + log + rate limit.
 - Tether `runAgentReply`/`replyToChat` to the application root context (II.2/II.14).
@@ -147,4 +147,21 @@ to 64 bytes) that maps to the `DecisionID` server-side.
   implements the same interfaces later).
 
 ## Remaining Work
-All phases (0–5). Phase 0 has no dependencies and should land first.
+Phases 1–5. Phase 0 is built (2026-12-10). Phase 1's linked channels replace the single `chat_id` compare in
+`fromOwnerChat` (`webhook_handlers.go`); keep that one function as the only place the sender is decided.
+
+**Design constraint, 2026-12-10: the service will later be reachable from outside the local network** (a Tailscale or a Cloudflare tunnel; a
+follow-up plan, not written). The webhook is then the first public surface, so keep it safe without relying on the LAN: the secret is
+mandatory, the sender is checked, nothing is sent to a stranger, and the per-connector rate limit applies. A tunnel must expose
+only `/api/v1/webhooks/*` and keep `/admin/api` on the private side (see the admin-auth plan). Phases 1 to 3 add no route that
+skips the secret or the sender check. Telegram's `setWebhook` also needs a public HTTPS URL, which the tunnel would give.
+Facts read in the code on 2026-12-10, for that follow-up plan (pointers, not fixes):
+- `Guard` (Host allow-list, Fetch-Metadata) applies only to paths under `/admin/` (`transport/http/guard.go:20`, `:41`), so a tunnel
+  hostname does not need to be on the admin Host list for Telegram's calls to arrive; the same hostname would reach the admin
+  UI too unless the tunnel's path rules stop it.
+- Nothing grants trust by source address (no loopback or LAN check in `transport/http`). A tunnel connects from `127.0.0.1`,
+  and `X-Forwarded-Proto` / `X-Forwarded-For` are believed only from `server.trusted_proxies` (`proxy.go:20`, `:33`, `:88`): empty
+  by default, so behind a tunnel the connection is not seen as encrypted and every client shares one address until it is set.
+- The per-connector rate limit runs **before** the secret check (`webhook_handlers.go:104`, `authorized` at `:176`), so unauthenticated
+  calls through a public URL spend the connector's 1-per-second budget and make the owner's real messages answer `429`.
+  Telegram retries, so the effect is delay; a limit after the secret, or a per-address one, is the fix to weigh.
