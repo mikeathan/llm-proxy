@@ -5,7 +5,8 @@ import Callout from "../common/feedback/Callout.vue"
 import MicroLabel from "../common/display/MicroLabel.vue"
 import { AuthService } from "../../services/auth/authService"
 import { errorMessage } from "../../utils/errors"
-import type { AuthExposure } from "../../types/auth"
+import type { AuthExposure, ExposureWebhook } from "../../types/auth"
+import { explainWebhookProblem } from "../../constants/webhookProblems"
 
 // Settings · Sign-in · Exposure: where the server listens and what protects it, with each item that needs attention saying
 // what to do. It holds no secret, and it reads only what the server reports.
@@ -19,6 +20,20 @@ onMounted(async () => {
     error.value = errorMessage(err, "The exposure summary could not be read.")
   }
 })
+
+// One line per connector, from what the server already knows: nothing here calls Telegram.
+function webhookLine(w: ExposureWebhook): string {
+  const bad = explainWebhookProblem(w.address_problem)
+  if (bad) return `${bad.title}.`
+  const parts: string[] = []
+  parts.push(w.last_delivery ? `last message ${new Date(w.last_delivery).toLocaleString()}` : "no message since the app started")
+  if (w.verified) {
+    const v = explainWebhookProblem(w.verified.code)
+    parts.push(v ? `Telegram reported: ${v.title.toLowerCase()}` : "Telegram reported no problem when last verified")
+    if (!w.verified.buttons) parts.push("approval buttons need Register again")
+  }
+  return parts.join(" · ")
+}
 
 const yesNo = (on: boolean, yes: string, no: string) => (on ? yes : no)
 </script>
@@ -41,6 +56,10 @@ const yesNo = (on: boolean, yes: string, no: string) => (on ? yes : no)
         <dd class="m-0">{{ yesNo(exposure.inference_key_required, "Required for /v1", "Not required: /v1 is open") }}</dd>
         <dt><MicroLabel>Webhook secrets</MicroLabel></dt>
         <dd class="m-0">{{ exposure.webhooks.inbound ? `${exposure.webhooks.with_secret} of ${exposure.webhooks.inbound} connectors that receive messages` : "No connector receives messages" }}</dd>
+        <template v-for="w in exposure.webhooks.connectors ?? []" :key="w.name">
+          <dt><MicroLabel>Webhook · {{ w.name }}</MicroLabel></dt>
+          <dd class="m-0 break-words" data-test="exposure-webhook"><span class="font-mono">{{ w.address }}</span> · {{ webhookLine(w) }}</dd>
+        </template>
         <dt><MicroLabel>Agent sandbox</MicroLabel></dt>
         <dd class="m-0">{{ exposure.sandbox.enabled ? `On · files: ${exposure.sandbox.filesystem}` : "Off" }}</dd>
       </dl>

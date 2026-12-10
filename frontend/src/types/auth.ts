@@ -59,13 +59,22 @@ export interface ExposureAttention {
   fix: string
 }
 
+/** One connector's registered webhook: the address check ("" = fine, else a webhook problem code), the last call that passed the secret, and the last Verify. */
+export interface ExposureWebhook {
+  name: string
+  address: string
+  address_problem?: string
+  last_delivery?: string
+  verified?: { at: string; code?: string; pending: number; buttons: boolean }
+}
+
 /** Where the server listens and what protects it (the Sign-in page's Exposure card). It holds no secret. */
 export interface AuthExposure {
   listening: { address: string; /** Other machines can connect. */ network: boolean }
   /** The connection this page came over is HTTPS. */
   encrypted: boolean
   inference_key_required: boolean
-  webhooks: { inbound: number; with_secret: number }
+  webhooks: { inbound: number; with_secret: number; /** Connectors with a registered address, from what this server knows (no call to Telegram). */ connectors?: ExposureWebhook[] }
   sandbox: { enabled: boolean; /** The file confinement agents run under, or "none". */ filesystem: string }
   attention: ExposureAttention[]
 }

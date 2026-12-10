@@ -11,6 +11,7 @@ import MicroLabel from "../common/display/MicroLabel.vue"
 import StatusTag from "../common/display/StatusTag.vue"
 import FormField from "../common/forms/FormField.vue"
 import Panel from "../common/layout/Panel.vue"
+import { TUNNEL_GUIDES, WEBHOOK_GUIDE_PATH, explainWebhookProblem } from "../../constants/webhookProblems"
 
 const props = defineProps<{
   name: string
@@ -27,6 +28,18 @@ const { confirm } = useConfirm()
 // Computed alias so the template reads s.host/s.creating instead of webhookState(name).host/...
 const s = computed(() => webhookState(props.name))
 const localEndpoint = computed(() => `${webhookBaseUrl.value}${props.name}`)
+
+const lastFailure = computed(() => {
+  const at = s.value.info?.last_error_date
+  return at ? new Date(at * 1000).toLocaleString() : ""
+})
+const problem = computed(() => explainWebhookProblem(s.value.problemCode))
+// The port this page is served from is the port the tunnel must forward to.
+const appPort = window.location.port || "4001"
+// Button presses (phone approvals) arrive as callback_query; a webhook registered before that existed lacks it.
+const missingButtons = computed(
+  () => s.value.verifyState === "registered" && !!s.value.info?.allowed_updates?.length && !s.value.info.allowed_updates.includes("callback_query"),
+)
 
 const VERIFY_TAG: Record<Exclude<VerifyState, "idle">, { state: StatusState; label: string }> = {
   checking: { state: "running", label: "Checking" },
@@ -56,7 +69,7 @@ async function remove() {
       <StatusTag v-if="verifyTag" v-bind="verifyTag" />
     </template>
     <p class="m-0 mb-4 text-[length:var(--text-small)] text-muted">
-      Save the connector and any secret changes first, then click Register to register this app with Telegram. This is needed to receive messages; outgoing notifications work without a webhook. Register replaces any existing webhook for this bot.
+      Save the connector and any secret changes first, then click Register to register this app with Telegram. This is needed to receive messages; outgoing notifications work without a webhook. Register replaces any existing webhook for this bot and sets the bot's command menu (/new and the app's slash commands), replacing a menu set in BotFather.
     </p>
     <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
       <dt><MicroLabel>Registered</MicroLabel></dt>
@@ -87,6 +100,38 @@ async function remove() {
     <p v-if="urlMismatch" class="mb-0 mt-1 text-[length:var(--text-small)] text-state-running">
       Telegram sees a different URL — create the webhook again with the current host.
     </p>
+    <div v-if="problem" role="alert" class="mt-3 rounded-md border border-state-error/40 p-3 text-[length:var(--text-small)]">
+      <p class="m-0 font-medium text-primary">{{ problem.title }}</p>
+      <p class="m-0 mt-1 text-muted">{{ problem.why }}</p>
+      <p class="m-0 mt-1 text-primary">{{ problem.fix }}</p>
+      <p v-if="lastFailure" class="m-0 mt-1 text-faint">Telegram's last failed delivery: {{ lastFailure }}. If you have fixed it since, press Verify after a new message; a failure that is old and nothing is waiting can be ignored.</p>
+      <details v-if="s.problemDetail" class="mt-2">
+        <summary class="cursor-pointer text-muted">Details</summary>
+        <code class="mt-1 block break-words font-mono text-faint">{{ s.problemDetail }}</code>
+      </details>
+    </div>
+    <p v-if="s.warning" class="mb-0 mt-2 text-[length:var(--text-small)] text-state-running">{{ s.warning }}</p>
+    <p v-if="missingButtons" class="mb-0 mt-2 text-[length:var(--text-small)] text-state-running">
+      This webhook was registered before approval buttons existed. Press Register again so Telegram sends button presses.
+    </p>
     <p v-if="s.statusMsg" role="status" class="mb-0 mt-1 text-[length:var(--text-small)] text-state-success">{{ s.statusMsg }}</p>
+
+    <details class="mt-4" data-testid="tunnel-guide">
+      <summary class="cursor-pointer text-[length:var(--text-small)] font-medium text-primary">Need an https address? Set up a tunnel</summary>
+      <p class="mb-3 mt-2 text-[length:var(--text-small)] text-muted">
+        Telegram only talks to https addresses on the public internet. Either option below gives you one without opening a port on your router.
+        Expose only <code class="font-mono">/api/v1/webhooks/</code>: the admin pages must not be reachable through a tunnel. Full steps and troubleshooting: <code class="font-mono">{{ WEBHOOK_GUIDE_PATH }}</code>.
+      </p>
+      <div v-for="g in TUNNEL_GUIDES" :key="g.id" class="mb-3">
+        <p class="m-0 text-[length:var(--text-small)] font-medium text-primary">{{ g.name }} <span class="font-normal text-muted">— {{ g.summary }}</span></p>
+        <ol class="m-0 mt-1 list-none space-y-1 p-0">
+          <li v-for="(step, i) in g.steps(appPort)" :key="i" class="flex items-start gap-2">
+            <pre class="m-0 min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-words font-mono text-[length:var(--text-small)] text-muted">{{ step }}</pre>
+            <CopyButton v-if="step.split('\n').some((l) => !l.startsWith('#'))" :text="step" title="Copy command" />
+          </li>
+        </ol>
+        <a :href="g.docs.url" target="_blank" rel="noopener noreferrer" class="text-[length:var(--text-small)] text-accent">{{ g.docs.label }}</a>
+      </div>
+    </details>
   </Panel>
 </template>

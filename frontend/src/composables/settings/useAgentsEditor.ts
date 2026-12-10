@@ -70,20 +70,28 @@ export function useAgentsEditor() {
     clearErrors()
   }
 
+  // The newest choice wins: an agent's fetch that answers after the person clicked another one, or New agent, must not replace what they chose
+  // (the desktop opens one on load, so a quick first click is the usual way to meet this).
+  let choice = 0
+
   async function select(id: string) {
     if (!(await leaveDraft())) return
+    const mine = ++choice
     loading.value = true
     loadError.value = ''
     try {
-      show(await ProfileService.get(id))
+      const next = await ProfileService.get(id)
+      if (mine === choice) show(next)
     } catch (err) {
-      loadError.value = errorMessage(err, LOAD_AGENT_FAILED)
+      if (mine === choice) loadError.value = errorMessage(err, LOAD_AGENT_FAILED)
     } finally {
-      loading.value = false
+      if (mine === choice) loading.value = false
     }
   }
 
   function begin(id: string, input: ProfileInput, blank: ProfileInput) {
+    choice++
+    loading.value = false
     creating.value = true
     detail.value = null
     newId.value = id
@@ -124,6 +132,8 @@ export function useAgentsEditor() {
 
   async function close() {
     if (!(await leaveDraft())) return
+    choice++
+    loading.value = false
     detail.value = null
     creating.value = false
     clearErrors()

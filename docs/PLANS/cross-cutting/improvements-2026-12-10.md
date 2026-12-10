@@ -136,7 +136,9 @@ applies on a phone only (`max-sm:` / `sm:hidden`) unless noted.
 - [x] Dependabot: #408, #410, #412, #417, #421, #423 and #422 are merged or closed. **#415 (Tailwind 4) closed 2026-12-10** (its Frontend job fails: the PostCSS plugin moved to
   `@tailwindcss/postcss`, then the per-property colour maps of `theme/tailwindTokens.ts` go; `docs/learnings/admin-ui.md`), and `dependabot.yml` ignores `tailwindcss` majors like mermaid's.
   Tailwind 4 stays a token rework on its own branch, if the owner wants it.
-- [x] v0.200.1 (branch `claude/agents-desktop-rail-*`, PR open): Settings → Agents and Agents → Tools → HTTP sources open one item beside the rail on a desktop (SPEC-012 1.14);
+- [x] v0.200.1 (branch `claude/agents-desktop-rail-*`, PR open): Settings → Agents and Agents → Tools → HTTP sources open one item beside the rail on a desktop (SPEC-003 2.124);
   a light phone pass over Models, Radio, Network and the Settings and Activity specs found nothing to change (item 3 above: those pages with *richer fixture data* still not re-rendered one by one).
 - [ ] Owner: "Not for me" on every alert stays (ADR-0088, no new evidence); the Workspaces files page keeps its empty editor message (a file tree beside an editor is the usual shape).
 - [ ] Owner, on vertex: the sender-check log line, MCP servers connect, a backup restore, `WatchdogUSec`, and the Reminders old-table check.
+- [x] Dependabot noise (#430): the first run opened 11 PRs at once, and a config change reran it and opened #426 to #429 (majors: actions/cache, vite 8, vue-router 5, @types/node 26). `dependabot.yml` now ignores
+  majors of vite, vue-router and @types/node (with mermaid and tailwindcss), and groups every GitHub Actions update, major ones too, into one PR. Close #426 to #429; #426 also failed CI.

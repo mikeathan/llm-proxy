@@ -312,28 +312,21 @@ func (h *AssistantMessageHandler) GuardrailDecisionHandler(w http.ResponseWriter
 		return
 	}
 
-	if !store.Resolve(req.DecisionID, assistantPkg.GuardrailDecision{
+	outcome, err := assistantPkg.ResolveGuardrailDecision(store, h.svc.GuardrailEngine(), req.DecisionID, assistantPkg.GuardrailDecision{
 		Allow:   req.Allow,
 		Persist: req.Persist,
-	}) {
-		// The approval wait already expired (the agent moved on). Honor an
-		// "allow & remember" decision by persisting the override so future
-		// calls are not re-blocked; the current run's tool stays skipped.
-		payload, found := store.Payload(req.DecisionID)
-		if !found || !req.Allow || !req.Persist {
-			writeJSONError(w, http.StatusNotFound, "decision not found or already resolved")
-			return
-		}
-		if gr := h.svc.GuardrailEngine(); gr != nil && payload.WorkspaceID != "" {
-			if pErr := gr.PersistOverride(payload.WorkspaceID, payload.Category, payload.Tool, payload.Args); pErr != nil {
-				h.svc.Logger().Warn("failed to persist late guardrail override", "error", pErr)
-				writeJSONError(w, http.StatusInternalServerError, "failed to persist guardrail override")
-				return
-			}
-			respondJSON(w, map[string]string{"status": "ok", "late": "true"})
-			return
-		}
+	})
+	if err != nil {
+		h.svc.Logger().Warn("failed to persist late guardrail override", "error", err)
+		writeJSONError(w, http.StatusInternalServerError, "failed to persist guardrail override")
+		return
+	}
+	switch outcome {
+	case assistantPkg.GuardrailNotFound:
 		writeJSONError(w, http.StatusNotFound, "decision not found or already resolved")
+		return
+	case assistantPkg.GuardrailLatePersisted:
+		respondJSON(w, map[string]string{"status": "ok", "late": "true"})
 		return
 	}
 

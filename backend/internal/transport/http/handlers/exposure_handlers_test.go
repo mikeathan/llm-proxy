@@ -145,3 +145,31 @@ func TestExposure_TokensUnusedForAMonthAreFlagged(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildExposure_WebhookStatusIsLocalFacts(t *testing.T) {
+	act := NewWebhookActivity()
+	act.Delivered("good")
+	act.Verified("good", WebhookVerified{Buttons: true})
+	in := exposureInput{Bind: "127.0.0.1:4001", Sandbox: true, Activity: act, Connectors: map[string]models.ConnectorConfig{
+		"good": {Enabled: true, WebhookURL: "https://bot.example.com/api/v1/webhooks/good"},
+		"lan":  {Enabled: true, WebhookURL: "http://192.168.1.5/api/v1/webhooks/lan"},
+		"none": {Enabled: true},
+	}}
+	v := buildExposure(in)
+	if len(v.Webhooks.Connectors) != 2 || v.Webhooks.Connectors[0].Name != "good" || v.Webhooks.Connectors[1].Name != "lan" {
+		t.Fatalf("connectors = %+v (a connector with no address is not listed; the list is sorted)", v.Webhooks.Connectors)
+	}
+	if g := v.Webhooks.Connectors[0]; g.AddressProblem != "" || g.LastDelivery == nil || g.Verified == nil || !g.Verified.Buttons {
+		t.Errorf("good = %+v", g)
+	}
+	if l := v.Webhooks.Connectors[1]; l.AddressProblem != "needs_https" || l.LastDelivery != nil {
+		t.Errorf("lan = %+v", l)
+	}
+	found := false
+	for _, a := range v.Attention {
+		found = found || a.ID == "webhook_address"
+	}
+	if !found {
+		t.Error("an address Telegram cannot reach should be an attention item")
+	}
+}

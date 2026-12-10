@@ -2,12 +2,17 @@ import { ref } from "vue"
 import type { Ref } from "vue"
 import type { ConnectorConfig, WebhookUIState } from "../types/admin"
 import { AdminApiService } from "../services/admin/adminService"
+import { HttpError } from "../services/httpClient"
+import { isQuickTunnel, webhookAddressProblem } from "../constants/webhookProblems"
 
 // Singleton state — shared across consumers (per AGENTS.md composable convention).
 // Only CommunicationSettings consumes this, so single-instance is correct.
 const webhookUI = ref<Record<string, WebhookUIState>>({})
 const webhookBaseUrl = ref(window.location.origin + "/api/v1/webhooks/")
 const defaultHost = ref(window.location.host)
+
+const QUICK_TUNNEL_WARNING =
+  "This is a Cloudflare quick tunnel: its address changes every time it restarts, so you would have to register again, and it exposes every page of this app, not only the webhook. Use a named tunnel with the path rule from the guide."
 
 export function useWebhook(
   connectors: Ref<Record<string, ConnectorConfig>>,
@@ -18,6 +23,7 @@ export function useWebhook(
       webhookUI.value[name] = {
         host: "", info: null, creating: false, verifying: false, deleting: false,
         verifyState: "idle", verifyMsg: "", statusMsg: "",
+        problemCode: "", problemDetail: "", warning: "",
       }
     }
     return webhookUI.value[name]
@@ -55,12 +61,27 @@ export function useWebhook(
     try {
       const hostInput = webhookState(name).host ?? ""
       const fullUrl = normalizeWebhookUrl(name, hostInput)
-      await AdminApiService.createConnectorWebhook(name, fullUrl)
+      webhookState(name).problemCode = ""
+      webhookState(name).problemDetail = ""
+      webhookState(name).warning = isQuickTunnel(fullUrl) ? QUICK_TUNNEL_WARNING : ""
+      const problem = webhookAddressProblem(fullUrl)
+      if (problem) {
+        webhookState(name).problemCode = problem
+        return
+      }
+      const created = await AdminApiService.createConnectorWebhook(name, fullUrl)
+      webhookState(name).warning = [webhookState(name).warning, created.menu_warning].filter(Boolean).join(" ")
       setConnectorWebhookUrl(name, fullUrl)
       webhookState(name).statusMsg = "Webhook created"
       await verifyWebhook(name)
     } catch (err) {
-      saveError.value = `Failed to create webhook for "${name}": ${(err as Error).message}`
+      if (err instanceof HttpError && err.code) {
+        // Explained in the panel next to the field; the shared error line would repeat it.
+        webhookState(name).problemCode = err.code
+        webhookState(name).problemDetail = err.detail
+      } else {
+        saveError.value = `Failed to create webhook for "${name}": ${(err as Error).message}`
+      }
     } finally {
       webhookState(name).creating = false
     }
@@ -75,6 +96,8 @@ export function useWebhook(
     try {
       webhookState(name).info = await AdminApiService.verifyConnectorWebhook(name)
       const info = webhookState(name).info
+      webhookState(name).problemCode = info?.error_code ?? ""
+      webhookState(name).problemDetail = info?.last_error ?? ""
       if (info?.url && !info.last_error) {
         webhookState(name).verifyState = "registered"
         webhookState(name).verifyMsg = info.pending_updates > 0 ? `${info.pending_updates} pending` : "Live"

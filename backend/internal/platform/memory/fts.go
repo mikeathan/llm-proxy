@@ -13,50 +13,30 @@ var ftsStopWords = map[string]bool{
 	"at": true, "is": true, "be": true, "do": true, "not": true, "are": true, "was": true, "will": true, "can": true,
 }
 
+// ftsWordChar reports whether r may appear in an FTS term: ASCII letters and digits. Everything else separates terms.
+func ftsWordChar(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
+}
+
 // sanitiseFTSQuery removes characters that would cause FTS MATCH syntax errors.
 // Splits on whitespace and joins terms with OR so that any matching word
 // returns a result (default AND semantics are too restrictive for search).
 func sanitiseFTSQuery(q string) string {
-	var b strings.Builder
-	b.Grow(len(q))
-	inSpace := false
-	for _, r := range q {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == ' ' {
-			if r == ' ' {
-				if !inSpace {
-					b.WriteRune(' ')
-					inSpace = true
-				}
-			} else {
-				b.WriteRune(r)
-				inSpace = false
-			}
-		} else {
-			if !inSpace {
-				b.WriteRune(' ')
-				inSpace = true
-			}
-		}
+	// Any run of non-word characters (spaces, punctuation, FTS operators) is one separator.
+	terms := strings.FieldsFunc(q, func(r rune) bool { return !ftsWordChar(r) })
+	if len(terms) == 0 {
+		return ""
 	}
-	cleaned := strings.TrimSpace(b.String())
-	if cleaned == "" {
-		return cleaned
-	}
+	cleaned := strings.Join(terms, " ")
 
-	terms := strings.Fields(cleaned)
 	filtered := make([]string, 0, len(terms))
 	for _, t := range terms {
 		if !isFTSStopWord(t) {
-			filtered = append(filtered, t)
+			filtered = append(filtered, `"`+t+`"`)
 		}
 	}
 	if len(filtered) == 0 {
-		return cleaned
+		return cleaned // only stop words: keep them rather than search for nothing
 	}
-
-	quoted := make([]string, len(filtered))
-	for i, t := range filtered {
-		quoted[i] = `"` + t + `"`
-	}
-	return strings.Join(quoted, " OR ")
+	return strings.Join(filtered, " OR ")
 }

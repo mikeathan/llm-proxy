@@ -26,11 +26,33 @@ type PlainSender interface {
 	SendPlain(ctx context.Context, message string) error
 }
 
+// Action is one button under a message: its label and the opaque data the platform sends back when it is pressed.
+type Action struct {
+	Label, Data string
+}
+
+// InteractiveSender is optionally implemented by connectors that can put buttons under a message and take them away.
+// Text is sent exactly as given (nothing parsed), because it may hold words that are not the sender's own.
+// messageRef names a sent message for UpdateMessage; AnswerCallback acknowledges a button press, which a platform
+// expects within seconds.
+type InteractiveSender interface {
+	SendWithActions(ctx context.Context, message string, actions []Action) (messageRef string, err error)
+	// UpdateMessage replaces the text of a sent message and removes its buttons.
+	UpdateMessage(ctx context.Context, messageRef, message string) error
+	AnswerCallback(ctx context.Context, callbackID, text string) error
+}
+
 // WebhookAware is optionally implemented by connectors that support inbound
 // webhook registration.  Connectors satisfying this interface are
 // automatically re-registered on startup when a WebhookURL is stored.
 type WebhookAware interface {
 	RegisterWebhook(ctx context.Context, webhookURL, webhookSecret string) error
+}
+
+// WebhookRestorer is optionally implemented by a WebhookAware connector that can re-apply its webhook without discarding
+// the updates the platform queued meanwhile. The startup re-registration prefers it to RegisterWebhook.
+type WebhookRestorer interface {
+	RestoreWebhook(ctx context.Context, webhookURL, webhookSecret string) error
 }
 
 // ConnectorFactory builds a connector instance for a config entry. It returns

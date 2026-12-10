@@ -360,3 +360,46 @@ func TestRepairToolPairing_ResultMustFollowItsCall(t *testing.T) {
 		t.Errorf("a result before its call and the call it never reached both go, got %+v", got)
 	}
 }
+
+// The three passes of NormalizeHistory, pinned on one history each so a rewrite keeps their behavior.
+func TestNormalizeHistory_PassesInOrder(t *testing.T) {
+	calls := []ToolCall{{ID: "c1", Function: FunctionCall{Name: "ls", Arguments: ""}}, {ID: "c2", Function: FunctionCall{Name: "cat", Arguments: `{"p":1}`}}}
+	got := NormalizeHistory([]Message{
+		{Role: UserRole, Content: "go"},
+		{Role: AssistantRole, ToolCalls: calls},
+		{Role: ToolRole, ToolCallID: "c1", Content: "a"},
+		{Role: ToolRole, Content: "free"},
+		{Role: AssistantRole, Content: "one"},
+		{Role: AssistantRole, Content: "two"},
+		{Role: AssistantRole},
+		{Role: UserRole, Content: "  "},
+	}, false)
+	want := []Message{
+		{Role: UserRole, Content: "go"},
+		{Role: AssistantRole, Content: "<tool_call>\n{\"tool\": \"ls\", \"args\": {}}\n</tool_call>\n<tool_call>\n{\"tool\": \"cat\", \"args\": {\"p\":1}}\n</tool_call>"},
+		{Role: UserRole, Content: "Tool result [c1]: a"},
+		{Role: UserRole, Content: "Observation: free"},
+		{Role: AssistantRole, Content: "one\n\ntwo"},
+		{Role: UserRole, Content: "Tool result: (action completed, no output)"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d messages, want %d: %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i].Role != want[i].Role || got[i].Content != want[i].Content {
+			t.Errorf("message %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestNormalizeHistory_NativeMergesAssistantCallsButNeverToolResults(t *testing.T) {
+	got := NormalizeHistory([]Message{
+		{Role: AssistantRole, Content: "a", ToolCalls: []ToolCall{{ID: "1"}}},
+		{Role: AssistantRole, ToolCalls: []ToolCall{{ID: "2"}}},
+		{Role: ToolRole, ToolCallID: "1", Content: "r1"},
+		{Role: ToolRole, ToolCallID: "2", Content: "r2"},
+	}, true)
+	if len(got) != 3 || len(got[0].ToolCalls) != 2 || got[0].Content != "a" || got[1].ToolCallID != "1" || got[2].ToolCallID != "2" {
+		t.Fatalf("got %+v", got)
+	}
+}

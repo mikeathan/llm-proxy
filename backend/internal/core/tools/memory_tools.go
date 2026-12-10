@@ -139,25 +139,9 @@ func (m *MemoryToolProvider) Search(ctx context.Context, args struct {
 	}
 
 	wsID := models.GetWorkspaceID(ctx)
-	var entries []memory.MemoryEntry
-	var err error
-
-	if strings.TrimSpace(query) == "" && len(args.Tags) == 0 {
-		entries, err = m.listAllMemories(ctx, wsID, args.Scope, args.Limit)
-	} else {
-		opt := memory.SearchOption{Tags: args.Tags}
-		switch args.Scope {
-		case memory.ScopeUser:
-			opt.WorkspaceID = "global"
-		case memory.ScopeWorkspace:
-			opt.WorkspaceID = wsID
-		default:
-			opt.SearchAllWorkspaces = true
-		}
-		entries, err = m.store.Search(ctx, wsID, m.searchTerms(ctx, query), args.Limit, opt)
-		if err != nil && strings.Contains(err.Error(), "fts5: syntax error") {
-			return "Invalid search query. Use plain words separated by spaces (e.g. 'birthday TypeScript'). No special characters, wildcards, or operators.", nil
-		}
+	entries, err := m.findMemories(ctx, wsID, query, args.Limit, args.Scope, args.Tags)
+	if err != nil && strings.Contains(err.Error(), "fts5: syntax error") {
+		return "Invalid search query. Use plain words separated by spaces (e.g. 'birthday TypeScript'). No special characters, wildcards, or operators.", nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("memory search failed: %w", err)
@@ -186,6 +170,23 @@ func (m *MemoryToolProvider) Search(ctx context.Context, args struct {
 		b.WriteString(m.fallbackList(ctx, wsID, args.Scope, searchWeakIntro))
 	}
 	return b.String(), nil
+}
+
+// findMemories lists the latest memories when there is neither a query nor tags, and otherwise searches by scope.
+func (m *MemoryToolProvider) findMemories(ctx context.Context, wsID, query string, limit int, scope memory.Scope, tags []string) ([]memory.MemoryEntry, error) {
+	if strings.TrimSpace(query) == "" && len(tags) == 0 {
+		return m.listAllMemories(ctx, wsID, scope, limit)
+	}
+	opt := memory.SearchOption{Tags: tags}
+	switch scope {
+	case memory.ScopeUser:
+		opt.WorkspaceID = "global"
+	case memory.ScopeWorkspace:
+		opt.WorkspaceID = wsID
+	default:
+		opt.SearchAllWorkspaces = true
+	}
+	return m.store.Search(ctx, wsID, m.searchTerms(ctx, query), limit, opt)
 }
 
 // weakMatch reports whether a multi-word query found only entries that share a minority of its words: the right fact

@@ -117,12 +117,21 @@ to 64 bytes) that maps to the `DecisionID` server-side.
 - Owner config section, linking flow, migration of existing `chat_id`.
 - **Acceptance:** tests for link with valid/expired/reused code; restart keeps links (atomic write, III.2).
 
-### Phase 2 — Conversation continuity (needs D1, D2)
+**Phase 1 design note (2026-12-10, not built; it changes the one sender check, a SPEC-009 contract, so it needs the owner's go-ahead).**
+Keep `fromOwner` as the only decision. Replace its `chat_id` + `owner_user_id` compare with "this (platform, chat, user) is in the owner's linked set". Linking:
+the owner asks for a code in the web UI (single-use, 10 minutes, stored hashed), sends `/link <code>` from the new chat, and the webhook, having passed the
+secret, adds that (platform, chat_id, user_id). Until the code arrives the chat is still a stranger and gets no reply. The set lives in the registry through the
+atomic write; the existing `chat_id`/`owner_user_id` become the first entry on load (no data change). Tests: valid, expired, reused, wrong chat, a restart
+keeps the links, a group needs the user. Only Telegram receives messages today (the email connector sends only), so "across platforms" has no second platform yet.
+
+### Phase 2 — Conversation continuity (needs D1, D2; first slice built 2026-12-10, v0.201.0, off by default)
+**Built:** `continuity_hours` per connector (D1: 6 is the recommended value; a Settings → Communication field), `/new`, in-memory threads keyed per chat (`handlers/webhook_threads.go`); the same chat on several Telegram bots shares one. **Not built:** one thread across different chats or platforms (needs Phase 1 linked channels: a thread per workspace was tried and rejected, it would mix two people's history), the channel tag in the UI (Phase 4), the Qwen replay that gates a default of on (D2), a persisted thread.
 - Active-thread resolution, `/new`, channel tag on messages, Qwen regression test from recordings.
 - **Acceptance:** record-replay test — two Telegram messages 5 min apart share a session and the second
   answer uses the first; the recorded re-emission case does not reproduce.
 
-### Phase 3 — Interactive connectors and remote approvals (needs D3, D4)
+### Phase 3 — Interactive connectors and remote approvals (needs D3, D4; first slice built 2026-12-10, v0.203.0)
+**Built:** `tools.InteractiveSender` and its Telegram methods, the `callback_query` branch in the webhook, `remoteapprovals.Service` (opt-in `remote_approvals`, a bus tap, single-use tokens, stale-press handling, the message following a web answer or a timeout), `assistant.ResolveGuardrailDecision`, a Settings toggle. D4 as recommended: Always allow is offered when there is something to remember, and the answer names the rule and where to undo it. **Not built:** D3 (a 30-minute unattended wait that frees the run lane; the wait is the existing 5 minutes), persisting the pending table, a per-workspace "skip while the web UI is open", approvals for connectors other than Telegram.
 - `InteractiveSender`, Telegram inline keyboards, `callback_query` parsing, decision routing, cross-surface
   update, unattended timeout/reschedule (and the lane-release investigation).
 - **Acceptance:** test — blocked tool → Telegram receives buttons; press from linked chat resolves the
@@ -148,7 +157,7 @@ to 64 bytes) that maps to the `DecisionID` server-side.
 
 ## Remaining Work
 Phases 1–5. Phase 0 is built (2026-12-10). Phase 1's linked channels replace the single `chat_id` compare in
-`fromOwnerChat` (`webhook_handlers.go`); keep that one function as the only place the sender is decided.
+`fromOwner` (`webhook_handlers.go`, was `fromOwnerChat`); keep that one function as the only place the sender is decided.
 
 **Design constraint, 2026-12-10: the service will later be reachable from outside the local network** (a Tailscale or a Cloudflare tunnel; a
 follow-up plan, not written). The webhook is then the first public surface, so keep it safe without relying on the LAN: the secret is
@@ -162,6 +171,4 @@ Facts read in the code on 2026-12-10, for that follow-up plan (pointers, not fix
 - Nothing grants trust by source address (no loopback or LAN check in `transport/http`). A tunnel connects from `127.0.0.1`,
   and `X-Forwarded-Proto` / `X-Forwarded-For` are believed only from `server.trusted_proxies` (`proxy.go:20`, `:33`, `:88`): empty
   by default, so behind a tunnel the connection is not seen as encrypted and every client shares one address until it is set.
-- The per-connector rate limit runs **before** the secret check (`webhook_handlers.go:104`, `authorized` at `:176`), so unauthenticated
-  calls through a public URL spend the connector's 1-per-second budget and make the owner's real messages answer `429`.
-  Telegram retries, so the effect is delay; a limit after the secret, or a per-address one, is the fix to weigh.
+- **Fixed 2026-12-10 (SPEC-009 1.13):** the secret is now checked before the per-connector rate limit, so calls without it spend none of the budget (`acceptedConnector`; test `TestWebhookHandler_CallsWithoutTheSecretDoNotSpendTheRateLimit`). The plan for the exposure itself is `../cross-cutting/outside-the-lan-access.md`.

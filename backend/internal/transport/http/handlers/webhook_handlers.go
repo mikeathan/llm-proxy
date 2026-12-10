@@ -17,6 +17,7 @@ import (
 	"llm-proxy/internal/platform/safe"
 	"llm-proxy/models"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,11 +31,18 @@ type AgentTurns interface {
 	Run(ctx context.Context, req *chat.Request, log logging.Logger) (chat.ExecuteResult, error)
 }
 
+// ButtonPresses applies a button press from the owner. The handler has checked the secret and the sender already.
+type ButtonPresses interface {
+	Press(ctx context.Context, connector, callbackID, messageRef, data string)
+}
+
 // WebhookHandler receives inbound messages from external platforms (Telegram,
 // Slack, etc.) via POST /api/v1/webhooks/{connector_name} and routes them to
 // either the slash commands (/remind, /research, /run, ...) or the agent.
 // Replies are sent back through the same connector type.
 type WebhookHandler struct {
+	// Activity notes each call that passed the secret check, for the Exposure card; nil notes nothing.
+	Activity *WebhookActivity
 	Registry func() models.RegistryData
 	// Persistence reads the automation's last run; *persistence.WorkspaceManager satisfies it.
 	Persistence interface {
@@ -57,6 +65,13 @@ type WebhookHandler struct {
 	// Root returns the application's lifecycle context. A connector's turn, command and automation follow-up derive
 	// from it, so shutdown (or a Restart) ends them. nil: context.Background (tests).
 	Root func() context.Context
+
+	// Approvals takes the owner's button presses on a blocked tool call's question (remote approvals); nil: a press is
+	// acknowledged and does nothing.
+	Approvals ButtonPresses
+
+	// threads decides which conversation a connector message continues (a connector with continuity_hours set) or starts.
+	threads webhookThreads
 }
 
 // replySendTimeout bounds one reply to a connector: a platform that never answers cannot hold the goroutine.
@@ -83,8 +98,8 @@ func (h *WebhookHandler) agentTimezone() string {
 	return models.ChatZone(owner, "")
 }
 
-// acceptedConnector finds the enabled connector a request is for and lets it through only when it is within the rate limit
-// and carries the connector's secret. It has answered the request when it reports false.
+// acceptedConnector finds the enabled connector a request is for and lets it through only when it carries the connector's secret.
+// It has answered the request when it reports false.
 func (h *WebhookHandler) acceptedConnector(w http.ResponseWriter, r *http.Request) (string, models.ConnectorConfig, bool) {
 	vals, ok := requirePathParams(w, r, "connector_name")
 	if !ok {
@@ -99,20 +114,53 @@ func (h *WebhookHandler) acceptedConnector(w http.ResponseWriter, r *http.Reques
 		return "", cfg, false
 	}
 
-	// Per-connector rate limit: the webhook endpoint is public, so without a
-	// bound a flood of messages would spawn unbounded agent runs.
-	if h.Limiter != nil && !h.Limiter.Allow(connectorName, webhookRateLimitInterval) {
-		h.Logger.Warn("webhook: rate limited", "connector", connectorName)
-		writeJSONError(w, http.StatusTooManyRequests, "rate limited")
-		return "", cfg, false
-	}
-	h.Logger.Info("webhook received", "connector", connectorName, "type", cfg.Type)
-
+	// The secret comes before the rate limit: the endpoint may be reached from outside the LAN, and a stranger's calls
+	// must not spend the connector's budget and make the owner's real messages answer 429.
 	if !h.authorized(r, connectorName, cfg) {
 		writeJSONError(w, http.StatusUnauthorized, "invalid webhook token")
 		return "", cfg, false
 	}
+
 	return connectorName, cfg, true
+}
+
+// pressRateLimitKey is the limiter key of button presses: they are limited, but apart from messages, so a press that
+// follows the owner's own message is not refused for it.
+const pressRateLimitKey = "\x00press"
+
+// strangerLogKey is the limiter key of the log line for a message from someone who is not the owner.
+const strangerLogKey = "\x00stranger-log"
+
+// received answers the stages every authenticated update goes through, in order: lock down, parse. It has answered the request when
+// it reports false. The rate limit is not here: it comes after the owner check, so a stranger's updates never spend the owner's budget.
+func (h *WebhookHandler) received(w http.ResponseWriter, r *http.Request, connectorName string, cfg models.ConnectorConfig) (inboundUpdate, bool) {
+	if h.droppedWhileLockedDown(w, connectorName) {
+		return inboundUpdate{}, false
+	}
+	update, err := parseInboundMessage(cfg.Type, r)
+	if err != nil {
+		h.Logger.Warn("webhook: parse failed", "connector", connectorName, "type", cfg.Type, "error", err)
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return inboundUpdate{}, false
+	}
+	return update, true
+}
+
+// withinLimit applies the per-connector rate limit to an update from the owner: without a bound a flood of messages would spawn
+// unbounded agent runs. It answers 429 and reports false when the limit is hit. Presses have a key of their own, so a press that
+// follows the owner's message is not refused for it.
+func (h *WebhookHandler) withinLimit(w http.ResponseWriter, connectorName string, update inboundUpdate) bool {
+	key := connectorName
+	if update.callback != nil {
+		key += pressRateLimitKey
+	}
+	if h.Limiter != nil && !h.Limiter.Allow(key, webhookRateLimitInterval) {
+		h.Logger.Warn("webhook: rate limited", "connector", connectorName)
+		writeJSONError(w, http.StatusTooManyRequests, "rate limited")
+		return false
+	}
+	h.Logger.Info("webhook received", "connector", connectorName)
+	return true
 }
 
 func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -120,18 +168,22 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if h.droppedWhileLockedDown(w, connectorName) {
+	h.Activity.Delivered(connectorName)
+	update, ok := h.received(w, r, connectorName, cfg)
+	if !ok {
 		return
 	}
-
-	message, chatID, err := parseInboundMessage(cfg.Type, r)
-	if err != nil {
-		h.Logger.Warn("webhook: parse failed", "connector", connectorName, "type", cfg.Type, "error", err)
-		writeJSONError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if !h.fromOwnerChat(connectorName, cfg, chatID) {
+	message, chatID := update.text, update.chatID
+	if !h.fromOwner(connectorName, cfg, update) {
 		respondJSON(w, map[string]string{"status": "ignored"})
+		return
+	}
+	if !h.withinLimit(w, connectorName, update) {
+		return
+	}
+	if update.callback != nil {
+		h.press(connectorName, update.callback)
+		respondJSON(w, map[string]string{"status": "ok"})
 		return
 	}
 	if message == "" {
@@ -150,7 +202,14 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Route: slash commands are answered in code (a turn command starts its turn,
 	// /run its automation), everything else goes to the agent.
-	in := inbound{workspaceID: workspaceID, connectorName: connectorName, connectorType: cfg.Type, chatID: chatID}
+	in := inbound{workspaceID: workspaceID, connectorName: connectorName, connectorType: cfg.Type, chatID: chatID,
+		continuity: continuityWindow(cfg.Settings)}
+	if isNewConversationCommand(message) {
+		h.threads.reset(workspaceID, cfg.Type, chatID)
+		h.replyPlainToChat(connectorName, "Starting a new conversation.")
+		respondJSON(w, map[string]string{"status": "ok"})
+		return
+	}
 	if !h.handleCommand(in, message) {
 		h.handleAgentMessage(in, message)
 	}
@@ -176,7 +235,7 @@ func (h *WebhookHandler) droppedWhileLockedDown(w http.ResponseWriter, connector
 func (h *WebhookHandler) authorized(r *http.Request, connectorName string, cfg models.ConnectorConfig) bool {
 	expected := cfg.Settings[models.ConnectorSettingWebhookToken]
 	if expected == "" {
-		h.Logger.Warn("webhook: refused, the connector has no webhook secret; open its settings and register the webhook", "connector", connectorName)
+		h.warnUnauthenticated("webhook: refused, the connector has no webhook secret; open its settings and register the webhook", connectorName)
 		return false
 	}
 	actual := r.Header.Get("X-Webhook-Token")
@@ -185,34 +244,75 @@ func (h *WebhookHandler) authorized(r *http.Request, connectorName string, cfg m
 	}
 	// Constant-time compare so the token cannot be recovered via timing.
 	if subtle.ConstantTimeCompare([]byte(actual), []byte(expected)) != 1 {
-		h.Logger.Warn("webhook: invalid webhook token", "connector", connectorName)
+		h.warnUnauthenticated("webhook: invalid webhook token", connectorName)
 		return false
 	}
 	return true
 }
 
-// fromOwnerChat reports whether a message came from the chat the connector is set up for (its `chat_id` setting). The
-// secret only proves a request came from the platform: anyone who finds the bot can message it, and a message that
-// reached the agent would run with the workspace's tools. A connector with no chat_id accepts nobody (it cannot send
-// anywhere either). Nothing is sent back to a stranger: a connector sends to its own chat, so a reply would go to the
-// owner. The sender's chat ID is logged so a mistyped chat_id can be found; the per-connector rate limit bounds the log.
-func (h *WebhookHandler) fromOwnerChat(connectorName string, cfg models.ConnectorConfig, chatID string) bool {
-	want := cfg.Settings["chat_id"]
-	if want != "" && chatID == want {
+// unauthenticatedWarnInterval is how often a connector logs a refused call: the answer is a 401 every time, but a stranger
+// sending wrong secrets through a public URL must not decide how fast the log grows.
+const unauthenticatedWarnInterval = time.Minute
+
+// warnUnauthenticated logs a refused call at most once an interval per connector (without a limiter, every time).
+func (h *WebhookHandler) warnUnauthenticated(msg, connectorName string) {
+	if h.Limiter == nil || h.Limiter.Allow(connectorName+"\x00unauthenticated-log", unauthenticatedWarnInterval) {
+		h.Logger.Warn(msg, "connector", connectorName)
+	}
+}
+
+// fromOwner reports whether a message came from the owner: from the chat the connector is set up for (its `chat_id`
+// setting) and, when `owner_user_id` is set, from that user. The secret only proves a request came from the platform:
+// anyone who finds the bot can message it, and a message that reached the agent would run with the workspace's tools.
+// A chat ID names a group as well as a person, and every member of a group is in it, so a group (a negative chat ID)
+// is accepted only with `owner_user_id`. A connector with no chat_id accepts nobody (it cannot send anywhere either).
+// Nothing is sent back to a stranger: a connector sends to its own chat, so a reply would go to the owner. The sender's
+// IDs are logged so a mistyped setting can be found; the per-connector rate limit bounds the log.
+func (h *WebhookHandler) fromOwner(connectorName string, cfg models.ConnectorConfig, u inboundUpdate) bool {
+	want, owner := cfg.Settings["chat_id"], cfg.Settings["owner_user_id"]
+	if want != "" && u.chatID == want && ownerMatches(want, owner, u.userID) {
 		return true
 	}
-	if chatID == "0" {
+	if u.chatID == "0" {
 		// An update with no message (a button press, a member change) parses as chat 0: nobody to name in the log.
 		return false
 	}
-	h.Logger.Warn("webhook: message from a chat that is not the connector's chat_id was dropped; if this is your own chat, set the connector's Chat ID to it",
-		"connector", connectorName, "from_chat_id", chatID, "chat_id_configured", want != "")
+	// A stranger can reach the bot and send valid-secret updates all day: the log line is bounded, and no limiter key is made from the
+	// sender's IDs (that would grow with every new stranger).
+	if h.Limiter != nil && !h.Limiter.Allow(connectorName+strangerLogKey, unauthenticatedWarnInterval) {
+		return false
+	}
+	h.Logger.Warn("webhook: message dropped, it is not from the connector's chat_id (and owner_user_id, which a group needs); if this is your own chat, set the connector's Chat ID (and Owner user ID) to these",
+		"connector", connectorName, "from_chat_id", u.chatID, "from_user_id", u.userID, "chat_id_configured", want != "", "owner_user_id_configured", owner != "")
 	return false
+}
+
+// ownerMatches is the user half of the owner check: with owner_user_id set the sender must be that user; without it a
+// group (a negative chat ID) is refused, and a private chat is the person already.
+func ownerMatches(chatID, ownerUserID, userID string) bool {
+	if ownerUserID != "" {
+		return userID == ownerUserID
+	}
+	return !models.IsGroupChatID(chatID)
+}
+
+// press hands an owner's button press to the approvals service.
+func (h *WebhookHandler) press(connectorName string, cb *buttonPress) {
+	if h.Approvals == nil {
+		h.Logger.Info("webhook: button press ignored, remote approvals are not wired", "connector", connectorName)
+		return
+	}
+	// Off the request path: applying a press makes up to two Bot API calls, and Telegram sends the update again when it is
+	// not answered quickly. The work derives from the app's lifecycle context.
+	ctx := h.base()
+	safe.Go("webhook button press", func() { h.Approvals.Press(ctx, connectorName, cb.id, cb.messageRef, cb.data) })
 }
 
 // inbound is where a connector message came from: the workspace its connector serves, the connector, and the chat.
 type inbound struct {
 	workspaceID, connectorName, connectorType, chatID string
+	// continuity is how long a conversation stays open after its last message; 0 starts a fresh one every time.
+	continuity time.Duration
 }
 
 // handleCommand answers a registered slash command in the chat it came from and
@@ -308,7 +408,7 @@ func (h *WebhookHandler) startAgentTurn(in inbound, turn commands.TurnSpec) {
 func (h *WebhookHandler) agentRequest(in inbound, turn commands.TurnSpec) *chat.Request {
 	return &chat.Request{
 		WorkspaceID:    in.workspaceID,
-		ConversationID: webhookSessionKey(in.connectorType, in.chatID),
+		ConversationID: h.threads.keyFor(in.workspaceID, in.connectorType, in.chatID, in.continuity),
 		Message:        turn.Message,
 		Timezone:       h.agentTimezone(),
 		Agent:          turn.Agent,
@@ -375,7 +475,7 @@ func (h *WebhookHandler) reply(connectorName, message string, plain bool) {
 // visible in the assistant history panel.  The "wb_{platformType}_" prefix is
 // detected by the frontend to group sessions by source.
 func webhookSessionKey(platformType, chatID string) string {
-	return fmt.Sprintf("wb_%s_%s_%s", platformType, chatID, time.Now().UTC().Format("20060102T150405Z"))
+	return webhookSessionKeyAt(platformType, chatID, time.Now())
 }
 
 // ---- Platform-specific parsing ----
@@ -385,34 +485,66 @@ type webhookPayload struct {
 	ChatID  string
 }
 
-func parseInboundMessage(connectorType string, r *http.Request) (message, chatID string, err error) {
+// inboundUpdate is what the handler needs of a platform's update: the message text, the chat it was sent in and the user
+// who sent it ("0" when the update does not say).
+type inboundUpdate struct {
+	text, chatID, userID string
+	// callback is set when the update is a button press; chatID and userID are then those of the message the button is on
+	// and of the person who pressed it.
+	callback *buttonPress
+}
+
+// buttonPress is a press of a button under one of the bot's messages.
+type buttonPress struct {
+	id, data, messageRef string
+}
+
+func parseInboundMessage(connectorType string, r *http.Request) (inboundUpdate, error) {
 	switch connectorType {
 	case models.ConnectorTypeTelegram:
 		return parseTelegramWebhook(r)
 	default:
-		return "", "", fmt.Errorf("unsupported connector type for inbound: %s", connectorType)
+		return inboundUpdate{}, fmt.Errorf("unsupported connector type for inbound: %s", connectorType)
 	}
 }
 
-func parseTelegramWebhook(r *http.Request) (message, chatID string, err error) {
+func parseTelegramWebhook(r *http.Request) (inboundUpdate, error) {
 	body, readErr := io.ReadAll(io.LimitReader(r.Body, 65536))
 	if readErr != nil {
-		return "", "", fmt.Errorf("failed to read request body: %w", readErr)
+		return inboundUpdate{}, fmt.Errorf("failed to read request body: %w", readErr)
 	}
 
 	var payload struct {
+		CallbackQuery *struct {
+			ID   string `json:"id"`
+			Data string `json:"data"`
+			From struct {
+				ID int64 `json:"id"`
+			} `json:"from"`
+			Message struct {
+				MessageID int64 `json:"message_id"`
+				Chat      struct {
+					ID int64 `json:"id"`
+				} `json:"chat"`
+			} `json:"message"`
+		} `json:"callback_query"`
 		Message struct {
 			Text string `json:"text"`
+			From struct {
+				ID int64 `json:"id"`
+			} `json:"from"`
 			Chat struct {
 				ID int64 `json:"id"`
 			} `json:"chat"`
 		} `json:"message"`
 	}
 	if parseErr := json.Unmarshal(body, &payload); parseErr != nil {
-		return "", "", fmt.Errorf("invalid telegram webhook payload: %w", parseErr)
+		return inboundUpdate{}, fmt.Errorf("invalid telegram webhook payload: %w", parseErr)
 	}
-
-	text := strings.TrimSpace(payload.Message.Text)
-	chatIDStr := fmt.Sprintf("%d", payload.Message.Chat.ID)
-	return text, chatIDStr, nil
+	if cb := payload.CallbackQuery; cb != nil {
+		return inboundUpdate{chatID: strconv.FormatInt(cb.Message.Chat.ID, 10), userID: strconv.FormatInt(cb.From.ID, 10),
+			callback: &buttonPress{id: cb.ID, data: cb.Data, messageRef: strconv.FormatInt(cb.Message.MessageID, 10)}}, nil
+	}
+	m := payload.Message
+	return inboundUpdate{text: strings.TrimSpace(m.Text), chatID: strconv.FormatInt(m.Chat.ID, 10), userID: strconv.FormatInt(m.From.ID, 10)}, nil
 }

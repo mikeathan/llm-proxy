@@ -1,6 +1,11 @@
 # Weekly dependency updates (owner's approval, 2026-12-10; plan improvements-2026-12-10). The Security workflow found
 # golang.org/x/crypto two years behind with nothing proposing updates; these PRs keep the scans green. Minor and patch
-# updates come as one PR per ecosystem; a major version comes on its own, because it can change an API and needs a review.
+# updates come as one PR per ecosystem; a major version comes on its own, because it can change an API and needs a review (GitHub Actions are
+# the exception: every update, major ones too, is one PR; and Vite, vue-router, @types/node, mermaid and tailwindcss majors are ignored: see below).
+# A Go group PR that fails with "go: updates to go.mod needed; go mod tidy" is expected now and then: the backend replaces every
+# module under stacks/, and Dependabot bumps each directory on its own, so a library can land at two versions. Check out the PR's
+# branch, run ./scripts/tidy-go-modules.sh, commit the go.mod and go.sum files it changes, and push (CI's "Go modules are tidy" job
+# names the module). Do not narrow the stacks to direct dependencies here: that stops Dependabot proposing indirect security bumps.
 # The `go` line in each go.mod (the toolchain) is not updated here: bump it by hand across all eight modules together.
 version: 2
 updates:
@@ -39,6 +44,15 @@ updates:
       # theme/tailwindTokens.ts builds, so it is a token rework on its own branch, not a weekly PR (docs/learnings/admin-ui.md).
       - dependency-name: tailwindcss
         update-types: [version-update:semver-major]
+      # Build and framework majors are upgraded by hand on their own branch, with the visual baselines reviewed (opened as #427 to #429 on
+      # 2026-12-10): Vite 8 can change the build, vue-router 5 the routing API, and @types/node must follow the Node the service and CI run
+      # (24), not the newest.
+      - dependency-name: vite
+        update-types: [version-update:semver-major]
+      - dependency-name: vue-router
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
@@ -50,6 +64,8 @@ updates:
       interval: weekly
       day: monday
       time: "05:47"
+    # Every action update, major ones too, comes as one PR: the pinned SHAs move together, and upload-artifact and download-artifact
+    # majors must match (opened as five PRs on 2026-12-10).
     groups:
       actions:
-        update-types: [minor, patch]
+        update-types: [minor, patch, major]

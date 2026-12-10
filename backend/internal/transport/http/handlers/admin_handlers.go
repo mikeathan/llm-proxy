@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,6 +18,7 @@ import (
 
 	"llm-proxy/internal/buildinfo"
 	"llm-proxy/internal/core/assistant"
+	"llm-proxy/internal/core/commands"
 	"llm-proxy/internal/core/orchestrator"
 	"llm-proxy/internal/core/tools/notifiers"
 	"llm-proxy/internal/platform/logging"
@@ -95,6 +98,10 @@ type AdminHandlers struct {
 	buildInfo      *buildinfo.Info
 	discoveryCache modelDiscoveryCache
 	orchestrator   *orchestrator.Orchestrator
+	// Commands is the slash-command registry whose names become the Telegram command menu on Register; nil leaves the menu to /new.
+	Commands *commands.Registry
+	// Activity records the result of each Verify for the Exposure card; nil records nothing.
+	Activity *WebhookActivity
 }
 
 func NewAdminHandlers(
@@ -537,6 +544,7 @@ func (h *AdminHandlers) AdminConnectorWebhookHandler(w http.ResponseWriter, r *h
 			writeJSONError(w, http.StatusBadGateway, "telegram verify failed: "+err.Error())
 			return
 		}
+		h.Activity.Verified(name, WebhookVerified{Code: info.ErrorCode, Pending: info.PendingUpdates, Buttons: deliversButtonPresses(info.AllowedUpdates)})
 		respondJSON(w, info)
 	case "delete":
 		h.deleteConnectorWebhook(ctx, w, tg, name)
@@ -582,15 +590,31 @@ func (h *AdminHandlers) createConnectorWebhook(ctx context.Context, w http.Respo
 		writeJSONError(w, http.StatusBadRequest, "save a webhook secret for this connector first: the endpoint refuses calls without one")
 		return
 	}
+	code, note := notifiers.CheckWebhookAddress(url)
+	if code != "" {
+		writeWebhookProblem(w, http.StatusBadRequest, code, note, "")
+		return
+	}
 	if err := tg.RegisterWebhook(ctx, url, secret); err != nil {
 		h.logger.Warn("telegram setWebhook failed", "connector", name, "error", err)
-		writeJSONError(w, http.StatusBadGateway, "telegram rejected webhook registration: "+err.Error())
+		writeWebhookProblem(w, http.StatusBadGateway, notifiers.ClassifyWebhookProblem(err.Error()),
+			"telegram rejected webhook registration: "+err.Error(), err.Error())
 		return
 	}
 	if err := h.setConnectorWebhookURL(name, url); err != nil {
 		h.logger.Warn("failed to persist webhook URL", "connector", name, "error", err)
 	}
-	respondJSON(w, map[string]string{"status": "ok", "url": url})
+	resp := map[string]string{"status": "ok", "url": url}
+	if note != "" {
+		resp["warning"] = note
+	}
+	// Registering also sets the bot's command menu, replacing what was set in BotFather. A failure here is a warning:
+	// the webhook itself is registered.
+	if err := tg.SetCommands(ctx, h.commandMenu()); err != nil {
+		h.logger.Warn("telegram setMyCommands failed", "connector", name, "error", err)
+		resp["menu_warning"] = "The webhook is registered, but Telegram's command menu could not be set: " + err.Error()
+	}
+	respondJSON(w, resp)
 }
 
 // deleteConnectorWebhook removes the Telegram webhook and clears it from the connector.
@@ -614,4 +638,26 @@ func (h *AdminHandlers) setConnectorWebhookURL(name, url string) error {
 			reg.Communication.Connectors[name] = c
 		}
 	})
+}
+
+// writeWebhookProblem answers a failed webhook registration with a stable code the settings page words in plain
+// language (frontend/src/constants/webhookProblems.ts); detail is the raw text, shown under "Details".
+func writeWebhookProblem(w http.ResponseWriter, status int, code, msg, detail string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg, "code": code, "detail": detail})
+}
+
+// commandMenu is the Telegram command menu: /new, then every slash command the registry answers.
+func (h *AdminHandlers) commandMenu() []notifiers.BotCommand {
+	menu := []notifiers.BotCommand{{Command: "new", Description: "Start a new conversation"}}
+	for _, c := range h.Commands.List() {
+		menu = append(menu, notifiers.BotCommand{Command: c.Name, Description: c.Summary})
+	}
+	return menu
+}
+
+// deliversButtonPresses: Telegram reports an empty allowed_updates when the default set applies, and that set includes callback_query.
+func deliversButtonPresses(allowed []string) bool {
+	return len(allowed) == 0 || slices.Contains(allowed, "callback_query")
 }

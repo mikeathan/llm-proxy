@@ -401,6 +401,44 @@ func TestHasModelOverrides_LoopStrategy(t *testing.T) {
 	}
 }
 
+// Each tuning field alone makes the model carry an override, and the zero value of each does not.
+func TestHasModelOverrides_EachFieldCounts(t *testing.T) {
+	yes := true
+	cases := map[string]models.ModelConfig{
+		"max_steps":          {MaxSteps: 1},
+		"reasoning_budget":   {ReasoningBudget: 1},
+		"reasoning_enabled":  {ReasoningEnabled: &yes},
+		"slot_timeout":       {SlotTimeout: 1},
+		"tool_call_format":   {ToolCallFormat: "x"},
+		"prefill":            {Prefill: &yes},
+		"timeout_minutes":    {TimeoutMinutes: 1},
+		"temperature":        {Temperature: 0.1},
+		"tool_timeout":       {ToolTimeoutSeconds: 1},
+		"fs_tool_timeout":    {FilesystemToolTimeoutSeconds: 1},
+		"plan_duration":      {MaxPlanDurationMinutes: 1},
+		"plan_steps":         {MaxPlanSteps: 1},
+		"guardrail_timeout":  {GuardrailTimeoutSeconds: 1},
+		"guardrail_behavior": {GuardrailTimeoutBehavior: "x"},
+		"guardrail_approval": {GuardrailApprovalTimeoutSecs: 1},
+		"loop_strategy":      {LoopStrategy: models.LoopStrategyReact},
+		"credit_weight":      {ProviderConfig: &models.ProviderConfig{InternalCreditWeight: 1}},
+	}
+	for name, cfg := range cases {
+		if !hasModelOverrides(cfg) {
+			t.Errorf("%s alone should count as an override", name)
+		}
+	}
+	no := false
+	for name, cfg := range map[string]models.ModelConfig{
+		"prefill false":        {Prefill: &no},
+		"empty provider block": {ProviderConfig: &models.ProviderConfig{}},
+	} {
+		if hasModelOverrides(cfg) {
+			t.Errorf("%s should not count", name)
+		}
+	}
+}
+
 // A model chosen from a listing whose entry identified a llama.cpp server is a
 // local workload even behind an OpenAI-style URL: the fingerprint is classified
 // on and persisted with the model, so budgets and the reasoning wire follow.

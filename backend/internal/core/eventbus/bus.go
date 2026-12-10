@@ -49,12 +49,32 @@ type Bus struct {
 
 	// tap, when set, sees every published event after the subscribers (the agent security record). It must not block.
 	tap atomic.Pointer[func(workspaceID string, event assistant.AgentEvent)]
+	// taps are further observers added with AddTap, called after tap in the order they were added. The slice is replaced
+	// on each add and never edited, so Publish reads it without a lock.
+	taps atomic.Pointer[[]func(workspaceID string, event assistant.AgentEvent)]
 }
 
 // SetTap gives one observer every published event, after the subscribers. tap must return at once (hand the event to its own
 // queue): it runs on the publishing goroutine, which is often the agent loop.
 func (b *Bus) SetTap(tap func(workspaceID string, event assistant.AgentEvent)) {
 	b.tap.Store(&tap)
+}
+
+// AddTap adds an observer beside the one SetTap holds (the agent security record): it sees every event published from now
+// on, after the subscribers and the SetTap observer. Like it, tap must return at once. A tap only sees live events, never
+// the replay buffer a new subscriber is given.
+func (b *Bus) AddTap(tap func(workspaceID string, event assistant.AgentEvent)) {
+	for {
+		old := b.taps.Load()
+		var next []func(string, assistant.AgentEvent)
+		if old != nil {
+			next = append(next, *old...)
+		}
+		next = append(next, tap)
+		if b.taps.CompareAndSwap(old, &next) {
+			return
+		}
+	}
 }
 
 // Buffer bounds for the per-workspace/channel recent replay buffer.
@@ -334,6 +354,11 @@ func (b *Bus) Publish(workspaceID string, event assistant.AgentEvent) {
 	}
 	if tap := b.tap.Load(); tap != nil {
 		(*tap)(workspaceID, event)
+	}
+	if taps := b.taps.Load(); taps != nil {
+		for _, tap := range *taps {
+			tap(workspaceID, event)
+		}
 	}
 }
 

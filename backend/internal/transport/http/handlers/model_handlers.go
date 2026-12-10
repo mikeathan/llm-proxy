@@ -506,15 +506,25 @@ func explicitTuningOnAdd(req modelFormRequest) addPrefill {
 // MaxTokens/ContextBudget are decided separately via modelBudgetOverride
 // (cloud explicit values differ from baseline persist; local never).
 func hasModelOverrides(cfg models.ModelConfig) bool {
-	return cfg.MaxSteps > 0 || cfg.ReasoningBudget > 0 || cfg.ReasoningEnabled != nil || cfg.SlotTimeout > 0 ||
-		cfg.ToolCallFormat != "" || (cfg.Prefill != nil && *cfg.Prefill) || cfg.TimeoutMinutes > 0 ||
-		cfg.Temperature > 0 ||
-		cfg.ToolTimeoutSeconds > 0 || cfg.FilesystemToolTimeoutSeconds > 0 ||
-		cfg.MaxPlanDurationMinutes > 0 || cfg.MaxPlanSteps > 0 ||
-		cfg.GuardrailTimeoutSeconds > 0 || cfg.GuardrailTimeoutBehavior != "" ||
-		cfg.GuardrailApprovalTimeoutSecs > 0 ||
-		cfg.LoopStrategy != "" ||
+	return hasRuntimeOverrides(cfg) || hasLimitOverrides(cfg) || hasGuardrailOverrides(cfg) ||
 		(cfg.ProviderConfig != nil && cfg.ProviderConfig.InternalCreditWeight > 0)
+}
+
+// hasRuntimeOverrides: reasoning, decoding and loop settings.
+func hasRuntimeOverrides(cfg models.ModelConfig) bool {
+	return cfg.MaxSteps > 0 || cfg.ReasoningBudget > 0 || cfg.ReasoningEnabled != nil || cfg.SlotTimeout > 0 ||
+		cfg.ToolCallFormat != "" || (cfg.Prefill != nil && *cfg.Prefill) || cfg.Temperature > 0 || cfg.LoopStrategy != ""
+}
+
+// hasLimitOverrides: time and step limits of a run and of its tools.
+func hasLimitOverrides(cfg models.ModelConfig) bool {
+	return cfg.TimeoutMinutes > 0 || cfg.ToolTimeoutSeconds > 0 || cfg.FilesystemToolTimeoutSeconds > 0 ||
+		cfg.MaxPlanDurationMinutes > 0 || cfg.MaxPlanSteps > 0
+}
+
+// hasGuardrailOverrides: how long a guardrail waits and what it does when the wait ends.
+func hasGuardrailOverrides(cfg models.ModelConfig) bool {
+	return cfg.GuardrailTimeoutSeconds > 0 || cfg.GuardrailTimeoutBehavior != "" || cfg.GuardrailApprovalTimeoutSecs > 0
 }
 
 // budgetOverridesToPersist returns the explicit cloud max_tokens/context_budget

@@ -26,6 +26,7 @@ import (
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/proxy/recorder"
 	"llm-proxy/internal/core/proxy/usagecount"
+	"llm-proxy/internal/core/remoteapprovals"
 	"llm-proxy/internal/core/runlane"
 	"llm-proxy/internal/core/toolregistry"
 	"llm-proxy/internal/core/tools"
@@ -530,10 +531,12 @@ type AppServices struct {
 	workloadClassifier     models.WorkloadClassifier
 	limiter                ratelimiter.Limiter
 	guardrailDecisionStore *assistantPkg.GuardrailDecisionStore
-	RecordingStore         *recordings.RecordingStore
-	modelStats             *modelstats.Store  // counts of model calls, per day and per model (ADR-0085); nil when it could not be opened
-	recordDir              string             // the --record directory; empty when the flag is off, whatever the store lists
-	egressCancel           context.CancelFunc // stops the agent egress proxy (Phase 1c)
+	// remoteApprovals asks the owner on a phone about a blocked tool call and takes the button presses; nil until the dispatcher exists (AttachRemoteApprovals).
+	remoteApprovals *remoteapprovals.Service
+	RecordingStore  *recordings.RecordingStore
+	modelStats      *modelstats.Store  // counts of model calls, per day and per model (ADR-0085); nil when it could not be opened
+	recordDir       string             // the --record directory; empty when the flag is off, whatever the store lists
+	egressCancel    context.CancelFunc // stops the agent egress proxy (Phase 1c)
 	// Reminders delivers stored reminders; nil when the database or the connector
 	// registry is unavailable. Its Run loop is started by the app lifecycle.
 	Reminders *remindersPort

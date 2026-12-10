@@ -499,3 +499,28 @@ func TestBus_TapSeesEveryPublishedEventWithoutASubscriber(t *testing.T) {
 		t.Errorf("tap saw %v", got)
 	}
 }
+
+// More than one observer can watch the bus: AddTap does not replace the tap SetTap installed, and each sees every
+// published event.
+func TestBus_AddTapSitsBesideSetTap(t *testing.T) {
+	b := NewBus()
+	defer b.Stop()
+	var first, second, third []assistant.AgentEventType
+	b.SetTap(func(_ string, ev assistant.AgentEvent) { first = append(first, ev.Type) })
+	b.AddTap(func(_ string, ev assistant.AgentEvent) { second = append(second, ev.Type) })
+	b.AddTap(func(_ string, ev assistant.AgentEvent) { third = append(third, ev.Type) })
+	b.Publish("ws", assistant.AgentEvent{Type: assistant.EventGuardrailBlocked})
+	b.Publish("ws", assistant.AgentEvent{Type: assistant.EventGuardrailInvalidated})
+	for name, got := range map[string][]assistant.AgentEventType{"SetTap": first, "first AddTap": second, "second AddTap": third} {
+		if len(got) != 2 || got[0] != assistant.EventGuardrailBlocked || got[1] != assistant.EventGuardrailInvalidated {
+			t.Errorf("%s saw %v, want both events", name, got)
+		}
+	}
+	// Setting the tap again replaces only that one.
+	var replaced int
+	b.SetTap(func(string, assistant.AgentEvent) { replaced++ })
+	b.Publish("ws", assistant.AgentEvent{Type: assistant.EventGuardrailBlocked})
+	if replaced != 1 || len(second) != 3 {
+		t.Errorf("after SetTap again: replaced = %d, AddTap saw %d, want 1 and 3", replaced, len(second))
+	}
+}

@@ -46,15 +46,7 @@ func classify(route string) string {
 // optional groups (memory, recordings, dispatcher, webhooks) and the hosted stacks (reminders among them) register too.
 func allRoutes(t *testing.T) []string {
 	t.Helper()
-	hs := &HandlerSet{
-		Admin: &handlers.AdminHandlers{}, System: &handlers.SystemHandlers{}, Secrets: &handlers.SecretsHandlers{},
-		Process: &handlers.ProcessHandlers{}, Model: &handlers.ModelHandlers{},
-		Proxy: &handlers.ProxyHandlers{}, Turns: &chat.Service{}, Assistant: &handlers.AssistantMessageHandler{},
-		ActiveRuns: &handlers.ActiveRunsHandler{}, Dispatcher: &handlers.DispatcherHandlers{},
-		Recordings: &handlers.RecordingHandlers{}, ModelStats: &handlers.ModelStatsHandlers{}, Memory: &handlers.MemoryHandlers{}, Profiles: &handlers.ProfileHandlers{}, Helpers: &handlers.HelpersHandlers{}, Netaudit: &handlers.NetauditHandlers{},
-		VulnData: &handlers.VulnDataHandlers{}, Commands: &handlers.CommandHandlers{}, Webhook: &handlers.WebhookHandler{}, Auth: &handlers.AuthHandlers{}, Exposure: &handlers.ExposureHandlers{},
-		Helper: newHelperRoutes(&AppContext{}, nil, helperSinks{}), Hosted: []stacksdk.Stack{networkStack(), agentsStack(), remindersStack()},
-	}
+	hs := zeroHandlerSet()
 	router, ok := buildRouter(hs).(*api.Router)
 	if !ok {
 		t.Fatalf("buildRouter returned %T, want *api.Router", buildRouter(hs))
@@ -150,5 +142,18 @@ func TestRouteClassification_AHostedStacksRoutesAreRegisteredAndItsStepUpWritesG
 	}
 	if slices.Contains(api.StepUpRoutes(), api.StepUpRoute{Method: "PUT", Path: "/admin/api/netaudit/dns-check"}) {
 		t.Error("the route moved into the stack: its core table entry must go, so the manifest is the one source")
+	}
+}
+
+// zeroHandlerSet is a HandlerSet with a zero handler of every kind: enough to build the router, not to serve a call.
+func zeroHandlerSet() *HandlerSet {
+	return &HandlerSet{
+		Admin: &handlers.AdminHandlers{}, System: &handlers.SystemHandlers{}, Secrets: &handlers.SecretsHandlers{},
+		Process: &handlers.ProcessHandlers{}, Model: &handlers.ModelHandlers{},
+		Proxy: &handlers.ProxyHandlers{}, Turns: &chat.Service{}, Assistant: &handlers.AssistantMessageHandler{},
+		ActiveRuns: &handlers.ActiveRunsHandler{}, Dispatcher: &handlers.DispatcherHandlers{},
+		Recordings: &handlers.RecordingHandlers{}, ModelStats: &handlers.ModelStatsHandlers{}, Memory: &handlers.MemoryHandlers{}, Profiles: &handlers.ProfileHandlers{}, Helpers: &handlers.HelpersHandlers{}, Netaudit: &handlers.NetauditHandlers{},
+		VulnData: &handlers.VulnDataHandlers{}, Commands: &handlers.CommandHandlers{}, Webhook: &handlers.WebhookHandler{}, Auth: &handlers.AuthHandlers{}, Exposure: &handlers.ExposureHandlers{},
+		Helper: newHelperRoutes(&AppContext{}, nil, helperSinks{}), Hosted: []stacksdk.Stack{networkStack(), agentsStack(), remindersStack()},
 	}
 }

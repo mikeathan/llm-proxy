@@ -170,9 +170,9 @@ eval, audit or merged phase teaches something (newest last within each section).
   (a full-width card grid) was **wrong: it was a layout no other page uses**. The house pattern, read from Models (`ProviderRail`), the Traffic devices rail and
   `AgentSources`' rail: a bordered rail (`border border-hairline bg-surface`, rows split by `divide-hairline`, the open row `bg-surface-active`) with an item
   already open beside it (Models opens "All", Traffic opens a device). Agents now does the same from `lg`: the rail is bordered and the default for chats
-  (else the first agent) opens on load via `useResponsiveLayout().isMobile`; a phone still starts on the list. Opening only reads, so `dirty` stays false.
-  Test: `AgentsSettings.component.test.ts` (desktop opens the default; phone does not) and `settings-agents.visual.spec.ts`. In component tests `matchMedia`
-  must be stubbed (`viewport(false)` for a phone), or the desktop path runs. **Lesson:** before inventing a layout, find the page that already solved it.
-  `AgentSources` (Agents → Tools → HTTP sources) got the same from `md`: the first source opens (`router.replace` to `?source=`) unless the address names one; a phone starts on the list.
+  (else the first agent) opens whenever none is open, via `useResponsiveLayout().isMobile`, only while its Settings tab is the visible one (Settings keeps every section mounted); a phone still starts on the list. Opening only reads, so `dirty` stays false.
+  Test: `AgentsSettings.component.test.ts` (desktop opens the default; phone does not; a fetch that answers late does not replace a newer choice) and `settings-agents.visual.spec.ts`. In component tests `matchMedia`
+  must be stubbed or the desktop path runs: `__TESTS__/helpers/fakeMatchMedia.ts` (390 for a phone, 1440 for a desktop). **Lesson:** before inventing a layout, find the page that already solved it.
+  `AgentSources` (Agents → Tools → HTTP sources) got the same from `md`: the first source opens (`router.replace` to `?source=`) on load when none is open, and `back()` (remove, give up a new one) opens the next. It is not a route watcher: that hijacked navigation away (pitfall in `architecture/pitfalls.md`). A phone starts on the list.
   A visual spec that asserts "nothing is open" fails on desktop after this. Playwright's summary lists `1 failed` *above* `11 passed`: `tail -2` showed only the failed
   test's name and the passed count, which read as a pass. Use `tail -6`, or the exit code; the runner does not hide failures.

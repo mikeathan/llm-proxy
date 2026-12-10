@@ -297,60 +297,12 @@ func (m *DataManager) loadAppConfig() error {
 // c's explicit values intact. Pointer fields are merged by value when c's is nil
 // but d's is non-nil.
 func mergeAppConfigDefaults(d, c models.AppConfig) models.AppConfig {
-	if c.Server.Bind == "" {
-		c.Server.Bind = d.Server.Bind
-	}
-	if c.Server.ModelHost == "" {
-		c.Server.ModelHost = d.Server.ModelHost
-	}
-	if c.Server.IdleTimeoutSecs == 0 {
-		c.Server.IdleTimeoutSecs = d.Server.IdleTimeoutSecs
-	}
-	if c.WorkspacesDir == "" {
-		c.WorkspacesDir = d.WorkspacesDir
-	}
-	// Merge Metrics field-by-field so a partially-populated section (e.g. gpu
-	// provider cleared but binary/sysfs configured) never clobbers persisted
-	// values with the whole default struct.
-	if c.Metrics.GPU.Provider == "" {
-		c.Metrics.GPU.Provider = d.Metrics.GPU.Provider
-	}
-	if c.Metrics.GPU.Binary == "" {
-		c.Metrics.GPU.Binary = d.Metrics.GPU.Binary
-	}
-	if c.Metrics.GPU.Index == 0 {
-		c.Metrics.GPU.Index = d.Metrics.GPU.Index
-	}
-	if c.Metrics.GPU.SysfsPath == "" {
-		c.Metrics.GPU.SysfsPath = d.Metrics.GPU.SysfsPath
-	}
-	if c.Metrics.GPUSampleIntervalSec == 0 {
-		c.Metrics.GPUSampleIntervalSec = d.Metrics.GPUSampleIntervalSec
-	}
-	if c.Metrics.GPUSmoothingAlpha == 0 {
-		c.Metrics.GPUSmoothingAlpha = d.Metrics.GPUSmoothingAlpha
-	}
-	// Section is "absent" only when the document had no sandboxing block AND no
-	// field carries a value (a programmatically built config counts as present).
-	if !c.Sandboxing.SectionPresent && reflect.DeepEqual(c.Sandboxing, models.HostSandboxingConfig{}) {
-		// Section absent (legacy file without a sandboxing block): take the
-		// defaults wholesale. The *bool fields (Filesystem/Network) stay
-		// nil = undecided, and the accessors resolve them (plan D6). An
-		// explicit `enabled: false` section takes the per-key branch below and
-		// survives the reload.
-		c.Sandboxing = d.Sandboxing
-	} else {
-		// Per-key backfill mirroring Metrics: an absent/zero numeric must not
-		// force the whole section to defaults (which would also discard an
-		// explicit `enabled: false`). 0 is "unset" for these two by design;
-		// EgressProxy 0 means off, so it needs no default.
-		if c.Sandboxing.MaxStorageGB == 0 {
-			c.Sandboxing.MaxStorageGB = d.Sandboxing.MaxStorageGB
-		}
-		if c.Sandboxing.MaxMemoryMB == 0 {
-			c.Sandboxing.MaxMemoryMB = d.Sandboxing.MaxMemoryMB
-		}
-	}
+	fillZero(&c.Server.Bind, d.Server.Bind)
+	fillZero(&c.Server.ModelHost, d.Server.ModelHost)
+	fillZero(&c.Server.IdleTimeoutSecs, d.Server.IdleTimeoutSecs)
+	fillZero(&c.WorkspacesDir, d.WorkspacesDir)
+	backfillMetrics(&c.Metrics, d.Metrics)
+	backfillSandboxing(&c.Sandboxing, d.Sandboxing)
 	if c.Memory == nil {
 		c.Memory = d.Memory
 	}
@@ -361,6 +313,45 @@ func mergeAppConfigDefaults(d, c models.AppConfig) models.AppConfig {
 		c.Scheduler = d.Scheduler
 	}
 	return c
+}
+
+// fillZero sets *dst to def when *dst holds the zero value, leaving an explicit value alone.
+func fillZero[T comparable](dst *T, def T) {
+	var zero T
+	if *dst == zero {
+		*dst = def
+	}
+}
+
+// backfillMetrics merges Metrics field-by-field so a partially-populated section (e.g. gpu provider cleared but
+// binary/sysfs configured) never clobbers persisted values with the whole default struct.
+func backfillMetrics(c *models.MetricsConfig, d models.MetricsConfig) {
+	fillZero(&c.GPU.Provider, d.GPU.Provider)
+	fillZero(&c.GPU.Binary, d.GPU.Binary)
+	fillZero(&c.GPU.Index, d.GPU.Index)
+	fillZero(&c.GPU.SysfsPath, d.GPU.SysfsPath)
+	fillZero(&c.GPUSampleIntervalSec, d.GPUSampleIntervalSec)
+	fillZero(&c.GPUSmoothingAlpha, d.GPUSmoothingAlpha)
+}
+
+// backfillSandboxing: the section is "absent" only when the document had no sandboxing block AND no field carries a
+// value (a programmatically built config counts as present).
+func backfillSandboxing(c *models.HostSandboxingConfig, d models.HostSandboxingConfig) {
+	if !c.SectionPresent && reflect.DeepEqual(*c, models.HostSandboxingConfig{}) {
+		// Section absent (legacy file without a sandboxing block): take the
+		// defaults wholesale. The *bool fields (Filesystem/Network) stay
+		// nil = undecided, and the accessors resolve them (plan D6). An
+		// explicit `enabled: false` section takes the per-key branch below and
+		// survives the reload.
+		*c = d
+		return
+	}
+	// Per-key backfill mirroring Metrics: an absent/zero numeric must not
+	// force the whole section to defaults (which would also discard an
+	// explicit `enabled: false`). 0 is "unset" for these two by design;
+	// EgressProxy 0 means off, so it needs no default.
+	fillZero(&c.MaxStorageGB, d.MaxStorageGB)
+	fillZero(&c.MaxMemoryMB, d.MaxMemoryMB)
 }
 
 func (m *DataManager) System() *SystemConfigView       { return m.systemView }

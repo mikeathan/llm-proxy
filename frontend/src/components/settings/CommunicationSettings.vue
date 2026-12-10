@@ -46,7 +46,7 @@ const CONNECTOR_TYPES = [
   { value: TYPE_EMAIL, label: "Email" },
 ]
 const EMPTY_FORM: ConnectorForm = {
-  name: "", type: TYPE_TELEGRAM, chat_id: "", workspace_id: "", token: "", webhook_token: "",
+  name: "", type: TYPE_TELEGRAM, chat_id: "", workspace_id: "", continuity_hours: "", owner_user_id: "", remote_approvals: "", token: "", webhook_token: "",
   host: "", port: "", security: "tls", username: "", from: "", to: "",
 }
 const EMAIL_SETTING_KEYS = ["host", "port", "security", "username", "from", "to"] as const
@@ -105,7 +105,31 @@ const nameHint = computed(() => {
     : "A label you choose, e.g. my-telegram. The app uses it in the webhook URL; it does not need to match your Telegram bot name."
 })
 const nameTaken = computed(() => !isEditing.value && form.value.name.trim() in connectors.value)
-const canSubmit = computed(() => !!form.value.name.trim() && !nameTaken.value)
+// The server reads anything but a whole number of hours from 1 to 72 as "off" (and caps a larger one), so the form says so
+// instead of saving a value that quietly does something else.
+const MAX_CONTINUITY_HOURS = 72
+const continuityError = computed(() => {
+  const hours = form.value.continuity_hours.trim()
+  if (isEmailForm.value || !hours) return ""
+  const n = Number(hours)
+  return /^\d+$/.test(hours) && n >= 1 && n <= MAX_CONTINUITY_HOURS ? "" : `Use a whole number of hours from 1 to ${MAX_CONTINUITY_HOURS}, or leave it empty.`
+})
+// The server accepts a message from a group only from owner_user_id (a group's chat ID names every member), so a group
+// connector without one would receive nothing: the form says so instead of saving it.
+const ownerUserError = computed(() => {
+  if (isEmailForm.value) return ""
+  const owner = form.value.owner_user_id.trim()
+  if (owner) return /^\d+$/.test(owner) ? "" : "Use digits only: the number Telegram shows for your account."
+  return form.value.chat_id.trim().startsWith("-") ? "A group chat needs an owner user ID: without it nobody in the group is let through." : ""
+})
+// Approvals go to a private chat only: a group's members would all read the tool and the request, and the owner user ID limits who can
+// press, not who can read. The server skips a group connector too; the form says so instead of saving a switch that does nothing.
+const approvalsError = computed(() =>
+  !isEmailForm.value && form.value.remote_approvals === "on" && form.value.chat_id.trim().startsWith("-")
+    ? "Approvals are sent to a private chat only: everyone in a group would read the request. Turn this off, or use a private chat ID."
+    : "",
+)
+const canSubmit = computed(() => !!form.value.name.trim() && !nameTaken.value && !continuityError.value && !ownerUserError.value && !approvalsError.value)
 
 onMounted(async () => {
   for (const name of connectorNames.value) {
@@ -132,6 +156,9 @@ function editConnector(name: string) {
     type: cfg.type,
     chat_id: cfg.settings?.chat_id ?? "",
     workspace_id: cfg.settings?.workspace_id ?? "",
+    continuity_hours: cfg.settings?.continuity_hours ?? "",
+    owner_user_id: cfg.settings?.owner_user_id ?? "",
+    remote_approvals: cfg.settings?.remote_approvals ?? "",
     ...Object.fromEntries(EMAIL_SETTING_KEYS.map((key) => [key, cfg.settings?.[key] ?? EMPTY_FORM[key]])),
   }
   showForm.value = true
@@ -173,6 +200,9 @@ function telegramSettings(existing: ConnectorConfig | undefined): Record<string,
   const settings: Record<string, string> = {}
   if (form.value.chat_id) settings.chat_id = form.value.chat_id
   if (form.value.workspace_id) settings.workspace_id = form.value.workspace_id
+  if (form.value.continuity_hours.trim()) settings.continuity_hours = form.value.continuity_hours.trim()
+  if (form.value.owner_user_id.trim()) settings.owner_user_id = form.value.owner_user_id.trim()
+  if (form.value.remote_approvals === "on") settings.remote_approvals = "on"
   if (form.value.webhook_token) settings.webhook_token = form.value.webhook_token
   else if (isEditing.value && existing?.settings?.webhook_token) settings.webhook_token = existing.settings.webhook_token
   else if (settings.workspace_id) settings.webhook_token = newWebhookSecret()
@@ -371,14 +401,29 @@ const COLUMNS: DataTableColumn<string>[] = [
             @update:form="form = $event"
           />
           <template v-else>
-          <FormField label="Chat ID" hint="The destination chat, e.g. 987654321 or -1001234567890 for a group. This is separate from the bot token and its numeric prefix.">
+          <FormField label="Chat ID" hint="The destination chat, e.g. 987654321 for you alone, or -1001234567890 for a group (a group also needs the owner user ID below). This is separate from the bot token and its numeric prefix.">
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.chat_id" :aria-describedby="describedBy" type="text" class="form-control font-mono" autocomplete="off" />
+            </template>
+          </FormField>
+          <FormField label="Owner user ID" :error="ownerUserError" hint="The Telegram user whose messages are let through. Required for a group chat, where every member is in the chat; optional for a private chat. If a message is dropped, the backend log names the sender's user ID.">
+            <template #default="{ id, describedBy }">
+              <input :id="id" v-model="form.owner_user_id" :aria-describedby="describedBy" type="text" inputmode="numeric" class="form-control font-mono" autocomplete="off" />
             </template>
           </FormField>
           <FormField label="Workspace for inbound messages" hint="Optional. Enter an existing workspace ID where incoming messages should run. Leave blank for outgoing notifications only.">
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.workspace_id" :aria-describedby="describedBy" type="text" class="form-control font-mono" autocomplete="off" />
+            </template>
+          </FormField>
+          <FormField label="Keep one conversation going for (hours)" :error="continuityError" hint="Optional, 1 to 72. A message sent within this many hours of the last one continues the same conversation (the same chat on any of the workspace's Telegram bots); send /new to start afresh. Leave empty and every message starts a new conversation.">
+            <template #default="{ id, describedBy }">
+              <input :id="id" v-model="form.continuity_hours" :aria-describedby="describedBy" type="text" inputmode="numeric" class="form-control font-mono" autocomplete="off" />
+            </template>
+          </FormField>
+          <FormField label="Approve blocked tool calls from this chat" :error="approvalsError" hint="When a guardrail blocks something the agent wants to run in this workspace, send the question here with Approve once, Deny and Always allow buttons. The tool, its reason and a shortened request are sent to Telegram (a request that looks like it holds a secret is left out). The web prompt still works; whichever answers first wins. Needs the workspace above and a webhook secret, and an owner user ID in a group.">
+            <template #default="{ id, describedBy }">
+              <BaseToggle :id="id" :model-value="form.remote_approvals === 'on'" :described-by="describedBy" label="Approve blocked tool calls from this chat" @update:model-value="form.remote_approvals = $event ? 'on' : ''" />
             </template>
           </FormField>
           <FormField label="Bot token" :hint="isEditing ? 'Paste the full BotFather token, including the colon, to replace it. Leave empty to keep the stored token.' : 'Paste the full token from @BotFather, including the colon: 123456789:example-token. Stored encrypted when you save.'">

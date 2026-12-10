@@ -62,4 +62,15 @@ describe('ExposurePanel', () => {
     await flushPromises()
     expect(w.get('[data-test="exposure-error"]').text()).toContain('boom')
   })
+
+  it('shows each registered webhook with what the server knows, and says when the address cannot work', async () => {
+    const w = await show(exposure({ webhooks: { inbound: 2, with_secret: 2, connectors: [
+      { name: 'good', address: 'https://bot.example.com/api/v1/webhooks/good', last_delivery: '2026-12-10T12:00:00Z', verified: { at: '2026-12-10T12:01:00Z', pending: 0, buttons: false } },
+      { name: 'lan', address: 'http://192.168.1.5/api/v1/webhooks/lan', address_problem: 'needs_https' },
+    ] } }))
+    const lines = w.findAll('[data-test="exposure-webhook"]').map((l) => l.text())
+    expect(lines[0]).toContain('last message')
+    expect(lines[0]).toContain('approval buttons need Register again')
+    expect(lines[1]).toContain('Telegram needs an https:// address')
+  })
 })

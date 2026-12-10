@@ -86,6 +86,7 @@ type HandlerSet struct {
 // wireHandlers constructs all HTTP handler types from AppServices + Dispatcher.
 func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildinfo.Info) *HandlerSet {
 	hs := &HandlerSet{}
+	webhookActivity := handlers.NewWebhookActivity() // the one record the webhook, Verify and the Exposure card share
 	if s.auth != nil {
 		trusted := func() []string { return s.AppCtx.GetSystem().Server.TrustedProxies }
 		warnInvalidTrustedProxies(trusted())
@@ -99,6 +100,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 			Registry:       s.AppCtx.GetRegistry,
 			Host:           s.AppCtx.HostSettings,
 			TrustedProxies: trusted,
+			Activity:       webhookActivity,
 		})
 	}
 	ownerZone := func() string { return s.AppCtx.GetSettings().Reminders.Effective().Timezone }
@@ -213,12 +215,15 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 
 	registry := buildCommands(s, disp)
 	hs.Commands = handlers.NewCommandHandlers(registry, ownerZone)
+	hs.Admin.Commands = registry // Register also sets the Telegram command menu from these
+	hs.Admin.Activity = webhookActivity
 	var automationEvents *eventbus.Bus
 	if disp != nil {
 		automationEvents = disp.Events()
 	}
 	hs.ConnectorTest = &handlers.ConnectorTestHandler{Registry: s.AppCtx.GetRegistry, CommTools: commTools}
 	hs.Webhook = &handlers.WebhookHandler{
+		Activity:         webhookActivity,
 		Commands:         registry,
 		Registry:         s.AppCtx.GetRegistry,
 		Persistence:      s.Persistence(),
@@ -234,6 +239,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 		LockedDown:    s.AppCtx.LockedDown,
 		Root:          s.AppCtx.RootContext,
 	}
+	hs.Webhook.Approvals = s.buttonPresses()
 
 	return hs
 }

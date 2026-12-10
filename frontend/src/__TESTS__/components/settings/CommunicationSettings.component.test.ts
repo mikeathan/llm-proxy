@@ -226,6 +226,132 @@ describe('CommunicationSettings', () => {
     expect(connectorsNow().tg?.settings.webhook_token).toBe('replacement-secret')
   })
 
+  describe('remote approvals (blocked tool calls asked about on the phone)', () => {
+    it('is off by default, turns on and off, and survives an edit of another field', async () => {
+      const { w, button, connectorsNow } = await mountCommunication({ tg: { ...TELEGRAM, settings: { ...TELEGRAM.settings, webhook_token: 's' } } })
+      await button(/^edit tg$/i).trigger('click')
+      const toggle = () => fieldByLabel(w, /approve blocked tool calls/i)
+      expect((toggle().element as HTMLInputElement).checked).toBe(false)
+      await toggle().setValue(true)
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings.remote_approvals).toBe('on')
+      await button(/^edit tg$/i).trigger('click')
+      expect((toggle().element as HTMLInputElement).checked).toBe(true)
+      await fieldByLabel(w, /chat id/i).setValue('99')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings.remote_approvals).toBe('on')
+      await button(/^edit tg$/i).trigger('click')
+      await toggle().setValue(false)
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings).not.toHaveProperty('remote_approvals')
+    })
+
+    it('is a Telegram setting: an email connector has none', async () => {
+      const { w, button } = await mountCommunication()
+      await button(/add connector/i).trigger('click')
+      expect(w.text()).toMatch(/approve blocked tool calls/i)
+      await w.get('select').setValue('email')
+      expect(w.text()).not.toMatch(/approve blocked tool calls/i)
+    })
+  })
+
+  describe('owner user ID (a group chat lets every member in, so it names the one user who may use the bot)', () => {
+    it('keeps the stored owner user ID when another field is edited, and saves a new one', async () => {
+      const cfg = { ...TELEGRAM, settings: { ...TELEGRAM.settings, chat_id: '-1001', webhook_token: 's', owner_user_id: '5' } }
+      const { w, button, connectorsNow } = await mountCommunication({ tg: cfg })
+      await button(/^edit tg$/i).trigger('click')
+      expect((fieldByLabel(w, /owner user id/i).element as HTMLInputElement).value).toBe('5')
+      await fieldByLabel(w, /workspace for inbound/i).setValue('other')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings.owner_user_id).toBe('5')
+      await button(/^edit tg$/i).trigger('click')
+      await fieldByLabel(w, /owner user id/i).setValue('9')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings.owner_user_id).toBe('9')
+    })
+
+    it('is required for a group chat (a negative ID) and optional for a private chat', async () => {
+      const { w, button, connectorsNow } = await mountCommunication({ tg: { ...TELEGRAM, settings: { ...TELEGRAM.settings, webhook_token: 's' } } })
+      await button(/^edit tg$/i).trigger('click')
+      await fieldByLabel(w, /chat id/i).setValue('-1001')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings.chat_id).toBe('42')
+      expect(w.text()).toMatch(/group.*owner user id/i)
+      await fieldByLabel(w, /owner user id/i).setValue('5')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings).toMatchObject({ chat_id: '-1001', owner_user_id: '5' })
+    })
+
+    it('refuses an owner user ID that is not a number', async () => {
+      const { w, button, connectorsNow } = await mountCommunication({ tg: { ...TELEGRAM, settings: { ...TELEGRAM.settings, webhook_token: 's' } } })
+      await button(/^edit tg$/i).trigger('click')
+      await fieldByLabel(w, /owner user id/i).setValue('me')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings).not.toHaveProperty('owner_user_id')
+      expect(w.text()).toMatch(/digits/i)
+    })
+  })
+
+  describe('approvals from the phone go to a private chat only', () => {
+    it('refuses to save the switch for a group chat, even with an owner user ID, and says why', async () => {
+      const { w, button, connectorsNow } = await mountCommunication({ tg: { ...TELEGRAM, settings: { ...TELEGRAM.settings, webhook_token: 's' } } })
+      await button(/^edit tg$/i).trigger('click')
+      await fieldByLabel(w, /chat id/i).setValue('-1001234')
+      await fieldByLabel(w, /owner user id/i).setValue('7')
+      await fieldByLabel(w, /approve blocked tool calls/i).setValue(true)
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings).not.toHaveProperty('remote_approvals')
+      expect(w.text()).toMatch(/private chat only/i)
+    })
+  })
+
+  describe('conversation continuity (hours a Telegram conversation stays open)', () => {
+    it('shows the stored window, keeps it when another field is edited, and saves a new one', async () => {
+      const cfg = { ...TELEGRAM, settings: { ...TELEGRAM.settings, webhook_token: 's', continuity_hours: '6' } }
+      const { w, button, connectorsNow } = await mountCommunication({ tg: cfg })
+      await button(/^edit tg$/i).trigger('click')
+      expect((fieldByLabel(w, /keep one conversation/i).element as HTMLInputElement).value).toBe('6')
+      await fieldByLabel(w, /chat id/i).setValue('99')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings.continuity_hours).toBe('6')
+      await button(/^edit tg$/i).trigger('click')
+      await fieldByLabel(w, /keep one conversation/i).setValue('12')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings.continuity_hours).toBe('12')
+    })
+
+    it('leaves the setting out when the field is empty, which turns continuity off', async () => {
+      const cfg = { ...TELEGRAM, settings: { ...TELEGRAM.settings, webhook_token: 's', continuity_hours: '6' } }
+      const { w, button, connectorsNow } = await mountCommunication({ tg: cfg })
+      await button(/^edit tg$/i).trigger('click')
+      await fieldByLabel(w, /keep one conversation/i).setValue('')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings).not.toHaveProperty('continuity_hours')
+    })
+
+    it('refuses anything but a whole number of hours from 1 to 72, and says why', async () => {
+      const { w, button, connectorsNow } = await mountCommunication({ tg: { ...TELEGRAM, settings: { ...TELEGRAM.settings, webhook_token: 's' } } })
+      await button(/^edit tg$/i).trigger('click')
+      for (const bad of ['0', '73', '6.5', 'abc', '-2']) {
+        await fieldByLabel(w, /keep one conversation/i).setValue(bad)
+        await w.get('form').trigger('submit')
+        expect(connectorsNow().tg?.settings, bad).not.toHaveProperty('continuity_hours')
+        expect(w.text(), bad).toMatch(/whole number of hours from 1 to 72/i)
+      }
+      await fieldByLabel(w, /keep one conversation/i).setValue('72')
+      await w.get('form').trigger('submit')
+      expect(connectorsNow().tg?.settings.continuity_hours).toBe('72')
+    })
+
+    it('is a Telegram field: an email connector has none', async () => {
+      const { w, button } = await mountCommunication()
+      await button(/add connector/i).trigger('click')
+      expect(w.text()).toMatch(/keep one conversation/i)
+      await w.get('select').setValue('email')
+      expect(w.text()).not.toMatch(/keep one conversation/i)
+    })
+  })
+
   describe('webhook secret (an inbound connector without one receives nothing)', () => {
     const SECRET = /^[0-9a-f]{64}$/
 
