@@ -174,7 +174,7 @@ const updateConfigValue = (value: GlobalConfig) => {
           </div>
 
           <div v-show="activeTab === 'agents'">
-            <AgentsSettings @dirty-change="draftDirty.agents = $event" />
+            <AgentsSettings :active="activeTab === 'agents'" @dirty-change="draftDirty.agents = $event" />
           </div>
 
           <div v-show="activeTab === 'stacks'">

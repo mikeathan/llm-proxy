@@ -56,7 +56,8 @@ test('Agents · Tools lists the sources as a rail and opens one beside it, and k
     '/sources/test': { ok: true, read: 'summary', answer: { queries: { blocked: 1234, percent_blocked: 12.5 } }, values: [{ label: 'Blocked', value: 1234 }, { label: 'Share', value: 12.5, unit: '%' }], sample: '{"queries":{"blocked":1234}}' } } })
   await page.goto('agents/tools?section=sources')
   await expect(page.locator('[data-test="source-rail-item"]')).toHaveCount(2)
-  await expect(page.locator('[data-test="source-form"]')).toHaveCount(0)
+  // A desktop opens the first source beside the rail; a phone starts on the list alone.
+  await expect(page.locator('[data-test="source-form"]')).toHaveCount(info.project.name === 'desktop' ? 1 : 0)
   await lookAt(page, info, 'agents-sources-list', true)
   await page.locator('[data-test="source-rail-item"]').first().click()
   await expect(page.locator('[data-test="source-form"] h3')).toHaveText('pihole')

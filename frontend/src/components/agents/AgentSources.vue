@@ -14,6 +14,7 @@ import { usePanelTemplates } from "../../composables/agents/usePanelTemplates"
 import { useSourceDraftHandoff } from "../../composables/agents/useSourceDraftHandoff"
 import { useUndoOffer } from "../../composables/agents/useUndoOffer"
 import { useAskPanel } from "../../composables/ui/useAskPanel"
+import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
 import { useUnsavedChangesGuard } from "../../composables/ui/useUnsavedChangesGuard"
 import { useConfirm } from "../../composables/ui/useConfirm"
@@ -41,6 +42,11 @@ const templates = usePanelTemplates()
 const { ask } = useAskPanel()
 const { lastWorkspace } = useLastWorkspace()
 
+// From `md` the list and the open source sit side by side, so one is open, as in Models and the Traffic devices: the first source on load, unless the
+// address names one, and again when the open one is removed. A phone starts on the list.
+const { breakpoint } = useResponsiveLayout()
+const sideBySide = computed(() => breakpoint.value !== "base" && breakpoint.value !== "sm")
+
 const NEW = "new"
 const selected = computed(() => (typeof route.query.source === "string" ? route.query.source : ""))
 const adding = computed(() => selected.value === NEW)
@@ -67,12 +73,22 @@ watch(list, () => { if (!dirty.value) start(fresh()) })
 onMounted(async () => {
   await m.load()
   const draft = handoff.take()
-  if (!draft) return start(fresh())
+  if (!draft) {
+    const first = list.value[0]
+    if (sideBySide.value && !selected.value && first) await router.replace(toAgentsTools("sources", first.name))
+    return start(fresh())
+  }
   const saved = list.value.find((s) => s.name === draft.name)
   await router.replace(toAgentsTools("sources", saved ? saved.name : NEW))
   await nextTick()
   start(fresh())
   form.value = { ...formOf(draft), secret: "" }
+})
+
+// Back to the list (a removed source) leaves nothing named; side by side that opens the first one again.
+watch(selected, (now) => {
+  const first = list.value[0]
+  if (!now && sideBySide.value && first) void router.replace(toAgentsTools("sources", first.name))
 })
 
 const back = () => void router.push(toAgentsTools("sources"))

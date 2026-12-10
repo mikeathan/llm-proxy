@@ -1,9 +1,9 @@
 ---
 id: SPEC-012
 title: Prompt Profiles
-version: "1.13"
+version: "1.14"
 status: draft
-last_updated: 2026-12-04
+last_updated: 2026-12-10
 constitution_references: [II.13, II.3]
 related_specs: [SPEC-001, SPEC-004, SPEC-007, SPEC-011]
 supersedes:
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **1.14 (2026-12-10, v0.200.1)** — **Settings → Agents on a desktop** opens an agent beside the list when none is open (the default for chats, else the first; again after
+  a delete or a closed draft), as the Models page keeps a provider open; the list is a bordered rail. Opening only reads, so it is never an edit. A phone starts on the list
+  and shows one pane at a time. The section fetches only while it is the visible one. No change to the profile contract.
 - **1.13 (2026-12-04, v0.163.2)** — the General profile says a tool's answer is never copied into a file, script or the shell to reshape it (vertex: 99 movies retyped into a file, then an `rm` approval).
 
 - **1.12 (2026-12-03)** — `top_processes` joins the `system` category (ADR-0103): a read-only look at what uses this computer's CPU and memory, by process name only. Hidden in an unattended run and in a connector chat, and dropped on a small window; offered by every profile that offers the `system` category.
