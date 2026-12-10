@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "@types/node": "^24.10.1",
+    "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-vue": "^6.0.2",
     "@vitest/coverage-v8": "^5.1.2",
