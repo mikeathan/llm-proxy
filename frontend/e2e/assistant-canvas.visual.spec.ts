@@ -96,6 +96,30 @@ test('a solar system written as a bare list draws as an image', async ({ page },
   await lookAt(image, info, 'solar-system')
 })
 
+// Math in a Mermaid diagram goes through KaTeX, which mermaid 11 asks for at ^0.16 and package.json overrides to a fixed 0.18
+// (learnings/admin-ui.md, 2026-12-10). A sequence diagram is used because its messages call KaTeX even with htmlLabels off (a
+// flowchart label does so only with HTML labels, which renderMermaid turns off). The diagram must still draw, and the KaTeX chunk
+// must really load, or the check proves nothing.
+test('a diagram with a math label draws through KaTeX', async ({ page }) => {
+  const answer = 'A formula.\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant A as Agent\n  U->>A: $$x^2 + y^2 = z^2$$\n```'
+  await mockAdminApi(page, {
+    answers: {
+      '/dispatcher/workspaces': [{ id: WORKSPACE }],
+      [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'math', updated_at: '2026-12-10T06:00:00Z', source: 'manual' }],
+      [`/conversation/sessions/${WORKSPACE}/${CONV}`]: { ...HISTORY, history: [HISTORY.history[0], HISTORY.history[1], { role: 'assistant', content: answer }] },
+      '/active-runs': { holders: [], queued: [], lanes: [] },
+    },
+  })
+  const katexLoaded = page.waitForResponse((r) => /\/katex[^/]*\.js(\?|$)/.test(r.url()) && r.ok(), { timeout: 30_000 })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
+  await katexLoaded
+  const image = page.locator('[data-test="canvas-view"] img')
+  await expect(image).toHaveCount(1, { timeout: 30_000 })
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 30_000 }).toBe(true)
+  await expect(page.locator('[data-test="canvas-problem"]')).toHaveCount(0)
+})
+
 // A scene on screen is live (ADR-0127): a real WebGL canvas, dragged and turned in a real browser without an error (reduced motion keeps it still for the screenshots).
 test('a scene on screen is live, can be dragged and turned, and raises no error', async ({ page }) => {
   const errors: string[] = []

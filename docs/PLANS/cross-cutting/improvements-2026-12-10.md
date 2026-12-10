@@ -45,6 +45,21 @@ belongs to the owner). The owner then approved the dependency bump and Dependabo
 | **`ENFORCE_GOVULNCHECK: "true"`**: govulncheck finds nothing in any of the 8 modules; grype is down to 2 matches (`katex` low, an `x/crypto` advisory without a severity) and passes `--fail-on high`. | both scans in enforcing mode over an export of the working tree |
 | **`.github/dependabot.yml`**: weekly (Monday 05:47 UTC) for `gomod` (8 directories), `npm` (frontend), `github-actions`; minor and patch grouped per ecosystem, majors on their own. | not run on GitHub yet |
 
+## Phase 1c: frontend `npm audit` (built 2026-12-10, after #407 merged; uncommitted)
+
+The owner asked for the frontend packages to be updated with `npm audit` once #407 was deployed. Before: 10 findings (2 low,
+8 moderate), none high, so grype had passed them. After: 5 moderate, all unreachable. Reasons and drop conditions are in
+`learnings/admin-ui.md` (2026-12-10).
+
+| Change | Check |
+|--------|-------|
+| `npm audit fix` plus `npm update` within the existing ranges: vue 3.5.47, vue-router 4.6.5, marked 18.4.1, cronstrue 3.67.0, vite 7.3.8, @vitejs/plugin-vue 6.1.1, @vue/test-utils 2.6.0, vue-tsc 3.4.1, vite-svg-loader 5.1.3, autoprefixer, postcss, typescript-eslint, @types/node. This is Dependabot #413 without `@playwright/test` 1.65 (a new Chromium can move all visual baselines; it gets a change of its own) and without `@vue/tsconfig` 0.9 (outside `^0.8`). | `npm test` 4346 passed (same as the baseline); `npm run build` passed; `npm run test:visual` 580 passed, 28 skipped |
+| `overrides`: `mermaid > katex ^0.18.11` (reachable from a sequence diagram's `$$…$$`) and `svgo > css-select ^7, css-what ^8.1` (build-time icons only). | new visual test "a diagram with a math label draws through KaTeX" (desktop + mobile); `npm ls --all` exits 0; katex chunk 261.31 → 261.85 KB |
+| Left: glob, minimatch, editorconfig under `@vue/test-utils > js-beautify`. test-utils bundles the code it uses, and those load only from the js-beautify CLI. Overriding them left an `invalid` tree. | grype 0.122.1 over `frontend/`: no vulnerabilities |
+
+Side effect: the main chunk grew 702.17 → 726.43 KB (gzip 236.27 → 244.00), mostly marked, cronstrue and Vue. This bears on item 5 below.
+`js-beautify` 2 pulls `abbrev` 5, which wants Node ≥22. That is only an `EBADENGINE` warning on a Node 20 machine; CI uses Node 24.
+
 ## Phase 2: the Newsroom on a phone (built)
 
 Measured first at 390 px with invented data shaped like the server's (Playwright, full-page screenshots), then fixed. Each change
@@ -98,9 +113,19 @@ applies on a phone only (`max-sm:` / `sm:hidden`) unless noted.
 
 ## Remaining Work
 
-- [ ] Owner: review phases 1 and 2, then branch, commit and PR (nothing is committed). ADR-0131 is `proposed` until that merge.
+- [x] Phases 1, 1b and 2 merged in #407 (v0.199.0) and deployed, as the owner reported on 2026-12-10.
+- [ ] Owner: review phase 1c (frontend `npm audit`, uncommitted on `main`'s working tree), then branch, commit and PR. Once it is
+  on `main`, Dependabot #413 is superseded except for `@playwright/test` and `@vue/tsconfig`.
+- [ ] ADR-0131 still reads `proposed`; set it to `accepted` now that #407 has merged (close-out pass).
 - [x] The bump and Dependabot, approved 2026-12-10 (phase 1b); grype enforces.
 - [x] The `mcp-go` v1 upgrade, approved 2026-12-10; both scans enforce.
 - [ ] Owner, after deploy: the MCP live check (item 1).
-- [ ] After the merge: read the first Security run and the first Dependabot PRs (item 2).
+- [x] After the merge: read the first Security runs and the first Dependabot PRs (item 2, 2026-12-10). Dependabot opened #408–#417.
+  grype took 1m36s on a PR run. Every scan passed except on **#412** (the Go group). Its backend build fails with
+  `go: updates to go.mod needed; go mod tidy`, so govulncheck exits 1, which means the scan failed, not that it found anything.
+  Dependabot did not tidy across this multi-module layout, and this may recur on every weekly Go group PR.
+- [ ] Next (owner's call, each its own change): the #412 bumps done locally with `go mod tidy` and the backend gates; #408 and #410
+  together (upload and download artifact majors must match); `@playwright/test` 1.65 with a baseline review. **Close #417 (mermaid 12)**
+  for the P3 measurement (`learnings/admin-ui.md`: 197 → 658 KB gzip at first draw), and add a Dependabot `ignore` for mermaid
+  majors (a CI config change, so ask first). The majors #414–#416 (eslint 10, Tailwind 4, coverage-v8 5) are the owner's call.
 - [ ] Items 3 to 5, when wanted.
