@@ -157,11 +157,17 @@ func (p *OpenAICompatibleProvider) fetchModels(ctx context.Context) ([]models.Pr
 		return nil, err
 	}
 
-	// Parse each model's capabilities via the alias-list walker (§2.10 #2):
-	// context_length / top_provider.{context_length,max_completion_tokens} /
-	// pricing — one parser across every provider's JSON shape.
+	out := parseModelEntries(data.Data)
+	p.applyServingContext(ctx, out)
+	return out, nil
+}
+
+// parseModelEntries reads each model's capabilities via the alias-list walker (§2.10 #2):
+// context_length / top_provider.{context_length,max_completion_tokens} / pricing — one parser across every
+// provider's JSON shape. An entry that is not a JSON object is skipped.
+func parseModelEntries(raws []json.RawMessage) []models.ProviderModelInfo {
 	var out []models.ProviderModelInfo
-	for _, raw := range data.Data {
+	for _, raw := range raws {
 		var node map[string]any
 		if err := json.Unmarshal(raw, &node); err != nil {
 			continue
@@ -181,36 +187,40 @@ func (p *OpenAICompatibleProvider) fetchModels(ctx context.Context) ([]models.Pr
 		}
 		out = append(out, info)
 	}
+	return out
+}
 
-	// /slots probe (llama.cpp serving context n_ctx) recovers the REAL serving
-	// window for local workloads.  It runs for effective-local endpoints (§3.4)
-	// AND for any listing that serves local llama.cpp workloads — a REMOTE
-	// llama.cpp host (not loopback/modelHost) is still a local workload when the
-	// listing itself carries the llama.cpp fingerprint (owned_by "llamacpp" /
-	// meta.n_ctx_train) or a .gguf artifact id.  Cloud catalogs never match,
-	// preserving the wasted-calls fix.  The probe result OVERRIDES the
-	// training-derived ContextLength (n_ctx_train): /slots n_ctx is the actual
-	// server window the local budget must key on (SPEC-005 priority 1), and it
-	// is carried on Meta.Nctx so discovery forwards the serving context.
+// applyServingContext runs the /slots probe (llama.cpp serving context n_ctx) that recovers the REAL serving window
+// for local workloads.  It runs for effective-local endpoints (§3.4)
+// AND for any listing that serves local llama.cpp workloads — a REMOTE
+// llama.cpp host (not loopback/modelHost) is still a local workload when the
+// listing itself carries the llama.cpp fingerprint (owned_by "llamacpp" /
+// meta.n_ctx_train) or a .gguf artifact id.  Cloud catalogs never match,
+// preserving the wasted-calls fix.  The probe result OVERRIDES the
+// training-derived ContextLength (n_ctx_train): /slots n_ctx is the actual
+// server window the local budget must key on (SPEC-005 priority 1), and it
+// is carried on Meta.Nctx so discovery forwards the serving context.
+func (p *OpenAICompatibleProvider) applyServingContext(ctx context.Context, out []models.ProviderModelInfo) {
 	local := p.isEffectiveLocal(p.effectiveBaseURL())
-	if local || anyEntryServesLocalWorkload(out) {
-		if slotCtx := p.fetchSlotsContext(ctx, p.effectiveBaseURL()); slotCtx > 0 {
-			for i := range out {
-				// A listing can mix llama.cpp servers with cloud providers behind
-				// one proxy; the serving window belongs to the llama.cpp entries.
-				if !local && (out[i].Meta == nil || out[i].Meta.Serving == "") {
-					continue
-				}
-				out[i].ContextLength = slotCtx
-				if out[i].Meta == nil {
-					out[i].Meta = &models.ModelMeta{}
-				}
-				out[i].Meta.Nctx = slotCtx
-			}
-		}
+	if !local && !anyEntryServesLocalWorkload(out) {
+		return
 	}
-
-	return out, nil
+	slotCtx := p.fetchSlotsContext(ctx, p.effectiveBaseURL())
+	if slotCtx <= 0 {
+		return
+	}
+	for i := range out {
+		// A listing can mix llama.cpp servers with cloud providers behind
+		// one proxy; the serving window belongs to the llama.cpp entries.
+		if !local && (out[i].Meta == nil || out[i].Meta.Serving == "") {
+			continue
+		}
+		out[i].ContextLength = slotCtx
+		if out[i].Meta == nil {
+			out[i].Meta = &models.ModelMeta{}
+		}
+		out[i].Meta.Nctx = slotCtx
+	}
 }
 
 // entryServesLocalWorkload reports whether one /v1/models entry identifies a

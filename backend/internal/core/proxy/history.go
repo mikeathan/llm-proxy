@@ -12,70 +12,72 @@ func NormalizeHistory(history []Message, useNativeTools bool) []Message {
 	if len(history) == 0 {
 		return nil
 	}
+	prepared := make([]Message, len(history))
+	for i, msg := range history {
+		prepared[i] = prepareMessage(msg, useNativeTools)
+	}
+	merged := mergeAssistantRuns(prepared)
+	fillEmptyContent(merged)
+	return SanitizeHistory(merged)
+}
 
-	// 1. Initial pass: Map roles and strip native-tool fields.
-	// When native tools are disabled, tool-role messages are converted to user
-	// role because many llama.cpp chat templates (Jinja) enforce a strict
-	// assistant-with-tool_call → tool-result pattern and reject orphan tool
-	// roles.  The tool_call_id is embedded in the content so the model can
-	// still associate results with specific calls.
-	prepared := make([]Message, 0, len(history))
-	for _, msg := range history {
-		newMsg := msg
-		if !useNativeTools {
-			if len(newMsg.ToolCalls) > 0 && newMsg.Content == "" {
-				var buf strings.Builder
-				for j, tc := range newMsg.ToolCalls {
-					if j > 0 {
-						buf.WriteString("\n")
-					}
-					args := tc.Function.Arguments
-					if args == "" {
-						args = "{}"
-					}
-					buf.WriteString("<tool_call>\n")
-					buf.WriteString("{\"tool\": \"")
-					buf.WriteString(tc.Function.Name)
-					buf.WriteString("\", \"args\": ")
-					buf.WriteString(args)
-					buf.WriteString("}\n")
-					buf.WriteString("</tool_call>")
-				}
-				newMsg.Content = buf.String()
-			}
-			newMsg.ToolCalls = nil
-			if msg.Role == ToolRole {
-				newMsg.Role = UserRole
-				if msg.ToolCallID != "" {
-					newMsg.Content = fmt.Sprintf("Tool result [%s]: %s", msg.ToolCallID, msg.Content)
-				} else {
-					newMsg.Content = fmt.Sprintf("Observation: %s", msg.Content)
-				}
-			}
+// prepareMessage is pass 1: map roles and strip native-tool fields. When native tools are disabled, tool-role messages
+// become user messages because many llama.cpp chat templates (Jinja) enforce a strict assistant-with-tool_call →
+// tool-result pattern and reject orphan tool roles. The tool_call_id is embedded in the content so the model can still
+// associate results with specific calls.
+func prepareMessage(msg Message, useNativeTools bool) Message {
+	if useNativeTools {
+		return msg
+	}
+	out := msg
+	if len(out.ToolCalls) > 0 && out.Content == "" {
+		out.Content = toolCallsAsText(out.ToolCalls)
+	}
+	out.ToolCalls = nil
+	if msg.Role == ToolRole {
+		out.Role = UserRole
+		if msg.ToolCallID != "" {
+			out.Content = fmt.Sprintf("Tool result [%s]: %s", msg.ToolCallID, msg.Content)
+		} else {
+			out.Content = fmt.Sprintf("Observation: %s", msg.Content)
 		}
-		prepared = append(prepared, newMsg)
 	}
+	return out
+}
 
-	if len(prepared) == 0 {
-		return nil
+// toolCallsAsText writes calls in the <tool_call> form a model without native tools can read.
+func toolCallsAsText(calls []ToolCall) string {
+	var buf strings.Builder
+	for j, tc := range calls {
+		if j > 0 {
+			buf.WriteString("\n")
+		}
+		args := tc.Function.Arguments
+		if args == "" {
+			args = "{}"
+		}
+		buf.WriteString("<tool_call>\n")
+		buf.WriteString("{\"tool\": \"")
+		buf.WriteString(tc.Function.Name)
+		buf.WriteString("\", \"args\": ")
+		buf.WriteString(args)
+		buf.WriteString("}\n")
+		buf.WriteString("</tool_call>")
 	}
+	return buf.String()
+}
 
-	// 2. Consolidation pass: Merge consecutive messages of the same role to ensure alternation.
-	// Tool results (identified by non-empty ToolCallID) are never merged —
-	// merging a tool result with an adjacent nag message corrupts both and
-	// confuses the model into retrying already-successful tool calls.
-	// Only ASSISTANT messages are merged — user messages (including converted
-	// tool results) stay individual so the model sees clean turn boundaries
-	// and can distinguish a new question from old execution artifacts.
+// mergeAssistantRuns is pass 2: merge consecutive messages of the same role to ensure alternation. Tool results
+// (identified by non-empty ToolCallID) are never merged — merging a tool result with an adjacent nag message corrupts
+// both and confuses the model into retrying already-successful tool calls. Only ASSISTANT messages are merged — user
+// messages (including converted tool results) stay individual so the model sees clean turn boundaries and can
+// distinguish a new question from old execution artifacts.
+func mergeAssistantRuns(prepared []Message) []Message {
 	merged := make([]Message, 0, len(prepared))
 	merged = append(merged, prepared[0])
-
-	for i := 1; i < len(prepared); i++ {
+	for _, current := range prepared[1:] {
 		last := &merged[len(merged)-1]
-		current := prepared[i]
-
-		if last.Role == current.Role && last.Role == AssistantRole &&
-			last.ToolCallID == "" && current.ToolCallID == "" {
+		if last.Role == current.Role && last.Role == AssistantRole && last.ToolCallID == "" && current.ToolCallID == "" {
 			if current.Content != "" {
 				if last.Content != "" {
 					last.Content += "\n\n"
@@ -87,24 +89,25 @@ func NormalizeHistory(history []Message, useNativeTools bool) []Message {
 			merged = append(merged, current)
 		}
 	}
+	return merged
+}
 
-	// 3. Final safety: Fill empty content with safe placeholders.
-	// Assistant messages with no content are left EMPTY rather than filled with
-	// "Thinking..." — the UI renders a neutral "Agent working…" state from the
-	// absence of content, and a fabricated placeholder would otherwise surface as
-	// reasoning-panel spam. Reasoning is captured via the dedicated
-	// reasoning_content / reasoning fields, not here.
-	for i := range merged {
-		if strings.TrimSpace(merged[i].Content) == "" {
-			if merged[i].Role == AssistantRole {
-				merged[i].Content = ""
-			} else if merged[i].Role == UserRole || merged[i].Role == ToolRole {
-				merged[i].Content = "Tool result: (action completed, no output)"
-			}
+// fillEmptyContent is pass 3: fill empty content with safe placeholders. Assistant messages with no content are left
+// EMPTY rather than filled with "Thinking..." — the UI renders a neutral "Agent working…" state from the absence of
+// content, and a fabricated placeholder would otherwise surface as reasoning-panel spam. Reasoning is captured via the
+// dedicated reasoning_content / reasoning fields, not here.
+func fillEmptyContent(msgs []Message) {
+	for i := range msgs {
+		if strings.TrimSpace(msgs[i].Content) != "" {
+			continue
+		}
+		switch msgs[i].Role {
+		case AssistantRole:
+			msgs[i].Content = ""
+		case UserRole, ToolRole:
+			msgs[i].Content = "Tool result: (action completed, no output)"
 		}
 	}
-
-	return SanitizeHistory(merged)
 }
 
 // RepairToolPairing drops the tool calls and tool results that have no partner: a call whose result never
