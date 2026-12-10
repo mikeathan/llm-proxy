@@ -33,6 +33,11 @@ type exposureView struct {
 	} `json:"webhooks"`
 	Sandbox   exposureSandbox     `json:"sandbox"`
 	Attention []exposureAttention `json:"attention"`
+	// Connection is how this request reached the server; TrustedProxies and AllowedHosts the two stored lists. They let the
+	// page offer "trust this proxy" and "allow this name" instead of a hand-edited file.
+	Connection     exposureConnection `json:"connection"`
+	TrustedProxies []string           `json:"trusted_proxies"`
+	AllowedHosts   []string           `json:"allowed_hosts"`
 }
 
 // exposureWebhook is one connector's webhook as this process knows it. AddressProblem is a notifiers code ("" = fine);
@@ -242,6 +247,11 @@ type ExposureSource struct {
 	Registry       func() models.RegistryData
 	Host           func() models.HostSettings
 	TrustedProxies func() []string
+	// AllowedHosts, AddTrustedProxy and AddAllowedHost read and extend server.allowed_hosts and server.trusted_proxies.
+	// Each is read on every request, so a change applies at once.
+	AllowedHosts    func() []string
+	AddTrustedProxy func(address string) error
+	AddAllowedHost  func(name string) error
 	// Activity is the record the webhook handler and the admin Verify write; nil shows no delivery information.
 	Activity *WebhookActivity
 }
@@ -276,5 +286,16 @@ func (h *ExposureHandlers) Get(w http.ResponseWriter, r *http.Request) {
 	if host.Effective != nil {
 		in.FilesystemMechanism = host.Effective.Filesystem.Mechanism
 	}
-	respondJSON(w, buildExposure(in))
+	v := buildExposure(in)
+	v.TrustedProxies, v.AllowedHosts = nonNil(h.trustedList()), nonNil(h.allowedList())
+	v.Connection = describeConnection(r, v.TrustedProxies, v.AllowedHosts)
+	respondJSON(w, v)
+}
+
+// nonNil makes an empty list an empty JSON array, not null.
+func nonNil(list []string) []string {
+	if list == nil {
+		return []string{}
+	}
+	return list
 }

@@ -97,6 +97,8 @@ var stepUpExact = []StepUpRoute{
 	{http.MethodPut, "/admin/api/host"},            // the sandbox and terminal switches
 	{http.MethodPost, "/admin/api/auth/tokens"},
 	{http.MethodPut, "/admin/api/auth/session-length"},               // a longer session weakens sign-in
+	{http.MethodPost, "/admin/api/auth/exposure/trust-proxy"},        // decides whose word about "this connection is https" is believed: the owner, freshly confirmed
+	{http.MethodPost, "/admin/api/auth/exposure/allowed-hosts"},      // opens the admin pages to one more name: the owner, freshly confirmed
 	{http.MethodPost, "/admin/api/netaudit/deep"},                    // an intrusive scan of one device (Constitution II.3): the operator, freshly confirmed
 	{http.MethodPost, "/admin/api/netaudit/devices/gateway/confirm"}, // silences the alarm for a spoofed router: the operator, freshly confirmed
 	{http.MethodPost, "/admin/api/netaudit/wifi/confirm"},            // decides which access points count as the operator's own: what every later look-alike is judged against

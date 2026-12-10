@@ -1,6 +1,6 @@
 import { API_ENDPOINTS } from '../../constants/api'
 import { del, get, post, put } from '../httpClient'
-import type { AuthEvent, AuthExposure, AuthSession, SessionLength, AuthStatus, AuthToken, NewAuthToken, TokenScope } from '../../types/auth'
+import type { AuthEvent, AuthExposure, ExposureConnection, AuthSession, SessionLength, AuthStatus, AuthToken, NewAuthToken, TokenScope } from '../../types/auth'
 
 const query = (params: Record<string, string>) => `?${new URLSearchParams(params).toString()}`
 
@@ -70,5 +70,19 @@ export class AuthService {
 
   static exposure(): Promise<AuthExposure> {
     return get<AuthExposure>(API_ENDPOINTS.authExposure)
+  }
+
+  /**
+   * Trusts the proxy this very request came through (the server takes the address from the connection, never from here).
+   * A proxy on another machine needs `confirmAddress`: the address the person saw, which must equal the connection's.
+   * Asks for the passphrase again.
+   */
+  static trustProxy(confirmAddress?: string): Promise<ExposureConnection> {
+    return post<ExposureConnection>(API_ENDPOINTS.authTrustProxy, confirmAddress ? { address: confirmAddress } : undefined)
+  }
+
+  /** Lets the admin pages be opened under one more name. Only adds. Asks for the passphrase again. */
+  static addAllowedHost(host: string): Promise<{ allowed_hosts: string[] }> {
+    return post<{ allowed_hosts: string[] }>(API_ENDPOINTS.authAllowedHosts, { host })
   }
 }

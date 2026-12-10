@@ -111,6 +111,8 @@ export const API_ENDPOINTS = {
   authTokens: `${API_BASE}/auth/tokens`,
   authEvents: `${API_BASE}/auth/events`,
   authExposure: `${API_BASE}/auth/exposure`,
+  authTrustProxy: `${API_BASE}/auth/exposure/trust-proxy`,
+  authAllowedHosts: `${API_BASE}/auth/exposure/allowed-hosts`,
   authSessionLength: `${API_BASE}/auth/session-length`,
   netauditVulnData: `${API_BASE}/netaudit/vulndata`,
   netauditVulnDownload: `${API_BASE}/netaudit/vulndata/download`,

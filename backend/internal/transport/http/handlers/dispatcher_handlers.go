@@ -607,6 +607,10 @@ func (h *DispatcherHandlers) pumpEvents(ctx context.Context, w http.ResponseWrit
 			if !api.StillAuthorized(ctx) {
 				return
 			}
+			// A comment line keeps an idle stream alive through a proxy that closes a connection nothing has been
+			// read from for a while (Cloudflare documents 125 seconds); the browser ignores it.
+			fmt.Fprint(w, ": keepalive\n\n")
+			flusher.Flush()
 		case ev, ok := <-ch:
 			if !ok {
 				return

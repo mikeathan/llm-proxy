@@ -9,7 +9,8 @@ import ExposurePanel from '../../../components/settings/ExposurePanel.vue'
 
 const exposure = (over: Partial<AuthExposure> = {}): AuthExposure => ({
   listening: { address: '127.0.0.1:4001', network: false }, encrypted: false, inference_key_required: false,
-  webhooks: { inbound: 0, with_secret: 0 }, sandbox: { enabled: true, filesystem: 'landlock' }, attention: [], ...over,
+  webhooks: { inbound: 0, with_secret: 0 }, sandbox: { enabled: true, filesystem: 'landlock' }, attention: [],
+  connection: { peer: '192.168.1.20', peer_trusted: false, host: '192.168.1.5', host_listed: false, can_trust_peer: false, peer_remote: true }, trusted_proxies: [], allowed_hosts: [], ...over,
 })
 
 async function show(e: AuthExposure) {

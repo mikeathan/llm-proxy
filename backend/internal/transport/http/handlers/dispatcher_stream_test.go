@@ -165,3 +165,22 @@ func TestStreamWorkspaceEvents_EndsWhenItsSessionIsRevoked(t *testing.T) {
 		t.Fatal("the stream kept running after its session was revoked")
 	}
 }
+
+// An idle live stream still writes something at each check, so a proxy that drops a connection nothing has been read from
+// for a while (Cloudflare: 125 seconds) does not end the admin page's stream.
+func TestStreamWorkspaceEvents_IdleStreamSendsAKeepalive(t *testing.T) {
+	bus := eventbus.NewBus()
+	defer bus.Stop()
+	h := NewDispatcherHandlers(&streamDispatcher{bus: bus}, nil, logging.NewNopLogger())
+	h.recheckEvery = 10 * time.Millisecond
+
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	req := httptest.NewRequest("GET", "/admin/api/dispatcher/workspaces/ws/live?channel=assistant", nil).WithContext(ctx)
+	req.SetPathValue(models.WorkspaceIDParam, "ws")
+	rec := httptest.NewRecorder()
+	h.StreamWorkspaceEvents(rec, req) // returns when the context ends
+	if !strings.Contains(rec.Body.String(), ": keepalive\n\n") {
+		t.Errorf("no keepalive in %q", rec.Body.String())
+	}
+}

@@ -24,6 +24,7 @@ const status = (over: Partial<AuthStatus> = {}): AuthStatus => ({ set_up: true, 
 const EXPOSED: AuthExposure = {
   listening: { address: '127.0.0.1:4001', network: false }, encrypted: false, inference_key_required: false,
   webhooks: { inbound: 0, with_secret: 0 }, sandbox: { enabled: true, filesystem: 'landlock' }, attention: [],
+  connection: { peer: '192.168.1.20', peer_trusted: false, host: '192.168.1.5', host_listed: false, can_trust_peer: false, peer_remote: true }, trusted_proxies: [], allowed_hosts: [],
 }
 const LENGTH: SessionLength = { idle_hours: 24, absolute_days: 14, max_idle_hours: 720, max_absolute_days: 90, default_idle_hours: 24, default_absolute_days: 14 }
 const stubs = { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } }
@@ -249,13 +250,15 @@ describe('SignInSettings', () => {
     const w = mount(SignInSettings, stubs)
     await flushPromises()
     const fields = w.findAll('input[autocomplete$="password"]')
+    // The Secure access panel above has a form of its own: the passphrase form is the one holding the password fields.
+    const passForm = w.findAll('form').find((f) => f.find('input[autocomplete$="password"]').exists())!
     await fields[0]!.setValue(PASS)
     await fields[1]!.setValue('short')
     expect(w.text()).toContain('at least 12')
-    expect(w.findAll('button[type="submit"]')[0]!.attributes('disabled')).toBeDefined()
+    expect(passForm.get('button[type="submit"]').attributes('disabled')).toBeDefined()
     await fields[1]!.setValue('a brand new passphrase')
     service.changePassphrase.mockResolvedValue({})
-    await w.findAll('form')[0]!.trigger('submit')
+    await passForm.trigger('submit')
     await flushPromises()
     expect(service.changePassphrase).toHaveBeenCalledWith(PASS, 'a brand new passphrase')
     expect(w.find('[data-test="pass-done"]').exists()).toBe(true)
@@ -263,7 +266,7 @@ describe('SignInSettings', () => {
     service.changePassphrase.mockRejectedValue(new Error('That passphrase is not right.'))
     await fields[0]!.setValue(PASS)
     await fields[1]!.setValue('another new passphrase')
-    await w.findAll('form')[0]!.trigger('submit')
+    await passForm.trigger('submit')
     await flushPromises()
     expect(w.get('[data-test="action-error"]').text()).toContain('not right')
   })

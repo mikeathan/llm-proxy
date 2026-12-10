@@ -93,14 +93,17 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 		hs.Auth = handlers.NewAuthHandlers(s.auth).WithTrustedProxies(trusted).WithSessionLength(
 			func() models.AuthSettings { return s.AppCtx.GetSystem().Server.Auth }, s.AppCtx.SetAuthSettings)
 		hs.Exposure = handlers.NewExposureHandlers(handlers.ExposureSource{
-			Auth:           s.auth,
-			Bind:           func() string { return bindAddress(s.AppCtx.GetSystem()) },
-			ModelHost:      func() string { return s.AppCtx.GetSystem().Server.ModelHost },
-			Tokens:         s.auth.Tokens,
-			Registry:       s.AppCtx.GetRegistry,
-			Host:           s.AppCtx.HostSettings,
-			TrustedProxies: trusted,
-			Activity:       webhookActivity,
+			Auth:            s.auth,
+			Bind:            func() string { return bindAddress(s.AppCtx.GetSystem()) },
+			ModelHost:       func() string { return s.AppCtx.GetSystem().Server.ModelHost },
+			Tokens:          s.auth.Tokens,
+			Registry:        s.AppCtx.GetRegistry,
+			Host:            s.AppCtx.HostSettings,
+			TrustedProxies:  trusted,
+			AllowedHosts:    func() []string { return s.AppCtx.GetSystem().Server.AllowedHosts },
+			AddTrustedProxy: s.AppCtx.AddTrustedProxy,
+			AddAllowedHost:  s.AppCtx.AddAllowedHost,
+			Activity:        webhookActivity,
 		})
 	}
 	ownerZone := func() string { return s.AppCtx.GetSettings().Reminders.Effective().Timezone }
@@ -616,6 +619,8 @@ func buildRouter(hs *HandlerSet) http.Handler {
 		router.Delete("/admin/api/auth/tokens", hs.Auth.RevokeToken, jsonMethodNotAllowed)
 		router.Get("/admin/api/auth/events", hs.Auth.Events, jsonMethodNotAllowed)
 		router.Get("/admin/api/auth/exposure", hs.Exposure.Get, jsonMethodNotAllowed)
+		router.Post("/admin/api/auth/exposure/trust-proxy", hs.Exposure.TrustProxy, jsonMethodNotAllowed)
+		router.Post("/admin/api/auth/exposure/allowed-hosts", hs.Exposure.AddAllowedHost, jsonMethodNotAllowed)
 		router.Get("/admin/api/auth/session-length", hs.Auth.SessionLength, jsonMethodNotAllowed)
 		router.Put("/admin/api/auth/session-length", hs.Auth.SetSessionLength, jsonMethodNotAllowed)
 	}
