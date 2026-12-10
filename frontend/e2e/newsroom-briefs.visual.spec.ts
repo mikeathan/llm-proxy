@@ -322,12 +322,30 @@ test('a story can be tuned or followed, and the Follow form fits the screen', as
   await mockAdminApi(page, { answers: { ...EDITION_ANSWERS, '/briefs/topics': TOPICS.map((t) => ({ ...t, id: t.id })), '/newsroom/sources/lookup': { found: true, sample: [{ title: 'Futures rise again' }], choices: [] } } })
   await page.goto(READER)
   const lead = page.locator('[data-test="lead-story"]')
-  await expect(lead.locator('[data-test="story-actions"]')).toBeVisible()
-  await lead.locator('[data-test="story-less"]').click()
+  // A wide screen shows the three actions in words under the story; a phone has one ⋯ at the end of the "Reported by" line, a finger-sized target.
+  const phone = testInfo.project.name === 'mobile'
+  const pick = async (label: string) => {
+    await lead.locator('[data-test="story-menu"]').click()
+    await page.getByRole('dialog', { name: 'More for this story' }).getByRole('button', { name: label }).click()
+  }
+  if (phone) {
+    await expect(lead.locator('[data-test="story-actions"]')).toBeHidden()
+    await expectTapArea(lead.locator('[data-test="story-menu"]'))
+    // The ⋯ never rises above its own line, so it cannot cover the headline link, even on a story with no summary.
+    const menuTop = (await lead.locator('[data-test="story-menu"]').boundingBox())!.y
+    const lineTop = (await lead.locator('[data-test="coverage"]').locator('xpath=..').boundingBox())!.y
+    expect(menuTop).toBeGreaterThanOrEqual(lineTop - 1)
+    await pick('Less like this')
+  } else {
+    await expect(lead.locator('[data-test="story-actions"]')).toBeVisible()
+    await expect(lead.locator('[data-test="story-menu"]')).toBeHidden()
+    await lead.locator('[data-test="story-less"]').click()
+  }
   await expect(lead.locator('[data-test="story-tune"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'story-tune')
-  await lead.locator('[data-test="story-follow"]').click()
+  if (phone) await pick('Follow this story')
+  else await lead.locator('[data-test="story-follow"]').click()
   await expect(page).toHaveURL(/newsroom\/following\?kind=alerts&follow=/)
   await expect(page.locator('[data-test="follow-form"]')).toBeVisible()
   await expect(page.locator('[data-test="follow-preview-list"]')).toContainText('Futures rise again')
@@ -355,12 +373,34 @@ test('the feed offers "Not for me" with a finger-sized target, and the watch for
   await expect(notForMe).toBeVisible()
   // The finger-sized area is the phone's: the button is 44 px high only below the md breakpoint (NewsroomEntryItem.vue), a desktop pointer needs no more.
   if (testInfo.project.name === 'mobile') await expectTapArea(notForMe)
+  // Its word starts where the headline starts, not indented by the button's padding.
+  const headline = page.locator('[data-test="newsroom-feed-view"] article a').first()
+  const word = await notForMe.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().x })
+  expect(Math.abs(word - (await headline.boundingBox())!.x)).toBeLessThanOrEqual(2)
+  // On a phone the feed-wide actions are one ⋯ beside the period, so the filters are two short lines, not three.
+  if (testInfo.project.name === 'mobile') {
+    await expect(page.locator('[data-test="feed-actions"]')).toBeHidden()
+    const more = page.locator('[data-test="feed-more"]')
+    await expectTapArea(more)
+    const period = await page.getByRole('radiogroup', { name: 'Show a period' }).boundingBox()
+    const menu = await more.boundingBox()
+    expect(Math.abs(period!.y + period!.height / 2 - (menu!.y + menu!.height / 2))).toBeLessThanOrEqual(4)
+    await more.click()
+    await expect(page.getByRole('dialog', { name: 'More for the feed' }).getByRole('button', { name: 'Mark all read' })).toBeVisible()
+    await page.getByRole('button', { name: 'Close more for the feed' }).click()
+  } else {
+    await expect(page.locator('[data-test="feed-more"]')).toBeHidden()
+  }
   await expect(page.locator('[data-test="alerts-setup"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'alerts', true)
   await page.locator('[data-test="alerts-setup"]').click()
   await expect(page.locator('[data-test="new-watch"]')).toBeVisible()
   await expect(page.locator('[data-test="following-read"]')).toHaveText(/Open the feed/)
+  // The kind switch, New watch and the read link keep one line at both widths (on a phone New watch is its + alone, named in words).
+  await expect(page.getByRole('button', { name: 'New watch' })).toBeVisible()
+  const [kindBox, readBox] = [await page.getByRole('radiogroup', { name: 'What you follow' }).boundingBox(), await page.locator('[data-test="following-read"]').boundingBox()]
+  expect(Math.abs(kindBox!.y + kindBox!.height / 2 - (readBox!.y + readBox!.height / 2))).toBeLessThanOrEqual(6)
   await page.getByRole('button', { name: 'Edit' }).click()
   const learned = page.locator('[data-test="watch-examples"]')
   await expect(learned).toContainText('OpenAI: AGIpilled people be like')

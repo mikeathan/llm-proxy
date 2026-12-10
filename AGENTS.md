@@ -6,7 +6,7 @@ agent instructions for every harness; keep it tool- and vendor-neutral.
 
 ## Commands
 
-Full reference: [CONTRIBUTING.md → Quick Start](CONTRIBUTING.md#quick-start). Go 1.26.2 · no Makefile; frontend
+Full reference: [CONTRIBUTING.md → Quick Start](CONTRIBUTING.md#quick-start). Go 1.26.12 · no Makefile; frontend
 lint runs inside `npm run build` · gitleaks pre-commit hook (enable once with `./scripts/setup-gitleaks.sh`).
 
 ```bash

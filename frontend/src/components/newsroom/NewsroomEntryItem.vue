@@ -80,9 +80,9 @@ function toggle() {
           </template>
         </p>
       </div>
-      <!-- Under the text, at every width: a column of its own beside it took a third of a phone's width and squeezed the headline. Said in words on every alert, so the way to teach the watch is seen, not known; a 44 px box, clear of the headline link. The actions slot holds the page's own action for the row (Left out by the model: Should have matched). -->
+      <!-- Under the text, at every width: a column of its own beside it took a third of a phone's width and squeezed the headline. Said in words on every alert, so the way to teach the watch is seen, not known; a 44 px box, clear of the headline link. Pulled left by its own padding (-ml-2.5, the sm button's px-2.5) so its word lines up with the headline instead of sitting indented. The actions slot holds the page's own action for the row (Left out by the model: Should have matched). -->
       <div v-if="canSkip || $slots.actions" class="flex flex-wrap items-center gap-2">
-        <BaseButton v-if="canSkip" size="sm" variant="ghost" class="max-md:!h-11" :aria-label="notForMeAria(headline)" data-test="not-for-me" @click="emit('skip')">{{ NOT_FOR_ME_LABEL }}</BaseButton>
+        <BaseButton v-if="canSkip" size="sm" variant="ghost" class="-ml-2.5 max-md:!h-11" :aria-label="notForMeAria(headline)" data-test="not-for-me" @click="emit('skip')">{{ NOT_FOR_ME_LABEL }}</BaseButton>
         <slot name="actions" />
       </div>
     </div>

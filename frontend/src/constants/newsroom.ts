@@ -43,6 +43,8 @@ export const SELECT_ALL_LABEL = 'Select all'
 export const CLEAR_LABEL = 'Clear'
 export const CLEAR_READ_LABEL = 'Clear read'
 export const CLEAR_ALL_LABEL = 'Clear all'
+// On a phone the feed-wide actions (mark all read, select, clear) are one ⋯ button: a row of four words beside the filters wrapped onto a line of its own.
+export const FEED_MORE_LABEL = 'More for the feed'
 export const SHOW_OLDER_LABEL = 'Show older days'
 // What the model left out (kept 7 days, at most 50 per watch), shown beside the alerts so a wrong call can be put back.
 export const ALERTS_VIEW_LABEL = 'Show'
@@ -667,6 +669,8 @@ export const STORY_MORE_LABEL = 'More like this'
 export const STORY_LESS_LABEL = 'Less like this'
 export const STORY_FOLLOW_LABEL = 'Follow this story'
 export const STORY_TUNE_LABEL = 'Tune this story'
+// On a phone a story's three actions are one ⋯ button beside who reported it, not a 44 px row of words under every story.
+export const STORY_MENU_LABEL = 'More for this story'
 export const storyMoreHint = (topic: string): string => `Pick the words: they become one more search of ${topic}.`
 export const storyLessHint = (topic: string): string => `Pick the words: a story that mentions one of them is skipped in ${topic} from now on.`
 export const storyTuneApply = (more: boolean): string => (more ? 'Add the search' : 'Skip these words')

@@ -10,6 +10,8 @@ import MicroLabel from "../display/MicroLabel.vue"
 // which side of its control it opens on: below a header control, above one at the bottom
 // of the screen (the composer). A panel taller than the screen scrolls inside itself (the stats panel is ~850 px with the service
 // section), so its last row stays reachable on a short laptop screen.
+// On a phone the sheet and its scrim are z-40, the layer of the app's other bottom sheets: at z-30 a panel opened from the page (not from the header,
+// whose sticky z-40 already lifts its own panels) slid under the fixed bottom tabs, and its last items could not be tapped (2026-12-10).
 const props = withDefaults(defineProps<{ id: string; title: string; width?: string; align?: "left" | "right"; placement?: "below" | "above" }>(), {
   width: "sm:w-[360px]",
   align: "right",
@@ -21,13 +23,13 @@ defineSlots<{ default(): unknown }>()
 </script>
 
 <template>
-  <div aria-hidden="true" class="fixed inset-0 z-20 bg-scrim/50 sm:hidden" @click="$emit('close')"></div>
+  <div aria-hidden="true" class="fixed inset-0 z-40 bg-scrim/50 sm:hidden" @click="$emit('close')"></div>
   <div
     :id="id"
     role="dialog"
     :aria-label="title"
     :class="[
-      'z-30 flex flex-col border border-strong bg-surface max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[80vh] max-sm:overflow-y-auto max-sm:border-x-0 max-sm:border-b-0 sm:absolute sm:max-h-[calc(100dvh-5rem)] sm:overflow-y-auto sm:rounded-[var(--radius-sm)]',
+      'z-30 flex flex-col border border-strong bg-surface max-sm:fixed max-sm:z-40 max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[80vh] max-sm:overflow-y-auto max-sm:border-x-0 max-sm:border-b-0 sm:absolute sm:max-h-[calc(100dvh-5rem)] sm:overflow-y-auto sm:rounded-[var(--radius-sm)]',
       props.placement === 'above' ? 'sm:bottom-full sm:mb-2' : 'sm:top-full sm:mt-2',
       props.align === 'left' ? 'sm:left-0' : 'sm:right-0',
       props.width,

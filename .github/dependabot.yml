@@ -1,0 +1,46 @@
+# Weekly dependency updates (owner's approval, 2026-12-10; plan improvements-2026-12-10). The Security workflow found
+# golang.org/x/crypto two years behind with nothing proposing updates; these PRs keep the scans green. Minor and patch
+# updates come as one PR per ecosystem; a major version comes on its own, because it can change an API and needs a review.
+# The `go` line in each go.mod (the toolchain) is not updated here: bump it by hand across all eight modules together.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories:
+      - /backend
+      - /stacks/agents
+      - /stacks/example
+      - /stacks/network
+      - /stacks/newsroom
+      - /stacks/radio
+      - /stacks/reminders
+      - /stacks/sdk
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:47"
+    open-pull-requests-limit: 5
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:47"
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The workflows pin every action to a commit SHA with the version in a comment; Dependabot updates both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:47"
+    groups:
+      actions:
+        update-types: [minor, patch]

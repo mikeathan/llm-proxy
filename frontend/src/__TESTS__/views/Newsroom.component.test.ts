@@ -237,6 +237,36 @@ describe('NewsroomView', () => {
     expect(clearMock).toHaveBeenCalledWith({ scope: 'all' })
   })
 
+  it('on a phone the feed-wide actions sit behind one ⋯ button, and each does what its button does', async () => {
+    clearMock.mockResolvedValue(2)
+    markReadMock.mockResolvedValue(undefined)
+    confirmMock.mockResolvedValue(true)
+    const { w } = await mountView(FEED, [watch()], [day()])
+    // The row of buttons is the wide screen's; the menu is the phone's (CSS hides one of them at each width).
+    expect(w.get('[data-test="feed-actions"]').classes()).toContain('max-sm:hidden')
+    expect(w.get('[data-test="feed-more"]').element.parentElement?.className).toContain('sm:hidden')
+    const pick = async (label: string) => {
+      await w.get('[data-test="feed-more"]').trigger('click')
+      await w.findAll('[role="dialog"] button').find((b) => b.text() === label)!.trigger('click')
+      await flushPromises()
+    }
+    await w.get('[data-test="feed-more"]').trigger('click')
+    expect(w.findAll('[role="dialog"] button').map((b) => b.text()).filter(Boolean)).toEqual(['Mark all read', 'Select', 'Clear all'])
+    await w.get('[data-test="feed-more"]').trigger('click')
+    await pick('Mark all read')
+    expect(markReadMock).toHaveBeenCalledWith([2, 1], true)
+    await pick('Clear all')
+    expect(clearMock).toHaveBeenCalledWith({ scope: 'all' })
+  })
+
+  it('on a phone Select from the menu opens the selection bar', async () => {
+    const { w } = await mountView()
+    await w.get('[data-test="feed-more"]').trigger('click')
+    await w.findAll('[role="dialog"] button').find((b) => b.text() === 'Select')!.trigger('click')
+    expect(w.find('[role="toolbar"][aria-label="Selected entries"]').exists()).toBe(true)
+    expect(w.find('[data-test="feed-more"]').exists()).toBe(false)
+  })
+
   const pickPeriod = async (w: ReturnType<typeof mount>, value: string) => {
     const labels: Record<string, string> = { '': 'All', '1': 'Today', '7': '7 days', '14': '14 days' }
     await w.findAll('[role="radio"]').find((b) => b.text() === labels[value])!.trigger('click')

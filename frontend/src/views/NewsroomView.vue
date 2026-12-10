@@ -135,7 +135,8 @@ async function check(t: NewsroomWatch) {
       <!-- What you follow, and one click to where it is read (and, for alerts, to a new watch), so neither half hides behind the other. -->
       <div v-if="tab === 'following'" class="flex flex-wrap items-center gap-2">
         <SegmentedControl v-model="kind" :options="KINDS" :label="FOLLOWING_VIEW_LABEL" variant="compact" />
-        <BaseButton v-if="kind === 'alerts' && editing !== NEW" size="sm" variant="secondary" icon="plus" data-test="new-watch" @click="open(NEW)">{{ NEW_WATCH_LABEL }}</BaseButton>
+        <!-- On a phone the button is its + alone (the words stay its name for a screen reader), so the read link keeps this line instead of wrapping to one of its own. -->
+        <BaseButton v-if="kind === 'alerts' && editing !== NEW" size="sm" variant="secondary" icon="plus" class-name="max-sm:!h-11 max-sm:!w-11 max-sm:!px-0" :title="NEW_WATCH_LABEL" data-test="new-watch" @click="open(NEW)"><span class="max-sm:sr-only">{{ NEW_WATCH_LABEL }}</span></BaseButton>
         <RouterLink :to="readTo" class="ml-auto text-[length:var(--text-small)] text-accent-info-text hover:underline" data-test="following-read">{{ FOLLOWING_READ_LINKS[kind] }} →</RouterLink>
       </div>
       <StackModules v-if="tab === 'settings'" stack="newsroom" />
