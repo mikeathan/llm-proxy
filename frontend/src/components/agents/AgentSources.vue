@@ -75,7 +75,7 @@ onMounted(async () => {
   const draft = handoff.take()
   if (!draft) {
     const first = list.value[0]
-    if (sideBySide.value && !selected.value && first) await router.replace(toAgentsTools("sources", first.name))
+    if (sideBySide.value && !open.value && first) await router.replace(toAgentsTools("sources", first.name))
     return start(fresh())
   }
   const saved = list.value.find((s) => s.name === draft.name)
@@ -85,13 +85,12 @@ onMounted(async () => {
   form.value = { ...formOf(draft), secret: "" }
 })
 
-// Back to the list (a removed source) leaves nothing named; side by side that opens the first one again.
-watch(selected, (now) => {
-  const first = list.value[0]
-  if (!now && sideBySide.value && first) void router.replace(toAgentsTools("sources", first.name))
-})
-
-const back = () => void router.push(toAgentsTools("sources"))
+// Back to the list: a phone shows it alone; side by side the first source other than the one just left (removed, or a new one given up) stays open.
+// Done here, not by watching the address: a watcher would also fire when the owner navigates away from Sources and pull them back.
+const back = () => {
+  const next = sideBySide.value ? list.value.find((s) => s.name !== current.value?.name)?.name : undefined
+  void router.push(toAgentsTools("sources", next))
+}
 const failedFix = computed(() => !!current.value && m.tested.value?.source === current.value.name && !!m.test.value && !m.test.value.ok && !!lastWorkspace.value)
 
 async function submit() {

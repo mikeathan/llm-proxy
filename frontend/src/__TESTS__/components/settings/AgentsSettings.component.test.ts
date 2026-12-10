@@ -150,4 +150,19 @@ describe('AgentsSettings', () => {
     expect(service.get).toHaveBeenCalledTimes(1)
     expect(w.text()).toContain('could not be read')
   })
+
+  it('keeps the new agent the person started while the default agent is still being fetched', async () => {
+    viewport(true)
+    let finish: (v: unknown) => void = () => {}
+    service.get.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+    const w = mount(AgentsSettings, { attachTo: document.body })
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text().includes('New agent'))!.trigger('click')
+    await flushPromises()
+    finish(research)
+    await flushPromises()
+    // The new agent's form is still there (its Save, no Duplicate), not the built-in Research that answered late.
+    expect(w.text()).not.toContain('Built-in agent')
+    expect(w.findAll('button').some((b) => b.text().includes('Duplicate'))).toBe(false)
+  })
 })

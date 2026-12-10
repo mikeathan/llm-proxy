@@ -68,11 +68,20 @@ describe('AgentSources', () => {
     expect(named.w.get('[data-test="source-form"] h3').text()).toBe('pihole')
   })
 
-  it('opens the first source again when the named one goes away, on a desktop', async () => {
+  it('opens the first source when a new one is given up, on a desktop, and never pulls the owner back after they navigate away', async () => {
     viewport(true)
-    const { router } = await mountAt('&source=pihole')
-    await router.push('/agents/tools?section=sources')
+    const { w, router } = await mountAt('&source=new')
+    await w.get('[data-test="source-cancel"]').trigger('click')
     await flushPromises()
+    expect(router.currentRoute.value.query.source).toBe('jellyfin')
+    await router.push('/agents/tools?section=mcp')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ section: 'mcp' })
+  })
+
+  it('opens the first source on a desktop when the address names one that is gone', async () => {
+    viewport(true)
+    const { router } = await mountAt('&source=gone')
     expect(router.currentRoute.value.query.source).toBe('jellyfin')
   })
 

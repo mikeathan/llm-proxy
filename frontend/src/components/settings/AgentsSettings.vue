@@ -14,6 +14,7 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 // edits are reported to the page's guard.
 const EMPTY_TITLE = "Pick an agent to read it"
 const EMPTY_BODY = "Built-in agents are read-only; duplicate one to change it, or start a new one."
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true })
 const emit = defineEmits<{ (e: "dirty-change", dirty: boolean): void }>()
 
 const editor = useAgentsEditor()
@@ -25,7 +26,6 @@ watch(dirty, (value) => emit("dirty-change", value), { immediate: true })
 // the first. That holds after a delete or a closed draft too. Opening only reads, so nothing is dirty. A phone shows one pane at a
 // time and starts on the list. `loading` is read, not watched: a failed load must not trigger another try. Settings keeps every section
 // mounted, so only the visible one fetches.
-const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true })
 const { isMobile } = useResponsiveLayout()
 watch([profiles, isMobile, editor.open, () => props.active], ([list, mobile, isOpen, visible]) => {
   if (!visible || mobile || isOpen || loading.value || list.length === 0) return
