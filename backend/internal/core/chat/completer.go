@@ -32,6 +32,9 @@ type Completer struct {
 	// header timeout (45 s) cuts off a reasoning model that thinks longer; a stream sends them at once. A stream that ends with no finish reason was
 	// broken off, so it is ErrCutOff whatever RejectCutOff says: its text is not whole.
 	Stream bool
+	// JSON asks a local server to constrain the answer to JSON (response_format json_object): a caller that parses the answer gets one or none, and a
+	// small model that would write an explanation first, or think for minutes, answers in seconds. Not sent to a cloud model.
+	JSON bool
 }
 
 // Complete returns the model's answer. An empty answer is an error: a thinking model can spend the whole allowance reasoning.
@@ -45,6 +48,11 @@ func (c Completer) Complete(ctx context.Context, system, user string) (string, e
 	// A one-shot question needs no thinking; a local thinking model would spend the whole allowance on it and answer nothing.
 	if c.Client.ReasoningField() == proxy.ReasoningFieldThinkTokens {
 		reasoning.DisableThinking(&req)
+		// Also end any thinking the template ignores the switch for (LFM2.5 reasoned for the whole allowance with enable_thinking false).
+		req.ThinkingOff = true
+		if c.JSON {
+			req.ResponseFormat = &proxy.ResponseFormat{Type: "json_object"}
+		}
 	}
 	content, finish, err := c.ask(ctx, req)
 	if err != nil {

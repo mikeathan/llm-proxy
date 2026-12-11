@@ -65,7 +65,7 @@ func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (s
 	// The model has loaded: only the call itself is held to the port's own time, so a slow start cannot eat it.
 	callCtx, cancel := context.WithTimeout(ctx, stackport.ModelTimeout)
 	defer cancel()
-	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true}.Complete(callCtx, system, user)
+	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true, JSON: stackport.WantsJSONAnswer(ctx)}.Complete(callCtx, system, user)
 	if err != nil {
 		return stackport.ModelAnswer{}, stackModelCause(model, err)
 	}

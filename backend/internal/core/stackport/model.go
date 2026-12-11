@@ -40,6 +40,20 @@ const (
 	modelLogCallDone   = "stack model call"
 )
 
+type jsonAnswerKey struct{}
+
+// WithJSONAnswer marks a model call as one whose answer must be JSON (stacksdk.ModelRequest.JSON); Ask reads it with WantsJSONAnswer. It rides the
+// context so Ask keeps its signature.
+func WithJSONAnswer(ctx context.Context) context.Context {
+	return context.WithValue(ctx, jsonAnswerKey{}, true)
+}
+
+// WantsJSONAnswer reports whether the call was marked by WithJSONAnswer.
+func WantsJSONAnswer(ctx context.Context) bool {
+	wanted, _ := ctx.Value(jsonAnswerKey{}).(bool)
+	return wanted
+}
+
 // ModelAnswer is what the core's own completion gives back: the text, and whether the model that wrote it runs on this computer.
 type ModelAnswer struct {
 	Text  string
@@ -156,6 +170,9 @@ func (m *Model) Complete(ctx context.Context, req stacksdk.ModelRequest) (stacks
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	start := time.Now()
+	if req.JSON {
+		ctx = WithJSONAnswer(ctx)
+	}
 	ans, err := m.Ask(ctx, req.System, req.User)
 	return m.finish(req, ans, err, time.Since(start))
 }

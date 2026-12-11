@@ -226,3 +226,22 @@ func TestModel_ANamedCauseIsItsOwnFixedSentence(t *testing.T) {
 		}
 	}
 }
+
+// A stack that parses the answer as JSON says so (ModelRequest.JSON); the core's Ask learns it from the context, and a call that did not say so is
+// not marked.
+func TestModel_PassesTheJSONWishToAsk(t *testing.T) {
+	r := newModelRig()
+	var wanted []bool
+	r.reply = func(ctx context.Context, _, _ string) (ModelAnswer, error) {
+		wanted = append(wanted, WantsJSONAnswer(ctx))
+		return ModelAnswer{Text: "{}", Local: true}, nil
+	}
+	for _, asksJSON := range []bool{true, false} {
+		if _, err := r.m.Complete(context.Background(), stacksdk.ModelRequest{System: "s", User: "q", JSON: asksJSON}); err != nil {
+			t.Fatalf("Complete: %v", err)
+		}
+	}
+	if len(wanted) != 2 || !wanted[0] || wanted[1] {
+		t.Errorf("Ask saw JSON wanted = %v, want [true false]", wanted)
+	}
+}

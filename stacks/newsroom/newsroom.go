@@ -216,8 +216,10 @@ func (s *Stack) Start(ctx context.Context, h stacksdk.Host) error {
 	// One gate for every model call of the stack: a watch and an edition take turns instead of one being refused.
 	var model brief.Model
 	if h.Model != nil {
-		model = modelAdapter{newModelGate(h.Model)}
-		s.runner.Analyzer = watches.Analyst{Model: model}
+		gate := newModelGate(h.Model)
+		model = modelAdapter{m: gate}
+		// The analysis is one JSON object that is parsed and checked; a model on this computer is held to JSON (stacksdk.ModelRequest.JSON).
+		s.runner.Analyzer = watches.Analyst{Model: modelAdapter{m: gate, json: true}}
 	}
 	if h.Schedule != nil {
 		timing := brief.Timing{Schedule: h.Schedule, Location: func() *time.Location { return s.feedZone(run, "") }}
@@ -406,10 +408,13 @@ func (s *Stack) running() (*watches.Store, *watches.Runner, error) {
 }
 
 // modelAdapter gives the SDK's model port the shape the analyst asks for.
-type modelAdapter struct{ m stacksdk.Model }
+type modelAdapter struct {
+	m    stacksdk.Model
+	json bool // the answer is one JSON object
+}
 
 func (a modelAdapter) Complete(ctx context.Context, system, user string) (string, error) {
-	resp, err := a.m.Complete(ctx, stacksdk.ModelRequest{System: system, User: user})
+	resp, err := a.m.Complete(ctx, stacksdk.ModelRequest{System: system, User: user, JSON: a.json})
 	return resp.Text, err
 }
 
