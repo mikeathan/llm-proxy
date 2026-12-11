@@ -138,7 +138,7 @@ describe('NewsroomEdition', () => {
 
   it('does not say "nothing new" about a topic that was never read', () => {
     const w = mountIt(issue({ sections: [section({ stories: [], as_of: undefined })] }))
-    expect(w.text()).toContain('Nothing has been read for this topic yet')
+    expect(w.text()).toContain('Nothing read for this topic yet')
   })
 
   it('says once that a section is headlines only instead of tagging every story', () => {

@@ -270,7 +270,7 @@ const handleWipeout = async () => {
           <div class="pt-3">
             <FormField
               label="Egress proxy port"
-              hint="0 = off. When set, agent tool egress and network-on shell clients go through a loopback HTTP proxy that enforces the host domain policy (egress_allow_domains / egress_deny_domains in settings.yml). Applies on restart."
+              hint="0 = off. When set, agent network traffic goes through a local proxy that enforces the domain policy (egress_allow_domains / egress_deny_domains in settings.yml). Applies on restart."
             >
               <template #default="{ id, describedBy }">
                 <input

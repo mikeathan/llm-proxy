@@ -8,7 +8,7 @@ related_plans: [outside-the-lan-access.md, admin-api-authentication.md]
 evidence: Built and tested 2026-12-10 (backend go test ./..., frontend npm test + build, e2e/auth.visual.spec.ts at 1440 and 390). Not run against a real Caddy, Tailscale or nginx.
 ---
 
-# Guided TLS front end for the admin pages (Settings → Safety → Sign-in & access → Secure access)
+# Guided TLS front end for the admin pages (Settings → Safety → Sign-in & access → Exposure → Set up HTTPS)
 
 Decision: [ADR-0134](../../decisions/ADR-0134-the-app-detects-and-confirms-the-tls-front-end-for-the-admin-pages-and-does-not-run-it.md).
 
@@ -18,7 +18,8 @@ Decision: [ADR-0134](../../decisions/ADR-0134-the-app-detects-and-confirms-the-t
 - Trust accepts a private non-loopback peer when the body confirms that exact address (cloudflared on another machine, Docker bridge); the page shows "Is this the machine that runs your proxy?" and a firewall note instead of "bind to 127.0.0.1" for a remote proxy.
 - Guides: Caddy (native, Docker), Cloudflare Tunnel + Access (native, Docker; Access first, separate webhook name, config.yml variant, ufw example), Tailscale Serve (Docker linked), nginx.
 - Live stream keepalive (`pumpEvents`) for proxies with a read timeout.
-- `ProxySetupPanel.vue` (four steps, picture, Caddy / Tailscale Serve / nginx guides), `ProxyFlowDiagram.vue`, `CodeStep.vue`, `constants/proxyGuides.ts`.
+- `SecureAccessGuide.vue` (a `ContextDrawer`, like the connector help drawers: proxy choice, then one numbered list of the proxy's steps, allow the name, trust, check), opened from the Exposure card (`ExposurePanel.vue`, which also offers "Review and trust" when the page came through a proxy that says https); hosted by `SignInSettings.vue` so a change that re-reads the card does not close it. `CodeStep.vue`, `constants/proxyGuides.ts`. The first version was an inline panel with a diagram; it was moved because a guide should not be part of the page.
+- The guides name no connector: the webhook-needs-its-own-name advice lives in the connector help (`WebhookPanel.vue` tunnel guide).
 
 ## Hand-over
 

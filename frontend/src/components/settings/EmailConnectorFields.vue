@@ -39,7 +39,7 @@ function set(key: keyof ConnectorForm, event: Event) {
       <input :id="id" :value="form.host" :aria-describedby="describedBy" type="text" class="form-control font-mono" autocomplete="off" @input="set('host', $event)" />
     </template>
   </FormField>
-  <FormField label="Connection security" hint="Mail is only ever sent over an encrypted connection, and the server's certificate must be valid. There is no unencrypted option.">
+  <FormField label="Connection security" hint="Mail is always sent encrypted, and the server’s certificate must be valid.">
     <template #default="{ id, describedBy }">
       <select :id="id" :value="form.security" :aria-describedby="describedBy" class="form-control" @change="set('security', $event)">
         <option v-for="option in SECURITY_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -58,7 +58,7 @@ function set(key: keyof ConnectorForm, event: Event) {
   </FormField>
   <FormField
     label="Password"
-    :hint="isEditing ? 'Paste a new password to replace it. Leave empty to keep the stored one.' : 'Use an app password or a send-only key made for this alone, not your main password. It is stored encrypted and never shown again.'"
+    :hint="isEditing ? 'Paste a new password to replace it. Leave empty to keep the stored one.' : 'Use an app password or send-only key made for this, not your main password. Stored encrypted, never shown again.'"
   >
     <template #tag><span class="font-mono text-[length:var(--text-micro)] text-faint">{{ passwordStatus }}</span></template>
     <template #default="{ id, describedBy }">
@@ -70,7 +70,7 @@ function set(key: keyof ConnectorForm, event: Event) {
       <input :id="id" :value="form.from" :aria-describedby="describedBy" type="email" class="form-control font-mono" autocomplete="off" @input="set('from', $event)" />
     </template>
   </FormField>
-  <FormField label="Send to" hint="Your own address. Messages only ever go here: nothing the assistant writes can change it, and changing it asks for your passphrase.">
+  <FormField label="Send to" hint="Your own address. Messages only go here; the assistant cannot change it, and you need your passphrase to.">
     <template #default="{ id, describedBy }">
       <input :id="id" :value="form.to" :aria-describedby="describedBy" type="email" class="form-control font-mono" autocomplete="off" @input="set('to', $event)" />
     </template>

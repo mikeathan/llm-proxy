@@ -5,7 +5,7 @@ import type { AuthExposure, ExposureConnection } from '../../../types/auth'
 const service = vi.hoisted(() => ({ exposure: vi.fn(), trustProxy: vi.fn(), addAllowedHost: vi.fn() }))
 vi.mock('../../../services/auth/authService', () => ({ AuthService: service }))
 
-import ProxySetupPanel from '../../../components/settings/ProxySetupPanel.vue'
+import SecureAccessGuide from '../../../components/settings/SecureAccessGuide.vue'
 import { PROXY_GUIDES } from '../../../constants/proxyGuides'
 
 const conn = (over: Partial<ExposureConnection> = {}): ExposureConnection => ({
@@ -19,59 +19,63 @@ const exposure = (over: Partial<AuthExposure> = {}): AuthExposure => ({
 
 async function show(e: AuthExposure) {
   service.exposure.mockResolvedValue(e)
-  const w = mount(ProxySetupPanel)
+  const w = mount(SecureAccessGuide, { props: { open: true } })
   await flushPromises()
   return w
 }
 
 beforeEach(() => Object.values(service).forEach((f) => f.mockReset()))
 
-describe('ProxySetupPanel', () => {
-  it('shows the picture, the four steps and the Caddy guide first', async () => {
+describe('SecureAccessGuide', () => {
+  it('shows the Caddy steps first, then allow-name, trust and check in one numbered list', async () => {
     const w = await show(exposure())
-    expect(w.find('[data-test="proxy-diagram"]').exists()).toBe(true)
-    for (const step of ['name', 'proxy', 'trust', 'check']) expect(w.find(`[data-test="proxy-step-${step}"]`).exists()).toBe(true)
+    expect(w.find('[data-test="proxy-diagram"]').exists()).toBe(false)
+    for (const step of ['name', 'trust', 'check']) expect(w.find(`[data-test="proxy-step-${step}"]`).exists()).toBe(true)
+    const items = w.get('[data-test="proxy-steps"]').findAll(':scope > li')
+    expect(items.length).toBe(w.findAll('[data-test="guide-step"]').length + 3)
+    expect(items[items.length - 1]!.text()).toContain(String(items.length))
     expect(w.get('[data-test="proxy-status"]').text()).toContain('not encrypted')
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('reverse_proxy 127.0.0.1')
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('reverse_proxy 127.0.0.1')
   })
 
   it('switches guides and fills in the chosen name and this port', async () => {
     const w = await show(exposure({ allowed_hosts: ['llm.home.example'] }))
     const radios = w.findAll('[role="radio"]').filter((r) => PROXY_GUIDES.some((g) => g.name === r.text()))
     expect(radios.map((r) => r.text())).toEqual(PROXY_GUIDES.map((g) => g.name))
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('llm.home.example {')
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('llm.home.example {')
     await radios.find((r) => r.text() === 'nginx')!.trigger('click')
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('server_name llm.home.example;')
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('server_name llm.home.example;')
     await radios.find((r) => r.text() === 'Tailscale Serve')!.trigger('click')
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('tailscale serve --bg --https=443')
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('tailscale serve --bg --https=443')
   })
 
   it('offers Docker only for the guides that have a Docker way, and keeps the choice', async () => {
     const w = await show(exposure({ allowed_hosts: ['llm.home.example'] }))
     expect(w.find('[data-test="proxy-mode"]').exists()).toBe(true)
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('sudo apt install caddy')
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('sudo apt install caddy')
     await w.findAll('[role="radio"]').find((r) => r.text() === 'In Docker')!.trigger('click')
-    const text = w.get('[data-test="proxy-guide"]').text()
+    const text = w.get('[data-test="proxy-steps"]').text()
     expect(text).toContain('docker run -d --name caddy')
     expect(text).toContain('caddy_data:/data')
     expect(text).not.toContain('sudo apt install caddy')
     await w.findAll('[role="radio"]').find((r) => r.text() === 'nginx')!.trigger('click')
     expect(w.find('[data-test="proxy-mode"]').exists()).toBe(false)
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('sudo nginx -t')
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('sudo nginx -t')
   })
 
-  it('the Cloudflare guide puts the login in front before the route, and keeps webhooks on their own name', async () => {
+  it('the Cloudflare guide puts the login in front before the route, and says a webhook needs its own name without naming a connector', async () => {
     const w = await show(exposure({ allowed_hosts: ['llm.home.example'] }))
     await w.findAll('[role="radio"]').find((r) => r.text() === 'Cloudflare Tunnel + Access')!.trigger('click')
     const titles = w.findAll('[data-test="guide-step"]').map((li) => li.text())
     const at = (needle: string) => titles.findIndex((t) => t.includes(needle))
     expect(at('Create the Access application first')).toBeGreaterThan(-1)
     expect(at('Create the Access application first')).toBeLessThan(at('Add the route to your tunnel'))
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('different subdomain')
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('hostname: llm.home.example')
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('http_status:404')
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('different subdomain')
+    expect(w.get('[data-test="proxy-steps"]').text()).not.toMatch(/telegram/i)
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('hostname: llm.home.example')
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('http_status:404')
     await w.findAll('[role="radio"]').find((r) => r.text() === 'In Docker')!.trigger('click')
-    expect(w.get('[data-test="proxy-guide"]').text()).toContain('cloudflare/cloudflared:latest tunnel --no-autoupdate run --token')
+    expect(w.get('[data-test="proxy-steps"]').text()).toContain('cloudflare/cloudflared:latest tunnel --no-autoupdate run --token')
   })
 
   it('links only to the vendors’ own sites', () => {
@@ -162,9 +166,26 @@ describe('ProxySetupPanel', () => {
     expect(w.find('[data-test="trust-offer"]').exists()).toBe(false)
   })
 
+  it('does not mention any connector by name in any guide', () => {
+    for (const g of PROXY_GUIDES) for (const m of g.modes) {
+      const text = JSON.stringify([g.tagline, g.suits, g.needs, g.forwardedProto, g.steps({ host: 'h.example', port: '4001', lan: '192.168.1.5' }, m)])
+      expect(text, g.id).not.toMatch(/telegram/i)
+    }
+  })
+
+  it('reads the connection only when opened, and not while closed', async () => {
+    service.exposure.mockResolvedValue(exposure())
+    const w = mount(SecureAccessGuide, { props: { open: false } })
+    await flushPromises()
+    expect(service.exposure).not.toHaveBeenCalled()
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(service.exposure).toHaveBeenCalledTimes(1)
+  })
+
   it('reports a read failure', async () => {
     service.exposure.mockRejectedValue(new Error('down'))
-    const w = mount(ProxySetupPanel)
+    const w = mount(SecureAccessGuide, { props: { open: true } })
     await flushPromises()
     expect(w.get('[data-test="proxy-error"]').text()).toContain('down')
   })

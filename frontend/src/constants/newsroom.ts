@@ -4,7 +4,7 @@ import type { ChoiceOption, StatusState } from '../types/ui'
 // The words of the Newsroom screens.
 
 export const NEWSROOM_TITLE = 'Newsroom'
-export const NEWSROOM_SUBTITLE = 'The news you choose, written up once or twice a day, and alerts the moment something you watch changes.'
+export const NEWSROOM_SUBTITLE = 'Your news, written up daily, plus alerts when something you watch changes.'
 export const NEWSROOM_TAB_LABELS = { following: 'Following', settings: 'Settings' } as const
 /** The feed: what the watches found, on the dashboard's Newsroom tab (ADR-0089). Named Feed by the owner (2026-11-25), not Alerts. */
 // The first choice of the feed's own switch: what the model judged to match the watch (the other is what it left out). Named for the model's sort, so "Should have matched" moves a post here.
@@ -17,7 +17,7 @@ export const NEWSROOM_ACTION_FAILED = 'The change could not be made.'
 export const NEWSROOM_RELOAD_HINT = 'Check that the service is running, then reload the page.'
 
 export const FEED_EMPTY_TITLE = 'Nothing new yet'
-export const FEED_EMPTY_BODY = 'What a watch finds shows up here. A new watch shows a few items that were already there, marked "First check", and tells you only about what comes after.'
+export const FEED_EMPTY_BODY = 'What your watches find appears here. A new watch first shows a few existing items, marked "First check".'
 export const NO_WATCHES_TITLE = 'You follow nothing yet'
 export const NO_WATCHES_BODY = 'Add a watch, or ask the assistant: "keep an eye on new Go releases".'
 export const NO_WATCHES_ACTION = 'Add a watch'
@@ -71,7 +71,7 @@ export const notForMeAria = (headline: string): string => `${NOT_FOR_ME_LABEL}: 
 export const NOT_FOR_ME_TOAST = 'Taken out of the feed. The watch will learn from it.'
 // The watch form's list of posts the owner judged (Watch.examples).
 export const EXAMPLES_LABEL = 'What this watch learned from you'
-export const EXAMPLES_HINT = 'Posts you marked with "Should have matched" or "Not for me". The model sees the newest 10 of each when it checks. Remove one you marked by mistake.'
+export const EXAMPLES_HINT = 'Posts you marked "Should have matched" or "Not for me". The model sees the newest 10 of each. Remove any you marked by mistake.'
 export const EXAMPLES_KIND_LABELS = { want: 'Wanted', skip: 'Not for me' } as const
 export const removeExampleLabel = (title: string): string => `Remove ${title}`
 export const LEFT_OUT_EMPTY = 'Nothing was left out in the last 7 days.'
@@ -101,7 +101,7 @@ export const NEW_WATCH_LABEL = 'New watch'
 export const WATCH_NAME_LABEL = 'Name'
 export const WATCH_NAME_MAX = 80
 export const WATCH_NAME_HINT = 'Only a label for you, such as "AI model news".'
-export const WATCH_FORM_INTRO = 'A watch is one thing you follow: where to read, what to look for, and how often. Start from a suggestion or write your own.'
+export const WATCH_FORM_INTRO = 'Pick where to read, what to look for and how often. Start from a suggestion or write your own.'
 export const WATCH_INTERVAL_LABEL = 'Check every'
 export const WATCH_CHANNEL_LABEL = 'Send a message when something is new'
 export const WATCH_CHANNEL_HINT = 'Every change is kept in the feed either way. Pick a channel to be told as well.'
@@ -109,11 +109,11 @@ export const WATCH_FEED_ONLY = 'No, the feed only'
 export const WATCH_ON_LABEL = 'Following'
 export const WATCH_SOURCES_LABEL = 'Where to read'
 export const WATCH_LOOK_FOR_LABEL = 'What to look for'
-export const WATCH_LOOK_FOR_HINT = 'In your own words, for example "new open-weight model releases, not ads". The model keeps only items about it and says why. Empty means everything the sources post.'
+export const WATCH_LOOK_FOR_HINT = 'In your own words, e.g. "new open-weight model releases, not ads". The model keeps only matching items. Empty keeps everything.'
 export const WATCH_LOOK_FOR_MAX = 300
 export const WATCH_SUGGESTIONS_LABEL = 'Suggestions'
 export const WATCH_KEYWORDS_LABEL = 'Must contain one of (optional)'
-export const WATCH_KEYWORDS_HINT = 'Separate with commas. An item without any of these words is dropped before the model looks at it.'
+export const WATCH_KEYWORDS_HINT = 'Separate with commas. Items without any of these words are dropped before the model sees them.'
 export const WATCH_SKIP_LABEL = 'Skip if it contains (optional)'
 export const WATCH_SKIP_HINT = 'Separate with commas, such as sponsored, giveaway.'
 /** Starting points for what to look for. Choosing one fills in the name when it is empty and the text; both stay editable. */
@@ -175,7 +175,7 @@ export const INTERVAL_OPTIONS: ChoiceOption[] = [
 ]
 export const DEFAULT_INTERVAL = '1h'
 export const WATCH_MAX_AGE_LABEL = 'Only news from the last'
-export const WATCH_MAX_AGE_HINT = 'Older posts are skipped, not announced; a post with no date counts as new. Widen it to look back further.'
+export const WATCH_MAX_AGE_HINT = 'Older posts are skipped. A post with no date counts as new.'
 export const MAX_AGE_OPTIONS: ChoiceOption[] = [
   { value: '24h', label: 'Day' },
   { value: '72h', label: '3 days' },
@@ -267,7 +267,7 @@ export const SOURCE_GUIDES: Record<SourceKind, SourceGuide> = {
       'Pick a region such as en-GB if you want that country\'s edition.',
     ],
     example: 'site:reuters.com when:1d',
-    note: 'You get the headline, the outlet and the time, with no summary. The link opens a Google page that sends you on to the article. This is an unofficial service and can change.',
+    note: 'Headline, outlet and time only, no summary. The link goes through a Google page. Unofficial service; it can change.',
   },
   mastodon: {
     name: 'Mastodon tag',
@@ -335,15 +335,15 @@ export const matchingLabel = (typed: string): string => `Tags matching "${typed}
 export const BRIEFS_LOAD_FAILED = 'The briefs could not be read.'
 export const BRIEFS_ACTION_FAILED = 'The change could not be made.'
 export const NO_EDITIONS_TITLE = 'No editions yet'
-export const NO_EDITIONS_BODY = 'An edition is a brief of the news topics you choose, ready at a time you set. Add a topic, then an edition that lists it.'
+export const NO_EDITIONS_BODY = 'An edition is a daily brief made from your topics. Add a topic, then an edition that uses it.'
 export const NO_ISSUE_TITLE = 'Not written yet'
-export const NO_ISSUE_BODY = 'This edition is written shortly before its ready time. You can write it now from what has been collected.'
+export const NO_ISSUE_BODY = 'Not written yet. It is made shortly before its ready time, or you can write it now.'
 export const MAKE_NOW_LABEL = 'Write it now'
 /** When a brief already exists the button makes another: it says so, since the page writes one by itself at the ready time. */
 export const MAKE_ANOTHER_LABEL = 'Write a new one now'
 export const TOP_STORIES_LABEL = 'Top stories'
 export const SECTION_EMPTY = 'Nothing new here since the last edition.'
-export const SECTION_NEVER_READ = 'Nothing has been read for this topic yet. Press "Read now" on the topic under Following, or wait for the next collection.'
+export const SECTION_NEVER_READ = 'Nothing read for this topic yet. Press "Read now" under Following, or wait for the next collection.'
 export const UPDATE_LABEL = 'Update'
 export const HEADLINE_ONLY_LABEL = 'Headline only'
 export const BRIEF_EDITION_LABEL = 'Edition'
@@ -376,7 +376,7 @@ export const briefStoryCountWords = (n: number): string => `${n} ${n === 1 ? 'st
 export const briefSectionCountWords = (total: number, inTop: number): string => (inTop > 0 ? `${briefStoryCountWords(total)} · ${inTop} in ${TOP_STORIES_LABEL}` : briefStoryCountWords(total))
 export const BRIEF_PROBLEMS_LABEL = 'Could not read'
 /** What to do about a source that could not be read: the brief goes on with what it collected; the fix is on the topic, under Following. */
-export const BRIEF_PROBLEMS_FIX = 'The brief used what it had already collected. Check the address on the topic, or remove the source.'
+export const BRIEF_PROBLEMS_FIX = 'The brief used what was already collected. Check the topic\'s address or remove the source.'
 export const BRIEF_PROBLEMS_ACTION = 'Open Following'
 export const BRIEF_EARLIER_LABEL = 'Earlier briefs'
 // Deleting written briefs: the one on screen, or the older ones of the same brief.
@@ -397,7 +397,7 @@ export const TOPICS_TITLE = 'Topics'
 export const EDITIONS_TITLE = 'Editions'
 export const NEW_TOPIC_LABEL = 'Add a topic'
 export const NEW_EDITION_LABEL = 'Add an edition'
-export const NO_EDITIONS_SETUP_BODY = 'An edition is one brief: the news sections you pick, what your watches found and your home, written at a time you set.'
+export const NO_EDITIONS_SETUP_BODY = 'One brief: your chosen sections, what your watches found and your home, written at a time you set.'
 export const NEED_TOPIC_FIRST = 'Add a topic first to include news.'
 export const TOPIC_NAME_LABEL = 'Topic name'
 export const TOPIC_NEEDS_SOMETHING = 'A topic needs at least one search or one feed.'
@@ -420,7 +420,7 @@ export const deleteEditionTitle = 'Delete this edition?'
 export const deleteEditionMessage = (name: string): string => `"${name}" is removed.`
 export const DELETE_ALL_LABEL = 'Delete all briefs'
 export const deleteAllTitle = 'Delete all briefs?'
-export const DELETE_ALL_MESSAGE = 'This permanently removes every topic, every edition, every collected story and the sources you added. The built-in sources and your daily model-call limit stay. This cannot be undone.'
+export const DELETE_ALL_MESSAGE = 'Removes every topic, edition, collected story and source you added. Built-in sources and your daily model-call limit stay. This cannot be undone.'
 export const DELETE_ALL_DONE = 'All briefs deleted'
 export const topicReadWords = (n: number): string => (n === 0 ? 'Read: nothing new.' : `Read: ${n} new ${n === 1 ? 'story' : 'stories'}.`)
 export const editionSummaryWords = (ready: string, topics: number): string => `Ready by ${ready} · ${topics} ${topics === 1 ? 'topic' : 'topics'}`
@@ -436,14 +436,14 @@ export const modelCallsProblem = (text: string, max: number): string => {
 // Topic and edition forms
 export const TOPIC_NAME_HINT = 'One subject, such as Greece. Left empty, the first search names it.'
 export const TOPIC_CATEGORY_LABEL = 'Section'
-export const TOPIC_CATEGORY_HINT = 'The heading this topic appears under in your brief. Topics with the same section are listed together.'
+export const TOPIC_CATEGORY_HINT = 'The heading this topic appears under in your brief.'
 /** The sections offered first: the built-in source list's groups, so a pick lines up with the sources under it. */
 export const BRIEF_CATEGORIES = ['News', 'Technology', 'Business and finance', 'Science and health', 'Sport'] as const
 export const TOPIC_SEARCHES_LABEL = 'What to search for'
-export const TOPIC_SEARCHES_HINT = 'Words you would type in a news search, such as Greece. Press Enter after each. Several searches are merged into this one topic.'
+export const TOPIC_SEARCHES_HINT = 'What you would type into a news search, such as Greece. Press Enter after each; they are merged into this topic.'
 export const TOPIC_SEARCHES_PLACEHOLDER = 'AI chips…'
 export const TOPIC_FEEDS_LABEL = 'Follow a website (optional)'
-export const TOPIC_FEEDS_HINT = 'Its newest stories are read alongside your searches. Start typing a site you know, or paste the link of its feed (RSS).'
+export const TOPIC_FEEDS_HINT = 'Its newest stories are read with your searches. Start typing a site, or paste its feed (RSS) link.'
 export const TOPIC_FEEDS_PLACEHOLDER = 'BBC, Guardian, or https://example.com/feed.xml'
 export const TOPIC_FEEDS_REJECTED = 'Pick a site from the list, or paste its feed link, which starts with https://.'
 export const isFeedAddress = (v: string): boolean => /^https?:\/\/\S+$/i.test(v)
@@ -459,7 +459,7 @@ export const SOURCE_ADD_LABEL = 'Add'
 export const SOURCE_ADDED_LABEL = 'Added'
 export const SOURCE_SEARCH_NOTE = 'searches this publisher'
 export const MY_SOURCES_TITLE = 'My sources'
-export const MY_SOURCES_BODY = 'Websites you add here are offered, with the well-known ones, when you follow a website in a topic.'
+export const MY_SOURCES_BODY = 'Offered, with the well-known ones, when you follow a website in a topic.'
 export const MY_SOURCES_EMPTY = 'You have not added any yet.'
 export const MY_SOURCE_NAME_LABEL = 'Name'
 export const MY_SOURCE_NAME_PLACEHOLDER = 'My favourite blog'
@@ -496,11 +496,11 @@ export const WATCHES_SINCE_LAST = 'since the last edition'
 export const watchNewWords = (n: number): string => `${n} new`
 export const WATCH_SOURCE_PROBLEM = 'Source not read'
 export const EDITION_DAY_LABEL = 'My day: reminders'
-export const EDITION_DAY_HINT = 'Your own reminders for today, or for tomorrow in a brief that is ready from noon. Shown only to you, here.'
+export const EDITION_DAY_HINT = 'Your reminders for today (tomorrow, in a brief ready from noon). Only you see them.'
 export const EDITION_WEATHER_LABEL = 'Weather'
-export const EDITION_WEATHER_HINT = 'The next few hours at the place you chose in Settings → Weather, once that is set up. The Telegram summary carries one line of it (the condition, the temperature and the rain chance, never the place).'
+export const EDITION_WEATHER_HINT = 'The next few hours for the place set in Settings → Weather. The Telegram summary includes one line of it, without the place.'
 export const WEATHER_BLOCK_LABEL = 'Weather'
-export const WEATHER_UNAVAILABLE = "The weather could not be read when this brief was made, so it goes without. It usually mends itself; if it keeps happening, check the weather service and its key."
+export const WEATHER_UNAVAILABLE = "The weather could not be read when this brief was made. It usually clears up; if not, check the weather service and its key."
 export const WEATHER_CHECK_LINK = 'Check the weather service'
 export const WEATHER_BRIEF_LINK = 'Brief settings'
 export const weatherOld = (minutes: number): string => `Last forecast, ${minutes} minutes old`
@@ -509,7 +509,7 @@ export const WEATHER_CONDITIONS: Record<string, string> = {
 }
 export const WEATHER_CONDITION_UNKNOWN = 'Not known'
 export const EDITION_SEND_LABEL = 'Send a short summary to Telegram'
-export const EDITION_SEND_HINT = 'The top stories and the home counts, written to fit a phone. Never your reminders, device names or addresses. Needs Telegram set up as a connector; it carries a link only when Telegram is reached over https.'
+export const EDITION_SEND_HINT = 'A short, phone-sized version: top stories and home counts, never reminders, device names or addresses. Needs a Telegram connector; the link is included only over https.'
 export const DAY_BLOCK_LABEL = 'Your day'
 export const dayHeading = (tomorrow: boolean): string => (tomorrow ? 'Tomorrow' : 'Today')
 export const DAY_NONE = 'Nothing set for the day.'
@@ -556,11 +556,11 @@ export const BRIEF_STARTERS: readonly BriefStarter[] = [
 export const TOPIC_NEVER_READ = 'Not read yet'
 export const topicFollowsWords = (n: number): string => `+${n} ${n === 1 ? 'website' : 'websites'}`
 export const MODEL_LIMIT_TITLE = 'Daily AI limit'
-export const MODEL_LIMIT_HINT = (fallback: number, max: number): string => `A safety cap on how many times a day the Newsroom may ask the AI — watches and briefs share it. It does not set how often news is gathered. Empty uses ${fallback}; the most is ${max}.`
+export const MODEL_LIMIT_HINT = (fallback: number, max: number): string => `A daily cap on AI calls, shared by watches and briefs. It does not change how often news is gathered. Empty uses ${fallback}; the most is ${max}.`
 export const NO_ISSUE_HEADLINE = 'Nothing written yet'
 
 // Topics by section, and the edition form's "What goes in it?"
-export const TOPICS_INTRO = 'A section is a heading in the brief. A topic is one thing you follow, found by searching the news for its words.'
+export const TOPICS_INTRO = 'A section is a heading in the brief; a topic is something you follow under it.'
 export const NEW_SECTION_LABEL = 'New section'
 export const SECTION_NAME_LABEL = 'Section name'
 export const SECTION_NAME_PLACEHOLDER = 'Section name, such as Sport'
@@ -577,12 +577,12 @@ export const TOPIC_READS_ROW = 'Reads'
 export const THIN_TOPIC_HINT = 'One word brings a lot. Try a longer phrase, or add a site.'
 export const EDITION_INCLUDE_HINT = 'Pick at least one. A brief can be only your home or your day.'
 export const EDITION_NEWS_LABEL = 'News'
-export const EDITION_NEWS_HINT = 'The sections you pick, each with its topics. A topic added to a section you picked joins the brief.'
+export const EDITION_NEWS_HINT = 'Pick sections, each with its topics. Topics added to a picked section join the brief.'
 export const EDITION_WATCHES_HINT = 'New items from the feeds you follow, since the last brief.'
 export const EDITION_SECTIONS_LABEL = 'Sections in this brief'
 export const removeSectionLabel = (name: string): string => `Remove ${name} from this brief`
 export const addSectionLabel = (name: string): string => `Add ${name} to this brief`
-export const EDITION_TOO_MANY = `A brief reads at most ${MAX_EDITION_TOPICS} topics. Take a section out, or delete topics you do not need.`
+export const EDITION_TOO_MANY = `A brief reads at most ${MAX_EDITION_TOPICS} topics. Remove a section or some topics.`
 export const EDITION_NEEDS_SOMETHING = 'Pick at least one thing for the brief.'
 
 // Unread briefs: the dot on the Briefs tab and the dashboard's Newsroom tab, and the dashboard's Brief card.
@@ -677,7 +677,7 @@ export const STORY_MENU_LABEL = 'More for this story'
 export const storyMoreHint = (topic: string): string => `Pick the words: they become one more search of ${topic}.`
 export const storyLessHint = (topic: string): string => `Pick the words: a story that mentions one of them is skipped in ${topic} from now on.`
 export const storyTuneApply = (more: boolean): string => (more ? 'Add the search' : 'Skip these words')
-export const STORY_TUNE_FULL = 'That topic already has as many searches or skip words as it can hold, or these are already there. Change it under Following.'
+export const STORY_TUNE_FULL = 'That topic is full, or already has these. Change it under Following.'
 export const storyTunedWords = (more: boolean, topic: string): string => (more ? `${topic} searches for that too from the next collection` : `${topic} skips those words from the next collection`)
 export const OPML_IMPORT_LABEL = 'Import a list (OPML)'
 export const OPML_EXPORT_LABEL = 'Export my sources (OPML)'

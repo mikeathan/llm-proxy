@@ -86,7 +86,7 @@ async function remove() {
     </dl>
 
     <div class="mt-4 flex flex-wrap items-end gap-2">
-      <FormField label="Public host" hint="A public HTTPS host that reaches this server, e.g. my-tunnel.ngrok.app. Enter the host or base URL; the app adds /api/v1/webhooks/ and your connector name. Telegram cannot reach localhost or a private LAN address." class="min-w-[220px] max-w-sm flex-1">
+      <FormField label="Public host" hint="A public HTTPS host that reaches this server, e.g. my-tunnel.ngrok.app. The app adds /api/v1/webhooks/ and the connector name. Telegram cannot reach localhost or a private address." class="min-w-[220px] max-w-sm flex-1">
         <template #default="{ id, describedBy }">
           <input :id="id" v-model="s.host" :aria-describedby="describedBy" :placeholder="defaultHost" type="text" class="form-control font-mono" autocomplete="off" />
         </template>
@@ -120,7 +120,7 @@ async function remove() {
       <summary class="cursor-pointer text-[length:var(--text-small)] font-medium text-primary">Need an https address? Set up a tunnel</summary>
       <p class="mb-3 mt-2 text-[length:var(--text-small)] text-muted">
         Telegram only talks to https addresses on the public internet. Either option below gives you one without opening a port on your router.
-        Expose only <code class="font-mono">/api/v1/webhooks/</code>: the admin pages must not be reachable through a tunnel. Full steps and troubleshooting: <code class="font-mono">{{ WEBHOOK_GUIDE_PATH }}</code>.
+        Expose only <code class="font-mono">/api/v1/webhooks/</code>: the admin pages must not be reachable through a tunnel. Give it a host of its own, not the one you use for the admin pages: if those sit behind Cloudflare Access, keep this host out of Access, or Telegram is sent the login page. The admin pages can have their own HTTPS in Settings → Safety → Sign-in &amp; access. Full steps and troubleshooting: <code class="font-mono">{{ WEBHOOK_GUIDE_PATH }}</code>.
       </p>
       <div v-for="g in TUNNEL_GUIDES" :key="g.id" class="mb-3">
         <p class="m-0 text-[length:var(--text-small)] font-medium text-primary">{{ g.name }} <span class="font-normal text-muted">— {{ g.summary }}</span></p>

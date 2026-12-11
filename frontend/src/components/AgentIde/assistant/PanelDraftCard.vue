@@ -41,7 +41,7 @@ const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status",
     </template>
 
     <template v-else>
-      <p class="m-0 text-secondary">Once added, it makes these calls on its own while it is on screen, without asking. Nothing is saved until you add it, and the assistant cannot add it for you.</p>
+      <p class="m-0 text-secondary">Once added, it makes these calls on its own while on screen, without asking. Nothing is saved until you add it; the assistant cannot add it for you.</p>
       <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-small)]" data-test="panel-draft-pieces">
         <li v-for="(p, i) in card.panel.pieces" :key="i" class="flex flex-wrap gap-x-2">
           <span class="text-primary break-words">{{ p.title }}</span>

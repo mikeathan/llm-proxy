@@ -9,7 +9,7 @@ import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import PassphraseInput from "../auth/PassphraseInput.vue"
 import ExposurePanel from "./ExposurePanel.vue"
-import ProxySetupPanel from "./ProxySetupPanel.vue"
+import SecureAccessGuide from "./SecureAccessGuide.vue"
 import { sessionLengthProblem } from "../../utils/auth/sessionLength"
 import { copyText } from "../../utils/clipboard"
 import { useConfirm } from "../../composables/ui/useConfirm"
@@ -25,7 +25,8 @@ const router = useRouter()
 const { confirm } = useConfirm()
 const s = useSignInSettings()
 
-const exposureVersion = ref(0) // bumped when the Secure access panel changes a setting, so the Exposure card reads again
+const exposureVersion = ref(0) // bumped when the HTTPS guide changes a setting, so the Exposure card reads again
+const guideOpen = ref(false) // the guide lives here, not in the Exposure card, which is re-keyed (and so remounted) on each change
 const oldPass = ref("")
 const newPass = ref("")
 const passDone = ref(false)
@@ -95,8 +96,8 @@ onMounted(() => { void s.load() })
 
 <template>
   <div class="flex min-w-0 flex-col gap-4" data-test="sign-in-settings">
-    <ExposurePanel :key="exposureVersion" />
-    <ProxySetupPanel @changed="exposureVersion++" />
+    <ExposurePanel :key="exposureVersion" @open-guide="guideOpen = true" />
+    <SecureAccessGuide v-model:open="guideOpen" @changed="exposureVersion++" />
     <LoadingState v-if="s.loading.value && !s.sessions.value.length" label="Reading the sign-in details" />
     <ErrorState v-else-if="s.error.value" title="The sign-in details could not be read" :cause="s.error.value" next="Check that the server is running, then try again.">
       <template #action><BaseButton variant="secondary" icon="refresh" @click="s.load">Retry</BaseButton></template>
@@ -117,7 +118,7 @@ onMounted(() => { void s.load() })
 
       <Panel v-if="s.sessionLength.value" title="How long you stay signed in" preserve-case>
         <form class="flex max-w-xl flex-col gap-3" novalidate data-test="session-length-form" @submit.prevent="saveLength">
-          <p class="m-0 text-[length:var(--text-small)] text-secondary">A browser is signed out after this long without use, and never stays signed in longer than the absolute limit however busy it is. A change applies to the next request, with no restart, and asks for your passphrase.</p>
+          <p class="m-0 text-[length:var(--text-small)] text-secondary">A browser is signed out after this long without use, and never stays signed in past the absolute limit. Changes apply at once and ask for your passphrase.</p>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField label="Signed out after idle (hours)" :hint="`Default ${s.sessionLength.value.default_idle_hours}. At most ${s.sessionLength.value.max_idle_hours}.`">
               <template #default="{ id, describedBy }">
@@ -153,7 +154,7 @@ onMounted(() => { void s.load() })
 
       <Panel title="Script access" preserve-case>
         <div class="flex flex-col gap-3">
-          <p class="m-0 text-[length:var(--text-small)] text-secondary">A script uses a token instead of your passphrase, so you can revoke one script without signing yourself out. “Admin” reaches the admin API; “Model proxy” reaches only <code class="font-mono">/v1</code>. A token cannot do the actions that need your passphrase.</p>
+          <p class="m-0 text-[length:var(--text-small)] text-secondary">A script uses a token instead of your passphrase, so you can revoke it without signing out. “Admin” reaches the admin API; “Model proxy” only <code class="font-mono">/v1</code>. A token cannot do what needs your passphrase.</p>
 
           <div v-if="s.created.value" role="status" class="flex flex-col gap-2 border border-accent-info p-3" data-test="new-token">
             <p class="m-0 font-semibold text-primary">Copy “{{ s.created.value.name }}” now. It is shown only once.</p>

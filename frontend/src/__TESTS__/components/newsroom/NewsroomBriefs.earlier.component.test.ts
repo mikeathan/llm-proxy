@@ -43,7 +43,7 @@ describe('NewsroomBriefs status', () => {
   })
 
 
-  it('says plainly that today\'s brief needs nothing, and that an older one is not today\'s', async () => {
+  it('says plainly that today\'s brief needs nothing, and that an older one says what day it is from', async () => {
     service.issues.mockResolvedValue([issue(7, 'Today', new Date().toISOString())])
     let w = mount(NewsroomBriefs, { global: { stubs: { RouterLink: RouterLinkStub } } })
     mounted.push(w)
@@ -57,7 +57,7 @@ describe('NewsroomBriefs status', () => {
     mounted.push(w)
     await flushPromises()
     expect(w.get('[data-test="brief-status"]').attributes('data-tone')).toBe('old')
-    expect(w.get('[data-test="brief-status"]').text()).toContain("not today's")
+    expect(w.get('[data-test="brief-status"]').text()).toContain('From ')
   })
 })
 

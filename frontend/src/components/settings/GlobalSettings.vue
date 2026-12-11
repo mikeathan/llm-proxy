@@ -82,7 +82,7 @@ const runLoggingEnabled = computed({
       <div class="form-grid">
         <FormField
           label="Workspaces directory"
-          hint="Empty: workspaces/ in the repository during development, otherwise in the data root (LLM_PROXY_HOME / --data). Relative paths resolve against the data root."
+          hint="Empty uses workspaces/ in the repository when developing, otherwise the data root (LLM_PROXY_HOME / --data). Relative paths start from the data root."
         >
           <template #default="{ id, describedBy }">
             <input :id="id" v-model="workspacesDir" :aria-describedby="describedBy" type="text" class="form-control font-mono" autocomplete="off" />
@@ -90,7 +90,7 @@ const runLoggingEnabled = computed({
         </FormField>
         <FormField
           label="Run logging"
-          hint="Each run gets a folder with its event stream and execution history, plus recording.jsonl: every request sent to the model and every reply, with credential-shaped values masked. Runs are kept 30 days. Read a recording at /admin/api/recordings."
+          hint="Each run keeps its events and history, plus recording.jsonl: every request sent to the model and every reply, with credential-like values masked. Kept 30 days. Read recordings at /admin/api/recordings."
         >
           <template #default="{ id, describedBy }">
             <BaseToggle :id="id" v-model="runLoggingEnabled" :described-by="describedBy" label="Record run logs and model requests" />

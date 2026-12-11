@@ -8,7 +8,7 @@ export const PIECE_TEXT_CLAMP = 280
 export const PIECE_SHOW_ALL = 'Show all'
 export const PIECE_SHOW_LESS = 'Show less'
 export const SOURCES_INTRO =
-  'A service on your network or the internet that the assistant and your panels can read, such as a media server or a Pi-hole: its address and key once, then the reads you allow. Each source becomes one tool that makes only those reads, without asking; the model picks a read but cannot change an address or a request.'
+  'A service the assistant and your panels can read, such as a media server or a Pi-hole: add its address and key once, then the reads you allow. Each source becomes one tool that makes only those reads without asking; the model picks a read but cannot change an address or request.'
 export const SOURCES_OFF_TITLE = 'HTTP sources are switched off'
 export const SOURCES_OFF_BODY = 'Saved sources are kept, but no chat or panel can read them until the module is on.'
 export const SOURCE_ADD = 'Add a source'
@@ -168,7 +168,7 @@ export const panelDraftAsks = (labels: string[]) => `asks you for: ${labels.join
 
 // Finding reads in a service's API description (ADR-0099).
 export const SOURCE_DISCOVER = 'Find reads in its API description'
-export const SOURCE_DISCOVER_HINT = 'Looks for an OpenAPI or Swagger description at the usual places (such as /openapi.json), or at the path you type. Not every service publishes one. If yours does not, add a read by hand from its API documentation (a path such as /api/status), press Test to see the answer, and tick the values you want. Nothing is saved until you save the source.'
+export const SOURCE_DISCOVER_HINT = 'Looks for an OpenAPI or Swagger description at the usual places (such as /openapi.json) or the path you type. If there is none, add a read by hand from the API docs (a path such as /api/status), press Test and tick the values you want. Nothing is saved until you save the source.'
 export const SOURCE_DISCOVER_RUN = 'Look for reads'
 export const SOURCE_DISCOVER_PATH = 'Description path (optional)'
 export const SOURCE_DISCOVER_FILTER = 'Filter'
