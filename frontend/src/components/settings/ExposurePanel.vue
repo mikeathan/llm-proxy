@@ -45,7 +45,7 @@ const yesNo = (on: boolean, yes: string, no: string) => (on ? yes : no)
   <Panel title="Exposure" preserve-case data-test="exposure">
     <!-- In the header so it shows even when the details below could not be read. -->
     <template #actions>
-      <BaseButton variant="ghost" size="sm" icon="help" data-test="open-https-guide" @click="emit('open-guide')">HTTPS setup help</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="open-https-guide" @click="emit('open-guide')">HTTPS setup help</BaseButton>
     </template>
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="exposure-error">{{ error }}</p>
     <div v-else-if="exposure" class="flex flex-col gap-4">
