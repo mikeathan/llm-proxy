@@ -77,7 +77,7 @@ describe('ExposurePanel', () => {
 
   it('offers the HTTPS guide, and a one-click review when the page came through a proxy that says https', async () => {
     const w = await show(exposure())
-    expect(w.get('[data-test="open-https-guide"]').text()).toBe('Set up HTTPS')
+    expect(w.get('[data-test="open-https-guide"]').text()).toBe('HTTPS setup help')
     expect(w.find('[data-test="exposure-trust-offer"]').exists()).toBe(false)
     await w.get('[data-test="open-https-guide"]').trigger('click')
     expect(w.emitted('open-guide')).toHaveLength(1)

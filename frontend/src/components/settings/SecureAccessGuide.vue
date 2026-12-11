@@ -179,7 +179,7 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
                 Open this page through the proxy’s https address{{ openUrl ? ` (${openUrl})` : "" }}, then open this guide again from there.
               </Callout>
               <div v-else class="flex flex-col gap-2 text-muted" data-test="trust-direct">
-                <p class="m-0">You are on this page directly, not through the proxy. Once the steps above are done, open Settings through the proxy’s address{{ openUrl ? ` (${openUrl})` : "" }}, sign in, and choose “Set up HTTPS” in Settings → Safety → Sign-in &amp; access. “Trust this proxy” appears here and on that page.</p>
+                <p class="m-0">You are on this page directly, not through the proxy. Once the steps above are done, open Settings through the proxy’s address{{ openUrl ? ` (${openUrl})` : "" }}, sign in, and choose “HTTPS setup help” in Settings → Safety → Sign-in &amp; access. “Trust this proxy” appears here and on that page.</p>
                 <p v-if="exposure.trusted_proxies.length" class="m-0">Already trusted: <code class="font-mono">{{ exposure.trusted_proxies.join(", ") }}</code></p>
               </div>
               <details class="text-muted">

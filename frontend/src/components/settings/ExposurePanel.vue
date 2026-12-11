@@ -11,7 +11,7 @@ import { explainWebhookProblem } from "../../constants/webhookProblems"
 
 // Settings · Sign-in · Exposure: where the server listens and what protects it, with each item that needs attention saying
 // what to do. It holds no secret, and it reads only what the server reports.
-// "open-guide" asks the page to open the Set up HTTPS guide, which it hosts so the guide stays open when this card re-reads.
+// "open-guide" asks the page to open the HTTPS setup guide, which it hosts so the guide stays open when this card re-reads.
 const emit = defineEmits<{ (e: "open-guide"): void }>()
 const exposure = ref<AuthExposure | null>(null)
 const error = ref("")
@@ -43,6 +43,10 @@ const yesNo = (on: boolean, yes: string, no: string) => (on ? yes : no)
 
 <template>
   <Panel title="Exposure" preserve-case data-test="exposure">
+    <!-- In the header so it shows even when the details below could not be read. -->
+    <template #actions>
+      <BaseButton variant="ghost" size="sm" icon="help" data-test="open-https-guide" @click="emit('open-guide')">HTTPS setup help</BaseButton>
+    </template>
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="exposure-error">{{ error }}</p>
     <div v-else-if="exposure" class="flex flex-col gap-4">
       <div v-if="exposure.attention.length" class="flex flex-col gap-2" data-test="exposure-attention">
@@ -59,10 +63,7 @@ const yesNo = (on: boolean, yes: string, no: string) => (on ? yes : no)
         <dt><MicroLabel>Listening on</MicroLabel></dt>
         <dd class="m-0 break-words"><span class="font-mono">{{ exposure.listening.address }}</span> · {{ yesNo(exposure.listening.network, "other machines can connect", "this machine only") }}</dd>
         <dt><MicroLabel>Connection</MicroLabel></dt>
-        <dd class="m-0 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>{{ yesNo(exposure.encrypted, "Encrypted (HTTPS)", "Not encrypted") }}</span>
-          <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="open-https-guide" @click="emit('open-guide')">{{ exposure.encrypted ? "HTTPS guide" : "Set up HTTPS" }}</BaseButton>
-        </dd>
+        <dd class="m-0">{{ yesNo(exposure.encrypted, "Encrypted (HTTPS)", "Not encrypted") }}</dd>
         <dt><MicroLabel>Model proxy key</MicroLabel></dt>
         <dd class="m-0">{{ yesNo(exposure.inference_key_required, "Required for /v1", "Not required: /v1 is open") }}</dd>
         <dt><MicroLabel>Webhook secrets</MicroLabel></dt>

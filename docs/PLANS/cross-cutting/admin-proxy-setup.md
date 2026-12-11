@@ -8,7 +8,7 @@ related_plans: [outside-the-lan-access.md, admin-api-authentication.md]
 evidence: Built and tested 2026-12-10 (backend go test ./..., frontend npm test + build, e2e/auth.visual.spec.ts at 1440 and 390). Not run against a real Caddy, Tailscale or nginx.
 ---
 
-# Guided TLS front end for the admin pages (Settings → Safety → Sign-in & access → Exposure → Set up HTTPS)
+# Guided TLS front end for the admin pages (Settings → Safety → Sign-in & access → Exposure → HTTPS setup help)
 
 Decision: [ADR-0134](../../decisions/ADR-0134-the-app-detects-and-confirms-the-tls-front-end-for-the-admin-pages-and-does-not-run-it.md).
 
