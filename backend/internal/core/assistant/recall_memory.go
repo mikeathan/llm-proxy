@@ -125,7 +125,7 @@ func (a *Agent) snapshotRecall(ctx context.Context) {
 	if a.guidesMemorySaves() {
 		a.runS.prompt.saveReminder = prompts.MemorySaveReminder
 	}
-	budget := a.memoryCapChars() - len(a.runS.prompt.memoryBlock)
+	budget := a.memoryCapChars() - len(a.runS.prompt.memoryBlock) - len(a.runS.prompt.memoryChanges)
 	block, kept, err := selectRecall(ctx, a.deps.MemoryStore, a.config.WorkspaceID, anchor, a.runS.prompt.hotIDs, budget)
 	if err != nil {
 		if a.deps.Logger != nil {
@@ -167,7 +167,7 @@ func (a *Agent) injectRecall(prepared []proxy.Message) []proxy.Message {
 		return prepared
 	}
 	var suffix []string
-	for _, part := range []string{a.runS.prompt.recallBlock, a.runS.prompt.saveReminder} {
+	for _, part := range []string{a.runS.prompt.memoryChanges, a.runS.prompt.recallBlock, a.runS.prompt.saveReminder} {
 		if part != "" {
 			suffix = append(suffix, part)
 		}

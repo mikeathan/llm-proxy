@@ -554,7 +554,7 @@ func TestFirstChatRequest_FitsAnEightKWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	head := prompts.BuildSystemMessage(BuildSystemPrompt(nil, "", general, true), true, "conversation-id", "", "Europe/London") + "\n\n" + prompts.MemorySaveGuidance
+	head := prompts.BuildSystemMessage(BuildSystemPrompt(nil, "", general, true), true, "Europe/London") + "\n\n" + prompts.MemorySaveGuidance
 	headOnly := []proxy.Message{{Role: proxy.SystemRole, Content: head}}
 	fixed := agent.measureRequest(headOnly, offered)
 	capChars := hotMemoryCharBudget(budget, models.WorkloadLocal)
@@ -593,7 +593,7 @@ func TestFirstChatRequest_FitsAnEightKWindowWithTheSceneNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	head := prompts.BuildSystemMessage(BuildSystemPrompt(nil, "", general, true), true, "conversation-id", "", "Europe/London") + "\n\n" + prompts.MemorySaveGuidance
+	head := prompts.BuildSystemMessage(BuildSystemPrompt(nil, "", general, true), true, "Europe/London") + "\n\n" + prompts.MemorySaveGuidance
 	question := "make a 3d scene of a solar system with a label for each planet\n\n" + prompts.HelpersNote + "\n\n" + prompts.SceneTopicsNote()
 	req := agent.measureRequest([]proxy.Message{{Role: proxy.SystemRole, Content: head + "\n\n" + strings.Repeat("m", hotMemoryMinChars)}, {Role: proxy.UserRole, Content: question}}, offered)
 	t.Logf("scene note %d chars, helpers note %d; request %d of %d", len(prompts.SceneTopicsNote()), len(prompts.HelpersNote), req.chars, req.limit)

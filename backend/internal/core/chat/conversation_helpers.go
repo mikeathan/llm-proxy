@@ -21,12 +21,13 @@ import (
 // keeping the PL-1 disk-usage hardening intent without losing normal-run data.
 const MaxPersistedHistoryChars = 256 * 1024
 
-// conversationSystemMessage is a conversation's system message: the layered prompt with the conversation's own facts
-// (its id and context version, and the zone it reads local times in).
+// conversationSystemMessage is a conversation's system message: the layered prompt and the zone it reads local times in.
 // It is rebuilt every turn from the current profile and notes (so an edit or a profile switch applies at once) and is
-// the same text turn after turn, which keeps the model server's cache.
+// the same text turn after turn and, for one workspace, profile and zone, the same text in every conversation, which keeps
+// the model server's cache across chats too. The conversation's id and context version are not in it: they differ per
+// conversation, and a model server restores no cached prefix past the first byte that differs.
 func conversationSystemMessage(pm assistant.TaskFileReader, session *models.AssistantSession, zone string, p profile.Profile, useNativeTools bool) string {
-	return prompts.BuildSystemMessage(assistant.BuildSystemPrompt(pm, session.WorkspaceID, p, useNativeTools), useNativeTools, session.ID, session.ContextVersion, zone)
+	return prompts.BuildSystemMessage(assistant.BuildSystemPrompt(pm, session.WorkspaceID, p, useNativeTools), useNativeTools, zone)
 }
 
 // withSystemMessage returns history led by the given system message: an existing system head is replaced, none is added.

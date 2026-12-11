@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -192,7 +193,11 @@ func (p *Pool) Tools() []stacksdk.DynamicTool {
 			out = append(out, guideTool(srv.Name))
 			seen[GuideToolName(srv.Name)] = true
 		}
-		for _, t := range st.Tools {
+		// By name, not in the order the server listed them: a server may answer in a different order on each connection, and the
+		// tool list leads every request, so a model server's prompt cache holds only while it is the same bytes.
+		tools := slices.Clone(st.Tools)
+		slices.SortStableFunc(tools, func(a, b ToolInfo) int { return strings.Compare(a.Name, b.Name) })
+		for _, t := range tools {
 			name := ToolName(srv.Name, t.Name, stacksdk.MaxDynamicToolName)
 			if slices.Contains(srv.DisabledTools, t.Name) || seen[name] || len(out) >= stacksdk.MaxDynamicTools {
 				continue

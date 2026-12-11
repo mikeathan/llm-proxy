@@ -170,6 +170,7 @@ func (h *AssistantMessageHandler) GetSession(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	session.Memory = nil // the chat's frozen memory block is for the model; the page needs the conversation
 	respondJSON(w, session)
 }
 
@@ -248,6 +249,7 @@ func (h *AssistantMessageHandler) RenameSession(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	session.Memory = nil // saved above; the page needs the conversation, not the model's memory block
 	respondJSON(w, session)
 }
 

@@ -26,7 +26,7 @@ func TestConversationSystemMessage(t *testing.T) {
 	runner := profile.Profile{ID: "task-runner", Instructions: "RUNNER BEHAVIOUR"}
 
 	msg := conversationSystemMessage(mgr, session, "UTC", general, true)
-	for _, want := range []string{"GENERAL BEHAVIOUR", "RULES:", "Reports go in reports/.", "Conversation ID: conv_1", "Timezone: UTC"} {
+	for _, want := range []string{"GENERAL BEHAVIOUR", "RULES:", "Reports go in reports/.", "Timezone: UTC"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("system message lacks %q:\n%s", want, msg)
 		}
@@ -36,6 +36,32 @@ func TestConversationSystemMessage(t *testing.T) {
 	}
 	if switched := conversationSystemMessage(mgr, session, "UTC", runner, true); !strings.Contains(switched, "RUNNER BEHAVIOUR") || strings.Contains(switched, "GENERAL BEHAVIOUR") {
 		t.Errorf("a profile switch changes the behaviour block:\n%s", switched)
+	}
+}
+
+// Anything that differs per conversation must not sit in the system message. A model server reuses its prompt cache only
+// up to the first byte two requests differ, and a hybrid model restores no state before a saved checkpoint, so an id in
+// the system message made every new chat re-read its whole prompt (vertex journal, 2026-12-01 to 2026-12-11: 42 new chats,
+// 0 of 348,944 prompt tokens reused; replay on a scratch server: 34.4 s with the id, 1.8 s without). Pitfall 92.
+func TestConversationSystemMessage_IsTheSameForEveryConversation(t *testing.T) {
+	tmp := t.TempDir()
+	mgr := persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
+	if err := mgr.WriteTaskFile("ws-same-prefix", models.RulesFilename, "Reports go in reports/."); err != nil {
+		t.Fatal(err)
+	}
+	general := profile.Profile{ID: "general", Instructions: "GENERAL BEHAVIOUR"}
+	first := &models.AssistantSession{ID: "conv_20261205153826", WorkspaceID: "ws-same-prefix", ContextVersion: "v1"}
+	second := &models.AssistantSession{ID: "conv_20261205154201", WorkspaceID: "ws-same-prefix", ContextVersion: "v2"}
+
+	a := conversationSystemMessage(mgr, first, "Europe/London", general, true)
+	b := conversationSystemMessage(mgr, second, "Europe/London", general, true)
+	if a != b {
+		t.Errorf("two conversations of one workspace, profile and zone must get the same system message:\n--- first\n%s\n--- second\n%s", a, b)
+	}
+	for _, leaked := range []string{first.ID, second.ID, "Conversation ID", "Context Version"} {
+		if strings.Contains(a, leaked) || strings.Contains(b, leaked) {
+			t.Errorf("the system message must not carry %q: it differs per conversation and breaks the model server's prompt cache", leaked)
+		}
 	}
 }
 

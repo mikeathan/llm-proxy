@@ -354,6 +354,7 @@ Optional per-automation `journal` (bool, default false): the automation keeps no
 |--------|------|-------------|
 | GET | `/admin/api/recordings` | List recordings |
 | GET | `/admin/api/recordings/status` | Recording status |
+| GET | `/admin/api/recordings/content/{id...}` | Lines of one recording as JSON lines, so the exact request a model received can be read without access to the machine: `?type=request&last=1` is the last request (`type` is a line type such as `request`, `chunk`, `response`), `?max_bytes` bounds the answer (default 1 MiB, at most 16 MiB; `X-Recording-Truncated` says when it cut). Strings are masked for credentials as they are served. The `id` is the listed one, with literal slashes |
 | GET | `/admin/api/recordings/{id}` | Get recording |
 | DELETE | `/admin/api/recordings/{id}` | Delete recording |
 

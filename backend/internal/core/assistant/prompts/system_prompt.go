@@ -6,7 +6,11 @@ import (
 	"time"
 )
 
-func BuildSystemMessage(systemPrompt string, useNativeTools bool, conversationID string, contextVersion string, timezone string) string {
+// BuildSystemMessage wraps the layered prompt with the user's timezone and the final-answer rule. It carries nothing that
+// differs per conversation: a model server reuses its prompt cache only up to the first byte two requests differ, so a
+// conversation id here made every new chat re-read its whole prompt. What differs per conversation or per turn rides on
+// the user's message instead (see TurnTimeNote). Pitfall 92.
+func BuildSystemMessage(systemPrompt string, useNativeTools bool, timezone string) string {
 	// Termination is implicit: a normal assistant message with no tool calls
 	// signals completion. In native tool-calling mode the model must write its
 	// final answer as text and stop, not call a synthetic submission tool.
@@ -18,14 +22,10 @@ func BuildSystemMessage(systemPrompt string, useNativeTools bool, conversationID
 	return fmt.Sprintf(
 		`%s
 
-Conversation ID: %s
-Context Version: %s
 Timezone: %s
 
 %s`,
 		systemPrompt,
-		conversationID,
-		contextVersion,
 		timezone,
 		finalAnswerInstruction,
 	)

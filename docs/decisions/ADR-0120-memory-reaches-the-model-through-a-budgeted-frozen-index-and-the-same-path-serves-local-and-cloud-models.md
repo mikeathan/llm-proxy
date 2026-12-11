@@ -10,6 +10,8 @@ superseded_by:
 
 # ADR-0120: Memory reaches the model through a budgeted frozen index, and one path serves local and cloud models
 
+> Amended 2026-12-11 by ADR-0135: the block is frozen per conversation, not per run (item 2 below).
+
 ## Context
 Measured on 2026-12-06 (audit `docs/audits/2026-12-06-memory-recall-measure.md`, Qwen3.6 on vertex, about 50 facts): every fact that was found came from the automatic recall block, which is a keyword search that does not depend on the model. Every miss was a model-side decision or a retrieval that shared no word with the fact: P6 never searched, P3 stopped after one unrelated hit, P1 got the "latest 8 facts" list without the needed fact in it, and S4 and S5 had the statement in words the question did not share. With 10 facts the latest-facts list rescued a paraphrase; with 50 it does not. So today a fact is found only if the question shares a word with it or the model happens to search with the right word.
 

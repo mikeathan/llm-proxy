@@ -223,6 +223,7 @@ type AgentConfig struct {
 	WorkloadClass   models.WorkloadClass
 	SkipStuckCheck  bool
 	EnableHotMemory bool
+	MemorySnapshot  *models.MemorySnapshot // see AgentOptions
 	// AdaptiveResultCap sizes the cap on one tool result from the room left in the request (see resultCapFor); off keeps
 	// the fixed proxy.MaxReturnChars.
 	AdaptiveResultCap bool
@@ -275,6 +276,8 @@ type Agent struct {
 	deps   AgentRuntimeDeps
 
 	runS *runSession // current execution session; nil outside Execute
+	// memorySnap is the memory the latest run showed (a new snapshot, or the one it was given), for the caller to keep (MemorySnapshot).
+	memorySnap *models.MemorySnapshot
 
 	// reasoningStepDown is the recovery step after a stream got stuck thinking: the next request asks for less
 	// reasoning (reasoning.StepDown: a local model answers without thinking, an effort model drops one level, an
@@ -345,6 +348,8 @@ type AgentOptions struct {
 	MemoryStore              *memory.Store // nil when memory is disabled
 
 	EnableHotMemory bool // inject hot memory at session start
+	// MemorySnapshot is the memory the conversation's first run showed; a later run carries it as it was (memory_snapshot.go). Nil starts one.
+	MemorySnapshot *models.MemorySnapshot
 	// SubRunner runs the delegate tool's tasks; nil turns the tool off for this run.
 	SubRunner SubRunner
 	// Channel is the event stream this agent publishes to. Defaults to
@@ -711,6 +716,7 @@ func NewAgent(client proxy.Client, provider ToolProvider, engine Engine, opts Ag
 			WorkloadClass:            opts.WorkloadClass,
 			LoopStrategy:             opts.LoopStrategy,
 			EnableHotMemory:          opts.EnableHotMemory,
+			MemorySnapshot:           opts.MemorySnapshot,
 			Profile:                  opts.Profile,
 			Channel:                  opts.Channel,
 			ConversationID:           opts.ConversationID,

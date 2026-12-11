@@ -5,6 +5,8 @@ package toolregistry
 import (
 	"context"
 	"io/fs"
+	"maps"
+	"slices"
 
 	"llm-proxy/internal/core/tools"
 	"llm-proxy/internal/platform/logging"
@@ -36,10 +38,12 @@ func Handle[T any](fn func(context.Context, T) (any, error)) ToolHandler {
 	}
 }
 
-// Use registers a module's tools. A tool whose manifest cannot be loaded is left out and logged, as
-// for the built-in families.
+// Use registers a module's tools, in name order: the tool list leads every request, and ranging over the Handlers map would
+// put two tools of one module in a different order from one construction to the next, which is a different prompt prefix
+// (pitfall 92). A tool whose manifest cannot be loaded is left out and logged, as for the built-in families.
 func (r *LocalToolRegistry) Use(m Module) *LocalToolRegistry {
-	for name, handler := range m.Handlers {
+	for _, name := range slices.Sorted(maps.Keys(m.Handlers)) {
+		handler := m.Handlers[name]
 		key := models.CategoryOf(name)
 		params, desc, err := m.loadManifest(key, name)
 		if err != nil {

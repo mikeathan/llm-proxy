@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"llm-proxy/internal/core/assistant/prompts"
@@ -107,12 +108,16 @@ func (a *Agent) memoryCapChars() int {
 // Execute so every request carries byte-identical memory: the llama.cpp KV
 // cache is reused only for an identical prompt prefix, and a block that moved
 // or changed per turn would force the server to re-process everything after it.
-// Facts saved mid-run become visible on the next run.
+// The block is frozen per chat, not only per run: a run of a chat that already has a snapshot carries it (memory_snapshot.go),
+// and facts saved mid-chat reach the model as a note on the user's message.
 func (a *Agent) snapshotHotMemory(ctx context.Context) {
 	if a.runS == nil || !a.config.EnableHotMemory || a.deps.MemoryStore == nil {
 		return
 	}
 	a.runS.prompt.memoryCap = a.elasticMemoryCap(ctx) // before any early return, so recall shares the same cap
+	if snap := a.config.MemorySnapshot; snap != nil && a.restoreMemorySnapshot(ctx, snap) {
+		return // the chat's own block, as its first run showed it (memory_snapshot.go)
+	}
 	entries, err := a.deps.MemoryStore.SearchHot(ctx, a.config.WorkspaceID)
 	if err != nil {
 		if a.deps.Logger != nil {
@@ -133,6 +138,9 @@ func (a *Agent) snapshotHotMemory(ctx context.Context) {
 	a.runS.prompt.hotIDs = make(map[int64]bool, kept)
 	for _, e := range entries[:kept] {
 		a.runS.prompt.hotIDs[e.ID] = true
+	}
+	if a.operatorMemoryChat() { // only the operator's own chat keeps one (a connector chat has no note to say what changed)
+		a.memorySnap = newMemorySnapshot(block, entries[:kept], index[:indexKept], time.Now(), a.config.ModelName, notes)
 	}
 	// Count the facts that were really sent (not the ones the budget cut), once
 	// per run. In-memory only: a background flusher writes it, never this path.

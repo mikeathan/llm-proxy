@@ -2,6 +2,8 @@ package toolregistry
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -67,5 +69,36 @@ func TestUse_SkipsAToolWhoseManifestIsMissing(t *testing.T) {
 	r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(m)
 	if listed(t, r) {
 		t.Error("a tool without a manifest must not be listed")
+	}
+}
+
+// A module's tools are listed in name order, not in the order Go happens to range over its Handlers map. The tool list leads
+// every request and a model server reuses its prompt cache only up to the first byte two requests differ (pitfall 92); two
+// tools that swapped places from one request to the next made the whole prefix after them a fresh read.
+func TestUse_ListsAModulesToolsInNameOrderEveryTime(t *testing.T) {
+	names := []string{"stub_h", "stub_c", "stub_a", "stub_f", "stub_b", "stub_g", "stub_d", "stub_e"}
+	want := []string{"stub_a", "stub_b", "stub_c", "stub_d", "stub_e", "stub_f", "stub_g", "stub_h"}
+	for i := 0; i < 40; i++ {
+		handlers := map[string]ToolHandler{}
+		for _, n := range names {
+			handlers[n] = Handle(func(context.Context, struct{}) (any, error) { return "ok", nil })
+		}
+		r := NewLocalToolRegistry(nil, nil, nil, nil, nil, nil).Use(Module{
+			Manifests: fstest.MapFS{"general.json": {Data: []byte(stubManifest)}},
+			Handlers:  handlers,
+		})
+		list, err := r.ListTools(context.Background())
+		if err != nil {
+			t.Fatalf("ListTools: %v", err)
+		}
+		var got []string
+		for _, tool := range list {
+			if strings.HasPrefix(tool.Function.Name, "stub_") {
+				got = append(got, tool.Function.Name)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("construction %d listed %v, want %v", i+1, got, want)
+		}
 	}
 }
