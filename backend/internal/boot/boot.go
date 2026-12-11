@@ -136,6 +136,12 @@ func Startup(ctx context.Context, opts Flags, info *buildinfo.Info) (*Booted, er
 		return nil, fmt.Errorf("initialize data: %w", err)
 	}
 
+	// A service's operator can name the front end for the admin pages in the environment (a systemd unit, a container)
+	// instead of opening the UI by IP address. A failure is logged and the service still starts.
+	if err := app.ApplyExposureEnv(dataMgr, os.Getenv); err != nil {
+		logging.Error("could not apply "+app.EnvAllowedHosts+" / "+app.EnvTrustedProxies+"; the settings are as they were", "error", err)
+	}
+
 	bindAddr := app.ResolveBindAddr(dataMgr)
 	if err := CheckPortAvailable(bindAddr); err != nil {
 		logging.Error("startup failed: bind address is already in use", "address", bindAddr, "error", err)

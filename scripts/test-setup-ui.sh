@@ -100,4 +100,81 @@ SELECTIONS_FILE="$dir/missing"
 if load_selections; then echo 'FAIL: missing selections must not load'; exit 1; fi
 rm -rf "$dir"
 
+# --- admin-page names (tunnel / reverse proxy) --------------------------------------------------------------
+# Values are written into a root-owned unit with sed, so only plain names and addresses are accepted, and the list
+# is normalized to comma-separated lower case.
+[[ "$(clean_exposure_list hosts 'Vertex.NodeHerder.win, llm.example.com')" == 'vertex.nodeherder.win,llm.example.com' ]] \
+  || { echo 'FAIL: host list not normalized'; exit 1; }
+[[ "$(clean_exposure_list proxies '127.0.0.1 10.0.0.0/8,::1')" == '127.0.0.1,10.0.0.0/8,::1' ]] \
+  || { echo 'FAIL: proxy list not normalized'; exit 1; }
+[[ -z "$(clean_exposure_list hosts '')" ]] || { echo 'FAIL: blank host list not blank'; exit 1; }
+for bad in 'https://llm.example.com' 'a.example.com;rm -rf /' 'x.example.com|y' '$(touch x).example.com' '*.example.com' 'nodot' 'a&b.example.com' '192.168.1.9'; do
+  if clean_exposure_list hosts "$bad" >/dev/null 2>&1; then echo "FAIL: host accepted: $bad"; exit 1; fi
+done
+for bad in 'not-an-address' 'dead' '10.0.0.0/8;x' '127.0.0.1|x' '$(x)'; do
+  if clean_exposure_list proxies "$bad" >/dev/null 2>&1; then echo "FAIL: proxy accepted: $bad"; exit 1; fi
+done
+
+# The unit keeps both lines commented until names are chosen, then carries them and reads them back.
+SVC_USER=svc; SVC_ROOT=/srv/root; INSTALL_BIN=/opt/bin/llm-proxy
+ALLOWED_HOSTS=""; TRUSTED_PROXIES=""
+unit="$(mktemp)"
+render_unit docs/services/llm-proxy.service > "$unit"
+grep -q '^#Environment=LLM_PROXY_ALLOWED_HOSTS=' "$unit" || { echo 'FAIL: unset names must stay commented'; exit 1; }
+! grep -q '^Environment=LLM_PROXY_ALLOWED_HOSTS=' "$unit" || { echo 'FAIL: unset names written to the unit'; exit 1; }
+ALLOWED_HOSTS="vertex.nodeherder.win"; TRUSTED_PROXIES="127.0.0.1"
+render_unit docs/services/llm-proxy.service > "$unit"
+grep -qx 'Environment=LLM_PROXY_ALLOWED_HOSTS=vertex.nodeherder.win' "$unit" || { echo 'FAIL: allowed host not in the unit'; exit 1; }
+grep -qx 'Environment=LLM_PROXY_TRUSTED_PROXIES=127.0.0.1' "$unit" || { echo 'FAIL: trusted proxy not in the unit'; exit 1; }
+ALLOWED_HOSTS=""; TRUSTED_PROXIES=""
+resolve_unit_settings "$unit"
+[[ "$ALLOWED_HOSTS" == vertex.nodeherder.win && "$TRUSTED_PROXIES" == 127.0.0.1 ]] \
+  || { echo "FAIL: names do not round-trip ($ALLOWED_HOSTS / $TRUSTED_PROXIES)"; exit 1; }
+# A value that is not a plain name must never reach the unit, whatever put it in the variable.
+ALLOWED_HOSTS='x.example.com
+ExecStartPre=/bin/evil'
+if (render_unit docs/services/llm-proxy.service) >/dev/null 2>&1; then echo 'FAIL: hostile name rendered'; exit 1; fi
+rm -f "$unit"
+
+# Interactive answers are saved, and an unattended run applies them; a blank answer saved on purpose clears them.
+dir="$(mktemp -d)"; SELECTIONS_DIR="$dir/etc"; SELECTIONS_FILE="$SELECTIONS_DIR/setup.conf"; file_owner() { echo 0; }
+ALLOWED_HOSTS=""; TRUSTED_PROXIES=""
+save_selection ALLOWED_HOSTS "llm.example.com"; save_selection TRUSTED_PROXIES "127.0.0.1"
+load_selections || { echo 'FAIL: selections not loaded'; exit 1; }
+[[ "$ALLOWED_HOSTS" == llm.example.com && "$TRUSTED_PROXIES" == 127.0.0.1 ]] || { echo 'FAIL: saved names not applied'; exit 1; }
+summary="$(print_settings x)"
+[[ "$summary" == *"admin names:     llm.example.com"* && "$summary" == *"trusted proxies: 127.0.0.1"* ]] \
+  || { echo 'FAIL: summary must name the admin names and proxies'; exit 1; }
+save_selection ALLOWED_HOSTS ""; save_selection TRUSTED_PROXIES ""
+load_selections
+[[ -z "$ALLOWED_HOSTS" && -z "$TRUSTED_PROXIES" ]] || { echo 'FAIL: a saved blank answer must clear the names'; exit 1; }
+[[ "$(print_settings x)" == *"admin names:     (none)"* ]] || { echo 'FAIL: summary must say when no name is set'; exit 1; }
+ALLOWED_HOSTS="keep.example.com"; rm -f "$SELECTIONS_FILE"; save_selection START_NOW 1
+load_selections
+[[ "$ALLOWED_HOSTS" == keep.example.com ]] || { echo 'FAIL: names without a saved answer must be left as they were'; exit 1; }
+save_selection ALLOWED_HOSTS 'bad;name.example.com'
+if (load_selections) >/dev/null 2>&1; then echo 'FAIL: invalid saved name accepted'; exit 1; fi
+rm -rf "$dir"
+
+# The interactive question re-asks on a bad answer, saves what it is given, and never loops forever.
+dir="$(mktemp -d)"; SELECTIONS_DIR="$dir/etc"; SELECTIONS_FILE="$SELECTIONS_DIR/setup.conf"; UNIT_FILE="$dir/none.service"
+queue="$dir/queue"
+# A file queue works inside $( ); a blank answer returns the default, as the terminal widget does.
+ui_input() { local a; a="$(head -n1 "$queue")"; sed -i 1d "$queue"; [[ -n "$a" ]] || a="$2"; printf '%s' "$a"; }
+printf '%s\n' 'https://bad.example.com' 'Vertex.NodeHerder.win' 'nope!' '127.0.0.1' > "$queue"
+prompt_exposure >/dev/null 2>&1
+[[ "$ALLOWED_HOSTS" == vertex.nodeherder.win && "$TRUSTED_PROXIES" == 127.0.0.1 ]] || { echo 'FAIL: prompt did not retry to a valid answer'; exit 1; }
+[[ "$(selection ALLOWED_HOSTS)" == vertex.nodeherder.win && "$(selection TRUSTED_PROXIES)" == 127.0.0.1 ]] || { echo 'FAIL: prompt answers not saved'; exit 1; }
+# Blank keeps what was saved (the default); 'none' clears it.
+printf '%s\n' '' '' > "$queue"; prompt_exposure >/dev/null 2>&1
+[[ "$ALLOWED_HOSTS" == vertex.nodeherder.win && "$TRUSTED_PROXIES" == 127.0.0.1 ]] || { echo 'FAIL: a blank answer must keep the saved names'; exit 1; }
+printf '%s\n' 'None' > "$queue"; prompt_exposure >/dev/null 2>&1
+[[ -z "$ALLOWED_HOSTS" && -z "$TRUSTED_PROXIES" ]] || { echo 'FAIL: none must clear the names'; exit 1; }
+# A new name with no saved proxy gets the loopback defaults, IPv4 and IPv6.
+rm -f "$SELECTIONS_FILE"; printf '%s\n' 'llm.example.com' '' > "$queue"; prompt_exposure >/dev/null 2>&1
+[[ "$TRUSTED_PROXIES" == '127.0.0.1,::1' ]] || { echo "FAIL: proxy default is not 127.0.0.1,::1 ($TRUSTED_PROXIES)"; exit 1; }
+printf '%s\n' 'bad1!' 'bad2!' 'bad3!' > "$queue"; prompt_exposure >/dev/null 2>&1
+[[ -z "$ALLOWED_HOSTS" ]] || { echo 'FAIL: three bad answers must leave no name'; exit 1; }
+rm -rf "$dir"
+
 printf 'PASS: setup brand, output isolation, colour policy, native widgets, unattended reuse\n'

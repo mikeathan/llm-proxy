@@ -38,6 +38,16 @@ describe('SecureAccessGuide', () => {
     expect(w.get('[data-test="proxy-steps"]').text()).toContain('reverse_proxy 127.0.0.1')
   })
 
+  it('tells a service operator they can set the allowed name and trusted proxy in the environment instead', async () => {
+    const w = await show(exposure({ allowed_hosts: ['llm.home.example'] }))
+    const hint = w.get('[data-test="proxy-env-hint"]')
+    expect(hint.text()).toContain('LLM_PROXY_ALLOWED_HOSTS=llm.home.example')
+    expect(hint.text()).toContain('LLM_PROXY_TRUSTED_PROXIES=127.0.0.1,::1')
+    expect(hint.text()).toContain('setup.sh')
+    expect(hint.text()).toContain('restart')
+    expect(w.get('[data-test="proxy-step-name"]').find('[data-test="proxy-env-hint"]').exists()).toBe(true)
+  })
+
   it('switches guides and fills in the chosen name and this port', async () => {
     const w = await show(exposure({ allowed_hosts: ['llm.home.example'] }))
     const radios = w.findAll('[role="radio"]').filter((r) => PROXY_GUIDES.some((g) => g.name === r.text()))

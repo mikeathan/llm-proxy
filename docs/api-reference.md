@@ -46,8 +46,11 @@ There is still no sign-in (plan `admin-api-authentication`); these rules stop pa
 webhook path are not affected.
 
 - **Host:** an IP address, `localhost`, this machine's name (and `<name>.local`) and any name in `server.allowed_hosts`
-  (`settings.yml`) are served; any other name gets `421`. Set `allowed_hosts` when the UI is reached through a reverse
-  proxy or a custom DNS name.
+  (`settings.yml`) are served; any other name gets `421`, whose text names the two ways out. Set `allowed_hosts` when the UI is reached
+  through a reverse proxy or a custom DNS name: from the UI opened by IP address (Settings → Safety → Sign-in & access → HTTPS
+  setup help), or, for a service, with `LLM_PROXY_ALLOWED_HOSTS` and `LLM_PROXY_TRUSTED_PROXIES` in its environment (names, and
+  addresses or ranges, separated by commas or spaces). They are merged into `settings.yml` at each start, only ever adding;
+  an invalid entry, and the public name of a registered webhook, is skipped with a warning in the log.
 - **Encrypted (since 0.20.0):** the session cookie is `Secure`, and `/auth/status` reports `"encrypted":true`, when the
   request arrived over TLS or came from an address in `server.trusted_proxies` (`settings.yml`; addresses or ranges,
   empty by default) with `X-Forwarded-Proto: https`. The header is ignored from any other address. From a listed proxy

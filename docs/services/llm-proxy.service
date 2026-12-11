@@ -13,6 +13,12 @@ Environment=APP_ENV=production
 # Single root (config, data, logs, DB). See backend/internal/platform/paths.
 # Setting it here keeps the app OFF $HOME so ProtectHome can stay read-only.
 Environment=LLM_PROXY_HOME=/var/lib/llm-proxy
+# Behind a tunnel or reverse proxy on this machine (Cloudflare Tunnel, Caddy, nginx), name it here instead of opening the UI by
+# IP address: the public name the browser uses, and the proxy's address (127.0.0.1,::1 for a proxy on this machine: a tunnel may connect over either). They are
+# merged into settings.yml at each start and only ever added. setup.sh asks for them, uncomments these two lines with the
+# answers and remembers them for --unattended installs; by hand, put them in a drop-in (`sudo systemctl edit llm-proxy`).
+#Environment=LLM_PROXY_ALLOWED_HOSTS=llm.example.com
+#Environment=LLM_PROXY_TRUSTED_PROXIES=127.0.0.1,::1
 WorkingDirectory=/var/lib/llm-proxy
 ExecStart=/usr/local/bin/llm-proxy
 # notify + watchdog: the service says READY once it answers, then pings every 20 s while

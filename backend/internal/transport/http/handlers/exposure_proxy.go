@@ -13,6 +13,7 @@ import (
 
 	"llm-proxy/internal/platform/logging"
 	api "llm-proxy/internal/transport/http"
+	"llm-proxy/models"
 )
 
 // exposureConnection is how the request that asked for the card reached the server, so the page can tell the person what
@@ -124,9 +125,9 @@ var hostLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 var errNotAHostName = errors.New("enter the name only, such as llm.example.com: no http://, port, path or wildcard")
 
-// normalizeHostName lower-cases and checks a name for server.allowed_hosts. An IP address, localhost and this machine's
+// NormalizeHostName lower-cases and checks a name for server.allowed_hosts. An IP address, localhost and this machine's
 // own name need no entry, so they are refused rather than stored for nothing.
-func normalizeHostName(raw string) (string, error) {
+func NormalizeHostName(raw string) (string, error) {
 	name := strings.ToLower(strings.TrimSpace(raw))
 	name = strings.TrimSuffix(name, ".")
 	if name == "" || len(name) > 253 || !strings.Contains(name, ".") {
@@ -143,18 +144,23 @@ func normalizeHostName(raw string) (string, error) {
 	return name, nil
 }
 
-// webhookHosts are the host names of the registered webhook addresses, lower-cased.
-func (h *ExposureHandlers) webhookHosts() []string {
-	if h.src.Registry == nil {
-		return nil
-	}
+// WebhookHostNames are the host names of the registered webhook addresses, lower-cased.
+func WebhookHostNames(reg models.RegistryData) []string {
 	var out []string
-	for _, c := range h.src.Registry().Communication.Connectors {
+	for _, c := range reg.Communication.Connectors {
 		if u, err := url.Parse(c.WebhookURL); err == nil && u.Hostname() != "" {
 			out = append(out, strings.ToLower(u.Hostname()))
 		}
 	}
 	return out
+}
+
+// webhookHosts are the host names of the registered webhook addresses, lower-cased.
+func (h *ExposureHandlers) webhookHosts() []string {
+	if h.src.Registry == nil {
+		return nil
+	}
+	return WebhookHostNames(h.src.Registry())
 }
 
 // AddAllowedHost handles POST /admin/api/auth/exposure/allowed-hosts {"host": "..."}: it lets the admin pages be opened
@@ -167,7 +173,7 @@ func (h *ExposureHandlers) AddAllowedHost(w http.ResponseWriter, r *http.Request
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	name, err := normalizeHostName(req.Host)
+	name, err := NormalizeHostName(req.Host)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
