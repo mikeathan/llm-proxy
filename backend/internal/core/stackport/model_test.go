@@ -245,3 +245,18 @@ func TestModel_PassesTheJSONWishToAsk(t *testing.T) {
 		t.Errorf("Ask saw JSON wanted = %v, want [true false]", wanted)
 	}
 }
+
+// A failed call is logged with the class of the model that failed, not "cloud" by default: on vertex every LFM2.5 timeout read model_class cloud
+// because the failed answer was empty.
+func TestModel_ALocalModelsFailureIsLoggedAsLocal(t *testing.T) {
+	r := newModelRig()
+	r.reply = func(context.Context, string, string) (ModelAnswer, error) {
+		return ModelAnswer{Local: true}, ErrModelSlow
+	}
+	if _, err := ask(r.m, "q"); err == nil {
+		t.Fatal("expected the failure")
+	}
+	if len(r.logs) == 0 || !strings.Contains(r.logs[len(r.logs)-1], "model_class local") {
+		t.Errorf("log = %v, want model_class local", r.logs)
+	}
+}

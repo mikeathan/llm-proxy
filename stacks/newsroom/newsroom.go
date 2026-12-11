@@ -216,10 +216,10 @@ func (s *Stack) Start(ctx context.Context, h stacksdk.Host) error {
 	// One gate for every model call of the stack: a watch and an edition take turns instead of one being refused.
 	var model brief.Model
 	if h.Model != nil {
-		gate := newModelGate(h.Model)
-		model = modelAdapter{m: gate}
-		// The analysis is one JSON object that is parsed and checked; a model on this computer is held to JSON (stacksdk.ModelRequest.JSON).
-		s.runner.Analyzer = watches.Analyst{Model: modelAdapter{m: gate, json: true}}
+		// Every call of the stack, a watch's analysis and an edition's stories alike, is answered with one JSON object that is parsed and checked
+		// (sources.JSONObject), so a model on this computer is held to JSON (stacksdk.ModelRequest.JSON).
+		model = modelAdapter{m: newModelGate(h.Model), json: true}
+		s.runner.Analyzer = watches.Analyst{Model: model}
 	}
 	if h.Schedule != nil {
 		timing := brief.Timing{Schedule: h.Schedule, Location: func() *time.Location { return s.feedZone(run, "") }}

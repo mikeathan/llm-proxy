@@ -136,7 +136,8 @@ type ChatRequest struct {
 }
 
 // MarshalJSON writes the request as usual, adding the explicit zero thinking budget when ThinkingOff is set. The embedded alias carries the
-// omitempty field, and the shallower pointer field of the same name wins, so nothing else changes on the wire.
+// omitempty field, and the shallower pointer field of the same name wins, so nothing else changes on the wire. Do not embed ChatRequest in
+// another struct that is marshalled: the method would be promoted and the outer struct's own fields dropped (nothing embeds it today).
 func (r ChatRequest) MarshalJSON() ([]byte, error) {
 	type plain ChatRequest
 	if !r.ThinkingOff {

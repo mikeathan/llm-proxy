@@ -14,9 +14,10 @@ func (m *recordingModel) Complete(_ context.Context, req stacksdk.ModelRequest) 
 	return stacksdk.ModelResponse{Text: "{}"}, nil
 }
 
-// The watch analysis is parsed as one JSON object, so its call says so and a local model is held to JSON (it answered the same question with
-// 6,000 characters of explanation, or thought for the whole timeout, before). An edition's call is not marked.
-func TestModelAdapter_OnlyTheAnalysisAsksForJSON(t *testing.T) {
+// The stack's answers are parsed as one JSON object (a watch's analysis, an edition's stories), so the call says so and a local model is held to
+// JSON (it answered the same question with 6,000 characters of explanation, or thought for the whole timeout, before). An adapter that is not
+// asked to says nothing.
+func TestModelAdapter_AsksForJSONOnlyWhenBuiltToAsk(t *testing.T) {
 	inner := &recordingModel{}
 	if _, err := (modelAdapter{m: inner, json: true}).Complete(context.Background(), "sys", "user"); err != nil {
 		t.Fatal(err)
