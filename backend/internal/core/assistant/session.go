@@ -75,7 +75,12 @@ type runSession struct {
 	agent *Agent
 	ctx   context.Context
 
-	history          []proxy.Message
+	history []proxy.Message
+	// record is what this run produced, copied out of history as it grew (see flush). history is the working copy the sieves
+	// compact and pad with their own notes; record is append-only and is what Execute returns after the caller's messages.
+	record []proxy.Message
+	// mark is how many leading messages of history are already accounted for: the caller's, the sieve's own, or copied to record.
+	mark             int
 	steps            int
 	rd               repetition.Detector
 	hardCapTriggered bool
@@ -189,11 +194,38 @@ func newRunSession(agent *Agent, ctx context.Context, history []proxy.Message) *
 		ctx:     ctx,
 		history: append([]proxy.Message{}, history...),
 	}
+	s.mark = len(s.history) // the caller's own messages are not the run's output
 	// Only a chat run is watched: an automation is unattended, and its behaviour is not changed by this monitor.
 	if agent.config.Channel == ChannelAssistant {
 		s.progress = progress.New(progress.ForSteps(agent.config.MaxSteps))
 	}
 	return s
+}
+
+// flush copies what the run appended to history since the last flush into record, as it is now: the sieves cut old results in
+// place, so a copy taken later would hold the cut text.
+func (s *runSession) flush() {
+	s.mark = min(s.mark, len(s.history))
+	s.record = append(s.record, s.history[s.mark:]...)
+	s.mark = len(s.history)
+}
+
+// reshape replaces the working history with what shape returns (a sieve, a shrink to the server's window). The run's own
+// messages are recorded first, before shape can cut them, and what shape adds (the sieve's note, ledger and warning) is
+// marked as accounted for, so it is sent to the model but never saved with the conversation.
+func (s *runSession) reshape(shape func([]proxy.Message) []proxy.Message) {
+	s.flush()
+	s.history = shape(s.history)
+	s.mark = len(s.history)
+}
+
+// produced is the history Execute returns: the caller's messages unchanged, then everything the run produced, in order. A
+// caller that saves updated[len(input):] gets exactly the new messages whatever the sieves did to the working copy.
+func (s *runSession) produced(input []proxy.Message) []proxy.Message {
+	s.flush()
+	out := make([]proxy.Message, 0, len(input)+len(s.record))
+	out = append(out, input...)
+	return append(out, s.record...)
 }
 
 // stuckNag is the nudge after a stalled analysis: tool-first profiles are told to call a tool, answer-first ones to answer.
@@ -235,7 +267,7 @@ func (s *runSession) handleContextSizeError(cause error) error {
 	// First sieve uses reactive (keep 2 + 6 messages),
 	// subsequent attempts use aggressive (keep 2 + 3 messages)
 	if s.sieve.sieveStreak == 1 {
-		s.history = s.agent.applyReactiveSieve(s.history)
+		s.reshape(s.agent.applyReactiveSieve)
 		s.history = append(s.history, proxy.Message{
 			Role:    proxy.UserRole,
 			Content: s.stuckNag(false),
@@ -244,7 +276,7 @@ func (s *runSession) handleContextSizeError(cause error) error {
 		if len(s.history) <= sessionMinHistoryForSieve {
 			return fmt.Errorf("agent execution failed: cannot recover from reasoning loop")
 		}
-		s.history = s.agent.applyAggressiveSieve(s.history)
+		s.reshape(s.agent.applyAggressiveSieve)
 		s.history = append(s.history, proxy.Message{
 			Role:    proxy.UserRole,
 			Content: s.stuckNag(true),
@@ -1204,7 +1236,7 @@ func (a *Agent) executeTurn(ctx context.Context, history *[]proxy.Message) (prox
 	size := a.measureRequest(*history, toolsList)
 	a.noteRequestSize(size)
 	if size.over() {
-		*history = a.applyPhysicalSieve(*history, size.overhead())
+		a.sieveForRequest(history, size.overhead())
 	}
 
 	// Finalization turn: run ONE turn with tools disabled so the model is
