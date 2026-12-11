@@ -137,22 +137,27 @@ State in the `propose_panel`, `check_setup` and `propose_source` descriptions: *
 
 ## Remaining Work
 
-0. 2026-12-11 (later): steps 1 (measured) and 13 (fixed, ADR-0136) are done on branch `core-history-record`; left for step 1: the vertex journal read after one real new chat, and the General-profile eval. Step 8 now has its evidence (the 16k window gives the history about 3.9k characters with every tool on): the choices are (a) core tools only below a measured prefix share instead of the fixed 16,384 constant, (b) shorter descriptions for the four largest tools (`propose_source` 2.8k, `newsroom_follow` 2.6k, `schedule_reminder` 2.1k, `memory_update` 1.8k characters) with the General-profile eval, (c) raise `--ctx-size` to 32768 on vertex. (a) and (b) change what a 16k chat can do or say, so the owner picks.
-1. Steps 1 to 3 are on branch `prompt-prefix-cache-stability` (not pushed, no PR): the owner reads the diff, merges and deploys, then the journal check and the General-profile eval close step 1.
-2. Steps 3b to 14 in order. Steps 1 to 3 are built (see Handoff); 3b needs the owner's choice, and A is revisited after it.
-3. Owner: say which of the journal findings (4, 5, 6, the Nemotron cause) are known and which are news.
+1. **Merge in this order: #437, #438, #439** (each edits a different roadmap row and ledger line; rebase the later two after each merge), then deploy.
+2. After deploy, the owner's journal checks (queries under Handoff) close steps 1, 4, 11 and 13. The General-profile eval (`scripts/prompt-eval.py`, step 1) is still owed: it needs a scratch backend and a model.
+3. Open decisions for the owner: **step 8** (a 16,384-token local window with every tool on leaves the history about 3.9k characters; options: core tools only below a measured prefix share, shorter descriptions for the four largest tool schemas, or `--ctx-size 32768` on vertex); **step 3b** (cut an old tool result to one fixed size the first time it is cut, which also gates 3A).
+4. Not started: step 7 (cloud time to first byte and `cached_tokens`), step 9 (one log line per chat turn with reused and processed tokens, the guard against the cache regressing), step 12 (the nodeherder MCP server not connecting, 19 times), step 14. Not looked at: the 20 `LLM stream read error` lines that are not LFM2.5's.
+5. Owner: say which of the journal findings (4, 5, 6, the Nemotron cause) are known and which are news.
 
 ## Handoff
 
-- **State:** branch `prompt-prefix-cache-stability`, one commit by me at the owner's request, plus a review follow-up (see Step 3 below); not pushed, no PR, `VERSION` untouched. New or changed files: `backend/internal/core/assistant/prefix_stability_test.go`
-  (new; the cross-turn test skips on purpose), `scripts/prefix-cache-replay.py` (new), this page (new), `docs/PLANS/README.md` (row),
-  `docs/subsystems/agent-loop.md` (link), `docs/learnings/agent-loop.md` (one line), and step 1: `prompts/system_prompt.go` and its test, `chat/conversation_helpers.go` and its test, `assistant/request_size_test.go`, `docs/SPECS/prompt-profiles.md` (1.14), `docs/architecture/pitfalls.md` (92), `docs/api-reference.md` (a row).
+**Post-deploy checks for the owner** (`journalctl -u llm-proxy --since <deploy time>`; the owner's user is in group `adm`):
+- `updatedHistory shorter` count is 0: `journalctl -u llm-proxy --since "<deploy>" | grep -c "updatedHistory shorter"`.
+- A new chat's first `llm call usage` shows thousands of `cached_tokens`: `journalctl -u llm-proxy --since "<deploy>" | grep -A1 "Assistant request started" | grep "llm call usage"`.
+- The hourly watch analysis answers with LFM2.5 as primary: `... | grep -c "analysis_failed"` is 0, and `grep "stack model call |" | grep "result ok"` shows a `millis` of seconds, not 180000.
+- A model that cannot start is launched at most 2 times, then spaced: `... | grep -c "Starting local model"` stays small, and the Models page shows the reason.
+
+
+- **State (2026-12-11, late):** step 1 to 3 are merged (#436, v0.208.1). Three branches are pushed from `main` with a PR each, none merged, `VERSION` untouched (the release bumps it): `core-history-record` (#437: `Agent.Execute` returns the caller's history plus an append-only record; ADR-0136, pitfall 93, SPEC agent-loop 1.21; this page's step 13), `local-model-start-backoff` (#438: spaced launches of a model that cannot start, the reason on the Models page; SPEC orchestrator 1.11; step 4), `one-shot-calls-no-thinking` (#439: an explicit zero thinking budget and JSON mode for the stack's local one-shot calls; SPEC newsroom 1.45; step 11 in part). They are independent in code and touch this page's rows and the ledgers, so merge #437, #438, #439 in that order.
 - **Done on vertex's machine:** reads only (journal, `GET` on the admin API, `llama-server --help`) and three scratch `llama-server`
   runs on port 8099 between 17:55 and 18:13 UTC (started and stopped by me by PID; none left). Production check: the service's journal
   holds no line at all for that window (no warnings, errors or model calls: the service was idle), and its own llama-server on
   port 8086 was still running afterwards. I did not measure the GPU load of the scratch runs on it.
-- **Checks run:** `go build ./...`; `go test ./...` (no failures); `check-complexity`; `check-agent-harness.sh`. **Not run:** `-race`,
-  the frontend suites, any change to vertex.
+- **Checks run (the three branches):** `go build ./...`, `go test ./...` for the backend and every stack module, `check-complexity`, `check-agent-harness.sh`, `go test -race` on `internal/core/assistant` (#437) and `internal/core/llm` (#438), `npm test` and `npm run build` (#438, 479 files, 4,398 tests). Measured on scratch servers (own data folder, ports 4011 and 8091, stopped by PID): the first-call cache reuse (7,103 of 7,107 tokens), a main-versus-branch four-turn chat (main lost turn 4's reply when the sieve fired; the branch saved all four), the ADR-0135 recall eval, and the LFM2.5 analysis replay. **Not run:** the General-profile eval, `npm run test:visual`, any change to vertex.
 - **Traps:** the two compared recordings have the same size (85,408 bytes) and the same tool list; I confirmed the system message differs at the id and did not diff every later character. The "new chat" count treats an id first seen
   in the journal as new. `request_size_test.go` is unformatted by `gofmt` and was not touched.
 - **Steps 2 and 3:** `toolregistry/module.go` and `module_test.go`, `toolregistry/registry_order_test.go` (new), `stacks/agents/mcpclient/pool.go` and `pool_order_test.go` (new), `assistant/memory_snapshot.go` and its test (new), `hot_memory.go`, `recall_memory.go`, `agent.go`, `session.go`, `chat/conversation_service.go` and its test, `models/assistant.go`, `docs/decisions/ADR-0135-*`, its README row, `docs/decisions/ADR-0120-*` (amended), `docs/SPECS/memory.md` (3.14). Production proof needs the owner to deploy.
