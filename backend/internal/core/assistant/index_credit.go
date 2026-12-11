@@ -142,7 +142,7 @@ func (a *Agent) creditIndexAnswer(answer string) {
 	if a.runS == nil || a.deps.MemoryStore == nil || len(a.runS.prompt.indexShown) == 0 || a.runS.prompt.recallAnchor == "" {
 		return
 	}
-	seen := evidenceText(a.runS.prompt.recallAnchor, a.runS.prompt.recallBlock, a.runS.prompt.toolText, a.runS.history)
+	seen := evidenceText(a.runS.prompt.recallAnchor, a.runS.prompt.memoryChanges+"\n"+a.runS.prompt.recallBlock, a.runS.prompt.toolText, a.runS.history)
 	if used := answeredIndexFacts(a.runS.prompt.indexShown, seen, answer); len(used) > 0 {
 		a.deps.MemoryStore.RecordSearched(used)
 	}

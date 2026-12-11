@@ -31,6 +31,10 @@ type MemorySnapshot struct {
 	Block   string               `json:"block"`
 	TakenAt time.Time            `json:"taken_at"`
 	Facts   []MemorySnapshotFact `json:"facts,omitempty"`
+	// Model and NotesHash say what the block was sized and written for: a run on another model, or after the operator's notes
+	// changed, takes a fresh snapshot instead.
+	Model     string `json:"model,omitempty"`
+	NotesHash string `json:"notes_hash,omitempty"`
 }
 
 // MemorySnapshotFact is one fact the snapshot's block shows. Index facts (shown as one clipped line each) keep their text, so

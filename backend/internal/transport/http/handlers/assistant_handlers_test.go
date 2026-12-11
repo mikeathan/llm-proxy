@@ -1250,3 +1250,39 @@ func TestAssistant_PrepareRequest_RejectsAnUnknownAgent(t *testing.T) {
 
 // "use_helpers" in the request body reaches the run: the page sent it, the handler decodes it into the run's context.
 // A body that does not ask leaves the context asking for nothing.
+
+// A conversation keeps the memory block its model was shown (models.AssistantSession.Memory) so every turn sends the same
+// head. That block is the model's, not the page's: neither reading a session nor renaming it returns it, and renaming keeps it.
+func TestAssistant_SessionResponsesLeaveOutTheMemoryBlock(t *testing.T) {
+	tmpDir := t.TempDir()
+	mgr := persistence.NewWorkspaceManager(storage.NewPathResolver(tmpDir, tmpDir, tmpDir))
+	service := mocks.NewMockAssistantService(nil, nil, nil, nil)
+	service.PersistenceMgr = mgr
+	handler := newTestHandler(service)
+	wsID, sessionID := "test-ws", "conv_memory"
+	if err := mgr.WriteSession(wsID, &models.AssistantSession{ID: sessionID, WorkspaceID: wsID, Memory: &models.MemorySnapshot{Block: "<memory>secret</memory>"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	get := httptest.NewRequest("GET", "/admin/api/conversation/sessions/"+wsID+"/"+sessionID, nil)
+	get.SetPathValue("workspace", wsID)
+	get.SetPathValue("session", sessionID)
+	w := httptest.NewRecorder()
+	handler.GetSession(w, get)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "secret") {
+		t.Errorf("GET must not return the memory block: %d %s", w.Code, w.Body.String())
+	}
+
+	rename := httptest.NewRequest("PATCH", "/x", strings.NewReader(`{"title":"T"}`))
+	rename.Header.Set("Content-Type", "application/json")
+	rename.SetPathValue("workspace", wsID)
+	rename.SetPathValue("session", sessionID)
+	w = httptest.NewRecorder()
+	handler.RenameSession(w, rename)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "secret") {
+		t.Errorf("rename must not return the memory block: %d %s", w.Code, w.Body.String())
+	}
+	if read, err := mgr.ReadSession(wsID, sessionID); err != nil || read.Memory == nil || read.Memory.Block != "<memory>secret</memory>" {
+		t.Errorf("renaming must keep the stored block, got %+v (%v)", read, err)
+	}
+}

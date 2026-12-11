@@ -139,10 +139,11 @@ func (a *Agent) snapshotHotMemory(ctx context.Context) {
 	for _, e := range entries[:kept] {
 		a.runS.prompt.hotIDs[e.ID] = true
 	}
-	a.memorySnap = newMemorySnapshot(block, entries[:kept], index[:indexKept], time.Now())
+	if a.operatorMemoryChat() { // only the operator's own chat keeps one (a connector chat has no note to say what changed)
+		a.memorySnap = newMemorySnapshot(block, entries[:kept], index[:indexKept], time.Now(), a.config.ModelName, notes)
+	}
 	// Count the facts that were really sent (not the ones the budget cut), once
-	// per snapshot: a chat's first run (a later run carries the snapshot and counts nothing).
-	// In-memory only: a background flusher writes it, never this path.
+	// per run. In-memory only: a background flusher writes it, never this path.
 	a.deps.MemoryStore.RecordInjected(entries[:kept])
 }
 

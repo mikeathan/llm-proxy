@@ -8,9 +8,12 @@ package assistant
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"time"
 
+	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/platform/memory"
 	"llm-proxy/models"
 )
@@ -21,7 +24,9 @@ const (
 	maxMemoryChanges     = 6
 	maxMemoryChangeChars = 900
 
-	memoryChangesHeader = "Memory changes since this chat began (the memory section at the top is as it was then):"
+	// The note opens like every model-only note (prompts.ContextNotePrefix), so what searches the user's message cuts it off and
+	// the model does not read a fact's words as the user's.
+	memoryChangesHeader = prompts.ContextNotePrefix + " Memory changes since this chat began; the memory section at the top is as it was then.]"
 )
 
 // MemorySnapshot is the memory this run showed the model (a new snapshot, or the chat's earlier one), for the caller to keep
@@ -30,8 +35,8 @@ func (a *Agent) MemorySnapshot() *models.MemorySnapshot { return a.memorySnap }
 
 // newMemorySnapshot records the block and the facts it shows. Hot facts keep their id, title and stamp; index facts also keep
 // the text their one line was cut from, so a later run can still tell which of them an answer drew on.
-func newMemorySnapshot(block string, hot, index []memory.MemoryEntry, now time.Time) *models.MemorySnapshot {
-	snap := &models.MemorySnapshot{Block: block, TakenAt: now.UTC()}
+func newMemorySnapshot(block string, hot, index []memory.MemoryEntry, now time.Time, model string, notes memory.OperatorNotes) *models.MemorySnapshot {
+	snap := &models.MemorySnapshot{Block: block, TakenAt: now.UTC(), Model: model, NotesHash: notesHash(notes)}
 	for _, e := range hot {
 		snap.Facts = append(snap.Facts, models.MemorySnapshotFact{ID: e.ID, WorkspaceID: e.WorkspaceID, UpdatedAt: e.UpdatedAt, Title: e.Title})
 	}
@@ -45,9 +50,23 @@ func newMemorySnapshot(block string, hot, index []memory.MemoryEntry, now time.T
 	return snap
 }
 
+// notesHash fingerprints the operator's notes, which are part of the block.
+func notesHash(notes memory.OperatorNotes) string {
+	sum := sha256.Sum256([]byte(notes.Text()))
+	return hex.EncodeToString(sum[:8])
+}
+
 // restoreMemorySnapshot makes the run carry the chat's earlier block. It reports false when the run should take a fresh
-// snapshot instead: the block no longer fits the run's cap (another model, another window) or too much has changed.
+// snapshot instead: it is not the operator's own chat (a connector chat has no note to say what changed), the model is another
+// one, the operator's notes were edited, the block no longer fits the run's cap, or too much has changed.
 func (a *Agent) restoreMemorySnapshot(ctx context.Context, snap *models.MemorySnapshot) bool {
+	if !a.operatorMemoryChat() || snap.Model != a.config.ModelName {
+		return false
+	}
+	// A notes file that cannot be read is no reason to start over: the chat keeps its block.
+	if notes, err := a.deps.MemoryStore.OperatorNotes(ctx, a.config.WorkspaceID); err == nil && notesHash(notes) != snap.NotesHash {
+		return false
+	}
 	if limit := a.runS.prompt.memoryCap; limit > 0 && len(snap.Block) > limit {
 		return false
 	}
@@ -59,13 +78,18 @@ func (a *Agent) restoreMemorySnapshot(ctx context.Context, snap *models.MemorySn
 	a.runS.prompt.memoryChanges = note
 	a.runS.prompt.hotIDs = map[int64]bool{}
 	a.runS.prompt.indexShown = nil
+	var sent []memory.MemoryEntry
 	for _, f := range snap.Facts {
+		entry := memory.MemoryEntry{ID: f.ID, WorkspaceID: f.WorkspaceID, Title: f.Title, Content: f.Content}
 		if f.Index {
-			a.runS.prompt.indexShown = append(a.runS.prompt.indexShown, memory.MemoryEntry{ID: f.ID, WorkspaceID: f.WorkspaceID, Title: f.Title, Content: f.Content})
-		} else {
-			a.runS.prompt.hotIDs[f.ID] = true
+			a.runS.prompt.indexShown = append(a.runS.prompt.indexShown, entry)
+			continue
 		}
+		a.runS.prompt.hotIDs[f.ID] = true
+		sent = append(sent, entry)
 	}
+	// Every run counts the facts it sent, as before the block was kept per chat (ADR-0120); the usage key is workspace and id.
+	a.deps.MemoryStore.RecordInjected(sent)
 	a.memorySnap = snap
 	return true
 }

@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +15,12 @@ import (
 // used (a new one, or the one it was given).
 func chatRun(t *testing.T, store *memory.Store, snap *models.MemorySnapshot, message string) ([]proxy.Message, *models.MemorySnapshot) {
 	t.Helper()
+	return chatRunWith(t, operatorChat(), store, snap, message)
+}
+
+// chatRunWith is chatRun for chosen options (a connector chat, another model).
+func chatRunWith(t *testing.T, opts AgentOptions, store *memory.Store, snap *models.MemorySnapshot, message string) ([]proxy.Message, *models.MemorySnapshot) {
+	t.Helper()
 	var first []proxy.Message
 	client := &MockClient{StreamFunc: func(ctx context.Context, req proxy.ChatRequest) (<-chan *proxy.ChatResponse, error) {
 		if first == nil {
@@ -24,7 +31,6 @@ func chatRun(t *testing.T, store *memory.Store, snap *models.MemorySnapshot, mes
 		close(ch)
 		return ch, nil
 	}}
-	opts := operatorChat()
 	opts.MemoryStore, opts.EnableHotMemory, opts.MaxSteps, opts.MemorySnapshot = store, true, 4, snap
 	agent := NewAgent(client, &MockProvider{}, &MockEngine{Result: "ok"}, opts)
 	history := []proxy.Message{{Role: proxy.SystemRole, Content: "test prompt"}, {Role: proxy.UserRole, Content: message}}
@@ -96,7 +102,7 @@ func TestMemorySnapshot_AnEditAndARemovalAreToldToTheModel(t *testing.T) {
 	}
 	_, snap := chatRun(t, store, nil, "how should I build?")
 
-	if err := store.Update(ctx, "ws-1", edit, memory.Edit{Content: "run make instead of go build", Title: "build"}); err != nil {
+	if err := store.Update(ctx, "ws-1", edit, memory.Edit{Content: "run make instead of go build", Title: "build", Tags: []string{memory.HotTag}}); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if err := store.Delete(ctx, "ws-1", gone); err != nil {
@@ -123,5 +129,81 @@ func TestMemorySnapshot_ManyChangesTakeAFreshSnapshot(t *testing.T) {
 	}
 	if strings.Contains(second[len(second)-1].Content, "since this chat began") {
 		t.Error("a fresh snapshot needs no note")
+	}
+}
+
+// A connector chat (Telegram, Slack) takes no recall and so no note on its user message: it keeps per-run memory, where an
+// edit shows at once, rather than a frozen block it could never be told is stale.
+func TestMemorySnapshot_AConnectorChatKeepsMemoryPerRun(t *testing.T) {
+	store, db := newTestMemoryStoreAndDB(t)
+	ctx := context.Background()
+	id := saveHot(t, store, "build", "run go build ./... to verify")
+	_, snap := chatRun(t, store, nil, "how should I build?") // an operator chat's snapshot, offered to a connector chat
+	if _, err := db.Exec(`UPDATE memories SET updated_at = datetime('now', '-1 hour')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(ctx, "ws-1", id, memory.Edit{Title: "build", Content: "run make now", Tags: []string{memory.HotTag}}); err != nil {
+		t.Fatal(err)
+	}
+	connector := AgentOptions{WorkspaceID: "ws-1", ConversationID: "wb_telegram_chat42"}
+	second, again := chatRunWith(t, connector, store, snap, "and next?")
+	if !strings.Contains(second[0].Content, "run make now") {
+		t.Errorf("a connector chat must read memory as it is now, got head %q", second[0].Content)
+	}
+	if again != nil {
+		t.Error("a connector chat has no snapshot to keep")
+	}
+}
+
+// The operator's notes are in the block, so an edit to them changes the block: the chat starts over from a fresh snapshot.
+func TestMemorySnapshot_ANotesEditTakesAFreshSnapshot(t *testing.T) {
+	store := newTestMemoryStore(t)
+	root := t.TempDir()
+	store.SetNotesLocations(filepath.Join(root, "MEMORY.md"), func(ws string) string { return filepath.Join(root, ws, "MEMORY.md") })
+	ctx := context.Background()
+	if err := store.SetOperatorNotes(ctx, memory.NotesGlobal, "", "Reply in British English."); err != nil {
+		t.Fatal(err)
+	}
+	saveHot(t, store, "build", "run go build ./... to verify")
+	_, snap := chatRun(t, store, nil, "how should I build?")
+	if err := store.SetOperatorNotes(ctx, memory.NotesGlobal, "", "Reply in Welsh."); err != nil {
+		t.Fatal(err)
+	}
+	second, _ := chatRun(t, store, snap, "go on")
+	if !strings.Contains(second[0].Content, "Reply in Welsh.") || strings.Contains(second[0].Content, "British") {
+		t.Errorf("an edited note must reach the head, got %q", second[0].Content)
+	}
+}
+
+// A chat moved to another model has no cache to keep and may have another window: it takes a block sized for that model.
+func TestMemorySnapshot_ANewModelTakesAFreshSnapshot(t *testing.T) {
+	store := newTestMemoryStore(t)
+	saveHot(t, store, "build", "run go build ./... to verify")
+	first := operatorChat()
+	first.ModelName = "model-a"
+	_, snap := chatRunWith(t, first, store, nil, "how should I build?")
+	saveHot(t, store, "colour", "the owner likes teal")
+	next := operatorChat()
+	next.ModelName = "model-b"
+	second, _ := chatRunWith(t, next, store, snap, "go on")
+	if !strings.Contains(second[0].Content, "teal") {
+		t.Error("another model must start from a fresh snapshot, which shows the new fact")
+	}
+}
+
+// A fact the block shows counts as used on every run of the chat, as before: a snapshot kept for the cache must not make a
+// fact in daily use look idle to the staleness sweep.
+func TestMemorySnapshot_EveryRunCountsTheFactsItSent(t *testing.T) {
+	store := newTestMemoryStore(t)
+	ctx := context.Background()
+	saveHot(t, store, "build", "run go build ./... to verify")
+	_, snap := chatRun(t, store, nil, "how should I build?")
+	chatRun(t, store, snap, "and next?")
+	if err := store.FlushUsage(ctx); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := store.List(ctx, "ws-1", "", 10, 0)
+	if len(all) != 1 || all[0].InjectedCount != 2 {
+		t.Errorf("two runs sent the fact, got %+v", all)
 	}
 }
