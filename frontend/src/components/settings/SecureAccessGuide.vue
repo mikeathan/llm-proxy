@@ -84,6 +84,8 @@ const trustState = computed<"done" | "offer" | "no-header" | "plain-http" | "dir
   if (c.forwarded_proto && c.forwarded_proto !== "https") return "plain-http"
   return "direct"
 })
+/** The same two settings as the steps above, as environment lines for a service whose page cannot be opened yet. */
+const envLines = computed(() => `Environment=LLM_PROXY_ALLOWED_HOSTS=${chosenHost.value}\nEnvironment=LLM_PROXY_TRUSTED_PROXIES=127.0.0.1,::1`)
 const hasName = computed(() => (exposure.value?.allowed_hosts.length ?? 0) > 0)
 const showBindStep = computed(() => encrypted.value && !!exposure.value?.listening.network)
 // With the proxy on this machine the plain port can be closed; a proxy on another machine needs it open to that machine only.
@@ -154,6 +156,12 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
                 </FormField>
                 <BaseButton type="submit" variant="secondary" icon="plus" class-name="max-sm:!h-11" :loading="busy === 'host'" :disabled="!hostInput.trim()">Allow name</BaseButton>
               </form>
+              <details class="text-muted" data-test="proxy-env-hint">
+                <summary class="inline-flex min-h-11 cursor-pointer items-center text-primary sm:min-h-0">Installed as a service? Set it in the installer</summary>
+                <p class="m-0 mt-1">Re-run <code class="font-mono">sudo ./setup.sh</code>, choose Install and answer the admin-name question: it writes the name and the proxy into the service and remembers them for unattended installs. By hand, set these in the service’s environment (<code class="font-mono">sudo systemctl edit</code> the unit) and restart it. They are added to the lists above at each start and never removed:</p>
+                <CodeStep :code="envLines" label="Environment lines for the service" />
+                <p class="m-0 mt-1">Use <code class="font-mono">127.0.0.1,::1</code> for a tunnel or proxy on this machine (a tunnel may connect over either); list several values with commas.</p>
+              </details>
             </div>
           </li>
 

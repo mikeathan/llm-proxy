@@ -44,7 +44,7 @@ func Guard(next http.Handler, cfg GuardConfig) http.Handler {
 			return
 		}
 		if !cfg.hostAllowed(r.Host) {
-			http.Error(w, "this name is not allowed to reach the admin interface", http.StatusMisdirectedRequest)
+			http.Error(w, unknownHostMessage, http.StatusMisdirectedRequest)
 			return
 		}
 		setBrowserHeaders(w.Header(), strings.HasPrefix(r.URL.Path, adminAPIPrefix))
@@ -62,6 +62,13 @@ func sameOrigin(r *http.Request, cross *http.CrossOriginProtection) bool {
 	}
 	return cross.Check(r) == nil
 }
+
+// unknownHostMessage is the body of the 421. The page behind it cannot be reached, so it names the two ways to allow the
+// name. It is fixed text on purpose: the Host header is whatever the caller wrote, so it is never echoed.
+const unknownHostMessage = "this name is not allowed to reach the admin interface.\n" +
+	"To allow it, re-run the installer (sudo ./setup.sh, Install) and answer the admin-name question; " +
+	"or open this page by the machine's IP address and add the name under Settings > Safety > Sign-in & access > HTTPS setup help; " +
+	"or set LLM_PROXY_ALLOWED_HOSTS=<the name> and LLM_PROXY_TRUSTED_PROXIES=127.0.0.1,::1 in the service's environment and restart it."
 
 // adminCSP refuses framing, and limits images to this server (plus data: and blob: pictures the UI draws itself). A
 // model answer can name an image on another server; the browser must not fetch it, because a prompt injection could put

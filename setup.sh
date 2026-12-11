@@ -35,6 +35,11 @@
 #                 in the admin interface. Remembered: later --unattended installs
 #                 keep it and refresh its binary. --no-helper removes it.
 #
+# Admin pages behind a tunnel or reverse proxy (Cloudflare Tunnel, Caddy, nginx): the interactive
+# install asks for the public name and the proxy's address and writes them into the service unit
+# (LLM_PROXY_ALLOWED_HOSTS / LLM_PROXY_TRUSTED_PROXIES). They are remembered in the saved selections,
+# so --unattended installs keep them; answering 'none' in a later interactive run clears them.
+#
 # Contributor dev setup (gitleaks + git hooks) lives in
 # scripts/setup-gitleaks.sh — different job, different machine.
 set -euo pipefail
@@ -56,6 +61,9 @@ SELECTIONS_FILE="${SELECTIONS_DIR}/setup.conf"
 FORCE=0; DO_BUILD=0; ASSUME_YES=0; PURGE=0; UNATTENDED=0; MODE=""
 
 HELPER=0; NO_HELPER=0
+# Names the admin pages are served under behind a tunnel or reverse proxy, and the proxy addresses the service believes
+# (comma-separated, validated by clean_exposure_list). Empty: none.
+ALLOWED_HOSTS=""; TRUSTED_PROXIES=""
 HELPER_CLASSES_GIVEN=0
 HELPER_CLASSES="net,radio" # the classes --helper installs; --helper=LIST narrows it
 # Each class installs every one of its own actions (install-helper.sh's default); each is still off until the operator turns it on with the passphrase.
@@ -337,8 +345,38 @@ check_env() {
 # instead of silently falling back to the defaults, which would repoint an
 # existing install.
 # -----------------------------------------------------------------------------
-resolve_unit_settings() { # [unit-file] — assigns SVC_USER/SVC_ROOT/INSTALL_BIN
-  local unit="${1:-$UNIT_FILE}" u r b
+# Validate and normalize a list of admin-page names (hosts) or proxy addresses (proxies): lower case, comma-separated, no
+# repeats. The values are written into a root-owned unit with sed, so only plain DNS names (or addresses and ranges) pass:
+# anything else returns 1 and prints nothing. An empty list is valid and prints nothing.
+clean_exposure_list() { # $1 = hosts|proxies, $2 = value
+  local kind="$1" raw="${2,,}" re item out=""
+  local -a items=()
+  case "$kind" in
+    hosts)   re='^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' ;;
+    proxies) re='^[0-9a-f:.]+(/[0-9]{1,3})?$' ;;
+    *) return 1 ;;
+  esac
+  [[ "$raw" != *$'\n'* ]] || return 1
+  IFS=$', \t' read -ra items <<< "$raw" || true
+  for item in ${items[@]+"${items[@]}"}; do
+    [[ -n "$item" ]] || continue
+    [[ "$item" =~ $re ]] || return 1
+    # An IP address is always allowed and needs no entry; the service would skip it.
+    if [[ $kind == hosts && "$item" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then return 1; fi
+    # A proxy entry is an IPv6 address (it has a colon) or a dotted IPv4 address or range, not a bare hex word.
+    if [[ $kind == proxies && "$item" != *:* && ! "$item" =~ ^[0-9]+(\.[0-9]+){3}(/[0-9]{1,2})?$ ]]; then return 1; fi
+    [[ ",${out}," == *",${item},"* ]] || out="${out:+${out},}${item}"
+  done
+  printf '%s' "$out"
+}
+
+# The value of an uncommented Environment=KEY= line of a unit file; empty when absent.
+unit_env_value() { # $1 = unit file, $2 = variable name
+  sed -n "s/^Environment=$2=//p" "$1" 2>/dev/null | tail -n 1 || true
+}
+
+resolve_unit_settings() { # [unit-file] — assigns SVC_USER/SVC_ROOT/INSTALL_BIN (and the admin names, when set)
+  local unit="${1:-$UNIT_FILE}" u r b h p
   [[ -f "$unit" ]] || return 1
   u="$(sed -n 's/^User=//p' "$unit" 2>/dev/null || true)"
   r="$(sed -n 's/^Environment=LLM_PROXY_HOME=//p' "$unit" 2>/dev/null || true)"
@@ -346,6 +384,9 @@ resolve_unit_settings() { # [unit-file] — assigns SVC_USER/SVC_ROOT/INSTALL_BI
   [[ -n "$u" ]] && SVC_USER="$u"
   [[ -n "$r" ]] && SVC_ROOT="$r"
   [[ -n "$b" ]] && INSTALL_BIN="$b"
+  # A name or proxy the unit already carries stays through a re-install; a value that is not plain is ignored.
+  h="$(clean_exposure_list hosts "$(unit_env_value "$unit" LLM_PROXY_ALLOWED_HOSTS)" 2>/dev/null)" && [[ -n "$h" ]] && ALLOWED_HOSTS="$h"
+  p="$(clean_exposure_list proxies "$(unit_env_value "$unit" LLM_PROXY_TRUSTED_PROXIES)" 2>/dev/null)" && [[ -n "$p" ]] && TRUSTED_PROXIES="$p"
   return 0
 }
 
@@ -357,7 +398,20 @@ render_unit() { # $1 = template path
   # the failed-login watch's access, nothing else.
   local utmp_edit='s|^SupplementaryGroups=utmp$|&|' # no change
   getent group utmp >/dev/null 2>&1 || utmp_edit='/^SupplementaryGroups=utmp$/d'
+  # The template ships the two admin-name lines commented out; chosen names uncomment them. Validated again here: a
+  # value that is not plain must never reach a root-owned unit, whatever set the variable.
+  local hosts_edit='s|^#Environment=LLM_PROXY_ALLOWED_HOSTS=.*|&|' proxies_edit='s|^#Environment=LLM_PROXY_TRUSTED_PROXIES=.*|&|' clean
+  if [[ -n "$ALLOWED_HOSTS" ]]; then
+    clean="$(clean_exposure_list hosts "$ALLOWED_HOSTS")" || fail "admin names must be plain host names such as llm.example.com, separated by commas: '${ALLOWED_HOSTS}'"
+    hosts_edit="s|^#Environment=LLM_PROXY_ALLOWED_HOSTS=.*|Environment=LLM_PROXY_ALLOWED_HOSTS=${clean}|"
+  fi
+  if [[ -n "$TRUSTED_PROXIES" ]]; then
+    clean="$(clean_exposure_list proxies "$TRUSTED_PROXIES")" || fail "trusted proxies must be addresses or ranges such as 127.0.0.1,::1 or 10.0.0.0/8, separated by commas: '${TRUSTED_PROXIES}'"
+    proxies_edit="s|^#Environment=LLM_PROXY_TRUSTED_PROXIES=.*|Environment=LLM_PROXY_TRUSTED_PROXIES=${clean}|"
+  fi
   sed -e "$utmp_edit" \
+      -e "$hosts_edit" \
+      -e "$proxies_edit" \
       -e "s|^User=.*|User=${SVC_USER}|" \
       -e "s|^Group=.*|Group=${SVC_USER}|" \
       -e "s|^Environment=LLM_PROXY_HOME=.*|Environment=LLM_PROXY_HOME=${SVC_ROOT}|" \
@@ -395,6 +449,13 @@ load_selections() {
     || fail "${SELECTIONS_FILE} is not owned by root — refusing to reuse it"
   [[ "$(selection DO_BUILD)" == 1 ]] && DO_BUILD=1
   [[ "$(selection START_NOW)" == 0 ]] && START_NOW=0
+  # A saved answer, blank included (the operator chose none), replaces what the unit carried; no saved answer leaves it.
+  if grep -q '^ALLOWED_HOSTS=' "$SELECTIONS_FILE"; then
+    ALLOWED_HOSTS="$(clean_exposure_list hosts "$(selection ALLOWED_HOSTS)")" || fail "${SELECTIONS_FILE}: ALLOWED_HOSTS is not a list of plain host names"
+  fi
+  if grep -q '^TRUSTED_PROXIES=' "$SELECTIONS_FILE"; then
+    TRUSTED_PROXIES="$(clean_exposure_list proxies "$(selection TRUSTED_PROXIES)")" || fail "${SELECTIONS_FILE}: TRUSTED_PROXIES is not a list of addresses or ranges"
+  fi
   if [[ "$(selection HELPER)" == 1 && $NO_HELPER == 0 ]]; then
     HELPER=1
     # A remembered install keeps its classes unless this run names others (an install from before the classes were saved was net only).
@@ -419,7 +480,67 @@ print_settings() { # $1 = where the unit values came from
   info "start service:   $([[ ${START_NOW:-1} == 1 ]] && echo yes || echo no)"
   info "model directory: ${model:-(none saved — run ./setup.sh once to record)}"
   info "llama-server:    ${llama:-(none saved — run ./setup.sh once to record)}"
+  info "admin names:     ${ALLOWED_HOSTS:-(none)}"
+  info "trusted proxies: ${TRUSTED_PROXIES:-(none)}"
   info "saved choices:   ${SELECTIONS_FILE} $([[ -f "$SELECTIONS_FILE" ]] && echo '(found)' || echo '(not found)')"
+}
+
+# -----------------------------------------------------------------------------
+# ADMIN NAMES — the name a tunnel or reverse proxy serves the admin pages under, and the proxy's address. The service
+# refuses the admin pages under any name it does not know (DNS-rebinding guard), and it trusts a proxy's "this was https"
+# note only from a listed address. Answers go into the unit and the saved selections, so --unattended keeps them.
+# -----------------------------------------------------------------------------
+prompt_exposure() {
+  step "Admin pages through a tunnel or reverse proxy"
+  # A message box first, as the service-user question does: in whiptail/dialog mode lines printed with info/warn are
+  # hidden behind the widget, so what the questions mean must be in a box, and a refusal goes into the next prompt's text.
+  ui_msgbox "Admin pages through a tunnel or reverse proxy
+
+A tunnel or proxy (Cloudflare Tunnel, Caddy, nginx...) reaches the admin pages under a name of its own, such as llm.example.com. The service refuses any name it does not know, so name it here and the installer allows it.
+
+Leave the name blank (or type none to remove one set earlier) to reach the pages by this machine's address only. Your answers are remembered for later --unattended installs."
+  local hosts proxies default_hosts default_proxies note="" tries
+  # Defaults: what an earlier run saved (a blank answer counts), else what the installed unit carries.
+  if [[ -f "$SELECTIONS_FILE" ]] && grep -q '^ALLOWED_HOSTS=' "$SELECTIONS_FILE"; then
+    default_hosts="$(selection ALLOWED_HOSTS)"; default_proxies="$(selection TRUSTED_PROXIES)"
+  elif [[ -f "$UNIT_FILE" ]]; then
+    default_hosts="$(unit_env_value "$UNIT_FILE" LLM_PROXY_ALLOWED_HOSTS)"; default_proxies="$(unit_env_value "$UNIT_FILE" LLM_PROXY_TRUSTED_PROXIES)"
+  else
+    default_hosts=""; default_proxies=""
+  fi
+  # A default that is not plain (a hand-edited unit) is dropped, so a retry can always be answered with Enter; three
+  # wrong answers in a row end the question with no name rather than looping.
+  default_hosts="$(clean_exposure_list hosts "$default_hosts" 2>/dev/null || true)"
+  default_proxies="$(clean_exposure_list proxies "$default_proxies" 2>/dev/null || true)"
+  ALLOWED_HOSTS=""
+  for tries in 1 2 3; do
+    hosts="$(ui_input "${note}Public name for the admin pages, e.g. llm.example.com (blank or 'none' for none):" "$default_hosts")"
+    [[ "${hosts,,}" == none ]] && hosts=""
+    if ALLOWED_HOSTS="$(clean_exposure_list hosts "$hosts")"; then break; fi
+    ALLOWED_HOSTS=""
+    note="'${hosts}' is not a plain host name (no https://, port, path, wildcard or IP address). "
+    if [[ $tries == 3 ]]; then
+      warn "no name set; run the installer again to set one"
+      ui_msgbox "No admin name was set: three answers were not plain host names. Run the installer again to set one."
+    fi
+  done
+  TRUSTED_PROXIES=""
+  note=""
+  if [[ -n "$ALLOWED_HOSTS" ]]; then
+    for tries in 1 2 3; do
+      proxies="$(ui_input "${note}Address of the tunnel or proxy; 127.0.0.1,::1 when it runs on this machine:" "${default_proxies:-127.0.0.1,::1}")"
+      [[ "${proxies,,}" == none ]] && proxies=""
+      if TRUSTED_PROXIES="$(clean_exposure_list proxies "$proxies")"; then break; fi
+      TRUSTED_PROXIES=""
+      note="'${proxies}' is not an address or range. "
+      if [[ $tries == 3 ]]; then
+        warn "no proxy trusted; the name is allowed but the connection will not count as https"
+        ui_msgbox "No proxy was trusted: three answers were not addresses. The name is allowed, but the connection will not count as https. Run the installer again to set it."
+      fi
+    done
+  fi
+  save_selection ALLOWED_HOSTS "$ALLOWED_HOSTS"
+  save_selection TRUSTED_PROXIES "$TRUSTED_PROXIES"
 }
 
 # -----------------------------------------------------------------------------
@@ -813,6 +934,7 @@ install_flow() {
     [[ -n "$INSTALL_BIN" ]] || fail "binary install path cannot be empty"
     SVC_USER="$(choose_service_user)"
     info "user=$SVC_USER root=$SVC_ROOT bin=$INSTALL_BIN backend=$UI_BACKEND"
+    prompt_exposure
     ui_confirm "Start the service when done?" || START_NOW=0
     save_selection DO_BUILD "$DO_BUILD"
     save_selection START_NOW "$START_NOW"
@@ -995,7 +1117,8 @@ install_flow() {
   success "dev launcher env refreshed: .launch.env (LLM_PROXY_HOME=$SVC_ROOT)"
 
   ui_msgbox "Install complete.
-UI:    http://127.0.0.1:4001 (a new install listens on this machine only)
+UI:    http://127.0.0.1:4001 (a new install listens on this machine only)${ALLOWED_HOSTS:+
+Name:  https://${ALLOWED_HOSTS%%,*}/admin/ (through your tunnel or proxy)}
 Logs:  journalctl -u ${BIN_NAME}.service -f
 Data:  ${SVC_ROOT} (single root: settings, DB, logs, workspaces)
 

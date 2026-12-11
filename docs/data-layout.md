@@ -15,6 +15,11 @@ All files live under a single root directory. Resolution precedence
 
 Source: `backend/internal/platform/paths/paths.go` (`Resolve`).
 
+Two more environment variables name the front end for the admin pages (a tunnel or reverse proxy) without opening the UI by IP
+address: `LLM_PROXY_ALLOWED_HOSTS` (names to add to `server.allowed_hosts`) and `LLM_PROXY_TRUSTED_PROXIES` (addresses or ranges
+to add to `server.trusted_proxies`, e.g. `127.0.0.1,::1`: a proxy on this machine may connect over either). They are merged at startup and only add (`app.ApplyExposureEnv`,
+`backend/internal/app/exposure_env.go`); `.env` files are read first, so they can be set there too.
+
 The single root contains:
 
 ```

@@ -139,3 +139,18 @@ func TestGuard_SecurityHeaders(t *testing.T) {
 		t.Errorf("/v1 is not a page; X-Frame-Options = %q", got)
 	}
 }
+
+// The 421 page is where an operator who opened the UI through a tunnel lands, and the UI behind it cannot help, so the
+// text itself names the two ways out. It is fixed text: the Host header is whatever the caller wrote, so it is not echoed.
+func TestGuard_RefusalNamesTheWaysOutAndDoesNotEchoTheHost(t *testing.T) {
+	rec := do(guarded(), http.MethodGet, "/admin/", func(r *http.Request) { r.Host = "evil-name-123.example" })
+	body := rec.Body.String()
+	for _, want := range []string{"setup.sh", "LLM_PROXY_ALLOWED_HOSTS", "127.0.0.1,::1", "Sign-in & access", "IP address"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the refusal does not mention %q: %s", want, body)
+		}
+	}
+	if strings.Contains(body, "evil-name-123") {
+		t.Errorf("the refusal echoes the Host header: %s", body)
+	}
+}

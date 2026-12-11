@@ -72,6 +72,14 @@ The installer asks **who runs the service**, with an explanatory screen:
 - **Custom username** — another name; a locked system account is created
   (same flow as the dedicated profile, including the access-grant step).
 
+**Admin pages behind a tunnel or reverse proxy.** The interactive install then asks for the public **name** the admin pages
+are served under (such as `llm.example.com`) and the proxy's **address** (`127.0.0.1,::1` when it runs on this machine; a tunnel that connects to `localhost` may use either). Blank
+means this machine's address only. The answers are written into the unit as `LLM_PROXY_ALLOWED_HOSTS` and
+`LLM_PROXY_TRUSTED_PROXIES`, which the service merges into `settings.yml` at each start (add-only), and are saved in
+`/etc/llm-proxy/setup.conf` so every `--unattended` install keeps them. A later interactive run prefills the saved
+answers; answering `none` clears them from the unit (a name already in `settings.yml` stays, as the service never removes
+one). Only plain names and addresses are accepted, because the values are written into a root-owned file.
+
 Uninstall refuses to `userdel` the invoking user's account (self-profile
 installs) and keeps the user whenever it still owns the data root.
 
@@ -290,7 +298,7 @@ install or run the proxy, and a public address or a range is still written by ha
 ```yaml
 server:
   allowed_hosts: [llm.example.com]   # the name the browser uses; any other Host gets 421
-  trusted_proxies: [127.0.0.1]       # the address the proxy connects from: an address or a range such as 10.0.0.0/24
+  trusted_proxies: [127.0.0.1, "::1"]  # the address the proxy connects from: an address or a range such as 10.0.0.0/24
 ```
 
 - The proxy must send `X-Forwarded-Proto: https`. The server believes that header **only** from an address in
