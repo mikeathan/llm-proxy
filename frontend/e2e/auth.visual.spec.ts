@@ -101,7 +101,7 @@ test('Settings · Sign-in lists sessions and script tokens and fits the screen',
 const signInAnswers = { '/auth/sessions': sessions, '/auth/tokens': tokens, '/auth/events': events, '/auth/session-length': sessionLength }
 
 const openGuide = async (page: Page) => {
-  await page.getByRole('button', { name: /Set up HTTPS|HTTPS guide/ }).click()
+  await page.getByRole('button', { name: 'HTTPS setup help' }).click()
   const panel = page.locator('[data-test="proxy-setup"]')
   await expect(panel).toBeVisible()
   return panel
