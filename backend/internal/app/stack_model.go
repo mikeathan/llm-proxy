@@ -52,24 +52,27 @@ func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (s
 	if model == "" {
 		return stackport.ModelAnswer{}, stackport.ErrNoModel
 	}
+	// What a failed call reports too: the port logs the class of every call, and an empty answer made every failure read "cloud".
+	failed := stackport.ModelAnswer{Local: s.modelIsLocal(model)}
 	client, err := proxy.WaitForClient(ctx, func() (proxy.Client, error) { return s.GetClientForModel(ctx, model) }, proxy.ModelWait{
 		ModelName: model, PollInterval: models.ModelStartPollInterval, Timeout: models.ModelStartWaitTimeout,
 	})
 	if err != nil {
-		return stackport.ModelAnswer{}, err
+		return failed, err
 	}
 	allowance, err := s.stackModelAllowance(model, len(system)+len(user))
 	if err != nil {
-		return stackport.ModelAnswer{}, stackModelCause(model, err)
+		return failed, stackModelCause(model, err)
 	}
 	// The model has loaded: only the call itself is held to the port's own time, so a slow start cannot eat it.
 	callCtx, cancel := context.WithTimeout(ctx, stackport.ModelTimeout)
 	defer cancel()
-	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true}.Complete(callCtx, system, user)
+	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true, JSON: stackport.WantsJSONAnswer(ctx)}.Complete(callCtx, system, user)
 	if err != nil {
-		return stackport.ModelAnswer{}, stackModelCause(model, err)
+		return failed, stackModelCause(model, err)
 	}
-	return stackport.ModelAnswer{Text: text, Local: s.modelIsLocal(model)}, nil
+	failed.Text = text
+	return failed, nil
 }
 
 // stackModelAllowance is what the model may write for a question of promptBytes: its own output cap, as far as its window leaves room.

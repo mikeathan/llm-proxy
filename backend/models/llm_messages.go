@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 )
@@ -129,6 +130,24 @@ type ChatRequest struct {
 	Grammar                *string             `json:"grammar,omitempty"`        // llama.cpp / TGI: GBNF grammar string
 	GuidedJSON             *string             `json:"guided_json,omitempty"`    // vLLM: JSON schema for guided decoding
 	GuidedGrammar          *string             `json:"guided_grammar,omitempty"` // vLLM: GBNF grammar alternative
+	// ThinkingOff sends "thinking_budget_tokens": 0, which llama.cpp reads as "end the thinking at once". ThinkingBudgetTokens cannot say it: zero
+	// is omitted from the wire. A chat template with no enable_thinking switch (LFM2.5) thinks whatever the template kwargs say; this ends it.
+	ThinkingOff bool `json:"-"`
+}
+
+// MarshalJSON writes the request as usual, adding the explicit zero thinking budget when ThinkingOff is set. The embedded alias carries the
+// omitempty field, and the shallower pointer field of the same name wins, so nothing else changes on the wire. Do not embed ChatRequest in
+// another struct that is marshalled: the method would be promoted and the outer struct's own fields dropped (nothing embeds it today).
+func (r ChatRequest) MarshalJSON() ([]byte, error) {
+	type plain ChatRequest
+	if !r.ThinkingOff {
+		return json.Marshal(plain(r))
+	}
+	zero := 0
+	return json.Marshal(struct {
+		plain
+		ThinkingBudgetTokens *int `json:"thinking_budget_tokens"`
+	}{plain(r), &zero})
 }
 
 // ReasoningObject is the openrouter reasoning-enable payload.

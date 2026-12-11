@@ -904,6 +904,9 @@ const (
 type ModelRequest struct {
 	System string `json:"system"`
 	User   string `json:"user"`
+	// JSON says the answer must be one JSON object, which the stack parses. A model on this computer is then held to JSON by its server and answers
+	// in seconds, not minutes; any other model is left to follow the instruction in the prompt. The stack still checks what it gets.
+	JSON bool `json:"json,omitempty"`
 }
 
 // ModelResponse is the model's answer as text.
