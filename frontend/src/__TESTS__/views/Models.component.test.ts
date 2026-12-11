@@ -97,6 +97,22 @@ describe('Models page', () => {
     for (const p of ['gemini', 'openai', 'openrouter', 'nvidia', 'opencode-go']) expect(AdminApiService.fetchProviderKeys).toHaveBeenCalledWith(p)
   })
 
+  it('says why a local model did not start, and says nothing when none failed or one is running', async () => {
+    models.state.value = { ...stateWith([LOCAL_IDLE, CLOUD]), model_error: 'qwen: local model failed to start: exit status 1 (error: invalid argument: --mlock)' }
+    const { w } = await mountModels()
+    const banner = w.get('[data-test="model-start-error"]')
+    expect(banner.attributes('role')).toBe('alert')
+    expect(banner.text()).toContain('invalid argument: --mlock')
+
+    models.state.value = stateWith([LOCAL_IDLE, CLOUD])
+    await flushPromises()
+    expect(w.find('[data-test="model-start-error"]').exists()).toBe(false)
+
+    models.state.value = { ...stateWith([LOCAL_ACTIVE]), active: { name: 'llama' } as never, model_error: 'old: failed' }
+    await flushPromises()
+    expect(w.find('[data-test="model-start-error"]').exists()).toBe(false)
+  })
+
   it('has three tabs, Models first, each its own address; providers are part of Models', async () => {
     const { w } = await mountModels()
     const tabs = w.get('nav[aria-label="Models"]').findAll('a')

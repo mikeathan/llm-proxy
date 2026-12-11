@@ -466,6 +466,8 @@ export interface AdminState {
 	next_port: number
 	active?: ActiveModel
 	config: GlobalConfig
+	// Why the last local model start failed (the server's own error line), empty once a launch is under way again.
+	model_error?: string
 }
 
 // Host sandboxing (backend models.HostSandboxingConfig, host-settings GET/PUT).

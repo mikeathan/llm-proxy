@@ -71,6 +71,9 @@ func ResidencyAnswer(body string) (status, message string) {
 
 var (
 	ErrModelStarting = errors.New("model is starting")
+	// ErrModelFailing is the answer for a local model that has failed to start more than once in a row: starts are spaced
+	// (internal/core/llm startBackoff), and the answer says why it failed and when the next try is allowed.
+	ErrModelFailing = errors.New("model keeps failing to start")
 	ErrUnknownModel  = errors.New("unknown model")
 	ErrModelExists   = errors.New("model already exists")
 	// ErrPromptTooLarge ends a run whose uncuttable part (system prompt, task, tool schemas) alone is larger than the

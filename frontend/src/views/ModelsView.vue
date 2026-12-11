@@ -180,6 +180,17 @@ onUnmounted(discardChanges)
       <div v-if="tab === 'models'" :class="showRail && showPane ? 'grid grid-cols-[220px_minmax(0,1fr)] items-start gap-4' : 'flex flex-col gap-4'">
         <ProviderRail v-if="showRail" :entries="rail" :selected="selected" />
         <div v-if="showPane" class="flex min-w-0 flex-col gap-4">
+          <!-- Why the last local model start failed. Shown only while no model is running: a later launch clears it. -->
+          <div
+            v-if="state.model_error && !state.active"
+            role="alert"
+            data-test="model-start-error"
+            class="flex flex-col gap-1 border border-hairline bg-surface px-3 py-2 text-[length:var(--text-small)] text-primary"
+          >
+            <strong class="font-semibold">A local model did not start</strong>
+            <span class="break-words font-mono text-[length:var(--text-micro)] text-muted">{{ state.model_error }}</span>
+            <span class="text-muted">Change its arguments on the Engine tab or in its settings, then start it again; the server tries again by itself after a wait.</span>
+          </div>
           <RouterLink v-if="isMobile && selected !== 'all'" :to="toModelsProvider()" class="inline-flex min-h-11 items-center text-accent-info-text hover:underline" data-test="back-to-providers">‹ Providers</RouterLink>
           <RouterLink
             v-else-if="isMobile"
