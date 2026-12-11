@@ -123,3 +123,52 @@ func TestExecute_OnError_ReturnsInputThenWhatTheRunProduced(t *testing.T) {
 		}
 	}
 }
+
+// A turn the person cancels after the sieve fired is saved the same way: the caller's messages unchanged, then what the run
+// produced before the cancel, with none of the sieve's own messages (one of the seven vertex warnings was the cancel variant).
+func TestExecute_OnCancel_ReturnsInputThenWhatTheRunProduced(t *testing.T) {
+	result := strings.Repeat("r", 3000)
+	ctx, cancel := context.WithCancel(context.Background())
+	call := 0
+	client := &MockClient{ChatFunc: func(c context.Context, _ proxy.ChatRequest) (*proxy.ChatResponse, error) {
+		call++
+		if call > 5 {
+			cancel()
+			return nil, c.Err()
+		}
+		return &proxy.ChatResponse{Choices: []proxy.Choice{{Message: proxy.Message{
+			Role: proxy.AssistantRole,
+			ToolCalls: []proxy.ToolCall{{ID: fmt.Sprintf("call_%d", call), Type: "function",
+				Function: proxy.FunctionCall{Name: "probe", Arguments: fmt.Sprintf(`{"n":%d}`, call)}}},
+		}}}}, nil
+	}}
+	provider := &MockProvider{Tools: []proxy.Tool{{Type: "function", Function: proxy.FunctionSchema{
+		Name: "probe", Description: "probe", Parameters: map[string]any{"type": "object", "properties": map[string]any{"n": map[string]any{"type": "integer"}}},
+	}}}}
+	agent := NewAgent(client, provider, &MockEngine{Result: result}, AgentOptions{MaxSteps: 20, ContextBudget: 9000})
+	input := []proxy.Message{
+		{Role: proxy.SystemRole, Content: "System: You are an assistant."},
+		{Role: proxy.UserRole, Content: "Read the probe and summarise."},
+	}
+	want := append([]proxy.Message{}, input...)
+
+	_, updated, _ := agent.Execute(ctx, input)
+	if len(updated) <= len(want) || !reflect.DeepEqual(updated[:len(want)], want) {
+		t.Fatalf("the returned history must start with the caller's history unchanged; got %d messages", len(updated))
+	}
+	var results int
+	for i, m := range updated[len(want):] {
+		if m.Role == proxy.ToolRole {
+			results++
+			if len(m.Content) < len(result) || strings.Contains(m.Content, sieveTruncationMarker) {
+				t.Errorf("produced[%d]: a result of this run was saved cut", i)
+			}
+		}
+		if strings.Contains(m.Content, prompts.SieveSystemNote) || strings.HasPrefix(m.Content, prompts.SieveLedgerHeader) {
+			t.Errorf("produced[%d]: a sieve note or ledger was saved with the conversation", i)
+		}
+	}
+	if results < 4 {
+		t.Errorf("only %d results saved; the run made 5 tool turns before the cancel", results)
+	}
+}
