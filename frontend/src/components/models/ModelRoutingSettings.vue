@@ -105,7 +105,7 @@ const subagentConcurrency = computed({
         </FormField>
         <FormField
           label="Helper model"
-          hint="A research chat can hand questions to helpers that search the web in parallel and send back a short answer. They run on this cloud model; Off turns helpers off."
+          hint="A research chat can hand questions to helpers that search the web in parallel and report back briefly. They run on this cloud model; Off turns them off."
         >
           <template #default="{ id, describedBy }">
             <select :id="id" v-model="subagentModel" :aria-describedby="describedBy" class="form-control">
@@ -145,7 +145,7 @@ const subagentConcurrency = computed({
         </FormField>
         <FormField
           label="Tool results"
-          hint="A file, a page or search hits keep more of their text when the model's window has room for it, and never less than 3000 characters. Off keeps a fixed 3000 characters for every result. Applies to the next run."
+          hint="Files, pages and search hits keep more text when the model’s window has room, never less than 3000 characters. Off keeps 3000 for every result. Applies to the next run."
         >
           <template #default="{ id, describedBy }">
             <BaseToggle :id="id" v-model="adaptiveResultCap" :described-by="describedBy" label="Size tool results to the room in the window" />

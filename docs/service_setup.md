@@ -281,8 +281,7 @@ the Phase-3 acceptance (`node -e`, `go build`, `npm install` under the limits).
 
 The server speaks plain HTTP, so on a network the passphrase and the session cookie travel in clear. Put a TLS front end
 in front of it (Caddy, nginx, or Tailscale) and tell the server which proxy to believe. Two settings in `settings.yml`
-(read on every request, no restart). **Settings → Safety → Sign-in & access → Secure access** walks through this with a picture and a
-guide for Caddy, Tailscale Serve and nginx: it adds the name ("Allow name") and, on a page opened through a proxy (this machine, or a private
+(read on every request, no restart). **Settings → Safety → Sign-in & access → Exposure → Set up HTTPS** opens a side guide (one numbered checklist, no picture) for Caddy, Tailscale Serve and nginx: it adds the name ("Allow name") and, on a page opened through a proxy (this machine, or a private
 address such as another computer or a Docker network; the latter asks you to confirm the address) that sends
 `X-Forwarded-Proto: https`, trusts that one address ("Trust this proxy"), each after the passphrase is asked again
 (ADR-0134). It covers Caddy and Cloudflare Tunnel + Access (each also in Docker), Tailscale Serve and nginx. It does not

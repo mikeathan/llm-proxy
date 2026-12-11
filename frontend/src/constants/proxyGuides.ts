@@ -45,7 +45,7 @@ export const PROXY_GUIDES: ProxyGuide[] = [
             code: 'docker run -d --name caddy --restart unless-stopped --network host \\\n  -v "$PWD/conf:/etc/caddy" -v caddy_data:/data -v caddy_config:/config caddy',
             caution:
               'Docker Hub shows these volume and network options separately, not in one command. Docker ignores -p ports under --network host (Docker docs). Without host networking, publish -p 80:80 -p 443:443 -p 443:443/udp instead and forward to this machine’s address, ' +
-              `${lan}:${port}, in the Caddyfile: the app then sees the proxy at a private Docker address, which step 3 asks you to confirm. That address belongs to the container (or Docker’s gateway) and can change when the container is recreated, which would leave a stale trusted entry, so prefer --network host on Linux. Docker Desktop (Mac, Windows) needs the second way.`,
+              `${lan}:${port}, in the Caddyfile: the app then sees the proxy at a private Docker address, which the Trust step asks you to confirm. That address belongs to the container (or Docker’s gateway) and can change when the container is recreated, which would leave a stale trusted entry, so prefer --network host on Linux. Docker Desktop (Mac, Windows) needs the second way.`,
             links: [
               { label: 'Docker Hub: caddy image', url: 'https://hub.docker.com/_/caddy' },
               { label: 'Docker: host network driver', url: 'https://docs.docker.com/engine/network/drivers/host/' },
@@ -92,22 +92,18 @@ export const PROXY_GUIDES: ProxyGuide[] = [
     needs: [
       'A domain on Cloudflare and a tunnel that is running (on this machine or another one on your network).',
       'A Cloudflare Zero Trust account: Access is what puts a login in front of the page. Without it the page is open to the internet, protected only by your passphrase.',
-      'A second subdomain for the Telegram webhook, if you use one: it must not sit behind Access (step 1).',
+      'A second subdomain for any connector that receives messages by webhook: it must not sit behind Access (first step below).',
     ],
     forwardedProto:
-      'Cloudflare sets X-Forwarded-Proto to the protocol the visitor used and overwrites a value the visitor sends (Cloudflare header reference). Its pages do not say whether cloudflared passes the header on unchanged, so step 3 below is the proof: if it reports no https, the proxy did not say it.',
+      'Cloudflare sets X-Forwarded-Proto to the protocol the visitor used and overwrites a value the visitor sends (Cloudflare header reference). Its pages do not say whether cloudflared passes the header on unchanged, so the Trust step is the proof: if it reports no https, the proxy did not say it.',
     modes: ['native', 'docker'],
     steps: ({ host, port, lan }, mode) => [
       {
-        title: 'Choose two names: one for this page, one for webhooks',
-        body: `Use ${host} for the admin pages and put it behind Access. If a Telegram webhook is registered, give it a different subdomain (bot.example.com) that is not behind Access, or Telegram would be sent the login page. This page refuses to allow a name that a webhook already uses, so the admin pages can never end up on the open internet by mistake.`,
+        title: 'Choose a name for this page',
+        body: `Use ${host} for the admin pages and put it behind Access. A connector that receives messages by webhook needs a different subdomain that is not behind Access, or the service sending to it would be given the login page (the connector’s own help says how). This guide refuses to allow a name that a webhook already uses, so the admin pages can never end up on the open internet by mistake.`,
         caution:
-          'Cloudflare also lets one Access application leave named paths public (“Public path overrides”, for example /api/v1/webhooks/*). It works, but then one name carries both, so two names is the safer layout.',
+          'Cloudflare can also leave named paths public inside one Access application (“Public path overrides”). It works, but then one name carries both, so two names is the safer layout.',
         links: [{ label: 'Cloudflare: make specific paths public', url: 'https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/' }],
-      },
-      {
-        title: 'Allow the name in “1. Name” above',
-        body: 'Do this now, from the address you use today. It is only a list of names this server answers to; nothing is exposed yet.',
       },
       {
         title: 'Create the Access application first',
@@ -181,10 +177,10 @@ export const PROXY_GUIDES: ProxyGuide[] = [
     suits: 'Reaching the admin pages from your own phone and laptop, with no domain to buy and no router port to open.',
     needs: [
       'Tailscale installed and signed in on this machine and on the devices you will browse from.',
-      'MagicDNS and HTTPS certificates turned on for your tailnet (step 1).',
+      'MagicDNS and HTTPS certificates turned on for your tailnet (first step below).',
     ],
     forwardedProto:
-      'Tailscale’s Serve pages do not say whether it sends X-Forwarded-Proto. If step 3 below reports that none arrived, use Caddy in front, or leave the connection as it is and keep the server on 127.0.0.1.',
+      'Tailscale’s Serve pages do not say whether it sends X-Forwarded-Proto. If the Trust step reports that none arrived, use Caddy in front, or leave the connection as it is and keep the server on 127.0.0.1.',
     modes: ['native'],
     steps: ({ port }) => [
       {
@@ -206,7 +202,7 @@ export const PROXY_GUIDES: ProxyGuide[] = [
       },
       {
         title: 'Use the address it prints',
-        body: 'The address looks like https://<machine>.<tailnet>.ts.net. Add that name in “1. Name” above, then open the page through it from a device on your tailnet.',
+        body: 'The address looks like https://<machine>.<tailnet>.ts.net. Allow that name in the next step, then open the page through it from a device on your tailnet.',
       },
       {
         title: 'Running Tailscale in Docker instead?',
@@ -263,7 +259,7 @@ export const PROXY_GUIDES: ProxyGuide[] = [
           '    }',
           '}',
         ].join('\n'),
-        caution: 'This block is assembled from the directives nginx documents, not copied from one example. The nginx pages do not mention X-Forwarded-Proto, so the check in step 3 is the proof that it works.',
+        caution: 'This block is assembled from the directives nginx documents, not copied from one example. The nginx pages do not mention X-Forwarded-Proto, so the Trust step is the proof that it works.',
         links: [
           { label: 'nginx: proxy module', url: 'https://nginx.org/en/docs/http/ngx_http_proxy_module.html' },
           { label: 'nginx: HTTPS servers', url: 'https://nginx.org/en/docs/http/configuring_https_servers.html' },

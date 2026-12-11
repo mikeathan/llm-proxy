@@ -401,38 +401,38 @@ const COLUMNS: DataTableColumn<string>[] = [
             @update:form="form = $event"
           />
           <template v-else>
-          <FormField label="Chat ID" hint="The destination chat, e.g. 987654321 for you alone, or -1001234567890 for a group (a group also needs the owner user ID below). This is separate from the bot token and its numeric prefix.">
+          <FormField label="Chat ID" hint="The chat to send to: e.g. 987654321 for you alone, or -1001234567890 for a group (a group also needs the owner user ID below). This is separate from the bot token.">
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.chat_id" :aria-describedby="describedBy" type="text" class="form-control font-mono" autocomplete="off" />
             </template>
           </FormField>
-          <FormField label="Owner user ID" :error="ownerUserError" hint="The Telegram user whose messages are let through. Required for a group chat, where every member is in the chat; optional for a private chat. If a message is dropped, the backend log names the sender's user ID.">
+          <FormField label="Owner user ID" :error="ownerUserError" hint="Only this Telegram user’s messages are let through. Required for a group, optional for a private chat. A dropped message’s sender ID is in the backend log.">
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.owner_user_id" :aria-describedby="describedBy" type="text" inputmode="numeric" class="form-control font-mono" autocomplete="off" />
             </template>
           </FormField>
-          <FormField label="Workspace for inbound messages" hint="Optional. Enter an existing workspace ID where incoming messages should run. Leave blank for outgoing notifications only.">
+          <FormField label="Workspace for inbound messages" hint="Optional. The workspace ID that handles incoming messages. Leave blank to only send notifications.">
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.workspace_id" :aria-describedby="describedBy" type="text" class="form-control font-mono" autocomplete="off" />
             </template>
           </FormField>
-          <FormField label="Keep one conversation going for (hours)" :error="continuityError" hint="Optional, 1 to 72. A message sent within this many hours of the last one continues the same conversation (the same chat on any of the workspace's Telegram bots); send /new to start afresh. Leave empty and every message starts a new conversation.">
+          <FormField label="Keep one conversation going for (hours)" :error="continuityError" hint="Optional, 1 to 72. A message sent within this many hours of the last continues the same conversation; send /new to start afresh. Empty starts a new conversation each time.">
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.continuity_hours" :aria-describedby="describedBy" type="text" inputmode="numeric" class="form-control font-mono" autocomplete="off" />
             </template>
           </FormField>
-          <FormField label="Approve blocked tool calls from this chat" :error="approvalsError" hint="When a guardrail blocks something the agent wants to run in this workspace, send the question here with Approve once, Deny and Always allow buttons. The tool, its reason and a shortened request are sent to Telegram (a request that looks like it holds a secret is left out). The web prompt still works; whichever answers first wins. Needs the workspace above and a webhook secret, and an owner user ID in a group.">
+          <FormField label="Approve blocked tool calls from this chat" :error="approvalsError" hint="When a guardrail blocks the agent, ask here with Approve once, Deny and Always allow buttons. The tool, the reason and a shortened request are sent to Telegram (a request that looks like it holds a secret is left out). The web prompt still works; the first answer wins. Needs the workspace above and a webhook secret, plus an owner user ID in a group.">
             <template #default="{ id, describedBy }">
               <BaseToggle :id="id" :model-value="form.remote_approvals === 'on'" :described-by="describedBy" label="Approve blocked tool calls from this chat" @update:model-value="form.remote_approvals = $event ? 'on' : ''" />
             </template>
           </FormField>
-          <FormField label="Bot token" :hint="isEditing ? 'Paste the full BotFather token, including the colon, to replace it. Leave empty to keep the stored token.' : 'Paste the full token from @BotFather, including the colon: 123456789:example-token. Stored encrypted when you save.'">
+          <FormField label="Bot token" :hint="isEditing ? 'Paste the full token, including the colon, to replace it. Leave empty to keep the stored one.' : 'The full token from @BotFather, including the colon (123456789:example-token). Stored encrypted.'">
             <template #tag><span class="font-mono text-[length:var(--text-micro)] text-faint">{{ botTokenStatus }}</span></template>
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.token" :placeholder="botTokenPlaceholder" :aria-describedby="describedBy" type="password" class="form-control font-mono" autocomplete="new-password" data-1p-ignore data-lpignore="true" />
             </template>
           </FormField>
-          <FormField label="Webhook secret token" :hint="isEditing ? 'Leave empty to keep the configured secret, or enter a new one to replace it. Save, then register the webhook again to apply a replacement at Telegram.' : 'Required to receive messages. Leave empty and one is created when you add a workspace. Or choose your own: letters, numbers, underscores or hyphens (1–256 characters).'">
+          <FormField label="Webhook secret token" :hint="isEditing ? 'Leave empty to keep the current secret. A new one takes effect after you save and register the webhook again.' : 'Needed to receive messages. Leave empty and one is created when you add a workspace, or choose your own: letters, numbers, underscores or hyphens (1–256 characters).'">
             <template #tag><span class="font-mono text-[length:var(--text-micro)] text-faint">{{ webhookSecretStatus }}</span></template>
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.webhook_token" :placeholder="webhookSecretPlaceholder" :aria-describedby="describedBy" type="password" class="form-control font-mono" autocomplete="new-password" data-1p-ignore data-lpignore="true" />

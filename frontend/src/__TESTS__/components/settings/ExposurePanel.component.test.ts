@@ -74,4 +74,15 @@ describe('ExposurePanel', () => {
     expect(lines[0]).toContain('approval buttons need Register again')
     expect(lines[1]).toContain('Telegram needs an https:// address')
   })
+
+  it('offers the HTTPS guide, and a one-click review when the page came through a proxy that says https', async () => {
+    const w = await show(exposure())
+    expect(w.get('[data-test="open-https-guide"]').text()).toBe('Set up HTTPS')
+    expect(w.find('[data-test="exposure-trust-offer"]').exists()).toBe(false)
+    await w.get('[data-test="open-https-guide"]').trigger('click')
+    expect(w.emitted('open-guide')).toHaveLength(1)
+    const via = await show(exposure({ connection: { peer: '127.0.0.1', peer_trusted: false, host: 'llm.example.com', host_listed: true, can_trust_peer: true, peer_remote: false, forwarded_proto: 'https' } }))
+    await via.get('[data-test="exposure-trust-offer"] button').trigger('click')
+    expect(via.emitted('open-guide')).toHaveLength(1)
+  })
 })

@@ -100,17 +100,24 @@ test('Settings · Sign-in lists sessions and script tokens and fits the screen',
 
 const signInAnswers = { '/auth/sessions': sessions, '/auth/tokens': tokens, '/auth/events': events, '/auth/session-length': sessionLength }
 
-test('Settings · Sign-in · Secure access guides the proxy setup and fits the screen', async ({ page }, testInfo) => {
-  await open(page, 'settings/sign-in', SIGNED_IN, { ...signInAnswers, '/auth/exposure': exposure })
+const openGuide = async (page: Page) => {
+  await page.getByRole('button', { name: /Set up HTTPS|HTTPS guide/ }).click()
   const panel = page.locator('[data-test="proxy-setup"]')
-  await expect(panel.getByRole('heading', { name: 'Secure access (HTTPS)' })).toBeVisible()
-  await expect(panel.getByTestId('proxy-diagram').or(panel.locator('[data-test="proxy-diagram"]'))).toBeVisible()
-  for (const n of ['Name', 'Set up the proxy', 'Trust the proxy', 'Check']) await expect(panel.getByRole('heading', { name: new RegExp(n) })).toBeVisible()
-  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('reverse_proxy 127.0.0.1')
+  await expect(panel).toBeVisible()
+  return panel
+}
+
+test('Settings · Sign-in · the HTTPS guide is a side guide, not part of the page, and fits the screen', async ({ page }, testInfo) => {
+  await open(page, 'settings/sign-in', SIGNED_IN, { ...signInAnswers, '/auth/exposure': exposure })
+  await expect(page.locator('[data-test="proxy-setup"]')).toHaveCount(0)
+  const panel = await openGuide(page)
+  await expect(page.getByRole('dialog', { name: 'Set up HTTPS' })).toBeVisible()
+  await expect(panel.locator('[data-test="proxy-steps"]')).toContainText('reverse_proxy 127.0.0.1')
+  for (const n of ['Allow the proxy’s name', 'Trust the proxy', 'Check']) await expect(panel.getByText(n, { exact: true })).toBeVisible()
   await panel.getByRole('radio', { name: 'Tailscale Serve' }).click()
-  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('tailscale serve --bg --https=443')
+  await expect(panel.locator('[data-test="proxy-steps"]')).toContainText('tailscale serve --bg --https=443')
   await panel.getByRole('radio', { name: 'nginx' }).click()
-  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('proxy_set_header X-Forwarded-Proto')
+  await expect(panel.locator('[data-test="proxy-steps"]')).toContainText('proxy_set_header X-Forwarded-Proto')
   await expect(panel.locator('[data-test="trust-direct"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   if (testInfo.project.name === 'mobile') {
@@ -119,12 +126,14 @@ test('Settings · Sign-in · Secure access guides the proxy setup and fits the s
       expect(box?.height, name).toBeGreaterThanOrEqual(44)
     }
   }
-  await panel.scrollIntoViewIfNeeded()
   await lookAt(page, testInfo, 'sign-in-secure-access.png', true)
 })
 
-test('Secure access offers "Trust this proxy" only on a page that came through the proxy', async ({ page }, testInfo) => {
+test('The page offers to review and trust a proxy it came through, and the guide finishes it', async ({ page }, testInfo) => {
   await open(page, 'settings/sign-in', SIGNED_IN, { ...signInAnswers, '/auth/exposure': exposureViaProxy })
+  const callout = page.locator('[data-test="exposure-trust-offer"]')
+  await expect(callout).toBeVisible()
+  await callout.getByRole('button', { name: 'Review and trust' }).click()
   const offer = page.locator('[data-test="trust-offer"]')
   await expect(offer).toContainText('127.0.0.1')
   await expectNoSidewaysScroll(page)
@@ -136,14 +145,14 @@ test('Secure access offers "Trust this proxy" only on a page that came through t
   await lookAt(page, testInfo, 'sign-in-trust-proxy.png', true)
 })
 
-test('Secure access: the Cloudflare guide and a remote proxy confirmation fit the screen', async ({ page }, testInfo) => {
+test('HTTPS guide: the Cloudflare steps and a remote proxy confirmation fit the screen', async ({ page }, testInfo) => {
   const viaCloudflared = { ...exposure, allowed_hosts: ['llm.example.com'], connection: { peer: '192.168.50.9', forwarded_proto: 'https', peer_trusted: false, host: 'llm.example.com', host_listed: true, can_trust_peer: true, peer_remote: true } }
   await open(page, 'settings/sign-in', SIGNED_IN, { ...signInAnswers, '/auth/exposure': viaCloudflared })
-  const panel = page.locator('[data-test="proxy-setup"]')
+  const panel = await openGuide(page)
   await panel.getByRole('radio', { name: 'Cloudflare Tunnel + Access' }).click()
-  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('Create the Access application first')
+  await expect(panel.locator('[data-test="proxy-steps"]')).toContainText('Create the Access application first')
   await panel.getByRole('radio', { name: 'In Docker' }).click()
-  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('cloudflare/cloudflared:latest')
+  await expect(panel.locator('[data-test="proxy-steps"]')).toContainText('cloudflare/cloudflared:latest')
   await expect(panel.locator('[data-test="trust-offer"]')).toContainText('192.168.50.9')
   await expectNoSidewaysScroll(page)
   if (testInfo.project.name === 'mobile') {
