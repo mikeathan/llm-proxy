@@ -189,7 +189,7 @@ onUnmounted(discardChanges)
           >
             <strong class="font-semibold">A local model did not start</strong>
             <span class="break-words font-mono text-[length:var(--text-micro)] text-muted">{{ state.model_error }}</span>
-            <span class="text-muted">Change its arguments on the Engine tab or in its settings, then start it again; the server tries again by itself after a wait.</span>
+            <span class="text-muted">Change its arguments on the Engine tab or in its settings, then start it again. Until then a chat or a job that asks for it is refused for a growing wait (up to 15 minutes), and your own Start here is never held back.</span>
           </div>
           <RouterLink v-if="isMobile && selected !== 'all'" :to="toModelsProvider()" class="inline-flex min-h-11 items-center text-accent-info-text hover:underline" data-test="back-to-providers">‹ Providers</RouterLink>
           <RouterLink
