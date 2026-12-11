@@ -130,6 +130,11 @@ type LLMRuntimeManager struct {
 	// after the live buffer is dropped with activeModel (cleared on ClearLogs).
 	lastModelLogs string
 
+	// startFailures counts, per local model, the launches in a row that died before the server was ready, with when the last
+	// one did and the launch they were made with. Starts are spaced from the second failure on (startSpacingLocked) so a
+	// model that cannot start is not launched at every request; a changed launch or a success clears it.
+	startFailures map[string]*startFailure
+
 	// servingCtxSynced marks local models whose serving-context metadata has
 	// been reconciled against the running server once per server start
 	// (ReconcileLocalServingContext). Cleared on Sync (registry may have
@@ -443,6 +448,9 @@ func (m *LLMRuntimeManager) GetInstance(ctx context.Context, name string) (Model
 					m.mu.Unlock()
 					settled := m.ReconcileLocalServingContext(ctx, name)
 					m.mu.Lock()
+					if settled {
+						delete(m.startFailures, name) // it is serving: the failures are over
+					}
 					if !settled {
 						// The port is open but the server is still loading: report "starting" so the caller waits
 						// and builds its budgets from the window the server will report, not stale metadata.
@@ -471,6 +479,11 @@ func (m *LLMRuntimeManager) GetInstance(ctx context.Context, name string) (Model
 				return ModelInstance{}, models.ErrModelStarting
 			}
 
+			// Before the slot is cleared: a refused launch must not stop the model that is serving.
+			if err := m.startSpacingLocked(ctx, name); err != nil {
+				return ModelInstance{}, err
+			}
+
 			activePort := m.activePortLocked()
 			if retry, err := m.clearSlotLocked(ctx); err != nil {
 				return ModelInstance{}, err
@@ -487,6 +500,7 @@ func (m *LLMRuntimeManager) GetInstance(ctx context.Context, name string) (Model
 			if err != nil {
 				return ModelInstance{}, err
 			}
+			m.lastModelError = "" // a launch is under way; a failure of it is recorded again when it dies, so a stale one is never shown
 			return ModelInstance{}, models.ErrModelStarting
 		}
 	}
