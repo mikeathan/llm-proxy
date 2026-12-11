@@ -20,6 +20,28 @@ type AssistantSession struct {
 	CancelledIndices []int `json:"cancelled_indices,omitempty"`
 	// Profile is the prompt profile chosen for this conversation; empty follows the workspace's.
 	Profile string `json:"profile,omitempty"`
+	// Memory is the memory the conversation's first run showed the model, kept so every later run sends the same bytes
+	// (the model server's prompt cache is reused only up to the first byte two requests differ; pitfall 92).
+	Memory *MemorySnapshot `json:"memory,omitempty"`
+}
+
+// MemorySnapshot is the <memory> block a chat showed its model when it began, with the facts it held. Later runs of the chat
+// reuse Block as it is and tell the model, at the end of the user's message, what was saved, edited or removed since.
+type MemorySnapshot struct {
+	Block   string               `json:"block"`
+	TakenAt time.Time            `json:"taken_at"`
+	Facts   []MemorySnapshotFact `json:"facts,omitempty"`
+}
+
+// MemorySnapshotFact is one fact the snapshot's block shows. Index facts (shown as one clipped line each) keep their text, so
+// the run can tell which of them an answer drew on; hot facts are in the block in full and keep only what tells a later edit.
+type MemorySnapshotFact struct {
+	ID          int64  `json:"id"`
+	WorkspaceID string `json:"workspace_id"`
+	UpdatedAt   string `json:"updated_at"`
+	Index       bool   `json:"index,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Content     string `json:"content,omitempty"`
 }
 
 // SessionBrief provides a summary of a session for listing in the UI.

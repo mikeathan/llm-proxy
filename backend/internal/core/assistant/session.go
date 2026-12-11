@@ -157,6 +157,7 @@ type promptState struct {
 	memoryCap            int                  // the run's cap on the memory block and recall together, fixed with it (elasticMemoryChars); 0 before the snapshot
 	hotIDs               map[int64]bool       // facts in memoryBlock, so recall does not repeat them
 	indexShown           []memory.MemoryEntry // the index facts that made it into memoryBlock, for crediting the ones the answer read (index_credit.go)
+	memoryChanges        string               // what was saved, edited or removed since the chat's memory snapshot, for the run's user message (memory_snapshot.go)
 	recallBlock          string               // frozen <recalled_memory> block for the run's user message (recall_memory.go)
 	recallAnchor         string               // the run's user message, which recallBlock is appended to
 	toolText             string               // the names and descriptions of the run's tools, as evidence for index credit (index_credit.go)

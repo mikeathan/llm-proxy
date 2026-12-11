@@ -111,7 +111,7 @@ func (s *conversationService) Execute(ctx context.Context, req ExecuteRequest) (
 
 	agent := assistant.NewAgent(req.Client, req.Provider, req.Engine, s.agentOptions(chatAgentRun{
 		modelName: modelName, workspaceID: workspaceID, sessionID: session.ID, log: log,
-		observer: observer, excludeTools: req.ExcludeTools, profile: runProfile,
+		observer: observer, excludeTools: req.ExcludeTools, profile: runProfile, memory: session.Memory,
 	}))
 
 	// 6. Execute agent
@@ -123,6 +123,10 @@ func (s *conversationService) Execute(ctx context.Context, req ExecuteRequest) (
 	llmHistory = withSceneNote(llmHistory, sceneOn)
 	llmHistory = withAnimationNote(llmHistory, sceneOn)
 	reply, updatedHistory, agErr := agent.Execute(execCtx, llmHistory)
+	// The memory the run showed rides on the session, so the next turn's head is the same bytes (pitfall 92).
+	if snap := agent.MemorySnapshot(); snap != nil {
+		session.Memory = snap
+	}
 	finishTurnRun(run, usage.FromContext(execCtx), agent.ToolWarnings())
 
 	// 8. Handle result
@@ -431,16 +435,19 @@ type chatAgentRun struct {
 	observer                          assistant.Observer
 	excludeTools                      []string
 	profile                           profile.Profile
+	memory                            *models.MemorySnapshot // the conversation's memory snapshot, nil on its first run
 }
 
 // agentOptions resolves the options a chat turn's agent runs with; the workspace's memory setting is the turn's own
 // choice, above the profile's.
 func (s *conversationService) agentOptions(r chatAgentRun) assistant.AgentOptions {
-	return run.ResolveOptions(s.deps, run.Spec{
+	opts := run.ResolveOptions(s.deps, run.Spec{
 		Kind: profile.KindAssistant, WorkspaceID: r.workspaceID, ConversationID: r.sessionID, Model: r.modelName,
 		Profile: r.profile, Logger: r.log, Observer: r.observer,
 		Overrides: run.Overrides{ExcludedTools: r.excludeTools, Memory: s.workspaceMemory(r.workspaceID)},
 	})
+	opts.MemorySnapshot = r.memory
+	return opts
 }
 
 // workspaceMemory is the workspace's hot-memory setting for its chats (inherit when it has none).

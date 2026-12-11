@@ -1741,3 +1741,56 @@ func TestHold_SameWordsAfterAnAnswerAreKept(t *testing.T) {
 		t.Fatalf("history has %d messages, want 3 (question, answer, question): %+v", n, session.History)
 	}
 }
+
+// The head of a conversation's requests is the same on every turn even when a fact is saved between two of them: the memory
+// block rides on the session (models.AssistantSession.Memory), so the model server's prompt cache is not read again from
+// the head. The save reaches the model on the user's message instead. Pitfall 92.
+func TestConversationService_Execute_MemoryBlockIsFrozenPerConversation(t *testing.T) {
+	store := newTestMemoryStore(t)
+	ctx := context.Background()
+	save := func(title, content string) {
+		if _, err := store.Insert(ctx, memory.NewEntry{WorkspaceID: "ws-1", MemoryType: memory.LongTerm, Title: title, Content: content, Tags: []string{memory.HotTag}, Source: "agent"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("build", "run go build ./... to verify")
+	deps := newMockConvDeps()
+	deps.memoryStore = store
+	pm := newTestPersistence(t)
+	svc := NewConversationService(deps, pm)
+
+	var heads, lastUser []string
+	client := &assistanttest.MockClient{StreamFunc: func(ctx context.Context, req proxy.ChatRequest) (<-chan *proxy.ChatResponse, error) {
+		heads = append(heads, req.Messages[0].Content)
+		lastUser = append(lastUser, req.Messages[len(req.Messages)-1].Content)
+		ch := make(chan *proxy.ChatResponse, 1)
+		ch <- &proxy.ChatResponse{Choices: []proxy.Choice{{Delta: proxy.Message{Content: "Here is a helpful response"}}}}
+		close(ch)
+		return ch, nil
+	}}
+	turn := func(conversationID, message string) string {
+		res, err := svc.Execute(ctx, ExecuteRequest{WorkspaceID: "ws-1", ConversationID: conversationID, Message: message, ContextVersion: "v1", Timezone: "UTC", Log: logging.NewNopLogger(), Provider: &assistanttest.MockProvider{Tools: []proxy.Tool{}}, Client: client, Engine: &assistanttest.MockEngine{Result: "ok"}, Events: &mockEventPublisher{}})
+		if err != nil {
+			t.Fatalf("Execute failed: %v", err)
+		}
+		return res.ConversationID
+	}
+
+	id := turn("", "how do I build?")
+	save("colour", "the owner likes teal")
+	turn(id, "and the next step?")
+
+	if len(heads) != 2 || heads[0] != heads[1] {
+		t.Fatalf("the head changed between two turns of one conversation after a save (%d requests)", len(heads))
+	}
+	if strings.Contains(heads[1], "teal") {
+		t.Error("the fact saved mid-conversation must not enter the head")
+	}
+	if !strings.Contains(lastUser[1], "teal") || !strings.Contains(lastUser[1], "since this chat began") {
+		t.Errorf("the second turn's user message must carry the save, got %q", lastUser[1])
+	}
+	saved, err := pm.ReadSession("ws-1", id)
+	if err != nil || saved.Memory == nil || !strings.Contains(saved.Memory.Block, "go build") {
+		t.Errorf("the session must keep the snapshot it started with, got %+v (%v)", saved.Memory, err)
+	}
+}

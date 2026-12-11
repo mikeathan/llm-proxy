@@ -1,9 +1,9 @@
 ---
 id: SPEC-012
 title: Prompt Profiles
-version: "1.13"
+version: "1.14"
 status: draft
-last_updated: 2026-12-04
+last_updated: 2026-12-11
 constitution_references: [II.13, II.3]
 related_specs: [SPEC-001, SPEC-004, SPEC-007, SPEC-011]
 supersedes:
@@ -12,6 +12,8 @@ supersedes:
 # SPEC: Prompt Profiles
 
 ## Changelog
+
+- **1.14 (2026-12-11)** — a chat's system message no longer carries the conversation id or context version: it is the layered prompt, the timezone and the final-answer rule, the same text in every conversation of one workspace, profile and zone (vertex: 42 new chats reused 0 of 348,944 prompt tokens because the id sat in the middle of the prompt; pitfall 92).
 
 - **1.13 (2026-12-04, v0.163.2)** — the General profile says a tool's answer is never copied into a file, script or the shell to reshape it (vertex: 99 movies retyped into a file, then an `rm` approval).
 
@@ -130,8 +132,8 @@ narrows the profile's tool set further (a profile can hide tools, never add one 
 
 Layers, in order: the profile's instructions; the code-owned core rules (`prompts.CoreRules`: tool use, no UI
 imitation, loop protection, finalization) and boundaries (`FileSystemRules`, `InstructionBoundaryRule`); the workspace
-notes (`AGENTS.md`, comments removed) under `WORKSPACE NOTES:`. A chat wraps this with its conversation id, context
-version and timezone (the conversation's own, else the request's). The system message is **rebuilt every turn** from the
+notes (`AGENTS.md`, comments removed) under `WORKSPACE NOTES:`. A chat wraps this with its timezone (the conversation's
+own, else the request's); the conversation id and context version are not in it (they differ per chat and would break the model server's cache, pitfall 92). The system message is **rebuilt every turn** from the
 current profile and notes and replaces the stored head, so a profile switch or an edit of a profile file applies on the
 next turn and existing conversations get fixes (notes are cached for up to 30 minutes); it contains no clock
 (the local time rides on each turn's user message, SPEC-011 §1.4), so it is identical turn after turn and the model

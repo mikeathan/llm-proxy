@@ -7,7 +7,7 @@ import (
 )
 
 func TestBuildSystemMessage_NativeMode(t *testing.T) {
-	system := BuildSystemMessage("test", true, "conv-1", "v1", "UTC")
+	system := BuildSystemMessage("test", true, "UTC")
 	if strings.Contains(system, "clear natural language or Markdown answer") {
 		t.Error("native mode should NOT contain 'clear natural language' instruction")
 	}
@@ -23,7 +23,7 @@ func TestBuildSystemMessage_NativeMode(t *testing.T) {
 }
 
 func TestBuildSystemMessage_NonNativeMode(t *testing.T) {
-	system := BuildSystemMessage("test", false, "conv-1", "v1", "UTC")
+	system := BuildSystemMessage("test", false, "UTC")
 	if !strings.Contains(system, "clear natural language or Markdown answer") {
 		t.Error("non-native mode should contain 'clear natural language' instruction")
 	}
@@ -71,11 +71,11 @@ func TestLocalTimeBlock_UnknownZoneFallsBackToUTC(t *testing.T) {
 // The system message is rebuilt every turn, so it must be the same text turn after turn (the model server reuses
 // its cache for an identical prefix): no clock in it. The local time rides on each turn's own message.
 func TestBuildSystemMessage_HasNoClock(t *testing.T) {
-	system := BuildSystemMessage("test", true, "conv-1", "v1", "Europe/London")
+	system := BuildSystemMessage("test", true, "Europe/London")
 	if strings.Contains(system, "Next 14 days:") || strings.Contains(system, "Current Time") {
 		t.Errorf("the clock rides on each turn, not in the system prompt:\n%s", system)
 	}
-	if again := BuildSystemMessage("test", true, "conv-1", "v1", "Europe/London"); again != system {
+	if again := BuildSystemMessage("test", true, "Europe/London"); again != system {
 		t.Error("the system message must be identical on every build")
 	}
 }
