@@ -472,3 +472,23 @@ func TestApplySystemUpdate_RefusesAnInsecureEmailConnector(t *testing.T) {
 		t.Error("the refused connector was saved")
 	}
 }
+
+// "Trust this proxy" and "allow this name" add one entry to the stored lists, once, and keep what was there.
+func TestAddTrustedProxyAndAllowedHost_AddOnceAndKeepTheRest(t *testing.T) {
+	srv := newSystemTestServer(t)
+	for range 2 {
+		if err := srv.AddTrustedProxy("127.0.0.1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.AddAllowedHost("llm.example.com"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := srv.AddAllowedHost("other.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	got := srv.GetSystem().Server
+	if !reflect.DeepEqual(got.TrustedProxies, []string{"127.0.0.1"}) || !reflect.DeepEqual(got.AllowedHosts, []string{"llm.example.com", "other.example.com"}) {
+		t.Errorf("trusted %v, allowed %v", got.TrustedProxies, got.AllowedHosts)
+	}
+}

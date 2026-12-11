@@ -372,6 +372,27 @@ func equalEnvironment(a, b map[string]string) bool {
 	return len(a) == len(b) && maps.Equal(a, b) || len(a) == 0 && len(b) == 0
 }
 
+// AddTrustedProxy adds one address to server.trusted_proxies (nothing when it is already listed). It is read on every
+// request, so the sign-in sees the proxy at once.
+func (s *AppContext) AddTrustedProxy(address string) error {
+	return s.dataMgr.System().Update(func(sys *models.SystemConfig) error {
+		if !slices.Contains(sys.Server.TrustedProxies, address) {
+			sys.Server.TrustedProxies = append(sys.Server.TrustedProxies, address)
+		}
+		return nil
+	})
+}
+
+// AddAllowedHost adds one name to server.allowed_hosts (nothing when it is already listed), read on every request.
+func (s *AppContext) AddAllowedHost(name string) error {
+	return s.dataMgr.System().Update(func(sys *models.SystemConfig) error {
+		if !slices.Contains(sys.Server.AllowedHosts, name) {
+			sys.Server.AllowedHosts = append(sys.Server.AllowedHosts, name)
+		}
+		return nil
+	})
+}
+
 // SetAuthSettings saves how long a sign-in lasts (server.auth). The sign-in reads it at each request, so it applies at once.
 func (s *AppContext) SetAuthSettings(a models.AuthSettings) error {
 	return s.dataMgr.System().Update(func(sys *models.SystemConfig) error {

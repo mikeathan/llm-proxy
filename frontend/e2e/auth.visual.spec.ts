@@ -28,6 +28,14 @@ const exposure = {
     { id: 'unencrypted', text: 'This connection is not encrypted: your passphrase and session can be read by others on the network.', fix: 'Put a TLS front end (Caddy, nginx, Tailscale) in front and list it in server.trusted_proxies, or set server.bind to 127.0.0.1.' },
     { id: 'webhook_no_secret', text: 'A connector that receives messages has no webhook secret, so the server refuses its messages.', fix: 'Open Settings, Communication, and create a secret for it, then register the webhook again.' },
   ],
+  connection: { peer: '192.168.50.20', peer_trusted: false, host: '192.168.50.5', host_listed: false, can_trust_peer: false, peer_remote: true },
+  trusted_proxies: [], allowed_hosts: [],
+}
+// The same page opened through a proxy on this machine that says https: the one-click "Trust this proxy" is offered.
+const exposureViaProxy = {
+  ...exposure,
+  connection: { peer: '127.0.0.1', forwarded_proto: 'https', peer_trusted: false, host: 'llm.example.com', host_listed: true, can_trust_peer: true, peer_remote: false },
+  allowed_hosts: ['llm.example.com'],
 }
 const sessionLength = { idle_hours: 24, absolute_days: 14, max_idle_hours: 720, max_absolute_days: 90, default_idle_hours: 24, default_absolute_days: 14 }
 
@@ -88,4 +96,59 @@ test('Settings · Sign-in lists sessions and script tokens and fits the screen',
     }
   }
   await lookAt(page, testInfo, 'sign-in-settings.png', true)
+})
+
+const signInAnswers = { '/auth/sessions': sessions, '/auth/tokens': tokens, '/auth/events': events, '/auth/session-length': sessionLength }
+
+test('Settings · Sign-in · Secure access guides the proxy setup and fits the screen', async ({ page }, testInfo) => {
+  await open(page, 'settings/sign-in', SIGNED_IN, { ...signInAnswers, '/auth/exposure': exposure })
+  const panel = page.locator('[data-test="proxy-setup"]')
+  await expect(panel.getByRole('heading', { name: 'Secure access (HTTPS)' })).toBeVisible()
+  await expect(panel.getByTestId('proxy-diagram').or(panel.locator('[data-test="proxy-diagram"]'))).toBeVisible()
+  for (const n of ['Name', 'Set up the proxy', 'Trust the proxy', 'Check']) await expect(panel.getByRole('heading', { name: new RegExp(n) })).toBeVisible()
+  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('reverse_proxy 127.0.0.1')
+  await panel.getByRole('radio', { name: 'Tailscale Serve' }).click()
+  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('tailscale serve --bg --https=443')
+  await panel.getByRole('radio', { name: 'nginx' }).click()
+  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('proxy_set_header X-Forwarded-Proto')
+  await expect(panel.locator('[data-test="trust-direct"]')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  if (testInfo.project.name === 'mobile') {
+    for (const name of ['Allow name', 'Check again']) {
+      const box = await panel.getByRole('button', { name }).first().boundingBox()
+      expect(box?.height, name).toBeGreaterThanOrEqual(44)
+    }
+  }
+  await panel.scrollIntoViewIfNeeded()
+  await lookAt(page, testInfo, 'sign-in-secure-access.png', true)
+})
+
+test('Secure access offers "Trust this proxy" only on a page that came through the proxy', async ({ page }, testInfo) => {
+  await open(page, 'settings/sign-in', SIGNED_IN, { ...signInAnswers, '/auth/exposure': exposureViaProxy })
+  const offer = page.locator('[data-test="trust-offer"]')
+  await expect(offer).toContainText('127.0.0.1')
+  await expectNoSidewaysScroll(page)
+  if (testInfo.project.name === 'mobile') {
+    const box = await offer.getByRole('button', { name: 'Trust this proxy' }).boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(44)
+  }
+  await offer.scrollIntoViewIfNeeded()
+  await lookAt(page, testInfo, 'sign-in-trust-proxy.png', true)
+})
+
+test('Secure access: the Cloudflare guide and a remote proxy confirmation fit the screen', async ({ page }, testInfo) => {
+  const viaCloudflared = { ...exposure, allowed_hosts: ['llm.example.com'], connection: { peer: '192.168.50.9', forwarded_proto: 'https', peer_trusted: false, host: 'llm.example.com', host_listed: true, can_trust_peer: true, peer_remote: true } }
+  await open(page, 'settings/sign-in', SIGNED_IN, { ...signInAnswers, '/auth/exposure': viaCloudflared })
+  const panel = page.locator('[data-test="proxy-setup"]')
+  await panel.getByRole('radio', { name: 'Cloudflare Tunnel + Access' }).click()
+  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('Create the Access application first')
+  await panel.getByRole('radio', { name: 'In Docker' }).click()
+  await expect(panel.locator('[data-test="proxy-guide"]')).toContainText('cloudflare/cloudflared:latest')
+  await expect(panel.locator('[data-test="trust-offer"]')).toContainText('192.168.50.9')
+  await expectNoSidewaysScroll(page)
+  if (testInfo.project.name === 'mobile') {
+    const box = await panel.getByRole('button', { name: 'Yes, trust 192.168.50.9' }).boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(44)
+  }
+  await lookAt(page, testInfo, 'sign-in-cloudflare.png', true)
 })

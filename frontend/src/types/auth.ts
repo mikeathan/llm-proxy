@@ -77,6 +77,29 @@ export interface AuthExposure {
   webhooks: { inbound: number; with_secret: number; /** Connectors with a registered address, from what this server knows (no call to Telegram). */ connectors?: ExposureWebhook[] }
   sandbox: { enabled: boolean; /** The file confinement agents run under, or "none". */ filesystem: string }
   attention: ExposureAttention[]
+  /** How this very request reached the server, so the page can offer "trust this proxy". */
+  connection: ExposureConnection
+  /** server.trusted_proxies and server.allowed_hosts as stored. */
+  trusted_proxies: string[]
+  allowed_hosts: string[]
+}
+
+/** What the server saw of the request that asked for the exposure summary. */
+export interface ExposureConnection {
+  /** The address the connection came from; a proxy on this machine shows as 127.0.0.1. */
+  peer: string
+  /** What that proxy says the browser used ("https"), or absent when it sent no X-Forwarded-Proto. */
+  forwarded_proto?: string
+  /** The peer is already in trusted_proxies. */
+  peer_trusted: boolean
+  /** The name this page was opened under. */
+  host: string
+  /** That name is in allowed_hosts (an IP address or machine name needs no entry). */
+  host_listed: boolean
+  /** The peer is on this machine or a private address, says https and is not trusted yet: one click can trust it. */
+  can_trust_peer: boolean
+  /** The peer is another machine (or a Docker network): the click must confirm its address. */
+  peer_remote: boolean
 }
 
 /** How long a sign-in lasts: the idle limit in hours and the absolute limit in days, with the defaults and the ceilings. */

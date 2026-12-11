@@ -20,13 +20,35 @@ func IsHTTPS(r *http.Request, trusted func() []string) bool {
 	if trusted == nil || !fromTrustedProxy(r, trusted()) {
 		return false
 	}
+	return ForwardedProto(r) == "https"
+}
+
+// ForwardedProto is the protocol the nearest proxy says the browser used (the last value of the last X-Forwarded-Proto
+// header, lower-cased), or "" when none was sent. It is only a claim: IsHTTPS believes it from a trusted proxy alone.
+func ForwardedProto(r *http.Request) string {
 	values := r.Header.Values("X-Forwarded-Proto")
 	if len(values) == 0 {
-		return false
+		return ""
 	}
 	parts := strings.Split(values[len(values)-1], ",")
-	return strings.EqualFold(strings.TrimSpace(parts[len(parts)-1]), "https")
+	return strings.ToLower(strings.TrimSpace(parts[len(parts)-1]))
 }
+
+// PeerAddr is the address the connection came from, with an IPv4-mapped IPv6 address written as plain IPv4.
+func PeerAddr(r *http.Request) (netip.Addr, bool) {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	peer, err := netip.ParseAddr(host)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	return peer.Unmap(), true
+}
+
+// TrustedPeer reports whether the connection comes from an address or range in trusted.
+func TrustedPeer(r *http.Request, trusted []string) bool { return fromTrustedProxy(r, trusted) }
 
 // fromTrustedProxy reports whether the connection's peer address is in one of the listed addresses or ranges. An entry
 // that is not an address or a range trusts nothing.

@@ -9,6 +9,7 @@ import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import PassphraseInput from "../auth/PassphraseInput.vue"
 import ExposurePanel from "./ExposurePanel.vue"
+import ProxySetupPanel from "./ProxySetupPanel.vue"
 import { sessionLengthProblem } from "../../utils/auth/sessionLength"
 import { copyText } from "../../utils/clipboard"
 import { useConfirm } from "../../composables/ui/useConfirm"
@@ -24,6 +25,7 @@ const router = useRouter()
 const { confirm } = useConfirm()
 const s = useSignInSettings()
 
+const exposureVersion = ref(0) // bumped when the Secure access panel changes a setting, so the Exposure card reads again
 const oldPass = ref("")
 const newPass = ref("")
 const passDone = ref(false)
@@ -93,7 +95,8 @@ onMounted(() => { void s.load() })
 
 <template>
   <div class="flex min-w-0 flex-col gap-4" data-test="sign-in-settings">
-    <ExposurePanel />
+    <ExposurePanel :key="exposureVersion" />
+    <ProxySetupPanel @changed="exposureVersion++" />
     <LoadingState v-if="s.loading.value && !s.sessions.value.length" label="Reading the sign-in details" />
     <ErrorState v-else-if="s.error.value" title="The sign-in details could not be read" :cause="s.error.value" next="Check that the server is running, then try again.">
       <template #action><BaseButton variant="secondary" icon="refresh" @click="s.load">Retry</BaseButton></template>
