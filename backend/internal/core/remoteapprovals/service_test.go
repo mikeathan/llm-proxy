@@ -101,7 +101,10 @@ func (r *rig) data(t *testing.T, button int) string {
 
 func TestBlockedToolCallReachesAnOptedInConnector(t *testing.T) {
 	r := newRig(t)
-	r.raise(blocked("d1"))
+	// The button data is a random hex token, so a decision ID made of hex digits ("d1") turns up in it by chance (about 4% of
+	// runs). This one has letters outside hex, so finding it in a button means the decision ID leaked.
+	const decisionID = "decision-1"
+	r.raise(blocked(decisionID))
 	if len(r.phone.sent) != 1 {
 		t.Fatalf("sent %d messages, want 1", len(r.phone.sent))
 	}
@@ -113,7 +116,7 @@ func TestBlockedToolCallReachesAnOptedInConnector(t *testing.T) {
 	labels := []string{}
 	for _, a := range r.phone.actions[0] {
 		labels = append(labels, a.Label)
-		if len(a.Data) > 64 || strings.Contains(a.Data, "d1") {
+		if len(a.Data) > 64 || strings.Contains(a.Data, decisionID) {
 			t.Errorf("button data %q is long or carries the decision ID", a.Data)
 		}
 	}
