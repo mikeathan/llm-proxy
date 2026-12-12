@@ -424,3 +424,44 @@ func TestRepetitionGuards_DrawnSvgAndMermaidAreNotALoop(t *testing.T) {
 		})
 	}
 }
+
+// The client's content cut is a backstop above the server's own max_tokens stop, for local and cloud alike: an answer
+// the server would finish (about 4.5 bytes per token, up to its max_tokens) is never cut client-side, and a runaway is
+// still stopped well inside the character cap.
+func TestProcessStream_ClientContentCutIsABackstop(t *testing.T) {
+	for _, workload := range []models.WorkloadClass{models.WorkloadLocal, models.WorkloadCloud} {
+		t.Run(string(workload), func(t *testing.T) {
+			run := func(n int) int {
+				a := newRepetitionTestAgent()
+				a.config.WorkloadClass = workload
+				a.config.MaxTokens = 1000
+				// What a General chat runs: native tools, tools on offer, an answer-first profile (no 1x relaxed cap).
+				a.config.UseNativeTools = true
+				a.config.Profile.AnswerFirst = true
+				a.deps.Orchestrator = orchestrator.New(nil)
+				text := variedReasoning(n)
+				ch := make(chan *proxy.ChatResponse, 1)
+				go func() {
+					defer close(ch)
+					for i := 0; i < len(text); i += 4 {
+						ch <- &proxy.ChatResponse{Choices: []proxy.Choice{{Delta: proxy.Message{Content: text[i:min(i+4, len(text))]}}}}
+					}
+				}()
+				var msg proxy.Message
+				msg.Role = proxy.AssistantRole
+				if err := a.processStream(context.Background(), ch, &msg, false, true); err != nil {
+					t.Fatalf("processStream: %v", err)
+				}
+				return len(msg.Content)
+			}
+			// 4,600 bytes is the server's own length stop for 1,000 tokens at 4.6 bytes per token: it must arrive whole.
+			if got := run(4600); got < 4596 {
+				t.Errorf("a 4600-byte answer under a 1000-token budget was cut at %d bytes", got)
+			}
+			// A runaway is cut by the token cut, before the character cap.
+			if got := run(30000); got < 4600 || got > 1000*streamCharCapMultiplier {
+				t.Errorf("a runaway stream was cut at %d bytes, want between 4600 and %d", got, 1000*streamCharCapMultiplier)
+			}
+		})
+	}
+}

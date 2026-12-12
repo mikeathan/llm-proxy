@@ -1,0 +1,228 @@
+{
+ "label": "F",
+ "samples": 1,
+ "runs": {
+  "long": [
+   {
+    "L1": {
+     "seconds": 124.3,
+     "error": null,
+     "log": {
+      "finish_reasons": [
+       "stop"
+      ],
+      "completion_tokens": [
+       3500
+      ],
+      "prompt_tokens": [
+       7003
+      ],
+      "cached_tokens": [
+       6701
+      ],
+      "end_reasons": [],
+      "budget_exceeded": 0,
+      "char_cap": 0,
+      "max_tokens_cap": 0,
+      "stuck": 0,
+      "think_cut": 0,
+      "sieve": 0,
+      "overflow": 0
+     },
+     "tools": [],
+     "words": 2604,
+     "ends_clean": true,
+     "pass": true
+    },
+    "L3": {
+     "seconds": 64.1,
+     "error": null,
+     "log": {
+      "finish_reasons": [
+       "stop"
+      ],
+      "completion_tokens": [
+       1877
+      ],
+      "prompt_tokens": [
+       6993
+      ],
+      "cached_tokens": [
+       6701
+      ],
+      "end_reasons": [],
+      "budget_exceeded": 0,
+      "char_cap": 0,
+      "max_tokens_cap": 0,
+      "stuck": 0,
+      "think_cut": 0,
+      "sieve": 0,
+      "overflow": 0
+     },
+     "tools": [],
+     "words": 1417,
+     "ends_clean": true,
+     "pass": true
+    },
+    "L2": {
+     "seconds": 55.1,
+     "error": null,
+     "log": {
+      "finish_reasons": [
+       "tool_calls",
+       "tool_calls",
+       "stop"
+      ],
+      "completion_tokens": [
+       1613,
+       48,
+       122
+      ],
+      "prompt_tokens": [
+       7000,
+       8381,
+       8433
+      ],
+      "cached_tokens": [
+       6701,
+       6996,
+       8377
+      ],
+      "end_reasons": [],
+      "budget_exceeded": 0,
+      "char_cap": 0,
+      "max_tokens_cap": 0,
+      "stuck": 0,
+      "think_cut": 0,
+      "sieve": 0,
+      "overflow": 0
+     },
+     "tools": [
+      "write_file",
+      "system_error"
+     ],
+     "file_lines": 171,
+     "compiles": true,
+     "wrote_file": true,
+     "pass": true
+    }
+   }
+  ],
+  "reason": [
+   {
+    "R1": {
+     "seconds": 12.0,
+     "error": null,
+     "pass": true,
+     "final": " at **13:00**.\n\nhere's the breakdown:\n\n- train 1 has a 45-minute head start (09:15 \u2192 10:00), covering **54 km** by the time train 2 departs (72 km/h \u00d7 0.75 h).\n- the relative speed is 90 \u2212 72 = **18 km/h**.\n- time to close the 54 km gap: 54 \u00f7 18 = **3 hours** after 10:00.\n- 10:00 + 3:00 = **13:00**.",
+     "log": {
+      "finish_reasons": [
+       "stop"
+      ],
+      "completion_tokens": [
+       355
+      ],
+      "prompt_tokens": [
+       7007
+      ],
+      "cached_tokens": [
+       6701
+      ],
+      "end_reasons": [],
+      "budget_exceeded": 0,
+      "char_cap": 0,
+      "max_tokens_cap": 0,
+      "stuck": 0,
+      "think_cut": 0,
+      "sieve": 0,
+      "overflow": 0
+     }
+    },
+    "R2": {
+     "seconds": 13.0,
+     "error": null,
+     "pass": true,
+     "final": " by 3:** \u230a1000/3\u230b = 333\n- **divisible by 5:** \u230a1000/5\u230b = 200\n- **divisible by both (i.e., by 15):** \u230a1000/15\u230b = 66\n\nnumbers divisible by 3 **only**: 333 \u2212 66 = 267  \nnumbers divisible by 5 **only**: 200 \u2212 66 = 134\n\n**total (divisible by 3 or 5 but not both): 267 + 134 = 401**\n\nthe answer is **401**.",
+     "log": {
+      "finish_reasons": [
+       "stop"
+      ],
+      "completion_tokens": [
+       411
+      ],
+      "prompt_tokens": [
+       6977
+      ],
+      "cached_tokens": [
+       6701
+      ],
+      "end_reasons": [],
+      "budget_exceeded": 0,
+      "char_cap": 0,
+      "max_tokens_cap": 0,
+      "stuck": 0,
+      "think_cut": 0,
+      "sieve": 0,
+      "overflow": 0
+     }
+    },
+    "R3": {
+     "seconds": 13.0,
+     "error": null,
+     "pass": true,
+     "final": "bob",
+     "log": {
+      "finish_reasons": [
+       "stop"
+      ],
+      "completion_tokens": [
+       373
+      ],
+      "prompt_tokens": [
+       7003
+      ],
+      "cached_tokens": [
+       6701
+      ],
+      "end_reasons": [],
+      "budget_exceeded": 0,
+      "char_cap": 0,
+      "max_tokens_cap": 0,
+      "stuck": 0,
+      "think_cut": 0,
+      "sieve": 0,
+      "overflow": 0
+     }
+    },
+    "R4": {
+     "seconds": 5.0,
+     "error": null,
+     "pass": true,
+     "final": "the result is **322**.",
+     "log": {
+      "finish_reasons": [
+       "stop"
+      ],
+      "completion_tokens": [
+       106
+      ],
+      "prompt_tokens": [
+       6971
+      ],
+      "cached_tokens": [
+       6701
+      ],
+      "end_reasons": [],
+      "budget_exceeded": 0,
+      "char_cap": 0,
+      "max_tokens_cap": 0,
+      "stuck": 0,
+      "think_cut": 0,
+      "sieve": 0,
+      "overflow": 0
+     }
+    }
+   }
+  ]
+ }
+}

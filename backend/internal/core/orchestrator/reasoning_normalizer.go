@@ -32,23 +32,21 @@ func NewReasoningNormalizer() *ReasoningNormalizer {
 // tokens are counted separately: reasoning chunk content is never
 // double-counted as content tokens.  Empty usage chunks are zeroed.
 func (n *ReasoningNormalizer) Accumulate(chunk StreamChunk) (contentTokens, reasonTokens int) {
-	proseRatio := 0.5
-
 	hasContent := chunk.Content != ""
 	hasReasoning := chunk.ReasoningContent != ""
 
 	if hasReasoning {
 		n.seenReasoning = true
-		reasonTokens = int(float64(len(chunk.ReasoningContent)) * proseRatio)
+		reasonTokens = int(float64(len(chunk.ReasoningContent)) * reasoningTokenRatio)
 	}
 
 	if hasContent && !hasReasoning {
-		contentTokens = int(float64(len(chunk.Content)) * proseRatio)
+		contentTokens = int(float64(len(chunk.Content)) * proseTokenRatio)
 	}
 
 	if hasContent && hasReasoning {
-		contentTokens = int(float64(len(chunk.Content)) * proseRatio)
-		reasonTokens = int(float64(len(chunk.ReasoningContent)) * proseRatio)
+		contentTokens = int(float64(len(chunk.Content)) * proseTokenRatio)
+		reasonTokens = int(float64(len(chunk.ReasoningContent)) * reasoningTokenRatio)
 	}
 
 	if !hasContent && !hasReasoning {

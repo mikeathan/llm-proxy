@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-11
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 related_specs: [SPEC-001, SPEC-004, SPEC-005]
 related_plans: [core-refinement-roadmap-2026-12-11]
 evidence: Measured 2026-12-11 on scratch servers (LFM2.5, Qwen3.6, 16384 window) from their process logs; no code changed for this plan.
@@ -9,7 +9,7 @@ evidence: Measured 2026-12-11 on scratch servers (LFM2.5, Qwen3.6, 16384 window)
 
 # More conversation room on a 16k local window: handoff
 
-Branch `core-hardening` (PR #440, pushed; do this work on the same branch). Step 1 is built and measured in the working tree (uncommitted, reserve 4,096; see "Step 1 status"); steps 2-4 are not. This is roadmap step 8
+Step 1 (reserve 4,096) is merged and deployed with PR #440 (2026-12-12, service restart 07:14 GMT); start a new branch from `main` for steps 2-4, which are not built. This is roadmap step 8
 plus step 3b, ordered. The owner ruled out `--ctx-size 32768` (the machine will not take it); a larger window should already
 work from config alone (the budget follows the serving context, step 5), but that is **untested**.
 
@@ -22,9 +22,9 @@ work from config alone (the budget follows the serving context, step 5), but tha
 
 ## Plan, ordered by the evidence (2026-12-12)
 
-1. **Step 1 (done, uncommitted): reserve 4,096.** Gate passed (see Step 1 status). Owner: decide to commit.
-2. **The stream counter (new, found by the A/B; the biggest lever).** `stream_interceptor.go` counts prose at 0.5 tokens per character; the server's own count is ~4.7 characters per token, so a stream stops at about half its `max_tokens` on every workload (cloud by code reading, **not measured**). Fixing it (prose ratio about 0.22; check that the code ratio and the reasoning count follow) would make a 3,072 reserve cut at ~14k characters and raise every cloud answer cap, but it moves the runaway-stream cut and stuck detection for all workloads, so it is an ask-first change. **Needs from the owner:** a go-ahead. **Gate:** the same rig (`window-eval.py long,reason,chat` + General profile, 3 samples per cell; arms: current counter vs accurate counter at 4,096 and at 3,072), a runaway-stream check (a looping prompt is stopped within the cap) and one cloud stream to measure the cloud ratio. If it passes, re-test a 3,072 reserve (more room still).
-3. **Step 3: shorten the four largest tool schemas** (`propose_source` 2.8k, `newsroom_follow` 2.6k, `schedule_reminder` 2.1k, `memory_update` 1.8k characters; ~2k tokens, static so the cache holds, also cuts cloud cost). **Gate:** General-profile pass count not lower than the baseline recorded here (A 12/14, C 14/14 over 2 samples; use 3+ samples per arm for a decision) and `TestFirstChatRequest_FitsAnEightKWindow`. Needs nothing from the owner but the rig (~40 min per arm).
+1. **Step 1 (done, merged and deployed in #440): reserve 4,096.** Gate passed (see Step 1 status).
+2. **[BUILT 2026-12-12, uncommitted; SPEC-005 1.13, audit `2026-12-12-stream-counter-and-short-schemas-ab.md`: L1 stress 3/3, nothing else lower] The stream counter (new, found by the A/B; the biggest lever).** `stream_interceptor.go` counts prose at 0.5 tokens per character; the server's own count is ~4.7 characters per token, so a stream stops at about half its `max_tokens` on every workload (cloud by code reading, **not measured**). Fixing it (prose ratio about 0.22; check that the code ratio and the reasoning count follow) would make a 3,072 reserve cut at ~14k characters and raise every cloud answer cap, but it moves the runaway-stream cut and stuck detection for all workloads, so it is an ask-first change. **Needs from the owner:** a go-ahead. **Gate:** the same rig (`window-eval.py long,reason,chat` + General profile, 3 samples per cell; arms: current counter vs accurate counter at 4,096 and at 3,072), a runaway-stream check (a looping prompt is stopped within the cap) and one cloud stream to measure the cloud ratio. If it passes, re-test a 3,072 reserve (more room still).
+3. **[BUILT 2026-12-12, uncommitted; saved only ~600 characters (~150 tokens) on three manifest tools, `propose_source` left alone; first sieve turn 5 to 6] Step 3: shorten the four largest tool schemas** (`propose_source` 2.8k, `newsroom_follow` 2.6k, `schedule_reminder` 2.1k, `memory_update` 1.8k characters; ~2k tokens, static so the cache holds, also cuts cloud cost). **Gate:** General-profile pass count not lower than the baseline recorded here (A 12/14, C 14/14 over 2 samples; use 3+ samples per arm for a decision) and `TestFirstChatRequest_FitsAnEightKWindow`. Needs nothing from the owner but the rig (~40 min per arm).
 4. **Step 2 (lowered priority): fixed-size cut of an old tool result.** The recorded chat shows the sieve costs the prompt cache for one or two calls (~3k tokens reprocessed each, ~10-15 s), then it recovers; no recurring divergence in 8 turns. Worth it only if a longer chat shows repeated loss; **gate:** a 16-turn `chat` case with `cached_tokens` per turn. It changes the sieve contract (SPEC agent-loop): ADR and the owner's approval first.
 5. **Long-chain reasoning case** for the 1,365-token think budget (the reasoning cases used under 600 completion tokens). Add to `window-eval.py reason` before lowering any reserve further.
 6. **Step 4 (deferred):** raise the core-tools-only cutoff to 16k, only if 1-5 leave too little room.
@@ -91,3 +91,7 @@ General-profile eval, `npm run test:visual`, post-deploy journal checks (roadmap
 ## First command
 
 `cd backend && go test ./internal/core/orchestrator/ -run Budget` then open `backend/internal/core/orchestrator/budget_policy.go:68`.
+
+## State after 2026-12-12 (steps 2 and 3)
+
+Built and measured, **uncommitted on `main`** (git is the owner's): stream counter, per-stream counter, char cap 5x, short schemas, tests, SPEC-005 1.13, ledger, audit. Left, in order: (1) owner: commit and deploy; the continuation room rule now decides how many continuations a window allows (one on 16k); (2) retest a 3,072 reserve (now only a room-versus-answer-length trade; General needs a long-answer case first); (3) item 5, a long-chain reasoning case; (4) step 2's fixed-size tool-result cut stays low priority (chat first sieve now turn 6, 3 firings).

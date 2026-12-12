@@ -35,7 +35,7 @@ const (
 	streamReasoningBudgetDivisor = 3 // reasoning_budget = max_tokens / 3 — gives ~910 tokens for 2730 max_tokens, enough to review history and plan next tool call
 	streamNotifyCoalesceInterval = 50 * time.Millisecond
 	stuckThresholdMultiplier     = 2 // stuck threshold = max_tokens * 2
-	streamCharCapMultiplier      = 4 // content char cap = max_tokens * 4 — safety net for runaway streams where token counting underestimates output. 2730 max_tokens → 10920 chars. Only fires after token-budget termination should have.
+	streamCharCapMultiplier      = 7 // content char cap = max_tokens * 7 (the token cut is at max_tokens * contentCutMargin, about 5.5x at 4.5 chars per token, and this sits above it) — safety net for runaway streams where token counting underestimates output. 2730 max_tokens → 19110 chars. Only fires after token-budget termination should have.
 	// emptyToolCallSpiralLimit: closed empty <tool_call></tool_call> blocks in pure-reasoning
 	// streams trigger stuck early. Qwen 3.5 observed looping 100+ empty tags (~19s) before the
 	// char threshold; abort at 3 closed empties so recovery (nag) starts in ~1s. Does not kill
@@ -819,6 +819,9 @@ type streamRun struct {
 	// a provider repeating it on several chunks is not counted twice.
 	reportedUsage *proxy.TokenUsage
 
+	// counter is this stream's own token counter: the Orchestrator's interceptor is shared by every agent, and its
+	// code-fence state and fractional carry must not leak between concurrent streams.
+	counter          *orchestrator.StreamInterceptor
 	tokUsed          int
 	reasonUsed       int
 	budgetWarned     bool
@@ -951,7 +954,10 @@ func (s *streamRun) interceptChunk(ctx context.Context, chunk proxy.Message) (ov
 	if s.agent.deps.Orchestrator == nil || s.agent.deps.Orchestrator.Interceptor == nil {
 		return false
 	}
-	result := s.agent.deps.Orchestrator.Interceptor.InterceptChunk(orchestrator.StreamChunk{
+	if s.counter == nil {
+		s.counter = s.agent.deps.Orchestrator.Interceptor.ForStream()
+	}
+	result := s.counter.InterceptChunk(orchestrator.StreamChunk{
 		Content:          chunk.Content,
 		ReasoningContent: chunk.ReasoningContent,
 		ProviderType:     s.agent.config.ProviderType,
@@ -959,9 +965,9 @@ func (s *streamRun) interceptChunk(ctx context.Context, chunk proxy.Message) (ov
 	s.tokUsed += result.TokensUsed
 	s.reasonUsed += result.ReasoningUsed
 
-	term := s.agent.deps.Orchestrator.Interceptor.InterceptChunkWithBudget(ctx,
+	term := s.counter.InterceptChunkWithBudget(ctx,
 		orchestrator.StreamChunk{},
-		s.tokUsed, s.reasonUsed, s.agent.config.MaxTokens, s.agent.interceptorReasoningBudget(),
+		s.tokUsed, s.reasonUsed, s.agent.interceptorContentBudget(), s.agent.interceptorReasoningBudget(),
 	)
 	if !term.ShouldTerminate {
 		return false
@@ -984,8 +990,20 @@ func (s *streamRun) interceptChunk(ctx context.Context, chunk proxy.Message) (ov
 	return true
 }
 
+// contentCutMargin is how far past max_tokens the client's content count may run before it ends the stream. The
+// server enforces max_tokens itself and ends the answer with finish_reason "length", which the loop can continue; the
+// client cut is only the backstop for a server that does not honour it, so it must never win a race at the limit
+// (a 1% estimate error decides whether a long answer gets its continuation).
+const contentCutMargin = 1.2
+
+// interceptorContentBudget is the content token budget the stream interceptor compares its estimate against; 0 (no
+// cut) when max_tokens is unknown.
+func (a *Agent) interceptorContentBudget() int {
+	return int(float64(a.config.MaxTokens) * contentCutMargin)
+}
+
 // interceptorReasoningFactor scales the think-token budget for the client-side
-// cut. The interceptor estimates 0.5 token per character while real text is
+// cut. The interceptor estimates 0.5 token per character of reasoning (content is counted at its own, accurate ratio) while real text is
 // about 0.25, so the same number would cut thinking at half the budget the
 // server enforces (about 3.6K characters for 1820 tokens, before the server's
 // wrap-up message could act). A server that honours the budget ends thinking

@@ -122,10 +122,10 @@ func TestOrchestrator_EndToEnd_WithCap(t *testing.T) {
 	}
 
 	termResult := orch.Interceptor.InterceptChunkWithBudget(ctx,
-		StreamChunk{}, tokTotal, 0, 2, 0,
+		StreamChunk{}, tokTotal, 0, 1, 0,
 	)
 	if !termResult.ShouldTerminate {
-		t.Fatal("expected termination since tokTotal > tokenBudget(10)")
+		t.Fatal("expected termination since tokTotal > tokenBudget(1)")
 	}
 }
 
@@ -142,7 +142,7 @@ func TestOrchestrator_CodeBlockFlow(t *testing.T) {
 		Content: proseContent,
 	})
 	proseExpected := int(float64(len(proseContent)) * proseTokenRatio)
-	if proseResult.TokensUsed != proseExpected {
+	if proseResult.TokensUsed != proseExpected { // first delta: nothing carried in yet
 		t.Fatalf("prose: expected %d, got %d", proseExpected, proseResult.TokensUsed)
 	}
 
@@ -156,7 +156,8 @@ func TestOrchestrator_CodeBlockFlow(t *testing.T) {
 		Content: codeContent,
 	})
 	codeExpected := int(float64(len(codeContent)) * codeTokenRatio)
-	if codeResult.TokensUsed != codeExpected {
+	// The fraction of an earlier delta carries over, so a delta may count one more token than its own bytes give.
+	if codeResult.TokensUsed < codeExpected || codeResult.TokensUsed > codeExpected+1 {
 		t.Fatalf("code: expected %d, got %d", codeExpected, codeResult.TokensUsed)
 	}
 
@@ -170,7 +171,7 @@ func TestOrchestrator_CodeBlockFlow(t *testing.T) {
 		Content: postContent,
 	})
 	postProseExpected := int(float64(len(postContent)) * proseTokenRatio)
-	if postProseResult.TokensUsed != postProseExpected {
+	if postProseResult.TokensUsed < postProseExpected || postProseResult.TokensUsed > postProseExpected+1 {
 		t.Fatalf("post-prose: expected %d, got %d", postProseExpected, postProseResult.TokensUsed)
 	}
 }

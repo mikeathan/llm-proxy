@@ -43,17 +43,17 @@
           "scope": {
             "type": "string",
             "enum": ["user", "workspace"],
-            "description": "Scope: 'user' for personal facts (applies everywhere), 'workspace' for project facts (this project only)."
+            "description": "'user' = personal facts (everywhere), 'workspace' = project facts (this project only)."
           },
           "mode": {
             "type": "string",
             "enum": ["always", "on_demand"],
-            "description": "Mode: 'always' = reference in nearly every session, injected at start (use sparingly). 'on_demand' = searchable when needed."
+            "description": "'always' = injected at the start of nearly every session (use sparingly), 'on_demand' = searchable when needed."
           },
           "keep": {
             "type": "string",
             "enum": ["permanent", "session"],
-            "description": "Keep: 'permanent' = lasts forever. 'session' = forgotten when conversation ends."
+            "description": "'permanent' = lasts forever, 'session' = forgotten when the conversation ends."
           },
           "old_text": {
             "type": "string",
@@ -61,15 +61,15 @@
           },
           "separate": {
             "type": "boolean",
-            "description": "Set true to save this as its own fact when a similar fact exists (otherwise memory_update reports the similar fact so you can replace it with old_text)"          },
+            "description": "Set true to save as its own fact when a similar one exists (otherwise the similar fact is reported so you can replace it with old_text)"          },
           "kind": {
             "type": "string",
             "enum": ["user", "feedback", "project", "reference"],
-            "description": "Optional: what the fact is. 'user' = about the person, 'feedback' = how they want you to work, 'project' = what is going on in the work, 'reference' = where to find something."
+            "description": "Optional: 'user' = about the person, 'feedback' = how they want you to work, 'project' = what is going on in the work, 'reference' = where to find something."
           },
           "why": {
             "type": "string",
-            "description": "Optional: one line on why this matters, so it can be judged later (at most 200 characters)."
+            "description": "Optional: one line on why this matters (at most 200 characters)."
           },
           "expires": {
             "type": "string",

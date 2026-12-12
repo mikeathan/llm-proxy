@@ -4,13 +4,13 @@
   "description": "Reminder tools: schedule a message to be delivered to the user at a future time, list open reminders, cancel one.",
   "runtime": {
     "schedule_reminder": {
-      "description": "Schedule a reminder that is delivered to the user, word for word, at a future time (no AI is involved when it fires). Use it when the user says 'remind me …'. Read the day and time off the 'Now' line and the calendar in the context note at the end of the user's message (in the user's timezone); never use the shell or web search for dates. A time the user states always wins: '8pm' is 20:00. Only when they give no time: 'tomorrow morning' = 09:00, 'afternoon' = 14:00, 'evening' = 18:00, 'tonight' = 20:00. Pass either 'when' (one-off) or 'cron' (recurring), never both. Do not pass 'timezone' unless the user named a place or zone: the user's own zone is applied. Pass 'connector' only if the user named a channel (e.g. 'telegram'); otherwise omit it. The result states the exact time, timezone and channel: repeat all three to the user exactly as returned. If this tool returns an error, the reminder was NOT saved: tell the user.",
+      "description": "Schedule a reminder delivered to the user, word for word, at a future time (no AI is involved when it fires). Use it when the user says 'remind me …'. Read the day and time off the 'Now' line and the calendar in the context note at the end of the user's message; never use the shell or web search for dates. A time the user states always wins: '8pm' is 20:00. Only when they give no time: 'tomorrow morning' = 09:00, 'afternoon' = 14:00, 'evening' = 18:00, 'tonight' = 20:00. Pass either 'when' (one-off) or 'cron' (recurring), never both. Pass 'timezone' or 'connector' only if the user named a zone or a channel. The result states the exact time, timezone and channel: repeat all three to the user exactly as returned. If this tool returns an error, the reminder was NOT saved: tell the user.",
       "parameters": {
         "type": "object",
         "properties": {
           "message": {
             "type": "string",
-            "description": "What to remind the user of, written as the text they will receive, e.g. 'Call the bank'."
+            "description": "The text they will receive, e.g. 'Call the bank'."
           },
           "when": {
             "type": "string",
@@ -22,15 +22,15 @@
           },
           "until": {
             "type": "string",
-            "description": "Optional end of a recurring reminder, same format as 'when'."
+            "description": "Optional end of a recurring reminder, as 'when'."
           },
           "timezone": {
             "type": "string",
-            "description": "IANA zone name. Omit it: the user's own timezone is used. Set it only when the user names a different place or zone."
+            "description": "IANA zone name. Omit it: the user's own timezone is used."
           },
           "connector": {
             "type": "string",
-            "description": "Optional channel type, e.g. 'telegram'. Omit to use the user's default reminder channel."
+            "description": "Optional channel type, e.g. 'telegram'. Omit for the default."
           }
         },
         "required": ["message"]

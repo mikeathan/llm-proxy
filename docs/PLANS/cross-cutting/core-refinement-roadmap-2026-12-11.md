@@ -149,6 +149,7 @@ State in the `propose_panel`, `check_setup` and `propose_source` descriptions: *
 - `updatedHistory shorter` count is 0: `journalctl -u llm-proxy --since "<deploy>" | grep -c "updatedHistory shorter"`.
 - A new chat's first `llm call usage` shows thousands of `cached_tokens`: `journalctl -u llm-proxy --since "<deploy>" | grep -A1 "Assistant request started" | grep "llm call usage"`.
 - The hourly watch analysis answers with LFM2.5 as primary: `... | grep -c "analysis_failed"` is 0, and `grep "stack model call |" | grep "result ok"` shows a `millis` of seconds, not 180000.
+- After the stream counter ships (SPEC-005 1.13): `grep -c "token budget exceeded"` stays about 0 (it was 0 for three weeks) and long answers end with `finish_reason length` (then one continuation); `grep -c "char cap reached"` stays 0. `grep -c "no room to continue"` counts local answers delivered as written for lack of window; `grep -c "final answer truncated"` counts length stops. For a cloud model, pair a `stream completed | content_len` line with the `llm call usage` line after it for the cloud bytes-per-token ratio.
 - A model that cannot start is launched at most 2 times, then spaced: `... | grep -c "Starting local model"` stays small, and the Models page shows the reason.
 
 

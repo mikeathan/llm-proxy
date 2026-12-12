@@ -8,6 +8,7 @@ import (
 
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/proxy"
+	"llm-proxy/models"
 )
 
 // finalizeMockClient builds a MockClient whose finalization turn (the only LLM
@@ -436,4 +437,55 @@ func TestFinalizeReport_UnreadableToolCallTextBecomesAReadableMessage(t *testing
 	if report != MsgUnreadableToolCall {
 		t.Errorf("report = %q, want the readable explanation", report)
 	}
+}
+
+// A length-truncated answer is continued only if the continuation request still fits the window: with the answer's
+// own partials in the history a second continuation on a 16k window would overflow (the server would fail the call).
+// When it does not fit, the partial is delivered as it is.
+func TestHandleTextTurn_LengthContinuationNeedsRoom(t *testing.T) {
+	newSession := func() *runSession {
+		agent := NewAgent(&MockClient{}, &MockProvider{}, &MockEngine{}, AgentOptions{WorkloadClass: models.WorkloadLocal, ContextBudget: 20000})
+		s := newRunSession(agent, context.Background(), []proxy.Message{{Role: proxy.UserRole, Content: "write a long essay"}})
+		agent.runS = s
+		return s
+	}
+	t.Run("fits: continued", func(t *testing.T) {
+		s := newSession()
+		turn := proxy.Message{Role: proxy.AssistantRole, Content: strings.Repeat("word ", 1000), FinishReason: "length"}
+		if done, _, _ := s.handleTextTurn(turn, nil, nil); done || s.finalize.lengthContinuationCount != 1 {
+			t.Fatalf("a partial that fits must be continued: done=%v count=%d", done, s.finalize.lengthContinuationCount)
+		}
+	})
+	t.Run("old tool results are the sieve's to trim: still continued", func(t *testing.T) {
+		s := newSession()
+		for i := 0; i < 6; i++ { // 48k characters of old tool results in a 20k window: the sieve cuts them before the call
+			s.history = append(s.history, proxy.Message{Role: proxy.ToolRole, Content: strings.Repeat("r", 8000)})
+		}
+		turn := proxy.Message{Role: proxy.AssistantRole, Content: strings.Repeat("word ", 1000), FinishReason: "length"}
+		if done, _, _ := s.handleTextTurn(turn, nil, nil); done || s.finalize.lengthContinuationCount != 1 {
+			t.Fatalf("a request the sieve can make fit must be continued: done=%v count=%d", done, s.finalize.lengthContinuationCount)
+		}
+	})
+	t.Run("does not fit: delivered, not continued", func(t *testing.T) {
+		s := newSession()
+		turn := proxy.Message{Role: proxy.AssistantRole, Content: strings.Repeat("word ", 5000), FinishReason: "length"} // 25k characters
+		s.handleTextTurn(turn, nil, nil)
+		for _, m := range s.history {
+			if m.Content == prompts.LengthContinuationPrompt {
+				t.Fatal("no continuation nudge may be sent when the request would not fit")
+			}
+		}
+		if s.finalize.lengthContinuationCount != 0 {
+			t.Fatalf("a partial that leaves no room must not be continued: count=%d", s.finalize.lengthContinuationCount)
+		}
+	})
+	t.Run("cloud: the allowance is not a window, the bounded continuation stands", func(t *testing.T) {
+		agent := NewAgent(&MockClient{}, &MockProvider{}, &MockEngine{}, AgentOptions{WorkloadClass: models.WorkloadCloud, ContextBudget: 20000})
+		s := newRunSession(agent, context.Background(), []proxy.Message{{Role: proxy.UserRole, Content: "write a long essay"}})
+		agent.runS = s
+		turn := proxy.Message{Role: proxy.AssistantRole, Content: strings.Repeat("word ", 5000), FinishReason: "length"}
+		if done, _, _ := s.handleTextTurn(turn, nil, nil); done || s.finalize.lengthContinuationCount != 1 {
+			t.Fatalf("a cloud length stop is continued whatever its cost allowance: done=%v count=%d", done, s.finalize.lengthContinuationCount)
+		}
+	})
 }
