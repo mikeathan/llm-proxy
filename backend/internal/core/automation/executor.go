@@ -65,6 +65,8 @@ type ExecuteRequest struct {
 	Profile string
 	// Scan is a network audit's settings; the scan tool applies them whatever the model passes. nil for any other run.
 	Scan *models.ScanSettings
+	// Reason is the recorded cause of a run nobody scheduled by hand; it goes to the run history only, never the prompt.
+	Reason *models.RunReason
 }
 
 type ExecuteResponse struct {
@@ -625,6 +627,7 @@ func (e *LLMTaskExecutor) recordRun(outcome runOutcome, output, errStr string, d
 		ReportPath:     outcome.reportPath,
 		Events:         nil, // events live in the run dir, not in state.json
 		Warnings:       outcome.warnings,
+		Reason:         req.Reason,
 	}
 
 	state.AppendRun(run)

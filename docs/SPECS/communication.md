@@ -1,9 +1,9 @@
 ---
 id: SPEC-009
 title: Communication Connector System
-version: "1.19"
+version: "1.20"
 status: stable
-last_updated: 2026-12-10
+last_updated: 2026-12-12
 constitution_references: [II.4, II.5, V]
 related_specs: [SPEC-001, SPEC-006]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.20 (2026-12-12)** — **Attention policy (ADR-0137), off by default.** `settings.yml` may carry `attention: {enabled, quiet_start, quiet_end, budget, digest_at, urgent_cap}` (zone: `reminders.timezone`). Off or absent, nothing changes. On, three senders pass `core/attention` before the connectors: the agent's `notify_user` from an unattended run only (always normal; a turn with the owner in the chat is never held), an automation's failure notice (normal, one a topic) and a follow-up's answer. A message in quiet hours (default 22:00 to 07:30) or after the day's limit (6) is held and arrives as one plain-text digest at the digest time (08:00), one message per connector choice, nothing sent when nothing is held; urgent passes quiet hours up to 2 a night (no sender marks one yet). `notify_user` answers `Not sent now: it is queued for the owner's digest…` for a held message (not an error). The held messages and the day's counters are in `attention.json` (200 at most, 7 days, erased by a factory reset); switching the policy off sends what was held at the next check. Not routed: reminders and other stack notices, an automation's reports, netaudit alerts, direct replies.
 - **1.19 (2026-12-10)** — Sender check hardened after review. The webhook now runs **secret, lock down, parse, owner check, then the rate limit**: a message from someone
   who is not the owner (anyone who finds the bot carries Telegram's valid secret) is answered `200 ignored` without spending the connector's budget, so the owner's own
   messages cannot be made to answer 429; the log line for such a message is bounded (one a minute per connector) and no limiter key is made from the sender. **Remote

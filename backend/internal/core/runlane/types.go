@@ -14,15 +14,22 @@ const (
 	LaneCloud LaneKey = "cloud"
 )
 
-// Kind distinguishes preemptible automation runs, interactive chat runs, and
-// inbound external requests (a /v1 caller waiting for the local model).
+// Kind distinguishes preemptible automation runs, follow-up runs the assistant
+// scheduled for itself (preempted exactly like an automation), interactive chat
+// runs, and inbound external requests (a /v1 caller waiting for the local model).
 type Kind string
 
 const (
 	KindAutomation  Kind = "automation"
+	KindFollowUp    Kind = "followup"
 	KindInteractive Kind = "interactive"
 	KindInbound     Kind = "inbound"
 )
+
+// Preemptible reports whether a run of this kind yields its slot to an
+// interactive claim and is queued again: unattended scheduled work, whoever
+// scheduled it. It is the one place the lane decides this.
+func (k Kind) Preemptible() bool { return k == KindAutomation || k == KindFollowUp }
 
 // Limits holds the per-lane concurrency limits. Values below 1 are clamped to 1.
 type Limits struct{ Local, Cloud int }

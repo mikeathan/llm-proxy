@@ -6,7 +6,7 @@ import (
 )
 
 // The three largest manifest tool schemas ride on every request of a chat, so on a 16k local window each character
-// is conversation room lost (docs/PLANS/cross-cutting/small-local-window-room-handoff-2026-12-11.md, step 3).
+// is conversation room lost (docs/PLANS/ARCHIVE/cross-cutting/small-local-window-room-handoff-2026-12-11.md, step 3).
 // The ceilings pin the shortened text; raise one only with the General-profile eval showing the longer text earns it.
 func TestLargeToolSchemas_StayShort(t *testing.T) {
 	ceilings := map[string]int{"newsroom_follow": 2300, "schedule_reminder": 1750, "memory_update": 1660}

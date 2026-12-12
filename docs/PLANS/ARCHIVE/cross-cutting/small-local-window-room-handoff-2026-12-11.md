@@ -1,5 +1,5 @@
 ---
-status: partial
+status: complete
 date: 2026-12-11
 last_reviewed: 2026-12-12
 related_specs: [SPEC-001, SPEC-004, SPEC-005]
@@ -82,7 +82,7 @@ only your own PIDs (never `pkill -f`). Qwen3.6 on vertex's iGPU runs ~19 tokens/
 
 ## Measure after each step
 
-Scratch backend method is in `docs/learnings/orchestrator.md` (2026-12-11 entries: own data folder, bind 4011, setup code and reauth for a POST-capable token, vertex's arguments). Record: first-request prompt tokens, cached tokens on the second chat, how many turns fit before the first sieve, and the sieve's `chars`.
+Scratch backend method: the roadmap's "How to repeat the measurements" section and `docs/audits/2026-12-12-stream-counter-and-short-schemas-ab.md` (own data folder, a port other than 4001; the 2026-12-11 ledger entries do not hold it). A scratch model does not fit beside production's: Qwen3.6 holds 15.1 of 17.2 GB of VRAM. Record: first-request prompt tokens, cached tokens on the second chat, how many turns fit before the first sieve, and the sieve's `chars`.
 
 ## Also owed (from the roadmap)
 
@@ -95,3 +95,17 @@ General-profile eval, `npm run test:visual`, post-deploy journal checks (roadmap
 ## State after 2026-12-12 (steps 2 and 3)
 
 Built and measured, **merged and deployed in #441 (2026-12-12 11:12, v0.208.3)**: stream counter, per-stream counter, char cap 5x, short schemas, tests, SPEC-005 1.13, ledger, audit. Left, in order: (1) done (merged, deployed); the continuation room rule now decides how many continuations a window allows (one on 16k); (2) retest a 3,072 reserve (now only a room-versus-answer-length trade; General needs a long-answer case first); (3) item 5, a long-chain reasoning case; (4) step 2's fixed-size tool-result cut stays low priority (chat first sieve now turn 6, 3 firings).
+
+## State after the 2026-12-12 production check (v0.208.4)
+
+Production's first request is **about 10.3k shared tokens, not the 7.1-7.3k measured on scratch**; room before the first tool call on a 16k window is about 800 tokens, so the scratch results above (sieve at turn 6, ~150 tokens saved) do not carry over. Agent recommendation under the owner's rule "break nothing, slow nothing" (owner to confirm): no core-tools-only for 16k (ruled out 2026-12-12: it drops every MCP, source and panel tool), the 3,072 reserve parked (needs the eval the owner skipped), no persisted token ratio. Local chats are rare (20 of 114 turns in 8 days) but 15 of those 20 used tools, many non-core, which is why a trim is not recommended. Gap attributed (ledger 2026-12-12; LFM2.5 tokenizer): tools 7.7k of the ~10.1k head, system 2.0k; production adds about 2.1k (memory block, MCP and source schemas) plus saved state in three descriptions, so the scratch 7.1k is probably right for a bare install. Left: owner picks (a) shorter static schema wording or (b) state out of the descriptions (reverses ADR-0097 to 0099, helps cache reuse);  a toolset fixed per window is cache-safe, a per-chat one is not. The General-profile eval is skipped by the owner (2 hours of GPU). Numbers: ledger entry 2026-12-12 in `docs/learnings/orchestrator.md`.
+
+## Closed 2026-12-12 (archived)
+
+Decided at the owner's request by the advisor review (the owner delegated the choice and declined the General-profile eval: 2 hours of GPU, "don't ask again"). Every item below that needs a model run is **not built, eval declined**:
+
+- Tool-schema trade for a 16k window, (a) shorter wording of `propose_panel`, `propose_source`, `check_setup` or (b) saved state out of their descriptions (reverses ADR-0097 to 0099 and 0118): **not built.** (a) saved about 150 tokens last time against a 12,288-token room; (b) gains a miss's cost only when a panel, source or setup changes (about 1 s on DeepSeek, about 30 s local) and cross-chat reuse is already 90%+.
+- Core-tools-only for 16k (step 4): **ruled out**; 15 of 20 local turns used tools, many outside the core.
+- 3,072 reserve, the long-chain reasoning case, the 16-turn sieve case, fixed-size cut of an old tool result: **not built, eval declined** (each needs a model run).
+- Persisted token ratio: not built (one sieved chat per model per restart).
+- Evidence and numbers: `docs/learnings/orchestrator.md` (2026-12-12 entries), `docs/audits/2026-12-12-cloud-baseline-deepseek.md`.

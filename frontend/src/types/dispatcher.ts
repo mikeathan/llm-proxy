@@ -21,6 +21,15 @@ export interface AutomationRun {
   events?: AgentEvent[]
   // Non-fatal problems, e.g. a report that could not be delivered; the run still completed.
   warnings?: string[]
+  // Why a run nobody scheduled by hand happened (a follow-up the assistant set for itself); absent for an automation.
+  reason?: RunReason
+}
+
+// The recorded cause of a run (models.RunReason). A follow-up's source_id is the follow-up's id.
+export interface RunReason {
+  kind: string
+  summary?: string
+  source_id?: string
 }
 
 // What a finished run's tag says: failed beats warnings, warnings beat a plain completion.

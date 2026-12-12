@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: partial
 date: 2026-10-04
-last_reviewed: 2026-10-04
+last_reviewed: 2026-12-12
 related_specs: [SPEC-009, SPEC-001, SPEC-005, SPEC-003]
 constitution_references: [II.2, II.13, II.14, III.2, IV.1, IV.2, V.2, V.3]
 related_plans: [autonomy-roadmap.md, agenda-reminders-and-followups.md, cross-channel-conversations-and-remote-approvals.md, standing-goals.md, ../orchestrator/cost-and-savings-ledger.md]
@@ -9,7 +9,7 @@ related_plans: [autonomy-roadmap.md, agenda-reminders-and-followups.md, cross-ch
 
 # Attention Policy — Quiet Hours, Interruption Budget, Digest, Autonomy Spend Cap (milestone M2)
 
-**Status:** proposed — needs D1–D4 before Phase 2. Phase 0–1 change no behaviour.
+**Status:** partial — Phases 0 to 2 built 2026-12-12 and decided by the owner the same day (ADR-0137): D1 off until switched on (the plan's numbers are the defaults once on), D2 only the system and approvals may mark urgent, D4 failure notices go through as normal; D3 (spend cap) waits for the ledger plan. Routed: `notify_user`, automation failure notices, follow-up answers; reminders, reports and netaudit alerts are not.
 
 ## Why this plan exists
 
@@ -126,4 +126,4 @@ Notices and decisions in SQLite (roadmap R3), retention-bounded; settings in the
   later as one more rule.
 
 ## Remaining Work
-All phases (0–5). Phase 2 blocked on D1/D2/D4; Phase 3 on D3 and the ledger plan.
+Built 2026-12-12: Phase 0 (pins), Phase 1 (`core/attention` engine), Phase 2 (wired, held store, digest loop, a Settings → Attention panel), Phase 5 in part (SPEC-009 1.20, ADR-0137, api-reference). Left: Phase 3 (spend cap; D3 and the ledger plan's Phase 2); Phase 4 (the "held" view on Today, the "why" panel, `/mute` and `/snooze` commands, after the UX design); presence routing ("the channel you used last", not decided); a producer of urgent messages (the approvals flow sends through its own path today).

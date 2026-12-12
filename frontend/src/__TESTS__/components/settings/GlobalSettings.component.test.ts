@@ -28,7 +28,7 @@ describe('GlobalSettings sections', () => {
     w.findAll('section').filter((p) => !p.attributes('style')?.includes('display: none')).map((p) => p.get('h2').text().replace(/^\d+\s*—?\s*/, '').toLowerCase())
 
   it.each([
-    ['memory', ['memory', 'reminders']],
+    ['memory', ['memory', 'reminders', 'attention']],
     ['storage', ['workspace storage', 'what is stored', 'backup', 'logging']],
   ] as const)('%s shows only its panels', (section, titles) => {
     expect(visiblePanels(mountGlobal({}, section).w)).toEqual(titles)
@@ -36,7 +36,7 @@ describe('GlobalSettings sections', () => {
 
   it('keeps every panel in the page, so an edit survives moving between sections', () => {
     const { w } = mountGlobal({}, 'memory')
-    expect(w.findAll('section')).toHaveLength(4)
+    expect(w.findAll('section')).toHaveLength(5)
   })
 })
 
@@ -148,6 +148,45 @@ describe('GlobalSettings', () => {
       expect(button).toBeDefined()
       await button!.trigger('click')
       expect(last().reminders?.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    })
+  })
+
+  describe('attention', () => {
+    it('is off by default: the switch is unticked and nothing is written until it is touched', () => {
+      const { w, onUpdate } = mountGlobal()
+      const sw = w.get('[data-test="attention-switch"] input[role="switch"]').element as HTMLInputElement
+      expect(sw.checked).toBe(false)
+      expect(onUpdate).not.toHaveBeenCalled()
+    })
+
+    it('saves the switch on its own, keeping the other fields', async () => {
+      const { w, last } = mountGlobal({ attention: { budget: 4 } })
+      await w.get('[data-test="attention-switch"] input[role="switch"]').setValue(true)
+      expect(last().attention).toEqual({ budget: 4, enabled: true })
+    })
+
+    it('writes a time and a count, and drops one that is cleared so the default applies', async () => {
+      const { w, last } = mountGlobal({ attention: { enabled: true } })
+      await w.findAll('[data-test="attention-fields"] input').find((i) => i.attributes('type') === 'time')!.setValue('23:15')
+      expect(last().attention).toEqual({ enabled: true, quiet_start: '23:15' })
+      const budgetInput = w.findAll('[data-test="attention-fields"] input').find((i) => i.attributes('type') === 'number')!
+      await budgetInput.setValue(3)
+      expect(last().attention).toMatchObject({ budget: 3 })
+      await budgetInput.setValue('')
+      expect(last().attention).not.toHaveProperty('budget')
+    })
+
+    it('says which zone the times are in: UTC until a Reminders timezone is set', () => {
+      expect(mountGlobal().w.get('[data-test="attention-fields"]').text()).toMatch(/Times are in UTC/)
+      expect(mountGlobal({ reminders: { timezone: 'Europe/London' } }).w.get('[data-test="attention-fields"]').text()).toMatch(/Times are in Europe\/London/)
+    })
+
+    it('says which messages it covers and which always arrive', () => {
+      const { w } = mountGlobal()
+      const text = w.get('[data-test="attention-switch"]').text()
+      expect(text).toMatch(/failure notices/i)
+      expect(text).toMatch(/reminders you set/i)
+      expect(text).toMatch(/message you ask for in a chat/i)
     })
   })
 })

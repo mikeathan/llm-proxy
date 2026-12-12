@@ -187,7 +187,7 @@ func (l *lane) freeAndPump(rj *runningJob, requeue bool) {
 // manual run, not a disposable SkipIfBusy run) that is not already waiting, on
 // a lane still admitting work.
 func (l *lane) shouldRequeueLocked(rj *runningJob) bool {
-	if l.closed || !rj.preempted || rj.job.Kind != KindAutomation || rj.job.Manual || rj.job.SkipIfBusy {
+	if l.closed || !rj.preempted || !rj.job.Kind.Preemptible() || rj.job.Manual || rj.job.SkipIfBusy {
 		return false
 	}
 	return l.findQueuedLocked(rj.job.Key) == nil
@@ -234,7 +234,7 @@ func (l *lane) preemptForLocked(w *waiter) bool {
 
 func (l *lane) preemptOneLocked() bool {
 	for _, rj := range l.running {
-		if rj.job.Kind == KindAutomation && !rj.preempted {
+		if rj.job.Kind.Preemptible() && !rj.preempted {
 			rj.preempted = true
 			if rj.flag != nil {
 				rj.flag.v.Store(true)

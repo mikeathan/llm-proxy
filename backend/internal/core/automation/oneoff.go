@@ -25,6 +25,8 @@ type OneOff struct {
 	Model string
 	Tools []string
 	Scope models.NetworkScope
+	// Reason is the recorded cause of the run (nil when none is given); it goes to the run history, not the prompt.
+	Reason *models.RunReason
 }
 
 // OneOffResult is how a one-off run ended: the agent's final report alone, or the error.
@@ -46,15 +48,21 @@ func (d *Dispatcher) RunOneOff(o OneOff, done func(OneOffResult)) error {
 	entry := &AutomationEntry{
 		ID: key(o.Workspace, o.Name), Workspace: o.Workspace, Name: o.Name, TaskFile: taskFile, Strategy: &IsolatedStrategy{},
 		Model: o.Model, AllowedTools: o.Tools, NetworkGrant: o.Scope, MemoryMode: models.MemoryModeOff,
+		Reason: o.Reason,
 	}
 	if err := d.persistence.WriteTaskFile(o.Workspace, taskFile, prompts.FollowUpTask(o.Task)); err != nil {
 		return fmt.Errorf("failed to write the task file: %w", err)
 	}
 	_, err := d.lane.Submit(runlane.Job{
 		Key: entry.ID, LaneKey: d.laneKeyFor(entry.Model), WorkspaceID: entry.Workspace, Automation: entry.Name,
-		Label: entry.Workspace + "/" + entry.Name, Kind: runlane.KindAutomation, Model: entry.Model,
+		Label: entry.Workspace + "/" + entry.Name, Kind: runlane.KindFollowUp, Model: entry.Model,
 		Run: func(ctx context.Context) error {
 			resp, err := d.runAutomation(ctx, entry, "")
+			if runlane.Preempted(ctx) {
+				// A chat took the slot: the lane runs this job again from the front, so it needs its task file and its
+				// outcome is not final. Reporting it now would fail the follow-up and the second run would find no file.
+				return err
+			}
 			if rmErr := d.persistence.DeleteTaskFile(o.Workspace, taskFile); rmErr != nil {
 				d.logger.Warn("one-off task file not removed", "workspace", o.Workspace, "error", rmErr.Error())
 			}

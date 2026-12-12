@@ -492,3 +492,33 @@ func TestAddTrustedProxyAndAllowedHost_AddOnceAndKeepTheRest(t *testing.T) {
 		t.Errorf("trusted %v, allowed %v", got.TrustedProxies, got.AllowedHosts)
 	}
 }
+
+// Attention settings: off and absent by default, saved as a unit, validated at the boundary, untouched by updates that omit them.
+func TestApplySystemUpdate_AttentionSettings(t *testing.T) {
+	srv := newSystemTestServer(t)
+	if got := srv.GetSettings().Attention; got != nil {
+		t.Fatalf("shipped default is no block (policy off), got %+v", got)
+	}
+	want := models.AttentionConfig{Enabled: true, QuietStart: "23:00", QuietEnd: "06:45", Budget: 4, DigestAt: "09:15", UrgentCap: 1}
+	if err := srv.ApplySystemUpdate(context.Background(), models.SystemUpdatePayload{Attention: &want}); err != nil {
+		t.Fatalf("ApplySystemUpdate: %v", err)
+	}
+	if got := srv.GetSettings().Attention; got == nil || !reflect.DeepEqual(*got, want) {
+		t.Fatalf("saved = %+v, want %+v", got, want)
+	}
+	if err := srv.ApplySystemUpdate(context.Background(), models.SystemUpdatePayload{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := srv.GetSettings().Attention; got == nil || !reflect.DeepEqual(*got, want) {
+		t.Errorf("an update that omits attention changed it to %+v", got)
+	}
+	for _, bad := range []models.AttentionConfig{{QuietStart: "25:00"}, {DigestAt: "8am"}, {Budget: -1}, {Budget: 5000}, {UrgentCap: -2}} {
+		err := srv.ApplySystemUpdate(context.Background(), models.SystemUpdatePayload{Attention: &bad})
+		if !models.IsAttentionConfigError(err) {
+			t.Fatalf("%+v: err = %v, want an attention config error", bad, err)
+		}
+	}
+	if got := srv.GetSettings().Attention; got == nil || !reflect.DeepEqual(*got, want) {
+		t.Errorf("a rejected update must not change the saved settings, got %+v", got)
+	}
+}

@@ -164,6 +164,8 @@ func New(ctx context.Context, dataMgr *storage.DataManager, logger logging.Logge
 	}
 	// The presence check: one loop, tethered to the app context, doing nothing while the operator has it switched off.
 	svc.StartNetauditPresence(ctx)
+	// The attention policy's digest loop: tethered to the app context, idle while no message is held.
+	svc.StartAttention(ctx)
 
 	// Start the run scheduler before anything can admit runs (Constitution
 	// II.14: tethered to the app root context).

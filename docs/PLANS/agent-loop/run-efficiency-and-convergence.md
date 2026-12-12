@@ -113,12 +113,15 @@ DeepSeek Harness (`/Users/mikeathan/dev/deepseek-harness`):
 2. **Shadow-mode data on the monitor.** The `progress monitor: results added nothing new` log line counts how often it speaks
    in real chats. Only with that evidence consider a structural stop for the assistant (a tools-off turn after the model has
    ignored the strong note, reusing `finalizeReport`), and for automations only after their own acceptance runs.
+   **2026-12-12 count: 3 lines in a month (2 on 2 Dec, 1 on 4 Dec); too few for a structural stop. Not built.**
 3. **M2, result shaping at `appendToolResult`** (E6, E8): per-item caps for lists of hits instead of a head-and-tail cut of
    JSON, HTML to text before the cap, items already shown in the run replaced by a reference, oversize output saved under
-   the workspace with a path the model can `read_file`. Fix the stale "caps at ~8KB" comment (the cap is 3000).
+   the workspace with a path the model can `read_file`. The stale "caps at ~8KB" comment is fixed (2026-12-12; the cap is per turn, 3000 by default).
+   **2026-12-12 numbers (76 stored chats; the store keeps results whole, so cuts are not visible there, sizes are):** `internet_search` results median 1.6k, max 1.8k characters, so under the cap; `fetch_url` median 3.0k, max 5.2k, about half over 3000; the MCP guide 9k and `query_integration` 12.1k (both cut at request time). Per-item caps for hit lists would change nothing for search results; not built, in line with the parked Large Result Storage finding.
    **Step 1 built (HTML to text, in `FetchURL` before the cap)**; the rest below is still open.
 4. **M4, let independent reads batch** (E9): check what the local server does with `parallel_tool_calls` unset; resolve the
    rule conflict in `NativeToolReference` ("batch" vs "verify results before proceeding").
+   **2026-12-12 checked: the flag is not needed.** The server defaults it to the template's `supports_parallel_tool_calls` (`server-common.cpp:1601`; LFM2.5 reports true), and stored chats already batch: DeepSeek 2 to 10 calls in 58 of 191 tool-calling steps, Qwen3.6 once (2 calls, 2026-12-04 14:37, after the 12:33 server build) and Qwen4 three times, of 15 and 9 steps. Local models batch rarely, but too few steps to say the "verify results before proceeding" rule is the cause; changing it is a prompt change (a new head for every chat) that needs the General-profile eval, so it stays a proposal with an unmeasured -10 to -20 s estimate. **Decided not to build, 2026-12-12 (at the owner's request by the advisor review; the eval is declined by the owner 2026-12-12 ("don't ask again"; the choice was left to the advisor review); not built, do not ask for a GPU window again).** Nothing built.
 5. **Per-run toolsets** from the prompt profile, chosen once at run start (the 18 tool schemas are 12.3 k of the 22 k chars of
    the first request in the measured run): cache-safe, and large on a small window.
 6. **Body-first stubbing and a per-request projection** (built and reverted here, see above) only if `cached_tokens` shows the

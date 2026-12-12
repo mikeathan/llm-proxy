@@ -233,6 +233,7 @@ A workspace's `assistant_profile` (workspace config `PUT`) and an automation's `
 | GET | `/admin/api/version` | Build info (version, commit, date) |
 | GET | `/admin/api/config` | Full config. `memory` is always present: `{assistant_hot, automation_hot}`, the resolved global hot-memory defaults (shipped: assistant on, automations off) |
 | PUT | `/admin/api/config` | Update config. `memory: {assistant_hot, automation_hot}` writes both defaults and leaves the other memory settings alone; omit `memory` to leave them unchanged |
+| GET/PUT | `/admin/api/config` → `attention` | `attention: {enabled, quiet_start, quiet_end, budget, digest_at, urgent_cap}`, absent = the policy is off (ADR-0137). Times are `HH:MM` (400 for anything else), `budget` 0 to 1000, `urgent_cap` 0 to 100; an empty or zero field reads as the default (22:00, 07:30, 6, 08:00, 2). The zone is `reminders.timezone`. |
 | GET/PUT | `/admin/api/config` → `reminders` | `reminders: {skip_connectors, timezone}` — `skip_connectors` are the connector types ticked off for reminders (every other enabled connector gets them, SPEC-011 §2.4); `timezone` an IANA name. Both optional; PUT saves them as given (SPEC-011); an unknown IANA `timezone` is a 400 and nothing is saved; omit `reminders` to leave it unchanged |
 | GET | `/admin/api/system` | System settings |
 | PUT | `/admin/api/system` | Update system |
@@ -260,7 +261,7 @@ A workspace's `assistant_profile` (workspace config `PUT`) and an automation's `
 | GET | `/admin/api/model-stats` | Model use counts (ADR-0085): `?days=N` (default 7, at most 14; a value below 1 or not a number is 400). Answers `days` (oldest first, each `date`, `local`, `cloud` calls; a day with no call is zeros) and `today` (each model: `model`, `local`, `calls`, `failed`, `prompt_tokens`, `completion_tokens`, `tokens_per_sec` when a local server reported one) |
 | GET | `/admin/api/runtime/processes` | List processes |
 | POST | `/admin/api/runtime/processes/{pid}/stop` | Kill process |
-| GET | `/admin/api/active-runs` | Global run state: `lane_holders`, `queued`, and `lanes` (per lane `lane`, `limit`, `running`, `waiting`, `holder_keys`). A chat (`kind: interactive`) holder also carries `conversation_id` (omitted while unknown, and for automations and inbound callers) so the UI can link straight to the running conversation |
+| GET | `/admin/api/active-runs` | Global run state: `lane_holders`, `queued`, and `lanes` (per lane `lane`, `limit`, `running`, `waiting`, `holder_keys`). `kind` is `automation`, `followup` (a run the assistant scheduled for itself), `interactive` or `inbound`. A chat (`kind: interactive`) holder also carries `conversation_id` (omitted while unknown, and for automations and inbound callers) so the UI can link straight to the running conversation |
 | GET | `/admin/api/workspaces/{ws}/active-runs` | A workspace's assistant / automation running flags, and `assistant_model` (the model the running chat turn was asked to run; absent when idle) |
 | POST | `/admin/api/queue/{queue_key}/promote` | Serve a queued inbound caller now (cancels the run holding its model) |
 | POST | `/admin/api/queue/{queue_key}/cancel` | Drop a queued inbound caller |

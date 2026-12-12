@@ -33,6 +33,8 @@ type Dispatcher struct {
 	// notifier delivers reports for automations with a notify block; nil
 	// disables delivery (WithNotifier).
 	notifier Notifier
+	// failureGate, when set, takes the failure notices (the attention policy); reports still go straight to notifier.
+	failureGate FailureGate
 	// failureNotices rate-limits failure notices per automation.
 	failureNotices failureNoticeLimiter
 	// preflight, when set, checks a run can do its job before the model is touched (WithPreflight).

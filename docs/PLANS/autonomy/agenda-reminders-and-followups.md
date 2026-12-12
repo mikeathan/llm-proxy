@@ -142,6 +142,8 @@ schedules a follow-up …). Exceeding a limit returns a tool error the agent mus
 - **Non-goal:** calendar sync (a future MCP preset), location-based reminders.
 
 ## Remaining Work
+**Re-read against the code 2026-12-12:** snooze is built for both (SPEC-011 1.8 and 1.9, `stacks/reminders`, `core/followup`); recurring runs stay automations (D2) and a follow-up is one-off by design (ADR-0117), so "`action: run` beyond a one-off" is not wanted. Built 2026-12-12 (SPEC-007 1.28): the run-lane kind `followup` (D4) and a recorded `RunReason` (history only, never prompted). Attention-policy routing was built the same day (ADR-0137, off by default). Open now: the Agenda/Today UI, and a `RunReason` rendered into a prompt only when a second producer (goal tick, event trigger) needs it.
+
 Delivered: reminders (Phase 2 for `action: message`, the reminder tools of Phase 3), and one-off follow-ups: ADR-0117's core
 `followup` service, the `schedule_followup` tool and the Follow-ups section of the Reminders page (#379, v0.175.0; the 15-minute
 edge fixed in v0.183.2). Remaining: Phase 0–1 (`RunReason`), `action: run` beyond a one-off check, snooze, the Agenda/Today UI

@@ -36,6 +36,10 @@ describe('runTarget', () => {
     expect(runTarget(holder({ kind: 'automation', automation: undefined }))).toBeNull()
     expect(runTarget(holder({ kind: 'interactive', workspace_id: '' }))).toBeNull()
   })
+
+  it('has no automation page to open for a follow-up, which is not a saved automation', () => {
+    expect(runTarget(holder({ kind: 'followup', workspace_id: 'ws-1', automation: 'followup-fu-1' }))).toBeNull()
+  })
 })
 
 describe('runTitle', () => {

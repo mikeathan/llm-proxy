@@ -51,7 +51,7 @@ Accepted and built 2026-12-05 (v0.175.0). The owner asked for it; the decisions 
 - **Seen:** `GET /admin/api/followups`, `POST .../{id}/cancel` and `.../{id}/snooze`; the Reminders page has a Follow-ups section while there is one.
 
 ## Consequences
-No `RunReason` is built until something produces one. Snooze (built 2026-12-05) is independent of this.
+Snooze (built 2026-12-05) is independent of this. Built 2026-12-12 now that a follow-up is a producer: `models.RunReason` (`kind: followup`, `source_id` the follow-up id) on the run history entry, never in the prompt, and run-lane kind `followup` (D4), preempted exactly like an automation (SPEC-007 1.28). A reason in the prompt waits for a second producer.
 
 ## Links
 `docs/PLANS/autonomy/agenda-reminders-and-followups.md`, ADR-0068, ADR-0071, ADR-0036, `docs/SPECS/reminders.md`.

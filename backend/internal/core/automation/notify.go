@@ -9,6 +9,7 @@ import (
 
 	"llm-proxy/internal/core/assistant/failures"
 	"llm-proxy/internal/core/assistant/prompts"
+	"llm-proxy/internal/core/attention"
 	"llm-proxy/models"
 )
 
@@ -73,6 +74,17 @@ func failureNoticeKey(entry *AutomationEntry) string {
 // destination.
 type Notifier interface {
 	Notify(ctx context.Context, connector, message string) error
+}
+
+// FailureGate decides whether a failure notice is delivered now or held for the owner's digest (the attention policy). It is used for failure
+// notices only: a report the operator asked an automation to deliver goes straight to the Notifier.
+type FailureGate interface {
+	Submit(ctx context.Context, n attention.Notice) (attention.Outcome, error)
+}
+
+// WithFailureGate routes failure notices through the attention policy.
+func WithFailureGate(g FailureGate) Option {
+	return func(d *Dispatcher) { d.failureGate = g }
 }
 
 // WithNotifier enables Notify delivery for automations that configure it.
@@ -233,9 +245,29 @@ func (d *Dispatcher) notifyFailure(ctx context.Context, entry *AutomationEntry, 
 		return
 	}
 	msg := "⚠️ Automation " + entry.Name + " failed: " + failures.ClassifyRunFailure(runErr).Error
-	if d.send(ctx, entry, msg) != nil {
+	if d.sendFailure(ctx, entry, key, msg) != nil {
 		d.failureNotices.release(key)
 	}
+}
+
+// sendFailure sends a failure notice, through the attention policy when one is set. A notice the policy holds counts as sent (its reservation stays,
+// and the digest delivers it); one it could not deliver is an error, like a direct send that failed.
+func (d *Dispatcher) sendFailure(ctx context.Context, entry *AutomationEntry, key, msg string) error {
+	if d.failureGate == nil {
+		return d.send(ctx, entry, msg)
+	}
+	sendCtx, cancel := context.WithTimeout(ctx, deliveryTimeout)
+	defer cancel()
+	source := "automation:" + key
+	_, err := d.failureGate.Submit(sendCtx, attention.Notice{
+		Source: source, Urgency: attention.UrgencyNormal, Topic: source, Body: msg, Connector: entry.Notify.Connector, ByName: true,
+	})
+	if err != nil {
+		d.logger.Warn("automation delivery failed",
+			"workspace", entry.Workspace, "automation", entry.Name,
+			"connector", entry.Notify.Connector, "error", err.Error())
+	}
+	return err
 }
 
 // send delivers one message and logs (never propagates) a failure: delivery is
