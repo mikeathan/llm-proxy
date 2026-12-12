@@ -78,6 +78,15 @@ describe('AutomationDetails', () => {
     document.body.innerHTML = ''
   })
 
+  it('shows a Tokens column in History only once a run reported tokens, and a run row says its total', async () => {
+    const plain = await onTab(await mountDetails(), 'History')
+    expect(plain.findAll('th').map((h) => h.text())).not.toContain('Tokens')
+    const withTokens = { ...AUTO, history: [run('1', { tokens: { prompt: 1500, completion: 100 } }), run('2')] }
+    const w = await onTab(await mountDetails({ automation: withTokens }), 'History')
+    expect(w.findAll('th').map((h) => h.text())).toContain('Tokens')
+    expect(w.text()).toContain('1.6K')
+  })
+
   it('shows the network scan report on an auditor automation only', async () => {
     const plain = await mountDetails()
     expect(plain.text()).not.toContain('Latest network scan')

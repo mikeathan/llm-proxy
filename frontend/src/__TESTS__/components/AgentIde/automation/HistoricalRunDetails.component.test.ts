@@ -31,6 +31,12 @@ describe('HistoricalRunDetails', () => {
     document.body.innerHTML = ''
   })
 
+  it('shows what the provider reported for the run, and nothing when it reported none', () => {
+    const w = mountRun({ run: { ...RUN, tokens: { prompt: 1500, completion: 100, cached: 900 } } })
+    expect(w.get('[data-test="run-tokens"]').text()).toContain('1.5K in · 100 out · 900 cached')
+    expect(mountRun().find('[data-test="run-tokens"]').exists()).toBe(false)
+  })
+
   it('says why a run nobody started by hand ran, and says nothing for an automation', () => {
     const own = mountRun({ run: { ...RUN, reason: { kind: 'followup', summary: 'A follow-up the assistant set for itself', source_id: 'fu-1' } } })
     expect(own.get('[data-test="run-reason"]').text()).toContain('A follow-up the assistant set for itself')

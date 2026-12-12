@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.124"
+version: "2.125"
 status: stable
 last_updated: 2026-12-10
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.125 (2026-12-12)** — **UI for the reported tokens, the attention glance and a few mobile fixes.** An automation run shows what its provider reported (`tokens` on the history entry, SPEC-007 1.29): a "Tokens" cell in the run details ("1.5K in · 100 out · 900 cached"), the total on a phone row, and a Tokens column in History only once some run reported any (nothing is drawn for a run that reported none, never an estimate). `/reminders` shows one muted line while a mute runs or messages are held (SPEC-009 1.24), the section "Memory & reminders" is "Memory, reminders & attention", a reminder row names the in-app channel "Web UI" (`channelName`), and the slash helper aligns command names in one column.
 - **2.124 (2026-12-10, v0.200.1)** — **One item open beside a list, on a desktop.** *Settings → Agents* (from `lg`) and *Agents · Tools · HTTP sources* (from `md`) open an
   item whenever none is open, as Models keeps a provider open: the default agent for chats, else the first; the first source, unless the address names one that exists.
   It reopens after a delete or a given-up draft. Opening only reads, so it is never an edit; the newest choice wins over a fetch still in flight; and the Agents section

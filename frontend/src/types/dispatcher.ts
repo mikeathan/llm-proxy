@@ -23,6 +23,16 @@ export interface AutomationRun {
   warnings?: string[]
   // Why a run nobody scheduled by hand happened (a follow-up the assistant set for itself); absent for an automation.
   reason?: RunReason
+  // What the provider reported for the run (SPEC-007 1.29); absent when it reported none.
+  tokens?: RunTokens
+}
+
+// Provider-reported token counts of one run, summed over its model calls.
+export interface RunTokens {
+  prompt?: number
+  completion?: number
+  // How many of the prompt tokens the provider's prompt cache already held.
+  cached?: number
 }
 
 // The recorded cause of a run (models.RunReason). A follow-up's source_id is the follow-up's id.
