@@ -80,6 +80,24 @@ describe('BottomTabs', () => {
     expect(sheet.findAll('[role="group"][aria-labelledby="sheet-heading-stacks"] a').map((a) => a.attributes('aria-label'))).toEqual(['Network', 'Agents', 'Radio', 'Reminders', 'Newsroom'])
   })
 
+  it('keeps Tab inside the open sheet and moves between its links with the arrow keys', async () => {
+    const { wrapper } = await mountAt('/dashboard')
+    await more(wrapper).trigger('click')
+    await flushPromises()
+    const sheet = wrapper.get('[role="dialog"]')
+    expect(sheet.attributes('aria-modal')).toBe('true')
+    const links = sheet.findAll('a').map((l) => l.element as HTMLElement)
+    expect(document.activeElement).toBe(links[0])
+    await sheet.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(links[1])
+    await sheet.trigger('keydown', { key: 'End' })
+    expect(document.activeElement).toBe(links[links.length - 1])
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    sheet.element.dispatchEvent(tab)
+    expect(tab.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(links[0])
+  })
+
   it('closes the sheet on Escape, on the scrim and after choosing a destination', async () => {
     const { wrapper, router } = await mountAt('/automations')
     await more(wrapper).trigger('click')

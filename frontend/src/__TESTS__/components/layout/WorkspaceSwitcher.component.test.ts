@@ -101,6 +101,23 @@ describe('WorkspaceSwitcher', () => {
     expect(w.find('[role="menu"]').exists()).toBe(false)
   })
 
+  it('opens on the workspace in use, moves with the arrow keys and gives focus back to its button', async () => {
+    const { w } = await mountAt('/dashboard')
+    await trigger(w).trigger('click')
+    await flushPromises()
+    const [alpha, beta] = choices(w)
+    expect(document.activeElement).toBe(alpha!.element)
+    expect(alpha!.attributes('tabindex')).toBe('0')
+    expect(beta!.attributes('tabindex')).toBe('-1')
+    await alpha!.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(beta!.element)
+    await beta!.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(alpha!.element)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(document.activeElement).toBe(trigger(w).element)
+  })
+
   it('says "All workspaces" where the page is not about one, and offers no choice', async () => {
     const { w } = await mountAt('/settings/memory')
     expect(w.text()).toContain('All workspaces')
