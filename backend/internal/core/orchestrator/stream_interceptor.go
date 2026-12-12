@@ -1,7 +1,7 @@
 package orchestrator
 
 // stream_interceptor counts tokens per SSE chunk with code-aware
-// ratio switching (0.5 for prose, 1.0 inside ``` fences) and delegates
+// ratio switching (prose, and a higher ratio inside ``` fences) and delegates
 // to the reasoning normalizer for provider protocol detection.
 // It signals early termination when per-turn token or reasoning budgets
 // are exceeded, enabling reactive mid-stream budget enforcement.
@@ -11,10 +11,23 @@ import (
 	"strings"
 )
 
+// Content ratios are tokens per byte, measured 2026-12-12 with the serving
+// tokenizer's /tokenize on this repo's prose (3.9 to 4.1 bytes per token), Go
+// code (3.7), a Cyrillic text (4.9) and Japanese (5.8); chat prose runs near
+// 4.5 live on Qwen3.6 and about 5 on one deepseek sample. The prose ratio sits at 4.5 bytes per token so the client cut stays a
+// little above max_tokens: the server's own length stop comes first, and this
+// cut is the backstop for a server that does not honour it. Fenced code is
+// denser than prose, but not a token per byte (Go code measured 3.7 bytes per
+// token; 0.25 is 4.0, so it errs a little high). Cyrillic and Japanese run
+// above 4.9 bytes per token, so they are still cut before the server's stop.
 const (
-	proseTokenRatio   = 0.5
-	codeTokenRatio    = 1.0
+	proseTokenRatio   = 0.22
+	codeTokenRatio    = 0.25
 	rollingWindowSize = 200
+
+	// reasoningTokenRatio is deliberately left at the old 0.5 per byte:
+	// assistant.interceptorReasoningFactor corrects for it.
+	reasoningTokenRatio = 0.5
 )
 
 type StreamChunk struct {
@@ -34,6 +47,7 @@ type StreamInterceptor struct {
 	normalizer *ReasoningNormalizer
 	inCode     bool
 	window     strings.Builder
+	contentAcc float64 // fractional content tokens carried between deltas
 }
 
 func NewStreamInterceptor(budget *BudgetManager, normalizer *ReasoningNormalizer) *StreamInterceptor {
@@ -43,27 +57,45 @@ func NewStreamInterceptor(budget *BudgetManager, normalizer *ReasoningNormalizer
 	}
 }
 
-// InterceptChunk counts tokens in one SSE delta, applying the code-sniff
-// ratio (1.0 inside ``` fences, 0.5 for prose).  Passes through the
-// normalizer so reasoning tokens are separated from content tokens.
-func (s *StreamInterceptor) InterceptChunk(chunk StreamChunk) StreamInterceptResult {
-	s.updateCodeState(chunk.Content)
+// ForStream returns an interceptor with its own code-fence state, fractional
+// carry and reasoning normalizer. The Orchestrator is shared by every agent,
+// so each stream counts on its own copy: two concurrent streams must not
+// flip each other's fence state.
+func (s *StreamInterceptor) ForStream() *StreamInterceptor {
+	var n *ReasoningNormalizer
+	if s.normalizer != nil {
+		n = NewReasoningNormalizer()
+	}
+	return NewStreamInterceptor(s.budget, n)
+}
 
+// contentTokens converts one delta's bytes to whole tokens, carrying the
+// fraction so a stream of one-token deltas (a few bytes each) is not rounded
+// to zero.
+func (s *StreamInterceptor) contentTokens(n int) int {
 	ratio := proseTokenRatio
 	if s.inCode {
 		ratio = codeTokenRatio
 	}
+	s.contentAcc += float64(n) * ratio
+	whole := int(s.contentAcc)
+	s.contentAcc -= float64(whole)
+	return whole
+}
 
-	var textTokens, reasoningTokens int
+// InterceptChunk counts tokens in one SSE delta, applying the code-sniff
+// ratio inside ``` fences.  Passes through the normalizer so reasoning
+// tokens are separated from content tokens.
+func (s *StreamInterceptor) InterceptChunk(chunk StreamChunk) StreamInterceptResult {
+	s.updateCodeState(chunk.Content)
+
+	var reasoningTokens int
 	if s.normalizer != nil {
-		textTokens, reasoningTokens = s.normalizer.Accumulate(chunk)
-		if textTokens > 0 && s.inCode {
-			textTokens = int(float64(len(chunk.Content)) * ratio)
-		}
+		_, reasoningTokens = s.normalizer.Accumulate(chunk)
 	} else {
-		textTokens = int(float64(len(chunk.Content)) * ratio)
-		reasoningTokens = int(float64(len(chunk.ReasoningContent)) * proseTokenRatio)
+		reasoningTokens = int(float64(len(chunk.ReasoningContent)) * reasoningTokenRatio)
 	}
+	textTokens := s.contentTokens(len(chunk.Content))
 
 	return StreamInterceptResult{
 		TokensUsed:    textTokens,

@@ -75,6 +75,9 @@ type runSession struct {
 	agent *Agent
 	ctx   context.Context
 
+	// turnTools is what the last request offered, so a continuation can be measured against the window it would use.
+	turnTools []proxy.Tool
+
 	history []proxy.Message
 	// record is what this run produced, copied out of history as it grew (see flush). history is the working copy the sieves
 	// compact and pad with their own notes; record is append-only and is what Execute returns after the caller's messages.
@@ -482,11 +485,21 @@ func (s *runSession) maybeContinueTruncated(turnMsg proxy.Message, parseErr *pro
 	if strings.TrimSpace(content) == "" {
 		return false
 	}
+	note := proxy.Message{Role: proxy.UserRole, Content: prompts.LengthContinuationPrompt}
+	// The continuation carries every earlier partial of this answer: on a small window a second one does not fit, and
+	// the server would refuse the call. Deliver what was written rather than send a request that cannot be served.
+	// Only what the sieve never removes is measured (the system prompt and tools, the question, this answer's partials
+	// and the nudge): old tool results are the sieve's to trim before the call, as on any other turn.
+	// A cloud model's ContextBudget is a cost allowance, not a window, so only a local model is held to it.
+	if s.agent.isLocalWorkload() && s.agent.measureRequest(s.continuationFloor(turnMsg, note), s.turnTools).over() {
+		s.agent.deps.Logger.Warn("final answer truncated (finish_reason=length), no room to continue: delivering it as it is",
+			"content_chars", len(content), "continuations", s.finalize.lengthContinuationCount)
+		return false
+	}
 	s.finalize.lengthContinuationCount++
 	s.finalize.truncatedParts = append(s.finalize.truncatedParts, content)
 	s.history = append(s.history, turnMsg)
 	s.agent.notify(EventMessage, turnMsg)
-	note := proxy.Message{Role: proxy.UserRole, Content: prompts.LengthContinuationPrompt}
 	s.history = append(s.history, note)
 	// The live chat is told too: the fragment above is not the whole answer, and the next reply carries it on.
 	s.agent.notify(EventMessage, note)
@@ -512,6 +525,19 @@ func (s *runSession) keepReportOverSignOff(final string) string {
 		return saved
 	}
 	return final
+}
+
+// continuationFloor is the part of a continuation request the sieve cannot shrink: the question being worked on, the
+// earlier partials of this answer, the one just cut and the nudge.
+func (s *runSession) continuationFloor(turnMsg, note proxy.Message) []proxy.Message {
+	var floor []proxy.Message
+	if i := taskIndex(s.history); i >= 0 {
+		floor = append(floor, s.history[i])
+	}
+	for _, part := range s.finalize.truncatedParts {
+		floor = append(floor, proxy.Message{Role: proxy.AssistantRole, Content: part})
+	}
+	return append(floor, turnMsg, note)
 }
 
 // stitchTruncated joins the accumulated length-continuation fragments with
@@ -1248,6 +1274,9 @@ func (a *Agent) executeTurn(ctx context.Context, history *[]proxy.Message) (prox
 		a.runS.finalize.textOnlyNextTurn = false
 	}
 
+	if a.runS != nil {
+		a.runS.turnTools = toolsList
+	}
 	msg, err := a.computeNextResponse(turnCtx, *history, toolsList, toolChoice)
 	if err != nil {
 		return proxy.Message{}, nil, nil, err

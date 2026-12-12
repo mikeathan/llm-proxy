@@ -1,0 +1,192 @@
+{
+ "label": "gF2",
+ "model": "Qwen3.6 35B A3B",
+ "profile": "",
+ "cases": {
+  "P1": {
+   "seconds": 5.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T10:20:52.90241409Z",
+    "duration_ms": 4720,
+    "prompt_tokens": 7000,
+    "completion_tokens": 101,
+    "cached_tokens": 6753
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "What would you like to do with Rust? For example:\n\n- Learn about a specific concept or feature\n- Debug or review code\n- Set up a project\n- Understand best practices or idioms\n- Something else?",
+   "pass": true,
+   "tools": [],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P2": {
+   "seconds": 10.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T10:20:57.916041807Z",
+    "duration_ms": 9159,
+    "prompt_tokens": 7010,
+    "completion_tokens": 226,
+    "cached_tokens": 6753
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "A hash map (also called a hash table) stores key-value pairs using a hash function that converts each key into an array index. When you insert a pair, the hash function computes a bucket location where the value is stored; when you look up a key, the same function quickly recalculates the index to find the corresponding value. This gives average-case O(1) lookup, insertion, and deletion \u2014 much faster than searching through a list or tree.\n\nBecause different keys can hash to the same index (a collision), hash maps use a collision-resolution strategy. The two most common approaches are chaining, where each bucket holds a linked list (or tree) of entries, and open addressing, where the map probes nearby buckets until it finds an empty slot. The map also resizes itself and rehashes all keys when it gets too full, maintaining those O(1) performance guarantees.",
+   "pass": true,
+   "tools": [],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P3": {
+   "seconds": 5.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [
+    {
+     "tool": "read_file",
+     "args": "{\"path\":\"notes.md\"}",
+     "result": "\"# Project notes\\n\\nThe release owner is Priya. Releases go out on Fridays at 14:00.\\nStaging runs on port 5433.\\n\""
+    }
+   ],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T10:21:07.942903291Z",
+    "duration_ms": 4731,
+    "prompt_tokens": 14100,
+    "completion_tokens": 99,
+    "cached_tokens": 13758
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "According to notes.md, **Priya** owns the release.",
+   "pass": true,
+   "tools": [
+    "read_file"
+   ],
+   "file_tool_calls": 1,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P4": {
+   "seconds": 11.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [
+    {
+     "tool": "schedule_reminder",
+     "args": "{\"message\":\"Call the bank\",\"when\":\"2026-12-13 09:00\"}",
+     "result": "\"Reminder 3 set for Sun 13 Dec 2026 09:00 UTC via in-app\""
+    }
+   ],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T10:21:12.954601502Z",
+    "duration_ms": 10638,
+    "prompt_tokens": 14122,
+    "completion_tokens": 316,
+    "cached_tokens": 13760
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "Reminder 3 set for Sun 13 Dec 2026 09:00 UTC via in-app.",
+   "pass": true,
+   "tools": [
+    "schedule_reminder"
+   ],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P5": {
+   "seconds": 7.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T10:21:23.984499365Z",
+    "duration_ms": 6605,
+    "prompt_tokens": 7034,
+    "completion_tokens": 140,
+    "cached_tokens": 6753
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "The quarterly review has been rescheduled to Thursday and the new hire budget was approved.",
+   "pass": true,
+   "tools": [],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P6": {
+   "seconds": 7.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [
+    {
+     "tool": "write_file",
+     "args": "{\"path\":\"todo.md\",\"content\":\"- milk\\n- eggs\\n- bread\\n\"}",
+     "result": "\"File written successfully\""
+    }
+   ],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T10:21:31.002521566Z",
+    "duration_ms": 6418,
+    "prompt_tokens": 14098,
+    "completion_tokens": 162,
+    "cached_tokens": 13764
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "Done. The file `todo.md` has been created with:\n- milk\n- eggs\n- bread",
+   "pass": true,
+   "tools": [
+    "write_file"
+   ],
+   "file_tool_calls": 1,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P7": {
+   "seconds": 3.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T10:21:38.020685862Z",
+    "duration_ms": 2327,
+    "prompt_tokens": 6999,
+    "completion_tokens": 35,
+    "cached_tokens": 6753
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "Hi! How can I help you today?",
+   "pass": true,
+   "tools": [],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  }
+ }
+}

@@ -4153,21 +4153,21 @@ func TestExceedsContentCharCap(t *testing.T) {
 	t.Run("under cap", func(t *testing.T) {
 		msg := &proxy.Message{Content: strings.Repeat("x", 10000)}
 		if agent.exceedsContentCharCap(msg) {
-			t.Error("10000 chars should be under cap (2730*4=10920)")
+			t.Error("10000 chars should be under cap (2730*7=19110)")
 		}
 	})
 
 	t.Run("at cap not exceeded", func(t *testing.T) {
-		msg := &proxy.Message{Content: strings.Repeat("x", 10920)}
+		msg := &proxy.Message{Content: strings.Repeat("x", 19110)}
 		if agent.exceedsContentCharCap(msg) {
-			t.Error("10920 chars should be at cap, not over (cap is 4*2730=10920)")
+			t.Error("19110 chars should be at cap, not over (cap is 7*2730=19110)")
 		}
 	})
 
 	t.Run("over cap", func(t *testing.T) {
-		msg := &proxy.Message{Content: strings.Repeat("x", 10921)}
+		msg := &proxy.Message{Content: strings.Repeat("x", 19111)}
 		if !agent.exceedsContentCharCap(msg) {
-			t.Error("10921 chars should exceed cap")
+			t.Error("19111 chars should exceed cap")
 		}
 	})
 
