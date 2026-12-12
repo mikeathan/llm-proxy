@@ -283,48 +283,14 @@ func (b *Bus) Publish(workspaceID string, event assistant.AgentEvent) {
 	channel := channelOf(event)
 
 	b.mu.Lock()
-	// Lazily initialise the per-channel maps so Publish works even when no
-	// subscriber has connected yet for this workspace/channel.
-	if b.subscribers[workspaceID] == nil {
-		b.subscribers[workspaceID] = make(map[assistant.EventChannel][]chan assistant.AgentEvent)
-	}
-	if b.recent[workspaceID] == nil {
-		b.recent[workspaceID] = make(map[assistant.EventChannel][]assistant.AgentEvent)
-	}
-	if b.recentBytes[workspaceID] == nil {
-		b.recentBytes[workspaceID] = make(map[assistant.EventChannel]int64)
-	}
-	// When a guardrail decision is invalidated (resolved or cancelled), remove
-	// the corresponding blocked event from recent so reconnecting clients don't
-	// see a stale approval prompt.
+	b.ensureWorkspaceLocked(workspaceID)
 	if event.Type == assistant.EventGuardrailInvalidated {
-		if payload, ok := event.Payload.(assistant.GuardrailInvalidatedPayload); ok {
-			recent := b.recent[workspaceID][channel]
-			for i, ev := range recent {
-				if ev.Type == assistant.EventGuardrailBlocked {
-					if bp, ok := ev.Payload.(assistant.GuardrailBlockedPayload); ok {
-						if bp.DecisionID == payload.DecisionID {
-							b.recent[workspaceID][channel] = append(recent[:i], recent[i+1:]...)
-							b.recentBytes[workspaceID][channel] -= approxEventSize(ev)
-							break
-						}
-					}
-				}
-			}
-		}
+		b.dropInvalidatedGuardrailLocked(workspaceID, channel, event)
 	}
 	b.dropSupersededSnapshot(workspaceID, channel, event)
 	b.recent[workspaceID][channel] = append(b.recent[workspaceID][channel], event)
 	b.recentBytes[workspaceID][channel] += approxEventSize(event)
-	// Cap the buffer per workspace/channel by event count AND by approximate
-	// bytes: a count-only cap still retains tens of MB when events carry full
-	// text snapshots.
-	for len(b.recent[workspaceID][channel]) > recentMaxEventsPerChannel ||
-		b.recentBytes[workspaceID][channel] > recentMaxBytesPerChannel {
-		dropped := b.recent[workspaceID][channel][0]
-		b.recent[workspaceID][channel] = b.recent[workspaceID][channel][1:]
-		b.recentBytes[workspaceID][channel] -= approxEventSize(dropped)
-	}
+	b.trimRecentLocked(workspaceID, channel)
 	// Snapshot the subscriber set under the lock; sends happen outside it so a
 	// blocking critical-event send can never stall Subscribe/Unsubscribe.
 	subs := append([]chan assistant.AgentEvent(nil), b.subscribers[workspaceID][channel]...)
@@ -359,6 +325,50 @@ func (b *Bus) Publish(workspaceID string, event assistant.AgentEvent) {
 		for _, tap := range *taps {
 			tap(workspaceID, event)
 		}
+	}
+}
+
+// ensureWorkspaceLocked lazily initialises the per-channel maps so Publish works even when no subscriber has connected yet for this workspace. b.mu is held.
+func (b *Bus) ensureWorkspaceLocked(workspaceID string) {
+	if b.subscribers[workspaceID] == nil {
+		b.subscribers[workspaceID] = make(map[assistant.EventChannel][]chan assistant.AgentEvent)
+	}
+	if b.recent[workspaceID] == nil {
+		b.recent[workspaceID] = make(map[assistant.EventChannel][]assistant.AgentEvent)
+	}
+	if b.recentBytes[workspaceID] == nil {
+		b.recentBytes[workspaceID] = make(map[assistant.EventChannel]int64)
+	}
+}
+
+// dropInvalidatedGuardrailLocked removes the blocked event a resolved or cancelled guardrail decision belongs to from the recent buffer, so a
+// reconnecting client does not see a stale approval prompt. b.mu is held.
+func (b *Bus) dropInvalidatedGuardrailLocked(workspaceID string, channel assistant.EventChannel, event assistant.AgentEvent) {
+	payload, ok := event.Payload.(assistant.GuardrailInvalidatedPayload)
+	if !ok {
+		return
+	}
+	recent := b.recent[workspaceID][channel]
+	for i, ev := range recent {
+		if ev.Type != assistant.EventGuardrailBlocked {
+			continue
+		}
+		if bp, ok := ev.Payload.(assistant.GuardrailBlockedPayload); ok && bp.DecisionID == payload.DecisionID {
+			b.recent[workspaceID][channel] = append(recent[:i], recent[i+1:]...)
+			b.recentBytes[workspaceID][channel] -= approxEventSize(ev)
+			return
+		}
+	}
+}
+
+// trimRecentLocked caps the buffer per workspace and channel by event count AND by approximate bytes: a count-only cap still retains tens of MB when
+// events carry full text snapshots. b.mu is held.
+func (b *Bus) trimRecentLocked(workspaceID string, channel assistant.EventChannel) {
+	for len(b.recent[workspaceID][channel]) > recentMaxEventsPerChannel ||
+		b.recentBytes[workspaceID][channel] > recentMaxBytesPerChannel {
+		dropped := b.recent[workspaceID][channel][0]
+		b.recent[workspaceID][channel] = b.recent[workspaceID][channel][1:]
+		b.recentBytes[workspaceID][channel] -= approxEventSize(dropped)
 	}
 }
 

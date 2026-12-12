@@ -834,85 +834,10 @@ func withExpectedShape(err error, params map[string]any) error {
 // tool call arguments.  Returns the sanitized string or "" if no fix is possible.
 // Handles the most frequent case: unescaped double quotes inside string values.
 func sanitizeToolArgs(raw string, originalErr error) string {
-	if raw == "" {
+	if raw == "" || failures.IsTruncationError(originalErr.Error()) {
 		return ""
 	}
-	if failures.IsTruncationError(originalErr.Error()) {
-		return ""
-	}
-
-	// Walk the JSON tracking string boundaries with a simple state machine.
-	// When we encounter a '"' that lies inside a value string rather than
-	// at a structural position (object key, array element), escape it.
-	var result strings.Builder
-	result.Grow(len(raw) + 64)
-	inKey := false      // currently inside an object key
-	inStr := false      // currently inside a string (key or value)
-	afterColon := false // the last structural token was ':'
-
-	for i := 0; i < len(raw); i++ {
-		b := raw[i]
-
-		if b == '\\' {
-			result.WriteByte(b)
-			if i+1 < len(raw) {
-				i++
-				result.WriteByte(raw[i])
-			}
-			continue
-		}
-
-		if b == '"' {
-			if !inStr {
-				// Opening quote — determine if this is a key or value
-				inStr = true
-				inKey = !afterColon
-				afterColon = false
-				result.WriteByte(b)
-				continue
-			}
-			// Closing quote or embedded quote inside value
-			inStr = false
-			if inKey {
-				inKey = false
-				result.WriteByte(b)
-				continue
-			}
-			// We were in a value string.  Peek ahead to see if this quote
-			// is structural (closing the value) or embedded (needs escaping).
-			peekEnd := i + 1
-			for peekEnd < len(raw) && raw[peekEnd] == ' ' {
-				peekEnd++
-			}
-			if peekEnd >= len(raw) || raw[peekEnd] == ',' || raw[peekEnd] == '}' || raw[peekEnd] == ']' {
-				// Structural closing quote — keep as-is
-				afterColon = false
-				result.WriteByte(b)
-				continue
-			}
-			// Embedded quote — escape it
-			result.WriteByte('\\')
-			result.WriteByte(b)
-			inStr = true // still inside the string
-			continue
-		}
-
-		if b == ':' && !inStr {
-			afterColon = true
-			result.WriteByte(b)
-			continue
-		}
-
-		if (b == ',' || b == '{' || b == '[') && !inStr {
-			afterColon = false
-			result.WriteByte(b)
-			continue
-		}
-
-		result.WriteByte(b)
-	}
-
-	sanitized := result.String()
+	sanitized := escapeEmbeddedQuotes(raw)
 	if sanitized == raw {
 		return ""
 	}
@@ -920,6 +845,84 @@ func sanitizeToolArgs(raw string, originalErr error) string {
 		return ""
 	}
 	return sanitized
+}
+
+// quoteScan walks JSON text tracking string boundaries with a simple state machine: whether it is inside a string, whether that string is an object
+// key, and whether the last structural token was ':' (so the next opening quote starts a value).
+type quoteScan struct {
+	raw        string
+	out        strings.Builder
+	inKey      bool
+	inStr      bool
+	afterColon bool
+}
+
+// escapeEmbeddedQuotes copies raw, escaping every '"' that lies inside a value string rather than at a structural position (the closing quote of a
+// value is followed, after spaces, by ',', '}', ']' or the end).
+func escapeEmbeddedQuotes(raw string) string {
+	q := quoteScan{raw: raw}
+	q.out.Grow(len(raw) + 64)
+	for i := 0; i < len(raw); i++ {
+		i = q.step(i)
+	}
+	return q.out.String()
+}
+
+// step handles the byte at i and returns the index of the last byte it consumed.
+func (q *quoteScan) step(i int) int {
+	b := q.raw[i]
+	switch {
+	case b == '\\':
+		q.out.WriteByte(b)
+		if i+1 < len(q.raw) {
+			i++
+			q.out.WriteByte(q.raw[i])
+		}
+	case b == '"':
+		q.quote(i)
+	case b == ':' && !q.inStr:
+		q.afterColon = true
+		q.out.WriteByte(b)
+	case (b == ',' || b == '{' || b == '[') && !q.inStr:
+		q.afterColon = false
+		q.out.WriteByte(b)
+	default:
+		q.out.WriteByte(b)
+	}
+	return i
+}
+
+// quote handles a '"' at i: an opening quote, the end of a key, the structural close of a value, or an embedded quote that needs escaping.
+func (q *quoteScan) quote(i int) {
+	if !q.inStr { // opening quote: a key unless a ':' came just before
+		q.inStr = true
+		q.inKey = !q.afterColon
+		q.afterColon = false
+		q.out.WriteByte('"')
+		return
+	}
+	q.inStr = false
+	if q.inKey {
+		q.inKey = false
+		q.out.WriteByte('"')
+		return
+	}
+	if q.closesValue(i) {
+		q.afterColon = false
+		q.out.WriteByte('"')
+		return
+	}
+	q.out.WriteString(`\"`) // embedded quote: escape it and stay inside the string
+	q.inStr = true
+}
+
+// closesValue peeks past spaces after the quote at i: a value string ends there when the next token is structural.
+func (q *quoteScan) closesValue(i int) bool {
+	end := i + 1
+	for end < len(q.raw) && q.raw[end] == ' ' {
+		end++
+	}
+	return end >= len(q.raw) || q.raw[end] == ',' || q.raw[end] == '}' || q.raw[end] == ']'
 }
 
 // appendToolResult marshals the tool result, truncates it (to currentResultCap: the turn's share of the
