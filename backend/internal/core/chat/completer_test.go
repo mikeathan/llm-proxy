@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"llm-proxy/internal/core/proxy"
 )
@@ -164,5 +165,39 @@ func TestCompleter_JSONModeIsAskedOnlyOfALocalServer(t *testing.T) {
 				t.Errorf("json_object response format = %v, want %v", has, tc.want)
 			}
 		})
+	}
+}
+
+// holdingClient streams its chunks and then stays silent until the caller gives up, as a model that keeps writing past the time limit does.
+type holdingClient struct {
+	proxy.Client
+	chunks []*proxy.ChatResponse
+}
+
+func (c holdingClient) Stream(ctx context.Context, _ proxy.ChatRequest) (<-chan *proxy.ChatResponse, error) {
+	ch := make(chan *proxy.ChatResponse, len(c.chunks))
+	for _, k := range c.chunks {
+		ch <- k
+	}
+	go func() { <-ctx.Done(); close(ch) }()
+	return ch, nil
+}
+
+func (c holdingClient) ReasoningField() string { return proxy.ReasoningFieldBudget }
+
+// A call that runs out of time says how much of what it wrote was an answer and how much was thinking, so the journal can tell a model that is
+// slow from one that never stops writing, and a runaway of thinking from a runaway of JSON. The cause stays the deadline.
+func TestCompleter_TimedOutStreamReportsWhatItWrote(t *testing.T) {
+	thought := &proxy.ChatResponse{Choices: []proxy.Choice{{Delta: proxy.Message{ReasoningContent: "hmmmm"}}}}
+	c := Completer{Client: holdingClient{chunks: []*proxy.ChatResponse{delta("abc", ""), thought}}, Model: "m", Stream: true}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	_, err := c.Complete(ctx, "sys", "user")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the deadline as the cause", err)
+	}
+	var timed *TimedOutError
+	if !errors.As(err, &timed) || timed.ContentChars != 3 || timed.ReasoningChars != 5 {
+		t.Fatalf("err = %#v, want a TimedOutError with 3 content and 5 reasoning characters", err)
 	}
 }

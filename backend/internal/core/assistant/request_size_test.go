@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"llm-proxy/internal/core/assistant/profile"
 	"llm-proxy/internal/core/assistant/prompts"
@@ -620,5 +623,101 @@ func TestElasticMemoryChars(t *testing.T) {
 		if got := elasticMemoryChars(tc.capChars, tc.limit, tc.fx); got != tc.want {
 			t.Errorf("%s: elasticMemoryChars(%d, %d, %d) = %d, want %d", tc.name, tc.capChars, tc.limit, tc.fx, got, tc.want)
 		}
+	}
+}
+
+// The guard against the prompt cache regressing: each call's usage line says how much of the prompt was reused and
+// whether the request started a chat, so a journal query can read new-chat reuse without parsing anything else.
+func TestRecordUsage_LogsCacheReuse(t *testing.T) {
+	newAgent := func() (*Agent, *captureLogger) {
+		buf := newCaptureLogger(16 * 1024)
+		return sizedAgent(AgentOptions{WorkloadClass: models.WorkloadCloud, ModelName: "m", Logger: buf}), buf
+	}
+	firstRequest := proxy.ChatRequest{Messages: []proxy.Message{
+		{Role: proxy.SystemRole, Content: "system"}, {Role: proxy.UserRole, Content: "hello"}}}
+	laterRequest := proxy.ChatRequest{Messages: append(slicesClone(firstRequest.Messages),
+		proxy.Message{Role: proxy.AssistantRole, Content: "hi"}, proxy.Message{Role: proxy.UserRole, Content: "more"})}
+
+	t.Run("a new chat that reused nearly all of its prompt", func(t *testing.T) {
+		a, buf := newAgent()
+		a.noteSent(firstRequest)
+		a.recordUsage(context.Background(), &proxy.TokenUsage{PromptTokens: 7107, CachedTokens: 7103, CompletionTokens: 20})
+		for _, want := range []string{"llm call usage", "new_chat true", "reused_pct 99", "uncached_tokens 4"} {
+			if !strings.Contains(buf.String(), want) {
+				t.Errorf("log lacks %q:\n%s", want, buf.String())
+			}
+		}
+	})
+	t.Run("a later turn is not a new chat, and a cold call shows no reuse", func(t *testing.T) {
+		a, buf := newAgent()
+		a.noteSent(laterRequest)
+		a.recordUsage(context.Background(), &proxy.TokenUsage{PromptTokens: 3000})
+		for _, want := range []string{"new_chat false", "reused_pct 0", "uncached_tokens 3000"} {
+			if !strings.Contains(buf.String(), want) {
+				t.Errorf("log lacks %q:\n%s", want, buf.String())
+			}
+		}
+	})
+	t.Run("a call that reports no prompt tokens does not divide by zero", func(t *testing.T) {
+		a, buf := newAgent()
+		a.noteSent(firstRequest)
+		a.recordUsage(context.Background(), &proxy.TokenUsage{})
+		if !strings.Contains(buf.String(), "reused_pct 0") {
+			t.Errorf("want reused_pct 0:\n%s", buf.String())
+		}
+	})
+}
+
+// A call's time to first byte and its whole duration are logged next to its tokens, so a slow cloud model reads from
+// the same line as its cache reuse. A call that did not stream has no first byte to report.
+func TestRecordUsage_LogsTimings(t *testing.T) {
+	buf := newCaptureLogger(16 * 1024)
+	a := sizedAgent(AgentOptions{WorkloadClass: models.WorkloadCloud, ModelName: "m", Logger: buf})
+	a.noteSent(proxy.ChatRequest{Messages: []proxy.Message{{Role: proxy.UserRole, Content: "hi"}}})
+	a.recordUsageTimed(context.Background(), &proxy.TokenUsage{PromptTokens: 10}, 1500*time.Millisecond)
+	for _, want := range []string{"ttfb_ms 1500", "call_ms "} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log lacks %q:\n%s", want, buf.String())
+		}
+	}
+	buf2 := newCaptureLogger(16 * 1024)
+	b := sizedAgent(AgentOptions{WorkloadClass: models.WorkloadCloud, ModelName: "m", Logger: buf2})
+	b.recordUsage(context.Background(), &proxy.TokenUsage{PromptTokens: 10})
+	if !strings.Contains(buf2.String(), "ttfb_ms 0") {
+		t.Errorf("a call without a stream should log ttfb_ms 0:\n%s", buf2.String())
+	}
+}
+
+// Through the real send and read path: a model that takes 40 ms to say its first word logs a first byte of at least
+// that, measured from when the request left, not from when the stream was opened.
+func TestProcessStream_LogsTimeToFirstByte(t *testing.T) {
+	buf := newCaptureLogger(16 * 1024)
+	client := &MockClient{StreamFunc: func(context.Context, proxy.ChatRequest) (<-chan *proxy.ChatResponse, error) {
+		ch := make(chan *proxy.ChatResponse, 1)
+		go func() {
+			time.Sleep(40 * time.Millisecond)
+			ch <- &proxy.ChatResponse{Choices: []proxy.Choice{{Delta: proxy.Message{Content: "hello"}}}}
+			close(ch)
+		}()
+		return ch, nil
+	}}
+	a := NewAgent(client, &MockProvider{}, &MockEngine{}, AgentOptions{WorkloadClass: models.WorkloadCloud, ModelName: "m", Logger: buf})
+	ch, err := a.sendStream(context.Background(), proxy.ChatRequest{Messages: []proxy.Message{{Role: proxy.UserRole, Content: "hi"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msg proxy.Message
+	if err := a.processStream(context.Background(), ch, &msg, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "llm call timing") {
+		t.Errorf("a provider that reports no usage still logs its timing:\n%s", buf.String())
+	}
+	m := regexp.MustCompile(`ttfb_ms (\d+)`).FindStringSubmatch(buf.String())
+	if m == nil {
+		t.Fatalf("no usage line with ttfb_ms:\n%s", buf.String())
+	}
+	if ms, _ := strconv.Atoi(m[1]); ms < 40 {
+		t.Errorf("ttfb_ms = %d, want at least 40", ms)
 	}
 }

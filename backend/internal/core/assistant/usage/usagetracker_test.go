@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"llm-proxy/models"
 )
@@ -150,5 +151,19 @@ func TestTracker_ContextOverflows(t *testing.T) {
 	tr.AddContextOverflow()
 	if got := tr.ContextOverflows(); got != 2 {
 		t.Errorf("ContextOverflows() = %d, want 2", got)
+	}
+}
+
+// The turn's time to first byte is the first call's: later calls of a loop wait on tools and say nothing of the model.
+func TestTracker_FirstByteIsTheFirstCalls(t *testing.T) {
+	tracker := &Tracker{}
+	if got := tracker.FirstByte(); got != 0 {
+		t.Errorf("FirstByte before any call = %v, want 0", got)
+	}
+	tracker.AddFirstByte(0) // a call with no stream says nothing and must not claim the slot
+	tracker.AddFirstByte(1200 * time.Millisecond)
+	tracker.AddFirstByte(300 * time.Millisecond)
+	if got := tracker.FirstByte(); got != 1200*time.Millisecond {
+		t.Errorf("FirstByte = %v, want the first call's 1.2s", got)
 	}
 }

@@ -1,7 +1,7 @@
 ---
 id: SPEC-001
 title: Agent Loop
-version: "1.20"
+version: "1.22"
 status: stable
 last_updated: 2026-12-08
 constitution_references: [II.4, II.5, II.6, II.7, II.8, II.10]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.22 (2026-12-12)** — **The usage line reads reuse and first-byte time; a cloud provider's cache count is no longer dropped.** `TokenUsage` reads the cached count under every provider's name: `cached_tokens` (llama.cpp, our own), DeepSeek's `prompt_cache_hit_tokens` and `prompt_tokens_details.cached_tokens` (OpenAI-style); none of them is 0, which still means "not said". The per-call `llm call usage` line adds `uncached_tokens`, `reused_pct`, `new_chat` (the request has no assistant or tool message yet), `ttfb_ms` (request sent to first streamed token, 0 when not streamed) and `call_ms`; a provider that reports no tokens gets an `llm call timing` line. `TurnRun.first_byte_ms` keeps the turn's first call's first-byte wait. Cloud chats will therefore start showing `cached_tokens` above 0 if the provider sends it. Tests: `models/llm_messages_test.go`, `assistant/request_size_test.go`, `assistant/usage/usagetracker_test.go`. Operator queries: `docs/guides/prompt-cache-journal-checks.md`.
 - **1.21 (2026-12-11)** — **`Execute` returns the caller's history followed by what the run produced (ADR-0136).** The run keeps an append-only record next to its working history; the sieves and the shrink to a reported window (`reshape`) replace only the working copy, so the sieve's note, ledger and warning are sent to the model and never saved, a result cut for the request is saved whole, and a compaction no longer makes the chat service drop the turn (`updatedHistory shorter than llmHistory`) or save the wrong slice. Sub-section II.1 states it.
 - **1.20 (2026-12-08)** — **A drawn answer is not a loop, and markup written as entities is repaired.** Both repetition guards (content and reasoning) ignore lines with no letter or digit (`dropDrawingLines`), and the content guard counts a 60-byte window only without overlap: an ASCII floor plan was cut three times as a "loop" (conv_20261208075428). `write_file` turns entity-escaped tags (`&lt;svg&gt;`, no raw `<`) in an XML file back into markup when the result parses (`tools.RepairEscapedMarkup`; only `&lt;` and `&gt;`, never a full unescape) and says so in its result; HTML and unparseable XML are refused with the fix named (`models.ToolEscapedMarkupMsg`). `append_file` and `edit_file_block` are not covered.
 - **1.19 (2026-12-05, v0.171.1)** — **The sieve's stop warning follows progress and names the budget.** `ContextSieveWarning` is

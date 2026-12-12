@@ -285,6 +285,10 @@ type Agent struct {
 	reasoningStepDown atomic.Bool
 	// sentChars is the size of the local request last sent (see request_size.go), for matching it to the server's count.
 	sentChars atomic.Int64
+	// sentNewChat is whether that request began a chat (startsChat), for the usage line that guards cache reuse.
+	sentNewChat atomic.Bool
+	// sentAt is when that request left (unix nanoseconds), for the call's time to first byte and its duration.
+	sentAt atomic.Int64
 	// smallWindow is set once, when the run is built, if its tools were trimmed to fit a small window (fitToolsToWindow).
 	smallWindow bool
 

@@ -28,6 +28,7 @@ type Tracker struct {
 	reportedPrompt     int
 	reportedCompletion int
 	reportedCached     int
+	firstByte          time.Duration
 	subagents          []models.SubagentRun
 	contextOverflows   int
 	mu                 sync.Mutex
@@ -77,6 +78,23 @@ func (t *Tracker) AddCachedTokens(n int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.reportedCached += n
+}
+
+// AddFirstByte notes how long a streamed call took to send its first byte. Only the run's first call counts: the
+// later calls of a loop follow tool runs, and the turn's wait is the first one. A zero (no stream) claims nothing.
+func (t *Tracker) AddFirstByte(d time.Duration) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.firstByte == 0 && d > 0 {
+		t.firstByte = d
+	}
+}
+
+// FirstByte is the first streamed call's time to first byte; 0 when none was measured.
+func (t *Tracker) FirstByte() time.Duration {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.firstByte
 }
 
 // ReportedCached returns the cached prompt tokens summed over the run (0 when the provider reported none).

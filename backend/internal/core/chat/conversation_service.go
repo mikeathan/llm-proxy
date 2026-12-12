@@ -228,6 +228,7 @@ func finishTurnRun(run *models.TurnRun, tracker *usage.Tracker, warnings []strin
 		run.ContextOverflows = tracker.ContextOverflows()
 		run.PromptTokens, run.CompletionTokens = tracker.ReportedUsage()
 		run.CachedTokens = tracker.ReportedCached()
+		run.FirstByteMs = tracker.FirstByte().Milliseconds()
 	}
 }
 
