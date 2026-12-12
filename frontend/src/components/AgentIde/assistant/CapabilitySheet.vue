@@ -5,7 +5,9 @@ import BaseButton from '../../common/buttons/BaseButton.vue'
 import Icon from '../../icons/Icon.vue'
 import CapabilityItems from './CapabilityItems.vue'
 import CapabilityLook from './CapabilityLook.vue'
+import { RouterLink } from 'vue-router'
 import CapabilityNeeds from './CapabilityNeeds.vue'
+import { CAPABILITY_FIX_LABEL, capabilityFixRoute } from '../../../utils/capabilities'
 import {
   CAPABILITY_AREA_ICON,
   CAPABILITY_AREA_ICON_FALLBACK,
@@ -135,7 +137,10 @@ watch(
               <div class="flex flex-col gap-2 px-3 pb-3">
                 <p class="m-0 text-[length:var(--text-small)] text-muted">{{ CAPABILITY_ASKED_HINT }}</p>
                 <ul class="m-0 flex list-none flex-col gap-1 p-0">
-                  <li v-for="a in panel.asked" :key="a.text" class="flex justify-between gap-3 text-[length:var(--text-small)]"><span class="text-secondary">{{ a.text }}</span><span class="font-mono text-muted">×{{ a.count }}</span></li>
+                  <li v-for="a in panel.asked" :key="a.text" class="flex flex-wrap items-baseline justify-between gap-x-3 text-[length:var(--text-small)]">
+                    <span class="text-secondary">{{ a.text }}</span><span class="font-mono text-muted">×{{ a.count }}</span>
+                    <RouterLink v-if="a.fix_to" :to="capabilityFixRoute(a.fix_to, workspaceId)" class="inline-flex min-h-11 w-full items-center text-accent-info-text underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2" data-test="capability-asked-link" @click="emit('close')">{{ CAPABILITY_FIX_LABEL[a.fix_to] }}</RouterLink>
+                  </li>
                 </ul>
               </div>
             </details>

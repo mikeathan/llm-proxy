@@ -77,6 +77,8 @@ type Panel struct {
 type Asked struct {
 	Text  string `json:"text"`
 	Count int    `json:"count"`
+	// FixTo is where a refused tool is turned on, when the panel's own line for it names a place (the same names as Item.FixTo); empty otherwise.
+	FixTo string `json:"fix_to,omitempty"`
 }
 
 // maxAsked is how many lines of the request log the panel carries.
@@ -97,11 +99,15 @@ func askedLine(r models.DraftRefusal) (string, bool) {
 	return "", false
 }
 
-func askedOf(refusals []models.DraftRefusal) []Asked {
+func askedOf(f Facts) []Asked {
 	var out []Asked
-	for _, r := range refusals {
+	for _, r := range f.Refusals {
 		if text, ok := askedLine(r); ok && len(out) < maxAsked {
-			out = append(out, Asked{Text: text, Count: r.Count})
+			a := Asked{Text: text, Count: r.Count}
+			if r.Kind == RefusedToolOff && f.Fixes[r.Tool] != "" {
+				a.FixTo = f.FixTos[r.Tool]
+			}
+			out = append(out, a)
 		}
 	}
 	return out
@@ -273,7 +279,7 @@ func BuildPanel(f Facts) Panel {
 			items[areaNetwork] = append(items[areaNetwork], Item{Label: p.Label, Status: StatusOff, Fix: p.Fix, FixTo: FixToProfiles})
 		}
 	}
-	panel := Panel{Asked: askedOf(f.Refusals), Areas: []Area{buildArea(f)}, Look: lookOf(f)}
+	panel := Panel{Asked: askedOf(f), Areas: []Area{buildArea(f)}, Look: lookOf(f)}
 	for _, a := range areaTitles {
 		if worthShowing(items[a.id]) {
 			panel.Areas = append(panel.Areas, Area{ID: a.id, Title: a.title, Summary: summaryOf(a.id, f), Items: items[a.id]})

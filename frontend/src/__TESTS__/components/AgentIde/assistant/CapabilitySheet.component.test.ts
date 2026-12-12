@@ -22,12 +22,21 @@ afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()); document.body.i
 function mountSheet(props: Partial<InstanceType<typeof CapabilitySheet>['$props']> = {}) {
   const w = mount(CapabilitySheet, {
     props: { open: true, panel: PANEL, loading: false, error: '', compact: true, workspaceId: 'ws', ...props },
-    global: { stubs: { Icon: true, teleport: true, RouterLink: { props: ['to'], template: '<a data-test="capability-fix-link"><slot /></a>' } } },
+    global: { stubs: { Icon: true, teleport: true, RouterLink: { props: ['to'], template: '<a :data-test="$attrs[\'data-test\'] ?? \'capability-fix-link\'"><slot /></a>' } } },
     attachTo: document.body,
   })
   mounted.push(w)
   return w
 }
+
+describe('CapabilitySheet: asked lines', () => {
+  it('links an asked line to the screen where its tool is turned on, only when there is one', () => {
+    const w = mountSheet({ panel: { ...PANEL, asked: [{ text: 'Needed radio_digest, which is off', count: 3, fix_to: 'guardrails' }, { text: 'Needed a schedule it could not read', count: 1 }] } })
+    const links = w.get('[data-test="capability-asked"]').findAll('[data-test="capability-asked-link"]')
+    expect(links).toHaveLength(1)
+    expect(links[0]!.text()).toBe('Open guardrails')
+  })
+})
 
 describe('CapabilitySheet: find, needs-you and the header', () => {
   it('finds an area by its title or summary and then shows every one of its lines', async () => {
