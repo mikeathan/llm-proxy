@@ -4,7 +4,7 @@ date: 2026-10-04
 last_reviewed: 2026-10-04
 related_specs: [SPEC-004, SPEC-001, SPEC-007, SPEC-003]
 constitution_references: [II.2, II.12, II.13, II.14, III.2, V.2, V.3]
-related_plans: [../autonomy/autonomy-roadmap.md, ../autonomy/attention-policy.md, ../autonomy/agenda-reminders-and-followups.md, memory-improvements-implementation-plan.md, small-context-memory.md]
+related_plans: [../autonomy/autonomy-roadmap.md, ../autonomy/attention-policy.md, ../ARCHIVE/autonomy/agenda-reminders-and-followups.md, memory-improvements-implementation-plan.md, small-context-memory.md]
 ---
 
 # Memory Consolidation — "Sleep" for the Assistant (autonomy milestone M5)
@@ -61,7 +61,7 @@ accept), `auto-low-risk` (exact duplicates and demotions apply automatically; ev
 `off`.
 
 ### Delivery
-- Scheduled nightly through the agenda (`../autonomy/agenda-reminders-and-followups.md`) as an `agenda`
+- Scheduled nightly through the agenda (`../ARCHIVE/autonomy/agenda-reminders-and-followups.md`) as an `agenda`
   run in each workspace with recent activity.
 - One `low` notice "Learned 4 things, 2 cleanups to review" → attention policy → morning digest.
 - Review in the web UI inbox; quick accept/reject from Telegram for single items (cross-channel plan).

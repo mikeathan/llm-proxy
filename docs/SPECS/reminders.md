@@ -85,7 +85,7 @@ supersedes:
 
 - **1.0 (2026-10-11)** — First version. The assistant can store a one-off or recurring reminder and the service delivers
   it verbatim at the right time. This is the reminder half of the proposed Agenda plan
-  ([`agenda-reminders-and-followups.md`](../PLANS/autonomy/agenda-reminders-and-followups.md)); self-scheduled follow-ups
+  ([`agenda-reminders-and-followups.md`](../PLANS/ARCHIVE/autonomy/agenda-reminders-and-followups.md)); self-scheduled follow-ups
   (runs) and `RunReason` remain in that plan and will extend this SPEC.
 
 ## 1. Intent
