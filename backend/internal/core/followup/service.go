@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
 )
 
@@ -36,6 +37,8 @@ const (
 	MaxResult = 4000
 	// MaxNote bounds the reason kept on a failed record.
 	MaxNote = 300
+	// sendTimeout bounds the notice to the owner.
+	sendTimeout = 30 * time.Second
 	// keepFinished is how many finished follow-ups of a workspace are kept for the list.
 	keepFinished = 20
 )
@@ -144,7 +147,10 @@ type Deps struct {
 	Timers Timers
 	Runner Runner
 	Sender Sender
-	Now    func() time.Time
+	// WorkspaceExists, when set, refuses a follow-up for a workspace that is not there when it is made, so a wrong
+	// workspace fails at once where the model can correct it, not a day later when the timer fires.
+	WorkspaceExists func(workspaceID string) bool
+	Now             func() time.Time
 }
 
 // Service is the follow-up service.
@@ -200,6 +206,9 @@ func (s *Service) Schedule(ctx context.Context, q Request) (Record, error) {
 	task, err := check(q, now)
 	if err != nil {
 		return Record{}, err
+	}
+	if s.d.WorkspaceExists != nil && !s.d.WorkspaceExists(q.Workspace) {
+		return Record{}, fmt.Errorf("%w: there is no workspace %q", ErrInvalid, q.Workspace)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -467,7 +476,13 @@ func (s *Service) finish(id, task string, o Outcome) {
 	if err != nil || s.d.Sender == nil {
 		return
 	}
-	_ = s.d.Sender.Send(context.Background(), message(rec, task))
+	// The run's own context is gone by now, so the send gets its own deadline: a connector that hangs must not hold the
+	// run's lane. A notice that cannot be sent is logged; the answer is still on the Reminders page.
+	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
+	defer cancel()
+	if err := s.d.Sender.Send(ctx, message(rec, task)); err != nil {
+		logging.Warn("follow-up: the owner could not be told", "id", id, "error", err)
+	}
 }
 
 func clip(s string, n int) string {
@@ -485,7 +500,11 @@ func clip(s string, n int) string {
 func message(r Record, task string) string {
 	head := "Follow-up: " + clip(strings.Join(strings.Fields(task), " "), 120)
 	if r.Status == StatusFailed {
-		return head + "\n\nIt could not be done this time. Open the assistant to see why."
+		why := strings.TrimPrefix(r.Note, "The run did not finish: ")
+		if why != "" {
+			why = " " + why
+		}
+		return head + "\n\nIt could not be done this time." + why + "\nOpen the assistant for more."
 	}
 	if r.Result == "" {
 		return head + "\n\nDone, with nothing to report."

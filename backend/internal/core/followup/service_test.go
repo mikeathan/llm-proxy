@@ -77,9 +77,13 @@ func (r *fakeRunner) Run(_ context.Context, j Job, done func(Outcome)) error {
 	return nil
 }
 
-type fakeSender struct{ sent []string }
+type fakeSender struct {
+	sent        []string
+	hadDeadline bool
+}
 
-func (s *fakeSender) Send(_ context.Context, text string) error {
+func (s *fakeSender) Send(ctx context.Context, text string) error {
+	_, s.hadDeadline = ctx.Deadline()
 	s.sent = append(s.sent, text)
 	return nil
 }
@@ -351,6 +355,32 @@ func TestAFailedRunKeepsWhyItFailedOnTheRecord(t *testing.T) {
 	}
 	if strings.Contains(got.Note, "\n") || len(got.Note) > MaxNote+64 {
 		t.Fatalf("note is not one short line: %d bytes", len(got.Note))
+	}
+}
+
+func TestTheOwnerIsToldWhyAFollowUpFailedAndTheSendIsBounded(t *testing.T) {
+	r := newRig(t)
+	rec, _ := r.svc.Schedule(context.Background(), r.req("task", time.Hour))
+	r.now = r.now.Add(time.Hour)
+	_ = r.svc.Fire(context.Background(), rec.ID)
+	r.run.done(Outcome{Err: errors.New("model offline")})
+	if len(r.send.sent) != 1 || !strings.Contains(r.send.sent[0], "model offline") {
+		t.Fatalf("the notice must carry the cause: %q", r.send.sent)
+	}
+	if !r.send.hadDeadline {
+		t.Fatal("the send to the owner has no deadline: a hung connector would hold the run's lane")
+	}
+}
+
+func TestAFollowUpForAWorkspaceThatDoesNotExistIsRefusedWhenMade(t *testing.T) {
+	r := newRig(t)
+	r.svc.d.WorkspaceExists = func(ws string) bool { return ws != "ws1" }
+	_, err := r.svc.Schedule(context.Background(), r.req("task", time.Hour))
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err %v", err)
+	}
+	if len(r.timers.set) != 0 {
+		t.Fatal("a timer was set for a follow-up that was refused")
 	}
 }
 

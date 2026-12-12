@@ -36,10 +36,11 @@ func (c *Container) initFollowUps(s *AppServices) {
 	}
 	root := s.AppCtx.RootDir()
 	svc, err := followup.New(followup.Deps{
-		Store:  &followUpStore{path: filepath.Join(root, followUpsFile)},
-		Timers: followUpTimers{p: &remindersPort{h: s.netaudit.Reminders}},
-		Runner: followUpRunner{s: s},
-		Sender: followUpSender{s: s},
+		Store:           &followUpStore{path: filepath.Join(root, followUpsFile)},
+		Timers:          followUpTimers{p: &remindersPort{h: s.netaudit.Reminders}},
+		Runner:          followUpRunner{s: s},
+		Sender:          followUpSender{s: s},
+		WorkspaceExists: workspaceChecker(s),
 	})
 	if err != nil {
 		logging.Warn("follow-ups disabled: the saved follow-ups could not be read", "error", err)
@@ -162,4 +163,12 @@ func (p followUpPort) Fire(ctx context.Context, ref string) error {
 		return stacksdk.Errorf(stacksdk.CodeUnavailable, "the run could not be started now")
 	}
 	return stacksdk.Errorf(stacksdk.CodeInternal, "the follow-up could not be started")
+}
+
+// workspaceChecker lets the service refuse a follow-up for a workspace that is not there; with no storage it checks nothing.
+func workspaceChecker(s *AppServices) func(string) bool {
+	if s.persistence == nil {
+		return nil
+	}
+	return s.persistence.WorkspaceExists
 }
