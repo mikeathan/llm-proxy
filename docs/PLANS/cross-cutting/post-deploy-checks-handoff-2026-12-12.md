@@ -13,7 +13,7 @@ evidence: Production journal and admin API read on vertex 2026-12-12 after v0.20
 
 ## Branch and commit state
 
-Branch `post-deploy-journal-checks-2026-12-12`, six commits ahead of `main` (`git log --oneline main..HEAD`), **not pushed, no PR**: the owner said no to pushing on 2026-12-12 and will say when. Content: docs, the service template, and one comment fix in `backend/internal/core/assistant/tool_exec.go` (the stale "~8KB" cap comment). No behavior changed. Merge after #442 (deployed as v0.208.4).
+Branch `post-deploy-journal-checks-2026-12-12`, merged to `main` with #443 on 2026-12-12 (the owner deployed it). Content: docs, the service template, and one comment fix in `backend/internal/core/assistant/tool_exec.go` (the stale "~8KB" cap comment). No behavior changed. Merge after #442 (deployed as v0.208.4).
 
 ## Agenda follow-ups slice (2026-12-12, committed as e68cff09 on this branch)
 
@@ -42,10 +42,10 @@ Decided at the owner's request by the advisor review; the General-profile eval i
 
 ## Left, in order
 
-0. **Attention policy, before merge:** (a) the live check on vertex, **not run**: Settings -> Attention on, a `notify_user` from an automation in quiet hours, read `attention.json`, wait for the digest; (b) the owner to confirm follow-up answers go through the policy (chosen by the agent, not asked: flip by removing the gate in `followUpSender.Send`, `internal/app/followups.go`).
+0. **Attention policy, after deploy (merged in #443):** (a) the live check on vertex, **not run**: Settings -> Attention on, a `notify_user` from an automation in quiet hours, read `attention.json`, wait for the digest; (b) the owner to confirm follow-up answers go through the policy (chosen by the agent, not asked: flip by removing the gate in `followUpSender.Send`, `internal/app/followups.go`).
 
 1. **Newsroom hourly watch timeouts (roadmap step 11).** Intermittent: failed at 07:50 and 08:50, clean at 09:49 to 14:50+. Read the journal after each hourly run: `journalctl -u llm-proxy --since "<time>" | grep "stack model call"`. A failure now carries `content_chars` and `reasoning_chars`: reasoning above 0 means the model thinks despite the zero budget; a large content count means an endless answer. Needs: a failure to occur.
-2. **Push and PR** the branch when the owner says.
+2. ~~Push and PR~~ done: merged and deployed as #443.
 3. **Next work: ask the owner (see below).** Nothing else is queued that needs no decision.
 
 ## Traps found

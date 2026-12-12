@@ -245,6 +245,34 @@ func TestAdminConfigHandler_ReturnsMemoryHotDefaults(t *testing.T) {
 	}
 }
 
+// The saved attention rules come back in the config view, so Settings shows the policy as on after a reload; nothing saved means no block (off).
+func TestAdminConfigHandler_ReturnsTheSavedAttentionRules(t *testing.T) {
+	saved := models.AttentionConfig{Enabled: true, QuietStart: "23:00", Budget: 4}
+	for _, tc := range []struct {
+		name     string
+		settings models.UserSettings
+		want     *models.AttentionConfig
+	}{
+		{"saved rules are returned", models.UserSettings{Attention: &saved}, &saved},
+		{"nothing saved is absent", models.UserSettings{}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := newSystemHandlers(&mocks.MockAdminService{GetSettingsFunc: func() models.UserSettings { return tc.settings }})
+			rr := httptest.NewRecorder()
+			handler.AdminConfigHandler(rr, httptest.NewRequest(http.MethodGet, "/admin/api/config", nil))
+			var resp struct {
+				Attention *models.AttentionConfig `json:"attention"`
+			}
+			if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if (resp.Attention == nil) != (tc.want == nil) || (tc.want != nil && *resp.Attention != *tc.want) {
+				t.Fatalf("attention = %+v, want %+v", resp.Attention, tc.want)
+			}
+		})
+	}
+}
+
 // The config view carries the resolved agent settings, so the UI shows the adaptive result cap as on when nothing is saved.
 func TestAdminConfigHandler_ReturnsAgentSettings(t *testing.T) {
 	for _, tc := range []struct {

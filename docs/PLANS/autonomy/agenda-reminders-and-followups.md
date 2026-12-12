@@ -142,12 +142,11 @@ schedules a follow-up …). Exceeding a limit returns a tool error the agent mus
 - **Non-goal:** calendar sync (a future MCP preset), location-based reminders.
 
 ## Remaining Work
-**Re-read against the code 2026-12-12:** snooze is built for both (SPEC-011 1.8 and 1.9, `stacks/reminders`, `core/followup`); recurring runs stay automations (D2) and a follow-up is one-off by design (ADR-0117), so "`action: run` beyond a one-off" is not wanted. Built 2026-12-12 (SPEC-007 1.28): the run-lane kind `followup` (D4) and a recorded `RunReason` (history only, never prompted). Attention-policy routing was built the same day (ADR-0137, off by default). Open now: the Agenda/Today UI, and a `RunReason` rendered into a prompt only when a second producer (goal tick, event trigger) needs it.
+**Re-read against the code 2026-12-12:** snooze is built for both (SPEC-011 1.8 and 1.9, `stacks/reminders`, `core/followup`); recurring runs stay automations (D2) and a follow-up is one-off by design (ADR-0117), so "`action: run` beyond a one-off" is not wanted. Built 2026-12-12 (SPEC-007 1.28): the run-lane kind `followup` (D4) and a recorded `RunReason` (history only, never prompted). Attention-policy routing was built the same day (ADR-0137, off by default). Built 2026-12-12 (the UI slice): no new Agenda page, since `/reminders` already is one (ADR-0089; autonomy-ux-design Phase 0); the `reminders` dashboard card now lists waiting and running follow-ups with the reminders (`utils/reminders/agenda.ts`, read-only per ADR-0064), and the run details show **Why it ran** from the recorded `RunReason`. The calendar strip is not built. Open now: owner sign-off on the information architecture, and a `RunReason` rendered into a prompt only when a second producer (goal tick, event trigger) needs it.
 
 Delivered: reminders (Phase 2 for `action: message`, the reminder tools of Phase 3), and one-off follow-ups: ADR-0117's core
 `followup` service, the `schedule_followup` tool and the Follow-ups section of the Reminders page (#379, v0.175.0; the 15-minute
-edge fixed in v0.183.2). Remaining: Phase 0–1 (`RunReason`), `action: run` beyond a one-off check, snooze, the Agenda/Today UI
-(Phase 4, after the UX design), attention-policy routing of delivery, and the SPEC-007 lane kind. Owed on vertex (from the
+edge fixed in v0.183.2). (That list was overtaken: `RunReason`, snooze, the lane kind and attention routing were built later; see the first paragraph above.) Owed on vertex (from the
 follow-ups handoff, harvested 2026-12-09): one "check again in 15 minutes" request must be listed `open` after v0.183.2; the
 vertex workspace id is `workspace-1` (a test chat sent to `1` failed when due), and the test chats `fu-test*` are still there.
 ADR-0113 to 0115 are still `proposed`: owner call.

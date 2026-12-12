@@ -11,3 +11,8 @@ export const attentionTimezoneHint = (zone: string | undefined): string =>
   zone ? `Times are in ${zone}, the timezone set under Reminders.` : 'Times are in UTC, because no timezone is set under Reminders. Set it there if you want your own clock.'
 
 export const ATTENTION_DEFAULTS = { quiet_start: '22:00', quiet_end: '07:30', budget: 6, digest_at: '08:00', urgent_cap: 2 } as const
+
+// The held list under the rules: shown only while the policy is on and something waits, as plain words.
+export const ATTENTION_HELD_TITLE = 'Waiting for the digest'
+export const attentionHeldLead = (count: number, digestAt: string): string => `${count} ${count === 1 ? 'message' : 'messages'} waiting. They arrive together at ${digestAt}.`
+export const attentionHeldCount = (n: number): string => (n > 1 ? `${n} like this` : '')

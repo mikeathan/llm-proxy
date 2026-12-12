@@ -1,0 +1,20 @@
+// GET /admin/api/attention/held (SPEC-009 1.21): what the attention policy keeps for the digest.
+export interface HeldNotice {
+  source: string
+  topic?: string
+  body: string
+  connector?: string
+  by_name?: boolean
+  // In plain words: "quiet hours", "daily limit", "low priority", "night limit".
+  reason: string
+  // RFC 3339, UTC.
+  held_at: string
+  count: number
+}
+
+export interface HeldList {
+  enabled: boolean
+  // HH:MM on the owner's clock.
+  digest_at: string
+  items: HeldNotice[]
+}

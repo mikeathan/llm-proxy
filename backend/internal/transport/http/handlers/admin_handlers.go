@@ -243,7 +243,9 @@ type adminConfigView struct {
 	Scheduler            *models.SchedulerConfig        `json:"scheduler,omitempty"`
 	Memory               models.MemoryHotDefaults       `json:"memory"`
 	Reminders            models.RemindersConfig         `json:"reminders"`
-	Agent                models.AgentConfig             `json:"agent"`
+	// Attention is absent until the owner saves rules: off, and nothing to show.
+	Attention *models.AttentionConfig `json:"attention,omitempty"`
+	Agent     models.AgentConfig      `json:"agent"`
 }
 
 type adminSystemView struct {

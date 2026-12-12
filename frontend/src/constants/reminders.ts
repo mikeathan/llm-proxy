@@ -38,6 +38,8 @@ export const REMINDER_SNOOZE_CHOICES = [
 export const REMINDER_SNOOZE_PROMPT = 'Snooze…'
 
 // Follow-ups: notes the assistant left for itself (ADR-0117). The section appears only while there is one.
+// In a read-only list that mixes both kinds, the cue that a row is the assistant's own note and not a reminder the owner set.
+export const FOLLOWUP_KIND_CUE = 'Assistant follow-up'
 export const FOLLOWUPS_TITLE = 'Follow-ups'
 export const FOLLOWUPS_HINT = 'Things the assistant will look into again by itself. It runs with the access that chat had, never more, and tells you what it finds.'
 export const FOLLOWUP_TAG: Record<FollowUpStatus, { state: StatusState; label: string }> = {

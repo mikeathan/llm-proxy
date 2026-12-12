@@ -2,9 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import RemindersPanel from '../../../components/reminders/RemindersPanel.vue'
 import { ReminderService } from '../../../services/reminders/reminderService'
+import { FollowUpService } from '../../../services/reminders/followUpService'
 import type { ReminderItem, ReminderList } from '../../../types/reminders'
+import type { FollowUpItem } from '../../../types/followups'
 
 vi.mock('../../../services/reminders/reminderService', () => ({ ReminderService: { list: vi.fn() } }))
+vi.mock('../../../services/reminders/followUpService', () => ({ FollowUpService: { list: vi.fn() } }))
+
+const followUp = (over: Partial<FollowUpItem>): FollowUpItem => ({ id: 'fu-1', workspace: 'workspace-1', task: 'Check the parcel', due_at: '2099-10-12T07:00:00Z', status: 'open', ...over })
 
 const item = (over: Partial<ReminderItem>): ReminderItem => ({
   id: 1, message: 'Call the bank', fire_at: '2099-10-12T08:00:00Z', timezone: 'Europe/London', connector: '', channel: 'telegram', status: 'scheduled', ...over,
@@ -30,6 +35,8 @@ enableAutoUnmount(afterEach)
 
 beforeEach(() => {
   vi.mocked(ReminderService.list).mockReset()
+  vi.mocked(FollowUpService.list).mockReset()
+  vi.mocked(FollowUpService.list).mockResolvedValue({ items: [] })
 })
 
 describe('RemindersPanel', () => {
@@ -79,5 +86,29 @@ describe('RemindersPanel', () => {
     const w = await mountFailing('failed to list reminders')
     expect(w.text()).toContain('failed to list reminders')
     expect(w.text()).not.toMatch(/no reminders/i)
+  })
+
+  it("shows the assistant's waiting follow-ups among the upcoming, soonest first, with no actions", async () => {
+    vi.mocked(FollowUpService.list).mockResolvedValue({ items: [followUp({ due_at: '2099-10-12T07:00:00Z' }), followUp({ id: 'fu-2', task: 'Old one', status: 'done', due_at: '2099-10-11T07:00:00Z' })] })
+    const w = await mountPanel({ open: [item({ fire_at: '2099-10-12T08:00:00Z' })], recent: [] })
+    const text = w.text()
+    expect(text).toContain('Check the parcel')
+    expect(text).not.toContain('Old one')
+    expect(text.indexOf('Check the parcel')).toBeLessThan(text.indexOf('Call the bank'))
+    expect(w.findAll('button')).toHaveLength(0)
+    expect(w.find('[data-test="followup-snooze"]').exists()).toBe(false)
+  })
+
+  it('is not empty when only a follow-up is waiting', async () => {
+    vi.mocked(FollowUpService.list).mockResolvedValue({ items: [followUp({})] })
+    const w = await mountPanel({ open: [], recent: [] })
+    expect(w.text()).toContain('Check the parcel')
+    expect(w.text()).not.toContain('No reminders')
+  })
+
+  it('still lists the reminders when the follow-ups cannot be read', async () => {
+    vi.mocked(FollowUpService.list).mockRejectedValue(new Error('down'))
+    const w = await mountPanel({ open: [item({})], recent: [] })
+    expect(w.text()).toContain('Call the bank')
   })
 })

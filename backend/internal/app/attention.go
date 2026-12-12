@@ -14,6 +14,7 @@ import (
 	"llm-proxy/internal/core/tools"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/storage"
+	"llm-proxy/internal/transport/http/handlers"
 	"llm-proxy/models"
 )
 
@@ -57,6 +58,14 @@ func (s *AppServices) StartAttention(ctx context.Context) {
 // AttentionGate is the policy as the dispatcher takes it for failure notices, or nil while there is none (a nil pointer inside the interface
 // would not be nil).
 func (s *AppServices) AttentionGate() automation.FailureGate {
+	if s.attention == nil {
+		return nil
+	}
+	return s.attention
+}
+
+// attentionView is the policy as the handlers read it, or nil while there is none (a nil *Service inside the interface would not be nil).
+func (s *AppServices) attentionView() handlers.AttentionView {
 	if s.attention == nil {
 		return nil
 	}

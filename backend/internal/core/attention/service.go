@@ -121,6 +121,24 @@ func New(d Deps) (*Service, error) {
 	return &Service{deps: d, st: st, wake: make(chan struct{}, 1)}, nil
 }
 
+// Status is what the policy shows the owner: whether it is on, when the digest goes out, and the messages waiting for it.
+type Status struct {
+	Enabled bool
+	// DigestAt is "HH:MM" on the owner's clock.
+	DigestAt string
+	// Held is a copy, oldest first; never nil.
+	Held []HeldNotice
+}
+
+// Status reads the policy for display. It copies under the lock and does no I/O.
+func (s *Service) Status() Status {
+	cfg := s.deps.Config()
+	s.mu.Lock()
+	held := append([]HeldNotice{}, s.st.Held...)
+	s.mu.Unlock()
+	return Status{Enabled: cfg.Enabled, DigestAt: cfg.Effective().DigestAt, Held: held}
+}
+
 // Reset forgets every held message and counter (a factory reset).
 func (s *Service) Reset() error {
 	s.mu.Lock()

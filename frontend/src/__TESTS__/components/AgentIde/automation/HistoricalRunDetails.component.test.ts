@@ -31,6 +31,17 @@ describe('HistoricalRunDetails', () => {
     document.body.innerHTML = ''
   })
 
+  it('says why a run nobody started by hand ran, and says nothing for an automation', () => {
+    const own = mountRun({ run: { ...RUN, reason: { kind: 'followup', summary: 'A follow-up the assistant set for itself', source_id: 'fu-1' } } })
+    expect(own.get('[data-test="run-reason"]').text()).toContain('A follow-up the assistant set for itself')
+    expect(mountRun().find('[data-test="run-reason"]').exists()).toBe(false)
+  })
+
+  it('falls back to the words for the kind, then a neutral line, when no summary was recorded', () => {
+    expect(mountRun({ run: { ...RUN, reason: { kind: 'followup' } } }).get('[data-test="run-reason"]').text()).toContain('follow-up')
+    expect(mountRun({ run: { ...RUN, reason: { kind: 'something-new' } } }).get('[data-test="run-reason"]').text()).toContain('Started by the assistant')
+  })
+
   it('shows a delivery warning on a run that otherwise completed', () => {
     const w = mountRun({ run: { ...RUN, error: '', warnings: ['report not delivered via tg: status 401'] } })
     expect(w.text()).toContain('Completed with warnings')
