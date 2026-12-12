@@ -173,6 +173,9 @@ func validateSystemUpdate(req models.SystemUpdatePayload) error {
 			return err
 		}
 	}
+	if err := req.Attention.Validate(); err != nil {
+		return err
+	}
 	return req.Reminders.Validate()
 }
 
@@ -238,6 +241,9 @@ func applySettingsFields(set *models.UserSettings, req models.SystemUpdatePayloa
 		next := *req.Reminders
 		next.Disabled = set.Reminders.Effective().Disabled
 		set.Reminders = &next
+	}
+	if req.Attention != nil {
+		set.Attention = req.Attention
 	}
 	if req.Agent != nil {
 		set.Agent = req.Agent

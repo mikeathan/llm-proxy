@@ -10,10 +10,11 @@ import StorageReportCard from "./StorageReportCard.vue";
 import BackupCard from "./BackupCard.vue";
 import { LOG_LEVELS } from "../../constants/api";
 import { useConfigDraftFields } from "../../composables/settings/useConfigDraftFields";
-import type { GlobalConfig, MemoryHotDefaults, SettingsTab } from "../../types/admin";
+import type { AttentionConfig, GlobalConfig, MemoryHotDefaults, SettingsTab } from "../../types/admin";
 import type { GeneralPanel } from "../../types/admin";
 import { GENERAL_PANEL_SECTION } from "../../constants/settings";
 import { SHIPPED_MEMORY_DEFAULTS } from "../../constants/memory";
+import { ATTENTION_COVERS_HINT, ATTENTION_DEFAULTS, ATTENTION_INTRO, attentionTimezoneHint } from "../../constants/attention";
 import { DELIVER_TO_HINT, TIMEZONE_HINT, UNKNOWN_TIMEZONE_ERROR, WEB_UI_LABEL } from "../../constants/reminders";
 import { defaultConnectorTypes, deliveryLabel, enabledConnectorTypes, withConnectorSkipped } from "../../utils/reminders/channels";
 import { browserTimeZone, isKnownTimeZone, knownTimeZones } from "../../utils/format/timezone";
@@ -69,6 +70,28 @@ const reminderDelivery = computed(() => deliveryLabel(defaultConnectorTypes(remi
 const timezoneError = computed(() => (isKnownTimeZone(reminderTimezone.value) ? undefined : UNKNOWN_TIMEZONE_ERROR));
 const TIMEZONE_LIST_ID = "reminder-timezones";
 const timezoneChoices = knownTimeZones();
+
+/** One attention rule as a v-model target; the section is written whole and an empty value is dropped so the default applies. */
+function attentionField<K extends keyof AttentionConfig>(key: K) {
+  return computed<AttentionConfig[K]>({
+    get: () => props.editConfig.attention?.[key],
+    set: (value) => {
+      const next: AttentionConfig = { ...props.editConfig.attention, [key]: value };
+      if (value === "" || value === 0 || value === undefined || value === null) delete next[key];
+      replaceConfig({ attention: next });
+    },
+  });
+}
+const attentionOn = computed<boolean>({
+  get: () => props.editConfig.attention?.enabled ?? false,
+  set: (enabled) => replaceConfig({ attention: { ...props.editConfig.attention, enabled } }),
+});
+const attentionZoneHint = computed(() => attentionTimezoneHint(props.editConfig.reminders?.timezone));
+const quietStart = attentionField("quiet_start");
+const quietEnd = attentionField("quiet_end");
+const digestAt = attentionField("digest_at");
+const budget = attentionField("budget");
+const urgentCap = attentionField("urgent_cap");
 
 const runLoggingEnabled = computed({
   get: () => props.editConfig.run_logging?.enabled ?? false,
@@ -153,6 +176,40 @@ const runLoggingEnabled = computed({
             <datalist :id="TIMEZONE_LIST_ID">
               <option v-for="zone in timezoneChoices" :key="zone" :value="zone"></option>
             </datalist>
+          </template>
+        </FormField>
+      </div>
+    </Panel>
+
+    <Panel v-show="show('attention')" title="Attention">
+      <p class="mb-4 mt-0 max-w-[64ch] text-[length:var(--text-small)] text-muted">{{ ATTENTION_INTRO }}</p>
+      <div class="mb-4" data-test="attention-switch">
+        <ToggleField v-model="attentionOn" label="Hold messages in quiet hours and keep to a daily limit" :hint="ATTENTION_COVERS_HINT" />
+      </div>
+      <div class="form-grid" data-test="attention-fields">
+        <FormField label="Quiet hours start" :hint="attentionZoneHint">
+          <template #default="{ id }">
+            <input :id="id" v-model="quietStart" type="time" :placeholder="ATTENTION_DEFAULTS.quiet_start" class="form-control font-mono" />
+          </template>
+        </FormField>
+        <FormField label="Quiet hours end" :hint="`Empty uses ${ATTENTION_DEFAULTS.quiet_end}. The same time as the start means no quiet hours.`">
+          <template #default="{ id }">
+            <input :id="id" v-model="quietEnd" type="time" class="form-control font-mono" />
+          </template>
+        </FormField>
+        <FormField label="Messages a day" :hint="`Beyond this the rest wait for the digest. Empty uses ${ATTENTION_DEFAULTS.budget}.`">
+          <template #default="{ id }">
+            <input :id="id" v-model.number="budget" type="number" min="1" max="1000" :placeholder="String(ATTENTION_DEFAULTS.budget)" class="form-control font-mono" />
+          </template>
+        </FormField>
+        <FormField label="Digest at" :hint="`When held messages arrive together. Empty uses ${ATTENTION_DEFAULTS.digest_at}.`">
+          <template #default="{ id }">
+            <input :id="id" v-model="digestAt" type="time" class="form-control font-mono" />
+          </template>
+        </FormField>
+        <FormField label="Urgent a night" :hint="`How many urgent messages may pass quiet hours in one night. Empty uses ${ATTENTION_DEFAULTS.urgent_cap}.`">
+          <template #default="{ id }">
+            <input :id="id" v-model.number="urgentCap" type="number" min="1" max="100" :placeholder="String(ATTENTION_DEFAULTS.urgent_cap)" class="form-control font-mono" />
           </template>
         </FormField>
       </div>

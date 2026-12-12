@@ -12,6 +12,7 @@ import (
 
 	"llm-proxy-stacks/sdk"
 
+	"llm-proxy/internal/core/attention"
 	"llm-proxy/internal/core/automation"
 	"llm-proxy/internal/core/followup"
 	"llm-proxy/internal/core/tools/followuptool"
@@ -134,6 +135,11 @@ func (f followUpSender) Send(ctx context.Context, text string) error {
 	c := communicationTools(f.s.toolProvider)
 	if c == nil {
 		return nil // no connector is set up: the answer is on the Reminders page
+	}
+	if f.s.attention != nil {
+		// An answer is the assistant's own message: a normal one, held for the digest in quiet hours when the owner turned the policy on.
+		_, err := f.s.attention.Submit(ctx, attention.Notice{Source: "follow-up", Urgency: attention.UrgencyNormal, Body: text, Plain: true})
+		return err
 	}
 	return c.NotifyAllPlain(ctx, text, "")
 }

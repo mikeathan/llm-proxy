@@ -59,7 +59,7 @@ export const SETTINGS_GROUP_IDS = ['general', 'safety', 'connectors', 'appearanc
 export type SettingsGroupId = (typeof SETTINGS_GROUP_IDS)[number]
 
 // The panels of Settings · General (each belongs to one of its sections, constants/settings.ts).
-export const GENERAL_PANELS = ['memory', 'reminders', 'storage', 'logging'] as const
+export const GENERAL_PANELS = ['memory', 'reminders', 'attention', 'storage', 'logging'] as const
 export type GeneralPanel = (typeof GENERAL_PANELS)[number]
 
 // One Settings tab: its sections are the `/settings/<section>` routes it covers.
@@ -389,6 +389,20 @@ export interface GlobalConfig {
   memory?: MemoryHotDefaults
   // Where reminders go and which timezone chat-app reminders use.
   reminders?: RemindersConfig
+  // When the assistant may message you on its own (quiet hours, a daily limit, a digest). Absent = off.
+  attention?: AttentionConfig
+}
+
+export interface AttentionConfig {
+  enabled?: boolean
+  // "HH:MM" on the owner's clock (the Reminders timezone); empty = the default.
+  quiet_start?: string
+  quiet_end?: string
+  // Messages a day before the rest wait for the digest; 0 or absent = the default.
+  budget?: number
+  digest_at?: string
+  // Urgent messages that may pass one night's quiet hours; 0 or absent = the default.
+  urgent_cap?: number
 }
 
 export interface RemindersConfig {

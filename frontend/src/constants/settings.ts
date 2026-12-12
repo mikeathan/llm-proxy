@@ -29,6 +29,7 @@ export const SETTINGS_SECTION_LABELS: Record<SettingsTab, string> = {
 export const GENERAL_PANEL_SECTION: Record<GeneralPanel, SettingsTab> = {
   memory: "memory",
   reminders: "memory",
+  attention: "memory",
   storage: "storage",
   logging: "storage",
 }

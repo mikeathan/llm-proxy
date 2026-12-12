@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"llm-proxy/internal/core/attention"
 	"llm-proxy/internal/core/egress"
 	"llm-proxy/internal/core/followup"
 	"llm-proxy/internal/core/netaudit"
@@ -263,6 +264,7 @@ func (c *Container) BuildAppServices() *AppServices {
 	s.wireAuth(c.Core.AppCtx.dataMgr.RootDir())
 	c.watchConnectorConfig(s)
 	c.initReminders(s)
+	c.initAttention(s)
 	c.initFollowUps(s)
 	c.initGrantedFolders(s)
 	c.initProcessTool(s)
@@ -542,6 +544,8 @@ type AppServices struct {
 	Reminders *remindersPort
 	// followups keeps the assistant's notes to itself and runs them when their timer (held by the Reminders stack) comes due; nil when the stack is missing.
 	followups *followup.Service
+	// attention is the policy that decides whether a proactive message is delivered now or held for the digest; nil when its saved state could not be read.
+	attention *attention.Service
 	// subRunner runs delegated tasks. The runner keeps its own copy of these services taken before this is set, so a
 	// child run has none: delegation is one level deep by construction.
 	subRunner assistantPkg.SubRunner
@@ -802,6 +806,10 @@ func (c *Container) BuildDispatcher(svc handlers.AssistantService) (*automation.
 	var opts []automation.Option
 	if comm := communicationTools(svc.ToolProvider()); comm != nil {
 		opts = append(opts, automation.WithNotifier(connectorNotifier{comm: comm}))
+	}
+	// Failure notices go through the attention policy (off by default, so unchanged until the owner turns it on); reports do not.
+	if g, ok := svc.(interface{ AttentionGate() automation.FailureGate }); ok && g.AttentionGate() != nil {
+		opts = append(opts, automation.WithFailureGate(g.AttentionGate()))
 	}
 	// An audit waits on its scan, so its run may take longer than other automations'.
 	opts = append(opts, automation.WithProfileTimeout(netaudit.AuditorProfileID, netaudit.AuditRunCap))

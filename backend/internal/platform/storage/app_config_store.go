@@ -120,6 +120,7 @@ func appConfigToUserSettings(cfg models.AppConfig) models.UserSettings {
 		Memory:         cfg.Memory,
 		Scheduler:      cfg.Scheduler,
 		Reminders:      cfg.Reminders,
+		Attention:      cfg.Attention,
 		Agent:          cfg.Agent,
 		RunOutput:      cfg.RunLogging,
 	}
@@ -132,6 +133,7 @@ func applyUserSettingsToAppConfig(cfg *models.AppConfig, set models.UserSettings
 	cfg.Memory = set.Memory
 	cfg.Scheduler = set.Scheduler
 	cfg.Reminders = set.Reminders
+	cfg.Attention = set.Attention
 	cfg.Agent = set.Agent
 	cfg.RunLogging = set.RunOutput
 }

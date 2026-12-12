@@ -81,6 +81,7 @@ type UserSettings struct {
 	Scheduler      *SchedulerConfig         `yaml:"scheduler,omitempty" json:"scheduler,omitempty"`
 	RunOutput      *RunLoggingConfig        `yaml:"run_logging,omitempty" json:"run_logging,omitempty"`
 	Reminders      *RemindersConfig         `yaml:"reminders,omitempty" json:"reminders,omitempty"`
+	Attention      *AttentionConfig         `yaml:"attention,omitempty" json:"attention,omitempty"`
 	Agent          *AgentConfig             `yaml:"agent,omitempty" json:"agent,omitempty"`
 }
 
@@ -427,5 +428,6 @@ type SystemUpdatePayload struct {
 	Scheduler            *SchedulerConfig        `json:"scheduler,omitempty"`
 	Memory               *MemoryHotDefaults      `json:"memory,omitempty"`
 	Reminders            *RemindersConfig        `json:"reminders,omitempty"`
+	Attention            *AttentionConfig        `json:"attention,omitempty"`
 	Agent                *AgentConfig            `json:"agent,omitempty"`
 }

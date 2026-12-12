@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"llm-proxy/internal/core/attention"
 	"llm-proxy/models"
 )
 
@@ -341,5 +342,73 @@ func TestDispatcher_DeliveryWarningUsesTheShortReason(t *testing.T) {
 	want := "report not delivered via tg: telegram rejected the bot token (HTTP 401)"
 	if run := lastRun(t, d); run == nil || len(run.Warnings) != 1 || run.Warnings[0] != want {
 		t.Fatalf("warnings = %v, want [%q]", run.Warnings, want)
+	}
+}
+
+// fakeGate is the attention policy as the dispatcher sees it.
+type fakeGate struct {
+	out attention.Outcome
+	err error
+	got []attention.Notice
+}
+
+func (g *fakeGate) Submit(_ context.Context, n attention.Notice) (attention.Outcome, error) {
+	g.got = append(g.got, n)
+	return g.out, g.err
+}
+
+// With the policy on, a failure notice is a normal message named by its automation, sent by the connector's configured name; the
+// direct notifier is not used for it.
+func TestDispatcher_FailureNoticeGoesThroughTheGate(t *testing.T) {
+	n := &fakeNotifier{}
+	g := &fakeGate{out: attention.Delivered}
+	d, entry := newNotifyDispatcher(t, &scriptedExecutor{err: errors.New("model exploded")}, n, &models.NotifyConfig{Connector: "tg"})
+	d.failureGate = g
+	_ = d.executeAutomation(context.Background(), entry, "")
+	if len(n.sent) != 0 {
+		t.Fatalf("the notifier must not be used when a gate is set: %q", n.sent)
+	}
+	if len(g.got) != 1 {
+		t.Fatalf("notices %+v", g.got)
+	}
+	got := g.got[0]
+	if got.Urgency != attention.UrgencyNormal || got.Source != "automation:ws/nightly" || got.Topic != "automation:ws/nightly" || got.Connector != "tg" || !got.ByName || !strings.Contains(got.Body, "nightly") {
+		t.Fatalf("notice %+v", got)
+	}
+}
+
+// A held failure notice still uses up the hour's one notice, so a failing automation does not queue a new one every run; a notice the
+// gate could not deliver gives the reservation back.
+func TestDispatcher_HeldFailureNoticeKeepsTheCooldown(t *testing.T) {
+	g := &fakeGate{out: attention.Held}
+	d, entry := newNotifyDispatcher(t, &scriptedExecutor{err: errors.New("down")}, &fakeNotifier{}, &models.NotifyConfig{Connector: "tg"})
+	d.failureGate = g
+	_ = d.executeAutomation(context.Background(), entry, "")
+	_ = d.executeAutomation(context.Background(), entry, "")
+	if len(g.got) != 1 {
+		t.Fatalf("a held notice must keep the cooldown, got %d submissions", len(g.got))
+	}
+
+	g2 := &fakeGate{err: errors.New("telegram down")}
+	d2, entry2 := newNotifyDispatcher(t, &scriptedExecutor{err: errors.New("down")}, &fakeNotifier{}, &models.NotifyConfig{Connector: "tg"})
+	d2.failureGate = g2
+	_ = d2.executeAutomation(context.Background(), entry2, "")
+	_ = d2.executeAutomation(context.Background(), entry2, "")
+	if len(g2.got) != 2 {
+		t.Fatalf("a failed delivery must give the reservation back, got %d submissions", len(g2.got))
+	}
+}
+
+// Reports are not failure notices: they keep going straight to the notifier even with the gate set.
+func TestDispatcher_ReportsBypassTheGate(t *testing.T) {
+	n := &fakeNotifier{}
+	g := &fakeGate{out: attention.Held}
+	d, entry := newNotifyDispatcher(t, &scriptedExecutor{report: "| Item | Source |\n|---|---|\n| X | https://example.com/x |\n"}, n, &models.NotifyConfig{Connector: "tg"})
+	d.failureGate = g
+	if err := d.executeAutomation(context.Background(), entry, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.sent) != 1 || len(g.got) != 0 {
+		t.Fatalf("report sent %d, gate saw %d", len(n.sent), len(g.got))
 	}
 }

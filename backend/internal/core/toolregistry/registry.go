@@ -14,6 +14,8 @@ import (
 
 	"llm-proxy/internal/core"
 	"llm-proxy/internal/core/assistant/guardrails"
+	"llm-proxy/internal/core/assistant/prompts"
+	"llm-proxy/internal/core/attention"
 	"llm-proxy/internal/core/capabilities"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/tools"
@@ -129,13 +131,15 @@ type LocalToolRegistry struct {
 	fixes         map[string]string
 	Terminal      *tools.TerminalTools
 	Communication *tools.CommunicationTools
-	Search        *tools.InternetTools
-	FileSystem    *tools.FileSystemTools
-	Network       *tools.NetworkTools
-	Memory        *tools.MemoryToolProvider
-	Journal       *tools.AutomationJournalTools
-	Reminders     *tools.ReminderTools
-	Sessions      *tools.SessionSearchTools
+	// Attention, when set, is the gate notify_user's message passes (the attention policy). Nil sends it at once, as always.
+	Attention  AttentionGate
+	Search     *tools.InternetTools
+	FileSystem *tools.FileSystemTools
+	Network    *tools.NetworkTools
+	Memory     *tools.MemoryToolProvider
+	Journal    *tools.AutomationJournalTools
+	Reminders  *tools.ReminderTools
+	Sessions   *tools.SessionSearchTools
 	// Areas builds the capability panel for the chat's workspace, as the tools this chat is shown allow it; the capabilities tool answers
 	// from it by area (ADR-0107). Nil when the app has not wired it: the tool then lists every tool, as before.
 	Areas func(ctx context.Context) (capabilities.Panel, error)
@@ -177,6 +181,11 @@ func NewLocalToolRegistry(
 	}
 	r.registerAll()
 	return r
+}
+
+// AttentionGate is the attention policy as notify_user sees it: it delivers the notice now or holds it for the digest.
+type AttentionGate interface {
+	Submit(ctx context.Context, n attention.Notice) (attention.Outcome, error)
 }
 
 // ToolHandler is a function that executes a local tool.
@@ -671,6 +680,18 @@ func (r *LocalToolRegistry) registerCommunicationTools() {
 	}) (any, error) {
 		if r.Communication == nil {
 			return nil, fmt.Errorf("communication tools not configured")
+		}
+		// The policy gates what the assistant sends on its own (automation and follow-up runs). A turn with the owner in the chat is a direct
+		// reply to them, so it is never held.
+		if r.Attention != nil && models.IsUnattendedRun(ctx) {
+			out, err := r.Attention.Submit(ctx, attention.Notice{Source: "agent", Urgency: attention.UrgencyNormal, Body: args.Message, Connector: args.Connector})
+			if err != nil {
+				return nil, err
+			}
+			if out == attention.Held {
+				return prompts.NotifyHeldResult, nil
+			}
+			return "Notification sent successfully", nil
 		}
 		if err := r.Communication.NotifyAll(ctx, args.Message, args.Connector); err != nil {
 			return nil, err
