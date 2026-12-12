@@ -71,3 +71,30 @@ func TestHints_WeeklyReviewNamesOnlyWhatCanBeRead(t *testing.T) {
 		t.Errorf("only the sources shown are named: %q", got)
 	}
 }
+
+// The lines for the web and memory carry sentences the one tool can answer, and a line that is off carries none (it is not offered at all).
+func TestHints_WebAndMemoryLinesOfferSentencesOfTheirOwn(t *testing.T) {
+	p := BuildPanel(Facts{Workspace: "ws", Visible: visibleAll()})
+	for area, label := range map[string]string{"web": "Search the web", "memory": "Recall what I remember"} {
+		it := item(t, p, area, label)
+		if len(it.More) < 2 || len(it.More) > maxHints {
+			t.Errorf("%s: %d sentences", label, len(it.More))
+		}
+		for _, m := range it.More {
+			if m.Say == it.Try || strings.Contains(m.Say, "http") {
+				t.Errorf("%s: %q repeats the first or carries an address", label, m.Say)
+			}
+		}
+	}
+	if got := hintSays(item(t, p, "web", "Read a web page")); !strings.Contains(got, "Summarise this page") {
+		t.Errorf("read a page: %q", got)
+	}
+	off := BuildPanel(Facts{Workspace: "ws", Visible: map[string]bool{}})
+	for _, a := range off.Areas {
+		for _, it := range a.Items {
+			if it.Status != StatusReady && len(it.More) > 0 {
+				t.Errorf("%s is %s and still offers sentences", it.Label, it.Status)
+			}
+		}
+	}
+}

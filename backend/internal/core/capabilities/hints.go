@@ -45,6 +45,10 @@ var (
 		hintIf{say: "Do I need a jacket tomorrow?"},
 		hintIf{say: "Remind me tomorrow at 7 to check the weather", needs: []string{models.ToolScheduleReminder}},
 	)
+	// A line that ends in a space is finished by the owner, so each of these asks for something the one tool can answer on its own.
+	searchHints    = fixedHints("What is the latest news about ", "Search the web and tell me which is better: ")
+	fetchHints     = fixedHints("Summarise this page in three bullet points: ", "Read this page and list the dates it mentions: ")
+	recallHints    = fixedHints("What do you remember about me?", "What do you remember about this workspace?")
 	hostCheckHints = fixedHints("What on this computer is different from the audit's first look?")
 	radioHints     = fixedHints(
 		"Are there devices nearby that I do not know?",
