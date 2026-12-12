@@ -1,7 +1,7 @@
 ---
 id: SPEC-007
 title: Automation Dispatcher
-version: "1.29"
+version: "1.30"
 status: stable
 last_updated: 2026-12-12
 constitution_references: []
@@ -13,6 +13,17 @@ supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
 
 ## Changelog
 
+- **1.30 (2026-12-12)** — **Event triggers** (ADR-0139). Three trigger types start a run from an event, not a clock: `after` (`value` = `<automation>` or
+  `<automation>:completed|failed|any`; the named automation of the same workspace finished), `file` (`value` = `folder/pattern`, e.g. `inbox/*.pdf`; a file
+  arrived) and `watch` (`value` = an https address, `every` = a Go duration of at least 5 minutes; the page text changed). They are validated like any trigger
+  (400 before anything is saved; a loop or a chain of more than 5 automations is refused with the loop named; `file` takes a path inside the workspace with no `..`,
+  wildcards only in the last step; `watch` takes https only). They have no `next_run_at`, `skip_if_busy` does not apply to them (an event is queued, never
+  dropped: the lane keeps one pending rerun), and the schedule preview reports them valid with no runs. The list carries `trigger_every` for a watch. A run an
+  event started records `reason` (`kind` `after`, `file` or `watch`, a fixed-wording summary, `source_id` = the automation that finished or the one watching), never
+  in the prompt. `file`: the folder is looked at every 5 s, a file counts once its size and time held still between two looks, a run claims the complete files
+  present when it starts and files them away when it ends (`done/`, or `failed/` when the run failed; a stopped run leaves them), and its task gets one fixed
+  paragraph naming the folder. `watch`: the address is read through the guarded network path with no model; a hash of the text is stored in the workspace's
+  metadata folder, the first look only stores it, and a failed look never fires. What changed is not handed to the run: the task reads the page itself.
 - **1.29 (2026-12-12)** — **A run keeps the tokens its provider reported** (cost ledger Phase 1). `run-meta.json` gains `prompt_tokens`, `completion_tokens`, `cached_tokens` and an `AutomationRun` history entry gains `tokens: {prompt, completion, cached}`, each the provider's own count summed over the run's LLM calls (`usage.Tracker.ReportedUsage`/`ReportedCached`), for a failed run too. A provider that reports nothing leaves zeros, and the fields are then absent (`omitempty`/`omitzero`): old entries read unchanged. No estimate is ever stored here. Nothing in a prompt or a request changes.
 - **1.28 (2026-12-12)** — **A run records why it happened, and a follow-up has its own lane kind.** A history entry (`AutomationRun`) may carry `reason` (`kind`, `summary`, `source_id`; absent for a scheduled or manual automation, so their entries are unchanged). The only producer is a follow-up (ADR-0117): `kind: followup`, `source_id` the follow-up's id. The reason is recorded on a failed run too, and it is **never put in the run's prompt**: what the model reads is unchanged. A follow-up is admitted as run-lane kind `followup` (it was `automation`, decision D4 of the Agenda plan). The lane treats the two the same: `Kind.Preemptible()` is the one place that decides a run yields its slot to a chat and is queued again; only the label ("Follow-up") and the active-runs `kind` differ. A follow-up preempted by a chat is not reported as finished: its re-queued run reports once, and its task file stays until then.
 - **1.27 (2026-12-09)** — The dispatcher's JSON routes (workspace config, create workspace, write a task file, create or update an automation) read a body of at most 8 MiB and answer 413 above it; an unreadable body is still 400.

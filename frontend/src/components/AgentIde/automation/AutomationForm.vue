@@ -143,6 +143,7 @@ function applyDraft(key: string) {
   form.value.name = d.name;
   form.value.triggerType = d.trigger.type;
   form.value.triggerValue = d.trigger.value;
+  form.value.triggerEvery = "";
   form.value.allowedTools = [...d.tools];
   authoring.mode.value = "new";
   authoring.content.value = d.task;
@@ -159,6 +160,7 @@ async function applyPlaybookDefaults() {
   if (schedule) {
     form.value.triggerType = "cron";
     form.value.triggerValue = schedule;
+    form.value.triggerEvery = "";
   }
   if (scan) Object.assign(form.value, formFromScan(scan));
 }
@@ -219,6 +221,9 @@ const collision = computed(() => {
 
 // The server's reason when it says the chosen schedule is not valid (reported by the picker).
 const scheduleError = ref("");
+// A trigger that waits for an event, not a clock: it is never skipped when the model is busy (the server queues it instead).
+const EVENT_TRIGGERS: readonly string[] = ["after", "file", "watch"];
+const isEventTrigger = computed(() => EVENT_TRIGGERS.includes(form.value.triggerType));
 
 const missing = computed(() => {
   if (!selectedWorkspace.value) return "Choose a workspace.";
@@ -285,7 +290,7 @@ const handleSubmit = async () => {
 
   const payload: AutomationPayload = {
     name: data.name,
-    trigger: { type: data.triggerType, value: data.triggerValue },
+    trigger: { type: data.triggerType, value: data.triggerValue, ...(data.triggerType === "watch" ? { every: data.triggerEvery } : {}) },
     task_file: data.taskFile,
     strategy: data.strategy,
     model: data.model,
@@ -293,7 +298,7 @@ const handleSubmit = async () => {
     network_grant: data.networkGrant,
     memory_mode: data.memoryMode,
     notify: notifyFromForm(data),
-    skip_if_busy: data.triggerType !== "manual" && data.skipIfBusy,
+    skip_if_busy: data.triggerType !== "manual" && !EVENT_TRIGGERS.includes(data.triggerType) && data.skipIfBusy,
     journal: data.journal,
     profile: data.profile,
     // The update replaces the whole automation: a tool limit not sent back would be lost. None sent means every tool.
@@ -321,7 +326,7 @@ const review = computed(() => [
   ["Task file", writingTask.value ? (newTaskFile.value ? `${newTaskFile.value} (new file)` : "—") : form.value.taskFile || "—"],
   ["Model", form.value.model || "Workspace default"],
   [AGENT_LABEL, profileLabel(profiles.value, "automation", form.value.profile)],
-  ["Runs", triggerLabel({ trigger: form.value.triggerType, trigger_value: form.value.triggerValue })],
+  ["Runs", triggerLabel({ trigger: form.value.triggerType, trigger_value: form.value.triggerValue, trigger_every: form.value.triggerEvery })],
   ["Network", NETWORK_GRANT_LABEL[form.value.networkGrant] ?? form.value.networkGrant],
   ["Memory", memoryLabel(form.value.memoryMode)],
   ["Delivery", deliveryLabel(notifyFromForm(form.value))],
@@ -514,15 +519,18 @@ const review = computed(() => [
         <SchedulePicker
           :type="form.triggerType"
           :value="form.triggerValue"
+          :every="form.triggerEvery"
           @update:trigger="
             form.triggerType = $event.type;
             form.triggerValue = $event.value;
+            form.triggerEvery = $event.every ?? '';
           "
           @update:error="scheduleError = $event"
         />
         <p v-if="form.triggerType === 'manual'" class="m-0 text-[length:var(--text-small)] text-muted">Runs only when started from this page, the list, or the API.</p>
+        <p v-if="isEventTrigger" class="m-0 text-[length:var(--text-small)] text-muted">Started by an event, so it is never skipped when the model is busy: it waits its turn.</p>
         <ToggleField
-          v-if="form.triggerType !== 'manual'"
+          v-if="form.triggerType !== 'manual' && !isEventTrigger"
           v-model="form.skipIfBusy"
           label="Skip a run if the model is busy"
           :hint="AUTOMATION_SKIP_BUSY_HINT"

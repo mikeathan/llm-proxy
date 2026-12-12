@@ -816,6 +816,10 @@ func (c *Container) BuildDispatcher(svc handlers.AssistantService) (*automation.
 	if pf, ok := svc.(interface{ RunPreflight() automation.Preflight }); ok {
 		opts = append(opts, automation.WithPreflight(pf.RunPreflight()))
 	}
+	// A watch trigger reads its address through the same guarded fetch the agent's own web tool uses: the guardrails, size cap and redirect checks apply.
+	if ltr := localRegistry(svc.ToolProvider()); ltr != nil && ltr.Network != nil {
+		opts = append(opts, automation.WithWatchFetcher(ltr.Network.FetchURL))
+	}
 	d, err := automation.NewDispatcher(automation.DispatcherDeps{
 		Persistence: svc.Persistence(),
 		Executor:    c.BuildTaskExecutor(svc),

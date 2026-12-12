@@ -4,7 +4,7 @@ date: 2026-10-04
 last_reviewed: 2026-10-04
 related_specs: [SPEC-001, SPEC-003, SPEC-004, SPEC-006, SPEC-007, SPEC-009]
 constitution_references: [I.4, II.2, II.10, II.12, II.13, II.14, V.1, V.2, V.3]
-related_plans: [autonomy-ux-design.md, ../ARCHIVE/autonomy/agenda-reminders-and-followups.md, attention-policy.md, cross-channel-conversations-and-remote-approvals.md, standing-goals.md, event-driven-triggers.md, ../memory/memory-consolidation.md]
+related_plans: [autonomy-ux-design.md, ../ARCHIVE/autonomy/agenda-reminders-and-followups.md, attention-policy.md, cross-channel-conversations-and-remote-approvals.md, standing-goals.md, ../ARCHIVE/autonomy/event-driven-triggers.md, ../memory/memory-consolidation.md]
 ---
 
 # Autonomous Assistant — Roadmap (umbrella)
@@ -51,7 +51,7 @@ this program is an **always-on personal assistant** that:
 | **RunReason** — "why did this run start?" (agenda item, event, goal tick, upstream run), passed into the run and rendered into its first message by one prompt template | `../ARCHIVE/autonomy/agenda-reminders-and-followups.md` (Phase 1) | event triggers, goals, chat-to-automation dry runs |
 | **Attention policy** — the single gate for every proactive message: quiet hours, interruption budget, urgency, digest, channel choice; plus the optional spend cap for autonomous work | `attention-policy.md` | reminders, goals, consolidation report, `notify_user`, automation notices |
 | **Owner identity + channel links** — "you" across web UI and Telegram; conversation continuity; remote approvals | `cross-channel-conversations-and-remote-approvals.md` | replying to reminders, steering goals from the phone, approving blocked actions |
-| **Event sources** — `file`, `watch`, `after` triggers | `event-driven-triggers.md` | automations, and goals that wait for "when X changes" |
+| **Event sources** — `file`, `watch`, `after` triggers | `../ARCHIVE/autonomy/event-driven-triggers.md` | automations, and goals that wait for "when X changes" |
 
 ## Glossary
 
@@ -98,7 +98,7 @@ are not checked against the owner's chat today (see the cross-channel plan, Phas
 
 | Plan | Relationship |
 |---|---|
-| `event-driven-triggers.md` (moved here from `automation/` on 2026-10-04) | Part of this program: the *event* half of "when does the assistant act". Reuses `RunReason` from the agenda plan |
+| `../ARCHIVE/autonomy/event-driven-triggers.md` (moved here from `automation/` on 2026-10-04) | Part of this program: the *event* half of "when does the assistant act". Reuses `RunReason` from the agenda plan |
 | `../automation/chat-to-automation.md` | Independent. Its draft can later also offer "make this a goal" (standing-goals Phase 5) |
 | `../orchestrator/cost-and-savings-ledger.md` | Supplies the spend data for the attention policy's autonomous spend cap |
 | `../cross-cutting/connector-auto-reply.md` | Amended: its fresh-session-per-message design is replaced by conversation continuity (cross-channel plan) |

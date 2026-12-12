@@ -1,7 +1,8 @@
 import type { Automation, AutomationJournal, SavedReports, AutomationRun, AgentState, DispatcherMetrics, TriggerResponse, RecordingMeta, RecordingStatus } from '../../types/dispatcher'
 import type { WorkspaceTree } from '../../types/workspace'
 import type { HeartbeatConfig, HeartbeatState } from '../../types/heartbeat'
-import type { AutomationPayload, TriggerType } from '../../types/automation'
+import type { AutomationPayload } from '../../types/automation'
+import type { TriggerValue } from '../../types/schedule'
 import type { SchedulePreview } from '../../types/schedule'
 import { get, post, put, del } from '../httpClient'
 import { encodeFilePath } from '../../utils/workspace/filePath'
@@ -114,7 +115,7 @@ export const DispatcherService = {
   },
 
   /** Whether a trigger is valid and when it would next run, read by the scheduler's own parser. Nothing is saved. */
-  async previewSchedule(trigger: { type: TriggerType; value: string }, count?: number): Promise<SchedulePreview> {
+  async previewSchedule(trigger: TriggerValue, count?: number): Promise<SchedulePreview> {
     return post<SchedulePreview>(`${BASE_URL}/schedule/preview`, { trigger, count })
   },
 

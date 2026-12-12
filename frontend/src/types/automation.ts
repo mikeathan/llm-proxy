@@ -15,8 +15,9 @@ export interface NotifyConfig {
   send_empty?: boolean
 }
 
-// TriggerType is the automation trigger kind (cron / interval / manual).
-export type TriggerType = 'cron' | 'interval' | 'manual'
+// TriggerType is the automation trigger kind: a clock (cron / interval), a person (manual) or an event
+// (after another automation, when a file arrives, when a page changes).
+export type TriggerType = 'cron' | 'interval' | 'manual' | 'after' | 'file' | 'watch'
 
 // TaskMode is where an automation's task comes from: a file already in the workspace, or text written in the
 // form (optionally started from a playbook) and saved as a new file.
@@ -26,7 +27,7 @@ export type TaskMode = 'existing' | 'new'
 // (POST …/workspaces/{ws}/automations, PUT …/automations/{name}).
 export interface AutomationPayload {
   name: string
-  trigger: { type: TriggerType; value: string }
+  trigger: { type: TriggerType; value: string; every?: string }
   task_file: string
   strategy: string
   model: string
@@ -53,6 +54,8 @@ export interface AutomationFormData {
   name: string
   triggerType: TriggerType
   triggerValue: string
+  // How often a watch trigger looks ("30m"); empty for every other trigger.
+  triggerEvery: string
   taskFile: string
   strategy: string
   model: string

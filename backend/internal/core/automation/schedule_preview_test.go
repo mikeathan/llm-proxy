@@ -45,10 +45,12 @@ func TestPreviewSchedule(t *testing.T) {
 			},
 		},
 		{name: "manual is valid with no runs", trigger: models.TriggerConfig{Type: models.TriggerManual}, count: 3, wantValid: true},
+		{name: "an event trigger is valid with no clock runs", trigger: models.TriggerConfig{Type: models.TriggerFile, Value: "inbox/*.pdf"}, count: 3, wantValid: true},
+		{name: "a bad event trigger says why", trigger: models.TriggerConfig{Type: models.TriggerFile, Value: "/etc"}, count: 3},
 		{name: "six fields are rejected", trigger: models.TriggerConfig{Type: models.TriggerCron, Value: "*/10 * * * * *"}, count: 3},
 		{name: "garbage is rejected", trigger: models.TriggerConfig{Type: models.TriggerCron, Value: "every day"}, count: 3},
 		{name: "empty cron is rejected", trigger: models.TriggerConfig{Type: models.TriggerCron}, count: 3},
-		{name: "unknown type is rejected", trigger: models.TriggerConfig{Type: "file", Value: "x"}, count: 3},
+		{name: "unknown type is rejected", trigger: models.TriggerConfig{Type: "bogus", Value: "x"}, count: 3},
 		{name: "negative interval is rejected", trigger: models.TriggerConfig{Type: models.TriggerInterval, Value: "-5m"}, count: 3},
 	}
 	for _, tt := range tests {

@@ -8,6 +8,10 @@ const (
 	TriggerCron     TriggerType = "cron"
 	TriggerInterval TriggerType = "interval"
 	TriggerManual   TriggerType = "manual"
+	// The event triggers (SPEC-007): they start a run when something happens, not on a clock.
+	TriggerAfter TriggerType = "after" // another automation of the workspace finished
+	TriggerFile  TriggerType = "file"  // a file matching a glob arrived in the workspace
+	TriggerWatch TriggerType = "watch" // an address's content changed
 )
 
 // Workspace File and Directory Constants
@@ -87,8 +91,10 @@ type WorkspaceTree struct {
 
 // TriggerConfig describes a trigger for an automation.
 type TriggerConfig struct {
-	Type  TriggerType `yaml:"type"  json:"type"`  // "cron" | "interval" | "manual"
-	Value string      `yaml:"value" json:"value"` // "*/5 * * * *" | "15m" | ""
+	Type  TriggerType `yaml:"type"  json:"type"`  // "cron" | "interval" | "manual" | "after" | "file" | "watch"
+	Value string      `yaml:"value" json:"value"` // "*/5 * * * *" | "15m" | "" | "nightly:completed" | "inbox/*.pdf" | "https://example.com/page"
+	// Every is how often a watch trigger looks (a Go duration, at least five minutes); it is unused by the other types.
+	Every string `yaml:"every,omitempty" json:"every,omitempty"`
 }
 
 // NetworkScope is the per-run agent network scope (plan D1/D8 grant model).
@@ -225,6 +231,14 @@ type RunTokens struct {
 
 // RunReasonFollowUp is the reason kind of a run the assistant scheduled for itself (ADR-0117).
 const RunReasonFollowUp = "followup"
+
+// The reason kinds of a run an event trigger started (SPEC-007). Their summaries are fixed wording that names only owner-chosen
+// words (an automation's name, a glob), never what a file or a page contained.
+const (
+	RunReasonAfter = "after"
+	RunReasonFile  = "file"
+	RunReasonWatch = "watch"
+)
 
 // RunReason is the recorded cause of a run: what kind of thing started it, a short fixed-wording summary and the id of
 // the record that did (a follow-up's id). It is recorded in the run history for the "why" view and is never put in the

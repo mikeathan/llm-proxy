@@ -4,7 +4,7 @@ date: 2026-10-04
 last_reviewed: 2026-10-04
 related_specs: [SPEC-001, SPEC-010, SPEC-007, SPEC-006, SPEC-004, SPEC-003]
 constitution_references: [II.7, II.10, II.13, III.2, III.3, V.2, V.3]
-related_plans: [autonomy-roadmap.md, ../ARCHIVE/autonomy/agenda-reminders-and-followups.md, attention-policy.md, cross-channel-conversations-and-remote-approvals.md, event-driven-triggers.md, ../unattended-run-safety-hardening.md, ../automation/chat-to-automation.md]
+related_plans: [autonomy-roadmap.md, ../ARCHIVE/autonomy/agenda-reminders-and-followups.md, attention-policy.md, cross-channel-conversations-and-remote-approvals.md, ../ARCHIVE/autonomy/event-driven-triggers.md, ../unattended-run-safety-hardening.md, ../automation/chat-to-automation.md]
 ---
 
 # Standing Goals — Give It an Outcome, It Decides What and When (milestone M4)
@@ -83,7 +83,7 @@ stored in SQLite and mirrored to `goals/<id>.md` in the workspace so you — and
 
 ### Event-driven waits
 Where a goal is "tell me when X changes", the agent may attach a `watch` event source
-(`event-driven-triggers.md`) to the goal instead of polling with ticks.
+(`../ARCHIVE/autonomy/event-driven-triggers.md`) to the goal instead of polling with ticks.
 
 ## Decisions for the user
 

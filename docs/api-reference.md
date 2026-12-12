@@ -319,6 +319,9 @@ A workspace's `assistant_profile` (workspace config `PUT`) and an automation's `
 | PUT | `/admin/api/dispatcher/workspaces/{workspace}/config` | Update workspace config (replaces the document). `assistant_memory` (`""` inherit, `"on"`, `"off"`) overrides the global assistant hot-memory default for this workspace's chats; any other value → 400 |
 | GET | `/admin/api/dispatcher/workspaces/{workspace}/live` | SSE event stream |
 | POST | `/admin/api/dispatcher/trigger/{workspace}/{automation}` | Trigger automation |
+
+An automation's `trigger` is `{type, value, every?}`: `cron`, `interval`, `manual`, or an event: `after` (value `name` or `name:completed\|failed\|any`), `file` (value `folder/pattern`) and `watch` (value an https address, `every` at least `5m`). The list answers `trigger`, `trigger_value` and, for a watch, `trigger_every`. A loop or a chain longer than 5 is a 400. See SPEC-007 1.30.
+
 | POST | `/admin/api/dispatcher/stop/{workspace}` | Stop automation |
 
 ### Workspace Files

@@ -24,6 +24,8 @@ func New(cfg models.TriggerConfig) (Trigger, error) {
 		return NewIntervalTrigger(cfg.Value)
 	case models.TriggerManual:
 		return NewManualTrigger()
+	case models.TriggerAfter, models.TriggerFile, models.TriggerWatch:
+		return newEventTrigger(cfg)
 	default:
 		return nil, fmt.Errorf("unknown trigger type: %q", cfg.Type)
 	}

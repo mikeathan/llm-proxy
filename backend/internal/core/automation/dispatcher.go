@@ -42,6 +42,12 @@ type Dispatcher struct {
 	// preflightNotices tells the operator once per reason that a run could not start.
 	preflightNotices reasonNoticeLimiter
 
+	// sources are the background watchers of the event triggers (file, watch); filePoll overrides how often a folder is looked at (tests).
+	sources eventSources
+	// watchFetch reads an address for a watch trigger (WithWatchFetcher); nil means watch triggers cannot start.
+	watchFetch WatchFetcher
+	filePoll   time.Duration
+
 	mu      sync.RWMutex
 	jobs    map[string]cron.EntryID // automationID -> cron.EntryID
 	metrics *DispatcherMetrics
@@ -135,6 +141,9 @@ func (c cronLogger) Error(err error, msg string, kv ...any) {
 }
 
 type Option func(*Dispatcher)
+
+// WithWatchFetcher gives watch triggers the guarded way to read an address.
+func WithWatchFetcher(f WatchFetcher) Option { return func(d *Dispatcher) { d.watchFetch = f } }
 
 // WithAutomationTimeout sets the base wall-clock cap for a single automation
 // run. The effective bound is max(this, the pinned model's timeout_minutes),

@@ -54,6 +54,8 @@ export interface Automation {
   strategy: string
   trigger: string
   trigger_value?: string
+  // How often a watch trigger looks, as a Go duration ("30m0s").
+  trigger_every?: string
   trigger_type?: string
   // When the scheduler will next fire it (RFC 3339, the server's clock); absent for a manual automation.
   next_run_at?: string
