@@ -701,7 +701,7 @@ and makes no network request outside the proxy's own origin.
   its details. A linked run no longer in the kept history says so. In the
   ledger and the run details, the automation and workspace names link to
   their pages.
-- **Settings** — global configuration by section (`/settings/<section>`), under four tabs: **General** (Agents, Memory & reminders,
+- **Settings** — global configuration by section (`/settings/<section>`), under four tabs: **General** (Agents, Memory, reminders & attention,
   Storage & logging, Stacks — each its own `/settings/<section>` page; the first three over one form, `/settings/agents` is the first; Stacks is the list that switches a stack back on, 2.81), **Safety** (Sandboxing, Sign-in &
   access, Limits & reset — the two halves of the security form, which stays one draft and one Save — and Agent Guardrails), **Connectors**
   (Communication, Search — SPEC-008) and **Appearance**. A tab opens its first section; a tab with several shows them as a second row.

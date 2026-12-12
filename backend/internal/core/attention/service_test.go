@@ -415,3 +415,58 @@ func TestStatusOfAnOffPolicyIsNotEnabledAndStillShowsTheDefaultDigestTime(t *tes
 		t.Fatalf("%+v", st)
 	}
 }
+
+func TestMuteHoldsNormalMessagesUntilItEndsAndUrgentPasses(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	ctx := context.Background()
+	until, err := r.svc.Mute(2 * time.Hour)
+	if err != nil || !until.Equal(at(t, "UTC", "2026-06-10 14:00")) {
+		t.Fatalf("until %v err %v", until, err)
+	}
+	if out, _ := r.svc.Submit(ctx, notice("quiet please")); out != Held {
+		t.Fatal("a normal message must be held while muted")
+	}
+	if out, _ := r.svc.Submit(ctx, Notice{Urgency: UrgencyUrgent, Body: "approve?"}); out != Delivered {
+		t.Fatal("an urgent message must pass a mute")
+	}
+	if got := r.svc.Status().MutedUntil; !got.Equal(until) {
+		t.Fatalf("status shows %v", got)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-10 14:01"))
+	if out, _ := r.svc.Submit(ctx, notice("after")); out != Delivered {
+		t.Fatal("a mute that has run out must not hold")
+	}
+	if !r.svc.Status().MutedUntil.IsZero() {
+		t.Fatal("an expired mute must not show")
+	}
+}
+
+func TestUnmuteAndTheMuteSurviveARestart(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	if _, err := r.svc.Mute(time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	again, err := New(Deps{Config: func() Config { return r.config }, Send: r.send.send, Store: r.store, Now: r.clock.now})
+	if err != nil || again.Status().MutedUntil.IsZero() {
+		t.Fatalf("the mute must be kept: %v", err)
+	}
+	if err := again.Unmute(); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := again.Submit(context.Background(), notice("x")); out != Delivered {
+		t.Fatal("after /unmute a normal message passes")
+	}
+}
+
+func TestMuteRefusesWhenThePolicyIsOffOrTheTimeIsOutOfRange(t *testing.T) {
+	off := newRig(t, Config{}, "2026-06-10 12:00")
+	if _, err := off.svc.Mute(time.Hour); !errors.Is(err, ErrPolicyOff) {
+		t.Fatalf("got %v", err)
+	}
+	on := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	for _, d := range []time.Duration{0, -time.Hour, MaxMute + time.Minute} {
+		if _, err := on.svc.Mute(d); err == nil {
+			t.Fatalf("%v must be refused", d)
+		}
+	}
+}

@@ -1,5 +1,5 @@
 import type { ConnectorConfig } from '../../types/admin'
-import { WEB_UI_LABEL } from '../../constants/reminders'
+import { IN_APP_CHANNEL, WEB_UI_LABEL } from '../../constants/reminders'
 
 /** The connector types that are switched on, once each, in the order they were configured. */
 export function enabledConnectorTypes(connectors: Record<string, ConnectorConfig> | undefined): string[] {
@@ -20,4 +20,9 @@ export function deliveryLabel(connectorTypes: string[]): string {
 export function withConnectorSkipped(skipped: string[] | undefined, type: string, receives: boolean): string[] {
   const rest = (skipped ?? []).filter((t) => t !== type)
   return receives ? rest : [...rest, type]
+}
+
+/** Where a reminder went, in the words the editor and Settings use: "Web UI" for the in-app channel, a connector type as it is. */
+export function channelName(channel: string): string {
+  return channel === IN_APP_CHANNEL ? WEB_UI_LABEL : channel
 }

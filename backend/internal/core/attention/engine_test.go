@@ -105,6 +105,8 @@ func TestDecideTable(t *testing.T) {
 		{"urgent passes the budget", UrgencyUrgent, Counters{Delivered: 9}, day, Deliver, ""},
 		{"urgent is capped at night", UrgencyUrgent, Counters{UrgentNight: 1}, night, Hold, ReasonNightCap},
 		{"the night cap does not apply by day", UrgencyUrgent, Counters{UrgentNight: 5}, day, Deliver, ""},
+		{"normal while muted", UrgencyNormal, Counters{Muted: true}, day, Hold, ReasonMuted},
+		{"urgent passes a mute", UrgencyUrgent, Counters{Muted: true}, day, Deliver, ""},
 		{"an unknown urgency reads as normal", Urgency("odd"), Counters{}, night, Hold, ReasonQuiet},
 	}
 	for _, c := range cases {

@@ -45,7 +45,8 @@ describe('RemindersPanel', () => {
     expect(w.text()).toContain('Call the bank')
     expect(w.text()).toContain('telegram')
     expect(w.text()).toContain('Standup')
-    expect(w.text()).toContain('in-app')
+    expect(w.text()).toContain('Web UI')
+    expect(w.text()).not.toContain('in-app')
     expect(w.text()).toContain('Every Monday at 09:00')
   })
 

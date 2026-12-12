@@ -72,3 +72,9 @@ Before picking anything, **ask the owner to list the next work to do**, in their
 2. Offer candidates only from open plans with no model-run gate: for example Memory Gaps P5 typed facts (`docs/PLANS/memory/memory-gaps-plan.md`), Admin / API authentication (`docs/PLANS/cross-cutting/admin-api-authentication.md`). Check each one's Remaining Work before naming it.
 3. Use the advisor before substantive work and before declaring done. Rule from the owner: **break nothing, make nothing slower to fix something else.** Git stays read-only except commits the owner asks for; never push without being told.
 4. When a task ends with work left, replace this handoff rather than adding a second one; delete it when its work is done.
+
+## Next session (2026-12-12, evening): attention slices
+
+Built, uncommitted on `main` (no branch made: AGENTS.md asks first): `/mute [hours|90m]` and `/unmute` (SPEC-009 1.22; `core/attention` `Mute`/`Unmute`, `core/commands/mute.go`, wired in `internal/app/commands.go`). Checks run: `go build ./...`, `go test ./...`, `go run ./tools/check-complexity/` (no new violation), `./scripts/check-agent-harness.sh` (pass). Not run: no live `/mute` on vertex (needs the deploy first).
+
+Left, in order: (1) re-read `GET /admin/api/attention/held` on vertex after the 08:00 digest (a quiet-hours notice must have been held for the check to mean anything); (2) the owner decides on the cost ledger plan (the spend cap's only blocker; nothing of it is built); (3) the owner decides presence routing ("the channel you used last"); (4) Autonomy UX Design phases 1 to 3 (the Today/Agenda screens, and the held-list card) need the owner's look at wireframes. First file to open: `docs/PLANS/autonomy/attention-policy.md` -> Remaining Work.
