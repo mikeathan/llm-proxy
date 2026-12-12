@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"llm-proxy/internal/core/tools"
 	"os"
 	"path/filepath"
 	"sync"
@@ -129,10 +130,22 @@ func (r followUpRunner) Run(_ context.Context, job followup.Job, done func(follo
 	}, func(res automation.OneOffResult) { done(followup.Outcome{Output: res.Report, Err: res.Err}) })
 }
 
+// safeFollowUpText is the one place a follow-up's text is checked before it leaves the machine: a run's error or answer can
+// carry a key (an address with a key in it, a token the model repeated). Key-shaped values are blanked; a stated credential
+// holds the whole text back, and the answer stays on the Reminders page.
+func safeFollowUpText(text string) string {
+	text = tools.RedactSecrets(text)
+	if tools.ContainsCredentialAssignment(text) {
+		return "A follow-up finished, but its text looked like it held a secret, so it was not sent. Open the Reminders page for it."
+	}
+	return text
+}
+
 // followUpSender tells the owner on every connector they enabled, as plain text.
 type followUpSender struct{ s *AppServices }
 
 func (f followUpSender) Send(ctx context.Context, text string) error {
+	text = safeFollowUpText(text)
 	c := communicationTools(f.s.toolProvider)
 	if c == nil {
 		return nil // no connector is set up: the answer is on the Reminders page

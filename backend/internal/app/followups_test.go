@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -110,5 +111,23 @@ func TestFollowUpPort_MapsTheServicesAnswersToTheStacksCodes(t *testing.T) {
 	app.followups = svc
 	if err := port.Fire(context.Background(), "fu-unknown"); !errors.As(err, &coded) || coded.Code != stacksdk.CodeNotFound {
 		t.Fatalf("unknown id: %v, want not found (the stack drops the timer)", err)
+	}
+}
+
+// The notice leaves the machine on the owner's connectors. A run's error or answer can carry a key (a URL with a key in its
+// query, a token the model repeated), so nothing secret-shaped is sent: key-shaped text is blanked, and a stated
+// credential holds the whole text back.
+func TestAFollowUpNoticeNeverCarriesASecret(t *testing.T) {
+	key := "sk-" + strings.Repeat("a1", 20)
+	got := safeFollowUpText("Follow-up: check\n\nIt could not be done this time. Get \"https://api.example/v1?key=" + key + "\": timeout\nOpen the assistant for more.")
+	if strings.Contains(got, key) || !strings.Contains(got, "[REDACTED]") || !strings.Contains(got, "timeout") {
+		t.Fatalf("a key-shaped value must be blanked and the rest kept: %q", got)
+	}
+	held := safeFollowUpText("Follow-up: check\n\nThe password is hunter2hunter2")
+	if strings.Contains(held, "hunter2") {
+		t.Fatalf("a stated credential must hold the text back: %q", held)
+	}
+	if plain := "Follow-up: check\n\nIt shipped on Friday."; safeFollowUpText(plain) != plain {
+		t.Fatal("an ordinary notice must go out unchanged")
 	}
 }
