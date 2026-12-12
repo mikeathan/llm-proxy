@@ -34,6 +34,8 @@ const (
 	MaxTask = 2000
 	// MaxResult bounds the answer kept on the record.
 	MaxResult = 4000
+	// MaxNote bounds the reason kept on a failed record.
+	MaxNote = 300
 	// keepFinished is how many finished follow-ups of a workspace are kept for the list.
 	keepFinished = 20
 )
@@ -456,7 +458,7 @@ func (s *Service) finish(id, task string, o Outcome) {
 	rec, err := s.update(id, func(r *Record) {
 		r.FinishedAt = s.d.Now()
 		if o.Err != nil {
-			r.Status, r.Note = StatusFailed, "The run did not finish."
+			r.Status, r.Note = StatusFailed, "The run did not finish: "+clip(strings.Join(strings.Fields(o.Err.Error()), " "), MaxNote)
 			return
 		}
 		r.Status, r.Result = StatusDone, clip(strings.TrimSpace(o.Output), MaxResult)

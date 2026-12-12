@@ -339,6 +339,21 @@ func TestAFailedRunIsRecordedAndTheOwnerIsTold(t *testing.T) {
 	}
 }
 
+func TestAFailedRunKeepsWhyItFailedOnTheRecord(t *testing.T) {
+	r := newRig(t)
+	rec, _ := r.svc.Schedule(context.Background(), r.req("task", time.Hour))
+	r.now = r.now.Add(time.Hour)
+	_ = r.svc.Fire(context.Background(), rec.ID)
+	r.run.done(Outcome{Err: errors.New("model offline\n" + strings.Repeat("x", 2*MaxNote))})
+	got, _ := r.svc.Get(context.Background(), rec.ID)
+	if !strings.Contains(got.Note, "The run did not finish") || !strings.Contains(got.Note, "model offline") {
+		t.Fatalf("note %q", got.Note)
+	}
+	if strings.Contains(got.Note, "\n") || len(got.Note) > MaxNote+64 {
+		t.Fatalf("note is not one short line: %d bytes", len(got.Note))
+	}
+}
+
 func TestARunLeftRunningByARestartIsMarkedFailed(t *testing.T) {
 	r := newRig(t)
 	rec, _ := r.svc.Schedule(context.Background(), r.req("task", time.Hour))
