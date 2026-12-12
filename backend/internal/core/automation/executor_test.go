@@ -720,3 +720,17 @@ func TestRecordRun_RecordsTheReason(t *testing.T) {
 		t.Fatalf("a run with no reason must not carry the field: %s %v", raw, err)
 	}
 }
+
+// A service with no storage (a nil *WorkspaceManager) must still run: the system prompt reader was handed the typed nil
+// pointer, whose nil check never fired, so the first read panicked.
+func TestExecute_NoStorageStillBuildsThePromptInsteadOfPanicking(t *testing.T) {
+	svc := newExecSvc(t, nil)
+	svc.persistence = nil
+
+	req := ExecuteRequest{WorkspaceID: "ws", AutomationName: "nightly", TaskContent: "Say hello.", Model: "m"}
+	_, _ = NewLLMTaskExecutor(svc).Execute(context.Background(), req)
+
+	if len(svc.client.requests) == 0 {
+		t.Fatal("the model was never called")
+	}
+}

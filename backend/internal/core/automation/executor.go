@@ -258,7 +258,7 @@ func (e *LLMTaskExecutor) Execute(ctx context.Context, req ExecuteRequest) (*Exe
 	agent := assistant.NewAgent(client, toolProvider, e.svc.Engine(), agentOpts)
 
 	history := []proxy.Message{
-		{Role: "system", Content: assistant.BuildSystemPrompt(assistant.TaskFilesOf(e.svc.Persistence()), req.WorkspaceID, runProfile, useNativeTools)},
+		{Role: "system", Content: assistant.BuildSystemPrompt(e.taskFiles(), req.WorkspaceID, runProfile, useNativeTools)},
 		{Role: "user", Content: e.buildPrompt(req.TaskContent, req, runProfile)},
 	}
 
@@ -655,4 +655,13 @@ func toolOffered(req ExecuteRequest, runProfile profile.Profile, name string) bo
 func (e *LLMTaskExecutor) publishRunEvent(req ExecuteRequest, ev assistant.AgentEvent) {
 	ev.Automation = req.AutomationName
 	e.svc.Events().Publish(req.WorkspaceID, ev)
+}
+
+// taskFiles hands the service's storage to the system prompt reader. A service with no storage gives a nil
+// *WorkspaceManager, which put straight into the interface would not read as nil there and would panic on the first read.
+func (e *LLMTaskExecutor) taskFiles() assistant.TaskFileReader {
+	if store := e.svc.Persistence(); store != nil {
+		return store
+	}
+	return nil
 }

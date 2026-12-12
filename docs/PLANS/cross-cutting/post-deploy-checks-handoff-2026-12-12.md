@@ -60,6 +60,10 @@ Decided at the owner's request by the advisor review; the General-profile eval i
 
 `git log --oneline main..HEAD`, then `journalctl -u llm-proxy --since "$(date -d '2 hours ago' '+%F %T')" | grep -E "stack model call|content_chars"`.
 
+## Branch `reminders-closeout-and-next` (2026-12-12): local commits, not pushed, not deployed
+
+Commits on top of `main` (46329323, #444): reminders plan archived and its leftovers moved; a failed follow-up keeps its error in `Record.Note`; the guardrail engine's storage narrowed and a nil-storage executor panic fixed (the WorkspaceManager plan closed and archived). Checks run: `go build`, `go test ./...`, `check-complexity`, the harness check; no frontend change. **Owed after the owner deploys:** (1) make a follow-up on vertex with "use your schedule_followup tool for yourself, do not message me" (a plain "check again in 15 minutes" made a reminder), wait for it, then read `GET /admin/api/followups` for the kept cause of the failure seen as `fu-68b9370d841dc6f5`, and look at the reminders card and Why it ran view; (2) the attention live check in `docs/PLANS/autonomy/attention-policy.md` Remaining Work. Test chat `closeout-followup-1212` is still on vertex (delete only with the owner's yes). Push and the PR wait for the owner: they want one PR for this branch plus the next unplanned work.
+
 ## Instruction for the next session: ask for more work first
 
 Before picking anything, **ask the owner to list the next work to do**, in their own words, and do not propose a GPU window or the General-profile eval. Then:

@@ -1,7 +1,6 @@
 package assistant
 
 import (
-	"llm-proxy/internal/platform/persistence"
 	"time"
 
 	"llm-proxy/internal/core"
@@ -23,20 +22,10 @@ const (
 var agentsFileCache = core.NewTTLCache[string, string](agentsFileCacheMaxEntries, agentsFileCacheTTL, nil)
 
 // TaskFileReader is the one thing a system prompt needs from storage: a workspace's task file.
-// *persistence.WorkspaceManager satisfies it. A caller with no storage passes an untyped nil, or goes through TaskFilesOf (a typed
-// nil pointer would not read as nil here).
+// *persistence.WorkspaceManager satisfies it. A caller with no storage passes an untyped nil (a typed nil pointer
+// would not read as nil here, so convert a possibly-nil *WorkspaceManager first).
 type TaskFileReader interface {
 	ReadTaskFile(workspaceID, name string) (string, error)
-}
-
-// TaskFilesOf hands a possibly absent manager to a TaskFileReader parameter. A nil *WorkspaceManager put straight into
-// the interface is not a nil interface, so LoadAgentsFile's nil check would pass and the first read would panic; this
-// returns a true nil in that case.
-func TaskFilesOf(pm *persistence.WorkspaceManager) TaskFileReader {
-	if pm == nil {
-		return nil
-	}
-	return pm
 }
 
 // LoadAgentsFile returns the workspace's own notes from AGENTS.md, as the model should see them: comments removed.
