@@ -17,11 +17,14 @@ Backend `go build`, `go test ./...`, `check-complexity`; frontend `npm test` (44
 ## Built on the branch (six commits)
 Phone and keyboard pass; event triggers (ADR-0139, SPEC-007 1.30); attention glance `quiet_until` (SPEC-009 1.25); **Chat to Automation** first form (trace, least-privilege defaults, `POST …/automation-draft`, Automate button; SPEC-007 1.31); **presence routing** (ADR-0140, SPEC-009 1.26, `presence_minutes`, off by default); this handoff.
 
-## Left, in order (none is startable without a decision or a design)
-1. **Memory consolidation** (`../memory/memory-consolidation.md`): sized L (proposal store, hygiene rules, two model passes with record-replay tests, a lane-admitted endpoint) and its Phase 4 review inbox is gated on `../autonomy/autonomy-ux-design.md` Phase 2. `MemoryReviewDialog` is the existing accept/reject surface to reuse. Not started in this branch; extraction stays off the run path and only proposes (ADR-0005); the Dream sweep waits ~30 days (ADR-0121).
-2. **Telegram channels as brief sources:** the newsroom handoff lists it under "Parked by the owner (future work)" (`../autonomy/newsroom-handoff-2026-11-25.md`, item 2, with the shared slot keyed by channel in `stacks/newsroom/brief/types.go`). The mechanism is not designed (the bot as a channel admin, or the public `t.me/s/<channel>` page); channel text is untrusted and must cross the stack boundary through a typed `stacksdk` port (add the type to `PortTypes()`, mind the `editionJoining` field-copy trap, run stack tests with `GOWORK=off`).
-3. **Chat to Automation, rest:** D2 (disable the button for a failed chat, with the reason), the file-trigger suggestion, `internet_only` for public-only hosts, the "standing goal instead" offer, a record-replay test, a live check.
-4. **2D scene mode** for the 3D canvas: `../assistant-ui/scene-topics-on-demand.md` records "no 2D mode" with no design and no request; it is a second renderer, so it needs a design first. The real-phone bloom check is the owner's.
+## Also built after the first push
+Chat to Automation: daily via `Schedule`/`toTrigger`, a file-trigger suggestion from a folder the user named, a failed chat refused (422) with the button off and the reason. **Repeated facts** in Memory Clean-up (ADR-0141, SPEC-004 3.15): the deterministic part of consolidation; it reaches the owner through the existing archive and undo.
+
+## Left (each has a recorded reason; none is startable without a new input)
+1. **Memory consolidation, the model parts:** extraction (the per-chat Memory review already does it), an LLM merge pass, contradictions, the 03:00 schedule. ADR-0141 says why they were not built; the Dream sweep waits ~30 days (ADR-0121).
+2. **Telegram channels as brief sources:** ADR-0142 chooses the public `t.me/s/<channel>` page; first step is recording one real channel page as a fixture.
+3. **2D scene:** ADR-0142: a "Top" view preset on the existing camera, not a second renderer. The real-phone bloom check is the owner's.
+4. **Standing-goal offer in Chat to Automation:** blocked, standing goals are unbuilt (`../autonomy/standing-goals.md` is `proposed`, all phases open). Also left: `internet_only` for public-only hosts, a recorded-model test, a live check.
 5. Dependabot Go `go mod tidy` failure: a CI change, ask first.
 
 **Descoped:** held notices as a brief section — the 08:00 digest and Settings -> Attention already deliver them, and a brief section would carry watcher text across the stack boundary.

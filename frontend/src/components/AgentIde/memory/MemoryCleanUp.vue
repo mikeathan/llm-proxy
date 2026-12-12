@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { MemoryService } from '../../../services/memory/memoryService'
 import { useToast } from '../../../composables/useToast'
 import { asUtc, formatAbsoluteTime, formatRelativeTime } from '../../../utils/format/time'
-import type { ArchivedMemory, StaleMemory } from '../../../types/memory'
+import type { ArchivedMemory, DuplicateGroup, StaleMemory } from '../../../types/memory'
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import LoadingState from '../../common/feedback/LoadingState.vue'
 
@@ -17,6 +17,7 @@ const toast = useToast()
 const SNIPPET_CHARS = 90
 const proposals = ref<StaleMemory[]>([])
 const archived = ref<ArchivedMemory[]>([])
+const groups = ref<DuplicateGroup[]>([])
 const afterDays = ref(30)
 const loading = ref(true)
 const busy = ref(false)
@@ -29,10 +30,11 @@ const plural = (n: number) => (n === 1 ? '1 fact' : `${n} facts`)
 async function load() {
   loading.value = true
   try {
-    const [stale, gone] = await Promise.all([MemoryService.stale(props.workspaceId), MemoryService.archived(props.workspaceId)])
+    const [stale, gone, repeated] = await Promise.all([MemoryService.stale(props.workspaceId), MemoryService.archived(props.workspaceId), MemoryService.duplicates(props.workspaceId)])
     proposals.value = stale.proposals
     afterDays.value = stale.after_days
     archived.value = gone
+    groups.value = repeated
     ticked.value = new Set()
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Could not load the clean-up list')
@@ -74,6 +76,14 @@ const archive = (ids: number[]) => act(async () => {
     toast.warn(`${plural(done.skipped.length)} not archived: used, edited or kept since this list was drawn.`)
   }
 })
+// The copies of one repeated fact, archived together; the fact kept is never in the list.
+const archiveCopies = (g: DuplicateGroup) => act(async () => {
+  const done = await MemoryService.archiveDuplicates(props.workspaceId, g.copies.map((c) => c.id))
+  if (done.archived.length > 0) {
+    toast.undoable(`Archived ${plural(done.archived.length)}; the one that is used most stays.`, () => void act(async () => { await MemoryService.restore(props.workspaceId, { run: done.run }) }))
+  }
+  if (done.skipped.length > 0) toast.warn(`${plural(done.skipped.length)} not archived: no longer a copy.`)
+})
 const keep = (ids: number[]) => act(async () => { await MemoryService.keep(props.workspaceId, ids) })
 const restore = (id: number) => act(async () => {
   const done = await MemoryService.restore(props.workspaceId, { ids: [id] })
@@ -89,8 +99,18 @@ const restore = (id: number) => act(async () => {
 
     <LoadingState v-if="loading" label="Looking for unused facts" :rows="3" />
     <template v-else>
-      <p v-if="proposals.length === 0" class="m-0 text-[length:var(--text-small)] text-muted" data-test="cleanup-empty">Nothing to clean up.</p>
-      <template v-else>
+      <section v-if="groups.length > 0" class="flex flex-col gap-2" data-test="cleanup-repeated" aria-label="Repeated facts">
+        <p class="m-0 text-[length:var(--text-small)] text-muted">The same fact saved more than once. Archiving the copies keeps the one that is used most; you can restore them.</p>
+        <ul class="m-0 flex list-none flex-col gap-2 p-0">
+          <li v-for="g in groups" :key="g.keep.id" class="flex flex-col gap-1 rounded-[var(--radius-md)] border border-hairline p-2" data-test="cleanup-group">
+            <span class="text-[length:var(--text-small)] text-primary"><span class="font-mono text-[length:var(--text-micro)] uppercase text-state-success">Keeps</span> {{ snippet(g.keep.content) }}</span>
+            <span v-for="c in g.copies" :key="c.id" class="text-[length:var(--text-small)] text-muted"><span class="font-mono text-[length:var(--text-micro)] uppercase text-faint">Copy</span> {{ snippet(c.content) }}</span>
+            <BaseButton class="self-start" variant="secondary" size="sm" :disabled="busy" data-test="cleanup-archive-copies" @click="archiveCopies(g)">Archive {{ g.copies.length === 1 ? 'the copy' : `${g.copies.length} copies` }}</BaseButton>
+          </li>
+        </ul>
+      </section>
+      <p v-if="proposals.length === 0 && groups.length === 0" class="m-0 text-[length:var(--text-small)] text-muted" data-test="cleanup-empty">Nothing to clean up.</p>
+      <template v-else-if="proposals.length > 0">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[var(--radius-md)] border border-hairline bg-surface-raised p-2">
           <label class="flex min-h-6 cursor-pointer items-center gap-2 text-[length:var(--text-small)] text-primary">
             <input type="checkbox" aria-label="Select all" :checked="allTicked" :indeterminate="ticked.size > 0 && !allTicked" class="h-4 w-4 flex-none cursor-pointer sm:h-3.5 sm:w-3.5" @change="toggleAll(($event.target as HTMLInputElement).checked)" />

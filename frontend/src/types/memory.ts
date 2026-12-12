@@ -126,6 +126,13 @@ export interface ArchivedMemory extends MemoryEntry {
   reason: string
 }
 
+// One fact said more than once (GET …/duplicates): the fact kept (always-loaded, pinned or most used wins) and the copies that could go.
+export interface DuplicateGroup {
+  keep: MemoryEntry
+  copies: MemoryEntry[]
+  reason: string
+}
+
 export interface StaleAnswer {
   proposals: StaleMemory[]
   after_days: number

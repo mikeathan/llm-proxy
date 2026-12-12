@@ -1,4 +1,4 @@
-import type { ArchiveAnswer, ArchivedMemory, StaleAnswer, MemoryEntry, MemoryImportResult, MemoryInjectionPreview, MemoryPriority, MemoryView, NewMemory, NotesScope, OperatorNotes } from '../../types/memory'
+import type { ArchiveAnswer, ArchivedMemory, DuplicateGroup, StaleAnswer, MemoryEntry, MemoryImportResult, MemoryInjectionPreview, MemoryPriority, MemoryView, NewMemory, NotesScope, OperatorNotes } from '../../types/memory'
 import { apiFetch } from '../httpClient'
 
 // The backend answers errors as {"error": "…"}; show the reason, not the JSON.
@@ -80,6 +80,17 @@ export class MemoryService {
 
   static async archive(workspaceId: string, ids: number[]): Promise<ArchiveAnswer> {
     return MemoryService.post(workspaceId, 'archive', { ids }, 'archive memories')
+  }
+
+  // Repeated facts: the same fact saved twice or said twice in nearly the same words. Archiving the copies keeps the fact that is used most.
+  static async duplicates(workspaceId: string): Promise<DuplicateGroup[]> {
+    const res = await apiFetch(`/admin/api/memory/${workspaceId}/duplicates`)
+    if (!res.ok) throw await failureReason(res, 'load repeated facts')
+    return ((await res.json()) as { groups: DuplicateGroup[] }).groups
+  }
+
+  static async archiveDuplicates(workspaceId: string, ids: number[]): Promise<ArchiveAnswer> {
+    return MemoryService.post(workspaceId, 'archive-duplicates', { ids }, 'archive repeated facts')
   }
 
   static async keep(workspaceId: string, ids: number[]): Promise<{ kept: number }> {

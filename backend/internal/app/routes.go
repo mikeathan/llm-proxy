@@ -594,6 +594,8 @@ func buildRouter(hs *HandlerSet) http.Handler {
 		router.Get("/admin/api/memory/{"+models.WorkspaceIDParam+"}/stale", hs.Memory.ListStale, jsonMethodNotAllowed)
 		router.Get("/admin/api/memory/{"+models.WorkspaceIDParam+"}/archived", hs.Memory.ListArchived, jsonMethodNotAllowed)
 		router.Post("/admin/api/memory/{"+models.WorkspaceIDParam+"}/archive", hs.Memory.ArchiveStale, jsonMethodNotAllowed)
+		router.Get("/admin/api/memory/{"+models.WorkspaceIDParam+"}/duplicates", hs.Memory.ListDuplicates, jsonMethodNotAllowed)
+		router.Post("/admin/api/memory/{"+models.WorkspaceIDParam+"}/archive-duplicates", hs.Memory.ArchiveDuplicates, jsonMethodNotAllowed)
 		router.Post("/admin/api/memory/{"+models.WorkspaceIDParam+"}/keep", hs.Memory.KeepFacts, jsonMethodNotAllowed)
 		router.Post("/admin/api/memory/{"+models.WorkspaceIDParam+"}/archive/restore", hs.Memory.RestoreArchived, jsonMethodNotAllowed)
 		router.Get("/admin/api/memory/{"+models.WorkspaceIDParam+"}/export", hs.Memory.ExportMemory, jsonMethodNotAllowed)

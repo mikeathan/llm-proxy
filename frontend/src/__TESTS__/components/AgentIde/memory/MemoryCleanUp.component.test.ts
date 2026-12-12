@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import MemoryCleanUp from '../../../../components/AgentIde/memory/MemoryCleanUp.vue'
 import { MemoryService } from '../../../../services/memory/memoryService'
-import type { ArchivedMemory, StaleMemory } from '../../../../types/memory'
+import type { ArchivedMemory, DuplicateGroup, StaleMemory } from '../../../../types/memory'
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), undoable: vi.fn() }))
 vi.mock('../../../../composables/useToast', () => ({ useToast: () => toast }))
@@ -14,9 +14,10 @@ const stale = (id: number, title: string): StaleMemory => ({
 const gone = (id: number, title: string): ArchivedMemory => ({ ...stale(id, title), archived_at: '2026-12-01 10:00:00', run: 'r1', reason: 'never used' })
 
 const mounted: VueWrapper[] = []
-async function mountView(proposals: StaleMemory[], archived: ArchivedMemory[] = []) {
+async function mountView(proposals: StaleMemory[], archived: ArchivedMemory[] = [], groups: DuplicateGroup[] = []) {
   vi.spyOn(MemoryService, 'stale').mockResolvedValue({ proposals, after_days: 30 })
   vi.spyOn(MemoryService, 'archived').mockResolvedValue(archived)
+  vi.spyOn(MemoryService, 'duplicates').mockResolvedValue(groups)
   const w = mount(MemoryCleanUp, { props: { workspaceId: 'ws' }, global: { stubs: { Icon: true } } })
   mounted.push(w)
   await flushPromises()
@@ -25,6 +26,22 @@ async function mountView(proposals: StaleMemory[], archived: ArchivedMemory[] = 
 
 describe('MemoryCleanUp', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('offers the copies of a repeated fact for archiving, never the one it keeps, with Undo', async () => {
+    const group: DuplicateGroup = { keep: stale(1, 'keeper'), copies: [stale(2, 'copy')], reason: 'says the same as another fact' }
+    const w = await mountView([], [], [group])
+    expect(w.find('[data-test="cleanup-empty"]').exists()).toBe(false)
+    expect(w.get('[data-test="cleanup-group"]').text()).toContain('content of keeper')
+    const archive = vi.spyOn(MemoryService, 'archiveDuplicates').mockResolvedValue({ run: 'run-3', archived: [2], skipped: [] })
+    const restore = vi.spyOn(MemoryService, 'restore').mockResolvedValue({ restored: 1, skipped: [] })
+    await w.get('[data-test="cleanup-archive-copies"]').trigger('click')
+    await flushPromises()
+    expect(archive).toHaveBeenCalledWith('ws', [2])
+    toast.undoable.mock.calls[0]![1]()
+    await flushPromises()
+    expect(restore).toHaveBeenCalledWith('ws', { run: 'run-3' })
+  })
+
   afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()); vi.restoreAllMocks() })
 
   it('says so when there is nothing to clean up', async () => {
