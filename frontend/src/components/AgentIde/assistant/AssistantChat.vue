@@ -7,6 +7,9 @@ import { useAssistant } from "../../../composables/assistant/useAssistant";
 import { useMessageQueue } from "../../../composables/assistant/useMessageQueue";
 import { peekDraft, stashDraft } from "../../../composables/assistant/useComposerDraft";
 import { useMemoryReview } from "../../../composables/memory/useMemoryReview";
+import { useRouter } from "vue-router";
+import { useChatAutomation } from "../../../composables/assistant/useChatAutomation";
+import { toAutomationNew } from "../../../router/routes";
 import { useToast } from "../../../composables/useToast";
 import MemoryReviewDialog from "../memory/MemoryReviewDialog.vue";
 import { AssistantService } from "../../../services/assistant/assistantService";
@@ -114,6 +117,13 @@ const {
   open: reviewOpen, loading: reviewLoading, saving: reviewSaving, error: reviewError, items: reviewItems,
   selectedCount: reviewSelected, start: startReview, toggle: toggleReviewItem, save: saveReview, close: closeReview,
 } = useMemoryReview(toRef(props, "workspaceId"), currentSessionId);
+const router = useRouter();
+const { drafting: automationDrafting, start: startAutomation } = useChatAutomation(
+  toRef(props, "workspaceId"),
+  currentSessionId,
+  (workspace, draft) => void router.push(toAutomationNew({ workspace, draft })),
+  (message) => toast.error(message),
+);
 const handleSaveReview = async () => {
   const saved = await saveReview();
   if (saved > 0) toast.success(saved === 1 ? "Saved 1 memory" : `Saved ${saved} memories`);
@@ -631,6 +641,7 @@ const handleDeleteGroup = async (ids: string[]) => {
         ref="chatInputRef"
         :compact="isMobile"
         :can-review="!!currentSessionId"
+        :drafting="automationDrafting"
         :loading="loading"
         :input-message="inputMessage"
         :queued="queuedText"
@@ -640,6 +651,7 @@ const handleDeleteGroup = async (ids: string[]) => {
         @unqueue="messageQueue.remove()"
         @cancel="cancel"
         @review="startReview()"
+        @automate="startAutomation()"
         @capabilities="openCapabilities"
         @update:input-message="inputMessage = $event"
       >

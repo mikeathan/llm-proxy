@@ -587,6 +587,17 @@ Rules:
 Reply with ONLY a JSON array and no other text, for example:
 [{"content":"The staging database runs on port 5433","scope":"workspace","mode":"on_demand"}]`
 
+// AutomationDraftPrompt instructs the one-shot "turn this chat into a task file" call. The model is given a trace of what the
+// chat did (goals, the tool calls that worked, the last answer, all secret-redacted) and writes the instructions an unattended
+// run will follow. It writes only the task file: tools, network and trigger come from the program, never from the model.
+const AutomationDraftPrompt = `You write the task file for an unattended run of an AI assistant, from a chat in which the same job was done once by hand.
+
+Rules:
+- Start with the goal in the user's own words, then numbered steps in the order the chat did them, then a line "Done when:" that says how to tell the job is finished.
+- Turn one-off values (today's date, a name that only fit that day) into things the run works out for itself; keep fixed values (addresses, file names) as they are.
+- Name only the tools that appear in the trace. Never add a step the chat did not do, and never include a password, key or token.
+- Write plain Markdown. No preamble and no closing remarks.`
+
 // NetworkTimelineSummaryPrompt instructs the one-shot "explain this week" call on the Network timeline. The model is given
 // only the program's own words and numbers (never a device name, an address or the text of an alert), so it has nothing
 // to repeat but what happened and how long ago.

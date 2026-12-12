@@ -347,3 +347,13 @@ describe('ChatInput slash commands', () => {
     expect(w.find('[data-test="slash-helper"]').exists()).toBe(false)
   })
 })
+
+describe('Automate', () => {
+  it('asks to draft an automation from the chat, and only when there is a saved chat to draft from', async () => {
+    const w = mountInput()
+    await w.get('[data-test="tools-automate"]').trigger('click')
+    expect(w.emitted('automate')).toHaveLength(1)
+    const none = mountInput('', false, false)
+    expect(none.get('[data-test="tools-automate"]').attributes('disabled')).toBeDefined()
+  })
+})

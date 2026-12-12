@@ -454,6 +454,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Delete("/admin/api/conversation/sessions/{"+models.WorkspaceIDParam+"}", hs.Assistant.DeleteAllSessions, jsonMethodNotAllowed)
 	router.Patch("/admin/api/conversation/sessions/{"+models.WorkspaceIDParam+"}/{session}", hs.Assistant.RenameSession, jsonMethodNotAllowed)
 	router.Post("/admin/api/conversation/sessions/{"+models.WorkspaceIDParam+"}/{session}/memory-review", hs.Assistant.ReviewMemories, jsonMethodNotAllowed)
+	router.Post("/admin/api/conversation/sessions/{"+models.WorkspaceIDParam+"}/{session}/automation-draft", hs.Assistant.DraftAutomation, jsonMethodNotAllowed)
 	router.Get("/admin/api/workspaces/{"+models.WorkspaceIDParam+"}/active-runs", hs.ActiveRuns.ServeHTTP, jsonMethodNotAllowed)
 	// Workspace-independent lane state for the always-visible header indicator.
 	router.Get("/admin/api/active-runs", hs.ActiveRuns.ServeGlobalHTTP, jsonMethodNotAllowed)

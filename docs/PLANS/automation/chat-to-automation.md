@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: partial
 date: 2026-10-04
 last_reviewed: 2026-10-04
 related_specs: [SPEC-007, SPEC-001, SPEC-003, SPEC-006]
@@ -9,7 +9,7 @@ related_plans: [../memory/memory-improvements-implementation-plan.md, ../ARCHIVE
 
 # "Turn This Chat Into an Automation"
 
-**Status:** proposed. Phase 0 is a pre-existing bug fix on the endpoint this feature reuses and can
+**Status:** partial. **Built 2026-12-12:** Phases 1 to 4 in a first form: `core/automation/chattrace.go` (trace, least-privilege defaults, daily hint), `POST …/automation-draft` (SPEC-007 1.31), an Automate button in the chat composer that opens the form through the draft hand-off. **Left:** D2 (the button is offered on any saved chat; a failed chat is not yet disabled with a reason), the file-trigger suggestion, network `internet_only` for public-only hosts (a draft inherits or is `none`), "make this a standing goal instead", the record-replay test, a live check on a real chat. Was: proposed. Phase 0 is a pre-existing bug fix on the endpoint this feature reuses and can
 ship on its own immediately.
 
 ## Why this plan exists

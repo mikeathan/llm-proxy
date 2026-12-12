@@ -1,7 +1,7 @@
 ---
 id: SPEC-007
 title: Automation Dispatcher
-version: "1.30"
+version: "1.31"
 status: stable
 last_updated: 2026-12-12
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
 
 ## Changelog
 
+- **1.31 (2026-12-12)** — **Draft an automation from a chat.** `POST /admin/api/conversation/sessions/{ws}/{session}/automation-draft` returns a proposal (`name`, `task_file_path`, `task_content`, `allowed_tools`, `network_grant`, `suggested_trigger`, `warnings`) and writes nothing. The program reads the chat's tool work (`core/automation/chattrace.go`: goals, the calls that succeeded, tools that failed; a result starting with `error` is a failure; arguments, goals and the last answer pass `RedactSecrets`); the allowed tools are exactly the tools that succeeded, the network grant is `none` unless a network tool or a terminal command succeeded (then it inherits: a draft never widens), the name is a slug de-duplicated against the workspace. One model call (the chat's model, interactive lane) writes only the task text (`prompts.AutomationDraftPrompt`). 422 for a chat with no tool work, 503 busy, 502 model failure. The UI hands the draft to the new-automation form through the draft hand-off; the owner saves there.
 - **1.30 (2026-12-12)** — **Event triggers** (ADR-0139). Three trigger types start a run from an event, not a clock: `after` (`value` = `<automation>` or
   `<automation>:completed|failed|any`; the named automation of the same workspace finished), `file` (`value` = `folder/pattern`, e.g. `inbox/*.pdf`; a file
   arrived) and `watch` (`value` = an https address, `every` = a Go duration of at least 5 minutes; the page text changed). They are validated like any trigger

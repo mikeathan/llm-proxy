@@ -74,3 +74,14 @@ export type SetupState = 'loading' | 'offered' | 'refused' | 'added' | 'scanning
 
 /** Where a folder card stands: already allowed (a replayed card, or granted since), offered, refused for good, or failed to load. */
 export type FolderSetupState = 'loading' | 'offered' | 'refused' | 'added' | 'error'
+
+/** The draft POST …/automation-draft returns (backend automationDraftResponse): a proposal, nothing is saved. */
+export interface AutomationDraftResponse {
+  name: string
+  task_file_path: string
+  task_content: string
+  allowed_tools: string[]
+  network_grant: string
+  suggested_trigger: 'daily' | 'manual'
+  warnings: string[]
+}
