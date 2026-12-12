@@ -165,6 +165,7 @@ func (s *Service) Mute(d time.Duration) (time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.st.MutedUntil = until
+	s.Wake()
 	return until, s.saveLocked()
 }
 
@@ -176,6 +177,7 @@ func (s *Service) Unmute() error {
 		return nil
 	}
 	s.st.MutedUntil = time.Time{}
+	s.Wake()
 	return s.saveLocked()
 }
 
@@ -321,8 +323,8 @@ func (s *Service) DigestIfDue(ctx context.Context) error {
 }
 
 func (s *Service) digestDueLocked(cfg Config, now time.Time) bool {
-	if s.st.LastDigestDay == DayKey(cfg, now) {
-		return false
+	if s.st.LastDigestDay == DayKey(cfg, now) || s.st.MutedUntil.After(now) {
+		return false // sent today already, or muted: the digest waits for the mute to end
 	}
 	return minuteOfDay(now.In(cfg.Location())) >= clockOr(cfg.DigestAt, defaultDigestAt)
 }
@@ -420,8 +422,19 @@ func (s *Service) nextWait() time.Duration {
 	if !next.After(now) {
 		next = next.AddDate(0, 0, 1)
 	}
-	if d := next.Sub(now); d < maxIdleWait {
-		return d + time.Second
+	wait := next.Sub(now)
+	s.mu.Lock()
+	muted := s.st.MutedUntil
+	s.mu.Unlock()
+	if muted.After(now) {
+		// No digest before the mute ends, and one is due as soon as it has: sleep until then (an hour at most, like any wait).
+		if end := muted.Sub(now); end < maxIdleWait {
+			return end + time.Second
+		}
+		return maxIdleWait
+	}
+	if wait < maxIdleWait {
+		return wait + time.Second
 	}
 	return maxIdleWait
 }

@@ -36,7 +36,7 @@ type heldView struct {
 	Count     int       `json:"count"`
 }
 
-// Held answers whether the policy is on, when its digest goes out and what waits for it.
+// Held answers whether the policy is on, when its digest goes out, until when a /mute runs (if one does) and what waits for it.
 func (h *AttentionHandlers) Held(w http.ResponseWriter, _ *http.Request) {
 	var st attention.Status
 	if h != nil && h.svc != nil {
@@ -48,5 +48,9 @@ func (h *AttentionHandlers) Held(w http.ResponseWriter, _ *http.Request) {
 	for i, n := range st.Held {
 		items[i] = heldView{Source: n.Source, Topic: n.Topic, Body: n.Body, Connector: n.Connector, ByName: n.ByName, Reason: n.Reason, HeldAt: n.At, Count: n.Count}
 	}
-	respondJSON(w, map[string]any{"enabled": st.Enabled, "digest_at": st.DigestAt, "items": items})
+	out := map[string]any{"enabled": st.Enabled, "digest_at": st.DigestAt, "items": items}
+	if !st.MutedUntil.IsZero() {
+		out["muted_until"] = st.MutedUntil // a running /mute; absent when none is
+	}
+	respondJSON(w, out)
 }

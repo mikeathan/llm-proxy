@@ -470,3 +470,49 @@ func TestMuteRefusesWhenThePolicyIsOffOrTheTimeIsOutOfRange(t *testing.T) {
 		}
 	}
 }
+
+// A mute means no pings, the digest included: it waits until the mute ends, then goes out at once if its time has passed.
+func TestTheDigestWaitsOutAMute(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 23:30")
+	ctx := context.Background()
+	r.svc.Submit(ctx, notice("held overnight"))
+	r.clock.set(at(t, "UTC", "2026-06-11 07:30"))
+	if _, err := r.svc.Mute(2 * time.Hour); err != nil { // until 09:30
+		t.Fatal(err)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 08:05"))
+	if err := r.svc.DigestIfDue(ctx); err != nil || r.send.count() != 0 {
+		t.Fatalf("no digest during a mute: sent %d, err %v", r.send.count(), err)
+	}
+	if got := r.svc.nextWait(); got != maxIdleWait {
+		t.Fatalf("more than an hour of mute left: sleep an hour, got %v", got)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 08:35"))
+	if got := r.svc.nextWait(); got != 55*time.Minute+time.Second {
+		t.Fatalf("the loop must wake when the mute ends, got %v", got)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 09:31"))
+	if err := r.svc.DigestIfDue(ctx); err != nil || r.send.count() != 1 {
+		t.Fatalf("the digest goes out once the mute is over: sent %d, err %v", r.send.count(), err)
+	}
+}
+
+func TestUnmuteAndMuteWakeTheDigestLoop(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	if _, err := r.svc.Mute(time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-r.svc.wake:
+	default:
+		t.Fatal("Mute must wake the loop so it re-reads when to sleep until")
+	}
+	if err := r.svc.Unmute(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-r.svc.wake:
+	default:
+		t.Fatal("Unmute must wake the loop so a due digest goes out at once")
+	}
+}

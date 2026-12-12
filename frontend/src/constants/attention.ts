@@ -14,5 +14,8 @@ export const ATTENTION_DEFAULTS = { quiet_start: '22:00', quiet_end: '07:30', bu
 
 // The held list under the rules: shown only while the policy is on and something waits, as plain words.
 export const ATTENTION_HELD_TITLE = 'Waiting for the digest'
-export const attentionHeldLead = (count: number, digestAt: string): string => `${count} ${count === 1 ? 'message' : 'messages'} waiting. They arrive together at ${digestAt}.`
+export const attentionHeldLead = (count: number, digestAt: string, muted = false): string =>
+  `${count} ${count === 1 ? 'message' : 'messages'} waiting. They arrive together ${muted ? 'once the mute ends' : `at ${digestAt}`}.`
+export const ATTENTION_HELD_NONE = 'Nothing is waiting.'
+export const attentionMutedLine = (until: string): string => `Muted until ${until}. Ordinary messages wait for the digest; urgent ones still arrive. Send /unmute in the chat to end it.`
 export const attentionHeldCount = (n: number): string => (n > 1 ? `${n} like this` : '')

@@ -46,4 +46,23 @@ describe('AttentionHeld', () => {
     const w = await show(list({ items: [item, { ...item, body: 'b' }] }))
     expect(w.text()).toContain('2 messages waiting')
   })
+
+  it('shows a running mute even when nothing waits, and says the digest follows it', async () => {
+    const w = await show(list({ muted_until: '2026-12-13T14:00:00Z' }))
+    expect(w.find('[data-test="attention-muted"]').text()).toContain('Muted until')
+    expect(w.find('[data-test="attention-muted"]').text()).toContain('/unmute')
+    expect(w.text()).toContain('Nothing is waiting')
+  })
+
+  it('says the digest comes after the mute ends while one runs', async () => {
+    const item = { source: 'agent', body: 'a', reason: 'muted', held_at: '2026-12-12T23:30:00Z', count: 1 }
+    const w = await show(list({ muted_until: '2026-12-13T14:00:00Z', items: [item] }))
+    expect(w.text()).toContain('1 message waiting. They arrive together once the mute ends.')
+  })
+
+  it('shows no mute line when none runs, or when the policy is off', async () => {
+    const item = { source: 'agent', body: 'a', reason: 'daily limit', held_at: '2026-12-12T23:30:00Z', count: 1 }
+    expect((await show(list({ items: [item] }))).find('[data-test="attention-muted"]').exists()).toBe(false)
+    none(await show(list({ enabled: false, muted_until: '2026-12-13T14:00:00Z' })))
+  })
 })

@@ -23,3 +23,15 @@ test('Attention lists the held messages under the rules and has no actions on th
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'settings-attention-held', true)
 })
+
+test('a running mute is shown above the held list, even with nothing held, and fits the screen', async ({ page }, testInfo) => {
+  const config = structuredClone(DEFAULT_CONFIG)
+  config.attention = { enabled: true }
+  await mockAdminApi(page, { config, answers: { '/attention/held': { enabled: true, digest_at: '08:00', muted_until: '2026-12-13T14:00:00Z', items: [] } } })
+  await page.goto('settings/memory')
+  const list = page.locator('[data-test="attention-held"]')
+  await expect(list.locator('[data-test="attention-muted"]')).toContainText('Muted until')
+  await expect(list.getByText('Nothing is waiting.')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await lookAt(list, testInfo, 'settings-attention-muted')
+})

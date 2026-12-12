@@ -16,5 +16,7 @@ export interface HeldList {
   enabled: boolean
   // HH:MM on the owner's clock.
   digest_at: string
+  // RFC 3339, UTC; present only while a /mute runs (SPEC-009 1.23).
+  muted_until?: string
   items: HeldNotice[]
 }
