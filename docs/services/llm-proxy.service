@@ -2,6 +2,11 @@
 Description=LLM Proxy Service
 After=network-online.target
 Wants=network-online.target
+# Start limit: five failed starts inside 300 s stop the unit instead of crash-looping. These keys belong in [Unit]; in
+# [Service] systemd ignores StartLimitIntervalSec ("Unknown key name") and falls back to its 10 s default, which a
+# 3 s RestartSec can never trip.
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 # Dedicated unprivileged account. The backend and every agent-spawned child
@@ -33,8 +38,6 @@ WatchdogSec=60
 # counts as a failure, so it restarts too.
 Restart=on-failure
 RestartSec=3
-StartLimitIntervalSec=300
-StartLimitBurst=5
 KillMode=control-group
 TimeoutStopSec=30
 

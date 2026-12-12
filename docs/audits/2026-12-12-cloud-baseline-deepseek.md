@@ -51,10 +51,20 @@ path; the cloud path was not measured). This is a ceiling on reuse, not a measur
 `uncached_tokens`, `reused_pct`, `new_chat`; a provider that reports no tokens gets an `llm call timing` line instead. The
 turn record (`TurnRun.first_byte_ms`) keeps the turn's first call's wait. Queries: `docs/guides/prompt-cache-journal-checks.md`.
 
-## Still owed (needs a deploy and a day of cloud use)
+## Measured after the v0.208.4 deploy (2026-12-12 13:30 to 13:45, one owner chat of 12 calls; n is small, p90 provisional)
 
-1. `cached_tokens` above 0 on cloud calls: proves the field is read.
-2. A time-to-first-byte baseline: median and p90 of `ttfb_ms` for `deepseek-v4.1-flash` and its `reused_pct`, added here as
-   a table. A cold-start comparison (a new chat against a follow-up) shows whether the cache shortens the wait.
-3. If `reused_pct` stays low on follow-ups, diff two consecutive cloud requests for bytes that change early (roadmap steps 1
-   and 2 fixed the local path; a cloud-only prefix difference is possible).
+| Quantity | Value |
+| --- | --- |
+| `cached_tokens` read from DeepSeek | yes: 0 on the chat's first two calls, then 10,752 to 12,928 (field is read) |
+| `reused_pct` on follow-up calls (10) | 87 to 97, median 95 |
+| New-chat first call | 10,970 prompt tokens, 0 cached, `ttfb_ms` 2,260 |
+| `ttfb_ms`, all 12 calls | median 1,225 · p90 2,260 · min 923 · max 2,590 |
+| `ttfb_ms`, 10 cached follow-ups | 923 to 1,505 (cold first calls 2,260 and 2,590) |
+
+The cache shortens the wait: cached follow-ups are about half the cold calls. A second new chat on DeepSeek was not run,
+so cross-chat reuse of the head on the cloud is not measured (the second call of the same chat was also 0 cached).
+
+## Still owed
+
+1. A larger sample (a day of cloud use) before the p90 is a baseline.
+2. A second new DeepSeek chat, to see whether the head is reused across chats.

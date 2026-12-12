@@ -82,7 +82,7 @@ only your own PIDs (never `pkill -f`). Qwen3.6 on vertex's iGPU runs ~19 tokens/
 
 ## Measure after each step
 
-Scratch backend method is in `docs/learnings/orchestrator.md` (2026-12-11 entries: own data folder, bind 4011, setup code and reauth for a POST-capable token, vertex's arguments). Record: first-request prompt tokens, cached tokens on the second chat, how many turns fit before the first sieve, and the sieve's `chars`.
+Scratch backend method: the roadmap's "How to repeat the measurements" section and `docs/audits/2026-12-12-stream-counter-and-short-schemas-ab.md` (own data folder, a port other than 4001; the 2026-12-11 ledger entries do not hold it). A scratch model does not fit beside production's: Qwen3.6 holds 15.1 of 17.2 GB of VRAM. Record: first-request prompt tokens, cached tokens on the second chat, how many turns fit before the first sieve, and the sieve's `chars`.
 
 ## Also owed (from the roadmap)
 
@@ -95,3 +95,7 @@ General-profile eval, `npm run test:visual`, post-deploy journal checks (roadmap
 ## State after 2026-12-12 (steps 2 and 3)
 
 Built and measured, **merged and deployed in #441 (2026-12-12 11:12, v0.208.3)**: stream counter, per-stream counter, char cap 5x, short schemas, tests, SPEC-005 1.13, ledger, audit. Left, in order: (1) done (merged, deployed); the continuation room rule now decides how many continuations a window allows (one on 16k); (2) retest a 3,072 reserve (now only a room-versus-answer-length trade; General needs a long-answer case first); (3) item 5, a long-chain reasoning case; (4) step 2's fixed-size tool-result cut stays low priority (chat first sieve now turn 6, 3 firings).
+
+## State after the 2026-12-12 production check (v0.208.4)
+
+Production's first request is **about 10.3k shared tokens, not the 7.1-7.3k measured on scratch**; room before the first tool call on a 16k window is about 800 tokens, so the scratch results above (sieve at turn 6, ~150 tokens saved) do not carry over. Agent recommendation under the owner's rule "break nothing, slow nothing" (owner to confirm): no core-tools-only for 16k (ruled out 2026-12-12: it drops every MCP, source and panel tool), the 3,072 reserve parked (needs the eval the owner skipped), no persisted token ratio. Local chats are rare (20 of 114 turns in 8 days; 2 used tools, `internet_search` and `fetch_url`), so the cost is low today. Left: attribute the 3k gap (tool count per source, memory block size; needs a request recording or `/tokenize` of each part) before proposing any change; a toolset fixed per window is cache-safe, a per-chat one is not. The General-profile eval is skipped by the owner (2 hours of GPU). Numbers: ledger entry 2026-12-12 in `docs/learnings/orchestrator.md`.
