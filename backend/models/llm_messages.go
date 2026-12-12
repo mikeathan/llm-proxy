@@ -87,6 +87,9 @@ type TurnRun struct {
 	// CachedTokens is the part of PromptTokens the server's prompt cache already held, when it says (llama.cpp):
 	// near PromptTokens when the cache works, near zero when a rewritten history broke the prefix.
 	CachedTokens int `json:"cached_tokens,omitempty"`
+	// FirstByteMs is how long the turn's first model call took to send its first token, in milliseconds; absent when
+	// the call did not stream. It is the wait a person feels before anything appears.
+	FirstByteMs int64 `json:"first_byte_ms,omitempty"`
 	// MemorySaved lists the facts saved from the user's message before the run started (an explicit "remember …").
 	MemorySaved []string `json:"memory_saved,omitempty"`
 	// MemoryCreated is the part of MemorySaved that made a new entry; the chat offers Undo for these only, because a fact
@@ -286,6 +289,30 @@ type TokenUsage struct {
 	// CachedTokens is how many of the prompt tokens the server's prompt cache already held (llama.cpp's timings
 	// report it); zero when the provider says nothing, which is not the same as a cache miss.
 	CachedTokens int `json:"cached_tokens,omitempty"`
+}
+
+// UnmarshalJSON reads the cached count under every name a provider uses for it: our own and llama.cpp's
+// `cached_tokens`, DeepSeek's `prompt_cache_hit_tokens`, and OpenAI-style `prompt_tokens_details.cached_tokens`. The
+// first one that is above zero wins; none is zero, which still means "the provider said nothing".
+func (u *TokenUsage) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+		CachedTokens     int `json:"cached_tokens"`
+		CacheHitTokens   int `json:"prompt_cache_hit_tokens"`
+		PromptDetails    *struct {
+			CachedTokens int `json:"cached_tokens"`
+		} `json:"prompt_tokens_details"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	cached := max(raw.CachedTokens, raw.CacheHitTokens)
+	if raw.PromptDetails != nil {
+		cached = max(cached, raw.PromptDetails.CachedTokens)
+	}
+	*u = TokenUsage{PromptTokens: raw.PromptTokens, CompletionTokens: raw.CompletionTokens, CachedTokens: cached}
+	return nil
 }
 
 // Timings is the part of llama.cpp's timing block that counts tokens: PromptN

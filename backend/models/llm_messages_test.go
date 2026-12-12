@@ -105,3 +105,35 @@ func TestChatResponseUsage_FromTimings(t *testing.T) {
 		})
 	}
 }
+
+// A cloud provider reports its prompt cache under its own name; every spelling lands in CachedTokens, so the journal's
+// reuse line is not zero for a provider that does cache.
+func TestTokenUsage_ReadsEveryCacheSpelling(t *testing.T) {
+	cases := map[string]struct {
+		body string
+		want int
+	}{
+		"llama.cpp / our own field": {`{"prompt_tokens":100,"completion_tokens":5,"cached_tokens":90}`, 90},
+		"DeepSeek hit tokens":       {`{"prompt_tokens":100,"completion_tokens":5,"prompt_cache_hit_tokens":80,"prompt_cache_miss_tokens":20}`, 80},
+		"OpenAI prompt details":     {`{"prompt_tokens":100,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":64}}`, 64},
+		"no cache field":            {`{"prompt_tokens":100,"completion_tokens":5}`, 0},
+		"an explicit zero":          {`{"prompt_tokens":100,"prompt_cache_hit_tokens":0,"prompt_tokens_details":{"cached_tokens":0}}`, 0},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			var u TokenUsage
+			if err := json.Unmarshal([]byte(c.body), &u); err != nil {
+				t.Fatal(err)
+			}
+			if u.CachedTokens != c.want || u.PromptTokens != 100 {
+				t.Errorf("got prompt %d cached %d, want 100 / %d", u.PromptTokens, u.CachedTokens, c.want)
+			}
+		})
+	}
+	t.Run("it still marshals the one field", func(t *testing.T) {
+		b, _ := json.Marshal(TokenUsage{PromptTokens: 10, CachedTokens: 4})
+		if string(b) != `{"prompt_tokens":10,"completion_tokens":0,"cached_tokens":4}` {
+			t.Errorf("marshal = %s", b)
+		}
+	})
+}

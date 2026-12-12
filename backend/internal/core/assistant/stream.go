@@ -1425,7 +1425,11 @@ func normalizeContent(content string) string {
 // recordReportedUsage adds the stream's provider-reported token count, if
 // any, to the run's tracker once the stream ends.
 func (s *streamRun) recordReportedUsage(ctx context.Context) {
-	s.agent.recordUsage(ctx, s.reportedUsage)
+	var firstByte time.Duration
+	if sent := s.agent.sentTime(); !s.firstDeltaAt.IsZero() && !sent.IsZero() {
+		firstByte = s.firstDeltaAt.Sub(sent)
+	}
+	s.agent.recordUsageTimed(ctx, s.reportedUsage, max(firstByte, 0))
 }
 
 // recordReportedUsage adds one call's provider-reported token count to the

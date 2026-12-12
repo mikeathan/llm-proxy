@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"llm-proxy/internal/core/assistant/reasoning"
 	"llm-proxy/internal/core/assistant/toolpolicy"
+	"llm-proxy/internal/core/assistant/usage"
 	"llm-proxy/internal/core/llm/providers"
 	"llm-proxy/internal/core/orchestrator"
 	"llm-proxy/internal/core/proxy"
@@ -122,20 +124,75 @@ func (a *Agent) sendChat(ctx context.Context, req proxy.ChatRequest) (*proxy.Cha
 }
 
 func (a *Agent) noteSent(req proxy.ChatRequest) {
+	a.sentNewChat.Store(startsChat(req.Messages))
+	a.sentAt.Store(time.Now().UnixNano())
 	if a.isLocalWorkload() {
 		a.sentChars.Store(int64(sentRequestChars(req)))
 	}
 }
 
+// sentTime is when the last request left; the zero time when none did.
+func (a *Agent) sentTime() time.Time {
+	if at := a.sentAt.Load(); at > 0 {
+		return time.Unix(0, at)
+	}
+	return time.Time{}
+}
+
+// sinceSent is how long ago the last request left; 0 when none did.
+func (a *Agent) sinceSent() time.Duration {
+	if at := a.sentAt.Load(); at > 0 {
+		return time.Since(time.Unix(0, at))
+	}
+	return 0
+}
+
+// startsChat reports whether a request is the first call of a chat: no assistant or tool message precedes the model's
+// turn, so everything before the first question is the stable head the prompt cache should already hold.
+func startsChat(messages []proxy.Message) bool {
+	for _, m := range messages {
+		if m.Role == proxy.AssistantRole || m.Role == proxy.ToolRole {
+			return false
+		}
+	}
+	return true
+}
+
+// reusedPercent is the share of a call's prompt the server took from its cache, rounded down; 0 when none was reported.
+func reusedPercent(u *proxy.TokenUsage) int {
+	if u.PromptTokens <= 0 || u.CachedTokens <= 0 {
+		return 0
+	}
+	return min(u.CachedTokens*100/u.PromptTokens, 100)
+}
+
 // recordUsage adds a call's reported tokens to the run's tracker and learns the model's token ratio from them.
 func (a *Agent) recordUsage(ctx context.Context, usage *proxy.TokenUsage) {
-	recordReportedUsage(ctx, usage)
-	if usage != nil {
-		// One line per call: a history rewrite shows as cached collapsing to ~0 on the call after it.
-		a.deps.Logger.Info("llm call usage", "model", a.config.ModelName, "prompt_tokens", usage.PromptTokens,
-			"cached_tokens", usage.CachedTokens, "completion_tokens", usage.CompletionTokens)
+	a.recordUsageTimed(ctx, usage, 0)
+}
+
+// recordUsageTimed is recordUsage for a streamed call, with the time its first token took to arrive (0 when it did not
+// stream or sent none). The line also carries the call's whole duration, so a slow cloud model reads from the same line.
+func (a *Agent) recordUsageTimed(ctx context.Context, reported *proxy.TokenUsage, firstByte time.Duration) {
+	recordReportedUsage(ctx, reported)
+	if t := usage.FromContext(ctx); t != nil {
+		t.AddFirstByte(firstByte)
 	}
-	a.learnTokenRatio(int(a.sentChars.Load()), usage)
+	if reported != nil {
+		// One line per call: a history rewrite shows as cached collapsing to ~0 on the call after it, and a new chat
+		// (new_chat true) that reuses little of its prompt shows the stable head broke.
+		a.deps.Logger.Info("llm call usage", "model", a.config.ModelName, "prompt_tokens", reported.PromptTokens,
+			"cached_tokens", reported.CachedTokens, "completion_tokens", reported.CompletionTokens,
+			"uncached_tokens", max(reported.PromptTokens-reported.CachedTokens, 0),
+			"reused_pct", reusedPercent(reported), "new_chat", a.sentNewChat.Load(),
+			"ttfb_ms", firstByte.Milliseconds(), "call_ms", a.sinceSent().Milliseconds())
+	}
+	if reported == nil && firstByte > 0 {
+		// A provider that reports no tokens still has a wait worth reading.
+		a.deps.Logger.Info("llm call timing", "model", a.config.ModelName,
+			"ttfb_ms", firstByte.Milliseconds(), "call_ms", a.sinceSent().Milliseconds())
+	}
+	a.learnTokenRatio(int(a.sentChars.Load()), reported)
 }
 
 // learnTokenRatio teaches the orchestrator how many characters of this model's requests cost one token, from the

@@ -1502,6 +1502,16 @@ func TestFinishTurnRun_RecordsContextOverflows(t *testing.T) {
 	}
 }
 
+func TestFinishTurnRun_RecordsFirstByte(t *testing.T) {
+	tracker := &usage.Tracker{}
+	tracker.AddFirstByte(850 * time.Millisecond)
+	run := &models.TurnRun{StartedAt: time.Now()}
+	finishTurnRun(run, tracker, nil)
+	if run.FirstByteMs != 850 {
+		t.Errorf("FirstByteMs = %d, want 850", run.FirstByteMs)
+	}
+}
+
 // checkThenAnswer is a model that calls host_check once, answers, and then picks next steps when asked with the next-steps prompt.
 func checkThenAnswer(picks string, asked *string) *assistanttest.MockClient {
 	turn := 0
