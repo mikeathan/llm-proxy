@@ -33,6 +33,14 @@ describe('AttentionGlance', () => {
     expect(line(await show(list({ muted_until: '2026-12-13T14:00:00Z' }))).text()).not.toContain('held')
   })
 
+  it('explains a quiet night: the hours it is inside end at a time, with or without anything held', async () => {
+    const quiet = await show(list({ quiet_until: '2026-12-13T07:30:00Z' }))
+    expect(line(quiet).text()).toContain('Quiet hours until')
+    expect(line(quiet).text()).not.toContain('held')
+    const all = await show(list({ quiet_until: '2026-12-13T07:30:00Z', muted_until: '2026-12-13T14:00:00Z', items: [item] }))
+    expect(line(all).find("span").text()).toMatch(/^Quiet hours until .* · Muted until .* · 1 held for the next digest$/)
+  })
+
   it('shows nothing while the policy is off, nothing is muted or held, or the read fails', async () => {
     expect(line(await show(list({ enabled: false, items: [item] }))).exists()).toBe(false)
     expect(line(await show(list({}))).exists()).toBe(false)

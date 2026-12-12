@@ -18,5 +18,7 @@ export interface HeldList {
   digest_at: string
   // RFC 3339, UTC; present only while a /mute runs (SPEC-009 1.23).
   muted_until?: string
+  // RFC 3339, UTC; present only while the clock is inside the quiet hours (SPEC-009 1.24): when they end.
+  quiet_until?: string
   items: HeldNotice[]
 }

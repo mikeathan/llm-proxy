@@ -409,6 +409,22 @@ func TestStatusListsTheHeldMessagesAsACopy(t *testing.T) {
 	}
 }
 
+func TestStatusSaysWhenTheQuietHoursItIsInsideEnd(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 23:30")
+	until := r.svc.Status().QuietUntil
+	if until.IsZero() || until.Hour() != 7 || until.Minute() != 30 || until.Day() != 11 {
+		t.Fatalf("QuietUntil = %v, want 07:30 on the 11th", until)
+	}
+	day := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	if got := day.svc.Status().QuietUntil; !got.IsZero() {
+		t.Errorf("outside quiet hours there is no end: %v", got)
+	}
+	off := newRig(t, Config{}, "2026-06-10 23:30")
+	if got := off.svc.Status().QuietUntil; !got.IsZero() {
+		t.Errorf("a policy that is off has no quiet hours to show: %v", got)
+	}
+}
+
 func TestStatusOfAnOffPolicyIsNotEnabledAndStillShowsTheDefaultDigestTime(t *testing.T) {
 	r := newRig(t, Config{}, "2026-06-10 12:00")
 	if st := r.svc.Status(); st.Enabled || st.DigestAt != "08:00" {

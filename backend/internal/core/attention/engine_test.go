@@ -116,3 +116,31 @@ func TestDecideTable(t *testing.T) {
 		}
 	}
 }
+
+func TestQuietEndsIsTheNextEndOfTheWindowOnlyWhileInsideIt(t *testing.T) {
+	cfg := Config{Enabled: true, Timezone: "Europe/Berlin"} // 22:00 to 07:30 by default
+	cases := []struct {
+		now  string
+		want string // "" = not in quiet hours
+	}{
+		{"2026-12-12 23:15", "2026-12-13 07:30"}, // before midnight: ends tomorrow morning
+		{"2026-12-13 03:00", "2026-12-13 07:30"}, // after midnight: ends this morning
+		{"2026-12-13 07:30", ""},                 // the end is outside the window
+		{"2026-12-13 12:00", ""},
+	}
+	for _, c := range cases {
+		got, ok := QuietEnds(cfg, at(t, "Europe/Berlin", c.now))
+		if c.want == "" {
+			if ok {
+				t.Errorf("%s: not in quiet hours, got %v", c.now, got)
+			}
+			continue
+		}
+		if !ok || !got.Equal(at(t, "Europe/Berlin", c.want)) {
+			t.Errorf("%s: QuietEnds = %v, %v; want %s", c.now, got, ok, c.want)
+		}
+	}
+	if _, ok := QuietEnds(Config{QuietStart: "08:00", QuietEnd: "08:00"}, time.Now()); ok {
+		t.Error("equal start and end mean no quiet hours")
+	}
+}

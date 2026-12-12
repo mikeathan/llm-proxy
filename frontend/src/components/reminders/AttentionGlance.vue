@@ -5,13 +5,13 @@ import { formatAbsoluteTime } from "../../utils/format/time"
 import { ATTENTION_GLANCE_LINK, attentionGlanceText } from "../../constants/attention"
 import { toSettings } from "../../router/routes"
 
-// One quiet line on the Reminders page: a running /mute and how many messages the attention policy is holding. Nothing at all while the policy is
-// off, or nothing is muted or held, or the read failed.
+// One quiet line on the Reminders page: the quiet hours the clock is inside, a running /mute and how many messages the attention policy is holding.
+// Nothing at all while the policy is off, or none of them applies, or the read failed.
 const { held } = useAttentionHeld()
 const text = computed(() => {
   const h = held.value
-  if (!h || !h.enabled || (!h.muted_until && !h.items.length)) return ""
-  return attentionGlanceText(h.muted_until ? formatAbsoluteTime(h.muted_until) : undefined, h.items.length)
+  if (!h || !h.enabled || (!h.muted_until && !h.quiet_until && !h.items.length)) return ""
+  return attentionGlanceText(h.muted_until ? formatAbsoluteTime(h.muted_until) : undefined, h.items.length, h.quiet_until ? formatAbsoluteTime(h.quiet_until) : undefined)
 })
 </script>
 

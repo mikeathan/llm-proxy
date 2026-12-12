@@ -24,5 +24,5 @@ export const attentionHeldCount = (n: number): string => (n > 1 ? `${n} like thi
 
 // The one-line glance on the Reminders page: shown only while a mute runs or something is held, as plain words, with a way to the rules.
 export const ATTENTION_GLANCE_LINK = 'Attention settings'
-export const attentionGlanceText = (mutedUntil: string | undefined, held: number): string =>
-  [mutedUntil ? `Muted until ${mutedUntil}` : '', held ? `${held} held for the next digest` : ''].filter(Boolean).join(' · ')
+export const attentionGlanceText = (mutedUntil: string | undefined, held: number, quietUntil?: string): string =>
+  [quietUntil ? `Quiet hours until ${quietUntil}` : '', mutedUntil ? `Muted until ${mutedUntil}` : '', held ? `${held} held for the next digest` : ''].filter(Boolean).join(' · ')

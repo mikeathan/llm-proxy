@@ -132,6 +132,8 @@ type Status struct {
 	Held []HeldNotice
 	// MutedUntil is when a /mute ends; zero when none is running.
 	MutedUntil time.Time
+	// QuietUntil is when the quiet hours the clock is inside end; zero outside them or while the policy is off.
+	QuietUntil time.Time
 }
 
 // Status reads the policy for display. It copies under the lock and does no I/O.
@@ -144,7 +146,11 @@ func (s *Service) Status() Status {
 	if !muted.After(s.deps.Now()) {
 		muted = time.Time{}
 	}
-	return Status{Enabled: cfg.Enabled, DigestAt: cfg.Effective().DigestAt, Held: held, MutedUntil: muted}
+	st := Status{Enabled: cfg.Enabled, DigestAt: cfg.Effective().DigestAt, Held: held, MutedUntil: muted}
+	if cfg.Enabled {
+		st.QuietUntil, _ = QuietEnds(cfg, s.deps.Now())
+	}
+	return st
 }
 
 // MaxMute is the longest a /mute may run: a day, so a forgotten mute cannot hide the owner's messages for long.

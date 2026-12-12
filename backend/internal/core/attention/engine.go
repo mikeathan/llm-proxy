@@ -129,6 +129,22 @@ func InQuiet(cfg Config, now time.Time) bool {
 	}
 }
 
+// QuietEnds is when the quiet hours that now sits inside end, on the owner's wall clock; ok is false outside them (and when there are none). It is the
+// time the Reminders glance says a night message waits until.
+func QuietEnds(cfg Config, now time.Time) (end time.Time, ok bool) {
+	cfg = cfg.Effective()
+	if !InQuiet(cfg, now) {
+		return time.Time{}, false
+	}
+	endMin := clockOr(cfg.QuietEnd, defaultQuietEnd)
+	local := now.In(cfg.Location())
+	day := time.Date(local.Year(), local.Month(), local.Day(), endMin/60, endMin%60, 0, 0, cfg.Location())
+	if !day.After(local) {
+		day = time.Date(local.Year(), local.Month(), local.Day()+1, endMin/60, endMin%60, 0, 0, cfg.Location())
+	}
+	return day, true
+}
+
 // DayKey names the owner's local day, the span the budget counts over.
 func DayKey(cfg Config, now time.Time) string {
 	return now.In(cfg.Location()).Format("2006-01-02")

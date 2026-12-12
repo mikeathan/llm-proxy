@@ -95,3 +95,16 @@ func TestAttentionHeldShowsARunningMuteAndOmitsNone(t *testing.T) {
 		t.Fatalf("no mute, no field: %s", body)
 	}
 }
+
+func TestAttentionHeldShowsTheQuietHoursEndOnlyInsideThem(t *testing.T) {
+	until := time.Date(2026, 6, 11, 7, 30, 0, 0, time.UTC)
+	var got struct {
+		QuietUntil *time.Time `json:"quiet_until"`
+	}
+	if err := json.Unmarshal(getHeld(fakeAttention{attention.Status{Enabled: true, DigestAt: "08:00", QuietUntil: until}}).Body.Bytes(), &got); err != nil || got.QuietUntil == nil || !got.QuietUntil.Equal(until) {
+		t.Fatalf("quiet_until = %v (%v)", got.QuietUntil, err)
+	}
+	if body := getHeld(fakeAttention{attention.Status{Enabled: true, DigestAt: "08:00"}}).Body.String(); strings.Contains(body, "quiet_until") {
+		t.Fatalf("outside quiet hours, no field: %s", body)
+	}
+}
