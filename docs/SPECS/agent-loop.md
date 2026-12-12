@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.21 (2026-12-11)** — **`Execute` returns the caller's history followed by what the run produced (ADR-0136).** The run keeps an append-only record next to its working history; the sieves and the shrink to a reported window (`reshape`) replace only the working copy, so the sieve's note, ledger and warning are sent to the model and never saved, a result cut for the request is saved whole, and a compaction no longer makes the chat service drop the turn (`updatedHistory shorter than llmHistory`) or save the wrong slice. Sub-section II.1 states it.
 - **1.20 (2026-12-08)** — **A drawn answer is not a loop, and markup written as entities is repaired.** Both repetition guards (content and reasoning) ignore lines with no letter or digit (`dropDrawingLines`), and the content guard counts a 60-byte window only without overlap: an ASCII floor plan was cut three times as a "loop" (conv_20261208075428). `write_file` turns entity-escaped tags (`&lt;svg&gt;`, no raw `<`) in an XML file back into markup when the result parses (`tools.RepairEscapedMarkup`; only `&lt;` and `&gt;`, never a full unescape) and says so in its result; HTML and unparseable XML are refused with the fix named (`models.ToolEscapedMarkupMsg`). `append_file` and `edit_file_block` are not covered.
 - **1.19 (2026-12-05, v0.171.1)** — **The sieve's stop warning follows progress and names the budget.** `ContextSieveWarning` is
   appended only when the run has a progress ledger (at least one finished tool call); before that the prune adds the note
@@ -226,6 +227,7 @@ The agent loop (`assistant/agent.go`) executes multi-turn tool-augmented convers
 - Accept a conversation `history` and iterate up to `maxSteps` turns (default 25, overridable per-model).
 - Each turn: list tools, check context budget, call the LLM, parse tool calls, validate against registry, execute, append results.
 - Global timeout: 30 minutes. Per-turn timeout: 10 minutes.
+- **Returned history.** `Execute` returns the caller's `history` unchanged, then the messages the run produced, in order (ADR-0136). A caller saves `updated[len(history):]`. The working copy the sieves compact is never returned.
 
 ### 2. Context Budget & Physical Sieve (Constitution II.6)
 - Default budget: 8,000 characters (overridable via `ModelConfig.ContextBudget`).

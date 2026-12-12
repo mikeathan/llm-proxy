@@ -47,6 +47,8 @@ func (s *PlanExecuteStrategy) Run(ctx context.Context, run *runSession) (string,
 	// finalization turn, then seal with the universal completion path so the
 	// "completed" lifecycle is emitted exactly once (matching every other
 	// strategy).
+	// executePlan appends to its own copy of the input and never sieves, so assigning its history back only extends the working
+	// history; the run record picks the new messages up at the next flush. A replacement that cuts must go through reshape (ADR-0136).
 	run.history = history
 	report, err := run.finalizeReport(ctx)
 	if err != nil {

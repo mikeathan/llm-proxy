@@ -1416,16 +1416,12 @@ func TestNotifyModelCompatWarning(t *testing.T) {
 }
 
 func TestAgent_PhysicalContextSieve(t *testing.T) {
-	client := &MockClient{
-		Response: proxy.ChatResponse{
-			Choices: []proxy.Choice{
-				{Message: proxy.Message{
-					Role:    "assistant",
-					Content: "# Summary\nDone",
-				}},
-			},
-		},
-	}
+	// The sieve shapes the request, never the record: the model is sent the note, the saved history does not carry it.
+	var sent []proxy.Message
+	client := &MockClient{ChatFunc: func(_ context.Context, req proxy.ChatRequest) (*proxy.ChatResponse, error) {
+		sent = req.Messages
+		return &proxy.ChatResponse{Choices: []proxy.Choice{{Message: proxy.Message{Role: "assistant", Content: "# Summary\nDone"}}}}, nil
+	}}
 	provider := &MockProvider{
 		Tools: []proxy.Tool{},
 	}
@@ -1452,23 +1448,25 @@ func TestAgent_PhysicalContextSieve(t *testing.T) {
 		t.Fatalf("Execute failed: %v", err)
 	}
 
-	foundSieveNote := false
-	foundSieveWarning := false
-	for _, msg := range finalHistory {
-		if strings.Contains(msg.Content, prompts.SieveSystemNote) {
-			foundSieveNote = true
+	hasNote := func(msgs []proxy.Message) (note, warning bool) {
+		for _, msg := range msgs {
+			note = note || strings.Contains(msg.Content, prompts.SieveSystemNote)
+			warning = warning || strings.Contains(msg.Content, prompts.ContextSieveWarning)
 		}
-		if strings.Contains(msg.Content, prompts.ContextSieveWarning) {
-			foundSieveWarning = true
-		}
+		return note, warning
 	}
-
-	if !foundSieveNote {
-		t.Error("Expected prompts.SieveSystemNote in sieved history")
+	if note, _ := hasNote(sent); !note {
+		t.Error("Expected prompts.SieveSystemNote in the request the model was sent")
 	}
 	// This history holds no tool call: the run has made no progress, so it is not told to stop (see applyPhysicalSieve tests below).
-	if foundSieveWarning {
+	if _, warning := hasNote(sent); warning {
 		t.Error("a run with no finished tool call must not get the stop warning")
+	}
+	if note, _ := hasNote(finalHistory); note {
+		t.Error("the sieve note must not be saved with the conversation")
+	}
+	if len(finalHistory) != len(history)+1 {
+		t.Errorf("expected the caller's %d messages and the answer, got %d", len(history), len(finalHistory))
 	}
 }
 

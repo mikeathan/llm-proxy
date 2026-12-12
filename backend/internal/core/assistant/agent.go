@@ -790,7 +790,10 @@ func (a *Agent) Execute(ctx context.Context, history []proxy.Message) (string, [
 	}
 
 	s := newRunSession(a, execCtx, history)
-	return s.run()
+	reply, _, err := s.run()
+	// Not s.run()'s history: that is the working copy, which the sieves compacted and padded with their own notes, so a
+	// caller that saves updated[len(history):] saved a wrong slice, or nothing when the copy came back shorter.
+	return reply, s.produced(history), err
 }
 
 // ToolWarnings returns the non-fatal tool failures recorded during the last

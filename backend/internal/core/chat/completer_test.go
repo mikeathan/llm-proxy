@@ -44,6 +44,9 @@ func TestCompleter_LocalModelDoesNotThink(t *testing.T) {
 			if off != tc.wantOff {
 				t.Errorf("thinking disabled = %v, want %v (request %+v)", off, tc.wantOff, got)
 			}
+			if got.ThinkingOff != tc.wantOff {
+				t.Errorf("explicit zero thinking budget = %v, want %v", got.ThinkingOff, tc.wantOff)
+			}
 			if got.MaxTokens != 100 || got.Temperature != 0.2 || len(got.Tools) != 0 {
 				t.Errorf("request = %+v, want the caller's limits and no tools", got)
 			}
@@ -136,5 +139,30 @@ func TestCompleter_StreamSpentOnThinkingIsOutOfRoom(t *testing.T) {
 	c := Completer{Client: streamClient{chunks: []*proxy.ChatResponse{delta("", "length")}}, Model: "m", Stream: true}
 	if _, err := c.Complete(context.Background(), "sys", "user"); !errors.Is(err, ErrOutOfRoom) {
 		t.Fatalf("err = %v, want ErrOutOfRoom", err)
+	}
+}
+
+// A caller that needs JSON asks for it: a local server then constrains the answer to JSON, which a model that would otherwise write prose
+// (LFM2.5 on the newsroom analysis: 6,000 characters of explanation, no JSON) or think for minutes answers in a few seconds. A cloud client is not
+// sent the field: its gateways differ on it and its models follow the instruction.
+func TestCompleter_JSONModeIsAskedOnlyOfALocalServer(t *testing.T) {
+	for _, tc := range []struct {
+		name, field string
+		json, want  bool
+	}{
+		{"local, wanted", proxy.ReasoningFieldThinkTokens, true, true},
+		{"local, not wanted", proxy.ReasoningFieldThinkTokens, false, false},
+		{"cloud, wanted", proxy.ReasoningFieldBudget, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got proxy.ChatRequest
+			c := Completer{Client: replyClient{content: "{}", field: tc.field, got: &got}, Model: "m", MaxTokens: 100, JSON: tc.json}
+			if _, err := c.Complete(context.Background(), "sys", "user"); err != nil {
+				t.Fatalf("Complete: %v", err)
+			}
+			if has := got.ResponseFormat != nil && got.ResponseFormat.Type == "json_object"; has != tc.want {
+				t.Errorf("json_object response format = %v, want %v", has, tc.want)
+			}
+		})
 	}
 }

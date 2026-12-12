@@ -98,8 +98,9 @@ func TestSync_RederivesBudgetsAndRestartsTheServingContextCheck(t *testing.T) {
 
 	m.Sync()
 	cfg := findModel(t, m, "qwen")
-	if cfg.MaxTokens != 16384/3 || cfg.ContextBudget != 43692 {
-		t.Fatalf("budgets after Sync: max_tokens %d context_budget %d; want %d and 43692", cfg.MaxTokens, cfg.ContextBudget, 16384/3)
+	// A 16384 window is small: its output reserve is 4096 tokens, not ctx/3 (orchestrator smallWindowOutputReserve).
+	if cfg.MaxTokens != 4096 || cfg.ContextBudget != 49152 {
+		t.Fatalf("budgets after Sync: max_tokens %d context_budget %d; want 4096 and 49152", cfg.MaxTokens, cfg.ContextBudget)
 	}
 
 	if !m.ReconcileLocalServingContext(context.Background(), "qwen") {

@@ -226,3 +226,37 @@ func TestModel_ANamedCauseIsItsOwnFixedSentence(t *testing.T) {
 		}
 	}
 }
+
+// A stack that parses the answer as JSON says so (ModelRequest.JSON); the core's Ask learns it from the context, and a call that did not say so is
+// not marked.
+func TestModel_PassesTheJSONWishToAsk(t *testing.T) {
+	r := newModelRig()
+	var wanted []bool
+	r.reply = func(ctx context.Context, _, _ string) (ModelAnswer, error) {
+		wanted = append(wanted, WantsJSONAnswer(ctx))
+		return ModelAnswer{Text: "{}", Local: true}, nil
+	}
+	for _, asksJSON := range []bool{true, false} {
+		if _, err := r.m.Complete(context.Background(), stacksdk.ModelRequest{System: "s", User: "q", JSON: asksJSON}); err != nil {
+			t.Fatalf("Complete: %v", err)
+		}
+	}
+	if len(wanted) != 2 || !wanted[0] || wanted[1] {
+		t.Errorf("Ask saw JSON wanted = %v, want [true false]", wanted)
+	}
+}
+
+// A failed call is logged with the class of the model that failed, not "cloud" by default: on vertex every LFM2.5 timeout read model_class cloud
+// because the failed answer was empty.
+func TestModel_ALocalModelsFailureIsLoggedAsLocal(t *testing.T) {
+	r := newModelRig()
+	r.reply = func(context.Context, string, string) (ModelAnswer, error) {
+		return ModelAnswer{Local: true}, ErrModelSlow
+	}
+	if _, err := ask(r.m, "q"); err == nil {
+		t.Fatal("expected the failure")
+	}
+	if len(r.logs) == 0 || !strings.Contains(r.logs[len(r.logs)-1], "model_class local") {
+		t.Errorf("log = %v, want model_class local", r.logs)
+	}
+}

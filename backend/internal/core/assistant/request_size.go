@@ -239,7 +239,7 @@ func (s *runSession) shrinkToReportedWindow(cause error) (handled bool, err erro
 		return true, fmt.Errorf("%w: the system prompt, task and tools leave no room in the %d-token window (the request was %d tokens)",
 			models.ErrPromptTooLarge, overflow.WindowTokens, overflow.PromptTokens)
 	}
-	s.history = shrunk
+	s.reshape(func([]proxy.Message) []proxy.Message { return shrunk })
 	a.adoptReportedWindow(overflow.WindowTokens)
 	return true, nil
 }

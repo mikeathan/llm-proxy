@@ -289,6 +289,17 @@ func (a *Agent) applyPhysicalSieve(history []proxy.Message, overhead int) []prox
 	return pruned
 }
 
+// sieveForRequest applies the physical sieve to the history a turn is about to send. When that is the run's own working
+// history it goes through reshape, so the run's messages are recorded before the sieve cuts them and the sieve's own
+// note, ledger and warning are never saved (ADR-0136).
+func (a *Agent) sieveForRequest(history *[]proxy.Message, overhead int) {
+	if rs := a.runS; rs != nil && history == &rs.history {
+		rs.reshape(func(h []proxy.Message) []proxy.Message { return a.applyPhysicalSieve(h, overhead) })
+		return
+	}
+	*history = a.applyPhysicalSieve(*history, overhead)
+}
+
 func (a *Agent) applyReactiveSieve(history []proxy.Message) []proxy.Message {
 	s := &reactiveSieve{logger: a.deps.Logger, ledger: a.sieveLedger()}
 	return s.Sieve(history)

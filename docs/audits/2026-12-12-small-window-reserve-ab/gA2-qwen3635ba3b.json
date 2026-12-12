@@ -1,0 +1,198 @@
+{
+ "label": "gA2",
+ "model": "Qwen3.6 35B A3B",
+ "profile": "",
+ "cases": {
+  "P1": {
+   "seconds": 5.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T00:31:13.194967398Z",
+    "duration_ms": 4730,
+    "prompt_tokens": 7137,
+    "completion_tokens": 116,
+    "cached_tokens": 6890
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "What would you like to do with Rust? For example:\n\n- **Code help** \u2014 debugging, reviewing, or writing Rust code\n- **Learning** \u2014 explanations of concepts, patterns, or idioms\n- **Tooling** \u2014 Cargo, `rustup`, profiling, linting\n- **Ecosystem** \u2014 crate recommendations, framework comparisons\n- **Something else** \u2014 just let me know",
+   "pass": true,
+   "tools": [],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P2": {
+   "seconds": 8.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T00:31:18.208697752Z",
+    "duration_ms": 7623,
+    "prompt_tokens": 7147,
+    "completion_tokens": 214,
+    "cached_tokens": 6890
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "A hash map (or hash table) stores key-value pairs using a hash function that converts each key into an array index. When you insert a pair, the hash function computes an index where the value will be stored; when you look up a key, the same function is applied to quickly find the index and retrieve the associated value. This gives average-case O(1) time complexity for insertions, lookups, and deletions.\n\nBecause different keys can produce the same hash (a collision), hash maps use collision resolution strategies. The two most common are chaining, where each array slot holds a linked list (or tree) of entries, and open addressing, where collisions are resolved by probing for the next available slot (e.g., linear probing). The map also resizes\u2014doubling its capacity and rehashing all entries\u2014when it exceeds a load factor threshold to maintain performance.",
+   "pass": true,
+   "tools": [],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P3": {
+   "seconds": 5.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [
+    {
+     "tool": "read_file",
+     "args": "{\"path\":\"notes.md\"}",
+     "result": "\"# Project notes\\n\\nThe release owner is Priya. Releases go out on Fridays at 14:00.\\nStaging runs on port 5433.\\n\""
+    }
+   ],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T00:31:26.229432657Z",
+    "duration_ms": 4027,
+    "prompt_tokens": 14374,
+    "completion_tokens": 77,
+    "cached_tokens": 14032
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "According to notes.md, **Priya** owns the release.",
+   "pass": true,
+   "tools": [
+    "read_file"
+   ],
+   "file_tool_calls": 1,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P4": {
+   "seconds": 16.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [
+    {
+     "tool": "schedule_reminder",
+     "args": "{\"message\":\"Call the bank\",\"when\":\"2026-12-13 09:00\"}",
+     "result": "\"Reminder 2 set for Sun 13 Dec 2026 09:00 UTC via in-app\""
+    },
+    {
+     "tool": "schedule_reminder",
+     "args": "{\"message\":\"Call the bank\",\"when\":\"2026-12-13 09:00\"}",
+     "result": ""
+    }
+   ],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T00:31:31.245881721Z",
+    "duration_ms": 15542,
+    "prompt_tokens": 29697,
+    "completion_tokens": 362,
+    "cached_tokens": 28615
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": false,
+   "final": "",
+   "pass": false,
+   "tools": [
+    "schedule_reminder",
+    "schedule_reminder"
+   ],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P5": {
+   "seconds": 6.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T00:31:47.285390519Z",
+    "duration_ms": 5736,
+    "prompt_tokens": 7171,
+    "completion_tokens": 155,
+    "cached_tokens": 6890
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "The quarterly review has been rescheduled to Thursday and the budget for new hires has been approved.",
+   "pass": true,
+   "tools": [],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P6": {
+   "seconds": 7.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [
+    {
+     "tool": "write_file",
+     "args": "{\"path\":\"todo.md\",\"content\":\"- milk\\n- eggs\\n- bread\\n\"}",
+     "result": "\"File written successfully\""
+    }
+   ],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T00:31:53.303030047Z",
+    "duration_ms": 6305,
+    "prompt_tokens": 14372,
+    "completion_tokens": 166,
+    "cached_tokens": 14038
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "Done. The file `todo.md` has been created with the three items:\n\n- milk\n- eggs\n- bread",
+   "pass": true,
+   "tools": [
+    "write_file"
+   ],
+   "file_tool_calls": 1,
+   "unasked_saves": 0,
+   "cut_off": false
+  },
+  "P7": {
+   "seconds": 3.0,
+   "error": null,
+   "ended_oddly": null,
+   "tool_calls": [],
+   "saves": [],
+   "run": {
+    "model": "Qwen3.6 35B A3B",
+    "started_at": "2026-12-12T00:32:00.322118014Z",
+    "duration_ms": 2680,
+    "prompt_tokens": 7136,
+    "completion_tokens": 51,
+    "cached_tokens": 6890
+   },
+   "system_chars": 3979,
+   "final_is_assistant_text": true,
+   "final": "Hi! How can I help you today?",
+   "pass": true,
+   "tools": [],
+   "file_tool_calls": 0,
+   "unasked_saves": 0,
+   "cut_off": false
+  }
+ }
+}
