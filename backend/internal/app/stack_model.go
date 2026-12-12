@@ -106,7 +106,13 @@ func stackModelCause(model string, err error) error {
 	case errors.As(err, &httpErr) && httpErr.StatusCode == 429:
 		cause = stackport.ErrModelRateLimited
 	}
-	logging.Warn("stack model call failed", "model", model, "cause", cause.Error())
+	fields := []any{"model", model, "cause", cause.Error()}
+	var timed *chat.TimedOutError
+	if errors.As(err, &timed) {
+		// What a call that ran out of time had written: a model still thinking, still writing JSON, or silent are different faults.
+		fields = append(fields, "content_chars", timed.ContentChars, "reasoning_chars", timed.ReasoningChars)
+	}
+	logging.Warn("stack model call failed", fields...)
 	return cause
 }
 

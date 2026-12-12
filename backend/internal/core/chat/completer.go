@@ -19,6 +19,18 @@ var (
 	ErrCutOff = errors.New("the answer was cut off at the model's limit")
 )
 
+// TimedOutError is a streamed call that ran out of time (or was cancelled) with part of an answer written. It unwraps to the caller's own error, so
+// the cause is still the deadline; it adds how many characters the model had written as answer and as thinking, which tells a slow model from one
+// that never stops and a runaway of thinking from a runaway of JSON. The text itself is not kept.
+type TimedOutError struct {
+	Err            error
+	ContentChars   int
+	ReasoningChars int
+}
+
+func (e *TimedOutError) Error() string { return e.Err.Error() }
+func (e *TimedOutError) Unwrap() error { return e.Err }
+
 // Completer asks a model one non-streaming, tool-free question: the memory review, the timeline summary and the next steps after a
 // chat. MaxTokens and Temperature are the caller's.
 type Completer struct {
@@ -81,18 +93,20 @@ func (c Completer) ask(ctx context.Context, req proxy.ChatRequest) (content, fin
 			return "", "", err
 		}
 		var b strings.Builder
+		reasoning := 0
 		for chunk := range ch {
 			if len(chunk.Choices) == 0 {
 				continue
 			}
 			b.WriteString(chunk.Choices[0].Delta.Content)
+			reasoning += len(chunk.Choices[0].Delta.ExtractReasoning())
 			if f := chunk.Choices[0].FinishReason; f != "" {
 				finish = f
 			}
 		}
 		// A stream cut off by the caller's deadline or cancel closes quietly with part of the text; the caller's own error is the cause.
 		if err := ctx.Err(); err != nil {
-			return "", "", err
+			return "", "", &TimedOutError{Err: err, ContentChars: b.Len(), ReasoningChars: reasoning}
 		}
 		return b.String(), finish, nil
 	}
