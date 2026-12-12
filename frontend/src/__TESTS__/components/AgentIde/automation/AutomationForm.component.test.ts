@@ -370,6 +370,13 @@ describe('AutomationForm', () => {
       expect((w.emitted('create-automation')![0] as unknown[])[1]).toMatchObject({ name: 'nightly-scan', trigger: { type: 'cron', value: '0 2 * * *' }, allowed_tools: ['network_scan', 'network_findings'] })
     })
 
+    it('opens a draft made from a chat with its network scope and the warnings it carries', async () => {
+      const key = handOffDraft({ name: 'prices', task: 'Goal', trigger: { type: 'manual', value: '' }, tools: ['read_file'], notes: ['fetch_url failed at least once; check that step.'], network_grant: 'none', workspace_id: 'ws' })
+      const w = await mountForm(null, [], { workspace: 'ws', draft: key })
+      expect(w.get('[data-test="draft-notes"]').text()).toContain('fetch_url failed')
+      expect((control(w, 'Network access').element as HTMLSelectElement).value).toBe('none')
+    })
+
     it('opens blank when the draft is gone (the page was reloaded)', async () => {
       const w = await mountForm(null, [], { workspace: 'ws', draft: 'draft-gone' })
       expect((control(w, 'Name').element as HTMLInputElement).value).toBe('')

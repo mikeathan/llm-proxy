@@ -11,6 +11,7 @@ export function chatDraftToPayload(draft: AutomationDraftResponse, workspaceId: 
     trigger: draft.suggested_trigger === 'daily' ? { type: 'cron', value: DAILY_MORNING_CRON } : { type: 'manual', value: '' },
     tools: [...draft.allowed_tools],
     ...(draft.warnings.length ? { notes: [...draft.warnings] } : {}),
+    network_grant: draft.network_grant,
     workspace_id: workspaceId,
   }
 }

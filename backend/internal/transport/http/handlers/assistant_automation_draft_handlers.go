@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"llm-proxy/internal/core/assistant"
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/automation"
 	"llm-proxy/internal/core/chat"
@@ -53,7 +54,7 @@ func (h *AssistantMessageHandler) DraftAutomation(w http.ResponseWriter, r *http
 		writeJSONError(w, http.StatusNotFound, "session not found")
 		return
 	}
-	trace := automation.ExtractChatTrace(session.History)
+	trace := automation.ExtractChatTrace(session.History, assistant.IsAgentControlMessage)
 	if len(trace.Calls) == 0 || len(trace.Goals) == 0 {
 		writeJSONError(w, http.StatusUnprocessableEntity, msgDraftNothing)
 		return

@@ -11,8 +11,8 @@ let handedOff = 0
 /** Keeps the draft's own fields (never the card's) and returns the key the form takes it with. */
 export function handOffDraft(draft: DraftReadyPayload): string {
   const key = `draft-${++handedOff}`
-  const { name, task, trigger, tools, notes, workspace_id } = draft
-  pending.set(key, { name, task, trigger: { ...trigger }, tools: [...tools], ...(notes ? { notes: [...notes] } : {}), workspace_id })
+  const { name, task, trigger, tools, notes, network_grant, workspace_id } = draft
+  pending.set(key, { name, task, trigger: { ...trigger }, tools: [...tools], ...(notes ? { notes: [...notes] } : {}), ...(network_grant !== undefined ? { network_grant } : {}), workspace_id })
   return key
 }
 

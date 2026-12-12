@@ -1,11 +1,13 @@
 package automation
 
 import (
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/tools"
 	"llm-proxy/models"
 )
@@ -15,6 +17,12 @@ const (
 	// the work, not whole pages.
 	traceArgLimit   = 400
 	traceFinalLimit = 1200
+	traceGoalLimit  = 600
+	// maxTraceGoals and maxTraceCalls bound a long chat's prompt to a local model: the first goals and calls say what the job is.
+	maxTraceGoals = 6
+	maxTraceCalls = 40
+	// maxSlug leaves room for a "-NN" suffix inside the 64 characters an automation name may have.
+	maxSlug = 48
 	// defaultDraftName is the automation name when the chat has no title to slug.
 	defaultDraftName = "chat-automation"
 	// SuggestDaily and SuggestManual are the trigger kinds SuggestTrigger returns; the UI turns them into a Schedule.
@@ -43,24 +51,20 @@ type ChatTrace struct {
 	FinalAnswer string      `json:"final_answer"`
 }
 
-// ExtractChatTrace walks a chat history. A tool result that starts with "error" (any case) marks its call failed; the
-// failed call is not a step, but its tool is listed so the draft can warn. Pure: no model, no I/O.
-func ExtractChatTrace(history []models.Message) ChatTrace {
+// ExtractChatTrace walks a chat history. A failed call is not a step, but its tool is listed so the draft can warn. skip drops
+// messages the agent injected itself (nudges), which are not the user's words; nil skips none. Pure: no model, no I/O.
+func ExtractChatTrace(history []models.Message, skip func(models.Message) bool) ChatTrace {
 	var tr ChatTrace
 	pending := map[string]models.ToolCall{}
 	for _, m := range history {
+		if skip != nil && skip(m) {
+			continue
+		}
 		switch m.Role {
 		case models.UserRole:
-			if strings.TrimSpace(m.Content) != "" {
-				tr.Goals = append(tr.Goals, tools.RedactSecrets(strings.TrimSpace(m.Content)))
-			}
+			tr.addGoal(m.Content)
 		case models.AssistantRole:
-			for _, tc := range m.ToolCalls {
-				pending[tc.ID] = tc
-			}
-			if len(m.ToolCalls) == 0 && strings.TrimSpace(m.Content) != "" && m.Error == "" {
-				tr.FinalAnswer = truncate(tools.RedactSecrets(strings.TrimSpace(m.Content)), traceFinalLimit)
-			}
+			tr.addAssistant(m, pending)
 		case models.ToolRole:
 			tr.addResult(pending[m.ToolCallID], m.Content)
 		}
@@ -68,21 +72,55 @@ func ExtractChatTrace(history []models.Message) ChatTrace {
 	return tr
 }
 
+func (tr *ChatTrace) addGoal(content string) {
+	if text := strings.TrimSpace(content); text != "" && len(tr.Goals) < maxTraceGoals {
+		tr.Goals = append(tr.Goals, truncate(tools.RedactSecrets(text), traceGoalLimit))
+	}
+}
+
+// addAssistant remembers the calls an assistant message made and, for a plain answer, the last answer.
+func (tr *ChatTrace) addAssistant(m models.Message, pending map[string]models.ToolCall) {
+	for _, tc := range m.ToolCalls {
+		pending[tc.ID] = tc
+	}
+	if len(m.ToolCalls) == 0 && strings.TrimSpace(m.Content) != "" && m.Error == "" {
+		tr.FinalAnswer = truncate(tools.RedactSecrets(strings.TrimSpace(m.Content)), traceFinalLimit)
+	}
+}
+
 func (tr *ChatTrace) addResult(tc models.ToolCall, content string) {
 	name := tc.Function.Name
 	if name == "" {
 		return
 	}
-	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(content)), "error") {
+	if toolResultFailed(content) {
 		if !slices.Contains(tr.FailedTools, name) {
 			tr.FailedTools = append(tr.FailedTools, name)
 		}
 		return
 	}
-	tr.Calls = append(tr.Calls, TraceCall{Tool: name, Args: truncate(tools.RedactSecrets(tc.Function.Arguments), traceArgLimit)})
+	if len(tr.Calls) < maxTraceCalls {
+		tr.Calls = append(tr.Calls, TraceCall{Tool: name, Args: truncate(tools.RedactSecrets(tc.Function.Arguments), traceArgLimit)})
+	}
 	if !slices.Contains(tr.UsedTools, name) {
 		tr.UsedTools = append(tr.UsedTools, name)
 	}
+}
+
+// toolResultFailed reads a persisted tool result the way the agent loop wrote it: a JSON object with an "error" (a failed or
+// denied call), or a JSON string that is the "tool unavailable" notice or the "not executed" skip. Anything else, including a
+// success whose text happens to say "error", is a success.
+func toolResultFailed(content string) bool {
+	var obj map[string]any
+	if json.Unmarshal([]byte(content), &obj) == nil {
+		_, has := obj["error"]
+		return has
+	}
+	var text string
+	if json.Unmarshal([]byte(content), &text) != nil {
+		return false
+	}
+	return strings.HasPrefix(text, prompts.ToolUnavailablePrefix) || strings.HasPrefix(text, prompts.ToolCallNotExecutedPrefix)
 }
 
 func truncate(s string, n int) string {
@@ -113,7 +151,8 @@ func DraftDefaults(tr ChatTrace, title string, existing []string) Defaults {
 }
 
 func slug(title string) string {
-	s := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(title), "-"), "-")
+	s := nonSlug.ReplaceAllString(strings.ToLower(title), "-")
+	s = strings.Trim(truncate(strings.Trim(s, "-"), maxSlug), "-")
 	if s == "" {
 		return defaultDraftName
 	}

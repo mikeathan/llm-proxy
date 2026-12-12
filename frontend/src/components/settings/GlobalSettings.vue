@@ -214,7 +214,7 @@ const runLoggingEnabled = computed({
             <input :id="id" v-model.number="urgentCap" type="number" min="1" max="100" :placeholder="String(ATTENTION_DEFAULTS.urgent_cap)" class="form-control font-mono" />
           </template>
         </FormField>
-        <FormField label="Reply where you wrote last (minutes)" hint="A message meant for every connector goes only to the one you wrote from within this many minutes. Empty or 0 sends to every connector. Approvals and the digest keep their own target.">
+        <FormField label="Reply where you wrote last (minutes)" hint="A message meant for every connector goes only to the one you wrote from within this many minutes. Empty or 0 sends to every connector. Works only while the policy is on. Approvals and the digest keep their own target.">
           <template #default="{ id }">
             <input :id="id" v-model.number="presenceMinutes" type="number" min="0" max="1440" placeholder="0" class="form-control font-mono" data-test="attention-presence" />
           </template>

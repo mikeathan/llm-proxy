@@ -411,11 +411,14 @@ const DeliveryFailedPrompt = "DELIVERY FAILED: %s — %s. The result is still va
 // final answer instead of flailing.
 const ToolCallsSuppressedPrompt = "SYSTEM: Too many consecutive tool failures. Do NOT call any more tools. Deliver your final answer now, stating what failed and what completed."
 
+// ToolCallNotExecutedPrefix opens ToolCallNotExecuted, so a reader of a stored result can tell a skipped call from one that ran.
+const ToolCallNotExecutedPrefix = "Not executed:"
+
 // ToolCallNotExecuted is the tool result for a call the agent did not run
 // because an earlier call in the same batch failed or was blocked. Every
 // tool_call id in an assistant message needs a result: strict OpenAI-style APIs
 // reject a request with an unanswered id.
-const ToolCallNotExecuted = "Not executed: an earlier tool call in the same step failed or was blocked, so this call was not run. Call it again if you still need its result."
+const ToolCallNotExecuted = ToolCallNotExecutedPrefix + " an earlier tool call in the same step failed or was blocked, so this call was not run. Call it again if you still need its result."
 
 // AutomationFinalizePrompt is injected as a user message during the deterministic
 // finalization turn (tools disabled) to force the model to deliver its final

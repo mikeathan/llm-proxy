@@ -92,6 +92,9 @@ watch(
 watch(writingTask, (on) => {
   if (on) void authoring.loadPlaybooks();
 });
+// What the draft says needs a look (a chat step that failed): shown above the form until the owner leaves it.
+const draftNotes = ref<string[]>([]);
+
 // Opened from a playbook ("Create automation" in the library): workspace chosen, task started from it, named after it.
 // Opened from a draft card ("Change it"): the draft's own name, task, schedule and tools. Applied once per link, and never
 // when editing.
@@ -145,6 +148,8 @@ function applyDraft(key: string) {
   form.value.triggerValue = d.trigger.value;
   form.value.triggerEvery = "";
   form.value.allowedTools = [...d.tools];
+  if (d.network_grant !== undefined) form.value.networkGrant = d.network_grant as typeof form.value.networkGrant;
+  draftNotes.value = d.notes ?? [];
   authoring.mode.value = "new";
   authoring.content.value = d.task;
 }
@@ -339,6 +344,9 @@ const review = computed(() => [
 
 <template>
   <form class="flex flex-col gap-4" novalidate @submit.prevent="handleSubmit">
+    <div v-if="draftNotes.length" role="status" class="rounded-lg border border-line-subtle p-3" data-test="draft-notes">
+      <p v-for="note in draftNotes" :key="note" class="m-0 text-[length:var(--text-small)] text-state-running">{{ note }}</p>
+    </div>
     <Panel title="Basics">
       <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
         <FormField label="Workspace" :hint="editAutomation ? 'An automation stays in its workspace.' : undefined">

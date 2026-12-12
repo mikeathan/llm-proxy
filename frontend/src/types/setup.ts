@@ -25,6 +25,8 @@ export interface DraftReadyPayload {
   trigger: { type: 'cron' | 'interval' | 'manual'; value: string }
   tools: string[]
   notes?: string[]
+  /** The network scope the draft asks for; absent follows the workspace (a draft card never sets it). */
+  network_grant?: string
   workspace_id: string
 }
 
