@@ -1366,8 +1366,9 @@ func sanitizeToolArgs(raw string, originalErr error) string {
 	return sanitized
 }
 
-// appendToolResult marshals the tool result, truncates it (proxy.TruncateResult
-// caps at ~8KB to avoid blowing the context window), and appends as a tool-role
+// appendToolResult marshals the tool result, truncates it (to currentResultCap: the turn's share of the
+// room left, between its floor and 12,000 characters; proxy.MaxReturnChars, 3000, when no turn is sized),
+// and appends as a tool-role
 // message linked to the original call ID. It returns the truncated content so
 // callers can reuse it (e.g. for logging) without re-marshaling (O5).
 func (a *Agent) appendToolResult(history *[]proxy.Message, tc proxy.ToolCall, result any) string {
