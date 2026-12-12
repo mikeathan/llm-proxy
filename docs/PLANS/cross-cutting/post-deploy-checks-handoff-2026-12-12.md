@@ -29,8 +29,7 @@ SPEC-009 1.22 to 1.24, SPEC-007 1.29; ADR-0137 unchanged.
 ## Left, in order
 
 1. **Re-read `GET /admin/api/attention/held` on vertex** after the 08:00 digest (a scheduled reminder fires 2026-12-13 09:00 UTC). It means something only if a quiet-hours notice was held; do not force one.
-2. **Cost ledger Phase 2** (`orchestrator/cost-and-savings-ledger.md`): the store and `/admin/api/usage*`. **No new dependency is needed**: `modernc.org/sqlite` and `go-sqlite3`
-   are already in `go.mod`. It adds a persistent store, a background writer and endpoints (a new goroutine: run `-race` on that package). It is the prerequisite of the attention spend cap (D3 default: none until it lands).
+2. **Cost ledger Phase 3 or 4** (inbound `/v1` capture; prices and the Usage view). Phase 2 was built as an extension of `modelstats` (ADR-0138, no SQLite). The spend cap waits on Phase 4 (prices).
 3. **Owner decisions:** the attention glance option B (needs a `quiet_until` server field), presence routing ("the channel you used last"), the Autonomy UX screens for goals, channels and consolidation (backends do not exist).
 4. **Eval-gated, not built, do not ask for a GPU window again:** roadmap step 8 remainder (toolsets, 3,072 reserve, fixed-size cut of an old tool result, 16-turn sieve case), step 3b/3A, the prompt trims eval.
 5. **Newsroom watch timeouts:** wait for a logged failure with `content_chars` and `reasoning_chars`.

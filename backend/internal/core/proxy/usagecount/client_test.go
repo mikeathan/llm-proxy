@@ -152,3 +152,21 @@ func TestClient_SaysWhatTheClientUnderneathSaysAboutLocalityAndReasoning(t *test
 		t.Error("a cloud client reads as local")
 	}
 }
+
+func TestChat_AnUnattendedRunsCallIsMarkedAutonomousAndCachedTokensAreRead(t *testing.T) {
+	s := newSink()
+	resp := &proxy.ChatResponse{Usage: &models.TokenUsage{PromptTokens: 100, CompletionTokens: 5, CachedTokens: 80}}
+	c := New(&fake{resp: resp}, s, "m")
+	if _, err := c.Chat(models.WithUnattendedRun(context.Background()), proxy.ChatRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.wait(t); !got.Autonomous || got.CachedTokens != 80 {
+		t.Errorf("%+v", got)
+	}
+	if _, err := c.Chat(context.Background(), proxy.ChatRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.wait(t); got.Autonomous {
+		t.Errorf("a chat call is not autonomous: %+v", got)
+	}
+}

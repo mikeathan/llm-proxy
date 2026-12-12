@@ -46,6 +46,10 @@ type Call struct {
 	CompletionTokens int
 	TokensPerSec     float64
 	Failed           bool
+	// CachedTokens is how many of the prompt tokens the provider's prompt cache already held (zero when it said nothing).
+	CachedTokens int
+	// Autonomous marks a call made by a run nobody is watching (an automation, a follow-up, a helper): the part of the day's use a spend cap would count.
+	Autonomous bool
 }
 
 // entry is one model's totals for one day. The speed is kept as a sum and a count so a day's average can be taken without keeping every call.
@@ -58,6 +62,14 @@ type entry struct {
 	CompletionTokens int     `json:"completion_tokens"`
 	SpeedSum         float64 `json:"speed_sum,omitempty"`
 	SpeedCount       int     `json:"speed_count,omitempty"`
+	// CachedTokens and the Auto* fields are slices of the same row, not rows of their own: an unattended call also counts in the totals above, so a
+	// per-model row keeps its shape and the model bound still holds. A file written before they existed loads with them at zero.
+	CachedTokens   int `json:"cached_tokens,omitempty"`
+	AutoCalls      int `json:"auto_calls,omitempty"`
+	AutoFailed     int `json:"auto_failed,omitempty"`
+	AutoPrompt     int `json:"auto_prompt_tokens,omitempty"`
+	AutoCompletion int `json:"auto_completion_tokens,omitempty"`
+	AutoCached     int `json:"auto_cached_tokens,omitempty"`
 }
 
 // document is the file: a version and each day's rows.
@@ -90,6 +102,16 @@ type ModelUse struct {
 	PromptTokens     int     `json:"prompt_tokens"`
 	CompletionTokens int     `json:"completion_tokens"`
 	TokensPerSec     float64 `json:"tokens_per_sec,omitempty"`
+	CachedTokens     int     `json:"cached_tokens,omitempty"`
+}
+
+// Autonomous is today's use by unattended runs, over every model: the one read a spend cap or an alert needs (reported counts, never estimates).
+type Autonomous struct {
+	Calls            int `json:"calls"`
+	Failed           int `json:"failed"`
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	CachedTokens     int `json:"cached_tokens"`
 }
 
 // Report is what the screen reads: the last days oldest first (a day with no call is a row of zeros) and today's models, busiest first.
@@ -98,6 +120,8 @@ type Report struct {
 	Today []ModelUse `json:"today"`
 	// Hours is today's calls by the hour they ended, 24 entries from midnight in the service's own time zone.
 	Hours []HourTotal `json:"hours"`
+	// Autonomous is today's use by unattended runs.
+	Autonomous Autonomous `json:"autonomous"`
 }
 
 // Store holds the counts in memory and the file on disk. It starts no goroutine: a write happens inside Record at most once every saveEvery, and Flush writes the
@@ -173,6 +197,16 @@ func (s *Store) Record(c Call) {
 	}
 	e.PromptTokens += max(0, c.PromptTokens)
 	e.CompletionTokens += max(0, c.CompletionTokens)
+	e.CachedTokens += max(0, c.CachedTokens)
+	if c.Autonomous {
+		e.AutoCalls++
+		if c.Failed {
+			e.AutoFailed++
+		}
+		e.AutoPrompt += max(0, c.PromptTokens)
+		e.AutoCompletion += max(0, c.CompletionTokens)
+		e.AutoCached += max(0, c.CachedTokens)
+	}
 	if c.TokensPerSec > 0 {
 		e.SpeedSum += c.TokensPerSec
 		e.SpeedCount++
@@ -246,8 +280,9 @@ func (s *Store) Snapshot(days int) Report {
 		}
 		rep.Days = append(rep.Days, total)
 	}
+	rep.Autonomous = s.autonomousLocked(now)
 	for _, e := range s.days[now.Format(dayLayout)] {
-		use := ModelUse{Model: e.Model, Local: e.Local, Calls: e.Calls, Failed: e.Failed, PromptTokens: e.PromptTokens, CompletionTokens: e.CompletionTokens}
+		use := ModelUse{Model: e.Model, Local: e.Local, Calls: e.Calls, Failed: e.Failed, PromptTokens: e.PromptTokens, CompletionTokens: e.CompletionTokens, CachedTokens: e.CachedTokens}
 		if e.SpeedCount > 0 {
 			use.TokensPerSec = e.SpeedSum / float64(e.SpeedCount)
 		}
@@ -260,6 +295,25 @@ func (s *Store) Snapshot(days int) Report {
 		return strings.Compare(a.Model, b.Model)
 	})
 	return rep
+}
+
+// AutonomousToday is today's use by unattended runs over every model.
+func (s *Store) AutonomousToday() Autonomous {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.autonomousLocked(s.now())
+}
+
+func (s *Store) autonomousLocked(now time.Time) Autonomous {
+	var a Autonomous
+	for _, e := range s.days[now.Format(dayLayout)] {
+		a.Calls += e.AutoCalls
+		a.Failed += e.AutoFailed
+		a.PromptTokens += e.AutoPrompt
+		a.CompletionTokens += e.AutoCompletion
+		a.CachedTokens += e.AutoCached
+	}
+	return a
 }
 
 // Flush writes any counts not yet on disk.

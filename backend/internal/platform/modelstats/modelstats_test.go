@@ -272,3 +272,52 @@ func TestStore_AnOlderSnapshotNeverReplacesANewerOne(t *testing.T) {
 		t.Errorf("in memory %d, on disk %d, want both 800", inMemory, onDisk)
 	}
 }
+
+// Unattended calls are counted as a slice of the same rows: the per-model rows keep their shape, and today's autonomous totals are one more read.
+func TestRecord_CountsAutonomousCallsAndCachedTokensWithoutSplittingTheModelRows(t *testing.T) {
+	s, _, _ := newStore(t)
+	s.Record(Call{Model: "deepseek", PromptTokens: 100, CompletionTokens: 10, CachedTokens: 60})
+	s.Record(Call{Model: "deepseek", PromptTokens: 200, CompletionTokens: 20, CachedTokens: 150, Autonomous: true})
+	s.Record(Call{Model: "deepseek", Failed: true, Autonomous: true})
+	rep := s.Snapshot(1)
+	if len(rep.Today) != 1 {
+		t.Fatalf("one row per model, got %+v", rep.Today)
+	}
+	if u := rep.Today[0]; u.Calls != 3 || u.PromptTokens != 300 || u.CompletionTokens != 30 || u.CachedTokens != 210 {
+		t.Errorf("row: %+v", u)
+	}
+	want := Autonomous{Calls: 2, Failed: 1, PromptTokens: 200, CompletionTokens: 20, CachedTokens: 150}
+	if got := s.AutonomousToday(); got != want {
+		t.Errorf("autonomous today = %+v, want %+v", got, want)
+	}
+	if rep.Autonomous != want {
+		t.Errorf("report carries %+v", rep.Autonomous)
+	}
+}
+
+// A file written before these fields existed still loads, and a model past the daily bound shares the "other models" row, autonomous slice included.
+func TestOpen_ReadsAFileWithoutTheNewFieldsAndKeepsTheModelBound(t *testing.T) {
+	s, _, path := newStore(t)
+	old := `{"version":1,"days":{"2026-11-24":[{"model":"a","local":true,"calls":2,"failed":0,"prompt_tokens":5,"completion_tokens":1}]}}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{t: time.Date(2026, 11, 24, 10, 0, 0, 0, time.Local)}
+	loaded, err := Open(path, c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep := loaded.Snapshot(1); len(rep.Today) != 1 || rep.Today[0].Calls != 2 || loaded.AutonomousToday() != (Autonomous{}) {
+		t.Fatalf("old file: %+v", rep.Today)
+	}
+	for i := 0; i < MaxModelsPerDay+5; i++ {
+		s.Record(Call{Model: strings.Repeat("m", 1) + string(rune('a'+i%26)) + string(rune('A'+i/26)), Autonomous: true})
+	}
+	rep := s.Snapshot(1)
+	if len(rep.Today) > MaxModelsPerDay+1 {
+		t.Fatalf("the daily model bound must hold: %d rows", len(rep.Today))
+	}
+	if s.AutonomousToday().Calls != MaxModelsPerDay+5 {
+		t.Fatalf("no autonomous call may be lost to the bound: %+v", s.AutonomousToday())
+	}
+}
