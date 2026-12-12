@@ -10,7 +10,7 @@ import (
 	"llm-proxy/internal/core/assistant/failures"
 )
 
-// sanitizeToolArgsReference is the implementation before it was split into quoteScan; kept here only to prove the refactor changed nothing.
+// sanitizeToolArgsReference is the implementation before it was split into quoteScan; kept here only to prove the refactor changed nothing. Delete it, with its differential test, when sanitizeToolArgs changes on purpose.
 func sanitizeToolArgsReference(raw string, originalErr error) string {
 	if raw == "" {
 		return ""

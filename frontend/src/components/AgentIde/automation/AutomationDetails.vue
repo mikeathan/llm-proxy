@@ -19,7 +19,7 @@ import { nextRunLabel, reportBody, triggerLabel } from "../../../utils/automatio
 import { memoryModeLabel } from "../../../utils/automation/memoryMode";
 import { busyLabel, deliveryLabel, journalLabel } from "../../../utils/automation/delivery";
 import { formatAbsoluteTime, formatDuration, formatRelativeTime } from "../../../utils/format/time";
-import { runTokensTotal } from "../../../utils/automation/runTokens";
+import { runTokensCount, runTokensTotal } from "../../../utils/automation/runTokens";
 import { toNetworkCard, toWorkspaceFile } from "../../../router/routes";
 import SavedReportLink from "./SavedReportLink.vue";
 import SavedReportsPanel from "./SavedReportsPanel.vue";
@@ -207,7 +207,7 @@ const RUN_COLUMN_LIST: DataTableColumn<AutomationRun>[] = [
   { key: "finished", label: "Finished" },
   { key: "status", label: "Status" },
   { key: "duration", label: "Duration", numeric: true, value: (run) => formatDuration(run.duration_ms) },
-  { key: "tokens", label: "Tokens", numeric: true, value: (run) => runTokensTotal(run.tokens).replace(" tokens", "") || "—" },
+  { key: "tokens", label: "Tokens", numeric: true, value: (run) => runTokensCount(run.tokens) || "—" },
   { key: "model", label: "Model", value: (run) => run.model || "default" },
   { key: "actions", label: "Actions" },
 ];
@@ -360,7 +360,7 @@ const runKey = (run: AutomationRun) => run.id;
             <div class="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
               <time :datetime="row.timestamp" class="text-primary">{{ formatAbsoluteTime(row.timestamp) }}</time>
               <span class="truncate text-[length:var(--text-small)] text-muted">
-                {{ runOutcomeTag(row).label }}<template v-if="row.duration_ms"> · {{ formatDuration(row.duration_ms) }}</template><template v-if="runTokensTotal(row.tokens)"> · {{ runTokensTotal(row.tokens) }}</template><template v-if="row.error"> · {{ row.error }}</template>
+                {{ runOutcomeTag(row).label }}<template v-if="row.duration_ms"> · {{ formatDuration(row.duration_ms) }}</template><template v-if="row.error"> · {{ row.error }}</template><template v-if="runTokensTotal(row.tokens)"> · {{ runTokensTotal(row.tokens) }}</template>
               </span>
             </div>
             <span @click.stop>

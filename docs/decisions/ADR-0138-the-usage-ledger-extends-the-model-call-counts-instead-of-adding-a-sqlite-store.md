@@ -30,3 +30,4 @@ new read: the seam a spend cap or an alert would use. Per-automation cost is alr
 - Retention stays 14 days: enough for a daily cap, too short for a "this month" view. Whether to lengthen it (or add a monthly roll-up) is an owner decision for Phase 4.
 - The spend cap still waits on Phase 4 (prices): tokens are not dollars, and attention D3 keeps the cap off until then.
 - Inbound `/v1` traffic is still uncounted (Phase 3).
+- "Autonomous" means the context carries the unattended-run marker (`models.IsUnattendedRun`). Delegated helper calls (`delegation/runner.go`) set it too, so a helper the owner asked for in a chat is counted as autonomous. A cap meant to exclude owner-started work must separate those first.
