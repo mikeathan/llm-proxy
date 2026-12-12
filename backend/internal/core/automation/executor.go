@@ -426,10 +426,23 @@ type runOutcome struct {
 	warnings []string
 	// reportPath is where the run's final report was saved in the workspace; empty when none was.
 	reportPath string
+	// tokens is what the provider reported for the run (zero when it reported none).
+	tokens models.RunTokens
+}
+
+// reportedTokens reads the provider-reported tokens of the run whose tracker is on ctx.
+func reportedTokens(ctx context.Context) models.RunTokens {
+	t := usage.FromContext(ctx)
+	if t == nil {
+		return models.RunTokens{}
+	}
+	prompt, completion := t.ReportedUsage()
+	return models.RunTokens{Prompt: prompt, Completion: completion, Cached: t.ReportedCached()}
 }
 
 // handleAgentError writes run-meta and records the failed run.
 func (e *LLMTaskExecutor) handleAgentError(ctx context.Context, outcome runOutcome, agErr error) (*ExecuteResponse, error) {
+	outcome.tokens = reportedTokens(ctx)
 	errStr := fmt.Sprintf("agent execution failed: %v", agErr)
 	if outcome.runDir != nil {
 		meta := rundir.RunMeta{
@@ -440,6 +453,7 @@ func (e *LLMTaskExecutor) handleAgentError(ctx context.Context, outcome runOutco
 			NetworkScope: string(outcome.runScope),
 			Warnings:     outcome.warnings,
 		}
+		meta.PromptTokens, meta.CompletionTokens, meta.CachedTokens = outcome.tokens.Prompt, outcome.tokens.Completion, outcome.tokens.Cached
 		if t := usage.FromContext(ctx); t != nil {
 			meta.LLMCalls = t.LLMCalls
 			meta.ToolCalls = t.ToolCalls
@@ -454,6 +468,7 @@ func (e *LLMTaskExecutor) handleAgentError(ctx context.Context, outcome runOutco
 
 // handleAgentSuccess formats output, writes per-run artifacts, and records the run.
 func (e *LLMTaskExecutor) handleAgentSuccess(ctx context.Context, outcome runOutcome, finalReply string, fullHistory []proxy.Message) (*ExecuteResponse, error) {
+	outcome.tokens = reportedTokens(ctx)
 	runResult := finalReply
 	var runError string
 
@@ -522,6 +537,7 @@ func (e *LLMTaskExecutor) handleAgentSuccess(ctx context.Context, outcome runOut
 			NetworkScope:  string(outcome.runScope),
 			Warnings:      outcome.warnings,
 		}
+		meta.PromptTokens, meta.CompletionTokens, meta.CachedTokens = outcome.tokens.Prompt, outcome.tokens.Completion, outcome.tokens.Cached
 		if t := usage.FromContext(ctx); t != nil {
 			meta.LLMCalls = t.LLMCalls
 			meta.ToolCalls = t.ToolCalls
@@ -628,6 +644,7 @@ func (e *LLMTaskExecutor) recordRun(outcome runOutcome, output, errStr string, d
 		Events:         nil, // events live in the run dir, not in state.json
 		Warnings:       outcome.warnings,
 		Reason:         req.Reason,
+		Tokens:         outcome.tokens,
 	}
 
 	state.AppendRun(run)

@@ -30,8 +30,8 @@ describe('SettingsTabs', () => {
   it('shows the sections of a group that has several, and marks the current one', () => {
     const w = mountTabs('memory')
     const chips = w.get('nav[aria-label="General sections"]').findAll('a')
-    expect(chips.map((a) => a.text())).toEqual(['Agents', 'Memory & reminders', 'Storage & logging', 'Stacks'])
-    expect(chips.filter((a) => a.attributes('aria-current') === 'page').map((a) => a.text())).toEqual(['Memory & reminders'])
+    expect(chips.map((a) => a.text())).toEqual(['Agents', 'Memory, reminders & attention', 'Storage & logging', 'Stacks'])
+    expect(chips.filter((a) => a.attributes('aria-current') === 'page').map((a) => a.text())).toEqual(['Memory, reminders & attention'])
   })
 
   it('shows no sections for a group that has only one', () => {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,5 +80,18 @@ func TestAttentionHeldWithNoServiceIsOffAndEmpty(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &raw)
 	if string(raw["items"]) != "[]" || string(raw["enabled"]) != "false" {
 		t.Fatalf("%s", w.Body.String())
+	}
+}
+
+func TestAttentionHeldShowsARunningMuteAndOmitsNone(t *testing.T) {
+	until := time.Date(2026, 6, 10, 14, 0, 0, 0, time.UTC)
+	var got struct {
+		MutedUntil *time.Time `json:"muted_until"`
+	}
+	if err := json.Unmarshal(getHeld(fakeAttention{attention.Status{Enabled: true, DigestAt: "08:00", MutedUntil: until}}).Body.Bytes(), &got); err != nil || got.MutedUntil == nil || !got.MutedUntil.Equal(until) {
+		t.Fatalf("muted_until = %v (%v)", got.MutedUntil, err)
+	}
+	if body := getHeld(fakeAttention{attention.Status{Enabled: true, DigestAt: "08:00"}}).Body.String(); strings.Contains(body, "muted_until") {
+		t.Fatalf("no mute, no field: %s", body)
 	}
 }

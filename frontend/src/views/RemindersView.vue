@@ -9,6 +9,7 @@ import EmptyState from "../components/common/feedback/EmptyState.vue"
 import ErrorState from "../components/common/feedback/ErrorState.vue"
 import StackTabs from "../components/stacks/StackTabs.vue"
 import StackModules from "../components/stacks/StackModules.vue"
+import AttentionGlance from "../components/reminders/AttentionGlance.vue"
 import ReminderEditor from "../components/reminders/ReminderEditor.vue"
 import ReminderRow from "../components/reminders/ReminderRow.vue"
 import FollowUpRow from "../components/reminders/FollowUpRow.vue"
@@ -102,6 +103,7 @@ const act = (run: (id: number) => Promise<boolean>, r: ReminderItem) => {
 
     <template v-else>
 
+    <AttentionGlance />
     <Panel v-if="editing === NEW" title="New reminder">
       <ReminderEditor :reminder="blankReminder()" :channels="channels" :saving="saving" :error="actionError" creating @save="submit(NEW, $event)" @cancel="editing = null" />
     </Panel>

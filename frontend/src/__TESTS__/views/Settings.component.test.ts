@@ -158,7 +158,7 @@ describe('Settings (global)', () => {
   it('splits General into short sections, each its own page', async () => {
     const { w } = await mountSettings('/settings/memory')
     const row = w.get('nav[aria-label="General sections"]')
-    expect(row.findAll('a').map((a) => a.text())).toEqual(['Agents', 'Memory & reminders', 'Storage & logging', 'Stacks'])
+    expect(row.findAll('a').map((a) => a.text())).toEqual(['Agents', 'Memory, reminders & attention', 'Storage & logging', 'Stacks'])
     expect(row.get('a[aria-current="page"]').attributes('href')).toBe('/settings/memory')
     const visible = w.findAll('section').filter((p) => p.isVisible()).map((p) => p.text())
     expect(visible.some((t) => /reminders/i.test(t))).toBe(true)

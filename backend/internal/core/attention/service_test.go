@@ -415,3 +415,157 @@ func TestStatusOfAnOffPolicyIsNotEnabledAndStillShowsTheDefaultDigestTime(t *tes
 		t.Fatalf("%+v", st)
 	}
 }
+
+func TestMuteHoldsNormalMessagesUntilItEndsAndUrgentPasses(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	ctx := context.Background()
+	until, err := r.svc.Mute(2 * time.Hour)
+	if err != nil || !until.Equal(at(t, "UTC", "2026-06-10 14:00")) {
+		t.Fatalf("until %v err %v", until, err)
+	}
+	if out, _ := r.svc.Submit(ctx, notice("quiet please")); out != Held {
+		t.Fatal("a normal message must be held while muted")
+	}
+	if out, _ := r.svc.Submit(ctx, Notice{Urgency: UrgencyUrgent, Body: "approve?"}); out != Delivered {
+		t.Fatal("an urgent message must pass a mute")
+	}
+	if got := r.svc.Status().MutedUntil; !got.Equal(until) {
+		t.Fatalf("status shows %v", got)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-10 14:01"))
+	if out, _ := r.svc.Submit(ctx, notice("after")); out != Delivered {
+		t.Fatal("a mute that has run out must not hold")
+	}
+	if !r.svc.Status().MutedUntil.IsZero() {
+		t.Fatal("an expired mute must not show")
+	}
+}
+
+func TestUnmuteAndTheMuteSurviveARestart(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	if _, err := r.svc.Mute(time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	again, err := New(Deps{Config: func() Config { return r.config }, Send: r.send.send, Store: r.store, Now: r.clock.now})
+	if err != nil || again.Status().MutedUntil.IsZero() {
+		t.Fatalf("the mute must be kept: %v", err)
+	}
+	if _, err := again.Unmute(); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := again.Submit(context.Background(), notice("x")); out != Delivered {
+		t.Fatal("after /unmute a normal message passes")
+	}
+}
+
+func TestMuteRefusesWhenThePolicyIsOffOrTheTimeIsOutOfRange(t *testing.T) {
+	off := newRig(t, Config{}, "2026-06-10 12:00")
+	if _, err := off.svc.Mute(time.Hour); !errors.Is(err, ErrPolicyOff) {
+		t.Fatalf("got %v", err)
+	}
+	on := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	for _, d := range []time.Duration{0, -time.Hour, MaxMute + time.Minute} {
+		if _, err := on.svc.Mute(d); err == nil {
+			t.Fatalf("%v must be refused", d)
+		}
+	}
+}
+
+// A mute means no pings, the digest included: it waits until the mute ends, then goes out at once if its time has passed.
+func TestTheDigestWaitsOutAMute(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 23:30")
+	ctx := context.Background()
+	r.svc.Submit(ctx, notice("held overnight"))
+	r.clock.set(at(t, "UTC", "2026-06-11 07:30"))
+	if _, err := r.svc.Mute(2 * time.Hour); err != nil { // until 09:30
+		t.Fatal(err)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 08:05"))
+	if err := r.svc.DigestIfDue(ctx); err != nil || r.send.count() != 0 {
+		t.Fatalf("no digest during a mute: sent %d, err %v", r.send.count(), err)
+	}
+	if got := r.svc.nextWait(); got != maxIdleWait {
+		t.Fatalf("more than an hour of mute left: sleep an hour, got %v", got)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 08:35"))
+	if got := r.svc.nextWait(); got != 55*time.Minute+time.Second {
+		t.Fatalf("the loop must wake when the mute ends, got %v", got)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 09:31"))
+	if err := r.svc.DigestIfDue(ctx); err != nil || r.send.count() != 1 {
+		t.Fatalf("the digest goes out once the mute is over: sent %d, err %v", r.send.count(), err)
+	}
+}
+
+func TestUnmuteAndMuteWakeTheDigestLoop(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	if _, err := r.svc.Mute(time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-r.svc.wake:
+	default:
+		t.Fatal("Mute must wake the loop so it re-reads when to sleep until")
+	}
+	if _, err := r.svc.Unmute(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-r.svc.wake:
+	default:
+		t.Fatal("Unmute must wake the loop so a due digest goes out at once")
+	}
+}
+
+func TestCanMuteFollowsThePolicySwitch(t *testing.T) {
+	if err := newRig(t, Config{}, "2026-06-10 12:00").svc.CanMute(); !errors.Is(err, ErrPolicyOff) {
+		t.Fatalf("off: %v", err)
+	}
+	if err := newRig(t, Config{Enabled: true}, "2026-06-10 12:00").svc.CanMute(); err != nil {
+		t.Fatalf("on: %v", err)
+	}
+}
+
+// A mute that ends before the digest time does not move the digest: it still goes out at its own time.
+func TestAMuteEndingBeforeTheDigestTimeLeavesTheDigestAlone(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 23:30")
+	ctx := context.Background()
+	r.svc.Submit(ctx, notice("held overnight"))
+	r.clock.set(at(t, "UTC", "2026-06-11 05:00"))
+	if _, err := r.svc.Mute(2 * time.Hour); err != nil { // until 07:00
+		t.Fatal(err)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 07:30"))
+	if err := r.svc.DigestIfDue(ctx); err != nil || r.send.count() != 0 {
+		t.Fatalf("before the digest time nothing goes out: %d, %v", r.send.count(), err)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 08:00"))
+	if err := r.svc.DigestIfDue(ctx); err != nil || r.send.count() != 1 {
+		t.Fatalf("the digest goes out at its own time once the mute is over: %d, %v", r.send.count(), err)
+	}
+}
+
+func TestUnmuteReportsHowManyAreStillHeld(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	r.svc.Mute(time.Hour)
+	r.svc.Submit(context.Background(), notice("a"))
+	r.svc.Submit(context.Background(), Notice{Source: "agent", Topic: "t", Body: "b"})
+	if n, err := r.svc.Unmute(); err != nil || n != 2 {
+		t.Fatalf("held = %d, err %v", n, err)
+	}
+}
+
+func TestDigestMarksUrgentMessagesHeldByTheNightLimit(t *testing.T) {
+	out := digestMessages([]HeldNotice{
+		{Source: "system", Body: "disk almost full", Reason: ReasonNightCap, Count: 1},
+		{Source: "agent", Body: "backup done", Reason: ReasonQuiet, Count: 1},
+		{Source: "agent", Body: "muted one", Reason: ReasonMuted, Count: 1},
+	})
+	text := strings.Join(out, "\n")
+	if !strings.Contains(text, "• system (urgent, held overnight): disk almost full") {
+		t.Fatalf("night-limit item not marked: %q", text)
+	}
+	if strings.Contains(text, "backup done (") || strings.Contains(text, "agent (urgent") {
+		t.Fatalf("only night-limit items are marked: %q", text)
+	}
+}

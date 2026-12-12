@@ -198,17 +198,17 @@ const runLoggingEnabled = computed({
             <input :id="id" v-model="quietEnd" type="time" class="form-control font-mono" />
           </template>
         </FormField>
-        <FormField label="Messages a day" :hint="`Beyond this the rest wait for the digest. Empty uses ${ATTENTION_DEFAULTS.budget}.`">
+        <FormField label="Messages per day" :hint="`Beyond this the rest wait for the digest. Empty uses ${ATTENTION_DEFAULTS.budget}.`">
           <template #default="{ id }">
             <input :id="id" v-model.number="budget" type="number" min="1" max="1000" :placeholder="String(ATTENTION_DEFAULTS.budget)" class="form-control font-mono" />
           </template>
         </FormField>
-        <FormField label="Digest at" :hint="`When held messages arrive together. Empty uses ${ATTENTION_DEFAULTS.digest_at}.`">
+        <FormField label="Digest time" :hint="`When held messages arrive together. Empty uses ${ATTENTION_DEFAULTS.digest_at}.`">
           <template #default="{ id }">
             <input :id="id" v-model="digestAt" type="time" class="form-control font-mono" />
           </template>
         </FormField>
-        <FormField label="Urgent a night" :hint="`How many urgent messages may pass quiet hours in one night. Empty uses ${ATTENTION_DEFAULTS.urgent_cap}.`">
+        <FormField label="Urgent messages per night" :hint="`How many urgent messages may pass quiet hours in one night. Empty uses ${ATTENTION_DEFAULTS.urgent_cap}.`">
           <template #default="{ id }">
             <input :id="id" v-model.number="urgentCap" type="number" min="1" max="100" :placeholder="String(ATTENTION_DEFAULTS.urgent_cap)" class="form-control font-mono" />
           </template>

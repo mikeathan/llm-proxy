@@ -2,6 +2,7 @@
 import type { AutomationRun } from "../../../types/dispatcher";
 import { useConfirm } from "../../../composables/ui/useConfirm";
 import { formatAbsoluteTime, formatDuration } from "../../../utils/format/time";
+import { runTokensDetail } from "../../../utils/automation/runTokens";
 import { automationTarget } from "../../../utils/runs/runTarget";
 import { toWorkspace } from "../../../router/routes";
 import AuditReport from "./AuditReport.vue";
@@ -96,6 +97,10 @@ async function handleClearRuns() {
       <div class="flex flex-col gap-1.5 bg-surface p-3">
         <dt><MicroLabel>Duration</MicroLabel></dt>
         <dd class="m-0 font-mono tabular-nums text-primary">{{ formatDuration(run.duration_ms) }}</dd>
+      </div>
+      <div v-if="runTokensDetail(run.tokens)" class="flex flex-col gap-1.5 bg-surface p-3" data-test="run-tokens">
+        <dt><MicroLabel>Tokens</MicroLabel></dt>
+        <dd class="m-0 font-mono tabular-nums text-primary">{{ runTokensDetail(run.tokens) }}</dd>
       </div>
       <div class="flex flex-col gap-1.5 bg-surface p-3">
         <dt><MicroLabel>Model</MicroLabel></dt>

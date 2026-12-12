@@ -31,6 +31,7 @@ const (
 	ReasonBudget   = "daily limit"
 	ReasonLow      = "low priority"
 	ReasonNightCap = "night limit"
+	ReasonMuted    = "muted"
 )
 
 // Config is the owner's policy. Enabled false (the shipped state) means every message is delivered at once, as before the policy existed.
@@ -150,6 +151,8 @@ type Counters struct {
 	Delivered int
 	// UrgentNight is how many urgent messages passed in the current night's quiet hours.
 	UrgentNight int
+	// Muted is true while the owner has muted normal messages (/mute); urgent ones still pass.
+	Muted bool
 }
 
 // Decision is the engine's verdict and, for a hold, why.
@@ -170,6 +173,9 @@ func Decide(cfg Config, c Counters, u Urgency, now time.Time) Decision {
 			return Decision{Hold, ReasonNightCap}
 		}
 		return Decision{Verdict: Deliver}
+	}
+	if c.Muted {
+		return Decision{Hold, ReasonMuted}
 	}
 	if quiet {
 		return Decision{Hold, ReasonQuiet}

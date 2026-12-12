@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { defaultConnectorTypes, deliveryLabel, enabledConnectorTypes, withConnectorSkipped } from '../../../utils/reminders/channels'
+import { channelName, defaultConnectorTypes, deliveryLabel, enabledConnectorTypes, withConnectorSkipped } from '../../../utils/reminders/channels'
 
 describe('reminder channels', () => {
   it('lists each enabled connector type once', () => {
@@ -27,5 +27,12 @@ describe('reminder channels', () => {
     expect(withConnectorSkipped(undefined, 'slack', false)).toEqual(['slack'])
     expect(withConnectorSkipped(['slack'], 'slack', false)).toEqual(['slack'])
     expect(withConnectorSkipped(['slack', 'discord'], 'slack', true)).toEqual(['discord'])
+  })
+})
+
+describe('channelName', () => {
+  it('names the in-app channel as the web UI and leaves a connector type as it is', () => {
+    expect(channelName('in-app')).toBe('Web UI')
+    expect(channelName('telegram')).toBe('telegram')
   })
 })

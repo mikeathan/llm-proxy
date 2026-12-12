@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: partial
 date: 2026-10-04
-last_reviewed: 2026-10-04
+last_reviewed: 2026-12-12
 related_specs: [SPEC-005, SPEC-007, SPEC-003, SPEC-001]
 constitution_references: [II.2, II.14, III.2, IV.1, IV.2, V.2, V.3]
 related_plans: [../agent-loop/agent-improvements.md, local-and-cloud-inference-performance.md, auto-model-router.md, ../autonomy/attention-policy.md, ../autonomy/autonomy-roadmap.md]
@@ -9,7 +9,7 @@ related_plans: [../agent-loop/agent-improvements.md, local-and-cloud-inference-p
 
 # Usage, Cost and "Saved by Running Locally" Ledger
 
-**Status:** proposed. Phase 1 (capture) changes no user-facing behaviour and has no open decision.
+**Status:** partial. **Phase 1 built 2026-12-12 for automations** (SPEC-007 1.29: `RunMeta` and `AutomationRun.Tokens` keep the provider-reported prompt, completion and cached tokens; chat already kept them on the turn). **Phase 0, answered from existing evidence rather than new paid runs:** DeepSeek and OpenAI-style cloud usage incl. `cached_tokens` is read since step 7 of the core refinement roadmap (`TokenUsage`, journal `llm call usage` lines, audit `2026-12-12-cloud-baseline-deepseek.md`); local llama.cpp reports `usage` on the stream (journal). **Gemini is unmeasured** (no recorded run; measure it only if a Gemini model is configured). Phase 2 is built as an extension of `modelstats` (ADR-0138, no SQLite). Phases 3 to 6 (inbound `/v1` capture, prices and UI, alerts, docs) are not built, and the attention policy's spend cap waits on Phase 4 (prices): tokens are not dollars.
 
 ## Why this plan exists
 
@@ -105,10 +105,10 @@ block a request).
 - **Acceptance:** executor test with a mock LLM reporting usage → `run-meta.json` contains the token
   totals; `go test ./internal/core/automation/ ./internal/core/assistant/ -count=1`.
 
-### Phase 2 — Store + query API
-- SQLite table, async writer, retention cleaner, `/admin/api/usage*` endpoints.
-- **Acceptance:** store tests (insert, group-by, retention), handler tests; `go test -race` on the writer
-  package (new goroutine).
+### Phase 2 — Store + query API: **built differently 2026-12-12, see ADR-0138**
+- Superseded design: a SQLite table, async writer, retention cleaner and `/admin/api/usage*`. `platform/modelstats` (ADR-0085) already counts every call per day and model; it now also keeps cached tokens and the unattended runs' slice (`Report.Autonomous`, `Store.AutonomousToday()`), no new store, goroutine or dependency.
+- Per-automation cost: `AutomationRun.Tokens` (Phase 1). Left from the old Phase 2: a longer retention or a monthly roll-up (owner decision, with Phase 4's "this month" view).
+- **Acceptance (met):** modelstats and usagecount tests (counts, old-file load, model bound, autonomous flag), `-race` on both packages.
 
 ### Phase 3 — Inbound `/v1` capture
 - Reverse-proxy response hook for JSON and SSE; estimate fallback per D2.

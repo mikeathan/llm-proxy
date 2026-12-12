@@ -9,12 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"llm-proxy/internal/core"
 	"llm-proxy/internal/core/assistant/failures"
 	"llm-proxy/internal/core/assistant/guardrails"
 	"llm-proxy/internal/core/assistant/progress"
@@ -24,7 +22,6 @@ import (
 	"llm-proxy/internal/core/lockdown"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/tools"
-	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
 )
 
@@ -67,241 +64,6 @@ const toolFailureStreakLimit = 3
 // errToolFailureLimit marks a run that exceeded the consecutive tool-failure
 // bound. (Terminal tool errors carry models.ErrToolUnavailable instead.)
 var errToolFailureLimit = errors.New("too many consecutive tool failures")
-
-type ExecutionPlan struct {
-	Description string          `json:"description"`
-	Steps       []ExecutionStep `json:"steps"`
-}
-
-type ExecutionStep struct {
-	ToolName    string                 `json:"tool"`
-	Description string                 `json:"description"`
-	Input       string                 `json:"input,omitempty"`
-	Parameters  map[string]interface{} `json:"args,omitempty"`
-}
-
-type ExecutionPlanStrategy struct {
-	llm    proxy.Client
-	tools  []proxy.Tool
-	logger logging.Logger
-
-	// applyRequest applies per-model request config (temperature + reasoning
-	// wire params) to the plan-generation request so it matches normal turns.
-	applyRequest func(req *proxy.ChatRequest)
-	// onReasoning relays plan-generation reasoning deltas to the UI.
-	onReasoning func(reasoning string)
-	// onLifecycle relays plan-generation liveness events (still_thinking).
-	onLifecycle func(phase string, extra map[string]any)
-}
-
-// ExecutionPlanStrategyOption configures an ExecutionPlanStrategy. The hooks
-// keep the strategy decoupled from Agent internals — session wiring binds them
-// to the shared primitives (Agent.applyRequestConfig, notify).
-type ExecutionPlanStrategyOption func(*ExecutionPlanStrategy)
-
-// withApplyRequest binds the shared per-model request-config application so
-// plan generation sends the same temperature and reasoning wire params as
-// normal turns (single source of truth: Agent.applyRequestConfig).
-func withApplyRequest(fn func(req *proxy.ChatRequest)) ExecutionPlanStrategyOption {
-	return func(s *ExecutionPlanStrategy) { s.applyRequest = fn }
-}
-
-// withOnReasoning binds a reasoning-delta relay (Agent.notify(EventReasoning)).
-func withOnReasoning(fn func(reasoning string)) ExecutionPlanStrategyOption {
-	return func(s *ExecutionPlanStrategy) { s.onReasoning = fn }
-}
-
-// withOnLifecycle binds a lifecycle relay (Agent.notifyLifecycle) used by the
-// plan-gen liveness heartbeat (still_thinking).
-func withOnLifecycle(fn func(phase string, extra map[string]any)) ExecutionPlanStrategyOption {
-	return func(s *ExecutionPlanStrategy) { s.onLifecycle = fn }
-}
-
-func NewExecutionPlanStrategy(llm proxy.Client, tools []proxy.Tool, logger logging.Logger, opts ...ExecutionPlanStrategyOption) *ExecutionPlanStrategy {
-	s := &ExecutionPlanStrategy{llm: llm, tools: tools, logger: logger}
-	for _, opt := range opts {
-		opt(s)
-	}
-	return s
-}
-
-func (s *ExecutionPlanStrategy) Generate(ctx context.Context, task string) (*ExecutionPlan, error) {
-	s.logger.Debug("generating execution plan", "tools", len(s.tools), "task_len", len(task))
-
-	toolInfos := toolInfosFromTools(s.tools)
-	userPrompt := prompts.BuildExecutionPlanPrompt(toolInfos, task)
-
-	req := proxy.ChatRequest{
-		Messages: []proxy.Message{
-			{Role: proxy.SystemRole, Content: prompts.ExecutionPlanSystemPrompt},
-			{Role: proxy.UserRole, Content: userPrompt},
-		},
-		MaxTokens: planGenMaxTokens,
-	}
-	if s.applyRequest != nil {
-		s.applyRequest(&req)
-	}
-
-	content, err := s.generatePlanContent(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	plan, err := parsePlanContent(content)
-	if err != nil {
-		s.logger.Info("plan parse failed", "error", err, "raw_length", len(content))
-		return nil, fmt.Errorf("plan parse failed: %w", err)
-	}
-
-	s.logger.Debug("execution plan generated", "steps", len(plan.Steps), "description", plan.Description)
-	return plan, nil
-}
-
-// generatePlanContent runs the plan-generation LLM call, streaming first with a
-// non-streaming Chat fallback when the provider cannot stream (mirrors
-// computeNextResponse's streaming→non-streaming fallback). Returns the raw
-// plan JSON text. Mid-stream errors are returned, not retried — matching
-// processStream semantics.
-func (s *ExecutionPlanStrategy) generatePlanContent(ctx context.Context, req proxy.ChatRequest) (string, error) {
-	ch, streamErr := s.llm.Stream(ctx, req)
-	if streamErr != nil {
-		// User cancel — bail out, do not fall back to a retry path.
-		if isUserCanceled(streamErr) {
-			if err := ctx.Err(); err != nil {
-				return "", err
-			}
-			return "", streamErr
-		}
-		s.logger.Info("plan generation streaming unavailable, falling back to non-streaming", "error", streamErr)
-		return s.planContentViaChat(ctx, req)
-	}
-
-	var content, reasoning strings.Builder
-	streamStart := time.Now()
-
-	// Liveness heartbeat: emits still_thinking only while the plan-gen stream
-	// is silent (no content/reasoning advanced since the last tick), so the UI
-	// never shows a dead bubble during a long planning TTFT. Same emit
-	// semantics as processStream.
-	hb := core.NewHeartbeat()
-	hb.Start(ctx, streamHeartbeatInterval)
-	defer hb.Stop()
-	var lastTickContent, lastTickReasoning int
-
-	// Reasoning relay: full-snapshot + coalesce + dedupe, matching
-	// processStream's notify semantics — the UI replaces the live reasoning
-	// inset, never appends, and the bus stays quiet between coalesce ticks.
-	// The snapshot is only re-taken when the reasoning text actually grew, so
-	// the pure-content phase never re-copies or re-compares the (possibly
-	// large) static reasoning string on every chunk.
-	var pendingReasoning, lastEmittedReasoning string
-	var lastPendingLen int
-	var lastNotifyAt time.Time
-	flushPendingReasoning := func() {
-		if pendingReasoning != "" && pendingReasoning != lastEmittedReasoning && s.onReasoning != nil {
-			s.onReasoning(pendingReasoning)
-			lastEmittedReasoning = pendingReasoning
-		}
-		pendingReasoning = ""
-		lastNotifyAt = time.Now()
-	}
-	defer flushPendingReasoning()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case <-hb.C:
-			contentLen, reasoningLen := content.Len(), reasoning.Len()
-			if contentLen == lastTickContent && reasoningLen == lastTickReasoning && s.onLifecycle != nil {
-				s.onLifecycle(PhaseStillThinking, map[string]any{
-					"elapsed": time.Since(streamStart).Round(time.Second).String(),
-				})
-			}
-			lastTickContent, lastTickReasoning = contentLen, reasoningLen
-		case resp, ok := <-ch:
-			if !ok {
-				return content.String(), nil
-			}
-			if len(resp.Choices) == 0 {
-				continue
-			}
-			choice := resp.Choices[0]
-			// Resolve content/reasoning with the shared Delta→Message field
-			// semantics (same source as processStream).
-			chunk := resolveStreamChunk(choice)
-
-			if chunk.Content != "" {
-				content.WriteString(chunk.Content)
-			}
-			if chunk.ReasoningContent != "" {
-				reasoning.WriteString(chunk.ReasoningContent)
-			}
-			if chunk.Reasoning != "" {
-				reasoning.WriteString(chunk.Reasoning)
-			}
-			// Join multi-part reasoning details with "\n" like
-			// Message.ExtractReasoning does for the turn loop.
-			for _, d := range chunk.ReasoningDetails {
-				if d.Text == "" {
-					continue
-				}
-				if reasoning.Len() > 0 {
-					reasoning.WriteString("\n")
-				}
-				reasoning.WriteString(d.Text)
-			}
-			if reasoning.Len() > lastPendingLen {
-				lastPendingLen = reasoning.Len()
-				pendingReasoning = reasoning.String()
-			}
-
-			if time.Since(lastNotifyAt) >= streamNotifyCoalesceInterval {
-				flushPendingReasoning()
-			}
-		}
-	}
-}
-
-// planContentViaChat is the non-streaming plan-generation path used when the
-// provider cannot stream (SSE-less providers / stream-start failure).
-func (s *ExecutionPlanStrategy) planContentViaChat(ctx context.Context, req proxy.ChatRequest) (string, error) {
-	resp, err := s.llm.Chat(ctx, req)
-	if err != nil {
-		s.logger.Info("plan generation LLM call failed", "error", err)
-		return "", fmt.Errorf("plan generation failed: %w", err)
-	}
-
-	if len(resp.Choices) == 0 {
-		s.logger.Info("plan generation returned no choices")
-		return "", fmt.Errorf("plan generation returned no choices")
-	}
-
-	return resp.Choices[0].Message.Content, nil
-}
-
-// parsePlanContent parses the raw plan-generation output into an
-// ExecutionPlan. Shared by the streaming and non-streaming plan paths so the
-// fence-stripping + unmarshal logic exists exactly once.
-func parsePlanContent(content string) (*ExecutionPlan, error) {
-	if strings.HasPrefix(content, "```") {
-		content = strings.TrimPrefix(content, "```json")
-		content = strings.TrimPrefix(content, "```")
-		if idx := strings.LastIndex(content, "```"); idx >= 0 {
-			content = content[:idx]
-		}
-		content = strings.TrimSpace(content)
-	}
-
-	var plan ExecutionPlan
-	if err := json.Unmarshal([]byte(content), &plan); err != nil {
-		return nil, err
-	}
-
-	if len(plan.Steps) == 0 {
-		return nil, fmt.Errorf("plan has no steps")
-	}
-	return &plan, nil
-}
 
 // toolFailureState is the per-run state of the terminal tool-failure policy
 // (tool-error-classification): tools disabled after an operator-actionable
@@ -1010,212 +772,6 @@ func (a *Agent) guardrailCtxWithTimeout(ctx context.Context) (context.Context, c
 	return ctx, func() {}
 }
 
-const salvageMinContentLen = 100 // min chars of recovered content to treat as final report
-
-// salvageTruncatedWrite recovers write/append content from invalid (often truncated)
-// tool args, optionally best-effort persists to the intended path when recoverable,
-// and always returns the report for natural completion. Persist failure never aborts.
-// handled=false means this call is not a salvageable write/append.
-func (a *Agent) salvageTruncatedWrite(
-	ctx context.Context,
-	tc proxy.ToolCall,
-	history *[]proxy.Message,
-	mu *sync.Mutex,
-) (report string, handled bool) {
-	report = trySalvageWriteContent(tc)
-	if report == "" {
-		return "", false
-	}
-
-	path := strings.TrimSpace(extractToolArgField(tc.Function.Arguments, "path"))
-	resultMeta := map[string]string{
-		"warning":  "arguments truncated; report recovered from partial content",
-		"chars":    fmt.Sprintf("%d", len(report)),
-		"salvaged": "true",
-	}
-
-	a.deps.Logger.Info("salvaged truncated write content as final report",
-		"name", tc.Function.Name, "chars", len(report), "path", path)
-
-	if path == "" {
-		a.deps.Logger.Warn("salvaged without path; workspace file not updated",
-			"name", tc.Function.Name)
-		resultMeta["persisted"] = "false"
-		resultMeta["reason"] = "path not recoverable from truncated args"
-	} else {
-		resultMeta["path"] = path
-		if err := a.persistSalvagedWrite(ctx, tc, path, report); err != nil {
-			a.deps.Logger.Warn("salvaged write persist failed; completing with recovered report",
-				"name", tc.Function.Name, "path", path, "error", err)
-			resultMeta["persisted"] = "false"
-			resultMeta["persist_error"] = err.Error()
-		} else {
-			a.deps.Logger.Info("salvaged write persisted to workspace",
-				"name", tc.Function.Name, "path", path, "chars", len(report))
-			resultMeta["persisted"] = "true"
-		}
-	}
-
-	mu.Lock()
-	a.appendToolResult(history, tc, resultMeta)
-	mu.Unlock()
-	a.notifyToolCall(tc)
-	a.notifyToolResult(tc.ID, tc.Function.Name, resultMeta)
-	return report, true
-}
-
-// persistSalvagedWrite rebuilds valid write/append args and executes via Engine.
-// Guardrail denial or FS errors are returned to the caller; completion still proceeds.
-func (a *Agent) persistSalvagedWrite(ctx context.Context, tc proxy.ToolCall, path, content string) error {
-	argsJSON, err := json.Marshal(map[string]string{
-		"path":    path,
-		"content": content,
-	})
-	if err != nil {
-		return fmt.Errorf("marshal salvaged args: %w", err)
-	}
-	fixed := proxy.ToolCall{
-		ID:   tc.ID,
-		Type: tc.Type,
-		Function: proxy.FunctionCall{
-			Name:      tc.Function.Name,
-			Arguments: string(argsJSON),
-		},
-	}
-	if fixed.Type == "" {
-		fixed.Type = "function"
-	}
-
-	if a.deps.Guardrails != nil {
-		if grErr := a.deps.Guardrails.ValidateToolCall(ctx, fixed, a.config.WorkspaceID); grErr != nil {
-			return fmt.Errorf("guardrail: %w", grErr)
-		}
-	}
-	if a.deps.Engine == nil {
-		return fmt.Errorf("engine not configured")
-	}
-
-	toolCtx := models.WithWorkspaceID(ctx, a.config.WorkspaceID)
-	_, execErr := a.deps.Engine.ExecuteTool(toolCtx, fixed)
-	if execErr != nil {
-		return execErr
-	}
-	if t := usage.FromContext(ctx); t != nil {
-		t.AddToolCall(tc.Function.Name)
-	}
-	return nil
-}
-
-// trySalvageWriteContent recovers a truncated write_file/append_file content
-// field so long Markdown reports still complete when native tool-arg JSON is cut.
-func trySalvageWriteContent(tc proxy.ToolCall) string {
-	switch tc.Function.Name {
-	case models.ToolFileWrite, models.ToolFileAppend:
-	default:
-		return ""
-	}
-	content := extractToolArgField(tc.Function.Arguments, "content")
-	if len(strings.TrimSpace(content)) < salvageMinContentLen {
-		return ""
-	}
-	return content
-}
-
-// extractToolArgField returns a string field from tool-call args JSON.
-// Uses normal unmarshal first, then truncated-JSON walk for incomplete args.
-func extractToolArgField(raw, field string) string {
-	var args map[string]any
-	if err := json.Unmarshal([]byte(raw), &args); err == nil {
-		if val, ok := args[field].(string); ok {
-			return val
-		}
-		return ""
-	}
-	return extractTruncatedJSONField(raw, field)
-}
-
-// extractTruncatedJSONField extracts a string field from JSON that may be cut
-// mid-value (missing closing quote/brace). Decodes escapes via strconv.Unquote.
-func extractTruncatedJSONField(raw, field string) string {
-	start := indexJSONStringValueStart(raw, field)
-	if start < 0 || start >= len(raw) {
-		return ""
-	}
-	body := scanJSONStringBody(raw[start:])
-	if body == "" {
-		return ""
-	}
-	decoded, err := strconv.Unquote(`"` + body + `"`)
-	if err == nil {
-		return decoded
-	}
-	// Truncation mid-escape (e.g. trailing \): drop incomplete tail and retry.
-	if trimmed := trimIncompleteJSONEscape(body); trimmed != body {
-		if decoded, err = strconv.Unquote(`"` + trimmed + `"`); err == nil {
-			return decoded
-		}
-		body = trimmed
-	}
-	// Last resort: return body with common complete escapes applied.
-	return fallbackDecodeJSONString(body)
-}
-
-// indexJSONStringValueStart finds the byte offset of a JSON string value for field.
-// Accepts "field":", "field": ", and "field" : " forms used by models/servers.
-func indexJSONStringValueStart(raw, field string) int {
-	prefixes := []string{
-		`"` + field + `":"`,
-		`"` + field + `": "`,
-		`"` + field + `" : "`,
-	}
-	for _, p := range prefixes {
-		if i := strings.Index(raw, p); i != -1 {
-			return i + len(p)
-		}
-	}
-	return -1
-}
-
-// scanJSONStringBody returns the raw JSON string contents (still escaped) up to
-// an unescaped closing quote, or the remainder if the value was truncated.
-func scanJSONStringBody(s string) string {
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\\' {
-			i++ // skip escaped byte; may be past end if truncated
-			continue
-		}
-		if s[i] == '"' {
-			return s[:i]
-		}
-	}
-	return s
-}
-
-func trimIncompleteJSONEscape(s string) string {
-	if strings.HasSuffix(s, `\`) && !strings.HasSuffix(s, `\\`) {
-		return strings.TrimSuffix(s, `\`)
-	}
-	// Incomplete \uXXXX
-	if i := strings.LastIndex(s, `\u`); i >= 0 && len(s)-i < 6 {
-		// Ensure the \u is not itself escaped (odd number of backslashes before u is rare; simple check)
-		if i == 0 || s[i-1] != '\\' {
-			return s[:i]
-		}
-	}
-	return s
-}
-
-func fallbackDecodeJSONString(s string) string {
-	replacer := strings.NewReplacer(
-		`\n`, "\n",
-		`\t`, "\t",
-		`\r`, "\r",
-		`\"`, `"`,
-		`\\`, `\`,
-	)
-	return replacer.Replace(s)
-}
-
 // validateToolArgs checks required parameters from the tool's JSON schema
 // against the actual call arguments.  Returns a descriptive error so the
 // model can self-correct in the next turn.
@@ -1278,85 +834,10 @@ func withExpectedShape(err error, params map[string]any) error {
 // tool call arguments.  Returns the sanitized string or "" if no fix is possible.
 // Handles the most frequent case: unescaped double quotes inside string values.
 func sanitizeToolArgs(raw string, originalErr error) string {
-	if raw == "" {
+	if raw == "" || failures.IsTruncationError(originalErr.Error()) {
 		return ""
 	}
-	if failures.IsTruncationError(originalErr.Error()) {
-		return ""
-	}
-
-	// Walk the JSON tracking string boundaries with a simple state machine.
-	// When we encounter a '"' that lies inside a value string rather than
-	// at a structural position (object key, array element), escape it.
-	var result strings.Builder
-	result.Grow(len(raw) + 64)
-	inKey := false      // currently inside an object key
-	inStr := false      // currently inside a string (key or value)
-	afterColon := false // the last structural token was ':'
-
-	for i := 0; i < len(raw); i++ {
-		b := raw[i]
-
-		if b == '\\' {
-			result.WriteByte(b)
-			if i+1 < len(raw) {
-				i++
-				result.WriteByte(raw[i])
-			}
-			continue
-		}
-
-		if b == '"' {
-			if !inStr {
-				// Opening quote — determine if this is a key or value
-				inStr = true
-				inKey = !afterColon
-				afterColon = false
-				result.WriteByte(b)
-				continue
-			}
-			// Closing quote or embedded quote inside value
-			inStr = false
-			if inKey {
-				inKey = false
-				result.WriteByte(b)
-				continue
-			}
-			// We were in a value string.  Peek ahead to see if this quote
-			// is structural (closing the value) or embedded (needs escaping).
-			peekEnd := i + 1
-			for peekEnd < len(raw) && raw[peekEnd] == ' ' {
-				peekEnd++
-			}
-			if peekEnd >= len(raw) || raw[peekEnd] == ',' || raw[peekEnd] == '}' || raw[peekEnd] == ']' {
-				// Structural closing quote — keep as-is
-				afterColon = false
-				result.WriteByte(b)
-				continue
-			}
-			// Embedded quote — escape it
-			result.WriteByte('\\')
-			result.WriteByte(b)
-			inStr = true // still inside the string
-			continue
-		}
-
-		if b == ':' && !inStr {
-			afterColon = true
-			result.WriteByte(b)
-			continue
-		}
-
-		if (b == ',' || b == '{' || b == '[') && !inStr {
-			afterColon = false
-			result.WriteByte(b)
-			continue
-		}
-
-		result.WriteByte(b)
-	}
-
-	sanitized := result.String()
+	sanitized := escapeEmbeddedQuotes(raw)
 	if sanitized == raw {
 		return ""
 	}
@@ -1364,6 +845,84 @@ func sanitizeToolArgs(raw string, originalErr error) string {
 		return ""
 	}
 	return sanitized
+}
+
+// quoteScan walks JSON text tracking string boundaries with a simple state machine: whether it is inside a string, whether that string is an object
+// key, and whether the last structural token was ':' (so the next opening quote starts a value).
+type quoteScan struct {
+	raw        string
+	out        strings.Builder
+	inKey      bool
+	inStr      bool
+	afterColon bool
+}
+
+// escapeEmbeddedQuotes copies raw, escaping every '"' that lies inside a value string rather than at a structural position (the closing quote of a
+// value is followed, after spaces, by ',', '}', ']' or the end).
+func escapeEmbeddedQuotes(raw string) string {
+	q := quoteScan{raw: raw}
+	q.out.Grow(len(raw) + 64)
+	for i := 0; i < len(raw); i++ {
+		i = q.step(i)
+	}
+	return q.out.String()
+}
+
+// step handles the byte at i and returns the index of the last byte it consumed.
+func (q *quoteScan) step(i int) int {
+	b := q.raw[i]
+	switch {
+	case b == '\\':
+		q.out.WriteByte(b)
+		if i+1 < len(q.raw) {
+			i++
+			q.out.WriteByte(q.raw[i])
+		}
+	case b == '"':
+		q.quote(i)
+	case b == ':' && !q.inStr:
+		q.afterColon = true
+		q.out.WriteByte(b)
+	case (b == ',' || b == '{' || b == '[') && !q.inStr:
+		q.afterColon = false
+		q.out.WriteByte(b)
+	default:
+		q.out.WriteByte(b)
+	}
+	return i
+}
+
+// quote handles a '"' at i: an opening quote, the end of a key, the structural close of a value, or an embedded quote that needs escaping.
+func (q *quoteScan) quote(i int) {
+	if !q.inStr { // opening quote: a key unless a ':' came just before
+		q.inStr = true
+		q.inKey = !q.afterColon
+		q.afterColon = false
+		q.out.WriteByte('"')
+		return
+	}
+	q.inStr = false
+	if q.inKey {
+		q.inKey = false
+		q.out.WriteByte('"')
+		return
+	}
+	if q.closesValue(i) {
+		q.afterColon = false
+		q.out.WriteByte('"')
+		return
+	}
+	q.out.WriteString(`\"`) // embedded quote: escape it and stay inside the string
+	q.inStr = true
+}
+
+// closesValue peeks past spaces after the quote at i: a value string ends there when the next token is structural.
+func (q *quoteScan) closesValue(i int) bool {
+	end := i + 1
+	for end < len(q.raw) && q.raw[end] == ' ' {
+		end++
+	}
+	return end >= len(q.raw) || q.raw[end] == ',' || q.raw[end] == '}' || q.raw[end] == ']'
 }
 
 // appendToolResult marshals the tool result, truncates it (to currentResultCap: the turn's share of the

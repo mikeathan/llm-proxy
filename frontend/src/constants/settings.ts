@@ -13,7 +13,7 @@ export const SETTINGS_GROUP_LABELS: Record<SettingsGroupId, string> = {
 export const SETTINGS_SECTION_LABELS: Record<SettingsTab, string> = {
   appearance: "Appearance",
   agents: "Agents",
-  memory: "Memory & reminders",
+  memory: "Memory, reminders & attention",
   storage: "Storage & logging",
   security: "Sandboxing",
   limits: "Limits & reset",

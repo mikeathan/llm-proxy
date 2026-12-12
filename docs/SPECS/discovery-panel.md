@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.124"
+version: "2.125"
 status: stable
 last_updated: 2026-12-10
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.125 (2026-12-12)** — **UI for the reported tokens, the attention glance and a few mobile fixes.** An automation run shows what its provider reported (`tokens` on the history entry, SPEC-007 1.29): a "Tokens" cell in the run details ("1.5K in · 100 out · 900 cached"), the total on a phone row, and a Tokens column in History only once some run reported any (nothing is drawn for a run that reported none, never an estimate). `/reminders` shows one muted line while a mute runs or messages are held (SPEC-009 1.24), the section "Memory & reminders" is "Memory, reminders & attention", a reminder row names the in-app channel "Web UI" (`channelName`), and the slash helper aligns command names in one column.
 - **2.124 (2026-12-10, v0.200.1)** — **One item open beside a list, on a desktop.** *Settings → Agents* (from `lg`) and *Agents · Tools · HTTP sources* (from `md`) open an
   item whenever none is open, as Models keeps a provider open: the default agent for chats, else the first; the first source, unless the address names one that exists.
   It reopens after a delete or a given-up draft. Opening only reads, so it is never an edit; the newest choice wins over a fetch still in flight; and the Agents section
@@ -701,7 +702,7 @@ and makes no network request outside the proxy's own origin.
   its details. A linked run no longer in the kept history says so. In the
   ledger and the run details, the automation and workspace names link to
   their pages.
-- **Settings** — global configuration by section (`/settings/<section>`), under four tabs: **General** (Agents, Memory & reminders,
+- **Settings** — global configuration by section (`/settings/<section>`), under four tabs: **General** (Agents, Memory, reminders & attention,
   Storage & logging, Stacks — each its own `/settings/<section>` page; the first three over one form, `/settings/agents` is the first; Stacks is the list that switches a stack back on, 2.81), **Safety** (Sandboxing, Sign-in &
   access, Limits & reset — the two halves of the security form, which stays one draft and one Save — and Agent Guardrails), **Connectors**
   (Communication, Search — SPEC-008) and **Appearance**. A tab opens its first section; a tab with several shows them as a second row.

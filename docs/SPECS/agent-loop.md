@@ -452,6 +452,10 @@ assistant/ports.go             — the ToolProvider and Engine interfaces the ag
 toolregistry/registry.go       — wires LocalToolRegistry + MCP → provider/engine
 toolregistry/tool_provider.go  — MultiToolProvider, CompositeEngine, MCP engine
 assistant/stream.go             — streaming compute, FilterStreamingMarkup markup filter
+assistant/stream_run.go         — streamRun: the per-turn stream reader, its guards and budgets (split from stream.go, 2026-12-12)
+assistant/stream_repetition.go  — looping-reply detection (split from stream.go)
+assistant/session.go            — runSession and the loop body; session_finalize.go (how a run ends), session_contenttools.go (tool calls as text)
+assistant/tool_exec.go          — tool steps, guardrail resolution, results; tool_exec_plan.go (execution plan), tool_exec_salvage.go (cut-off writes)
 assistant/guardrails/           — tool-call guardrail validation
 assistant/prompts/              — system prompts, nag prompts, tool manual builder
 proxy/client.go                 — HTTP pipe to LLM servers (Chat + Stream)

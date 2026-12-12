@@ -71,12 +71,14 @@ type HeldNotice struct {
 
 // State is everything the policy remembers, kept in one small file.
 type State struct {
-	Day           string       `json:"day"`
-	Delivered     int          `json:"delivered"`
-	Night         string       `json:"night"`
-	UrgentNight   int          `json:"urgent_night"`
-	LastDigestDay string       `json:"last_digest_day,omitempty"`
-	Held          []HeldNotice `json:"held,omitempty"`
+	Day           string `json:"day"`
+	Delivered     int    `json:"delivered"`
+	Night         string `json:"night"`
+	UrgentNight   int    `json:"urgent_night"`
+	LastDigestDay string `json:"last_digest_day,omitempty"`
+	// MutedUntil is when the owner's /mute ends; zero (or a past time) means not muted.
+	MutedUntil time.Time    `json:"muted_until,omitempty"`
+	Held       []HeldNotice `json:"held,omitempty"`
 }
 
 // Store keeps the State between runs.
@@ -128,6 +130,8 @@ type Status struct {
 	DigestAt string
 	// Held is a copy, oldest first; never nil.
 	Held []HeldNotice
+	// MutedUntil is when a /mute ends; zero when none is running.
+	MutedUntil time.Time
 }
 
 // Status reads the policy for display. It copies under the lock and does no I/O.
@@ -135,8 +139,55 @@ func (s *Service) Status() Status {
 	cfg := s.deps.Config()
 	s.mu.Lock()
 	held := append([]HeldNotice{}, s.st.Held...)
+	muted := s.st.MutedUntil
 	s.mu.Unlock()
-	return Status{Enabled: cfg.Enabled, DigestAt: cfg.Effective().DigestAt, Held: held}
+	if !muted.After(s.deps.Now()) {
+		muted = time.Time{}
+	}
+	return Status{Enabled: cfg.Enabled, DigestAt: cfg.Effective().DigestAt, Held: held, MutedUntil: muted}
+}
+
+// MaxMute is the longest a /mute may run: a day, so a forgotten mute cannot hide the owner's messages for long.
+const MaxMute = 24 * time.Hour
+
+// ErrPolicyOff is why /mute is refused while the policy is off: every message is delivered at once then, so there is nothing to hold.
+var ErrPolicyOff = errors.New("the attention policy is off (Settings -> Attention), so there is nothing to mute")
+
+// CanMute is nil while a mute would be accepted, and ErrPolicyOff while the policy is off. It changes nothing.
+func (s *Service) CanMute() error {
+	if !s.deps.Config().Enabled {
+		return ErrPolicyOff
+	}
+	return nil
+}
+
+// Mute holds normal and low messages for the digest until d has passed; urgent ones still arrive. It returns when the mute ends.
+func (s *Service) Mute(d time.Duration) (time.Time, error) {
+	if d <= 0 || d > MaxMute {
+		return time.Time{}, fmt.Errorf("a mute lasts up to %d hours", int(MaxMute/time.Hour))
+	}
+	if err := s.CanMute(); err != nil {
+		return time.Time{}, err
+	}
+	until := s.deps.Now().Add(d)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.st.MutedUntil = until
+	s.Wake()
+	return until, s.saveLocked()
+}
+
+// Unmute ends a mute at once and says how many messages are still held for the next digest. With no mute running it changes nothing.
+func (s *Service) Unmute() (held int, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held = len(s.st.Held)
+	if s.st.MutedUntil.IsZero() {
+		return held, nil
+	}
+	s.st.MutedUntil = time.Time{}
+	s.Wake()
+	return held, s.saveLocked()
 }
 
 // Reset forgets every held message and counter (a factory reset).
@@ -168,7 +219,7 @@ func (s *Service) Submit(ctx context.Context, n Notice) (Outcome, error) {
 
 	s.mu.Lock()
 	s.rollLocked(cfg, now)
-	d := Decide(cfg, Counters{Delivered: s.st.Delivered, UrgentNight: s.st.UrgentNight}, n.Urgency, now)
+	d := Decide(cfg, Counters{Delivered: s.st.Delivered, UrgentNight: s.st.UrgentNight, Muted: s.st.MutedUntil.After(now)}, n.Urgency, now)
 	if d.Verdict == Hold {
 		s.holdLocked(n, d.Reason, now)
 		err := s.saveLocked()
@@ -281,8 +332,8 @@ func (s *Service) DigestIfDue(ctx context.Context) error {
 }
 
 func (s *Service) digestDueLocked(cfg Config, now time.Time) bool {
-	if s.st.LastDigestDay == DayKey(cfg, now) {
-		return false
+	if s.st.LastDigestDay == DayKey(cfg, now) || s.st.MutedUntil.After(now) {
+		return false // sent today already, or muted: the digest waits for the mute to end
 	}
 	return minuteOfDay(now.In(cfg.Location())) >= clockOr(cfg.DigestAt, defaultDigestAt)
 }
@@ -328,7 +379,11 @@ func digestMessages(items []HeldNotice) []string {
 	head := fmt.Sprintf("Held while you were away (%d):\n", len(items))
 	b.WriteString(head)
 	for _, h := range items {
-		line := "\n• " + h.Source + ": " + oneLine(h.Body, digestBodyRune)
+		source := h.Source
+		if h.Reason == ReasonNightCap {
+			source += " (urgent, held overnight)" // the ones worth triaging first; other reasons are the owner's own rules
+		}
+		line := "\n• " + source + ": " + oneLine(h.Body, digestBodyRune)
 		if h.Count > 1 {
 			line += fmt.Sprintf(" (%d times, latest shown)", h.Count)
 		}
@@ -380,8 +435,19 @@ func (s *Service) nextWait() time.Duration {
 	if !next.After(now) {
 		next = next.AddDate(0, 0, 1)
 	}
-	if d := next.Sub(now); d < maxIdleWait {
-		return d + time.Second
+	wait := next.Sub(now)
+	s.mu.Lock()
+	muted := s.st.MutedUntil
+	s.mu.Unlock()
+	if muted.After(now) {
+		// No digest before the mute ends, and one is due as soon as it has: sleep until then (an hour at most, like any wait).
+		if end := muted.Sub(now); end < maxIdleWait {
+			return end + time.Second
+		}
+		return maxIdleWait
+	}
+	if wait < maxIdleWait {
+		return wait + time.Second
 	}
 	return maxIdleWait
 }

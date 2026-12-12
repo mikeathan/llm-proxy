@@ -22,7 +22,7 @@ export const REMINDER_OUTCOME_TAG: Partial<Record<ReminderStatus, { state: Statu
 // Where reminders go. The web UI always gets them; a connector that is switched on gets them too until it is
 // ticked off, so one switched on later is included without further setup.
 export const DELIVER_TO_HINT =
-  'Where a reminder goes when you do not name a channel. It is always in the web UI. A reminder asked for in a chat app is answered there, and one that names a channel goes only there.'
+  'Where a reminder goes when you do not name a channel. One asked for in a chat app is answered there; one that names a channel goes only there.'
 export const WEB_UI_LABEL = 'Web UI'
 export const TIMEZONE_HINT =
   'Used when a reminder comes from a chat app, which does not report your timezone. The web UI always uses your browser timezone.'

@@ -210,6 +210,17 @@ type AutomationRun struct {
 	// Reason says why a run that no operator started happened (a follow-up the assistant set for itself). nil for a
 	// scheduled or manual automation, so their history entries are unchanged.
 	Reason *RunReason `json:"reason,omitempty"`
+	// Tokens are what the provider reported for the whole run (zero values when it reported none: most local servers report, some cloud
+	// streams do not). They are the provider's own counts, never an estimate.
+	Tokens RunTokens `json:"tokens,omitzero"`
+}
+
+// RunTokens is the token usage a provider reported for one run, summed over its LLM calls.
+type RunTokens struct {
+	Prompt     int `json:"prompt,omitempty"`
+	Completion int `json:"completion,omitempty"`
+	// Cached is how many of the prompt tokens the provider's prompt cache already held (0 when not reported).
+	Cached int `json:"cached,omitempty"`
 }
 
 // RunReasonFollowUp is the reason kind of a run the assistant scheduled for itself (ADR-0117).
