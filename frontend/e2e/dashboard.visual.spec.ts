@@ -128,6 +128,23 @@ test('arranging on a wide screen: resizing never stretches the neighbour, and "l
   await expect.poll(async () => JSON.stringify(await box('running-now'))).not.toBe(JSON.stringify(at))
 })
 
+// The reminders card mixes what the owner set with the assistant's own follow-ups; each follow-up says so, and neither kind has an action. For looking at.
+test('the reminders card lists a follow-up among the reminders, marked as the assistant\'s, with no actions', async ({ page }, testInfo) => {
+  const at = (hours: number) => new Date(NOW.getTime() + hours * 3_600_000).toISOString()
+  const reminders = { open: [{ id: 1, message: 'Call the bank', fire_at: at(20), timezone: 'Europe/London', connector: '', channel: 'in-app', status: 'scheduled' }], recent: [] }
+  const followUps = { items: [{ id: 'fu-1', workspace: 'workspace-1', task: 'Check whether the parcel has shipped', due_at: at(2), status: 'open' }] }
+  await page.clock.setFixedTime(NOW)
+  await mockAdminApi(page, { answers: { '/reminders': reminders, '/followups': followUps, '/dashboard': { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'reminders', cols: 6, rows: 1 }] }] } } })
+  await page.goto('dashboard')
+  const card = page.locator('[data-test="card-reminders"]')
+  await expect(card.getByText('Check whether the parcel has shipped')).toBeVisible()
+  await expect(card.getByText('Assistant follow-up')).toBeVisible()
+  await expect(card.getByText('Call the bank')).toBeVisible()
+  await expect(card.locator('select')).toHaveCount(0)
+  await expectNoSidewaysScroll(page)
+  await lookAt(card, testInfo, 'dashboard-reminders-followup')
+})
+
 // A tall card must not leave a hole under the short cards beside it: the next card goes under the shorter one, not below the whole row.
 test('a tall card leaves no hole: the next card is placed under a short one', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the grid is one column on a phone')

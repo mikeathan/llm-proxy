@@ -4,16 +4,20 @@ date: 2026-12-12
 last_reviewed: 2026-12-12
 related_specs: [SPEC-003, SPEC-007, SPEC-009, SPEC-011]
 related_plans: [agenda-reminders-and-followups, attention-policy, autonomy-ux-design, cost-and-savings-ledger, cross-channel-conversations-and-remote-approvals]
-evidence: Code and plans re-read 2026-12-12; ADR-0117, ADR-0137; commits e68cff09 and 85167cf7 on post-deploy-journal-checks-2026-12-12.
+evidence: Code and plans re-read 2026-12-12; ADR-0064, ADR-0089, ADR-0117, ADR-0137; backend work merged and deployed (#443); the UI slice below is uncommitted on main.
 ---
 
 # Agenda UI and the rest of the autonomy follow-ups: handoff
 
-**Status: partial.** The backend of the Agenda and the attention policy is built. What is left is the Agenda/Today UI (slice E, the large one) and four items that wait on a design, a plan or an owner call. Nothing here was declined by the owner except the GPU eval, which is not part of this work.
+**Status: partial.** The backend of the Agenda and the attention policy is merged and deployed (#443). Slice E was done on 2026-12-12 in a smaller form than the plan asked, because most of it already existed. What is left needs owner decisions, a read endpoint, or other plans.
 
 ## Branch and commit state
 
-Branch `post-deploy-journal-checks-2026-12-12`, pushed with the PR that carries this file (see `git log --oneline main..HEAD`). Merge after #442 (v0.208.4). Two commits carry this work: `e68cff09` (follow-ups record why they ran, run-lane kind `followup`, the preemption fix) and `85167cf7` (the attention policy). The earlier commits on the branch are docs for the post-deploy checks.
+**Uncommitted on `main`** (git stays read-only; the owner commits). Also built the same day, after the advisor's review: **`GET /admin/api/attention/held`** (`attention.Service.Status()`, `handlers/attention_handlers.go`, SPEC-009 1.21, `api-reference.md`) and the read-only **Waiting for the digest** list in Settings -> Attention (`components/settings/AttentionHeld.vue`), plus visual specs for the reminders card with a follow-up and for that list. Files: `frontend/src/{types/agenda.ts, utils/reminders/agenda.ts, utils/runs/runReason.ts, constants/runs.ts, components/reminders/{RemindersPanel,FollowUpRow}.vue, components/AgentIde/automation/HistoricalRunDetails.vue}` with their tests, the three plan docs, the learnings line, and `backend/internal/transport/http/frontend_dist/index.html` (rewritten by `npm run build`; the assets are untracked).
+
+## Slice E (done 2026-12-12)
+
+No Agenda page and no "Next up" card: `/reminders` already is the Agenda (ADR-0089) and a card must only show and link (ADR-0064). Built instead: the `reminders` dashboard card lists waiting and running follow-ups with the reminders, soonest first, read-only (`utils/reminders/agenda.ts`, `FollowUpRow readonly`); run details show **Why it ran** from `RunReason` (`utils/runs/runReason.ts`). Phase 0 of `autonomy-ux-design.md` is written there. Checks: see the final message of 2026-12-12 (all pass). **Not run:** a look at the card on vertex with a real follow-up (vertex has none open).
 
 ## Built (do not rebuild)
 
@@ -24,13 +28,13 @@ Branch `post-deploy-journal-checks-2026-12-12`, pushed with the PR that carries 
 
 ## Left, in order
 
-1. **Live check of the attention policy on vertex (owner or a session with vertex access).** Settings -> Attention on; an automation's `notify_user` in quiet hours; read `attention.json` in the data folder; wait for the digest. Also: the owner to confirm follow-up answers go through the policy (the agent chose it; flip in `followUpSender.Send`, `backend/internal/app/followups.go`). Owed from the earlier follow-ups work: one "check again in 15 minutes" request must list `open`; the vertex workspace id is `workspace-1`; the `fu-test*` test chats are still there (deleting them needs the owner's yes).
-2. **Slice E, the Agenda/Today UI** (`agenda-reminders-and-followups.md` Phase 4: Agenda view, "Next up" on Today, create/edit/snooze/cancel). **Blocked by `autonomy-ux-design.md` (status `proposed`, Phases 0 to 3 not started):** that plan's Phase 0 inventory and information architecture come first, then wireframes, then hi-fi on `/design`. Needs from the owner: review of the information architecture and wireframes. Do not build screens before it. Run `npm run test:visual` for any UI change.
-3. **Attention Phase 4 (UI and controls), same blocker:** a "held for digest" list on Today, the "why" panel (`RunReason` is already recorded for follow-ups), and `/mute` and `/snooze` commands, which also need `cross-channel-conversations-and-remote-approvals.md` Phase 1 (linked channels; the sender is decided in one place, `fromOwner` in `webhook_handlers.go`).
+1. **Live check of the attention policy, when the owner switches it on.** The read-only half was done 2026-12-12: `attention` is absent from vertex's config (policy off) and `/admin/api/followups` holds only two old items. Left: Settings -> Attention on; an automation's `notify_user` in quiet hours; the new held list and `attention.json` show it; wait for the digest. The owner also confirms follow-up answers go through the policy (the agent chose it; flip in `followUpSender.Send`, `backend/internal/app/followups.go`). Found in the follow-up list: a follow-up run's `notify_user` was blocked by a guardrail ("manual approval required"), so an unattended follow-up cannot message the owner by that tool; its answer goes out through `followUpSender`, not the tool. The `fu-test*` chats stay (owner housekeeping; deleting is irreversible).
+2. **Phases 1 to 3 of `autonomy-ux-design.md`** only for screens with no backend yet (goals, channels, consolidation). U1 is decided: the Agenda is `/reminders`, no Today page, no calendar strip.
+3. **Attention Phase 4, rest:** `/mute` and `/snooze` commands, which need `cross-channel-conversations-and-remote-approvals.md` Phase 1 (linked channels; the sender is decided in one place, `fromOwner` in `webhook_handlers.go`). The held list and the run "why" view are done; a dashboard card for the held list is deferred.
 4. **Spend cap (attention D3):** needs the cost ledger (`cost-and-savings-ledger.md`, status `proposed`, Phase 0 "measure provider usage reporting" first). Owner decides the default (the plan suggests off, then $1 a day on first enable). Without the ledger there is nothing to compare against.
 5. **Presence routing** ("the channel you used last"): rule 6 of the attention design, **not decided**. A held message keeps the connector its sender named today. Needs an owner decision, then a small change in `attention.Service` (digest route) and the senders.
 6. **A producer of urgent messages:** the engine passes urgent messages through quiet hours up to a night cap, but nothing marks one urgent. The approvals flow sends through its own path (`core/remoteapprovals`, `SendWithActions`). Routing it through the policy is an owner call (Constitution I.10 style rules do not cover it, but a held approval would break the flow).
-7. **Smaller:** `RunReason` rendered into a prompt only when a second producer (a goal tick or an event trigger) needs it; the "why" view for it is part of item 3.
+7. **Smaller:** `RunReason` rendered into a prompt only when a second producer (a goal tick or an event trigger) needs it.
 
 ## Traps found
 
@@ -43,7 +47,7 @@ Branch `post-deploy-journal-checks-2026-12-12`, pushed with the PR that carries 
 
 ## First command
 
-`sed -n 1,60p docs/PLANS/autonomy/autonomy-ux-design.md`, then ask the owner whether to start its Phase 0 (inventory and information architecture) as a docs-only task.
+`git status --short`, then ask the owner to review and commit this change; no code work is queued that needs no decision.
 
 ## Rules from the owner
 

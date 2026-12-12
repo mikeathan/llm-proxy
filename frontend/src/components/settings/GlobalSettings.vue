@@ -6,6 +6,7 @@ import SegmentedControl from "../common/forms/SegmentedControl.vue";
 import BaseToggle from "../common/buttons/BaseToggle.vue";
 import BaseButton from "../common/buttons/BaseButton.vue";
 import ToggleField from "../common/forms/ToggleField.vue";
+import AttentionHeld from "./AttentionHeld.vue";
 import StorageReportCard from "./StorageReportCard.vue";
 import BackupCard from "./BackupCard.vue";
 import { LOG_LEVELS } from "../../constants/api";
@@ -213,6 +214,7 @@ const runLoggingEnabled = computed({
           </template>
         </FormField>
       </div>
+      <AttentionHeld />
     </Panel>
 
     <Panel v-show="show('logging')" title="Logging">

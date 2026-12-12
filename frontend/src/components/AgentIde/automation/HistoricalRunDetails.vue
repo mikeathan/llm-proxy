@@ -7,6 +7,8 @@ import { toWorkspace } from "../../../router/routes";
 import AuditReport from "./AuditReport.vue";
 import StatusTag from "../../common/display/StatusTag.vue";
 import { runOutcomeTag } from "../../../utils/automation/runOutcome";
+import { runReasonWords } from "../../../utils/runs/runReason";
+import { RUN_REASON_LABEL } from "../../../constants/runs";
 import RunWarnings from "../../common/display/RunWarnings.vue";
 import IdChip from "../../common/display/IdChip.vue";
 import CopyButton from "../../common/display/CopyButton.vue";
@@ -102,6 +104,10 @@ async function handleClearRuns() {
       <div class="flex flex-col gap-1.5 bg-surface p-3">
         <dt><MicroLabel>Run</MicroLabel></dt>
         <dd class="m-0"><IdChip :id="run.id" /></dd>
+      </div>
+      <div v-if="run.reason" class="flex flex-col gap-1.5 bg-surface p-3" data-test="run-reason">
+        <dt><MicroLabel>{{ RUN_REASON_LABEL }}</MicroLabel></dt>
+        <dd class="m-0 text-primary">{{ runReasonWords(run.reason) }}</dd>
       </div>
     </dl>
 

@@ -1,9 +1,9 @@
 ---
 id: SPEC-011
 title: Reminders
-version: "1.9"
+version: "1.10"
 status: stable
-last_updated: 2026-12-05
+last_updated: 2026-12-12
 constitution_references: [II.2, II.14, V]
 related_specs: [SPEC-009, SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.10 (2026-12-12)** — **Follow-ups on the dashboard card.** The `reminders` dashboard card lists the assistant's waiting and running follow-ups together with the upcoming reminders, soonest first, each follow-up marked "Assistant follow-up"; the rows have no actions (a card shows and links, ADR-0064), snooze and cancel stay on the Reminders page. A follow-up list that cannot be read leaves the reminders as they were. A run's details show **Why it ran** from its recorded reason (SPEC-007 1.28). No new route or field.
 - **1.9 (2026-12-05)** — **Follow-ups (ADR-0117).** The stack holds a *timer* (table `timers`: `ref`, `fire_at`) and two tools of its own, `reminders_timer_set` and `reminders_timer_cancel`, reached only through the core; when one is due it calls the new `followup` port, `Fire(ctx, ref)`, by id only (nil settles it, not-found drops it, unavailable retries after a minute). The core holds the note and runs it (`schedule_followup`, category `reminders`, attended runs only): at most 10 open per workspace, 15 minutes to 30 days ahead, no wider than the chat's tools, model and network scope, depth 1, more than 12 hours late is missed. Routes: `GET /admin/api/followups`, `POST /admin/api/followups/{id}/cancel` and `/snooze` (1 minute to 24 hours). The Reminders page lists them.
 - **1.8 (2026-12-05)** — **Snooze.** A scheduled reminder can be pushed later from its row (10 minutes, 1 hour, 3 hours, tomorrow) through a ninth route, `snooze`, with `{minutes}`: 1 minute to 24 hours, counted from the later of its due time and now, refused unless the reminder is scheduled or if the new time would pass its end date. It clears the failed-attempt count. ADR-0117 (a follow-up run) is design only.
 - **1.7 (2026-11-19)** — **Reminders are a stack** (ADR-0068; plan `reminders-stack`). Behaviour the person sees is unchanged: the same eight routes with the same JSON, the same reply

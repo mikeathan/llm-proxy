@@ -35,9 +35,21 @@ describe('FollowUpRow', () => {
     expect(w.find('[data-test="followup-cancel"]').exists()).toBe(false)
   })
 
+  it('has no kind cue on the page, where the section already says it', () => {
+    expect(mountRow(item()).find('[data-test="followup-kind"]').exists()).toBe(false)
+  })
+
   it('says why one failed or was missed', () => {
     const w = mountRow(item({ status: 'missed', note: 'It came due while the service was off and was too late to run.' }))
     expect(w.text()).toContain('Missed')
     expect(w.get('[data-test="followup-note"]').text()).toContain('too late to run')
+  })
+
+  it('shows no actions in a read-only row (the dashboard card shows and links)', () => {
+    const w = mount(FollowUpRow, { props: { item: item(), readonly: true }, global: { stubs: { Icon: true } } })
+    expect(w.text()).toContain('Waiting')
+    expect(w.find('[data-test="followup-snooze"]').exists()).toBe(false)
+    expect(w.find('[data-test="followup-cancel"]').exists()).toBe(false)
+    expect(w.get('[data-test="followup-kind"]').text()).toBe('Assistant follow-up')
   })
 })

@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: partial
 date: 2026-10-04
-last_reviewed: 2026-10-04
+last_reviewed: 2026-12-12
 related_specs: [SPEC-003, SPEC-009]
 constitution_references: [V.2]
 related_plans: [autonomy-roadmap.md, ../assistant-ui/assistant-automation-workbench-layout.md, ../cross-cutting/frontend-redesign-retro.md]
@@ -9,7 +9,7 @@ related_plans: [autonomy-roadmap.md, ../assistant-ui/assistant-automation-workbe
 
 # Autonomy UX Design (design-only plan, milestone M0)
 
-**Status:** proposed. **This plan produces designs, not code.** It exists so the autonomy features are
+**Status:** partial (Phase 0 done and U1 decided 2026-12-12). **This plan produces designs, not code.** It exists so the autonomy features are
 designed *together* once — and then each feature plan builds its own screens against these designs,
 instead of five plans inventing five different patterns.
 
@@ -29,15 +29,31 @@ problem is **trust**, and it spans all five features:
 | "What did I miss?" | Digest and held notices |
 | "What does it know about me?" | Consolidation review inbox, linked to memory |
 
-## Ground truth (verified, 2026-10-04)
+## Ground truth (re-verified 2026-12-12; the 2026-10-04 table was stale)
 
 | Fact | Source |
 |---|---|
-| Top-level destinations today: Overview, Workspaces (with assistant, files, security, sections), Automations, Models, Activity, Settings; plus a bare `/design` primitives gallery | `frontend/src/router/index.ts:24-59`; `frontend/src/views/design/PrimitivesGallery.vue` |
-| Existing notification surfaces: toasts, a notification dot, run notifications, app banner | `frontend/src/components/ui/Toast.vue`; `frontend/src/components/common/NotificationDot.vue`; `frontend/src/components/common/display/RunNotifications.vue`; `frontend/src/components/ui/AppBanner.vue` |
-| Theme/token system and visual regression tests exist (retro redesign) | `../cross-cutting/frontend-redesign-retro.md`; `npm run test:visual` |
-| A workbench layout redesign is proposed and needs its own sign-off (chat+editor split, automation master-detail) | `../assistant-ui/assistant-automation-workbench-layout.md` |
-| Guardrail approvals render today as an in-chat prompt in the web UI only | `backend/internal/core/assistant/agent.go:416-470` (event `guardrail_blocked`) |
+| The app lands on a **card dashboard** (`/` redirects to it); there is no Overview page. Other destinations: Workspaces, Automations, Network, Agents, Radio, Reminders, Newsroom, Models, Activity, Settings; `/design` is dev-only | `frontend/src/router/index.ts`, `constants/dashboard.ts` |
+| A stack's page writes and sets up; everything to read or see is a dashboard card or board (ADR-0089); **a card shows and links, it never acts** (ADR-0064) | ADRs 0064, 0089 |
+| `/reminders` already creates, edits, pauses, resumes, skips, snoozes and deletes reminders, with History and reschedule, and lists the assistant's follow-ups with snooze and cancel | `views/RemindersView.vue`, `ReminderRow`, `FollowUpRow` |
+| A card named "Today" already exists (`newsroom-today`: the newest brief, with up to three of the day's reminders) | `cards/NewsroomTodayCard.vue` |
+| Guardrail approvals render in the web chat only | `backend/internal/core/assistant/agent.go` (`guardrail_blocked`) |
+| Held-for-digest notices are kept (`attention.json`); **no read endpoint** | `backend/internal/app/attention.go` |
+
+## Phase 0 output (2026-12-12): inventory and information architecture
+
+**U1 decided (by the advisor at the owner's request, 2026-12-12, on ADR-0064 and ADR-0089): no new Today or Agenda route.**
+- `/reminders` *is* the Agenda (it writes: create, edit, snooze, cancel, history). The glance is the existing `reminders` dashboard card, which now
+  also lists the assistant's waiting and running follow-ups with the reminders, soonest first, read-only (the one new behaviour; no new card, so
+  Home and every saved board are unchanged and nothing repeats `newsroom-today`).
+- The calendar strip is not built: with a handful of items a day, a soonest-first list answers "what is next" better than a mostly empty grid.
+- The "why" panel for a run is the **Why it ran** cell of the run details (shown for any run with a recorded `RunReason`).
+- Reused: `Panel`, `StatusTag`, `ReminderRow` and `FollowUpRow` (both with `readonly`), `useReminders`, `useFollowUps`, `utils/reminders/agenda.ts`.
+
+**Built after Phase 0:** the held-for-digest list is a read-only part of Settings -> Attention (core, not a stack, so ADR-0089 does not move it to the dashboard), over `GET /admin/api/attention/held` (SPEC-009 1.21). A dashboard card for it is deferred.
+
+**Not designed yet, each with its blocker:** `/mute` and `/snooze` (cross-channel Phase 1);
+Goals, Channels and Consolidation screens (their backends do not exist); spend cap (cost ledger). Phases 1 to 3 below stay for those.
 
 ## Scope — what to design
 
@@ -110,4 +126,5 @@ every limit.
 - **Non-goal:** voice UI; mobile app. Telegram is the mobile surface.
 
 ## Remaining Work
-Phases 0–3. Blocks the UI phases of every autonomy feature plan (backend phases can start in parallel).
+Phase 0 is done and U1 is decided (the Agenda is `/reminders`, the glance is the `reminders` card). Phases 1 to 3 remain for the screens
+whose backends do not exist yet (see "Not designed yet"). Blocks the UI phases of every autonomy feature plan (backend phases can start in parallel).

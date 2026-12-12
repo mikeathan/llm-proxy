@@ -51,6 +51,7 @@ type HandlerSet struct {
 	Footprint     *handlers.NetauditFootprintHandlers
 	Weather       *handlers.WeatherHandlers
 	FollowUps     *handlers.FollowUpHandlers
+	Attention     *handlers.AttentionHandlers
 	VulnData      *handlers.VulnDataHandlers
 	Devices       *handlers.NetauditDevicesHandlers
 	Overview      *handlers.NetauditOverviewHandlers
@@ -176,6 +177,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.Footprint = handlers.NewNetauditFootprintHandlers(s.netaudit.Footprint)
 	hs.Weather = handlers.NewWeatherHandlers(s.weather)
 	hs.FollowUps = handlers.NewFollowUpHandlers(s.followUpControl)
+	hs.Attention = handlers.NewAttentionHandlers(s.attentionView)
 	hs.Stacks = handlers.NewStackHandlers(s.netaudit.Stacks, s.stalledMonitors)
 	hs.VulnData = handlers.NewVulnDataHandlers(s.netaudit.Vulns)
 	hs.Decoys = handlers.NewNetauditDecoyHandlers(s.netaudit.DecoyConfig, s.netaudit.Decoys, s.netaudit.DecoyStore)
@@ -470,6 +472,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Post("/admin/api/weather/test", hs.Weather.Test, jsonMethodNotAllowed)
 	router.Get("/admin/api/weather", hs.Weather.Current, jsonMethodNotAllowed)
 	router.Get("/admin/api/followups", hs.FollowUps.List, jsonMethodNotAllowed)
+	router.Get("/admin/api/attention/held", hs.Attention.Held, jsonMethodNotAllowed)
 	router.Post("/admin/api/followups/{id}/cancel", hs.FollowUps.Cancel, jsonMethodNotAllowed)
 	router.Post("/admin/api/followups/{id}/snooze", hs.FollowUps.Snooze, jsonMethodNotAllowed)
 	router.Get("/admin/api/netaudit/footprint", hs.Footprint.Get, jsonMethodNotAllowed)

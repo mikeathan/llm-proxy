@@ -389,3 +389,29 @@ func TestResetDuringADigestIsFinal(t *testing.T) {
 		t.Fatalf("a reset must stay reset: %+v", r.store.state.Held)
 	}
 }
+
+// Status reports what waits for the digest, never null, and a copy: changing it must not change what the service holds.
+func TestStatusListsTheHeldMessagesAsACopy(t *testing.T) {
+	r := newRig(t, Config{Enabled: true, DigestAt: "09:15"}, "2026-06-10 23:30")
+	if st := r.svc.Status(); !st.Enabled || st.DigestAt != "09:15" || st.Held == nil || len(st.Held) != 0 {
+		t.Fatalf("empty status %+v", st)
+	}
+	if out, err := r.svc.Submit(context.Background(), notice("one")); err != nil || out != Held {
+		t.Fatalf("%v %v", out, err)
+	}
+	st := r.svc.Status()
+	if len(st.Held) != 1 || st.Held[0].Body != "one" {
+		t.Fatalf("held %+v", st.Held)
+	}
+	st.Held[0].Body = "changed"
+	if got := r.svc.Status().Held[0].Body; got != "one" {
+		t.Fatalf("the service's own list was reachable: %q", got)
+	}
+}
+
+func TestStatusOfAnOffPolicyIsNotEnabledAndStillShowsTheDefaultDigestTime(t *testing.T) {
+	r := newRig(t, Config{}, "2026-06-10 12:00")
+	if st := r.svc.Status(); st.Enabled || st.DigestAt != "08:00" {
+		t.Fatalf("%+v", st)
+	}
+}
