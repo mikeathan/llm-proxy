@@ -19,9 +19,10 @@ const (
 	automationDraftMaxTokens   = 2048
 	automationDraftTemperature = 0.2
 
-	msgDraftNothing = "This chat has no finished tool work to automate."
-	msgDraftFailed  = "The model could not draft the task file. Try again."
-	draftFileSuffix = ".md"
+	msgDraftNothing    = "This chat has no finished tool work to automate."
+	msgDraftLastFailed = "The last turn of this chat failed, so it is not a reliable model of the job. Run it again first."
+	msgDraftFailed     = "The model could not draft the task file. Try again."
+	draftFileSuffix    = ".md"
 )
 
 // automationDraftResponse is a draft only: nothing is written. The UI shows it in the automation form and saves it through the
@@ -33,7 +34,9 @@ type automationDraftResponse struct {
 	AllowedTools     []string            `json:"allowed_tools"`
 	NetworkGrant     models.NetworkScope `json:"network_grant"`
 	SuggestedTrigger string              `json:"suggested_trigger"`
-	Warnings         []string            `json:"warnings"`
+	// SuggestedValue is the folder pattern of a suggested file trigger; empty for the others.
+	SuggestedValue string   `json:"suggested_value,omitempty"`
+	Warnings       []string `json:"warnings"`
 }
 
 // DraftAutomation turns a saved chat into an automation draft: the trace and the least-privilege defaults are computed by the
@@ -59,19 +62,25 @@ func (h *AssistantMessageHandler) DraftAutomation(w http.ResponseWriter, r *http
 		writeJSONError(w, http.StatusUnprocessableEntity, msgDraftNothing)
 		return
 	}
+	if trace.LastTurnFailed {
+		writeJSONError(w, http.StatusUnprocessableEntity, msgDraftLastFailed)
+		return
+	}
 	content, status, msg := h.draftTaskFile(r, workspaceID, trace)
 	if status != 0 {
 		writeJSONError(w, status, msg)
 		return
 	}
 	defaults := automation.DraftDefaults(trace, trace.Goals[0], h.automationNames(workspaceID))
+	suggestion := automation.SuggestTrigger(trace.Goals)
 	respondJSON(w, automationDraftResponse{
 		Name:             defaults.Name,
 		TaskFilePath:     defaults.Name + draftFileSuffix,
 		TaskContent:      content,
 		AllowedTools:     defaults.AllowedTools,
 		NetworkGrant:     defaults.NetworkGrant,
-		SuggestedTrigger: automation.SuggestTrigger(trace.Goals),
+		SuggestedTrigger: suggestion.Kind,
+		SuggestedValue:   suggestion.Value,
 		Warnings:         draftWarnings(trace),
 	})
 }

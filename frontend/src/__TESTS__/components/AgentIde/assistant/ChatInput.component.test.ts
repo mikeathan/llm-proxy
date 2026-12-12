@@ -357,3 +357,13 @@ describe('Automate', () => {
     expect(none.get('[data-test="tools-automate"]').attributes('disabled')).toBeDefined()
   })
 })
+
+describe('Automate on a failed chat', () => {
+  it('is off, and says why', async () => {
+    const w = mount(ChatInput, { props: { loading: false, inputMessage: '', canReview: true, automateBlocked: 'The last turn of this chat failed. Run it again first.' }, global: { stubs: { Icon: true, teleport: true } }, attachTo: document.body })
+    mounted.push(w)
+    const b = w.get('[data-test="tools-automate"]')
+    expect(b.attributes('disabled')).toBeDefined()
+    expect(b.attributes('title')).toContain('failed')
+  })
+})

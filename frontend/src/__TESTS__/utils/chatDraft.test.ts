@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chatDraftToPayload, DAILY_MORNING_CRON } from '../../utils/assistant/chatDraft'
+import { chatDraftToPayload } from '../../utils/assistant/chatDraft'
 import type { AutomationDraftResponse } from '../../types/setup'
 
 const draft = (over: Partial<AutomationDraftResponse> = {}): AutomationDraftResponse => ({
@@ -9,9 +9,13 @@ const draft = (over: Partial<AutomationDraftResponse> = {}): AutomationDraftResp
 describe('chatDraftToPayload', () => {
   it('maps a daily suggestion to the 07:00 cron and keeps the tool limit', () => {
     const p = chatDraftToPayload(draft({ suggested_trigger: 'daily' }), 'ws')
-    expect(p.trigger).toEqual({ type: 'cron', value: DAILY_MORNING_CRON })
+    expect(p.trigger).toEqual({ type: 'cron', value: '0 7 * * *' })
     expect(p.tools).toEqual(['fetch_url'])
     expect(p.workspace_id).toBe('ws')
+  })
+  it('suggests a file trigger only with the folder the user named', () => {
+    expect(chatDraftToPayload(draft({ suggested_trigger: 'file', suggested_value: 'inbox/*' }), 'ws').trigger).toEqual({ type: 'file', value: 'inbox/*' })
+    expect(chatDraftToPayload(draft({ suggested_trigger: 'file' }), 'ws').trigger.type).toBe('manual')
   })
   it('is manual otherwise and carries warnings as notes', () => {
     const p = chatDraftToPayload(draft({ warnings: ['fetch_url failed once'] }), 'ws')

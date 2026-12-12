@@ -79,11 +79,30 @@ func TestDraftDefaultsInheritsNetworkWhenAFetchSucceeded(t *testing.T) {
 }
 
 func TestSuggestTrigger(t *testing.T) {
-	cases := map[string]string{"every morning please": "daily", "do it daily": "daily", "just once": "manual"}
+	cases := map[string]Suggestion{
+		"every morning please":                  {SuggestDaily, ""},
+		"do it daily":                           {SuggestDaily, ""},
+		"just once":                             {SuggestManual, ""},
+		"summarise each new file in inbox":      {SuggestFile, "inbox/*"},
+		"when a file arrives in the reports/in": {SuggestFile, "reports/in/*"},
+		"when a file arrives in ../outside":     {SuggestManual, ""},
+		"I have a file in my head":              {SuggestManual, ""},
+	}
 	for in, want := range cases {
 		if got := SuggestTrigger([]string{in}); got != want {
-			t.Errorf("%q -> %q, want %q", in, got, want)
+			t.Errorf("%q -> %+v, want %+v", in, got, want)
 		}
+	}
+}
+
+func TestExtractChatTraceKnowsWhenTheLastTurnFailed(t *testing.T) {
+	failed := []models.Message{call("1", models.ToolFileRead, `{}`), result("1", "ok"), {Role: models.AssistantRole, Error: "model unavailable"}}
+	if !ExtractChatTrace(failed, nil).LastTurnFailed {
+		t.Fatal("a run failure at the end is a failed chat")
+	}
+	recovered := append(failed, models.Message{Role: models.AssistantRole, Content: "Done."})
+	if ExtractChatTrace(recovered, nil).LastTurnFailed {
+		t.Fatal("a later answer clears it")
 	}
 }
 

@@ -22,7 +22,7 @@ export interface SetupCard extends SetupNeededPayload {
 export interface DraftReadyPayload {
   name: string
   task: string
-  trigger: { type: 'cron' | 'interval' | 'manual'; value: string }
+  trigger: { type: 'cron' | 'interval' | 'manual' | 'file'; value: string }
   tools: string[]
   notes?: string[]
   /** The network scope the draft asks for; absent follows the workspace (a draft card never sets it). */
@@ -84,6 +84,8 @@ export interface AutomationDraftResponse {
   task_content: string
   allowed_tools: string[]
   network_grant: string
-  suggested_trigger: 'daily' | 'manual'
+  suggested_trigger: 'daily' | 'file' | 'manual'
+  /** The folder pattern of a suggested file trigger. */
+  suggested_value?: string
   warnings: string[]
 }

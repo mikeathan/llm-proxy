@@ -25,14 +25,17 @@ const (
 	maxSlug = 48
 	// defaultDraftName is the automation name when the chat has no title to slug.
 	defaultDraftName = "chat-automation"
-	// SuggestDaily and SuggestManual are the trigger kinds SuggestTrigger returns; the UI turns them into a Schedule.
+	// SuggestDaily, SuggestFile and SuggestManual are the trigger kinds SuggestTrigger returns; the UI turns them into a Schedule.
 	SuggestDaily  = "daily"
+	SuggestFile   = "file"
 	SuggestManual = "manual"
 )
 
 var (
 	nonSlug   = regexp.MustCompile(`[^a-z0-9]+`)
 	dailyHint = regexp.MustCompile(`(?i)\b(every (morning|day|evening|night)|daily|each (morning|day))\b`)
+	// fileHint finds "when a file arrives in <folder>" and "each new file in <folder>": only a folder the user named, never one guessed.
+	fileHint = regexp.MustCompile(`(?i)\b(?:new|each|every|when (?:a |an )?(?:new )?)\s*files?\s+(?:arrives?\s+|lands?\s+|appears?\s+)?(?:in|into|to)\s+(?:the\s+)?([\w][\w./-]*)`)
 )
 
 // TraceCall is one successful tool call of a chat, arguments redacted and cut.
@@ -49,6 +52,8 @@ type ChatTrace struct {
 	UsedTools   []string    `json:"used_tools"`
 	FailedTools []string    `json:"failed_tools"`
 	FinalAnswer string      `json:"final_answer"`
+	// LastTurnFailed is true when the chat's last answer is a run failure: what it did is not a reliable model of the job.
+	LastTurnFailed bool `json:"last_turn_failed"`
 }
 
 // ExtractChatTrace walks a chat history. A failed call is not a step, but its tool is listed so the draft can warn. skip drops
@@ -82,6 +87,9 @@ func (tr *ChatTrace) addGoal(content string) {
 func (tr *ChatTrace) addAssistant(m models.Message, pending map[string]models.ToolCall) {
 	for _, tc := range m.ToolCalls {
 		pending[tc.ID] = tc
+	}
+	if len(m.ToolCalls) == 0 {
+		tr.LastTurnFailed = m.Error != ""
 	}
 	if len(m.ToolCalls) == 0 && strings.TrimSpace(m.Content) != "" && m.Error == "" {
 		tr.FinalAnswer = truncate(tools.RedactSecrets(strings.TrimSpace(m.Content)), traceFinalLimit)
@@ -167,12 +175,27 @@ func uniqueName(base string, existing []string) string {
 	return name
 }
 
-// SuggestTrigger reads the user's own words: a daily hint gives "daily", anything else "manual". The user confirms it.
-func SuggestTrigger(goals []string) string {
+// Suggestion is a trigger the user may take: a kind (SuggestDaily, SuggestFile, SuggestManual) and, for a file trigger, the glob.
+type Suggestion struct {
+	Kind  string
+	Value string
+}
+
+// SuggestTrigger reads the user's own words: a folder they named gives "file" with "<folder>/*" (when it passes the same check a saved
+// trigger does), a daily hint gives "daily", anything else "manual". It never invents a folder. The user confirms it in the form.
+func SuggestTrigger(goals []string) Suggestion {
 	for _, g := range goals {
-		if dailyHint.MatchString(g) {
-			return SuggestDaily
+		if m := fileHint.FindStringSubmatch(g); m != nil {
+			glob := strings.TrimRight(m[1], "/.") + "/*"
+			if validateFileGlob(glob) == nil {
+				return Suggestion{Kind: SuggestFile, Value: glob}
+			}
 		}
 	}
-	return SuggestManual
+	for _, g := range goals {
+		if dailyHint.MatchString(g) {
+			return Suggestion{Kind: SuggestDaily}
+		}
+	}
+	return Suggestion{Kind: SuggestManual}
 }

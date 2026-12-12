@@ -27,6 +27,8 @@ const props = defineProps<{
   canReview?: boolean
   /** An automation draft of this chat is being made. */
   drafting?: boolean
+  /** Why Automate is off for this chat (a failed last turn); empty when it is on. */
+  automateBlocked?: string
   /** The message waiting behind the live run, if any. */
   queued?: string | null
   /** Said under the box while a run is live and the picker no longer matches the model that run uses. */
@@ -208,9 +210,9 @@ onUnmounted(() => {
               <Icon name="memory" size="sm" class-name="more-glyph" />
               <span><span class="more-title">Review memory for this chat</span><span class="more-hint">Ask the model which facts are worth keeping</span></span>
             </button>
-            <button type="button" class="more-item" data-test="more-automate" :disabled="!canReview || loading || drafting" @click="fromMore(() => emit('automate'))">
+            <button type="button" class="more-item" data-test="more-automate" :disabled="!canReview || loading || drafting || !!automateBlocked" @click="fromMore(() => emit('automate'))">
               <Icon name="nav-automations" size="sm" class-name="more-glyph" />
-              <span><span class="more-title">Make this an automation</span><span class="more-hint">Draft it from what this chat did; you check it first</span></span>
+              <span><span class="more-title">Make this an automation</span><span class="more-hint">{{ automateBlocked || 'Draft it from what this chat did; you check it first' }}</span></span>
             </button>
           </PopoverPanel>
         </div>
@@ -247,7 +249,7 @@ onUnmounted(() => {
         </BaseButton>
         <BaseButton variant="ghost" size="sm" icon="tool" data-test="tools-capabilities" title="What the assistant can do in this workspace" :class-name="TOOL_TOUCH" @click="emit('capabilities')">What I can do</BaseButton>
         <BaseButton variant="ghost" size="sm" icon="memory" title="Ask the model which facts in this conversation are worth remembering" :disabled="!canReview || loading" :class-name="TOOL_TOUCH" @click="emit('review')">Memory</BaseButton>
-        <BaseButton variant="ghost" size="sm" icon="nav-automations" data-test="tools-automate" title="Draft an automation from what this chat did" :disabled="!canReview || loading || drafting" :class-name="TOOL_TOUCH" @click="emit('automate')">Automate</BaseButton>
+        <BaseButton variant="ghost" size="sm" icon="nav-automations" data-test="tools-automate" :title="automateBlocked || 'Draft an automation from what this chat did'" :disabled="!canReview || loading || drafting || !!automateBlocked" :class-name="TOOL_TOUCH" @click="emit('automate')">Automate</BaseButton>
         <slot name="tools" />
       </div>
       <div class="composer-buttons flex shrink-0 items-center gap-2">

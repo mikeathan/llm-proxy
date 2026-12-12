@@ -8,6 +8,7 @@ import { useMessageQueue } from "../../../composables/assistant/useMessageQueue"
 import { peekDraft, stashDraft } from "../../../composables/assistant/useComposerDraft";
 import { useMemoryReview } from "../../../composables/memory/useMemoryReview";
 import { useRouter } from "vue-router";
+import { AUTOMATE_FAILED_CHAT } from "../../../constants/capabilities";
 import { useChatAutomation } from "../../../composables/assistant/useChatAutomation";
 import { toAutomationNew } from "../../../router/routes";
 import { useToast } from "../../../composables/useToast";
@@ -118,6 +119,7 @@ const {
   selectedCount: reviewSelected, start: startReview, toggle: toggleReviewItem, save: saveReview, close: closeReview,
 } = useMemoryReview(toRef(props, "workspaceId"), currentSessionId);
 const router = useRouter();
+const currentSessionFailed = computed(() => !!sessions.value.find((s) => s.id === currentSessionId.value)?.failed);
 const { drafting: automationDrafting, start: startAutomation } = useChatAutomation(
   toRef(props, "workspaceId"),
   currentSessionId,
@@ -642,6 +644,7 @@ const handleDeleteGroup = async (ids: string[]) => {
         :compact="isMobile"
         :can-review="!!currentSessionId"
         :drafting="automationDrafting"
+        :automate-blocked="currentSessionFailed ? AUTOMATE_FAILED_CHAT : ''"
         :loading="loading"
         :input-message="inputMessage"
         :queued="queuedText"

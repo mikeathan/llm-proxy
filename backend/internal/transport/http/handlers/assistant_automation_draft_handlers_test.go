@@ -65,6 +65,18 @@ func TestDraftAutomation_RefusesWhatItCannotDraft(t *testing.T) {
 			t.Errorf("status = %d, calls = %d; want 422 and no model call", rr.Code, f.client.Calls)
 		}
 	})
+	t.Run("a chat whose last turn failed", func(t *testing.T) {
+		f := newReviewFixture(t, draftReply, nil)
+		writeToolChat(t, f)
+		sess, _ := f.service.PersistenceMgr.ReadSession("ws", "conv_tools")
+		sess.History = append(sess.History, proxy.Message{Role: proxy.AssistantRole, Error: "model unavailable"})
+		if err := f.service.PersistenceMgr.WriteSession("ws", sess); err != nil {
+			t.Fatal(err)
+		}
+		if rr := postDraft(f, "conv_tools"); rr.Code != http.StatusUnprocessableEntity || f.client.Calls != 0 || !strings.Contains(rr.Body.String(), "failed") {
+			t.Errorf("status = %d, calls = %d: %s", rr.Code, f.client.Calls, rr.Body.String())
+		}
+	})
 	t.Run("unknown conversation", func(t *testing.T) {
 		f := newReviewFixture(t, draftReply, nil)
 		if rr := postDraft(f, "nope"); rr.Code != http.StatusNotFound {
