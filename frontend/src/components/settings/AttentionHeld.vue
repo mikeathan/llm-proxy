@@ -1,22 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue"
 import StatusTag from "../common/display/StatusTag.vue"
-import { AttentionService } from "../../services/attentionService"
+import { useAttentionHeld } from "../../composables/reminders/useAttentionHeld"
 import { formatAbsoluteTime } from "../../utils/format/time"
 import { ATTENTION_HELD_NONE, ATTENTION_HELD_TITLE, attentionHeldCount, attentionHeldLead, attentionMutedLine } from "../../constants/attention"
-import type { HeldList } from "../../types/attention"
 
 // Settings · Attention: the messages the policy is holding for the digest, read-only, and a running /mute. Shown only while the policy is on and something waits or a mute runs; a read that
 // fails shows nothing, because this list is an extra under rules that work without it. Read once when the page opens: the digest empties it.
-const held = ref<HeldList | null>(null)
-
-onMounted(async () => {
-  try {
-    held.value = await AttentionService.held()
-  } catch {
-    held.value = null
-  }
-})
+const { held } = useAttentionHeld()
 </script>
 
 <template>

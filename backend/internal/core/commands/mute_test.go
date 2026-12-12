@@ -14,6 +14,8 @@ type fakeMuter struct {
 	err     error
 	// off is the reason a mute is refused before it is tried (the policy is off); "" means allowed.
 	off string
+	// held is how many messages Unmute reports as still waiting.
+	held int
 }
 
 func (f *fakeMuter) CanMute() error {
@@ -27,7 +29,7 @@ func (f *fakeMuter) Mute(d time.Duration) (time.Time, error) {
 	f.muted = append(f.muted, d)
 	return time.Date(2026, 6, 10, 14, 0, 0, 0, time.UTC), f.err
 }
-func (f *fakeMuter) Unmute() error { f.unmuted++; return f.err }
+func (f *fakeMuter) Unmute() (int, error) { f.unmuted++; return f.held, f.err }
 
 func TestMute_ReadsAHoursNumberADurationOrNothing(t *testing.T) {
 	cases := map[string]time.Duration{"": 2 * time.Hour, " 3": 3 * time.Hour, " 90m": 90 * time.Minute, " 1h30m": 90 * time.Minute, " 0.5": 30 * time.Minute}
@@ -103,5 +105,17 @@ func TestMute_PreviewShowsTheRefusalWhenTheServiceWouldRefuse(t *testing.T) {
 	got, _ := New(Mute(m)).Preview(context.Background(), "/mute 3", Env{Zone: "UTC"})
 	if !strings.Contains(got.Error, "attention policy is off") || got.Text != "" {
 		t.Fatalf("preview = %+v", got)
+	}
+}
+
+func TestUnmute_SaysHowManyAreStillHeld(t *testing.T) {
+	r := New(Mute(&fakeMuter{}), Unmute(&fakeMuter{held: 2}))
+	reply, _ := r.Execute(context.Background(), "/unmute", Env{})
+	if reply.Failed || !strings.Contains(reply.Text, "2 still held for the next digest") {
+		t.Fatalf("reply = %+v", reply)
+	}
+	reply, _ = New(Unmute(&fakeMuter{})).Execute(context.Background(), "/unmute", Env{})
+	if strings.Contains(reply.Text, "held") {
+		t.Fatalf("nothing held, nothing said: %+v", reply)
 	}
 }

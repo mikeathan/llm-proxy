@@ -54,6 +54,8 @@ problem is **trust**, and it spans all five features:
 
 **Built since (2026-12-12):** `/mute` and `/unmute` (SPEC-009 1.22/1.23; no Phase 1 needed: the command registry is owner-gated on both channels); a running mute shows in Settings -> Attention. `/snooze` is not a policy command (reminders and follow-ups have their own).
 
+**Phase 1, scoped to what has a backend (2026-12-12):** [`docs/design/autonomy/attention-glance-and-message-formats.md`](../../design/autonomy/attention-glance-and-message-formats.md): the attention glance on `/reminders` (option A built; B deferred) and the wording of the messages that exist today. Goals, Channels, Consolidation and the spend-cap screens stay undesigned until their backends exist.
+
 **Not designed yet, each with its blocker:**
 Goals, Channels and Consolidation screens (their backends do not exist); spend cap (cost ledger). Phases 1 to 3 below stay for those.
 

@@ -1,7 +1,7 @@
 ---
 id: SPEC-009
 title: Communication Connector System
-version: "1.23"
+version: "1.24"
 status: stable
 last_updated: 2026-12-12
 constitution_references: [II.4, II.5, V]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.24 (2026-12-12)** — **Wording that stays true around a mute.** The digest marks a message held by the night limit as `source (urgent, held overnight)` (the ones worth triaging first; other reasons are the owner's own rules, so unmarked). `/unmute` replies with how many messages are still held ("2 still held for the next digest."), never a clock time, because unmuting wakes the digest loop and a due digest then goes out at once. `Service.CanMute()` lets the `/mute` preview show the policy-off refusal before sending. The Reminders page shows one line (a running mute, the held count, a link to Settings -> Attention) from the same `GET /attention/held`; no new field.
 - **1.23 (2026-12-12)** — **A mute is visible and quiets the digest too.** `GET /admin/api/attention/held` adds `muted_until` (RFC 3339 UTC) only while a `/mute` runs; Settings -> Attention shows "Muted until ..." even with nothing held. While muted no digest is sent: it goes out as soon as the mute ends (or at `/unmute`) if its time has passed that day, and `Mute`/`Unmute` wake the digest loop, whose sleep ends at the mute's end (an hour at most). Urgent messages still pass.
 - **1.22 (2026-12-12)** — **`/mute [hours|90m]` and `/unmute`** (slash commands, plain code, no model; registered only when the attention service exists). A mute holds normal and low messages for the digest until it ends (default 2 hours, longest 24, kept in `attention.json` as `muted_until`, so a restart keeps it); urgent messages (the system, approvals) still pass, so a mute can never hide an approval. Refused while the policy is off (nothing is held then). Their examples are never empty (a UI draws each as a button, shown while no preview text is); `/mute` previews "Would mute until HH:MM" in the person's zone, or the same refusal sending would give while the policy is off. They run for the owner only: the web chat is signed in and a connector passes `fromOwner` first, so they need no change to the sender check (cross-channel Phase 1 still widens it later). A held message waits for the next digest, not for the mute's end. There is no `/snooze` for the policy: a reminder or follow-up has its own snooze, and a second word for the same hold would only be noise.
 - **1.21 (2026-12-12)** — **Held messages are readable.** `GET /admin/api/attention/held` answers `{enabled, digest_at (HH:MM, the owner's clock), items[{source, topic?, body, connector?, by_name?, reason, held_at, count}]}`, oldest first, `[]` never `null`. A policy that is off, or missing because its saved state could not be read, answers `enabled: false` and an empty list, not an error. Read only; it takes the service lock only to copy the list, and a digest being sent at that moment is not in it. No change to what is held or sent.

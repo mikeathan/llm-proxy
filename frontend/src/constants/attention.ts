@@ -14,8 +14,15 @@ export const ATTENTION_DEFAULTS = { quiet_start: '22:00', quiet_end: '07:30', bu
 
 // The held list under the rules: shown only while the policy is on and something waits, as plain words.
 export const ATTENTION_HELD_TITLE = 'Waiting for the digest'
+// While muted the digest waits for the mute to end, so a clock time would be wrong in one of the two orderings (the mute ends before or after the digest time).
+export const ATTENTION_MUTED_DIGEST_NOTE = 'They arrive with the next digest, which waits for the mute to end.'
 export const attentionHeldLead = (count: number, digestAt: string, muted = false): string =>
-  `${count} ${count === 1 ? 'message' : 'messages'} waiting. They arrive together ${muted ? 'once the mute ends' : `at ${digestAt}`}.`
+  `${count} ${count === 1 ? 'message' : 'messages'} waiting. ${muted ? ATTENTION_MUTED_DIGEST_NOTE : `They arrive together at ${digestAt}.`}`
 export const ATTENTION_HELD_NONE = 'Nothing is waiting.'
 export const attentionMutedLine = (until: string): string => `Muted until ${until}. Ordinary messages wait for the digest; urgent ones still arrive. Send /unmute in the chat to end it.`
 export const attentionHeldCount = (n: number): string => (n > 1 ? `${n} like this` : '')
+
+// The one-line glance on the Reminders page: shown only while a mute runs or something is held, as plain words, with a way to the rules.
+export const ATTENTION_GLANCE_LINK = 'Attention settings'
+export const attentionGlanceText = (mutedUntil: string | undefined, held: number): string =>
+  [mutedUntil ? `Muted until ${mutedUntil}` : '', held ? `${held} held for the next digest` : ''].filter(Boolean).join(' · ')

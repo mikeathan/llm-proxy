@@ -36,3 +36,29 @@ test('Reminders names the in-app channel as the web UI and fits the screen, with
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'reminders-new', true)
 })
+
+test('a mute and held messages show as one line under the title, with a link to the rules', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(NOW)
+  await mockAdminApi(page, {
+    answers: {
+      '/reminders': reminders, '/followups': followups,
+      '/attention/held': { enabled: true, digest_at: '08:00', muted_until: '2026-12-13T14:00:00Z', items: [{ source: 'agent', body: 'a', reason: 'muted', held_at: '2026-12-12T21:00:00Z', count: 1 }, { source: 'agent', body: 'b', reason: 'muted', held_at: '2026-12-12T22:00:00Z', count: 1 }] },
+    },
+  })
+  await page.goto('reminders')
+  const glance = page.locator('[data-test="attention-glance"]')
+  await expect(glance).toContainText('Muted until')
+  await expect(glance).toContainText('2 held for the next digest')
+  await glance.getByRole('link', { name: 'Attention settings' }).click()
+  await expect(page).toHaveURL(/settings\/memory/)
+  await page.goBack()
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, testInfo, 'reminders-glance')
+})
+
+test('with nothing muted or held there is no line', async ({ page }) => {
+  await mockAdminApi(page, { answers: { '/reminders': reminders, '/followups': followups, '/attention/held': { enabled: true, digest_at: '08:00', items: [] } } })
+  await page.goto('reminders')
+  await expect(page.getByText('Call the bank about the standing order')).toBeVisible()
+  await expect(page.locator('[data-test="attention-glance"]')).toHaveCount(0)
+})

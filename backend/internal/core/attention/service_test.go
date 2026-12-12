@@ -450,7 +450,7 @@ func TestUnmuteAndTheMuteSurviveARestart(t *testing.T) {
 	if err != nil || again.Status().MutedUntil.IsZero() {
 		t.Fatalf("the mute must be kept: %v", err)
 	}
-	if err := again.Unmute(); err != nil {
+	if _, err := again.Unmute(); err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := again.Submit(context.Background(), notice("x")); out != Delivered {
@@ -507,7 +507,7 @@ func TestUnmuteAndMuteWakeTheDigestLoop(t *testing.T) {
 	default:
 		t.Fatal("Mute must wake the loop so it re-reads when to sleep until")
 	}
-	if err := r.svc.Unmute(); err != nil {
+	if _, err := r.svc.Unmute(); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -523,5 +523,49 @@ func TestCanMuteFollowsThePolicySwitch(t *testing.T) {
 	}
 	if err := newRig(t, Config{Enabled: true}, "2026-06-10 12:00").svc.CanMute(); err != nil {
 		t.Fatalf("on: %v", err)
+	}
+}
+
+// A mute that ends before the digest time does not move the digest: it still goes out at its own time.
+func TestAMuteEndingBeforeTheDigestTimeLeavesTheDigestAlone(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 23:30")
+	ctx := context.Background()
+	r.svc.Submit(ctx, notice("held overnight"))
+	r.clock.set(at(t, "UTC", "2026-06-11 05:00"))
+	if _, err := r.svc.Mute(2 * time.Hour); err != nil { // until 07:00
+		t.Fatal(err)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 07:30"))
+	if err := r.svc.DigestIfDue(ctx); err != nil || r.send.count() != 0 {
+		t.Fatalf("before the digest time nothing goes out: %d, %v", r.send.count(), err)
+	}
+	r.clock.set(at(t, "UTC", "2026-06-11 08:00"))
+	if err := r.svc.DigestIfDue(ctx); err != nil || r.send.count() != 1 {
+		t.Fatalf("the digest goes out at its own time once the mute is over: %d, %v", r.send.count(), err)
+	}
+}
+
+func TestUnmuteReportsHowManyAreStillHeld(t *testing.T) {
+	r := newRig(t, Config{Enabled: true}, "2026-06-10 12:00")
+	r.svc.Mute(time.Hour)
+	r.svc.Submit(context.Background(), notice("a"))
+	r.svc.Submit(context.Background(), Notice{Source: "agent", Topic: "t", Body: "b"})
+	if n, err := r.svc.Unmute(); err != nil || n != 2 {
+		t.Fatalf("held = %d, err %v", n, err)
+	}
+}
+
+func TestDigestMarksUrgentMessagesHeldByTheNightLimit(t *testing.T) {
+	out := digestMessages([]HeldNotice{
+		{Source: "system", Body: "disk almost full", Reason: ReasonNightCap, Count: 1},
+		{Source: "agent", Body: "backup done", Reason: ReasonQuiet, Count: 1},
+		{Source: "agent", Body: "muted one", Reason: ReasonMuted, Count: 1},
+	})
+	text := strings.Join(out, "\n")
+	if !strings.Contains(text, "• system (urgent, held overnight): disk almost full") {
+		t.Fatalf("night-limit item not marked: %q", text)
+	}
+	if strings.Contains(text, "backup done (") || strings.Contains(text, "agent (urgent") {
+		t.Fatalf("only night-limit items are marked: %q", text)
 	}
 }

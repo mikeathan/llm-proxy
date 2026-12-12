@@ -25,7 +25,8 @@ type Muter interface {
 	CanMute() error
 	// Mute holds normal messages until the returned time.
 	Mute(d time.Duration) (time.Time, error)
-	Unmute() error
+	// Unmute ends a mute and reports how many messages are still held for the next digest.
+	Unmute() (held int, err error)
 }
 
 // Mute is the /mute command. It is plain code (no model) and, like every command, runs only for the owner: the web chat is signed in and a
@@ -66,8 +67,12 @@ func Unmute(m Muter) Command {
 			if strings.TrimSpace(req.Args) != "" {
 				return "", errors.New("/unmute takes nothing after it")
 			}
-			if err := m.Unmute(); err != nil {
+			held, err := m.Unmute()
+			if err != nil {
 				return "", err
+			}
+			if held > 0 {
+				return fmt.Sprintf("%s %d still held for the next digest.", unmuteResult, held), nil
 			}
 			return unmuteResult, nil
 		},

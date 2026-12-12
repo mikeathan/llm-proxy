@@ -177,16 +177,17 @@ func (s *Service) Mute(d time.Duration) (time.Time, error) {
 	return until, s.saveLocked()
 }
 
-// Unmute ends a mute at once. With none running it changes nothing.
-func (s *Service) Unmute() error {
+// Unmute ends a mute at once and says how many messages are still held for the next digest. With no mute running it changes nothing.
+func (s *Service) Unmute() (held int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	held = len(s.st.Held)
 	if s.st.MutedUntil.IsZero() {
-		return nil
+		return held, nil
 	}
 	s.st.MutedUntil = time.Time{}
 	s.Wake()
-	return s.saveLocked()
+	return held, s.saveLocked()
 }
 
 // Reset forgets every held message and counter (a factory reset).
@@ -378,7 +379,11 @@ func digestMessages(items []HeldNotice) []string {
 	head := fmt.Sprintf("Held while you were away (%d):\n", len(items))
 	b.WriteString(head)
 	for _, h := range items {
-		line := "\n• " + h.Source + ": " + oneLine(h.Body, digestBodyRune)
+		source := h.Source
+		if h.Reason == ReasonNightCap {
+			source += " (urgent, held overnight)" // the ones worth triaging first; other reasons are the owner's own rules
+		}
+		line := "\n• " + source + ": " + oneLine(h.Body, digestBodyRune)
 		if h.Count > 1 {
 			line += fmt.Sprintf(" (%d times, latest shown)", h.Count)
 		}
