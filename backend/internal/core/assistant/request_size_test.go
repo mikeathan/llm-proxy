@@ -346,8 +346,8 @@ func TestAgent_ContextOverflowAdoptsTheReportedWindow(t *testing.T) {
 
 	t.Run("a budget from the training window is lowered to the server's", func(t *testing.T) {
 		agent := run(t, 699052, 87381) // what a 262144-token training window gives, against a 16384-token server
-		if agent.config.ContextBudget != 43692 || agent.config.MaxTokens != 5461 {
-			t.Errorf("budget %d, max tokens %d; want 43692 and 5461 (a 16384-token window)", agent.config.ContextBudget, agent.config.MaxTokens)
+		if agent.config.ContextBudget != 49152 || agent.config.MaxTokens != 4096 {
+			t.Errorf("budget %d, max tokens %d; want 49152 and 4096 (a 16384-token window)", agent.config.ContextBudget, agent.config.MaxTokens)
 		}
 	})
 	t.Run("a budget already inside the window is left alone", func(t *testing.T) {
@@ -360,7 +360,7 @@ func TestAgent_ContextOverflowAdoptsTheReportedWindow(t *testing.T) {
 
 // The think budget is derived from the output cap, so when the overflow lowers the cap to the real window the budget is
 // lowered with it: a run that started from the training window's 87381 tokens (a 29127-token thinking budget, no bound
-// at all on a 16384-token window) ends up with the 1820 the window gives. A budget that was set by hand is the
+// at all on a 16384-token window) ends up with the 1365 the window gives. A budget that was set by hand is the
 // operator's and stays, and a budget already below the derived one is not raised.
 func TestAgent_ContextOverflowRederivesTheThinkBudget(t *testing.T) {
 	run := func(t *testing.T, opts AgentOptions) *Agent {
@@ -384,10 +384,10 @@ func TestAgent_ContextOverflowRederivesTheThinkBudget(t *testing.T) {
 
 	t.Run("a budget derived from a stale output cap follows the window", func(t *testing.T) {
 		agent := run(t, AgentOptions{ContextBudget: 699052, MaxResponseTokens: 87381})
-		if agent.config.ReasoningSpec.Budget != 1820 {
-			t.Errorf("think budget %d, want 1820 (a 5461-token output cap)", agent.config.ReasoningSpec.Budget)
+		if agent.config.ReasoningSpec.Budget != 1365 {
+			t.Errorf("think budget %d, want 1365 (a 4096-token output cap)", agent.config.ReasoningSpec.Budget)
 		}
-		if agent.config.ReasoningBudget != 1820 || agent.interceptorReasoningBudget() != 1820*interceptorReasoningFactor {
+		if agent.config.ReasoningBudget != 1365 || agent.interceptorReasoningBudget() != 1365*interceptorReasoningFactor {
 			t.Errorf("the numeric budget (%d) and the interceptor's cut (%d) must follow the spec", agent.config.ReasoningBudget, agent.interceptorReasoningBudget())
 		}
 	})
@@ -455,7 +455,7 @@ func requestToolNames(req proxy.ChatRequest) []string {
 // is a cost allowance, never a window.
 func TestNewAgent_ASmallLocalWindowOffersTheCoreTools(t *testing.T) {
 	const window8kBudget, window8kOutput = 21848, 2730   // what an 8192-token window derives
-	const window16kBudget, window16kOutput = 43692, 5461 // what a 16384-token window derives
+	const window16kBudget, window16kOutput = 49152, 4096 // what a 16384-token window derives
 	// What a run is shown when nothing is trimmed: the guardrails and the profile still decide (the default config
 	// switches search and fetch off, and the default profile names no helpers, so the delegate tool is hidden).
 	untrimmed := requestToolNames(firstRequest(t, AgentOptions{WorkloadClass: models.WorkloadCloud, ContextBudget: window8kBudget, MaxResponseTokens: 8192}))

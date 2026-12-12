@@ -521,7 +521,7 @@ func TestReconcileLocalServingContext(t *testing.T) {
 	if cfg.Metadata == nil || cfg.Metadata.Nctx != 16384 {
 		t.Fatalf("metadata n_ctx = %+v, want 16384 (running server window)", cfg.Metadata)
 	}
-	if want := 16384 / 3; cfg.MaxTokens != want {
+	if want := 4096; cfg.MaxTokens != want { // small-window reserve
 		t.Errorf("max_tokens = %d, want %d (derived from serving ctx 16384)", cfg.MaxTokens, want)
 	}
 
@@ -532,7 +532,7 @@ func TestReconcileLocalServingContext(t *testing.T) {
 	if got := atomic.LoadInt32(&slotsHits); got != before {
 		t.Errorf("reconcile ran again after success: /slots hits %d -> %d", before, got)
 	}
-	if cfg2 := findModel(t, m, "qwen"); cfg2.Metadata.Nctx != 16384 || cfg2.MaxTokens != 16384/3 {
+	if cfg2 := findModel(t, m, "qwen"); cfg2.Metadata.Nctx != 16384 || cfg2.MaxTokens != 4096 {
 		t.Errorf("metadata drifted on second reconcile: n_ctx=%d max_tokens=%d", cfg2.Metadata.Nctx, cfg2.MaxTokens)
 	}
 }
@@ -641,7 +641,7 @@ func TestReconcileLocalServingContext_NotSettledWhileTheServerLoads(t *testing.T
 	if !m.ReconcileLocalServingContext(context.Background(), "qwen") {
 		t.Fatal("not settled after the server answered")
 	}
-	if cfg := findModel(t, m, "qwen"); cfg.Metadata.Nctx != 16384 || cfg.MaxTokens != 16384/3 {
+	if cfg := findModel(t, m, "qwen"); cfg.Metadata.Nctx != 16384 || cfg.MaxTokens != 4096 {
 		t.Fatalf("budgets not corrected: n_ctx %d max_tokens %d", cfg.Metadata.Nctx, cfg.MaxTokens)
 	}
 }

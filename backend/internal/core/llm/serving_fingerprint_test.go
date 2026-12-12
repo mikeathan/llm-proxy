@@ -36,8 +36,8 @@ func TestWithServingFingerprint(t *testing.T) {
 		if got.WorkloadClass != models.WorkloadLocal || got.Metadata.Serving != models.ServingLlamaCpp {
 			t.Errorf("class %q serving %q, want local / llamacpp", got.WorkloadClass, got.Metadata.Serving)
 		}
-		if want := 16384 / 3; got.MaxTokens != want {
-			t.Errorf("max_tokens = %d, want %d (ctx/3)", got.MaxTokens, want)
+		if want := 4096; got.MaxTokens != want {
+			t.Errorf("max_tokens = %d, want %d (small-window output reserve)", got.MaxTokens, want)
 		}
 		if got.ContextBudget <= 8192 {
 			t.Errorf("context_budget = %d, want the local policy's larger window", got.ContextBudget)

@@ -45,6 +45,19 @@ const (
 	// server's own prompt counts (TokenRatios), so a local run is held to the
 	// token reserve whatever it contains.
 	LocalCharsPerToken = 4.0
+
+	// smallLocalWindow is the largest serving context treated as small: at or
+	// below it the output reserve is capped at smallWindowOutputReserve instead
+	// of ctx/3. A 16k window with a fixed prompt of ~7k tokens (system, tools,
+	// first message) would otherwise leave ~3.6k tokens of conversation.
+	smallLocalWindow = 16384
+	// smallWindowOutputReserve is the output cap (max_tokens) on a small local
+	// window. 3072 was measured (2026-12-12, Qwen3.6, 16384) to cut every
+	// ~1,200-word answer (the stream interceptor counts ~2.2 characters per
+	// token, so the cap stops a stream at ~6.9k characters); 4096 completes
+	// them and still buys a turn before the first sieve. It also sizes stuck detection, the stream content cap and the
+	// derived reasoning budget (max_tokens/3), so those shrink with it.
+	smallWindowOutputReserve = 4096
 )
 
 // ErrCapabilityImpossible is a typed error returned when a published context
@@ -79,6 +92,9 @@ func (LocalBudgetPolicy) Derive(cfg models.ModelConfig, ctx ContextResolution) (
 	maxTokens := cfg.MaxTokens
 	if maxTokens == 0 {
 		maxTokens = ctxLen / 3
+		if ctxLen <= smallLocalWindow {
+			maxTokens = min(maxTokens, smallWindowOutputReserve)
+		}
 	}
 	availableCtx := ctxLen - maxTokens
 	if availableCtx <= 0 {

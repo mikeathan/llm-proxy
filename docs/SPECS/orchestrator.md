@@ -1,9 +1,9 @@
 ---
 id: SPEC-005
 title: Orchestrator / Budget
-version: "1.10"
+version: "1.12"
 status: stable
-last_updated: 2026-12-09
+last_updated: 2026-12-12
 constitution_references: [VI]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.12 (2026-12-12)** — **A local window of 16,384 tokens or less reserves at most 4,096 tokens for the answer.** `LocalBudgetPolicy.Derive` (no explicit `max_tokens`) takes `min(ctx/3, smallWindowOutputReserve)` when the serving context is `<= smallLocalWindow` (16384); larger windows keep `ctx/3`, and so does 8192 (2730 is already below). On a 16k window `max_tokens` moves 5461 → 4096 and `context_budget` 43692 → 49152 characters (about 1,365 more prompt tokens). Because `max_tokens` is shared, the derived think budget (`max_tokens / 3`) falls 1820 → 1365, and stuck detection (`× 2`) and the stream content cap (`× 4`) shrink with it. The stream interceptor ends a stream at `max_tokens` counted at ~2.2 characters per token, so the answer cap is ~9k characters (the server counts ~4.7 characters per token on prose, so the interceptor over-counts about 2x: see the audit; headroom for a ~1,200-word answer is 7-15%). **Measured, not assumed** (Qwen3.6, 16k, 3 samples; `docs/audits/2026-12-12-small-window-reserve-ab.md`): 3072 cut every ~1,200-word answer and was rejected; 4096 completes them, keeps reasoning and the General profile intact, and delays the first sieve by a turn. `toolpolicy.smallWindowBudget` derives from the same policy, so a 16384 window still keeps every tool. Explicit `max_tokens` is unchanged. Plan: `PLANS/cross-cutting/small-local-window-room-handoff-2026-12-11.md`.
 - **1.11 (2026-12-11)** — **A local model that cannot start is not launched at every request.** The first retry after a failed launch is immediate; from the second failure in a row the manager refuses further launches with `models.ErrModelFailing` for 10 s, 30 s, 2 min, then 15 min, saying why and when (`startBackoff`, `startSpacingLocked`). The reason is the server's own last error line, not "exit status 1", and is in the status line (`model_error`) and the run's error. The owner's own Start (the Models page and its API, `WithExplicitStart`), a changed launch (path, arguments, environment) and a serving model end the spacing; nothing retries by itself, a launch is tried again only when something asks for the model after the wait; a launch under way clears the stale reason. The Models page shows `model_error` while no model runs.
 - **1.10 (2026-12-09)** — An outside caller's `/v1/chat/completions` body is read once, at most 32 MiB (`maxInferenceBody`); a larger one is refused with 413 before any model starts or any provider is called. A provider's error answer is read up to 64 KiB (`providers.ReadErrorBody`).
 - **1.9 (2026-12-05, v0.171.1)** — An add form's pre-filled tier defaults are not an override. On a model ADD, a `max_tokens`, `context_budget` or `max_steps` equal to the provider's tier default (`provider_defaults`, `assistant.ProviderTiers`) is the form's own value and is not persisted under `model_overrides` (`explicitTuningOnAdd`); a value the owner typed still is. A `max_steps` equal to the tier default stays on the model but is not saved as an override. Before, an untouched add of a cloud model with a published 1M window saved `context_budget: 30000`, and the override was applied over the derived budget on every later sync. Edit, local workloads and the budget policies are unchanged.

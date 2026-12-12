@@ -14,7 +14,7 @@ func TestGetModelsView_FlagsASmallLocalWindow(t *testing.T) {
 	meta := &models.ModelMetadata{ContextLength: 8192}
 	list := []models.ModelConfig{
 		{Name: "small", Provider: "local", WorkloadClass: models.WorkloadLocal, Path: "/models/small.gguf", Metadata: meta, ContextBudget: 21848},
-		{Name: "big", Provider: "local", WorkloadClass: models.WorkloadLocal, Path: "/models/big.gguf", Metadata: meta, ContextBudget: 43692},
+		{Name: "big", Provider: "local", WorkloadClass: models.WorkloadLocal, Path: "/models/big.gguf", Metadata: meta, ContextBudget: 49152},
 		{Name: "cloud", Provider: "openai", WorkloadClass: models.WorkloadCloud, ContextBudget: 20000},
 		{Name: "unknown", Provider: "local", WorkloadClass: models.WorkloadLocal, Path: "/models/u.gguf", Metadata: meta},
 	}
