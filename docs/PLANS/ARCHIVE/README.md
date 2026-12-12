@@ -101,6 +101,7 @@ Archiving: `git mv` the plan here under the same folder name, add a row below, a
 | [`cross-cutting/isolation-importers-switch.md`](cross-cutting/isolation-importers-switch.md) | Switch the last `sandbox`/`progexec` importers to `isolation`, with a fitness test that bans new direct importers | complete | 2026-11-12 | SPEC-006 |
 | [`cross-cutting/models-redesign.md`](cross-cutting/models-redesign.md) | Models: one page for everything about models (cards or a list, a side-panel editor, Providers, Engine, Routing), read on Dashboard › LLM and host, Running model in System stats (mocks in `models-redesign-mocks/`) | complete | 2026-11-26 | SPEC-003 |
 | [`cross-cutting/models-providers-options.md`](cross-cutting/models-providers-options.md) | Models › Providers: a rail of providers beside a pane (ADR-0091), rail warning dot, Add key drawer on a phone; 3-step connect flow dropped (mocks in `models-providers-mocks/`) | complete | 2026-11-27 |
+| [`cross-cutting/small-local-window-room-handoff-2026-12-11.md`](cross-cutting/small-local-window-room-handoff-2026-12-11.md) | More conversation room on a 16k local window: reserve 4,096 (#440), stream counter and short schemas (#441) built; production head is ~10.1k tokens (tools 7.7k); eval-gated changes (shorter schemas, 3,072 reserve, batching rule) not built, eval declined by the owner 2026-12-12; findings in `docs/learnings/orchestrator.md` | archived | 2026-12-12 | SPEC-001, SPEC-004, SPEC-005 |
 
 ## Consolidation notes (history)
 

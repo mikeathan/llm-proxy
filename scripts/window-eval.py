@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A/B eval for the local small-window output reserve (docs/PLANS/cross-cutting/small-local-window-room-handoff-2026-12-11.md).
+"""A/B eval for the local small-window output reserve (docs/PLANS/ARCHIVE/cross-cutting/small-local-window-room-handoff-2026-12-11.md).
 
 usage: scripts/window-eval.py <base-url> <label> <backend-log> <cases>
   <cases>: comma list of  long | reason | chat   (long: cut-off answers and a big write_file; reason: checkable reasoning
