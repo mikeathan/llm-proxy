@@ -202,3 +202,19 @@ test('the running model has a Stop on the host card and in System stats', async 
     await lookAt(panel, testInfo, 'host-stats-stop')
   }
 })
+
+// A follow-up that failed keeps the reason on its row: two lines at most, the whole text on hover, no sideways scroll. For looking at.
+test('a failed follow-up on the Reminders page shows its reason in two lines', async ({ page }, testInfo) => {
+  const why = 'The run did not finish: ' + 'the model kept writing the same file and the loop stopped it; '.repeat(5).trim()
+  const followUps = { items: [{ id: 'fu-9', workspace: 'workspace-1', task: 'Check that the nightly report arrived', due_at: new Date(NOW.getTime() - 3_600_000).toISOString(), finished_at: new Date(NOW.getTime() - 3_500_000).toISOString(), status: 'failed', note: why }] }
+  await page.clock.setFixedTime(NOW)
+  await mockAdminApi(page, { answers: { '/reminders': { open: [], recent: [] }, '/followups': followUps } })
+  await page.goto('reminders')
+  const row = page.locator('[data-test="followup-row"]')
+  await expect(row.getByText('Check that the nightly report arrived')).toBeVisible()
+  const note = row.locator('[data-test="followup-note"]')
+  await expect(note).toHaveAttribute('title', why)
+  expect((await note.boundingBox())!.height).toBeLessThan(60)
+  await expectNoSidewaysScroll(page)
+  await lookAt(row, testInfo, 'reminders-followup-failed')
+})

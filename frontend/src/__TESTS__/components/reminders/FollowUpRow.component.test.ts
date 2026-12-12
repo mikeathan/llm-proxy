@@ -45,6 +45,14 @@ describe('FollowUpRow', () => {
     expect(w.get('[data-test="followup-note"]').text()).toContain('too late to run')
   })
 
+  it('keeps a long failure reason to two lines and puts the whole of it in the title', () => {
+    const why = 'The run did not finish: ' + 'the model stopped answering '.repeat(10).trim()
+    const w = mountRow(item({ status: 'failed', note: why }))
+    const note = w.get('[data-test="followup-note"]')
+    expect(note.classes()).toContain('line-clamp-2')
+    expect(note.attributes('title')).toBe(why)
+  })
+
   it('shows no actions in a read-only row (the dashboard card shows and links)', () => {
     const w = mount(FollowUpRow, { props: { item: item(), readonly: true }, global: { stubs: { Icon: true } } })
     expect(w.text()).toContain('Waiting')
