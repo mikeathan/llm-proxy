@@ -242,3 +242,22 @@ func TestNoModelCallWhenNothingIsNew(t *testing.T) {
 		t.Errorf("a run with nothing new must cost no model call: %d -> %d", calls, len(m.prompts))
 	}
 }
+
+// One analysis call must finish inside the model port's time even on the slowest model the owner runs. Measured on vertex
+// (journal 2026-12-10 to 12): LFM2.5 writes about 40 tokens a second and about 270 tokens for each item, and every call with
+// 17 or more new items hit the 120 s limit, while every call with 4 or fewer finished in 28-36 s. A run whose analysis timed
+// out records nothing, so the next hour retried the same batch: 94 failed runs in a row. The batch size is what keeps a
+// call inside the limit; this pins the arithmetic, not a model.
+func TestMaxAnalysedFitsTheModelTimeAtLocalSpeed(t *testing.T) {
+	const (
+		tokensPerItem   = 270.0
+		tokensPerSecond = 40.0
+		promptSeconds   = 10.0 // reading a 16k window's worth of prompt
+		timeoutSeconds  = 120.0
+		headroom        = 0.6 // a slower hour, a longer item, a cold cache
+	)
+	seconds := promptSeconds + MaxAnalysed*tokensPerItem/tokensPerSecond
+	if seconds > timeoutSeconds*headroom {
+		t.Errorf("MaxAnalysed = %d needs about %.0f s at local speed; keep it under %.0f s", MaxAnalysed, seconds, timeoutSeconds*headroom)
+	}
+}

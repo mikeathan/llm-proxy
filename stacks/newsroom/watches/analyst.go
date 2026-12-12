@@ -20,8 +20,11 @@ type Model interface {
 
 // Bounds on one analysis.
 const (
-	// MaxAnalysed is the most new items one model call sees; the rest stay unseen and are taken by the next run.
-	MaxAnalysed = 30
+	// MaxAnalysed is the most new items one model call sees; the rest stay unseen and are taken by the next run. It is
+	// bounded by time, not by the window: a local model writes about 270 tokens an item at 40 a second, and a call that
+	// outlasts the model port's 120 s records nothing, so the next run retried the same batch (30 items failed 94 runs in
+	// a row on vertex). See TestMaxAnalysedFitsTheModelTimeAtLocalSpeed.
+	MaxAnalysed = 8
 	// RecentShown is how many recently reported titles the model sees, numbered, so a repeat can cite one.
 	RecentShown = 25
 	maxChanges  = 10
