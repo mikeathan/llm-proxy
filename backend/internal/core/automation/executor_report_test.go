@@ -2,6 +2,7 @@ package automation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"llm-proxy/internal/core/assistant"
+	"llm-proxy/internal/core/assistant/usage"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/persistence"
@@ -343,5 +345,47 @@ func TestSaveFinalReport_KeepsTheHooksFilesBesideTheReportAndMasksThem(t *testin
 	}
 	if len(w.extras) != 1 || w.extras[0].Name != "audit.json" || strings.Contains(w.extras[0].Content, secret) {
 		t.Errorf("extras = %+v: the file is kept, and a secret-shaped text is masked", w.extras)
+	}
+}
+
+// A run keeps the tokens its provider reported, on its history entry, so the cost of an automation can be read later.
+func TestHandleAgentSuccess_KeepsTheTokensTheProviderReported(t *testing.T) {
+	ctx := usage.WithTracker(context.Background())
+	tr := usage.FromContext(ctx)
+	tr.AddReportedUsage(1200, 80)
+	tr.AddReportedUsage(300, 20)
+	tr.AddCachedTokens(900)
+	outcome := reportOutcome()
+	outcome.resp = &ExecuteResponse{State: &models.AgentState{}}
+	tmp := t.TempDir()
+	e := &LLMTaskExecutor{svc: &reportSvc{store: persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))}}
+	resp, err := e.handleAgentSuccess(ctx, outcome, "report", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := models.RunTokens{Prompt: 1500, Completion: 100, Cached: 900}
+	if runs := resp.State.History; len(runs) != 1 || runs[0].Tokens != want {
+		t.Fatalf("tokens = %+v, want %+v", runs, want)
+	}
+}
+
+// A provider that reports nothing leaves zeros, and the entry then carries no tokens field at all.
+func TestRunHistoryEntryWithoutReportedTokensOmitsThem(t *testing.T) {
+	b, _ := json.Marshal(models.AutomationRun{ID: "r"})
+	if strings.Contains(string(b), "tokens") {
+		t.Fatalf("an unreported run must not grow a tokens field: %s", b)
+	}
+}
+
+func TestHandleAgentError_KeepsTheTokensToo(t *testing.T) {
+	ctx := usage.WithTracker(context.Background())
+	usage.FromContext(ctx).AddReportedUsage(50, 5)
+	outcome := reportOutcome()
+	outcome.resp = &ExecuteResponse{State: &models.AgentState{}}
+	tmp := t.TempDir()
+	e := &LLMTaskExecutor{svc: &reportSvc{store: persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))}}
+	_, _ = e.handleAgentError(ctx, outcome, errors.New("boom"))
+	if runs := outcome.resp.State.History; len(runs) != 1 || runs[0].Tokens != (models.RunTokens{Prompt: 50, Completion: 5}) {
+		t.Fatalf("history = %+v", runs)
 	}
 }

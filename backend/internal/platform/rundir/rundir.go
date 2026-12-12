@@ -30,15 +30,19 @@ type RunDir struct {
 
 // RunMeta is written to run-meta.json at the end of the run.
 type RunMeta struct {
-	Model         string `json:"model"`
-	Task          string `json:"task"`
-	DurationMs    int64  `json:"duration_ms"`
-	StepCount     int    `json:"step_count,omitempty"`
-	LLMCalls      int    `json:"llm_calls,omitempty"`
-	ToolCalls     int    `json:"tool_calls,omitempty"`
-	Error         string `json:"error,omitempty"`
-	Result        string `json:"result,omitempty"`
-	RecordingPath string `json:"recording_path,omitempty"`
+	Model      string `json:"model"`
+	Task       string `json:"task"`
+	DurationMs int64  `json:"duration_ms"`
+	StepCount  int    `json:"step_count,omitempty"`
+	LLMCalls   int    `json:"llm_calls,omitempty"`
+	ToolCalls  int    `json:"tool_calls,omitempty"`
+	// PromptTokens, CompletionTokens and CachedTokens are what the provider reported for the run (zero when it reported none).
+	PromptTokens     int    `json:"prompt_tokens,omitempty"`
+	CompletionTokens int    `json:"completion_tokens,omitempty"`
+	CachedTokens     int    `json:"cached_tokens,omitempty"`
+	Error            string `json:"error,omitempty"`
+	Result           string `json:"result,omitempty"`
+	RecordingPath    string `json:"recording_path,omitempty"`
 	// Warnings records non-fatal tool failures (e.g. a delivery connector being
 	// down). Populated on success; a run can complete with warnings and no error.
 	Warnings []string `json:"warnings,omitempty"`

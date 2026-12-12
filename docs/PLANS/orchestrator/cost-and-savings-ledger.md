@@ -9,7 +9,7 @@ related_plans: [../agent-loop/agent-improvements.md, local-and-cloud-inference-p
 
 # Usage, Cost and "Saved by Running Locally" Ledger
 
-**Status:** proposed. Phase 1 (capture) changes no user-facing behaviour and has no open decision.
+**Status:** partial. **Phase 1 built 2026-12-12 for automations** (SPEC-007 1.29: `RunMeta` and `AutomationRun.Tokens` keep the provider-reported prompt, completion and cached tokens; chat already kept them on the turn). **Phase 0, answered from existing evidence rather than new paid runs:** DeepSeek and OpenAI-style cloud usage incl. `cached_tokens` is read since step 7 of the core refinement roadmap (`TokenUsage`, journal `llm call usage` lines, audit `2026-12-12-cloud-baseline-deepseek.md`); local llama.cpp reports `usage` on the stream (journal). **Gemini is unmeasured** (no recorded run; measure it only if a Gemini model is configured). Phases 2 to 6 (store, query API, inbound `/v1` capture, prices and UI, alerts) are not built, and the attention policy's spend cap still waits on Phase 2.
 
 ## Why this plan exists
 

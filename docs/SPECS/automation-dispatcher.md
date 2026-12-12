@@ -1,7 +1,7 @@
 ---
 id: SPEC-007
 title: Automation Dispatcher
-version: "1.28"
+version: "1.29"
 status: stable
 last_updated: 2026-12-12
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
 
 ## Changelog
 
+- **1.29 (2026-12-12)** — **A run keeps the tokens its provider reported** (cost ledger Phase 1). `run-meta.json` gains `prompt_tokens`, `completion_tokens`, `cached_tokens` and an `AutomationRun` history entry gains `tokens: {prompt, completion, cached}`, each the provider's own count summed over the run's LLM calls (`usage.Tracker.ReportedUsage`/`ReportedCached`), for a failed run too. A provider that reports nothing leaves zeros, and the fields are then absent (`omitempty`/`omitzero`): old entries read unchanged. No estimate is ever stored here. Nothing in a prompt or a request changes.
 - **1.28 (2026-12-12)** — **A run records why it happened, and a follow-up has its own lane kind.** A history entry (`AutomationRun`) may carry `reason` (`kind`, `summary`, `source_id`; absent for a scheduled or manual automation, so their entries are unchanged). The only producer is a follow-up (ADR-0117): `kind: followup`, `source_id` the follow-up's id. The reason is recorded on a failed run too, and it is **never put in the run's prompt**: what the model reads is unchanged. A follow-up is admitted as run-lane kind `followup` (it was `automation`, decision D4 of the Agenda plan). The lane treats the two the same: `Kind.Preemptible()` is the one place that decides a run yields its slot to a chat and is queued again; only the label ("Follow-up") and the active-runs `kind` differ. A follow-up preempted by a chat is not reported as finished: its re-queued run reports once, and its task file stays until then.
 - **1.27 (2026-12-09)** — The dispatcher's JSON routes (workspace config, create workspace, write a task file, create or update an automation) read a body of at most 8 MiB and answer 413 above it; an unreadable body is still 400.
 - **1.26 (2026-11-12)** — §II.5: a run's saved report lives in **a folder per run**, `reports/<automation>/<start time>-<run id>/report.md`, with any
@@ -194,7 +195,7 @@ of run events to the frontend.
 ### 5. Run Artifacts
 
 Each run produces:
-- `run-meta.json` — machine-readable metadata (model, status, steps, duration).
+- `run-meta.json` — machine-readable metadata (model, status, steps, duration, and the provider-reported tokens when it reported any).
 - `events.jsonl` — structured event stream (lifecycle events with timestamps). The in-memory
   `eventbus.Sink` is thread-safe, buffers writes and flushes per write, and fsyncs periodically
   (1s interval) plus once on `Close` — a crash loses at most one sync interval of events.
