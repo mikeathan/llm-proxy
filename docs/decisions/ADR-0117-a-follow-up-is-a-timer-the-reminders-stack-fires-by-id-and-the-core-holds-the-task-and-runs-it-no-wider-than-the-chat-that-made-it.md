@@ -13,7 +13,7 @@ superseded_by:
 Accepted and built 2026-12-05 (v0.175.0). The owner asked for it; the decisions are under "As built".
 
 ## Context
-`docs/PLANS/autonomy/agenda-reminders-and-followups.md` (2026-10-04) wants the assistant to "come back by itself" ("the parcel is not shipped, I will check again tomorrow
+`docs/PLANS/ARCHIVE/autonomy/agenda-reminders-and-followups.md` (2026-10-04) wants the assistant to "come back by itself" ("the parcel is not shipped, I will check again tomorrow
 10:00"). Its design assumed a core `agenda.Service` calling `admitRun`. Re-traced on 2026-12-05 against the code:
 - Reminders is a stack (ADR-0068). It sends the owner's own words through the Notify port; no model runs when it fires. A stack has **no port that starts an
   agent run**; `stacks/sdk` has Model (one answer, no tools, ADR-0071), Isolation and Privileged, none of which is a run.
@@ -54,4 +54,4 @@ Accepted and built 2026-12-05 (v0.175.0). The owner asked for it; the decisions 
 Snooze (built 2026-12-05) is independent of this. Built 2026-12-12 now that a follow-up is a producer: `models.RunReason` (`kind: followup`, `source_id` the follow-up id) on the run history entry, never in the prompt, and run-lane kind `followup` (D4), preempted exactly like an automation (SPEC-007 1.28). A reason in the prompt waits for a second producer.
 
 ## Links
-`docs/PLANS/autonomy/agenda-reminders-and-followups.md`, ADR-0068, ADR-0071, ADR-0036, `docs/SPECS/reminders.md`.
+`docs/PLANS/ARCHIVE/autonomy/agenda-reminders-and-followups.md`, ADR-0068, ADR-0071, ADR-0036, `docs/SPECS/reminders.md`.

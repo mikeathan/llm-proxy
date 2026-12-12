@@ -23,7 +23,7 @@ var agentsFileCache = core.NewTTLCache[string, string](agentsFileCacheMaxEntries
 
 // TaskFileReader is the one thing a system prompt needs from storage: a workspace's task file.
 // *persistence.WorkspaceManager satisfies it. A caller with no storage passes an untyped nil (a typed nil pointer
-// would not read as nil here).
+// would not read as nil here, so convert a possibly-nil *WorkspaceManager first).
 type TaskFileReader interface {
 	ReadTaskFile(workspaceID, name string) (string, error)
 }

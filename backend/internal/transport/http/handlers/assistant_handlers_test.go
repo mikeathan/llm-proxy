@@ -1130,7 +1130,7 @@ func TestGuardrailDecisionHandler_LateOverridePersists(t *testing.T) {
 	service.GuardrailEng = guardrails.NewGuardrailEngine(
 		func() models.AgentGuardrailsConfig { return models.AgentGuardrailsConfig{} },
 		storage.NewPathResolver(tmp, tmp, tmp),
-		service.PersistenceMgr,
+		guardrails.ConfigWriterOf(service.PersistenceMgr),
 		func(workspaceID string) (*models.WorkspaceConfig, error) {
 			return &models.WorkspaceConfig{}, nil
 		},

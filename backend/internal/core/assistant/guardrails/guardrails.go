@@ -53,7 +53,7 @@ var hostNetworkGatedSet = func() map[string]bool {
 type GuardrailEngine struct {
 	configProvider func() models.AgentGuardrailsConfig
 	resolver       storage.Resolver
-	persistence    *persistence.WorkspaceManager
+	persistence    ConfigWriter
 	readConfig     func(workspaceID string) (*models.WorkspaceConfig, error) // cached reader (O3)
 	regexCache     sync.Map
 
@@ -214,12 +214,30 @@ const (
 	defaultReaperInterval = time.Minute
 )
 
+// ConfigWriter is the one thing the engine needs from storage: saving a workspace's config when the owner chooses
+// "remember" on a guardrail. *persistence.WorkspaceManager satisfies it.
+type ConfigWriter interface {
+	WriteConfig(workspaceID string, cfg *models.WorkspaceConfig) error
+}
+
+var _ ConfigWriter = (*persistence.WorkspaceManager)(nil)
+
+// ConfigWriterOf hands a possibly absent manager to NewGuardrailEngine. A nil *WorkspaceManager put straight into the
+// interface is a non-nil interface, so PersistOverride's "persistence not available" check would not fire and the
+// write would panic; this returns a true nil in that case.
+func ConfigWriterOf(pm *persistence.WorkspaceManager) ConfigWriter {
+	if pm == nil {
+		return nil
+	}
+	return pm
+}
+
 // NewGuardrailEngine creates a new validation engine
-func NewGuardrailEngine(provider func() models.AgentGuardrailsConfig, resolver storage.Resolver, persistence *persistence.WorkspaceManager, readConfig func(workspaceID string) (*models.WorkspaceConfig, error)) *GuardrailEngine {
+func NewGuardrailEngine(provider func() models.AgentGuardrailsConfig, resolver storage.Resolver, persistence ConfigWriter, readConfig func(workspaceID string) (*models.WorkspaceConfig, error)) *GuardrailEngine {
 	return newGuardrailEngine(provider, resolver, persistence, readConfig, defaultOverrideTTL, defaultReaperInterval)
 }
 
-func newGuardrailEngine(provider func() models.AgentGuardrailsConfig, resolver storage.Resolver, persistence *persistence.WorkspaceManager, readConfig func(workspaceID string) (*models.WorkspaceConfig, error), overrideTTL, reaperInterval time.Duration) *GuardrailEngine {
+func newGuardrailEngine(provider func() models.AgentGuardrailsConfig, resolver storage.Resolver, persistence ConfigWriter, readConfig func(workspaceID string) (*models.WorkspaceConfig, error), overrideTTL, reaperInterval time.Duration) *GuardrailEngine {
 	e := &GuardrailEngine{
 		configProvider: provider,
 		resolver:       resolver,

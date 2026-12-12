@@ -1,6 +1,6 @@
 # WorkspaceManager coupling — narrow the concrete type that 19 files hold
 
-**Status:** approved (owner, 2026-11-18). P0 measured 2026-11-18 (§3a); P1 and P2 built for six of the seven files 2026-11-19 (§3b); P3 and P4 not started.
+**Status:** complete 2026-12-12 (owner approved 2026-11-18). P0 measured (§3a); P1 and P2 built for all seven files (§3b, §3c); P3 decided against; P4 counted without the graph (§3c).
 **Related Specs:** SPEC-007 (Automation Dispatcher). No SPEC names the persistence manager; checked `docs/SPECS/README.md`.
 **Constitution refs:** IV.4 (no dead code), V.3 (no half-finished work). No new invariant is proposed.
 **Origin:** a knowledge-graph run over `backend/` on 2026-10-27 (graphify, code structure only) showed `WorkspaceManager`
@@ -84,6 +84,20 @@ Each interface is declared where it is used and the manager satisfies it (a comp
 a nil pointer, the check no longer fires, and "persistence not available" turns into a panic. Narrow it only together with a nil-safe
 hand-off (pass the interface only when the pointer is non-nil), and a test for the nil case.
 
+## 3c. Closing result (2026-12-12)
+
+**Drift check and counts (2026-12-12, two methods, stated because they differ).** A plain `rg` for `persistence.WorkspaceManager` in non-test files outside `platform/persistence` finds 25 files; most are comment-only lines ("*persistence.WorkspaceManager satisfies it") that the consumer-side interfaces carry. Counting only files that name the type in code (a line not starting with `//`) gives 11: the wiring layer (`app/bootstrap.go`), the automation dispatcher and executor, the admin facade (`handlers/services.go`), the accessor declarations on the service interfaces (`chat/service.go`, `assistant_handlers.go`, `dispatcher_handlers.go`), the registry's deps, the mock service, and two compile-time assertions (`conversation_service.go`; `guardrails.go` still names it for its assertion and `ConfigWriterOf`). Each is on §3a's "leave" list or is one line. No new consumer appeared. The 2026-10-27 figure of 19 was a plain grep of a different date, so it is not comparable; the same 11 held at `main` before this change. Test files importing the persistence package: 23, unchanged.
+
+**The guardrail engine is narrowed** (`guardrails.ConfigWriter`, one method; `guardrails.ConfigWriterOf` for the hand-off, kept because that package already imports persistence for its assertion). A nil `*WorkspaceManager` becomes a true nil, so `PersistOverride` still answers "persistence not available". The proof goes through the real wiring: `TestTheGuardrailEngineBuiltWithoutStorageRefusesToRememberInsteadOfPanicking` builds the engine with `InitializeAgentStack` and no storage; with the helper bypassed it panics.
+
+**A latent typed-nil panic that P1 left, found and fixed.** `assistant.LoadAgentsFile` checks `pm == nil`, but `automation/executor.go` passed `e.svc.Persistence()` (a pointer) straight in, so a service with no storage panicked in `withWorkspaceRoot`. **Latent, not shipped as a live fault:** `app/bootstrap.go` always builds a manager, so only a test double (`mockSvc`) returns nil. The conversion is `LLMTaskExecutor.taskFiles()` in the executor, not a helper in `core/assistant`, which must not import the persistence package (that would undo P1 for the file). Red test through the executor: `TestExecute_NoStorageStillBuildsThePromptInsteadOfPanicking` (panics with the old line). The chat path was checked and left: its store is used unguarded everywhere, so a missing one never reaches a nil check.
+
+**P3 not done, on evidence.** Of the 23 test files that import the persistence package, the ones that look like "a manager only to fill a field" (`system_prompt_test`, `conversation_helpers_test`, `webhook_handlers_test`, the memory-review handler test) each write a task file or a state file and read it back: the real file behaviour is what they test. A fake would save a temp directory and lose that. No suite time was gained, so nothing was changed.
+
+**P4 without the graph.** The graph was not re-run; the counts above are the measure. The coupling the plan set out to narrow was already narrowed in P1/P2; this closes the one case it left open.
+
+**`Config` (§5) is not decided here.** Whether the 369-edge `Config` type deserves its own plan is an owner call; nothing was built for it.
+
 ## 4. Risks and checks
 
 - Interfaces that mirror the whole manager add nothing. P0 must reject any cluster larger than about six methods.
@@ -100,4 +114,4 @@ hand-off (pass the interface only when the pointer is non-nil), and a test for t
 
 ## Remaining Work
 
-P0 done (§3a); P1/P2 built for six files (§3b). Left: the guardrail engine's `ConfigWriter` with its nil-safe hand-off, P3 (smaller fakes in tests), P4 (re-measure).
+None. Closed 2026-12-12 (§3c). The only open question is §5's `Config` god node, an owner decision.

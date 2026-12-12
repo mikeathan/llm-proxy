@@ -4,7 +4,7 @@ date: 2026-10-04
 last_reviewed: 2026-12-12
 related_specs: [SPEC-009, SPEC-001, SPEC-005, SPEC-003]
 constitution_references: [II.2, II.13, II.14, III.2, IV.1, IV.2, V.2, V.3]
-related_plans: [autonomy-roadmap.md, agenda-reminders-and-followups.md, cross-channel-conversations-and-remote-approvals.md, standing-goals.md, ../orchestrator/cost-and-savings-ledger.md]
+related_plans: [autonomy-roadmap.md, ../ARCHIVE/autonomy/agenda-reminders-and-followups.md, cross-channel-conversations-and-remote-approvals.md, standing-goals.md, ../orchestrator/cost-and-savings-ledger.md]
 ---
 
 # Attention Policy — Quiet Hours, Interruption Budget, Digest, Autonomy Spend Cap (milestone M2)
@@ -69,7 +69,7 @@ func (p *Policy) Submit(ctx context.Context, n Notice) Decision // deliver_now |
    minutes (presence), else the configured default; the web UI always shows it too.
 
 ### Digest
-Agenda-scheduled (uses `agenda-reminders-and-followups.md`), at configured times; groups held notices by
+Agenda-scheduled (uses `../ARCHIVE/autonomy/agenda-reminders-and-followups.md`), at configured times; groups held notices by
 source; each entry links to the web UI. An empty digest is not sent.
 
 ### Autonomy spend cap
@@ -127,3 +127,5 @@ Notices and decisions in SQLite (roadmap R3), retention-bounded; settings in the
 
 ## Remaining Work
 Built 2026-12-12: Phase 0 (pins), Phase 1 (`core/attention` engine), Phase 2 (wired, held store, digest loop, a Settings → Attention panel), Phase 5 in part (SPEC-009 1.20, ADR-0137, api-reference). Left: Phase 3 (spend cap; D3 and the ledger plan's Phase 2); Phase 4 (the "held" view on Today, the "why" panel, `/mute` and `/snooze` commands, after the UX design); presence routing ("the channel you used last", not decided); a producer of urgent messages (the approvals flow sends through its own path today).
+
+**Update 2026-12-12 (after #443 and #444, the reminders plan closed):** built since: the read-only held list (`GET /admin/api/attention/held`, SPEC-009 1.21, Settings -> Attention) and the run "why" view (`RunReason`). The policy is **on** in vertex's settings (owner's yes) and `GET /admin/api/config` carries `attention.enabled: true` (read 2026-12-12); the held list was empty when read. Left, in order: (1) the **live check**: wait for a quiet-hours `notify_user` or failure notice to be held, read the held list and `attention.json`, wait for the digest (turn off with PUT `attention: {enabled: false}`); the owner also confirms follow-up answers go through the policy (on 2026-12-12 a follow-up's failure notice went out as one email with the policy on and nothing held; the code path is the same `NotifyAllPlain` as before the policy; see `docs/learnings/autonomy.md`) (`followUpSender.Send`, `backend/internal/app/followups.go`); (2) `/mute` and `/snooze`, after cross-channel Phase 1 (the sender is decided in `fromOwner`, `webhook_handlers.go`); (3) the spend cap, after the cost ledger's Phase 0 and the owner's default; (4) presence routing and a producer of urgent messages (owner calls: a held approval would break the approvals flow); (5) a dashboard card for the held list (deferred). Traps: two connector addressings (`NotifyAll` takes a type, an automation notice a configured name: `attention.Notice.ByName`); `notify_user`'s manifest stays unchanged (a schema edit costs tokens each turn); no lock held across a send.

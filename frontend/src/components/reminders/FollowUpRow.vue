@@ -33,7 +33,7 @@ function snoozeBy(e: Event) {
         <template v-if="readonly"><span data-test="followup-kind">{{ FOLLOWUP_KIND_CUE }}</span> · </template><span :title="formatAbsoluteTime(item.due_at)">{{ when }}</span>
       </p>
       <p v-if="item.result" class="m-0 line-clamp-4 whitespace-pre-line break-words text-[length:var(--text-small)] text-secondary" data-test="followup-result">{{ item.result }}</p>
-      <p v-else-if="item.note" class="m-0 font-mono text-[length:var(--text-small)] text-faint" data-test="followup-note">{{ item.note }}</p>
+      <p v-else-if="item.note" class="m-0 line-clamp-2 break-words font-mono text-[length:var(--text-small)] text-faint" :title="item.note" data-test="followup-note">{{ item.note }}</p>
     </div>
     <div class="flex items-center gap-1">
       <StatusTag v-bind="tag" class="mr-1" />

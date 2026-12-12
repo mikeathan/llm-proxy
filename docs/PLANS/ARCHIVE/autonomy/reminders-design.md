@@ -1,7 +1,7 @@
 # Reminders — design (v1)
 
 **Status:** draft for review · **Date:** 2026-10-11
-**Narrows:** `docs/PLANS/autonomy/agenda-reminders-and-followups.md` (Agenda M1) to reminders only. Follow-ups
+**Narrows:** `docs/PLANS/ARCHIVE/autonomy/agenda-reminders-and-followups.md` (Agenda M1) to reminders only. Follow-ups
 (`action: run`), `RunReason`, the new run-lane kind and the Agenda UI are explicitly out of scope and stay in that plan.
 
 ## Goal

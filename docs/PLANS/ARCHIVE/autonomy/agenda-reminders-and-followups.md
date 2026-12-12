@@ -1,19 +1,19 @@
 ---
-status: partial
+status: complete
 date: 2026-10-04
-last_reviewed: 2026-10-11
+last_reviewed: 2026-12-12
 related_specs: [SPEC-007, SPEC-001, SPEC-009, SPEC-003]
 constitution_references: [II.2, II.10, II.13, II.14, III.2, III.3, IV.1, IV.2, V.2, V.3]
-related_plans: [autonomy-roadmap.md, attention-policy.md, standing-goals.md, event-driven-triggers.md, autonomy-ux-design.md]
+related_plans: [../../autonomy/autonomy-roadmap.md, ../../autonomy/attention-policy.md, ../../autonomy/standing-goals.md, ../../autonomy/event-driven-triggers.md, ../../autonomy/autonomy-ux-design.md]
 ---
 
 # Agenda — Reminders and Self-Scheduled Follow-ups (milestone M1)
 
-**Status:** partial — the **reminder** half is built (2026-10-11): store, scheduler, `schedule_reminder` /
+**Status:** complete 2026-12-12 (closed out; what was left moved to the plans named under Remaining Work). The **reminder** half is built (2026-10-11): store, scheduler, `schedule_reminder` /
 `list_reminders` / `cancel_reminder`, default channel + owner timezone settings, Overview list. Behaviour is specified in
-[SPEC-011](../../SPECS/reminders.md); the design and plan were
-[`docs/PLANS/ARCHIVE/autonomy/reminders-design.md`](../ARCHIVE/autonomy/reminders-design.md) and
-[`docs/PLANS/ARCHIVE/autonomy/reminders-implementation.md`](../ARCHIVE/autonomy/reminders-implementation.md). Reminders were built
+[SPEC-011](../../../SPECS/reminders.md); the design and plan were
+[`docs/PLANS/ARCHIVE/autonomy/reminders-design.md`](reminders-design.md) and
+[`docs/PLANS/ARCHIVE/autonomy/reminders-implementation.md`](reminders-implementation.md). Reminders were built
 **without** `RunReason`, the run-lane `agenda` kind, snooze or the Agenda/Today view, and use their own table
 (`core/reminders`), not `AgendaItem`: the follow-up work below must either extend that table with `action=run` or
 migrate it. D2 (recurring reminders: yes) and D3 (late < 12 h, else missed) are implemented as recommended.
@@ -142,11 +142,13 @@ schedules a follow-up …). Exceeding a limit returns a tool error the agent mus
 - **Non-goal:** calendar sync (a future MCP preset), location-based reminders.
 
 ## Remaining Work
-**Re-read against the code 2026-12-12:** snooze is built for both (SPEC-011 1.8 and 1.9, `stacks/reminders`, `core/followup`); recurring runs stay automations (D2) and a follow-up is one-off by design (ADR-0117), so "`action: run` beyond a one-off" is not wanted. Built 2026-12-12 (SPEC-007 1.28): the run-lane kind `followup` (D4) and a recorded `RunReason` (history only, never prompted). Attention-policy routing was built the same day (ADR-0137, off by default). Built 2026-12-12 (the UI slice): no new Agenda page, since `/reminders` already is one (ADR-0089; autonomy-ux-design Phase 0); the `reminders` dashboard card now lists waiting and running follow-ups with the reminders (`utils/reminders/agenda.ts`, read-only per ADR-0064), and the run details show **Why it ran** from the recorded `RunReason`. The calendar strip is not built. Open now: owner sign-off on the information architecture, and a `RunReason` rendered into a prompt only when a second producer (goal tick, event trigger) needs it.
+**Closed 2026-12-12; the owner signed off the information architecture as built** (`/reminders` is the Agenda, no Today page, no calendar strip; ADR-0089, ADR-0064). Nothing is left to build in this plan. What was open moved to its owner: `/mute` and `/snooze` commands and the held-list dashboard card to `attention-policy.md` (they need `cross-channel-conversations-and-remote-approvals.md` Phase 1); a `RunReason` rendered into a prompt, only when a second producer (goal tick, event trigger) needs it, to `standing-goals.md` / `event-driven-triggers.md`. ADR-0113 to ADR-0115 are about sources, not reminders, and are tracked with the sources plans. **Live check on vertex, 2026-12-12 (owner's yes):** a follow-up made through the assistant (`fu-68b9370d841dc6f5`, `workspace-1`) was listed `open` with the right due time (the v0.183.2 15-minute edge holds: an earlier try for less was refused), fired at its time, and ended `failed` with "The run did not finish." The cause is not readable: `followup.Service.finish` keeps no error text (`backend/internal/core/followup/service.go`, the `o.Err` branch) and the one-off left no journal or report. So the reminders card and the Why-it-ran view were **not** seen with a successful follow-up. Built the same day (not deployed): the error text is kept in the record's `Note`; after deploy, re-run the check and read the cause.
+
+**Re-read against the code 2026-12-12:** snooze is built for both (SPEC-011 1.8 and 1.9, `stacks/reminders`, `core/followup`); recurring runs stay automations (D2) and a follow-up is one-off by design (ADR-0117), so "`action: run` beyond a one-off" is not wanted. Built 2026-12-12 (SPEC-007 1.28): the run-lane kind `followup` (D4) and a recorded `RunReason` (history only, never prompted). Attention-policy routing was built the same day (ADR-0137, off by default). Built 2026-12-12 (the UI slice): no new Agenda page, since `/reminders` already is one (ADR-0089; autonomy-ux-design Phase 0); the `reminders` dashboard card now lists waiting and running follow-ups with the reminders (`utils/reminders/agenda.ts`, read-only per ADR-0064), and the run details show **Why it ran** from the recorded `RunReason`. The calendar strip is not built. Open then (closed above on 2026-12-12: the owner signed off the information architecture), and a `RunReason` rendered into a prompt only when a second producer (goal tick, event trigger) needs it.
 
 Delivered: reminders (Phase 2 for `action: message`, the reminder tools of Phase 3), and one-off follow-ups: ADR-0117's core
 `followup` service, the `schedule_followup` tool and the Follow-ups section of the Reminders page (#379, v0.175.0; the 15-minute
 edge fixed in v0.183.2). (That list was overtaken: `RunReason`, snooze, the lane kind and attention routing were built later; see the first paragraph above.) Owed on vertex (from the
 follow-ups handoff, harvested 2026-12-09): one "check again in 15 minutes" request must be listed `open` after v0.183.2; the
-vertex workspace id is `workspace-1` (a test chat sent to `1` failed when due), and the test chats `fu-test*` are still there.
-ADR-0113 to 0115 are still `proposed`: owner call.
+vertex workspace id is `workspace-1` (a test chat sent to `1` failed when due), and the `fu-test*` chats were deleted (none found on 2026-12-12; the `ctl-*`, `live-check-*` and `idxcheck*` chats were deleted with the owner's yes).
+ADR-0113 to 0115 are sources decisions (still `proposed`), not part of this plan.

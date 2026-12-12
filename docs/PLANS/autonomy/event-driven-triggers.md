@@ -4,7 +4,7 @@ date: 2026-10-04
 last_reviewed: 2026-10-04
 related_specs: [SPEC-007, SPEC-006, SPEC-003]
 constitution_references: [I.1, I.2, II.2, II.14, III.2, III.3, V.2, V.3]
-related_plans: [autonomy-roadmap.md, agenda-reminders-and-followups.md, attention-policy.md, standing-goals.md, ../cross-cutting/connector-auto-reply.md, ../unattended-run-safety-hardening.md]
+related_plans: [autonomy-roadmap.md, ../ARCHIVE/autonomy/agenda-reminders-and-followups.md, attention-policy.md, standing-goals.md, ../cross-cutting/connector-auto-reply.md, ../unattended-run-safety-hardening.md]
 ---
 
 # Event-Driven Automation Triggers (file-drop, watch-for-change, run chaining)
@@ -13,7 +13,7 @@ related_plans: [autonomy-roadmap.md, agenda-reminders-and-followups.md, attentio
 Phase 2. Phase 0 changes no behaviour and can start immediately.
 
 **Part of the autonomy program** (`autonomy-roadmap.md`, moved here from `docs/PLANS/automation/` on
-2026-10-04). Division of labour: the **agenda** (`agenda-reminders-and-followups.md`) owns *time*-based
+2026-10-04). Division of labour: the **agenda** (`../ARCHIVE/autonomy/agenda-reminders-and-followups.md`) owns *time*-based
 starts; this plan owns *event*-based starts. Both start runs through the same dispatcher and run lane and
 share one `RunReason` type (introduced by the agenda plan's Phase 1). Independent of the other milestones
 — it can be built in parallel.
@@ -78,7 +78,7 @@ unregister/update/workspace delete (the same lifecycle points that call `removeJ
 ### Telling the agent why it was started
 
 Reuse the shared `RunReason` (kind, a short human summary, source ID, and a bounded list of items),
-defined by `agenda-reminders-and-followups.md` Phase 1. Event triggers fill it with kind `file` /
+defined by `../ARCHIVE/autonomy/agenda-reminders-and-followups.md` Phase 1. Event triggers fill it with kind `file` /
 `watch` / `after` and items — file paths, a unified diff truncated Head/Mid/Tail per Constitution II.9,
 or the upstream run's ID/status/output summary. It is passed through `admitRun` → `newExecuteRequest`
 and rendered into the run's first user message by the single template in
@@ -150,7 +150,7 @@ path + size + mtime so a restart does not reprocess the inbox.
   written by the same automation's run (tracked by run ID), and document it.
 - **Non-goal:** generic inbound webhook triggers — owned by `../cross-cutting/connector-auto-reply.md`.
 - **Non-goal:** cross-workspace pipelines and DAG editors (D3).
-- **Non-goal:** one-off or user/agent-scheduled *times* — owned by `agenda-reminders-and-followups.md`.
+- **Non-goal:** one-off or user/agent-scheduled *times* — owned by `../ARCHIVE/autonomy/agenda-reminders-and-followups.md`.
 - **Reuse by goals:** `standing-goals.md` may attach a `watch` source to a goal instead of polling; the
   `EventSource` interface must therefore not assume its owner is an automation (owner = automation or
   goal).

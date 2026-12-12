@@ -60,11 +60,15 @@ Decided at the owner's request by the advisor review; the General-profile eval i
 
 `git log --oneline main..HEAD`, then `journalctl -u llm-proxy --since "$(date -d '2 hours ago' '+%F %T')" | grep -E "stack model call|content_chars"`.
 
+## Branch `reminders-closeout-and-next` (2026-12-12): local commits, not pushed, not deployed
+
+Commits on top of `main` (46329323, #444): reminders plan archived and its leftovers moved; a failed follow-up keeps its error in `Record.Note`, tells the owner why, sends with a deadline and is refused for a missing workspace (SPEC-011 1.11); the failure note is two lines on the Reminders page; the guardrail engine's storage narrowed and a nil-storage executor panic fixed (the WorkspaceManager plan closed and archived). Checks run for the last slice: `go build`, full `go test ./...`, `-race` on `core/followup` and `app`, `check-complexity`, `npm test` (4423), `npm run build`, `npm run test:visual` (609 passed, 37 skipped). Open: the latent typed-nil sites in `app/bootstrap.go` netaudit wiring (see `docs/learnings/autonomy.md`, 2026-12-12 hardening). Checks run: `go build`, `go test ./...`, `check-complexity`, the harness check; no frontend change. **Owed after the owner deploys:** (1) make a follow-up on vertex with "use your schedule_followup tool for yourself, do not message me" (a plain "check again in 15 minutes" made a reminder), wait for it, then read `GET /admin/api/followups` for the kept cause of the failure seen as `fu-68b9370d841dc6f5`, and look at the reminders card and Why it ran view; (2) the attention live check in `docs/PLANS/autonomy/attention-policy.md` Remaining Work. Test chat `closeout-followup-1212` is still on vertex (delete only with the owner's yes). Push and the PR wait for the owner: they want one PR for this branch plus the next unplanned work.
+
 ## Instruction for the next session: ask for more work first
 
 Before picking anything, **ask the owner to list the next work to do**, in their own words, and do not propose a GPU window or the General-profile eval. Then:
 
 1. Read `CONSTITUTION.md`, `AGENTS.md`, this handoff, and the open rows of `docs/PLANS/README.md` (use `docs/INDEX.md`, no recursive scan).
-2. Offer candidates only from open plans with no model-run gate: for example Agenda follow-ups (`docs/PLANS/autonomy/agenda-reminders-and-followups.md`), Memory Gaps P5 typed facts (`docs/PLANS/memory/memory-gaps-plan.md`), WorkspaceManager coupling (`docs/PLANS/cross-cutting/workspace-manager-coupling.md`), Admin / API authentication (`docs/PLANS/cross-cutting/admin-api-authentication.md`). Check each one's Remaining Work before naming it.
+2. Offer candidates only from open plans with no model-run gate: for example Memory Gaps P5 typed facts (`docs/PLANS/memory/memory-gaps-plan.md`), Admin / API authentication (`docs/PLANS/cross-cutting/admin-api-authentication.md`). Check each one's Remaining Work before naming it.
 3. Use the advisor before substantive work and before declaring done. Rule from the owner: **break nothing, make nothing slower to fix something else.** Git stays read-only except commits the owner asks for; never push without being told.
 4. When a task ends with work left, replace this handoff rather than adding a second one; delete it when its work is done.

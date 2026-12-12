@@ -138,7 +138,7 @@
 ### Task 7: Docs, review gate, PR
 
 **Files:**
-- Modify/Create per `documentation-stewardship`: new SPEC entry for reminders and `docs/SPECS/README.md` row, SPEC-009 note on the default channel, `docs/architecture.md` (package map, pitfall: reminders are verbatim, loop wiring location), `docs/PLANS/autonomy/agenda-reminders-and-followups.md` (mark Phase 2 and the reminder part of Phase 3 delivered), `docs/PLANS/README.md`, `docs/INDEX.md` if a catalog row is needed.
+- Modify/Create per `documentation-stewardship`: new SPEC entry for reminders and `docs/SPECS/README.md` row, SPEC-009 note on the default channel, `docs/architecture.md` (package map, pitfall: reminders are verbatim, loop wiring location), `docs/PLANS/ARCHIVE/autonomy/agenda-reminders-and-followups.md` (mark Phase 2 and the reminder part of Phase 3 delivered), `docs/PLANS/README.md`, `docs/INDEX.md` if a catalog row is needed.
 
 - [ ] **Step 1:** Update docs; run `./scripts/check-agent-harness.sh`; expect green.
 - [ ] **Step 2:** Pre-Completion Review per AGENTS.md: `go test ./...`, complexity, `go test -race ./internal/core/reminders/`, `npm test`, `npm run build`; review `git diff HEAD` line by line; check goroutine/timer leaks and error paths. Dispatch the `reviewer` agent on the branch diff.
