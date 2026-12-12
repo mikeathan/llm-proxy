@@ -192,6 +192,7 @@ func (d *Dispatcher) recordPrepareFailure(entry *AutomationEntry, runErr error, 
 		Error:          runErr.Error(),
 		DurationMs:     elapsed.Milliseconds(),
 		Model:          entry.Model,
+		Reason:         entry.Reason,
 	}
 	state.AppendRun(run)
 	state.SetRunning("")
@@ -433,6 +434,7 @@ func newExecuteRequest(entry *AutomationEntry, state *models.AgentState, taskCon
 		Journal:        entry.Journal,
 		Profile:        entry.Profile,
 		Scan:           entry.Scan,
+		Reason:         entry.Reason,
 	}
 }
 

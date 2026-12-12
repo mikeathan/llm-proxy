@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"llm-proxy/internal/core/runlane"
 	"llm-proxy/models"
 )
 
@@ -85,5 +86,113 @@ func TestOneOffNeedsAToolList(t *testing.T) {
 	d := newLaneDispatcher(t, &captureExecutor{})
 	if err := d.RunOneOff(OneOff{Workspace: "ws", Name: "followup-fu-3", Task: "x"}, func(OneOffResult) {}); err == nil {
 		t.Fatal("an empty tool list means every tool and must be refused")
+	}
+}
+
+// A follow-up's cause travels with its run: the executor's request carries it, so the run history can say why the run happened.
+func TestOneOffCarriesItsReasonToTheExecutor(t *testing.T) {
+	exec := &captureExecutor{report: "ok"}
+	d := newLaneDispatcher(t, exec)
+	reason := &models.RunReason{Kind: models.RunReasonFollowUp, Summary: "a follow-up the assistant set for itself", SourceID: "fu-1"}
+	runOneOff(t, d, OneOff{Workspace: "ws", Name: "followup-fu-1", Task: "x", Tools: []string{"internet_search"}, Reason: reason})
+	exec.mu.Lock()
+	defer exec.mu.Unlock()
+	if exec.req.Reason == nil || *exec.req.Reason != *reason {
+		t.Fatalf("reason not carried to the executor: %+v", exec.req.Reason)
+	}
+}
+
+// An automation that names no reason keeps a nil one: nothing is added to its request or its history.
+func TestRunWithoutAReasonCarriesNone(t *testing.T) {
+	exec := &captureExecutor{report: "ok"}
+	d := newLaneDispatcher(t, exec)
+	runOneOff(t, d, OneOff{Workspace: "ws", Name: "followup-fu-2", Task: "x", Tools: []string{"internet_search"}})
+	exec.mu.Lock()
+	defer exec.mu.Unlock()
+	if exec.req.Reason != nil {
+		t.Fatalf("unexpected reason: %+v", exec.req.Reason)
+	}
+}
+
+// A follow-up is admitted under its own lane kind, so the lane's holders and metrics name it for what it is.
+func TestOneOffIsAdmittedAsAFollowUp(t *testing.T) {
+	exec := &blockingExecutor{started: make(chan string, 1), proceed: make(chan struct{})}
+	d := newLaneDispatcher(t, exec)
+	done := make(chan OneOffResult, 1)
+	if err := d.RunOneOff(OneOff{Workspace: "ws", Name: "followup-fu-4", Task: "x", Tools: []string{"internet_search"}}, func(r OneOffResult) { done <- r }); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { close(exec.proceed); <-done }()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, l := range d.lane.Snapshot().Lanes {
+			for _, h := range l.Holders {
+				if h.Automation == "followup-fu-4" {
+					if h.Kind != runlane.KindFollowUp {
+						t.Fatalf("a follow-up ran as kind %q", h.Kind)
+					}
+					return
+				}
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("the follow-up never held a slot")
+}
+
+// A chat that takes the model from a running follow-up preempts it and the lane runs it again. The follow-up must be told
+// of one outcome only, after the second run, and the second run must still find its note.
+func TestOneOffPreemptedByAChatRunsAgainAndReportsOnce(t *testing.T) {
+	exec := &blockingExecutor{started: make(chan string, 4), proceed: make(chan struct{})}
+	d := newLaneDispatcher(t, exec)
+	var mu sync.Mutex
+	var results []OneOffResult
+	finished := make(chan struct{}, 4)
+	err := d.RunOneOff(OneOff{Workspace: "ws", Name: "followup-fu-5", Task: "check it", Tools: []string{"internet_search"}}, func(r OneOffResult) {
+		mu.Lock()
+		results = append(results, r)
+		mu.Unlock()
+		finished <- struct{}{}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-exec.started // first run holds the only local slot
+
+	claimed := make(chan func(), 1)
+	go func() {
+		_, release, cerr := d.lane.ClaimInteractive(t.Context(), runlane.LaneLocal, "ws", "m1")
+		if cerr == nil {
+			claimed <- release
+		}
+	}()
+	var release func()
+	select {
+	case release = <-claimed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the chat never got the slot")
+	}
+	select {
+	case <-finished:
+		t.Fatal("a preempted follow-up was reported as finished")
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+	select {
+	case <-exec.started: // the second run found its task file and started
+	case <-time.After(3 * time.Second):
+		t.Fatal("the preempted follow-up did not run again")
+	}
+	close(exec.proceed)
+	select {
+	case <-finished:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the second run did not end")
+	}
+	time.Sleep(100 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(results) != 1 || results[0].Err != nil {
+		t.Fatalf("results = %+v, want one success", results)
 	}
 }

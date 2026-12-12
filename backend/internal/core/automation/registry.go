@@ -29,6 +29,8 @@ type AutomationEntry struct {
 	// Scan is a network audit's settings as its runs use them (its own, or the defaults for an audit that has none);
 	// nil for an automation that is not an audit.
 	Scan *models.ScanSettings
+	// Reason is why a one-off run was started (nil for a registered automation); recorded on the run, never prompted.
+	Reason *models.RunReason
 }
 
 // AutomationRegistry manages registered automations.

@@ -123,6 +123,7 @@ func (r followUpRunner) Run(_ context.Context, job followup.Job, done func(follo
 	}
 	return r.s.dispatcher.RunOneOff(automation.OneOff{
 		Workspace: job.Workspace, Name: "followup-" + job.ID, Task: job.Task, Model: job.Model, Tools: job.Tools, Scope: job.Scope,
+		Reason: &models.RunReason{Kind: models.RunReasonFollowUp, Summary: "A follow-up the assistant set for itself", SourceID: job.ID},
 	}, func(res automation.OneOffResult) { done(followup.Outcome{Output: res.Report, Err: res.Err}) })
 }
 

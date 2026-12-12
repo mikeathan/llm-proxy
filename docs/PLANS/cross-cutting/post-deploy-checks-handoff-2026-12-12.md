@@ -15,6 +15,10 @@ evidence: Production journal and admin API read on vertex 2026-12-12 after v0.20
 
 Branch `post-deploy-journal-checks-2026-12-12`, six commits ahead of `main` (`git log --oneline main..HEAD`), **not pushed, no PR**: the owner said no to pushing on 2026-12-12 and will say when. Content: docs, the service template, and one comment fix in `backend/internal/core/assistant/tool_exec.go` (the stale "~8KB" cap comment). No behavior changed. Merge after #442 (deployed as v0.208.4).
 
+## Agenda follow-ups slice (2026-12-12, uncommitted on this branch)
+
+The owner asked for the Agenda plan's remaining slices except the large one (the Agenda/Today UI). Re-read against the code: snooze was already built; "`action: run` beyond one-off" is not wanted (D2, ADR-0117); the attention policy is skipped by the owner's choice until decisions D1, D2, D4 are made. Built, **uncommitted**: `models.RunReason` recorded on the run history entry (never in a prompt), carried by `OneOff.Reason`, set by the follow-up runner (`internal/app/followups.go`); run-lane kind `followup` with `Kind.Preemptible()` (`runlane/types.go`) used by both preemption checks in `lane.go`; frontend `LaneKind`, label, link and `AutomationRun.reason` type. A preempted follow-up used to be reported finished and lose its task file while the lane re-queued it; fixed in `oneoff.go` (found by the advisor, pinned by `TestOneOffPreemptedByAChatRunsAgainAndReportsOnce`). Tests: `oneoff_test.go`, `executor_test.go` (`TestRecordRun_RecordsTheReason`), `scheduler_test.go` (follow-up preempted and re-queued), `runTarget.test.ts`. Docs: SPEC-007 1.28, `api-reference.md`, the plan, ADR-0117, the autonomy ledger. `npm run build` also rewrote `backend/internal/transport/http/frontend_dist/index.html` (new asset hashes; the assets are untracked).
+
 ## Built and checked
 
 - Journal checks of #442 on v0.208.4: DeepSeek `cached_tokens` is read (10,752 to 12,928 on follow-ups, 87 to 97% reused); first-byte median 1,225 ms, p90 2,260 ms over 12 calls (provisional); second new local chat reused 90% (cold first chat 0%, restart artifact).

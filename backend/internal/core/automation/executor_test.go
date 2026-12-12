@@ -3,6 +3,7 @@ package automation
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"reflect"
@@ -701,5 +702,21 @@ func TestAutomationAgentOptions_Characterisation(t *testing.T) {
 				t.Errorf("resolved options changed\n got: %#v\nwant: %#v", got, want)
 			}
 		})
+	}
+}
+
+// The history entry records why the run happened, and an entry with no reason serialises without the field.
+func TestRecordRun_RecordsTheReason(t *testing.T) {
+	state := &models.AgentState{}
+	e := NewLLMTaskExecutor(&mockSvc{}).(*LLMTaskExecutor)
+	reason := &models.RunReason{Kind: models.RunReasonFollowUp, SourceID: "fu-9"}
+	e.recordRun(runOutcome{req: ExecuteRequest{AutomationName: "followup-fu-9", Reason: reason}, resp: &ExecuteResponse{State: state}}, "out", "", 0)
+	e.recordRun(runOutcome{req: ExecuteRequest{AutomationName: "nightly"}, resp: &ExecuteResponse{State: state}}, "out", "", 0)
+	if len(state.History) != 2 || state.History[0].Reason == nil || state.History[0].Reason.SourceID != "fu-9" {
+		t.Fatalf("reason not recorded: %+v", state.History)
+	}
+	raw, err := json.Marshal(state.History[1])
+	if err != nil || strings.Contains(string(raw), `"reason"`) {
+		t.Fatalf("a run with no reason must not carry the field: %s %v", raw, err)
 	}
 }

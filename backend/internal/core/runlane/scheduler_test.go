@@ -279,6 +279,43 @@ func TestScheduler(t *testing.T) {
 		}
 	})
 
+	t.Run("preempts a running follow-up like an automation and re-queues it", func(t *testing.T) {
+		s := newStarted(t, 1, 1, true)
+		started := make(chan string, 4)
+		proceed := make(chan struct{})
+		defer close(proceed)
+		preempted := make(chan bool, 1)
+		job := autoJob("f", started, proceed, preempted)
+		job.Kind = KindFollowUp
+		if _, err := s.Submit(job); err != nil {
+			t.Fatal(err)
+		}
+		waitStarted(t, started, "f")
+
+		releaseCh, errCh := claim(t, s, LaneLocal)
+		select {
+		case release := <-releaseCh:
+			select {
+			case seen := <-preempted:
+				if !seen {
+					t.Fatal("preempted follow-up did not observe the preemption marker")
+				}
+			case <-time.After(testWait):
+				t.Fatal("timed out waiting for the preempted follow-up to stop")
+			}
+			eventually(t, func() bool {
+				state := laneState(t, s, LaneLocal)
+				return len(state.Queued) == 1 && state.Queued[0].Key == "f" && state.Queued[0].Kind == KindFollowUp
+			}, "preempted follow-up was not re-queued at the front")
+			release()
+			waitStarted(t, started, "f")
+		case err := <-errCh:
+			t.Fatalf("claim failed: %v", err)
+		case <-time.After(testWait):
+			t.Fatal("timed out waiting for the interactive claim")
+		}
+	})
+
 	t.Run("preemption leaves other lanes untouched", func(t *testing.T) {
 		s := newStarted(t, 1, 1, true)
 		started := make(chan string, 4)

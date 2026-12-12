@@ -207,6 +207,21 @@ type AutomationRun struct {
 	// down). A run with warnings but an empty Error is still a success — the
 	// work product exists, only delivery was impaired (tool-error-classification).
 	Warnings []string `json:"warnings,omitempty"`
+	// Reason says why a run that no operator started happened (a follow-up the assistant set for itself). nil for a
+	// scheduled or manual automation, so their history entries are unchanged.
+	Reason *RunReason `json:"reason,omitempty"`
+}
+
+// RunReasonFollowUp is the reason kind of a run the assistant scheduled for itself (ADR-0117).
+const RunReasonFollowUp = "followup"
+
+// RunReason is the recorded cause of a run: what kind of thing started it, a short fixed-wording summary and the id of
+// the record that did (a follow-up's id). It is recorded in the run history for the "why" view and is never put in the
+// run's prompt, so it cannot change what the model sees.
+type RunReason struct {
+	Kind     string `json:"kind"`
+	Summary  string `json:"summary,omitempty"`
+	SourceID string `json:"source_id,omitempty"`
 }
 
 // AgentState represents the execution history and state from workspaces/{id}/state.json

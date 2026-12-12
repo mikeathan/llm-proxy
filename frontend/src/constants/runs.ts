@@ -4,6 +4,7 @@ import type { LaneKey, LaneKind } from '../types/assistant'
 // shared by every surface that shows running work (run pill, Overview).
 export const RUN_KIND_LABELS: Record<LaneKind, string> = {
   automation: 'Automation',
+  followup: 'Follow-up',
   interactive: 'Assistant',
   inbound: 'API caller',
 }

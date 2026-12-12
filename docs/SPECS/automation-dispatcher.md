@@ -1,9 +1,9 @@
 ---
 id: SPEC-007
 title: Automation Dispatcher
-version: "1.27"
+version: "1.28"
 status: stable
-last_updated: 2026-12-09
+last_updated: 2026-12-12
 constitution_references: []
 related_specs: [SPEC-001, SPEC-003, SPEC-005, SPEC-006]
 supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
@@ -13,6 +13,7 @@ supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
 
 ## Changelog
 
+- **1.28 (2026-12-12)** — **A run records why it happened, and a follow-up has its own lane kind.** A history entry (`AutomationRun`) may carry `reason` (`kind`, `summary`, `source_id`; absent for a scheduled or manual automation, so their entries are unchanged). The only producer is a follow-up (ADR-0117): `kind: followup`, `source_id` the follow-up's id. The reason is recorded on a failed run too, and it is **never put in the run's prompt**: what the model reads is unchanged. A follow-up is admitted as run-lane kind `followup` (it was `automation`, decision D4 of the Agenda plan). The lane treats the two the same: `Kind.Preemptible()` is the one place that decides a run yields its slot to a chat and is queued again; only the label ("Follow-up") and the active-runs `kind` differ. A follow-up preempted by a chat is not reported as finished: its re-queued run reports once, and its task file stays until then.
 - **1.27 (2026-12-09)** — The dispatcher's JSON routes (workspace config, create workspace, write a task file, create or update an automation) read a body of at most 8 MiB and answer 413 above it; an unreadable body is still 400.
 - **1.26 (2026-11-12)** — §II.5: a run's saved report lives in **a folder per run**, `reports/<automation>/<start time>-<run id>/report.md`, with any
   file a report hook adds beside it (an audit's typed record, `audit.json`, §II.8): a report and its record are never loose pairs. The saved-reports list reads

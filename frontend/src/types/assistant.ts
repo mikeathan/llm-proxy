@@ -168,8 +168,8 @@ export interface CancelAgentResponse {
 //
 // LaneHolder identifies a run currently occupying a run-scheduler slot.
 // LaneKind / LaneKey mirror the backend runlane enums (runlane.Kind / LaneKey).
-// 'inbound' is an external /v1 caller holding the local model.
-export type LaneKind = 'automation' | 'interactive' | 'inbound'
+// 'inbound' is an external /v1 caller holding the local model; 'followup' is a run the assistant scheduled for itself.
+export type LaneKind = 'automation' | 'followup' | 'interactive' | 'inbound'
 export type LaneKey = 'local' | 'cloud'
 
 export interface LaneHolder {

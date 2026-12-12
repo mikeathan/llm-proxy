@@ -118,7 +118,7 @@ watch(assistantConversationId, (id) => reconcileRunningConversation(id))
 // label already carries the workspace, and naming it beats showing nothing.
 const laneWaitingLabel = computed(() => {
   if (!assistantQueued.value) return ""
-  const blocker = laneHolders.value.find((holder) => holder.kind === AUTOMATION_LANE_KIND) ?? laneHolders.value[0]
+  const blocker = laneHolders.value.find((holder) => holder.kind === AUTOMATION_LANE_KIND || holder.kind === "followup") ?? laneHolders.value[0]
   return blocker?.label ?? ""
 })
 
