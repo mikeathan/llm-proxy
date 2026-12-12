@@ -1,6 +1,6 @@
 # WorkspaceManager coupling — narrow the concrete type that 19 files hold
 
-**Status:** approved (owner, 2026-11-18). P0 measured 2026-11-18 (§3a); P1 and P2 built for six of the seven files 2026-11-19 (§3b); P3 and P4 not started.
+**Status:** complete 2026-12-12 (owner approved 2026-11-18). P0 measured (§3a); P1 and P2 built for all seven files (§3b, §3c); P3 decided against and P4 re-measured without the graph (§3c).
 **Related Specs:** SPEC-007 (Automation Dispatcher). No SPEC names the persistence manager; checked `docs/SPECS/README.md`.
 **Constitution refs:** IV.4 (no dead code), V.3 (no half-finished work). No new invariant is proposed.
 **Origin:** a knowledge-graph run over `backend/` on 2026-10-27 (graphify, code structure only) showed `WorkspaceManager`
@@ -84,6 +84,20 @@ Each interface is declared where it is used and the manager satisfies it (a comp
 a nil pointer, the check no longer fires, and "persistence not available" turns into a panic. Narrow it only together with a nil-safe
 hand-off (pass the interface only when the pointer is non-nil), and a test for the nil case.
 
+## 3c. Closing result (2026-12-12)
+
+**Drift check.** No consumer appeared since §3a: the files that still name `*persistence.WorkspaceManager` in code (12, from 19) are the wiring layer (`app/bootstrap.go`), the automation dispatcher and executor, the admin facade (`handlers/services.go`), the accessor declarations on the service interfaces (`chat/service.go`, `assistant_handlers.go`, `dispatcher_handlers.go`), the registry's deps, the mock service, and two compile-time assertions. Each is on §3a's "leave" list or is one line.
+
+**The guardrail engine is narrowed** (`guardrails.ConfigWriter`, one method, with `guardrails.ConfigWriterOf` for the hand-off). The hand-off the plan warned about is solved by the helper: a nil `*WorkspaceManager` becomes a true nil, so `PersistOverride` still answers "persistence not available". The proof goes through the real wiring: `TestTheGuardrailEngineBuiltWithoutStorageRefusesToRememberInsteadOfPanicking` builds the engine with `InitializeAgentStack` and no storage; with the helper bypassed it panics.
+
+**A typed-nil bug P1 had already shipped, found and fixed.** `assistant.LoadAgentsFile` checks `pm == nil`, but the automation executor passed `e.svc.Persistence()` (a pointer) straight in, so a service with no storage would panic on the first read (reproduced: nil dereference in `withWorkspaceRoot`). `assistant.TaskFilesOf` now converts at the hand-off (`TestTaskFilesOfANilManagerIsNoStorageAtAll`). The chat path was checked and left: its store is used unguarded everywhere, so a missing one never reaches a nil check.
+
+**P3 not done, on evidence.** Of the 24 test files that import the persistence package, the ones that look like "a manager only to fill a field" (`system_prompt_test`, `conversation_helpers_test`, `webhook_handlers_test`, the memory-review handler test) each write a task file or a state file and read it back: the real file behaviour is what they test. A fake would save a temp directory and lose that. No suite time was gained, so nothing was changed.
+
+**P4 without the graph.** The graph was not re-run. The measure used is the holder count above (19 to 12 files naming the type in code) and the test-file import count (26 to 24, the two new ones being the tests added here).
+
+**`Config` (§5) is not decided here.** Whether the 369-edge `Config` type deserves its own plan is an owner call; nothing was built for it.
+
 ## 4. Risks and checks
 
 - Interfaces that mirror the whole manager add nothing. P0 must reject any cluster larger than about six methods.
@@ -100,4 +114,4 @@ hand-off (pass the interface only when the pointer is non-nil), and a test for t
 
 ## Remaining Work
 
-P0 done (§3a); P1/P2 built for six files (§3b). Left: the guardrail engine's `ConfigWriter` with its nil-safe hand-off, P3 (smaller fakes in tests), P4 (re-measure).
+None. Closed 2026-12-12 (§3c). The only open question is §5's `Config` god node, an owner decision.

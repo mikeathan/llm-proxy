@@ -499,7 +499,7 @@ func InitializeAgentStack(
 	searchTools, searchAvailable := initSearchTools(appCtx, network)
 	grEngine := guardrails.NewGuardrailEngine(func() models.AgentGuardrailsConfig {
 		return defaultGuardrails
-	}, stack.resolver, stack.deps.Persistence, func(workspaceID string) (*models.WorkspaceConfig, error) { return stack.readConfig(workspaceID) })
+	}, stack.resolver, guardrails.ConfigWriterOf(stack.deps.Persistence), func(workspaceID string) (*models.WorkspaceConfig, error) { return stack.readConfig(workspaceID) })
 	// Host-level network hard gate (plan D1/R4): resolved live from host settings so
 	// toggling sandboxing.network takes effect on the next validation/schema pass.
 	// NetworkAllowed() treats an absent (legacy) key as allowed — only an explicit

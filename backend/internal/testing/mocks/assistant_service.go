@@ -108,7 +108,7 @@ func (m *MockAssistantService) GuardrailEngine() *guardrails.GuardrailEngine {
 	}
 	return guardrails.NewGuardrailEngine(func() models.AgentGuardrailsConfig {
 		return models.AgentGuardrailsConfig{}
-	}, m.Resolver(), m.PersistenceMgr, nil)
+	}, m.Resolver(), guardrails.ConfigWriterOf(m.PersistenceMgr), nil)
 }
 
 func (m *MockAssistantService) Config() *models.Config {

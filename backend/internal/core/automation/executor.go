@@ -258,7 +258,7 @@ func (e *LLMTaskExecutor) Execute(ctx context.Context, req ExecuteRequest) (*Exe
 	agent := assistant.NewAgent(client, toolProvider, e.svc.Engine(), agentOpts)
 
 	history := []proxy.Message{
-		{Role: "system", Content: assistant.BuildSystemPrompt(e.svc.Persistence(), req.WorkspaceID, runProfile, useNativeTools)},
+		{Role: "system", Content: assistant.BuildSystemPrompt(assistant.TaskFilesOf(e.svc.Persistence()), req.WorkspaceID, runProfile, useNativeTools)},
 		{Role: "user", Content: e.buildPrompt(req.TaskContent, req, runProfile)},
 	}
 

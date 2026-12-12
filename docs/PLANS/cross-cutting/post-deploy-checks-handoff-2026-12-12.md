@@ -65,6 +65,6 @@ Decided at the owner's request by the advisor review; the General-profile eval i
 Before picking anything, **ask the owner to list the next work to do**, in their own words, and do not propose a GPU window or the General-profile eval. Then:
 
 1. Read `CONSTITUTION.md`, `AGENTS.md`, this handoff, and the open rows of `docs/PLANS/README.md` (use `docs/INDEX.md`, no recursive scan).
-2. Offer candidates only from open plans with no model-run gate: for example Memory Gaps P5 typed facts (`docs/PLANS/memory/memory-gaps-plan.md`), WorkspaceManager coupling (`docs/PLANS/cross-cutting/workspace-manager-coupling.md`), Admin / API authentication (`docs/PLANS/cross-cutting/admin-api-authentication.md`). Check each one's Remaining Work before naming it.
+2. Offer candidates only from open plans with no model-run gate: for example Memory Gaps P5 typed facts (`docs/PLANS/memory/memory-gaps-plan.md`), Admin / API authentication (`docs/PLANS/cross-cutting/admin-api-authentication.md`). Check each one's Remaining Work before naming it.
 3. Use the advisor before substantive work and before declaring done. Rule from the owner: **break nothing, make nothing slower to fix something else.** Git stays read-only except commits the owner asks for; never push without being told.
 4. When a task ends with work left, replace this handoff rather than adding a second one; delete it when its work is done.
