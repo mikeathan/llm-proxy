@@ -76,6 +76,9 @@ export const SCENE_WHEEL_HINT = 'Ctrl or ⌘ + scroll to zoom'
 export const SCENE_ZOOM_IN = 'Zoom in'
 export const SCENE_ZOOM_OUT = 'Zoom out'
 export const SCENE_RESET = 'Reset view'
+export const SCENE_TOP = 'Top view'
+// A hair off straight down: a camera looking exactly along its own up vector has no sideways, so lookAt and the orbit controls degenerate.
+export const SCENE_TOP_TILT = 0.001
 export const SCENE_EXPAND = 'Expand'
 export const SCENE_CLOSE = 'Close'
 /** The id of the element the app mounts on (index.html); it is made inert while an expanded scene is open. */

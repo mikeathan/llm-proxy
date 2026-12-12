@@ -23,7 +23,7 @@ Chat to Automation: daily via `Schedule`/`toTrigger`, a file-trigger suggestion 
 ## Left (each has a recorded reason; none is startable without a new input)
 1. **Memory consolidation, the model parts:** extraction (the per-chat Memory review already does it), an LLM merge pass, contradictions, the 03:00 schedule. ADR-0141 says why they were not built; the Dream sweep waits ~30 days (ADR-0121).
 2. **Telegram channels as brief sources:** ADR-0142 chooses the public `t.me/s/<channel>` page; first step is recording one real channel page as a fixture.
-3. **2D scene:** ADR-0142: a "Top" view preset on the existing camera, not a second renderer. The real-phone bloom check is the owner's.
+3. **2D scene:** built as a Top view button (ADR-0142). The real-phone check of it and of the bloom is the owner's.
 4. **Standing-goal offer in Chat to Automation:** blocked, standing goals are unbuilt (`../autonomy/standing-goals.md` is `proposed`, all phases open). Also left: `internet_only` for public-only hosts, a recorded-model test, a live check.
 5. Dependabot Go `go mod tidy` failure: a CI change, ask first.
 

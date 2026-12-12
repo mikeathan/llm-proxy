@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
-interface Fake { ended: boolean; turned: number[]; zoomed: number[]; resets: number; expanded: boolean[]; hint: () => void; shown: number; onScreen: boolean[]; onEnd: () => void }
+interface Fake { tops: number; ended: boolean; turned: number[]; zoomed: number[]; resets: number; expanded: boolean[]; hint: () => void; shown: number; onScreen: boolean[]; onEnd: () => void }
 const started: Fake[] = []
 let free = true
 let waiter: (() => void) | null = null
@@ -10,12 +10,13 @@ vi.mock('../../../utils/canvas/liveScene', () => ({
   waitForSlot: (retry: () => void) => { waiter = retry; return () => { waiter = null } },
   startLive: (_host: unknown, _scene: unknown, _motion: boolean, onEnd: () => void, hint: () => void) => {
     if (!free) return null
-    const f: Fake = { ended: false, turned: [], zoomed: [], resets: 0, expanded: [], hint, shown: 0, onScreen: [], onEnd }
+    const f: Fake = { tops: 0, ended: false, turned: [], zoomed: [], resets: 0, expanded: [], hint, shown: 0, onScreen: [], onEnd }
     started.push(f)
     return {
       turn: (d: number) => f.turned.push(d),
       zoom: (z: number) => f.zoomed.push(z),
       reset: () => { f.resets++ },
+      top: () => { f.tops++ },
       setExpanded: (on: boolean) => f.expanded.push(on),
       snapshot: () => 'data:image/png;base64,LIVE',
       setScene: () => { f.shown++ },
@@ -109,6 +110,11 @@ describe('CanvasView scene', () => {
     await w.get('[data-test="canvas-reset"]').trigger('click')
     expect(started[0]?.zoomed).toEqual([1.25, 1 / 1.25])
     expect(started[0]?.resets).toBe(1)
+  })
+  it('looks straight down on the live view from the Top button', async () => {
+    const w = await live({ kind: 'scene', source: SCENE })
+    await w.get('[data-test="canvas-top"]').trigger('click')
+    expect(started[0]?.tops).toBe(1)
   })
   it('offers no zoom or reset while only the still shows, but still expands and turns', async () => {
     free = false

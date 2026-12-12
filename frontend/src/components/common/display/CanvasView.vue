@@ -4,7 +4,8 @@ import BaseButton from '../buttons/BaseButton.vue'
 import { useCanvasImage } from '../../../composables/canvas/useCanvasImage'
 import { useCanvasExport } from '../../../composables/canvas/useCanvasExport'
 import { useLiveScene } from '../../../composables/canvas/useLiveScene'
-import { APP_ROOT_ID, CANVAS_DOWNLOAD_LABEL, CANVAS_DRAWING, CANVAS_LABELS, CANVAS_EXPORT_LABELS, CANVAS_PIN, CANVAS_PINNED_LABEL, CANVAS_SAVE, CANVAS_SAVE_LABEL, canvasExportTitle, CANVAS_PIN_LABEL, CANVAS_SOURCE_LABEL, SCENE_CLOSE, SCENE_DRAG_HINT, SCENE_EXPANDED_LABEL, SCENE_EXPAND, SCENE_HINT_MS, SCENE_RESET, SCENE_TURN_LEFT, SCENE_TURN_RIGHT, SCENE_TURN_STEP, SCENE_WHEEL_HINT, SCENE_ZOOM_IN, SCENE_ZOOM_OUT, SCENE_ZOOM_STEP } from '../../../constants/canvas'
+import { APP_ROOT_ID, CANVAS_DOWNLOAD_LABEL, CANVAS_DRAWING, CANVAS_LABELS, CANVAS_EXPORT_LABELS, CANVAS_PIN, CANVAS_PINNED_LABEL, CANVAS_SAVE, CANVAS_SAVE_LABEL, canvasExportTitle, CANVAS_PIN_LABEL, CANVAS_SOURCE_LABEL, SCENE_CLOSE, SCENE_DRAG_HINT, SCENE_EXPANDED_LABEL, SCENE_EXPAND, SCENE_HINT_MS, SCENE_RESET,
+  SCENE_TOP, SCENE_TURN_LEFT, SCENE_TURN_RIGHT, SCENE_TURN_STEP, SCENE_WHEEL_HINT, SCENE_ZOOM_IN, SCENE_ZOOM_OUT, SCENE_ZOOM_STEP } from '../../../constants/canvas'
 import type { CanvasKind } from '../../../types/canvas'
 
 // One canvas: a diagram, an SVG picture or a 3D scene a model wrote (or a workspace file holds), drawn as an image. Nothing the
@@ -122,6 +123,7 @@ async function pin() {
             <BaseButton class="canvas-btn canvas-extra" variant="secondary" size="sm" :label="SCENE_ZOOM_OUT" :aria-label="SCENE_ZOOM_OUT" data-test="canvas-zoom-out" @click="zoomBy(1 / SCENE_ZOOM_STEP)">−</BaseButton>
             <BaseButton class="canvas-btn canvas-extra" variant="secondary" size="sm" :label="SCENE_ZOOM_IN" :aria-label="SCENE_ZOOM_IN" data-test="canvas-zoom-in" @click="zoomBy(SCENE_ZOOM_STEP)">+</BaseButton>
             <BaseButton class="canvas-btn" variant="secondary" size="sm" :label="SCENE_RESET" :aria-label="SCENE_RESET" data-test="canvas-reset" @click="live.reset()">⟲</BaseButton>
+            <BaseButton class="canvas-btn canvas-extra" variant="secondary" size="sm" :label="SCENE_TOP" :aria-label="SCENE_TOP" data-test="canvas-top" @click="live.top()">⊤</BaseButton>
           </template>
           <BaseButton class="canvas-btn" v-if="!expanded" ref="expandButton" variant="secondary" size="sm" :label="SCENE_EXPAND" :aria-label="SCENE_EXPAND" data-test="canvas-expand" @click="toggleExpanded(true)">⤢</BaseButton>
         </div>

@@ -1,6 +1,6 @@
 import { Color, PerspectiveCamera, WebGLRenderer, Vector3, type Scene as ThreeScene } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { SCENE_AUTO_SPIN, SCENE_FIT_MAX, SCENE_FRAME_ASPECT, SCENE_LIVE_MAX, SCENE_VIEW, SCENE_ZOOM_MAX, SCENE_ZOOM_MIN } from '../../constants/canvas'
+import { SCENE_AUTO_SPIN, SCENE_FIT_MAX, SCENE_FRAME_ASPECT, SCENE_LIVE_MAX, SCENE_TOP_TILT, SCENE_VIEW, SCENE_ZOOM_MAX, SCENE_ZOOM_MIN } from '../../constants/canvas'
 import type { ContextOwner, LiveScene, Scene, SceneEffects, SceneRig } from '../../types/canvas'
 import { ContextPool } from './liveContexts'
 import { effectsOf, makeRig } from './sceneEffects'
@@ -220,6 +220,15 @@ export function startLive(host: HTMLElement, scene: Scene, motion: boolean, onEn
       camera.position.copy(homeCentre).addScaledVector(homeDirection, framed * fit)
       camera.lookAt(homeCentre)
       controls.autoRotate = spins
+      controls.update(0)
+      requestFrame()
+    },
+    top() {
+      if (ended || !controls) return
+      controls.target.copy(homeCentre)
+      camera.position.copy(homeCentre).addScaledVector(new Vector3(0, 1, SCENE_TOP_TILT).normalize(), framed * fit)
+      camera.lookAt(homeCentre)
+      controls.autoRotate = false
       controls.update(0)
       requestFrame()
     },

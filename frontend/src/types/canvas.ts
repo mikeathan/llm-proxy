@@ -96,6 +96,8 @@ export interface LiveScene {
   zoom(factor: number): void
   /** Back to the framed view, turning by itself again where motion is allowed. */
   reset(): void
+  /** Looks straight down on the scene (a plan view): the nearest thing to a flat picture, kept on the same camera and controls. Turning from there works as usual. */
+  top(): void
   /** The expanded view takes the whole window: one finger turns it any way, a plain wheel zooms. Inline, a vertical swipe and a plain wheel belong to the page. */
   setExpanded(on: boolean): void
   /** The view as it is now, as a PNG address (what Download saves). */

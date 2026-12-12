@@ -22,4 +22,4 @@ Two items on the 2026-12-12 list had no recorded design: Telegram channels as br
 - **An orthographic second camera path:** every piece that takes a `PerspectiveCamera` (framing, zoom limits, the effects rig) would need a twin.
 
 ## Consequences
-- Neither item is built; both have a first step that needs no further decision.
+- **Built 2026-12-12:** `LiveScene.top()` (a view a hair off straight down, because a camera looking exactly along its up vector degenerates `lookAt` and the orbit controls) and a Top button beside Reset, shown with the zoom buttons. The Telegram feed source is not built; its first step needs no further decision.
