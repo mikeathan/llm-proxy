@@ -46,7 +46,7 @@ review (`../ARCHIVE/autonomy/`). SPEC-013 is the contract. This page holds only 
 1. **Owner, needs new posts or a browser:** no "Changed" without a citation; headlines of user posts say they are posts (the 36 posts left
    out since the deploy were all named as posts, memes or non-release news); the dot clears when alerts are read; "Write a new one" shows its
    steps; a real Telegram send (no edition has `send_to` set).
-2. **Parked by the owner (future work):** an https address so the Telegram summary can carry a link (since v0.141.0 the link is
+2. **Parked by the owner (future work):** an https address so the Telegram summary can carry a link (**built**, checked 2026-12-12: `stackport.BriefPage` uses the connector's https webhook address, ADR-0083) (since v0.141.0 the link is
    `/admin/dashboard?board=newsroom`); Telegram channels as brief sources (the shared slot keyed by channel, `stacks/newsroom/brief/types.go`);
    keyed sources (Reddit, Bluesky, X) when the owner brings credentials; email as a channel (`../ARCHIVE/cross-cutting/email-connector.md`); held
    notices as a brief section (`attention-policy.md`, D9 of Briefs).

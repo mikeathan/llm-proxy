@@ -47,8 +47,8 @@ automation live runs, `DataTable` stacked rows have 7 consumers, `MarkdownViewer
 
 Checked in the code before listing; the owner should know these are new work, not a re-layout:
 
-- **Retry with another model** on a failed turn: the composer can pick a model (`RunSettings.vue`), but there is no one-tap retry with a different one.
-- **Undo** on a memory save: the save is removed in the Memory panel today; Undo needs the saved fact's id on the turn (`TurnRun.memory_saved` holds text only).
+- **Retry with another model** on a failed turn (**built**, checked 2026-12-12: `ChatBubble.vue` `retry-models`); was: the composer can pick a model (`RunSettings.vue`), but there is no one-tap retry with a different one.
+- **Undo** on a memory save (**built**, checked 2026-12-12: `TurnRun.memory_created`); was: the save is removed in the Memory panel today; Undo needs the saved fact's id on the turn (`TurnRun.memory_saved` holds text only).
 - **"failed" in the chats list**: `SessionBrief` has `running` only; needs a `last_error` (or similar) from the sessions endpoint.
 - **"step 4 of ~12"** on a running automation row: no step estimate exists; show "running · 3 min" instead unless one is added.
 - **Starter prompts** on a new chat and **Select…** for chats: new UI only (no backend), but new.
