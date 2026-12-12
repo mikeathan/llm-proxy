@@ -47,7 +47,7 @@ function snoozeBy(e: Event) {
       <p :class="['m-0 break-words', finished ? 'text-muted' : 'text-primary']">{{ r.message }}</p>
       <p class="m-0 font-mono text-[length:var(--text-small)]" :class="finished || paused ? 'text-faint' : 'text-muted'">
         <template v-if="!finished"><span :title="reminderWhen(r)">{{ formatRelativeTime(r.fire_at) }}</span> · </template>
-        {{ reminderWhen(r) }} · {{ channelName(r.channel) }}
+        {{ reminderWhen(r) }} · <span class="whitespace-nowrap">{{ channelName(r.channel) }}</span>
         <template v-if="repeating"> · {{ reminderRepeat(r) }}<template v-if="r.until">, {{ reminderEnds(r) }}</template></template>
       </p>
       <p v-if="r.last_error" class="m-0 font-mono text-[length:var(--text-small)] text-state-error">{{ r.last_error }}</p>

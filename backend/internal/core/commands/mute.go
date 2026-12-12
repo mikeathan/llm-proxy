@@ -15,12 +15,14 @@ const (
 	unmuteName   = "unmute"
 	unmuteUsage  = "/unmute"
 	defaultMute  = 2 * time.Hour
-	muteSummary  = "Hold ordinary messages for the digest for a while (default 2 hours); urgent ones still arrive"
+	muteSummary  = "Hold ordinary messages for a while; urgent ones still arrive"
 	unmuteResult = "Unmuted: messages arrive as usual."
 )
 
 // Muter is what /mute and /unmute need from the attention policy.
 type Muter interface {
+	// CanMute is nil when a mute would be accepted now, or says why not (the policy is off): a preview shows it before Mute is tried.
+	CanMute() error
 	// Mute holds normal messages until the returned time.
 	Mute(d time.Duration) (time.Time, error)
 	Unmute() error
@@ -32,6 +34,16 @@ func Mute(m Muter) Command {
 	return Command{
 		Name: muteName, Usage: muteUsage, Summary: muteSummary,
 		Examples: []string{"4", "90m", "0.5"},
+		Preview: func(_ context.Context, req Request) (string, error) {
+			d, err := parseMute(req.Args)
+			if err != nil {
+				return "", err
+			}
+			if err := m.CanMute(); err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("Would mute until %s.", muteEnd(req, d)), nil
+		},
 		Run: func(_ context.Context, req Request) (string, error) {
 			d, err := parseMute(req.Args)
 			if err != nil {
@@ -41,7 +53,7 @@ func Mute(m Muter) Command {
 			if err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("Muted until %s. Ordinary messages wait for the digest; urgent ones still arrive. /unmute ends it.", until.In(zoneOf(req.Zone)).Format("15:04")), nil
+			return fmt.Sprintf("Muted until %s. Ordinary messages wait for the digest; urgent ones still arrive. /unmute ends it.", until.In(zoneOf(req.Zone)).Format(muteClock)), nil
 		},
 	}
 }
@@ -60,6 +72,17 @@ func Unmute(m Muter) Command {
 			return unmuteResult, nil
 		},
 	}
+}
+
+const muteClock = "15:04"
+
+// muteEnd is the clock time (in the person's zone) a mute of length d starting at the request's time would end.
+func muteEnd(req Request, d time.Duration) string {
+	now := req.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return now.Add(d).In(zoneOf(req.Zone)).Format(muteClock)
 }
 
 // parseMute reads "" (two hours), a bare number of hours (0.5 allowed) or a Go duration such as 90m or 1h30m.

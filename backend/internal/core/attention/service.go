@@ -153,13 +153,21 @@ const MaxMute = 24 * time.Hour
 // ErrPolicyOff is why /mute is refused while the policy is off: every message is delivered at once then, so there is nothing to hold.
 var ErrPolicyOff = errors.New("the attention policy is off (Settings -> Attention), so there is nothing to mute")
 
+// CanMute is nil while a mute would be accepted, and ErrPolicyOff while the policy is off. It changes nothing.
+func (s *Service) CanMute() error {
+	if !s.deps.Config().Enabled {
+		return ErrPolicyOff
+	}
+	return nil
+}
+
 // Mute holds normal and low messages for the digest until d has passed; urgent ones still arrive. It returns when the mute ends.
 func (s *Service) Mute(d time.Duration) (time.Time, error) {
 	if d <= 0 || d > MaxMute {
 		return time.Time{}, fmt.Errorf("a mute lasts up to %d hours", int(MaxMute/time.Hour))
 	}
-	if !s.deps.Config().Enabled {
-		return time.Time{}, ErrPolicyOff
+	if err := s.CanMute(); err != nil {
+		return time.Time{}, err
 	}
 	until := s.deps.Now().Add(d)
 	s.mu.Lock()

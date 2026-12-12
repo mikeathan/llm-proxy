@@ -21,7 +21,7 @@ const emit = defineEmits<{
     <ul v-if="suggestions.length" class="m-0 flex list-none flex-col p-0" aria-label="Commands">
       <li v-for="c in suggestions" :key="c.name">
         <button type="button" class="slash-row" :data-test="`slash-command-${c.name}`" @click="emit('pick', c)">
-          <span class="font-mono text-primary">/{{ c.name }}</span>
+          <span class="min-w-[9ch] shrink-0 font-mono text-primary">/{{ c.name }}</span>
           <span class="text-muted">{{ c.summary }}</span>
         </button>
       </li>

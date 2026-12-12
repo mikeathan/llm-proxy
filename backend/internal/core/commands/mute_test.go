@@ -12,6 +12,15 @@ type fakeMuter struct {
 	muted   []time.Duration
 	unmuted int
 	err     error
+	// off is the reason a mute is refused before it is tried (the policy is off); "" means allowed.
+	off string
+}
+
+func (f *fakeMuter) CanMute() error {
+	if f.off != "" {
+		return errors.New(f.off)
+	}
+	return nil
 }
 
 func (f *fakeMuter) Mute(d time.Duration) (time.Time, error) {
@@ -69,5 +78,30 @@ func TestMute_ExamplesAreAllReadableAndNeverEmpty(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// While the person types, /mute says when it would end, in their zone, without muting anything.
+func TestMute_PreviewSaysWhenItWouldEndAndChangesNothing(t *testing.T) {
+	m := &fakeMuter{}
+	env := Env{Zone: "Europe/London", Now: time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)}
+	got, ok := New(Mute(m), Unmute(m)).Preview(context.Background(), "/mute 3", env)
+	if !ok || got.Error != "" || !strings.Contains(got.Text, "16:00") {
+		t.Fatalf("preview = %+v", got) // 12:00 UTC + 3h = 15:00 UTC = 16:00 in London (summer time)
+	}
+	if bad, _ := New(Mute(m)).Preview(context.Background(), "/mute soon", env); bad.Error == "" {
+		t.Fatalf("an unreadable length must show its error: %+v", bad)
+	}
+	if len(m.muted) != 0 {
+		t.Fatal("a preview must not mute")
+	}
+}
+
+// A preview must not promise what sending would refuse: with the policy off it shows the refusal, not a time.
+func TestMute_PreviewShowsTheRefusalWhenTheServiceWouldRefuse(t *testing.T) {
+	m := &fakeMuter{off: "the attention policy is off"}
+	got, _ := New(Mute(m)).Preview(context.Background(), "/mute 3", Env{Zone: "UTC"})
+	if !strings.Contains(got.Error, "attention policy is off") || got.Text != "" {
+		t.Fatalf("preview = %+v", got)
 	}
 }

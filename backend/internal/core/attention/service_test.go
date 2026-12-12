@@ -516,3 +516,12 @@ func TestUnmuteAndMuteWakeTheDigestLoop(t *testing.T) {
 		t.Fatal("Unmute must wake the loop so a due digest goes out at once")
 	}
 }
+
+func TestCanMuteFollowsThePolicySwitch(t *testing.T) {
+	if err := newRig(t, Config{}, "2026-06-10 12:00").svc.CanMute(); !errors.Is(err, ErrPolicyOff) {
+		t.Fatalf("off: %v", err)
+	}
+	if err := newRig(t, Config{Enabled: true}, "2026-06-10 12:00").svc.CanMute(); err != nil {
+		t.Fatalf("on: %v", err)
+	}
+}

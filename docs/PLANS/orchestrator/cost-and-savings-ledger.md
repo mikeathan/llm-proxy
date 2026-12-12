@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: partial
 date: 2026-10-04
-last_reviewed: 2026-10-04
+last_reviewed: 2026-12-12
 related_specs: [SPEC-005, SPEC-007, SPEC-003, SPEC-001]
 constitution_references: [II.2, II.14, III.2, IV.1, IV.2, V.2, V.3]
 related_plans: [../agent-loop/agent-improvements.md, local-and-cloud-inference-performance.md, auto-model-router.md, ../autonomy/attention-policy.md, ../autonomy/autonomy-roadmap.md]
