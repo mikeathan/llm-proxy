@@ -1,7 +1,7 @@
 ---
 id: SPEC-009
 title: Communication Connector System
-version: "1.25"
+version: "1.26"
 status: stable
 last_updated: 2026-12-12
 constitution_references: [II.4, II.5, V]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.26 (2026-12-12)** — **Presence routing** (ADR-0140). `attention.presence_minutes` (0 = off, max 1440; 400 above) sends a notice meant for every connector to the one the owner last wrote from within that window, while the policy is on. Noted only from an owner message past the secret, owner and rate checks; in memory only. A notice that names its connector, the digest and approvals keep their targets; a failed send falls back to every connector.
 - **1.25 (2026-12-12)** — **The held list says when the quiet hours end** (glance option B). `GET /admin/api/attention/held` adds `quiet_until` (RFC 3339, UTC) while the policy is on and the owner's clock is inside the quiet hours: the next time the window ends (`attention.QuietEnds`, read on the owner's zone, so DST moves it with the wall clock). It is absent outside the window and while the policy is off. The Reminders glance reads "Quiet hours until <time> · Muted until <time> · N held for the next digest" and shows the quiet part alone, so a night message that did not arrive is explained.
 - **1.24 (2026-12-12)** — **Wording that stays true around a mute.** The digest marks a message held by the night limit as `source (urgent, held overnight)` (the ones worth triaging first; other reasons are the owner's own rules, so unmarked). `/unmute` replies with how many messages are still held ("2 still held for the next digest."), never a clock time, because unmuting wakes the digest loop and a due digest then goes out at once. `Service.CanMute()` lets the `/mute` preview show the policy-off refusal before sending. The Reminders page shows one line (a running mute, the held count, a link to Settings -> Attention) from the same `GET /attention/held`; no new field.
 - **1.23 (2026-12-12)** — **A mute is visible and quiets the digest too.** `GET /admin/api/attention/held` adds `muted_until` (RFC 3339 UTC) only while a `/mute` runs; Settings -> Attention shows "Muted until ..." even with nothing held. While muted no digest is sent: it goes out as soon as the mute ends (or at `/unmute`) if its time has passed that day, and `Mute`/`Unmute` wake the digest loop, whose sleep ends at the mute's end (an hour at most). Urgent messages still pass.

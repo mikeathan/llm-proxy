@@ -43,6 +43,8 @@ type Delivery struct {
 	Connector string
 	Plain     bool
 	ByName    bool
+	// Digest marks the held-messages digest, which keeps its own target: presence routing never moves it.
+	Digest bool
 }
 
 // Outcome is what became of a submitted notice.
@@ -218,7 +220,7 @@ func (s *Service) Wake() {
 func (s *Service) Submit(ctx context.Context, n Notice) (Outcome, error) {
 	cfg := s.deps.Config()
 	if !cfg.Enabled {
-		return Delivered, s.deps.Send(ctx, Delivery{n.Body, n.Connector, n.Plain, n.ByName})
+		return Delivered, s.deps.Send(ctx, Delivery{Body: n.Body, Connector: n.Connector, Plain: n.Plain, ByName: n.ByName})
 	}
 	cfg = cfg.Effective()
 	now := s.deps.Now()
@@ -241,7 +243,7 @@ func (s *Service) Submit(ctx context.Context, n Notice) (Outcome, error) {
 	_ = s.saveLocked()
 	s.mu.Unlock()
 
-	if err := s.deps.Send(ctx, Delivery{n.Body, n.Connector, n.Plain, n.ByName}); err != nil {
+	if err := s.deps.Send(ctx, Delivery{Body: n.Body, Connector: n.Connector, Plain: n.Plain, ByName: n.ByName}); err != nil {
 		s.mu.Lock()
 		s.st.Delivered = max(s.st.Delivered-1, 0)
 		if quietUrgent {
@@ -364,7 +366,7 @@ func sendDigest(ctx context.Context, send Sender, held []HeldNotice) ([]HeldNoti
 	for _, key := range order {
 		for _, text := range digestMessages(groups[key]) {
 			sctx, cancel := context.WithTimeout(ctx, digestSendTime)
-			err := send(sctx, Delivery{Body: text, Connector: key.connector, Plain: true, ByName: key.byName})
+			err := send(sctx, Delivery{Body: text, Connector: key.connector, Plain: true, ByName: key.byName, Digest: true})
 			cancel()
 			if err != nil {
 				left = append(left, groups[key]...)

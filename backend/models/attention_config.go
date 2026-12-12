@@ -18,12 +18,17 @@ type AttentionConfig struct {
 	Budget     int    `yaml:"budget,omitempty" json:"budget,omitempty"`
 	DigestAt   string `yaml:"digest_at,omitempty" json:"digest_at,omitempty"`
 	UrgentCap  int    `yaml:"urgent_cap,omitempty" json:"urgent_cap,omitempty"`
+	// PresenceMinutes sends a message meant for every connector to the one the owner last wrote from, if that was within this many minutes. Zero is off (the
+	// shipped state: every connector, as before).
+	PresenceMinutes int `yaml:"presence_minutes,omitempty" json:"presence_minutes,omitempty"`
 }
 
 // Bounds the save boundary enforces.
 const (
 	MaxAttentionBudget    = 1000
 	MaxAttentionUrgentCap = 100
+	// MaxAttentionPresenceMinutes is a day: a longer window would send to a channel the owner left long ago.
+	MaxAttentionPresenceMinutes = 1440
 )
 
 // ErrAttentionConfigInvalid is the save-boundary failure for attention settings; IsAttentionConfigError lets transport map it to a 400.
@@ -47,6 +52,9 @@ func (c *AttentionConfig) Validate() error {
 	}
 	if c.UrgentCap < 0 || c.UrgentCap > MaxAttentionUrgentCap {
 		return fmt.Errorf("%w: the night limit for urgent messages must be between 0 and %d", ErrAttentionConfigInvalid, MaxAttentionUrgentCap)
+	}
+	if c.PresenceMinutes < 0 || c.PresenceMinutes > MaxAttentionPresenceMinutes {
+		return fmt.Errorf("%w: the presence window must be between 0 and %d minutes", ErrAttentionConfigInvalid, MaxAttentionPresenceMinutes)
 	}
 	return nil
 }

@@ -229,6 +229,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.ConnectorTest = &handlers.ConnectorTestHandler{Registry: s.AppCtx.GetRegistry, CommTools: commTools}
 	hs.Webhook = &handlers.WebhookHandler{
 		Activity:         webhookActivity,
+		OwnerSeen:        func(name string) { s.presence.Note(name) },
 		Commands:         registry,
 		Registry:         s.AppCtx.GetRegistry,
 		Persistence:      s.Persistence(),

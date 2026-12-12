@@ -546,6 +546,8 @@ type AppServices struct {
 	followups *followup.Service
 	// attention is the policy that decides whether a proactive message is delivered now or held for the digest; nil when its saved state could not be read.
 	attention *attention.Service
+	// presence is the connector the owner last wrote from (attention policy routing); nil while there is no policy.
+	presence *attention.Presence
 	// subRunner runs delegated tasks. The runner keeps its own copy of these services taken before this is set, so a
 	// child run has none: delegation is one level deep by construction.
 	subRunner assistantPkg.SubRunner

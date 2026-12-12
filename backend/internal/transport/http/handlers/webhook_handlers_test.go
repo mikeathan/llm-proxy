@@ -559,3 +559,31 @@ func TestWebhookHandler_OnlyTheOwnerUserReachesTheAgentFromAGroup(t *testing.T) 
 		}
 	}
 }
+
+// Presence routing reads this: only a message from the owner (the configured chat, past the secret and the rate limit) says which
+// connector the owner is on. A stranger holding the secret, or a call without it, must not move the owner's notices.
+func TestWebhookHandler_OnlyTheOwnersMessageNotesPresence(t *testing.T) {
+	cfg := models.ConnectorConfig{Type: models.ConnectorTypeTelegram, Enabled: true,
+		Settings: map[string]string{"workspace_id": "ws", "chat_id": "42", models.ConnectorSettingWebhookToken: "s3cret"}}
+	reg := models.RegistryData{Communication: models.CommunicationConfig{Connectors: map[string]models.ConnectorConfig{"tg": cfg}}}
+	var seen []string
+	h := &WebhookHandler{Registry: func() models.RegistryData { return reg }, Logger: logging.NewNopLogger(), Limiter: ratelimiter.NewLimiter(utils.NewRealClock()),
+		Turns: &fakeTurns{ran: make(chan struct{}, 8)}, CommTools: tools.NewCommunicationTools(), OwnerSeen: func(name string) { seen = append(seen, name) }}
+	mux := http.NewServeMux()
+	mux.Handle("POST /api/v1/webhooks/{connector_name}", h)
+	post := func(secret string, chat int64) {
+		body := fmt.Sprintf(`{"message":{"text":"hello","from":{"id":%d},"chat":{"id":%d}}}`, chat, chat)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/tg", strings.NewReader(body))
+		req.Header.Set("X-Webhook-Token", secret)
+		mux.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	post("guess", 42)
+	post("s3cret", 43)
+	if len(seen) != 0 {
+		t.Fatalf("presence noted for a non-owner: %v", seen)
+	}
+	post("s3cret", 42)
+	if len(seen) != 1 || seen[0] != "tg" {
+		t.Errorf("seen = %v, want [tg]", seen)
+	}
+}
