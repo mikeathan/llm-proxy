@@ -45,6 +45,11 @@ type args struct {
 	InMinutes int    `json:"in_minutes"`
 }
 
+// Grants is what the chat may do, for a tool that makes something later no wider than the chat (a proposed goal does the same).
+func Grants(ctx context.Context) (tools []string, model string, scope models.NetworkScope, err error) {
+	return grants(ctx)
+}
+
 // grants reads what the chat may do. A chat whose tools cannot be read makes no follow-up: an empty list would mean every tool.
 func grants(ctx context.Context) (tools []string, model string, scope models.NetworkScope, err error) {
 	shown, ok := models.ShownToolsFrom(ctx)

@@ -1,9 +1,9 @@
 ---
 id: SPEC-011
 title: Reminders
-version: "1.11"
+version: "1.13"
 status: stable
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 constitution_references: [II.2, II.14, V]
 related_specs: [SPEC-009, SPEC-001]
 supersedes:
@@ -13,6 +13,8 @@ supersedes:
 
 ## Changelog
 
+- **1.13 (2026-12-13)** — **Make this a goal, from a chat.** The assistant composer's **Goal** button (the + menu on a phone) asks `POST …/goal-draft` (SPEC-007 1.32) and opens the Reminders page with the new-goal form's first box filled with the owner's first words in that chat and the chat's workspace (`?goal=<key>`; the words wait in a one-shot store and the key leaves the address once taken). Nothing is started until the owner presses Start goal. A goal made this way has the workspace's unattended grants like any other, not the chat's tool list. No new field or route on the goals API.
+- **1.12 (2026-12-13)** — **Standing goals (ADR-0143).** An outcome the owner states once, worked at over days. §2.12; the API in §4. A goal is a record in `goals.json` with a bounded journal; its timer is a `goal-<id>` ref in the stack, routed by prefix in `followUpPort.Fire`. New tools `propose_goal` (attended chat) and `report_goal_progress` (a goal's own run only); the Reminders page has a Goals section. Tests: `core/goals`, `goaltool`, `goal_handlers_test.go`, `app/goals_test.go`, `GoalsPanel.component.test.ts`.
 - **1.11 (2026-12-12)** — **A failed follow-up says why.** A run that ends in error keeps its error on the record's `note` (one line, at most 300 characters), shown on the Reminders page (two lines, the whole text on hover) and in the notice to the owner. The notice has a 30-second deadline and a send that fails is logged. A follow-up for a workspace that does not exist is refused when it is made (`invalid follow-up`), not when the timer fires. Finished follow-ups are kept 20 per workspace (unchanged). No new route or field.
 - **1.10 (2026-12-12)** — **Follow-ups on the dashboard card.** The `reminders` dashboard card lists the assistant's waiting and running follow-ups together with the upcoming reminders, soonest first, each follow-up marked "Assistant follow-up"; the rows have no actions (a card shows and links, ADR-0064), snooze and cancel stay on the Reminders page. A follow-up list that cannot be read leaves the reminders as they were. A run's details show **Why it ran** from its recorded reason (SPEC-007 1.28). No new route or field.
 - **1.9 (2026-12-05)** — **Follow-ups (ADR-0117).** The stack holds a *timer* (table `timers`: `ref`, `fire_at`) and two tools of its own, `reminders_timer_set` and `reminders_timer_cancel`, reached only through the core; when one is due it calls the new `followup` port, `Fire(ctx, ref)`, by id only (nil settles it, not-found drops it, unavailable retries after a minute). The core holds the note and runs it (`schedule_followup`, category `reminders`, attended runs only): at most 10 open per workspace, 15 minutes to 30 days ahead, no wider than the chat's tools, model and network scope, depth 1, more than 12 hours late is missed. Routes: `GET /admin/api/followups`, `POST /admin/api/followups/{id}/cancel` and `/snooze` (1 minute to 24 hours). The Reminders page lists them.
@@ -143,6 +145,8 @@ chosen connector or the default one. No model runs when it fires, so it costs no
     A word ending in `:` closes the time part (`tomorrow 9am: March for charity`). Anything unreadable is refused with
     the word named and the usage; nothing is stored. The same validation as the tools applies (`Service.Plan`).
 
+12. **Standing goals.** The owner makes one on the Reminders page (outcome, how to know it is done, limits, workspace, how often, when to stop) or accepts the assistant's `propose_goal` suggestion; the assistant never starts one. States: `proposed`, `active`, `running`, `paused`, `waiting_for_you`, `blocked`, `achieved`, `abandoned`, `dismissed`; only the table in `goals/transitions.go` moves between them (409 otherwise). Each check is one unattended run with the grants of the chat or workspace that made the goal (never `schedule_followup`, `propose_goal`) plus `report_goal_progress`, which reports `none | some | done_candidate`, a summary, findings, a question and the time it wants to look next. The service, not the model, applies it: the next check is held between 1 hour and 7 days and at the deadline; 4 checks a day at most (UTC); 3 in a row with no progress make the goal `blocked`; a done candidate or a question makes it `waiting_for_you`; the deadline (30 days by default, 90 at most) pauses it. A run that does not report, or fails, counts as no progress. The owner is told (through the attention policy) only for a finding, a question, a done candidate, a block or a deadline, never "nothing new". The owner's steering words are journal lines the next check reads beside, never over, the outcome. At most 5 goals in progress per workspace; the journal keeps 40 entries of 600 characters.
+
 ## 3. Data model
 
 Table `reminders` in the stack's own SQLite database (`stacks/reminders/store.go`, file `reminders.db`): `id, message, fire_at (UTC unix),
@@ -157,6 +161,8 @@ timezone validated at save (400).
 `GET /admin/api/reminders/events?after=<ms>` (the outcomes after a cursor, §Changelog 1.6) and
 `DELETE /admin/api/reminders/{id}` (see [api-reference](../api-reference.md#reminders-api)). The Settings page edits
 `reminders` through `PUT /admin/api/config`; the Overview page summarises the list and the Reminders page manages it.
+
+Goals: `GET /admin/api/goals` → `{items}` (what waits on the owner first; 503 while the service is off), `POST /admin/api/goals` (`{workspace, title?, outcome, success_check?, constraints?, check_every_hours?, days?}` → 201; the tools are the workspace's unattended offers, never sent by the screen), `GET /admin/api/goals/{id}` (with the journal), `POST /admin/api/goals/{id}/pause|resume|abandon|confirm|reopen|approve|dismiss` and `POST …/steer` (`{text}`, at most 500 characters).
 
 ## 5. Error handling
 

@@ -7,7 +7,10 @@ describe('capabilityFixRoute', () => {
     expect(capabilityFixRoute('workspace_grants', 'ws')).toMatchObject({ params: { ws: 'ws' } })
     expect(capabilityFixRoute('scan_ranges', 'ws')).toMatchObject({ name: ROUTE_NAMES.network, query: { group: 'scanning' } })
     expect(capabilityFixRoute('scan_profiles', 'ws')).toEqual(capabilityFixRoute('scan_ranges', 'ws'))
-    expect(capabilityFixRoute('guardrails', 'ws')).toBeTruthy()
+    const tab = (to: Parameters<typeof capabilityFixRoute>[0]) => capabilityFixRoute(to, 'ws')
+    expect(tab('guardrails')).toMatchObject({ params: { section: 'guardrails' } })
+    expect(tab('search')).toMatchObject({ params: { section: 'search' } })
+    expect(tab('security')).toMatchObject({ params: { section: 'security' } })
   })
 
   it('has words for every kind', () => {

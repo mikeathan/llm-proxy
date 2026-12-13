@@ -25,16 +25,18 @@ func (c *Container) initGrantedFolders(s *AppServices) {
 	registry.GrantedFolders = grantedFoldersOf(handlers.NewWorkspaceService(s.Persistence()))
 	registry.Areas = capabilityAreasOf(capabilityFacts(s, handlers.NewWorkspaceService(s.Persistence())))
 	if s.guardrailEngine != nil {
-		registry.HiddenFix = guardrailFixOf(s.guardrailEngine.DisabledToolNames)
+		registry.HiddenFix = guardrailFixOf(s.guardrailEngine.DisabledToolNames, s.guardrailEngine.ToolOffCause)
 	}
 }
 
 // guardrailFixOf says where the switch is for a tool the chat's workspace guardrails turn off, so the capabilities tool, the
 // panel and the draft check all say the same thing; "" for a tool no guardrail turns off.
-func guardrailFixOf(disabled func(workspace string) []string) func(context.Context, string) string {
+func guardrailFixOf(disabled func(workspace string) []string, cause func(workspace, name string) guardrails.ToolOffCause) func(context.Context, string) string {
 	return func(ctx context.Context, name string) string {
-		if slices.Contains(disabled(models.GetWorkspaceID(ctx)), name) {
-			return guardrailOffFix
+		ws := models.GetWorkspaceID(ctx)
+		if slices.Contains(disabled(ws), name) {
+			fix, _ := guardrailOffText(cause(ws, name))
+			return fix
 		}
 		return ""
 	}
@@ -68,17 +70,20 @@ func unattendedOffers(registry *toolregistry.LocalToolRegistry, engine *guardrai
 		if engine == nil {
 			return offers
 		}
-		return markGuardrailOff(offers, engine.DisabledToolNames(models.GetWorkspaceID(ctx)))
+		return markGuardrailOff(offers, engine.DisabledToolNames(models.GetWorkspaceID(ctx)), func(name string) string {
+			fix, _ := guardrailOffText(engine.ToolOffCause(models.GetWorkspaceID(ctx), name))
+			return fix
+		})
 	}
 }
 
 // markGuardrailOff marks the offers a guardrail switches off as unavailable, keeping a fix the registry already gave.
-func markGuardrailOff(offers []capabilities.Offer, disabled []string) []capabilities.Offer {
+func markGuardrailOff(offers []capabilities.Offer, disabled []string, fixOf func(name string) string) []capabilities.Offer {
 	for i := range offers {
 		if slices.Contains(disabled, offers[i].Name) {
 			offers[i].Available = false
 			if offers[i].Fix == "" {
-				offers[i].Fix = guardrailOffFix
+				offers[i].Fix = fixOf(offers[i].Name)
 			}
 		}
 	}

@@ -131,3 +131,39 @@ func traceText(trace automation.ChatTrace) string {
 	b, _ := json.Marshal(trace)
 	return string(b)
 }
+
+const msgGoalNothing = "This chat has nothing to start a goal from."
+
+// goalDraftResponse is what a chat gives a new goal: the owner's own first words as the outcome and the chat's workspace. It
+// carries no tool list or network grant: a goal is run with the workspace's unattended grants (SPEC-011 2.12), so a chat's
+// narrower list has nowhere to go, and the success check is left for the owner, who is the only one who knows it.
+type goalDraftResponse struct {
+	Workspace string `json:"workspace"`
+	Outcome   string `json:"outcome"`
+}
+
+// DraftGoal turns a saved chat into the start of a goal. It reads the chat without a model and writes nothing; the Reminders page
+// opens its new-goal form with the draft and the owner starts the goal there.
+func (h *AssistantMessageHandler) DraftGoal(w http.ResponseWriter, r *http.Request) {
+	vals, ok := requirePathParamsMsg(w, r, "workspace and session are required", "workspace", "session")
+	if !ok {
+		return
+	}
+	workspaceID, sessionID := vals[0], vals[1]
+	session, err := h.persistence.ReadSession(workspaceID, sessionID)
+	if err != nil {
+		h.logger.Error("goal draft: failed to read session", "workspace", workspaceID, "session", sessionID, "error", err)
+		writeJSONError(w, http.StatusInternalServerError, "failed to read session")
+		return
+	}
+	if session == nil {
+		writeJSONError(w, http.StatusNotFound, "session not found")
+		return
+	}
+	trace := automation.ExtractChatTrace(session.History, assistant.IsAgentControlMessage)
+	if len(trace.Goals) == 0 {
+		writeJSONError(w, http.StatusUnprocessableEntity, msgGoalNothing)
+		return
+	}
+	respondJSON(w, goalDraftResponse{Workspace: workspaceID, Outcome: trace.Goals[0]})
+}

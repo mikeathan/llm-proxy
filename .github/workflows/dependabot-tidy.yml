@@ -1,0 +1,58 @@
+name: Dependabot Go tidy
+
+# Fixes the one failure Dependabot's weekly Go PR is known to cause here: the backend replaces every module under stacks/, and
+# Dependabot bumps each directory on its own, so a library can land at two versions and the build stops with
+# "go: updates to go.mod needed; go mod tidy" (seen on #412). This runs ./scripts/tidy-go-modules.sh on a Dependabot PR that
+# touches a go.mod or go.sum and pushes the result to the PR's branch. Owner-approved 2026-12-13.
+#
+# Safety: plain `pull_request` (never `pull_request_target`), so the PR's own code runs with Dependabot's token, never with
+# repository secrets; the job runs only for a PR whose author is dependabot[bot] (the PR author, not github.actor, which changes
+# when a person re-runs a job) and whose branch is in this repository; `contents: write` is granted to this one job only.
+#
+# Two limits to know. (1) A push made with GITHUB_TOKEN does not start other workflows, so the tidy commit carries no CI run:
+# re-run CI on the PR, or comment `@dependabot rebase`. (2) Once this commit is on the branch Dependabot stops rebasing the
+# PR; `@dependabot recreate` starts it over. Not run on GitHub yet when it was written; read its first run.
+on:
+  pull_request:
+    paths:
+      - "**/go.mod"
+      - "**/go.sum"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-tidy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tidy:
+    name: Tidy the Go modules
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Tidy every Go module
+        run: ./scripts/tidy-go-modules.sh
+      - name: Commit and push what changed
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if git diff --quiet -- '*.mod' '*.sum'; then
+            echo "Already tidy: nothing to push."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- '*.mod' '*.sum'
+          git commit -m "Tidy the Go modules (go mod tidy across the modules)"
+          git push origin "HEAD:${HEAD_REF}"

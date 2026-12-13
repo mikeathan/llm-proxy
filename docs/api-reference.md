@@ -403,6 +403,18 @@ Supports streaming (SSE) with `stream: true`.
 
 Each item also carries `connector` (the channel as chosen: `""` automatic, `in-app`, or a type) and `until`. Reminders are created by the assistant's tools, by `/remind` (Commands API) and by `POST` above (SPEC-011).
 
+## Goals API
+
+Standing goals (SPEC-011 §2.12, ADR-0143). 503 while the goals service is off (the Reminders stack is not running).
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/admin/api/goals` | `{items}`: each `{id, workspace, title, outcome, success_check?, constraints?, status, every_minutes, deadline, created_at, next_tick_at?, question?, note?, last?}`; goals waiting on the owner first |
+| POST | `/admin/api/goals` | Start a goal: `{workspace, title?, outcome, success_check?, constraints?, check_every_hours?, days?}` → 201 with the item. The tools it may use are the workspace's unattended offers. 400 invalid or five goals already in progress |
+| GET | `/admin/api/goals/{id}` | One goal with its `journal` (`{at, kind: tick\|steer\|state, progress?, summary, findings?}`); 404 unknown |
+| POST | `/admin/api/goals/{id}/pause\|resume\|abandon\|confirm\|reopen\|approve\|dismiss` | Move a goal; answers the item with its journal. 409 when its state does not allow it |
+| POST | `/admin/api/goals/{id}/steer` | `{text}` (at most 500 characters): the owner's own words for the next check; a blocked goal, or one waiting for an answer, goes back to work |
+
 ## Commands API
 
 Slash commands (`/remind`, SPEC-011 §2.11; `/research`, `/agent`, SPEC-012) answered in code, without the assistant. The zone is the owner's `reminders.timezone`, else the request's `timezone` (the browser's), else UTC. Always registered; the list is empty when reminders are unavailable.
@@ -435,6 +447,8 @@ Slash commands (`/remind`, SPEC-011 §2.11; `/research`, `/agent`, SPEC-012) ans
 `POST /admin/api/conversation/sessions/{workspace}/{session}/memory-review` — ask the chat's model, once, which facts in a saved conversation are worth remembering (SPEC-004 §II.8). No body. 200 `{suggestions:[{content, scope, mode, duplicate}]}` (at most 5; `duplicate` marks a fact memory already holds; an unusable model reply is an empty list); 404 unknown session; 503 `The model is busy…` when the interactive run lane is not free within the 120 s limit; 502 when the model call fails. It reads only the user's and assistant's text, **saves nothing**, and never changes the conversation: the UI saves the facts the operator approves through `POST /admin/api/memory/{workspace}`. An explicit "remember …" in a chat message is saved by the backend itself before the run and reported on the turn's run record as `memory_saved`.
 
 `POST /admin/api/conversation/sessions/{workspace}/{session}/automation-draft` — draft an automation from a saved chat (SPEC-007 1.31). No body. 200 `{name, task_file_path, task_content, allowed_tools, network_grant, suggested_trigger: "daily"|"manual", warnings[]}`; 422 when the chat has no successful tool work; 404 unknown session; 503 busy; 502 model failure. **Writes nothing**: the UI opens the new-automation form with it and the owner saves through the existing file and automation calls.
+
+`POST /admin/api/conversation/sessions/{workspace}/{session}/goal-draft` — what a saved chat gives a new goal (SPEC-007 1.32). No body. 200 `{workspace, outcome}` (the owner's first message, secrets removed); 422 when the chat has no user message; 404 unknown session. No model call; **writes nothing**: the UI opens the Reminders page's new-goal form with it.
 
 User-wide facts (scope `user`) are stored under the reserved workspace `global`; every endpoint above accepts `global` as `{workspace}` to list, edit, promote or delete them (creating always targets a real workspace).
 

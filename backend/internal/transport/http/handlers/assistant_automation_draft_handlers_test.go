@@ -91,3 +91,54 @@ func TestDraftAutomation_RefusesWhatItCannotDraft(t *testing.T) {
 		}
 	})
 }
+
+func postGoalDraft(f reviewFixture, session string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/admin/api/conversation/sessions/ws/"+session+"/goal-draft", nil)
+	req.SetPathValue("workspace", "ws")
+	req.SetPathValue("session", session)
+	rr := httptest.NewRecorder()
+	f.handler.DraftGoal(rr, req)
+	return rr
+}
+
+func TestDraftGoal_ReadsTheFirstThingTheOwnerAskedForWithoutAModel(t *testing.T) {
+	f := newReviewFixture(t, draftReply, nil)
+	history := []proxy.Message{
+		{Role: proxy.UserRole, Content: "find me a flat under 1200 with two rooms; my key is sk-abcdefghijklmnopqrstuvwxyz0123456789"},
+		{Role: proxy.AssistantRole, Content: "Which city?"},
+		{Role: proxy.UserRole, Content: "Lisbon"},
+	}
+	if err := f.service.PersistenceMgr.WriteSession("ws", &models.AssistantSession{ID: "conv_goal", WorkspaceID: "ws", History: history}); err != nil {
+		t.Fatal(err)
+	}
+	rr := postGoalDraft(f, "conv_goal")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rr.Code, rr.Body.String())
+	}
+	var got goalDraftResponse
+	if err := json.NewDecoder(rr.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Workspace != "ws" || !strings.HasPrefix(got.Outcome, "find me a flat under 1200") || strings.Contains(got.Outcome, "sk-abcdef") {
+		t.Errorf("draft = %+v: want the owner's first words, secrets removed", got)
+	}
+	if f.client.Calls != 0 {
+		t.Errorf("a goal draft made %d model calls; it must make none", f.client.Calls)
+	}
+	if cfg, _ := f.service.PersistenceMgr.ReadConfig("ws"); cfg != nil && len(cfg.Automations) != 0 {
+		t.Errorf("a draft saved something: %+v", cfg.Automations)
+	}
+}
+
+func TestDraftGoal_RefusesAChatWithNothingToStartFrom(t *testing.T) {
+	f := newReviewFixture(t, draftReply, nil)
+	if err := f.service.PersistenceMgr.WriteSession("ws", &models.AssistantSession{ID: "conv_empty", WorkspaceID: "ws"}); err != nil {
+		t.Fatal(err)
+	}
+	if rr := postGoalDraft(f, "conv_empty"); rr.Code != http.StatusUnprocessableEntity {
+		t.Errorf("empty chat status = %d, want 422", rr.Code)
+	}
+	if rr := postGoalDraft(f, "missing"); rr.Code != http.StatusNotFound {
+		t.Errorf("unknown chat status = %d, want 404", rr.Code)
+	}
+}

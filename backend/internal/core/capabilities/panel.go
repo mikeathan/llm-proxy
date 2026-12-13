@@ -33,6 +33,8 @@ const (
 	FixToScanRanges = "scan_ranges"
 	FixToProfiles   = "scan_profiles"
 	FixToGuardrails = "guardrails"
+	FixToSearch     = "search"   // Settings, Search: the provider
+	FixToSecurity   = "security" // Settings, Sandboxing: the agent network switch
 )
 
 // Item is one thing the assistant can do, in words for a person. Tool is the id of the tool behind it, for the small line under the label.
@@ -178,6 +180,7 @@ var panelTable = []itemDef{
 	{label: "Weather at my place", tools: []string{models.ToolWeather}, try: "Will it rain today?", more: weatherHints},
 	{label: "Remind me at a time", tools: []string{models.ToolScheduleReminder}, try: "Remind me in 10 minutes to ", more: fixedHints("Remind me tomorrow at 9 to ", "Remind me every Monday at 9 to ")},
 	{label: "Come back to it later", tools: []string{models.ToolScheduleFollowUp}, try: "Check again tomorrow morning and tell me what you find: "},
+	{label: "Work at a goal over days", tools: []string{models.ToolProposeGoal}, try: "I want you to work on this over the next few days and tell me what you find: "},
 	{label: "List my reminders", tools: []string{models.ToolListReminders}, try: "List my reminders", more: weeklyReviewHints},
 	{label: "Cancel a reminder", tools: []string{models.ToolCancelReminder}, try: "Cancel my reminder about "},
 	{label: "Recall what I remember", tools: []string{models.ToolMemorySearch}, try: "What do you remember about ", more: recallHints},
@@ -193,13 +196,14 @@ var panelTable = []itemDef{
 
 // notOnPanel are the built-in tools no line names, each with why. A test fails for a catalog tool that is neither on a line nor here.
 var notOnPanel = map[string]string{
-	models.ToolApplyGuardrails:   "it only narrows what the assistant may do; the owner's own guardrails are in Settings",
-	models.ToolAutomationJournal: "an automation's own bookkeeping",
-	models.ToolSystemError:       "the assistant reporting a fault, never something to ask for",
-	models.ToolCapabilities:      "this panel is its view for the owner",
-	models.ToolDraftSetup:        "the Build area's automation line",
-	models.ToolDelegate:          "a helper agent the assistant hands work to, set by an agent profile",
-	models.ToolMemoryUpdate:      "the assistant saving what it learned; Recall and Forget are the owner's side",
+	models.ToolApplyGuardrails:    "it only narrows what the assistant may do; the owner's own guardrails are in Settings",
+	models.ToolAutomationJournal:  "an automation's own bookkeeping",
+	models.ToolReportGoalProgress: "a goal's own check reports with it; a chat is never offered it",
+	models.ToolSystemError:        "the assistant reporting a fault, never something to ask for",
+	models.ToolCapabilities:       "this panel is its view for the owner",
+	models.ToolDraftSetup:         "the Build area's automation line",
+	models.ToolDelegate:           "a helper agent the assistant hands work to, set by an agent profile",
+	models.ToolMemoryUpdate:       "the assistant saving what it learned; Recall and Forget are the owner's side",
 }
 
 // categoryArea is the area of each catalog category the panel shows; toolArea overrides it for a tool whose category spans two areas.

@@ -25,6 +25,8 @@ type OneOff struct {
 	Model string
 	Tools []string
 	Scope models.NetworkScope
+	// Framed says Task is already worded for the run (a goal's check); otherwise it is framed as a note to itself.
+	Framed bool
 	// Reason is the recorded cause of the run (nil when none is given); it goes to the run history, not the prompt.
 	Reason *models.RunReason
 }
@@ -50,7 +52,11 @@ func (d *Dispatcher) RunOneOff(o OneOff, done func(OneOffResult)) error {
 		Model: o.Model, AllowedTools: o.Tools, NetworkGrant: o.Scope, MemoryMode: models.MemoryModeOff,
 		Reason: o.Reason,
 	}
-	if err := d.persistence.WriteTaskFile(o.Workspace, taskFile, prompts.FollowUpTask(o.Task)); err != nil {
+	content := o.Task
+	if !o.Framed {
+		content = prompts.FollowUpTask(o.Task)
+	}
+	if err := d.persistence.WriteTaskFile(o.Workspace, taskFile, content); err != nil {
 		return fmt.Errorf("failed to write the task file: %w", err)
 	}
 	_, err := d.lane.Submit(runlane.Job{

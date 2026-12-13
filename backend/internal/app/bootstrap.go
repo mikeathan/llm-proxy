@@ -15,6 +15,7 @@ import (
 	"llm-proxy/internal/core/attention"
 	"llm-proxy/internal/core/egress"
 	"llm-proxy/internal/core/followup"
+	"llm-proxy/internal/core/goals"
 	"llm-proxy/internal/core/netaudit"
 
 	assistantPkg "llm-proxy/internal/core/assistant"
@@ -266,6 +267,7 @@ func (c *Container) BuildAppServices() *AppServices {
 	c.initReminders(s)
 	c.initAttention(s)
 	c.initFollowUps(s)
+	c.initGoals(s)
 	c.initGrantedFolders(s)
 	c.initProcessTool(s)
 	c.initWeatherTool(s)
@@ -544,6 +546,8 @@ type AppServices struct {
 	Reminders *remindersPort
 	// followups keeps the assistant's notes to itself and runs them when their timer (held by the Reminders stack) comes due; nil when the stack is missing.
 	followups *followup.Service
+	// goals keeps the owner's standing goals and starts one check of each when its timer (held by the Reminders stack) comes due; nil when the stack is missing.
+	goals *goals.Service
 	// attention is the policy that decides whether a proactive message is delivered now or held for the digest; nil when its saved state could not be read.
 	attention *attention.Service
 	// presence is the connector the owner last wrote from (attention policy routing); nil while there is no policy.

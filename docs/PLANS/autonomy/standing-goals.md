@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: partial
 date: 2026-10-04
-last_reviewed: 2026-10-04
+last_reviewed: 2026-12-13
 related_specs: [SPEC-001, SPEC-010, SPEC-007, SPEC-006, SPEC-004, SPEC-003]
 constitution_references: [II.7, II.10, II.13, III.2, III.3, V.2, V.3]
 related_plans: [autonomy-roadmap.md, ../ARCHIVE/autonomy/agenda-reminders-and-followups.md, attention-policy.md, cross-channel-conversations-and-remote-approvals.md, ../ARCHIVE/autonomy/event-driven-triggers.md, ../unattended-run-safety-hardening.md, ../automation/chat-to-automation.md]
@@ -9,8 +9,8 @@ related_plans: [autonomy-roadmap.md, ../ARCHIVE/autonomy/agenda-reminders-and-fo
 
 # Standing Goals — Give It an Outcome, It Decides What and When (milestone M4)
 
-**Status:** proposed — depends on M1–M3 (agenda, attention policy, cross-channel + remote approvals).
-Phase 0–1 can start earlier because they are pure.
+**Status:** active (2026-12-13, owner approved). The M1–M3 dependencies are built: follow-ups (`core/followup`, ADR-0117), the attention policy
+(`core/attention`, ADR-0137) and remote approvals (`core/remoteapprovals`). The slices below replace the original phases 0–6.
 
 ## Why this plan exists
 
@@ -26,113 +26,46 @@ back, and stop when it's done.
 | It stops by itself when the goal is reached (and asks you to confirm), or tells you when it is stuck. | Every goal has explicit limits and a readable journal → unattended work is auditable. |
 | You can steer it from the phone: "focus on 2-room flats", "pause until Monday". | Goals produce the highest-value proactive messages, which justify the attention policy's budget. |
 
-## Ground truth (verified in code, 2026-10-04)
+## Ground truth (re-verified 2026-12-13)
 
 | Fact | Source |
 |---|---|
-| Pluggable loop strategies exist, including an evaluator-optimizer strategy that judges and revises output | `backend/internal/core/assistant/loop_strategy.go`; `backend/internal/core/assistant/evaluator_optimizer_strategy.go`; SPEC-010 |
-| Run completion rule: substantive final answer + at least one tool result (no keyword matching) | Constitution II.7 |
-| A deterministic progress ledger records what a run already did (in-run only; not carried across runs) | `backend/internal/core/assistant/ledger.go:14-31` |
-| Stuck/spiral detection exists within a run (`stuck_detected` lifecycle event); unattended spiral detection is planned | SPEC-007 §II.4; `../unattended-run-safety-hardening.md` |
-| Automations already carry per-run limits: `allowed_tools`, `network_grant`, `model`, `loop_strategy`, `memory_mode` | `backend/models/workspace.go:103-121` |
-| Memory supports workspace and global facts with priorities | SPEC-004; `backend/internal/platform/memory/store.go` |
-| Agent file access is jailed to the workspace | Constitution III.3 |
+| A goal is a follow-up that reschedules itself: the Reminders stack holds one timer per ref, the core fires it by id and runs one unattended run | `core/followup/service.go`, `app/followups.go` (`followUpPort.Fire`, `followUpRunner`) |
+| The stack accepts any plain ref (`validRef`: letters, digits, `-`, `_`), so a `goal-` ref needs no stack change; `followUpPort.Fire` routes by prefix | `stacks/reminders/timers.go:26` |
+| A run is `dispatcher.RunOneOff` with the chat's grants; its run context carries the automation name (`models.GetTaskName`) = `goal-<id>` and `IsUnattendedRun` | `core/automation/oneoff.go`, `executor.go:376` |
+| A notice goes through `attention.Submit` after a secret check | `app/followups.go` (`followUpSender`, `safeFollowUpText`) |
+| Records live in one atomic JSON file (ADR-0117 precedent; ADR-0138 rejected a new SQLite store) | `app/followups.go` (`followUpStore`) |
+| Unattended tools a workspace offers | `app/grantedfolders.go` (`unattendedOffers`) |
+| The Reminders page lists follow-ups with Cancel and Snooze | `views/RemindersView.vue`, `components/reminders/` |
 
-## Design
+## Decisions (defaults, owner may change them; D1–D4 of the original plan adopted)
 
-### Model
-```go
-type Goal struct {
-    ID, Title       string
-    Outcome         string     // what "done" looks like, in your words
-    SuccessCheck    string     // how to verify it (may be refined by the agent, shown to you)
-    Constraints     string     // e.g. "max €1 200, district X, no agencies"
-    Workspace       string
-    Limits          GoalLimits // max ticks/day, min/max interval, deadline, spend cap, allowed_tools, network_grant, model
-    MayInterrupt    bool       // may send `urgent` notices (attention-policy D2)
-    Status          string     // active | paused | waiting_for_you | blocked | achieved | abandoned
-    NextTickAt      time.Time  // an agenda item owned by "goal:<id>"
-}
-```
-**Journal:** an append-only record per goal (what was done, what was found, what changed, next intention)
-stored in SQLite and mirrored to `goals/<id>.md` in the workspace so you — and the agent — can read it.
-
-### A goal tick (one agent run)
-1. Started by the goal's agenda item with `RunReason{Kind: goal}`.
-2. Context: goal definition, constraints, the **last N journal entries** (bounded, local-model friendly),
-   relevant memory.
-3. The agent works within the goal's limits (guardrails apply; blocked calls go to remote approval).
-4. It must end with a structured **tick report** (validated, one retry on bad format):
-   `{progress: none|some|done_candidate, summary, findings[], question_for_user?, next_check: <duration or time>, why}`.
-5. The service — not the model — applies it: appends the journal; clamps `next_check` to the goal's
-   min/max interval and schedules it; sends a notice via the attention policy only when there is a
-   finding, a question, or a status change (no "nothing new" messages).
-
-### Finishing and getting stuck
-- `done_candidate` → a verification tick (evaluator-optimizer strategy against `SuccessCheck`) → if it
-  passes, status `waiting_for_you` with "I think this is done — confirm?" You confirm → `achieved`.
-- **Stuck:** K consecutive ticks with `progress: none` → `blocked`, one notice explaining why, ticks stop
-  until you respond.
-- **Deadline** passed or limits exhausted → `paused` with a summary.
-
-### Steering
-- From chat or Telegram (cross-channel continuity): "pause goal flat-hunt", "focus on 2-room flats" →
-  an agent tool `update_goal(id, change)` that appends a **user steering** entry to the journal (the
-  constraints you set are never silently rewritten by the agent).
-- From the UI: goal detail screen (`autonomy-ux-design.md`).
-
-### Event-driven waits
-Where a goal is "tell me when X changes", the agent may attach a `watch` event source
-(`../ARCHIVE/autonomy/event-driven-triggers.md`) to the goal instead of polling with ticks.
-
-## Decisions for the user
-
-| # | Decision | Recommendation |
+| # | Decision | Value |
 |---|---|---|
-| D1 | Default limits for a new goal | ≤ 4 ticks/day, interval 1 h–7 days, 30-day deadline, tools: same as the workspace's unattended profile |
-| D2 | Stuck threshold K | 3 ticks without progress |
-| D3 | Can the agent create goals itself (from a chat)? | It may *propose* a goal; you confirm in one click. Never created silently |
-| D4 | Goal ticks per workspace in parallel | One at a time per workspace (workspace lock already serialises runs) |
+| D1 | Limits of a new goal | 4 ticks a day, interval 1 hour to 7 days, 30-day deadline, 5 live goals per workspace |
+| D2 | Stuck | 3 ticks in a row with no progress: `blocked`, one notice |
+| D3 | The assistant may *propose* a goal in chat (`propose_goal`); it is a `proposed` row the owner confirms or dismisses; never created silently |
+| D4 | One goal tick per workspace at a time | The run lane already serialises a workspace |
+| D5 | Storage | `goals.json`, atomic, like follow-ups; the journal keeps the newest 40 entries of at most 600 characters |
+| D6 | The tick report | A tool, `report_goal_progress` (offered only to a goal's own run). A run that never calls it counts as `progress: none` with its final text as the summary. The service clamps `next_check`, never the model |
+| D7 | A goal run cannot make goals or follow-ups (depth 1) |
+| D8 | Journal text is model text fed to the next tick: framed as data, bounded, wording only in `prompts/templates.go` |
 
-## Phases
+## Slices (one commit each, gates green at each)
 
-### Phase 0 — Tick report contract (pure)
-- Schema, validation, clamping rules; prompt templates for tick and verification (`prompts/templates.go`).
-- **Acceptance:** table tests for parsing/validation/clamping; `go run ./tools/check-complexity/`.
+1. **Timer routing:** `followUpPort.Fire` sends a `goal-` ref to the goal service. Acceptance: test.
+2. **Goal service and store:** states `proposed | active | running | paused | waiting_for_you | blocked | achieved | abandoned | dismissed`; transitions as typed errors; clamping, stuck, deadline, tick-per-day cap, restart recovery. Acceptance: table tests; complexity ≤ 12.
+3. **Runner, report tool, propose tool, prompts, notices, wiring** (`app/goals.go`), tool catalog and capability line. Acceptance: a mock-runner 3-tick test: journal grows, next tick within limits, a finding makes one notice, nothing new makes none.
+4. **HTTP:** `GET/POST /admin/api/goals`, `GET /admin/api/goals/{id}`, `POST /admin/api/goals/{id}/{action}`.
+5. **UI** on the Reminders page (no new route): Goals section, new-goal form, detail with journal, proposals; mobile first, every state, token classes only; Playwright phone screenshot and visual baseline.
+6. **Docs:** SPEC-011 section, ADR, learnings, capability list, this plan's Remaining Work, dist `index.html`.
 
-### Phase 1 — Goal store and journal
-- SQLite tables, journal append, workspace markdown mirror (atomic writes, III.2; jailed path, III.3).
-- **Acceptance:** store tests; mirror file matches journal after restart.
+## Built (2026-12-13, branch `capability-needs-you-says-which-switch`)
+Slices 1 to 6: `core/goals` (service, transitions, tick), `goaltool`, the `goal-` timer routing, the admin API, the Goals section of the Reminders page, SPEC-011 1.12, ADR-0143. Checks: see the PR; the visual run is `e2e/reminders-goals.visual.spec.ts`.
 
-### Phase 2 — Tick execution (needs the agenda plan Phase 3 and D1)
-- Goal-owned agenda items, `RunReason{goal}`, context assembly, tick report application, notices via the
-  attention policy.
-- **Acceptance:** record-replay test of a 3-tick goal with a mock LLM: journal grows, next tick scheduled
-  within limits, a finding produces exactly one notice, "nothing new" produces none.
-
-### Phase 3 — Finish, stuck, deadline (needs D2)
-- Verification tick, `waiting_for_you` confirmation (also via Telegram buttons), stuck and deadline rules.
-- **Acceptance:** tests for each transition; confirmation from a linked Telegram chat resolves the goal.
-
-### Phase 4 — Steering + proposals (needs D3)
-- `update_goal` and `propose_goal` tools; journal steering entries.
-- **Acceptance:** agent-loop tests; constraints unchanged unless the user's steering says so.
-
-### Phase 5 — UI (after `autonomy-ux-design.md` Phase 2)
-- Goal list, new-goal form, goal detail with journal timeline, Today "Active goals"; "make this a goal"
-  from `../automation/chat-to-automation.md`.
-- **Acceptance:** `npm test && npm run build && npm run test:visual`.
-
-### Phase 6 — Docs
-- SPEC-011 (goals), SPEC-010 note (tick strategy use), `docs/api-reference.md`.
-- **Acceptance:** `./scripts/check-agent-harness.sh` green.
-
-## Risks and non-goals
-- **Runaway work or spend** — per-goal limits, the attention policy's autonomy spend cap, stuck detection,
-  and the unattended-run hardening plan.
-- **Small local models producing poor tick reports** — strict schema + one retry; a goal can pin a stronger
-  model for ticks.
-- **Non-goal:** multi-goal planning/prioritisation across goals, sub-goal trees (later, if needed).
-
-## Remaining Work
-All phases (0–6). Phases 2–5 blocked on M1–M3 and the UX design.
+## Remaining Work (deferred on purpose)
+- Verification tick against `SuccessCheck` (evaluator-optimizer): for now a `done_candidate` goes to `waiting_for_you` and the owner confirms in the UI.
+- Telegram buttons to confirm or pause; steering a goal from chat (`update_goal`).
+- Event-driven waits (`watch` sources) instead of polling ticks.
+- Workspace markdown mirror of the journal (`goals/<id>.md`).
+- Today view block. (Built 2026-12-13: "make this a goal" from a chat, SPEC-007 1.32 / SPEC-011 1.13.)

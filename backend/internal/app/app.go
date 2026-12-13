@@ -166,6 +166,8 @@ func New(ctx context.Context, dataMgr *storage.DataManager, logger logging.Logge
 	svc.StartNetauditPresence(ctx)
 	// The attention policy's digest loop: tethered to the app context, idle while no message is held.
 	svc.StartAttention(ctx)
+	// The goals' timer check: one loop, tethered to the app context, that sets a lost timer again.
+	svc.StartGoals(ctx)
 
 	// Start the run scheduler before anything can admit runs (Constitution
 	// II.14: tethered to the app root context).
