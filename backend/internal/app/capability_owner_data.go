@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"llm-proxy/internal/core/capabilities"
@@ -52,7 +53,7 @@ func failedRuns(runs map[string]persistence.RunOutcome, now time.Time) []capabil
 	var out []capabilities.Run
 	for name, run := range runs {
 		if run.Error != "" && now.Sub(run.Timestamp) <= recentWindow {
-			out = append(out, capabilities.Run{Automation: name, At: run.Timestamp})
+			out = append(out, capabilities.Run{Automation: name, At: run.Timestamp, FollowUp: strings.HasPrefix(name, followUpRunPrefix)})
 		}
 	}
 	slices.SortFunc(out, func(a, b capabilities.Run) int { return b.At.Compare(a.At) })

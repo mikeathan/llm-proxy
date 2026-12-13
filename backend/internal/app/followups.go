@@ -116,6 +116,9 @@ func (t followUpTimers) Cancel(ctx context.Context, ref string) error {
 	return t.p.CancelTimer(ctx, ref)
 }
 
+// followUpRunPrefix starts the name a follow-up run is kept under.
+const followUpRunPrefix = "followup-"
+
 // followUpRunner runs a follow-up as one unattended run through the dispatcher's lane, with the grants the chat gave it.
 type followUpRunner struct{ s *AppServices }
 
@@ -127,7 +130,7 @@ func (r followUpRunner) Run(_ context.Context, job followup.Job, done func(follo
 		return followup.ErrGone
 	}
 	return r.s.dispatcher.RunOneOff(automation.OneOff{
-		Workspace: job.Workspace, Name: "followup-" + job.ID, Task: job.Task, Model: job.Model, Tools: job.Tools, Scope: job.Scope,
+		Workspace: job.Workspace, Name: followUpRunPrefix + job.ID, Task: job.Task, Model: job.Model, Tools: job.Tools, Scope: job.Scope,
 		Reason: &models.RunReason{Kind: models.RunReasonFollowUp, Summary: "A follow-up the assistant set for itself", SourceID: job.ID},
 	}, func(res automation.OneOffResult) { done(followup.Outcome{Output: res.Report, Err: res.Err}) })
 }

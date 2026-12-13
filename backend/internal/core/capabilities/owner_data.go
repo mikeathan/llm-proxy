@@ -26,8 +26,11 @@ type Look struct {
 	Note string `json:"note,omitempty"`
 }
 
-// ToAutomations is the Automations page, where a failed run is read.
-const ToAutomations = "automations"
+// ToAutomations is the Automations page, where a failed run is read; ToReminders is the Reminders page, where a failed follow-up is.
+const (
+	ToAutomations = "automations"
+	ToReminders   = "reminders"
+)
 
 // Device is a device the network audit reports as new (netaudit.NewDeviceIsNews): its address, the name the owner gave it (screen only), and
 // when it was first seen.
@@ -47,6 +50,8 @@ type Findings struct {
 type Run struct {
 	Automation string
 	At         time.Time
+	// FollowUp marks a follow-up the assistant set for itself: a one-off run that is not on the Automations page, its failure is read on Reminders.
+	FollowUp bool
 }
 
 // Bounds on what the data adds.
@@ -110,7 +115,11 @@ func newFindingsSay(n int) string {
 func lookOf(f Facts) []Look {
 	var out []Look
 	for _, r := range f.FailedRuns {
-		out = append(out, Look{Text: r.Automation + " failed", To: ToAutomations, Note: when(r.At, f.Now)})
+		l := Look{Text: r.Automation + " failed", To: ToAutomations, Note: when(r.At, f.Now)}
+		if r.FollowUp {
+			l.Text, l.To = "A follow-up failed", ToReminders
+		}
+		out = append(out, l)
 	}
 	if f.Findings != nil && f.Findings.New > 0 {
 		l := Look{Text: fmt.Sprintf("%d new %s in the last audit", f.Findings.New, plural(f.Findings.New, "finding", "findings")), Note: when(f.Findings.At, f.Now)}
