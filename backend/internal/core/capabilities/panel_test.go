@@ -197,3 +197,20 @@ func TestBuildPanel_AskedButNotSetUpIsPlainLines(t *testing.T) {
 		t.Errorf("nothing refused, nothing asked: %+v", got)
 	}
 }
+
+// A refused tool that can be turned on from a screen carries that screen's place, so the line is a way forward and not a dead end. The place is
+// the one the panel's own line for the tool names (Facts.FixTos); a tool with no place, and every other kind of refusal, carries none.
+func TestBuildPanel_AskedLineCarriesWhereTheToolIsTurnedOn(t *testing.T) {
+	f := Facts{Workspace: "ws",
+		Fixes:  map[string]string{"radio_digest": "Turn on the radio sensor."},
+		FixTos: map[string]string{"radio_digest": "guardrails"},
+		Refusals: []models.DraftRefusal{
+			{Tool: "radio_digest", Kind: RefusedToolOff, Count: 3},
+			{Tool: "weather", Kind: RefusedToolOff, Count: 2},
+			{Kind: RefusedSchedule, Count: 1},
+		}}
+	asked := BuildPanel(f).Asked
+	if len(asked) != 3 || asked[0].FixTo != "guardrails" || asked[1].FixTo != "" || asked[2].FixTo != "" {
+		t.Fatalf("asked = %+v", asked)
+	}
+}

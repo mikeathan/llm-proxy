@@ -40,6 +40,8 @@ export const CAPABILITY_DETAILS = 'Details'
 export const capabilityMoreLabel = (n: number) => `${n} more to try`
 // The quiet line above the areas, when something is worth a look (ADR-0101), and its toggle.
 export const capabilityLookLine = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'} worth a look`
+// The quiet line above the areas when something waits on the owner, beside the look line.
+export const capabilityNeedsLine = (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`
 export const CAPABILITY_LOOK_SHOW = 'Show'
 export const CAPABILITY_LOOK_HIDE = 'Hide'
 // A line's off neighbours, folded into one muted row on the home: "1 more is off · Deep check one device".

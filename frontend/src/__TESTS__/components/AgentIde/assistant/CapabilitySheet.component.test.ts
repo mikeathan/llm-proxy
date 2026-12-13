@@ -22,12 +22,55 @@ afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()); document.body.i
 function mountSheet(props: Partial<InstanceType<typeof CapabilitySheet>['$props']> = {}) {
   const w = mount(CapabilitySheet, {
     props: { open: true, panel: PANEL, loading: false, error: '', compact: true, workspaceId: 'ws', ...props },
-    global: { stubs: { Icon: true, teleport: true, RouterLink: { props: ['to'], template: '<a data-test="capability-fix-link"><slot /></a>' } } },
+    global: { stubs: { Icon: true, teleport: true, RouterLink: { props: ['to'], template: '<a :data-test="$attrs[\'data-test\'] ?? \'capability-fix-link\'"><slot /></a>' } } },
     attachTo: document.body,
   })
   mounted.push(w)
   return w
 }
+
+describe('CapabilitySheet: asked lines', () => {
+  it('links an asked line to the screen where its tool is turned on, only when there is one', () => {
+    const w = mountSheet({ panel: { ...PANEL, asked: [{ text: 'Needed radio_digest, which is off', count: 3, fix_to: 'guardrails' }, { text: 'Needed a schedule it could not read', count: 1 }] } })
+    const links = w.get('[data-test="capability-asked"]').findAll('[data-test="capability-asked-link"]')
+    expect(links).toHaveLength(1)
+    expect(links[0]!.text()).toBe('Open guardrails')
+  })
+})
+
+describe('CapabilitySheet: find, needs-you and the header', () => {
+  it('finds an area by its title or summary and then shows every one of its lines', async () => {
+    const w = mountSheet()
+    await w.get('[data-test="capability-find"]').setValue('network')
+    expect(w.findAll('[data-test="capability-area"]')).toHaveLength(1)
+    expect(w.findAll('[data-test="capability-item"]').map((i) => i.text())).toEqual([expect.stringContaining('Scan a device'), expect.stringContaining('Shares checks')])
+    await w.get('[data-test="capability-find"]').setValue('no scan ranges')
+    expect(w.findAll('[data-test="capability-area"]')).toHaveLength(1)
+  })
+
+  it('says how many lines wait on the owner in one quiet line, and Show lists them with their fix link', async () => {
+    const w = mountSheet()
+    const line = w.get('[data-test="capability-needs"]')
+    expect(line.text()).toContain('1 needs you')
+    expect(w.find('[data-test="capability-needs-list"]').exists()).toBe(false)
+    await w.get('[data-test="capability-needs-toggle"]').trigger('click')
+    const list = w.get('[data-test="capability-needs-list"]')
+    expect(list.text()).toContain('Scan a device')
+    expect(list.find('[data-test="capability-fix-link"]').exists()).toBe(true)
+  })
+
+  it('has no needs-you line when nothing waits, and none while searching', async () => {
+    const calm = mountSheet({ panel: { ...PANEL, needs_you: 0, areas: [PANEL.areas[0]!] } })
+    expect(calm.find('[data-test="capability-needs"]').exists()).toBe(false)
+    const w = mountSheet()
+    await w.get('[data-test="capability-find"]').setValue('scan')
+    expect(w.find('[data-test="capability-needs"]').exists()).toBe(false)
+  })
+
+  it('counts what is off in the header too', () => {
+    expect(mountSheet().text()).toContain('2 ready · 1 need you · 1 off')
+  })
+})
 
 describe('CapabilitySheet', () => {
   it('shows what was asked for and could not be set up, folded, only when there is something', () => {
@@ -66,7 +109,7 @@ describe('CapabilitySheet', () => {
   it('finds lines across the areas, opens the areas that match and hides the rest', async () => {
     const w = mountSheet()
     const find = w.get('[data-test="capability-find"]')
-    await find.setValue('scan')
+    await find.setValue('device')
     const areas = w.findAll('[data-test="capability-area"]')
     expect(areas).toHaveLength(1)
     expect((areas[0]!.element as HTMLDetailsElement).open).toBe(true)

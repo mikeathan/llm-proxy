@@ -1,7 +1,7 @@
 ---
 id: ADR-0101
 title: The capability panel's areas come from the tool catalog, its suggestions from the owner's own data, and it opens minimal
-status: proposed
+status: accepted
 date: 2026-12-03
 subsystems: [admin-ui]
 supersedes:
@@ -52,3 +52,6 @@ is described in the plan [feature-builder-discoverability.md](../PLANS/cross-cut
 - **Cards and chips on the home (the first mock).** Rejected by the owner as too noisy.
 - **Read reminders for a count.** Left out: the Reminders stack answers in text, and parsing it is a trap. A typed count needs a stack call
   of its own.
+
+## Amendment 2026-12-12
+Built and merged long ago, so accepted. Two additions that keep the rule "minimal until asked": the **sheet** (never the home, whose 1280x720 fit has broken three times) gets a second quiet line, "N need you · Show", the same pattern as "worth a look", listing the lines that wait on the owner with their fix links; and an `asked` entry whose refused tool has a place to be turned on carries `fix_to`. The panel still grants nothing: every fix is a link to the screen where the owner decides.

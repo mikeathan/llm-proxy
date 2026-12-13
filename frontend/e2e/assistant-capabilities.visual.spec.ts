@@ -105,6 +105,13 @@ test('a roomy screen opens minimal and centred, and opens one area beneath the r
   expect(panel.x + panel.width).toBeGreaterThan(1400)
   expect(panel.width).toBeLessThan(420)
   await lookAt(page, info, 'sheet-desktop')
+  // The sheet (not the home) says what waits on the owner in one quiet line; Show lists it with its fix link, inside the panel.
+  await expect(sheet.locator('[data-test="capability-needs"]')).toContainText('1 needs you')
+  await sheet.locator('[data-test="capability-needs-toggle"]').click()
+  await expect(sheet.locator('[data-test="capability-needs-list"] [data-test="capability-fix-link"]')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'sheet-desktop-needs')
+  await expect(page.locator('[data-test="chat-empty"] [data-test="capability-needs"]')).toHaveCount(0)
 })
 
 // The owner's report (2026-12-01): on a laptop the empty chat scrolled. The home must fit the chat area on the default desktop and on a

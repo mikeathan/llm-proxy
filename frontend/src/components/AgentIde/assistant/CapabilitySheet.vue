@@ -5,6 +5,9 @@ import BaseButton from '../../common/buttons/BaseButton.vue'
 import Icon from '../../icons/Icon.vue'
 import CapabilityItems from './CapabilityItems.vue'
 import CapabilityLook from './CapabilityLook.vue'
+import { RouterLink } from 'vue-router'
+import CapabilityNeeds from './CapabilityNeeds.vue'
+import { CAPABILITY_FIX_LABEL, capabilityFixRoute } from '../../../utils/capabilities'
 import {
   CAPABILITY_AREA_ICON,
   CAPABILITY_AREA_ICON_FALLBACK,
@@ -42,6 +45,7 @@ const keepFocus = (e: KeyboardEvent) => keepFocusInside(dialog.value, e)
 // The find box. The panel is a few dozen lines, so matching runs on each key press without a delay.
 const query = ref('')
 const needle = computed(() => query.value.trim().toLowerCase())
+const hasText = (q: string, ...texts: (string | undefined)[]) => texts.some((t) => !!t && t.toLowerCase().includes(q))
 function matches(item: CapabilityItem, q: string): boolean {
   const hints = (item.more ?? []).flatMap((m) => [m.say, m.note])
   return [item.label, item.try, item.detail, item.fix, ...hints].some((t) => !!t && t.toLowerCase().includes(q))
@@ -50,11 +54,14 @@ const shownAreas = computed<CapabilityArea[]>(() => {
   const areas = props.panel?.areas ?? []
   const q = needle.value
   if (!q) return areas
-  return areas.map((a) => ({ ...a, items: a.items.filter((i) => matches(i, q)) })).filter((a) => a.items.length > 0)
+  // An area that matches by its own name or summary shows all its lines ("network" finds the Network area); otherwise only the lines that match.
+  return areas.map((a) => (hasText(q, a.title, a.summary) ? a : { ...a, items: a.items.filter((i) => matches(i, q)) })).filter((a) => a.items.length > 0)
 })
+// The lines that wait on the owner, from every area, for the one quiet line above the areas.
+const needsYou = computed<CapabilityItem[]>(() => (props.panel?.areas ?? []).flatMap((a) => a.items.filter((i) => i.status === 'needs_you')))
 const readyIn = (a: CapabilityArea) => (a.items ?? []).filter((i) => i.status === 'ready').length
 const waitsIn = (a: CapabilityArea) => (a.items ?? []).some((i) => i.status === 'needs_you')
-const summary = computed(() => (props.panel ? `${props.panel.ready} ready · ${props.panel.needs_you} need you` : ''))
+const summary = computed(() => (props.panel ? `${props.panel.ready} ready · ${props.panel.needs_you} need you${props.panel.off ? ` · ${props.panel.off} off` : ''}` : ''))
 
 watch(
   () => props.open,
@@ -107,6 +114,7 @@ watch(
               data-test="capability-find"
             />
             <CapabilityLook v-if="!needle" :items="panel.look ?? []" @use="useLine" @navigate="emit('close')" />
+            <CapabilityNeeds v-if="!needle" :items="needsYou" :workspace-id="workspaceId" @use="useLine" @navigate="emit('close')" />
             <p v-if="needle && !shownAreas.length" role="status" class="m-0 text-muted" data-test="capability-find-none">{{ capabilityFindNone(query.trim()) }}</p>
             <details v-for="area in shownAreas" :key="area.id" :open="!!needle" class="capability-area" data-test="capability-area">
               <summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3 py-2">
@@ -129,7 +137,10 @@ watch(
               <div class="flex flex-col gap-2 px-3 pb-3">
                 <p class="m-0 text-[length:var(--text-small)] text-muted">{{ CAPABILITY_ASKED_HINT }}</p>
                 <ul class="m-0 flex list-none flex-col gap-1 p-0">
-                  <li v-for="a in panel.asked" :key="a.text" class="flex justify-between gap-3 text-[length:var(--text-small)]"><span class="text-secondary">{{ a.text }}</span><span class="font-mono text-muted">×{{ a.count }}</span></li>
+                  <li v-for="a in panel.asked" :key="a.text" class="flex flex-wrap items-baseline justify-between gap-x-3 text-[length:var(--text-small)]">
+                    <span class="text-secondary">{{ a.text }}</span><span class="font-mono text-muted">×{{ a.count }}</span>
+                    <RouterLink v-if="a.fix_to" :to="capabilityFixRoute(a.fix_to, workspaceId)" class="inline-flex min-h-11 w-full items-center text-accent-info-text underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2" data-test="capability-asked-link" @click="emit('close')">{{ CAPABILITY_FIX_LABEL[a.fix_to] }}</RouterLink>
+                  </li>
                 </ul>
               </div>
             </details>

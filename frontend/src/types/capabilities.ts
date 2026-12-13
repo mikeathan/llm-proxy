@@ -57,4 +57,6 @@ export interface CapabilityPanel {
 export interface CapabilityAsked {
   text: string
   count: number
+  /** Where the refused tool is turned on, when there is a screen for it. */
+  fix_to?: CapabilityFixTo
 }
