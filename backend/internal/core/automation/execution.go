@@ -56,7 +56,9 @@ func (d *Dispatcher) runContext(ctx context.Context, entry *AutomationEntry) (co
 }
 
 func (d *Dispatcher) executeAutomation(ctx context.Context, entry *AutomationEntry, recordingRefOverride string) error {
-	_, err := d.runAutomation(ctx, entry, recordingRefOverride)
+	d.beforeRun(entry)
+	resp, err := d.runAutomation(ctx, entry, recordingRefOverride)
+	d.afterRun(entry, resp, err)
 	return err
 }
 
@@ -111,7 +113,7 @@ func (d *Dispatcher) runAutomation(ctx context.Context, entry *AutomationEntry, 
 		recordingRef = recordingRefOverride
 	}
 	ledger := d.seenLedger(entry)
-	task := d.withJournal(entry, withSeenHint(entry, taskContent, ledger))
+	task := d.withJournal(entry, withInboxHint(entry, withSeenHint(entry, taskContent, ledger)))
 	req := newExecuteRequest(entry, state, task, recordingRef)
 
 	resp, err = d.executor.Execute(stratCtx, req)

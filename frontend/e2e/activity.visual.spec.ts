@@ -25,7 +25,7 @@ async function open(page: Page) {
 test('Activity lists every run, newest first, a failed one marked', async ({ page }) => {
   await open(page)
   await expect(page.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible()
-  await expect(page.getByText('The local model would not start').first()).toBeVisible()
+  await expect(page.getByText('The local model would not start').filter({ visible: true }).first()).toBeVisible()
   await expectNoSidewaysScroll(page)
   await expect(page).toHaveScreenshot('activity.png', { fullPage: true })
 })

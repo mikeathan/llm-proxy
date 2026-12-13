@@ -23,6 +23,8 @@ type RunOptions struct {
 	// ScanTarget points a network audit at one device for this run only, keeping the audit's own depth, ports and
 	// checks. It is one IP address; the saved settings are never changed.
 	ScanTarget string
+	// Reason records why an event trigger started the run (an automation that finished, files that arrived); it goes to the run history and never into the prompt.
+	Reason *models.RunReason
 }
 
 // Errors a trigger returns for options it refuses.
@@ -46,13 +48,18 @@ func (o RunOptions) validateFor(entry *AutomationEntry) error {
 
 // applyTo returns the entry this run executes: the entry itself, or a copy whose scan settings aim at ScanTarget.
 func (o RunOptions) applyTo(entry *AutomationEntry) *AutomationEntry {
-	if o.ScanTarget == "" || entry.Scan == nil {
+	if o.Reason == nil && (o.ScanTarget == "" || entry.Scan == nil) {
 		return entry
 	}
-	scan := *entry.Scan
-	scan.Targets = []string{o.ScanTarget}
 	run := *entry
-	run.Scan = &scan
+	if o.ScanTarget != "" && entry.Scan != nil {
+		scan := *entry.Scan
+		scan.Targets = []string{o.ScanTarget}
+		run.Scan = &scan
+	}
+	if o.Reason != nil {
+		run.Reason = o.Reason
+	}
 	return &run
 }
 

@@ -7,6 +7,7 @@ import { useAskPanel } from "../../composables/ui/useAskPanel"
 import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
 import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { ROUTE_NAMES } from "../../types/routes"
+import { keepFocusInside } from "../../utils/ui/keepFocusInside"
 
 // The assistant beside any page (plan frontend-redesign-v2, V2): a column on a wide
 // screen, a full-screen dialog on a narrow one. It talks to the workspace last used
@@ -29,6 +30,11 @@ const visible = computed(() => open.value && !!lastWorkspace.value && !onAssista
 const resumeId = ref<string | null>(null)
 const chat = ref<InstanceType<typeof AssistantChat> | null>(null)
 let opener: HTMLElement | null = null
+
+// The phone's panel is a modal dialog (aria-modal): Tab must not leave it for the page behind. The wide column is a landmark beside the page, so Tab flows on.
+function onTab(event: KeyboardEvent) {
+  if (isMobile.value) keepFocusInside(event.currentTarget instanceof HTMLElement ? event.currentTarget : null, event)
+}
 
 // On the Assistant page the panel is never open, whichever way it got asked to be.
 watch([open, onAssistantPage], ([isOpen, onPage]) => {
@@ -73,6 +79,7 @@ watch(
     aria-label="Assistant"
     :class="isMobile ? 'fixed inset-0 z-50 bg-canvas' : 'sticky top-0 h-screen w-[28rem] max-w-[45vw] flex-none bg-surface-raised'"
     @keydown.escape="hide"
+    @keydown.tab="onTab"
   >
     <AssistantChat ref="chat" variant="panel" :workspace-id="lastWorkspace" :conversation-id="resumeId" @close="hide" />
   </aside>

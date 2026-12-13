@@ -1,9 +1,9 @@
 ---
 id: SPEC-004
 title: Memory System
-version: "3.14"
+version: "3.15"
 status: stable
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 constitution_references: [II.12]
 related_specs: [SPEC-001, SPEC-006]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **3.15 (2026-12-12)** — **Repeated facts** (ADR-0141). `GET …/duplicates` and `POST …/archive-duplicates` propose and archive the copies of a fact said more than once; the archive and its undo are the stale sweep's. No model is asked; the kept fact is never moved.
 - **3.14 (2026-12-11)** — §4 Hot Memory Injection: the `<memory>` block is frozen **per conversation**, not per run (ADR-0135). The first run hands its snapshot back (`Agent.MemorySnapshot()`); the chat service keeps it on the session (`models.AssistantSession.Memory`, JSON key `memory`: block, `taken_at`, the facts shown with their stamps). Later runs carry the block unchanged and the run's user message ends with a "Memory changes since this chat began" note for facts saved, edited or removed since; a fresh snapshot replaces it past six changes, 900 characters, or the run's cap. Before, any save or use count between turns changed the head system message and the next request was a full re-read.
 - **3.13 (2026-12-06)** — §4.1 Query and §4.2 credit: recall no longer returns a fact on one chance word. `RecallQuery` drops one- and two-digit numbers ("12" matched "2026-12-05") and the words `time`/`times` (stemmed to `time`, in every `time_scope` fact); `recallFacts` searches 30 candidates and `Store.RecallOverlap` keeps the facts within one shared query word of the best match (the best always stays: an absolute two-word floor lost 5 of the eval's 9 recallable targets). Index credit's evidence now includes the system prompt and the descriptions of every tool of the run, whose words ("dashboard", "panel") the model uses without memory.
 - **3.12 (2026-12-06)** — §4.1 Query: recall searches **what the user typed**. The run's user message carries model-only notes (the local-time note, the helpers note, each opening with `prompts.ContextNotePrefix`); `recallFacts` cuts the message at the first one (`prompts.StripContextNotes`) before building the query. Before, the time note's words ("Saturday", "Dec", "2026", "days", "dates") matched facts, so every chat turn recalled three unrelated facts and counted them as used. `recallAnchor` stays the full message: `injectRecall` finds the request copy by it, and index credit treats the notes as evidence the model saw.

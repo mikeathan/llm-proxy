@@ -37,7 +37,7 @@ describe('useAutomationForm', () => {
     const f = useAutomationForm(ref(AUTO), fetchFiles)
     expect(f.selectedWorkspace.value).toBe('ws')
     expect(f.form.value).toEqual({
-      name: 'nightly', triggerType: 'cron', triggerValue: '0 7 * * *', taskFile: 'jobs/nightly.md',
+      name: 'nightly', triggerType: 'cron', triggerValue: '0 7 * * *', triggerEvery: '', taskFile: 'jobs/nightly.md',
       strategy: 'persistent', model: 'gpt-5', loopStrategy: 'react', networkGrant: 'lan', memoryMode: 'on',
       notifyConnector: '', notifyDedup: false, notifyDedupDays: '', notifySendEmpty: false, skipIfBusy: false, journal: false, profile: '',
       allowedTools: ['network_findings'],

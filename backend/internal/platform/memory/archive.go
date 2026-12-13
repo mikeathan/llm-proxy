@@ -96,15 +96,21 @@ type ArchiveResult struct {
 // propose now (used since, edited, hot, pinned, another workspace's) is skipped, so a stale review screen cannot retire
 // a fact that has become useful. Nothing is deleted: RestoreArchived undoes it.
 func (s *Store) ArchiveStale(ctx context.Context, wsID string, ids []int64, now time.Time) (string, ArchiveResult, error) {
-	res := ArchiveResult{Archived: []int64{}, Skipped: []int64{}}
 	props, err := s.StaleProposals(ctx, wsID, now)
 	if err != nil {
-		return "", res, err
+		return "", ArchiveResult{Archived: []int64{}, Skipped: []int64{}}, err
 	}
 	eligible := map[int64]string{}
 	for _, p := range props {
 		eligible[p.ID] = p.Reason
 	}
+	return s.archiveEligible(ctx, wsID, ids, now, eligible)
+}
+
+// archiveEligible moves the asked ids that appear in eligible (id to the reason recorded) under one new run id; every other id is
+// skipped. Both reviewed sweeps (stale, duplicates) end here, so the move, the run and the undo are the same for each.
+func (s *Store) archiveEligible(ctx context.Context, wsID string, ids []int64, now time.Time, eligible map[int64]string) (string, ArchiveResult, error) {
+	res := ArchiveResult{Archived: []int64{}, Skipped: []int64{}}
 	run, err := newArchiveRun()
 	if err != nil {
 		return "", res, err

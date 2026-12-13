@@ -8,6 +8,7 @@ import type {
   GlobalActiveRunsResponse,
 } from '../../types/assistant'
 import type { MemorySuggestion } from '../../types/memory'
+import type { AutomationDraftResponse } from '../../types/setup'
 import { API_ENDPOINTS } from '../../constants/api'
 import { apiFetch } from '../httpClient'
 
@@ -68,6 +69,17 @@ export class AssistantService {
     }
     const data = await res.json() as { suggestions?: MemorySuggestion[] }
     return data.suggestions ?? []
+  }
+
+  // Drafts an automation from a finished chat (its tool work, least-privilege defaults, one model call for the task text).
+  // Writes nothing. A failure carries the backend's own sentence.
+  static async draftAutomation(workspaceId: string, sessionId: string): Promise<AutomationDraftResponse> {
+    const res = await apiFetch(`/admin/api/conversation/sessions/${workspaceId}/${sessionId}/automation-draft`, { method: 'POST' })
+    if (!res.ok) {
+      const body = await res.json().catch(() => null) as { error?: string } | null
+      throw new Error(body?.error || `The draft failed (${res.status}).`)
+    }
+    return res.json()
   }
 
   static async deleteSession(workspaceId: string, sessionId: string): Promise<void> {

@@ -176,6 +176,14 @@ describe('GlobalSettings', () => {
       expect(last().attention).not.toHaveProperty('budget')
     })
 
+    it('saves the presence window, and drops it when emptied', async () => {
+      const { w, last } = mountGlobal({ attention: { enabled: true } })
+      await w.get('[data-test="attention-presence"]').setValue(45)
+      expect(last().attention).toEqual({ enabled: true, presence_minutes: 45 })
+      await w.get('[data-test="attention-presence"]').setValue(0)
+      expect(last().attention).not.toHaveProperty('presence_minutes')
+    })
+
     it('says which zone the times are in: UTC until a Reminders timezone is set', () => {
       expect(mountGlobal().w.get('[data-test="attention-fields"]').text()).toMatch(/Times are in UTC/)
       expect(mountGlobal({ reminders: { timezone: 'Europe/London' } }).w.get('[data-test="attention-fields"]').text()).toMatch(/Times are in Europe\/London/)

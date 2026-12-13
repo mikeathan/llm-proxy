@@ -347,3 +347,23 @@ describe('ChatInput slash commands', () => {
     expect(w.find('[data-test="slash-helper"]').exists()).toBe(false)
   })
 })
+
+describe('Automate', () => {
+  it('asks to draft an automation from the chat, and only when there is a saved chat to draft from', async () => {
+    const w = mountInput()
+    await w.get('[data-test="tools-automate"]').trigger('click')
+    expect(w.emitted('automate')).toHaveLength(1)
+    const none = mountInput('', false, false)
+    expect(none.get('[data-test="tools-automate"]').attributes('disabled')).toBeDefined()
+  })
+})
+
+describe('Automate on a failed chat', () => {
+  it('is off, and says why', async () => {
+    const w = mount(ChatInput, { props: { loading: false, inputMessage: '', canReview: true, automateBlocked: 'The last turn of this chat failed. Run it again first.' }, global: { stubs: { Icon: true, teleport: true } }, attachTo: document.body })
+    mounted.push(w)
+    const b = w.get('[data-test="tools-automate"]')
+    expect(b.attributes('disabled')).toBeDefined()
+    expect(b.attributes('title')).toContain('failed')
+  })
+})

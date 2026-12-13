@@ -4,7 +4,7 @@ date: 2026-12-05
 last_reviewed: 2026-12-05
 related_specs: [SPEC-003, SPEC-006, SPEC-008]
 constitution_references: [I.1, I.2, I.3, II.2, II.14, III.6, IV.1, IV.6, V.1, V.2]
-related_plans: [sources-and-panels.md, household-signals-layer-handoff-2026-12-05.md, ../autonomy/event-driven-triggers.md]
+related_plans: [sources-and-panels.md, household-signals-layer-handoff-2026-12-05.md, ../ARCHIVE/autonomy/event-driven-triggers.md]
 evidence: Read 2026-12-05 - nodeherder specs/034, specs/035 (spec, provider-research, adr-002), backend/internal/integrations (11,378 non-test lines), backend/configs/integrations/*/*.yaml; llm-proxy core/weather (registry.go, service.go, 1,076 non-test lines), stackport/weather.go, stackport/fetch.go (1 MiB body cap), models/config.go WeatherConfig, constants/settings.ts, ADR-0035/0069/0092/0098. Live: whenisbins.com home, terms and privacy pages (2026-12-05). Also read: CONSTITUTION.md sections I to V, docs/learnings/mcp.md and platform.md (weather, nodeherder), the archived connector-system plan (outbound notification connectors, unrelated), event-driven-triggers.md (proposed, nothing built). Not verified: Fuel Finder query shape, Met Office Warnings subscription terms, any keyless UK warnings feed, nodeherder service-token access to /api/integrations/*.
 ---
 

@@ -197,6 +197,17 @@ func validateSchedulable(auto *models.Automation) error {
 	return nil
 }
 
+// validateAfterChain refuses a trigger that would make automations follow each other in a loop or in too long a chain, against the automations stored now.
+func validateAfterChain(stored *models.WorkspaceConfig, auto *models.Automation) error {
+	if stored == nil {
+		return nil
+	}
+	if err := automation.CheckAfterChain(stored.Automations, auto); err != nil {
+		return fmt.Errorf("invalid trigger: %w", err)
+	}
+	return nil
+}
+
 // validateMemoryMode accepts an explicit override or empty (inherit the global default).
 func validateMemoryMode(field string, mode models.MemoryMode) error {
 	if mode != models.MemoryModeInherit && !mode.Valid() {
@@ -236,6 +247,8 @@ type AutomationInfo struct {
 	Strategy     string `json:"strategy"`
 	Trigger      string `json:"trigger"`
 	TriggerValue string `json:"trigger_value,omitempty"`
+	// TriggerEvery is how often a watch trigger looks at its address.
+	TriggerEvery string `json:"trigger_every,omitempty"`
 	Model        string `json:"model,omitempty"`
 	LoopStrategy string `json:"loop_strategy,omitempty"`
 	RecordingRef string `json:"recording_ref,omitempty"`
@@ -294,6 +307,7 @@ func (h *DispatcherHandlers) ListAutomations(w http.ResponseWriter, r *http.Requ
 			Name:         entry.Name,
 			Trigger:      string(entry.Trigger.Type()),
 			TriggerValue: entry.Trigger.Value(),
+			TriggerEvery: automation.TriggerEvery(entry.Trigger),
 			TaskFile:     entry.TaskFile,
 			Strategy:     entry.Strategy.Name(),
 			Model:        entry.Model,
@@ -796,7 +810,7 @@ func (h *DispatcherHandlers) UpdateAutomation(w http.ResponseWriter, r *http.Req
 	}
 
 	stored, _ := h.workspace.GetConfig(workspaceID) // unreadable: nothing is stored to tolerate
-	if err := errors.Join(h.validateAutomation(&auto), h.validateAutomationProfile(&auto, automationName, stored), validateSchedulable(&auto)); err != nil {
+	if err := errors.Join(h.validateAutomation(&auto), h.validateAutomationProfile(&auto, automationName, stored), validateSchedulable(&auto), validateAfterChain(stored, &auto)); err != nil {
 		respondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -853,7 +867,8 @@ func (h *DispatcherHandlers) CreateAutomation(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if err := errors.Join(h.validateAutomation(&auto), h.validateAutomationProfile(&auto, "", nil), validateSchedulable(&auto)); err != nil {
+	stored, _ := h.workspace.GetConfig(workspaceID)
+	if err := errors.Join(h.validateAutomation(&auto), h.validateAutomationProfile(&auto, "", nil), validateSchedulable(&auto), validateAfterChain(stored, &auto)); err != nil {
 		respondError(w, http.StatusBadRequest, err.Error())
 		return
 	}

@@ -255,6 +255,27 @@ async function clearLog() {
           </EmptyState>
           <EmptyState v-else title="No runs yet" body="Automation runs appear here as they finish." />
         </template>
+        <!-- A phone reads a run at a glance: the automation and when, then the outcome, time taken and model; the rest is in the drawer a tap opens. -->
+        <template #mobile-row="{ row }">
+          <div data-test="activity-run-row" class="flex min-w-0 flex-col gap-1 py-1 text-left">
+            <div class="flex min-w-0 items-baseline justify-between gap-3">
+              <RouterLink
+                v-if="automationTarget(row)"
+                :to="automationTarget(row)!"
+                :aria-label="`Open automation ${row.automation_name}`"
+                class="min-w-0 truncate font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2"
+              >{{ row.automation_name }}</RouterLink>
+              <span v-else class="min-w-0 truncate font-semibold text-primary">{{ row.automation_name }}</span>
+              <time :datetime="row.timestamp" :title="formatAbsoluteTime(row.timestamp)" class="flex-none whitespace-nowrap font-mono text-[length:var(--text-small)] text-muted">{{ formatRelativeTime(row.timestamp) }}</time>
+            </div>
+            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--text-small)] text-muted">
+              <StatusTag v-bind="runOutcomeTag(row)" />
+              <span class="font-mono tabular-nums">{{ formatDuration(row.duration_ms) }}</span>
+              <span class="min-w-0 truncate">· {{ row.model || "default" }}</span>
+            </div>
+            <span v-if="row.error" class="block truncate font-mono text-[length:var(--text-micro)] text-state-error">{{ row.error }}</span>
+          </div>
+        </template>
         <template #cell-finished="{ row }">
           <time :datetime="row.timestamp" :title="formatAbsoluteTime(row.timestamp)" class="whitespace-nowrap font-mono text-[length:var(--text-small)] text-muted">{{ formatRelativeTime(row.timestamp) }}</time>
         </template>

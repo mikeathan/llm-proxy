@@ -4,7 +4,7 @@ date: 2026-10-04
 last_reviewed: 2026-12-12
 related_specs: [SPEC-007, SPEC-001, SPEC-009, SPEC-003]
 constitution_references: [II.2, II.10, II.13, II.14, III.2, III.3, IV.1, IV.2, V.2, V.3]
-related_plans: [../../autonomy/autonomy-roadmap.md, ../../autonomy/attention-policy.md, ../../autonomy/standing-goals.md, ../../autonomy/event-driven-triggers.md, ../../autonomy/autonomy-ux-design.md]
+related_plans: [../../autonomy/autonomy-roadmap.md, ../../autonomy/attention-policy.md, ../../autonomy/standing-goals.md, event-driven-triggers.md, ../../autonomy/autonomy-ux-design.md]
 ---
 
 # Agenda — Reminders and Self-Scheduled Follow-ups (milestone M1)

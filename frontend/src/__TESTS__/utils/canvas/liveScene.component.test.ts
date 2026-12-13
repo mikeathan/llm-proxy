@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Vector3 } from 'three'
 
 const { made, FakeGl } = vi.hoisted(() => {
-  const made: { domElement: HTMLCanvasElement; renders: number; loop: (() => void) | null; disposed: boolean }[] = []
+  const made: { camera?: import('three').PerspectiveCamera; domElement: HTMLCanvasElement; renders: number; loop: (() => void) | null; disposed: boolean }[] = []
   class FakeGl {
     domElement = document.createElement('canvas')
     renders = 0
@@ -10,7 +11,8 @@ const { made, FakeGl } = vi.hoisted(() => {
     setPixelRatio() {}
     setSize() {}
     setClearColor() {}
-    render() { this.renders++ }
+    camera?: import('three').PerspectiveCamera
+    render(_world: unknown, camera?: import('three').PerspectiveCamera) { this.renders++; this.camera = camera }
     setAnimationLoop(fn: (() => void) | null) { this.loop = fn }
     dispose() { this.disposed = true }
     disposed = false
@@ -177,6 +179,15 @@ describe('startLive', () => {
     made[made.length - 1]!.loop?.()
     expect(made[made.length - 1]!.loop).toBeNull()
     still.end()
+  })
+  it('looks down on the framed centre, a hair off vertical, and stops turning by itself', () => {
+    const view = startLive(host(), scene, true, () => {})!
+    view.top()
+    const camera = made[0]!.camera!
+    expect(Math.abs(camera.getWorldDirection(new Vector3()).y)).toBeGreaterThan(0.999)
+    expect(Number.isFinite(camera.position.x + camera.position.y + camera.position.z)).toBe(true)
+    made[0]!.loop?.()
+    view.end()
   })
   it('stops listening for the wheel when it ends', () => {
     const h = host()

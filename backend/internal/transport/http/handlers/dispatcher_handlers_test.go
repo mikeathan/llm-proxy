@@ -1339,8 +1339,14 @@ func TestCreateAutomation_RejectsAnUnschedulableTrigger(t *testing.T) {
 		{"six-field cron", `{"type":"cron","value":"*/10 * * * * *"}`},
 		{"garbage cron", `{"type":"cron","value":"every day"}`},
 		{"bad interval", `{"type":"interval","value":"soon"}`},
-		{"unknown type", `{"type":"file","value":"x"}`},
+		{"unknown type", `{"type":"bogus","value":"x"}`},
 		{"no trigger", `{"type":"","value":""}`},
+		{"file outside the workspace", `{"type":"file","value":"/etc/*"}`},
+		{"file stepping out", `{"type":"file","value":"../x/*.pdf"}`},
+		{"watch on plain http", `{"type":"watch","value":"http://example.com","every":"30m"}`},
+		{"watch too often", `{"type":"watch","value":"https://example.com","every":"1m"}`},
+		{"after nothing", `{"type":"after","value":""}`},
+		{"after itself", `{"type":"after","value":"a"}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1369,6 +1375,31 @@ func TestCreateAutomation_RejectsAnUnschedulableTrigger(t *testing.T) {
 				t.Errorf("a refused automation was kept: config=%v registered=%v", cfg.Automations, td.registered)
 			}
 		})
+	}
+}
+
+// An event trigger that would close a loop with an automation already stored is refused with a 400 before anything is saved.
+func TestCreateAutomation_RejectsAnAfterLoop(t *testing.T) {
+	tmp := t.TempDir()
+	mgr := persistence.NewWorkspaceManager(storage.NewPathResolver(tmp, tmp, tmp))
+	stored := &models.WorkspaceConfig{Automations: []*models.Automation{
+		{Name: "x", TaskFile: "x.md", Trigger: models.TriggerConfig{Type: models.TriggerAfter, Value: "y"}},
+	}}
+	if err := mgr.WriteConfig("ws", stored); err != nil {
+		t.Fatal(err)
+	}
+	td := &testDispatcher{mgr: mgr}
+	h := NewDispatcherHandlers(td, NewWorkspaceService(mgr), logging.NewNopLogger())
+	body := `{"name":"y","task_file":"y.md","trigger":{"type":"after","value":"x:failed"}}`
+	req := httptest.NewRequest("POST", "/admin/api/dispatcher/workspaces/ws/automations", strings.NewReader(body))
+	req.SetPathValue(models.WorkspaceIDParam, "ws")
+	rr := httptest.NewRecorder()
+	h.CreateAutomation(rr, req)
+	if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "loop") {
+		t.Fatalf("status = %d, body %s; want a 400 naming the loop", rr.Code, rr.Body.String())
+	}
+	if cfg, _ := mgr.ReadConfig("ws"); len(cfg.Automations) != 1 {
+		t.Errorf("a refused automation was kept: %v", cfg.Automations)
 	}
 }
 

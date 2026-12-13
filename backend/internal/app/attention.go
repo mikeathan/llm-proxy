@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"llm-proxy/internal/core/attention"
 	"llm-proxy/internal/core/automation"
@@ -36,6 +37,7 @@ func (c *Container) initAttention(s *AppServices) {
 		return
 	}
 	s.attention = svc
+	s.presence = attention.NewPresence(time.Now)
 	s.AppCtx.AfterFactoryReset("Your held messages", func() error {
 		if err := svc.Reset(); err != nil {
 			return err
@@ -95,10 +97,25 @@ func (s *AppServices) attentionSend(ctx context.Context, d attention.Delivery) e
 	if d.ByName {
 		return sendByName(ctx, comm, d)
 	}
+	if routed, ok := s.presence.Route(d, s.presenceWindow(), func(name string) bool { _, found := comm.GetByName(name); return found }); ok {
+		if err := sendByName(ctx, comm, routed); err == nil {
+			return nil
+		}
+		// The channel the owner last used could not take it: every connector, as before the routing.
+	}
 	if d.Plain {
 		return comm.NotifyAllPlain(ctx, d.Body, d.Connector)
 	}
 	return comm.NotifyAll(ctx, d.Body, d.Connector)
+}
+
+// presenceWindow is how long a connector the owner wrote from counts as present; zero while the policy or the routing is off.
+func (s *AppServices) presenceWindow() time.Duration {
+	a := s.AppCtx.GetSettings().Attention
+	if a == nil || !a.Enabled {
+		return 0
+	}
+	return time.Duration(a.PresenceMinutes) * time.Minute
 }
 
 func sendByName(ctx context.Context, comm *tools.CommunicationTools, d attention.Delivery) error {

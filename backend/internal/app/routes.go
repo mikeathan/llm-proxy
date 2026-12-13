@@ -229,6 +229,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.ConnectorTest = &handlers.ConnectorTestHandler{Registry: s.AppCtx.GetRegistry, CommTools: commTools}
 	hs.Webhook = &handlers.WebhookHandler{
 		Activity:         webhookActivity,
+		OwnerSeen:        func(name string) { s.presence.Note(name) },
 		Commands:         registry,
 		Registry:         s.AppCtx.GetRegistry,
 		Persistence:      s.Persistence(),
@@ -454,6 +455,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Delete("/admin/api/conversation/sessions/{"+models.WorkspaceIDParam+"}", hs.Assistant.DeleteAllSessions, jsonMethodNotAllowed)
 	router.Patch("/admin/api/conversation/sessions/{"+models.WorkspaceIDParam+"}/{session}", hs.Assistant.RenameSession, jsonMethodNotAllowed)
 	router.Post("/admin/api/conversation/sessions/{"+models.WorkspaceIDParam+"}/{session}/memory-review", hs.Assistant.ReviewMemories, jsonMethodNotAllowed)
+	router.Post("/admin/api/conversation/sessions/{"+models.WorkspaceIDParam+"}/{session}/automation-draft", hs.Assistant.DraftAutomation, jsonMethodNotAllowed)
 	router.Get("/admin/api/workspaces/{"+models.WorkspaceIDParam+"}/active-runs", hs.ActiveRuns.ServeHTTP, jsonMethodNotAllowed)
 	// Workspace-independent lane state for the always-visible header indicator.
 	router.Get("/admin/api/active-runs", hs.ActiveRuns.ServeGlobalHTTP, jsonMethodNotAllowed)
@@ -592,6 +594,8 @@ func buildRouter(hs *HandlerSet) http.Handler {
 		router.Get("/admin/api/memory/{"+models.WorkspaceIDParam+"}/stale", hs.Memory.ListStale, jsonMethodNotAllowed)
 		router.Get("/admin/api/memory/{"+models.WorkspaceIDParam+"}/archived", hs.Memory.ListArchived, jsonMethodNotAllowed)
 		router.Post("/admin/api/memory/{"+models.WorkspaceIDParam+"}/archive", hs.Memory.ArchiveStale, jsonMethodNotAllowed)
+		router.Get("/admin/api/memory/{"+models.WorkspaceIDParam+"}/duplicates", hs.Memory.ListDuplicates, jsonMethodNotAllowed)
+		router.Post("/admin/api/memory/{"+models.WorkspaceIDParam+"}/archive-duplicates", hs.Memory.ArchiveDuplicates, jsonMethodNotAllowed)
 		router.Post("/admin/api/memory/{"+models.WorkspaceIDParam+"}/keep", hs.Memory.KeepFacts, jsonMethodNotAllowed)
 		router.Post("/admin/api/memory/{"+models.WorkspaceIDParam+"}/archive/restore", hs.Memory.RestoreArchived, jsonMethodNotAllowed)
 		router.Get("/admin/api/memory/{"+models.WorkspaceIDParam+"}/export", hs.Memory.ExportMemory, jsonMethodNotAllowed)

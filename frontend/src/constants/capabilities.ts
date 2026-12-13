@@ -44,3 +44,6 @@ export const CAPABILITY_LOOK_SHOW = 'Show'
 export const CAPABILITY_LOOK_HIDE = 'Hide'
 // A line's off neighbours, folded into one muted row on the home: "1 more is off · Deep check one device".
 export const capabilityOffLine = (labels: string[]) => `${labels.length} more ${labels.length === 1 ? 'is' : 'are'} off · ${labels.join(', ')}`
+
+// Why "Automate" is off for a chat whose last turn failed.
+export const AUTOMATE_FAILED_CHAT = 'The last turn of this chat failed. Run it again first.'

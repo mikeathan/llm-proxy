@@ -5,12 +5,14 @@ import type { NavEntry, NavId, NavItem } from "../../types/routes"
 import { useShellNavigation } from "../../composables/ui/useShellNavigation"
 import Icon from "../icons/Icon.vue"
 import NotificationDot from "../common/NotificationDot.vue"
+import { arrowFocus } from "../../utils/ui/arrowFocus"
+import { trapTab } from "../../utils/ui/keepFocusInside"
 
 // The phone's navigation (plan frontend-redesign-v2, V6): four tabs within thumb's
 // reach — Assistant, Workspace, Automations, Reminders — and More, a sheet for the
 // rest. Built from the same navigation as the sidebar, so they cannot drift apart.
 // The sheet closes on Escape, on its scrim and after a destination is chosen, and
-// focus returns to More.
+// focus returns to More. It is a modal dialog: Tab stays inside it and the arrow keys, Home and End move between its links.
 const props = defineProps<{
   badges?: Partial<Record<NavId, number>>
 }>()
@@ -97,9 +99,12 @@ watch(open, async (isOpen) => {
       id="more-sheet"
       ref="sheet"
       role="dialog"
+      aria-modal="true"
       aria-label="More"
       class="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-1 rounded-t-[var(--radius-md)] bg-surface-raised p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
       @keydown.escape="open = false"
+      @keydown.tab="trapTab"
+      @keydown="arrowFocus"
     >
       <template v-for="entry in moreEntries" :key="entry.kind === 'item' ? entry.item.id : entry.group.id">
         <RouterLink

@@ -20,6 +20,7 @@ import (
 
 func (d *Dispatcher) Start(ctx context.Context) error {
 	d.logger.Info("Starting dispatcher")
+	d.setEventContext(ctx)
 
 	// Restore the execution counters from the persisted run history
 	d.seedMetricsFromHistory(ctx)
@@ -91,6 +92,9 @@ func (d *Dispatcher) Stop(ctx context.Context) {
 }
 
 func (d *Dispatcher) Register(workspaceID string, auto *models.Automation) error {
+	if err := d.registry.checkAfterChain(workspaceID, auto); err != nil {
+		return fmt.Errorf("automation %q: %w", auto.Name, err)
+	}
 	if err := d.registry.Register(workspaceID, auto); err != nil {
 		return err
 	}
@@ -145,6 +149,7 @@ func (d *Dispatcher) Unregister(workspaceID, automationName string) error {
 	}
 
 	d.removeJob(entry.ID)
+	d.stopEventSource(entry.ID)
 
 	d.registry.Unregister(workspaceID, automationName)
 	d.events.Clear(workspaceID, assistant.AutomationStream(automationName))
@@ -153,6 +158,7 @@ func (d *Dispatcher) Unregister(workspaceID, automationName string) error {
 
 // UnregisterWorkspace removes all scheduled automations for a given workspace.
 func (d *Dispatcher) UnregisterWorkspace(workspaceID string) {
+	d.stopEventSourcesOf(workspaceID)
 	d.registry.UnregisterWorkspace(workspaceID)
 
 	d.mu.Lock()
@@ -207,7 +213,10 @@ func (d *Dispatcher) registerWorkspaceAutomations(ws *models.Workspace) error {
 }
 
 func (d *Dispatcher) scheduleAutomation(entry *AutomationEntry) error {
-	if entry.Trigger.Type() == models.TriggerManual {
+	// Whatever source the automation had before (a re-register, a trigger edited to another type) ends; an event trigger then starts its own.
+	d.startEventSource(entry)
+	if entry.Trigger.Type() == models.TriggerManual || IsEventTrigger(entry.Trigger.Type()) {
+		// No clock: a manual automation waits for a person, an event trigger for its event.
 		d.removeJob(entry.ID)
 		return nil
 	}

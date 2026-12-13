@@ -22,8 +22,8 @@ const (
 // PreviewSchedule reports whether a trigger is valid and when it would next
 // run, using the same parser and trigger types the scheduler registers. Times
 // are evaluated in the zone of now: the scheduler reads cron expressions in the
-// server's local zone, so callers pass time.Now(). A manual trigger is valid
-// and has no runs. Nothing is registered or stored.
+// server's local zone, so callers pass time.Now(). A manual trigger and an event trigger (after, file, watch) are valid
+// and have no clock runs. Nothing is registered or stored.
 func PreviewSchedule(cfg models.TriggerConfig, now time.Time, count int) models.SchedulePreview {
 	preview := models.SchedulePreview{Timezone: zoneLabel(now), NextRuns: []time.Time{}}
 	trigger, err := New(cfg)
@@ -32,7 +32,7 @@ func PreviewSchedule(cfg models.TriggerConfig, now time.Time, count int) models.
 		return preview
 	}
 	preview.Valid = true
-	if trigger.Type() == models.TriggerManual {
+	if trigger.Type() == models.TriggerManual || IsEventTrigger(trigger.Type()) {
 		return preview
 	}
 	count = clampPreviewCount(count)

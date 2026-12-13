@@ -126,3 +126,42 @@ func (h *MemoryHandlers) clock() time.Time {
 	}
 	return h.now()
 }
+
+// ListDuplicates proposes the workspace's repeated facts: one to keep and the copies that could be archived. It changes nothing.
+func (h *MemoryHandlers) ListDuplicates(w http.ResponseWriter, r *http.Request) {
+	vals, ok := requirePathParams(w, r, "workspace")
+	if !ok {
+		return
+	}
+	groups, err := h.store.DuplicateGroups(r.Context(), vals[0])
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("sweep failed: %v", err))
+		return
+	}
+	if groups == nil {
+		groups = []memory.DuplicateGroup{}
+	}
+	respondJSON(w, map[string]any{"groups": groups})
+}
+
+// ArchiveDuplicates archives the named copies (never a group's kept fact) as one run the restore call undoes.
+func (h *MemoryHandlers) ArchiveDuplicates(w http.ResponseWriter, r *http.Request) {
+	vals, ok := requirePathParams(w, r, "workspace")
+	if !ok {
+		return
+	}
+	var req archiveRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	if len(req.IDs) == 0 || len(req.IDs) > maxArchiveIDs {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("ids must name between 1 and %d facts", maxArchiveIDs))
+		return
+	}
+	run, res, err := h.store.ArchiveDuplicates(r.Context(), vals[0], req.IDs, h.clock())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("archive failed: %v", err))
+		return
+	}
+	respondJSON(w, map[string]any{"run": run, "archived": res.Archived, "skipped": res.Skipped})
+}

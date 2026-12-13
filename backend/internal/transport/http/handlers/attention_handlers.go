@@ -52,5 +52,8 @@ func (h *AttentionHandlers) Held(w http.ResponseWriter, _ *http.Request) {
 	if !st.MutedUntil.IsZero() {
 		out["muted_until"] = st.MutedUntil // a running /mute; absent when none is
 	}
+	if !st.QuietUntil.IsZero() {
+		out["quiet_until"] = st.QuietUntil // the quiet hours the clock is inside end then; absent outside them
+	}
 	respondJSON(w, out)
 }

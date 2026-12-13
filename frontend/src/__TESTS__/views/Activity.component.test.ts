@@ -143,6 +143,17 @@ describe('Activity', () => {
     expect(row.get('td[data-label="Workspace"] a').attributes('href')).toBe('/workspaces/ws')
   })
 
+  it('gives a phone one compact row per run: automation, time, outcome, duration, model and the failure', async () => {
+    d.fetchGlobalActivity.mockResolvedValue(RUNS)
+    const { w } = await mountActivity()
+    const phone = w.findAll('[data-test="activity-run-row"]')
+    expect(phone).toHaveLength(3)
+    const failed = phone.find((r) => r.text().includes('auto-2'))!
+    expect(failed.text()).toContain('model not configured')
+    expect(failed.text()).toContain('qwen')
+    expect(failed.find('time').exists()).toBe(true)
+  })
+
   it('reports a failed load with a retry, and an empty ledger', async () => {
     d.fetchGlobalActivity.mockImplementation(async () => {
       throw new Error('timed out after 10s')

@@ -279,7 +279,7 @@ would swap the model out from under its own parent.
 | Per-agent model | `models.GetModelOverride(ctx)` (`conversation_service.go:185`). `Profile` has no `model` field yet. |
 | Tool scoping | `toolpolicy.ResolveForScope`, `AllowedTools`/`ExcludedTools`, tool categories (`agent_events.go:155`). |
 | Loop patterns inside one agent | `LoopStrategy` registry: `react`, `plan_execute`, `evaluator_optimizer` (`loop_strategy.go`). |
-| Durable multi-step pipelines | Automations + dispatcher. The proposed `after` run-chaining trigger in `autonomy/event-driven-triggers.md`. |
+| Durable multi-step pipelines | Automations + dispatcher. The proposed `after` run-chaining trigger in `ARCHIVE/autonomy/event-driven-triggers.md`. |
 | Long-running goals | `autonomy/standing-goals.md` (proposed). |
 
 ## 6. A generic, configurable shape (for discussion, not a design)

@@ -43,6 +43,8 @@ type Delivery struct {
 	Connector string
 	Plain     bool
 	ByName    bool
+	// Digest marks the held-messages digest, which keeps its own target: presence routing never moves it.
+	Digest bool
 }
 
 // Outcome is what became of a submitted notice.
@@ -132,6 +134,8 @@ type Status struct {
 	Held []HeldNotice
 	// MutedUntil is when a /mute ends; zero when none is running.
 	MutedUntil time.Time
+	// QuietUntil is when the quiet hours the clock is inside end; zero outside them or while the policy is off.
+	QuietUntil time.Time
 }
 
 // Status reads the policy for display. It copies under the lock and does no I/O.
@@ -144,7 +148,11 @@ func (s *Service) Status() Status {
 	if !muted.After(s.deps.Now()) {
 		muted = time.Time{}
 	}
-	return Status{Enabled: cfg.Enabled, DigestAt: cfg.Effective().DigestAt, Held: held, MutedUntil: muted}
+	st := Status{Enabled: cfg.Enabled, DigestAt: cfg.Effective().DigestAt, Held: held, MutedUntil: muted}
+	if cfg.Enabled {
+		st.QuietUntil, _ = QuietEnds(cfg, s.deps.Now())
+	}
+	return st
 }
 
 // MaxMute is the longest a /mute may run: a day, so a forgotten mute cannot hide the owner's messages for long.
@@ -212,7 +220,7 @@ func (s *Service) Wake() {
 func (s *Service) Submit(ctx context.Context, n Notice) (Outcome, error) {
 	cfg := s.deps.Config()
 	if !cfg.Enabled {
-		return Delivered, s.deps.Send(ctx, Delivery{n.Body, n.Connector, n.Plain, n.ByName})
+		return Delivered, s.deps.Send(ctx, Delivery{Body: n.Body, Connector: n.Connector, Plain: n.Plain, ByName: n.ByName})
 	}
 	cfg = cfg.Effective()
 	now := s.deps.Now()
@@ -235,7 +243,7 @@ func (s *Service) Submit(ctx context.Context, n Notice) (Outcome, error) {
 	_ = s.saveLocked()
 	s.mu.Unlock()
 
-	if err := s.deps.Send(ctx, Delivery{n.Body, n.Connector, n.Plain, n.ByName}); err != nil {
+	if err := s.deps.Send(ctx, Delivery{Body: n.Body, Connector: n.Connector, Plain: n.Plain, ByName: n.ByName}); err != nil {
 		s.mu.Lock()
 		s.st.Delivered = max(s.st.Delivered-1, 0)
 		if quietUrgent {
@@ -358,7 +366,7 @@ func sendDigest(ctx context.Context, send Sender, held []HeldNotice) ([]HeldNoti
 	for _, key := range order {
 		for _, text := range digestMessages(groups[key]) {
 			sctx, cancel := context.WithTimeout(ctx, digestSendTime)
-			err := send(sctx, Delivery{Body: text, Connector: key.connector, Plain: true, ByName: key.byName})
+			err := send(sctx, Delivery{Body: text, Connector: key.connector, Plain: true, ByName: key.byName, Digest: true})
 			cancel()
 			if err != nil {
 				left = append(left, groups[key]...)

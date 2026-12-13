@@ -48,6 +48,8 @@ type WebhookHandler struct {
 	Persistence interface {
 		ReadState(workspaceID string) (*models.AgentState, error)
 	}
+	// OwnerSeen is told the connector the owner just wrote from (the attention policy's presence routing); nil notes nothing.
+	OwnerSeen func(connectorName string)
 	Events    assistant.EventPublisher
 	CommTools *tools.CommunicationTools
 	// AutomationEvents is the dispatcher's event bus: /run follows the automation it started there. nil: a started
@@ -180,6 +182,9 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !h.withinLimit(w, connectorName, update) {
 		return
+	}
+	if h.OwnerSeen != nil {
+		h.OwnerSeen(connectorName)
 	}
 	if update.callback != nil {
 		h.press(connectorName, update.callback)

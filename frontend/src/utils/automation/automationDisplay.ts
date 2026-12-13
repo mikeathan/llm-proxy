@@ -7,12 +7,15 @@ import { formatRunTime } from './runTime'
 const DEFAULT_QUEUE_POSITION = 1
 
 /** A human description of when an automation runs. */
-export function triggerLabel(auto: Pick<Automation, 'trigger' | 'trigger_value'>): string {
+export function triggerLabel(auto: Pick<Automation, 'trigger' | 'trigger_value'> & { trigger_every?: string }): string {
   switch (auto.trigger) {
     case 'cron':
     case 'interval':
     case 'manual':
-      return describeSchedule(fromTrigger(auto.trigger, auto.trigger_value ?? ''))
+    case 'after':
+    case 'file':
+    case 'watch':
+      return describeSchedule(fromTrigger(auto.trigger, auto.trigger_value ?? '', auto.trigger_every ?? ''))
     default:
       return auto.trigger
   }

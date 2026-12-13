@@ -1,10 +1,10 @@
 ---
-status: proposed
+status: complete
 date: 2026-10-04
 last_reviewed: 2026-10-04
 related_specs: [SPEC-007, SPEC-006, SPEC-003]
 constitution_references: [I.1, I.2, II.2, II.14, III.2, III.3, V.2, V.3]
-related_plans: [autonomy-roadmap.md, ../ARCHIVE/autonomy/agenda-reminders-and-followups.md, attention-policy.md, standing-goals.md, ../cross-cutting/connector-auto-reply.md, ../unattended-run-safety-hardening.md]
+related_plans: [../../autonomy/autonomy-roadmap.md, agenda-reminders-and-followups.md, ../../autonomy/attention-policy.md, ../../autonomy/standing-goals.md, ../../cross-cutting/connector-auto-reply.md, ../../unattended-run-safety-hardening.md]
 ---
 
 # Event-Driven Automation Triggers (file-drop, watch-for-change, run chaining)
@@ -12,8 +12,8 @@ related_plans: [autonomy-roadmap.md, ../ARCHIVE/autonomy/agenda-reminders-and-fo
 **Status:** proposed — needs the decisions in [§ Decisions for the user](#decisions-for-the-user) before
 Phase 2. Phase 0 changes no behaviour and can start immediately.
 
-**Part of the autonomy program** (`autonomy-roadmap.md`, moved here from `docs/PLANS/automation/` on
-2026-10-04). Division of labour: the **agenda** (`../ARCHIVE/autonomy/agenda-reminders-and-followups.md`) owns *time*-based
+**Part of the autonomy program** (`../../autonomy/autonomy-roadmap.md`, moved here from `docs/PLANS/automation/` on
+2026-10-04). Division of labour: the **agenda** (`agenda-reminders-and-followups.md`) owns *time*-based
 starts; this plan owns *event*-based starts. Both start runs through the same dispatcher and run lane and
 share one `RunReason` type (introduced by the agenda plan's Phase 1). Independent of the other milestones
 — it can be built in parallel.
@@ -30,7 +30,7 @@ full LLM run (and on a local model, the only GPU slot) just to find out the answ
 |---|---|
 | **Drop a file, get a result** — put a PDF/CSV/log into `inbox/`, the automation processes it. No UI, no API call. | No wasted model runs on empty polls; the local lane (`local_concurrency` 1) stays free for real work. |
 | **"Tell me when this changes"** — watch a URL or command output; the agent runs only when the content actually changed. | The change check is a cheap fetch + hash, not an LLM call. |
-| **Pipelines without a mega task file** — automation B runs when A completes (or fails). Each step stays small, testable, and can use a different model. | Smaller task files fit small local context windows (see `../memory/small-context-memory.md`); failures are isolated to one step. |
+| **Pipelines without a mega task file** — automation B runs when A completes (or fails). Each step stays small, testable, and can use a different model. | Smaller task files fit small local context windows (see `../../memory/small-context-memory.md`); failures are isolated to one step. |
 
 ## Ground truth (verified in code, 2026-10-04)
 
@@ -78,7 +78,7 @@ unregister/update/workspace delete (the same lifecycle points that call `removeJ
 ### Telling the agent why it was started
 
 Reuse the shared `RunReason` (kind, a short human summary, source ID, and a bounded list of items),
-defined by `../ARCHIVE/autonomy/agenda-reminders-and-followups.md` Phase 1. Event triggers fill it with kind `file` /
+defined by `agenda-reminders-and-followups.md` Phase 1. Event triggers fill it with kind `file` /
 `watch` / `after` and items — file paths, a unified diff truncated Head/Mid/Tail per Constitution II.9,
 or the upstream run's ID/status/output summary. It is passed through `admitRun` → `newExecuteRequest`
 and rendered into the run's first user message by the single template in
@@ -137,9 +137,9 @@ path + size + mtime so a restart does not reprocess the inbox.
   components under `frontend/src/components/AgentIde/automation/`) gets the three types with
   type-specific inputs; automation list shows "waiting for: inbox/*.pdf" instead of a next-run time.
 - SPEC-007 §II.1 amended (new trigger types, batching rule; `RunReason` itself is specified in
-  SPEC-011 — see `autonomy-roadmap.md` R4); `docs/api-reference.md`.
+  SPEC-011 — see `../../autonomy/autonomy-roadmap.md` R4); `docs/api-reference.md`.
 - Any notice a trigger produces (e.g. a `watch` trigger's "changed" message) goes through the attention
-  policy once `attention-policy.md` Phase 2 lands.
+  policy once `../../autonomy/attention-policy.md` Phase 2 lands.
 - **Acceptance:** `npm test && npm run build`; `npm run test:visual` (UI change);
   `./scripts/check-agent-harness.sh` green.
 
@@ -148,12 +148,15 @@ path + size + mtime so a restart does not reprocess the inbox.
   lane's single pending rerun; the item list passed to the agent is capped.
 - **Self-triggering** — an automation writing into its own watched folder. Mitigation: ignore files
   written by the same automation's run (tracked by run ID), and document it.
-- **Non-goal:** generic inbound webhook triggers — owned by `../cross-cutting/connector-auto-reply.md`.
+- **Non-goal:** generic inbound webhook triggers — owned by `../../cross-cutting/connector-auto-reply.md`.
 - **Non-goal:** cross-workspace pipelines and DAG editors (D3).
-- **Non-goal:** one-off or user/agent-scheduled *times* — owned by `../ARCHIVE/autonomy/agenda-reminders-and-followups.md`.
-- **Reuse by goals:** `standing-goals.md` may attach a `watch` source to a goal instead of polling; the
+- **Non-goal:** one-off or user/agent-scheduled *times* — owned by `agenda-reminders-and-followups.md`.
+- **Reuse by goals:** `../../autonomy/standing-goals.md` may attach a `watch` source to a goal instead of polling; the
   `EventSource` interface must therefore not assume its owner is an automation (owner = automation or
   goal).
 
 ## Remaining Work
-All phases (0–4). Blocked: Phase 2 on D1, Phase 3 on D2.
+None. Built 2026-12-12 (SPEC-007 1.30, ADR-0139): `after` (Phase 1), `file` (Phase 2) and `watch` (Phase 3), validation and the form (Phase 4). The owner asked to finish the open
+items, taken as yes to D1 to D4 as recommended. Two deliberate differences from the design above: files and pages are **looked at on a timer** (no second `fsnotify`
+watcher), and a run is **handed no diff or item list** (the task reads them itself); both are in ADR-0139. Not measured: a live run on vertex with a real inbox and
+a real page (owner check).

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: partial
 date: 2026-10-04
 last_reviewed: 2026-10-04
 related_specs: [SPEC-004, SPEC-001, SPEC-007, SPEC-003]
@@ -115,4 +115,6 @@ accept), `auto-low-risk` (exact duplicates and demotions apply automatically; ev
   `memory-improvements-implementation-plan.md`).
 
 ## Remaining Work
+**Built 2026-12-12 (ADR-0141):** the deterministic part reached the owner through the existing Clean-up panel instead of a separate proposal store: stale facts were already there (archive, keep, restore), and repeated facts (`GET …/duplicates`, `POST …/archive-duplicates`) were added; accept is an archive run, which is the undo. **Not built, on purpose:** extraction of new facts from the day's chats (the per-chat Memory review already does it with an owner's tick), an LLM merge pass (a merged text is a new claim; the owner can edit the kept fact), contradictions (needs the merge pass), the 03:00 schedule (Phase 3, and the Dream sweep waits ~30 days, ADR-0121). Left: those, if the owner asks.
+
 All phases (0–5). Phase 3 blocked on the agenda and attention plans; Phase 4 on the UX design.

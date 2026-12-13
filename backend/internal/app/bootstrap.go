@@ -546,6 +546,8 @@ type AppServices struct {
 	followups *followup.Service
 	// attention is the policy that decides whether a proactive message is delivered now or held for the digest; nil when its saved state could not be read.
 	attention *attention.Service
+	// presence is the connector the owner last wrote from (attention policy routing); nil while there is no policy.
+	presence *attention.Presence
 	// subRunner runs delegated tasks. The runner keeps its own copy of these services taken before this is set, so a
 	// child run has none: delegation is one level deep by construction.
 	subRunner assistantPkg.SubRunner
@@ -815,6 +817,10 @@ func (c *Container) BuildDispatcher(svc handlers.AssistantService) (*automation.
 	opts = append(opts, automation.WithProfileTimeout(netaudit.AuditorProfileID, netaudit.AuditRunCap))
 	if pf, ok := svc.(interface{ RunPreflight() automation.Preflight }); ok {
 		opts = append(opts, automation.WithPreflight(pf.RunPreflight()))
+	}
+	// A watch trigger reads its address through the same guarded fetch the agent's own web tool uses: the guardrails, size cap and redirect checks apply.
+	if ltr := localRegistry(svc.ToolProvider()); ltr != nil && ltr.Network != nil {
+		opts = append(opts, automation.WithWatchFetcher(ltr.Network.FetchURL))
 	}
 	d, err := automation.NewDispatcher(automation.DispatcherDeps{
 		Persistence: svc.Persistence(),

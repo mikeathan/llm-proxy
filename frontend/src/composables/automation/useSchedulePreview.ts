@@ -1,21 +1,15 @@
 import { onScopeDispose, ref, watch } from 'vue'
 import { DispatcherService } from '../../services/automation/dispatcherService'
-import type { TriggerType } from '../../types/automation'
-import type { SchedulePreview } from '../../types/schedule'
+import type { SchedulePreview, TriggerValue } from '../../types/schedule'
 
 /** How long typing must pause before the schedule is checked with the server. */
 export const SCHEDULE_PREVIEW_DEBOUNCE_MS = 300
-
-interface TriggerSource {
-  type: TriggerType
-  value: string
-}
 
 // What the server says about a schedule while it is being edited: whether it is
 // valid, the zone it runs in and its next runs. The server owns the answer (it
 // is the scheduler's own parser); this only asks, debounced, and drops answers
 // to schedules that have since changed. A manual or empty schedule asks nothing.
-export function useSchedulePreview(source: () => TriggerSource) {
+export function useSchedulePreview(source: () => TriggerValue) {
   const preview = ref<SchedulePreview | null>(null)
   const checking = ref(false)
   const failed = ref(false)
@@ -29,7 +23,7 @@ export function useSchedulePreview(source: () => TriggerSource) {
     latest++
   }
 
-  const check = async (trigger: TriggerSource, ticket: number) => {
+  const check = async (trigger: TriggerValue, ticket: number) => {
     try {
       const answer = await DispatcherService.previewSchedule(trigger)
       if (ticket === latest) preview.value = answer

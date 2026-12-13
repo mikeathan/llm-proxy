@@ -40,7 +40,48 @@ describe('SchedulePicker', () => {
 
   it('offers no cron to someone who does not want it: presets come first, cron is last', () => {
     const labels = mountPicker('manual', '').findAll('[data-test="kind"] option').map((o) => o.text())
-    expect(labels).toEqual(['Manual only', 'Every few minutes or hours', 'Every day', 'Every weekday', 'Certain days of the week', 'Once a month', 'Custom (cron)'])
+    expect(labels).toEqual(['Manual only', 'Every few minutes or hours', 'Every day', 'Every weekday', 'Certain days of the week', 'Once a month', 'After another automation', 'When a file arrives', 'When a web page changes', 'Custom (cron)'])
+  })
+
+  it.each([
+    ['after', 'nightly', 'after'],
+    ['after', 'nightly:failed', 'after'],
+    ['file', 'inbox/*.pdf', 'file'],
+  ] as [TriggerType, string, string][])('reads the event trigger %s "%s" as %s', (type, value, kind) => {
+    const w = mountPicker(type, value)
+    expect((w.get('[data-test="kind"]').element as HTMLSelectElement).value).toBe(kind)
+  })
+
+  it('writes "after" with the automation and what it waits for', async () => {
+    const w = mountPicker('manual', '')
+    await w.get('[data-test="kind"]').setValue('after')
+    expect(lastEmit(w)).toEqual({ type: 'after', value: '' })
+    await w.get('[data-test="after-name"]').setValue('nightly')
+    expect(lastEmit(w)).toEqual({ type: 'after', value: 'nightly' })
+    await w.get('[data-test="after-outcome"]').setValue('failed')
+    expect(lastEmit(w)).toEqual({ type: 'after', value: 'nightly:failed' })
+    expect(w.get('[data-test="readout"]').text()).toContain('After nightly fails')
+  })
+
+  it('writes "file" with a folder and pattern, starting from inbox/*', async () => {
+    const w = mountPicker('manual', '')
+    await w.get('[data-test="kind"]').setValue('file')
+    expect(lastEmit(w)).toEqual({ type: 'file', value: 'inbox/*' })
+    await w.get('[data-test="file-glob"]').setValue('inbox/*.pdf')
+    expect(lastEmit(w)).toEqual({ type: 'file', value: 'inbox/*.pdf' })
+    expect(w.get('[data-test="readout"]').text()).toContain('inbox/*.pdf')
+  })
+
+  it('writes "watch" with the address and how often it looks, and reads a stored one back', async () => {
+    const w = mountPicker('manual', '')
+    await w.get('[data-test="kind"]').setValue('watch')
+    await w.get('[data-test="watch-url"]').setValue('https://example.com/log')
+    await w.get('[data-test="watch-every"]').setValue('30m')
+    expect(lastEmit(w)).toEqual({ type: 'watch', value: 'https://example.com/log', every: '30m' })
+
+    const back = mount(SchedulePicker, { props: { type: 'watch', value: 'https://example.com/log', every: '30m0s' } })
+    expect((back.get('[data-test="watch-every"]').element as HTMLSelectElement).value).toBe('30m')
+    expect(back.get('[data-test="readout"]').text()).toContain('checked every 30m')
   })
 
   it('writes the cron for a preset the user picks, keeping the time', async () => {

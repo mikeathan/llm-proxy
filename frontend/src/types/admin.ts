@@ -403,6 +403,8 @@ export interface AttentionConfig {
   digest_at?: string
   // Urgent messages that may pass one night's quiet hours; 0 or absent = the default.
   urgent_cap?: number
+  // Minutes a connector the owner wrote from counts as present: a message for every connector goes to it alone. 0 or absent = off.
+  presence_minutes?: number
 }
 
 export interface RemindersConfig {

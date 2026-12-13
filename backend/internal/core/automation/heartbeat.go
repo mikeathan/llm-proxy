@@ -69,6 +69,9 @@ func (d *Dispatcher) skipIfBusy(entry *AutomationEntry) bool {
 	if isHeartbeat(entry) {
 		return d.laneKeyFor(entry.Model) == runlane.LaneLocal
 	}
+	if entry.Trigger != nil && IsEventTrigger(entry.Trigger.Type()) {
+		return false // an event (a file, a change, a finished run) happened and is not disposable: the lane keeps one pending rerun
+	}
 	return entry.SkipIfBusy
 }
 

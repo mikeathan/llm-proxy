@@ -127,3 +127,40 @@ func TestStaleList_ZeroValueHandlersUseTheRealClock(t *testing.T) {
 		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
 	}
 }
+
+func TestDuplicates_ListThenArchiveTheCopyAndKeepTheKeeper(t *testing.T) {
+	store := newTestMemoryStore(t)
+	ctx := context.Background()
+	add := func(c string) int64 {
+		id, err := store.Insert(ctx, memory.NewEntry{WorkspaceID: "ws-1", MemoryType: memory.LongTerm, Title: c, Content: c, Source: "agent"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	keep, dup := add("Backups run at 03:00 every night"), add("backups run at 03:00 every night.")
+	h := NewMemoryHandlers(store)
+
+	rr := httptest.NewRecorder()
+	h.ListDuplicates(rr, archiveReq("GET", "/admin/api/memory/ws-1/duplicates", ""))
+	groups, _ := decodeJSONMap(t, rr)["groups"].([]any)
+	if rr.Code != http.StatusOK || len(groups) != 1 {
+		t.Fatalf("status %d, groups %v", rr.Code, groups)
+	}
+
+	rr = httptest.NewRecorder()
+	h.ArchiveDuplicates(rr, archiveReq("POST", "/admin/api/memory/ws-1/archive-duplicates", `{"ids":[`+strconv.FormatInt(keep, 10)+`,`+strconv.FormatInt(dup, 10)+`]}`))
+	body := decodeJSONMap(t, rr)
+	if archived, _ := body["archived"].([]any); len(archived) != 1 || archived[0] != float64(dup) {
+		t.Fatalf("only the copy goes: %v", body)
+	}
+	if e, _ := store.Get(ctx, "ws-1", keep); e == nil {
+		t.Fatal("the kept fact must stay")
+	}
+
+	rr = httptest.NewRecorder()
+	h.ArchiveDuplicates(rr, archiveReq("POST", "/admin/api/memory/ws-1/archive-duplicates", `{"ids":[]}`))
+	if rr.Code != http.StatusBadRequest {
+		t.Errorf("an empty list is a 400, got %d", rr.Code)
+	}
+}

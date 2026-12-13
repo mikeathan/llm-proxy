@@ -117,6 +117,31 @@ describe('AskPanel', () => {
     expect(phone.w.get('#ask-panel').attributes('aria-modal')).toBe('true')
   })
 
+  it('keeps Tab inside the phone dialog and leaves it free on a wide screen', async () => {
+    narrow = true
+    const phone = await mountPanel()
+    useAskPanel().show()
+    await flushPromises()
+    const close = phone.w.get('[data-test="chat-close"]').element as HTMLElement
+    close.focus()
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    close.dispatchEvent(tab)
+    // The only control in the stubbed chat is the first and last stop: Tab stays on the dialog.
+    expect(tab.defaultPrevented).toBe(true)
+    phone.w.unmount()
+    useAskPanel().hide()
+
+    narrow = false
+    const wide = await mountPanel()
+    useAskPanel().show()
+    await flushPromises()
+    const wideClose = wide.w.get('[data-test="chat-close"]').element as HTMLElement
+    wideClose.focus()
+    const free = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    wideClose.dispatchEvent(free)
+    expect(free.defaultPrevented).toBe(false)
+  })
+
   it('closes from the chat and with Escape, and puts the cursor in the message when it opens', async () => {
     const { w } = await mountPanel()
     useAskPanel().show()

@@ -1,15 +1,15 @@
 ---
-status: proposed
+status: partial
 date: 2026-10-04
 last_reviewed: 2026-10-04
 related_specs: [SPEC-007, SPEC-001, SPEC-003, SPEC-006]
 constitution_references: [II.3, II.13, III.2, III.3, V.2, V.3]
-related_plans: [../memory/memory-improvements-implementation-plan.md, ../autonomy/event-driven-triggers.md, ../autonomy/standing-goals.md, ../autonomy/autonomy-roadmap.md, ../assistant-ui/assistant-automation-workbench-layout.md]
+related_plans: [../memory/memory-improvements-implementation-plan.md, ../ARCHIVE/autonomy/event-driven-triggers.md, ../autonomy/standing-goals.md, ../autonomy/autonomy-roadmap.md, ../assistant-ui/assistant-automation-workbench-layout.md]
 ---
 
 # "Turn This Chat Into an Automation"
 
-**Status:** proposed. Phase 0 is a pre-existing bug fix on the endpoint this feature reuses and can
+**Status:** partial. **Built 2026-12-12:** Phases 1 to 4 in a first form: `core/automation/chattrace.go` (trace, least-privilege defaults, daily hint), `POST …/automation-draft` (SPEC-007 1.31), an Automate button in the chat composer that opens the form through the draft hand-off. **Left:** D2 (the button is offered on any saved chat; a failed chat is not yet disabled with a reason), the file-trigger suggestion, network `internet_only` for public-only hosts (a draft inherits or is `none`), "make this a standing goal instead", the record-replay test, a live check on a real chat. Was: proposed. Phase 0 is a pre-existing bug fix on the endpoint this feature reuses and can
 ship on its own immediately.
 
 ## Why this plan exists
@@ -66,7 +66,7 @@ include secrets (the trace is passed through `tools.RedactSecrets` first —
 
 ### Step 4 — Suggest a trigger (deterministic heuristics, user confirms)
 "every morning/daily" in user messages → the `daily` schedule at 07:00 (a `Schedule` from `utils/automation/schedule.ts`, see `automation-authoring-ux.md`, which serialises to `cron 0 7 * * *`; never a hand-written cron string); mentions of a folder → `file` trigger
-(if `../autonomy/event-driven-triggers.md` has landed); otherwise `manual`.
+(if `../ARCHIVE/autonomy/event-driven-triggers.md` has landed); otherwise `manual`.
 
 **Automation or goal?** If the chat was about reaching an *outcome* rather than repeating a *task*
 ("find me…", "keep an eye on … until …"), the draft offers **"make this a standing goal instead"**,

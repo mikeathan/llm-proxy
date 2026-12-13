@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, nextTick, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { useActiveWorkspace } from "../../composables/ui/useActiveWorkspace"
 import { useDismissable } from "../../composables/ui/useDismissable"
+import { arrowFocus } from "../../utils/ui/arrowFocus"
 import { toSameSectionIn, toWorkspaces, workspaceLocation } from "../../router/routes"
 import Icon from "../icons/Icon.vue"
 import MicroLabel from "../common/display/MicroLabel.vue"
@@ -21,7 +22,23 @@ const { workspaces, active, select } = useActiveWorkspace()
 
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
+const trigger = ref<HTMLButtonElement | null>(null)
+const menu = ref<HTMLElement | null>(null)
 useDismissable(root, open)
+
+const MENU_ITEM = '[role="menuitemradio"]'
+const onMenuKey = (event: KeyboardEvent) => arrowFocus(event, MENU_ITEM)
+
+// A menu takes focus on the workspace in use (the first one when none is), and gives it back to its button when it closes.
+watch(open, async (isOpen) => {
+  if (isOpen) {
+    await nextTick()
+    const target = menu.value?.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu.value?.querySelector<HTMLElement>(MENU_ITEM)
+    target?.focus()
+  } else if (root.value?.contains(document.activeElement) || document.activeElement === document.body) {
+    trigger.value?.focus()
+  }
+})
 
 const allWorkspaces = computed(() => route.meta.workspaceScope === "all")
 const onWorkspacePage = computed(() => route.meta.destination === "workspaces" && typeof route.params.ws === "string")
@@ -41,6 +58,7 @@ function choose(id: string) {
 
   <div v-else-if="active" ref="root" class="relative flex-none">
     <button
+      ref="trigger"
       type="button"
       aria-haspopup="menu"
       aria-controls="workspace-menu"
@@ -55,7 +73,7 @@ function choose(id: string) {
     </button>
 
     <PopoverPanel v-if="open" id="workspace-menu" title="Workspace" width="sm:w-[280px]" align="left" @close="open = false">
-      <div role="menu" aria-label="Workspaces" class="flex max-h-[50vh] flex-col gap-0.5 overflow-y-auto p-1.5">
+      <div ref="menu" role="menu" aria-label="Workspaces" @keydown="onMenuKey" class="flex max-h-[50vh] flex-col gap-0.5 overflow-y-auto p-1.5">
         <button
           v-for="workspace in workspaces"
           :key="workspace.id"
@@ -63,6 +81,7 @@ function choose(id: string) {
           role="menuitemradio"
           :aria-checked="workspace.id === active"
           :aria-current="workspace.id === active ? 'true' : undefined"
+          :tabindex="workspace.id === active ? 0 : -1"
           :class="['choice', { 'choice--current': workspace.id === active }]"
           @click="choose(workspace.id)"
         >{{ workspace.id }}</button>

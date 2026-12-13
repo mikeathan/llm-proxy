@@ -22,9 +22,11 @@ export interface SetupCard extends SetupNeededPayload {
 export interface DraftReadyPayload {
   name: string
   task: string
-  trigger: { type: 'cron' | 'interval' | 'manual'; value: string }
+  trigger: { type: 'cron' | 'interval' | 'manual' | 'file'; value: string }
   tools: string[]
   notes?: string[]
+  /** The network scope the draft asks for; absent follows the workspace (a draft card never sets it). */
+  network_grant?: string
   workspace_id: string
 }
 
@@ -74,3 +76,16 @@ export type SetupState = 'loading' | 'offered' | 'refused' | 'added' | 'scanning
 
 /** Where a folder card stands: already allowed (a replayed card, or granted since), offered, refused for good, or failed to load. */
 export type FolderSetupState = 'loading' | 'offered' | 'refused' | 'added' | 'error'
+
+/** The draft POST …/automation-draft returns (backend automationDraftResponse): a proposal, nothing is saved. */
+export interface AutomationDraftResponse {
+  name: string
+  task_file_path: string
+  task_content: string
+  allowed_tools: string[]
+  network_grant: string
+  suggested_trigger: 'daily' | 'file' | 'manual'
+  /** The folder pattern of a suggested file trigger. */
+  suggested_value?: string
+  warnings: string[]
+}

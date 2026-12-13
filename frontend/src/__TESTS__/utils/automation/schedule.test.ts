@@ -117,3 +117,28 @@ describe('describeSchedule', () => {
     expect(describeSchedule(schedule)).toBe(text)
   })
 })
+
+describe('event triggers', () => {
+  it('round-trips after, file and watch', () => {
+    for (const trig of [
+      { type: 'after' as const, value: 'nightly' },
+      { type: 'after' as const, value: 'nightly:failed' },
+      { type: 'after' as const, value: 'nightly:any' },
+      { type: 'file' as const, value: 'inbox/*.pdf' },
+      { type: 'watch' as const, value: 'https://example.com', every: '30m' },
+    ]) {
+      expect(toTrigger(fromTrigger(trig.type, trig.value, trig.every ?? ''))).toEqual(trig)
+    }
+  })
+
+  it('reads a colon that is not an outcome as part of the name, as the server does', () => {
+    expect(fromTrigger('after', 'report:2026')).toEqual({ kind: 'after', automation: 'report:2026', outcome: 'completed' })
+  })
+
+  it('words them and says when nothing is set', () => {
+    expect(describeSchedule(fromTrigger('after', 'a:any'))).toBe('After a finishes')
+    expect(describeSchedule(fromTrigger('file', 'inbox/*'))).toBe('When a file arrives: inbox/*')
+    expect(describeSchedule(fromTrigger('watch', 'https://x.example', '1h0m0s'))).toBe('When https://x.example changes (checked every 1h)')
+    expect(describeSchedule(fromTrigger('after', ''))).toBe('Set when it runs')
+  })
+})
