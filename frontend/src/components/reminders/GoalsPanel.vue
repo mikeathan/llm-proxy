@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, onMounted, ref } from "vue"
+import { useRoute, useRouter } from "vue-router"
 import Panel from "../common/layout/Panel.vue"
 import Disclosure from "../common/layout/Disclosure.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
@@ -11,6 +12,7 @@ import { useGoals } from "../../composables/reminders/useGoals"
 import { useActiveWorkspace } from "../../composables/ui/useActiveWorkspace"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
+import { takeGoalSeed } from "../../composables/reminders/goalHandoff"
 import { GOAL_ABANDON_CONFIRM, GOAL_FINISHED_TITLE, GOAL_NEW, GOAL_NEW_TITLE, GOALS_EMPTY, GOALS_HINT, GOALS_TITLE } from "../../constants/goals"
 import { RELOAD_HINT } from "../../constants/reminders"
 import type { GoalAction, GoalDraft, GoalItem } from "../../types/goals"
@@ -22,12 +24,23 @@ const { workspaces, active } = useActiveWorkspace()
 const { confirm } = useConfirm()
 const toast = useToast()
 
+const route = useRoute()
+const router = useRouter()
 const creating = ref(false)
+// A goal a chat handed over ("make this a goal"): its first words and workspace fill the form. The key leaves the address once taken, so a reload does not look for it.
+const seed = ref(takeGoalSeed(route.query.goal))
+onMounted(() => {
+  if (route.query.goal === undefined) return
+  if (seed.value) creating.value = true
+  const { goal: _taken, ...rest } = route.query
+  void router.replace({ query: rest })
+})
 const showFinished = ref(false)
 const choices = computed(() => workspaces.value.map((w) => ({ value: w.id, label: w.id })))
 const empty = computed(() => !goals.live.value.length && !goals.finished.value.length)
 
 function openForm() {
+  seed.value = undefined
   goals.actionError.value = ""
   creating.value = true
 }
@@ -58,7 +71,7 @@ async function act(g: GoalItem, action: GoalAction) {
 
       <section v-if="creating" aria-label="New goal" class="flex flex-col gap-3 rounded-[var(--radius-md)] bg-canvas p-3">
         <h3 class="m-0 text-[length:var(--text-body)] font-medium text-primary">{{ GOAL_NEW_TITLE }}</h3>
-        <GoalForm :workspaces="choices" :workspace="active ?? ''" :saving="goals.saving.value" :error="goals.actionError.value" @save="start" @cancel="creating = false" />
+        <GoalForm :workspaces="choices" :workspace="seed?.workspace ?? active ?? ''" :outcome="seed?.outcome" :saving="goals.saving.value" :error="goals.actionError.value" @save="start" @cancel="creating = false" />
       </section>
 
       <LoadingState v-if="goals.loading.value" label="Loading goals" :rows="2" />

@@ -24,8 +24,8 @@ Chat to Automation: daily via `Schedule`/`toTrigger`, a file-trigger suggestion 
 1. **Memory consolidation, the model parts:** extraction (the per-chat Memory review already does it), an LLM merge pass, contradictions, the 03:00 schedule. ADR-0141 says why they were not built; the Dream sweep waits ~30 days (ADR-0121).
 2. **Telegram channels as brief sources:** ADR-0142 chooses the public `t.me/s/<channel>` page; first step is recording one real channel page as a fixture.
 3. **2D scene:** built as a Top view button (ADR-0142). The real-phone check of it and of the bloom is the owner's.
-4. **Standing-goal offer in Chat to Automation:** blocked, standing goals are unbuilt (`../autonomy/standing-goals.md` is `proposed`, all phases open). Also left: `internet_only` for public-only hosts, a recorded-model test, a live check.
-5. Dependabot Go `go mod tidy` failure: a CI change, ask first.
+4. **Chat to Automation:** the standing-goal offer is built (2026-12-13, a Goal button, SPEC-007 1.32). Still left: `internet_only` for public-only hosts, a recorded-model test, a live check.
+5. ~~Dependabot Go `go mod tidy` failure~~ done 2026-12-13: `.github/workflows/dependabot-tidy.yml` tidies a Dependabot PR and pushes (not run on GitHub yet; read its first run).
 
 **Descoped:** held notices as a brief section — the 08:00 digest and Settings -> Attention already deliver them, and a brief section would carry watcher text across the stack boundary.
 

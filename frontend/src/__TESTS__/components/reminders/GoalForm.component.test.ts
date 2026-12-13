@@ -34,4 +34,10 @@ describe('GoalForm', () => {
     expect(w.emitted('cancel')).toHaveLength(1)
     expect(w.emitted('save')).toBeUndefined()
   })
+
+  it('starts with the words a chat handed over, which the owner can still change', async () => {
+    const w = mountForm({ outcome: 'find me a flat' })
+    expect((w.get('[data-test="goal-outcome"]').element as HTMLTextAreaElement).value).toBe('find me a flat')
+    expect(w.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+  })
 })

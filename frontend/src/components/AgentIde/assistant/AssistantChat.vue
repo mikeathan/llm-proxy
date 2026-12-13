@@ -10,7 +10,8 @@ import { useMemoryReview } from "../../../composables/memory/useMemoryReview";
 import { useRouter } from "vue-router";
 import { AUTOMATE_FAILED_CHAT } from "../../../constants/capabilities";
 import { useChatAutomation } from "../../../composables/assistant/useChatAutomation";
-import { toAutomationNew } from "../../../router/routes";
+import { useChatGoal } from "../../../composables/assistant/useChatGoal";
+import { toAutomationNew, toReminders } from "../../../router/routes";
 import { useToast } from "../../../composables/useToast";
 import MemoryReviewDialog from "../memory/MemoryReviewDialog.vue";
 import { AssistantService } from "../../../services/assistant/assistantService";
@@ -124,6 +125,12 @@ const { drafting: automationDrafting, start: startAutomation } = useChatAutomati
   toRef(props, "workspaceId"),
   currentSessionId,
   (workspace, draft) => void router.push(toAutomationNew({ workspace, draft })),
+  (message) => toast.error(message),
+);
+const { drafting: goalDrafting, start: startGoal } = useChatGoal(
+  toRef(props, "workspaceId"),
+  currentSessionId,
+  (goal) => void router.push(toReminders(undefined, goal)),
   (message) => toast.error(message),
 );
 const handleSaveReview = async () => {
@@ -644,6 +651,7 @@ const handleDeleteGroup = async (ids: string[]) => {
         :compact="isMobile"
         :can-review="!!currentSessionId"
         :drafting="automationDrafting"
+        :goal-drafting="goalDrafting"
         :automate-blocked="currentSessionFailed ? AUTOMATE_FAILED_CHAT : ''"
         :loading="loading"
         :input-message="inputMessage"
@@ -655,6 +663,7 @@ const handleDeleteGroup = async (ids: string[]) => {
         @cancel="cancel"
         @review="startReview()"
         @automate="startAutomation()"
+        @goal="startGoal()"
         @capabilities="openCapabilities"
         @update:input-message="inputMessage = $event"
       >

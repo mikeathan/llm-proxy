@@ -68,4 +68,4 @@ Slices 1 to 6: `core/goals` (service, transitions, tick), `goaltool`, the `goal-
 - Telegram buttons to confirm or pause; steering a goal from chat (`update_goal`).
 - Event-driven waits (`watch` sources) instead of polling ticks.
 - Workspace markdown mirror of the journal (`goals/<id>.md`).
-- "Make this a goal" from Chat to Automation; Today view block.
+- Today view block. (Built 2026-12-13: "make this a goal" from a chat, SPEC-007 1.32 / SPEC-011 1.13.)

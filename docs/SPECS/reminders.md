@@ -1,7 +1,7 @@
 ---
 id: SPEC-011
 title: Reminders
-version: "1.12"
+version: "1.13"
 status: stable
 last_updated: 2026-12-13
 constitution_references: [II.2, II.14, V]
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.13 (2026-12-13)** — **Make this a goal, from a chat.** The assistant composer's **Goal** button (the + menu on a phone) asks `POST …/goal-draft` (SPEC-007 1.32) and opens the Reminders page with the new-goal form's first box filled with the owner's first words in that chat and the chat's workspace (`?goal=<key>`; the words wait in a one-shot store and the key leaves the address once taken). Nothing is started until the owner presses Start goal. A goal made this way has the workspace's unattended grants like any other, not the chat's tool list. No new field or route on the goals API.
 - **1.12 (2026-12-13)** — **Standing goals (ADR-0143).** An outcome the owner states once, worked at over days. §2.12; the API in §4. A goal is a record in `goals.json` with a bounded journal; its timer is a `goal-<id>` ref in the stack, routed by prefix in `followUpPort.Fire`. New tools `propose_goal` (attended chat) and `report_goal_progress` (a goal's own run only); the Reminders page has a Goals section. Tests: `core/goals`, `goaltool`, `goal_handlers_test.go`, `app/goals_test.go`, `GoalsPanel.component.test.ts`.
 - **1.11 (2026-12-12)** — **A failed follow-up says why.** A run that ends in error keeps its error on the record's `note` (one line, at most 300 characters), shown on the Reminders page (two lines, the whole text on hover) and in the notice to the owner. The notice has a 30-second deadline and a send that fails is logged. A follow-up for a workspace that does not exist is refused when it is made (`invalid follow-up`), not when the timer fires. Finished follow-ups are kept 20 per workspace (unchanged). No new route or field.
 - **1.10 (2026-12-12)** — **Follow-ups on the dashboard card.** The `reminders` dashboard card lists the assistant's waiting and running follow-ups together with the upcoming reminders, soonest first, each follow-up marked "Assistant follow-up"; the rows have no actions (a card shows and links, ADR-0064), snooze and cancel stay on the Reminders page. A follow-up list that cannot be read leaves the reminders as they were. A run's details show **Why it ran** from its recorded reason (SPEC-007 1.28). No new route or field.

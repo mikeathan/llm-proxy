@@ -10,10 +10,11 @@ import type { ChoiceOption } from "../../types/ui"
 // Make a goal: what the owner wants to be true, how they will know it is done, any limits, which workspace works at it, how often to look and when to stop.
 // Only the outcome is needed. The goal gets the tools an unattended run of the workspace is offered, so there is nothing about access to choose here.
 // The owner shows the server's reason in `error` when it refuses.
-const props = defineProps<{ workspaces: ChoiceOption[]; workspace: string; saving: boolean; error: string }>()
+// `outcome` pre-fills the first box (a chat handed it over: "make this a goal"); the owner reads and changes it before starting.
+const props = defineProps<{ workspaces: ChoiceOption[]; workspace: string; saving: boolean; error: string; outcome?: string }>()
 const emit = defineEmits<{ (e: "save", draft: GoalDraft): void; (e: "cancel"): void }>()
 
-const outcome = ref("")
+const outcome = ref(props.outcome ?? "")
 const title = ref("")
 const successCheck = ref("")
 const constraints = ref("")

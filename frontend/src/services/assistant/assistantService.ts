@@ -82,6 +82,16 @@ export class AssistantService {
     return res.json()
   }
 
+  // What a finished chat gives a new goal: the owner's first words and the workspace. No model is called and nothing is written.
+  static async draftGoal(workspaceId: string, sessionId: string): Promise<{ workspace: string; outcome: string }> {
+    const res = await apiFetch(`/admin/api/conversation/sessions/${workspaceId}/${sessionId}/goal-draft`, { method: 'POST' })
+    if (!res.ok) {
+      const body = await res.json().catch(() => null) as { error?: string } | null
+      throw new Error(body?.error || `The goal could not be started (${res.status}).`)
+    }
+    return res.json()
+  }
+
   static async deleteSession(workspaceId: string, sessionId: string): Promise<void> {
     const res = await apiFetch(`/admin/api/conversation/sessions/${workspaceId}/${sessionId}`, {
       method: 'DELETE',

@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.126"
+version: "2.128"
 status: stable
 last_updated: 2026-12-12
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.128 (2026-12-13)** — **The composer's Goal button.** Beside **Automate** (and in the + menu on a phone) a **Goal** button asks `POST …/goal-draft` and opens Reminders with the new-goal form pre-filled with the owner's first words in the chat (SPEC-011 1.13). It is off with no saved chat, and while the draft is being read. (The front matter read 2.126 beside a 2.127 entry; it now matches.)
 - **2.127 (2026-12-13)** — **A "needs you" line says which switch.** A tool the guardrails hide used to say "A guardrail setting turns this off" and link to Guardrails whatever the cause. `GuardrailEngine.ToolOffCause` names the one switch (Communication, Agent network access, search tier, search provider, host network) and `guardrailOffText` words it for the screen; `fix_to` gains `search` (Settings, Search) and `security` (Settings, Sandboxing) and the search-tier line has no link (it is allowed when the assistant asks). The capabilities tool and `draft_setup` refusals use the same words. Tests: `TestToolOffCause_*`, `TestGuardrailOffText_*`, `capabilities.test.ts`.
 - **2.126 (2026-12-12)** — **The capabilities sheet, the composer's Automate button and a scene Top view.** *What I can do here*: the find box also matches an area's name and summary (and then shows all its lines); a quiet "N need you · Show" line beside the "worth a look" line lists the lines that wait on the owner with their fix links (only in the sheet, never on the home); the header also counts what is off; an "Asked for, not set up" entry whose tool can be turned on from a screen carries that screen's link (`asked[].fix_to`, never the owner's words). Web search, Read a page and Recall offer two sentences each. The composer's **Automate** button (also in the + menu) asks `POST …/automation-draft` and opens the new-automation form with the draft; it is off for a chat whose last turn failed, with the reason. A live scene has a **Top view** button (shown with the zoom buttons).
 - **2.125 (2026-12-12)** — **UI for the reported tokens, the attention glance and a few mobile fixes.** An automation run shows what its provider reported (`tokens` on the history entry, SPEC-007 1.29): a "Tokens" cell in the run details ("1.5K in · 100 out · 900 cached"), the total on a phone row, and a Tokens column in History only once some run reported any (nothing is drawn for a run that reported none, never an estimate). `/reminders` shows one muted line while a mute runs or messages are held (SPEC-009 1.24), the section "Memory & reminders" is "Memory, reminders & attention", a reminder row names the in-app channel "Web UI" (`channelName`), and the slash helper aligns command names in one column.

@@ -121,7 +121,12 @@ export const toBrief = (place: BriefPlace = {}): RouteLocationNamedRaw => {
 export const toFeed = (): RouteLocationNamedRaw => toDashboard(NEWSROOM_FEED_BOARD)
 
 /** The Reminders page; without a tab it is the list of reminders. */
-export const toReminders = (tab?: RemindersTab): RouteLocationNamedRaw => ({ name: ROUTE_NAMES.reminders, params: tab ? { tab } : {} })
+export const toReminders = (tab?: RemindersTab, goal?: string): RouteLocationNamedRaw => ({
+  name: ROUTE_NAMES.reminders,
+  params: tab ? { tab } : {},
+  // `goal` is the key of a goal a chat handed over: the page opens its new-goal form with it (composables/reminders/goalHandoff.ts).
+  ...(goal ? { query: { goal } } : {}),
+})
 
 /** The Models page: every model and provider (the page without a tab), Engine or Routing. */
 export const toModels = (tab?: ModelsTab): RouteLocationNamedRaw => ({ name: ROUTE_NAMES.models, params: tab ? { tab } : {} })

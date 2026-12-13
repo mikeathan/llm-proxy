@@ -448,6 +448,8 @@ Slash commands (`/remind`, SPEC-011 §2.11; `/research`, `/agent`, SPEC-012) ans
 
 `POST /admin/api/conversation/sessions/{workspace}/{session}/automation-draft` — draft an automation from a saved chat (SPEC-007 1.31). No body. 200 `{name, task_file_path, task_content, allowed_tools, network_grant, suggested_trigger: "daily"|"manual", warnings[]}`; 422 when the chat has no successful tool work; 404 unknown session; 503 busy; 502 model failure. **Writes nothing**: the UI opens the new-automation form with it and the owner saves through the existing file and automation calls.
 
+`POST /admin/api/conversation/sessions/{workspace}/{session}/goal-draft` — what a saved chat gives a new goal (SPEC-007 1.32). No body. 200 `{workspace, outcome}` (the owner's first message, secrets removed); 422 when the chat has no user message; 404 unknown session. No model call; **writes nothing**: the UI opens the Reminders page's new-goal form with it.
+
 User-wide facts (scope `user`) are stored under the reserved workspace `global`; every endpoint above accepts `global` as `{workspace}` to list, edit, promote or delete them (creating always targets a real workspace).
 
 ---

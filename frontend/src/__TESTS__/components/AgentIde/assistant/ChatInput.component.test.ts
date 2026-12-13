@@ -358,6 +358,18 @@ describe('Automate', () => {
   })
 })
 
+describe('Goal', () => {
+  it('asks to start a goal from the chat, only when there is a saved chat, and not while one is being made', async () => {
+    const w = mountInput()
+    await w.get('[data-test="tools-goal"]').trigger('click')
+    expect(w.emitted('goal')).toHaveLength(1)
+    expect(mountInput('', false, false).get('[data-test="tools-goal"]').attributes('disabled')).toBeDefined()
+    const busy = mount(ChatInput, { props: { loading: false, inputMessage: '', canReview: true, goalDrafting: true }, global: { stubs: { Icon: true, teleport: true } }, attachTo: document.body })
+    mounted.push(busy)
+    expect(busy.get('[data-test="tools-goal"]').attributes('disabled')).toBeDefined()
+  })
+})
+
 describe('Automate on a failed chat', () => {
   it('is off, and says why', async () => {
     const w = mount(ChatInput, { props: { loading: false, inputMessage: '', canReview: true, automateBlocked: 'The last turn of this chat failed. Run it again first.' }, global: { stubs: { Icon: true, teleport: true } }, attachTo: document.body })

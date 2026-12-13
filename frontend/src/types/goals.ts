@@ -60,3 +60,9 @@ export interface GoalDraft {
   check_every_hours: number
   days: number
 }
+
+/** What a chat hands the new-goal form ("make this a goal"): the owner's first words and the chat's workspace. */
+export interface GoalSeed {
+  workspace: string
+  outcome: string
+}

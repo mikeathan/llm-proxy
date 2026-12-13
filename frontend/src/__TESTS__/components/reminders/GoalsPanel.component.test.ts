@@ -3,10 +3,14 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import GoalsPanel from '../../../components/reminders/GoalsPanel.vue'
 import { GoalService } from '../../../services/reminders/goalService'
+import { handOffGoal } from '../../../composables/reminders/goalHandoff'
 import type { GoalItem } from '../../../types/goals'
 
 vi.mock('../../../services/reminders/goalService', () => ({ GoalService: { list: vi.fn(), get: vi.fn(), create: vi.fn(), act: vi.fn(), steer: vi.fn() } }))
 vi.mock('../../../composables/ui/useActiveWorkspace', () => ({ useActiveWorkspace: () => ({ workspaces: ref([{ id: 'ws1' }]), active: ref('ws1') }) }))
+const route = { query: {} as Record<string, unknown> }
+const replace = vi.fn()
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ replace }) }))
 const confirm = vi.fn()
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
 const toast = { success: vi.fn(), error: vi.fn() }
@@ -26,6 +30,8 @@ enableAutoUnmount(afterEach)
 beforeEach(() => {
   for (const fn of Object.values(GoalService)) vi.mocked(fn).mockReset()
   confirm.mockReset()
+  replace.mockReset()
+  route.query = {}
   toast.success.mockReset()
 })
 
@@ -113,5 +119,21 @@ describe('GoalsPanel', () => {
     await w.get('[data-test="goal-pause"]').trigger('click')
     await flushPromises()
     expect(w.get('[role="alert"]').text()).toContain('not in a state')
+  })
+
+  it('opens the form with what a chat handed over, and takes the key out of the address', async () => {
+    vi.mocked(GoalService.list).mockResolvedValue({ items: [], available: true })
+    route.query = { goal: handOffGoal({ workspace: 'ws1', outcome: 'find me a flat under 1200' }) }
+    const w = await mountPanel()
+    expect((w.get('[data-test="goal-outcome"]').element as HTMLTextAreaElement).value).toBe('find me a flat under 1200')
+    expect(replace).toHaveBeenCalledWith({ query: {} })
+  })
+
+  it('leaves the form closed for a key it no longer has (a reload), and still clears the address', async () => {
+    vi.mocked(GoalService.list).mockResolvedValue({ items: [], available: true })
+    route.query = { goal: 'goal-gone' }
+    const w = await mountPanel()
+    expect(w.find('[data-test="goal-form"]').exists()).toBe(false)
+    expect(replace).toHaveBeenCalledWith({ query: {} })
   })
 })
