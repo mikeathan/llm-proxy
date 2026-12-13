@@ -8,6 +8,7 @@ export const CAPABILITY_FIX_LABEL: Record<CapabilityFixTo, string> = {
   scan_ranges: 'Open scan ranges',
   scan_profiles: 'Open scan settings',
   guardrails: 'Open guardrails',
+  workspace_guardrails: 'Open this workspace’s settings',
   search: 'Open search settings',
   security: 'Open sandboxing',
   agent_tools: 'Open Agents · Tools',
@@ -17,6 +18,7 @@ export const CAPABILITY_FIX_LABEL: Record<CapabilityFixTo, string> = {
 export function capabilityFixRoute(fixTo: CapabilityFixTo, workspace: string): RouteLocationNamedRaw {
   switch (fixTo) {
     case 'workspace_grants':
+    case 'workspace_guardrails':
       return toWorkspaceSection(workspace, 'settings')
     case 'scan_ranges':
     case 'scan_profiles':

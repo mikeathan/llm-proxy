@@ -2,7 +2,7 @@
 export type CapabilityStatus = 'ready' | 'needs_you' | 'off'
 
 /** Where the fix for a line is made; the screen turns it into one of its own routes. */
-export type CapabilityFixTo = 'workspace_grants' | 'scan_ranges' | 'scan_profiles' | 'guardrails' | 'search' | 'security' | 'agent_tools'
+export type CapabilityFixTo = 'workspace_grants' | 'scan_ranges' | 'scan_profiles' | 'guardrails' | 'workspace_guardrails' | 'search' | 'security' | 'agent_tools'
 
 /** One thing the assistant can do, in words for a person; `tool` is the id behind it. */
 export interface CapabilityItem {

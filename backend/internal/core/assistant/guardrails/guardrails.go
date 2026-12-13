@@ -558,6 +558,8 @@ const (
 	CauseSearchTier     ToolOffCause = "search_tier"     // the workspace's search tier is off
 	CauseSearchProvider ToolOffCause = "search_provider" // no search provider is set up
 	CauseHostNetwork    ToolOffCause = "host_network"    // Settings, Sandboxing has agent network off
+	// CauseWorkspaceNetwork: Settings has network access on, but this workspace's own guardrails turn it off (an explicit network block).
+	CauseWorkspaceNetwork ToolOffCause = "workspace_network"
 )
 
 // ToolOffCause reports why DisabledToolNames lists name for the workspace: the guardrail switch of the tool's category first, then the
@@ -570,6 +572,9 @@ func (e *GuardrailEngine) ToolOffCause(workspaceID, name string) ToolOffCause {
 		}
 		if workspaceID != "" && e.hasOverride(workspaceID, name) {
 			continue
+		}
+		if gate == models.GateNetwork && e.configProvider().Network.Enabled {
+			return CauseWorkspaceNetwork
 		}
 		return gateCause(gate, cfg)
 	}

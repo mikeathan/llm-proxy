@@ -26,6 +26,8 @@ func guardrailOffText(cause guardrails.ToolOffCause) (fix, fixTo string) {
 		return "Turn on the Communication switch (top right of the Communication section) in Settings, Agent Guardrails. Until then the assistant cannot send you a message.", capabilities.FixToGuardrails
 	case guardrails.CauseNetwork:
 		return "Turn on the Agent network access switch in Settings, Agent Guardrails, then choose Local network or Internet under it.", capabilities.FixToGuardrails
+	case guardrails.CauseWorkspaceNetwork:
+		return "This workspace turns network access off, over Settings where it is on. Open this workspace's settings, find its Guardrails and remove or change the network override.", capabilities.FixToWorkspaceGuardrails
 	case guardrails.CauseSearchProvider:
 		return "Web search has no provider yet. Choose one and add its key in Settings, Search.", capabilities.FixToSearch
 	case guardrails.CauseSearchTier:

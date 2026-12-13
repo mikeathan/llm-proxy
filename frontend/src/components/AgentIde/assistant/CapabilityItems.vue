@@ -19,6 +19,18 @@ const emit = defineEmits<{ navigate: []; use: [text: string] }>()
 
 const shownItems = computed(() => (props.quiet ? props.items.filter((i) => i.status !== 'off') : props.items))
 const offLabels = computed(() => (props.quiet ? props.items.filter((i) => i.status === 'off').map((i) => i.label) : []))
+// Lines that wait on the very same step (one switch hides several) say it once: later ones point back to the first instead of repeating
+// the sentence and the link, so a list of four "Needs you" reads as one thing to do.
+const fixKey = (i: CapabilityItem) => (i.fix ? `${i.fix_to ?? ''}|${i.fix}` : '')
+const firstWithFix = computed(() => {
+  const seen = new Map<string, string>()
+  for (const i of shownItems.value) if (fixKey(i) && !seen.has(fixKey(i))) seen.set(fixKey(i), i.label)
+  return seen
+})
+const sameFixAs = (item: CapabilityItem) => {
+  const first = firstWithFix.value.get(fixKey(item))
+  return first && first !== item.label ? first : ''
+}
 const opened = ref(new Set<string>())
 const moreOf = (item: CapabilityItem) => (item.status === 'ready' ? (item.more ?? []) : [])
 const foldable = (item: CapabilityItem) => moreOf(item).length > 0 || !!item.detail
@@ -62,9 +74,10 @@ const regionId = (i: number) => `${listId}-line-${i}`
           </button>
         </span>
         <span v-if="item.try && !quiet" class="text-[length:var(--text-small)] text-muted" data-test="capability-try">Says: “{{ item.try.trim() }}”</span>
-        <span v-if="item.fix" class="text-[length:var(--text-small)] text-muted">{{ item.fix }}</span>
+        <span v-if="sameFixAs(item)" class="text-[length:var(--text-small)] text-muted" data-test="capability-same-fix">Same step as “{{ sameFixAs(item) }}”.</span>
+        <span v-else-if="item.fix" class="text-[length:var(--text-small)] text-muted">{{ item.fix }}</span>
         <RouterLink
-          v-if="item.fix_to"
+          v-if="item.fix_to && !sameFixAs(item)"
           :to="capabilityFixRoute(item.fix_to, workspaceId)"
           class="inline-flex min-h-11 items-center self-start text-[length:var(--text-small)] text-accent-info-text underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2"
           data-test="capability-fix-link"
