@@ -178,3 +178,12 @@ func TestRenderPanel_BriefLeavesOutTheOwnersData(t *testing.T) {
 		t.Errorf("the chat's own /can should list the look items and never a device name:\n%s", full)
 	}
 }
+
+// A failed follow-up is not an automation: its line says so plainly and opens Reminders, never an empty Automations page.
+func TestLookFailedFollowUpOpensReminders(t *testing.T) {
+	f := Facts{Now: time.Now(), FailedRuns: []Run{{Automation: "followup-fu-68b9", At: time.Now(), FollowUp: true}}}
+	got := lookOf(f)
+	if len(got) != 1 || got[0].Text != "A follow-up failed" || got[0].To != ToReminders {
+		t.Fatalf("look = %+v", got)
+	}
+}

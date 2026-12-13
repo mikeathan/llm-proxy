@@ -1,5 +1,5 @@
 import type { RouteLocationNamedRaw } from 'vue-router'
-import { toAgents, toAutomations, toNetworkSettings, toSettings, toWorkspaceSection } from '../router/routes'
+import { toAgents, toAutomations, toNetworkSettings, toReminders, toSettings, toWorkspaceSection } from '../router/routes'
 import type { CapabilityFixTo, CapabilityLookTo } from '../types/capabilities'
 
 /** The words on the link beside a line that waits on the owner, by where the fix is made. */
@@ -39,5 +39,7 @@ export function capabilityLookRoute(to: CapabilityLookTo): RouteLocationNamedRaw
   switch (to) {
     case 'automations':
       return toAutomations()
+    case 'reminders':
+      return toReminders()
   }
 }

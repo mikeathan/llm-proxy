@@ -25,7 +25,7 @@ export interface CapabilityHint {
 }
 
 /** Where a "worth a look" item opens, when it is a screen rather than a sentence. */
-export type CapabilityLookTo = 'automations'
+export type CapabilityLookTo = 'automations' | 'reminders'
 
 /** One thing worth a look now, from the owner's own data: a sentence to send, or a screen to open. */
 export interface CapabilityLookItem {
