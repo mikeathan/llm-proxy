@@ -89,6 +89,10 @@ var toolCatalog = []ToolSpec{
 	// schedule_followup keeps a note the assistant acts on later, in one unattended run no wider than the chat that made it (ADR-0117). The core holds the
 	// task; the Reminders stack holds only a timer. It has no Reach: the run it causes is governed by the chat's own scope, stamped on it.
 	{Name: ToolScheduleFollowUp, Category: CategoryReminders},
+	// propose_goal saves a suggestion the owner confirms; report_goal_progress is the goal run's account of itself. Neither reaches the network: the
+	// goal's runs are governed by the scope stamped on them from the chat or screen that made the goal.
+	{Name: ToolProposeGoal, Category: CategoryReminders},
+	{Name: ToolReportGoalProgress, Category: CategoryReminders},
 	// newsroom_follow makes a watch whose sources the Newsroom stack reads from now on; the watch is feed-only and the stack never sends.
 	{Name: ToolNewsroomFollow, Category: CategoryNewsroom},
 	{Name: ToolNewsroomWatches, Category: CategoryNewsroom, Effect: EffectReadOnly},

@@ -256,6 +256,11 @@ const (
 	ToolWeather = "weather"
 	// ToolScheduleFollowUp makes a note to itself the assistant acts on later (ADR-0117): the core keeps the task and the Reminders stack keeps only a timer.
 	ToolScheduleFollowUp = "schedule_followup"
+	// ToolProposeGoal suggests a standing goal to the owner (an outcome the assistant works at over days). It saves a proposal the owner confirms
+	// on the Reminders page and starts nothing itself. Attended chat only.
+	ToolProposeGoal = "propose_goal"
+	// ToolReportGoalProgress is how a goal's own run reports what it did and found. It is offered to a goal's run alone, never to a chat.
+	ToolReportGoalProgress = "report_goal_progress"
 	// ToolAuditStart starts one of the owner's network audits now, with the settings and ranges it already has. It is offered in attended chat
 	// only (the netaudit category: it scans the local network).
 	ToolAuditStart = "audit_start"

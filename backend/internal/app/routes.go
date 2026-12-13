@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"llm-proxy/internal/core/goals"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,6 +52,7 @@ type HandlerSet struct {
 	Footprint     *handlers.NetauditFootprintHandlers
 	Weather       *handlers.WeatherHandlers
 	FollowUps     *handlers.FollowUpHandlers
+	Goals         *handlers.GoalHandlers
 	Attention     *handlers.AttentionHandlers
 	VulnData      *handlers.VulnDataHandlers
 	Devices       *handlers.NetauditDevicesHandlers
@@ -177,6 +179,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.Footprint = handlers.NewNetauditFootprintHandlers(s.netaudit.Footprint)
 	hs.Weather = handlers.NewWeatherHandlers(s.weather)
 	hs.FollowUps = handlers.NewFollowUpHandlers(s.followUpControl)
+	hs.Goals = handlers.NewGoalHandlers(s.goalControl, s.goalGrants)
 	hs.Attention = handlers.NewAttentionHandlers(s.attentionView)
 	hs.Stacks = handlers.NewStackHandlers(s.netaudit.Stacks, s.stalledMonitors)
 	hs.VulnData = handlers.NewVulnDataHandlers(s.netaudit.Vulns)
@@ -477,6 +480,13 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Get("/admin/api/attention/held", hs.Attention.Held, jsonMethodNotAllowed)
 	router.Post("/admin/api/followups/{id}/cancel", hs.FollowUps.Cancel, jsonMethodNotAllowed)
 	router.Post("/admin/api/followups/{id}/snooze", hs.FollowUps.Snooze, jsonMethodNotAllowed)
+	router.Get("/admin/api/goals", hs.Goals.List, jsonMethodNotAllowed)
+	router.Post("/admin/api/goals", hs.Goals.Create, jsonMethodNotAllowed)
+	router.Get("/admin/api/goals/{id}", hs.Goals.Get, jsonMethodNotAllowed)
+	router.Post("/admin/api/goals/{id}/steer", hs.Goals.Steer, jsonMethodNotAllowed)
+	for _, a := range []goals.Action{goals.ActionPause, goals.ActionResume, goals.ActionAbandon, goals.ActionConfirm, goals.ActionReopen, goals.ActionApprove, goals.ActionDismiss} {
+		router.Post("/admin/api/goals/{id}/"+string(a), hs.Goals.Act(a), jsonMethodNotAllowed)
+	}
 	router.Get("/admin/api/netaudit/footprint", hs.Footprint.Get, jsonMethodNotAllowed)
 	router.Put("/admin/api/netaudit/footprint", hs.Footprint.Put, jsonMethodNotAllowed)
 	router.Put("/admin/api/netaudit/footprint/key", hs.Footprint.PutKey, jsonMethodNotAllowed)

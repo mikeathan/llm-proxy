@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"llm-proxy/internal/core/attention"
 	"llm-proxy/internal/core/automation"
 	"llm-proxy/internal/core/followup"
+	"llm-proxy/internal/core/goals"
 	"llm-proxy/internal/core/tools/followuptool"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/storage"
@@ -142,7 +144,11 @@ func safeFollowUpText(text string) string {
 }
 
 // followUpSender tells the owner on every connector they enabled, as plain text.
-type followUpSender struct{ s *AppServices }
+type followUpSender struct {
+	s *AppServices
+	// source names the notice for the attention policy; empty is a follow-up.
+	source string
+}
 
 func (f followUpSender) Send(ctx context.Context, text string) error {
 	text = safeFollowUpText(text)
@@ -152,7 +158,7 @@ func (f followUpSender) Send(ctx context.Context, text string) error {
 	}
 	if f.s.attention != nil {
 		// An answer is the assistant's own message: a normal one, held for the digest in quiet hours when the owner turned the policy on.
-		_, err := f.s.attention.Submit(ctx, attention.Notice{Source: "follow-up", Urgency: attention.UrgencyNormal, Body: text, Plain: true})
+		_, err := f.s.attention.Submit(ctx, attention.Notice{Source: cmp.Or(f.source, "follow-up"), Urgency: attention.UrgencyNormal, Body: text, Plain: true})
 		return err
 	}
 	return c.NotifyAllPlain(ctx, text, "")
@@ -162,6 +168,9 @@ func (f followUpSender) Send(ctx context.Context, text string) error {
 type followUpPort struct{ s *AppServices }
 
 func (p followUpPort) Fire(ctx context.Context, ref string) error {
+	if id, ok := goals.IDOf(ref); ok {
+		return p.fireGoal(ctx, id)
+	}
 	svc := p.s.followups
 	if svc == nil {
 		return stacksdk.Errorf(stacksdk.CodeUnavailable, "follow-ups are not ready")

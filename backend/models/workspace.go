@@ -232,6 +232,9 @@ type RunTokens struct {
 // RunReasonFollowUp is the reason kind of a run the assistant scheduled for itself (ADR-0117).
 const RunReasonFollowUp = "followup"
 
+// RunReasonGoal is the reason kind of one check of a standing goal.
+const RunReasonGoal = "goal"
+
 // The reason kinds of a run an event trigger started (SPEC-007). Their summaries are fixed wording that names only owner-chosen
 // words (an automation's name, a glob), never what a file or a page contained.
 const (
