@@ -13,6 +13,7 @@ import AttentionGlance from "../components/reminders/AttentionGlance.vue"
 import ReminderEditor from "../components/reminders/ReminderEditor.vue"
 import ReminderRow from "../components/reminders/ReminderRow.vue"
 import FollowUpRow from "../components/reminders/FollowUpRow.vue"
+import GoalsPanel from "../components/reminders/GoalsPanel.vue"
 import { useReminders } from "../composables/reminders/useReminders"
 import { useReminderChannels } from "../composables/reminders/useReminderChannels"
 import { useFollowUps } from "../composables/reminders/useFollowUps"
@@ -107,6 +108,8 @@ const act = (run: (id: number) => Promise<boolean>, r: ReminderItem) => {
     <Panel v-if="editing === NEW" title="New reminder">
       <ReminderEditor :reminder="blankReminder()" :channels="channels" :saving="saving" :error="actionError" creating @save="submit(NEW, $event)" @cancel="editing = null" />
     </Panel>
+
+    <GoalsPanel />
 
     <LoadingState v-if="loading" label="Loading reminders" :rows="3" />
     <ErrorState v-else-if="error" title="Reminders unavailable" :cause="error" :next="RELOAD_HINT" />

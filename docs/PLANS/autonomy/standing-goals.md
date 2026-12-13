@@ -1,5 +1,5 @@
 ---
-status: active
+status: partial
 date: 2026-10-04
 last_reviewed: 2026-12-13
 related_specs: [SPEC-001, SPEC-010, SPEC-007, SPEC-006, SPEC-004, SPEC-003]
@@ -59,6 +59,9 @@ back, and stop when it's done.
 4. **HTTP:** `GET/POST /admin/api/goals`, `GET /admin/api/goals/{id}`, `POST /admin/api/goals/{id}/{action}`.
 5. **UI** on the Reminders page (no new route): Goals section, new-goal form, detail with journal, proposals; mobile first, every state, token classes only; Playwright phone screenshot and visual baseline.
 6. **Docs:** SPEC-011 section, ADR, learnings, capability list, this plan's Remaining Work, dist `index.html`.
+
+## Built (2026-12-13, branch `capability-needs-you-says-which-switch`)
+Slices 1 to 6: `core/goals` (service, transitions, tick), `goaltool`, the `goal-` timer routing, the admin API, the Goals section of the Reminders page, SPEC-011 1.12, ADR-0143. Checks: see the PR; the visual run is `e2e/reminders-goals.visual.spec.ts`.
 
 ## Remaining Work (deferred on purpose)
 - Verification tick against `SuccessCheck` (evaluator-optimizer): for now a `done_candidate` goes to `waiting_for_you` and the owner confirms in the UI.

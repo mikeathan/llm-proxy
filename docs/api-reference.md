@@ -403,6 +403,18 @@ Supports streaming (SSE) with `stream: true`.
 
 Each item also carries `connector` (the channel as chosen: `""` automatic, `in-app`, or a type) and `until`. Reminders are created by the assistant's tools, by `/remind` (Commands API) and by `POST` above (SPEC-011).
 
+## Goals API
+
+Standing goals (SPEC-011 §2.12, ADR-0143). 503 while the goals service is off (the Reminders stack is not running).
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/admin/api/goals` | `{items}`: each `{id, workspace, title, outcome, success_check?, constraints?, status, every_minutes, deadline, created_at, next_tick_at?, question?, note?, last?}`; goals waiting on the owner first |
+| POST | `/admin/api/goals` | Start a goal: `{workspace, title?, outcome, success_check?, constraints?, check_every_hours?, days?}` → 201 with the item. The tools it may use are the workspace's unattended offers. 400 invalid or five goals already in progress |
+| GET | `/admin/api/goals/{id}` | One goal with its `journal` (`{at, kind: tick\|steer\|state, progress?, summary, findings?}`); 404 unknown |
+| POST | `/admin/api/goals/{id}/pause\|resume\|abandon\|confirm\|reopen\|approve\|dismiss` | Move a goal; answers the item with its journal. 409 when its state does not allow it |
+| POST | `/admin/api/goals/{id}/steer` | `{text}` (at most 500 characters): the owner's own words for the next check; a blocked goal, or one waiting for an answer, goes back to work |
+
 ## Commands API
 
 Slash commands (`/remind`, SPEC-011 §2.11; `/research`, `/agent`, SPEC-012) answered in code, without the assistant. The zone is the owner's `reminders.timezone`, else the request's `timezone` (the browser's), else UTC. Always registered; the list is empty when reminders are unavailable.

@@ -12,6 +12,8 @@ const { listMock, editMock, removeMock, confirmMock, createMock, pauseMock, resu
 vi.mock('../../services/reminders/reminderService', () => ({
   ReminderService: { list: listMock, edit: editMock, remove: removeMock, create: createMock, pause: pauseMock, resume: resumeMock, skip: skipMock, snooze: snoozeMock },
 }))
+// The goals section has its own tests (GoalsPanel); here the service is off, so the section is left out.
+vi.mock('../../services/reminders/goalService', () => ({ GoalService: { list: vi.fn().mockResolvedValue({ items: [], available: false }) } }))
 vi.mock('../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
 vi.mock('../../composables/models/useModels', () => ({
   useModels: () => ({
