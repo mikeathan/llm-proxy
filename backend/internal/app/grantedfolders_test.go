@@ -54,11 +54,12 @@ func TestGuardrailFixOf_NamesTheSwitchForTheWorkspacesOwnGuardrails(t *testing.T
 func TestGuardrailOffText_EachCauseNamesItsSwitch(t *testing.T) {
 	seen := map[string]bool{}
 	for cause, wantTo := range map[guardrails.ToolOffCause]string{
-		guardrails.CauseCommunication:  "guardrails",
-		guardrails.CauseNetwork:        "guardrails",
-		guardrails.CauseSearchProvider: "search",
-		guardrails.CauseSearchTier:     "",
-		guardrails.CauseHostNetwork:    "security",
+		guardrails.CauseCommunication:    "guardrails",
+		guardrails.CauseNetwork:          "guardrails",
+		guardrails.CauseSearchProvider:   "search",
+		guardrails.CauseSearchTier:       "",
+		guardrails.CauseHostNetwork:      "security",
+		guardrails.CauseWorkspaceNetwork: "workspace_guardrails",
 	} {
 		fix, to := guardrailOffText(cause)
 		if fix == guardrailOffFix || fix == "" || seen[fix] {

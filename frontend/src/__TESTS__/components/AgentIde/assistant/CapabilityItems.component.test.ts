@@ -79,3 +79,23 @@ describe('CapabilityItems, quiet (the home)', () => {
     expect(w.get('[data-test="capability-off"]').text()).toBe('1 more is off · Deep check one device')
   })
 })
+
+describe('CapabilityItems, lines that wait on one step', () => {
+  const fix = 'Turn on the Agent network access switch.'
+  const items: CapabilityItem[] = [
+    { label: 'Scan a device', status: 'needs_you', fix, fix_to: 'guardrails' },
+    { label: 'Start my network audit', status: 'needs_you', fix, fix_to: 'guardrails' },
+    { label: 'Search the web', status: 'needs_you', fix: 'Add a provider.', fix_to: 'search' },
+  ]
+
+  it('says the shared step once and points the repeats back to it', () => {
+    const w = mount(CapabilityItems, { props: { items, workspaceId: 'ws' }, global: { stubs } })
+    expect(w.text().split(fix).length - 1).toBe(1)
+    expect(w.findAll('[data-test="capability-fix-link"]')).toHaveLength(2)
+    expect(w.get('[data-test="capability-same-fix"]').text()).toBe('Same step as “Scan a device”.')
+  })
+
+  it('sends a workspace override to the workspace settings, not the app-wide page', () => {
+    expect(capabilityFixRoute('workspace_guardrails', 'ws')).toEqual(capabilityFixRoute('workspace_grants', 'ws'))
+  })
+})

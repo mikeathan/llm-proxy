@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestGuardrailEngine_GlobalGuardrails(t *testing.T) {
@@ -917,5 +919,23 @@ func TestToolOffCause_NamesTheSwitchBehindEachHiddenTool(t *testing.T) {
 	e.SetHostNetworkAllowed(func() bool { return false })
 	if got := e.ToolOffCause("", models.ToolNetworkScan); got != CauseHostNetwork {
 		t.Errorf("host network off: %q", got)
+	}
+}
+
+// A workspace that turns network off while Settings has it on is told apart from the global switch being off: the owner sees "on" on the
+// Guardrails page, so the line must send them to the workspace's own override.
+func TestToolOffCause_WorkspaceOverrideIsNotTheGlobalSwitch(t *testing.T) {
+	var layer models.AgentGuardrailsConfig
+	if err := yaml.Unmarshal([]byte("network:\n  enabled: false\n  allowlanaccess: false\n  allowinternetaccess: false\n"), &layer); err != nil {
+		t.Fatal(err)
+	}
+	read := func(string) (*models.WorkspaceConfig, error) { return &models.WorkspaceConfig{Guardrails: &layer}, nil }
+	e := NewGuardrailEngine(func() models.AgentGuardrailsConfig { return enabledNetworkCfg() }, storage.NewPathResolver("", "", ""), nil, read)
+	if got := e.ToolOffCause("ws", models.ToolNetworkScan); got != CauseWorkspaceNetwork {
+		t.Errorf("workspace turns network off over a global on: %q, want %q", got, CauseWorkspaceNetwork)
+	}
+	e = NewGuardrailEngine(func() models.AgentGuardrailsConfig { return models.AgentGuardrailsConfig{} }, storage.NewPathResolver("", "", ""), nil, read)
+	if got := e.ToolOffCause("ws", models.ToolNetworkScan); got != CauseNetwork {
+		t.Errorf("global off stays the global switch: %q", got)
 	}
 }

@@ -35,6 +35,8 @@ const (
 	FixToGuardrails = "guardrails"
 	FixToSearch     = "search"   // Settings, Search: the provider
 	FixToSecurity   = "security" // Settings, Sandboxing: the agent network switch
+	// FixToWorkspaceGuardrails is the workspace's own guardrail override (Workspace, Settings), not the app-wide page.
+	FixToWorkspaceGuardrails = "workspace_guardrails"
 )
 
 // Item is one thing the assistant can do, in words for a person. Tool is the id of the tool behind it, for the small line under the label.
