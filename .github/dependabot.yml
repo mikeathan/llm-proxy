@@ -5,7 +5,9 @@
 # A Go group PR that fails with "go: updates to go.mod needed; go mod tidy" is expected now and then: the backend replaces every
 # module under stacks/, and Dependabot bumps each directory on its own, so a library can land at two versions. Check out the PR's
 # branch, run ./scripts/tidy-go-modules.sh, commit the go.mod and go.sum files it changes, and push (CI's "Go modules are tidy" job
-# names the module). Do not narrow the stacks to direct dependencies here: that stops Dependabot proposing indirect security bumps.
+# names the module). Since 2026-12-13 .github/workflows/dependabot-tidy.yml does that for you on a Dependabot PR (it pushes the
+# tidy commit; CI does not rerun on it, so re-run CI; and Dependabot stops rebasing that PR: `@dependabot recreate` starts over).
+# Do not narrow the stacks to direct dependencies here: that stops Dependabot proposing indirect security bumps.
 # The `go` line in each go.mod (the toolchain) is not updated here: bump it by hand across all eight modules together.
 version: 2
 updates:
