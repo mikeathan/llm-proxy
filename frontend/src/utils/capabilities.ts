@@ -8,6 +8,8 @@ export const CAPABILITY_FIX_LABEL: Record<CapabilityFixTo, string> = {
   scan_ranges: 'Open scan ranges',
   scan_profiles: 'Open scan settings',
   guardrails: 'Open guardrails',
+  search: 'Open search settings',
+  security: 'Open sandboxing',
   agent_tools: 'Open Agents · Tools',
 }
 
@@ -21,6 +23,10 @@ export function capabilityFixRoute(fixTo: CapabilityFixTo, workspace: string): R
       return toNetworkSettings('scanning')
     case 'guardrails':
       return toSettings('guardrails')
+    case 'search':
+      return toSettings('search')
+    case 'security':
+      return toSettings('security')
     case 'agent_tools':
       return toAgents('tools')
   }

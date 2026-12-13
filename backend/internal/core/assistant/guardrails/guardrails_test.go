@@ -890,3 +890,32 @@ func TestDynamicTools_TheApprovalPromptSaysWhereToSetAllow(t *testing.T) {
 		t.Errorf("a built-in tool keeps its own remember text: %q", got)
 	}
 }
+
+// A hidden tool is told apart by the one switch behind it, so the owner is sent to that switch and not to "a guardrail".
+func TestToolOffCause_NamesTheSwitchBehindEachHiddenTool(t *testing.T) {
+	newEngine := func(cfg models.AgentGuardrailsConfig) *GuardrailEngine {
+		return NewGuardrailEngine(func() models.AgentGuardrailsConfig { return cfg }, storage.NewPathResolver("", "", ""), nil, nil)
+	}
+	e := newEngine(models.AgentGuardrailsConfig{})
+	for tool, want := range map[string]ToolOffCause{
+		models.ToolNotifyUser:     CauseCommunication,
+		models.ToolNetworkScan:    CauseNetwork,
+		models.ToolInternetSearch: CauseSearchTier,
+		models.ToolFileRead:       CauseNone,
+	} {
+		if got := e.ToolOffCause("", tool); got != want {
+			t.Errorf("%s: %q, want %q", tool, got, want)
+		}
+	}
+
+	open := enabledNetworkCfg()
+	e = newEngine(open)
+	e.SetSearchAvailable(func() bool { return false })
+	if got := e.ToolOffCause("", models.ToolInternetSearch); got != CauseSearchProvider {
+		t.Errorf("search with no provider: %q", got)
+	}
+	e.SetHostNetworkAllowed(func() bool { return false })
+	if got := e.ToolOffCause("", models.ToolNetworkScan); got != CauseHostNetwork {
+		t.Errorf("host network off: %q", got)
+	}
+}

@@ -548,6 +548,50 @@ func (e *GuardrailEngine) DisabledToolNames(workspaceID string) []string {
 	return disabled
 }
 
+// ToolOffCause says which switch hides a tool DisabledToolNames lists, so the owner is told the one thing to change and not "a guardrail".
+type ToolOffCause string
+
+const (
+	CauseNone           ToolOffCause = ""
+	CauseCommunication  ToolOffCause = "communication"   // the Communication switch is off
+	CauseNetwork        ToolOffCause = "network"         // the Agent network access switch is off
+	CauseSearchTier     ToolOffCause = "search_tier"     // the workspace's search tier is off
+	CauseSearchProvider ToolOffCause = "search_provider" // no search provider is set up
+	CauseHostNetwork    ToolOffCause = "host_network"    // Settings, Sandboxing has agent network off
+)
+
+// ToolOffCause reports why DisabledToolNames lists name for the workspace: the guardrail switch of the tool's category first, then the
+// host network switch (which hides every tool that reaches out). CauseNone for a tool that is not listed.
+func (e *GuardrailEngine) ToolOffCause(workspaceID, name string) ToolOffCause {
+	cfg := e.mergedCfg(workspaceID)
+	for _, gate := range toolGates {
+		if !containsString(models.ToolsWithGate(gate), name) || !e.gateClosed(gate, cfg) {
+			continue
+		}
+		if workspaceID != "" && e.hasOverride(workspaceID, name) {
+			continue
+		}
+		return gateCause(gate, cfg)
+	}
+	if e.hostNetworkOff() && containsString(hostNetworkGatedTools, name) {
+		return CauseHostNetwork
+	}
+	return CauseNone
+}
+
+func gateCause(gate models.ToolGate, cfg models.AgentGuardrailsConfig) ToolOffCause {
+	switch gate {
+	case models.GateCommunication:
+		return CauseCommunication
+	case models.GateSearch:
+		if cfg.Search.Enabled {
+			return CauseSearchProvider
+		}
+		return CauseSearchTier
+	}
+	return CauseNetwork
+}
+
 // DisabledToolNamesForScope resolves schema availability for a run with an
 // explicitly resolved scope (automation grant, plan §4.4). Scope none hides
 // every egress tool unconditionally (overrides cannot win). A lan scope shows

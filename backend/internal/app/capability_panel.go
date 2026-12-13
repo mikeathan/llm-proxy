@@ -6,14 +6,35 @@ import (
 
 	"llm-proxy-stacks/sdk"
 
+	"llm-proxy/internal/core/assistant/guardrails"
 	"llm-proxy/internal/core/assistant/toolpolicy"
 	"llm-proxy/internal/core/capabilities"
 	"llm-proxy/internal/transport/http/handlers"
 	"llm-proxy/models"
 )
 
-// guardrailOffFix is said for a tool the guardrails turn off for this workspace.
+// guardrailOffFix is said for a tool the guardrails turn off when the engine cannot name the one switch (it always can today; this keeps
+// the line honest if a new gate is added before its words).
 const guardrailOffFix = "A guardrail setting turns this off. You can change it in Settings, Agent Guardrails."
+
+// guardrailOffText says which one switch hides a tool and where it is, in the words of the screen, with the place the panel links to
+// ("" when the owner turns it on some other way than a screen). Search is told apart from the rest because its guardrail tier has no
+// switch on the Guardrails page: it is allowed (and remembered) when the assistant asks, or it is the provider that is missing.
+func guardrailOffText(cause guardrails.ToolOffCause) (fix, fixTo string) {
+	switch cause {
+	case guardrails.CauseCommunication:
+		return "Turn on the Communication switch (top right of the Communication section) in Settings, Agent Guardrails. Until then the assistant cannot send you a message.", capabilities.FixToGuardrails
+	case guardrails.CauseNetwork:
+		return "Turn on the Agent network access switch in Settings, Agent Guardrails, then choose Local network or Internet under it.", capabilities.FixToGuardrails
+	case guardrails.CauseSearchProvider:
+		return "Web search has no provider yet. Choose one and add its key in Settings, Search.", capabilities.FixToSearch
+	case guardrails.CauseSearchTier:
+		return "Web search is switched off for this workspace. Ask the assistant to search the web, then choose Allow and remember when it asks.", ""
+	case guardrails.CauseHostNetwork:
+		return "Agent network is off for the whole app. Turn on Allow agent network in Settings, Sandboxing, then save.", capabilities.FixToSecurity
+	}
+	return guardrailOffFix, capabilities.FixToGuardrails
+}
 
 // canDescriber is the /can command's answer: the capability panel for the chat's workspace, as text.
 func canDescriber(s *AppServices) func(context.Context, string) (string, error) {
@@ -121,7 +142,7 @@ func (s *AppServices) addHiddenToolFixes(ctx context.Context, workspace string, 
 	}
 	for _, name := range s.guardrailEngine.DisabledToolNames(workspace) {
 		if facts.Fixes[name] == "" {
-			facts.Fixes[name], facts.FixTos[name] = guardrailOffFix, capabilities.FixToGuardrails
+			facts.Fixes[name], facts.FixTos[name] = guardrailOffText(s.guardrailEngine.ToolOffCause(workspace, name))
 		}
 	}
 }

@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"llm-proxy/internal/core/assistant/profile"
-	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/core/capabilities"
+	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
 )
 
@@ -18,7 +18,7 @@ func TestMarkGuardrailOff_MarksOnlyTheSwitchedOffTools(t *testing.T) {
 		{Name: models.ToolHostCheck, Available: false, Fix: "own chat only"},
 		{Name: models.ToolFileRead, Available: true},
 	}
-	got := markGuardrailOff(offers, []string{models.ToolNetworkScan, models.ToolHostCheck})
+	got := markGuardrailOff(offers, []string{models.ToolNetworkScan, models.ToolHostCheck}, func(string) string { return guardrailOffFix })
 	if got[0].Available || got[0].Fix != guardrailOffFix {
 		t.Errorf("a guardrail-off tool is unavailable with where the switch is: %+v", got[0])
 	}

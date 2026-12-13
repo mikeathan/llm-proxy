@@ -33,6 +33,8 @@ const (
 	FixToScanRanges = "scan_ranges"
 	FixToProfiles   = "scan_profiles"
 	FixToGuardrails = "guardrails"
+	FixToSearch     = "search"   // Settings, Search: the provider
+	FixToSecurity   = "security" // Settings, Sandboxing: the agent network switch
 )
 
 // Item is one thing the assistant can do, in words for a person. Tool is the id of the tool behind it, for the small line under the label.
