@@ -161,3 +161,25 @@ test('HTTPS guide: the Cloudflare steps and a remote proxy confirmation fit the 
   }
   await lookAt(page, testInfo, 'sign-in-cloudflare.png', true)
 })
+
+// The app mounts on the sign-in page, where its start-up reads (models, workspaces, stacks) are refused. Signing in must read them again, or the page
+// stays on its placeholder until a refresh (found 2026-12-15).
+test('signing in loads the page without a refresh', async ({ page }) => {
+  let signedIn = false
+  await mockAdminApi(page, { answers: { '/dashboard': { boards: [{ id: 'home', name: 'Home', cards: [] }] } } })
+  await page.route('**/admin/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/login')) {
+      signedIn = true
+      return route.fulfill({ json: {} })
+    }
+    if (path.endsWith('/auth/status')) return route.fulfill({ json: { ...SIGNED_OUT, authenticated: signedIn } })
+    if (!signedIn) return route.fulfill({ status: 401, json: { error: 'sign in' } })
+    return route.fallback()
+  })
+  await page.goto('login')
+  await page.getByLabel('Passphrase').fill('a long enough passphrase')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+  await expect(page.locator('[data-test="page-loading"]')).toHaveCount(0)
+})

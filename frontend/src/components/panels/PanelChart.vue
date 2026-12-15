@@ -35,7 +35,9 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault()
   active.value = Math.min(last, Math.max(0, next))
 }
-const tipSide = computed(() => (geo.value && active.value !== null && geo.value.xs[active.value]! > 0.6 ? "right-full mr-2" : "left-full ml-2"))
+const tipSide = computed(() => (geo.value && active.value !== null && geo.value.xs[active.value]! > 0.6 ? "-translate-x-full -ml-2" : "ml-2"))
+// A ring in the card's own colour, so a dot reads against the line it sits on.
+const DOT_RING = { borderColor: "rgb(var(--surface-raised))" }
 const pct = (n: number) => `${Math.round(n * 1000) / 10}%`
 </script>
 
@@ -52,6 +54,7 @@ const pct = (n: number) => `${Math.round(n * 1000) / 10}%`
         role="img"
         :aria-label="chartLabel(piece.title, points.length, value(0), pointLabel(points[0]!.x).text, value(points.length - 1), pointLabel(points[points.length - 1]!.x).text)"
         data-test="chart-plot"
+        @pointerdown="fromPointer"
         @pointermove="fromPointer"
         @pointerleave="active = null"
         @focus="active = points.length - 1"
@@ -59,14 +62,14 @@ const pct = (n: number) => `${Math.round(n * 1000) / 10}%`
         @keydown="onKey"
       >
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 size-full text-accent-info-text" aria-hidden="true">
-          <line v-for="t in geo.axis.ticks" :key="t" x1="0" x2="100" :y1="(1 - (t - geo.axis.lo) / (geo.axis.hi - geo.axis.lo)) * 100" :y2="(1 - (t - geo.axis.lo) / (geo.axis.hi - geo.axis.lo)) * 100" stroke="var(--color-hairline, currentColor)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0.6" />
+          <line v-for="t in geo.axis.ticks" :key="t" x1="0" x2="100" :y1="(1 - (t - geo.axis.lo) / (geo.axis.hi - geo.axis.lo)) * 100" :y2="(1 - (t - geo.axis.lo) / (geo.axis.hi - geo.axis.lo)) * 100" stroke="rgb(var(--border-hairline))" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0.6" />
           <polygon :points="geo.area" fill="currentColor" opacity="0.12" />
           <polyline :points="geo.line" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
         </svg>
-        <span aria-hidden="true" class="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current text-accent-info-text ring-2 ring-[var(--color-surface,transparent)]" :style="{ left: pct(1), top: pct(geo.ys[geo.ys.length - 1]!) }" data-test="chart-last" />
+        <span aria-hidden="true" class="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-solid bg-current text-accent-info-text" :style="{ ...DOT_RING, left: pct(1), top: pct(geo.ys[geo.ys.length - 1]!) }" data-test="chart-last" />
         <template v-if="active !== null">
           <span aria-hidden="true" class="absolute inset-y-0 w-px -translate-x-1/2 bg-current text-muted opacity-60" :style="{ left: pct(geo.xs[active]!) }" />
-          <span aria-hidden="true" class="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current text-accent-info-text ring-2 ring-[var(--color-surface,transparent)]" :style="{ left: pct(geo.xs[active]!), top: pct(geo.ys[active]!) }" />
+          <span aria-hidden="true" class="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-solid bg-current text-accent-info-text" :style="{ ...DOT_RING, left: pct(geo.xs[active]!), top: pct(geo.ys[active]!) }" />
           <span :class="['pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-[var(--radius-sm)] border border-strong bg-surface px-2 py-1 text-[length:var(--text-small)] text-primary', tipSide]" :style="{ left: pct(geo.xs[active]!) }" data-test="chart-tip">
             <span class="mr-2 text-muted" :title="pointLabel(points[active]!.x).title">{{ pointLabel(points[active]!.x).text }}</span>{{ value(active) }}
           </span>

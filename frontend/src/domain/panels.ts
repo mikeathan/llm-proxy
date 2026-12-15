@@ -254,6 +254,7 @@ export function textTime(value: string): string | null {
 }
 
 // How a card reads (the cards redesign, P1): the readings first, then what needs room; stats in even rows; a missing cell is a dash.
+// Text longer than this takes the card's full width: a sentence in a 150 px reading column is a tall, thin strip.
 const LONG_TEXT_CHARS = 60
 const MAX_STAT_COLUMNS = 4
 const STAT_COLUMNS_OF_FIVE_OR_SIX = 3

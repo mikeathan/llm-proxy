@@ -13,7 +13,7 @@ const WEATHER = {
     { kind: 'number', title: 'Rain chance now', number: 5, unit: '%' },
     { kind: 'number', title: 'Today high', number: 13.67, unit: '°C' },
     { kind: 'number', title: 'Today low', number: 8.21, unit: '°C' },
-    { kind: 'chart', title: 'Next 8 hours - temperature', unit: '°C', points: hours.map((r) => ({ x: `2026-12-15T${String(17 + hours.indexOf(r)).padStart(2, '0')}:00:00Z`.replace('T24', 'T00'), y: Number(r[2]) })) },
+    { kind: 'chart', title: 'Next 8 hours - temperature', unit: '°C', points: hours.map((r, i) => ({ x: new Date(Date.UTC(2026, 11, 15, 17 + i)).toISOString(), y: Number(r[2]) })) },
     { kind: 'table', title: 'Hour by hour', columns: ['Time', 'Conditions', 'Temp (°C)', 'Rain (%)', 'Wind (km/h)'], rows: hours,
       keys: hours.map((r) => [null, null, Number(r[2]), Number(r[3]), Number(r[4])]) },
   ],
@@ -111,6 +111,16 @@ test('a chart has an axis with units, time labels, its end dot on the line, and 
   expect(Math.abs(cy - (box.y + end * box.height))).toBeLessThan(2)
   await plot.hover({ position: { x: box.width / 2, y: box.height / 2 } })
   await expect(page.locator('[data-test="chart-tip"]')).toContainText('°C')
+  // Near the right edge the tooltip opens to the left of the crosshair and stays inside the card.
+  await plot.hover({ position: { x: box.width * 0.95, y: box.height / 2 } })
+  const tip = (await page.locator('[data-test="chart-tip"]').boundingBox())!
+  const card = (await page.locator('[data-test="card-panel-weather"]').boundingBox())!
+  expect(tip.x + tip.width).toBeLessThanOrEqual(card.x + card.width)
+  expect(tip.x).toBeGreaterThanOrEqual(card.x)
+  // The gridlines recede: they are not the line's own colour.
+  const colours = await plot.locator('svg line').evaluateAll((els) => els.map((e) => getComputedStyle(e).stroke))
+  const lineColour = await plot.locator('polyline').evaluate((e) => getComputedStyle(e).stroke)
+  expect(colours.every((c) => c !== lineColour)).toBe(true)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'dashboard-cards-p3', true)
 })
