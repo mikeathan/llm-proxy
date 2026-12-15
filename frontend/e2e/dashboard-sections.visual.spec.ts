@@ -155,3 +155,29 @@ test('Tall makes a card taller and Normal puts it back, on every screen width; t
   await expect(dock).toBeHidden()
   await expect(garden.locator('[data-test="card-inspect"]')).toBeFocused()
 })
+
+// A phone's dock covers most of the screen: after a move the card must still be in the part that is left.
+test('moving a card with the dock open keeps the card above the dock', async ({ page }) => {
+  await open(page)
+  await page.locator('[data-test="arrange"]').click()
+  const today = page.locator('[data-test="card-panel-today"]')
+  await today.locator('[data-test="card-inspect"]').click()
+  const dock = page.locator('[data-test="card-inspector"]')
+  const bar = (await dock.boundingBox())!
+  await dock.locator('[data-test="card-move-to"]').selectOption('outside|0')
+  await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
+  await dock.locator('[data-move="earlier"]').click()
+  await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
+})
+
+// A part's remove cross is hidden at rest where there is a pointer, and shown when its part is hovered or the cross is focused.
+test('a part\'s remove cross shows on hover, not at rest', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'a phone has no pointer')
+  await open(page)
+  await page.locator('[data-test="arrange"]').click()
+  const piece = page.locator('[data-test="card-panel-garden"] [data-test="panel-piece"]').first()
+  const cross = piece.locator('[data-test="piece-remove"]')
+  await expect(cross).toHaveCSS('opacity', '0')
+  await piece.hover()
+  await expect(cross).toHaveCSS('opacity', '1')
+})

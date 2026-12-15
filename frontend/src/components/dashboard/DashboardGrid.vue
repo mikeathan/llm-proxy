@@ -49,8 +49,19 @@ const inspected = computed(() => {
 function inspect(cardId: string) {
   if (inspecting.value === cardId) return closeInspector()
   inspecting.value = cardId
-  // The dock covers the lower part of the window: bring the card up into the part that is left.
+  showCard(cardId)
+}
+// The dock covers the lower part of the window: bring the card up into the part that is left (on opening, and after a move puts it somewhere else).
+function showCard(cardId: string) {
   nextTick(() => root.value?.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`)?.scrollIntoView?.({ block: "start", behavior: "smooth" }))
+}
+function moveInspected(delta: -1 | 1) {
+  emit("move-within", inspecting.value!, delta)
+  showCard(inspecting.value!)
+}
+function moveInspectedTo(section: string, column: number) {
+  emit("move-to", inspecting.value!, section, column, null)
+  showCard(inspecting.value!)
 }
 async function closeInspector() {
   const id = inspecting.value
@@ -221,6 +232,7 @@ function rename(section: string, e: Event) {
     <div v-if="arrange"><BaseButton variant="secondary" size="sm" icon="plus" :disabled="views.length >= MAX_SECTIONS" class-name="max-sm:!h-11" data-test="add-section" @click="emit('add-section')">{{ ADD_SECTION_LABEL }}</BaseButton></div>
     <DashboardCardInspector
       v-if="arrange && inspected"
+      :key="inspected.c.placement.id"
       :def="inspected.c.def!"
       :placement="inspected.c.placement"
       :first="inspected.first"
@@ -230,8 +242,8 @@ function rename(section: string, e: Event) {
       :pinned="pinned(inspected.c.placement.id)"
       :on-home="onHome"
       @resize="(size) => emit('resize', inspected!.c.placement.id, size)"
-      @move="(delta) => emit('move-within', inspected!.c.placement.id, delta)"
-      @move-to="(section, column) => emit('move-to', inspected!.c.placement.id, section, column, null)"
+      @move="moveInspected"
+      @move-to="moveInspectedTo"
       @remove="emit('remove', inspected!.c.placement.id)"
       @pin="emit('pin', inspected!.c.placement.id)"
       @close="closeInspector"
