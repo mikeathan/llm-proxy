@@ -84,7 +84,7 @@ const keptNote = (p: PieceView) =>
       data-test="panel-piece"
     >
       <p :class="['m-0 truncate font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted', removable ? 'pr-8' : '']">{{ p.title }}</p>
-      <!-- Faint where there is a pointer until the piece is hovered or focused, full on a touch screen. -->
+      <!-- Hidden where there is a pointer until the piece is hovered or focused, full on a touch screen. -->
       <BaseButton
         v-if="removable"
         variant="ghost"
@@ -92,7 +92,7 @@ const keptNote = (p: PieceView) =>
         icon="close"
         icon-only
         :label="pieceRemoveLabel(p.title)"
-        class-name="absolute right-0 top-0 [@media(hover:hover)]:opacity-40 hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+        class-name="absolute right-0 top-0 [@media(hover:hover)]:opacity-0 hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
         data-test="piece-remove"
         @click="emit('remove', i)"
       />

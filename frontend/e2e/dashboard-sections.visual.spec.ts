@@ -120,7 +120,8 @@ test('a section is added, named, given columns, moved and removed from its heade
   await expect.poll(() => saves.length).toBe(2)
   expect(saves[1]!.boards[0]!.sections![2]!.name).toBe('Later')
   // Move to puts a card in the new section (the keyboard and phone way).
-  await page.locator('[data-test="card-panel-today"] [data-test="card-move-to"]').selectOption(`${added.id}|0`)
+  await page.locator('[data-test="card-panel-today"] [data-test="card-inspect"]').click()
+  await page.locator('[data-test="card-inspector"] [data-test="card-move-to"]').selectOption(`${added.id}|0`)
   await expect.poll(() => saves.length).toBe(3)
   expect(place(saves, 'panel-today')).toEqual([added.id, 0])
   // Removing a section hands its cards to the section before it.
@@ -130,4 +131,27 @@ test('a section is added, named, given columns, moved and removed from its heade
   expect(place(saves, 'panel-today')).toEqual(['day', 1])
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'dashboard-sections-edit', true)
+})
+
+// The Normal / Tall buttons: Tall makes a card taller and Normal puts it back, on a phone as much as on a wide screen (the tall rule once sat in a desktop-only media query).
+test('Tall makes a card taller and Normal puts it back, on every screen width; the card stays in view above the inspector', async ({ page }) => {
+  const saves = await open(page)
+  await page.locator('[data-test="arrange"]').click()
+  const garden = page.locator('[data-test="card-panel-garden"]')
+  const dock = page.locator('[data-test="card-inspector"]')
+  const height = async () => (await garden.boundingBox())!.height
+  const normal = await height()
+  await garden.locator('[data-test="card-inspect"]').click()
+  await expect(dock).toBeVisible()
+  // The card keeps its width and place while it is edited: the dock is outside the board and sits below the card's top.
+  const bar = (await dock.boundingBox())!
+  await expect.poll(async () => (await garden.boundingBox())!.y).toBeLessThan(bar.y - 60)
+  await dock.locator('[aria-label="Height of Garden"] button', { hasText: 'Tall' }).click()
+  await expect.poll(height).toBeGreaterThan(normal + 40)
+  expect(saves[saves.length - 1]!.boards[0]!.cards.find((c) => c.id === 'panel-garden')!.rows).toBe(2)
+  await dock.locator('[aria-label="Height of Garden"] button', { hasText: 'Normal' }).click()
+  await expect.poll(height).toBeLessThanOrEqual(normal)
+  await dock.locator('[data-test="inspector-done"]').click()
+  await expect(dock).toBeHidden()
+  await expect(garden.locator('[data-test="card-inspect"]')).toBeFocused()
 })

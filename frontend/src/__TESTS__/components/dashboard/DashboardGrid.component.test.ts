@@ -95,14 +95,13 @@ describe('DashboardGrid sections', () => {
 describe('DashboardGrid arranging', () => {
   it('moves a card one place at a time inside its column and keeps focus on the button that was pressed', async () => {
     const { w, ids } = harness()
-    await w.get('[data-test="card-a"] [data-move="later"]').trigger('click')
+    await w.get('[data-test="card-a"] [data-test="card-inspect"]').trigger('click')
+    await w.get('[data-move="later"]').trigger('click')
     await nextTick()
     expect(ids('main', 0)).toEqual(['b', 'a'])
     // Reached the end of the column: "later" is disabled and focus moved to "earlier" so the keyboard is not stranded.
-    expect((w.get('[data-test="card-a"] [data-move="later"]').element as HTMLButtonElement).disabled).toBe(true)
-    expect(document.activeElement).toBe(w.get('[data-test="card-a"] [data-move="earlier"]').element)
-    expect((w.get('[data-test="card-c"] [data-move="later"]').element as HTMLButtonElement).disabled).toBe(true)
-    expect((w.get('[data-test="card-c"] [data-move="earlier"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect((w.get('[data-move="later"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect(document.activeElement).toBe(w.get('[data-move="earlier"]').element)
     w.unmount()
   })
 
@@ -209,13 +208,16 @@ describe('DashboardGrid dividers and sections', () => {
 })
 
 describe('DashboardGrid keyboard focus', () => {
-  it('keeps focus on the Move to list of a card that moved to another column', async () => {
+  it('keeps the inspector open, and the key on its Move to list, when the card moves to another column and is built again', async () => {
     const { w, ids } = harness()
-    await w.get('[data-test="card-c"] [data-test="card-move-to"]').setValue('main|0')
+    await w.get('[data-test="card-c"] [data-test="card-inspect"]').trigger('click')
+    ;(w.get('[data-test="card-move-to"]').element as HTMLElement).focus()
+    await w.get('[data-test="card-move-to"]').setValue('main|0')
     await nextTick()
     await nextTick()
     expect(ids('main', 0)).toEqual(['a', 'b', 'c'])
-    expect(document.activeElement).toBe(w.get('[data-test="card-c"] [data-test="card-move-to"]').element)
+    expect(document.activeElement).toBe(w.get('[data-test="card-move-to"]').element)
+    expect(w.get('[data-test="card-inspector"]').attributes('aria-label')).toContain('Settings for')
     w.unmount()
   })
 

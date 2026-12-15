@@ -37,8 +37,8 @@ export const MAX_BOARD_NAME = 40
 export const NEW_BOARD_NAME = 'New board'
 
 export const ROWS_OPTIONS: readonly { rows: DashboardRows; label: string; name: string }[] = [
-  { rows: 1, label: '1×', name: 'One row tall' },
-  { rows: 2, label: '2×', name: 'Two rows tall' },
+  { rows: 1, label: 'Normal', name: 'One row tall' },
+  { rows: 2, label: 'Tall', name: 'Two rows tall' },
 ]
 
 export const SOURCE_LABELS: Record<DashboardSource, string> = {
