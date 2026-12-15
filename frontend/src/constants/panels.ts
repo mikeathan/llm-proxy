@@ -1,4 +1,4 @@
-import type { DashboardCols } from '../types/dashboard'
+import type { DashboardCardSize, DashboardCols } from '../types/dashboard'
 import type { PanelRefresh, SourceAuthKind } from '../types/panels'
 
 // Words of the HTTP sources and panels sections on Agents · Tools, and of a panel card (plans sources-and-panels, services-and-panel-fixes).
@@ -7,6 +7,10 @@ export const SOURCES_TITLE = 'HTTP sources'
 export const PIECE_TEXT_CLAMP = 280
 export const PIECE_SHOW_ALL = 'Show all'
 export const PIECE_SHOW_LESS = 'Show less'
+/** A table on a card shows this many rows (by the card's size) until the owner presses Show all. */
+export const TABLE_ROWS_SHOWN: Record<DashboardCardSize, number> = { xs: 3, sm: 5, lg: 8 }
+export const TABLE_SHOW_ALL = (total: number) => `Show all ${total}`
+export const TABLE_SHOW_FEWER = 'Show fewer'
 export const SOURCES_INTRO =
   'A service the assistant and your panels can read, such as a media server or a Pi-hole: add its address and key once, then the reads you allow. Each source becomes one tool that makes only those reads without asking; the model picks a read but cannot change an address or request.'
 export const SOURCES_OFF_TITLE = 'HTTP sources are switched off'

@@ -292,3 +292,35 @@ export function textTime(value: string): string | null {
   const ms = Date.parse(text)
   return Number.isNaN(ms) ? null : new Date(ms).toISOString()
 }
+
+// How a card reads (the cards redesign, P1): the readings first, then what needs room; stats in even rows; a missing cell is a dash.
+const LONG_TEXT_CHARS = 60
+const MAX_STAT_COLUMNS = 4
+const STAT_COLUMNS_OF_FIVE_OR_SIX = 3
+
+/** Whether a piece is a long sentence, which takes the whole width and reads after the charts and lists rather than among the readings. */
+export const isLongText = (p: Pick<PieceView, 'kind' | 'value'>): boolean => p.kind === 'text' && (p.value?.length ?? 0) > LONG_TEXT_CHARS
+
+const READING_GROUP: Record<PieceKind, number> = { number: 0, status: 0, text: 0, chart: 1, list: 2, table: 3 }
+const LONG_TEXT_GROUP = 4
+
+/**
+ * The order a card draws its pieces in, as the indexes of the saved pieces: readings (numbers, statuses, short text), then charts, lists, tables,
+ * then long text; the saved order is kept inside each group. A piece keeps its own index for its watch and its sort, whatever its place on screen.
+ */
+export function displayOrder(pieces: readonly Pick<PieceView, 'kind' | 'value'>[]): number[] {
+  const group = (p: Pick<PieceView, 'kind' | 'value'>) => (isLongText(p) ? LONG_TEXT_GROUP : READING_GROUP[p.kind])
+  return pieces.map((p, i) => ({ i, g: group(p) })).sort((a, b) => a.g - b.g || a.i - b.i).map((x) => x.i)
+}
+
+/** How many columns a row of `count` readings has: all of them up to four, three for five or six (3 + 2, 3 + 3, never one alone), else four. */
+export function statColumns(count: number): number {
+  if (count <= MAX_STAT_COLUMNS) return Math.max(count, 1)
+  return count <= 6 ? STAT_COLUMNS_OF_FIVE_OR_SIX : MAX_STAT_COLUMNS
+}
+
+/** A table cell as drawn: a dash when empty; a number with a long decimal to two places; whole numbers and text as they came (a year is not "2,024"). */
+export function cellText(cell: string, key: number | null | undefined): string {
+  if (cell === '') return '—'
+  return typeof key === 'number' && Number.isFinite(key) && !Number.isInteger(key) ? readingNumber(key) : cell
+}

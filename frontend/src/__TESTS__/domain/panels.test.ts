@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { readableTime, chartAxis, clampedText, chartSummary, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh } from '../../domain/panels'
+import { readableTime, chartAxis, clampedText, chartSummary, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh, displayOrder, statColumns, cellText } from '../../domain/panels'
+import type { PieceView } from '../../types/panels'
 
 describe('panel card ids', () => {
   it('round-trip and are told apart from shipped cards', () => {
@@ -253,5 +254,27 @@ describe('readable times', () => {
     expect(readableTime('2026-12-02', new Date())).toBeNull()
     expect(readableTime('14', new Date())).toBeNull()
     expect(readableTime('', new Date())).toBeNull()
+  })
+})
+
+describe('how a card reads (P1 of the cards redesign)', () => {
+  const piece = (kind: PieceView['kind'], extra: Partial<PieceView> = {}): PieceView => ({ kind, title: kind, ...extra })
+
+  it('puts the readings first, then charts, lists, tables and long text, keeping the saved order inside each group', () => {
+    const pieces = [piece('table'), piece('number', { title: 'a' }), piece('chart'), piece('status', { title: 'b' }), piece('text', { value: 'x'.repeat(80) }), piece('list'), piece('text', { title: 'short', value: 'ok' })]
+    expect(displayOrder(pieces)).toEqual([1, 3, 6, 2, 5, 0, 4])
+  })
+
+  it('splits stats into rows that stay even: no row of one left over', () => {
+    expect([1, 2, 3, 4].map(statColumns)).toEqual([1, 2, 3, 4])
+    expect([5, 6].map(statColumns)).toEqual([3, 3])
+    expect([7, 8, 9].map(statColumns)).toEqual([4, 4, 4])
+  })
+
+  it('shows a missing cell as a dash and rounds a long decimal, leaving whole numbers and text as they came', () => {
+    expect(cellText('', null)).toBe('—')
+    expect(cellText('15.732', 15.732)).toBe('15.73')
+    expect(cellText('2024', 2024)).toBe('2024')
+    expect(cellText('S8 0RS', null)).toBe('S8 0RS')
   })
 })

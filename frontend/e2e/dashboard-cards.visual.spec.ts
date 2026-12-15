@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test'
+import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
+
+// The cards redesign (plan dashboard-cards-redesign): a panel card reads readings first, in even rows, tables stop at eight rows with Show all, and a
+// missing cell is a dash. The data is invented in the shape of the owner's Weather and Fuel panels.
+const hours = Array.from({ length: 8 }, (_, i) => [`15 Dec, ${17 + i}:00`, 'cloudy', String(13.4 - i * 0.28), String(5 + i), String(15.732 + i)])
+const stations = Array.from({ length: 30 }, (_, i) => [`Station ${i + 1}`, `S${i} 0RS`, String(327 + i * 90), String(150 - (i % 4)), String(169 + i), i % 5 === 0 ? '' : String(185 - i)])
+const WEATHER = {
+  id: 'weather', title: 'Weather', every: 21600, fetched_at: '2026-12-15T17:00:00Z',
+  pieces: [
+    { kind: 'status', title: 'Conditions', value: 'cloudy', ok: true },
+    { kind: 'number', title: 'Temperature now', number: 13.4, unit: '°C' },
+    { kind: 'number', title: 'Rain chance now', number: 5, unit: '%' },
+    { kind: 'number', title: 'Today high', number: 13.67, unit: '°C' },
+    { kind: 'number', title: 'Today low', number: 8.21, unit: '°C' },
+    { kind: 'table', title: 'Hour by hour', columns: ['Time', 'Conditions', 'Temp (°C)', 'Rain (%)', 'Wind (km/h)'], rows: hours,
+      keys: hours.map((r) => [null, null, Number(r[2]), Number(r[3]), Number(r[4])]) },
+  ],
+}
+const FUEL = {
+  id: 'fuel', title: 'Cheapest fuel', every: 86400, fetched_at: '2026-12-15T17:00:00Z',
+  pieces: [
+    { kind: 'table', title: 'Closest first', columns: ['Station', 'Postcode', 'Distance (m)', 'E10', 'E5', 'B7'], rows: stations,
+      keys: stations.map((r) => [null, null, Number(r[2]), Number(r[3]), Number(r[4]), r[5] === '' ? null : Number(r[5])]) },
+    { kind: 'status', title: 'Prices fresh?', value: 'fresh', ok: true },
+    { kind: 'number', title: 'Stations listed', number: 100, unit: 'stations' },
+  ],
+}
+const PANELS = { enabled: true, panels: [{ id: 'weather', title: 'Weather', pieces: [] }, { id: 'fuel', title: 'Cheapest fuel', pieces: [] }], tools: [] }
+
+test('a weather and a fuel card read tidily: readings first and in even rows, a long table stops at eight rows', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: {
+    '/dashboard': { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'panel-weather', cols: 8, rows: 1 }, { id: 'panel-fuel', cols: 8, rows: 1 }] }] },
+    '/panels': PANELS,
+  } })
+  await page.route('**/panels/data?id=*', (route) => route.fulfill({ json: route.request().url().includes('id=weather') ? WEATHER : FUEL }))
+  await page.goto('')
+  const weather = page.locator('[data-test="card-panel-weather"]')
+  const fuel = page.locator('[data-test="card-panel-fuel"]')
+  await expect(weather.locator('[data-test="panel-card"]')).toHaveAttribute('data-state', 'ready')
+  await expect(fuel.locator('[data-test="panel-card"]')).toHaveAttribute('data-state', 'ready')
+  // Five readings sit in at most two rows, none alone on its own line.
+  const tops = await weather.locator('[data-kind="number"], [data-kind="status"]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
+  const rows = [...new Set(tops)].length
+  expect(rows).toBeLessThanOrEqual(info.project.name === 'desktop' ? 2 : 3)
+  if (info.project.name === 'desktop') expect(tops.filter((t) => t === Math.max(...tops))).not.toHaveLength(1)
+  // The fuel readings come before its table, and the table stops at eight rows until Show all.
+  const kinds = await fuel.locator('[data-test="panel-piece"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))
+  expect(kinds).toEqual(['status', 'number', 'table'])
+  await expect(fuel.locator('tbody tr')).toHaveCount(8)
+  await expect(fuel.locator('[data-test="table-more"]')).toHaveText('Show all 30')
+  await expect(weather.locator('tbody td').nth(3)).toHaveText('5')
+  await expect(weather.locator('tbody td').nth(4)).toHaveText('15.73')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'dashboard-cards-p1', true)
+  await fuel.locator('[data-test="table-more"]').click()
+  await expect(fuel.locator('tbody tr')).toHaveCount(30)
+})
