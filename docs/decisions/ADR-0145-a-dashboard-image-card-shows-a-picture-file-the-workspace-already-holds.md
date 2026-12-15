@@ -1,6 +1,6 @@
 ---
 id: ADR-0145
-title: A dashboard image card shows a picture file the workspace already holds
+title: A dashboard shows a picture from a workspace file, or from a tool's answer as a data address
 status: proposed
 date: 2026-12-15
 subsystems: [admin-ui]
@@ -8,7 +8,7 @@ supersedes:
 superseded_by:
 ---
 
-# ADR-0145: A dashboard image card shows a picture file the workspace already holds
+# ADR-0145: A dashboard shows a picture from a workspace file, or from a tool's answer as a data address
 
 ## Context
 A pinned canvas card (ADR-0124) draws svg, Mermaid or a 3D scene from a text file the pin wrote. The owner asked whether the dashboard can show a picture,
@@ -22,14 +22,18 @@ route that already serves such files (`?raw=1`, a fixed extension table, no snif
 writes nothing, the card keeps the reference, and the picture is fetched again whenever the card comes back into view. The server validates the suffix
 against the kind exactly as it does for the other kinds; svg stays its own kind and is never an image suffix. A test keeps the card's suffix list inside the raw route's table.
 
+A panel gets one more part kind, `image`: the value at its path is base64 text or a data address, and the server checks it before the page sees it (decoded size at
+most 1 MB; png, jpeg, gif or webp **by its first bytes**, never by the type the answer declared; svg refused). It sends the page a `data:` address, which the page's
+image rule already allows, so no route and no rule changes. A web address in an answer is never fetched: nothing in the panel code can reach the network.
+
 ## Consequences
 - Easier: a snapshot or photo an agent or a device writes into a workspace can sit on Home and update when the file is rewritten.
 - Harder: nothing new leaves this server and the page's image rule is unchanged. A picture that is not in a workspace still cannot be shown.
-- Must stay true: the card never carries a web address; the server never fetches one for it.
+- Must stay true: neither the card nor a part carries a web address the server or page loads; a picture the page draws is from this server's own file route or a `data:` address. A picture in a panel is kept with the panel's last reading, so it is capped at 1 MB and refreshes only on the panel's own interval.
 
 ## Alternatives considered
 - **Loosen the image rule to allow other hosts** — it exists so an address cannot carry data out.
-- **An image part in a panel that the server fetches from a source or device** — possible later by returning the picture as a `data:` address from the source's own client (no new route, no new rule), but it is a network change under the Constitution and is its own decision.
+- **Fetching a picture's web address for a panel part** — a tool answer is untrusted, so the address could point anywhere on the network; a same-host fetch through the source's own client would be its own decision under the Constitution. Not built.
 
 ## Links
 - ADR-0124 (canvases and pinned cards), SPEC discovery-panel 2.120 and 2.132, `core/dashboard` `ImageSuffixes`.

@@ -18,7 +18,7 @@ defineSlots<{ "piece-extra"?(props: { piece: PieceView; index: number }): unknow
 
 // The readings come first, in even rows, then what needs room (charts, lists, tables, long text). Each piece keeps its own index (its watch and sort), whatever its place here.
 const ordered = computed(() => displayOrder(props.pieces).map((i) => ({ p: props.pieces[i]!, i })))
-const wide = (p: PieceView) => p.kind === "table" || p.kind === "chart" || p.kind === "list" || isLongText(p)
+const wide = (p: PieceView) => p.kind === "image" || p.kind === "table" || p.kind === "chart" || p.kind === "list" || isLongText(p)
 const readingCount = computed(() => props.pieces.filter((p) => !wide(p)).length)
 const stripStyle = computed(() => ({ "--stat-cols": statColumns(readingCount.value) }))
 // A long table shows a few rows (fewer in a small card) until the owner asks for all of it; the open ones are not saved, and a refresh keeps them.
@@ -177,6 +177,9 @@ const keptNote = (p: PieceView) =>
       </template>
 
       <PanelChart v-else-if="p.kind === 'chart'" :piece="p" />
+      <!-- A picture is drawn only from a data address (the page's image rule allows nothing else); anything else is said, not loaded. -->
+      <img v-else-if="p.kind === 'image' && p.image?.startsWith('data:image/')" :src="p.image" :alt="p.title" class="block max-h-72 w-full object-contain" data-test="piece-image" />
+      <p v-else-if="p.kind === 'image'" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="piece-problem">The answer is not a picture.</p>
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
       <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>

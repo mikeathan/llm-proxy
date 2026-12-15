@@ -262,7 +262,7 @@ const STAT_COLUMNS_OF_FIVE_OR_SIX = 3
 /** Whether a piece is a long sentence, which takes the whole width and reads after the charts and lists rather than among the readings. */
 export const isLongText = (p: Pick<PieceView, 'kind' | 'value'>): boolean => p.kind === 'text' && (p.value?.length ?? 0) > LONG_TEXT_CHARS
 
-const READING_GROUP: Record<PieceKind, number> = { number: 0, status: 0, text: 0, chart: 1, list: 2, table: 3 }
+const READING_GROUP: Record<PieceKind, number> = { number: 0, status: 0, text: 0, chart: 1, image: 1, list: 2, table: 3 }
 const LONG_TEXT_GROUP = 4
 
 /**

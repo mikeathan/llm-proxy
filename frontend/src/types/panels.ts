@@ -144,7 +144,7 @@ export interface SourceTestAnswer {
   findings?: TrustFinding[]
 }
 
-export type PieceKind = 'number' | 'status' | 'text' | 'list' | 'table' | 'chart'
+export type PieceKind = 'number' | 'status' | 'text' | 'list' | 'table' | 'chart' | 'image'
 
 export interface PanelColumn {
   label: string
@@ -237,6 +237,8 @@ export interface PieceView {
   /** Each cell's number (null for text), so a column sorts by value and not by the text a person reads. */
   keys?: (number | null)[][]
   points?: PanelPoint[]
+  /** A picture as a data address (png, jpeg, gif or webp): the only address the page draws a picture from. */
+  image?: string
   more?: number
   /** The reading's own time, as the tool gave it. */
   at?: string

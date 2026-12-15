@@ -4,7 +4,9 @@
 package panels
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,10 +32,11 @@ const (
 	KindList   Kind = "list"
 	KindTable  Kind = "table"
 	KindChart  Kind = "chart"
+	KindImage  Kind = "image"
 )
 
 // Kinds lists every kind, in the order a form offers them.
-var Kinds = []Kind{KindNumber, KindStatus, KindText, KindList, KindTable, KindChart}
+var Kinds = []Kind{KindNumber, KindStatus, KindText, KindList, KindTable, KindChart, KindImage}
 
 // The bounds on a panel and on what a refresh keeps.
 const (
@@ -286,7 +289,7 @@ func (pc Piece) kindPaths() ([]string, error) {
 		paths = append(paths, pc.Time)
 	}
 	switch pc.Kind {
-	case KindNumber, KindStatus, KindText:
+	case KindNumber, KindStatus, KindText, KindImage:
 		return paths, nil
 	case KindList:
 		return append(paths, pc.Label, pc.Value), nil
@@ -298,7 +301,7 @@ func (pc Piece) kindPaths() ([]string, error) {
 	case KindTable:
 		return pc.tablePaths(paths)
 	default:
-		return nil, invalid("%q is not a kind of piece; use one of number, status, text, list, table, chart", cut(string(pc.Kind), 20))
+		return nil, invalid("%q is not a kind of piece; use one of number, status, text, list, table, chart, image", cut(string(pc.Kind), 20))
 	}
 }
 
@@ -346,7 +349,9 @@ type PieceView struct {
 	// Keys is each cell's number (null for text) when the table has numbers, so a card sorts by value rather than by the cell's text.
 	Keys   [][]*float64 `json:"keys,omitempty"`
 	Points []Point      `json:"points,omitempty"`
-	More   int          `json:"more,omitempty"`
+	// Image is a picture as a data address (png, jpeg, gif or webp, checked by its bytes), the only way a picture reaches the page: the page's image rule allows data: and nothing from another server.
+	Image string `json:"image,omitempty"`
+	More  int    `json:"more,omitempty"`
 	// At is the reading's own time from the answer (Piece.Time), as the tool gave it.
 	At      string `json:"at,omitempty"`
 	Problem string `json:"problem,omitempty"`
@@ -544,20 +549,7 @@ func draw(pc Piece, a answer) PieceView {
 		v.Problem = "the answer at " + quotePath(pc.Path) + " is " + what + ", and a " + string(pc.Kind) + " shows one value: point the path at one value, or use a list or a table"
 		return v
 	}
-	switch pc.Kind {
-	case KindNumber:
-		drawNumber(&v, got, numberUnit(pc, a.body))
-	case KindStatus:
-		drawStatus(&v, got, pc.Good)
-	case KindText:
-		v.Value = cut(display(got), maxTextRunes)
-	case KindList:
-		drawList(&v, got, pc)
-	case KindTable:
-		drawTable(&v, got, pc, answerUnits(a.body))
-	case KindChart:
-		drawChart(&v, got, pc)
-	}
+	drawKind(&v, pc, a, got)
 	return v
 }
 
@@ -590,6 +582,26 @@ func composite(kind Kind, got any) string {
 		}
 	}
 	return ""
+}
+
+// drawKind fills the view for the piece's kind from the value found at its path.
+func drawKind(v *PieceView, pc Piece, a answer, got any) {
+	switch pc.Kind {
+	case KindNumber:
+		drawNumber(v, got, numberUnit(pc, a.body))
+	case KindStatus:
+		drawStatus(v, got, pc.Good)
+	case KindText:
+		v.Value = cut(display(got), maxTextRunes)
+	case KindList:
+		drawList(v, got, pc)
+	case KindTable:
+		drawTable(v, got, pc, answerUnits(a.body))
+	case KindChart:
+		drawChart(v, got, pc)
+	case KindImage:
+		drawImage(v, got)
+	}
 }
 
 func drawNumber(v *PieceView, got any, unit string) {
@@ -838,4 +850,56 @@ func cut(s string, n int) string {
 	}
 	r := []rune(s)
 	return string(r[:max(n-1, 0)]) + "…"
+}
+
+// MaxImageBytes is the most a picture piece carries (decoded): it is stored with the panel's last reading and sent on every refresh.
+const MaxImageBytes = 1 << 20
+
+// drawImage shows a picture a tool answered with: base64 text, or a data address. What is shown is decided by the bytes, never by the type the answer
+// declared, and only png, jpeg, gif and webp pass: an svg can carry script, and a web address is never fetched (nothing here can reach the network).
+func drawImage(v *PieceView, got any) {
+	text, ok := got.(string)
+	if !ok {
+		v.Problem = "the answer is not a picture: point the path at base64 text or a data address"
+		return
+	}
+	if rest, found := strings.CutPrefix(text, "data:"); found {
+		if at := strings.Index(rest, ";base64,"); at >= 0 {
+			text = rest[at+len(";base64,"):]
+		}
+	}
+	if base64.StdEncoding.DecodedLen(len(text)) > MaxImageBytes+3 {
+		v.Problem = "the picture is too big to keep (at most 1 MB)"
+		return
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(text), ""))
+	if err != nil || len(raw) == 0 {
+		v.Problem = "the answer is not a picture: it is not base64 text"
+		return
+	}
+	if len(raw) > MaxImageBytes {
+		v.Problem = "the picture is too big to keep (at most 1 MB)"
+		return
+	}
+	mime := rasterType(raw)
+	if mime == "" {
+		v.Problem = "the answer is not a picture the card can show (png, jpeg, gif or webp)"
+		return
+	}
+	v.Image = "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(raw)
+}
+
+// rasterType names a picture by its first bytes; empty for anything else (svg included).
+func rasterType(b []byte) string {
+	switch {
+	case bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")):
+		return "image/png"
+	case bytes.HasPrefix(b, []byte{0xff, 0xd8, 0xff}):
+		return "image/jpeg"
+	case bytes.HasPrefix(b, []byte("GIF87a")), bytes.HasPrefix(b, []byte("GIF89a")):
+		return "image/gif"
+	case len(b) >= 12 && bytes.HasPrefix(b, []byte("RIFF")) && bytes.Equal(b[8:12], []byte("WEBP")):
+		return "image/webp"
+	}
+	return ""
 }

@@ -197,3 +197,15 @@ test('an image card draws the workspace picture and fits its card', async ({ pag
   expect((await img.boundingBox())!.width).toBeLessThanOrEqual(card.width)
   await expectNoSidewaysScroll(page)
 })
+
+// A panel part of kind image draws from its data address and fits the card.
+test('a panel image part draws the picture the server sent as a data address', async ({ page }) => {
+  const data = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8Dwn4EIwDiqkL4KAEBeBBF+SmPbAAAAAElFTkSuQmCC'
+  await mockAdminApi(page, { answers: { '/dashboard': { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'a', name: '', columns: [12] }], cards: [{ id: 'panel-cam', cols: 6, rows: 1, section: 'a', column: 0 }] }] }, '/panels': { enabled: true, panels: [defOf('cam', 'Front door')], tools: [] } } })
+  await page.route('**/panels/data?id=*', (route) => route.fulfill({ json: panel('cam', 'Front door', [{ kind: 'image', title: 'Snapshot', image: data }]) }))
+  await page.goto('')
+  const img = page.locator('[data-test="card-panel-cam"] [data-test="piece-image"]')
+  await expect(img).toBeVisible()
+  await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await expectNoSidewaysScroll(page)
+})

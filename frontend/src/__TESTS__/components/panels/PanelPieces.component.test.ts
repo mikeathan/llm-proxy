@@ -134,4 +134,15 @@ describe('PanelPieces', () => {
     await buttons[0]!.trigger('click')
     expect(w.emitted('remove')).toEqual([[1]])
   })
+
+  it('draws a picture part from its data address, fitted to the card, and never from any other address', () => {
+    const data = 'data:image/png;base64,iVBORw0KGgo='
+    const w = mount(PanelPieces, { props: { pieces: [{ kind: 'image', title: 'Door', image: data }, { kind: 'image', title: 'Bad', image: 'https://evil.example/x.png' }] } })
+    const imgs = w.findAll('img[data-test="piece-image"]')
+    expect(imgs).toHaveLength(1)
+    expect(imgs[0]!.attributes('src')).toBe(data)
+    expect(imgs[0]!.attributes('alt')).toBe('Door')
+    expect(imgs[0]!.classes()).toContain('object-contain')
+    expect(w.findAll('[data-test="panel-piece"]')[1]!.text()).toContain('not a picture')
+  })
 })
