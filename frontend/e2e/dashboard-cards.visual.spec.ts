@@ -26,7 +26,9 @@ const FUEL = {
     { kind: 'number', title: 'Stations listed', number: 100, unit: 'stations' },
   ],
 }
-const PANELS = { enabled: true, panels: [{ id: 'weather', title: 'Weather', pieces: [] }, { id: 'fuel', title: 'Cheapest fuel', pieces: [] }], tools: [] }
+const savedPiece = (kind: string, title: string) => ({ kind, title, tool: 'source__x', path: 'p' })
+const FUEL_DEF = { id: 'fuel', title: 'Cheapest fuel', every: 86400, pieces: [savedPiece('table', 'Closest first'), savedPiece('status', 'Prices fresh?'), savedPiece('number', 'Stations listed')] }
+const PANELS = { enabled: true, panels: [{ id: 'weather', title: 'Weather', pieces: [] }, FUEL_DEF], tools: [] }
 
 test('a weather and a fuel card read tidily: readings first and in even rows, a long table stops at eight rows', async ({ page }, info) => {
   await mockAdminApi(page, { answers: {
@@ -55,4 +57,28 @@ test('a weather and a fuel card read tidily: readings first and in even rows, a 
   await lookAt(page, info, 'dashboard-cards-p1', true)
   await fuel.locator('[data-test="table-more"]').click()
   await expect(fuel.locator('tbody tr')).toHaveCount(30)
+})
+
+test('Edit shows one small x on each part of a card; pressing it saves the panel without that part', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: {
+    '/dashboard': { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'panel-fuel', cols: 8, rows: 1 }] }] },
+    '/panels': PANELS,
+  } })
+  await page.route('**/panels/data?id=*', (route) => route.fulfill({ json: FUEL }))
+  let saved: { pieces: { title: string }[] } | null = null
+  await page.route('**/admin/api/panels', async (route) => {
+    if (route.request().method() === 'PUT') { saved = route.request().postDataJSON(); await route.fulfill({ json: FUEL_DEF }) } else await route.fallback()
+  })
+  await page.goto('')
+  const card = page.locator('[data-test="card-panel-fuel"]')
+  await expect(card.locator('[data-test="panel-card"]')).toHaveAttribute('data-state', 'ready')
+  // Outside Edit the card shows no control for it.
+  await expect(card.locator('[data-test="piece-remove"]')).toHaveCount(0)
+  await page.locator('[data-test="arrange"]').click()
+  await expect(card.locator('[data-test="piece-remove"]')).toHaveCount(3)
+  await card.locator('[data-test="panel-piece"][data-kind="status"]').hover()
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'dashboard-cards-p2', true)
+  await card.getByRole('button', { name: 'Remove Prices fresh?' }).click()
+  await expect.poll(() => saved?.pieces.map((p) => p.title)).toEqual(['Closest first', 'Stations listed'])
 })

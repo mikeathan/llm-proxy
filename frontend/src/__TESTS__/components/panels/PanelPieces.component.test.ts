@@ -124,4 +124,14 @@ describe('PanelPieces', () => {
     const w = mount(PanelPieces, { props: { pieces } })
     expect(w.get('[data-test="panel-pieces"]').attributes('style')).toContain('--stat-cols: 3')
   })
+
+  it('offers to remove each piece only when asked to, and says which piece by its saved place', async () => {
+    const pieces: PieceView[] = [{ kind: 'table', title: 'T', columns: ['S'], rows: [] }, { kind: 'number', title: 'N', number: 1 }]
+    expect(mount(PanelPieces, { props: { pieces } }).find('[data-test="piece-remove"]').exists()).toBe(false)
+    const w = mount(PanelPieces, { props: { pieces, removable: true } })
+    const buttons = w.findAll('[data-test="piece-remove"]')
+    expect(buttons.map((b) => b.attributes('aria-label'))).toEqual(['Remove N', 'Remove T'])
+    await buttons[0]!.trigger('click')
+    expect(w.emitted('remove')).toEqual([[1]])
+  })
 })

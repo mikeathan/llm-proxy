@@ -15,6 +15,8 @@ export const CARD_LIST_SCROLL: Record<DashboardCardSize, string> = { xs: '', sm:
 export const DASHBOARD_CARD_SIZE: InjectionKey<Ref<DashboardCardSize>> = Symbol('dashboard-card-size')
 /** Provided by a dashboard card to everything inside it: whether the card is on screen now. Polling inside a card pauses while it is not, and catches up when it returns. */
 export const DASHBOARD_CARD_VISIBLE: InjectionKey<Ref<boolean>> = Symbol('dashboard-card-visible')
+/** Provided by a dashboard card to everything inside it: whether its board is being edited. A panel card shows the control to remove a part of itself only then. */
+export const DASHBOARD_CARD_ARRANGE: InjectionKey<Ref<boolean>> = Symbol('dashboard-card-arrange')
 /** What a panel card may ask of the dashboard (DashboardView provides it). */
 export const DASHBOARD_PANEL_ACTIONS: InjectionKey<DashboardPanelActions> = Symbol('dashboard-panel-actions')
 /** A card narrower than this is small; narrower than the next, medium; otherwise large (in pixels of the card's own width). */

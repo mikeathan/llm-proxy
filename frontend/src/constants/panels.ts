@@ -142,6 +142,12 @@ export const SOURCE_PATH_ADVANCED = 'Add a value by its path'
 export const SOURCE_PATH_ADD = 'Add'
 export const PANEL_DELETE = 'Delete panel'
 export const PANEL_SETTINGS_SAVED = 'Setting saved'
+/** Removing a part of a panel's card (the board in Edit): it edits the panel, so it leaves every board that shows the panel. */
+export const pieceRemoveLabel = (title: string) => `Remove ${title}`
+export const pieceRemoved = (title: string) => `Removed ${title} from this panel`
+export const PIECE_REMOVE_FAILED = 'The part was not removed.'
+export const PIECE_REMOVE_NOTE = 'Removing a part changes the panel everywhere it is shown.'
+export const LAST_PIECE_CONFIRM = { title: 'Delete this panel?', message: 'This is the last part of the panel, so removing it deletes the panel from every board.', confirmText: 'Delete the panel' } as const
 export const panelDeleted = (title: string) => `${title} is deleted`
 export const PANEL_FIX = 'Fix with the assistant'
 export const SERVER_ASK = 'Ask the assistant'

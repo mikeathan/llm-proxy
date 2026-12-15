@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
+import BaseButton from "../common/buttons/BaseButton.vue"
 import { cellText, chartPoints, chartAxis, chartSummary, clampedText, displayOrder, isLongText, readableTime, formatNumber, listBars, meterFraction, nextSort, numericColumns, readingNumber, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
 import { useCardSize } from "../../composables/dashboard/useCardSize"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
-import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
+import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, pieceRemoveLabel, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
 import type { PieceView, TableSort } from "../../types/panels"
 
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
 // drawn as text only (never as HTML), and a piece that could not be read says why in its own place while the others still show.
-const props = defineProps<{ pieces: readonly PieceView[] }>()
+// `removable` draws one small control on each piece (the dashboard card while its board is being edited); the card decides what pressing it does.
+const props = defineProps<{ pieces: readonly PieceView[]; removable?: boolean }>()
+const emit = defineEmits<{ (e: "remove", index: number): void }>()
 // A card may add something under a piece (the dashboard card's Watch this); the preview in a chat draft adds nothing.
 defineSlots<{ "piece-extra"?(props: { piece: PieceView; index: number }): unknown }>()
 
@@ -86,11 +89,23 @@ const chartLabel = (p: PieceView) => {
     <li
       v-for="{ p, i } in ordered"
       :key="i"
-      :class="['flex min-w-0 flex-col gap-1', wide(p) ? 'col-span-full' : '']"
+      :class="['group relative flex min-w-0 flex-col gap-1', wide(p) ? 'col-span-full' : '']"
       :data-kind="p.kind"
       data-test="panel-piece"
     >
-      <p class="m-0 truncate font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted">{{ p.title }}</p>
+      <p :class="['m-0 truncate font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted', removable ? 'pr-8' : '']">{{ p.title }}</p>
+      <!-- Faint where there is a pointer until the piece is hovered or focused, full on a touch screen. -->
+      <BaseButton
+        v-if="removable"
+        variant="ghost"
+        size="sm"
+        icon="close"
+        icon-only
+        :label="pieceRemoveLabel(p.title)"
+        class-name="absolute right-0 top-0 [@media(hover:hover)]:opacity-40 hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+        data-test="piece-remove"
+        @click="emit('remove', i)"
+      />
       <p v-if="p.problem" class="m-0 text-[length:var(--text-small)] text-state-error break-words" data-test="piece-problem">{{ p.problem }}</p>
 
       <template v-else-if="p.kind === 'number'">
