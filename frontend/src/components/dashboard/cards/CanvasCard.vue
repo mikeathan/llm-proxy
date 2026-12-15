@@ -19,12 +19,18 @@ const visible = inject(DASHBOARD_CARD_VISIBLE, ref(true))
 // A picture file is drawn by the browser from the file's own address. The address changes when the card comes back into view, so a file an agent or a device
 // rewrote is fetched again; it is never polled.
 const isImage = computed(() => props.canvas.kind === 'image')
+// A file that was read less than a minute ago is not fetched again on the way back into view (the route can serve up to 10 MB).
+const RELOAD_AFTER_MS = 60_000
+let loadedAt = 0
 const stamp = ref(0)
 const imageUrl = computed(() => `${DispatcherService.rawWorkspaceFileUrl(props.canvas.workspace, props.canvas.path)}&v=${stamp.value}`)
 
 async function load() {
   if (isImage.value) {
-    stamp.value++
+    if (Date.now() - loadedAt >= RELOAD_AFTER_MS) {
+      stamp.value++
+      loadedAt = Date.now()
+    }
     problem.value = ''
     loading.value = false
     return

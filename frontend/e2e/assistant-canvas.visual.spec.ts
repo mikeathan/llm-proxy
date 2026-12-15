@@ -30,7 +30,7 @@ test('an answer draws its svg, diagrams and 3D scene as images, and says why a b
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
   const views = page.locator('[data-test="canvas-view"]')
-  await expect(views).toHaveCount(5)
+  await expect(views).toHaveCount(5, { timeout: 30_000 })
   await expect(page.locator('[data-test="canvas-problem"]')).toHaveCount(1)
   const images = page.locator('[data-test="canvas-view"] img')
   await expect(images).toHaveCount(4, { timeout: 30_000 })

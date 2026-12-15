@@ -55,3 +55,18 @@ func TestImagePiece_RefusesWhatIsNotARasterPicture(t *testing.T) {
 		}
 	}
 }
+
+func TestImagePiece_ADescribedPieceNeverCarriesThePicture(t *testing.T) {
+	got := imageView(t, base64.StdEncoding.EncodeToString(pngBytes))
+	described := got.Described()
+	if strings.Contains(described.Image, "data:image") || strings.Contains(described.Image, base64.StdEncoding.EncodeToString(pngBytes)) || !strings.Contains(described.Image, "image/png") {
+		t.Errorf("described image = %q", described.Image)
+	}
+	if got.Image == "" || got.Described().Title != got.Title {
+		t.Error("the page's own piece is left as it was")
+	}
+	n := PieceView{Kind: KindNumber, Title: "x"}
+	if n.Described().Image != "" {
+		t.Error("a piece with no picture is unchanged")
+	}
+}

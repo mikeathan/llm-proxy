@@ -270,7 +270,7 @@ func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id
 		for i, pc := range p.Pieces {
 			piece := statusPiece{Kind: pc.Kind, Title: pc.Title, Tool: pc.Tool, Args: pc.Args, Path: pc.Path, Time: pc.Time}
 			if kept && i < len(view.Pieces) {
-				piece.Shows = view.Pieces[i]
+				piece.Shows = view.Pieces[i].Described() // this answer goes to the model: a picture is a line about it, never its bytes
 			}
 			pieces = append(pieces, piece)
 		}

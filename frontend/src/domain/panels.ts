@@ -349,3 +349,6 @@ export function nearestPoint(share: number, count: number): number {
   if (count <= 1) return 0
   return Math.min(count - 1, Math.max(0, Math.round(share * (count - 1))))
 }
+
+/** The only addresses a picture part is drawn from: a data address of a type the server accepts (the same list as `rasterType` in stacks/agents/panels). */
+export const isPictureAddress = (image: string | undefined): image is string => !!image && /^data:image\/(png|jpeg|gif|webp);base64,/.test(image)

@@ -72,6 +72,16 @@ function inspect(cardId: string) {
 function showCard(cardId: string) {
   nextTick(() => root.value?.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`)?.scrollIntoView?.({ block: "start", behavior: "smooth" }))
 }
+// Removing the card unmounts the dock, and the browser would drop focus on the page: put it on the Edit button of the card that took its place (or the one before it).
+async function removeInspected() {
+  const id = inspecting.value!
+  const buttons = [...(root.value?.querySelectorAll<HTMLElement>("[data-card-id]") ?? [])]
+  const at = buttons.findIndex((el) => el.dataset.cardId === id)
+  const next = buttons[at + 1] ?? buttons[at - 1]
+  emit("remove", id)
+  await nextTick()
+  next?.querySelector<HTMLElement>('[data-test="card-inspect"]')?.focus({ preventScroll: true })
+}
 function moveInspected(delta: -1 | 1) {
   emit("move-within", inspecting.value!, delta)
   showCard(inspecting.value!)
@@ -262,7 +272,7 @@ function rename(section: string, e: Event) {
       @resize="(size) => emit('resize', inspected!.c.placement.id, size)"
       @move="moveInspected"
       @move-to="moveInspectedTo"
-      @remove="emit('remove', inspected!.c.placement.id)"
+      @remove="removeInspected"
       @pin="emit('pin', inspected!.c.placement.id)"
       @close="closeInspector"
     />
@@ -300,6 +310,8 @@ function rename(section: string, e: Event) {
   min-height: min(max(28rem, 60svh), 40rem);
 }
 .dash-cell {
+  /* Scrolled into view, a card stops below the sticky header (3 rem) with a little room. */
+  scroll-margin-top: 4rem;
   display: grid;
   min-width: 0;
   position: relative;

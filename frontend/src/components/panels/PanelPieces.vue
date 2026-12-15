@@ -5,7 +5,8 @@ import PanelChart from "./PanelChart.vue"
 import { cellText, clampedText, displayOrder, isLongText, readableTime, listBars, meterFraction, nextSort, numericColumns, readingNumber, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
 import { useCardSize } from "../../composables/dashboard/useCardSize"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
-import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, pieceRemoveLabel, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
+import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_NOT_A_PICTURE, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, pieceRemoveLabel, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
+import { isPictureAddress } from "../../domain/panels"
 import type { PieceView, TableSort } from "../../types/panels"
 
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
@@ -178,8 +179,8 @@ const keptNote = (p: PieceView) =>
 
       <PanelChart v-else-if="p.kind === 'chart'" :piece="p" />
       <!-- A picture is drawn only from a data address (the page's image rule allows nothing else); anything else is said, not loaded. -->
-      <img v-else-if="p.kind === 'image' && p.image?.startsWith('data:image/')" :src="p.image" :alt="p.title" class="block max-h-72 w-full object-contain" data-test="piece-image" />
-      <p v-else-if="p.kind === 'image'" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="piece-problem">The answer is not a picture.</p>
+      <img v-else-if="p.kind === 'image' && isPictureAddress(p.image)" :src="p.image" :alt="p.title" class="block max-h-72 w-full object-contain" data-test="piece-image" />
+      <p v-else-if="p.kind === 'image'" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="piece-problem">{{ PIECE_NOT_A_PICTURE }}</p>
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
       <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>

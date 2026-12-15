@@ -170,6 +170,9 @@ test('moving a card with the dock open keeps the card above the dock', async ({ 
   await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
   await dock.locator('[data-move="earlier"]').click()
   await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
+  // ...and it is not scrolled under the sticky page header either.
+  const header = (await page.locator('header').first().boundingBox())!
+  await expect.poll(async () => (await today.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
 })
 
 // A part's remove cross is hidden at rest where there is a pointer, and shown when its part is hovered or the cross is focused.

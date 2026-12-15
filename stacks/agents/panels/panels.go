@@ -852,8 +852,8 @@ func cut(s string, n int) string {
 	return string(r[:max(n-1, 0)]) + "…"
 }
 
-// MaxImageBytes is the most a picture piece carries (decoded): it is stored with the panel's last reading and sent on every refresh.
-const MaxImageBytes = 1 << 20
+// MaxImageBytes is the most a picture piece carries (decoded). It is kept in memory with the panel's last reading and sent to the page on every look, and an HTTP source answers at most 1 MiB of text (base64 is a third bigger than the picture), so a bigger limit could never be reached.
+const MaxImageBytes = 768 << 10
 
 // drawImage shows a picture a tool answered with: base64 text, or a data address. What is shown is decided by the bytes, never by the type the answer
 // declared, and only png, jpeg, gif and webp pass: an svg can carry script, and a web address is never fetched (nothing here can reach the network).
@@ -869,7 +869,7 @@ func drawImage(v *PieceView, got any) {
 		}
 	}
 	if base64.StdEncoding.DecodedLen(len(text)) > MaxImageBytes+3 {
-		v.Problem = "the picture is too big to keep (at most 1 MB)"
+		v.Problem = "the picture is too big to keep (at most 768 KB)"
 		return
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(text), ""))
@@ -878,7 +878,7 @@ func drawImage(v *PieceView, got any) {
 		return
 	}
 	if len(raw) > MaxImageBytes {
-		v.Problem = "the picture is too big to keep (at most 1 MB)"
+		v.Problem = "the picture is too big to keep (at most 768 KB)"
 		return
 	}
 	mime := rasterType(raw)
@@ -902,4 +902,20 @@ func rasterType(b []byte) string {
 		return "image/webp"
 	}
 	return ""
+}
+
+// Described is the piece as a model may read it: a picture becomes one short line (its type and size), never its bytes, which would fill a small model's
+// context. Everything else is unchanged. Use it wherever a view is put in a tool's answer or a prompt; the page gets the piece as it is.
+func (pv PieceView) Described() PieceView {
+	if pv.Image == "" {
+		return pv
+	}
+	kind := "picture"
+	if rest, ok := strings.CutPrefix(pv.Image, "data:"); ok {
+		if mime, _, found := strings.Cut(rest, ";"); found {
+			kind = mime
+		}
+	}
+	pv.Image = fmt.Sprintf("[%s, about %d KB; the picture itself is not shown to you]", kind, len(pv.Image)*3/4/1024)
+	return pv
 }

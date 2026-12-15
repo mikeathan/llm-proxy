@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, toRef } from "vue"
 import DashboardCardBody from "./DashboardCardBody.vue"
 import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import Panel from "../common/layout/Panel.vue"
+import Icon from "../icons/Icon.vue"
 import { DASHBOARD_CARD_ARRANGE, DASHBOARD_CARD_SIZE, DASHBOARD_CARD_VISIBLE, SOURCE_CHIPS } from "../../constants/dashboard"
 import { sizeForWidth } from "../../domain/dashboard"
 import type { ChoiceOption } from "../../types/ui"
@@ -70,7 +71,7 @@ onBeforeUnmount(() => {
       <!-- The grip drags the card; the button opens the card's settings in the inspector, outside the card. -->
       <span data-drag-grip draggable="true" title="Drag to move" aria-hidden="true" class="inline-flex min-h-11 cursor-grab select-none items-center px-1.5 font-mono text-muted max-md:hidden">⠿</span>
       <button type="button" class="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-[var(--radius-md)] border border-control px-3 text-left font-mono text-[length:var(--text-small)] text-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2" :aria-pressed="inspecting" :aria-label="`Edit ${def.title}: ${summary}`" data-test="card-inspect" @click="emit('inspect')">
-        <span class="whitespace-nowrap">⚙ Edit card</span>
+        <span class="inline-flex items-center gap-2 whitespace-nowrap"><Icon name="nav-settings" size="sm" />Edit card</span>
         <span class="truncate text-muted max-sm:hidden">{{ summary }}</span>
       </button>
     </div>
