@@ -9,7 +9,7 @@ const def: DashboardCardDef = { id: 'probe', source: 'network', title: 'Probe ca
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/network', name: 'network', component: { template: '<div />' } }] })
 
 function show(props: Partial<{ first: boolean; last: boolean; pinned: boolean; onHome: boolean; destinations: { value: string; label: string }[] }> = {}) {
-  return mount(DashboardCardInspector, { props: { def, placement: { id: 'probe', cols: 4, rows: 1 }, first: false, last: false, where: 'main|0', destinations: [], pinned: false, onHome: false, ...props }, global: { plugins: [router] } })
+  return mount(DashboardCardInspector, { props: { def, placement: { id: 'probe', cols: 4, rows: 1 }, first: false, last: false, inset: { left: 0, right: 0 }, where: 'main|0', destinations: [], pinned: false, onHome: false, ...props }, global: { plugins: [router] } })
 }
 
 describe('DashboardCardInspector', () => {

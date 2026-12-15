@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import DashboardCardFrame from "./DashboardCardFrame.vue"
 import DashboardCardInspector from "./DashboardCardInspector.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
@@ -42,12 +42,29 @@ const onHome = computed(() => props.board.id === "home")
 // ---- Dragging a card. Only the grip on a card starts a drag, so the card's own buttons, selects and text keep working.
 // The card whose settings are open in the inspector (kept here, outside the card, because a moved card is built again).
 const inspecting = ref<string | null>(null)
+// Where the board's left and right edges are in the window, so the dock on a wide screen sits under the board and not the sidebar. Read again when the board
+// changes width (a collapsed sidebar, a resized window).
+const inset = ref({ left: 0, right: 0 })
+function measureInset() {
+  const box = root.value?.getBoundingClientRect()
+  if (box) inset.value = { left: Math.max(0, Math.round(box.left)), right: Math.max(0, Math.round(window.innerWidth - box.right)) }
+}
+let boardWidth: ResizeObserver | undefined
+onMounted(() => {
+  measureInset()
+  if (typeof ResizeObserver !== "undefined" && root.value) {
+    boardWidth = new ResizeObserver(measureInset)
+    boardWidth.observe(root.value)
+  }
+})
+onBeforeUnmount(() => boardWidth?.disconnect())
 const inspected = computed(() => {
   for (const v of views.value) for (const [ci, col] of v.columns.entries()) for (const [i, c] of col.cards.entries()) if (c.placement.id === inspecting.value) return { c, where: columnKey(v.section.id, ci), first: i === 0, last: i === col.cards.length - 1 }
   return null
 })
 function inspect(cardId: string) {
   if (inspecting.value === cardId) return closeInspector()
+  measureInset()
   inspecting.value = cardId
   showCard(cardId)
 }
@@ -235,6 +252,7 @@ function rename(section: string, e: Event) {
       :key="inspected.c.placement.id"
       :def="inspected.c.def!"
       :placement="inspected.c.placement"
+      :inset="inset"
       :first="inspected.first"
       :last="inspected.last"
       :where="inspected.where"

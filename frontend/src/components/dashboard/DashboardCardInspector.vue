@@ -3,13 +3,15 @@ import { computed, nextTick, onMounted, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import SelectInput from "../common/forms/SelectInput.vue"
+import { isPanelCard } from "../../domain/panels"
+import { PIECE_REMOVE_NOTE } from "../../constants/panels"
 import { PINNED_LABEL, PIN_LABEL, REMOVE_CARD_LABEL, ROWS_OPTIONS } from "../../constants/dashboard"
 import type { ChoiceOption } from "../../types/ui"
 import type { DashboardCardDef, DashboardPlacement, DashboardRows } from "../../types/dashboard"
 
 // The settings of one card while the board is arranged: a panel outside the card, so the card (a long table, a forecast) stays in view and keeps
 // its width while it is changed. It is a dock along the bottom of the window. The grid keeps which card it is for, so a card that moves (and is built again) does not close it.
-const props = defineProps<{ def: DashboardCardDef; placement: DashboardPlacement; first: boolean; last: boolean; where: string; destinations: ChoiceOption[]; pinned: boolean; onHome: boolean }>()
+const props = defineProps<{ def: DashboardCardDef; placement: DashboardPlacement; first: boolean; last: boolean; inset: { left: number; right: number }; where: string; destinations: ChoiceOption[]; pinned: boolean; onHome: boolean }>()
 const emit = defineEmits<{
   (e: "resize", size: { rows: DashboardRows }): void
   (e: "move", delta: -1 | 1): void
@@ -43,7 +45,7 @@ const row = "flex min-h-11 items-center justify-between gap-2 px-3"
 </script>
 
 <template>
-  <div ref="root" role="dialog" :aria-label="`Settings for ${def.title}`" data-test="card-inspector" class="card-inspector" @keydown.esc.stop="emit('close')">
+  <div ref="root" role="dialog" :aria-label="`Settings for ${def.title}`" data-test="card-inspector" class="card-inspector" :style="{ '--dock-left': `${inset.left}px`, '--dock-right': `${inset.right}px` }" @keydown.esc.stop="emit('close')">
     <div class="flex min-h-11 items-center justify-between gap-2 px-3">
       <h3 ref="title" tabindex="-1" class="m-0 truncate font-mono text-[length:var(--text-small)] font-medium text-primary focus-visible:outline-none">{{ def.title }} · settings</h3>
       <BaseButton variant="secondary" size="sm" data-test="inspector-done" @click="emit('close')">Done</BaseButton>
@@ -84,7 +86,7 @@ const row = "flex min-h-11 items-center justify-between gap-2 px-3"
       <section :class="group">
         <p :class="[heading, '!text-state-error']">Danger</p>
         <div :class="row">
-          <span>Remove this card from the board<br><small class="text-muted">The ✕ on a part removes just that part</small></span>
+          <span>Remove this card from the board<template v-if="isPanelCard(def.id)"><br><small class="text-muted" data-test="piece-remove-note">{{ PIECE_REMOVE_NOTE }}</small></template></span>
           <BaseButton variant="ghost" size="sm" icon="close" icon-only :label="`${REMOVE_CARD_LABEL}: ${def.title}`" data-test="card-remove" @click="emit('remove')" />
         </div>
       </section>
@@ -113,7 +115,10 @@ const row = "flex min-h-11 items-center justify-between gap-2 px-3"
   color: rgb(var(--text-primary));
 }
 @media (min-width: 768px) {
+  /* Under the board, not under the sidebar: the grid says where the board's edges are. */
   .card-inspector {
+    left: var(--dock-left, 0);
+    right: var(--dock-right, 0);
     max-height: 16rem;
     border-radius: 0;
   }

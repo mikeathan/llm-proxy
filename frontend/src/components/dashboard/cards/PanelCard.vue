@@ -19,7 +19,7 @@ import { errorMessage } from "../../../utils/errors"
 import { DASHBOARD_CARD_ARRANGE, DASHBOARD_PANEL_ACTIONS } from "../../../constants/dashboard"
 import { useConfirm } from "../../../composables/ui/useConfirm"
 import {
-  LAST_PIECE_CONFIRM, PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT, PANEL_SETTINGS_SAVED, PIECE_REMOVE_FAILED, PIECE_REMOVE_NOTE, panelDeleted, pieceRemoved,
+  LAST_PIECE_CONFIRM, PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT, PANEL_SETTINGS_SAVED, PIECE_REMOVE_FAILED, panelDeleted, pieceRemoved,
 } from "../../../constants/panels"
 import type { PanelRefresh } from "../../../types/panels"
 
@@ -158,7 +158,6 @@ async function deletePanel() {
       <PanelPieces :pieces="view.pieces" :removable="arrange && !!def" @remove="removePiece">
         <template #piece-extra="{ piece, index }"><PieceWatch v-if="def && !piece.problem" placement="face" :piece="def.pieces[index]" :view="piece" /></template>
       </PanelPieces>
-      <p v-if="arrange && def" class="m-0 text-[length:var(--text-micro)] text-faint" data-test="piece-remove-note">{{ PIECE_REMOVE_NOTE }}</p>
       <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-[length:var(--text-small)] text-muted" data-test="panel-card-footer">
         <span :title="formatAbsoluteTime(view.fetched_at)">Updated {{ formatRelativeTime(view.fetched_at) }}</span>

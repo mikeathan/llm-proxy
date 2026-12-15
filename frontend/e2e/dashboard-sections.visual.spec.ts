@@ -134,7 +134,7 @@ test('a section is added, named, given columns, moved and removed from its heade
 })
 
 // The Normal / Tall buttons: Tall makes a card taller and Normal puts it back, on a phone as much as on a wide screen (the tall rule once sat in a desktop-only media query).
-test('Tall makes a card taller and Normal puts it back, on every screen width; the card stays in view above the inspector', async ({ page }) => {
+test('Tall makes a card taller and Normal puts it back, on every screen width; the card stays in view above the inspector', async ({ page }, info) => {
   const saves = await open(page)
   await page.locator('[data-test="arrange"]').click()
   const garden = page.locator('[data-test="card-panel-garden"]')
@@ -145,6 +145,8 @@ test('Tall makes a card taller and Normal puts it back, on every screen width; t
   await expect(dock).toBeVisible()
   // The card keeps its width and place while it is edited: the dock is outside the board and sits below the card's top.
   const bar = (await dock.boundingBox())!
+  const board = (await page.locator('[data-test="dashboard-grid"]').boundingBox())!
+  if (info.project.name === 'desktop') expect(bar.x).toBeGreaterThanOrEqual(Math.round(board.x) - 1) // under the board, not the sidebar; a phone has no sidebar
   await expect.poll(async () => (await garden.boundingBox())!.y).toBeLessThan(bar.y - 60)
   await dock.locator('[aria-label="Height of Garden"] button', { hasText: 'Tall' }).click()
   await expect.poll(height).toBeGreaterThan(normal + 40)
