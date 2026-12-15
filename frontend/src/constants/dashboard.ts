@@ -1,4 +1,4 @@
-import type { BoardHintKey, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardCols, DashboardPreset, DashboardRows, DashboardSource } from '../types/dashboard'
+import type { BoardHintKey, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardColumnChoice, DashboardCols, DashboardPreset, DashboardRows, DashboardSource } from '../types/dashboard'
 import type { ChoiceOption } from '../types/ui'
 
 // The dashboard's words and shipped layouts. The limits match core/dashboard on the server, which refuses more.
@@ -36,13 +36,6 @@ export const MAX_CARDS_PER_BOARD = 40
 export const MAX_BOARD_NAME = 40
 export const NEW_BOARD_NAME = 'New board'
 
-export const SIZE_OPTIONS: readonly { cols: DashboardCols; label: string; name: string }[] = [
-  { cols: 3, label: 'S', name: 'Small' },
-  { cols: 4, label: 'M', name: 'Medium' },
-  { cols: 6, label: 'M+', name: 'Medium wide' },
-  { cols: 8, label: 'L', name: 'Large' },
-  { cols: 12, label: 'Full', name: 'Full width' },
-]
 export const ROWS_OPTIONS: readonly { rows: DashboardRows; label: string; name: string }[] = [
   { rows: 1, label: '1×', name: 'One row tall' },
   { rows: 2, label: '2×', name: 'Two rows tall' },
@@ -81,8 +74,26 @@ export const PRESET_OPTIONS: ChoiceOption[] = [
   { value: 'two-columns', label: 'Two columns' },
   { value: 'one-column', label: 'One column' },
 ]
-export const PRESET_COLS: Record<Exclude<DashboardPreset, 'default'>, DashboardCols> = { compact: 3, 'two-columns': 6, 'one-column': 12 }
+/** The columns every section gets from a layout choice. */
+export const PRESET_COLUMNS: Record<Exclude<DashboardPreset, 'default'>, readonly number[]> = { compact: [3, 3, 3, 3], 'two-columns': [6, 6], 'one-column': [12] }
 export const PINNED_COLS: DashboardCols = 4
+
+// A board is sections of columns of cards (plan dashboard-cards-redesign P4). Widths are grid columns of twelve.
+export const GRID_WIDTH = 12
+export const MIN_COLUMN_WIDTH = 3
+export const MAX_COLUMNS = 4
+export const MAX_SECTIONS = 8
+/** The id of the one section a board saved without sections is read as. */
+export const MAIN_SECTION_ID = 'main'
+export const SECTION_FALLBACK_NAME = (n: number) => `Section ${n}`
+export const COLUMN_CHOICES: readonly DashboardColumnChoice[] = [
+  { id: 'one', label: 'One column', widths: [12] },
+  { id: 'two', label: 'Two columns', widths: [6, 6] },
+  { id: 'narrow-wide', label: 'Narrow, wide', widths: [4, 8] },
+  { id: 'wide-narrow', label: 'Wide, narrow', widths: [8, 4] },
+  { id: 'three', label: 'Three columns', widths: [4, 4, 4] },
+  { id: 'four', label: 'Four columns', widths: [3, 3, 3, 3] },
+]
 
 /**
  * The line on a stack's page that points to where its views went on the dashboard: the board, and (when a view is one card) the card, so the
@@ -120,6 +131,10 @@ export const RESET_BOARD_LABEL = 'Reset board'
 export const PIN_LABEL = 'Pin to Home'
 export const PINNED_LABEL = 'On Home'
 export const REMOVE_CARD_LABEL = 'Remove card'
+export const ADD_SECTION_LABEL = 'Add section'
+export const REMOVE_SECTION_LABEL = 'Remove section'
+export const DROP_HERE_LABEL = 'Drop a card here'
+export const CUSTOM_COLUMNS_LABEL = 'Custom columns'
 export const REMOVE_BOARD_LABEL = 'Remove board'
 export const RENAME_BOARD_LABEL = 'Rename board'
 export const EMPTY_BOARD_TITLE = 'This board is empty'

@@ -5,30 +5,32 @@ import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import Panel from "../common/layout/Panel.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
-import { DASHBOARD_CARD_ARRANGE, DASHBOARD_CARD_SIZE, DASHBOARD_CARD_VISIBLE, PINNED_LABEL, PIN_LABEL, REMOVE_CARD_LABEL, ROWS_OPTIONS, SIZE_OPTIONS, SOURCE_CHIPS } from "../../constants/dashboard"
+import SelectInput from "../common/forms/SelectInput.vue"
+import { DASHBOARD_CARD_ARRANGE, DASHBOARD_CARD_SIZE, DASHBOARD_CARD_VISIBLE, PINNED_LABEL, PIN_LABEL, REMOVE_CARD_LABEL, ROWS_OPTIONS, SOURCE_CHIPS } from "../../constants/dashboard"
 import { sizeForWidth } from "../../domain/dashboard"
+import type { ChoiceOption } from "../../types/ui"
 import type { DashboardCardDef, DashboardCardSize, DashboardCols, DashboardPlacement, DashboardRows } from "../../types/dashboard"
 
 // One card of the dashboard: the frame every card shares. It draws the title, the source chip and the arrow to the control page, and
-// (while the board is being arranged) the controls for width, height, order, pinning and removing. What the card shows is its own
+// (while the board is being arranged) the controls for height, place, pinning and removing. What the card shows is its own
 // component, which fills the room it is given. The frame measures the card's own width and provides its size (small, medium or large), so
 // a card is built once and shows the version that fits; only that version is drawn.
-const props = defineProps<{ def: DashboardCardDef; placement: DashboardPlacement; arrange: boolean; index: number; count: number; pinned: boolean; onHome: boolean }>()
+const props = defineProps<{ def: DashboardCardDef; placement: DashboardPlacement; arrange: boolean; first: boolean; last: boolean; where: string; destinations: ChoiceOption[]; pinned: boolean; onHome: boolean }>()
 const emit = defineEmits<{
   (e: "resize", size: { cols?: DashboardCols; rows?: DashboardRows }): void
-  (e: "move", delta: number): void
+  (e: "move", delta: -1 | 1): void
+  (e: "move-to", section: string, column: number): void
   (e: "remove"): void
   (e: "pin"): void
 }>()
 
-const sizeOptions = SIZE_OPTIONS.map((s) => ({ value: String(s.cols), label: s.label }))
 const rowOptions = ROWS_OPTIONS.map((r) => ({ value: String(r.rows), label: r.label }))
 const control = computed(() => props.def.control())
 
 // A move re-orders the cards, and the browser drops focus from a node that is moved. Put it back on the button that was used (or on the
 // other one when this one has reached the end) and keep the card in view, so pressing "later" again and again works.
 const controls = ref<HTMLElement | null>(null)
-async function move(delta: number) {
+async function move(delta: -1 | 1) {
   emit("move", delta)
   await nextTick()
   const pick = (name: string) => controls.value?.querySelector<HTMLButtonElement>(`[data-move="${name}"]`) ?? null
@@ -36,6 +38,11 @@ async function move(delta: number) {
   const target = used && !used.disabled ? used : pick(delta < 0 ? "later" : "earlier")
   target?.focus({ preventScroll: true })
   controls.value?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+}
+
+function moveTo(value: string) {
+  const at = value.lastIndexOf("|")
+  emit("move-to", value.slice(0, at), Number(value.slice(at + 1)))
 }
 
 const body = ref<HTMLElement | null>(null)
@@ -83,13 +90,13 @@ onBeforeUnmount(() => {
       <RouterLink :to="control" :aria-label="`Open ${def.title}: control and settings`" class="inline-flex min-h-8 items-center rounded-[var(--radius-sm)] px-1.5 font-mono text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11" data-test="card-open">↗</RouterLink>
     </template>
     <div v-if="arrange" ref="controls" class="mb-3 flex flex-wrap items-center gap-2 border-b border-hairline pb-3" data-test="card-controls">
-      <SegmentedControl class="max-md:hidden" :model-value="String(placement.cols)" :options="sizeOptions" :label="`Width of ${def.title}`" variant="compact" @update:model-value="emit('resize', { cols: Number($event) as DashboardCols })" />
-      <SegmentedControl class="max-md:hidden" :model-value="String(placement.rows)" :options="rowOptions" :label="`Height of ${def.title}`" variant="compact" @update:model-value="emit('resize', { rows: Number($event) as DashboardRows })" />
+      <SegmentedControl :model-value="String(placement.rows)" :options="rowOptions" :label="`Height of ${def.title}`" variant="compact" @update:model-value="emit('resize', { rows: Number($event) as DashboardRows })" />
       <span class="flex items-center gap-1">
         <span data-drag-grip draggable="true" title="Drag to move" aria-hidden="true" class="inline-flex min-h-8 cursor-grab select-none items-center px-1.5 font-mono text-muted max-md:hidden">⠿</span>
-        <BaseButton data-move="earlier" variant="ghost" size="sm" icon="chevron-left" icon-only :label="`Move ${def.title} earlier`" :disabled="index === 0" @click="move(-1)" />
-        <BaseButton data-move="later" variant="ghost" size="sm" icon="chevron-right" icon-only :label="`Move ${def.title} later`" :disabled="index >= count - 1" @click="move(1)" />
+        <BaseButton data-move="earlier" variant="ghost" size="sm" icon="chevron-left" icon-only :label="`Move ${def.title} earlier`" :disabled="first" @click="move(-1)" />
+        <BaseButton data-move="later" variant="ghost" size="sm" icon="chevron-right" icon-only :label="`Move ${def.title} later`" :disabled="last" @click="move(1)" />
       </span>
+      <SelectInput v-if="destinations.length > 1" :model-value="where" :options="destinations" :label="`Move ${def.title} to`" data-test="card-move-to" @update:model-value="moveTo" />
       <BaseButton v-if="!onHome" variant="ghost" size="sm" :disabled="pinned" data-test="card-pin" @click="emit('pin')">{{ pinned ? PINNED_LABEL : PIN_LABEL }}</BaseButton>
       <BaseButton variant="ghost" size="sm" icon="close" icon-only :label="`${REMOVE_CARD_LABEL}: ${def.title}`" data-test="card-remove" @click="emit('remove')" />
     </div>
