@@ -33,4 +33,12 @@ describe('usePinCanvas', () => {
     const saved = dashboard.save.mock.calls[0]![0] as DashboardLayout
     expect(saved.boards[0]!.cards.find((c) => c.canvas)!.section).toBeUndefined()
   })
+
+  it('pins an image file that is already in the workspace: no file is written, and the card names the file', async () => {
+    dashboard.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }] }] })
+    expect(await usePinCanvas(() => 'ws').pinImage('ws', 'snaps/door.webp')).toBe(true)
+    expect(DispatcherService.writeWorkspaceFile).not.toHaveBeenCalled()
+    const saved = dashboard.save.mock.calls[0]![0] as DashboardLayout
+    expect(saved.boards[0]!.cards.find((c) => c.canvas)!.canvas).toMatchObject({ kind: 'image', workspace: 'ws', path: 'snaps/door.webp' })
+  })
 })

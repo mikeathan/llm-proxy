@@ -20,6 +20,8 @@ A board saved without sections is read from the old grid's own intent: a full-wi
 
 Moving has a pointer path and a keyboard and phone path for everything: drag a card by its grip (onto a card to go before it, onto a column to go to its end), or use Move to and the earlier and later buttons; drag a column divider (snapping to whole grid columns, never under 3) or use the arrow keys on it; sections have a header in Edit (rename, columns choice, move up or down, remove, and Add section). Removing a section hands its cards to the section before it. Below the tablet width every column stacks full width.
 
+A card's settings (Normal/Tall height, earlier and later, Move to, Pin to Home, Settings and source, Remove) are one "Edit card" button per card that opens a dock along the bottom of the window (`DashboardCardInspector.vue`, held by the grid as `inspecting`), on a phone and a wide screen alike. It sits outside the card so a long table or a full-width card stays in view and keeps its width while it is edited, and a card that moves and is built again does not close it. Tried and dropped: rows opened inside the card, and a side panel (it covers a full-width card).
+
 ## Consequences
 - Easier: a short card never leaves a hole, rows are always even, and the owner can group cards (a section is a heading). The layout presets become "the same columns in every section" (one column, two columns, compact: four).
 - Harder: the layout has a second dimension to keep valid in both `domain/dashboardSections.ts` (the pure edits) and `backend/internal/core/dashboard/sections.go` (validation); the two must agree.

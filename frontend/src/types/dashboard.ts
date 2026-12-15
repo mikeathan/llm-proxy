@@ -25,7 +25,8 @@ export interface DashboardPlacement {
 
 /** Where a pinned canvas lives: the card keeps this reference, never the picture, so rewriting the file updates the card. */
 export interface DashboardCanvasRef {
-  kind: CanvasKind
+  /** A drawn kind, or "image": a picture file the workspace already holds, shown as it is. */
+  kind: CanvasKind | 'image'
   title: string
   workspace: string
   path: string

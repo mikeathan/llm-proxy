@@ -38,6 +38,7 @@ function harness(arrange = true, start: DashboardBoard = sectioned()) {
           arrange,
           pinned: () => false,
           onMoveTo: (id: string, section: string, column: number, before: string | null) => { record('move-to')(id, section, column, before); board.value = moveCardTo(board.value, id, section, column, before) },
+          onRemove: (id: string) => { board.value = { ...board.value, cards: board.value.cards.filter((c) => c.id !== id) } },
           onMoveWithin: (id: string, delta: -1 | 1) => { board.value = moveWithin(board.value, id, delta) },
           onSetColumns: record('set-columns'),
           onRenameSection: record('rename-section'),
@@ -95,14 +96,13 @@ describe('DashboardGrid sections', () => {
 describe('DashboardGrid arranging', () => {
   it('moves a card one place at a time inside its column and keeps focus on the button that was pressed', async () => {
     const { w, ids } = harness()
-    await w.get('[data-test="card-a"] [data-move="later"]').trigger('click')
+    await w.get('[data-test="card-a"] [data-test="card-inspect"]').trigger('click')
+    await w.get('[data-move="later"]').trigger('click')
     await nextTick()
     expect(ids('main', 0)).toEqual(['b', 'a'])
     // Reached the end of the column: "later" is disabled and focus moved to "earlier" so the keyboard is not stranded.
-    expect((w.get('[data-test="card-a"] [data-move="later"]').element as HTMLButtonElement).disabled).toBe(true)
-    expect(document.activeElement).toBe(w.get('[data-test="card-a"] [data-move="earlier"]').element)
-    expect((w.get('[data-test="card-c"] [data-move="later"]').element as HTMLButtonElement).disabled).toBe(true)
-    expect((w.get('[data-test="card-c"] [data-move="earlier"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect((w.get('[data-move="later"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect(document.activeElement).toBe(w.get('[data-move="earlier"]').element)
     w.unmount()
   })
 
@@ -209,13 +209,40 @@ describe('DashboardGrid dividers and sections', () => {
 })
 
 describe('DashboardGrid keyboard focus', () => {
-  it('keeps focus on the Move to list of a card that moved to another column', async () => {
+  it('keeps the inspector open, and the key on its Move to list, when the card moves to another column and is built again', async () => {
     const { w, ids } = harness()
-    await w.get('[data-test="card-c"] [data-test="card-move-to"]').setValue('main|0')
+    await w.get('[data-test="card-c"] [data-test="card-inspect"]').trigger('click')
+    ;(w.get('[data-test="card-move-to"]').element as HTMLElement).focus()
+    await w.get('[data-test="card-move-to"]').setValue('main|0')
     await nextTick()
     await nextTick()
     expect(ids('main', 0)).toEqual(['a', 'b', 'c'])
-    expect(document.activeElement).toBe(w.get('[data-test="card-c"] [data-test="card-move-to"]').element)
+    expect(document.activeElement).toBe(w.get('[data-test="card-move-to"]').element)
+    expect(w.get('[data-test="card-inspector"]').attributes('aria-label')).toContain('Settings for')
+    w.unmount()
+  })
+
+  it.each([
+    ['a card in the middle', 'b', 'c'],
+    ['the last card', 'c', 'b'],
+  ])('puts focus on a neighbour\'s Edit button after %s is removed from the inspector', async (_name, removed, focused) => {
+    const { w } = harness()
+    await w.get(`[data-test="card-${removed}"] [data-test="card-inspect"]`).trigger('click')
+    await w.get('[data-test="card-remove"]').trigger('click')
+    await nextTick()
+    await nextTick()
+    expect(w.find(`[data-test="card-${removed}"]`).exists()).toBe(false)
+    expect(document.activeElement).toBe(w.get(`[data-test="card-${focused}"] [data-test="card-inspect"]`).element)
+    w.unmount()
+  })
+
+  it('puts focus on the board itself when the only card is removed, so it does not fall to the page', async () => {
+    const { w } = harness(true, { id: 'network', name: 'Network', sections: [{ id: 'main', name: 'Garden', columns: [12] }], cards: [{ id: 'a', cols: 4, rows: 1, section: 'main', column: 0 }] })
+    await w.get('[data-test="card-a"] [data-test="card-inspect"]').trigger('click')
+    await w.get('[data-test="card-remove"]').trigger('click')
+    await nextTick()
+    await nextTick()
+    expect(document.activeElement).toBe(w.get('[data-test="dashboard-grid"]').element)
     w.unmount()
   })
 

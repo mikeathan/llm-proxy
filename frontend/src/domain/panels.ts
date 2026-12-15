@@ -262,7 +262,7 @@ const STAT_COLUMNS_OF_FIVE_OR_SIX = 3
 /** Whether a piece is a long sentence, which takes the whole width and reads after the charts and lists rather than among the readings. */
 export const isLongText = (p: Pick<PieceView, 'kind' | 'value'>): boolean => p.kind === 'text' && (p.value?.length ?? 0) > LONG_TEXT_CHARS
 
-const READING_GROUP: Record<PieceKind, number> = { number: 0, status: 0, text: 0, chart: 1, list: 2, table: 3 }
+const READING_GROUP: Record<PieceKind, number> = { number: 0, status: 0, text: 0, chart: 1, image: 1, list: 2, table: 3 }
 const LONG_TEXT_GROUP = 4
 
 /**
@@ -349,3 +349,6 @@ export function nearestPoint(share: number, count: number): number {
   if (count <= 1) return 0
   return Math.min(count - 1, Math.max(0, Math.round(share * (count - 1))))
 }
+
+/** The only addresses a picture part is drawn from: a data address of a type the server accepts (the same list as `rasterType` in stacks/agents/panels). */
+export const isPictureAddress = (image: string | undefined): image is string => !!image && /^data:image\/(png|jpeg|gif|webp);base64,/.test(image)

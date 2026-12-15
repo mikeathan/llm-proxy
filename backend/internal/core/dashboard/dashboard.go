@@ -43,7 +43,11 @@ var (
 )
 
 // canvasSuffixes: a canvas card's file must end as its kind says, so a card cannot point a diagram at some other file.
-var canvasSuffixes = map[string][]string{"svg": {".svg"}, "mermaid": {".mmd", ".mermaid"}, "scene": {".scene.json"}}
+// An "image" card shows a picture file the workspace already holds (a photo, a snapshot a device wrote); svg is its own kind, so it is not here.
+var canvasSuffixes = map[string][]string{"svg": {".svg"}, "mermaid": {".mmd", ".mermaid"}, "scene": {".scene.json"}, "image": {".png", ".jpg", ".jpeg", ".webp", ".gif"}}
+
+// ImageSuffixes are the file endings an image card accepts. The raw file route must serve each of them (a test in the handlers keeps the two lists together).
+func ImageSuffixes() []string { return append([]string(nil), canvasSuffixes["image"]...) }
 
 // Store keeps the layout. A missing file is an empty layout.
 type Store interface {

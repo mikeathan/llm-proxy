@@ -120,7 +120,8 @@ test('a section is added, named, given columns, moved and removed from its heade
   await expect.poll(() => saves.length).toBe(2)
   expect(saves[1]!.boards[0]!.sections![2]!.name).toBe('Later')
   // Move to puts a card in the new section (the keyboard and phone way).
-  await page.locator('[data-test="card-panel-today"] [data-test="card-move-to"]').selectOption(`${added.id}|0`)
+  await page.locator('[data-test="card-panel-today"] [data-test="card-inspect"]').click()
+  await page.locator('[data-test="card-inspector"] [data-test="card-move-to"]').selectOption(`${added.id}|0`)
   await expect.poll(() => saves.length).toBe(3)
   expect(place(saves, 'panel-today')).toEqual([added.id, 0])
   // Removing a section hands its cards to the section before it.
@@ -130,4 +131,88 @@ test('a section is added, named, given columns, moved and removed from its heade
   expect(place(saves, 'panel-today')).toEqual(['day', 1])
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'dashboard-sections-edit', true)
+})
+
+// The Normal / Tall buttons: Tall makes a card taller and Normal puts it back, on a phone as much as on a wide screen (the tall rule once sat in a desktop-only media query).
+test('Tall makes a card taller and Normal puts it back, on every screen width; the card stays in view above the inspector', async ({ page }, info) => {
+  const saves = await open(page)
+  await page.locator('[data-test="arrange"]').click()
+  const garden = page.locator('[data-test="card-panel-garden"]')
+  const dock = page.locator('[data-test="card-inspector"]')
+  const height = async () => (await garden.boundingBox())!.height
+  const normal = await height()
+  await garden.locator('[data-test="card-inspect"]').click()
+  await expect(dock).toBeVisible()
+  // The card keeps its width and place while it is edited: the dock is outside the board and sits below the card's top.
+  const bar = (await dock.boundingBox())!
+  const board = (await page.locator('[data-test="dashboard-grid"]').boundingBox())!
+  if (info.project.name === 'desktop') expect(bar.x).toBeGreaterThanOrEqual(Math.round(board.x) - 1) // under the board, not the sidebar; a phone has no sidebar
+  await expect.poll(async () => (await garden.boundingBox())!.y).toBeLessThan(bar.y - 60)
+  await dock.locator('[aria-label="Height of Garden"] button', { hasText: 'Tall' }).click()
+  await expect.poll(height).toBeGreaterThan(normal + 40)
+  expect(saves[saves.length - 1]!.boards[0]!.cards.find((c) => c.id === 'panel-garden')!.rows).toBe(2)
+  await dock.locator('[aria-label="Height of Garden"] button', { hasText: 'Normal' }).click()
+  await expect.poll(height).toBeLessThanOrEqual(normal)
+  await dock.locator('[data-test="inspector-done"]').click()
+  await expect(dock).toBeHidden()
+  await expect(garden.locator('[data-test="card-inspect"]')).toBeFocused()
+})
+
+// A phone's dock covers most of the screen: after a move the card must still be in the part that is left.
+test('moving a card with the dock open keeps the card above the dock', async ({ page }) => {
+  await open(page)
+  await page.locator('[data-test="arrange"]').click()
+  const today = page.locator('[data-test="card-panel-today"]')
+  await today.locator('[data-test="card-inspect"]').click()
+  const dock = page.locator('[data-test="card-inspector"]')
+  const bar = (await dock.boundingBox())!
+  await dock.locator('[data-test="card-move-to"]').selectOption('outside|0')
+  await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
+  await dock.locator('[data-move="earlier"]').click()
+  await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
+  // ...and it is not scrolled under the sticky page header either.
+  const headerEl = page.locator('header').first()
+  await expect(headerEl).toHaveCSS('position', 'sticky')
+  const header = (await headerEl.boundingBox())!
+  expect(header.height).toBeGreaterThan(40)
+  expect(header.height).toBeLessThan(60)
+  await expect.poll(async () => (await today.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
+})
+
+// A part's remove cross is hidden at rest where there is a pointer, and shown when its part is hovered or the cross is focused.
+test('a part\'s remove cross shows on hover, not at rest', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'a phone has no pointer')
+  await open(page)
+  await page.locator('[data-test="arrange"]').click()
+  const piece = page.locator('[data-test="card-panel-garden"] [data-test="panel-piece"]').first()
+  const cross = piece.locator('[data-test="piece-remove"]')
+  await expect(cross).toHaveCSS('opacity', '0')
+  await piece.hover()
+  await expect(cross).toHaveCSS('opacity', '1')
+})
+
+// A picture file pinned to Home draws as a picture that fits its card, on every width.
+test('an image card draws the workspace picture and fits its card', async ({ page }) => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8Dwn4EIwDiqkL4KAEBeBBF+SmPbAAAAAElFTkSuQmCC', 'base64')
+  await mockAdminApi(page, { answers: { '/dashboard': { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'a', name: '', columns: [12] }], cards: [{ id: 'canvas-door1', cols: 6, rows: 1, section: 'a', column: 0, canvas: { kind: 'image', title: 'door.png', workspace: 'assistant', path: 'snaps/door.png' } }] }] } } })
+  await page.route('**/files/snaps/door.png?raw=1*', (route) => route.fulfill({ body: PNG, contentType: 'image/png' }))
+  await page.goto('')
+  const img = page.locator('[data-test="card-canvas-door1"] [data-test="canvas-image"]')
+  await expect(img).toBeVisible()
+  await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  const card = (await page.locator('[data-test="card-canvas-door1"]').boundingBox())!
+  expect((await img.boundingBox())!.width).toBeLessThanOrEqual(card.width)
+  await expectNoSidewaysScroll(page)
+})
+
+// A panel part of kind image draws from its data address and fits the card.
+test('a panel image part draws the picture the server sent as a data address', async ({ page }) => {
+  const data = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8Dwn4EIwDiqkL4KAEBeBBF+SmPbAAAAAElFTkSuQmCC'
+  await mockAdminApi(page, { answers: { '/dashboard': { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'a', name: '', columns: [12] }], cards: [{ id: 'panel-cam', cols: 6, rows: 1, section: 'a', column: 0 }] }] }, '/panels': { enabled: true, panels: [defOf('cam', 'Front door')], tools: [] } } })
+  await page.route('**/panels/data?id=*', (route) => route.fulfill({ json: panel('cam', 'Front door', [{ kind: 'image', title: 'Snapshot', image: data }]) }))
+  await page.goto('')
+  const img = page.locator('[data-test="card-panel-cam"] [data-test="piece-image"]')
+  await expect(img).toBeVisible()
+  await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await expectNoSidewaysScroll(page)
 })

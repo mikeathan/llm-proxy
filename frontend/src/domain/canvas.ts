@@ -1,4 +1,4 @@
-import { CANVAS_CARD_COLS, CANVAS_CARD_PREFIX, CANVAS_FILE_SUFFIX, CANVAS_LABELS, CANVAS_MAX_CARDS, CANVAS_PIN_FOLDER } from '../constants/canvas'
+import { CANVAS_CARD_COLS, CANVAS_CARD_PREFIX, CANVAS_FILE_SUFFIX, CANVAS_LABELS, CANVAS_MAX_CARDS, CANVAS_PIN_FOLDER, CANVAS_TITLE_MAX } from '../constants/canvas'
 import { HOME_BOARD_ID, MAX_CARDS_PER_BOARD } from '../constants/dashboard'
 import type { CanvasKind } from '../types/canvas'
 import type { DashboardCanvasRef, DashboardLayout, DashboardPlacement, PinOutcome } from '../types/dashboard'
@@ -14,6 +14,13 @@ export const canvasPinPath = (key: string, kind: CanvasKind): string => `${CANVA
 /** The placement of a new pinned canvas: half a row, one row tall, its reference attached. */
 export function canvasPlacement(key: string, kind: CanvasKind, workspace: string): DashboardPlacement {
   const canvas: DashboardCanvasRef = { kind, title: CANVAS_LABELS[kind], workspace, path: canvasPinPath(key, kind) }
+  return { id: canvasCardId(key), cols: CANVAS_CARD_COLS, rows: 1, canvas }
+}
+
+/** The placement of a pinned picture file: the card names the file as it is (nothing is written), titled by its name cut to the server's 40 characters. */
+export function imagePlacement(key: string, workspace: string, path: string): DashboardPlacement {
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  const canvas: DashboardCanvasRef = { kind: 'image', title: name.slice(0, CANVAS_TITLE_MAX), workspace, path }
   return { id: canvasCardId(key), cols: CANVAS_CARD_COLS, rows: 1, canvas }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { readableTime, clampedText, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, niceTicks, chartGeometry, xLabels, nearestPoint, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh, displayOrder, statColumns, cellText } from '../../domain/panels'
+import { isPictureAddress, readableTime, clampedText, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, niceTicks, chartGeometry, xLabels, nearestPoint, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh, displayOrder, statColumns, cellText } from '../../domain/panels'
 import type { PieceView } from '../../types/panels'
 
 describe('panel card ids', () => {
@@ -280,4 +280,10 @@ describe('a usable chart (P3 of the cards redesign)', () => {
     expect(nearestPoint(2, 5)).toBe(4)
     expect(nearestPoint(0.3, 1)).toBe(0)
   })
+})
+
+describe('isPictureAddress', () => {
+  it.each(['png', 'jpeg', 'gif', 'webp'])('accepts a %s data address', (t) => expect(isPictureAddress(`data:image/${t};base64,AAAA`)).toBe(true))
+  it.each(['data:image/svg+xml;base64,AAAA', 'data:text/html;base64,AAAA', 'data:image/png,AAAA', 'http://x/y.png', 'javascript:alert(1)', ''])('refuses %s', (a) => expect(isPictureAddress(a)).toBe(false))
+  it('refuses nothing at all', () => expect(isPictureAddress(undefined)).toBe(false))
 })

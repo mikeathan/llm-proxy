@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import DashboardCardFrame from "./DashboardCardFrame.vue"
+import DashboardCardInspector from "./DashboardCardInspector.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import SelectInput from "../common/forms/SelectInput.vue"
 import EmptyState from "../common/feedback/EmptyState.vue"
@@ -39,6 +40,68 @@ const destinationOptions = computed<ChoiceOption[]>(() => destinations.value.map
 const onHome = computed(() => props.board.id === "home")
 
 // ---- Dragging a card. Only the grip on a card starts a drag, so the card's own buttons, selects and text keep working.
+// The card whose settings are open in the inspector (kept here, outside the card, because a moved card is built again).
+const inspecting = ref<string | null>(null)
+// Where the board's left and right edges are in the window, so the dock on a wide screen sits under the board and not the sidebar. Read again when the board
+// changes width (a collapsed sidebar, a resized window).
+const inset = ref({ left: 0, right: 0 })
+function measureInset() {
+  const box = root.value?.getBoundingClientRect()
+  if (box) inset.value = { left: Math.max(0, Math.round(box.left)), right: Math.max(0, Math.round(window.innerWidth - box.right)) }
+}
+let boardWidth: ResizeObserver | undefined
+onMounted(() => {
+  measureInset()
+  if (typeof ResizeObserver !== "undefined" && root.value) {
+    boardWidth = new ResizeObserver(measureInset)
+    boardWidth.observe(root.value)
+  }
+})
+onBeforeUnmount(() => boardWidth?.disconnect())
+const inspected = computed(() => {
+  for (const v of views.value) for (const [ci, col] of v.columns.entries()) for (const [i, c] of col.cards.entries()) if (c.placement.id === inspecting.value) return { c, where: columnKey(v.section.id, ci), first: i === 0, last: i === col.cards.length - 1 }
+  return null
+})
+function inspect(cardId: string) {
+  if (inspecting.value === cardId) return closeInspector()
+  measureInset()
+  inspecting.value = cardId
+  showCard(cardId)
+}
+// The dock covers the lower part of the window: bring the card up into the part that is left (on opening, and after a move puts it somewhere else).
+function showCard(cardId: string) {
+  nextTick(() => root.value?.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`)?.scrollIntoView?.({ block: "start", behavior: "smooth" }))
+}
+// Removing the card unmounts the dock, and the browser would drop focus on the page: put it on the Edit button of the card that took its place (or the one before it).
+async function removeInspected() {
+  const id = inspecting.value!
+  const buttons = [...(root.value?.querySelectorAll<HTMLElement>("[data-card-id]") ?? [])]
+  const at = buttons.findIndex((el) => el.dataset.cardId === id)
+  const next = buttons[at + 1] ?? buttons[at - 1]
+  emit("remove", id)
+  await nextTick()
+  // The only card: the board itself takes focus, so it does not fall to the page.
+  const target = next?.querySelector<HTMLElement>('[data-test="card-inspect"]') ?? root.value
+  target?.focus({ preventScroll: true })
+}
+function moveInspected(delta: -1 | 1) {
+  emit("move-within", inspecting.value!, delta)
+  showCard(inspecting.value!)
+}
+function moveInspectedTo(section: string, column: number) {
+  emit("move-to", inspecting.value!, section, column, null)
+  showCard(inspecting.value!)
+}
+async function closeInspector() {
+  const id = inspecting.value
+  inspecting.value = null
+  await nextTick()
+  if (id) root.value?.querySelector<HTMLElement>(`[data-card-id="${id}"] [data-test="card-inspect"]`)?.focus({ preventScroll: true })
+}
+// Leaving arrange mode, or removing the card, closes it.
+watch(() => [props.arrange, inspected.value === null], ([arranging, gone]) => {
+  if (!arranging || gone) inspecting.value = null
+})
 const dragging = ref<string | null>(null)
 const overCard = ref<string | null>(null)
 const overColumn = ref<string | null>(null)
@@ -107,13 +170,6 @@ function chooseColumns(section: string, id: string) {
   const choice = COLUMN_CHOICES.find((c) => c.id === id)
   if (choice) emit("set-columns", section, [...choice.widths])
 }
-// A move rebuilds the card in its new column (or moves the section's node), and the browser drops focus from a node that was moved: put it back on the
-// control that was used, so the keyboard keeps its place.
-async function moveCardTo(cardId: string, section: string, column: number) {
-  emit("move-to", cardId, section, column, null)
-  await nextTick()
-  root.value?.querySelector<HTMLElement>(`[data-card-id="${cardId}"] [data-test="card-move-to"]`)?.focus({ preventScroll: true })
-}
 async function moveSection(section: string, delta: -1 | 1) {
   emit("move-section", section, delta)
   await nextTick()
@@ -131,7 +187,7 @@ function rename(section: string, e: Event) {
 
 <template>
   <EmptyState v-if="!shownCount && (!arrange || !board.sections?.length)" :title="EMPTY_BOARD_TITLE" :body="EMPTY_BOARD_BODY" />
-  <div v-else ref="root" class="flex flex-col gap-4" data-test="dashboard-grid">
+  <div v-else ref="root" tabindex="-1" :class="['flex flex-col gap-4 outline-none', { 'pb-[58vh] md:pb-72': arrange && inspected }]" data-test="dashboard-grid">
     <section v-for="(v, si) in views" :key="v.section.id" class="flex flex-col gap-2" :data-section="v.section.id" :aria-label="nameOf(v.section.name, si)">
       <div v-if="arrange" class="flex flex-wrap items-center gap-2" data-test="section-controls">
         <input
@@ -162,7 +218,7 @@ function rename(section: string, e: Event) {
           @drop.prevent="dropOn(v.section.id, ci, null)"
         >
           <div
-            v-for="(c, i) in col.cards"
+            v-for="c in col.cards"
             :key="c.placement.id"
             :data-card-id="c.placement.id"
             :class="['dash-cell', { 'dash-cell--tall': c.placement.rows > 1, 'dash-cell--over': overCard === c.placement.id && dragging !== null && dragging !== c.placement.id, 'opacity-40': dragging === c.placement.id }]"
@@ -176,17 +232,10 @@ function rename(section: string, e: Event) {
               :def="c.def!"
               :placement="c.placement"
               :arrange="arrange"
-              :first="i === 0"
-              :last="i === col.cards.length - 1"
               :where="columnKey(v.section.id, ci)"
               :destinations="destinationOptions"
-              :pinned="pinned(c.placement.id)"
-              :on-home="onHome"
-              @resize="(size) => emit('resize', c.placement.id, size)"
-              @move="(delta) => emit('move-within', c.placement.id, delta)"
-              @move-to="(section, column) => moveCardTo(c.placement.id, section, column)"
-              @remove="emit('remove', c.placement.id)"
-              @pin="emit('pin', c.placement.id)"
+              :inspecting="inspecting === c.placement.id"
+              @inspect="inspect(c.placement.id)"
             />
           </div>
           <!-- While arranging, every column (an empty one too) shows where a card can be dropped. -->
@@ -210,6 +259,25 @@ function rename(section: string, e: Event) {
       </div>
     </section>
     <div v-if="arrange"><BaseButton variant="secondary" size="sm" icon="plus" :disabled="views.length >= MAX_SECTIONS" class-name="max-sm:!h-11" data-test="add-section" @click="emit('add-section')">{{ ADD_SECTION_LABEL }}</BaseButton></div>
+    <DashboardCardInspector
+      v-if="arrange && inspected"
+      :key="inspected.c.placement.id"
+      :def="inspected.c.def!"
+      :placement="inspected.c.placement"
+      :inset="inset"
+      :first="inspected.first"
+      :last="inspected.last"
+      :where="inspected.where"
+      :destinations="destinationOptions"
+      :pinned="pinned(inspected.c.placement.id)"
+      :on-home="onHome"
+      @resize="(size) => emit('resize', inspected!.c.placement.id, size)"
+      @move="moveInspected"
+      @move-to="moveInspectedTo"
+      @remove="removeInspected"
+      @pin="emit('pin', inspected!.c.placement.id)"
+      @close="closeInspector"
+    />
   </div>
 </template>
 
@@ -237,12 +305,15 @@ function rename(section: string, e: Event) {
     /* A column is as tall as the section, so a drop anywhere in it lands in it. */
     align-self: stretch;
   }
-  /* Two rows tall is a minimum height: a short card gets room to spare, a long card (the radar) keeps all of its content with no scroll of its own. */
-  .dash-cell--tall {
-    min-height: 28rem;
-  }
+}
+/* Two rows tall is a minimum height, on every screen: a short card gets room to spare, a long card (the radar) keeps all of its content with no
+   scroll of its own. A phone stacks the cards, so there it is most of the screen. */
+.dash-cell--tall {
+  min-height: min(max(28rem, 60svh), 40rem);
 }
 .dash-cell {
+  /* Scrolled into view, a card stops below the sticky header (3 rem) with a little room. */
+  scroll-margin-top: 4rem;
   display: grid;
   min-width: 0;
   position: relative;

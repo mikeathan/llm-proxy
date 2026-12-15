@@ -5,7 +5,8 @@ import PanelChart from "./PanelChart.vue"
 import { cellText, clampedText, displayOrder, isLongText, readableTime, listBars, meterFraction, nextSort, numericColumns, readingNumber, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
 import { useCardSize } from "../../composables/dashboard/useCardSize"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
-import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, pieceRemoveLabel, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
+import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_NOT_A_PICTURE, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, pieceRemoveLabel, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
+import { isPictureAddress } from "../../domain/panels"
 import type { PieceView, TableSort } from "../../types/panels"
 
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
@@ -18,7 +19,7 @@ defineSlots<{ "piece-extra"?(props: { piece: PieceView; index: number }): unknow
 
 // The readings come first, in even rows, then what needs room (charts, lists, tables, long text). Each piece keeps its own index (its watch and sort), whatever its place here.
 const ordered = computed(() => displayOrder(props.pieces).map((i) => ({ p: props.pieces[i]!, i })))
-const wide = (p: PieceView) => p.kind === "table" || p.kind === "chart" || p.kind === "list" || isLongText(p)
+const wide = (p: PieceView) => p.kind === "image" || p.kind === "table" || p.kind === "chart" || p.kind === "list" || isLongText(p)
 const readingCount = computed(() => props.pieces.filter((p) => !wide(p)).length)
 const stripStyle = computed(() => ({ "--stat-cols": statColumns(readingCount.value) }))
 // A long table shows a few rows (fewer in a small card) until the owner asks for all of it; the open ones are not saved, and a refresh keeps them.
@@ -84,7 +85,7 @@ const keptNote = (p: PieceView) =>
       data-test="panel-piece"
     >
       <p :class="['m-0 truncate font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted', removable ? 'pr-8' : '']">{{ p.title }}</p>
-      <!-- Faint where there is a pointer until the piece is hovered or focused, full on a touch screen. -->
+      <!-- Hidden where there is a pointer until the piece is hovered or focused, full on a touch screen. -->
       <BaseButton
         v-if="removable"
         variant="ghost"
@@ -92,7 +93,7 @@ const keptNote = (p: PieceView) =>
         icon="close"
         icon-only
         :label="pieceRemoveLabel(p.title)"
-        class-name="absolute right-0 top-0 [@media(hover:hover)]:opacity-40 hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+        class-name="absolute right-0 top-0 [@media(hover:hover)]:opacity-0 hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
         data-test="piece-remove"
         @click="emit('remove', i)"
       />
@@ -177,6 +178,9 @@ const keptNote = (p: PieceView) =>
       </template>
 
       <PanelChart v-else-if="p.kind === 'chart'" :piece="p" />
+      <!-- A picture is drawn only from a data address (the page's image rule allows nothing else); anything else is said, not loaded. -->
+      <img v-else-if="p.kind === 'image' && isPictureAddress(p.image)" :src="p.image" :alt="p.title" class="block max-h-72 w-full object-contain" data-test="piece-image" />
+      <p v-else-if="p.kind === 'image'" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="piece-problem">{{ PIECE_NOT_A_PICTURE }}</p>
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
       <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>
