@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
 import type { DashboardLayout } from '../src/types/dashboard'
 
@@ -64,26 +64,96 @@ test('sections read as titled rows of columns, cards in their columns, and nothi
   await lookAt(page, info, 'dashboard-sections-read', true)
 })
 
-test('dragging a card by its grip onto a column moves it there and saves the place', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'there is no grip on a phone; Move to does the same')
+// A mouse drag in steps (the drag starts after a few pixels and follows the pointer).
+async function dragTo(page: Page, from: Locator, to: Locator, where: (box: { x: number; y: number; width: number; height: number }) => [number, number], hold?: () => Promise<void>) {
+  await from.scrollIntoViewIfNeeded()
+  const box = (await from.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2 + 12, { steps: 3 })
+  const [x, y] = where((await to.boundingBox())!)
+  await page.mouse.move(x, y, { steps: 14 })
+  if (hold) await hold()
+  await page.mouse.up()
+}
+
+test('dragging a card by its grip shows one line where it will land, and a drop saves the place', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'the phone has its own touch test below')
   const saves = await open(page)
   await page.locator('[data-test="arrange"]').click()
-  await expect(page.locator('[data-test="drop-zone"]')).toHaveCount(4)
-  // Fuel goes under Garden: onto Garden's column.
-  await page.locator('[data-test="card-panel-fuel"] [data-drag-grip]').dragTo(page.locator('[data-section-column="outside|0"] [data-test="drop-zone"]'))
+  // Nothing is drawn at rest: no drop boxes, no line, no tint, no chip.
+  await expect(page.locator('.dash-column--target, .dash-cell--line-before, .dash-cell--line-after, [data-test="drag-chip"], .dash-drop')).toHaveCount(0)
+  // Fuel goes under Garden: the pointer below Garden's middle, in Garden's column.
+  await dragTo(page, page.locator('[data-test="card-panel-fuel"] [data-drag-grip]'), page.locator('[data-test="card-panel-garden"]'), (b) => [b.x + b.width / 2, b.y + b.height - 10], async () => {
+    await expect(page.locator('[data-test="drag-chip"]')).toContainText('Cheapest fuel')
+    await expect(page.locator('.dash-column--target')).toHaveCount(1)
+    await expect(page.locator('.dash-cell--line-after')).toHaveCount(1)
+    await expect(page.locator('.dash-cell--line-after')).toHaveAttribute('data-card-id', 'panel-garden')
+  })
   await expect.poll(() => saves.length).toBe(1)
   expect(place(saves, 'panel-fuel')).toEqual(['outside', 0])
-  const order = saves[0]!.boards[0]!.cards.filter((c) => c.section === 'outside' && c.column === 0).map((c) => c.id)
-  expect(order).toEqual(['panel-garden', 'panel-fuel'])
+  expect(saves[0]!.boards[0]!.cards.filter((c) => c.section === 'outside' && c.column === 0).map((c) => c.id)).toEqual(['panel-garden', 'panel-fuel'])
+  await expect(page.locator('[data-test="move-announcement"]')).toContainText('Cheapest fuel moved to Outside, column 1, position 2')
   const garden = (await page.locator('[data-test="card-panel-garden"]').boundingBox())!
   const fuel = (await page.locator('[data-test="card-panel-fuel"]').boundingBox())!
   expect(fuel.x).toBe(garden.x)
   expect(fuel.y).toBeGreaterThan(garden.y + garden.height - 1)
-  // Onto a card goes before it, even in another section.
-  await page.locator('[data-test="card-panel-today"] [data-drag-grip]').dragTo(page.locator('[data-test="card-panel-garden"]'))
+  // The pointer in the upper half of a card goes before it, even in another section.
+  await dragTo(page, page.locator('[data-test="card-panel-today"] [data-drag-grip]'), page.locator('[data-test="card-panel-garden"]'), (b) => [b.x + b.width / 2, b.y + 10], async () => {
+    await expect(page.locator('.dash-cell--line-before')).toHaveAttribute('data-card-id', 'panel-garden')
+  })
   await expect.poll(() => saves.length).toBe(2)
   expect(saves[1]!.boards[0]!.cards.filter((c) => c.section === 'outside' && c.column === 0).map((c) => c.id)).toEqual(['panel-today', 'panel-garden', 'panel-fuel'])
   await lookAt(page, info, 'dashboard-sections-dragged', true)
+})
+
+test('Escape in the middle of a drag drops nothing', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'a mouse drag')
+  const saves = await open(page)
+  await page.locator('[data-test="arrange"]').click()
+  await dragTo(page, page.locator('[data-test="card-panel-fuel"] [data-drag-grip]'), page.locator('[data-test="card-panel-garden"]'), (b) => [b.x + 40, b.y + 10], async () => {
+    await expect(page.locator('[data-test="drag-chip"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-test="drag-chip"]')).toHaveCount(0)
+  })
+  await page.waitForTimeout(300)
+  expect(saves).toHaveLength(0)
+})
+
+// A finger: Chromium turns these touch events into pointer events on the grip. The page is one long column on a phone, so the drag scrolls it near the edges.
+test('on a phone a finger drags a card by its grip, scrolls the page near the edge, and drops it; the page still scrolls from anywhere else', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'a phone')
+  const client = await page.context().newCDPSession(page)
+  await client.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+  const saves = await open(page)
+  await page.locator('[data-test="arrange"]').click()
+  const swipe = async (x: number, y0: number, y1: number) => {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] })
+    for (let i = 1; i <= 8; i++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + ((y1 - y0) * i) / 8 }] })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  // Away from a grip a swipe scrolls the page.
+  const before = await page.evaluate(() => window.scrollY)
+  await swipe(200, 600, 300)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before + 100)
+  // Fuel's grip, near the bottom: bring it on screen, take hold, drag to the top edge and wait for the page to scroll up.
+  const grip = page.locator('[data-test="card-panel-fuel"] [data-drag-grip]')
+  await grip.scrollIntoViewIfNeeded()
+  const g = (await grip.boundingBox())!
+  const x = g.x + g.width / 2
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: g.y + g.height / 2 }] })
+  for (let i = 1; i <= 6; i++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: g.y + g.height / 2 - (i * (g.y - 20)) / 6 }] })
+  await expect(page.locator('[data-test="drag-chip"]')).toBeVisible()
+  const dragged = await page.evaluate(() => window.scrollY)
+  await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 8000 }).toBeLessThan(dragged - 200)
+  await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 15000 }).toBe(0)
+  const garden = (await page.locator('[data-test="card-panel-garden"]').boundingBox())!
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: garden.y + 10 }] })
+  await expect(page.locator('.dash-cell--line-before')).toHaveAttribute('data-card-id', 'panel-garden')
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(() => saves.length).toBe(1)
+  expect(saves[0]!.boards[0]!.cards.filter((c) => c.section === 'outside' && c.column === 0).map((c) => c.id)).toEqual(['panel-fuel', 'panel-garden'])
+  await expectNoSidewaysScroll(page)
 })
 
 test('a divider resizes the columns on the grid of twelve, with the mouse or the arrow keys', async ({ page }, info) => {
@@ -103,6 +173,7 @@ test('a divider resizes the columns on the grid of twelve, with the mouse or the
   await page.mouse.move(grip.x + grip.width / 2, grip.y + 40)
   await page.mouse.down()
   await page.mouse.move(grip.x + grip.width / 2 - unit * 2.2, grip.y + 40, { steps: 6 })
+  await expect(page.locator('[data-test="divider-readout"]')).toHaveText('5 | 7')
   await page.mouse.up()
   await expect.poll(() => saves.length).toBe(2)
   expect(saves[1]!.boards[0]!.sections![0]!.columns).toEqual([5, 7])
@@ -121,11 +192,14 @@ test('a section is added, named, given columns, moved and removed from its heade
   expect(saves[1]!.boards[0]!.sections![2]!.name).toBe('Later')
   // Move to puts a card in the new section (the keyboard and phone way).
   await page.locator('[data-test="card-panel-today"] [data-test="card-inspect"]').click()
-  await page.locator('[data-test="card-inspector"] [data-test="card-move-to"]').selectOption(`${added.id}|0`)
+  await page.locator('[data-test="card-inspector"] [data-test="card-move-to"]').click()
+  await page.locator(`[data-test="move-picker"] [data-slot="${added.id}|0"]`).click()
   await expect.poll(() => saves.length).toBe(3)
   expect(place(saves, 'panel-today')).toEqual([added.id, 0])
-  // Removing a section hands its cards to the section before it.
-  await page.locator('[data-section="' + added.id + '"] [data-test="section-remove"]').click()
+  // Removing a section hands its cards to the section before it (the dock is put away first: it would cover the header on a phone).
+  await page.locator('[data-test="inspector-done"]').click()
+  await page.locator('[data-section="' + added.id + '"] [data-test="section-menu"]').click()
+  await page.locator('[data-test="section-remove"]').click()
   await expect.poll(() => saves.length).toBe(4)
   expect(saves[3]!.boards[0]!.sections!.map((s) => s.id)).toEqual(['outside', 'day'])
   expect(place(saves, 'panel-today')).toEqual(['day', 1])
@@ -166,7 +240,8 @@ test('moving a card with the dock open keeps the card above the dock', async ({ 
   await today.locator('[data-test="card-inspect"]').click()
   const dock = page.locator('[data-test="card-inspector"]')
   const bar = (await dock.boundingBox())!
-  await dock.locator('[data-test="card-move-to"]').selectOption('outside|0')
+  await dock.locator('[data-test="card-move-to"]').click()
+  await page.locator('[data-test="move-picker"] [data-slot="outside|0"]').click()
   await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
   await dock.locator('[data-move="earlier"]').click()
   await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)

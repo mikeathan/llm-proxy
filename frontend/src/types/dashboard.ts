@@ -152,3 +152,28 @@ export interface CardSpot {
 
 /** The result of pinning a canvas card to Home: the new layout, or why it was refused. */
 export type PinOutcome = { ok: true; layout: DashboardLayout } | { ok: false; reason: 'full' }
+
+/** Where a column and its cards sit on the screen, as measured while a card is dragged (the card being dragged is left out of `cards`). */
+export interface DropColumnRect {
+  section: string
+  column: number
+  left: number
+  right: number
+  top: number
+  bottom: number
+  cards: { id: string; top: number; bottom: number }[]
+}
+
+/** Where a dragged card would land: the column, and the card it goes before (null: the end of the column). */
+export interface DropTarget {
+  section: string
+  column: number
+  before: string | null
+}
+
+/** A section as the Move picker draws it: its columns at their widths, and the titles of the cards in each. */
+export interface MovePickerSection {
+  id: string
+  name: string
+  columns: { width: number; titles: string[] }[]
+}

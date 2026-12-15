@@ -14,7 +14,7 @@ import type { DashboardCardDef, DashboardCardSize, DashboardPlacement } from "..
 // component, which fills the room it is given. The frame measures the card's own width and provides its size (small, medium or large), so
 // a card is built once and shows the version that fits; only that version is drawn.
 const props = defineProps<{ def: DashboardCardDef; placement: DashboardPlacement; arrange: boolean; where: string; destinations: ChoiceOption[]; inspecting: boolean }>()
-const emit = defineEmits<{ (e: "inspect"): void }>()
+const emit = defineEmits<{ (e: "inspect"): void; (e: "grip", event: PointerEvent): void }>()
 const control = computed(() => props.def.control())
 
 // One short line of what is set: the height and, when the board has several, the place.
@@ -68,8 +68,8 @@ onBeforeUnmount(() => {
       <RouterLink :to="control" :aria-label="`Open ${def.title}: control and settings`" class="inline-flex min-h-8 items-center rounded-[var(--radius-sm)] px-1.5 font-mono text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11" data-test="card-open">↗</RouterLink>
     </template>
     <div v-if="arrange" class="mb-3 flex items-center gap-1 border-b border-hairline pb-3" data-test="card-controls">
-      <!-- The grip drags the card; the button opens the card's settings in the inspector, outside the card. -->
-      <span data-drag-grip draggable="true" title="Drag to move" aria-hidden="true" class="inline-flex min-h-11 cursor-grab select-none items-center px-1.5 font-mono text-muted max-md:hidden">⠿</span>
+      <!-- The grip drags the card (with a mouse or a finger: `touch-none` keeps the page scrolling everywhere else); the button opens the card's settings in the inspector, outside the card. -->
+      <span data-drag-grip title="Drag to move" aria-hidden="true" class="inline-flex min-h-11 min-w-11 cursor-grab touch-none select-none items-center justify-center font-mono text-muted hover:text-primary active:cursor-grabbing" @pointerdown="emit('grip', $event)">⠿</span>
       <button type="button" class="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-[var(--radius-md)] border border-control px-3 text-left font-mono text-[length:var(--text-small)] text-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2" :aria-pressed="inspecting" :aria-label="`Edit ${def.title}: ${summary}`" data-test="card-inspect" @click="emit('inspect')">
         <span class="inline-flex items-center gap-2 whitespace-nowrap"><Icon name="nav-settings" size="sm" />Edit card</span>
         <span class="truncate text-muted max-sm:hidden">{{ summary }}</span>

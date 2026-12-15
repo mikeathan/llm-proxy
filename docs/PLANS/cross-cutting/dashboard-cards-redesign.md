@@ -37,6 +37,8 @@ Layout model **B**: a board is titled sections, a section is columns, a column i
 
 **P4 - Sections.** Stored layout gains `sections` (name, columns with widths, cards per column); `dashboard.go` validates it; an old board migrates to one section whose cards fill columns in their saved order; drag a card between columns and sections, drag a divider to resize, earlier/later arrows stay (phone: one column); sections can be named, added, removed. New ADR amending ADR-0065 (order is section, column, position); update pitfall 75.
 
+**P4 follow-up - quieter moving (SPEC-003 2.132).** The owner disliked the resting drop boxes and the Move to dropdown. Done: pointer-events drag with a chip, one insertion line and autoscroll (mouse and touch); a Move picker; a section ⋯ menu with an editable title; a live divider readout; an aria-live move announcement. Not built: a "+" between sections (`addSection` only appends).
+
 Acceptance per phase: unit tests, `npm test`, `npm run build`, and a real-browser check (`test:visual` or a Playwright screenshot) because happy-dom does no layout.
 
 ## Remaining Work

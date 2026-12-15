@@ -107,7 +107,12 @@ describe('DashboardCardFrame', () => {
     expect(show().find('[data-test="card-controls"]').exists()).toBe(false)
     const destinations = [{ value: 'main|0', label: 'Main · column 1' }, { value: 'main|1', label: 'Main · column 2' }]
     const w = show({ arrange: true, destinations, where: 'main|1' })
-    expect(w.find('[data-drag-grip]').exists()).toBe(true)
+    const grip = w.get('[data-drag-grip]')
+    expect(grip.attributes('draggable')).toBeUndefined() // pointer events, not the browser's drag and drop
+    expect(grip.classes()).toContain('touch-none') // the page keeps scrolling everywhere else on a phone
+    expect(grip.classes()).not.toContain('max-md:hidden') // the grip is on a phone too
+    await grip.trigger('pointerdown')
+    expect(w.emitted('grip')).toHaveLength(1)
     const button = w.get('[data-test="card-inspect"]')
     expect(button.text()).toContain('Normal · Main · column 2')
     await button.trigger('click')
