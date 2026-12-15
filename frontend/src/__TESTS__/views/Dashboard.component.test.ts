@@ -134,17 +134,43 @@ describe('DashboardView', () => {
     expect(current(w)).toEqual(['Radio'])
   })
 
-  it('arranges: resizing a card saves the layout and the board reads Custom', async () => {
+  it('arranges: making a card two rows tall saves the layout and the board reads Custom', async () => {
     service.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'reminders', cols: 4, rows: 1 }] }] })
     const { w } = await open()
     await w.get('[data-test="arrange"]').trigger('click')
-    const group = w.get('[aria-label="Width of Host health"]')
-    await group.findAll('button').find((b) => b.text() === 'S')!.trigger('click')
+    const group = w.get('[aria-label="Height of Host health"]')
+    await group.findAll('button').find((b) => b.text() === '2×')!.trigger('click')
     await flushPromises()
     expect(service.save).toHaveBeenCalledTimes(1)
     const saved = service.save.mock.calls[0]![0] as DashboardLayout
-    expect(saved.boards[0]!.cards[0]).toEqual({ id: 'host-health', cols: 3, rows: 1 })
+    expect(saved.boards[0]!.cards[0]).toEqual({ id: 'host-health', cols: 12, rows: 2 })
     expect((w.get('[data-test="layout-select"]').element as HTMLSelectElement).value).toBe('custom')
+  })
+
+  it('arranges: a card moves to another column with Move to, and the saved layout keeps its place', async () => {
+    service.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'assistant-recent', cols: 4, rows: 1 }] }] })
+    const { w } = await open()
+    await w.get('[data-test="arrange"]').trigger('click')
+    await w.get('[data-test="card-host-health"] [data-test="card-move-to"]').setValue('section-2|0')
+    await flushPromises()
+    const saved = service.save.mock.calls[0]![0] as DashboardLayout
+    expect(saved.boards[0]!.sections).toEqual([{ id: 'main', name: '', columns: [12] }, { id: 'section-2', name: '', columns: [12] }])
+    expect(saved.boards[0]!.cards.map((c) => [c.id, c.section, c.column])).toEqual([['assistant-recent', 'section-2', 0], ['host-health', 'section-2', 0]])
+  })
+
+  it('arranges: adds a named section and drops a card in it', async () => {
+    service.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'assistant-recent', cols: 4, rows: 1 }] }] })
+    const { w } = await open()
+    await w.get('[data-test="arrange"]').trigger('click')
+    await w.get('[data-test="add-section"]').trigger('click')
+    const names = w.findAll('[data-test="section-name"]')
+    await names[2]!.setValue('Garden')
+    await flushPromises()
+    await w.get('[data-test="card-assistant-recent"] [data-test="card-move-to"]').setValue('section-3|0')
+    await flushPromises()
+    const saved = service.save.mock.calls[service.save.mock.calls.length - 1]![0] as DashboardLayout
+    expect(saved.boards[0]!.sections!.map((s) => s.name)).toEqual(['', '', 'Garden'])
+    expect(saved.boards[0]!.cards.find((c) => c.id === 'assistant-recent')).toMatchObject({ section: 'section-3', column: 0 })
   })
 
   // Reading shows only Edit in the head; everything that changes the board waits behind it, in one bar under the tabs.
@@ -161,7 +187,7 @@ describe('DashboardView', () => {
     const { w } = await open()
     await w.get('[data-test="arrange"]').trigger('click')
     await w.get('[data-test="layout-select"]').setValue('one-column')
-    expect((saved(0) as DashboardLayout).boards[0]!.cards.every((c) => c.cols === 12)).toBe(true)
+    expect((saved(0) as DashboardLayout).boards[0]!.sections!.map((x) => x.columns)).toEqual([[12]])
     await w.get('[data-test="reset-board"]').trigger('click')
     expect((w.get('[data-test="layout-select"]').element as HTMLSelectElement).value).toBe('default')
   })

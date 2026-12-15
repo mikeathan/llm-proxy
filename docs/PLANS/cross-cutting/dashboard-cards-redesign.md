@@ -1,5 +1,5 @@
 ---
-status: partial
+status: active
 date: 2026-12-15
 last_reviewed: 2026-12-15
 related_specs: [SPEC-003, SPEC-008]
@@ -9,7 +9,7 @@ evidence: Owner request 2026-12-15 (screenshots of the Home board - Garden, Weat
 
 # Dashboard cards: content that adapts, and a layout with no ragged edges
 
-**Status:** partial - P1 to P3 built on branch `dashboard-cards-redesign` (PR open); P4 not started. Owner chose **B (sections and columns)** on 2026-12-15 ("i like B ... we need to redesign the layout of each card as well ... show all for when table is too long ... charts need to be more usable ... be able to remove specific parts of a card"). Mocks: `dashboard-cards-redesign-mocks/index.html`. Build order below; nothing is built yet.
+**Status:** active (all phases built; harvest and archive once the owner has used it) - P1 to P3 shipped in PR #455; P4 (sections and columns, drag to move) built on branch `dashboard-sections` (SPEC-003 2.130, ADR-0144). Owner chose **B (sections and columns)** on 2026-12-15. Mocks: `dashboard-cards-redesign-mocks/index.html`.
 
 ## What the screenshots show (causes, not guesses)
 
@@ -40,7 +40,4 @@ Layout model **B**: a board is titled sections, a section is columns, a column i
 Acceptance per phase: unit tests, `npm test`, `npm run build`, and a real-browser check (`test:visual` or a Playwright screenshot) because happy-dom does no layout.
 
 ## Remaining Work
-**Handoff (2026-12-15).** Branch `dashboard-cards-redesign` (pushed; PR open, merge when the owner is happy; it carries the sign-in reload fix and the rebuilt `frontend_dist/index.html`). Checks run: `npm test` (4538), `npm run build`, `vue-tsc`, `eslint`, the whole visual suite (637 passed) with a local Chromium config, harness check, `go build`. Not run: `go test`, the complexity tool (no backend code changed); not tried on the owner's own dashboard. **The alignment problem is not solved by P1 to P3**: the holes and ragged edges are the layout, which is P4. First file to open for P4: `frontend/src/components/dashboard/DashboardGrid.vue`, then `backend/internal/core/dashboard/dashboard.go` (the stored layout and its validation) and ADR-0065.
-- **P4 - Sections** (stored layout schema, validation in `dashboard.go`, migration of old boards to one section, drag between columns and sections, new ADR amending ADR-0065, pitfall 75). Needs the owner's go once P1 to P3 are seen on the real dashboard.
-- P1 to P3 are built (SPEC-003 2.129). Not done: the charts have no table view beyond the aria label and the arrow-key readout; a per-piece `order`/`span` field was left out (the fixed reading order was enough). Checked in a real browser with invented data in the shape of the owner's Weather and Fuel panels, not on the owner's own dashboard.
-- Traps found: the visual specs need an installed Chrome (`channel: 'chrome'`); here a local config pointing at the cached Chromium was used and deleted.
+None. P1 to P3 are SPEC-003 2.129, P4 is SPEC-003 2.130 and ADR-0144. Not done by choice: the charts have no table view beyond the aria label and the arrow-key readout; a per-piece `order`/`span` field was left out (the fixed reading order was enough); the columns of a section are chosen from six presets plus the divider, not a free width field. Checked in a real browser with invented data in the shape of the owner's Garden, Weather, Cheapest fuel and Today panels, not on the owner's own dashboard.

@@ -33,7 +33,8 @@ const PANELS = { enabled: true, panels: [{ id: 'weather', title: 'Weather', piec
 
 test('a weather and a fuel card read tidily: readings first and in even rows, a long table stops at eight rows', async ({ page }, info) => {
   await mockAdminApi(page, { answers: {
-    '/dashboard': { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'panel-weather', cols: 8, rows: 1 }, { id: 'panel-fuel', cols: 8, rows: 1 }] }] },
+    // One full-width column, so each card has the room it needs to show eight table rows (two cards with no sections would be dealt into two half-width columns).
+    '/dashboard': { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'main', name: '', columns: [12] }], cards: [{ id: 'panel-weather', cols: 8, rows: 1, section: 'main', column: 0 }, { id: 'panel-fuel', cols: 8, rows: 1, section: 'main', column: 0 }] }] },
     '/panels': PANELS,
   } })
   await page.route('**/panels/data?id=*', (route) => route.fulfill({ json: route.request().url().includes('id=weather') ? WEATHER : FUEL }))

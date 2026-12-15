@@ -88,6 +88,8 @@ func normalise(d models.Dashboard) models.Dashboard {
 		b.Name = strings.TrimSpace(b.Name)
 		cards := make([]models.DashboardCard, 0, len(b.Cards))
 		b.Cards = append(cards, b.Cards...)
+		b.Sections = normaliseSections(b.Sections)
+		placeUnplaced(&b)
 		out.Boards = append(out.Boards, b)
 	}
 	return out
@@ -115,6 +117,9 @@ func validate(d models.Dashboard) error {
 			return err
 		}
 		if err := validateCards(b); err != nil {
+			return err
+		}
+		if err := validateSections(b); err != nil {
 			return err
 		}
 		canvases += countCanvases(b)
