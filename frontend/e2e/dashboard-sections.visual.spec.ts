@@ -183,3 +183,17 @@ test('a part\'s remove cross shows on hover, not at rest', async ({ page }, info
   await piece.hover()
   await expect(cross).toHaveCSS('opacity', '1')
 })
+
+// A picture file pinned to Home draws as a picture that fits its card, on every width.
+test('an image card draws the workspace picture and fits its card', async ({ page }) => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8Dwn4EIwDiqkL4KAEBeBBF+SmPbAAAAAElFTkSuQmCC', 'base64')
+  await mockAdminApi(page, { answers: { '/dashboard': { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'a', name: '', columns: [12] }], cards: [{ id: 'canvas-door1', cols: 6, rows: 1, section: 'a', column: 0, canvas: { kind: 'image', title: 'door.png', workspace: 'assistant', path: 'snaps/door.png' } }] }] } } })
+  await page.route('**/files/snaps/door.png?raw=1*', (route) => route.fulfill({ body: PNG, contentType: 'image/png' }))
+  await page.goto('')
+  const img = page.locator('[data-test="card-canvas-door1"] [data-test="canvas-image"]')
+  await expect(img).toBeVisible()
+  await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  const card = (await page.locator('[data-test="card-canvas-door1"]').boundingBox())!
+  expect((await img.boundingBox())!.width).toBeLessThanOrEqual(card.width)
+  await expectNoSidewaysScroll(page)
+})

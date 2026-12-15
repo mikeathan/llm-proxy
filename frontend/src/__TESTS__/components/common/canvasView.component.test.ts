@@ -114,3 +114,13 @@ describe('FileEditor pictures', () => {
     expect(w.find('[role="radio"]').exists()).toBe(false)
   })
 })
+
+describe('FileEditor, a picture file', () => {
+  it('offers Pin to dashboard on a picture the card can show, and not on one it cannot', async () => {
+    const png = mount(FileEditor, { props: { workspace: 'ws', filename: 'snaps/door.png', content: '', loading: false } })
+    expect(png.find('[data-test="image-pin"]').exists()).toBe(true)
+    const bmp = mount(FileEditor, { props: { workspace: 'ws', filename: 'old.bmp', content: '', loading: false } })
+    expect(bmp.find('[data-test="image-viewer"]').exists()).toBe(true)
+    expect(bmp.find('[data-test="image-pin"]').exists()).toBe(false)
+  })
+})

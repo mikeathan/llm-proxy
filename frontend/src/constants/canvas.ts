@@ -47,6 +47,8 @@ export const CANVAS_LABELS: Readonly<Record<CanvasKind, string>> = { svg: 'SVG p
 export const CANVAS_TOO_LARGE = 'This drawing is too large to show. Its source is below.'
 export const CANVAS_NOT_SVG = 'This is not a valid SVG picture, so it is shown as text.'
 export const CANVAS_DRAWING = 'Drawing…'
+/** The longest title the server accepts on a canvas card (`MaxNameLen` in core/dashboard). */
+export const CANVAS_TITLE_MAX = 40
 export const CANVAS_PIN_LABEL = 'Pin to dashboard'
 export const CANVAS_PINNED_LABEL = 'Pinned'
 export const CANVAS_SOURCE_LABEL = 'Source'

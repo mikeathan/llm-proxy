@@ -3,7 +3,10 @@ import { computed, ref, watch } from 'vue'
 import CanvasView from '../../common/display/CanvasView.vue'
 import SegmentedControl from '../../common/forms/SegmentedControl.vue'
 import { DispatcherService } from '../../../services/automation/dispatcherService'
-import { canvasKindOfFile, isRasterImageFile } from '../../../utils/canvas/canvasBlocks'
+import BaseButton from '../../common/buttons/BaseButton.vue'
+import { usePinCanvas } from '../../../composables/canvas/usePinCanvas'
+import { CANVAS_PINNED_LABEL, CANVAS_PIN_LABEL } from '../../../constants/canvas'
+import { canvasKindOfFile, isPinnableImageFile, isRasterImageFile } from '../../../utils/canvas/canvasBlocks'
 import type { ChoiceOption } from '../../../types/ui'
 
 // The file editor surface: a plain monospace text area. The owning panel shows
@@ -32,6 +35,18 @@ const VIEWS: ChoiceOption[] = [{ value: PREVIEW, label: 'Preview' }, { value: ED
 const isRaster = computed(() => isRasterImageFile(props.filename))
 const kind = computed(() => canvasKindOfFile(props.filename))
 const rasterUrl = computed(() => (isRaster.value ? DispatcherService.rawWorkspaceFileUrl(props.workspace, props.filename) : ''))
+// A picture file can be pinned to Home as it is: the card keeps the file's reference, so a file that is rewritten updates the card.
+const canPin = computed(() => isPinnableImageFile(props.filename))
+const pinned = ref(false)
+const pinning = ref(false)
+const pinner = usePinCanvas(() => props.workspace)
+watch(() => props.filename, () => { pinned.value = false })
+async function pinPicture() {
+  if (pinning.value || pinned.value) return
+  pinning.value = true
+  pinned.value = await pinner.pinImage(props.workspace, props.filename)
+  pinning.value = false
+}
 const view = ref(PREVIEW)
 // A file opened is looked at first; the text is one switch away.
 watch(() => props.filename, () => { view.value = PREVIEW })
@@ -52,7 +67,8 @@ function onKeydown(event: KeyboardEvent) {
     <div v-if="props.loading" role="status" class="absolute inset-0 z-[1] flex items-center justify-center bg-surface/80">
       <span class="font-mono text-[length:var(--text-small)] text-muted">loading…</span>
     </div>
-    <div v-if="isRaster" class="flex min-h-[50vh] flex-1 items-center justify-center overflow-auto bg-canvas p-4" data-test="image-viewer">
+    <div v-if="isRaster" class="flex min-h-[50vh] flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-canvas p-4" data-test="image-viewer">
+      <BaseButton v-if="canPin" variant="secondary" size="sm" :disabled="pinned || pinning" :loading="pinning" data-test="image-pin" @click="pinPicture">{{ pinned ? CANVAS_PINNED_LABEL : CANVAS_PIN_LABEL }}</BaseButton>
       <p v-if="failed" role="alert" class="m-0 text-muted">This image could not be shown.</p>
       <img v-else :src="rasterUrl" :alt="props.filename" class="h-auto max-w-full" @error="failed = true" />
     </div>

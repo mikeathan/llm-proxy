@@ -1,0 +1,25 @@
+import { describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import CanvasCard from '../../../components/dashboard/cards/CanvasCard.vue'
+
+vi.mock('../../../services/automation/dispatcherService', () => ({
+  DispatcherService: { readWorkspaceFile: vi.fn(), rawWorkspaceFileUrl: (ws: string, file: string) => `/files/${ws}/${file}?raw=1` },
+}))
+
+const image = { kind: 'image' as const, title: 'door.png', workspace: 'ws', path: 'snaps/door.png' }
+
+describe('CanvasCard, image kind', () => {
+  it('draws the workspace file as a picture that fits its card, and does not read it as text', () => {
+    const w = mount(CanvasCard, { props: { canvas: image } })
+    const img = w.get('img[data-test="canvas-image"]')
+    expect(img.attributes('src')).toContain('/files/ws/snaps/door.png?raw=1')
+    expect(img.attributes('alt')).toBe('door.png')
+    expect(img.classes()).toContain('object-contain')
+  })
+
+  it('says so when the picture is gone', async () => {
+    const w = mount(CanvasCard, { props: { canvas: image } })
+    await w.get('img').trigger('error')
+    expect(w.get('[role="alert"]').text()).toContain('gone')
+  })
+})

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import CanvasView from '../../common/display/CanvasView.vue'
 import LoadingState from '../../common/feedback/LoadingState.vue'
 import { DispatcherService } from '../../../services/automation/dispatcherService'
@@ -16,8 +16,19 @@ const source = ref('')
 const loading = ref(true)
 const problem = ref('')
 const visible = inject(DASHBOARD_CARD_VISIBLE, ref(true))
+// A picture file is drawn by the browser from the file's own address. The address changes when the card comes back into view, so a file an agent or a device
+// rewrote is fetched again; it is never polled.
+const isImage = computed(() => props.canvas.kind === 'image')
+const stamp = ref(0)
+const imageUrl = computed(() => `${DispatcherService.rawWorkspaceFileUrl(props.canvas.workspace, props.canvas.path)}&v=${stamp.value}`)
 
 async function load() {
+  if (isImage.value) {
+    stamp.value++
+    problem.value = ''
+    loading.value = false
+    return
+  }
   try {
     const text = await DispatcherService.readWorkspaceFile(props.canvas.workspace, props.canvas.path)
     source.value = text
@@ -35,6 +46,7 @@ watch(visible, (v) => { if (v) void load() }, { immediate: true })
   <div data-test="canvas-card" class="min-w-0">
     <LoadingState v-if="loading" :label="CANVAS_DRAWING" />
     <p v-else-if="problem" role="alert" class="m-0 text-muted">{{ problem }}</p>
+    <img v-else-if="canvas.kind === 'image'" :src="imageUrl" :alt="canvas.title" class="block max-h-[28rem] w-full object-contain" data-test="canvas-image" @error="problem = CANVAS_FILE_GONE" />
     <CanvasView v-else :kind="canvas.kind" :source="source" variant="card" />
   </div>
 </template>
