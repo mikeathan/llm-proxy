@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
-import { cellText, chartPoints, chartAxis, chartSummary, clampedText, displayOrder, isLongText, readableTime, formatNumber, listBars, meterFraction, nextSort, numericColumns, readingNumber, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
+import PanelChart from "./PanelChart.vue"
+import { cellText, clampedText, displayOrder, isLongText, readableTime, listBars, meterFraction, nextSort, numericColumns, readingNumber, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
 import { useCardSize } from "../../composables/dashboard/useCardSize"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
 import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, pieceRemoveLabel, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
@@ -42,8 +43,6 @@ const shaped = computed(() =>
     meter: p.kind === "number" ? meterFraction(p) : null,
     bars: p.kind === "list" ? listBars(p.items ?? []) : null,
     numeric: p.kind === "table" ? numericColumns(p.rows ?? [], p.keys) : [],
-    chart: p.kind === "chart" ? chartSummary(p.points ?? []) : null,
-    axis: p.kind === "chart" ? chartAxis(p.points ?? []) : null,
     longText: isLongText(p),
     clipped: p.kind === "text" ? clampedText(p.value ?? "", PIECE_TEXT_CLAMP).clipped : false,
   })),
@@ -72,15 +71,6 @@ const asOf = (at: string) => {
 const keptNote = (p: PieceView) =>
   p.kept_at ? `${PIECE_KEPT_AGE(formatRelativeTime(p.kept_at))} ${p.kept}` : `${PIECE_KEPT_NOTHING} ${p.kept}`
 
-const CHART_W = 100
-const CHART_H = 32
-const chartLabel = (p: PieceView) => {
-  const pts = p.points ?? []
-  if (!pts.length) return `${p.title}: no points`
-  const first = pts[0]!
-  const last = pts[pts.length - 1]!
-  return `${p.title}: ${pts.length} points, from ${formatNumber(first.y)} at ${first.x} to ${formatNumber(last.y)} at ${last.x}`
-}
 </script>
 
 <template>
@@ -186,35 +176,7 @@ const chartLabel = (p: PieceView) => {
         >{{ openTable[i] ? TABLE_SHOW_FEWER : TABLE_SHOW_ALL(p.rows!.length) }}</button>
       </template>
 
-      <template v-else-if="p.kind === 'chart'">
-        <template v-if="shaped[i]!.chart">
-          <p class="m-0 flex flex-wrap items-baseline gap-x-3" data-test="chart-summary">
-            <span class="text-[length:var(--text-numeral)] font-semibold text-primary tabular-nums">{{ readingNumber(shaped[i]!.chart!.last) }}<span v-if="p.unit" class="ml-1 text-[length:var(--text-small)] font-normal text-muted">{{ p.unit }}</span></span>
-          </p>
-          <div v-if="shaped[i]!.chart!.line && shaped[i]!.axis" class="grid grid-cols-[auto_1fr] gap-x-2 text-[length:var(--text-micro)] text-faint tabular-nums" data-test="chart-frame">
-            <span class="flex h-16 flex-col justify-between text-right" aria-hidden="true">
-              <span>{{ readingNumber(shaped[i]!.chart!.max) }}{{ p.unit ? " " + p.unit : "" }}</span>
-              <span>{{ readingNumber(shaped[i]!.chart!.min) }}{{ p.unit ? " " + p.unit : "" }}</span>
-            </span>
-            <span class="relative block">
-              <svg
-                :viewBox="`0 0 ${CHART_W} ${CHART_H}`"
-                preserveAspectRatio="none"
-                class="block h-16 w-full text-accent-info-text"
-                role="img"
-                :aria-label="chartLabel(p)"
-              >
-                <line x1="0" y1="0" x2="100" y2="0" stroke="var(--color-hairline, currentColor)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0.5" />
-                <line x1="0" y1="32" x2="100" y2="32" stroke="var(--color-hairline, currentColor)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0.5" />
-                <polyline :points="chartPoints(p.points ?? [], CHART_W, CHART_H)" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-              </svg>
-              <span aria-hidden="true" class="absolute right-0 size-2 translate-x-1/2 -translate-y-1/2 rounded-full bg-current text-accent-info-text" :style="{ top: `${shaped[i]!.axis!.lastY * 100}%` }" data-test="chart-last" />
-              <span v-if="shaped[i]!.axis!.first" class="mt-1 flex justify-between gap-2"><span>{{ shaped[i]!.axis!.first }}</span><span>{{ shaped[i]!.axis!.last }}</span></span>
-            </span>
-          </div>
-        </template>
-        <p v-else class="m-0 text-muted">Nothing to show.</p>
-      </template>
+      <PanelChart v-else-if="p.kind === 'chart'" :piece="p" />
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
       <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>

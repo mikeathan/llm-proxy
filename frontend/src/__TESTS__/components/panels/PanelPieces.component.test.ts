@@ -24,7 +24,7 @@ describe('PanelPieces', () => {
     expect(w.get('[data-test="piece-problem"]').text()).toBe('The source did not answer (HTTP 500).')
     expect(all[3]!.text()).toContain('and 3 more')
     expect(all[4]!.find('td').text()).toBe('Hall')
-    expect(all[5]!.get('svg').attributes('aria-label')).toBe('Energy: 2 points, from 1 at mon to 3 at tue')
+    expect(all[5]!.get('[data-test="chart-plot"]').attributes('aria-label')).toBe('Energy: 2 points, from 1 at mon to 3 at tue')
   })
 
   it('keeps a long table and a long list inside their own scrolling box, so the card does not grow with the rows', () => {

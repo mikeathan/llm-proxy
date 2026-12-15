@@ -11,6 +11,10 @@ export const PIECE_SHOW_LESS = 'Show less'
 export const TABLE_ROWS_SHOWN: Record<DashboardCardSize, number> = { xs: 3, sm: 5, lg: 8 }
 export const TABLE_SHOW_ALL = (total: number) => `Show all ${total}`
 export const TABLE_SHOW_FEWER = 'Show fewer'
+/** The height of a chart's plot by card size (a small card gets a short one). */
+export const CHART_HEIGHT: Record<DashboardCardSize, string> = { xs: 'h-20', sm: 'h-24', lg: 'h-28' }
+export const CHART_NO_POINTS = 'Nothing to show.'
+export const chartLabel = (title: string, count: number, first: string, firstAt: string, last: string, lastAt: string) => `${title}: ${count} points, from ${first} at ${firstAt} to ${last} at ${lastAt}`
 export const SOURCES_INTRO =
   'A service the assistant and your panels can read, such as a media server or a Pi-hole: add its address and key once, then the reads you allow. Each source becomes one tool that makes only those reads without asking; the model picks a read but cannot change an address or request.'
 export const SOURCES_OFF_TITLE = 'HTTP sources are switched off'

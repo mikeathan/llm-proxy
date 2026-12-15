@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: partial
 date: 2026-12-15
 last_reviewed: 2026-12-15
 related_specs: [SPEC-003, SPEC-008]
@@ -9,7 +9,7 @@ evidence: Owner request 2026-12-15 (screenshots of the Home board - Garden, Weat
 
 # Dashboard cards: content that adapts, and a layout with no ragged edges
 
-**Status:** proposed - owner chose **B (sections and columns)** on 2026-12-15 ("i like B ... we need to redesign the layout of each card as well ... show all for when table is too long ... charts need to be more usable ... be able to remove specific parts of a card"). Mocks: `dashboard-cards-redesign-mocks/index.html`. Build order below; nothing is built yet.
+**Status:** partial - P1 to P3 built on branch `dashboard-cards-redesign` (PR open); P4 not started. Owner chose **B (sections and columns)** on 2026-12-15 ("i like B ... we need to redesign the layout of each card as well ... show all for when table is too long ... charts need to be more usable ... be able to remove specific parts of a card"). Mocks: `dashboard-cards-redesign-mocks/index.html`. Build order below; nothing is built yet.
 
 ## What the screenshots show (causes, not guesses)
 
@@ -40,4 +40,6 @@ Layout model **B**: a board is titled sections, a section is columns, a column i
 Acceptance per phase: unit tests, `npm test`, `npm run build`, and a real-browser check (`test:visual` or a Playwright screenshot) because happy-dom does no layout.
 
 ## Remaining Work
-All four phases. Separate and uncommitted: the sign-in reload fix (`useReloadOnSignIn`) and `frontend_dist/index.html`.
+- **P4 - Sections** (stored layout schema, validation in `dashboard.go`, migration of old boards to one section, drag between columns and sections, new ADR amending ADR-0065, pitfall 75). Needs the owner's go once P1 to P3 are seen on the real dashboard.
+- P1 to P3 are built (SPEC-003 2.129). Not done: the charts have no table view beyond the aria label and the arrow-key readout; a per-piece `order`/`span` field was left out (the fixed reading order was enough). Checked in a real browser with invented data in the shape of the owner's Weather and Fuel panels, not on the owner's own dashboard.
+- Traps found: the visual specs need an installed Chrome (`channel: 'chrome'`); here a local config pointing at the cached Chromium was used and deleted.

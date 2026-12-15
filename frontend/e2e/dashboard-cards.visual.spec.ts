@@ -13,6 +13,7 @@ const WEATHER = {
     { kind: 'number', title: 'Rain chance now', number: 5, unit: '%' },
     { kind: 'number', title: 'Today high', number: 13.67, unit: '°C' },
     { kind: 'number', title: 'Today low', number: 8.21, unit: '°C' },
+    { kind: 'chart', title: 'Next 8 hours - temperature', unit: '°C', points: hours.map((r) => ({ x: `2026-12-15T${String(17 + hours.indexOf(r)).padStart(2, '0')}:00:00Z`.replace('T24', 'T00'), y: Number(r[2]) })) },
     { kind: 'table', title: 'Hour by hour', columns: ['Time', 'Conditions', 'Temp (°C)', 'Rain (%)', 'Wind (km/h)'], rows: hours,
       keys: hours.map((r) => [null, null, Number(r[2]), Number(r[3]), Number(r[4])]) },
   ],
@@ -81,4 +82,35 @@ test('Edit shows one small x on each part of a card; pressing it saves the panel
   await lookAt(page, info, 'dashboard-cards-p2', true)
   await card.getByRole('button', { name: 'Remove Prices fresh?' }).click()
   await expect.poll(() => saved?.pieces.map((p) => p.title)).toEqual(['Closest first', 'Stations listed'])
+})
+
+test('a chart has an axis with units, time labels, its end dot on the line, and reads a point on hover', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: {
+    '/dashboard': { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'panel-weather', cols: 8, rows: 1 }] }] },
+    '/panels': PANELS,
+  } })
+  await page.route('**/panels/data?id=*', (route) => route.fulfill({ json: WEATHER }))
+  await page.goto('')
+  const plot = page.locator('[data-test="chart-plot"]')
+  await expect(plot).toBeVisible()
+  await expect(page.locator('[data-test="chart-tick"]').first()).toContainText('°C')
+  await expect(page.locator('[data-test="chart-x-label"]')).toHaveCount(3)
+  await expect(page.locator('[data-test="chart-summary"]')).toHaveCount(0)
+  // The end dot is inside the plot, on its right edge, and where the line ends: the last point of the line is the plot's right edge at the same height.
+  const box = (await plot.boundingBox())!
+  const dot = (await page.locator('[data-test="chart-last"]').boundingBox())!
+  const cx = dot.x + dot.width / 2
+  const cy = dot.y + dot.height / 2
+  expect(Math.abs(cx - (box.x + box.width))).toBeLessThan(2)
+  expect(cy).toBeGreaterThan(box.y)
+  expect(cy).toBeLessThan(box.y + box.height)
+  const end = await plot.locator('polyline').evaluate((el) => {
+    const pts = (el.getAttribute('points') ?? '').trim().split(' ')
+    return Number(pts[pts.length - 1]!.split(',')[1]) / 100
+  })
+  expect(Math.abs(cy - (box.y + end * box.height))).toBeLessThan(2)
+  await plot.hover({ position: { x: box.width / 2, y: box.height / 2 } })
+  await expect(page.locator('[data-test="chart-tip"]')).toContainText('°C')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'dashboard-cards-p3', true)
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PanelPiece } from '../../types/panels'
-import { readableTime, chartAxis, clampedText, chartSummary, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, chartPoints, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh, displayOrder, statColumns, cellText } from '../../domain/panels'
+import { readableTime, clampedText, listBars, meterFraction, numericColumns, readingNumber, textTime, nextSort, sortedRows, argsText, niceTicks, chartGeometry, xLabels, nearestPoint, fixPanelPrompt, askServerPrompt, fixSourcePrompt, isFailing, panelCardCols, formatNumber, isPanelCard, panelCardId, panelIdOf, parsePanelDef, pollMs, readingTime, refreshLabel, refreshOf, withRefresh, displayOrder, statColumns, cellText } from '../../domain/panels'
 import type { PieceView } from '../../types/panels'
 
 describe('panel card ids', () => {
@@ -24,16 +24,6 @@ describe('parsePanelDef', () => {
     expect(parsePanelDef({ ...good, pieces: [{ ...good.pieces[0], kind: 'html' }] })).toBeNull()
     expect(parsePanelDef({ ...good, pieces: [{ ...good.pieces[0], args: [1] }] })).toBeNull()
     expect(parsePanelDef({ ...good, every: '60' })).toBeNull()
-  })
-})
-
-describe('chartPoints', () => {
-  it('spreads x evenly and scales y to the range, high values at the top', () => {
-    expect(chartPoints([{ x: 'a', y: 0 }, { x: 'b', y: 10 }, { x: 'c', y: 5 }], 100, 20)).toBe('0,20 50,0 100,10')
-  })
-  it('puts a flat line in the middle and draws nothing for no points', () => {
-    expect(chartPoints([{ x: 1, y: 3 }, { x: 2, y: 3 }], 10, 20)).toBe('0,10 10,10')
-    expect(chartPoints([], 10, 10)).toBe('')
   })
 })
 
@@ -196,12 +186,6 @@ describe('adaptive piece shaping', () => {
     expect(numericColumns([], keys)).toEqual([])
   })
 
-  it('summarises a chart: last, lowest and highest, and a line only from two points', () => {
-    expect(chartSummary([{ x: 1, y: 3 }, { x: 2, y: 9 }, { x: 3, y: 5 }])).toEqual({ last: 5, min: 3, max: 9, line: true })
-    expect(chartSummary([{ x: 1, y: 3 }])).toEqual({ last: 3, min: 3, max: 3, line: false })
-    expect(chartSummary([])).toBeNull()
-  })
-
   it('clips long text at a word and says so, and leaves short text alone', () => {
     expect(clampedText('short', 20)).toEqual({ text: 'short', clipped: false })
     const long = 'one two three four five six seven eight nine ten'
@@ -218,24 +202,6 @@ describe('adaptive piece shaping', () => {
     expect(textTime('1700000000')).toBeNull()
     expect(textTime('built 2026-12-05T10:15:00Z today')).toBeNull()
     expect(textTime('2026-13-45T99:00:00Z')).toBeNull()
-  })
-})
-
-describe('chart axis', () => {
-  it('names the first and last x and where the last value sits', () => {
-    const a = chartAxis([{ x: '8:00', y: 0 }, { x: '9:00', y: 5 }, { x: '10:00', y: 10 }])
-    expect(a).toEqual({ first: '8:00', last: '10:00', lastY: 0 })
-    expect(chartAxis([{ x: 'a', y: 10 }, { x: 'b', y: 0 }])!.lastY).toBe(1)
-    expect(chartAxis([{ x: 'a', y: 4 }, { x: 'b', y: 4 }])!.lastY).toBe(0.5)
-  })
-  it('gives no x labels when x is only the point number', () => {
-    expect(chartAxis([{ x: 0, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 3 }])).toEqual({ first: '', last: '', lastY: 0 })
-  })
-  it('shortens an ISO time to the day and hour, and is null with fewer than two points', () => {
-    const a = chartAxis([{ x: '2026-12-05T08:00:00Z', y: 1 }, { x: '2026-12-05T20:30:00Z', y: 2 }])!
-    expect(a.first).not.toContain('T')
-    expect(a.first).not.toBe('')
-    expect(chartAxis([{ x: 'a', y: 1 }])).toBeNull()
   })
 })
 
@@ -276,5 +242,42 @@ describe('how a card reads (P1 of the cards redesign)', () => {
     expect(cellText('15.732', 15.732)).toBe('15.73')
     expect(cellText('2024', 2024)).toBe('2024')
     expect(cellText('S8 0RS', null)).toBe('S8 0RS')
+  })
+})
+
+describe('a usable chart (P3 of the cards redesign)', () => {
+  it('rounds the axis to numbers a person would pick, and covers the data', () => {
+    expect(niceTicks(11.16, 13.4)).toEqual({ lo: 10, hi: 14, ticks: [10, 12, 14] })
+    expect(niceTicks(5, 16)).toEqual({ lo: 0, hi: 20, ticks: [0, 10, 20] })
+    expect(niceTicks(0, 1)).toEqual({ lo: 0, hi: 1, ticks: [0, 0.5, 1] })
+  })
+  it('gives a flat series a small range around its value instead of dividing by zero', () => {
+    const t = niceTicks(4, 4)
+    expect(t.lo).toBeLessThan(4)
+    expect(t.hi).toBeGreaterThan(4)
+    expect(t.ticks).toContain(4)
+  })
+  it('places each point as a share of the plot, high values at the top, so the end dot and the line agree', () => {
+    const g = chartGeometry([{ x: 'a', y: 10 }, { x: 'b', y: 12 }, { x: 'c', y: 14 }])!
+    expect(g.xs).toEqual([0, 0.5, 1])
+    expect(g.ys).toEqual([1, 0.5, 0])
+    expect(g.line).toBe('0,100 50,50 100,0')
+    expect(g.area).toBe('0,100 50,50 100,0 100,100 0,100')
+    expect(chartGeometry([{ x: 'a', y: 1 }])).toBeNull()
+  })
+  it('labels the start, middle and end of a time axis, and nothing when x is only the point number', () => {
+    const t = ['2026-12-15T17:00:00Z', '2026-12-15T20:00:00Z', '2026-12-16T00:00:00Z'].map((x, y) => ({ x, y }))
+    const labels = xLabels(t)!
+    expect(labels).toHaveLength(3)
+    expect(labels.map((l) => l.at)).toEqual([0, 0.5, 1])
+    expect(labels.every((l) => !l.text.includes('T'))).toBe(true)
+    expect(xLabels([0, 1, 2].map((x) => ({ x, y: x })))).toBeNull()
+    expect(xLabels([{ x: 'a', y: 1 }, { x: 'b', y: 2 }])!.map((l) => l.text)).toEqual(['a', 'b'])
+  })
+  it('finds the point nearest a position on the plot, and stays inside the series', () => {
+    expect(nearestPoint(0.49, 5)).toBe(2)
+    expect(nearestPoint(-1, 5)).toBe(0)
+    expect(nearestPoint(2, 5)).toBe(4)
+    expect(nearestPoint(0.3, 1)).toBe(0)
   })
 })
