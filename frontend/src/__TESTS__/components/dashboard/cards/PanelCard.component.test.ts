@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import PanelCard from '../../../../components/dashboard/cards/PanelCard.vue'
 import { usePanelCards } from '../../../../composables/panels/usePanelCards'
 import { ref } from 'vue'
-import { DASHBOARD_CARD_SIZE, DASHBOARD_PANEL_ACTIONS } from '../../../../constants/dashboard'
+import { DASHBOARD_CARD_ARRANGE, DASHBOARD_CARD_SIZE, DASHBOARD_PANEL_ACTIONS } from '../../../../constants/dashboard'
 import type { DashboardCardSize } from '../../../../types/dashboard'
 import type { PanelDef, PanelView } from '../../../../types/panels'
 import { useAskPanel } from '../../../../composables/ui/useAskPanel'
@@ -19,6 +19,8 @@ vi.mock('../../../../services/agents/housekeepingService', () => ({
   WatchesService: { list: vi.fn(async () => ({ enabled: true, watches: [], channels: [], max: 20 })), add: vi.fn(), remove: vi.fn() },
 }))
 vi.mock('../../../../services/agents/sourcesService', () => ({ SourcesService: { list: vi.fn(async () => ({ enabled: true, sources: [] })) } }))
+const confirmMock = vi.hoisted(() => vi.fn(async () => true))
+vi.mock('../../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), undoable: vi.fn() }
 vi.mock('../../../../composables/useToast', () => ({ useToast: () => toast }))
 
@@ -27,9 +29,9 @@ const view = (over: Partial<PanelView> = {}): PanelView => ({
   id: 'tv', title: 'TV', every: 60, fetched_at: new Date().toISOString(), pieces: [{ kind: 'number', title: 'Power', number: 116, unit: 'W', at: '2026-12-02T17:01:31Z' }], ...over,
 })
 
-function mountCard(size: DashboardCardSize = 'lg') {
+function mountCard(size: DashboardCardSize = 'lg', arrange = false) {
   const actions = { removeEverywhere: vi.fn(), reloadPanels: vi.fn(async () => {}) }
-  const provide = { [DASHBOARD_PANEL_ACTIONS as symbol]: actions, [DASHBOARD_CARD_SIZE as symbol]: ref(size) }
+  const provide = { [DASHBOARD_PANEL_ACTIONS as symbol]: actions, [DASHBOARD_CARD_SIZE as symbol]: ref(size), [DASHBOARD_CARD_ARRANGE as symbol]: ref(arrange) }
   const w = mount(PanelCard, { props: { panelId: 'tv' }, global: { stubs: { Icon: true }, provide } })
   return { w, actions }
 }
@@ -207,6 +209,80 @@ describe('PanelCard buttons', () => {
     it('is not offered when no workspace is known to ask in', async () => {
       useLastWorkspace().forget('workspace-1')
       expect((await openSettings(failing())).find('[data-test="panel-card-fix"]').exists()).toBe(false)
+    })
+  })
+
+  // Removing a part of a card (plan dashboard-cards-redesign, P2): quiet until the board is being edited, one press, Undo on the notice.
+  describe('removing a piece', () => {
+    const two: PanelDef = { id: 'tv', title: 'TV', every: 60, pieces: [
+      { kind: 'status', title: 'Prices fresh?', tool: 'source__tv', path: 's' },
+      { kind: 'number', title: 'Stations', tool: 'source__tv', path: 'n' },
+    ] }
+    const twoView = view({ pieces: [{ kind: 'status', title: 'Prices fresh?', value: 'fresh', ok: true }, { kind: 'number', title: 'Stations', number: 100 }] })
+    beforeEach(() => {
+      usePanelCards().panels.value = [two]
+      service.data.mockResolvedValue(twoView)
+    })
+
+    it('shows no remove buttons while the board is not being edited', async () => {
+      const { w } = mountCard('lg', false)
+      await flushPromises()
+      expect(w.find('[data-test="piece-remove"]').exists()).toBe(false)
+    })
+
+    it('saves the panel without that piece at once, and says so with an Undo', async () => {
+      const { w } = mountCard('lg', true)
+      await flushPromises()
+      const first = w.findAll('[data-test="piece-remove"]')[0]!
+      expect(first.attributes('aria-label')).toBe('Remove Prices fresh?')
+      await first.trigger('click')
+      await flushPromises()
+      expect(confirmMock).not.toHaveBeenCalled()
+      expect(service.change).toHaveBeenCalledWith(expect.objectContaining({ id: 'tv', pieces: [expect.objectContaining({ title: 'Stations' })] }))
+    })
+
+    it('removes the piece pressed, not the one in the same place on screen', async () => {
+      usePanelCards().panels.value = [{ ...two, pieces: [two.pieces[1]!, two.pieces[0]!] }]
+      service.data.mockResolvedValue(view({ pieces: [twoView.pieces[1]!, twoView.pieces[0]!] }))
+      const { w } = mountCard('lg', true)
+      await flushPromises()
+      // On screen the status (saved second) is drawn first.
+      await w.get('[aria-label="Remove Prices fresh?"]').trigger('click')
+      await flushPromises()
+      expect(service.change).toHaveBeenCalledWith(expect.objectContaining({ pieces: [expect.objectContaining({ title: 'Stations' })] }))
+    })
+
+    it('asks before deleting the panel when the last piece is removed, and saves nothing empty', async () => {
+      usePanelCards().panels.value = [def]
+      service.data.mockResolvedValue(view())
+      const { w, actions } = mountCard('lg', true)
+      await flushPromises()
+      await w.get('[data-test="piece-remove"]').trigger('click')
+      await flushPromises()
+      expect(confirmMock).toHaveBeenCalledTimes(1)
+      expect(service.change).not.toHaveBeenCalled()
+      expect(service.remove).toHaveBeenCalledWith('tv')
+      expect(actions.removeEverywhere).toHaveBeenCalled()
+    })
+
+    it('keeps the panel when the last piece is not confirmed away', async () => {
+      confirmMock.mockResolvedValueOnce(false)
+      usePanelCards().panels.value = [def]
+      service.data.mockResolvedValue(view())
+      const { w } = mountCard('lg', true)
+      await flushPromises()
+      await w.get('[data-test="piece-remove"]').trigger('click')
+      await flushPromises()
+      expect(service.remove).not.toHaveBeenCalled()
+    })
+
+    it('says the panel was not changed when the save fails', async () => {
+      service.change.mockRejectedValueOnce(new Error('nope'))
+      const { w } = mountCard('lg', true)
+      await flushPromises()
+      await w.findAll('[data-test="piece-remove"]')[0]!.trigger('click')
+      await flushPromises()
+      expect(toast.error).toHaveBeenCalled()
     })
   })
 })

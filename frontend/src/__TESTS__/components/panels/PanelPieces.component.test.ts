@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+import { DASHBOARD_CARD_SIZE } from '../../../constants/dashboard'
 import { mount } from '@vue/test-utils'
 import PanelPieces from '../../../components/panels/PanelPieces.vue'
 import type { PieceView } from '../../../types/panels'
@@ -14,15 +16,15 @@ describe('PanelPieces', () => {
       { kind: 'chart', title: 'Energy', points: [{ x: 'mon', y: 1 }, { x: 'tue', y: 3 }] },
     ]
     const w = mount(PanelPieces, { props: { pieces } })
-    const all = w.findAll('[data-test="panel-piece"]')
-    expect(all).toHaveLength(6)
+    expect(w.findAll('[data-test="panel-piece"]')).toHaveLength(6)
+    const all = ['number', 'status', 'text', 'list', 'table', 'chart'].map((k) => w.get(`[data-kind="${k}"]`))
     expect(all[0]!.text()).toContain('41.26')
     expect(all[1]!.text()).toContain('<img src=x onerror=alert(1)>')
     expect(w.find('img').exists()).toBe(false)
     expect(w.get('[data-test="piece-problem"]').text()).toBe('The source did not answer (HTTP 500).')
     expect(all[3]!.text()).toContain('and 3 more')
     expect(all[4]!.find('td').text()).toBe('Hall')
-    expect(all[5]!.get('svg').attributes('aria-label')).toBe('Energy: 2 points, from 1 at mon to 3 at tue')
+    expect(all[5]!.get('[data-test="chart-plot"]').attributes('aria-label')).toBe('Energy: 2 points, from 1 at mon to 3 at tue')
   })
 
   it('keeps a long table and a long list inside their own scrolling box, so the card does not grow with the rows', () => {
@@ -78,5 +80,58 @@ describe('PanelPieces', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('shows the readings before a chart or a table, whatever order the panel was saved in', () => {
+    const w = mount(PanelPieces, { props: { pieces: [
+      { kind: 'table', title: 'Stations', columns: ['S'], rows: [['a']] },
+      { kind: 'number', title: 'Count', number: 100 },
+    ] } })
+    expect(w.findAll('[data-test="panel-piece"]').map((n) => n.attributes('data-kind'))).toEqual(['number', 'table'])
+  })
+
+  it('gives the piece slot the piece\'s own place in the panel, not its place on screen', () => {
+    const seen: number[] = []
+    mount(PanelPieces, { props: { pieces: [{ kind: 'table', title: 'T', columns: ['S'], rows: [] }, { kind: 'number', title: 'N', number: 1 }] }, slots: { 'piece-extra': (p: { index: number }) => { seen.push(p.index); return '' } } })
+    expect(seen).toEqual([1, 0])
+  })
+
+  it('shows eight rows of a long table with a Show all, which opens the rest and closes again', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => [`Station ${i}`])
+    const w = mount(PanelPieces, { props: { pieces: [{ kind: 'table', title: 'Fuel', columns: ['Station'], rows }] } })
+    expect(w.findAll('tbody tr')).toHaveLength(8)
+    const toggle = w.get('[data-test="table-more"]')
+    expect(toggle.text()).toBe('Show all 30')
+    await toggle.trigger('click')
+    expect(w.findAll('tbody tr')).toHaveLength(30)
+    expect(w.get('[data-test="table-more"]').text()).toBe('Show fewer')
+  })
+
+  it('has no Show all for a short table, and draws a missing cell as a dash', () => {
+    const w = mount(PanelPieces, { props: { pieces: [{ kind: 'table', title: 'Fuel', columns: ['Station', 'B7'], rows: [['A', '']] }] } })
+    expect(w.find('[data-test="table-more"]').exists()).toBe(false)
+    expect(w.findAll('td')[1]!.text()).toBe('—')
+  })
+
+  it('shows fewer table rows in a small card', () => {
+    const rows = Array.from({ length: 30 }, (_, i) => [`S${i}`])
+    const w = mount(PanelPieces, { props: { pieces: [{ kind: 'table', title: 'Fuel', columns: ['S'], rows }] }, global: { provide: { [DASHBOARD_CARD_SIZE as symbol]: ref('xs') } } })
+    expect(w.findAll('tbody tr')).toHaveLength(3)
+  })
+
+  it('lays five readings out in three columns, so one does not sit alone on a line', () => {
+    const pieces: PieceView[] = Array.from({ length: 5 }, (_, i) => ({ kind: 'number' as const, title: `N${i}`, number: i }))
+    const w = mount(PanelPieces, { props: { pieces } })
+    expect(w.get('[data-test="panel-pieces"]').attributes('style')).toContain('--stat-cols: 3')
+  })
+
+  it('offers to remove each piece only when asked to, and says which piece by its saved place', async () => {
+    const pieces: PieceView[] = [{ kind: 'table', title: 'T', columns: ['S'], rows: [] }, { kind: 'number', title: 'N', number: 1 }]
+    expect(mount(PanelPieces, { props: { pieces } }).find('[data-test="piece-remove"]').exists()).toBe(false)
+    const w = mount(PanelPieces, { props: { pieces, removable: true } })
+    const buttons = w.findAll('[data-test="piece-remove"]')
+    expect(buttons.map((b) => b.attributes('aria-label'))).toEqual(['Remove N', 'Remove T'])
+    await buttons[0]!.trigger('click')
+    expect(w.emitted('remove')).toEqual([[1]])
   })
 })

@@ -1,4 +1,4 @@
-import type { DashboardCols } from '../types/dashboard'
+import type { DashboardCardSize, DashboardCols } from '../types/dashboard'
 import type { PanelRefresh, SourceAuthKind } from '../types/panels'
 
 // Words of the HTTP sources and panels sections on Agents · Tools, and of a panel card (plans sources-and-panels, services-and-panel-fixes).
@@ -7,6 +7,14 @@ export const SOURCES_TITLE = 'HTTP sources'
 export const PIECE_TEXT_CLAMP = 280
 export const PIECE_SHOW_ALL = 'Show all'
 export const PIECE_SHOW_LESS = 'Show less'
+/** A table on a card shows this many rows (by the card's size) until the owner presses Show all. */
+export const TABLE_ROWS_SHOWN: Record<DashboardCardSize, number> = { xs: 3, sm: 5, lg: 8 }
+export const TABLE_SHOW_ALL = (total: number) => `Show all ${total}`
+export const TABLE_SHOW_FEWER = 'Show fewer'
+/** The height of a chart's plot by card size (a small card gets a short one). */
+export const CHART_HEIGHT: Record<DashboardCardSize, string> = { xs: 'h-20', sm: 'h-24', lg: 'h-28' }
+export const CHART_NO_POINTS = 'Nothing to show.'
+export const chartLabel = (title: string, count: number, first: string, firstAt: string, last: string, lastAt: string) => `${title}: ${count} points, from ${first} at ${firstAt} to ${last} at ${lastAt}`
 export const SOURCES_INTRO =
   'A service the assistant and your panels can read, such as a media server or a Pi-hole: add its address and key once, then the reads you allow. Each source becomes one tool that makes only those reads without asking; the model picks a read but cannot change an address or request.'
 export const SOURCES_OFF_TITLE = 'HTTP sources are switched off'
@@ -138,6 +146,12 @@ export const SOURCE_PATH_ADVANCED = 'Add a value by its path'
 export const SOURCE_PATH_ADD = 'Add'
 export const PANEL_DELETE = 'Delete panel'
 export const PANEL_SETTINGS_SAVED = 'Setting saved'
+/** Removing a part of a panel's card (the board in Edit): it edits the panel, so it leaves every board that shows the panel. */
+export const pieceRemoveLabel = (title: string) => `Remove ${title}`
+export const pieceRemoved = (title: string) => `Removed ${title} from this panel`
+export const PIECE_REMOVE_FAILED = 'The part was not removed.'
+export const PIECE_REMOVE_NOTE = 'Removing a part changes the panel everywhere it is shown.'
+export const LAST_PIECE_CONFIRM = { title: 'Delete this panel?', message: 'This is the last part of the panel, so removing it deletes the panel from every board.', confirmText: 'Delete the panel' } as const
 export const panelDeleted = (title: string) => `${title} is deleted`
 export const PANEL_FIX = 'Fix with the assistant'
 export const SERVER_ASK = 'Ask the assistant'

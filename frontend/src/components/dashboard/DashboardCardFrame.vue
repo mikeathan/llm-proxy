@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, toRef } from "vue"
 import DashboardCardBody from "./DashboardCardBody.vue"
 import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import Panel from "../common/layout/Panel.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
-import { DASHBOARD_CARD_SIZE, DASHBOARD_CARD_VISIBLE, PINNED_LABEL, PIN_LABEL, REMOVE_CARD_LABEL, ROWS_OPTIONS, SIZE_OPTIONS, SOURCE_CHIPS } from "../../constants/dashboard"
+import { DASHBOARD_CARD_ARRANGE, DASHBOARD_CARD_SIZE, DASHBOARD_CARD_VISIBLE, PINNED_LABEL, PIN_LABEL, REMOVE_CARD_LABEL, ROWS_OPTIONS, SIZE_OPTIONS, SOURCE_CHIPS } from "../../constants/dashboard"
 import { sizeForWidth } from "../../domain/dashboard"
 import type { DashboardCardDef, DashboardCardSize, DashboardCols, DashboardPlacement, DashboardRows } from "../../types/dashboard"
 
@@ -46,6 +46,7 @@ const stacked = computed(() => breakpoint.value === "base" || breakpoint.value =
 const measured = ref<DashboardCardSize>("lg")
 const size = computed<DashboardCardSize>(() => (stacked.value ? "lg" : measured.value))
 provide(DASHBOARD_CARD_SIZE, size)
+provide(DASHBOARD_CARD_ARRANGE, toRef(props, "arrange"))
 // Whether the card is on screen: the one place that watches, so a poll inside a card needs no observer of its own. Before it is known (or
 // where there is no IntersectionObserver) the card counts as visible.
 const visible = ref(true)
