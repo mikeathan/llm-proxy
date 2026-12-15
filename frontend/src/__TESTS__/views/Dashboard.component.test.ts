@@ -151,11 +151,11 @@ describe('DashboardView', () => {
     service.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'assistant-recent', cols: 4, rows: 1 }] }] })
     const { w } = await open()
     await w.get('[data-test="arrange"]').trigger('click')
-    await w.get('[data-test="card-host-health"] [data-test="card-move-to"]').setValue('main|1')
+    await w.get('[data-test="card-host-health"] [data-test="card-move-to"]').setValue('section-2|0')
     await flushPromises()
     const saved = service.save.mock.calls[0]![0] as DashboardLayout
-    expect(saved.boards[0]!.sections).toEqual([{ id: 'main', name: '', columns: [6, 6] }])
-    expect(saved.boards[0]!.cards.map((c) => [c.id, c.section, c.column])).toEqual([['assistant-recent', 'main', 1], ['host-health', 'main', 1]])
+    expect(saved.boards[0]!.sections).toEqual([{ id: 'main', name: '', columns: [12] }, { id: 'section-2', name: '', columns: [12] }])
+    expect(saved.boards[0]!.cards.map((c) => [c.id, c.section, c.column])).toEqual([['assistant-recent', 'section-2', 0], ['host-health', 'section-2', 0]])
   })
 
   it('arranges: adds a named section and drops a card in it', async () => {
@@ -164,13 +164,13 @@ describe('DashboardView', () => {
     await w.get('[data-test="arrange"]').trigger('click')
     await w.get('[data-test="add-section"]').trigger('click')
     const names = w.findAll('[data-test="section-name"]')
-    await names[1]!.setValue('Garden')
+    await names[2]!.setValue('Garden')
     await flushPromises()
-    await w.get('[data-test="card-assistant-recent"] [data-test="card-move-to"]').setValue('section-2|0')
+    await w.get('[data-test="card-assistant-recent"] [data-test="card-move-to"]').setValue('section-3|0')
     await flushPromises()
     const saved = service.save.mock.calls[service.save.mock.calls.length - 1]![0] as DashboardLayout
-    expect(saved.boards[0]!.sections!.map((s) => s.name)).toEqual(['', 'Garden'])
-    expect(saved.boards[0]!.cards.find((c) => c.id === 'assistant-recent')).toMatchObject({ section: 'section-2', column: 0 })
+    expect(saved.boards[0]!.sections!.map((s) => s.name)).toEqual(['', '', 'Garden'])
+    expect(saved.boards[0]!.cards.find((c) => c.id === 'assistant-recent')).toMatchObject({ section: 'section-3', column: 0 })
   })
 
   // Reading shows only Edit in the head; everything that changes the board waits behind it, in one bar under the tabs.

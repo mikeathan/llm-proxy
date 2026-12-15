@@ -89,6 +89,7 @@ func normalise(d models.Dashboard) models.Dashboard {
 		cards := make([]models.DashboardCard, 0, len(b.Cards))
 		b.Cards = append(cards, b.Cards...)
 		b.Sections = normaliseSections(b.Sections)
+		placeUnplaced(&b)
 		out.Boards = append(out.Boards, b)
 	}
 	return out

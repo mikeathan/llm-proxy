@@ -4,18 +4,47 @@ import type { DashboardBoard, DashboardColumnChoice, DashboardDestination, Dashb
 // A board is sections of columns of cards (plan dashboard-cards-redesign, P4). The cards stay one flat list; a card's section and column say where it sits and
 // its place in the list is its place in its column. These are pure functions over one board: each returns a new board, or the same one when nothing changes.
 
-const sectionsOrDefault = (board: DashboardBoard): DashboardSection[] =>
-  board.sections?.length
-    ? board.sections.map((s) => ({ ...s, columns: [...s.columns] }))
-    : [{ id: MAIN_SECTION_ID, name: '', columns: board.cards.length < 2 ? [GRID_WIDTH] : [GRID_WIDTH / 2, GRID_WIDTH / 2] }]
+/**
+ * How a board saved without sections reads: the old grid's own intent. A full-width card (12 of 12: a radar, a host card) is a section of its own, one column;
+ * a run of narrower cards is one section of two columns, dealt out in their saved order (one card alone is one column). The sections are untitled. Past the
+ * limit of sections the rest join the last one.
+ */
+function deriveSections(cards: DashboardPlacement[]): { sections: DashboardSection[]; places: Map<string, { section: string; column: number }> } {
+  const groups: DashboardPlacement[][] = []
+  let open = false
+  for (const c of cards) {
+    const full = c.cols >= GRID_WIDTH
+    if (full && groups.length < MAX_SECTIONS) {
+      groups.push([c])
+      open = false
+    } else if (open || groups.length >= MAX_SECTIONS) groups[groups.length - 1]!.push(c)
+    else {
+      groups.push([c])
+      open = true
+    }
+  }
+  if (!groups.length) groups.push([])
+  const places = new Map<string, { section: string; column: number }>()
+  const sections = groups.map((group, i): DashboardSection => {
+    const id = i === 0 ? MAIN_SECTION_ID : `section-${i + 1}`
+    const columns = group.length < 2 ? [GRID_WIDTH] : [GRID_WIDTH / 2, GRID_WIDTH / 2]
+    group.forEach((c, n) => places.set(c.id, { section: id, column: n % columns.length }))
+    return { id, name: '', columns }
+  })
+  return { sections, places }
+}
 
 /**
- * The board with every card in a real place. A board with no sections becomes one (two columns once it has two cards), its cards dealt out in their saved
- * order; a card with no place goes to the shortest column of the first section; a card whose section is gone goes to the first section, and one past the
- * last column to the last. Reading never changes the board it was given: the first edit saves what this returns.
+ * The board with every card in a real place. A board with no sections gets the ones `deriveSections` reads from it; a card with no place goes to the
+ * shortest column of the first section; a card whose section is gone goes to the first section, and one past the last column to the last. Reading never
+ * changes the board it was given: the first edit saves what this returns.
  */
 export function settleBoard(board: DashboardBoard): DashboardBoard {
-  const sections = sectionsOrDefault(board)
+  if (!board.sections?.length) {
+    const { sections, places } = deriveSections(board.cards)
+    return { ...board, sections, cards: board.cards.map((c) => ({ ...c, ...places.get(c.id) })) }
+  }
+  const sections = board.sections.map((s) => ({ ...s, columns: [...s.columns] }))
   const byId = new Map(sections.map((s) => [s.id, s]))
   const counts = new Map(sections.map((s) => [s.id, s.columns.map(() => 0)]))
   const placed = board.cards.map((c): DashboardPlacement => {

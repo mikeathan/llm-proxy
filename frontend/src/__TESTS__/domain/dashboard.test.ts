@@ -340,4 +340,9 @@ describe('board edits that place cards', () => {
     expect(out.boards[0]!.cards.find((c) => c.id === 'z')).toMatchObject({ section: 'main' })
     expect(out.boards[1]).toBe(added.boards[1])
   })
+
+  it('drops the place a card still carries on a board that has no sections (put back after the board went to Default)', () => {
+    const stale: DashboardLayout = { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'a', cols: 4, rows: 1, section: 'gone', column: 1 }] }] }
+    expect(settleLayout(stale).boards[0]!.cards[0]).toEqual({ id: 'a', cols: 4, rows: 1 })
+  })
 })

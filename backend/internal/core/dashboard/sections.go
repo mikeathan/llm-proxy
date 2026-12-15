@@ -31,6 +31,36 @@ func normaliseSections(in []models.DashboardSection) []models.DashboardSection {
 	return out
 }
 
+// placeUnplaced gives a card that names no section a place: the column with the fewest cards in the board's first section (the first of equals).
+// A card written by someone who does not know the board's sections (a canvas pinned from the assistant appends one to Home) then still saves, and
+// the screen settles it the same way. A card that names a section or a column is left as it is for validateSections to check.
+func placeUnplaced(b *models.DashboardBoard) {
+	if len(b.Sections) == 0 || len(b.Sections[0].Columns) == 0 {
+		return
+	}
+	first := b.Sections[0]
+	loads := make([]int, len(first.Columns))
+	for _, c := range b.Cards {
+		if c.Section == first.ID && c.Column >= 0 && c.Column < len(loads) {
+			loads[c.Column]++
+		}
+	}
+	for i := range b.Cards {
+		c := &b.Cards[i]
+		if c.Section != "" || c.Column != 0 {
+			continue
+		}
+		at := 0
+		for col, n := range loads {
+			if n < loads[at] {
+				at = col
+			}
+		}
+		loads[at]++
+		c.Section, c.Column = first.ID, at
+	}
+}
+
 // validateSections checks a board's sections and where each of its cards sits. A board without sections has cards that name none.
 func validateSections(b models.DashboardBoard) error {
 	columns, err := sectionColumns(b)

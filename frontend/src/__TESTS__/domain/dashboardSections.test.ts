@@ -15,6 +15,20 @@ describe('a board without sections', () => {
     expect(ids(b, views[0]!.section.id, 0)).toEqual(['garden', 'fuel'])
     expect(ids(b, views[0]!.section.id, 1)).toEqual(['weather', 'today'])
   })
+  it('keeps a full-width card on its own row: it is a section of one column, and the narrower cards around it are dealt into two', () => {
+    const b = board([card('radar', { cols: 12 }), card('a'), card('b'), card('c'), card('wide', { cols: 12 }), card('last')])
+    const views = sectionViews(b)
+    expect(views.map((v) => v.section.columns)).toEqual([[12], [6, 6], [12], [12]])
+    expect(views.map((v) => v.section.id)).toEqual(['main', 'section-2', 'section-3', 'section-4'])
+    expect(views.map((v) => v.columns.map((c) => c.cards.map((x) => x.placement.id)))).toEqual([[['radar']], [['a', 'c'], ['b']], [['wide']], [['last']]])
+    expect(views.every((v) => v.section.name === '')).toBe(true)
+  })
+  it('never makes more sections than the limit: the cards past it join the last section', () => {
+    const b = board(Array.from({ length: 12 }, (_, i) => card('c' + i, { cols: 12 })))
+    const views = sectionViews(b)
+    expect(views).toHaveLength(8)
+    expect(views[7]!.columns.map((c) => c.cards.map((x) => x.placement.id))).toEqual([['c7', 'c9', 'c11'], ['c8', 'c10']])
+  })
   it('is one full-width column while it has fewer than two cards', () => {
     expect(settleBoard(board([card('a')])).sections![0]!.columns).toEqual([12])
     expect(settleBoard(board([])).sections![0]!.columns).toEqual([12])

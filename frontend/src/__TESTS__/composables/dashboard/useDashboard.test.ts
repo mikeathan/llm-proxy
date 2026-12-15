@@ -71,30 +71,32 @@ describe('useDashboard', () => {
   it('applies a preset to the open board and reports it', async () => {
     const d = await opened(filledHome)
     d.setPreset('one-column')
-    expect(d.board.value?.sections?.map((x) => x.columns)).toEqual([[12]])
+    expect(d.board.value?.sections?.map((x) => x.columns)).toEqual([[12], [12]])
     expect(d.board.value?.cards.every((c) => c.rows === 1)).toBe(true)
     expect(d.preset.value).toBe('one-column')
     d.resetBoard()
     expect(d.preset.value).toBe('default')
   })
 
-  it('moves a card into another column and saves its place with the layout', async () => {
+  // filledHome has a full-width card and two narrower: it reads as a section of one column and a section of two.
+  it('reads a layout saved without sections as sections, and saves them with the first edit', async () => {
     const d = await opened(filledHome)
-    d.moveTo('running-now', 'main', 1, null)
-    const cards = d.board.value!.cards
-    expect(cards.find((c) => c.id === 'running-now')).toMatchObject({ section: 'main', column: 1 })
-    expect(d.board.value!.sections).toEqual([{ id: 'main', name: '', columns: [6, 6] }])
+    expect(d.board.value!.sections).toBeUndefined()
+    d.moveTo('running-now', 'section-2', 1, null)
+    expect(d.board.value!.sections).toEqual([{ id: 'main', name: '', columns: [12] }, { id: 'section-2', name: '', columns: [6, 6] }])
+    expect(d.board.value!.cards.map((c) => [c.id, c.section, c.column])).toEqual([['host-health', 'main', 0], ['recent-runs', 'section-2', 1], ['running-now', 'section-2', 1]])
     await flushPromises()
-    expect(service.save.mock.calls[0]![0].boards[0]!.cards.every((c) => c.section === 'main')).toBe(true)
+    expect(service.save.mock.calls[0]![0].boards[0]!.cards.every((c) => c.section !== undefined)).toBe(true)
   })
 
   it('moves a card one place inside its column, and changes nothing at the end of it', async () => {
     const d = await opened(filledHome)
-    d.moveWithin('recent-runs', -1)
-    expect(d.board.value!.cards.map((c) => c.id).indexOf('recent-runs')).toBeLessThan(d.board.value!.cards.map((c) => c.id).indexOf('host-health') + 3)
+    d.moveTo('running-now', 'section-2', 1, null)
+    d.moveWithin('running-now', -1)
+    expect(d.board.value!.cards.map((c) => c.id)).toEqual(['host-health', 'running-now', 'recent-runs'])
     await flushPromises()
     service.save.mockClear()
-    d.moveWithin('recent-runs', -1)
+    d.moveWithin('running-now', -1)
     d.moveWithin('nothing-here', 1)
     await flushPromises()
     expect(service.save).not.toHaveBeenCalled()
@@ -103,16 +105,16 @@ describe('useDashboard', () => {
   it('adds, renames, resizes, orders and removes sections, and keeps every card in a real place', async () => {
     const d = await opened(filledHome)
     d.addSection()
-    const second = d.board.value!.sections![1]!.id
-    d.renameSection(second, 'Garden')
-    d.setColumns(second, [4, 8])
-    d.moveTo('running-now', second, 1, null)
-    expect(d.board.value!.sections![1]).toEqual({ id: second, name: 'Garden', columns: [4, 8] })
-    d.moveSection(second, -1)
-    expect(d.board.value!.sections![0]!.id).toBe(second)
-    d.removeSection(second)
-    expect(d.board.value!.sections!.map((x) => x.id)).toEqual(['main'])
-    expect(d.board.value!.cards.every((c) => c.section === 'main')).toBe(true)
+    const added = d.board.value!.sections![2]!.id
+    d.renameSection(added, 'Garden')
+    d.setColumns(added, [4, 8])
+    d.moveTo('running-now', added, 1, null)
+    expect(d.board.value!.sections![2]).toEqual({ id: added, name: 'Garden', columns: [4, 8] })
+    d.moveSection(added, -1)
+    expect(d.board.value!.sections!.map((x) => x.id)).toEqual(['main', added, 'section-2'])
+    d.removeSection(added)
+    expect(d.board.value!.sections!.map((x) => x.id)).toEqual(['main', 'section-2'])
+    expect(d.board.value!.cards.find((c) => c.id === 'running-now')).toMatchObject({ section: 'main', column: 0 })
   })
 
   it('settles a card added to a board that has sections', async () => {

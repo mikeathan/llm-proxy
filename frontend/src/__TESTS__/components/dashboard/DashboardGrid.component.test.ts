@@ -207,3 +207,29 @@ describe('DashboardGrid dividers and sections', () => {
     w.unmount()
   })
 })
+
+describe('DashboardGrid keyboard focus', () => {
+  it('keeps focus on the Move to list of a card that moved to another column', async () => {
+    const { w, ids } = harness()
+    await w.get('[data-test="card-c"] [data-test="card-move-to"]').setValue('main|0')
+    await nextTick()
+    await nextTick()
+    expect(ids('main', 0)).toEqual(['a', 'b', 'c'])
+    expect(document.activeElement).toBe(w.get('[data-test="card-c"] [data-test="card-move-to"]').element)
+    w.unmount()
+  })
+
+  it('keeps focus in the section header after a section moves, on the other arrow when this one reached the end', async () => {
+    const { w } = harness()
+    await w.get('[data-section="main"] [data-test="section-down"]').trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(w.get('[data-section="main"] [data-test="section-down"]').element)
+    w.unmount()
+  })
+
+  it('leaves the drop boxes to the columns that are empty on a phone', () => {
+    const { w } = harness()
+    expect(w.findAll('.dash-drop--empty')).toHaveLength(1) // the one section with no card: "other"
+    w.unmount()
+  })
+})

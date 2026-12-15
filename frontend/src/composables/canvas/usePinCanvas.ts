@@ -4,7 +4,7 @@ import { DispatcherService } from '../../services/automation/dispatcherService'
 import { KNOWN_CARD_IDS } from '../../components/dashboard/cardRegistry'
 import { useToast } from '../useToast'
 import { canvasPinPath, canvasPlacement, withCanvasCard } from '../../domain/canvas'
-import { reconcile } from '../../domain/dashboard'
+import { reconcile, settleLayout } from '../../domain/dashboard'
 import { CANVAS_PINNED_TOAST, CANVAS_PIN_FAILED, CANVAS_PIN_FULL } from '../../constants/canvas'
 import { errorMessage } from '../../utils/errors'
 import type { CanvasSource } from '../../types/canvas'
@@ -39,7 +39,8 @@ export function usePinCanvas(workspace: () => string) {
       const path = canvasPinPath(key, canvas.kind)
       await DispatcherService.writeWorkspaceFile(ws, path, canvas.source)
       try {
-        await DashboardService.save(next.layout)
+        // A board with sections needs every card in one: the pin arrives without a place.
+        await DashboardService.save(settleLayout(next.layout))
       } catch (err) {
         await DispatcherService.deleteWorkspacePath(ws, path).catch(() => undefined)
         throw err

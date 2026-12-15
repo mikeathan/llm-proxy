@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, nextTick, ref } from "vue"
 import DashboardCardFrame from "./DashboardCardFrame.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import SelectInput from "../common/forms/SelectInput.vue"
@@ -14,6 +14,7 @@ import type { DashboardBoard, DashboardCardDef, DashboardCols, DashboardRows } f
 // stacks full width, one after another. While arranging, a card moves by dragging its grip (onto a card to go before it, onto a column to go to its end),
 // by the "Move to" list, or by the arrows within its column; a divider between columns drags (snapping to the grid) or takes the arrow keys.
 // The grid only places cards: it never reads their data.
+const root = ref<HTMLElement | null>(null)
 const props = defineProps<{ board: DashboardBoard; defs: ReadonlyMap<string, DashboardCardDef>; arrange: boolean; pinned: (cardId: string) => boolean }>()
 const emit = defineEmits<{
   (e: "resize", cardId: string, size: { cols?: DashboardCols; rows?: DashboardRows }): void
@@ -106,6 +107,21 @@ function chooseColumns(section: string, id: string) {
   const choice = COLUMN_CHOICES.find((c) => c.id === id)
   if (choice) emit("set-columns", section, [...choice.widths])
 }
+// A move rebuilds the card in its new column (or moves the section's node), and the browser drops focus from a node that was moved: put it back on the
+// control that was used, so the keyboard keeps its place.
+async function moveCardTo(cardId: string, section: string, column: number) {
+  emit("move-to", cardId, section, column, null)
+  await nextTick()
+  root.value?.querySelector<HTMLElement>(`[data-card-id="${cardId}"] [data-test="card-move-to"]`)?.focus({ preventScroll: true })
+}
+async function moveSection(section: string, delta: -1 | 1) {
+  emit("move-section", section, delta)
+  await nextTick()
+  const pick = (name: string) => root.value?.querySelector<HTMLButtonElement>(`[data-section="${section}"] [data-test="section-${name}"]`) ?? null
+  const used = pick(delta < 0 ? "up" : "down")
+  const target = used && !used.disabled ? used : pick(delta < 0 ? "down" : "up")
+  target?.focus({ preventScroll: true })
+}
 const nameOf = (name: string, i: number) => name || SECTION_FALLBACK_NAME(i + 1)
 function rename(section: string, e: Event) {
   const input = e.target as HTMLInputElement
@@ -115,7 +131,7 @@ function rename(section: string, e: Event) {
 
 <template>
   <EmptyState v-if="!shownCount && (!arrange || !board.sections?.length)" :title="EMPTY_BOARD_TITLE" :body="EMPTY_BOARD_BODY" />
-  <div v-else class="flex flex-col gap-6" data-test="dashboard-grid">
+  <div v-else ref="root" class="flex flex-col gap-4" data-test="dashboard-grid">
     <section v-for="(v, si) in views" :key="v.section.id" class="flex flex-col gap-2" :data-section="v.section.id" :aria-label="nameOf(v.section.name, si)">
       <div v-if="arrange" class="flex flex-wrap items-center gap-2" data-test="section-controls">
         <input
@@ -128,8 +144,8 @@ function rename(section: string, e: Event) {
           @change="rename(v.section.id, $event)"
         />
         <SelectInput class="max-md:hidden" :model-value="choiceOf(v.section.columns)?.id ?? 'custom'" :options="choiceOptions(v.section.columns)" :label="`Columns of ${nameOf(v.section.name, si)}`" data-test="section-columns" @update:model-value="chooseColumns(v.section.id, $event)" />
-        <BaseButton variant="ghost" size="sm" icon="chevron-up" icon-only :label="`Move ${nameOf(v.section.name, si)} up`" :disabled="si === 0" data-test="section-up" @click="emit('move-section', v.section.id, -1)" />
-        <BaseButton variant="ghost" size="sm" icon="chevron-down" icon-only :label="`Move ${nameOf(v.section.name, si)} down`" :disabled="si === views.length - 1" data-test="section-down" @click="emit('move-section', v.section.id, 1)" />
+        <BaseButton variant="ghost" size="sm" icon="chevron-up" icon-only :label="`Move ${nameOf(v.section.name, si)} up`" :disabled="si === 0" data-test="section-up" @click="moveSection(v.section.id, -1)" />
+        <BaseButton variant="ghost" size="sm" icon="chevron-down" icon-only :label="`Move ${nameOf(v.section.name, si)} down`" :disabled="si === views.length - 1" data-test="section-down" @click="moveSection(v.section.id, 1)" />
         <BaseButton variant="ghost" size="sm" icon="close" icon-only :label="`${REMOVE_SECTION_LABEL}: ${nameOf(v.section.name, si)}`" :disabled="views.length < 2" data-test="section-remove" @click="emit('remove-section', v.section.id)" />
       </div>
       <h2 v-else-if="v.section.name" class="m-0 font-mono text-[length:var(--text-small)] font-medium uppercase tracking-[var(--tracking-micro)] text-secondary" data-test="section-title">{{ v.section.name }}</h2>
@@ -168,13 +184,13 @@ function rename(section: string, e: Event) {
               :on-home="onHome"
               @resize="(size) => emit('resize', c.placement.id, size)"
               @move="(delta) => emit('move-within', c.placement.id, delta)"
-              @move-to="(section, column) => emit('move-to', c.placement.id, section, column, null)"
+              @move-to="(section, column) => moveCardTo(c.placement.id, section, column)"
               @remove="emit('remove', c.placement.id)"
               @pin="emit('pin', c.placement.id)"
             />
           </div>
           <!-- While arranging, every column (an empty one too) shows where a card can be dropped. -->
-          <div v-if="arrange" :class="['dash-drop', { 'dash-drop--active': dragging !== null }]" data-test="drop-zone" aria-hidden="true">{{ DROP_HERE_LABEL }}</div>
+          <div v-if="arrange" :class="['dash-drop', { 'dash-drop--active': dragging !== null, 'dash-drop--empty': !col.cards.length }]" data-test="drop-zone" aria-hidden="true">{{ DROP_HERE_LABEL }}</div>
           <div
             v-if="arrange && ci < v.columns.length - 1"
             class="dash-divider"
@@ -254,9 +270,15 @@ function rename(section: string, e: Event) {
   font-size: var(--text-micro);
 }
 /* A column with no card is one drop zone, tall enough to aim at. */
-.dash-drop:only-child {
+.dash-drop--empty {
   flex: 1 1 auto;
   min-height: 8rem;
+}
+/* A phone has no grip to drag by (Move to does it), so only an empty column keeps its box, as a placeholder. */
+@media (max-width: 767px) {
+  .dash-drop:not(.dash-drop--empty) {
+    display: none;
+  }
 }
 .dash-drop--active,
 .dash-column--over .dash-drop {

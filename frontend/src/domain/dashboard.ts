@@ -137,8 +137,17 @@ export function editBoard(layout: DashboardLayout, boardId: string, edit: (b: Da
   return next === current ? layout : replaceBoard(layout, boardId, () => next)
 }
 
-/** Gives every card of a board that has sections a place (a card added, pinned or put back arrives without one). Boards without sections are left as they are. */
-export const settleLayout = (layout: DashboardLayout): DashboardLayout => ({ boards: layout.boards.map((b) => (b.sections?.length ? settleBoard(b) : b)) })
+/**
+ * Gives every card of a board that has sections a place (a card added, pinned or put back arrives without one). A card on a board with no sections names
+ * none (a card put back after its board went back to Default still carries the place it had).
+ */
+export const settleLayout = (layout: DashboardLayout): DashboardLayout => ({ boards: layout.boards.map(settledBoard) })
+
+function settledBoard(b: DashboardBoard): DashboardBoard {
+  if (b.sections?.length) return settleBoard(b)
+  if (!b.cards.some((c) => c.section !== undefined || c.column !== undefined)) return b
+  return { ...b, cards: b.cards.map((c) => { const plain = { ...c }; delete plain.section; delete plain.column; return plain }) }
+}
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, MAX_BOARD_NAME) || 'board'
 
