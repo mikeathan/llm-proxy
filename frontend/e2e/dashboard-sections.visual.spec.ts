@@ -171,7 +171,11 @@ test('moving a card with the dock open keeps the card above the dock', async ({ 
   await dock.locator('[data-move="earlier"]').click()
   await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
   // ...and it is not scrolled under the sticky page header either.
-  const header = (await page.locator('header').first().boundingBox())!
+  const headerEl = page.locator('header').first()
+  await expect(headerEl).toHaveCSS('position', 'sticky')
+  const header = (await headerEl.boundingBox())!
+  expect(header.height).toBeGreaterThan(40)
+  expect(header.height).toBeLessThan(60)
   await expect.poll(async () => (await today.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
 })
 

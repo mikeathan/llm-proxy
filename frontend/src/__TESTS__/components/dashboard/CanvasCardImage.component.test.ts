@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick, ref } from 'vue'
+import { DASHBOARD_CARD_VISIBLE } from '../../../constants/dashboard'
 import { mount } from '@vue/test-utils'
 import CanvasCard from '../../../components/dashboard/cards/CanvasCard.vue'
 
@@ -22,4 +24,25 @@ describe('CanvasCard, image kind', () => {
     await w.get('img').trigger('error')
     expect(w.get('[role="alert"]').text()).toContain('gone')
   })
+
+  it('reads the picture again on the way back into view only after a minute', async () => {
+    vi.useFakeTimers()
+    const visible = ref(true)
+    const w = mount(CanvasCard, { props: { canvas: image }, global: { provide: { [DASHBOARD_CARD_VISIBLE as symbol]: visible } } })
+    const first = w.get('img').attributes('src')
+    visible.value = false
+    await nextTick()
+    vi.advanceTimersByTime(30_000)
+    visible.value = true
+    await nextTick()
+    expect(w.get('img').attributes('src')).toBe(first)
+    visible.value = false
+    await nextTick()
+    vi.advanceTimersByTime(31_000)
+    visible.value = true
+    await nextTick()
+    expect(w.get('img').attributes('src')).not.toBe(first)
+  })
 })
+
+afterEach(() => vi.useRealTimers())

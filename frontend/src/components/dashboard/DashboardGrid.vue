@@ -80,7 +80,9 @@ async function removeInspected() {
   const next = buttons[at + 1] ?? buttons[at - 1]
   emit("remove", id)
   await nextTick()
-  next?.querySelector<HTMLElement>('[data-test="card-inspect"]')?.focus({ preventScroll: true })
+  // The only card: the board itself takes focus, so it does not fall to the page.
+  const target = next?.querySelector<HTMLElement>('[data-test="card-inspect"]') ?? root.value
+  target?.focus({ preventScroll: true })
 }
 function moveInspected(delta: -1 | 1) {
   emit("move-within", inspecting.value!, delta)
@@ -185,7 +187,7 @@ function rename(section: string, e: Event) {
 
 <template>
   <EmptyState v-if="!shownCount && (!arrange || !board.sections?.length)" :title="EMPTY_BOARD_TITLE" :body="EMPTY_BOARD_BODY" />
-  <div v-else ref="root" :class="['flex flex-col gap-4', { 'pb-[58vh] md:pb-72': arrange && inspected }]" data-test="dashboard-grid">
+  <div v-else ref="root" tabindex="-1" :class="['flex flex-col gap-4 outline-none', { 'pb-[58vh] md:pb-72': arrange && inspected }]" data-test="dashboard-grid">
     <section v-for="(v, si) in views" :key="v.section.id" class="flex flex-col gap-2" :data-section="v.section.id" :aria-label="nameOf(v.section.name, si)">
       <div v-if="arrange" class="flex flex-wrap items-center gap-2" data-test="section-controls">
         <input
