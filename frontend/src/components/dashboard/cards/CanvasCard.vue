@@ -28,8 +28,8 @@ const imageUrl = computed(() => `${DispatcherService.rawWorkspaceFileUrl(props.c
 async function load() {
   if (isImage.value) {
     if (Date.now() - loadedAt >= RELOAD_AFTER_MS) {
-      stamp.value++
-      loadedAt = Date.now()
+      // A time, not a counter: a card built again (leaving the dashboard and coming back) must not repeat an address the browser already cached.
+      stamp.value = loadedAt = Date.now()
     }
     problem.value = ''
     loading.value = false

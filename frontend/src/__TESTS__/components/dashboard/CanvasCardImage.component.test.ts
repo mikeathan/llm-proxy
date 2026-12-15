@@ -25,6 +25,16 @@ describe('CanvasCard, image kind', () => {
     expect(w.get('[role="alert"]').text()).toContain('gone')
   })
 
+  it('asks for a new address when the card is built again, so a cached copy is not shown for a file that was rewritten', () => {
+    vi.useFakeTimers()
+    const first = mount(CanvasCard, { props: { canvas: image } })
+    const src = first.get('img').attributes('src')
+    first.unmount()
+    vi.advanceTimersByTime(1000)
+    const again = mount(CanvasCard, { props: { canvas: image } })
+    expect(again.get('img').attributes('src')).not.toBe(src)
+  })
+
   it('reads the picture again on the way back into view only after a minute', async () => {
     vi.useFakeTimers()
     const visible = ref(true)
