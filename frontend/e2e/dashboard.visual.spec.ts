@@ -128,7 +128,8 @@ test('arranging on a wide screen: a taller card never stretches the card in the 
   await dock.locator('[aria-label="Height of Running now"] button', { hasText: 'Normal' }).click()
   // Move to: the card goes to the other column, under the one that is there.
   const at = await box('running-now')
-  await dock.locator('[data-test="card-move-to"]').selectOption('main|1')
+  await dock.locator('[data-test="card-move-to"]').click()
+  await page.locator('[data-test="move-picker"] [data-slot="main|1"]').click()
   await expect.poll(async () => (await box('running-now')).x).toBeGreaterThan(at.x + 200)
   expect((await box('running-now')).y).toBeGreaterThan((await box('recent-runs')).y)
 })

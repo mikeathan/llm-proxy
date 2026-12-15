@@ -2,16 +2,16 @@
 import { computed, nextTick, onMounted, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import SegmentedControl from "../common/forms/SegmentedControl.vue"
-import SelectInput from "../common/forms/SelectInput.vue"
+import DashboardMovePicker from "./DashboardMovePicker.vue"
 import { isPanelCard } from "../../domain/panels"
 import { PIECE_REMOVE_NOTE } from "../../constants/panels"
 import { PINNED_LABEL, PIN_LABEL, REMOVE_CARD_LABEL, ROWS_OPTIONS } from "../../constants/dashboard"
 import type { ChoiceOption } from "../../types/ui"
-import type { DashboardCardDef, DashboardPlacement, DashboardRows } from "../../types/dashboard"
+import type { DashboardCardDef, DashboardPlacement, DashboardRows, MovePickerSection } from "../../types/dashboard"
 
 // The settings of one card while the board is arranged: a panel outside the card, so the card (a long table, a forecast) stays in view and keeps
 // its width while it is changed. It is a dock along the bottom of the window. The grid keeps which card it is for, so a card that moves (and is built again) does not close it.
-const props = defineProps<{ def: DashboardCardDef; placement: DashboardPlacement; first: boolean; last: boolean; inset: { left: number; right: number }; where: string; destinations: ChoiceOption[]; pinned: boolean; onHome: boolean }>()
+const props = defineProps<{ def: DashboardCardDef; placement: DashboardPlacement; first: boolean; last: boolean; inset: { left: number; right: number }; where: string; destinations: ChoiceOption[]; map: MovePickerSection[]; pinned: boolean; onHome: boolean }>()
 const emit = defineEmits<{
   (e: "resize", size: { rows: DashboardRows }): void
   (e: "move", delta: -1 | 1): void
@@ -35,9 +35,19 @@ async function move(delta: -1 | 1) {
   const used = pick(delta < 0 ? "earlier" : "later")
   ;(used && !used.disabled ? used : pick(delta < 0 ? "later" : "earlier"))?.focus({ preventScroll: true })
 }
-function moveTo(value: string) {
-  const at = value.lastIndexOf("|")
-  emit("move-to", value.slice(0, at), Number(value.slice(at + 1)))
+// The picker is a dialog over the dock: a pick moves the card and closes it, and focus goes back to the button that opened it (the moved card is built again,
+// but this dock is kept, so the button is still here).
+const picking = ref(false)
+const opener = ref<HTMLButtonElement | null>(null)
+const placeLabel = computed(() => props.destinations.find((d) => d.value === props.where)?.label ?? "")
+async function closePicker() {
+  picking.value = false
+  await nextTick()
+  opener.value?.focus({ preventScroll: true })
+}
+function pick(section: string, column: number) {
+  emit("move-to", section, column)
+  void closePicker()
 }
 const heading = "m-0 px-3 pb-1 pt-2 font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted"
 const group = "border-t border-hairline md:border-t-0"
@@ -69,7 +79,10 @@ const row = "flex min-h-11 items-center justify-between gap-2 px-3"
         </div>
         <div v-if="destinations.length > 1" :class="row">
           <span>Move to</span>
-          <SelectInput :model-value="where" :options="destinations" :label="`Move ${def.title} to`" data-test="card-move-to" @update:model-value="moveTo" />
+          <button ref="opener" type="button" class="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-[var(--radius-md)] border border-control px-3 font-mono text-[length:var(--text-small)] text-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2" aria-haspopup="dialog" :aria-label="`Move ${def.title} to another column or section. Now in ${placeLabel}`" data-test="card-move-to" @click="picking = true">
+            <span class="truncate">{{ placeLabel }}</span><span aria-hidden="true">▾</span>
+          </button>
+          <DashboardMovePicker v-if="picking" :title="def.title" :sections="map" :where="where" @pick="pick" @close="closePicker" />
         </div>
       </section>
       <section :class="group">
