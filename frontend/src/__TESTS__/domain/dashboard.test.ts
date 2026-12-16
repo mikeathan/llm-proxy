@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { addBoard, addCard, arrangeColumns, arrangementOf, resetToShipped, setSpacing, boardHasDetail, boardsToOffer, cardsToOffer, stackSourcesOf, sourceIsOn, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf, removeCardEverywhere, editBoard, settleLayout } from '../../domain/dashboard'
+import { addBoard, addCard, arrangeLayout, arrangementOf, resetToShipped, setSpacing, boardHasDetail, boardsToOffer, cardsToOffer, stackSourcesOf, sourceIsOn, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf, removeCardEverywhere, editBoard, settleLayout } from '../../domain/dashboard'
 import { addSection, setColumns } from '../../domain/dashboardSections'
-import { BOARD_TEMPLATES, HOME_BOARD_ID, MAX_BOARDS, MAX_CARDS_PER_BOARD } from '../../constants/dashboard'
+import { ARRANGEMENTS, BOARD_TEMPLATES, HOME_BOARD_ID, MAX_BOARDS, MAX_CARDS_PER_BOARD } from '../../constants/dashboard'
 import { CARD_DEFS } from '../../components/dashboard/cardRegistry'
 import type { DashboardBoard, DashboardCardDef, DashboardLayout } from '../../types/dashboard'
 
@@ -78,9 +78,9 @@ describe('pinning to Home', () => {
 })
 
 describe('board arrangements', () => {
-  it.each([['four', [3, 3, 3, 3]], ['two', [6, 6]], ['one', [12]], ['narrow-wide', [4, 8]]] as const)('%s gives every section these columns and keeps each card its height and order', (id, widths) => {
+  it.each([['four', [3, 3, 3, 3]], ['two', [6, 6]], ['one', [12]], ['narrow-wide', [4, 8]]] as const)('%s gives the board these columns and keeps each card its height and order', (id, widths) => {
     const tall = resizeCard(small, 'home', 'b', { rows: 2 })
-    const out = arrangeColumns(tall, 'home', widths)
+    const out = arrangeLayout(tall, 'home', [widths])
     const home = out.boards[0]!
     expect(home.sections!.map((s) => s.columns)).toEqual([[...widths]])
     expect(home.cards.map((c) => [c.id, c.rows])).toEqual([['a', 1], ['b', 2], ['c', 1]])
@@ -88,17 +88,26 @@ describe('board arrangements', () => {
     expect(out.boards[1]).toEqual(small.boards[1])
   })
 
+  it('recognises every arrangement it offers once applied, rows of sections included', () => {
+    const many: DashboardLayout = { boards: [{ id: 'home', name: 'Home', cards: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, cols: 6 as const, rows: 1 as const })) }] }
+    for (const a of ARRANGEMENTS) expect(arrangementOf(arrangeLayout(many, 'home', a.rows).boards[0]!)).toBe(a.id)
+  })
+
+  it('offers only arrangements that can be drawn, each row adding to twelve', () => {
+    expect(ARRANGEMENTS.every((a) => a.rows.length >= 1 && a.rows.every((r) => r.reduce((x, y) => x + y, 0) === 12 && r.every((w) => w >= 3)))).toBe(true)
+  })
+
   it('reads a board as shipped until it is edited, and as custom when its sections differ', () => {
     expect(arrangementOf(shippedLayout().boards[0]!)).toBe('shipped')
     expect(arrangementOf(small.boards[0]!)).toBe('custom')
-    const two = arrangeColumns(small, 'home', [6, 6])
+    const two = arrangeLayout(small, 'home', [[6, 6]])
     const mixed = editBoard(two, 'home', (b) => setColumns(addSection(b), b.sections![0]!.id, [12]))
     expect(arrangementOf(mixed.boards[0]!)).toBe('custom')
   })
 
   it('goes back to the shipped arrangement of a shipped board', () => {
     const edited = removeCard(shippedLayout(), 'radio', 'radio-findings')
-    expect(resetToShipped(arrangeColumns(edited, 'radio', [6, 6]), 'radio')).toEqual(shippedLayout())
+    expect(resetToShipped(arrangeLayout(edited, 'radio', [[6, 6]]), 'radio')).toEqual(shippedLayout())
   })
 
   it('leaves a board that did not ship as it is', () => {
@@ -344,7 +353,7 @@ describe('board edits that place cards', () => {
   })
 
   it('gives a card added to a board with sections a place, and leaves other boards alone', () => {
-    const sectioned = arrangeColumns(small, 'home', [6, 6])
+    const sectioned = arrangeLayout(small, 'home', [[6, 6]])
     const added = addCard(sectioned, 'home', { id: 'z', cols: 4, rows: 1 })
     const out = settleLayout(added)
     expect(out.boards[0]!.cards.find((c) => c.id === 'z')).toMatchObject({ section: 'main' })

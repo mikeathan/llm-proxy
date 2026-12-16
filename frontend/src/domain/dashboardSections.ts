@@ -171,20 +171,116 @@ function withColumns(section: DashboardSection, widths: number[]): DashboardSect
   return { ...section, columns: [...widths] }
 }
 
-/** Changes a section's columns. The cards of a column that goes are gathered into the last one left. Widths that cannot be drawn change nothing. */
+/** How much of a column a card takes, for dealing: its rows, and half a row for Compact (stored as -1). */
+const heightOf = (c: DashboardPlacement): number => (c.rows > 0 ? c.rows : 0.5)
+
+/**
+ * A settled section's cards in the order they are read on screen: by where each starts from the top of its column (the heights above it), then left to
+ * right. Dealing cards in this order gives them back the same columns, so arranging twice changes nothing.
+ */
+function readingOrder(cards: readonly DashboardPlacement[], section: DashboardSection): DashboardPlacement[] {
+  const tops = section.columns.map(() => 0)
+  const placed = cards
+    .filter((c) => c.section === section.id)
+    .map((c) => {
+      const top = tops[c.column!]!
+      tops[c.column!] = top + heightOf(c)
+      return { c, top }
+    })
+  return placed.sort((a, b) => a.top - b.top || a.c.column! - b.c.column!).map((p) => p.c)
+}
+
+/** Deals cards into a section's columns, in order, each into the shortest column so far (the leftmost of equals), so the columns end as even as they can. */
+function deal(cards: readonly DashboardPlacement[], section: DashboardSection): DashboardPlacement[] {
+  const loads = section.columns.map(() => 0)
+  return cards.map((c) => {
+    const column = loads.indexOf(Math.min(...loads))
+    loads[column]! += heightOf(c)
+    return { ...c, section: section.id, column }
+  })
+}
+
+/**
+ * Changes a section's columns. A new number of columns deals the section's cards out again in reading order, so going from one column to two spreads them
+ * instead of leaving the second empty; new widths alone move nothing. Widths that cannot be drawn change nothing.
+ */
 export function setColumns(board: DashboardBoard, sectionId: string, widths: readonly number[]): DashboardBoard {
   const settled = settleBoard(board)
-  if (!validWidths(widths) || !settled.sections!.some((s) => s.id === sectionId)) return board
-  return {
-    ...settled,
-    sections: settled.sections!.map((s) => (s.id === sectionId ? withColumns(s, [...widths]) : s)),
-    cards: settled.cards.map((c) => (c.section === sectionId && c.column! >= widths.length ? { ...c, column: widths.length - 1 } : c)),
+  const section = settled.sections!.find((s) => s.id === sectionId)
+  if (!validWidths(widths) || !section) return board
+  const next = withColumns(section, [...widths])
+  const sections = settled.sections!.map((s) => (s.id === sectionId ? next : s))
+  if (widths.length === section.columns.length) return { ...settled, sections }
+  const dealt = new Map(deal(readingOrder(settled.cards, section), next).map((c) => [c.id, c]))
+  return { ...settled, sections, cards: settled.cards.map((c) => dealt.get(c.id) ?? c) }
+}
+
+/**
+ * The groups the edit bar arranges: a titled section with the untitled ones under it. Untitled sections before the first titled one are a group of their
+ * own. A board saved before sections reads as one untitled section per wide card, so they all join into one instead of each being split in columns.
+ */
+function groupsOf(sections: readonly DashboardSection[]): DashboardSection[][] {
+  const groups: DashboardSection[][] = []
+  for (const s of sections) {
+    if (s.name || !groups.length) groups.push([s])
+    else groups[groups.length - 1]!.push(s)
+  }
+  return groups
+}
+
+/** A fresh section id: the group's own ids first (so arranging again keeps them), then the next unused `section-n`. */
+function idMaker(group: readonly DashboardSection[], taken: Set<string>): () => string {
+  const own = group.map((s) => s.id)
+  let n = 1
+  return () => {
+    const id = own.shift() ?? (() => {
+      while (taken.has(`section-${n}`)) n++
+      return `section-${n}`
+    })()
+    taken.add(id)
+    return id
   }
 }
 
-/** The same columns in every section (the layout choices one column, two columns and compact). */
-export function setColumnsEverywhere(board: DashboardBoard, widths: readonly number[]): DashboardBoard {
-  return settleBoard(board).sections!.reduce((b, s) => setColumns(b, s.id, widths), settleBoard(board))
+/**
+ * Lays one group's cards out in rows of sections: every row but the last takes one card per column, the last row is dealt the rest. A row is made
+ * only while cards are left (a group always keeps one), and never more than `room` sections; the last one made takes whatever is left.
+ */
+function arrangeGroup(group: readonly DashboardSection[], cards: readonly DashboardPlacement[], rows: readonly (readonly number[])[], room: number, nextId: () => string) {
+  const order = group.flatMap((s) => readingOrder(cards, s))
+  const sections: DashboardSection[] = []
+  const placed: DashboardPlacement[] = []
+  let at = 0
+  for (let r = 0; r < rows.length && sections.length < room && (r === 0 || at < order.length); r++) {
+    const last = r === rows.length - 1 || sections.length === room - 1
+    const section: DashboardSection = { id: nextId(), name: r === 0 ? group[0]!.name : '', columns: [...rows[r]!] }
+    const take = last ? order.length - at : Math.min(rows[r]!.length, order.length - at)
+    placed.push(...deal(order.slice(at, at + take), section))
+    at += take
+    sections.push(section)
+  }
+  return { sections, placed }
+}
+
+/**
+ * Arranges a whole board in one choice of the edit bar (rows of column widths). Each group keeps its title and the cards keep their order and heights;
+ * the cards are dealt so the columns come out even. Rows that cannot be drawn change nothing.
+ */
+export function arrangeBoard(board: DashboardBoard, rows: readonly (readonly number[])[]): DashboardBoard {
+  if (!rows.length || !rows.every(validWidths)) return board
+  const settled = settleBoard(board)
+  const groups = groupsOf(settled.sections!)
+  const taken = new Set(settled.sections!.map((s) => s.id))
+  const sections: DashboardSection[] = []
+  const cards: DashboardPlacement[] = []
+  groups.forEach((group, i) => {
+    group.forEach((s) => taken.delete(s.id))
+    const room = MAX_SECTIONS - sections.length - (groups.length - i - 1)
+    const out = arrangeGroup(group, settled.cards, rows, room, idMaker(group, taken))
+    sections.push(...out.sections)
+    cards.push(...out.placed)
+  })
+  return { ...settled, sections, cards }
 }
 
 /** The widths after moving the divider after column `index` by `delta` grid columns, neither side going under the minimum. */

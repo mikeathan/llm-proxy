@@ -1,9 +1,9 @@
-import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, COLUMN_CHOICES } from '../constants/dashboard'
+import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, ARRANGEMENTS } from '../constants/dashboard'
 import { STACK_IDS } from '../types/stacks'
 import { isPanelCard } from './panels'
 import { isCanvasCard } from './canvas'
-import { setColumnsEverywhere, settleBoard } from './dashboardSections'
-import type { CardSpot, DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardColumnChoice, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardRows, DashboardSpacing, DashboardSource, DashboardTab } from '../types/dashboard'
+import { arrangeBoard, sectionViews, settleBoard } from './dashboardSections'
+import type { CardSpot, DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardArrangement, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardRows, DashboardSpacing, DashboardSource, DashboardTab } from '../types/dashboard'
 
 // The dashboard's layout rules, as pure functions: each takes a layout (or a board's cards) and returns a new one, so the
 // composable that owns the state stays thin and every rule is testable without a screen.
@@ -110,20 +110,27 @@ export function resetToShipped(layout: DashboardLayout, boardId: string): Dashbo
   return t ? replaceBoard(layout, boardId, ({ sections: _gone, ...b }) => ({ ...b, cards: clone(t.cards) })) : layout
 }
 
-/** Gives every section of one board the same columns (an arrangement of the edit bar); each card keeps its height and its order. */
-export function arrangeColumns(layout: DashboardLayout, boardId: string, widths: readonly number[]): DashboardLayout {
-  return editBoard(layout, boardId, (b) => setColumnsEverywhere(b, widths))
+/** Arranges one board in a choice of the edit bar (`ARRANGEMENTS`); each card keeps its height and its order, and the columns are dealt even. */
+export function arrangeLayout(layout: DashboardLayout, boardId: string, rows: readonly (readonly number[])[]): DashboardLayout {
+  return editBoard(layout, boardId, (b) => arrangeBoard(b, rows))
 }
 
-/** How a board is arranged: as shipped (no sections, the shipped cards), one of the column choices in every section, or custom. */
-export function arrangementOf(board: DashboardBoard): DashboardColumnChoice['id'] | 'shipped' | 'custom' {
-  const t = templateOf(board.id)
+/** What the screen shows of a board's sections: each section's title and widths, and the cards in each column. */
+const shapeOf = (board: DashboardBoard): string =>
+  JSON.stringify(sectionViews(board).map((v) => [v.section.id, v.section.name, v.columns.map((c) => [c.width, c.cards.map((x) => x.placement.id)])]))
+
+/**
+ * How a board is arranged: as shipped (no sections, the shipped cards), one of the edit bar's choices, or custom. A board is in a choice when arranging it
+ * that way again would change nothing it shows.
+ */
+export function arrangementOf(board: DashboardBoard): DashboardArrangement['id'] | 'shipped' | 'custom' {
   if (!board.sections?.length) {
+    const t = templateOf(board.id)
     const same = !!t && t.cards.length === board.cards.length && t.cards.every((c, i) => c.id === board.cards[i]!.id && c.cols === board.cards[i]!.cols && c.rows === board.cards[i]!.rows)
     return same ? 'shipped' : 'custom'
   }
-  const found = COLUMN_CHOICES.find((c) => board.sections!.every((s) => s.columns.length === c.widths.length && s.columns.every((w, i) => w === c.widths[i])))
-  return found?.id ?? 'custom'
+  const now = shapeOf(board)
+  return ARRANGEMENTS.find((a) => shapeOf(arrangeBoard(board, a.rows)) === now)?.id ?? 'custom'
 }
 
 /** The room between one board's cards. Normal is stored as nothing, so a board saved before spacing existed reads the same. */

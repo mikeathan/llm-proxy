@@ -190,7 +190,7 @@ describe('DashboardView', () => {
     for (const id of ['dashboard-toolbar', 'arrange-choices', 'spacing', 'add-card', 'add-board', 'card-controls']) expect(w.find(`[data-test="${id}"]`).exists()).toBe(true)
   })
 
-  it('arranges every section in the columns of an icon, sets the spacing, and goes back to as shipped', async () => {
+  it('arranges the board in the layout of an icon, sets the spacing, and goes back to as shipped', async () => {
     const { w } = await open()
     await w.get('[data-test="arrange"]').trigger('click')
     // This test knows fewer cards than Home ships, so its Home is not the shipped one until it is put back.
@@ -198,6 +198,11 @@ describe('DashboardView', () => {
     await w.get('[data-test="arrange-one"]').trigger('click')
     expect((saved(0) as DashboardLayout).boards[0]!.sections!.map((x) => x.columns)).toEqual([[12]])
     expect(w.get('[data-test="arrange-one"]').attributes('aria-pressed')).toBe('true')
+    await w.get('[data-test="arrange-two-over-one"]').trigger('click')
+    const rows = (saved(1) as DashboardLayout).boards[0]!.sections!.map((x) => x.columns)
+    // One card fills the first row only, so the board comes out as two columns, and that (the earlier) choice is the one shown pressed.
+    expect(rows).toEqual([[6, 6]])
+    expect(w.get('[data-test="arrange-two"]').attributes('aria-pressed')).toBe('true')
     await w.get('[data-test="spacing"]').findAll('button').find((b) => b.text() === 'Roomy')!.trigger('click')
     expect(w.get('[data-test="dashboard-grid"]').attributes('data-spacing')).toBe('roomy')
     await w.get('[data-test="arrange-shipped"]').trigger('click')

@@ -70,6 +70,16 @@ export interface DashboardColumnChoice {
   widths: number[]
 }
 
+/**
+ * One choice of the edit bar, for a whole board: rows of sections, each row the widths of its columns. One row is one choice of columns; more rows
+ * are a layout such as two side by side above one wide.
+ */
+export interface DashboardArrangement {
+  id: string
+  label: string
+  rows: number[][]
+}
+
 export interface DashboardLayout {
   boards: DashboardBoard[]
 }

@@ -1,4 +1,4 @@
-import type { BoardHintKey, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardColumnChoice, DashboardCols, DashboardRows, DashboardSource, DashboardSpacing } from '../types/dashboard'
+import type { BoardHintKey, DashboardArrangement, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardColumnChoice, DashboardCols, DashboardRows, DashboardSource, DashboardSpacing } from '../types/dashboard'
 
 // The dashboard's words and shipped layouts. The limits match core/dashboard on the server, which refuses more.
 
@@ -88,6 +88,16 @@ export const COLUMN_CHOICES: readonly DashboardColumnChoice[] = [
   { id: 'three', label: 'Three columns', widths: [4, 4, 4] },
   { id: 'four', label: 'Four columns', widths: [3, 3, 3, 3] },
 ]
+/**
+ * What the edit bar offers for the whole board: each choice of columns, then three layouts of rows. In a layout of rows the first row takes one card
+ * per column, in reading order, and the last row takes the rest (so two above one wide shows the first two cards side by side and the others wide).
+ */
+export const ARRANGEMENTS: readonly DashboardArrangement[] = [
+  ...COLUMN_CHOICES.map((c) => ({ id: c.id, label: c.label, rows: [c.widths] })),
+  { id: 'two-over-one', label: 'Two side by side, then wide', rows: [[6, 6], [12]] },
+  { id: 'one-over-two', label: 'One wide, then two columns', rows: [[12], [6, 6]] },
+  { id: 'one-over-three', label: 'One wide, then three columns', rows: [[12], [4, 4, 4]] },
+]
 
 /**
  * The line on a stack's page that points to where its views went on the dashboard: the board, and (when a view is one card) the card, so the
@@ -136,10 +146,10 @@ export const CARD_HEIGHT_NOW = (title: string, height: string): string => `Heigh
 export const CARD_REMOVED = (title: string): string => `${title} was taken off this board`
 /** The one line under the edit bar that says how a card is moved and sized. */
 export const EDIT_HINT = 'Drag a card by its grip to move it (or focus the grip and use the arrow keys); − and + change its height.'
-// The edit bar: every section of the board arranged in the same columns, and the room between the cards.
-export const ARRANGE_EVERY_SECTION = 'Columns'
+// The edit bar: the whole board arranged in one choice of columns or rows (ARRANGEMENTS), and the room between the cards.
+export const ARRANGE_BOARD_LABEL = 'Layout'
 export const ARRANGE_SHIPPED = 'As shipped'
-export const ARRANGE_CHOICE_LABEL = (label: string, widths: readonly number[]): string => `${label} in every section (${widths.join(' / ')})`
+export const ARRANGE_CHOICE_LABEL = (label: string, rows: readonly (readonly number[])[]): string => `${label}, for the whole board (${rows.map((r) => r.join(' / ')).join(', then ')})`
 export const SPACING_LABEL = 'Spacing'
 export const SPACING_OPTIONS: readonly { value: DashboardSpacing; label: string }[] = [
   { value: 'tight', label: 'Tight' },
