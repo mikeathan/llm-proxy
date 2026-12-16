@@ -2,23 +2,26 @@
 import { computed, nextTick, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import Disclosure from "../common/layout/Disclosure.vue"
+import Callout from "../common/feedback/Callout.vue"
+import SourcePresets from "./SourcePresets.vue"
 import SourceConnection from "./SourceConnection.vue"
 import SourceReads from "./SourceReads.vue"
 import SourceWatches from "./SourceWatches.vue"
 import IdleNote from "./IdleNote.vue"
 import TrustFindings from "./TrustFindings.vue"
 import { sourceProblems, stillNeeded } from "../../domain/sourceChecks"
+import { blankForm, formOfPreset } from "../../domain/sources"
 import {
   SOURCE_CANCEL, SOURCE_CONNECTION, SOURCE_DISCARD, SOURCE_REMOVE, SOURCE_SAVE_ADD, SOURCE_SAVE_EDIT, SOURCE_SECRET_HOST_CHANGED, SOURCE_SECRET_KEEP, SOURCE_SECRET_NEW,
-  SOURCE_TEMPLATE_LABEL, SOURCE_TURN_OFF, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary, sourceTemplateAdd, sourceTemplateHint,
+  SOURCE_KEY_ENDS_SOON_BODY, SOURCE_KEY_ENDS_SOON_TITLE, SOURCE_TEMPLATE_LABEL, SOURCE_TURN_OFF, sourcePresetKeyLink, SOURCE_PRESET_KEY_LINK, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary, sourceTemplateAdd, sourceTemplateHint,
 } from "../../constants/panels"
-import type { HttpSource, PanelTemplate, SourceCertificate, SourceForm, SourceTestAnswer } from "../../types/panels"
+import type { HttpSource, PanelTemplate, SourceCertificate, SourceForm, SourcePreset, SourceTestAnswer } from "../../types/panels"
 
 // One source, open: a header (its name, where it is, on or off, Remove), then Connection (name, address, sign-in) and Reads, then a save row that
 // appears once something changed. A saved source opens with Connection folded to one line; a new one opens it, because that is where it starts.
 // The key is typed here and sent once: the server seals it and never sends it back, so on an edit an empty box keeps the stored one, unless the
 // address's host or the sign-in changed (a stored key goes only where it was given for). `test` is the answer of the read named in `testedRead`.
-const props = defineProps<{ modelValue: SourceForm; current?: HttpSource; dirty: boolean; saving: boolean; testing: boolean; test: SourceTestAnswer | null; testedRead: string; error: string; templateBusy?: string }>()
+const props = defineProps<{ modelValue: SourceForm; current?: HttpSource; dirty: boolean; saving: boolean; testing: boolean; test: SourceTestAnswer | null; testedRead: string; error: string; templateBusy?: string; presets?: SourcePreset[] }>()
 const emit = defineEmits<{
   (e: "update:modelValue", form: SourceForm): void
   (e: "save"): void
@@ -35,19 +38,27 @@ const connectionOpen = ref(!props.current)
 const needsSecret = computed(() => props.modelValue.auth_kind !== "none")
 const hostOf = (address: string): string => { try { return new URL(address).host.toLowerCase() } catch { return "" } }
 const changedSignIn = computed(() => editing.value && (hostOf(props.modelValue.url) !== hostOf(props.current?.url ?? "")
-  || props.modelValue.auth_kind !== props.current?.auth_kind || ((props.modelValue.auth_kind === "header" || props.modelValue.auth_kind === "query") && props.modelValue.auth_header.trim() !== (props.current?.auth_header ?? ""))))
+  || props.modelValue.auth_kind !== props.current?.auth_kind || ((props.modelValue.auth_kind === "header" || props.modelValue.auth_kind === "query") && props.modelValue.auth_header.trim() !== (props.current?.auth_header ?? ""))
+  || (props.modelValue.auth_kind === "exchange" && (props.modelValue.token_path.trim() !== (props.current?.token_path ?? "") || props.modelValue.token_scheme.trim() !== (props.current?.token_scheme ?? "")))))
 const secretRequired = computed(() => needsSecret.value && (!editing.value || !props.current?.has_secret || changedSignIn.value))
 const secretHint = computed(() => (changedSignIn.value && needsSecret.value && props.current?.has_secret ? SOURCE_SECRET_HOST_CHANGED : secretRequired.value ? SOURCE_SECRET_NEW : SOURCE_SECRET_KEEP))
 // What is still missing is never a silent disabled button: it is said in a line beside Save, and Save (pressed too early) marks each field.
 const problems = computed(() => sourceProblems(props.modelValue, secretRequired.value))
 const attempted = ref(false)
 const nudge = ref(0)
-const CONNECTION_FIELDS = ["name", "url", "header", "secret", "cert"]
+const CONNECTION_FIELDS = ["name", "url", "header", "token", "secret", "cert"]
 const connectionErrors = computed(() => {
   if (!attempted.value) return undefined
   const text = (field: string) => problems.value.find((p) => p.field === field)?.text
-  return { name: text("name"), url: text("url"), header: text("header"), secret: text("secret"), cert: text("cert") }
+  return { name: text("name"), url: text("url"), header: text("header"), token: text("token"), secret: text("secret"), cert: text("cert") }
 })
+// A new, blank form offers the known services; once one is picked its help line (where to make the key, what reaches where) stays above.
+const offerPresets = computed(() => !editing.value && !!props.presets?.length && blankForm(props.modelValue))
+const preset = computed(() => props.presets?.find((p) => p.id === props.modelValue.preset))
+const pick = (p: SourcePreset) => {
+  emit("update:modelValue", formOfPreset(p))
+  connectionOpen.value = true
+}
 const needed = computed(() => stillNeeded(problems.value))
 function trySave() {
   if (props.saving) return
@@ -88,6 +99,12 @@ const showSave = computed(() => props.dirty || !editing.value)
       </div>
     </header>
 
+    <SourcePresets v-if="offerPresets" :presets="presets ?? []" @pick="pick" />
+    <Callout v-if="preset && !editing" :title="preset.title" data-test="source-preset-help">
+      <p class="m-0">{{ preset.key_help }} <a :href="preset.key_url" target="_blank" rel="noopener noreferrer" class="text-accent underline" :aria-label="sourcePresetKeyLink(preset.title)" data-test="source-preset-key">{{ SOURCE_PRESET_KEY_LINK }} ↗</a></p>
+      <p v-if="preset.note" class="m-0 mt-1 text-muted">{{ preset.note }}</p>
+    </Callout>
+    <Callout v-if="current?.key_ends_soon" tone="warning" :title="SOURCE_KEY_ENDS_SOON_TITLE" data-test="source-key-ends-soon">{{ SOURCE_KEY_ENDS_SOON_BODY }}</Callout>
     <TrustFindings v-if="current" :findings="current.findings" />
     <IdleNote v-if="current" kind="source" :name="current.name" />
     <SourceWatches v-if="current" :source="current" />

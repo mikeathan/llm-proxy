@@ -12,6 +12,17 @@ type DashboardBoard struct {
 	ID    string          `json:"id"`
 	Name  string          `json:"name"`
 	Cards []DashboardCard `json:"cards"`
+	// Sections group the cards into named sections of columns (a board is sections of columns of cards). Cards stay one flat list in
+	// order; a card's Section and Column say where it sits, and its order in the list is its order in its column. A board without
+	// sections is stored as it always was; the screen reads it as one section.
+	Sections []DashboardSection `json:"sections,omitempty"`
+}
+
+// DashboardSection is a titled row of columns. Columns are widths on the grid of twelve (1 to 4 of them, each at least 3, adding to 12).
+type DashboardSection struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Columns []int  `json:"columns"`
 }
 
 // DashboardCard is one card on a board, in order. Cols is its width in a grid of twelve columns and Rows its height in rows.
@@ -20,6 +31,9 @@ type DashboardCard struct {
 	ID   string `json:"id"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
+	// Section and Column place the card on a board that has sections (Column counts from 0); both are empty on a board without.
+	Section string `json:"section,omitempty"`
+	Column  int    `json:"column,omitempty"`
 	// Canvas names the workspace file a pinned canvas card (an id starting "canvas-") draws. Any other card has none.
 	Canvas *DashboardCanvas `json:"canvas,omitempty"`
 }

@@ -151,7 +151,7 @@ const fix = () => current.value && ask(fixSourcePrompt(current.value, m.tested.v
           <SourceDetail
             :key="selected" v-model="form" :current="current" :dirty="dirty" :saving="m.saving.value" :testing="m.testing.value" :test="m.test.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"
             @save="submit" @discard="discard" @cancel="back" @test="m.testForm(form, $event)" @remove="askRemove" @toggle="toggle"
-            :template-busy="templates.busy.value" @add-template="templates.add"
+            :template-busy="templates.busy.value" :presets="m.answer.value?.presets ?? []" @add-template="templates.add"
           />
           <div v-if="failedFix" class="mt-3 flex flex-wrap items-center gap-2" data-test="source-fix-row">
             <BaseButton variant="secondary" size="sm" data-test="source-fix" @click="fix">{{ PANEL_FIX }}</BaseButton>

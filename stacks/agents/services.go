@@ -27,7 +27,8 @@ func (s *Stack) Services(ctx context.Context) ([]stacksdk.Service, error) {
 	}
 	for _, src := range set.Sources {
 		sv := sourceService(src, set.SourcesOff)
-		sv.Panel = !set.PanelsOff && sv.Status == stacksdk.ServiceReady
+		// A source kept for panels only is offered no chat step, a panel draft included (ADR-0146).
+		sv.Panel = !set.PanelsOff && sv.Status == stacksdk.ServiceReady && !src.PanelsOnly
 		sv.IdleDays = s.use.idleDays(kindSource, src.Name, s.now())
 		if t.reader != nil {
 			markCut(&sv, t.reader.States(src))
@@ -86,6 +87,11 @@ func sourceService(src sources.Source, off bool) stacksdk.Service {
 		sv.Status, sv.Problem = stacksdk.ServiceOff, "switched off"
 	case src.Validate() != nil:
 		sv.Status, sv.Problem = stacksdk.ServiceFailing, "it needs a fix before it can be read, such as a read to add"
+	}
+	if src.PanelsOnly {
+		// Kept for panels only (ADR-0146): the chat is shown no tool and no read of it, so no next step offers one.
+		sv.Tool = ""
+		return sv
 	}
 	for _, rd := range src.Reads {
 		if len(sv.Parts) == stacksdk.MaxServiceParts {

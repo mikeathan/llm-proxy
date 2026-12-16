@@ -21,7 +21,7 @@ export function useHttpSources() {
   async function load(): Promise<void> {
     try {
       const next = await SourcesService.list()
-      answer.value = { enabled: next.enabled, sources: next.sources ?? [] }
+      answer.value = { enabled: next.enabled, sources: next.sources ?? [], presets: next.presets ?? [] }
       error.value = ''
     } catch (e) {
       error.value = errorMessage(e, 'The HTTP sources could not be read.')

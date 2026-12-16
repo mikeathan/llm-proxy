@@ -55,9 +55,16 @@ func (t panelTemplate) matches(path string) bool {
 	return path == t.ReadPath
 }
 
-// panelTemplatesFor lists the usual panels this source can have now.
-func panelTemplatesFor(src sources.Source) []templateOffer {
+// offersFor is what the source's screen offers: its usual panels, then a panel of the picked values of each read no usual panel covers.
+func offersFor(src sources.Source) []templateOffer {
+	usual, covered := usualPanels(src)
+	return append(usual, readPanelsFor(src, covered)...)
+}
+
+// usualPanels lists the usual panels this source can have now, and the reads they cover.
+func usualPanels(src sources.Source) ([]templateOffer, map[string]bool) {
 	var out []templateOffer
+	covered := map[string]bool{}
 	for _, tpl := range panelTemplates {
 		for _, rd := range src.Reads {
 			if !tpl.matches(pathOnly(rd.Path)) {
@@ -73,6 +80,7 @@ func panelTemplatesFor(src sources.Source) []templateOffer {
 			if at < 0 {
 				continue
 			}
+			covered[rd.Name] = true
 			args, _ := json.Marshal(map[string]string{sources.ReadArg: rd.Name})
 			out = append(out, templateOffer{ID: tpl.ID, Title: tpl.Title, Panel: panels.Panel{
 				Title: tpl.Title,
@@ -83,6 +91,30 @@ func panelTemplatesFor(src sources.Source) []templateOffer {
 			}})
 			break
 		}
+	}
+	return out, covered
+}
+
+// readPanelsFor offers, for each read with picked values, a panel of those values: one number piece each (a number piece writes text as text), in
+// the order they were picked, at most panels.MaxPieces. It is what a source kept for panels only (ADR-0146) needs to reach the dashboard without a
+// chat, and it shows only what the owner tested and picked, so nothing is guessed. Its refresh follows the source's own floor.
+func readPanelsFor(src sources.Source, covered map[string]bool) []templateOffer {
+	var out []templateOffer
+	every := max(panels.DefaultEvery, src.Every)
+	for _, rd := range src.Reads {
+		if len(rd.Fields) == 0 || covered[rd.Name] {
+			continue
+		}
+		args, _ := json.Marshal(map[string]string{sources.ReadArg: rd.Name})
+		title := src.Name + " " + rd.Name
+		p := panels.Panel{ID: "read-" + src.Name + "-" + rd.Name, Title: title, Every: every}
+		for i, f := range rd.Fields[:min(len(rd.Fields), panels.MaxPieces)] {
+			p.Pieces = append(p.Pieces, panels.Piece{Kind: panels.KindNumber, Title: f.Label, Tool: sources.ToolName(src.Name), Args: args, Path: "values[" + strconv.Itoa(i) + "].value"})
+		}
+		if len(p.ID) > panels.MaxIDLen {
+			p.ID = ""
+		}
+		out = append(out, templateOffer{ID: "read-" + rd.Name, Title: title, Panel: p})
 	}
 	return out
 }

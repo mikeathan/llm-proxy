@@ -16,9 +16,10 @@ import { useAskPanel } from "../../../composables/ui/useAskPanel"
 import { useLastWorkspace } from "../../../composables/ui/useLastWorkspace"
 import { formatRelativeTime, formatAbsoluteTime } from "../../../utils/format/time"
 import { errorMessage } from "../../../utils/errors"
-import { DASHBOARD_PANEL_ACTIONS } from "../../../constants/dashboard"
+import { DASHBOARD_CARD_ARRANGE, DASHBOARD_PANEL_ACTIONS } from "../../../constants/dashboard"
+import { useConfirm } from "../../../composables/ui/useConfirm"
 import {
-  PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT, PANEL_SETTINGS_SAVED, panelDeleted,
+  LAST_PIECE_CONFIRM, PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT, PANEL_SETTINGS_SAVED, PIECE_REMOVE_FAILED, panelDeleted, pieceRemoved,
 } from "../../../constants/panels"
 import type { PanelRefresh } from "../../../types/panels"
 
@@ -34,6 +35,8 @@ const actions = inject(DASHBOARD_PANEL_ACTIONS, null)
 const undo = useUndoOffer()
 const toast = useToast()
 const cardSize = useCardSize()
+const arrange = inject(DASHBOARD_CARD_ARRANGE, ref(false))
+const { confirm } = useConfirm()
 const narrow = computed(() => cardSize.value === "xs")
 
 // Fix is in the settings, beside Delete, so the card's face stays as it is: it appears only when a piece shows a problem, and it puts a sentence
@@ -84,6 +87,33 @@ async function saveRefresh() {
     busy.value = false
   }
 }
+// Remove one part (the board in Edit): the saved panel without that piece, at once, with an Undo on the notice; no dialog. A panel needs at least one
+// piece, so the last one asks before it deletes the panel. The view's piece i is the saved piece i, whatever order they are drawn in.
+async function removePiece(index: number) {
+  const current = def.value
+  const piece = current?.pieces[index]
+  if (!current || !piece || busy.value) return
+  if (current.pieces.length <= 1) {
+    if (await confirm({ ...LAST_PIECE_CONFIRM, type: "warning" })) await deletePanel()
+    return
+  }
+  const next = { ...current, pieces: current.pieces.filter((_, k) => k !== index) }
+  busy.value = true
+  try {
+    await undo.around("panel", current.id, async () => {
+      try {
+        await PanelsService.change(next)
+        await reloadAll()
+        return true
+      } catch (err) {
+        toast.error(errorMessage(err, PIECE_REMOVE_FAILED))
+        return false
+      }
+    }, pieceRemoved(piece.title), reloadAll)
+  } finally {
+    busy.value = false
+  }
+}
 const canFix = computed(() => !!def.value && !!view.value && isFailing(view.value) && !!lastWorkspace.value)
 function fix() {
   if (!def.value) return
@@ -125,7 +155,7 @@ async function deletePanel() {
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
     <template v-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
-      <PanelPieces :pieces="view.pieces">
+      <PanelPieces :pieces="view.pieces" :removable="arrange && !!def" @remove="removePiece">
         <template #piece-extra="{ piece, index }"><PieceWatch v-if="def && !piece.problem" placement="face" :piece="def.pieces[index]" :view="piece" /></template>
       </PanelPieces>
       <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />

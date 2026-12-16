@@ -115,22 +115,6 @@ export function pollMs(p: Pick<PanelDef, 'every' | 'manual'>): number | null {
   return Math.max(p.every ?? DEFAULT_EVERY, MIN_EVERY) * 1000
 }
 
-/** The SVG polyline points of a line chart in a w × h box: x evenly spaced in order, y scaled to the values' own range (a flat line sits in the middle). */
-export function chartPoints(points: readonly PanelPoint[], w: number, h: number): string {
-  if (points.length === 0) return ''
-  const ys = points.map((p) => p.y)
-  const lo = Math.min(...ys)
-  const hi = Math.max(...ys)
-  const span = hi - lo
-  const step = points.length > 1 ? w / (points.length - 1) : 0
-  return points
-    .map((p, i) => {
-      const y = span === 0 ? h / 2 : h - ((p.y - lo) / span) * h
-      return `${round(i * step)},${round(y)}`
-    })
-    .join(' ')
-}
-
 const round = (n: number) => Math.round(n * 10) / 10
 
 /** The longest a piece's arguments are shown; the rest is cut with an ellipsis. */
@@ -235,36 +219,12 @@ export function numericColumns(rows: readonly string[][], keys: readonly (readon
   })
 }
 
-/** The last, lowest and highest value of a chart, and whether there are enough points to draw a line (two); null with no points. */
-export function chartSummary(points: readonly PanelPoint[]): { last: number; min: number; max: number; line: boolean } | null {
-  if (!points.length) return null
-  const ys = points.map((p) => p.y)
-  return { last: ys[ys.length - 1]!, min: Math.min(...ys), max: Math.max(...ys), line: points.length >= 2 }
-}
-
 /** Text cut at a word within max characters, with an ellipsis, and whether it was cut; short text is returned as it is. */
 export function clampedText(text: string, max: number): { text: string; clipped: boolean } {
   if (text.length <= max) return { text, clipped: false }
   const cut = text.slice(0, max)
   const at = cut.lastIndexOf(' ')
   return { text: (at > max / 2 ? cut.slice(0, at) : cut).trimEnd() + '…', clipped: true }
-}
-
-/**
- * What a chart's frame says: its first and last x (a time shortened to day and hour; none when x is only the point's number, which tells a
- * reader nothing) and where the last value sits from the top, 0 to 1, so the card can mark it. null under two points: nothing to frame.
- */
-export function chartAxis(points: readonly PanelPoint[]): { first: string; last: string; lastY: number } | null {
-  if (points.length < 2) return null
-  const ys = points.map((p) => p.y)
-  const lo = Math.min(...ys)
-  const span = Math.max(...ys) - lo
-  const lastY = span === 0 ? 0.5 : 1 - (points[points.length - 1]!.y - lo) / span
-  if (points.every((p, i) => p.x === i)) return { first: '', last: '', lastY }
-  const label = (x: string | number): string => {
-    return (typeof x === 'string' ? readableTime(x)?.text : undefined) ?? String(x)
-  }
-  return { first: label(points[0]!.x), last: label(points[points.length - 1]!.x), lastY }
 }
 
 /**
@@ -292,3 +252,103 @@ export function textTime(value: string): string | null {
   const ms = Date.parse(text)
   return Number.isNaN(ms) ? null : new Date(ms).toISOString()
 }
+
+// How a card reads (the cards redesign, P1): the readings first, then what needs room; stats in even rows; a missing cell is a dash.
+// Text longer than this takes the card's full width: a sentence in a 150 px reading column is a tall, thin strip.
+const LONG_TEXT_CHARS = 60
+const MAX_STAT_COLUMNS = 4
+const STAT_COLUMNS_OF_FIVE_OR_SIX = 3
+
+/** Whether a piece is a long sentence, which takes the whole width and reads after the charts and lists rather than among the readings. */
+export const isLongText = (p: Pick<PieceView, 'kind' | 'value'>): boolean => p.kind === 'text' && (p.value?.length ?? 0) > LONG_TEXT_CHARS
+
+const READING_GROUP: Record<PieceKind, number> = { number: 0, status: 0, text: 0, chart: 1, image: 1, list: 2, table: 3 }
+const LONG_TEXT_GROUP = 4
+
+/**
+ * The order a card draws its pieces in, as the indexes of the saved pieces: readings (numbers, statuses, short text), then charts, lists, tables,
+ * then long text; the saved order is kept inside each group. A piece keeps its own index for its watch and its sort, whatever its place on screen.
+ */
+export function displayOrder(pieces: readonly Pick<PieceView, 'kind' | 'value'>[]): number[] {
+  const group = (p: Pick<PieceView, 'kind' | 'value'>) => (isLongText(p) ? LONG_TEXT_GROUP : READING_GROUP[p.kind])
+  return pieces.map((p, i) => ({ i, g: group(p) })).sort((a, b) => a.g - b.g || a.i - b.i).map((x) => x.i)
+}
+
+/** How many columns a row of `count` readings has: all of them up to four, three for five or six (3 + 2, 3 + 3, never one alone), else four. */
+export function statColumns(count: number): number {
+  if (count <= MAX_STAT_COLUMNS) return Math.max(count, 1)
+  return count <= 6 ? STAT_COLUMNS_OF_FIVE_OR_SIX : MAX_STAT_COLUMNS
+}
+
+/** A table cell as drawn: a dash when empty; a number with a long decimal to two places; whole numbers and text as they came (a year is not "2,024"). */
+export function cellText(cell: string, key: number | null | undefined): string {
+  if (cell === '') return '—'
+  return typeof key === 'number' && Number.isFinite(key) && !Number.isInteger(key) ? readingNumber(key) : cell
+}
+
+// A usable chart (P3): a rounded axis, points as shares of the plot (so the dot, the line and the crosshair share one box), labelled times, the nearest point.
+const TARGET_TICK_COUNT = 3
+const MAX_TICKS = 6
+const FLAT_SPREAD = 0.1
+const TICK_DECIMALS = 10
+
+/** The y axis for values from lo to hi: round numbers (1, 2, 5 times a power of ten) that cover the data, about three of them. */
+export function niceTicks(lo: number, hi: number): { lo: number; hi: number; ticks: number[] } {
+  if (lo === hi) {
+    const pad = Math.abs(lo) * FLAT_SPREAD || 1
+    return { lo: lo - pad, hi: hi + pad, ticks: [lo] }
+  }
+  const raw = (hi - lo) / (TARGET_TICK_COUNT - 1)
+  const power = 10 ** Math.floor(Math.log10(raw))
+  const mantissa = raw / power
+  let step = (mantissa <= 1 ? 1 : mantissa <= 2 ? 2 : mantissa <= 5 ? 5 : 10) * power
+  while ((Math.ceil(hi / step) - Math.floor(lo / step)) + 1 > MAX_TICKS) step *= 2
+  const first = Math.floor(lo / step)
+  const last = Math.ceil(hi / step)
+  const clean = (n: number) => Number(n.toFixed(TICK_DECIMALS))
+  return { lo: clean(first * step), hi: clean(last * step), ticks: Array.from({ length: last - first + 1 }, (_, i) => clean((first + i) * step)) }
+}
+
+/**
+ * Where a chart's points sit: x and y as shares of the plot (0 to 1, y from the top), the y axis, and the line and the area as points on a
+ * 100 by 100 box. null under two points: there is nothing to draw a line through.
+ */
+export function chartGeometry(points: readonly PanelPoint[]): { xs: number[]; ys: number[]; axis: ReturnType<typeof niceTicks>; line: string; area: string } | null {
+  if (points.length < 2) return null
+  const ys = points.map((p) => p.y)
+  const axis = niceTicks(Math.min(...ys), Math.max(...ys))
+  const span = axis.hi - axis.lo
+  const xs = points.map((_, i) => i / (points.length - 1))
+  const down = ys.map((y) => (span === 0 ? 0.5 : 1 - (y - axis.lo) / span))
+  const at = (x: number, y: number) => `${round(x * 100)},${round(y * 100)}`
+  const line = xs.map((x, i) => at(x, down[i]!)).join(' ')
+  return { xs, ys: down, axis, line, area: `${line} ${at(1, 1)} ${at(0, 1)}` }
+}
+
+const label = (x: string | number): { text: string; title: string } => {
+  const t = typeof x === 'string' ? readableTime(x) : null
+  return t ?? { text: String(x), title: String(x) }
+}
+
+/** One point's x as words: a time as day and clock, anything else as it is; the title carries the long form. */
+export const pointLabel = label
+
+/**
+ * The labels under a chart's x axis: the first, middle and last point (the first and last when there are only two), each with its place
+ * on the axis; null when x is only the point number, which tells a reader nothing.
+ */
+export function xLabels(points: readonly PanelPoint[]): { text: string; title: string; at: number }[] | null {
+  if (points.length < 2 || points.every((p, i) => p.x === i)) return null
+  const last = points.length - 1
+  const picks = last >= 2 ? [0, Math.round(last / 2), last] : [0, last]
+  return picks.map((i) => ({ ...label(points[i]!.x), at: i / last }))
+}
+
+/** The point nearest a place on the plot (0 at the left, 1 at the right), kept inside the series. */
+export function nearestPoint(share: number, count: number): number {
+  if (count <= 1) return 0
+  return Math.min(count - 1, Math.max(0, Math.round(share * (count - 1))))
+}
+
+/** The only addresses a picture part is drawn from: a data address of a type the server accepts (the same list as `rasterType` in stacks/agents/panels). */
+export const isPictureAddress = (image: string | undefined): image is string => !!image && /^data:image\/(png|jpeg|gif|webp);base64,/.test(image)

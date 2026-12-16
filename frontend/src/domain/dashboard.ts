@@ -1,7 +1,8 @@
-import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, PRESET_COLS } from '../constants/dashboard'
+import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, PRESET_COLUMNS } from '../constants/dashboard'
 import { STACK_IDS } from '../types/stacks'
 import { isPanelCard } from './panels'
 import { isCanvasCard } from './canvas'
+import { setColumnsEverywhere, settleBoard } from './dashboardSections'
 import type { CardSpot, DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardPreset, DashboardRows, DashboardSource, DashboardTab } from '../types/dashboard'
 
 // The dashboard's layout rules, as pure functions: each takes a layout (or a board's cards) and returns a new one, so the
@@ -89,16 +90,6 @@ export function putBack(layout: DashboardLayout, spots: readonly CardSpot[]): Da
   )
 }
 
-/** Moves the card at `from` to `to` (an index in the same list). Out-of-range or equal indexes change nothing. */
-export function moveCard(layout: DashboardLayout, boardId: string, from: number, to: number): DashboardLayout {
-  return replaceCards(layout, boardId, (cards) => {
-    if (from === to || from < 0 || to < 0 || from >= cards.length || to >= cards.length) return cards
-    const [moved] = cards.splice(from, 1)
-    cards.splice(to, 0, moved!)
-    return cards
-  })
-}
-
 /** Adds a card at the end, at its own default size. A card already on the board, or a board at its limit, changes nothing. */
 export function addCard(layout: DashboardLayout, boardId: string, card: DashboardPlacement): DashboardLayout {
   return replaceCards(layout, boardId, (cards) => (cards.length >= MAX_CARDS_PER_BOARD || cards.some((c) => c.id === card.id) ? cards : [...cards, { ...card }]))
@@ -116,10 +107,46 @@ export const isOnBoard = (layout: DashboardLayout, boardId: string, cardId: stri
 export function applyPreset(layout: DashboardLayout, boardId: string, preset: DashboardPreset): DashboardLayout {
   if (preset === 'default') {
     const t = templateOf(boardId)
-    return t ? replaceBoard(layout, boardId, (b) => ({ ...b, cards: clone(t.cards) })) : layout
+    // The shipped cards carry no places, so the board reads as sections again from them (sections are dropped here, not kept empty).
+    return t ? replaceBoard(layout, boardId, ({ sections: _gone, ...b }) => ({ ...b, cards: clone(t.cards) })) : layout
   }
-  const cols = PRESET_COLS[preset]
-  return replaceCards(layout, boardId, (cards) => cards.map((c) => ({ ...c, cols, rows: 1 })))
+  const widths = PRESET_COLUMNS[preset]
+  return editBoard(layout, boardId, (b) => {
+    const columned = setColumnsEverywhere(b, widths)
+    return { ...columned, cards: columned.cards.map((c) => ({ ...c, rows: 1 })) }
+  })
+}
+
+/** Which preset a board is in: the shipped arrangement (no sections, the shipped cards), or the same columns in every section with every card one row tall. */
+export function presetOf(board: DashboardBoard): DashboardPreset | 'custom' {
+  const t = templateOf(board.id)
+  if (!board.sections?.length) {
+    const same = !!t && t.cards.length === board.cards.length && t.cards.every((c, i) => c.id === board.cards[i]!.id && c.cols === board.cards[i]!.cols && c.rows === board.cards[i]!.rows)
+    return same ? 'default' : 'custom'
+  }
+  if (board.cards.some((c) => c.rows !== 1)) return 'custom'
+  const found = (Object.keys(PRESET_COLUMNS) as (keyof typeof PRESET_COLUMNS)[]).find((p) => board.sections!.every((s) => s.columns.length === PRESET_COLUMNS[p].length && s.columns.every((w, i) => w === PRESET_COLUMNS[p][i])))
+  return found ?? 'custom'
+}
+
+/** Applies a board edit (the pure functions of dashboardSections). The layout is returned as it was when the edit changed nothing. */
+export function editBoard(layout: DashboardLayout, boardId: string, edit: (b: DashboardBoard) => DashboardBoard): DashboardLayout {
+  const current = layout.boards.find((b) => b.id === boardId)
+  if (!current) return layout
+  const next = edit(current)
+  return next === current ? layout : replaceBoard(layout, boardId, () => next)
+}
+
+/**
+ * Gives every card of a board that has sections a place (a card added, pinned or put back arrives without one). A card on a board with no sections names
+ * none (a card put back after its board went back to Default still carries the place it had).
+ */
+export const settleLayout = (layout: DashboardLayout): DashboardLayout => ({ boards: layout.boards.map(settledBoard) })
+
+function settledBoard(b: DashboardBoard): DashboardBoard {
+  if (b.sections?.length) return settleBoard(b)
+  if (!b.cards.some((c) => c.section !== undefined || c.column !== undefined)) return b
+  return { ...b, cards: b.cards.map((c) => { const plain = { ...c }; delete plain.section; delete plain.column; return plain }) }
 }
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, MAX_BOARD_NAME) || 'board'

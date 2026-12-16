@@ -84,4 +84,7 @@ export function canvasKindOfFile(name: string): CanvasKind | null {
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.bmp', '.ico']
 
 /** True for a raster image file the server serves raw (the server's table also lists .svg, which is a canvas here and still text to edit). */
+/** The pictures a dashboard image card accepts (the server keeps the same list: `ImageSuffixes` in core/dashboard); svg is its own kind. */
+const PINNABLE_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp']
+export const isPinnableImageFile = (name: string): boolean => PINNABLE_IMAGE_EXTENSIONS.some((e) => name.toLowerCase().endsWith(e))
 export const isRasterImageFile = (name: string): boolean => IMAGE_EXTENSIONS.some((e) => name.toLowerCase().endsWith(e))

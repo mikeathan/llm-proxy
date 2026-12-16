@@ -3,8 +3,8 @@ import { DashboardService } from '../../services/dashboard/dashboardService'
 import { DispatcherService } from '../../services/automation/dispatcherService'
 import { KNOWN_CARD_IDS } from '../../components/dashboard/cardRegistry'
 import { useToast } from '../useToast'
-import { canvasPinPath, canvasPlacement, withCanvasCard } from '../../domain/canvas'
-import { reconcile } from '../../domain/dashboard'
+import { canvasPinPath, canvasPlacement, imagePlacement, withCanvasCard } from '../../domain/canvas'
+import { reconcile, settleLayout } from '../../domain/dashboard'
 import { CANVAS_PINNED_TOAST, CANVAS_PIN_FAILED, CANVAS_PIN_FULL } from '../../constants/canvas'
 import { errorMessage } from '../../utils/errors'
 import type { CanvasSource } from '../../types/canvas'
@@ -39,7 +39,8 @@ export function usePinCanvas(workspace: () => string) {
       const path = canvasPinPath(key, canvas.kind)
       await DispatcherService.writeWorkspaceFile(ws, path, canvas.source)
       try {
-        await DashboardService.save(next.layout)
+        // A board with sections needs every card in one: the pin arrives without a place.
+        await DashboardService.save(settleLayout(next.layout))
       } catch (err) {
         await DispatcherService.deleteWorkspacePath(ws, path).catch(() => undefined)
         throw err
@@ -52,5 +53,24 @@ export function usePinCanvas(workspace: () => string) {
       return false
     }
   }
-  return { pin }
+  /** Pins a picture file the workspace already holds: nothing is written, the card keeps the file's reference. True when it was pinned. */
+  async function pinImage(ws: string, file: string): Promise<boolean> {
+    try {
+      const stored = await DashboardService.layout()
+      const layout = reconcile({ boards: stored.boards ?? [] }, KNOWN_CARD_IDS)
+      const next = withCanvasCard(layout, imagePlacement(newKey(), ws, file))
+      if (!next.ok) {
+        toast.error(CANVAS_PIN_FULL)
+        return false
+      }
+      await DashboardService.save(settleLayout(next.layout))
+      toast.success(CANVAS_PINNED_TOAST)
+      canvasPinCount.value++
+      return true
+    } catch (err) {
+      toast.error(errorMessage(err, CANVAS_PIN_FAILED))
+      return false
+    }
+  }
+  return { pin, pinImage }
 }
