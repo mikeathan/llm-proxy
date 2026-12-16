@@ -36,10 +36,11 @@ var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 // workspacePattern is the id rule every workspace route applies.
 var workspacePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 
-// allowedCols are the widths the grid offers (S, M, M+, L, Full on a grid of twelve columns); allowedRows the heights.
+// allowedCols are the widths the grid offers (S, M, M+, L, Full on a grid of twelve columns); allowedRows the heights: 1 Normal, 2 Tall,
+// 3 Extra tall and -1 Compact. Compact is not 0, so a card sent with no rows at all (which decodes as 0) is still refused, not made compact.
 var (
 	allowedCols = map[int]bool{3: true, 4: true, 6: true, 8: true, 12: true}
-	allowedRows = map[int]bool{1: true, 2: true}
+	allowedRows = map[int]bool{-1: true, 1: true, 2: true, 3: true}
 )
 
 // canvasSuffixes: a canvas card's file must end as its kind says, so a card cannot point a diagram at some other file.
@@ -99,6 +100,9 @@ func normalise(d models.Dashboard) models.Dashboard {
 	return out
 }
 
+// allowedSpacing is the room between a board's cards; empty is normal.
+var allowedSpacing = map[string]bool{"": true, "tight": true, "roomy": true}
+
 func invalid(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
 }
@@ -125,6 +129,9 @@ func validate(d models.Dashboard) error {
 		}
 		if err := validateSections(b); err != nil {
 			return err
+		}
+		if !allowedSpacing[b.Spacing] {
+			return invalid("board %q has a spacing of %q; the board offers tight, normal (empty) or roomy", b.ID, b.Spacing)
 		}
 		canvases += countCanvases(b)
 	}
@@ -181,7 +188,7 @@ func validateCards(b models.DashboardBoard) error {
 			return invalid("card %q has a width of %d columns; the grid offers 3, 4, 6, 8 or 12", c.ID, c.Cols)
 		}
 		if !allowedRows[c.Rows] {
-			return invalid("card %q has a height of %d rows; the grid offers 1 or 2", c.ID, c.Rows)
+			return invalid("card %q has a height of %d rows; the grid offers -1 (compact), 1, 2 or 3", c.ID, c.Rows)
 		}
 		if err := validateCanvas(c); err != nil {
 			return err

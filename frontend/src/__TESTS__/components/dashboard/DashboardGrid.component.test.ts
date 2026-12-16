@@ -20,7 +20,7 @@ const sectioned = (): DashboardBoard => ({
   cards: [
     { id: 'a', cols: 4, rows: 1, section: 'main', column: 0 },
     { id: 'b', cols: 4, rows: 2, section: 'main', column: 0 },
-    { id: 'c', cols: 4, rows: 1, section: 'main', column: 1 },
+    { id: 'c', cols: 4, rows: 3, section: 'main', column: 1 },
   ],
 })
 
@@ -80,6 +80,16 @@ describe('DashboardGrid sections', () => {
     w.unmount()
   })
 
+  it('sets one gap for the cards, sections and dividers from the board\'s spacing', () => {
+    const normal = harness(false)
+    expect(normal.w.get('[data-test="dashboard-grid"]').attributes('style')).toContain('--dash-gap: 1rem')
+    normal.w.unmount()
+    const roomy = harness(false, { ...sectioned(), spacing: 'roomy' })
+    expect(roomy.w.get('[data-test="dashboard-grid"]').attributes('data-spacing')).toBe('roomy')
+    expect(roomy.w.get('[data-test="dashboard-grid"]').attributes('style')).toContain('--dash-gap: 1.75rem')
+    roomy.w.unmount()
+  })
+
   it('shows the empty state for a board with no cards while reading', () => {
     const { w } = harness(false, { id: 'network', name: 'Network', cards: [] })
     expect(w.text()).toContain('This board is empty')
@@ -98,24 +108,55 @@ describe('DashboardGrid sections', () => {
 })
 
 describe('DashboardGrid arranging', () => {
-  it('moves a card one place at a time inside its column and keeps focus on the button that was pressed', async () => {
+  it('moves a card with the arrow keys on its grip: up and down in its column, left and right to the column beside it, focus staying on the grip', async () => {
     const { w, ids } = harness()
-    await w.get('[data-test="card-a"] [data-test="card-inspect"]').trigger('click')
-    await w.get('[data-move="later"]').trigger('click')
+    const grip = (id: string) => w.get(`[data-test="card-${id}"] [data-test="card-grip"]`)
+    await grip('a').trigger('keydown', { key: 'ArrowDown' })
+    await nextTick()
     await nextTick()
     expect(ids('main', 0)).toEqual(['b', 'a'])
-    // Reached the end of the column: "later" is disabled and focus moved to "earlier" so the keyboard is not stranded.
-    expect((w.get('[data-move="later"]').element as HTMLButtonElement).disabled).toBe(true)
-    expect(document.activeElement).toBe(w.get('[data-move="earlier"]').element)
+    expect(document.activeElement).toBe(grip('a').element)
+    // At the end of its column nothing moves.
+    await grip('a').trigger('keydown', { key: 'ArrowDown' })
+    expect(ids('main', 0)).toEqual(['b', 'a'])
+    await grip('a').trigger('keydown', { key: 'ArrowRight' })
+    await nextTick()
+    await nextTick()
+    expect(ids('main', 1)).toEqual(['c', 'a'])
+    expect(w.get('[data-test="move-announcement"]').text()).toBe('Card a moved to Garden, column 2, position 2')
+    // Right of the last column of a section is the next section.
+    await grip('a').trigger('keydown', { key: 'ArrowRight' })
+    await nextTick()
+    expect(ids('other', 0)).toEqual(['a'])
     w.unmount()
   })
 
-  it('does not make the cell draggable as a whole, only its grip; and a tall card is a class (a minimum height)', () => {
+  it('edits one card on its own from its pencil, until Done or a press outside it, while the board reads', async () => {
+    const { w } = harness(false)
+    expect(w.find('[data-test="card-controls"]').exists()).toBe(false)
+    await w.get('[data-test="card-a"] [data-test="card-edit"]').trigger('click')
+    await nextTick()
+    expect(w.findAll('[data-test="card-controls"]')).toHaveLength(1)
+    expect(w.get('[data-card-id="a"]').classes()).toContain('dash-cell--editing')
+    expect(document.activeElement).toBe(w.get('[data-test="card-a"] [data-test="card-grip"]').element)
+    await w.get('[data-test="card-done"]').trigger('click')
+    await nextTick()
+    expect(w.find('[data-test="card-controls"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.get('[data-test="card-a"] [data-test="card-edit"]').element)
+    await w.get('[data-test="card-b"] [data-test="card-edit"]').trigger('click')
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(w.find('[data-test="card-controls"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('does not make the cell draggable as a whole, only its grip; and a tall or extra tall card is a class (a minimum height)', () => {
     const { w } = harness()
     const cells = w.findAll('.dash-cell')
     expect(cells.some((c) => c.attributes('draggable') === 'true')).toBe(false)
     expect(w.findAll('[data-drag-grip]')).toHaveLength(3)
     expect(cells.map((c) => c.classes('dash-cell--tall'))).toEqual([false, true, false])
+    expect(cells.map((c) => c.classes('dash-cell--extra-tall'))).toEqual([false, false, true])
     w.unmount()
   })
 })
@@ -207,7 +248,7 @@ describe('DashboardGrid dragging by the grip', () => {
 
   it('does not start from the card itself, only from its grip', async () => {
     const { w, events } = harness()
-    await w.get('[data-test="card-a"] [data-test="card-open"]').trigger('pointerdown', { clientX: 5, clientY: 5, button: 0 })
+    await w.get('[data-test="card-a"] h2').trigger('pointerdown', { clientX: 5, clientY: 5, button: 0 })
     pointer('pointermove', 600, 390)
     pointer('pointerup', 600, 390)
     expect(events['move-to']).toBeUndefined()
@@ -293,38 +334,22 @@ describe('DashboardGrid dividers and sections', () => {
 })
 
 describe('DashboardGrid keyboard focus', () => {
-  it('keeps the inspector open, and the key on its Move button, when the card moves to another column and is built again; and says where it went', async () => {
-    const { w, ids } = harness()
-    await w.get('[data-test="card-c"] [data-test="card-inspect"]').trigger('click')
-    await w.get('[data-test="card-move-to"]').trigger('click')
-    await w.get('[data-slot="main|0"]').trigger('click')
-    await nextTick()
-    await nextTick()
-    expect(ids('main', 0)).toEqual(['a', 'b', 'c'])
-    expect(document.activeElement).toBe(w.get('[data-test="card-move-to"]').element)
-    expect(w.get('[data-test="card-inspector"]').attributes('aria-label')).toContain('Settings for')
-    expect(w.get('[data-test="move-announcement"]').text()).toBe('Card c moved to Garden, column 1, position 3')
-    w.unmount()
-  })
-
   it.each([
     ['a card in the middle', 'b', 'c'],
     ['the last card', 'c', 'b'],
-  ])('puts focus on a neighbour\'s Edit button after %s is removed from the inspector', async (_name, removed, focused) => {
+  ])('puts focus on a neighbour\'s grip after %s is removed', async (_name, removed, focused) => {
     const { w } = harness()
-    await w.get(`[data-test="card-${removed}"] [data-test="card-inspect"]`).trigger('click')
-    await w.get('[data-test="card-remove"]').trigger('click')
+    await w.get(`[data-test="card-${removed}"] [data-test="card-remove"]`).trigger('click')
     await nextTick()
     await nextTick()
     expect(w.find(`[data-test="card-${removed}"]`).exists()).toBe(false)
-    expect(document.activeElement).toBe(w.get(`[data-test="card-${focused}"] [data-test="card-inspect"]`).element)
+    expect(document.activeElement).toBe(w.get(`[data-test="card-${focused}"] [data-test="card-grip"]`).element)
     w.unmount()
   })
 
   it('puts focus on the board itself when the only card is removed, so it does not fall to the page', async () => {
     const { w } = harness(true, { id: 'network', name: 'Network', sections: [{ id: 'main', name: 'Garden', columns: [12] }], cards: [{ id: 'a', cols: 4, rows: 1, section: 'main', column: 0 }] })
-    await w.get('[data-test="card-a"] [data-test="card-inspect"]').trigger('click')
-    await w.get('[data-test="card-remove"]').trigger('click')
+    await w.get('[data-test="card-a"] [data-test="card-remove"]').trigger('click')
     await nextTick()
     await nextTick()
     expect(document.activeElement).toBe(w.get('[data-test="dashboard-grid"]').element)

@@ -105,7 +105,7 @@ func TestGet_ReportsAnUnreadableStore(t *testing.T) {
 
 func TestPut_StoresAValidLayoutAndReturnsIt(t *testing.T) {
 	st := &memStore{}
-	in := models.Dashboard{Boards: []models.DashboardBoard{board("home", "Home", card("host-health", 4, 1), card("radar", 8, 2))}}
+	in := models.Dashboard{Boards: []models.DashboardBoard{board("home", "Home", card("host-health", 4, 1), card("radar", 8, 2), card("clock", 4, -1), card("map", 12, 3))}}
 	got, err := New(st).Put(in)
 	if err != nil {
 		t.Fatalf("Put() error = %v", err)
@@ -149,7 +149,9 @@ func TestPut_RefusesWhatCannotBeADashboard(t *testing.T) {
 		"duplicate card on a board": {Boards: []models.DashboardBoard{board("home", "Home", card("x", 4, 1), card("x", 4, 1))}},
 		"width not offered":         {Boards: []models.DashboardBoard{board("home", "Home", card("x", 5, 1))}},
 		"width zero":                {Boards: []models.DashboardBoard{board("home", "Home", card("x", 0, 1))}},
-		"height not offered":        {Boards: []models.DashboardBoard{board("home", "Home", card("x", 4, 3))}},
+		"height not offered":        {Boards: []models.DashboardBoard{board("home", "Home", card("x", 4, 4))}},
+		"height zero (no rows sent)": {Boards: []models.DashboardBoard{board("home", "Home", card("x", 4, 0))}},
+		"spacing not offered":       {Boards: []models.DashboardBoard{spaced(board("home", "Home"), "huge")}},
 	}
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -162,6 +164,22 @@ func TestPut_RefusesWhatCannotBeADashboard(t *testing.T) {
 				t.Fatalf("a refused layout must not be stored, got %+v", st.d)
 			}
 		})
+	}
+}
+
+func spaced(b models.DashboardBoard, spacing string) models.DashboardBoard {
+	b.Spacing = spacing
+	return b
+}
+
+func TestPut_KeepsTheSpacingOfABoard(t *testing.T) {
+	st := &memStore{}
+	in := models.Dashboard{Boards: []models.DashboardBoard{spaced(board("home", "Home"), "tight"), spaced(board("radio", "Radio"), "roomy"), board("agents", "Agents")}}
+	if _, err := New(st).Put(in); err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	if got := []string{st.d.Boards[0].Spacing, st.d.Boards[1].Spacing, st.d.Boards[2].Spacing}; got[0] != "tight" || got[1] != "roomy" || got[2] != "" {
+		t.Fatalf("spacing = %q, want tight, roomy and normal (empty)", got)
 	}
 }
 

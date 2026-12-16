@@ -52,13 +52,21 @@ describe('PanelBuilder', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('opens a saved panel on the source and read its first piece reads, and reads it at once', async () => {
+    const { w } = await mountBuilder({ panelId: 'today' })
+    expect((w.get('[data-test="builder-source"]').element as HTMLSelectElement).value).toBe('garmin')
+    expect(SourcesService.test).toHaveBeenCalledWith({ name: 'garmin', read: 'today' })
+    expect(w.get('[data-test="builder-read-item"][data-read="today"]').attributes('aria-current')).toBe('true')
+  })
+
   it('reads a source once, adds the values clicked as pieces that read the answer, previews them and saves the panel on Home', async () => {
     const { w, router } = await mountBuilder({ panelId: 'new', source: 'garmin', read: 'week' })
     await w.get('[data-test="builder-read-item"][data-read="week"]').trigger('click')
     await flushPromises()
     expect(SourcesService.test).toHaveBeenCalledWith({ name: 'garmin', read: 'week' })
 
-    await w.get('[data-test="answer-table-toggle"]').trigger('click')
+    // A list of objects opens as a table.
+    expect(w.get('[data-test="answer-table-toggle"]').attributes('aria-pressed')).toBe('true')
     await w.findAll('[data-test="answer-cell"]')[4]!.trigger('click') // row 2, totalSteps
     await w.get('[data-test="answer-column-chart"]').trigger('click') // totalSteps, by calendarDate
     const pieces = w.findAll('[data-test="builder-piece"]')
@@ -99,7 +107,6 @@ describe('PanelBuilder', () => {
     // Opening another read keeps the pieces already picked, and its first value joins them.
     await w.get('[data-test="builder-read-item"][data-read="week"]').trigger('click')
     await flushPromises()
-    await w.get('[data-test="answer-table-toggle"]').trigger('click')
     await w.findAll('[data-test="answer-cell"]')[1]!.trigger('click')
     expect(w.findAll('[data-test="builder-piece-origin"]').map((o) => o.text())).toEqual(['garmin · today', 'garmin · week'])
     expect(w.get('[data-test="builder-read-item"][data-read="today"]').text()).toContain('1 picked')

@@ -21,6 +21,33 @@ export function shortText(value: unknown, max: number): string {
   return text.length > max ? text.slice(0, max - 1) + '…' : text
 }
 
+/** A value as the explorer writes it: text without quotes, a number as the service sent it (an id or a time is not grouped), nothing as a dash. */
+export function plainText(value: unknown, max: number): string {
+  const text = value === null || value === undefined ? '—' : typeof value === 'string' ? value : isPlain(value) ? String(value) : shortText(value, max)
+  return text.length > max ? text.slice(0, max - 1) + '…' : text
+}
+
+const PREVIEW_NUMBERS = 2
+const PREVIEW_MAX = 64
+const counted = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`)
+
+/**
+ * One short line for a folded list or object, so the items of a list can be told apart without opening each: an object's first text (a date,
+ * a name) and its first plain numbers by key; otherwise how many items or fields it holds.
+ */
+export function previewOf(value: unknown): string {
+  if (Array.isArray(value)) return counted(value.length, 'item', 'items')
+  if (!isObject(value)) return plainText(value, PREVIEW_MAX)
+  const entries = Object.entries(value).filter(([k]) => nameableKey(k))
+  if (!entries.length) return 'empty'
+  const text = entries.find(([, v]) => typeof v === 'string' && v !== '')
+  const numbers = entries.filter(([, v]) => typeof v === 'number' || typeof v === 'boolean').slice(0, PREVIEW_NUMBERS)
+  const parts = [...(text ? [plainText(text[1], 32)] : []), ...numbers.map(([k, v]) => `${k} ${String(v)}`)]
+  if (!parts.length) return counted(entries.length, 'field', 'fields')
+  const line = parts.join(' · ')
+  return line.length > PREVIEW_MAX ? line.slice(0, PREVIEW_MAX - 1) + '…' : line
+}
+
 /** The plain values whose key or text holds the question, with the path to pick each, under base ('' on a source, 'answer' in the builder). */
 export function searchAnswer(answer: unknown, question: string, base = ''): AnswerHit[] {
   const q = question.trim().toLowerCase()

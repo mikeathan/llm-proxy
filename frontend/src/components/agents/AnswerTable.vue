@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import { childPath } from "../../domain/sources"
-import { shortText } from "../../domain/answerExplorer"
+import { plainText } from "../../domain/answerExplorer"
 import { EXPLORER_AS_CHART, EXPLORER_AS_LIST, EXPLORER_MORE, explorerMoreLeft, explorerColumnActions } from "../../constants/panels"
 import type { AnswerColumnPick, AnswerTableShape } from "../../types/panels"
 
@@ -52,7 +52,7 @@ const asList = (col: string) => emit("column", { list: props.path, column: col, 
                 type="button" :aria-pressed="isPicked(i, c)" :aria-label="isPicked(i, c) ? `Unpick ${cellPath(i, c)}` : `Pick ${cellPath(i, c)}`"
                 :class="['block w-full min-h-8 whitespace-nowrap px-1.5 text-left hover:bg-surface-active focus-visible:outline-none focus-visible:ring-2', isPicked(i, c) ? 'bg-surface-active text-state-success' : 'text-secondary']"
                 data-test="answer-cell" @click="toggle(i, c)"
-              >{{ r[c] === undefined ? "" : shortText(r[c], MAX_CELL) }}<template v-if="isPicked(i, c)"> ✓</template></button>
+              >{{ r[c] === undefined ? "" : plainText(r[c], MAX_CELL) }}<template v-if="isPicked(i, c)"> ✓</template></button>
             </td>
           </tr>
         </tbody>

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
+import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 import type { DashboardLayout } from '../src/types/dashboard'
 
 // A board is sections of columns of cards (plan dashboard-cards-redesign P4, ADR-0144). The data is invented in the shape of the owner's Garden, Weather, Fuel and
@@ -27,8 +27,8 @@ const LAYOUT: DashboardLayout = {
   }],
 }
 
-async function open(page: import('@playwright/test').Page) {
-  await mockAdminApi(page, { answers: { '/dashboard': LAYOUT, '/panels': PANELS } })
+async function open(page: import('@playwright/test').Page, layout: DashboardLayout = LAYOUT) {
+  await mockAdminApi(page, { answers: { '/dashboard': layout, '/panels': PANELS } })
   await page.route('**/panels/data?id=*', (route) => route.fulfill({ json: DATA[new URL(route.request().url()).searchParams.get('id') ?? ''] }))
   const saves: DashboardLayout[] = []
   await page.route('**/admin/api/dashboard', async (route) => {
@@ -41,6 +41,19 @@ async function open(page: import('@playwright/test').Page) {
   for (const id of ['garden', 'weather', 'fuel', 'today']) await expect(page.locator(`[data-test="card-panel-${id}"] [data-test="panel-card"]`)).toHaveAttribute('data-state', 'ready')
   return saves
 }
+// The spacing comes from the server with the board, and every later edit keeps it.
+test('a board read with roomy spacing shows it, and an unrelated edit saves it again', async ({ page }) => {
+  const saves = await open(page, { boards: [{ ...LAYOUT.boards[0]!, spacing: 'roomy' }] })
+  await expect(page.locator('[data-test="dashboard-grid"]')).toHaveAttribute('data-spacing', 'roomy')
+  const [a, b] = await Promise.all(['garden', 'weather'].map(async (id) => (await page.locator(`[data-test="card-panel-${id}"]`).boundingBox())!))
+  if (page.viewportSize()!.width >= 768) expect(b!.x - (a!.x + a!.width)).toBeGreaterThan(24) // 1.75 rem, not the normal 1 rem
+  await page.locator('[data-test="arrange"]').click()
+  await page.locator('[data-section="outside"] [data-test="section-name"]').fill('Garden')
+  await page.locator('[data-section="outside"] [data-test="section-name"]').press('Tab')
+  await expect.poll(() => saves.length).toBe(1)
+  expect(saves[0]!.boards[0]!.spacing).toBe('roomy')
+})
+
 const place = (saves: DashboardLayout[], id: string) => {
   const c = saves[saves.length - 1]!.boards[0]!.cards.find((x) => x.id === id)!
   return [c.section, c.column]
@@ -66,8 +79,16 @@ test('sections read as titled rows of columns, cards in their columns, and nothi
 
 // A mouse drag in steps (the drag starts after a few pixels and follows the pointer).
 async function dragTo(page: Page, from: Locator, to: Locator, where: (box: { x: number; y: number; width: number; height: number }) => [number, number], hold?: () => Promise<void>) {
-  await from.scrollIntoViewIfNeeded()
-  const box = (await from.boundingBox())!
+  // The grip goes to the middle of the window: at an edge the drag scrolls the page by itself, and the target box would be stale. A smooth scroll
+  // may still be running, so it is measured once it has stopped moving.
+  await from.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  let box = (await from.boundingBox())!
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(50)
+    const now = (await from.boundingBox())!
+    if (now.y === box.y) break
+    box = now
+  }
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2 + 12, { steps: 3 })
@@ -190,68 +211,87 @@ test('a section is added, named, given columns, moved and removed from its heade
   await page.locator('[data-section="' + added.id + '"] [data-test="section-name"]').press('Tab')
   await expect.poll(() => saves.length).toBe(2)
   expect(saves[1]!.boards[0]!.sections![2]!.name).toBe('Later')
-  // Move to puts a card in the new section (the keyboard and phone way).
-  await page.locator('[data-test="card-panel-today"] [data-test="card-inspect"]').click()
-  await page.locator('[data-test="card-inspector"] [data-test="card-move-to"]').click()
-  await page.locator(`[data-test="move-picker"] [data-slot="${added.id}|0"]`).click()
-  await expect.poll(() => saves.length).toBe(3)
+  // The arrow keys on a card's grip put it in the new section (the keyboard way): right moves it to the column after, across sections.
+  const grip = page.locator('[data-test="card-panel-today"] [data-test="card-grip"]')
+  for (let i = 0; i < 6 && place(saves, 'panel-today')?.[0] !== added.id; i++) {
+    const before = saves.length
+    await grip.press('ArrowRight')
+    await expect.poll(() => saves.length).toBe(before + 1)
+  }
   expect(place(saves, 'panel-today')).toEqual([added.id, 0])
-  // Removing a section hands its cards to the section before it (the dock is put away first: it would cover the header on a phone).
-  await page.locator('[data-test="inspector-done"]').click()
+  // Removing a section hands its cards to the section before it.
   await page.locator('[data-section="' + added.id + '"] [data-test="section-menu"]').click()
   await page.locator('[data-test="section-remove"]').click()
-  await expect.poll(() => saves.length).toBe(4)
-  expect(saves[3]!.boards[0]!.sections!.map((s) => s.id)).toEqual(['outside', 'day'])
+  const removedAt = saves.length - 1
+  await expect.poll(() => saves[saves.length - 1]!.boards[0]!.sections!.length).toBe(2)
+  expect(saves[saves.length - 1]!.boards[0]!.sections!.map((s) => s.id)).toEqual(['outside', 'day'])
+  expect(removedAt).toBeGreaterThan(1)
   expect(place(saves, 'panel-today')).toEqual(['day', 1])
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'dashboard-sections-edit', true)
 })
 
-// The Normal / Tall buttons: Tall makes a card taller and Normal puts it back, on a phone as much as on a wide screen (the tall rule once sat in a desktop-only media query).
-test('Tall makes a card taller and Normal puts it back, on every screen width; the card stays in view above the inspector', async ({ page }, info) => {
+// The − and + buttons in a card's header step it through four heights (Compact caps its body, Extra tall raises the minimum), on a phone as much as on a wide screen (the tall rule once sat in a
+// desktop-only media query). The card is edited on its own from its pencil, without editing the board, and Done gives focus back to the pencil.
+test('the pencil edits one card: + and − step it through Compact, Normal, Tall and Extra tall on every screen width, and Done ends it', async ({ page }, info) => {
   const saves = await open(page)
-  await page.locator('[data-test="arrange"]').click()
   const garden = page.locator('[data-test="card-panel-garden"]')
-  const dock = page.locator('[data-test="card-inspector"]')
   const height = async () => (await garden.boundingBox())!.height
+  await expect(garden.locator('[data-test="card-open"]')).toHaveAttribute('href', /panels/)
+  // The title is the only way to the card's page: on a phone it is a full touch target, as the arrow it replaced was.
+  if (info.project.name !== 'desktop') {
+    await expectTapArea(garden.locator('[data-test="card-open"]'))
+    await expectTapArea(garden.locator('[data-test="card-edit"]'))
+  }
+  await garden.locator('[data-test="card-edit"]').click()
+  await expect(garden.locator('[data-test="card-controls"]')).toBeVisible()
+  // Measured once the card is edited: its header holds more buttons, which may wrap on a phone.
   const normal = await height()
-  await garden.locator('[data-test="card-inspect"]').click()
-  await expect(dock).toBeVisible()
-  // The card keeps its width and place while it is edited: the dock is outside the board and sits below the card's top.
-  const bar = (await dock.boundingBox())!
-  const board = (await page.locator('[data-test="dashboard-grid"]').boundingBox())!
-  if (info.project.name === 'desktop') expect(bar.x).toBeGreaterThanOrEqual(Math.round(board.x) - 1) // under the board, not the sidebar; a phone has no sidebar
-  await expect.poll(async () => (await garden.boundingBox())!.y).toBeLessThan(bar.y - 60)
-  await dock.locator('[aria-label="Height of Garden"] button', { hasText: 'Tall' }).click()
+  await expect(page.locator('[data-test="card-controls"]')).toHaveCount(1) // only this card
+  await expect(page.locator('[data-test="dashboard-toolbar"]')).toHaveCount(0)
+  await lookAt(page, info, 'dashboard-card-edit', true)
+  await garden.locator('[data-test="card-taller"]').click()
   await expect.poll(height).toBeGreaterThan(normal + 40)
   expect(saves[saves.length - 1]!.boards[0]!.cards.find((c) => c.id === 'panel-garden')!.rows).toBe(2)
-  await dock.locator('[aria-label="Height of Garden"] button', { hasText: 'Normal' }).click()
+  // A step further is Extra tall, taller again; then back down past Normal to Compact, whose body is capped (it scrolls) while its header controls stay in view.
+  const tall = await height()
+  await garden.locator('[data-test="card-taller"]').click()
+  await expect.poll(height).toBeGreaterThan(tall + 40)
+  await expect(garden.locator('[data-test="card-taller"]')).toBeDisabled()
+  expect(saves[saves.length - 1]!.boards[0]!.cards.find((c) => c.id === 'panel-garden')!.rows).toBe(3)
+  await garden.locator('[data-test="card-shorter"]').click()
+  await garden.locator('[data-test="card-shorter"]').click()
   await expect.poll(height).toBeLessThanOrEqual(normal)
-  await dock.locator('[data-test="inspector-done"]').click()
-  await expect(dock).toBeHidden()
-  await expect(garden.locator('[data-test="card-inspect"]')).toBeFocused()
+  await garden.locator('[data-test="card-shorter"]').click()
+  await expect(garden.locator('[data-test="card-height"]')).toHaveText('Compact')
+  await expect(garden.locator('[data-test="card-shorter"]')).toBeDisabled()
+  expect(saves[saves.length - 1]!.boards[0]!.cards.find((c) => c.id === 'panel-garden')!.rows).toBe(-1)
+  expect((await garden.locator('[data-test="card-body"]').boundingBox())!.height).toBeLessThanOrEqual(12 * 16 + 1)
+  await expect(garden.locator('[data-test="card-done"]')).toBeInViewport()
+  await expect(garden.locator('[data-test="card-grip"]')).toBeInViewport()
+  await garden.locator('[data-test="card-taller"]').click()
+  await expect(garden.locator('[data-test="card-height"]')).toHaveText('Normal')
+  await expectNoSidewaysScroll(page)
+  await garden.locator('[data-test="card-done"]').click()
+  await expect(garden.locator('[data-test="card-controls"]')).toHaveCount(0)
+  await expect(garden.locator('[data-test="card-edit"]')).toBeFocused()
 })
 
-// A phone's dock covers most of the screen: after a move the card must still be in the part that is left.
-test('moving a card with the dock open keeps the card above the dock', async ({ page }) => {
+// A card moved with the keys is kept in view, below the sticky page header.
+test('moving a card with the grip keys keeps it in view below the header', async ({ page }) => {
   await open(page)
   await page.locator('[data-test="arrange"]').click()
   const today = page.locator('[data-test="card-panel-today"]')
-  await today.locator('[data-test="card-inspect"]').click()
-  const dock = page.locator('[data-test="card-inspector"]')
-  const bar = (await dock.boundingBox())!
-  await dock.locator('[data-test="card-move-to"]').click()
-  await page.locator('[data-test="move-picker"] [data-slot="outside|0"]').click()
-  await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
-  await dock.locator('[data-move="earlier"]').click()
-  await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(bar.y - 60)
-  // ...and it is not scrolled under the sticky page header either.
+  await today.locator('[data-test="card-grip"]').press('ArrowLeft')
+  await today.locator('[data-test="card-grip"]').press('ArrowUp')
+  await expect(today.locator('[data-test="card-grip"]')).toBeFocused()
   const headerEl = page.locator('header').first()
   await expect(headerEl).toHaveCSS('position', 'sticky')
   const header = (await headerEl.boundingBox())!
   expect(header.height).toBeGreaterThan(40)
   expect(header.height).toBeLessThan(60)
   await expect.poll(async () => (await today.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
+  await expect.poll(async () => (await today.boundingBox())!.y).toBeLessThan(page.viewportSize()!.height)
 })
 
 // A part's remove cross is hidden at rest where there is a pointer, and shown when its part is hovered or the cross is focused.
