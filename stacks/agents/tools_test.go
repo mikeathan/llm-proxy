@@ -291,7 +291,7 @@ func TestProposePanelTool_DescriptionFitsWithManyPanels(t *testing.T) {
 	for i := range saved {
 		saved[i] = panels.Panel{ID: strings.Repeat("p", 30) + string(rune('a'+i)), Title: strings.Repeat("Long title ", 10)}
 	}
-	d := proposePanelTool(saved).Description
+	d := proposePanelTool(saved, nil).Description
 	if len(d) > stacksdk.MaxDynamicToolDescription || !strings.Contains(d, "replaces") || !strings.Contains(d, "more") {
 		t.Errorf("%d bytes: %q", len(d), d)
 	}
@@ -457,7 +457,7 @@ func TestCheckSetup_ListsWhatExistsAndWhatNeedsAFix(t *testing.T) {
 			t.Errorf("panel detail lacks %s in %s", want, res.Text)
 		}
 	}
-	if _, err := (stackCaller{s}).Call(t.Context(), CheckSetupTool, nil); err == nil {
+	if _, err := (stackCaller{s: s}).Call(t.Context(), CheckSetupTool, nil); err == nil {
 		t.Error("a panel never calls check_setup")
 	}
 	if bad, _ := s.CallDynamic(t.Context(), CheckSetupTool, json.RawMessage(`{"kind":"panel","name":"nope"}`)); !bad.IsError || !strings.Contains(bad.Text, "ads") {

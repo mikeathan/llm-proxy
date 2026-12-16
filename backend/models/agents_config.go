@@ -49,6 +49,11 @@ type HTTPSourceSetting struct {
 	// CertPEM is the one certificate an https service must present (ADR-0111): public text, kept beside the address.
 	CertPEM string              `yaml:"cert_pem,omitempty" json:"cert_pem,omitempty"`
 	Reads   []SourceReadSetting `yaml:"reads,omitempty" json:"reads,omitempty"`
+	// Every is, in seconds, the least time between two requests for one read; PanelsOnly keeps the source off the chat (ADR-0146).
+	Every      int  `yaml:"every,omitempty" json:"every,omitempty"`
+	PanelsOnly bool `yaml:"panels_only,omitempty" json:"panels_only,omitempty"`
+	// Category is the heading the screen lists the source under.
+	Category string `yaml:"category,omitempty" json:"category,omitempty"`
 }
 
 // SourceReadSetting is one read of a source: its name, its path under the base address, what it answers and the values picked from it.
@@ -141,4 +146,7 @@ type ToolAuthSetting struct {
 	Kind   string `yaml:"kind,omitempty" json:"kind"`
 	Header string `yaml:"header,omitempty" json:"header,omitempty"`
 	Sealed string `yaml:"sealed,omitempty" json:"sealed,omitempty"`
+	// TokenPath and Scheme belong to a source's exchange sign-in (ADR-0146): where the key is traded for a token, and the word before the key.
+	TokenPath string `yaml:"token_path,omitempty" json:"token_path,omitempty"`
+	Scheme    string `yaml:"scheme,omitempty" json:"scheme,omitempty"`
 }

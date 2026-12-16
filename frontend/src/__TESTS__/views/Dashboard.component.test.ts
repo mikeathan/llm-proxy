@@ -35,10 +35,11 @@ import DashboardView from '../../views/DashboardView.vue'
 import { resetAlertsUnread } from '../../composables/newsroom/useAlertsUnread'
 import { resetBriefUnread } from '../../composables/newsroom/useBriefUnread'
 import { ROUTE_NAMES } from '../../types/routes'
+import { useToast } from '../../composables/useToast'
 
 const empty = { template: '<div />' }
 async function show(path = '/dashboard') {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/dashboard', name: ROUTE_NAMES.dashboard, component: DashboardView }, { path: '/:rest(.*)*', component: empty }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/dashboard', name: ROUTE_NAMES.dashboard, component: DashboardView }, { path: '/agents/:tab?', name: ROUTE_NAMES.agents, component: empty }, { path: '/:rest(.*)*', component: empty }] })
   await router.push(path)
   const w = mount(DashboardView, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
@@ -134,31 +135,33 @@ describe('DashboardView', () => {
     expect(current(w)).toEqual(['Radio'])
   })
 
-  it('arranges: making a card two rows tall saves the layout and the board reads Custom', async () => {
+  it('edits one card from its pencil while reading: taller saves the layout, Done ends it', async () => {
     service.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'reminders', cols: 4, rows: 1 }] }] })
     const { w } = await open()
-    await w.get('[data-test="arrange"]').trigger('click')
-    await w.get('[data-test="card-host-health"] [data-test="card-inspect"]').trigger('click')
-    const group = w.get('[aria-label="Height of Host health"]')
-    await group.findAll('button').find((b) => b.text() === 'Tall')!.trigger('click')
+    await w.get('[data-test="card-host-health"] [data-test="card-edit"]').trigger('click')
+    expect(w.find('[data-test="dashboard-toolbar"]').exists()).toBe(false)
+    await w.get('[data-test="card-host-health"] [data-test="card-taller"]').trigger('click')
     await flushPromises()
     expect(service.save).toHaveBeenCalledTimes(1)
     const saved = service.save.mock.calls[0]![0] as DashboardLayout
     expect(saved.boards[0]!.cards[0]).toEqual({ id: 'host-health', cols: 12, rows: 2 })
-    expect((w.get('[data-test="layout-select"]').element as HTMLSelectElement).value).toBe('custom')
+    await w.get('[data-test="card-done"]').trigger('click')
+    expect(w.find('[data-test="card-controls"]').exists()).toBe(false)
   })
 
-  it('arranges: a card moves to another column with Move to, and the saved layout keeps its place', async () => {
+  it('takes a card off the board from its header, with an Undo that puts it back', async () => {
     service.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'assistant-recent', cols: 4, rows: 1 }] }] })
     const { w } = await open()
     await w.get('[data-test="arrange"]').trigger('click')
-    await w.get('[data-test="card-host-health"] [data-test="card-inspect"]').trigger('click')
-    await w.get('[data-test="card-move-to"]').trigger('click')
-    await w.get('[data-slot="section-2|0"]').trigger('click')
+    await w.get('[data-test="card-assistant-recent"] [data-test="card-remove"]').trigger('click')
     await flushPromises()
-    const saved = service.save.mock.calls[0]![0] as DashboardLayout
-    expect(saved.boards[0]!.sections).toEqual([{ id: 'main', name: '', columns: [12] }, { id: 'section-2', name: '', columns: [12] }])
-    expect(saved.boards[0]!.cards.map((c) => [c.id, c.section, c.column])).toEqual([['assistant-recent', 'section-2', 0], ['host-health', 'section-2', 0]])
+    expect(w.find('[data-test="card-assistant-recent"]').exists()).toBe(false)
+    const all = useToast().toasts.value
+    const toast = all[all.length - 1]!
+    expect(toast.message).toContain('was taken off this board')
+    toast.action!.run()
+    await flushPromises()
+    expect(w.find('[data-test="card-assistant-recent"]').exists()).toBe(true)
   })
 
   it('arranges: adds a named section and drops a card in it', async () => {
@@ -169,9 +172,8 @@ describe('DashboardView', () => {
     const names = w.findAll('[data-test="section-name"]')
     await names[2]!.setValue('Garden')
     await flushPromises()
-    await w.get('[data-test="card-assistant-recent"] [data-test="card-inspect"]').trigger('click')
-    await w.get('[data-test="card-move-to"]').trigger('click')
-    await w.get('[data-slot="section-3|0"]').trigger('click')
+    // Right from the last column of the second section is the new third one.
+    await w.get('[data-test="card-assistant-recent"] [data-test="card-grip"]').trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
     const saved = service.save.mock.calls[service.save.mock.calls.length - 1]![0] as DashboardLayout
     expect(saved.boards[0]!.sections!.map((s) => s.name)).toEqual(['', '', 'Garden'])
@@ -182,19 +184,24 @@ describe('DashboardView', () => {
   it('reads with only Edit in the head, and editing shows the board controls with Done', async () => {
     const { w } = await open()
     expect(w.get('[data-test="arrange"]').text()).toBe('Edit')
-    for (const id of ['dashboard-toolbar', 'layout-select', 'add-card', 'add-board']) expect(w.find(`[data-test="${id}"]`).exists()).toBe(false)
+    for (const id of ['dashboard-toolbar', 'arrange-choices', 'spacing', 'add-card', 'add-board', 'card-controls']) expect(w.find(`[data-test="${id}"]`).exists()).toBe(false)
     await w.get('[data-test="arrange"]').trigger('click')
     expect(w.get('[data-test="arrange"]').text()).toBe('Done')
-    for (const id of ['dashboard-toolbar', 'layout-select', 'add-card', 'add-board']) expect(w.find(`[data-test="${id}"]`).exists()).toBe(true)
+    for (const id of ['dashboard-toolbar', 'arrange-choices', 'spacing', 'add-card', 'add-board', 'card-controls']) expect(w.find(`[data-test="${id}"]`).exists()).toBe(true)
   })
 
-  it('re-flows the board from the layout menu and can put it back', async () => {
+  it('arranges every section in the columns of an icon, sets the spacing, and goes back to as shipped', async () => {
     const { w } = await open()
     await w.get('[data-test="arrange"]').trigger('click')
-    await w.get('[data-test="layout-select"]').setValue('one-column')
+    // This test knows fewer cards than Home ships, so its Home is not the shipped one until it is put back.
+    expect(w.get('[data-test="arrange-shipped"]').attributes('aria-pressed')).toBe('false')
+    await w.get('[data-test="arrange-one"]').trigger('click')
     expect((saved(0) as DashboardLayout).boards[0]!.sections!.map((x) => x.columns)).toEqual([[12]])
-    await w.get('[data-test="reset-board"]').trigger('click')
-    expect((w.get('[data-test="layout-select"]').element as HTMLSelectElement).value).toBe('default')
+    expect(w.get('[data-test="arrange-one"]').attributes('aria-pressed')).toBe('true')
+    await w.get('[data-test="spacing"]').findAll('button').find((b) => b.text() === 'Roomy')!.trigger('click')
+    expect(w.get('[data-test="dashboard-grid"]').attributes('data-spacing')).toBe('roomy')
+    await w.get('[data-test="arrange-shipped"]').trigger('click')
+    expect(w.get('[data-test="arrange-shipped"]').attributes('aria-pressed')).toBe('true')
   })
 
   it('adds a blank board and opens it', async () => {
@@ -356,8 +363,8 @@ describe('DashboardView', () => {
       await w.get('[data-test="arrange"]').trigger('click')
       expect(w.find('[data-test="dashboard-toolbar"]').exists()).toBe(true)
       expect(w.find('[data-test="add-card"]').exists()).toBe(false)
-      expect(w.find('[data-test="layout-select"]').exists()).toBe(false)
-      expect(w.find('[data-test="reset-board"]').exists()).toBe(false)
+      expect(w.find('[data-test="arrange-choices"]').exists()).toBe(false)
+      expect(w.find('[data-test="spacing"]').exists()).toBe(false)
     })
 
     it('dots Brief while a brief waits unread and Feed while alerts do, and the Newsroom tab says both', async () => {

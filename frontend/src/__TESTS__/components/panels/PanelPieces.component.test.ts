@@ -130,7 +130,7 @@ describe('PanelPieces', () => {
     expect(mount(PanelPieces, { props: { pieces } }).find('[data-test="piece-remove"]').exists()).toBe(false)
     const w = mount(PanelPieces, { props: { pieces, removable: true } })
     const buttons = w.findAll('[data-test="piece-remove"]')
-    expect(buttons.map((b) => b.attributes('aria-label'))).toEqual(['Remove N', 'Remove T'])
+    expect(buttons.map((b) => b.attributes('aria-label'))).toEqual(['Remove N from the panel (everywhere it is shown)', 'Remove T from the panel (everywhere it is shown)'])
     await buttons[0]!.trigger('click')
     expect(w.emitted('remove')).toEqual([[1]])
   })

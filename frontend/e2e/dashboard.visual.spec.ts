@@ -67,36 +67,36 @@ test('Network is one tab with five sub-tabs, and the overview answers "is it all
   }
 })
 
-test('arranging: a layout re-flows the board into columns, and the board offers to be put back', async ({ page }, testInfo) => {
+test('arranging: a column icon re-flows the board into columns, and As shipped puts it back', async ({ page }, testInfo) => {
   await mockAdminApi(page, { answers: { '/netaudit/overview': OVERVIEW, '/metrics': METRICS, '/dashboard': { boards: [] } } })
   await page.goto('dashboard?board=host')
   await expect(page.locator('[data-test="host-health-card"]')).toBeVisible() // the cards load as they are first shown
-  // Every control that changes the board waits behind Edit; the layout menu is for wide screens (a phone shows every card full width).
+  // Every control that changes the board waits behind Edit; the column icons are for wide screens (a phone shows every card full width).
   await page.locator('[data-test="arrange"]').click()
   await expect(page.locator('[data-test="arrange"]')).toHaveText('Done')
+  await expect(page.locator('[data-test="arrange-shipped"]')).toHaveAttribute('aria-pressed', 'true')
   if (testInfo.project.name === 'desktop') {
-    await page.locator('[data-test="layout-select"]').selectOption('two-columns')
-    await expect(page.locator('[data-test="reset-board"]')).toBeVisible()
+    await page.locator('[data-test="arrange-two"]').click()
+    await expect(page.locator('[data-test="arrange-two"]')).toHaveAttribute('aria-pressed', 'true')
     const [a, b] = await page.locator('[data-section-column]').all()
     expect((await a!.boundingBox())?.y).toBe((await b!.boundingBox())?.y) // two columns side by side
     expect((await a!.boundingBox())!.x).toBeLessThan((await b!.boundingBox())!.x)
   } else {
-    await expect(page.locator('[data-test="layout-select"]')).toBeHidden()
-    await page.locator('[data-test="card-inspect"]').first().click()
-    await page.locator('[data-test="card-remove"]').click()
-    await expect(page.locator('[data-test="reset-board"]')).toBeVisible()
+    await expect(page.locator('[data-test="arrange-two"]')).toBeHidden()
+    await page.locator('[data-test="card-remove"]').first().click()
   }
+  await expect(page.locator('[data-test="arrange-shipped"]')).toHaveAttribute('aria-pressed', 'false')
+  // Every card holds its own actions in its header while the board is edited.
   await expect(page.locator('[data-test="card-controls"]').first()).toBeVisible()
-  await page.locator('[data-test="card-inspect"]').first().click()
-  await expect(page.locator('[data-test="card-remove"]')).toBeVisible()
+  await expect(page.locator('[data-test="card-remove"]').first()).toBeVisible()
   await lookAt(page, testInfo, 'dashboard-arrange', true)
   await expectNoSidewaysScroll(page)
-  await page.locator('[data-test="reset-board"]').click()
-  await expect(page.locator('[data-test="reset-board"]')).toHaveCount(0)
+  await page.locator('[data-test="arrange-shipped"]').click()
+  await expect(page.locator('[data-test="arrange-shipped"]')).toHaveAttribute('aria-pressed', 'true')
 })
 
-// Real layout, so happy-dom cannot stand in: making one card taller must not change a card in the next column, and "Move to" puts a card in another column.
-test('arranging on a wide screen: a taller card never stretches the card in the next column, and Move to changes the column', async ({ page }, testInfo) => {
+// Real layout, so happy-dom cannot stand in: making one card taller must not change a card in the next column, and the arrow keys on a grip put a card in another column.
+test('arranging on a wide screen: a taller card never stretches the card in the next column, and the grip keys change the column', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the columns stack on a phone')
   const layout = { boards: [{ id: 'host', name: 'Host', sections: [{ id: 'main', name: '', columns: [6, 6] }], cards: [
     { id: 'running-now', cols: 6, rows: 1, section: 'main', column: 0 }, { id: 'recent-runs', cols: 6, rows: 1, section: 'main', column: 1 },
@@ -120,17 +120,15 @@ test('arranging on a wide screen: a taller card never stretches the card in the 
   }
   const before = await settled('recent-runs')
   const own = card('running-now')
-  await own.locator('[data-test="card-inspect"]').click()
-  const dock = page.locator('[data-test="card-inspector"]')
-  await dock.locator('[aria-label="Height of Running now"] button', { hasText: 'Tall' }).click()
+  await own.locator('[data-test="card-taller"]').click()
   await expect.poll(async () => (await box('running-now')).height).toBeGreaterThan(400)
   expect((await box('recent-runs')).height).toBe(before.height)
-  await dock.locator('[aria-label="Height of Running now"] button', { hasText: 'Normal' }).click()
-  // Move to: the card goes to the other column, under the one that is there.
+  await own.locator('[data-test="card-shorter"]').click()
+  // The arrow key on the grip: the card goes to the other column, under the one that is there.
   const at = await box('running-now')
-  await dock.locator('[data-test="card-move-to"]').click()
-  await page.locator('[data-test="move-picker"] [data-slot="main|1"]').click()
+  await own.locator('[data-test="card-grip"]').press('ArrowRight')
   await expect.poll(async () => (await box('running-now')).x).toBeGreaterThan(at.x + 200)
+  await expect(page.locator('[data-test="card-running-now"] [data-test="card-grip"]')).toBeFocused()
   expect((await box('running-now')).y).toBeGreaterThan((await box('recent-runs')).y)
 })
 

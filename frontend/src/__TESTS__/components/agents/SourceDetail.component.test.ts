@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, RouterLinkStub } from '@vue/test-utils'
 import { ref } from 'vue'
 import SourceDetail from '../../../components/agents/SourceDetail.vue'
 import { blankSourceForm, formOf } from '../../../domain/sources'
@@ -22,10 +22,11 @@ function mountDetail(props: { form?: Partial<Form>; current?: HttpSource; dirty?
   const model = ref<Form>({ ...(props.current ? formOf(props.current) : blankSourceForm()), ...props.form })
   const w = mount(SourceDetail, {
     props: {
-      modelValue: model.value, current: props.current, dirty: props.dirty ?? false, saving: false, testing: false, test: props.test ?? null, testedRead: props.testedRead ?? '', error: '', presets: props.presets,
+      modelValue: model.value, current: props.current, dirty: props.dirty ?? false, saving: false, testing: false, testingRead: '',
+      results: props.test && props.testedRead ? { [props.testedRead]: props.test } : {}, testedRead: props.testedRead ?? '', error: '', presets: props.presets,
       'onUpdate:modelValue': (f: Form) => { model.value = f; void w.setProps({ modelValue: f }) },
     },
-    global: { stubs: { Icon: true } },
+    global: { stubs: { Icon: true, RouterLink: RouterLinkStub } },
   })
   return { w, model }
 }
@@ -86,7 +87,7 @@ describe('SourceDetail', () => {
     const reads = ['a', 'b', 'c'].map((name) => ({ name, from: '', path: '/' + name, about: '', method: 'GET' as const, body: '', fields: [] }))
     const { w } = mountDetail({ form: { name: 'x', url: 'http://x', reads } })
     const tabs = w.findAll('[data-test="source-read-tab"]')
-    expect(tabs.map((t) => t.text())).toEqual(['a', 'b', 'c'])
+    expect(w.findAll('[data-test="source-read-tab-name"]').map((t) => t.text())).toEqual(['a', 'b', 'c'])
     expect((w.get('[data-test="source-read-name"]').element as HTMLInputElement).value).toBe('a')
     await tabs[2]!.trigger('click')
     expect((w.get('[data-test="source-read-name"]').element as HTMLInputElement).value).toBe('c')
@@ -126,14 +127,16 @@ describe('SourceDetail', () => {
     expect(w.emitted('save')).toBeUndefined()
   })
 
-  it('adds a value picked from the answer, with a label from its key', async () => {
+  it('adds a value picked from the answer, with a label from its key, and a second click unpicks it', async () => {
     const test: SourceTestAnswer = { ok: true, read: 'counts', answer: { MovieCount: 117, SeriesCount: 2 } }
     const { w, model } = mountDetail({ form: { name: 'jellyfin', url: 'http://x', reads: [{ name: 'counts', from: '', path: '/Items/Counts', about: '', method: 'GET' as const, body: '', fields: [] }] }, test, testedRead: 'counts' })
     const leaves = w.findAll('[data-test="answer-leaf"]')
     expect(leaves.map((l) => l.text())).toEqual([expect.stringContaining('117'), expect.stringContaining('2')])
     await leaves[0]!.trigger('click')
-    await leaves[0]!.trigger('click')
     expect(model.value.reads[0]!.fields).toEqual([{ label: 'Movie count', path: 'MovieCount', unit: '' }])
+    expect(w.findAll('[data-test="answer-picked"]')).toHaveLength(1)
+    await w.findAll('[data-test="answer-leaf"]')[0]!.trigger('click')
+    expect(model.value.reads[0]!.fields).toEqual([])
   })
 
   it('shows a warning, not a success, when a read answered without any of its values', () => {
@@ -211,15 +214,33 @@ describe('SourceDetail', () => {
     expect(w.find('[data-test="source-read-body"]').exists()).toBe(false)
   })
 
-  it('offers the usual panel of a source and adds it by its button, and hides it while the form has unsaved changes', async () => {
-    const template = { id: 'jellyfin-films', title: 'Films', panel: { id: '', title: 'Films', pieces: [{ kind: 'number' as const, title: 'Movies', tool: 'source__jellyfin', args: { read: 'counts' }, path: 'values[0].value' }] } }
-    const { w } = mountDetail({ current: saved({ templates: [template] }) })
-    const button = w.get('[data-test="source-template-add"]')
-    expect(button.text()).toBe('Add a panel: Films')
-    await button.trigger('click')
-    expect(w.emitted('add-template')?.[0]).toEqual([template])
-    const dirty = mountDetail({ current: saved({ templates: [template] }), dirty: true })
-    expect(dirty.w.find('[data-test="source-templates"]').exists()).toBe(false)
+  it('links a saved source to the panel builder, and says to save first while the form has unsaved changes', () => {
+    const { w } = mountDetail({ current: saved() })
+    const link = w.get('[data-test="source-make-panel"]').getComponent(RouterLinkStub)
+    expect(link.props('to')).toMatchObject({ query: { section: 'panels', panel: 'new', source: 'jellyfin' } })
+    const dirty = mountDetail({ current: saved(), dirty: true })
+    expect(dirty.w.get('[data-test="source-make-panel"]').text()).toBe('Save the source first, then make a panel from it.')
+  })
+
+  it('lists each read with how its last test went and tests them all on one press', async () => {
+    const test: SourceTestAnswer = { ok: true, read: 'week', asked: '/daily?start=2026-12-10', size: 2048, answer: [{ calendarDate: '2026-12-10', totalSteps: 9120 }] }
+    const reads = ['week', 'sleep'].map((name) => ({ name, from: '', path: `/${name}`, about: '', method: 'GET' as const, body: '', fields: [] }))
+    const { w } = mountDetail({ current: saved(), form: { reads }, test, testedRead: 'week' })
+    const tabs = w.findAll('[data-test="source-read-tab"]')
+    expect(tabs.map((t) => t.attributes('data-state'))).toEqual(['ok', 'untested'])
+    expect(tabs[0]!.text()).toContain('2 KB')
+    expect(w.get('[data-test="source-test-asked"]').text()).toContain('Asked /daily?start=2026-12-10')
+    await w.get('[data-test="source-test-all"]').trigger('click')
+    expect(w.emitted('test-all')).toHaveLength(1)
+  })
+
+  it('draws a list of objects as a table and picks a cell with its row', async () => {
+    const test: SourceTestAnswer = { ok: true, read: 'week', answer: [{ calendarDate: '2026-12-10', sleepingSeconds: 25000 }, { calendarDate: '2026-12-11', sleepingSeconds: 26000 }] }
+    const { w, model } = mountDetail({ form: { name: 'garmin', url: 'http://x', reads: [{ name: 'week', from: '', path: '/w', about: '', method: 'GET' as const, body: '', fields: [] }] }, test, testedRead: 'week' })
+    const cells = w.findAll('[data-test="answer-cell"]')
+    expect(cells).toHaveLength(4)
+    await cells[3]!.trigger('click')
+    expect(model.value.reads[0]!.fields).toEqual([{ label: 'Sleeping seconds', path: '[1].sleepingSeconds', unit: 's' }])
   })
 
   it('says a read may have moved and offers to find reads again, with the search already open', async () => {
@@ -250,6 +271,31 @@ describe('SourceDetail', () => {
       expect(help.get('[data-test="source-preset-key"]').attributes('rel')).toContain('noopener')
       expect(w.find('[data-test="source-exchange"]').exists()).toBe(true)
       expect(w.get('[data-test="source-date-hint"]').text()).toContain('{date:today}')
+    })
+
+    it('starts a new source with a chooser by category and shows the form only once a choice is made', async () => {
+      const { w } = mountDetail({ presets: [{ ...garmin, entry: { ...garmin.entry, category: 'health' } }] })
+      const chooser = w.get('[data-test="source-presets"]')
+      expect(chooser.text()).toContain('Health & fitness')
+      expect(w.find('[data-test="source-connection"]').exists()).toBe(false)
+      expect(w.find('[data-test="source-save-row"]').exists()).toBe(false)
+      await w.get('[data-test="source-any"]').trigger('click')
+      expect(w.find('[data-test="source-presets"]').exists()).toBe(false)
+      expect(w.find('[data-test="source-connection"]').exists()).toBe(true)
+      await w.get('[data-test="source-choose-again"]').trigger('click')
+      expect(w.find('[data-test="source-presets"]').exists()).toBe(true)
+    })
+
+    it('leaves the add from the chooser with Cancel', async () => {
+      const { w } = mountDetail({ presets: [garmin] })
+      await w.get('[data-test="source-chooser-cancel"]').trigger('click')
+      expect(w.emitted('cancel')).toHaveLength(1)
+    })
+
+    it('sets the category from the Connection section', async () => {
+      const { w, model } = mountDetail()
+      await w.get('[data-test="source-category"]').setValue('media')
+      expect(model.value.category).toBe('media')
     })
 
     it('never offers them over something typed or on a saved source', () => {

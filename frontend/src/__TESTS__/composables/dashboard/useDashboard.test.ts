@@ -36,7 +36,7 @@ describe('useDashboard', () => {
     const d = await opened()
     expect(d.boards.value.map((b) => b.id)).toEqual(BOARD_TEMPLATES.map((t) => t.id))
     expect(d.board.value?.id).toBe(HOME_BOARD_ID)
-    expect(d.preset.value).toBe('default')
+    expect(d.arrangement.value).toBe('shipped')
     expect(service.save).not.toHaveBeenCalled()
   })
 
@@ -52,7 +52,7 @@ describe('useDashboard', () => {
     const d = await opened(filledHome)
     d.resize('host-health', { cols: 6 })
     expect(d.board.value?.cards[0]?.cols).toBe(6)
-    expect(d.preset.value).toBe('custom')
+    expect(d.arrangement.value).toBe('custom')
     await flushPromises()
     expect(service.save).toHaveBeenCalledTimes(1)
     expect(service.save.mock.calls[0]![0].boards[0]!.cards[0]!.cols).toBe(6)
@@ -68,14 +68,27 @@ describe('useDashboard', () => {
     expect(useToast().toasts.value.map((t) => t.type)).toContain('error')
   })
 
-  it('applies a preset to the open board and reports it', async () => {
+  it('arranges every section of the open board in the same columns, keeps heights, and goes back to shipped', async () => {
     const d = await opened(filledHome)
-    d.setPreset('one-column')
+    d.resize('host-health', { rows: 2 })
+    d.arrangeColumns([12])
     expect(d.board.value?.sections?.map((x) => x.columns)).toEqual([[12], [12]])
-    expect(d.board.value?.cards.every((c) => c.rows === 1)).toBe(true)
-    expect(d.preset.value).toBe('one-column')
+    expect(d.board.value?.cards.find((c) => c.id === 'host-health')?.rows).toBe(2)
+    expect(d.arrangement.value).toBe('one')
+    d.setSpacing('roomy')
+    expect(d.board.value?.spacing).toBe('roomy')
     d.resetBoard()
-    expect(d.preset.value).toBe('default')
+    expect(d.arrangement.value).toBe('shipped')
+    expect(d.board.value?.spacing).toBe('roomy')
+  })
+
+  it('takes a card off the open board with an undo that puts it back in its place', async () => {
+    const d = await opened(filledHome)
+    const before = d.board.value!.cards.map((c) => c.id)
+    const undo = d.remove('recent-runs')
+    expect(d.board.value!.cards.some((c) => c.id === 'recent-runs')).toBe(false)
+    undo()
+    expect(d.board.value!.cards.map((c) => c.id)).toEqual(before)
   })
 
   // filledHome has a full-width card and two narrower: it reads as a section of one column and a section of two.
@@ -119,7 +132,7 @@ describe('useDashboard', () => {
 
   it('settles a card added to a board that has sections', async () => {
     const d = await opened(filledHome)
-    d.setPreset('two-columns')
+    d.arrangeColumns([6, 6])
     d.add({ id: 'radio-findings', cols: 4, rows: 1 })
     expect(d.board.value!.cards.find((c) => c.id === 'radio-findings')).toMatchObject({ section: 'main' })
   })

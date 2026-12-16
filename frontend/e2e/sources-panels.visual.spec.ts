@@ -24,10 +24,14 @@ const VIEW = {
 const SOURCES = {
   enabled: true,
   sources: [
-    { name: 'pihole', about: 'Ad blocker totals for today', url: 'http://pi.hole', host: 'pi.hole', enabled: true, auth_kind: 'bearer', has_secret: true,
+    { name: 'pihole', about: 'Ad blocker totals for today', url: 'http://pi.hole', host: 'pi.hole', enabled: true, auth_kind: 'bearer', has_secret: true, category: 'network',
       reads: [{ name: 'summary', path: '/api/stats/summary', fields: [{ label: 'Blocked', path: 'queries.blocked' }, { label: 'Share', path: 'queries.percent_blocked', unit: '%' }] }], tool: 'source__pihole' },
-    { name: 'home', url: 'http://homeassistant.local:8123', host: 'homeassistant.local:8123', enabled: false, auth_kind: 'none', has_secret: false,
+    { name: 'home', url: 'http://homeassistant.local:8123', host: 'homeassistant.local:8123', enabled: false, auth_kind: 'none', has_secret: false, category: 'home',
       reads: [{ name: 'states', path: '/api/states' }], tool: 'source__home' },
+    { name: 'garmin', url: 'https://personal.connectapi.garmin.com', host: 'personal.connectapi.garmin.com', enabled: true, auth_kind: 'exchange', has_secret: true, category: 'health', panels_only: true, every: 900,
+      reads: [{ name: 'today', path: '/usersummary-service/v2/dailysummaries?startDate={date:today}&endDate={date:today}' }], tool: 'source__garmin' },
+    { name: 'jellyfin', url: 'http://192.168.50.10:8096', host: '192.168.50.10:8096', enabled: true, auth_kind: 'header', auth_header: 'Authorization', has_secret: true, category: 'media',
+      reads: [{ name: 'counts', path: '/Items/Counts' }, { name: 'playing', path: '/Sessions' }], tool: 'source__jellyfin' },
   ],
 }
 const PANELS = { enabled: true, panels: [PANEL], tools: [] }
@@ -55,11 +59,14 @@ test('Agents · Tools lists the sources as a rail and opens one beside it, and k
   await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': SOURCES, '/panels': PANELS,
     '/sources/test': { ok: true, read: 'summary', answer: { queries: { blocked: 1234, percent_blocked: 12.5 } }, values: [{ label: 'Blocked', value: 1234 }, { label: 'Share', value: 12.5, unit: '%' }], sample: '{"queries":{"blocked":1234}}' } } })
   await page.goto('agents/tools?section=sources')
-  await expect(page.locator('[data-test="source-rail-item"]')).toHaveCount(2)
+  await expect(page.locator('[data-test="source-rail-item"]')).toHaveCount(4)
+  // Grouped under their category headings, in the fixed order.
+  await expect(page.locator('[data-test="source-group"] h3')).toHaveCount(4)
+  await expect(page.locator('[data-test="source-group"] h3').first()).toContainText('Health & fitness')
   // A desktop opens the first source beside the rail; a phone starts on the list alone.
   await expect(page.locator('[data-test="source-form"]')).toHaveCount(info.project.name === 'desktop' ? 1 : 0)
   await lookAt(page, info, 'agents-sources-list', true)
-  await page.locator('[data-test="source-rail-item"]').first().click()
+  await page.getByRole('link', { name: /pihole/ }).click()
   await expect(page.locator('[data-test="source-form"] h3')).toHaveText('pihole')
   await expect(page.locator('[data-test="source-save-row"]')).toHaveCount(0)
   await page.locator('[data-test="source-read-test"]').click()
@@ -76,7 +83,7 @@ const GARMIN = {
   key_help: 'In Garmin Connect, open Settings, Personal API, and create a key (choose how long it lasts). It is shown once: paste it here.',
   key_url: 'https://connect.garmin.com/app/settings/personalApiToken',
   note: 'Kept for dashboard panels only: the assistant does not read it in a chat unless you switch that on. The key is traded for a token that lasts a day, kept in memory only.',
-  entry: { name: 'garmin', about: 'Garmin Connect: my daily health and activity data', url: 'https://personal.connectapi.garmin.com', host: 'personal.connectapi.garmin.com', enabled: true,
+  entry: { name: 'garmin', about: 'Garmin Connect: my daily health and activity data', url: 'https://personal.connectapi.garmin.com', host: 'personal.connectapi.garmin.com', enabled: true, category: 'health',
     auth_kind: 'exchange', token_path: '/personalapitoken-service/personal-api/personal-api-key/token', token_scheme: 'ApiKey', has_secret: false, every: 900, panels_only: true, tool: 'source__garmin',
     reads: [
       { name: 'today', about: "today's daily summary", path: '/usersummary-service/v2/dailysummaries?startDate={date:today}&endDate={date:today}' },
@@ -89,6 +96,9 @@ test('a new source starts from a known service and fills in Garmin', async ({ pa
   await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': { ...SOURCES, presets: [GARMIN] }, '/panels': PANELS } })
   await page.goto('agents/tools?section=sources&source=new')
   await expect(page.locator('[data-test="source-preset"]')).toHaveCount(1)
+  // The add screen is a choice first: no form until a known service or Any HTTP service is picked.
+  await expect(page.locator('[data-test="source-connection"]')).toHaveCount(0)
+  await expect(page.locator('[data-test="source-any"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'source-presets', true)
   await page.locator('[data-test="source-preset-use"]').click()
@@ -102,11 +112,49 @@ test('a new source starts from a known service and fills in Garmin', async ({ pa
   await lookAt(page, info, 'source-preset-garmin', true)
 })
 
-test('Agents · Tools lists the panels on their own part', async ({ page }) => {
-  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': SOURCES, '/panels': PANELS } })
+// The Panels page (ADR-0147; plan panels-page-tidy): the panels as rows that say how each stands, one row per source to start from, and New
+// panel; then the builder opened on Garmin, its read list, a week read explored as a table and two of its values on the panel.
+const WEEK = Array.from({ length: 7 }, (_, i) => ({ calendarDate: `2026-12-${10 + i}`, totalSteps: [9120, 6004, 11875, 7412, 8033, 10210, 5120][i], restingHeartRate: 50 + (i % 3), sleepingSeconds: 24000 + i * 600 }))
+const GARMIN_SOURCE = { ...SOURCES.sources[2], reads: [{ name: 'today', path: '/usersummary-service/v2/dailysummaries?startDate={date:today}&endDate={date:today}' }, { name: 'week', about: 'daily summaries of the last 7 days', path: '/usersummary-service/v2/dailysummaries?startDate={date:-6}&endDate={date:today}' }] }
+
+test('Agents · Tools · Panels lists the panels and the sources to start from, and makes a panel in the builder', async ({ page }, info) => {
+  const sources = { ...SOURCES, sources: [SOURCES.sources[0], GARMIN_SOURCE] }
+  await mockAdminApi(page, { answers: {
+    '/mcp/servers': { enabled: true, servers: [] }, '/sources': sources, '/panels': PANELS, '/panels/data': VIEW,
+    '/sources/test': { ok: true, read: 'week', asked: '/usersummary-service/v2/dailysummaries?startDate=2026-12-10&endDate=2026-12-16', size: 1830, answer: WEEK },
+    '/panels/preview': { id: '', title: 'garmin week', every: 900, fetched_at: '2026-12-16T09:00:00Z', pieces: [
+      { kind: 'chart', title: 'Total steps', points: WEEK.map((d) => ({ x: d.calendarDate, y: d.totalSteps })) },
+      { kind: 'number', title: 'Resting heart rate', number: 52 },
+    ] },
+  } })
   await page.goto('agents/tools?section=panels')
-  await expect(page.locator('[data-test="panel-row"]')).toContainText('TV energy')
+  await expect(page.locator('[data-test="panel-row"]')).toHaveCount(1)
+  await expect(page.locator('[data-test="panel-row"]')).toHaveAttribute('data-health', 'failing')
+  // The row's ⋯ menu opens whole past the list's edge (the list once hid its overflow and cut the menu in half).
+  await page.locator('[data-test="panel-row"] [data-test="panel-menu"]').click()
+  const remove = page.getByRole('button', { name: 'Remove' }).last()
+  await expect(remove).toBeVisible()
+  const at = (await remove.boundingBox())!
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.textContent?.trim(), [at.x + at.width / 2, at.y + at.height / 2])).toBe('Remove')
+  await lookAt(page, info, 'agents-panels-menu', true)
+  await page.keyboard.press('Escape')
+  await page.locator('[data-test="panels-sources"] summary').click()
+  await expect(page.locator('[data-test="panels-source"]')).toHaveCount(2)
   await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'agents-panels', true)
+
+  await page.locator('[data-test="panels-source"][data-source="garmin"] [data-test="panels-source-build"]').click()
+  await expect(page.locator('[data-test="panel-builder"]')).toBeVisible()
+  await expect(page.locator('[data-test="builder-read-item"]')).toHaveCount(2)
+  await page.locator('[data-test="builder-read-item"][data-read="week"]').click()
+  // A list of objects opens as a table.
+  await expect(page.locator('[data-test="answer-table-toggle"]')).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('[data-test="answer-column-chart"]').first().click()
+  await page.locator('[data-test="answer-cell"]').nth(4 * 6 + 2).click()
+  await expect(page.locator('[data-test="builder-piece"]')).toHaveCount(2)
+  await expect(page.locator('[data-test="builder-preview"]')).toContainText('Resting heart rate')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'panel-builder', true)
 })
 
 const WORKSPACE = 'workspace-1'

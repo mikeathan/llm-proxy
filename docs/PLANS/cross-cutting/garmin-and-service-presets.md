@@ -56,7 +56,9 @@ One stack per device was already turned down (ADR-0097). What Garmin needed is s
 2. A callout says where to make the key, with a **Make a key ↗** link to Garmin's own page, and what reaches where (panels only, token in
    memory).
 3. The owner pastes the key, tests `today`, clicks the values wanted (steps, resting HR, …) and saves with the passphrase.
-4. The source then offers **Add a panel: garmin today**, and the card goes on Home. Sections and columns place it (ADR-0144).
+4. The source then offers **Add a panel: garmin today**, and the card goes on Home. Sections and columns place it (ADR-0144). Since ADR-0147
+   (2026-12-16) that offer is under *Ready to add* on the Panels page, and **New panel** builds a Garmin panel without picking values on the
+   source first: Panels → New panel → garmin → today → Read it → click the values → Save.
 
 ### When a stack *would* be right (G6)
 A new stack is justified only if a service needs one of these:
@@ -178,6 +180,7 @@ Passed:
 
 ## Remaining Work
 1. Owner: review the uncommitted change and approve a branch, commit and PR. Then deploy and run P0 on vertex.
+   - 2026-12-16: the first save on vertex dropped the exchange sign-in, floor and panels-only (core's `models/agents_config.go` lacked them; fixed, not yet merged). After that fix deploys, re-save the Garmin source and run P0 again.
 2. Curated Garmin panels ("Today", "This week", "Last activity") as usual panels in `templates.go`, from the P0 field names (see the mock).
 3. P5, the key expiry notice.
 4. More presets, each after a real Test (candidates: Oura personal token, Intervals.icu). OAuth-redirect services need their own ADR.

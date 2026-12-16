@@ -104,7 +104,12 @@ type Source struct {
 	Every int `json:"every,omitempty"`
 	// PanelsOnly keeps the source off the chat: no source__ tool is offered or run for a chat, and only panels and Test read it (ADR-0146).
 	PanelsOnly bool `json:"panels_only,omitempty"`
+	// Category is the heading the screen lists the source under, one of Categories; empty is listed with Other.
+	Category string `json:"category,omitempty"`
 }
+
+// Categories are the headings the screen groups sources under, in the order it shows them. Fixed words, so a heading is never text typed in.
+var Categories = []string{"health", "media", "home", "network", "other"}
 
 // MaxEvery is the longest floor a source may set between two requests for one read.
 const MaxEvery = 24 * 60 * 60
@@ -215,7 +220,8 @@ func (s Source) validateService() (*url.URL, error) {
 	return base, nil
 }
 
-// validateUse checks the parts ADR-0146 added: an exchange sign-in's token path stays on the base's scheme and host, and the floor is in bounds.
+// validateUse checks the parts ADR-0146 added (an exchange sign-in's token path stays on the base's scheme and host, and the floor is in bounds)
+// and that the category is a known one.
 func (s Source) validateUse(base *url.URL) error {
 	if s.Auth.Kind == mcpclient.AuthExchange {
 		if _, err := joinPath(base, s.Auth.TokenPath); err != nil {
@@ -224,6 +230,9 @@ func (s Source) validateUse(base *url.URL) error {
 	}
 	if s.Every != 0 && (s.Every < int(MinEvery/time.Second) || s.Every > MaxEvery) {
 		return invalid("the least time between reads is from %d seconds to a day", int(MinEvery/time.Second))
+	}
+	if s.Category != "" && !slices.Contains(Categories, s.Category) {
+		return invalid("the category is one of %s", strings.Join(Categories, ", "))
 	}
 	return nil
 }

@@ -1,9 +1,9 @@
-import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, PRESET_COLUMNS } from '../constants/dashboard'
+import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, COLUMN_CHOICES } from '../constants/dashboard'
 import { STACK_IDS } from '../types/stacks'
 import { isPanelCard } from './panels'
 import { isCanvasCard } from './canvas'
 import { setColumnsEverywhere, settleBoard } from './dashboardSections'
-import type { CardSpot, DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardPreset, DashboardRows, DashboardSource, DashboardTab } from '../types/dashboard'
+import type { CardSpot, DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardColumnChoice, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardRows, DashboardSpacing, DashboardSource, DashboardTab } from '../types/dashboard'
 
 // The dashboard's layout rules, as pure functions: each takes a layout (or a board's cards) and returns a new one, so the
 // composable that owns the state stays thin and every rule is testable without a screen.
@@ -103,30 +103,34 @@ export function pinToHome(layout: DashboardLayout, cardId: string): DashboardLay
 export const isOnBoard = (layout: DashboardLayout, boardId: string, cardId: string): boolean =>
   layout.boards.find((b) => b.id === boardId)?.cards.some((c) => c.id === cardId) ?? false
 
-/** Re-flows one board: the shipped arrangement, or every card at one width. Order is kept except for `default`. */
-export function applyPreset(layout: DashboardLayout, boardId: string, preset: DashboardPreset): DashboardLayout {
-  if (preset === 'default') {
-    const t = templateOf(boardId)
-    // The shipped cards carry no places, so the board reads as sections again from them (sections are dropped here, not kept empty).
-    return t ? replaceBoard(layout, boardId, ({ sections: _gone, ...b }) => ({ ...b, cards: clone(t.cards) })) : layout
-  }
-  const widths = PRESET_COLUMNS[preset]
-  return editBoard(layout, boardId, (b) => {
-    const columned = setColumnsEverywhere(b, widths)
-    return { ...columned, cards: columned.cards.map((c) => ({ ...c, rows: 1 })) }
-  })
+/** Puts one board back to how it shipped (its cards, order and sizes); a board that did not ship is left as it is. Its spacing is kept. */
+export function resetToShipped(layout: DashboardLayout, boardId: string): DashboardLayout {
+  const t = templateOf(boardId)
+  // The shipped cards carry no places, so the board reads as sections again from them (sections are dropped here, not kept empty).
+  return t ? replaceBoard(layout, boardId, ({ sections: _gone, ...b }) => ({ ...b, cards: clone(t.cards) })) : layout
 }
 
-/** Which preset a board is in: the shipped arrangement (no sections, the shipped cards), or the same columns in every section with every card one row tall. */
-export function presetOf(board: DashboardBoard): DashboardPreset | 'custom' {
+/** Gives every section of one board the same columns (an arrangement of the edit bar); each card keeps its height and its order. */
+export function arrangeColumns(layout: DashboardLayout, boardId: string, widths: readonly number[]): DashboardLayout {
+  return editBoard(layout, boardId, (b) => setColumnsEverywhere(b, widths))
+}
+
+/** How a board is arranged: as shipped (no sections, the shipped cards), one of the column choices in every section, or custom. */
+export function arrangementOf(board: DashboardBoard): DashboardColumnChoice['id'] | 'shipped' | 'custom' {
   const t = templateOf(board.id)
   if (!board.sections?.length) {
     const same = !!t && t.cards.length === board.cards.length && t.cards.every((c, i) => c.id === board.cards[i]!.id && c.cols === board.cards[i]!.cols && c.rows === board.cards[i]!.rows)
-    return same ? 'default' : 'custom'
+    return same ? 'shipped' : 'custom'
   }
-  if (board.cards.some((c) => c.rows !== 1)) return 'custom'
-  const found = (Object.keys(PRESET_COLUMNS) as (keyof typeof PRESET_COLUMNS)[]).find((p) => board.sections!.every((s) => s.columns.length === PRESET_COLUMNS[p].length && s.columns.every((w, i) => w === PRESET_COLUMNS[p][i])))
-  return found ?? 'custom'
+  const found = COLUMN_CHOICES.find((c) => board.sections!.every((s) => s.columns.length === c.widths.length && s.columns.every((w, i) => w === c.widths[i])))
+  return found?.id ?? 'custom'
+}
+
+/** The room between one board's cards. Normal is stored as nothing, so a board saved before spacing existed reads the same. */
+export function setSpacing(layout: DashboardLayout, boardId: string, spacing: DashboardSpacing): DashboardLayout {
+  const b = layout.boards.find((x) => x.id === boardId)
+  if (!b || (b.spacing ?? 'normal') === spacing) return layout
+  return replaceBoard(layout, boardId, ({ spacing: _old, ...rest }) => (spacing === 'normal' ? rest : { ...rest, spacing }))
 }
 
 /** Applies a board edit (the pure functions of dashboardSections). The layout is returned as it was when the edit changed nothing. */

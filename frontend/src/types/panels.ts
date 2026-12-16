@@ -47,6 +47,16 @@ export interface SourceUntrusted {
 }
 
 /** One saved source (a service) as the server shows it: its base address, sign-in and reads; never the sign-in value. */
+/** The headings sources are grouped under; the server keeps the same fixed set (sources.Categories). */
+export type SourceCategory = 'health' | 'media' | 'home' | 'network' | 'other'
+
+/** One heading of a grouped list: its category, its words and what is under it. */
+export interface SourceGroup<T> {
+  id: SourceCategory
+  label: string
+  items: T[]
+}
+
 export interface HttpSource {
   name: string
   about?: string
@@ -63,6 +73,8 @@ export interface HttpSource {
   every?: number
   /** Kept for dashboard panels only: the assistant does not read it in a chat. */
   panels_only?: boolean
+  /** The heading the list shows it under; absent is Other. */
+  category?: SourceCategory
   /** The service cut the last token short: the key ends within a day. */
   key_ends_soon?: boolean
   reads: SourceRead[]
@@ -115,6 +127,7 @@ export interface SourceBody {
   token_scheme?: string
   every?: number
   panels_only?: boolean
+  category?: SourceCategory
   secret?: string
   /** The certificate to trust; empty trusts what the system trusts. Always sent, so removing it saves. */
   cert_pem?: string
@@ -164,10 +177,58 @@ export interface SourceTestAnswer {
   untrusted?: SourceUntrusted
   warning?: string
   values?: SourceValue[]
-  /** The decoded answer when it is JSON and small enough to draw as a tree. */
+  /** The path the read asked, with its date places filled in. */
+  asked?: string
+  /** The answer's size in bytes. */
+  size?: number
+  /** The decoded answer when it is JSON, up to the read's own cap, to draw as a tree. */
   answer?: unknown
   sample?: string
   findings?: TrustFinding[]
+}
+
+/** One value of an answer that a search found: its path, its key and its value as short text. */
+export interface AnswerHit {
+  path: string
+  key: string
+  text: string
+}
+
+/** A list of objects drawn as a table: the keys of plain values its items have, in the order they first appear. */
+export interface AnswerTableShape {
+  columns: string[]
+  rows: number
+}
+
+/** What a column of a table in the explorer was asked to become: a chart of it (by the column x) or a list of it. */
+export interface AnswerColumnPick {
+  list: string
+  column: string
+  as: 'chart' | 'list'
+  x?: string
+}
+
+/** How a saved panel stands on the Panels page: still reading, showing what it read, showing an older reading, or failing. */
+export type PanelHealth = 'loading' | 'ok' | 'kept' | 'failing'
+
+/** One source the Panels page offers to start a panel from: its category, how many reads it has, and the ready panels it offers to add. */
+export interface PanelSourceRow {
+  name: string
+  category: SourceCategory
+  reads: number
+  templates: PanelTemplate[]
+}
+
+/** What the Panels page's chips show: everything, or one category of source. */
+export type PanelsFilter = SourceCategory | 'all'
+
+/** How the Panels page draws the saved panels: compact rows, or each as Home draws it. */
+export type PanelsLayout = 'list' | 'cards'
+
+/** Where a panel piece reads from, as a chip says it: the source or tool, and the read when there is one. */
+export interface PieceOrigin {
+  tool: string
+  label: string
 }
 
 export type PieceKind = 'number' | 'status' | 'text' | 'list' | 'table' | 'chart' | 'image'
@@ -359,6 +420,8 @@ export interface SourceForm {
   every: number
   /** Kept for dashboard panels only: the assistant does not read it in a chat. */
   panels_only: boolean
+  /** The heading the list shows it under; empty is Other and is not sent. */
+  category: SourceCategory | ''
   /** The known service the form was started from, for its help line; never sent. */
   preset?: string
   /** The certificate to trust, as PEM text; empty for none. */

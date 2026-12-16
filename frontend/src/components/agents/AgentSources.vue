@@ -10,7 +10,6 @@ import RemovedItems from "./RemovedItems.vue"
 import SourceDetail from "./SourceDetail.vue"
 import SourceRail from "./SourceRail.vue"
 import { useHttpSources } from "../../composables/agents/useHttpSources"
-import { usePanelTemplates } from "../../composables/agents/usePanelTemplates"
 import { useSourceDraftHandoff } from "../../composables/agents/useSourceDraftHandoff"
 import { useUndoOffer } from "../../composables/agents/useUndoOffer"
 import { useAskPanel } from "../../composables/ui/useAskPanel"
@@ -19,7 +18,7 @@ import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
 import { useUnsavedChangesGuard } from "../../composables/ui/useUnsavedChangesGuard"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
-import { blankSourceForm, formOf } from "../../domain/sources"
+import { blankSourceForm, formOf, groupSources } from "../../domain/sources"
 import { fixSourcePrompt } from "../../domain/panels"
 import {
   PANEL_FIX, SOURCE_BACK, SOURCE_FIX_HINT, SOURCE_PICK, SOURCE_REMOVE, SOURCE_REMOVE_MESSAGE, SOURCE_EMPTY, SOURCES_INTRO, SOURCES_LINE, SOURCES_OFF_BODY, SOURCES_OFF_TITLE, SOURCES_TITLE, sourceRemoveTitle,
@@ -37,7 +36,6 @@ const undo = useUndoOffer()
 const { confirm } = useConfirm()
 const toast = useToast()
 const handoff = useSourceDraftHandoff()
-const templates = usePanelTemplates()
 // Fix shows when the test of the open source just failed (the only health a source has here) and puts a sentence in the assistant's box.
 const { ask } = useAskPanel()
 const { lastWorkspace } = useLastWorkspace()
@@ -51,6 +49,8 @@ const NEW = "new"
 const selected = computed(() => (typeof route.query.source === "string" ? route.query.source : ""))
 const adding = computed(() => selected.value === NEW)
 const list = computed(() => m.answer.value?.sources ?? [])
+// The sources in the rail's order (by category heading), so the one opened first, or after leaving one, is the one at the top of the rail.
+const inRailOrder = computed(() => groupSources(list.value).flatMap((g) => g.items))
 const current = computed(() => (adding.value ? undefined : list.value.find((s) => s.name === selected.value)))
 const open = computed(() => adding.value || !!current.value)
 
@@ -74,7 +74,7 @@ onMounted(async () => {
   await m.load()
   const draft = handoff.take()
   if (!draft) {
-    const first = list.value[0]
+    const first = inRailOrder.value[0]
     if (sideBySide.value && !open.value && first) await router.replace(toAgentsTools("sources", first.name))
     return start(fresh())
   }
@@ -88,7 +88,7 @@ onMounted(async () => {
 // Back to the list: a phone shows it alone; side by side the first source other than the one just left (removed, or a new one given up) stays open.
 // Done here, not by watching the address: a watcher would also fire when the owner navigates away from Sources and pull them back.
 const back = () => {
-  const next = sideBySide.value ? list.value.find((s) => s.name !== current.value?.name)?.name : undefined
+  const next = sideBySide.value ? inRailOrder.value.find((s) => s.name !== current.value?.name)?.name : undefined
   void router.push(toAgentsTools("sources", next))
 }
 const failedFix = computed(() => !!current.value && m.tested.value?.source === current.value.name && !!m.test.value && !m.test.value.ok && !!lastWorkspace.value)
@@ -149,9 +149,9 @@ const fix = () => current.value && ask(fixSourcePrompt(current.value, m.tested.v
         <BaseButton variant="ghost" size="sm" class-name="self-start md:hidden max-sm:!h-11" data-test="source-back" @click="back">‹ {{ SOURCE_BACK }}</BaseButton>
         <div v-if="open" class="rounded-[var(--radius-md)] bg-surface-raised p-4">
           <SourceDetail
-            :key="selected" v-model="form" :current="current" :dirty="dirty" :saving="m.saving.value" :testing="m.testing.value" :test="m.test.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"
-            @save="submit" @discard="discard" @cancel="back" @test="m.testForm(form, $event)" @remove="askRemove" @toggle="toggle"
-            :template-busy="templates.busy.value" :presets="m.answer.value?.presets ?? []" @add-template="templates.add"
+            :key="selected" v-model="form" :current="current" :dirty="dirty" :saving="m.saving.value" :testing="m.testing.value" :testing-read="m.testingRead.value" :results="m.results.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"
+            @save="submit" @discard="discard" @cancel="back" @test="m.testForm(form, $event)" @test-all="m.testAllForm(form)" @remove="askRemove" @toggle="toggle"
+            :presets="m.answer.value?.presets ?? []"
           />
           <div v-if="failedFix" class="mt-3 flex flex-wrap items-center gap-2" data-test="source-fix-row">
             <BaseButton variant="secondary" size="sm" data-test="source-fix" @click="fix">{{ PANEL_FIX }}</BaseButton>

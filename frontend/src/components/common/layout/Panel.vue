@@ -8,9 +8,10 @@ import { IN_DASHBOARD_CARD } from "../../../constants/dashboard"
 // numbered title and actions. `flush` drops the body padding for tables/lists; a
 // flush panel keeps a faint rule under its title so the rows below read as a list.
 // Inside a dashboard card the card is the panel (it draws the title, the arrow and the controls), so a Panel there draws only its content.
+// The `title` slot draws the title in place of the plain text (a dashboard card's title is the link to its page); it defaults to `title`.
 // `info` is the panel's explanation, kept behind an (i) beside the title instead of a paragraph in the body (in a dashboard card, in the body's top corner).
 defineProps<{ title?: string; flush?: boolean; preserveCase?: boolean; info?: string }>()
-defineSlots<{ default(): unknown; actions?(): unknown }>()
+defineSlots<{ default(): unknown; actions?(): unknown; title?(): unknown }>()
 const titleId = useId()
 const inCard = inject(IN_DASHBOARD_CARD, false)
 </script>
@@ -30,10 +31,12 @@ const inCard = inject(IN_DASHBOARD_CARD, false)
       v-if="title"
       :class="['flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2', flush ? 'border-b border-hairline/60' : '']"
     >
-      <SectionHeading v-if="!info" :id="titleId" :preserve-case="preserveCase">{{ title }}</SectionHeading>
+      <!-- A title drawn by the slot may be a link: on a phone the heading gets room around it (padding taken back by margin), so the link's 44 px
+           target is not cut by the heading's truncation. -->
+      <SectionHeading v-if="!info" :id="titleId" :preserve-case="preserveCase" :class="$slots.title ? 'max-sm:-my-3.5 max-sm:py-3.5' : ''"><slot name="title">{{ title }}</slot></SectionHeading>
       <!-- With an explanation the (i) sits beside the title; a panel without one is drawn exactly as before. -->
       <div v-else class="flex min-w-0 items-center gap-1">
-        <SectionHeading :id="titleId" :preserve-case="preserveCase">{{ title }}</SectionHeading>
+        <SectionHeading :id="titleId" :preserve-case="preserveCase"><slot name="title">{{ title }}</slot></SectionHeading>
         <InfoTip :text="info" :label="`About ${title}`" />
       </div>
       <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>

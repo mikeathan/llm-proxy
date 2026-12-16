@@ -1,45 +1,75 @@
 <script setup lang="ts">
 import { ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
-import SelectInput from "../common/forms/SelectInput.vue"
+import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import DashboardAddBoard from "./DashboardAddBoard.vue"
 import { useDismissable } from "../../composables/ui/useDismissable"
-import { ADD_CARD_LABEL, EDITING_BOARD_LABEL, PRESET_OPTIONS, RESET_BOARD_LABEL } from "../../constants/dashboard"
-import type { DashboardBoardTemplate, DashboardPreset } from "../../types/dashboard"
+import {
+  ADD_CARD_LABEL, ARRANGE_CHOICE_LABEL, ARRANGE_EVERY_SECTION, ARRANGE_SHIPPED, COLUMN_CHOICES, EDITING_BOARD_LABEL, EDIT_HINT, SPACING_LABEL, SPACING_OPTIONS,
+} from "../../constants/dashboard"
+import type { DashboardBoardTemplate, DashboardSpacing } from "../../types/dashboard"
 
-// The bar shown while editing the dashboard (Edit in the page head), under the tabs: everything that changes the board waits here, so reading
-// shows only the title, Edit and the tabs. The layout is a choice that re-flows every card of this board only; once a card is moved or resized
-// by hand it reads "Custom". A phone shows every card full width whatever the layout, so the layout menu is left out below sm. The card list is
-// the slot.
-// `cards` false: the board is one page (ADR-0089), so the layout, Add card and Reset board, which only move cards, are left out.
-const props = withDefaults(defineProps<{ preset: DashboardPreset | "custom"; canReset: boolean; boardName: string; offered: DashboardBoardTemplate[]; atLimit: boolean; cards?: boolean }>(), { cards: true })
+// The bar shown while editing the dashboard (Edit in the page head), under the tabs: everything that changes the whole board waits here, so
+// reading shows only the title, Edit and the tabs. Columns arranges every section of the board at once, each choice drawn as the columns it
+// gives (As shipped puts a shipped board back as it came); each card keeps its height and its order. Spacing sets the room between the cards.
+// A phone shows every card full width whatever the columns, so the column choices are left out below the tablet width (As shipped stays). The card list is the slot.
+// What changes one card (move, height, pin, remove) is in that card's own header.
+// `cards` false: the board is one page (ADR-0089), so the columns, spacing, Add card and the shipped arrangement, which only place cards, are left out.
+const props = withDefaults(
+  defineProps<{ arrangement: string; shipped: boolean; spacing: DashboardSpacing; boardName: string; offered: DashboardBoardTemplate[]; atLimit: boolean; cards?: boolean }>(),
+  { cards: true },
+)
 const emit = defineEmits<{
-  (e: "preset", value: DashboardPreset): void
-  (e: "reset"): void
+  (e: "columns", widths: number[]): void
+  (e: "shipped"): void
+  (e: "spacing", value: DashboardSpacing): void
   (e: "add-board", template?: DashboardBoardTemplate): void
   (e: "reset-all"): void
 }>()
 defineSlots<{ catalogue(props: { close: () => void }): unknown }>()
 
-const options = [...PRESET_OPTIONS, { value: "custom", label: "Custom" }]
+const spacingOptions = SPACING_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
+const setSpacing = (value: string) => {
+  const found = SPACING_OPTIONS.find((o) => o.value === value)
+  if (found) emit("spacing", found.value)
+}
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 useDismissable(root, open)
-const choose = (value: string) => {
-  if (value !== "custom") emit("preset", value as DashboardPreset)
-}
+const pressed = (id: string) => props.arrangement === id
+const CHOICE = "inline-flex h-9 items-center justify-center gap-1 rounded-[var(--radius-sm)] border px-2 text-secondary hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:h-11"
 </script>
 
 <template>
   <div ref="root" class="relative flex flex-col gap-2 rounded-[var(--radius-md)] border border-dashed border-accent-brand p-2.5" data-test="dashboard-toolbar">
-    <p class="m-0 font-mono text-[11px] font-medium uppercase tracking-[var(--tracking-micro)] text-accent-brand">{{ EDITING_BOARD_LABEL(boardName) }}</p>
-    <div class="flex flex-wrap items-center gap-2">
-      <label v-if="cards" class="flex items-center gap-2 text-[length:var(--text-small)] text-secondary max-sm:hidden">Layout
-        <SelectInput :model-value="props.preset" :options="options" label="Layout of this board" data-test="layout-select" @update:model-value="choose" />
-      </label>
-      <BaseButton v-if="cards" variant="secondary" size="sm" icon="plus" :aria-expanded="open" aria-controls="card-catalogue" class-name="max-sm:!h-11" data-test="add-card" @click="open = !open">{{ ADD_CARD_LABEL }}</BaseButton>
-      <DashboardAddBoard :offered="offered" :at-limit="atLimit" @add="emit('add-board', $event)" @reset-all="emit('reset-all')" />
-      <BaseButton v-if="cards && canReset" variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="reset-board" @click="emit('reset')">{{ RESET_BOARD_LABEL }}</BaseButton>
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <p class="m-0 font-mono text-[11px] font-medium uppercase tracking-[var(--tracking-micro)] text-accent-brand">{{ EDITING_BOARD_LABEL(boardName) }}</p>
+      <p v-if="cards" class="m-0 text-[length:var(--text-micro)] text-muted" data-test="edit-hint">{{ EDIT_HINT }}</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div v-if="cards" class="flex items-center gap-2" role="group" :aria-label="ARRANGE_EVERY_SECTION" data-test="arrange-choices">
+        <span class="text-[length:var(--text-small)] text-secondary max-md:hidden">{{ ARRANGE_EVERY_SECTION }}</span>
+        <button
+          v-if="shipped" type="button" :class="[CHOICE, 'font-mono text-[length:var(--text-micro)]', pressed('shipped') ? 'border-accent-brand text-primary' : 'border-hairline']"
+          :aria-pressed="pressed('shipped')" data-test="arrange-shipped" @click="emit('shipped')"
+        >{{ ARRANGE_SHIPPED }}</button>
+        <button
+          v-for="c in COLUMN_CHOICES" :key="c.id" type="button" :class="[CHOICE, 'max-md:hidden', pressed(c.id) ? 'border-accent-brand text-accent-brand' : 'border-hairline']"
+          :aria-pressed="pressed(c.id)" :aria-label="ARRANGE_CHOICE_LABEL(c.label, c.widths)" :title="ARRANGE_CHOICE_LABEL(c.label, c.widths)" :data-test="`arrange-${c.id}`"
+          @click="emit('columns', [...c.widths])"
+        >
+          <!-- The choice drawn as what it gives: one bar per column, as wide as the column. -->
+          <span class="flex h-4 w-9 gap-[2px]" aria-hidden="true"><span v-for="(w, i) in c.widths" :key="i" class="rounded-[2px] bg-current opacity-80" :style="{ flex: w }" /></span>
+        </button>
+      </div>
+      <div v-if="cards" class="flex items-center gap-2 text-[length:var(--text-small)] text-secondary">
+        <span aria-hidden="true">{{ SPACING_LABEL }}</span>
+        <SegmentedControl :model-value="spacing" :options="spacingOptions" :label="SPACING_LABEL" variant="compact" data-test="spacing" @update:model-value="setSpacing" />
+      </div>
+      <span class="flex flex-wrap items-center gap-2 md:ml-auto">
+        <BaseButton v-if="cards" variant="secondary" size="sm" icon="plus" :aria-expanded="open" aria-controls="card-catalogue" class-name="max-sm:!h-11" data-test="add-card" @click="open = !open">{{ ADD_CARD_LABEL }}</BaseButton>
+        <DashboardAddBoard :offered="offered" :at-limit="atLimit" @add="emit('add-board', $event)" @reset-all="emit('reset-all')" />
+      </span>
     </div>
     <slot v-if="cards && open" name="catalogue" :close="() => (open = false)" />
   </div>

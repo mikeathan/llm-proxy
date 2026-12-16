@@ -16,6 +16,8 @@ type DashboardBoard struct {
 	// order; a card's Section and Column say where it sits, and its order in the list is its order in its column. A board without
 	// sections is stored as it always was; the screen reads it as one section.
 	Sections []DashboardSection `json:"sections,omitempty"`
+	// Spacing is the room between the board's cards: "tight" or "roomy"; empty is normal, so a board saved before it existed reads the same.
+	Spacing string `json:"spacing,omitempty"`
 }
 
 // DashboardSection is a titled row of columns. Columns are widths on the grid of twelve (1 to 4 of them, each at least 3, adding to 12).
@@ -25,7 +27,7 @@ type DashboardSection struct {
 	Columns []int  `json:"columns"`
 }
 
-// DashboardCard is one card on a board, in order. Cols is its width in a grid of twelve columns and Rows its height in rows.
+// DashboardCard is one card on a board, in order. Cols is its width in a grid of twelve columns and Rows its height step: 1 Normal, 2 Tall, 3 Extra tall, -1 Compact (capped, it scrolls).
 // ID names a card the screen knows; the server does not know which ids exist, so an id it has no card for is skipped on screen.
 type DashboardCard struct {
 	ID   string `json:"id"`

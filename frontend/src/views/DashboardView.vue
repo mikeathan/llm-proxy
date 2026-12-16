@@ -19,8 +19,9 @@ import { useEnabledStacks } from "../composables/stacks/useEnabledStacks"
 import { useDashboard } from "../composables/dashboard/useDashboard"
 import { cardsToOffer, groupOf, newShippedCards, templateOf, viewOf } from "../domain/dashboard"
 import { BOARD_VIEWS } from "../components/dashboard/boardViews"
-import { ARRANGE_DONE_LABEL, ARRANGE_LABEL, CARD_MISSING, CARD_MISSING_ADD, DASHBOARD_EYEBROW, DASHBOARD_PANEL_ACTIONS, DASHBOARD_SUBTITLE, DASHBOARD_TITLE, MAX_BOARDS, RESET_ALL_CONFIRM, NEW_CARDS_ADD, NEW_CARDS_DISMISS, NEW_CARDS_TITLE } from "../constants/dashboard"
+import { ARRANGE_DONE_LABEL, ARRANGE_LABEL, CARD_MISSING, CARD_REMOVED, CARD_MISSING_ADD, DASHBOARD_EYEBROW, DASHBOARD_PANEL_ACTIONS, DASHBOARD_SUBTITLE, DASHBOARD_TITLE, MAX_BOARDS, RESET_ALL_CONFIRM, NEW_CARDS_ADD, NEW_CARDS_DISMISS, NEW_CARDS_TITLE } from "../constants/dashboard"
 import { useConfirm } from "../composables/ui/useConfirm"
+import { useToast } from "../composables/useToast"
 import { usePersistedState } from "../composables/ui/usePersistedState"
 import BaseButton from "../components/common/buttons/BaseButton.vue"
 import type { DashboardCardDef } from "../types/dashboard"
@@ -51,7 +52,7 @@ provide(DASHBOARD_PANEL_ACTIONS, { removeEverywhere: (cardId) => d.removeEverywh
 // A card or board of a stack with nothing switched on is not offered (one already on a board stays, and says it is off itself).
 const offeredCards = computed(() => cardsToOffer([...CARD_DEFS, ...panelCards.defs()], stacks.on.value))
 const onBoard = computed(() => new Set(d.board.value?.cards.map((c) => c.id)))
-const canReset = computed(() => !!d.board.value && !!templateOf(d.board.value.id) && d.preset.value !== "default")
+const shipped = computed(() => !!d.board.value && !!templateOf(d.board.value.id))
 // A board that is one page (the Newsroom's brief and feed, ADR-0089) shows its view in place of the grid: it has no cards to add, move or reset, and
 // each view carries its own link to where it is set up ("Set up the brief", "Set up the feed").
 const view = computed(() => {
@@ -89,6 +90,13 @@ function settleNewCards(add: boolean) {
 const { confirm } = useConfirm()
 async function resetEverything() {
   if (await confirm({ ...RESET_ALL_CONFIRM, type: "warning" })) await d.resetAll()
+}
+
+// A card taken off the board says so, with Undo: the trash button sits beside the height buttons, so a slip is easy to take back.
+const toast = useToast()
+function removeCard(cardId: string) {
+  const title = defs.value.get(cardId)?.title ?? cardId
+  toast.undoable(CARD_REMOVED(title), d.remove(cardId))
 }
 
 function addCard(def: DashboardCardDef) {
@@ -154,13 +162,15 @@ function openFromAddress() {
         v-if="d.arrange.value"
         class="print:hidden"
         :cards="!view"
-        :preset="d.preset.value"
-        :can-reset="canReset"
+        :arrangement="d.arrangement.value"
+        :shipped="shipped"
+        :spacing="d.board.value.spacing ?? 'normal'"
         :board-name="d.board.value.name"
         :offered="d.offeredBoards.value"
         :at-limit="d.boards.value.length >= MAX_BOARDS"
-        @preset="d.setPreset"
-        @reset="d.resetBoard"
+        @columns="d.arrangeColumns"
+        @shipped="d.resetBoard"
+        @spacing="d.setSpacing"
         @add-board="d.addBoardFrom"
         @reset-all="resetEverything"
       >
@@ -186,7 +196,7 @@ function openFromAddress() {
         @remove-section="d.removeSection"
         @move-section="d.moveSection"
         @set-columns="d.setColumns"
-        @remove="d.remove"
+        @remove="removeCard"
         @pin="d.pin"
       />
     </template>

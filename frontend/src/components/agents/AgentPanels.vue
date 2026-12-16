@@ -1,109 +1,109 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue"
-import Panel from "../common/layout/Panel.vue"
+import { computed, onMounted, watch } from "vue"
+import { useRoute, useRouter } from "vue-router"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import Icon from "../icons/Icon.vue"
 import Callout from "../common/feedback/Callout.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
-import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
-import { PanelsService } from "../../services/agents/panelsService"
-import { placeOnHome } from "../../composables/panels/usePanelDraftActions"
-import { useUndoOffer } from "../../composables/agents/useUndoOffer"
-import IdleNote from "./IdleNote.vue"
+import SearchInput from "../common/forms/SearchInput.vue"
+import SegmentedControl from "../common/forms/SegmentedControl.vue"
+import PanelBuilder from "./PanelBuilder.vue"
+import PanelSourceList from "./PanelSourceList.vue"
+import PanelSummaryCard from "./PanelSummaryCard.vue"
 import RemovedItems from "./RemovedItems.vue"
-import { useToast } from "../../composables/useToast"
-import { errorMessage } from "../../utils/errors"
-import { argsText } from "../../domain/panels"
-import { PANELS_EMPTY, PANELS_INTRO, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_TITLE, panelPieceCount } from "../../constants/panels"
-import { toAgents } from "../../router/routes"
-import type { PanelDef, PanelsAnswer } from "../../types/panels"
+import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
+import { usePanelsPage } from "../../composables/agents/usePanelsPage"
+import {
+  PANELS_ALL, PANELS_EMPTY, PANELS_FILTER, PANELS_INTRO, PANELS_LAYOUT, PANELS_LAYOUTS, PANELS_NEW, PANELS_NONE_MATCH, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_SEARCH,
+  PANELS_START, PANELS_TITLE, PANELS_YOURS, SOURCE_CATEGORIES, panelsCount,
+} from "../../constants/panels"
+import { toAgents, toPanelBuilder } from "../../router/routes"
+import type { ChoiceOption } from "../../types/ui"
 
-// Agents · Tools · Panels: the dashboard panels the owner saved (from a chat draft). Panels are made by asking the assistant; here they are listed,
-// put back on Home, and removed (with the passphrase).
-const answer = ref<PanelsAnswer | null>(null)
-const loading = ref(true)
-const error = ref("")
-const busy = ref("")
-const undo = useUndoOffer()
-const toast = useToast()
+// Agents · Tools · Panels (ADR-0147; plan panels-page-tidy): the page that makes panels. New panel opens the builder. Chips by category and a
+// search narrow both lists. Your panels come first, as a list of rows (or as cards, as Home draws them), each saying how it stands; below,
+// folded once there is a panel, one row per source to start a panel from, with its ready panels to add. The builder is this same part with
+// `?panel=` in the address (an id, or `new`), so a link and Back work.
+const route = useRoute()
+const router = useRouter()
+const query = (key: string) => (typeof route.query[key] === "string" ? (route.query[key] as string) : "")
+const building = computed(() => query("panel"))
 
-async function load() {
-  try {
-    answer.value = await PanelsService.list()
-    error.value = ""
-  } catch (e) {
-    error.value = errorMessage(e, "The panels could not be read.")
-  } finally {
-    loading.value = false
-  }
-}
-onMounted(load)
+const page = usePanelsPage()
+onMounted(() => { if (!building.value) void page.load() })
+// Leaving the builder, or a change made elsewhere on the page (an undo), reads the list again.
+watch(building, (now) => { if (!now) void page.load() })
 const refresh = useAgentsRefresh()
-// A change made elsewhere on the page (an undo) reloads this list.
-watch(refresh.tick, load)
+watch(refresh.tick, () => { if (!building.value) void page.load() })
 
-async function run(p: PanelDef, work: () => Promise<unknown>, done: string) {
-  busy.value = p.id
-  try {
-    await work()
-    toast.success(done)
-    await load()
-    refresh.bump()
-  } catch (e) {
-    toast.error(errorMessage(e, "That did not work."))
-  } finally {
-    busy.value = ""
-  }
+const chipOptions = computed<ChoiceOption[]>(() => [
+  { value: "all", label: PANELS_ALL },
+  ...SOURCE_CATEGORIES.filter((c) => page.chips.value.includes(c.id)).map((c) => ({ value: c.id, label: c.label })),
+])
+const layoutOptions: ChoiceOption[] = [...PANELS_LAYOUTS]
+function setFilter(value: string) {
+  page.filter.value = value === "all" ? "all" : page.chips.value.find((c) => c === value) ?? "all"
 }
-const pin = (p: PanelDef) => run(p, () => placeOnHome(p), `${p.title} is on Home`)
-// Removing is undone from the notice that says so (or from "Recently removed" below the list), so it asks nothing first.
-async function remove(p: PanelDef) {
-  busy.value = p.id
-  try {
-    await undo.around("panel", p.id, async () => {
-      try {
-        await PanelsService.remove(p.id)
-        await load()
-        refresh.bump()
-        return true
-      } catch (e) {
-        toast.error(errorMessage(e, "That did not work."))
-        return false
-      }
-    }, `${p.title} is removed`)
-  } finally {
-    busy.value = ""
-  }
-}
+const setLayout = (value: string) => { page.layout.value = value === "cards" ? "cards" : "list" }
+const anything = computed(() => page.panels.value.length + page.rows.value.length > 0)
 </script>
 
 <template>
-  <section class="flex flex-col gap-3" data-test="agent-panels" aria-labelledby="panels-heading">
-    <h2 id="panels-heading" class="m-0 text-[length:var(--text-title)] font-semibold text-primary">{{ PANELS_TITLE }}</h2>
-    <p class="m-0 max-w-[68ch] text-muted">{{ PANELS_INTRO }}</p>
-    <Callout v-if="answer && !answer.enabled" tone="warning" :title="PANELS_OFF_TITLE" data-test="panels-off">
+  <PanelBuilder v-if="building" :key="building" :panel-id="building" :source="query('source') || undefined" :read="query('read') || undefined" />
+  <section v-else class="flex flex-col gap-4" data-test="agent-panels" aria-labelledby="panels-heading">
+    <header class="flex flex-wrap items-start gap-3">
+      <div class="flex min-w-0 flex-1 flex-col gap-1">
+        <h2 id="panels-heading" class="m-0 text-[length:var(--text-title)] font-semibold text-primary">{{ PANELS_TITLE }}</h2>
+        <p class="m-0 max-w-[68ch] text-muted">{{ PANELS_INTRO }}</p>
+      </div>
+      <BaseButton variant="primary" size="sm" icon="plus" class-name="max-sm:!h-11" data-test="panels-new" @click="router.push(toPanelBuilder())">{{ PANELS_NEW }}</BaseButton>
+    </header>
+    <Callout v-if="page.answer.value && !page.answer.value.enabled" tone="warning" :title="PANELS_OFF_TITLE" data-test="panels-off">
       {{ PANELS_OFF_BODY }}
       <template #actions><RouterLink :to="toAgents('modules')" class="text-[length:var(--text-small)] text-accent-info-text underline">Open Modules</RouterLink></template>
     </Callout>
-    <LoadingState v-if="loading" label="Reading the panels" :rows="1" />
-    <ErrorState v-else-if="error" title="The panels could not be read" :cause="error" next="Reload the page." />
-    <Panel v-else :title="PANELS_TITLE">
-      <p v-if="!answer?.panels?.length" class="m-0 text-muted" data-test="panels-empty">{{ PANELS_EMPTY }}</p>
-      <ul v-else class="m-0 flex list-none flex-col divide-y divide-hairline p-0" aria-label="Panels">
-        <li v-for="p in answer.panels" :key="p.id" class="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0" data-test="panel-row">
-          <p class="m-0 flex min-w-0 flex-col">
-            <span class="font-semibold text-primary break-words">{{ p.title }}</span>
-            <span class="text-[length:var(--text-small)] text-muted">{{ panelPieceCount(p.pieces.length) }}</span>
-            <span v-for="(x, i) in p.pieces" :key="i" class="font-mono text-[length:var(--text-small)] text-secondary break-all" data-test="panel-row-call">{{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template></span>
-            <IdleNote kind="panel" :name="p.id" />
-          </p>
-          <div class="flex flex-wrap gap-1">
-            <BaseButton variant="ghost" size="sm" :disabled="busy === p.id" @click="pin(p)">Put on Home</BaseButton>
-            <BaseButton variant="ghost" size="sm" :disabled="busy === p.id" @click="remove(p)">Remove</BaseButton>
-          </div>
-        </li>
-      </ul>
-      <RemovedItems kind="panel" label="panels" class="mt-3" />
-    </Panel>
+    <LoadingState v-if="page.loading.value" label="Reading the panels" :rows="2" />
+    <ErrorState v-else-if="page.error.value" title="The panels could not be read" :cause="page.error.value" next="Reload the page." />
+    <template v-else>
+      <div v-if="anything" class="flex flex-wrap items-center gap-x-3 gap-y-2" data-test="panels-toolbar">
+        <!-- The chips scroll sideways on a narrow screen rather than break a category's name over two lines. -->
+        <div v-if="chipOptions.length > 2" class="-mx-1 min-w-0 max-w-full overflow-x-auto px-1 sm:flex-1">
+          <SegmentedControl :model-value="page.active.value" :options="chipOptions" :label="PANELS_FILTER" variant="quiet" touch class="w-max whitespace-nowrap" data-test="panels-chips" @update:model-value="setFilter" />
+        </div>
+        <SearchInput v-model="page.query.value" :label="PANELS_SEARCH" class="w-full sm:ml-auto sm:w-64" data-test="panels-search" />
+      </div>
+
+      <section class="flex flex-col gap-2" aria-labelledby="panels-yours">
+        <div class="flex min-h-8 items-center gap-3">
+          <h3 id="panels-yours" class="m-0 flex-1 text-[length:var(--text-small)] font-medium text-secondary">{{ panelsCount(PANELS_YOURS, page.shownPanels.value.length) }}</h3>
+          <SegmentedControl v-if="page.panels.value.length" :model-value="page.layout.value" :options="layoutOptions" :label="PANELS_LAYOUT" variant="compact" data-test="panels-layout" @update:model-value="setLayout" />
+        </div>
+        <p v-if="!page.panels.value.length" class="m-0 text-muted" data-test="panels-empty">{{ PANELS_EMPTY }}</p>
+        <p v-else-if="!page.shownPanels.value.length" class="m-0 text-muted" data-test="panels-none-match">{{ PANELS_NONE_MATCH }}</p>
+        <div v-else-if="page.layout.value === 'list'" class="flex flex-col divide-y divide-hairline rounded-[var(--radius-md)] border border-hairline" data-test="panels-list">
+          <PanelSummaryCard
+            v-for="p in page.shownPanels.value" :key="p.id" compact :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
+            @put-on-home="page.putOnHome(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
+          />
+        </div>
+        <div v-else class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3" data-test="panels-cards">
+          <PanelSummaryCard
+            v-for="p in page.shownPanels.value" :key="p.id" :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
+            @put-on-home="page.putOnHome(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
+          />
+        </div>
+        <RemovedItems kind="panel" label="panels" class="mt-1" />
+      </section>
+
+      <details v-if="page.rows.value.length" class="group" :open="!page.panels.value.length || !!page.query.value.trim()" data-test="panels-sources">
+        <summary class="flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-sm)] text-[length:var(--text-small)] font-medium text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11 [&::-webkit-details-marker]:hidden">
+          <Icon name="chevron-right" size="sm" class-name="flex-none text-faint transition-transform duration-fast group-open:rotate-90" data-test="panels-sources-chevron" />
+          {{ panelsCount(PANELS_START, page.shownRows.value.length) }}
+        </summary>
+        <PanelSourceList v-if="page.shownRows.value.length" class="mt-2" :rows="page.shownRows.value" :busy="page.offerBusy.value" @add="page.addOffer" />
+        <p v-else class="m-0 mt-2 text-muted">{{ PANELS_NONE_MATCH }}</p>
+      </details>
+    </template>
   </section>
 </template>

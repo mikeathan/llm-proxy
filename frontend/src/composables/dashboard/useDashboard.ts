@@ -2,11 +2,11 @@ import { computed, ref, toRaw, toValue, type MaybeRefOrGetter, type Ref } from '
 import { DashboardService } from '../../services/dashboard/dashboardService'
 import { useToast } from '../useToast'
 import { usePersistedState } from '../ui/usePersistedState'
-import { addBoard, addCard, visibleLayout, applyPreset, editBoard, presetOf, settleLayout, boardsToOffer, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, putBack, removeCardEverywhere, renameBoard, spotsOf, resizeCard, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
+import { addBoard, addCard, visibleLayout, arrangeColumns, arrangementOf, editBoard, resetToShipped, setSpacing as spacingOf, settleLayout, boardsToOffer, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, putBack, removeCardEverywhere, renameBoard, spotsOf, resizeCard, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
 import * as sections from '../../domain/dashboardSections'
 import { HOME_BOARD_ID, LAYOUT_LOAD_FAILED, LAYOUT_SAVE_FAILED } from '../../constants/dashboard'
 import { errorMessage } from '../../utils/errors'
-import type { DashboardBoard, DashboardBoardTemplate, DashboardCardDef, DashboardCols, DashboardLayout, DashboardPlacement, DashboardPreset, DashboardRows } from '../../types/dashboard'
+import type { DashboardBoard, DashboardBoardTemplate, DashboardCardDef, DashboardCols, DashboardLayout, DashboardPlacement, DashboardRows, DashboardSpacing } from '../../types/dashboard'
 
 const STORAGE_VERSION = 1
 
@@ -32,8 +32,12 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
   const board = computed<DashboardBoard | null>(() => boards.value.find((b) => b.id === activeId.value) ?? boards.value.find((b) => b.id === HOME_BOARD_ID) ?? null)
   const offeredBoards = computed<DashboardBoardTemplate[]>(() => boardsToOffer({ boards: boards.value }, enabledStacks.value))
 
-  /** Which preset the open board is in now, or 'custom' once a card has been moved or resized by hand. */
-  const preset = computed<DashboardPreset | 'custom'>(() => (board.value ? presetOf(board.value) : 'custom'))
+  /** How the open board is arranged: as shipped, one column choice in every section, or custom. Read from the stored board, because the board on
+   * screen leaves out the cards of a stack that is off, and would never match the shipped one. */
+  const arrangement = computed(() => {
+    const stored = layout.value?.boards.find((b) => b.id === board.value?.id)
+    return stored ? arrangementOf(stored) : 'custom'
+  })
 
   async function load(): Promise<void> {
     loading.value = true
@@ -84,7 +88,15 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
   const removeSection = (id: string) => edit((l, b) => editBoard(l, b, (x) => sections.removeSection(x, id)))
   const moveSection = (id: string, delta: -1 | 1) => edit((l, b) => editBoard(l, b, (x) => sections.moveSection(x, id, delta)))
   const setColumns = (id: string, widths: readonly number[]) => edit((l, b) => editBoard(l, b, (x) => sections.setColumns(x, id, widths)))
-  const remove = (cardId: string) => edit((l, b) => removeCard(l, b, cardId))
+  /** Takes a card off the open board. Returns what puts it back where it was (an Undo). */
+  function remove(cardId: string): () => void {
+    const boardId = board.value?.id
+    const spots = layout.value ? spotsOf(layout.value, cardId).filter((s) => s.boardId === boardId) : []
+    edit((l, b) => removeCard(l, b, cardId))
+    return () => {
+      if (layout.value) change(putBack(layout.value, spots))
+    }
+  }
   /** Takes a card off every board, as one saved edit (a deleted panel's card). Returns what puts it back where it was (an Undo of that delete). */
   function removeEverywhere(cardId: string): () => void {
     const spots = layout.value ? spotsOf(layout.value, cardId) : []
@@ -96,9 +108,11 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
   const add = (card: DashboardPlacement) => edit((l, b) => addCard(l, b, card))
   const pin = (cardId: string) => layout.value && change(pinToHome(layout.value, cardId))
   const pinned = (cardId: string): boolean => (layout.value ? isOnBoard(layout.value, HOME_BOARD_ID, cardId) : false)
-  const setPreset = (p: DashboardPreset) => edit((l, b) => applyPreset(l, b, p))
+  /** The same columns in every section of the open board; every card keeps its height. */
+  const columnsEverywhere = (widths: readonly number[]) => edit((l, b) => arrangeColumns(l, b, widths))
+  const setSpacing = (spacing: DashboardSpacing) => edit((l, b) => spacingOf(l, b, spacing))
   /** Puts the open board back to how it shipped. A board that did not ship has no shipped arrangement, so nothing changes. */
-  const resetBoard = () => setPreset('default')
+  const resetBoard = () => edit((l, b) => resetToShipped(l, b))
 
   // A board the stack ships that the saved layout lacks (a sub-tab added since it was saved) is added when it is opened: the owner asked for it by choosing it.
   function open(id: string): void {
@@ -133,5 +147,5 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     }
   }
 
-  return { layout, boards, board, preset, offeredBoards, loading, error, arrange, activeId, load, open, resize, moveTo, moveWithin, addSection, renameSection, removeSection, moveSection, setColumns, remove, removeEverywhere, add, pin, pinned, setPreset, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
+  return { layout, boards, board, arrangement, offeredBoards, loading, error, arrange, arrangeColumns: columnsEverywhere, activeId, load, open, resize, moveTo, moveWithin, addSection, renameSection, removeSection, moveSection, setColumns, remove, removeEverywhere, add, pin, pinned, setSpacing, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
 }
