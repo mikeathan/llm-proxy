@@ -255,3 +255,37 @@ describe('categories', () => {
     expect(bodyOf(blankSourceForm())).not.toHaveProperty('category')
   })
 })
+
+describe('a source that signs in with steps (ADR-0149)', () => {
+  const signIn = {
+    secrets: ['email', 'password'],
+    steps: [{ name: 'login', method: 'POST' as const, url: 'https://accounts.example.com/login', body: 'form' as const, fields: [{ name: 'u', value: '{secret:email}' }], results: [{ name: 'tok', path: 'token' }] }],
+    send: [{ name: 'Authorization', value: 'Bearer {step:tok}' }],
+  }
+  const saved: HttpSource = { name: 'air', url: 'https://api.example.com', host: 'api.example.com', enabled: true, auth_kind: 'steps', has_secret: true, sign_in: signIn, reads: [{ name: 'a', path: '/a' }], tool: 'source__air' }
+
+  it('edits a copy of the steps, and starts with no secret typed', () => {
+    const f = formOf(saved)
+    expect(f.sign_in).toEqual(signIn)
+    f.sign_in!.steps[0]!.fields![0]!.value = 'changed'
+    expect(signIn.steps[0]!.fields[0]!.value).toBe('{secret:email}')
+    expect(f.secrets).toEqual({})
+  })
+
+  it('sends the steps, and the secrets only once any is typed', () => {
+    const f = formOf(saved)
+    expect(bodyOf(f)).toMatchObject({ auth_kind: 'steps', sign_in: signIn })
+    expect(bodyOf(f)).not.toHaveProperty('secrets')
+    expect(bodyOf({ ...f, secrets: { email: 'me@example.com', password: '' } }).secrets).toEqual({ email: 'me@example.com', password: '' })
+    expect(bodyOf({ ...f, auth_kind: 'bearer', secret: 'k' })).not.toHaveProperty('sign_in')
+  })
+
+  it('a steps form needs every secret typed when they are required, and complete steps', () => {
+    const f = { ...formOf(saved), secrets: { email: 'me@example.com' } }
+    expect(sourceProblems(f, true).map((p) => p.field)).toContain('secret')
+    expect(sourceProblems(f, false).map((p) => p.field)).toContain('secret')
+    expect(sourceProblems({ ...f, secrets: {} }, false).map((p) => p.field)).not.toContain('secret')
+    const broken = { ...f, sign_in: { ...signIn, send: [] } }
+    expect(sourceProblems(broken, false).map((p) => p.field)).toContain('steps')
+  })
+})

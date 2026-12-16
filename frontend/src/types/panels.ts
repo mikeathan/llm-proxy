@@ -2,7 +2,71 @@ import type { TrustFinding } from './agentHousekeeping'
 /** An HTTP source and a dashboard panel, as the Agents stack keeps them (plans sources-and-panels, services-and-panel-fixes; ADR-0098). */
 
 /** How a source signs in. 'query' sends the key as one named query parameter (ADR-0114): for a service that takes it nowhere else. */
-export type SourceAuthKind = 'none' | 'bearer' | 'basic' | 'header' | 'query' | 'exchange'
+export type SourceAuthKind = 'none' | 'bearer' | 'basic' | 'header' | 'query' | 'exchange' | 'steps'
+
+/** A field or a header of a sign-in step, or a header every read sends. The value may hold {secret:name}, {value:name} and {step:name}. */
+export interface SignInPair {
+  name: string
+  value: string
+}
+
+/** Where a step's result is: the answer's body (empty), a header, or a claim of a JWT an earlier result holds. */
+export type SignInResultFrom = '' | 'header' | 'claim'
+
+/** A value a step keeps from its answer. A plain one is no secret: a read may use it ({auth:name}) and a test shows it. */
+export interface SignInResult {
+  name: string
+  from?: SignInResultFrom
+  path: string
+  plain?: boolean
+}
+
+/** An answer the owner gave words to: when the body's value at path equals `equals`, the sign-in fails with `says`. */
+export interface SignInError {
+  path: string
+  equals: string
+  says: string
+}
+
+/** A value of the sign-in that is no secret (an app's public key, a region); with choices the form offers only those. */
+export interface SignInValue {
+  name: string
+  value: string
+  choices?: string[]
+}
+
+/** How a step sends its fields: a form, or a JSON object of strings. Empty sends no body. */
+export type SignInBody = '' | 'form' | 'json'
+
+/** One request of a sign-in (ADR-0149). */
+export interface SignInStep {
+  name: string
+  method: 'GET' | 'POST'
+  url: string
+  body?: SignInBody
+  fields?: SignInPair[]
+  headers?: SignInPair[]
+  results: SignInResult[]
+  errors?: SignInError[]
+}
+
+/** A source's sign-in steps: the names of its secrets (never their values), its plain values, the steps, the headers every read sends. */
+export interface SourceSignIn {
+  secrets: string[]
+  values?: SignInValue[]
+  steps: SignInStep[]
+  send: SignInPair[]
+  limited?: number[]
+}
+
+/** One step of a test: whether it worked, the results it found by name, the values of its plain results, and the failure in fixed words. */
+export interface SignInStepOutcome {
+  name: string
+  ok: boolean
+  found?: string[]
+  plain?: Record<string, string>
+  error?: string
+}
 
 /** How a read asks: GET, or a POST with a fixed body (ADR-0115). */
 export type SourceMethod = 'GET' | 'POST'
@@ -69,6 +133,9 @@ export interface HttpSource {
   token_path?: string
   token_scheme?: string
   has_secret: boolean
+  /** The steps of a steps sign-in (no secret in them), and the hosts each secret is sent to. */
+  sign_in?: SourceSignIn
+  secret_hosts?: Record<string, string[]>
   /** The least time in seconds between two requests for one read; absent is the reader's own 30 s. */
   every?: number
   /** Kept for dashboard panels only: the assistant does not read it in a chat. */
@@ -129,6 +196,9 @@ export interface SourceBody {
   panels_only?: boolean
   category?: SourceCategory
   secret?: string
+  /** A steps sign-in, and its secrets as typed (all of them, or none to keep the stored ones). */
+  sign_in?: SourceSignIn
+  secrets?: Record<string, string>
   /** The certificate to trust; empty trusts what the system trusts. Always sent, so removing it saves. */
   cert_pem?: string
   reads?: SourceRead[]
@@ -190,6 +260,8 @@ export interface SourceTestAnswer {
   answer?: unknown
   sample?: string
   findings?: TrustFinding[]
+  /** Each sign-in step's outcome, for a source that signs in with steps. */
+  steps?: SignInStepOutcome[]
 }
 
 /** One value of an answer that a search found: its path, its key and its value as short text. */
@@ -421,6 +493,9 @@ export interface SourceForm {
   token_path: string
   token_scheme: string
   secret: string
+  /** The sign-in steps of a steps sign-in, else null; `secrets` are the secrets typed by name, never filled from the server. */
+  sign_in: SourceSignIn | null
+  secrets: Record<string, string>
   /** The least time in seconds between two requests for one read; 0 is the reader's own 30 s. */
   every: number
   /** Kept for dashboard panels only: the assistant does not read it in a chat. */
@@ -453,7 +528,7 @@ export interface TableSort { col: number; dir: SortDir }
 
 /** One thing a source form still needs before it can be saved: which field, and the words that say what to fill in. */
 export interface SourceProblem {
-  field: 'name' | 'url' | 'header' | 'token' | 'secret' | 'cert' | 'reads' | 'read-name' | 'read-path' | 'read-body'
+  field: 'name' | 'url' | 'header' | 'token' | 'secret' | 'cert' | 'reads' | 'read-name' | 'read-path' | 'read-body' | 'steps'
   text: string
   /** The read it is about (its place in the form), for the read fields. */
   read?: number

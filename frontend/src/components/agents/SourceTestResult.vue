@@ -2,6 +2,7 @@
 import { computed } from "vue"
 import StatusTag from "../common/display/StatusTag.vue"
 import ReadExplorer from "./ReadExplorer.vue"
+import SignInStepOutcomes from "./SignInStepOutcomes.vue"
 import SourceUntrusted from "./SourceUntrusted.vue"
 import TrustFindings from "./TrustFindings.vue"
 import { SOURCE_PICK_HINT, SOURCE_SAMPLE, SOURCE_TEST_OK, sourceAsked } from "../../constants/panels"
@@ -23,6 +24,7 @@ const tree = computed(() => props.pickable && props.test.answer !== undefined &&
 
 <template>
   <div role="status" class="flex flex-col gap-2" data-test="source-test" :data-tone="tone">
+    <SignInStepOutcomes v-if="test.steps?.length" :steps="test.steps" />
     <p class="m-0 flex flex-wrap items-center gap-2 text-[length:var(--text-small)]">
       <StatusTag :state="tone" :label="tag" />
       <span v-if="test.read" class="font-mono text-muted">{{ test.read }}</span>
