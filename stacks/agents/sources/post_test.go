@@ -95,11 +95,16 @@ func TestPostReadRules(t *testing.T) {
 	if err := ok(Read{Name: "main", Method: "get", Path: "/x"}); err != nil {
 		t.Errorf("a method is not case sensitive and GET is allowed: %v", err)
 	}
-	chained := postRead(graphQL)
+	// ADR-0149 amends ADR-0115: a POST may follow another read, and its body may take the values (Blueair names the device in the body).
+	chained := postRead(`{"ids":["{id}"]}`)
 	chained.From = "other"
-	chained.Path = "/x/{id}"
-	if err := (Source{Name: "a", URL: base, Reads: []Read{{Name: "other", Path: "/y", Fields: []Field{{Label: "id", Path: "id"}}}, chained}}).Validate(); err == nil {
-		t.Error("a chained read stays a GET: its body is fixed, only its path takes values")
+	if err := (Source{Name: "a", URL: base, Reads: []Read{{Name: "other", Path: "/y", Fields: []Field{{Label: "id", Path: "id"}}}, chained}}).Validate(); err != nil {
+		t.Errorf("a chained POST that takes its value in the body: %v", err)
+	}
+	unquoted := postRead(`{"ids":[1]}`)
+	unquoted.From = "other"
+	if err := (Source{Name: "a", URL: base, Reads: []Read{{Name: "other", Path: "/y", Fields: []Field{{Label: "id", Path: "id"}}}, unquoted}}).Validate(); err == nil {
+		t.Error("a chained read must take a value somewhere")
 	}
 }
 

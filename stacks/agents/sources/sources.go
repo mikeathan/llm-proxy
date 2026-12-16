@@ -161,6 +161,9 @@ func (s Source) Validate() error {
 	if err := validateReads(base, s.Reads); err != nil {
 		return err
 	}
+	if err := s.validateSignIn(base); err != nil {
+		return err
+	}
 	return s.checkKeyParam()
 }
 
@@ -274,7 +277,7 @@ func validateReads(base *url.URL, reads []Read) error {
 		if err := validateDates(r); err != nil {
 			return err
 		}
-		labels := places(withoutDates(r.Path))
+		labels := places(r)
 		if err := validateChain(reads, r, labels); err != nil {
 			return err
 		}
@@ -360,8 +363,8 @@ func validateFields(fields []Field) error {
 		if f.Label == "" || utf8.RuneCountInString(f.Label) > maxLabelLen {
 			return invalid("a value needs a label of 1 to %d characters", maxLabelLen)
 		}
-		if strings.HasPrefix(f.Label, datePrefix) {
-			return invalid("a value's label must not start with %q: that names a date in a read's path", datePrefix)
+		if readerLabel(f.Label) {
+			return invalid("a value's label must not start with %s: those name the reader's own places (a date, a time, a sign-in value)", strings.Join(placePrefixes, ", "))
 		}
 		if strings.HasPrefix(f.Path, "/") {
 			return invalid("the value %q has a path that looks like an address: a value is a path inside the answer, such as MovieCount; put %s in a read's path", f.Label, cutText(f.Path, 60))
@@ -698,6 +701,7 @@ func (r *Reader) Fetch(ctx context.Context, s Source, rd Read) (Reading, error) 
 			return Reading{}, err
 		}
 	}
+	rd = fillEpochs(rd, r.now())
 	addr, err := s.Address(rd)
 	if err != nil {
 		return Reading{}, err

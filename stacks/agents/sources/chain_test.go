@@ -3,6 +3,7 @@ package sources
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -150,5 +151,64 @@ func TestChain_TheFirstReadFailingIsTheSecondsFailure(t *testing.T) {
 	r := NewReader(plainHTTP{}, openPlain, nil)
 	if _, err := r.Read(context.Background(), chained(srv.URL), "detail"); !errors.Is(err, ErrStatus) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// A POST that follows another read takes the value in its body, inside a JSON string, and a JSON object in the body is never taken for a place.
+func TestChain_APostTakesTheValueInItsBody(t *testing.T) {
+	var body atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/devices" {
+			_, _ = w.Write([]byte(`{"devices":[{"uuid":"dev-1"}]}`))
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		body.Store(string(b))
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(srv.Close)
+	s := Source{Name: "svc", URL: srv.URL, Enabled: true, Reads: []Read{
+		{Name: "devices", Path: "/devices", Fields: []Field{{Label: "uuid", Path: "devices[0].uuid"}}},
+		{Name: "state", From: "devices", Method: MethodPost, Path: "/state", Body: `{"q":[{"id":"{uuid}","r":{"r":["sensors"]}}],"all":true}`},
+	}}
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewReader(plainHTTP{}, openPlain, nil).Read(context.Background(), s, "state"); err != nil {
+		t.Fatal(err)
+	}
+	if got := body.Load(); got != `{"q":[{"id":"dev-1","r":{"r":["sensors"]}}],"all":true}` {
+		t.Errorf("body sent %v", got)
+	}
+}
+
+// Epoch places are not chain labels, and they are filled only when the request is sent: the kept reading's key holds the place, so a panel that
+// refreshes inside the floor makes one request, not one per second.
+func TestChain_EpochPlacesAreFilledLateAndKeepTheCache(t *testing.T) {
+	var asked atomic.Value
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		asked.Store(r.URL.RawQuery)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(srv.Close)
+	c := &clock{t: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)}
+	s := Source{Name: "svc", URL: srv.URL, Enabled: true, Reads: []Read{{Name: "air", Path: "/t?from={epoch:-1h}&to={epoch:now}"}}}
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	r := NewReader(plainHTTP{}, openPlain, c.now)
+	if _, err := r.Read(context.Background(), s, "air"); err != nil {
+		t.Fatal(err)
+	}
+	if got := asked.Load(); got != "from=1797408000&to=1797411600" {
+		t.Errorf("asked %v", got)
+	}
+	c.t = c.t.Add(5 * time.Second)
+	if _, err := r.Read(context.Background(), s, "air"); err != nil || hits.Load() != 1 {
+		t.Errorf("a second read inside the floor: %v, %d requests", err, hits.Load())
 	}
 }

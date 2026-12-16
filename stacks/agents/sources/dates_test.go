@@ -113,3 +113,38 @@ func TestRead_AskedFillsTheDatePlaces(t *testing.T) {
 		t.Fatalf("Asked = %q, want %q", got, want)
 	}
 }
+
+func TestEpochOf(t *testing.T) {
+	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	cases := map[string]int64{"now": now.Unix(), "-1h": now.Unix() - 3600, "-90m": now.Unix() - 5400, "-7d": now.Unix() - 7*86400, "-168h": now.Unix() - 168*3600}
+	for name, want := range cases {
+		if got, ok := epochOf(name, now); !ok || got != want {
+			t.Errorf("epochOf(%q) = %d %v, want %d", name, got, ok, want)
+		}
+	}
+	for _, bad := range []string{"", "today", "-0h", "-1441m", "-169h", "-32d", "+1h", "-1w", "-01h", "now "} {
+		if _, ok := epochOf(bad, now); ok {
+			t.Errorf("epochOf(%q) named a time", bad)
+		}
+	}
+}
+
+func TestValidate_EpochPlacesAndPrefixedLabels(t *testing.T) {
+	src := func(path string, fields ...Field) Source {
+		return Source{Name: "a", URL: "https://example.com", Enabled: true, Reads: []Read{{Name: "main", Path: path, Fields: fields}}}
+	}
+	if err := src("/x?from={epoch:-1h}&to={epoch:now}").Validate(); err != nil {
+		t.Fatalf("epoch places refused: %v", err)
+	}
+	if err := src("/x?from={epoch:yesterday}").Validate(); err == nil {
+		t.Error("an epoch place that names no time was accepted")
+	}
+	for _, label := range []string{"epoch:now", "auth:user_id"} {
+		if err := src("/x", Field{Label: label, Path: "a"}).Validate(); err == nil {
+			t.Errorf("the label %q looks like a place and was accepted", label)
+		}
+	}
+	if err := src("/c/{auth:user_id}/x").Validate(); err == nil {
+		t.Error("an auth place on a source that does not sign in with steps was accepted")
+	}
+}
