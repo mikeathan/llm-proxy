@@ -36,7 +36,7 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 		return nil, nil
 	}
 	set := s.settingsNow(ctx)
-	out := dataTools(t, set)
+	out := chatTools(dataTools(t, set), set)
 	// propose_panel costs bytes on every request, so the weather alone (a core read the dashboard's Weather card already shows) never offers it: it
 	// appears once an MCP server or an HTTP source can be read, and the weather can then be combined with it (ADR-0118).
 	if !set.PanelsOff && len(readable(out, set.MCPServers)) > 0 && len(out) < stacksdk.MaxDynamicTools {
@@ -68,6 +68,26 @@ func dataTools(t *toolsState, set settings) []stacksdk.DynamicTool {
 		}
 	}
 	return out
+}
+
+// chatTools is tools without those of the sources the owner keeps for panels only (Source.PanelsOnly, ADR-0146): a chat is never offered them.
+func chatTools(tools []stacksdk.DynamicTool, set settings) []stacksdk.DynamicTool {
+	off := panelsOnly(set)
+	if len(off) == 0 {
+		return tools
+	}
+	return slices.DeleteFunc(tools, func(tl stacksdk.DynamicTool) bool { return off[tl.Name] })
+}
+
+// panelsOnly is the tool names of the sources kept off the chat.
+func panelsOnly(set settings) map[string]bool {
+	off := map[string]bool{}
+	for _, src := range set.Sources {
+		if src.PanelsOnly {
+			off[sources.ToolName(src.Name)] = true
+		}
+	}
+	return off
 }
 
 // readable is the names a panel piece may read. A saved panel calls its tools without asking, so only tools the owner lets through qualify: an
@@ -134,6 +154,9 @@ func schemaOf(data []stacksdk.DynamicTool, name string) json.RawMessage {
 
 // CallDynamic runs one tool by the name ListTools gave it, for a chat: a source's answer is fitted to the chat's result cap.
 func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+	if strings.HasPrefix(name, sources.ToolPrefix) && s.toolsNow() != nil && panelsOnly(s.settingsNow(ctx))[name] {
+		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the owner keeps this source for dashboard panels only: it is not read in a chat")
+	}
 	return s.callTool(ctx, name, args, stacksdk.ResultChars(ctx))
 }
 

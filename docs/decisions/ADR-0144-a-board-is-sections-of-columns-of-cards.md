@@ -1,0 +1,39 @@
+---
+id: ADR-0144
+title: A board is sections of columns of cards
+status: proposed
+date: 2026-12-15
+subsystems: [admin-ui]
+supersedes:
+superseded_by:
+---
+
+# ADR-0144: A board is sections of columns of cards
+
+## Context
+The grid of ADR-0065 placed each card by its own width (3, 4, 6, 8 or 12 of 12) with sparse auto-placement and 4 px brick packing. A row never added up to twelve, so right edges were ragged, and a wide card could not go under a short one, so there were holes (owner screenshots of Garden, Weather, Cheapest fuel and Today, 2026-12-15). `dense` would fix the holes but breaks "the order stored is the order seen". The owner chose layout B (sections and columns) over a per-card width fix, and asked for drag to move.
+
+## Decision
+We will make a board **sections of columns of cards**. A section is a named (or untitled) row of 1 to 4 columns on the grid of twelve, each column at least 3 wide, the widths adding to 12. A column is a flex stack of cards, so there are no holes and no ragged edge. The stored board keeps `cards` as one flat list and adds `sections` (id, name, columns) and, on each card, `section` and `column`; the order in the list is the order inside a column. A card's own width (`cols`) is no longer a choice: the column sets it. Height stays 1x (natural) or 2x (a minimum), as in ADR-0065.
+
+A board saved without sections is read from the old grid's own intent: a full-width card (12 of 12, such as the radar) is a section of one column, and a run of narrower cards is one section of two columns dealt out in saved order (a lone one is one column); past 8 sections the rest join the last. The sections are untitled, and are saved on the first edit; there is no server migration. The server validates the shape (at most 8 sections, unique ids, names up to 40 characters, widths as above, every card of a sectioned board in a real section and column) and refuses the rest. A card added, pinned or put back arrives without a place and goes to the shortest column of the first section: the screen does it before saving, and the server does it too for a writer that does not know the sections (a canvas pinned from the assistant appends a card to Home), so such a write is never refused.
+
+Moving has a pointer path and a keyboard and phone path for everything: drag a card by its grip with pointer events (a mouse and a finger alike; the pointer's place among the cards' middles picks one insertion line, and nothing is drawn at rest), or use Move to, which opens a picker of the sections and columns drawn at their widths, and the earlier and later buttons; drag a column divider (snapping to whole grid columns, never under 3) or use the arrow keys on it; a section header in Edit is an editable title and one ⋯ menu (columns choice, move up or down, remove), with Add section at the end. Removing a section hands its cards to the section before it. Below the tablet width every column stacks full width.
+
+A card's settings (Normal/Tall height, earlier and later, Move to, Pin to Home, Settings and source, Remove) are one "Edit card" button per card that opens a dock along the bottom of the window (`DashboardCardInspector.vue`, held by the grid as `inspecting`), on a phone and a wide screen alike. It sits outside the card so a long table or a full-width card stays in view and keeps its width while it is edited, and a card that moves and is built again does not close it. Tried and dropped: rows opened inside the card, and a side panel (it covers a full-width card). Also dropped, after the owner's first use: HTML5 drag and drop (it has no touch), permanent dashed "Drop a card here" boxes in every column, and a Move to dropdown that named a place only once chosen.
+
+## Consequences
+- Easier: a short card never leaves a hole, rows are always even, and the owner can group cards (a section is a heading). The layout presets become "the same columns in every section" (one column, two columns, compact: four).
+- Harder: the layout has a second dimension to keep valid in both `domain/dashboardSections.ts` (the pure edits) and `backend/internal/core/dashboard/sections.go` (validation); the two must agree.
+- ADR-0065 decisions 2 (sparse auto-placement, never `dense`) and the brick packing are replaced; its height rule, "the order is the order seen" (now section, then column, then position) and "a stack's cards follow the stack" stand. The `ResizeObserver` packing is gone.
+- The `dashboard-network` mobile baseline is 17 px shorter (the desktop ones and `dashboard-home` are unchanged): the old packing rounded every card up to 4 px.
+
+## Alternatives considered
+- **Keep the 12-column grid and widen the last card of a row** - fixes ragged rows only for the case it is built for, and still leaves holes.
+- **`grid-auto-flow: dense`** - fills holes but breaks "the order stored is the order seen" and makes a move change cards far away.
+- **A free-form canvas (x, y, width, height per card)** - a phone has no free-form layout, and a moved card would overlap others.
+
+## Links
+- Plan: `docs/PLANS/cross-cutting/dashboard-cards-redesign.md` (P4); SPEC-003 2.130; pitfall 75.
+- Code: `frontend/src/domain/dashboardSections.ts`, `frontend/src/components/dashboard/DashboardGrid.vue`, `backend/internal/core/dashboard/sections.go`.
+- Real-browser proof: `frontend/e2e/dashboard-sections.visual.spec.ts`.

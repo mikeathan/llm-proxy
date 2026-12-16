@@ -1,17 +1,36 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
-import { chartPoints, chartAxis, chartSummary, clampedText, readableTime, formatNumber, listBars, meterFraction, nextSort, numericColumns, readingNumber, readingTime, sortedRows, textTime } from "../../domain/panels"
+import BaseButton from "../common/buttons/BaseButton.vue"
+import PanelChart from "./PanelChart.vue"
+import { cellText, clampedText, displayOrder, isLongText, readableTime, listBars, meterFraction, nextSort, numericColumns, readingNumber, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
+import { useCardSize } from "../../composables/dashboard/useCardSize"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
-import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP } from "../../constants/panels"
+import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_NOT_A_PICTURE, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, pieceRemoveLabel, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
+import { isPictureAddress } from "../../domain/panels"
 import type { PieceView, TableSort } from "../../types/panels"
 
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
 // drawn as text only (never as HTML), and a piece that could not be read says why in its own place while the others still show.
-// Text longer than this takes the card's full width: a sentence in a 150 px reading column is a tall, thin strip.
-const LONG_TEXT = 60
-const props = defineProps<{ pieces: readonly PieceView[] }>()
+// `removable` draws one small control on each piece (the dashboard card while its board is being edited); the card decides what pressing it does.
+const props = defineProps<{ pieces: readonly PieceView[]; removable?: boolean }>()
+const emit = defineEmits<{ (e: "remove", index: number): void }>()
 // A card may add something under a piece (the dashboard card's Watch this); the preview in a chat draft adds nothing.
 defineSlots<{ "piece-extra"?(props: { piece: PieceView; index: number }): unknown }>()
+
+// The readings come first, in even rows, then what needs room (charts, lists, tables, long text). Each piece keeps its own index (its watch and sort), whatever its place here.
+const ordered = computed(() => displayOrder(props.pieces).map((i) => ({ p: props.pieces[i]!, i })))
+const wide = (p: PieceView) => p.kind === "image" || p.kind === "table" || p.kind === "chart" || p.kind === "list" || isLongText(p)
+const readingCount = computed(() => props.pieces.filter((p) => !wide(p)).length)
+const stripStyle = computed(() => ({ "--stat-cols": statColumns(readingCount.value) }))
+// A long table shows a few rows (fewer in a small card) until the owner asks for all of it; the open ones are not saved, and a refresh keeps them.
+const cardSize = useCardSize()
+const openTable = ref<Record<number, boolean>>({})
+const toggleTable = (i: number) => { openTable.value = { ...openTable.value, [i]: !openTable.value[i] } }
+const rowLimit = computed(() => TABLE_ROWS_SHOWN[cardSize.value])
+const tableRows = (p: PieceView, i: number) => {
+  const sorted = sortedRows(p.rows ?? [], p.keys, sorts.value[i])
+  return openTable.value[i] ? sorted : sorted.slice(0, rowLimit.value)
+}
 
 // A table sorts in the card, by the heading the owner clicks (ascending, descending, as it came); it is not saved, and a refresh keeps it.
 const sorts = ref<Record<number, TableSort | undefined>>({})
@@ -25,9 +44,7 @@ const shaped = computed(() =>
     meter: p.kind === "number" ? meterFraction(p) : null,
     bars: p.kind === "list" ? listBars(p.items ?? []) : null,
     numeric: p.kind === "table" ? numericColumns(p.rows ?? [], p.keys) : [],
-    chart: p.kind === "chart" ? chartSummary(p.points ?? []) : null,
-    axis: p.kind === "chart" ? chartAxis(p.points ?? []) : null,
-    longText: p.kind === "text" && (p.value?.length ?? 0) > LONG_TEXT,
+    longText: isLongText(p),
     clipped: p.kind === "text" ? clampedText(p.value ?? "", PIECE_TEXT_CLAMP).clipped : false,
   })),
 )
@@ -55,27 +72,31 @@ const asOf = (at: string) => {
 const keptNote = (p: PieceView) =>
   p.kept_at ? `${PIECE_KEPT_AGE(formatRelativeTime(p.kept_at))} ${p.kept}` : `${PIECE_KEPT_NOTHING} ${p.kept}`
 
-const CHART_W = 100
-const CHART_H = 32
-const chartLabel = (p: PieceView) => {
-  const pts = p.points ?? []
-  if (!pts.length) return `${p.title}: no points`
-  const first = pts[0]!
-  const last = pts[pts.length - 1]!
-  return `${p.title}: ${pts.length} points, from ${formatNumber(first.y)} at ${first.x} to ${formatNumber(last.y)} at ${last.x}`
-}
 </script>
 
 <template>
-  <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 p-0" data-test="panel-pieces">
+  <!-- The readings share rows of --stat-cols columns, and a card too narrow for them fits fewer (7 rem at least each). -->
+  <ul class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(max(7rem,calc(100%/var(--stat-cols)-1rem)),1fr))] gap-3 p-0" :style="stripStyle" data-test="panel-pieces">
     <li
-      v-for="(p, i) in pieces"
+      v-for="{ p, i } in ordered"
       :key="i"
-      :class="['flex min-w-0 flex-col gap-1', p.kind === 'table' || p.kind === 'chart' || p.kind === 'list' || shaped[i]!.longText ? 'col-span-full' : '']"
+      :class="['group relative flex min-w-0 flex-col gap-1', wide(p) ? 'col-span-full' : '']"
       :data-kind="p.kind"
       data-test="panel-piece"
     >
-      <p class="m-0 truncate font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted">{{ p.title }}</p>
+      <p :class="['m-0 truncate font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted', removable ? 'pr-8' : '']">{{ p.title }}</p>
+      <!-- Hidden where there is a pointer until the piece is hovered or focused, full on a touch screen. -->
+      <BaseButton
+        v-if="removable"
+        variant="ghost"
+        size="sm"
+        icon="close"
+        icon-only
+        :label="pieceRemoveLabel(p.title)"
+        class-name="absolute right-0 top-0 [@media(hover:hover)]:opacity-0 hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+        data-test="piece-remove"
+        @click="emit('remove', i)"
+      />
       <p v-if="p.problem" class="m-0 text-[length:var(--text-small)] text-state-error break-words" data-test="piece-problem">{{ p.problem }}</p>
 
       <template v-else-if="p.kind === 'number'">
@@ -131,50 +152,35 @@ const chartLabel = (p: PieceView) => {
         <p v-if="!(p.items ?? []).length" class="m-0 text-muted">Nothing to show.</p>
       </template>
 
-      <div v-else-if="p.kind === 'table'" class="max-h-80 overflow-auto" data-test="panel-table-scroll">
-        <table class="w-full border-collapse text-left text-[length:var(--text-small)]">
-          <thead>
-            <tr><th v-for="(c, j) in p.columns ?? []" :key="j" scope="col" :aria-sort="ariaSort(i, j)" :class="['sticky top-0 border-b border-hairline bg-surface py-1 pr-3 font-medium text-muted', shaped[i]!.numeric[j] ? 'text-right' : '']">
-              <button type="button" class="m-0 cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-inherit hover:text-primary" data-test="table-sort" @click="clickHeading(i, j)">{{ c }}<span v-if="arrow(i, j)" class="ml-1" aria-hidden="true">{{ arrow(i, j) }}</span></button>
-            </th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="j in sortedRows(p.rows ?? [], p.keys, sorts[i])" :key="j">
-              <td v-for="(cell, k) in p.rows![j]" :key="k" :class="['border-b border-hairline py-1 pr-3 break-words text-primary', shaped[i]!.numeric[k] ? 'text-right tabular-nums' : '']" :title="shown(cell).title">{{ shown(cell).text }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <template v-else-if="p.kind === 'chart'">
-        <template v-if="shaped[i]!.chart">
-          <p class="m-0 flex flex-wrap items-baseline gap-x-3" data-test="chart-summary">
-            <span class="text-[length:var(--text-numeral)] font-semibold text-primary tabular-nums">{{ readingNumber(shaped[i]!.chart!.last) }}<span v-if="p.unit" class="ml-1 text-[length:var(--text-small)] font-normal text-muted">{{ p.unit }}</span></span>
-          </p>
-          <div v-if="shaped[i]!.chart!.line && shaped[i]!.axis" class="grid grid-cols-[auto_1fr] gap-x-2 text-[length:var(--text-micro)] text-faint tabular-nums" data-test="chart-frame">
-            <span class="flex h-16 flex-col justify-between text-right" aria-hidden="true">
-              <span>{{ readingNumber(shaped[i]!.chart!.max) }}{{ p.unit ? " " + p.unit : "" }}</span>
-              <span>{{ readingNumber(shaped[i]!.chart!.min) }}{{ p.unit ? " " + p.unit : "" }}</span>
-            </span>
-            <span class="relative block">
-              <svg
-                :viewBox="`0 0 ${CHART_W} ${CHART_H}`"
-                preserveAspectRatio="none"
-                class="block h-16 w-full text-accent-info-text"
-                role="img"
-                :aria-label="chartLabel(p)"
-              >
-                <line x1="0" y1="0" x2="100" y2="0" stroke="var(--color-hairline, currentColor)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0.5" />
-                <line x1="0" y1="32" x2="100" y2="32" stroke="var(--color-hairline, currentColor)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0.5" />
-                <polyline :points="chartPoints(p.points ?? [], CHART_W, CHART_H)" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-              </svg>
-              <span aria-hidden="true" class="absolute right-0 size-2 translate-x-1/2 -translate-y-1/2 rounded-full bg-current text-accent-info-text" :style="{ top: `${shaped[i]!.axis!.lastY * 100}%` }" data-test="chart-last" />
-              <span v-if="shaped[i]!.axis!.first" class="mt-1 flex justify-between gap-2"><span>{{ shaped[i]!.axis!.first }}</span><span>{{ shaped[i]!.axis!.last }}</span></span>
-            </span>
-          </div>
-        </template>
-        <p v-else class="m-0 text-muted">Nothing to show.</p>
+      <template v-else-if="p.kind === 'table'">
+        <div class="max-h-80 overflow-auto" data-test="panel-table-scroll">
+          <table class="w-full border-collapse text-left text-[length:var(--text-small)]">
+            <thead>
+              <tr><th v-for="(c, j) in p.columns ?? []" :key="j" scope="col" :aria-sort="ariaSort(i, j)" :class="['sticky top-0 border-b border-hairline bg-surface py-1 pr-3 font-medium text-muted', shaped[i]!.numeric[j] ? 'text-right' : '']">
+                <button type="button" class="m-0 cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-inherit hover:text-primary" data-test="table-sort" @click="clickHeading(i, j)">{{ c }}<span v-if="arrow(i, j)" class="ml-1" aria-hidden="true">{{ arrow(i, j) }}</span></button>
+              </th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="j in tableRows(p, i)" :key="j">
+                <td v-for="(cell, k) in p.rows![j]" :key="k" :class="['border-b border-hairline py-1 pr-3 break-words text-primary', shaped[i]!.numeric[k] ? 'text-right tabular-nums' : '']" :title="shown(cell).title">{{ shown(cellText(cell, p.keys?.[j]?.[k])).text }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <button
+          v-if="(p.rows?.length ?? 0) > rowLimit"
+          type="button"
+          class="m-0 min-h-11 cursor-pointer self-center border-0 bg-transparent p-0 text-[length:var(--text-small)] text-accent-info-text hover:underline [@media(pointer:fine)]:min-h-7"
+          :aria-expanded="!!openTable[i]"
+          data-test="table-more"
+          @click="toggleTable(i)"
+        >{{ openTable[i] ? TABLE_SHOW_FEWER : TABLE_SHOW_ALL(p.rows!.length) }}</button>
       </template>
+
+      <PanelChart v-else-if="p.kind === 'chart'" :piece="p" />
+      <!-- A picture is drawn only from a data address (the page's image rule allows nothing else); anything else is said, not loaded. -->
+      <img v-else-if="p.kind === 'image' && isPictureAddress(p.image)" :src="p.image" :alt="p.title" class="block max-h-72 w-full object-contain" data-test="piece-image" />
+      <p v-else-if="p.kind === 'image'" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="piece-problem">{{ PIECE_NOT_A_PICTURE }}</p>
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
       <p v-if="p.at && !p.problem" class="m-0 text-[length:var(--text-micro)] text-faint" :title="asOf(p.at).title" data-test="piece-at">as of {{ asOf(p.at).text }}</p>

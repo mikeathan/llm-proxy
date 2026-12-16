@@ -28,7 +28,7 @@ test('Home ships minimal: one card no stack board repeats', async ({ page }, tes
   await expect(page.locator('[data-test="board-tab"][aria-current="page"]')).toHaveText('Home')
   await expect(page.locator('[data-test="board-tab"]')).toHaveText(['Home', 'LLM and host', 'Network', 'Radio', 'Agents', 'Automations'])
   await expect(page.locator('[data-test="card-assistant-recent"]')).toBeVisible()
-  await expect(page.locator('[data-test="dashboard-grid"] > div')).toHaveCount(1)
+  await expect(page.locator('[data-test="dashboard-grid"] [data-card-id]')).toHaveCount(1)
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'dashboard-home', true)
   await expect(page).toHaveScreenshot('dashboard-home.png', { fullPage: true })
@@ -39,7 +39,7 @@ test('Home ships minimal: one card no stack board repeats', async ({ page }, tes
     // One row of head: the title and Edit, then the tabs; the first card starts soon under the title (measured from the title, not the top,
     // because the mocked API shows a model warning above the page).
     await expectTapArea(page.locator('[data-test="arrange"]'))
-    const [title, first] = [await page.getByRole('heading', { name: 'Dashboard', level: 1 }).boundingBox(), await page.locator('[data-test="dashboard-grid"] > div').first().boundingBox()]
+    const [title, first] = [await page.getByRole('heading', { name: 'Dashboard', level: 1 }).boundingBox(), await page.locator('[data-test="dashboard-grid"] [data-card-id]').first().boundingBox()]
     expect(first!.y - title!.y).toBeLessThan(130)
   }
 })
@@ -67,7 +67,7 @@ test('Network is one tab with five sub-tabs, and the overview answers "is it all
   }
 })
 
-test('arranging: a layout re-flows the board, a card is resized, and the board offers to be put back', async ({ page }, testInfo) => {
+test('arranging: a layout re-flows the board into columns, and the board offers to be put back', async ({ page }, testInfo) => {
   await mockAdminApi(page, { answers: { '/netaudit/overview': OVERVIEW, '/metrics': METRICS, '/dashboard': { boards: [] } } })
   await page.goto('dashboard?board=host')
   await expect(page.locator('[data-test="host-health-card"]')).toBeVisible() // the cards load as they are first shown
@@ -77,32 +77,37 @@ test('arranging: a layout re-flows the board, a card is resized, and the board o
   if (testInfo.project.name === 'desktop') {
     await page.locator('[data-test="layout-select"]').selectOption('two-columns')
     await expect(page.locator('[data-test="reset-board"]')).toBeVisible()
-    const [a, b] = await page.locator('[data-test="dashboard-grid"] > div').all()
-    expect((await a!.boundingBox())?.y).toBe((await b!.boundingBox())?.y) // two to a row
+    const [a, b] = await page.locator('[data-section-column]').all()
+    expect((await a!.boundingBox())?.y).toBe((await b!.boundingBox())?.y) // two columns side by side
+    expect((await a!.boundingBox())!.x).toBeLessThan((await b!.boundingBox())!.x)
   } else {
     await expect(page.locator('[data-test="layout-select"]')).toBeHidden()
-    await page.locator('[data-test="card-remove"]').first().click()
+    await page.locator('[data-test="card-inspect"]').first().click()
+    await page.locator('[data-test="card-remove"]').click()
     await expect(page.locator('[data-test="reset-board"]')).toBeVisible()
   }
   await expect(page.locator('[data-test="card-controls"]').first()).toBeVisible()
-  await expect(page.locator('[data-test="card-remove"]').first()).toBeVisible()
+  await page.locator('[data-test="card-inspect"]').first().click()
+  await expect(page.locator('[data-test="card-remove"]')).toBeVisible()
   await lookAt(page, testInfo, 'dashboard-arrange', true)
   await expectNoSidewaysScroll(page)
   await page.locator('[data-test="reset-board"]').click()
   await expect(page.locator('[data-test="reset-board"]')).toHaveCount(0)
 })
 
-// Real layout, so happy-dom cannot stand in: resizing one card must not change its neighbours, and a short card leaves no hole under it.
-test('arranging on a wide screen: resizing never stretches the neighbour, and "later" moves a card', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'the grid is one column on a phone')
-  await mockAdminApi(page, { answers: { '/netaudit/overview': OVERVIEW, '/metrics': METRICS, '/dashboard': { boards: [] } } })
+// Real layout, so happy-dom cannot stand in: making one card taller must not change a card in the next column, and "Move to" puts a card in another column.
+test('arranging on a wide screen: a taller card never stretches the card in the next column, and Move to changes the column', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the columns stack on a phone')
+  const layout = { boards: [{ id: 'host', name: 'Host', sections: [{ id: 'main', name: '', columns: [6, 6] }], cards: [
+    { id: 'running-now', cols: 6, rows: 1, section: 'main', column: 0 }, { id: 'recent-runs', cols: 6, rows: 1, section: 'main', column: 1 },
+  ] }] }
+  await mockAdminApi(page, { answers: { '/netaudit/overview': OVERVIEW, '/metrics': METRICS, '/dashboard': layout } })
   await page.goto('dashboard?board=host')
   await expect(page.locator('[data-test="card-running-now"]')).toBeVisible()
   await page.locator('[data-test="arrange"]').click()
   const card = (id: string) => page.locator(`[data-test="card-${id}"]`)
   const box = async (id: string) => (await card(id).boundingBox())!
-  // The second row holds Running now (6) and Recent runs (6). The cards load as they are first shown and change height as
-  // they do, so the neighbour's height is read once it has stopped moving (two reads 150 ms apart agree).
+  // The cards load as they are first shown and change height as they do, so the neighbour's height is read once it has stopped moving (two reads 150 ms apart agree).
   const settled = async (id: string) => {
     let last = await box(id)
     for (let i = 0; i < 40; i++) {
@@ -115,17 +120,18 @@ test('arranging on a wide screen: resizing never stretches the neighbour, and "l
   }
   const before = await settled('recent-runs')
   const own = card('running-now')
-  await own.locator('[aria-label="Height of Running now"] button', { hasText: '2×' }).click()
+  await own.locator('[data-test="card-inspect"]').click()
+  const dock = page.locator('[data-test="card-inspector"]')
+  await dock.locator('[aria-label="Height of Running now"] button', { hasText: 'Tall' }).click()
   await expect.poll(async () => (await box('running-now')).height).toBeGreaterThan(400)
   expect((await box('recent-runs')).height).toBe(before.height)
-  await own.locator('[aria-label="Height of Running now"] button', { hasText: '1×' }).click()
-  await own.locator('[aria-label="Width of Running now"] button', { hasText: 'S' }).click()
-  await expect.poll(async () => (await box('running-now')).width).toBeLessThan(before.width)
-  expect((await box('recent-runs')).height).toBe(before.height)
-  // "Later" changes where the card sits: it goes after the card that followed it.
+  await dock.locator('[aria-label="Height of Running now"] button', { hasText: 'Normal' }).click()
+  // Move to: the card goes to the other column, under the one that is there.
   const at = await box('running-now')
-  await own.locator('[data-move="later"]').click()
-  await expect.poll(async () => JSON.stringify(await box('running-now'))).not.toBe(JSON.stringify(at))
+  await dock.locator('[data-test="card-move-to"]').click()
+  await page.locator('[data-test="move-picker"] [data-slot="main|1"]').click()
+  await expect.poll(async () => (await box('running-now')).x).toBeGreaterThan(at.x + 200)
+  expect((await box('running-now')).y).toBeGreaterThan((await box('recent-runs')).y)
 })
 
 // The reminders card mixes what the owner set with the assistant's own follow-ups; each follow-up says so, and neither kind has an action. For looking at.
@@ -145,23 +151,25 @@ test('the reminders card lists a follow-up among the reminders, marked as the as
   await lookAt(card, testInfo, 'dashboard-reminders-followup')
 })
 
-// A tall card must not leave a hole under the short cards beside it: the next card goes under the shorter one, not below the whole row.
-test('a tall card leaves no hole: the next card is placed under a short one', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'the grid is one column on a phone')
-  const layout = { boards: [{ id: 'home', name: 'Home', cards: [
-    { id: 'reminders', cols: 4, rows: 1 }, { id: 'host-health', cols: 4, rows: 1 }, { id: 'radio-around', cols: 4, rows: 2 }, { id: 'running-now', cols: 4, rows: 1 }, { id: 'recent-runs', cols: 4, rows: 1 },
+// A column is a stack: a tall card in one column leaves no hole in the next, and the card after a short one sits right under it (one gap, no more).
+test('a tall card leaves no hole: the next card sits under the short one in its own column', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'the columns stack on a phone')
+  const layout = { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'main', name: '', columns: [4, 4, 4] }], cards: [
+    { id: 'radio-around', cols: 4, rows: 2, section: 'main', column: 0 },
+    { id: 'reminders', cols: 4, rows: 1, section: 'main', column: 1 }, { id: 'host-health', cols: 4, rows: 1, section: 'main', column: 1 },
+    { id: 'running-now', cols: 4, rows: 1, section: 'main', column: 2 }, { id: 'recent-runs', cols: 4, rows: 1, section: 'main', column: 2 },
   ] }] }
   await mockAdminApi(page, { answers: { '/netaudit/overview': OVERVIEW, '/metrics': METRICS, '/dashboard': layout } })
   await page.goto('dashboard')
   await expect(page.locator('[data-test="card-radio-around"]')).toBeVisible()
-  await expect(page.locator('[data-test="card-running-now"]')).toBeVisible()
+  await expect(page.locator('[data-test="card-recent-runs"]')).toBeVisible()
   const box = async (id: string) => (await page.locator(`[data-test="card-${id}"]`).boundingBox())!
-  // The cards load as they are first shown and change height as they do, so the packing is read until it settles.
+  // The cards load as they are first shown and change height as they do, so the stack is read until it settles.
   await expect.poll(async () => {
-    const [radar, next, ...above] = await Promise.all(['radio-around', 'running-now', 'reminders', 'host-health'].map(box))
-    const shortest = Math.min(...above.map((b) => b.y + b.height))
-    return radar.height > 400 && next.y < radar.y + radar.height - 100 && next.x < radar.x && next.y < shortest + 40
-  }).toBe(true) // beside the tall card, not below it; under a short card; a gap and no more
+    const [radar, first, second, third, fourth] = await Promise.all(['radio-around', 'reminders', 'host-health', 'running-now', 'recent-runs'].map(box))
+    const gap = (above: { y: number; height: number }, below: { y: number }) => Math.round(below.y - (above.y + above.height))
+    return radar.height > 400 && gap(first, second) === 16 && gap(third, fourth) === 16 && radar.x < first.x && first.x < third.x
+  }).toBe(true)
 })
 
 test('a card a stack page links to is offered when the saved board predates it', async ({ page }) => {

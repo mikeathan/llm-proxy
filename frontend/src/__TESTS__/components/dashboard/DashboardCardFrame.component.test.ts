@@ -34,8 +34,8 @@ class FakeObserver {
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/network', name: 'network', component: { template: '<div />' } }] })
 
-function show(props: Partial<{ arrange: boolean; pinned: boolean; onHome: boolean; index: number; count: number }> = {}) {
-  return mount(DashboardCardFrame, { props: { def, placement: { id: 'probe', cols: 4, rows: 1 }, arrange: false, index: 1, count: 3, pinned: false, onHome: false, ...props }, global: { plugins: [router] } })
+function show(props: Partial<{ arrange: boolean; inspecting: boolean; where: string; destinations: { value: string; label: string }[] }> = {}) {
+  return mount(DashboardCardFrame, { props: { def, placement: { id: 'probe', cols: 4, rows: 1 }, arrange: false, where: 'main|0', destinations: [], inspecting: false, ...props }, global: { plugins: [router] } })
 }
 
 let screen: ReturnType<typeof fakeMatchMedia>
@@ -49,7 +49,7 @@ afterEach(() => { vi.unstubAllGlobals(); resize = undefined })
 describe('DashboardCardFrame', () => {
   it('tells what is inside whether the card is on screen, from one observer of its own', async () => {
     vi.stubGlobal('IntersectionObserver', FakeIntersection)
-    const w = mount(DashboardCardFrame, { props: { def: seenDef, placement: { id: 'seen', cols: 4, rows: 1 }, arrange: false, index: 0, count: 1, pinned: false, onHome: false }, global: { plugins: [router] } })
+    const w = mount(DashboardCardFrame, { props: { def: seenDef, placement: { id: 'seen', cols: 4, rows: 1 }, arrange: false, where: 'main|0', destinations: [], inspecting: false }, global: { plugins: [router] } })
     expect(w.get('[data-test="seen"]').text()).toBe('true') // counts as visible until it is known
     intersect!(false)
     await nextTick()
@@ -103,28 +103,19 @@ describe('DashboardCardFrame', () => {
     expect(show({ arrange: true }).find('[data-test="card-controls"]').exists()).toBe(true)
   })
 
-  it('emits width, height, order, pin and remove from the arrange controls', async () => {
-    const w = show({ arrange: true })
-    const choose = (group: string, label: string) => w.get(`[aria-label="${group} of Probe card"]`).findAll('button').find((b) => b.text() === label)!.trigger('click')
-    await choose('Width', 'L')
-    await choose('Height', '2×')
-    const moves = w.findAll('button[aria-label^="Move"]')
-    await moves[0]!.trigger('click')
-    await moves[1]!.trigger('click')
-    await w.get('[data-test="card-pin"]').trigger('click')
-    await w.get('[data-test="card-remove"]').trigger('click')
-    expect(w.emitted('resize')).toEqual([[{ cols: 8 }], [{ rows: 2 }]])
-    expect(w.emitted('move')).toEqual([[-1], [1]])
-    expect(w.emitted('pin')).toHaveLength(1)
-    expect(w.emitted('remove')).toHaveLength(1)
-  })
-
-  it('disables moving past either end, and pinning a card Home already has; Home has no pin', () => {
-    expect(show({ arrange: true, index: 0 }).get('button[aria-label^="Move Probe card earlier"]').attributes('disabled')).toBeDefined()
-    expect(show({ arrange: true, index: 2 }).get('button[aria-label^="Move Probe card later"]').attributes('disabled')).toBeDefined()
-    const pinned = show({ arrange: true, pinned: true }).get('[data-test="card-pin"]')
-    expect(pinned.text()).toBe('On Home')
-    expect(pinned.attributes('disabled')).toBeDefined()
-    expect(show({ arrange: true, onHome: true }).find('[data-test="card-pin"]').exists()).toBe(false)
+  it('shows the arrange row only while arranging: a grip, and one button that says the height and the place and asks for the inspector', async () => {
+    expect(show().find('[data-test="card-controls"]').exists()).toBe(false)
+    const destinations = [{ value: 'main|0', label: 'Main · column 1' }, { value: 'main|1', label: 'Main · column 2' }]
+    const w = show({ arrange: true, destinations, where: 'main|1' })
+    const grip = w.get('[data-drag-grip]')
+    expect(grip.attributes('draggable')).toBeUndefined() // pointer events, not the browser's drag and drop
+    expect(grip.classes()).toContain('touch-none') // the page keeps scrolling everywhere else on a phone
+    expect(grip.classes()).not.toContain('max-md:hidden') // the grip is on a phone too
+    await grip.trigger('pointerdown')
+    expect(w.emitted('grip')).toHaveLength(1)
+    const button = w.get('[data-test="card-inspect"]')
+    expect(button.text()).toContain('Normal · Main · column 2')
+    await button.trigger('click')
+    expect(w.emitted('inspect')).toHaveLength(1)
   })
 })

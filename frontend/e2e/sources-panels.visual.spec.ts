@@ -69,6 +69,39 @@ test('Agents · Tools lists the sources as a rail and opens one beside it, and k
   await lookAt(page, info, 'agents-sources', true)
 })
 
+// A known service (ADR-0146): a new source offers the gallery; picking Garmin fills the address, the key-for-a-token sign-in, the reads with date
+// places and the Use section (every 15 minutes, panels only), and says where to make the key.
+const GARMIN = {
+  id: 'garmin', title: 'Garmin Connect', about: 'Your own Garmin health and activity data: daily summary, sleep, HRV, Body Battery, stress, VO2 max and recent activities.',
+  key_help: 'In Garmin Connect, open Settings, Personal API, and create a key (choose how long it lasts). It is shown once: paste it here.',
+  key_url: 'https://connect.garmin.com/app/settings/personalApiToken',
+  note: 'Kept for dashboard panels only: the assistant does not read it in a chat unless you switch that on. The key is traded for a token that lasts a day, kept in memory only.',
+  entry: { name: 'garmin', about: 'Garmin Connect: my daily health and activity data', url: 'https://personal.connectapi.garmin.com', host: 'personal.connectapi.garmin.com', enabled: true,
+    auth_kind: 'exchange', token_path: '/personalapitoken-service/personal-api/personal-api-key/token', token_scheme: 'ApiKey', has_secret: false, every: 900, panels_only: true, tool: 'source__garmin',
+    reads: [
+      { name: 'today', about: "today's daily summary", path: '/usersummary-service/v2/dailysummaries?startDate={date:today}&endDate={date:today}' },
+      { name: 'sleep', about: "last night's sleep", path: '/sleep-service/sleep/dailySleep?date={date:today}' },
+      { name: 'hrv', about: 'heart rate variability of the last 7 nights', path: '/hrv-service/hrv/daily/{date:-6}/{date:today}' },
+    ] },
+}
+
+test('a new source starts from a known service and fills in Garmin', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': { ...SOURCES, presets: [GARMIN] }, '/panels': PANELS } })
+  await page.goto('agents/tools?section=sources&source=new')
+  await expect(page.locator('[data-test="source-preset"]')).toHaveCount(1)
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'source-presets', true)
+  await page.locator('[data-test="source-preset-use"]').click()
+  await expect(page.locator('[data-test="source-presets"]')).toHaveCount(0)
+  await expect(page.locator('[data-test="source-preset-help"]')).toContainText('Personal API')
+  await expect(page.locator('[data-test="source-url"]')).toHaveValue('https://personal.connectapi.garmin.com')
+  await expect(page.locator('[data-test="source-token-scheme"]')).toHaveValue('ApiKey')
+  await expect(page.locator('[data-test="source-chat"] input[role="switch"]')).not.toBeChecked()
+  await expect(page.locator('[data-test="source-date-hint"]')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'source-preset-garmin', true)
+})
+
 test('Agents · Tools lists the panels on their own part', async ({ page }) => {
   await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': SOURCES, '/panels': PANELS } })
   await page.goto('agents/tools?section=panels')
@@ -145,14 +178,14 @@ test('a card adapts to the data it shows: meter, bars, aligned numbers, chart su
   await expect(card.locator('td', { hasText: /\dT\d/ })).toHaveCount(0)
   await expect(card.locator('[data-test="piece-time"]')).not.toHaveText('2026-12-02T09:30:00Z')
   await expect(card.locator('td.text-right')).toHaveCount(6)
-  await expect(card.locator('[data-test="chart-summary"]')).toHaveCount(2)
-  // The chart is framed so it can be read: its highest and lowest value at the edges, its first and last time beneath, the last value marked.
-  await expect(card.locator('[data-test="chart-frame"]')).toContainText('1.1 kWh')
-  await expect(card.locator('[data-test="chart-frame"]')).toContainText('0.1 kWh')
+  // The chart is framed so it can be read: a rounded axis with the unit, its first and last time beneath, the last value marked, and no repeated headline number.
+  await expect(card.locator('[data-test="chart-summary"]')).toHaveCount(0)
+  await expect(card.locator('[data-test="chart-frame"]')).toContainText('1.5 kWh')
+  await expect(card.locator('[data-test="chart-frame"]')).toContainText('0 kWh')
   await expect(card.locator('[data-test="chart-frame"]')).toContainText('8:00')
   await expect(card.locator('[data-test="chart-frame"]')).toContainText('14:00')
   await expect(card.locator('[data-test="chart-last"]')).toHaveCount(1)
-  await expect(card.locator('svg[role="img"]')).toHaveCount(1)
+  await expect(card.locator('[data-test="chart-plot"]')).toHaveCount(1)
   const toggle = card.locator('[data-test="piece-text-toggle"]')
   await expect(toggle).toHaveText('Show all')
   await expectNoSidewaysScroll(page)

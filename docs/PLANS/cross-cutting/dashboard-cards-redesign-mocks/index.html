@@ -1,0 +1,110 @@
+<!doctype html><meta charset=utf-8><title>Dashboard cards: layout options</title><style>*{box-sizing:border-box}body{background:#0c0c0c;color:#ddd;font:14px/1.4 system-ui;margin:0;padding:24px;max-width:1280px}
+h1{font-size:18px}h2{font-size:15px;margin:36px 0 4px;color:#fff}p.note{color:#999;margin:0 0 12px;max-width:80ch}
+.card{background:#181818;border-radius:10px;padding:14px;min-width:0}.card h4{margin:0 0 10px;font:600 12px ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;display:flex;gap:8px;align-items:center}
+.card h4 i{color:#9b8cff;font-style:normal}.card h4 b{margin-left:auto;font-size:10px;background:#2a2a2a;padding:2px 6px;border-radius:4px;font-weight:500}
+s{display:block;font:11px ui-monospace,monospace;letter-spacing:.06em;color:#888;text-decoration:none;text-transform:uppercase;margin:8px 0 2px}
+big{font-size:26px;font-weight:600;color:#fff}big.sm{font-size:16px}u{font-size:12px;color:#aaa;text-decoration:none;margin-left:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:4px 16px}.stats s{margin-top:0}
+.chart{width:100%;height:60px;border-top:1px solid #333;border-bottom:1px solid #333}.chart polyline{fill:none;stroke:#8b93ff;stroke-width:2}.chart circle{fill:#8b93ff}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}th{background:#101010;text-align:left;font-weight:500;padding:5px 6px;color:#aaa}td{padding:5px 6px;border-bottom:1px solid #262626}td:not(:first-child),th:not(:first-child){text-align:right}tr.more td{text-align:center;color:#9b8cff}
+.foot{border-top:1px solid #262626;margin-top:12px;padding-top:8px;color:#888;font-size:12px}.lead{font-size:18px;font-weight:600;margin:0;color:#fff}em{font-size:10px;background:#243;color:#7f7;padding:1px 5px;border-radius:3px;font-style:normal}code{color:#9b8cff}
+.row{display:grid;grid-template-columns:repeat(12,1fr);gap:16px;align-items:start}
+.bad .c6{grid-column:span 6}.bad .c8{grid-column:span 8}.bad .c4{grid-column:span 4}
+.ragged-note{color:#e88}
+.sec{border:1px solid #2c2c2c;border-radius:12px;padding:12px;margin-bottom:16px}.sec>header{display:flex;gap:10px;align-items:center;margin-bottom:10px;font-weight:600;color:#fff}.sec>header span{font-weight:400;color:#888;font-size:12px}
+.cols{display:grid;gap:16px;align-items:start}.col{display:flex;flex-direction:column;gap:16px;min-width:0;border:1px dashed #333;border-radius:8px;padding:8px}
+.grip{color:#777;cursor:grab;margin-right:4px}.hint{color:#9b8cff;font-size:12px}
+.free{position:relative;height:760px;background:repeating-linear-gradient(0deg,transparent 0 39px,#1b1b1b 39px 40px),repeating-linear-gradient(90deg,transparent 0 79px,#1b1b1b 79px 80px);border-radius:8px;overflow:hidden}
+.free .card{position:absolute;overflow:hidden}.free .card::after{content:"◢";position:absolute;right:6px;bottom:2px;color:#9b8cff}.free .card .foot{position:absolute;left:14px;right:14px;bottom:8px;margin:0}
+.mas{columns:3 360px;column-gap:16px}.mas .card{break-inside:avoid;margin-bottom:16px}
+
+.chart2{position:relative;margin:6px 0 4px}.chart2 svg{width:100%;height:130px;display:block;overflow:visible}.chart2 .g{stroke:#2a2a2a;stroke-width:1}.chart2 .l{fill:none;stroke:#8b93ff;stroke-width:2}.chart2 .a{fill:#8b93ff;opacity:.12}
+.chart2 text{fill:#888;font:10px ui-monospace,monospace}.chart2 .cx{stroke:#9b8cff;stroke-dasharray:3 3}.chart2 .d{fill:#8b93ff;stroke:#181818;stroke-width:2}
+.tip{position:absolute;left:46%;top:2px;background:#262626;border:1px solid #3a3a3a;border-radius:6px;padding:4px 8px;font-size:12px;color:#fff;white-space:nowrap}.tip s{display:inline;margin:0 6px 0 0;text-transform:none;letter-spacing:0}
+.pc{position:relative;padding-right:22px}.pc .x{position:absolute;right:0;top:0;width:20px;height:20px;border-radius:4px;background:#2a2a2a;color:#ccc;text-align:center;line-height:19px;font-size:13px;cursor:pointer}.pc.focus{outline:1px dashed #9b8cff;outline-offset:3px;border-radius:4px}
+.toast{display:inline-flex;gap:14px;align-items:center;background:#262626;border:1px solid #3a3a3a;border-radius:8px;padding:8px 12px;margin-top:10px;font-size:13px}.toast b{color:#9b8cff;font-weight:500}
+.edit-badge{font:11px ui-monospace,monospace;color:#9b8cff;margin-left:auto}
+</style>
+<h1>Dashboard cards: layout options (mock, static - real content from the Home board)</h1>
+<p class=note>Every card below also shows the Track 1 content fixes (stats in one strip, numbers rounded with units, tables capped with "Show all", "—" for a missing value, no repeated headline over a chart). What differs is how the cards are placed and moved.</p>
+
+<h2>Today (what you have): rows do not add to 12, holes under short cards</h2>
+<p class=note ragged-note>Garden is 6 wide, Weather 8: they cannot share a row, so Garden sits alone with 6 empty columns, and Fuel (8) cannot go under Garden because order is kept.</p>
+<div class="row bad"><div class=c6><div class="card" style="--h:auto"><h4><i>01</i> Garden <b>AGENTS</b></h4>
+<div class="stats"><div><s>Garden temperature</s><big>12.7<u>°C</u></big></div><div><s>Garden humidity</s><big>95<u>%</u></big></div></div>
+<div class="foot">Updated now · Every 15 minutes</div></div></div><div class=c8><div class="card"><h4><i>02</i> Weather <b>AGENTS</b></h4>
+<div class="stats five"><div><s>Conditions</s><big class="sm">● cloudy</big></div><div><s>Temp now</s><big>13.4<u>°C</u></big></div><div><s>Rain chance</s><big>5<u>%</u></big></div><div><s>Today high</s><big>13.7<u>°C</u></big></div><div><s>Today low</s><big>8.2<u>°C</u></big></div></div>
+<s>Next 8 hours – temperature</s><svg viewBox="0 0 300 60" class="chart"><polyline points="0,6 40,8 100,22 160,34 220,38 300,50" /><circle cx="300" cy="50" r="3"/></svg>
+<s>Next 8 hours – rain chance</s><svg viewBox="0 0 300 60" class="chart"><polyline points="0,52 100,40 180,50 230,28 300,14" /><circle cx="300" cy="14" r="3"/></svg>
+<table><tr><th>Time</th><th>Conditions</th><th>Temp</th><th>Rain</th><th>Wind</th></tr><tr><td>17:00</td><td>cloudy</td><td>13.4 °C</td><td>5%</td><td>15.7 km/h</td></tr><tr><td>18:00</td><td>cloudy</td><td>13.3 °C</td><td>6%</td><td>21.4 km/h</td></tr><tr><td>19:00</td><td>cloudy</td><td>12.7 °C</td><td>7%</td><td>26.0 km/h</td></tr><tr class="more"><td colspan="5">Show all 8</td></tr></table>
+<div class="foot">Updated now · Every 6 hours</div></div></div><div class=c8><div class="card"><h4><i>03</i> Cheapest fuel near S8 9ED <b>AGENTS</b></h4>
+<div class="stats"><div><s>Prices fresh?</s><big class="sm">● fresh</big></div><div><s>Stations listed</s><big>100</big></div></div>
+<table><tr><th>Station</th><th>Distance</th><th>E10</th><th>E5</th><th>B7</th></tr><tr><td>RONTEC WOODBANK</td><td>327 m</td><td>150</td><td>169</td><td>185</td></tr><tr><td>SHEFFIELD ABBEYDALE</td><td>1.0 km</td><td>146</td><td>156</td><td>180</td></tr><tr><td>SAINSBURYS ARCHER RD</td><td>1.1 km</td><td>147</td><td>159</td><td>181</td></tr><tr><td>RONTEC MEADOWHEAD</td><td>2.6 km</td><td>147</td><td>181</td><td>—</td></tr><tr class="more"><td colspan="5">Show all 100</td></tr></table>
+<div class="foot">Updated now · Once a day</div></div></div><div class=c6><div class="card"><h4><i>04</i> Today <b>NEWSROOM</b></h4><p class="lead">Morning <em>NEW</em></p><s>Written 10 hours ago</s><p><code>10:00</code> proof of employment and salary letter</p><p><s>Technology</s><br>Why Anthropic Stock Is Up Again</p><p><s>Technology</s><br>Nvidia Stock Is Down 46%</p></div></div></div>
+
+<h2>B. Sections and columns (recommended)</h2>
+<p class=note>A board is titled sections; a section is columns; a column is a stack. Drag the grip to move a card to another column or section, drag a column divider to resize, or use the earlier/later arrows (keyboard, phone = one column). No holes by design; cards keep their content height; each section is a named group.</p>
+<div class=sec><header><span class=grip>⠿</span> Home &amp; garden <span>section · rename · + add section</span></header>
+<div class=cols style="grid-template-columns:1fr 2fr"><div class=col><span class=hint>⠿ drop here</span><div class="card" style="--h:auto"><h4><i>01</i> Garden <b>AGENTS</b></h4>
+<div class="stats"><div><s>Garden temperature</s><big>12.7<u>°C</u></big></div><div><s>Garden humidity</s><big>95<u>%</u></big></div></div>
+<div class="foot">Updated now · Every 15 minutes</div></div></div><div class=col><div class="card"><h4><i>02</i> Weather <b>AGENTS</b></h4>
+<div class="stats five"><div><s>Conditions</s><big class="sm">● cloudy</big></div><div><s>Temp now</s><big>13.4<u>°C</u></big></div><div><s>Rain chance</s><big>5<u>%</u></big></div><div><s>Today high</s><big>13.7<u>°C</u></big></div><div><s>Today low</s><big>8.2<u>°C</u></big></div></div>
+<s>Next 8 hours – temperature</s><svg viewBox="0 0 300 60" class="chart"><polyline points="0,6 40,8 100,22 160,34 220,38 300,50" /><circle cx="300" cy="50" r="3"/></svg>
+<s>Next 8 hours – rain chance</s><svg viewBox="0 0 300 60" class="chart"><polyline points="0,52 100,40 180,50 230,28 300,14" /><circle cx="300" cy="14" r="3"/></svg>
+<table><tr><th>Time</th><th>Conditions</th><th>Temp</th><th>Rain</th><th>Wind</th></tr><tr><td>17:00</td><td>cloudy</td><td>13.4 °C</td><td>5%</td><td>15.7 km/h</td></tr><tr><td>18:00</td><td>cloudy</td><td>13.3 °C</td><td>6%</td><td>21.4 km/h</td></tr><tr><td>19:00</td><td>cloudy</td><td>12.7 °C</td><td>7%</td><td>26.0 km/h</td></tr><tr class="more"><td colspan="5">Show all 8</td></tr></table>
+<div class="foot">Updated now · Every 6 hours</div></div></div></div></div>
+<div class=sec><header><span class=grip>⠿</span> Out and about <span>section</span></header>
+<div class=cols style="grid-template-columns:3fr 2fr"><div class=col><div class="card"><h4><i>03</i> Cheapest fuel near S8 9ED <b>AGENTS</b></h4>
+<div class="stats"><div><s>Prices fresh?</s><big class="sm">● fresh</big></div><div><s>Stations listed</s><big>100</big></div></div>
+<table><tr><th>Station</th><th>Distance</th><th>E10</th><th>E5</th><th>B7</th></tr><tr><td>RONTEC WOODBANK</td><td>327 m</td><td>150</td><td>169</td><td>185</td></tr><tr><td>SHEFFIELD ABBEYDALE</td><td>1.0 km</td><td>146</td><td>156</td><td>180</td></tr><tr><td>SAINSBURYS ARCHER RD</td><td>1.1 km</td><td>147</td><td>159</td><td>181</td></tr><tr><td>RONTEC MEADOWHEAD</td><td>2.6 km</td><td>147</td><td>181</td><td>—</td></tr><tr class="more"><td colspan="5">Show all 100</td></tr></table>
+<div class="foot">Updated now · Once a day</div></div></div><div class=col><div class="card"><h4><i>04</i> Today <b>NEWSROOM</b></h4><p class="lead">Morning <em>NEW</em></p><s>Written 10 hours ago</s><p><code>10:00</code> proof of employment and salary letter</p><p><s>Technology</s><br>Why Anthropic Stock Is Up Again</p><p><s>Technology</s><br>Nvidia Stock Is Down 46%</p></div></div></div></div>
+
+<h2>A. Free grid</h2>
+<p class=note>Each card has x, y, width, height. Drag the header to move, the corner to resize; the others slide up. Needs fixed heights, so a card scrolls inside (shown clipped). Needs a dependency (gridstack or grid-layout-plus) or about 150 lines of our own compactor; two-dimensional keyboard moves are extra work.</p>
+<div class=free>
+<div style="position:absolute;left:0;top:0;width:33%;height:250px"><div class="card" style="--h:auto"><h4><i>01</i> Garden <b>AGENTS</b></h4>
+<div class="stats"><div><s>Garden temperature</s><big>12.7<u>°C</u></big></div><div><s>Garden humidity</s><big>95<u>%</u></big></div></div>
+<div class="foot">Updated now · Every 15 minutes</div></div></div>
+<div style="position:absolute;left:34%;top:0;width:66%;height:740px;overflow:auto"><div class="card"><h4><i>02</i> Weather <b>AGENTS</b></h4>
+<div class="stats five"><div><s>Conditions</s><big class="sm">● cloudy</big></div><div><s>Temp now</s><big>13.4<u>°C</u></big></div><div><s>Rain chance</s><big>5<u>%</u></big></div><div><s>Today high</s><big>13.7<u>°C</u></big></div><div><s>Today low</s><big>8.2<u>°C</u></big></div></div>
+<s>Next 8 hours – temperature</s><svg viewBox="0 0 300 60" class="chart"><polyline points="0,6 40,8 100,22 160,34 220,38 300,50" /><circle cx="300" cy="50" r="3"/></svg>
+<s>Next 8 hours – rain chance</s><svg viewBox="0 0 300 60" class="chart"><polyline points="0,52 100,40 180,50 230,28 300,14" /><circle cx="300" cy="14" r="3"/></svg>
+<table><tr><th>Time</th><th>Conditions</th><th>Temp</th><th>Rain</th><th>Wind</th></tr><tr><td>17:00</td><td>cloudy</td><td>13.4 °C</td><td>5%</td><td>15.7 km/h</td></tr><tr><td>18:00</td><td>cloudy</td><td>13.3 °C</td><td>6%</td><td>21.4 km/h</td></tr><tr><td>19:00</td><td>cloudy</td><td>12.7 °C</td><td>7%</td><td>26.0 km/h</td></tr><tr class="more"><td colspan="5">Show all 8</td></tr></table>
+<div class="foot">Updated now · Every 6 hours</div></div></div>
+<div style="position:absolute;left:0;top:266px;width:33%;height:480px"><div class="card"><h4><i>03</i> Cheapest fuel near S8 9ED <b>AGENTS</b></h4>
+<div class="stats"><div><s>Prices fresh?</s><big class="sm">● fresh</big></div><div><s>Stations listed</s><big>100</big></div></div>
+<table><tr><th>Station</th><th>Distance</th><th>E10</th><th>E5</th><th>B7</th></tr><tr><td>RONTEC WOODBANK</td><td>327 m</td><td>150</td><td>169</td><td>185</td></tr><tr><td>SHEFFIELD ABBEYDALE</td><td>1.0 km</td><td>146</td><td>156</td><td>180</td></tr><tr><td>SAINSBURYS ARCHER RD</td><td>1.1 km</td><td>147</td><td>159</td><td>181</td></tr><tr><td>RONTEC MEADOWHEAD</td><td>2.6 km</td><td>147</td><td>181</td><td>—</td></tr><tr class="more"><td colspan="5">Show all 100</td></tr></table>
+<div class="foot">Updated now · Once a day</div></div></div>
+</div>
+
+<h2>C. Masonry</h2>
+<p class=note>Each card goes to the shortest column. Tidy, but you barely control where a card lands - weakest answer to "let me move them".</p>
+<div class=mas><div class="card" style="--h:auto"><h4><i>01</i> Garden <b>AGENTS</b></h4>
+<div class="stats"><div><s>Garden temperature</s><big>12.7<u>°C</u></big></div><div><s>Garden humidity</s><big>95<u>%</u></big></div></div>
+<div class="foot">Updated now · Every 15 minutes</div></div><div class="card"><h4><i>02</i> Weather <b>AGENTS</b></h4>
+<div class="stats five"><div><s>Conditions</s><big class="sm">● cloudy</big></div><div><s>Temp now</s><big>13.4<u>°C</u></big></div><div><s>Rain chance</s><big>5<u>%</u></big></div><div><s>Today high</s><big>13.7<u>°C</u></big></div><div><s>Today low</s><big>8.2<u>°C</u></big></div></div>
+<s>Next 8 hours – temperature</s><svg viewBox="0 0 300 60" class="chart"><polyline points="0,6 40,8 100,22 160,34 220,38 300,50" /><circle cx="300" cy="50" r="3"/></svg>
+<s>Next 8 hours – rain chance</s><svg viewBox="0 0 300 60" class="chart"><polyline points="0,52 100,40 180,50 230,28 300,14" /><circle cx="300" cy="14" r="3"/></svg>
+<table><tr><th>Time</th><th>Conditions</th><th>Temp</th><th>Rain</th><th>Wind</th></tr><tr><td>17:00</td><td>cloudy</td><td>13.4 °C</td><td>5%</td><td>15.7 km/h</td></tr><tr><td>18:00</td><td>cloudy</td><td>13.3 °C</td><td>6%</td><td>21.4 km/h</td></tr><tr><td>19:00</td><td>cloudy</td><td>12.7 °C</td><td>7%</td><td>26.0 km/h</td></tr><tr class="more"><td colspan="5">Show all 8</td></tr></table>
+<div class="foot">Updated now · Every 6 hours</div></div><div class="card"><h4><i>03</i> Cheapest fuel near S8 9ED <b>AGENTS</b></h4>
+<div class="stats"><div><s>Prices fresh?</s><big class="sm">● fresh</big></div><div><s>Stations listed</s><big>100</big></div></div>
+<table><tr><th>Station</th><th>Distance</th><th>E10</th><th>E5</th><th>B7</th></tr><tr><td>RONTEC WOODBANK</td><td>327 m</td><td>150</td><td>169</td><td>185</td></tr><tr><td>SHEFFIELD ABBEYDALE</td><td>1.0 km</td><td>146</td><td>156</td><td>180</td></tr><tr><td>SAINSBURYS ARCHER RD</td><td>1.1 km</td><td>147</td><td>159</td><td>181</td></tr><tr><td>RONTEC MEADOWHEAD</td><td>2.6 km</td><td>147</td><td>181</td><td>—</td></tr><tr class="more"><td colspan="5">Show all 100</td></tr></table>
+<div class="foot">Updated now · Once a day</div></div><div class="card"><h4><i>04</i> Today <b>NEWSROOM</b></h4><p class="lead">Morning <em>NEW</em></p><s>Written 10 hours ago</s><p><code>10:00</code> proof of employment and salary letter</p><p><s>Technology</s><br>Why Anthropic Stock Is Up Again</p><p><s>Technology</s><br>Nvidia Stock Is Down 46%</p></div></div>
+
+<h2>Card redesign (what changes inside a card)</h2>
+<p class=note><b>Usable charts:</b> time labels, rounded gridlines with the unit, a light area, the end dot on the line, and a crosshair with a tooltip on hover or focus (arrow keys step the points). No repeated headline number.</p>
+<div style="max-width:560px"><div class=card><h4><i>02</i> Weather <b>AGENTS</b></h4>
+<s>Next 8 hours - temperature (°C)</s>
+<div class=chart2><svg viewBox="0 0 300 130" preserveAspectRatio="none"><g class=g><line x1="34" x2="300" y1="10" y2="10"/><line x1="34" x2="300" y1="55" y2="55"/><line x1="34" x2="300" y1="100" y2="100"/></g>
+<path class=a d="M34,14 L80,16 L130,38 L190,62 L250,70 L300,90 L300,100 L34,100Z"/><polyline class=l points="34,14 80,16 130,38 190,62 250,70 300,90"/>
+<line class=cx x1="190" x2="190" y1="6" y2="100"/><circle class=d cx="190" cy="62" r="4"/><circle class=d cx="300" cy="90" r="4"/>
+<text x="0" y="13">13.4</text><text x="0" y="58">12.3</text><text x="0" y="103">11.2</text><text x="34" y="122">17:00</text><text x="150" y="122">21:00</text><text x="268" y="122">00:00</text></svg>
+<div class=tip><s>21:00</s>11.9 °C</div></div></div>
+</div>
+
+<p class=note style="margin-top:28px"><b>Remove a part of a card, quietly:</b> nothing changes until you press Edit on the board. Then each part shows one small x. Press it and the part is gone at once, with Undo. No dialog, no toggle, no list of controls. (It edits the panel itself, so the part leaves every board that shows it; you are asked for your passphrase the first time. Removing the last part offers "Delete the panel" instead.)</p>
+<div style="max-width:560px"><div class=card><h4><i>03</i> Cheapest fuel near S8 9ED <b>AGENTS</b> <span class=edit-badge>EDIT</span></h4>
+<div class=stats><div class="pc focus"><s>Prices fresh?</s><big class=sm>● fresh</big><span class=x title="Remove Prices fresh?" aria-label="Remove Prices fresh?">×</span></div><div class=pc><s>Stations listed</s><big>100</big><span class=x>×</span></div></div>
+<div class=pc style="margin-top:8px"><table><tr><th>Station</th><th>Distance</th><th>E10</th><th>E5</th><th>B7</th></tr><tr><td>RONTEC WOODBANK</td><td>327 m</td><td>150</td><td>169</td><td>185</td></tr><tr><td>SHEFFIELD ABBEYDALE</td><td>1.0 km</td><td>146</td><td>156</td><td>180</td></tr><tr class="more"><td colspan="5">Show all 100</td></tr></table><span class=x>×</span></div>
+<div class=foot>Updated now · Once a day</div></div>
+<div class=toast>Removed "Prices fresh?" from this panel <b>Undo</b></div></div>

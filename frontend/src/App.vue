@@ -18,6 +18,7 @@ import { useConfirm } from './composables/ui/useConfirm'
 import { useActiveWorkspace } from './composables/ui/useActiveWorkspace'
 import { useEnabledStacks } from './composables/stacks/useEnabledStacks'
 import { useRunNotifications } from './composables/assistant/useRunNotifications'
+import { useReloadOnSignIn } from './composables/auth/useReloadOnSignIn'
 import { useComposerFocus } from './composables/ui/useComposerFocus'
 import { ROUTE_NAMES } from './types/routes'
 import NotificationBell from './components/common/display/NotificationBell.vue'
@@ -90,10 +91,13 @@ const { load: loadStacks } = useEnabledStacks()
 // wiring). The only trigger we keep here is the centralized post-refresh
 // recompute so the warning appears/disappears reactively after a Settings save
 // or model add without a page reload.
-onMounted(() => {
+function loadStartupData() {
   Promise.all([refreshModels(), refreshWorkspaces()]).then(recomputeModelBanner)
   void loadStacks()
-})
+}
+onMounted(loadStartupData)
+// The app may have mounted on the sign-in page, where those reads were refused: read them again once signed in.
+useReloadOnSignIn(loadStartupData)
 </script>
 
 <template>

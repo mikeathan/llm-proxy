@@ -1,4 +1,4 @@
-import type { HttpSource, SourceBody, SourceCandidate, SourceDraft, SourceField, SourceForm, SourceReadForm } from '../types/panels'
+import type { HttpSource, SourceBody, SourceCandidate, SourceDraft, SourceField, SourceForm, SourcePreset, SourceReadForm } from '../types/panels'
 
 // The source form's shape and the paths the answer tree offers (ADR-0098). A path follows the stack's closed grammar: keys joined by dots,
 // [n] for a list position; a key that holds a dot or a bracket cannot be named, so the tree does not offer it.
@@ -23,16 +23,24 @@ export function labelOf(path: string): string {
 
 export const blankRead = (name = ''): SourceReadForm => ({ name, from: '', path: '', about: '', method: 'GET', body: '', fields: [] })
 
-export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', secret: '', cert_pem: '', reads: [] })
+export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', token_path: '', token_scheme: '', secret: '', every: 0, panels_only: false, cert_pem: '', reads: [] })
 
 const copyFields = (fields: SourceField[] | undefined): SourceField[] => (fields ?? []).map((f) => ({ ...f }))
 
 /** A saved source, or a drafted one, as the form edits it. */
 export const formOf = (s: HttpSource | SourceDraft): SourceForm => ({
   name: s.name, about: s.about ?? '', url: s.url, auth_kind: s.auth_kind, auth_header: s.auth_header ?? '', secret: '',
+  token_path: 'token_path' in s ? s.token_path ?? '' : '', token_scheme: 'token_scheme' in s ? s.token_scheme ?? '' : '',
+  every: 'every' in s ? s.every ?? 0 : 0, panels_only: 'panels_only' in s ? !!s.panels_only : false,
   cert_pem: s.cert_pem ?? '', ...(s.certificate ? { cert_info: s.certificate } : {}),
   reads: s.reads.map((r) => ({ name: r.name, from: r.from ?? '', path: r.path, about: r.about ?? '', method: r.method === 'POST' ? 'POST' : 'GET', body: r.body ?? '', fields: copyFields(r.fields) })),
 })
+
+/** A known service as a new source's form, with its id kept for the help line. */
+export const formOfPreset = (p: SourcePreset): SourceForm => ({ ...formOf(p.entry), preset: p.id })
+
+/** A form is still blank: nothing typed, so a known service can fill it without losing anything. */
+export const blankForm = (f: SourceForm): boolean => JSON.stringify(f) === JSON.stringify(blankSourceForm())
 
 /** A form's reads as the server takes them: values with no path are left out. */
 function readsOf(f: SourceForm) {
@@ -54,6 +62,9 @@ export function bodyOf(f: SourceForm): SourceBody {
   return {
     name: f.name.trim(), about: f.about.trim(), url: f.url.trim(), auth_kind: f.auth_kind,
     ...(f.auth_kind === 'header' || f.auth_kind === 'query' ? { auth_header: f.auth_header.trim() } : {}),
+    ...(f.auth_kind === 'exchange' ? { token_path: f.token_path.trim(), token_scheme: f.token_scheme.trim() } : {}),
+    // The defaults are left out: the server reads a missing floor as its own 30 s and a missing switch as "chat may read it".
+    ...(f.every > 0 ? { every: f.every } : {}), ...(f.panels_only ? { panels_only: true } : {}),
     ...(f.auth_kind !== 'none' && f.secret !== '' ? { secret: f.secret } : {}),
     // A certificate belongs to an https address; it is always sent, even empty, so removing it is saved.
     cert_pem: /^https:/i.test(f.url.trim()) ? f.cert_pem.trim() : '',

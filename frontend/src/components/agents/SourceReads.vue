@@ -4,7 +4,7 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import SourceReadEditor from "./SourceReadEditor.vue"
 import SourceDiscover from "./SourceDiscover.vue"
 import { addCandidates, blankRead } from "../../domain/sources"
-import { SOURCE_READ_ADD, SOURCE_READS_EMPTY, SOURCE_READS_HINT, SOURCE_READS_LABEL } from "../../constants/panels"
+import { SOURCE_DATE_PLACES_HINT, SOURCE_READ_ADD, SOURCE_READS_EMPTY, SOURCE_READS_HINT, SOURCE_READS_LABEL } from "../../constants/panels"
 import type { SourceCandidate, SourceCertificate, SourceForm, SourceProblem, SourceReadForm, SourceTestAnswer } from "../../types/panels"
 
 // The Reads section of a source: its reads as a row of names, and the one that is chosen open below it. A source with many reads shows every name
@@ -19,6 +19,9 @@ const reads = computed(() => props.modelValue.reads)
 const current = computed(() => reads.value[Math.min(selected.value, reads.value.length - 1)])
 const at = computed(() => Math.min(selected.value, reads.value.length - 1))
 // A source opened afresh gets a new instance (the page keys it), so it starts on its first read.
+
+// The date places are explained where they are in use (a known service's reads, or one the owner typed), not on every source.
+const usesDates = computed(() => reads.value.some((r) => r.path.includes("{date:")))
 
 const readProblems = (i: number) => props.problems.filter((p) => p.read === i)
 const errorsOf = (i: number) => (props.shown ? { name: readProblems(i).find((p) => p.field === "read-name")?.text, path: readProblems(i).find((p) => p.field === "read-path")?.text, body: readProblems(i).find((p) => p.field === "read-body")?.text } : undefined)
@@ -56,6 +59,7 @@ const label = (r: SourceReadForm, i: number) => r.name.trim() || `Read ${i + 1}`
       <div class="flex flex-col">
         <span id="source-reads-label" class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_READS_LABEL }}</span>
         <span class="text-[length:var(--text-small)] text-faint">{{ SOURCE_READS_HINT }}</span>
+        <span v-if="usesDates" class="text-[length:var(--text-micro)] text-faint" data-test="source-date-hint">{{ SOURCE_DATE_PLACES_HINT }}</span>
       </div>
       <BaseButton variant="ghost" size="sm" icon="plus" :disabled="reads.length >= MAX_READS" data-test="source-read-add" @click="add">{{ SOURCE_READ_ADD }}</BaseButton>
     </div>

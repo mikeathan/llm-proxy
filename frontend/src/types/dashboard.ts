@@ -16,22 +16,55 @@ export interface DashboardPlacement {
   id: string
   cols: DashboardCols
   rows: DashboardRows
+  /** On a board with sections: the section and the column (from 0) the card sits in. Its order in the board's list is its order in the column. */
+  section?: string
+  column?: number
   /** Set on a pinned canvas card (an id starting "canvas-"): the workspace file it draws. */
   canvas?: DashboardCanvasRef
 }
 
 /** Where a pinned canvas lives: the card keeps this reference, never the picture, so rewriting the file updates the card. */
 export interface DashboardCanvasRef {
-  kind: CanvasKind
+  /** A drawn kind, or "image": a picture file the workspace already holds, shown as it is. */
+  kind: CanvasKind | 'image'
   title: string
   workspace: string
   path: string
+}
+
+/** A titled row of columns on the grid of twelve: 1 to 4 columns, each at least 3 wide, adding to 12. The name may be empty. */
+export interface DashboardSection {
+  id: string
+  name: string
+  columns: number[]
 }
 
 export interface DashboardBoard {
   id: string
   name: string
   cards: DashboardPlacement[]
+  /** A board is sections of columns of cards. A board saved without sections reads as one section. */
+  sections?: DashboardSection[]
+}
+
+/** One section as the screen draws it: each column with its width and its cards (a card's index is its place in the board's list). */
+export interface DashboardSectionView {
+  section: DashboardSection
+  columns: { width: number; cards: { placement: DashboardPlacement; index: number }[] }[]
+}
+
+/** A place a card can be moved to (the Move to list, for the keyboard and the phone). */
+export interface DashboardDestination {
+  section: string
+  column: number
+  label: string
+}
+
+/** One choice of columns for a section. */
+export interface DashboardColumnChoice {
+  id: string
+  label: string
+  widths: number[]
 }
 
 export interface DashboardLayout {
@@ -119,3 +152,28 @@ export interface CardSpot {
 
 /** The result of pinning a canvas card to Home: the new layout, or why it was refused. */
 export type PinOutcome = { ok: true; layout: DashboardLayout } | { ok: false; reason: 'full' }
+
+/** Where a column and its cards sit on the screen, as measured while a card is dragged (the card being dragged is left out of `cards`). */
+export interface DropColumnRect {
+  section: string
+  column: number
+  left: number
+  right: number
+  top: number
+  bottom: number
+  cards: { id: string; top: number; bottom: number }[]
+}
+
+/** Where a dragged card would land: the column, and the card it goes before (null: the end of the column). */
+export interface DropTarget {
+  section: string
+  column: number
+  before: string | null
+}
+
+/** A section as the Move picker draws it: its columns at their widths, and the titles of the cards in each. */
+export interface MovePickerSection {
+  id: string
+  name: string
+  columns: { width: number; titles: string[] }[]
+}

@@ -2,7 +2,7 @@ import type { TrustFinding } from './agentHousekeeping'
 /** An HTTP source and a dashboard panel, as the Agents stack keeps them (plans sources-and-panels, services-and-panel-fixes; ADR-0098). */
 
 /** How a source signs in. 'query' sends the key as one named query parameter (ADR-0114): for a service that takes it nowhere else. */
-export type SourceAuthKind = 'none' | 'bearer' | 'basic' | 'header' | 'query'
+export type SourceAuthKind = 'none' | 'bearer' | 'basic' | 'header' | 'query' | 'exchange'
 
 /** How a read asks: GET, or a POST with a fixed body (ADR-0115). */
 export type SourceMethod = 'GET' | 'POST'
@@ -55,7 +55,16 @@ export interface HttpSource {
   enabled: boolean
   auth_kind: SourceAuthKind
   auth_header?: string
+  /** The exchange sign-in (ADR-0146): where the key is traded for a token, and the word before the key in that request. */
+  token_path?: string
+  token_scheme?: string
   has_secret: boolean
+  /** The least time in seconds between two requests for one read; absent is the reader's own 30 s. */
+  every?: number
+  /** Kept for dashboard panels only: the assistant does not read it in a chat. */
+  panels_only?: boolean
+  /** The service cut the last token short: the key ends within a day. */
+  key_ends_soon?: boolean
   reads: SourceRead[]
   tool: string
   /** The one certificate an https service must present (public PEM), and who it names; absent when the source trusts none. */
@@ -79,6 +88,19 @@ export interface PanelTemplate {
 export interface SourcesAnswer {
   enabled: boolean
   sources: HttpSource[]
+  /** The known services the form can start from (ADR-0146). */
+  presets?: SourcePreset[]
+}
+
+/** A known service: what it is, where the owner makes its key, and the entry the form starts from (never a key). */
+export interface SourcePreset {
+  id: string
+  title: string
+  about: string
+  key_help: string
+  key_url: string
+  note?: string
+  entry: HttpSource
 }
 
 /** What a form sends. `secret` is sent only when typed; leaving it out keeps the stored one. */
@@ -89,6 +111,10 @@ export interface SourceBody {
   enabled?: boolean
   auth_kind?: SourceAuthKind
   auth_header?: string
+  token_path?: string
+  token_scheme?: string
+  every?: number
+  panels_only?: boolean
   secret?: string
   /** The certificate to trust; empty trusts what the system trusts. Always sent, so removing it saves. */
   cert_pem?: string
@@ -144,7 +170,7 @@ export interface SourceTestAnswer {
   findings?: TrustFinding[]
 }
 
-export type PieceKind = 'number' | 'status' | 'text' | 'list' | 'table' | 'chart'
+export type PieceKind = 'number' | 'status' | 'text' | 'list' | 'table' | 'chart' | 'image'
 
 export interface PanelColumn {
   label: string
@@ -237,6 +263,8 @@ export interface PieceView {
   /** Each cell's number (null for text), so a column sorts by value and not by the text a person reads. */
   keys?: (number | null)[][]
   points?: PanelPoint[]
+  /** A picture as a data address (png, jpeg, gif or webp): the only address the page draws a picture from. */
+  image?: string
   more?: number
   /** The reading's own time, as the tool gave it. */
   at?: string
@@ -324,7 +352,15 @@ export interface SourceForm {
   url: string
   auth_kind: SourceAuthKind
   auth_header: string
+  token_path: string
+  token_scheme: string
   secret: string
+  /** The least time in seconds between two requests for one read; 0 is the reader's own 30 s. */
+  every: number
+  /** Kept for dashboard panels only: the assistant does not read it in a chat. */
+  panels_only: boolean
+  /** The known service the form was started from, for its help line; never sent. */
+  preset?: string
   /** The certificate to trust, as PEM text; empty for none. */
   cert_pem: string
   /** Who it names, when known (from the server or from a certificate just trusted); never sent. */
@@ -349,7 +385,7 @@ export interface TableSort { col: number; dir: SortDir }
 
 /** One thing a source form still needs before it can be saved: which field, and the words that say what to fill in. */
 export interface SourceProblem {
-  field: 'name' | 'url' | 'header' | 'secret' | 'cert' | 'reads' | 'read-name' | 'read-path' | 'read-body'
+  field: 'name' | 'url' | 'header' | 'token' | 'secret' | 'cert' | 'reads' | 'read-name' | 'read-path' | 'read-body'
   text: string
   /** The read it is about (its place in the form), for the read fields. */
   read?: number

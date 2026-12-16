@@ -117,3 +117,33 @@ func TestTemplates_APortainerContainersReadIsOfferedACountPanelThatDrawsTheCount
 		t.Fatalf("another path is offered: %+v", got)
 	}
 }
+
+// A read with picked values that no usual panel covers is offered a panel of those values, refreshed no faster than the source allows; a read
+// a usual panel covers, or one with nothing picked, is not (ADR-0146: how a source kept for panels only reaches the dashboard without a chat).
+func TestOffers_APanelOfEachReadsPickedValues(t *testing.T) {
+	src := sources.Source{Name: "garmin", URL: "https://personal.connectapi.garmin.com", Every: 900, Reads: []sources.Read{
+		{Name: "today", Path: "/s?d={date:today}", Fields: []sources.Field{{Label: "Steps", Path: "steps"}, {Label: "Resting HR", Path: "rhr"}}},
+		{Name: "sleep", Path: "/sleep"},
+	}}
+	offers := offersFor(src)
+	if len(offers) != 1 {
+		t.Fatalf("offers = %+v", offers)
+	}
+	p := offers[0].Panel.Normalize()
+	if err := p.Validate(func(tool string) bool { return tool == sources.ToolName("garmin") }); err != nil {
+		t.Fatalf("the offered panel does not validate: %v", err)
+	}
+	if p.Every != 900 || len(p.Pieces) != 2 || p.Pieces[1].Path != "values[1].value" || p.Pieces[1].Title != "Resting HR" {
+		t.Errorf("panel = %+v", p)
+	}
+	jelly := sources.Source{Name: "jellyfin", URL: "http://x", Reads: []sources.Read{{Name: "counts", Path: "/Items/Counts", Fields: []sources.Field{{Label: "Movies", Path: "MovieCount"}}}}}
+	if got := offersFor(jelly); len(got) != 1 || got[0].ID != "jellyfin-films" {
+		t.Errorf("a read the usual panel covers is offered twice: %+v", got)
+	}
+}
+
+// panelTemplatesFor is the usual panels alone, as these tests pin them.
+func panelTemplatesFor(src sources.Source) []templateOffer {
+	usual, _ := usualPanels(src)
+	return usual
+}
