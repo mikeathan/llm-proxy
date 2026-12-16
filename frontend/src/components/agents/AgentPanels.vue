@@ -5,20 +5,25 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import Callout from "../common/feedback/Callout.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
+import SearchInput from "../common/forms/SearchInput.vue"
+import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import PanelBuilder from "./PanelBuilder.vue"
+import PanelSourceList from "./PanelSourceList.vue"
 import PanelSummaryCard from "./PanelSummaryCard.vue"
 import RemovedItems from "./RemovedItems.vue"
 import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
 import { usePanelsPage } from "../../composables/agents/usePanelsPage"
 import {
-  PANELS_ADD, PANELS_EMPTY, PANELS_INTRO, PANELS_NEW, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_OPEN_IN_BUILDER, PANELS_READY, PANELS_TITLE, PANELS_UNPICKED_HINT, PANELS_YOURS,
-  panelsUnpicked,
+  PANELS_ALL, PANELS_EMPTY, PANELS_FILTER, PANELS_INTRO, PANELS_LAYOUT, PANELS_LAYOUTS, PANELS_NEW, PANELS_NONE_MATCH, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_SEARCH,
+  PANELS_START, PANELS_TITLE, PANELS_YOURS, SOURCE_CATEGORIES, panelsCount,
 } from "../../constants/panels"
 import { toAgents, toPanelBuilder } from "../../router/routes"
+import type { ChoiceOption } from "../../types/ui"
 
-// Agents · Tools · Panels (ADR-0147): the page that makes panels. New panel opens the builder; Ready to add holds what every source offers
-// (a ready panel to add as it is, or a read with nothing picked yet, which opens in the builder); Your panels are drawn as Home draws them,
-// each saying how it stands. The builder is this same part with `?panel=` in the address (an id, or `new`), so a link and Back work.
+// Agents · Tools · Panels (ADR-0147; plan panels-page-tidy): the page that makes panels. New panel opens the builder. Chips by category and a
+// search narrow both lists. Your panels come first, as a list of rows (or as cards, as Home draws them), each saying how it stands; below,
+// folded once there is a panel, one row per source to start a panel from, with its ready panels to add. The builder is this same part with
+// `?panel=` in the address (an id, or `new`), so a link and Back work.
 const route = useRoute()
 const router = useRouter()
 const query = (key: string) => (typeof route.query[key] === "string" ? (route.query[key] as string) : "")
@@ -30,6 +35,17 @@ onMounted(() => { if (!building.value) void page.load() })
 watch(building, (now) => { if (!now) void page.load() })
 const refresh = useAgentsRefresh()
 watch(refresh.tick, () => { if (!building.value) void page.load() })
+
+const chipOptions = computed<ChoiceOption[]>(() => [
+  { value: "all", label: PANELS_ALL },
+  ...SOURCE_CATEGORIES.filter((c) => page.chips.value.includes(c.id)).map((c) => ({ value: c.id, label: c.label })),
+])
+const layoutOptions: ChoiceOption[] = [...PANELS_LAYOUTS]
+function setFilter(value: string) {
+  page.filter.value = value === "all" ? "all" : page.chips.value.find((c) => c === value) ?? "all"
+}
+const setLayout = (value: string) => { page.layout.value = value === "cards" ? "cards" : "list" }
+const anything = computed(() => page.panels.value.length + page.rows.value.length > 0)
 </script>
 
 <template>
@@ -49,37 +65,43 @@ watch(refresh.tick, () => { if (!building.value) void page.load() })
     <LoadingState v-if="page.loading.value" label="Reading the panels" :rows="2" />
     <ErrorState v-else-if="page.error.value" title="The panels could not be read" :cause="page.error.value" next="Reload the page." />
     <template v-else>
-      <section v-if="page.offers.value.length" class="flex flex-col gap-2" aria-labelledby="panels-ready" data-test="panels-ready">
-        <h3 id="panels-ready" class="m-0 text-[length:var(--text-small)] font-medium text-secondary">{{ PANELS_READY }}</h3>
-        <ul class="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 xl:grid-cols-3">
-          <li v-for="o in page.offers.value" :key="o.key" class="flex flex-col gap-2 rounded-[var(--radius-md)] border border-dashed border-hairline p-3" :data-kind="o.kind" data-test="panels-offer">
-            <template v-if="o.kind === 'ready'">
-              <span class="font-medium text-primary">{{ o.template.title }}</span>
-              <span class="font-mono text-[length:var(--text-micro)] text-faint">{{ o.source }}</span>
-              <div class="flex flex-wrap gap-2">
-                <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="page.offerBusy.value === o.template.id" :disabled="!!page.offerBusy.value" data-test="panels-offer-add" @click="page.addOffer(o.template)">{{ PANELS_ADD }}</BaseButton>
-              </div>
-            </template>
-            <template v-else>
-              <span class="font-mono text-primary">{{ panelsUnpicked(o.source, o.read) }}</span>
-              <span class="text-[length:var(--text-micro)] text-faint">{{ PANELS_UNPICKED_HINT }}</span>
-              <RouterLink :to="toPanelBuilder('new', { source: o.source, read: o.read })" class="self-start text-[length:var(--text-small)] text-accent-info-text underline" data-test="panels-offer-open">{{ PANELS_OPEN_IN_BUILDER }} →</RouterLink>
-            </template>
-          </li>
-        </ul>
-      </section>
+      <div v-if="anything" class="flex flex-wrap items-center gap-x-3 gap-y-2" data-test="panels-toolbar">
+        <!-- The chips scroll sideways on a narrow screen rather than break a category's name over two lines. -->
+        <div v-if="chipOptions.length > 2" class="-mx-1 min-w-0 max-w-full overflow-x-auto px-1 sm:flex-1">
+          <SegmentedControl :model-value="page.active.value" :options="chipOptions" :label="PANELS_FILTER" variant="quiet" touch class="w-max whitespace-nowrap" data-test="panels-chips" @update:model-value="setFilter" />
+        </div>
+        <SearchInput v-model="page.query.value" :label="PANELS_SEARCH" class="w-full sm:ml-auto sm:w-64" data-test="panels-search" />
+      </div>
 
       <section class="flex flex-col gap-2" aria-labelledby="panels-yours">
-        <h3 id="panels-yours" class="m-0 text-[length:var(--text-small)] font-medium text-secondary">{{ PANELS_YOURS }}</h3>
+        <div class="flex min-h-8 items-center gap-3">
+          <h3 id="panels-yours" class="m-0 flex-1 text-[length:var(--text-small)] font-medium text-secondary">{{ panelsCount(PANELS_YOURS, page.shownPanels.value.length) }}</h3>
+          <SegmentedControl v-if="page.panels.value.length" :model-value="page.layout.value" :options="layoutOptions" :label="PANELS_LAYOUT" variant="compact" data-test="panels-layout" @update:model-value="setLayout" />
+        </div>
         <p v-if="!page.panels.value.length" class="m-0 text-muted" data-test="panels-empty">{{ PANELS_EMPTY }}</p>
-        <div v-else class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <p v-else-if="!page.shownPanels.value.length" class="m-0 text-muted" data-test="panels-none-match">{{ PANELS_NONE_MATCH }}</p>
+        <div v-else-if="page.layout.value === 'list'" class="flex flex-col divide-y divide-hairline overflow-hidden rounded-[var(--radius-md)] border border-hairline" data-test="panels-list">
           <PanelSummaryCard
-            v-for="p in page.panels.value" :key="p.id" :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
+            v-for="p in page.shownPanels.value" :key="p.id" compact :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
+            @put-on-home="page.putOnHome(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
+          />
+        </div>
+        <div v-else class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3" data-test="panels-cards">
+          <PanelSummaryCard
+            v-for="p in page.shownPanels.value" :key="p.id" :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
             @put-on-home="page.putOnHome(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
           />
         </div>
         <RemovedItems kind="panel" label="panels" class="mt-1" />
       </section>
+
+      <details v-if="page.rows.value.length" :open="!page.panels.value.length || !!page.query.value.trim()" data-test="panels-sources">
+        <summary class="flex min-h-8 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] text-[length:var(--text-small)] font-medium text-secondary focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11">
+          {{ panelsCount(PANELS_START, page.shownRows.value.length) }}
+        </summary>
+        <PanelSourceList v-if="page.shownRows.value.length" class="mt-2" :rows="page.shownRows.value" :busy="page.offerBusy.value" @add="page.addOffer" />
+        <p v-else class="m-0 mt-2 text-muted">{{ PANELS_NONE_MATCH }}</p>
+      </details>
     </template>
   </section>
 </template>

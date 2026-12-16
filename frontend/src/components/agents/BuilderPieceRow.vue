@@ -3,9 +3,10 @@ import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { BUILDER_KIND_LABELS, BUILDER_PIECE_KIND, BUILDER_PIECE_TITLE, BUILDER_PIECE_UNIT, builderMoveDown, builderMoveUp, builderRemovePiece } from "../../constants/panels"
 import { argsText } from "../../domain/panels"
+import { originLabel } from "../../domain/panelBuilder"
 import type { PanelPiece, PieceKind } from "../../types/panels"
 
-// One piece of the panel in the builder: its label, how it shows, its unit (a number's), where it reads from, and buttons to move it or remove it.
+// One piece of the panel in the builder: its label, how it shows, its unit (a number's), where it reads from (`garmin · sleep`, then its path), and buttons to move it or remove it.
 // A piece of one value can show as a number, a status or a text; a piece of a list (a chart or list made from a table column) as a chart or a
 // list. A table, a picture or a button made in a chat keep their kind.
 const props = defineProps<{ piece: PanelPiece; index: number; count: number }>()
@@ -40,7 +41,8 @@ function setKind(kind: PieceKind) {
       />
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <span class="min-w-0 flex-1 truncate font-mono text-[length:var(--text-micro)] text-faint" :title="`${piece.tool} ${argsText(piece.args)} ${piece.path ?? ''}`">{{ piece.tool }} {{ argsText(piece.args) }} {{ piece.path }}</span>
+      <span class="rounded-[var(--radius-sm)] bg-surface-hover px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-secondary" data-test="builder-piece-origin">{{ originLabel(piece) }}</span>
+      <span class="min-w-0 flex-1 truncate font-mono text-[length:var(--text-micro)] text-faint" :title="`${piece.tool} ${argsText(piece.args)} ${piece.path ?? ''}`">{{ piece.path }}</span>
       <BaseButton variant="ghost" size="sm" icon="chevron-up" icon-only :label="builderMoveUp(name)" :disabled="index === 0" @click="emit('move', -1)" />
       <BaseButton variant="ghost" size="sm" icon="chevron-down" icon-only :label="builderMoveDown(name)" :disabled="index === count - 1" @click="emit('move', 1)" />
       <BaseButton variant="ghost" size="sm" icon="close" icon-only :label="builderRemovePiece(name)" data-test="builder-piece-remove" @click="emit('remove')" />

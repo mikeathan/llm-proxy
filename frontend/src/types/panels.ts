@@ -211,10 +211,19 @@ export interface AnswerColumnPick {
 /** How a saved panel stands on the Panels page: still reading, showing what it read, showing an older reading, or failing. */
 export type PanelHealth = 'loading' | 'ok' | 'kept' | 'failing'
 
-/** One thing the Panels page offers to add: a ready panel of a source, or a read with nothing picked yet, which only links to its source. */
-export type PanelOffer =
-  | { kind: 'ready'; key: string; source: string; template: PanelTemplate }
-  | { kind: 'unpicked'; key: string; source: string; read: string }
+/** One source the Panels page offers to start a panel from: its category, how many reads it has, and the ready panels it offers to add. */
+export interface PanelSourceRow {
+  name: string
+  category: SourceCategory
+  reads: number
+  templates: PanelTemplate[]
+}
+
+/** What the Panels page's chips show: everything, or one category of source. */
+export type PanelsFilter = SourceCategory | 'all'
+
+/** How the Panels page draws the saved panels: compact rows, or each as Home draws it. */
+export type PanelsLayout = 'list' | 'cards'
 
 /** Where a panel piece reads from, as a chip says it: the source or tool, and the read when there is one. */
 export interface PieceOrigin {

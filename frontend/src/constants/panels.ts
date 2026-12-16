@@ -1,5 +1,5 @@
 import type { DashboardCardSize, DashboardCols } from '../types/dashboard'
-import type { PanelRefresh, SourceAuthKind, SourceCategory } from '../types/panels'
+import type { PanelRefresh, PanelsLayout, SourceAuthKind, SourceCategory } from '../types/panels'
 
 // Words of the HTTP sources and panels sections on Agents · Tools, and of a panel card (plans sources-and-panels, services-and-panel-fixes).
 export const SOURCES_TITLE = 'HTTP sources'
@@ -113,8 +113,8 @@ export const SOURCE_REMOVE_MESSAGE = 'Chats and panels can no longer read it. A 
 export const SOURCE_TOOL_PREFIX = 'source__'
 
 export const PANELS_TITLE = 'Panels'
-export const PANELS_INTRO = 'Cards of live values from your sources and tools. Make one here with New panel, or ask the assistant for one.'
-export const PANELS_EMPTY = 'No panels yet. Press New panel, or add one that is ready above.'
+export const PANELS_INTRO = 'Live values from your sources and tools, as cards for Home. Make one with New panel, or ask the assistant.'
+export const PANELS_EMPTY = 'No panels yet. Press New panel, or start from a source below.'
 export const PANELS_OFF_TITLE = 'Panels are switched off'
 export const PANELS_OFF_BODY = 'Saved panels are kept, but their cards show nothing until the module is on.'
 export const panelRemoveTitle = (title: string) => `Remove the panel ${title}?`
@@ -264,12 +264,23 @@ export const SOURCE_MAKE_PANEL_SAVE_FIRST = 'Save the source first, then make a 
 
 // The Panels page (F3).
 export const PANELS_NEW = 'New panel'
-export const PANELS_READY = 'Ready to add'
+/** The title a panel takes from its sources while the owner has typed none: one read, one source, two sources, or more. */
+export const panelAutoTitle = (names: readonly string[], read: string): string =>
+  names.length === 0 ? '' : names.length === 1 ? (read ? `${names[0]} ${read}` : names[0]!) : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]} and ${names.length - 1} more`
 export const PANELS_YOURS = 'Your panels'
-export const PANELS_ADD = 'Add'
-export const PANELS_OPEN_IN_BUILDER = 'Open in the builder'
-export const panelsUnpicked = (source: string, read: string) => `${source} · ${read}`
-export const PANELS_UNPICKED_HINT = 'Nothing picked yet. Pick values in the builder.'
+export const PANELS_START = 'Start a panel from a source'
+export const panelsCount = (label: string, n: number) => `${label} · ${n}`
+export const PANELS_BUILD = 'Build a panel'
+export const panelsBuildFrom = (source: string) => `Build a panel from ${source}`
+export const panelsReads = (n: number) => (n === 1 ? '1 read' : `${n} reads`)
+export const panelsAddReady = (title: string) => `Add the ready panel ${title}`
+export const PANELS_ALL = 'All'
+export const PANELS_FILTER = 'Show the panels and sources of'
+export const PANELS_SEARCH = 'Find a panel or source'
+export const PANELS_LAYOUT = 'Show your panels as'
+export const PANELS_LAYOUTS = [{ value: 'list', label: 'List' }, { value: 'cards', label: 'Cards' }] as const satisfies readonly { value: PanelsLayout; label: string }[]
+export const PANELS_NONE_MATCH = 'Nothing here matches. Pick All or clear the search.'
+export const PANEL_PREVIEW = 'Preview'
 export const PANEL_ON_HOME = 'On Home'
 export const PANEL_PUT_ON_HOME = 'Put on Home'
 export const PANEL_EDIT = 'Edit'
@@ -287,16 +298,16 @@ export const BUILDER_NEW_TITLE = 'New panel'
 export const builderEditTitle = (title: string) => `Edit ${title}`
 export const BUILDER_DATA = 'Data'
 export const BUILDER_PANEL = 'Panel'
-export const BUILDER_SOURCE = 'Source or tool'
-export const BUILDER_READ = 'Read'
+export const BUILDER_SOURCE = 'Source'
+export const BUILDER_READS = 'Reads'
 export const BUILDER_CHOOSE = 'Choose…'
-export const BUILDER_READ_IT = 'Read it'
-export const BUILDER_READ_HINT = 'Reads the source once (your passphrase, if it was not entered lately). Click values to add them to the panel; a table column can become a chart.'
+export const BUILDER_SEVERAL = 'Pick a read, then tap the values you want. A panel can mix several reads and sources (up to 8); what you picked stays when you open another.'
+export const builderPicked = (n: number) => `${n} picked`
 export const BUILDER_TITLE = 'Title'
 export const BUILDER_REFRESH = 'Refresh'
 export const BUILDER_PIECES = 'Pieces'
 export const builderPieceCount = (n: number, max: number) => `${n} of ${max}`
-export const BUILDER_NO_PIECES = 'No pieces yet. Read a source on the left and click the values you want.'
+export const BUILDER_NO_PIECES = 'No pieces yet. Pick a read and tap the values you want.'
 export const BUILDER_PREVIEW = 'Preview'
 export const BUILDER_PREVIEW_EMPTY = 'The preview shows here once the panel has a piece.'
 export const BUILDER_PUT_ON_HOME = 'Put on Home'

@@ -7,20 +7,26 @@ import { usePanelTemplates } from './usePanelTemplates'
 import { useUndoOffer } from './useUndoOffer'
 import { useAgentsRefresh } from './useAgentsRefresh'
 import { useToast } from '../useToast'
-import { offersOf } from '../../domain/panelBuilder'
+import { usePersistedState } from '../ui/usePersistedState'
+import { chipsOf, matchesPanel, matchesSourceRow, sourceRowsOf } from '../../domain/panelBuilder'
 import { panelCardId } from '../../domain/panels'
 import { reconcile } from '../../domain/dashboard'
 import { KNOWN_CARD_IDS } from '../../components/dashboard/cardRegistry'
 import { HOME_BOARD_ID } from '../../constants/dashboard'
 import { panelCopyTitle, panelDuplicated } from '../../constants/panels'
 import { errorMessage } from '../../utils/errors'
-import type { HttpSource, PanelDef, PanelsAnswer, PanelTemplate, PanelView } from '../../types/panels'
+import type { HttpSource, PanelDef, PanelsAnswer, PanelsFilter, PanelsLayout, PanelTemplate, PanelView } from '../../types/panels'
 
 /**
  * The Panels page (plan panels-redesign-and-read-explorer, F3): the saved panels, each with one reading so the page shows it as Home does and
  * says how it stands, which of them are on Home, and what every source offers to add. Each change needs the passphrase (the shared client asks)
  * and a removal is undone from its notice (ADR-0110). A panel's reading is read once when the page opens; the page does not poll.
+ * Plan panels-page-tidy (T2 to T4): one row per source to start a panel from (never one per read), category chips and a search over both the
+ * panels and the source rows, and the panels as a list or as cards, the choice kept in the browser.
  */
+/** Where the browser keeps how the owner likes the panels drawn. */
+const LAYOUT_KEY = 'agents.panels.layout'
+
 export function usePanelsPage() {
   const answer = ref<PanelsAnswer | null>(null)
   const sources = ref<HttpSource[]>([])
@@ -33,6 +39,9 @@ export function usePanelsPage() {
   const undo = useUndoOffer()
   const refresh = useAgentsRefresh()
   const templates = usePanelTemplates()
+  const filter = ref<PanelsFilter>('all')
+  const query = ref('')
+  const layout = usePersistedState<PanelsLayout>(LAYOUT_KEY, { version: 1, fallback: 'list', parse: (d) => (d === 'list' || d === 'cards' ? d : null) })
 
   async function readViews(list: readonly PanelDef[]): Promise<void> {
     views.value = Object.fromEntries(list.map((p) => [p.id, views.value[p.id] ?? null]))
@@ -63,7 +72,12 @@ export function usePanelsPage() {
   }
 
   const panels = computed(() => answer.value?.panels ?? [])
-  const offers = computed(() => offersOf(sources.value))
+  const rows = computed(() => sourceRowsOf(sources.value))
+  const chips = computed(() => chipsOf(rows.value, panels.value, sources.value))
+  // A chip that is gone (its last panel removed) reads as All.
+  const active = computed<PanelsFilter>(() => (filter.value !== 'all' && chips.value.includes(filter.value) ? filter.value : 'all'))
+  const shownPanels = computed(() => panels.value.filter((p) => matchesPanel(p, sources.value, active.value, query.value)))
+  const shownRows = computed(() => rows.value.filter((r) => matchesSourceRow(r, active.value, query.value)))
   const isOnHome = (p: PanelDef) => onHome.value.has(panelCardId(p.id))
 
   async function run(p: PanelDef, work: () => Promise<unknown>, done: string): Promise<void> {
@@ -106,5 +120,5 @@ export function usePanelsPage() {
     if (await templates.add(template)) await load()
   }
 
-  return { answer, panels, sources, views, offers, loading, error, busy, offerBusy: templates.busy, load, isOnHome, putOnHome, duplicate, remove, addOffer }
+  return { answer, panels, sources, views, rows, chips, filter, active, query, layout, shownPanels, shownRows, loading, error, busy, offerBusy: templates.busy, load, isOnHome, putOnHome, duplicate, remove, addOffer }
 }

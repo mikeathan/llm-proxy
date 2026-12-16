@@ -14,7 +14,7 @@ const views: Record<string, PanelView> = {
   server: { id: 'server', title: 'Home server', every: 60, fetched_at: '', pieces: [{ kind: 'number', title: 'CPU', problem: 'the answer has nothing at "cpu"' }] },
 }
 const garmin: HttpSource = {
-  name: 'garmin', url: 'https://x', host: 'x', enabled: true, auth_kind: 'exchange', has_secret: true, tool: 'source__garmin',
+  name: 'garmin', url: 'https://x', host: 'x', enabled: true, auth_kind: 'exchange', has_secret: true, tool: 'source__garmin', category: 'health',
   reads: [{ name: 'today', path: '/t' }, { name: 'week', path: '/w', fields: [{ label: 'Steps', path: '[0].totalSteps' }] }],
   templates: [{ id: 'read-week', title: 'garmin week', panel: { id: '', title: 'garmin week', pieces: [] } }],
 }
@@ -27,7 +27,11 @@ vi.mock('../../../services/agents/panelsService', () => ({
     remove: vi.fn(async () => undefined),
   },
 }))
-vi.mock('../../../services/agents/sourcesService', () => ({ SourcesService: { list: vi.fn(async () => ({ enabled: true, sources: [garmin] })) } }))
+const jellyfin: HttpSource = {
+  name: 'jellyfin', url: 'https://j', host: 'j', enabled: true, auth_kind: 'header', has_secret: true, tool: 'source__jellyfin', category: 'media',
+  reads: [{ name: 'movies', path: '/m' }, { name: 'series', path: '/s' }, { name: 'episodes', path: '/e' }],
+}
+vi.mock('../../../services/agents/sourcesService', () => ({ SourcesService: { list: vi.fn(async () => ({ enabled: true, sources: [garmin, jellyfin] })) } }))
 vi.mock('../../../services/dashboard/dashboardService', () => ({
   DashboardService: { layout: vi.fn(async () => ({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'panel-today', cols: 6, rows: 1 }] }] })), save: vi.fn(async (l: unknown) => l) },
 }))
@@ -40,6 +44,7 @@ async function mountPage(query = '?section=panels') {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/agents/:tab?', name: ROUTE_NAMES.agents, component: { template: '<div />' } }, { path: '/:rest(.*)*', component: { template: '<div />' } }] })
   await router.push(`/agents/tools${query}`)
   await router.isReady()
+  localStorage.clear()
   const w = mount(AgentPanels, { global: { plugins: [router], stubs: { Icon: true, PanelBuilder: { props: ['panelId', 'source', 'read'], template: '<div data-test="builder-stub">{{ panelId }} {{ source }} {{ read }}</div>' } } } })
   await flushPromises()
   return { w, router }
@@ -48,27 +53,64 @@ async function mountPage(query = '?section=panels') {
 describe('AgentPanels', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('draws each panel as Home does and says how it stands and whether it is on Home', async () => {
+  it('lists the panels first as rows that say how each stands, and shows a reading only on Preview', async () => {
     const { w } = await mountPage()
-    const cards = w.findAll('[data-test="panel-card"]')
-    expect(cards.map((c) => c.attributes('data-health'))).toEqual(['ok', 'failing'])
-    expect(cards[0]!.text()).toContain('7,412')
-    expect(cards[0]!.find('[data-test="panel-on-home"]').exists()).toBe(true)
-    expect(cards[1]!.find('[data-test="panel-put-on-home"]').exists()).toBe(true)
-    expect(cards[0]!.findAll('[data-test="panel-origin"]').map((o) => o.text())).toEqual(['garmin · today'])
-    // The tool calls are not on the card until Details is asked for.
-    expect(cards[0]!.find('[data-test="panel-details"]').exists()).toBe(false)
+    const rows = w.findAll('[data-test="panel-row"]')
+    expect(rows.map((c) => c.attributes('data-health'))).toEqual(['ok', 'failing'])
+    expect(rows[0]!.find('[data-test="panel-on-home"]').exists()).toBe(true)
+    // Words only for a panel that needs a look; a panel that is fine has its dot.
+    expect(rows.map((r) => r.find('[data-test="panel-health"]').exists())).toEqual([false, true])
+    // Put on Home is in the row's menu, not a button on every line.
+    expect(rows[1]!.find('[data-test="panel-put-on-home"]').exists()).toBe(false)
+    await rows[1]!.get('[data-test="panel-menu"]').trigger('click')
+    expect(rows[1]!.find('[data-test="panel-put-on-home"]').exists()).toBe(true)
+    expect(rows[0]!.findAll('[data-test="panel-origin"]').map((o) => o.text())).toEqual(['garmin · today'])
+    expect(rows[0]!.text()).not.toContain('7,412')
+    await rows[0]!.get('[data-test="panel-preview-toggle"]').trigger('click')
+    expect(rows[0]!.get('[data-test="panel-preview-toggle"]').attributes('aria-expanded')).toBe('true')
+    expect(rows[0]!.get('[data-test="panel-row-preview"]').text()).toContain('7,412')
+    expect(w.get('#panels-yours').text()).toBe('Your panels · 2')
   })
 
-  it('offers each source\'s ready panels, and each read with nothing picked links to the builder on that read', async () => {
+  it('draws the panels as cards when asked, as Home does, and keeps the choice', async () => {
     const { w } = await mountPage()
-    const offers = w.findAll('[data-test="panels-offer"]')
-    expect(offers.map((o) => o.attributes('data-kind'))).toEqual(['ready', 'unpicked'])
-    expect(offers[1]!.text()).toContain('garmin · today')
-    const href = offers[1]!.get('[data-test="panels-offer-open"]').attributes('href')
+    await w.get('[data-test="panels-layout"]').findAll('button')[1]!.trigger('click')
+    const cards = w.findAll('[data-test="panel-card"]')
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!.text()).toContain('7,412')
+    expect(cards[0]!.find('[data-test="panel-details"]').exists()).toBe(false)
+    await flushPromises()
+    expect(JSON.parse(localStorage.getItem('admin-ui:agents.panels.layout') ?? '{}')).toEqual({ version: 1, data: 'cards' })
+  })
+
+  it('offers one row per source, never one per read: its ready panels to add and Build a panel on that source', async () => {
+    const { w } = await mountPage()
+    const rows = w.findAll('[data-test="panels-source"]')
+    expect(rows.map((r) => r.attributes('data-source'))).toEqual(['garmin', 'jellyfin'])
+    expect(rows[0]!.text()).toContain('Health & fitness · 2 reads')
+    expect(rows[0]!.findAll('[data-test="panels-source-add"]').map((b) => b.text())).toEqual(['week'])
+    const href = rows[1]!.get('[data-test="panels-source-build"]').attributes('href')
     expect(href).toContain('panel=new')
-    expect(href).toContain('source=garmin')
-    expect(href).toContain('read=today')
+    expect(href).toContain('source=jellyfin')
+    expect(href).not.toContain('read=')
+    // Folded while there are panels of the owner's own.
+    expect(w.get('[data-test="panels-sources"]').attributes('open')).toBeUndefined()
+  })
+
+  it('narrows the panels and the sources to a category chip, and to a search', async () => {
+    const { w } = await mountPage()
+    const chips = w.get('[data-test="panels-chips"]').findAll('button')
+    expect(chips.map((c) => c.text())).toEqual(['All', 'Health & fitness', 'Media', 'Other'])
+    await chips[2]!.trigger('click')
+    expect(w.find('[data-test="panels-none-match"]').exists()).toBe(true)
+    expect(w.findAll('[data-test="panels-source"]').map((r) => r.attributes('data-source'))).toEqual(['jellyfin'])
+    await chips[3]!.trigger('click')
+    expect(w.findAll('[data-test="panel-row"]').map((r) => r.attributes('aria-label'))).toEqual(['Home server'])
+
+    await chips[0]!.trigger('click')
+    await w.get('[data-test="panels-search"] input').setValue('garmin')
+    expect(w.findAll('[data-test="panel-row"]').map((r) => r.attributes('aria-label'))).toEqual(['Garmin today'])
+    expect(w.findAll('[data-test="panels-source"]').map((r) => r.attributes('data-source'))).toEqual(['garmin'])
   })
 
   it('opens the builder from New panel, in the address', async () => {

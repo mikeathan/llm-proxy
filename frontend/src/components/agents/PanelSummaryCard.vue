@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
-import BaseButton from "../common/buttons/BaseButton.vue"
-import OverflowMenu from "../common/buttons/OverflowMenu.vue"
+import Icon from "../icons/Icon.vue"
 import PanelPieces from "../panels/PanelPieces.vue"
 import IdleNote from "./IdleNote.vue"
+import PanelSummaryActions from "./PanelSummaryActions.vue"
 import { argsText } from "../../domain/panels"
 import { originsOf, panelHealth } from "../../domain/panelBuilder"
-import { PANEL_DETAILS, PANEL_DUPLICATE, PANEL_EDIT, PANEL_HEALTH_WORDS, PANEL_ON_HOME, PANEL_PUT_ON_HOME, PANEL_REMOVE, panelEvery } from "../../constants/panels"
-import { toPanelBuilder } from "../../router/routes"
-import type { OverflowMenuItem } from "../../types/ui"
+import { PANEL_HEALTH_WORDS, PANEL_ON_HOME, PANEL_PREVIEW, panelEvery } from "../../constants/panels"
 import type { PanelDef, PanelHealth, PanelView } from "../../types/panels"
 
 // One saved panel on the Panels page, drawn as Home draws it (PanelPieces) from one reading, with how it stands (reading, ok, an older reading
 // kept, failing), what it reads, how often, whether it is on Home, and its actions: Edit opens the builder; Duplicate, Details (its exact calls)
 // and Remove are in the menu. `view` is null while its reading is on its way.
-const props = defineProps<{ panel: PanelDef; view: PanelView | null; atHome: boolean; busy: boolean }>()
+// `compact` draws it as one row of a list instead (plan panels-page-tidy, T3), quiet so many panels read at a glance: a dot for how it stands
+// (words only when it needs a look), the title, which opens its reading under the row, what it reads, how often, Edit and the menu (Put on
+// Home is in the menu). On a phone what it reads and how often wrap under the title and actions.
+const props = defineProps<{ panel: PanelDef; view: PanelView | null; atHome: boolean; busy: boolean; compact?: boolean }>()
 const emit = defineEmits<{ "put-on-home": []; duplicate: []; remove: [] }>()
 
 const health = computed<PanelHealth>(() => panelHealth(props.view))
@@ -24,14 +25,14 @@ const TONE: Record<PanelHealth, string> = {
   kept: "bg-state-running/15 text-state-running",
   failing: "bg-state-error/15 text-state-error",
 }
+const BADGE = "rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[length:var(--text-micro)]"
+const CHIP = "rounded-[var(--radius-sm)] bg-surface-hover px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-secondary"
+const DOT: Record<PanelHealth, string> = { loading: "bg-surface-active", ok: "bg-state-success", kept: "bg-state-running", failing: "bg-state-error" }
+const needsLook = computed(() => health.value === "kept" || health.value === "failing")
 const origins = computed(() => originsOf(props.panel))
 const details = ref(false)
-const MENU: readonly OverflowMenuItem[] = [
-  { id: "duplicate", label: PANEL_DUPLICATE },
-  { id: "details", label: PANEL_DETAILS },
-  { id: "remove", label: PANEL_REMOVE, danger: true, separated: true },
-]
-function select(id: string) {
+const previewing = ref(false)
+function select(id: "duplicate" | "details" | "remove") {
   if (id === "duplicate") emit("duplicate")
   else if (id === "remove") emit("remove")
   else details.value = !details.value
@@ -39,11 +40,40 @@ function select(id: string) {
 </script>
 
 <template>
-  <article class="flex min-w-0 flex-col gap-3 rounded-[var(--radius-md)] bg-surface-raised p-4" :data-health="health" data-test="panel-card" :aria-label="panel.title">
+  <article v-if="compact" class="flex min-w-0 flex-col gap-2 px-3 py-2" :data-health="health" data-test="panel-row" :aria-label="panel.title">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <button
+        type="button" class="order-1 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-sm)] text-left focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11 sm:flex-[1_1_14rem]"
+        :aria-expanded="previewing" data-test="panel-preview-toggle" @click="previewing = !previewing"
+      >
+        <Icon name="chevron-right" size="sm" :class-name="['flex-none text-faint transition-transform duration-fast', previewing ? 'rotate-90' : ''].join(' ')" />
+        <span :class="['h-2 w-2 flex-none rounded-full', DOT[health]]" :title="PANEL_HEALTH_WORDS[health]" aria-hidden="true" />
+        <span class="min-w-0 truncate text-[length:var(--text-body)] font-semibold text-primary">{{ panel.title }}</span>
+        <span class="sr-only">{{ PANEL_PREVIEW }}, {{ PANEL_HEALTH_WORDS[health] }}</span>
+        <span v-if="needsLook" :class="[BADGE, TONE[health], 'flex-none']" data-test="panel-health">{{ PANEL_HEALTH_WORDS[health] }}</span>
+      </button>
+      <span class="order-3 flex min-w-0 basis-full flex-wrap items-center gap-1 max-sm:pl-6 sm:order-2 sm:flex-[2_1_12rem] sm:basis-auto">
+        <span v-for="o in origins" :key="o.label" :class="CHIP" data-test="panel-origin">{{ o.label }}</span>
+        <span class="ml-1 text-[length:var(--text-micro)] text-faint">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
+        <span v-if="atHome" :class="[BADGE, 'ml-1 bg-surface-hover text-secondary']" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
+      </span>
+      <span class="order-2 ml-auto flex flex-none items-center gap-1 sm:order-3">
+        <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" home-in-menu @put-on-home="emit('put-on-home')" @select="select" />
+      </span>
+    </div>
+    <div v-if="previewing" class="min-h-12 rounded-[var(--radius-md)] bg-surface-raised p-3" :aria-busy="!view" data-test="panel-row-preview">
+      <PanelPieces v-if="view" :pieces="view.pieces" />
+    </div>
+    <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
+      <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
+    </ul>
+    <IdleNote kind="panel" :name="panel.id" />
+  </article>
+  <article v-else class="flex min-w-0 flex-col gap-3 rounded-[var(--radius-md)] bg-surface-raised p-4" :data-health="health" data-test="panel-card" :aria-label="panel.title">
     <header class="flex flex-wrap items-center gap-2">
       <h3 class="m-0 min-w-0 flex-1 truncate text-[length:var(--text-body)] font-semibold text-primary">{{ panel.title }}</h3>
-      <span :class="['rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[length:var(--text-micro)]', TONE[health]]" data-test="panel-health">{{ PANEL_HEALTH_WORDS[health] }}</span>
-      <span v-if="atHome" class="rounded-[var(--radius-sm)] bg-surface-hover px-1.5 py-0.5 text-[length:var(--text-micro)] text-secondary" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
+      <span :class="[BADGE, TONE[health]]" data-test="panel-health">{{ PANEL_HEALTH_WORDS[health] }}</span>
+      <span v-if="atHome" :class="[BADGE, 'bg-surface-hover text-secondary']" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
     </header>
     <div class="min-h-12" :aria-busy="!view">
       <PanelPieces v-if="view" :pieces="view.pieces" />
@@ -53,12 +83,10 @@ function select(id: string) {
     </ul>
     <IdleNote kind="panel" :name="panel.id" />
     <footer class="flex flex-wrap items-center gap-2 border-t border-hairline pt-2">
-      <span v-for="o in origins" :key="o.label" class="rounded-[var(--radius-sm)] bg-surface-hover px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-secondary" data-test="panel-origin">{{ o.label }}</span>
+      <span v-for="o in origins" :key="o.label" :class="CHIP" data-test="panel-origin">{{ o.label }}</span>
       <span class="text-[length:var(--text-micro)] text-faint">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
       <span class="flex-1" />
-      <BaseButton v-if="!atHome" variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="panel-put-on-home" @click="emit('put-on-home')">{{ PANEL_PUT_ON_HOME }}</BaseButton>
-      <RouterLink :to="toPanelBuilder(panel.id)" class="inline-flex min-h-8 items-center rounded-[var(--radius-sm)] px-2 text-[length:var(--text-small)] text-accent-info-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11" data-test="panel-edit">{{ PANEL_EDIT }}</RouterLink>
-      <OverflowMenu :label="`More for ${panel.title}`" :items="MENU" data-test="panel-menu" @select="select" />
+      <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" @put-on-home="emit('put-on-home')" @select="select" />
     </footer>
   </article>
 </template>
