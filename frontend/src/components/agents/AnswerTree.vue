@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import AnswerTable from "./AnswerTable.vue"
-import { childPath, nameableKey } from "../../domain/sources"
+import { childPath, itemPath, nameableKey } from "../../domain/sources"
 import { plainText, previewOf, tableShape } from "../../domain/answerExplorer"
 import { EXPLORER_MORE, EXPLORER_PICK, EXPLORER_TABLE, EXPLORER_TREE, explorerMoreLeft } from "../../constants/panels"
 import type { AnswerColumnPick } from "../../types/panels"
@@ -27,7 +27,7 @@ const isObject = computed(() => typeof props.value === "object" && props.value !
 const isRoot = computed(() => props.name === undefined && (isObject.value || isList.value))
 const shown = ref(PAGE)
 const children = computed<{ key: string | number; value: unknown; path: string; nameable: boolean }[]>(() => {
-  if (isList.value) return (props.value as unknown[]).slice(0, shown.value).map((v, i) => ({ key: i, value: v, path: childPath(props.path, i), nameable: true }))
+  if (isList.value) return (props.value as unknown[]).slice(0, shown.value).map((v, i, all) => ({ key: i, value: v, path: itemPath(props.path, all, i), nameable: true }))
   if (!isObject.value) return []
   return Object.entries(props.value as Record<string, unknown>).map(([k, v]) => ({ key: k, value: v, path: childPath(props.path, k), nameable: nameableKey(k) }))
 })

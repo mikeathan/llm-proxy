@@ -1,4 +1,4 @@
-import { childPath, nameableKey } from './sources'
+import { childPath, itemPath, nameableKey } from './sources'
 import type { AnswerHit, AnswerTableShape } from '../types/panels'
 
 // The read explorer's logic (plan panels-redesign-and-read-explorer, F1): find values in a test's answer, see a list of objects as a table, and
@@ -61,7 +61,7 @@ export function searchAnswer(answer: unknown, question: string, base = ''): Answ
       if (key.toLowerCase().includes(q) || text.toLowerCase().includes(q)) hits.push({ path, key, text })
       return
     }
-    if (Array.isArray(value)) return value.forEach((v, i) => walk(v, childPath(path, i), key, depth + 1))
+    if (Array.isArray(value)) return value.forEach((v, i) => walk(v, itemPath(path, value, i), key, depth + 1))
     if (isObject(value)) {
       for (const [k, v] of Object.entries(value)) if (nameableKey(k)) walk(v, childPath(path, k), k, depth + 1)
     }

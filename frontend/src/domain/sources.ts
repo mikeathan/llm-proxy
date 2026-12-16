@@ -15,9 +15,49 @@ export function childPath(parent: string, key: string | number): string {
   return parent ? `${parent}.${key}` : key
 }
 
-/** A label for a picked value from the last key of its path: MovieCount becomes "Movie count", ads_blocked_today "Ads blocked today". */
+/**
+ * The keys a list item is named by, in the order they are tried (SenML's n first). Never id: in a feed (activities, daily summaries) every item has
+ * its own id, and a pick of "the latest one" must stay the first item, not freeze on one record.
+ */
+const ITEM_NAME_KEYS = ['n', 'name'] as const
+/** A name a path can hold inside [key=text] (the backend's `pick` grammar): not empty, no spaces at its ends, no [ ] =. */
+const PATH_TEXT = /^[^\s[\]=](?:[^[\]=]*[^\s[\]=])?$/
+
+/** The text of a plain JSON value as the backend compares it ([id=7], [on=true]); undefined for anything else. */
+function nameText(value: unknown): string | undefined {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (typeof value === 'boolean') return String(value)
+  return undefined
+}
+
+/**
+ * The path of one item of a list (ADR-0149): [key=text] when the items are named records (an n or a name holding plain text that no
+ * other item holds), so a pick still finds its value when the service lists the items in another order; else its position, [i].
+ */
+export function itemPath(parent: string, list: readonly unknown[], index: number): string {
+  const item = list[index]
+  if (item && typeof item === 'object' && !Array.isArray(item)) {
+    for (const key of ITEM_NAME_KEYS) {
+      const text = nameText((item as Record<string, unknown>)[key])
+      if (text === undefined || !PATH_TEXT.test(text)) continue
+      const twice = list.some((other, i) => i !== index && !!other && typeof other === 'object' && nameText((other as Record<string, unknown>)[key]) === text)
+      if (!twice) return `${parent}[${key}=${text}]`
+    }
+  }
+  return childPath(parent, index)
+}
+
+/** The longest last key that says little on its own, such as SenML's v or vb: below a named item, the item's name is the better label. */
+const SHORT_KEY = 2
+
+/**
+ * A label for a picked value from the last key of its path: MovieCount becomes "Movie count", ads_blocked_today "Ads blocked today". A value of a
+ * named item takes the item's name when its own key says little (states[n=fanspeed].v is "Fanspeed").
+ */
 export function labelOf(path: string): string {
-  const last = path.replace(/\[\d+\]/g, '').split('.').pop() ?? path
+  const named = /\[[^\]=]+=([^\]]+)\](?:\.([^.[\]]+))?$/.exec(path)
+  const last = named && (named[2] === undefined || named[2].length <= SHORT_KEY) ? named[1]! : (path.replace(/\[[^\]]*\]/g, '').split('.').pop() ?? path)
   const words = last.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase()
   return words ? words[0]!.toUpperCase() + words.slice(1) : path
 }
