@@ -252,6 +252,31 @@ describe('SourceDetail', () => {
       expect(w.get('[data-test="source-date-hint"]').text()).toContain('{date:today}')
     })
 
+    it('starts a new source with a chooser by category and shows the form only once a choice is made', async () => {
+      const { w } = mountDetail({ presets: [{ ...garmin, entry: { ...garmin.entry, category: 'health' } }] })
+      const chooser = w.get('[data-test="source-presets"]')
+      expect(chooser.text()).toContain('Health & fitness')
+      expect(w.find('[data-test="source-connection"]').exists()).toBe(false)
+      expect(w.find('[data-test="source-save-row"]').exists()).toBe(false)
+      await w.get('[data-test="source-any"]').trigger('click')
+      expect(w.find('[data-test="source-presets"]').exists()).toBe(false)
+      expect(w.find('[data-test="source-connection"]').exists()).toBe(true)
+      await w.get('[data-test="source-choose-again"]').trigger('click')
+      expect(w.find('[data-test="source-presets"]').exists()).toBe(true)
+    })
+
+    it('leaves the add from the chooser with Cancel', async () => {
+      const { w } = mountDetail({ presets: [garmin] })
+      await w.get('[data-test="source-chooser-cancel"]').trigger('click')
+      expect(w.emitted('cancel')).toHaveLength(1)
+    })
+
+    it('sets the category from the Connection section', async () => {
+      const { w, model } = mountDetail()
+      await w.get('[data-test="source-category"]').setValue('media')
+      expect(model.value.category).toBe('media')
+    })
+
     it('never offers them over something typed or on a saved source', () => {
       expect(mountDetail({ presets: [garmin], form: { name: 'x' } }).w.find('[data-test="source-presets"]').exists()).toBe(false)
       expect(mountDetail({ presets: [garmin], current: saved() }).w.find('[data-test="source-presets"]').exists()).toBe(false)

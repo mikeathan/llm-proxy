@@ -19,7 +19,7 @@ import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
 import { useUnsavedChangesGuard } from "../../composables/ui/useUnsavedChangesGuard"
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
-import { blankSourceForm, formOf } from "../../domain/sources"
+import { blankSourceForm, formOf, groupSources } from "../../domain/sources"
 import { fixSourcePrompt } from "../../domain/panels"
 import {
   PANEL_FIX, SOURCE_BACK, SOURCE_FIX_HINT, SOURCE_PICK, SOURCE_REMOVE, SOURCE_REMOVE_MESSAGE, SOURCE_EMPTY, SOURCES_INTRO, SOURCES_LINE, SOURCES_OFF_BODY, SOURCES_OFF_TITLE, SOURCES_TITLE, sourceRemoveTitle,
@@ -51,6 +51,8 @@ const NEW = "new"
 const selected = computed(() => (typeof route.query.source === "string" ? route.query.source : ""))
 const adding = computed(() => selected.value === NEW)
 const list = computed(() => m.answer.value?.sources ?? [])
+// The sources in the rail's order (by category heading), so the one opened first, or after leaving one, is the one at the top of the rail.
+const inRailOrder = computed(() => groupSources(list.value).flatMap((g) => g.items))
 const current = computed(() => (adding.value ? undefined : list.value.find((s) => s.name === selected.value)))
 const open = computed(() => adding.value || !!current.value)
 
@@ -74,7 +76,7 @@ onMounted(async () => {
   await m.load()
   const draft = handoff.take()
   if (!draft) {
-    const first = list.value[0]
+    const first = inRailOrder.value[0]
     if (sideBySide.value && !open.value && first) await router.replace(toAgentsTools("sources", first.name))
     return start(fresh())
   }
@@ -88,7 +90,7 @@ onMounted(async () => {
 // Back to the list: a phone shows it alone; side by side the first source other than the one just left (removed, or a new one given up) stays open.
 // Done here, not by watching the address: a watcher would also fire when the owner navigates away from Sources and pull them back.
 const back = () => {
-  const next = sideBySide.value ? list.value.find((s) => s.name !== current.value?.name)?.name : undefined
+  const next = sideBySide.value ? inRailOrder.value.find((s) => s.name !== current.value?.name)?.name : undefined
   void router.push(toAgentsTools("sources", next))
 }
 const failedFix = computed(() => !!current.value && m.tested.value?.source === current.value.name && !!m.test.value && !m.test.value.ok && !!lastWorkspace.value)

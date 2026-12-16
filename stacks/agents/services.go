@@ -85,8 +85,10 @@ func sourceService(src sources.Source, off bool) stacksdk.Service {
 	switch {
 	case off || !src.Enabled:
 		sv.Status, sv.Problem = stacksdk.ServiceOff, "switched off"
-	case src.Validate() != nil:
-		sv.Status, sv.Problem = stacksdk.ServiceFailing, "it needs a fix before it can be read, such as a read to add"
+	default:
+		if err := src.Validate(); err != nil {
+			sv.Status, sv.Problem = stacksdk.ServiceFailing, needsFix(err)
+		}
 	}
 	if src.PanelsOnly {
 		// Kept for panels only (ADR-0146): the chat is shown no tool and no read of it, so no next step offers one.
@@ -117,4 +119,11 @@ func hostOf(raw string) string {
 		return ""
 	}
 	return u.Hostname()
+}
+
+// needsFix says why a saved source cannot be read, in the check's own fixed words (a saved entry fails a check when a field was lost on the way
+// to the store, or a rule tightened after it was saved), so the model and the owner see the actual fault, not a guess. Bounded like an MCP
+// server's invalid entry (mcpclient problemOfInvalid).
+func needsFix(err error) string {
+	return stacksdk.CleanText("it needs a fix before it can be read: "+strings.TrimPrefix(err.Error(), sources.ErrInvalid.Error()+": "), 200)
 }

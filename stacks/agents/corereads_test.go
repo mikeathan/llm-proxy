@@ -167,7 +167,7 @@ func TestCoreReads_TheRefusalNamesWhatAPanelCanRead(t *testing.T) {
 }
 
 func TestCoreReads_TheDescriptionsPointAtTheCoreReadAndForbidGuessingThePlace(t *testing.T) {
-	for name, d := range map[string]string{"propose_panel": proposePanelTool(nil).Description, "propose_source": proposeSourceTool().Description} {
+	for name, d := range map[string]string{"propose_panel": proposePanelTool(nil, nil).Description, "propose_source": proposeSourceTool().Description} {
 		if !strings.Contains(d, "weather") || !strings.Contains(d, "place") || len(d) > stacksdk.MaxDynamicToolDescription {
 			t.Errorf("%s (%d bytes): %s", name, len(d), d)
 		}

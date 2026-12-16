@@ -51,7 +51,7 @@ var presets = []preset{
 		Source: sources.Source{
 			Name: "garmin", About: "Garmin Connect: my daily health and activity data", URL: garminBase, Enabled: true,
 			Auth:  mcpclient.Auth{Kind: mcpclient.AuthExchange, TokenPath: garminTokenPath, Scheme: "ApiKey"},
-			Every: garminEvery, PanelsOnly: true,
+			Every: garminEvery, PanelsOnly: true, Category: "health",
 			Reads: []sources.Read{
 				{Name: "today", About: "today's daily summary", Path: "/usersummary-service/v2/dailysummaries?startDate={date:today}&endDate={date:today}"},
 				{Name: "week", About: "daily summaries of the last 7 days", Path: "/usersummary-service/v2/dailysummaries?startDate={date:-6}&endDate={date:today}"},

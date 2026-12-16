@@ -8,9 +8,9 @@ import SourceCertificate from "./SourceCertificate.vue"
 import {
   SOURCE_AUTH_LABEL, SOURCE_AUTH_LABELS, SOURCE_FIELD_ABOUT, SOURCE_FIELD_ABOUT_HINT, SOURCE_FIELD_HEADER, SOURCE_FIELD_PARAM, SOURCE_PARAM_HINT, SOURCE_FIELD_NAME, SOURCE_FIELD_NAME_HINT, SOURCE_FIELD_SECRET, SOURCE_FIELD_SECRET_BASIC, SOURCE_SECRET_BASIC_HINT,
   SOURCE_FIELD_URL, SOURCE_FIELD_URL_HINT, SOURCE_FIELD_TOKEN_PATH, SOURCE_FIELD_TOKEN_SCHEME, SOURCE_TOKEN_HINT,
-  SOURCE_USE, SOURCE_EVERY_LABEL, SOURCE_EVERY_HINT, SOURCE_EVERY_OPTIONS, SOURCE_CHAT_LABEL, SOURCE_CHAT_HINT, SOURCE_CHAT_DETAILS,
+  SOURCE_CATEGORIES, SOURCE_CATEGORY_HINT, SOURCE_CATEGORY_LABEL, SOURCE_USE, SOURCE_EVERY_LABEL, SOURCE_EVERY_HINT, SOURCE_EVERY_OPTIONS, SOURCE_CHAT_LABEL, SOURCE_CHAT_HINT, SOURCE_CHAT_DETAILS,
 } from "../../constants/panels"
-import type { SourceAuthKind, SourceForm } from "../../types/panels"
+import type { SourceAuthKind, SourceCategory, SourceForm } from "../../types/panels"
 import type { ChoiceOption } from "../../types/ui"
 
 // The Connection section of a source: what it is called, where it is, and how it signs in. The key is typed here and sent once: the server seals
@@ -28,6 +28,9 @@ const EVERY_OPTIONS = computed<ChoiceOption[]>(() => {
   const base = SOURCE_EVERY_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))
   return base.some((o) => o.value === String(props.modelValue.every)) ? base : [...base, { value: String(props.modelValue.every), label: `Every ${props.modelValue.every} seconds` }]
 })
+// Unset shows as Other, the heading it is listed under; it is sent only once chosen.
+const CATEGORY_OPTIONS: ChoiceOption[] = SOURCE_CATEGORIES.map((c) => ({ value: c.id, label: c.label }))
+const category = computed(() => props.modelValue.category || "other")
 const needsSecret = computed(() => props.modelValue.auth_kind !== "none")
 const named = computed(() => props.modelValue.auth_kind === "header" || props.modelValue.auth_kind === "query")
 const secretNote = computed(() => (props.modelValue.auth_kind === "basic" ? `${props.secretHint} ${SOURCE_SECRET_BASIC_HINT}` : props.modelValue.auth_kind === "query" ? `${props.secretHint} ${SOURCE_PARAM_HINT}` : props.secretHint))
@@ -48,11 +51,18 @@ const secretLabel = computed(() => (props.modelValue.auth_kind === "basic" ? SOU
         </template>
       </FormField>
     </div>
-    <FormField :label="SOURCE_FIELD_ABOUT" :hint="SOURCE_FIELD_ABOUT_HINT">
-      <template #default="{ id, describedBy }">
-        <input :id="id" v-model="about" type="text" class="form-control" maxlength="200" placeholder="The home media server" autocomplete="off" :aria-describedby="describedBy" data-test="source-about" />
-      </template>
-    </FormField>
+    <div class="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <FormField :label="SOURCE_FIELD_ABOUT" :hint="SOURCE_FIELD_ABOUT_HINT">
+        <template #default="{ id, describedBy }">
+          <input :id="id" v-model="about" type="text" class="form-control" maxlength="200" placeholder="The home media server" autocomplete="off" :aria-describedby="describedBy" data-test="source-about" />
+        </template>
+      </FormField>
+      <div class="flex min-w-0 flex-col gap-1">
+        <span class="text-[length:var(--text-small)] font-medium text-secondary" aria-hidden="true">{{ SOURCE_CATEGORY_LABEL }}</span>
+        <SelectInput :model-value="category" :options="CATEGORY_OPTIONS" :label="SOURCE_CATEGORY_LABEL" class="!h-9 w-full" data-test="source-category" @update:model-value="set('category', $event as SourceCategory)" />
+        <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ SOURCE_CATEGORY_HINT }}</p>
+      </div>
+    </div>
     <div class="flex flex-col gap-1.5">
       <span class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_AUTH_LABEL }}</span>
       <SegmentedControl :model-value="modelValue.auth_kind" :options="AUTH_OPTIONS" :label="SOURCE_AUTH_LABEL" variant="compact" @update:model-value="set('auth_kind', $event as SourceAuthKind)" />

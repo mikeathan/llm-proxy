@@ -178,6 +178,7 @@ Passed:
 
 ## Remaining Work
 1. Owner: review the uncommitted change and approve a branch, commit and PR. Then deploy and run P0 on vertex.
+   - 2026-12-16: the first save on vertex dropped the exchange sign-in, floor and panels-only (core's `models/agents_config.go` lacked them; fixed, not yet merged). After that fix deploys, re-save the Garmin source and run P0 again.
 2. Curated Garmin panels ("Today", "This week", "Last activity") as usual panels in `templates.go`, from the P0 field names (see the mock).
 3. P5, the key expiry notice.
 4. More presets, each after a real Test (candidates: Oura personal token, Intervals.icu). OAuth-redirect services need their own ADR.

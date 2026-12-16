@@ -1,29 +1,52 @@
 <script setup lang="ts">
+import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
-import { SOURCE_PRESET_OR, SOURCE_PRESETS_HINT, SOURCE_PRESETS_LABEL, sourcePresetUse } from "../../constants/panels"
+import { groupPresets } from "../../domain/sources"
+import {
+  SOURCE_ANY_ABOUT, SOURCE_ANY_TITLE, SOURCE_ANY_USE, SOURCE_CANCEL, SOURCE_PANELS_ONLY_TAG, SOURCE_PRESETS_HINT, SOURCE_PRESETS_LABEL, sourcePresetUse,
+} from "../../constants/panels"
 import type { SourcePreset } from "../../types/panels"
 
-// Known services a new source can start from (ADR-0146): one tile each, with what it reads. Picking one fills the form; the owner still pastes
-// the key, tests and saves. Shown only while the new form is blank, so nothing typed is ever overwritten.
-defineProps<{ presets: SourcePreset[] }>()
-const emit = defineEmits<{ (e: "pick", preset: SourcePreset): void }>()
+// The first step of a new source (ADR-0146): the known services under their category headings, and any service typed in by hand. Picking a known
+// service fills the form; the owner still pastes the key, tests and saves. The form appears only after a choice, so the two never crowd one screen.
+const props = defineProps<{ presets: SourcePreset[] }>()
+const emit = defineEmits<{ (e: "pick", preset: SourcePreset): void; (e: "any"): void; (e: "cancel"): void }>()
+const groups = computed(() => groupPresets(props.presets))
+const TILE = "flex min-w-0 flex-col gap-3 rounded-[var(--radius-md)] border border-hairline bg-surface p-3"
 </script>
 
 <template>
-  <section class="flex flex-col gap-2" data-test="source-presets" aria-labelledby="source-presets-heading">
+  <section class="flex flex-col gap-4" data-test="source-presets" aria-labelledby="source-presets-heading">
     <div class="flex flex-col gap-0.5">
-      <h4 id="source-presets-heading" class="m-0 text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_PRESETS_LABEL }}</h4>
-      <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ SOURCE_PRESETS_HINT }}</p>
+      <h4 id="source-presets-heading" class="m-0 text-[length:var(--text-body)] font-semibold text-primary">{{ SOURCE_PRESETS_LABEL }}</h4>
+      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ SOURCE_PRESETS_HINT }}</p>
     </div>
-    <ul class="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
-      <li v-for="p in presets" :key="p.id" class="flex min-w-0 flex-col gap-2 rounded-[var(--radius-md)] border border-hairline bg-surface p-3" data-test="source-preset">
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <span class="truncate font-semibold text-primary">{{ p.title }}</span>
-          <span class="text-[length:var(--text-small)] text-muted">{{ p.about }}</span>
-        </div>
-        <BaseButton variant="secondary" size="sm" class-name="self-start max-sm:!h-11" :aria-label="sourcePresetUse(p.title)" data-test="source-preset-use" @click="emit('pick', p)">{{ sourcePresetUse(p.title) }}</BaseButton>
-      </li>
-    </ul>
-    <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ SOURCE_PRESET_OR }}</p>
+
+    <section v-for="g in groups" :key="g.id" class="flex flex-col gap-2" :aria-labelledby="`source-presets-${g.id}`" data-test="source-preset-group">
+      <h5 :id="`source-presets-${g.id}`" class="m-0 text-[length:var(--text-micro)] font-semibold uppercase tracking-wide text-faint">{{ g.label }}</h5>
+      <ul class="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 xl:grid-cols-3">
+        <li v-for="p in g.items" :key="p.id" :class="TILE" data-test="source-preset">
+          <div class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="flex flex-wrap items-center gap-2">
+              <span class="truncate font-semibold text-primary">{{ p.title }}</span>
+              <span v-if="p.entry.panels_only" class="rounded-[var(--radius-sm)] bg-surface-raised px-1.5 text-[length:var(--text-micro)] text-muted">{{ SOURCE_PANELS_ONLY_TAG }}</span>
+            </span>
+            <span class="text-[length:var(--text-small)] text-muted">{{ p.about }}</span>
+            <span class="truncate font-mono text-[length:var(--text-micro)] text-faint">{{ p.entry.host }}</span>
+          </div>
+          <BaseButton variant="secondary" size="sm" class-name="self-start max-sm:!h-11" :aria-label="sourcePresetUse(p.title)" data-test="source-preset-use" @click="emit('pick', p)">{{ sourcePresetUse(p.title) }}</BaseButton>
+        </li>
+      </ul>
+    </section>
+
+    <div :class="[TILE, 'border-dashed sm:flex-row sm:items-center sm:justify-between']" data-test="source-any-tile">
+      <div class="flex min-w-0 flex-col gap-1">
+        <span class="font-semibold text-primary">{{ SOURCE_ANY_TITLE }}</span>
+        <span class="text-[length:var(--text-small)] text-muted">{{ SOURCE_ANY_ABOUT }}</span>
+      </div>
+      <BaseButton variant="secondary" size="sm" class-name="flex-none self-start sm:self-center max-sm:!h-11" data-test="source-any" @click="emit('any')">{{ SOURCE_ANY_USE }}</BaseButton>
+    </div>
+
+    <BaseButton variant="ghost" size="sm" class-name="self-start max-sm:!h-11" data-test="source-chooser-cancel" @click="emit('cancel')">{{ SOURCE_CANCEL }}</BaseButton>
   </section>
 </template>

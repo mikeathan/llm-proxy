@@ -62,6 +62,8 @@ type sourceBody struct {
 	// Every is the least time in seconds between two requests for one read (0: the reader's own 30 s); PanelsOnly keeps the source off the chat.
 	Every      int  `json:"every"`
 	PanelsOnly bool `json:"panels_only"`
+	// Category is the heading the screen lists the source under (sources.Categories); empty is Other.
+	Category string `json:"category"`
 	// CertPEM is the one certificate an https service must present; empty trusts what the system trusts.
 	CertPEM string         `json:"cert_pem"`
 	Reads   []sources.Read `json:"reads"`
@@ -81,7 +83,7 @@ func (b sourceBody) entryOf() sources.Source {
 		Auth:    mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader, TokenPath: b.TokenPath, Scheme: b.TokenScheme},
 		CertPEM: b.CertPEM,
 		Reads:   b.Reads,
-		Every:   b.Every, PanelsOnly: b.PanelsOnly,
+		Every:   b.Every, PanelsOnly: b.PanelsOnly, Category: b.Category,
 	}.Normalize()
 }
 
@@ -99,6 +101,7 @@ type sourceView struct {
 	HasSecret  bool               `json:"has_secret"`
 	Every      int                `json:"every,omitempty"`
 	PanelsOnly bool               `json:"panels_only,omitempty"`
+	Category   string             `json:"category,omitempty"`
 	// KeyEndsSoon is set when the service cut the last token short: the key ends within a day and a new one is needed.
 	KeyEndsSoon bool `json:"key_ends_soon,omitempty"`
 	// CertPEM and Certificate are the certificate the source trusts, when it trusts one: the PEM is public, and Certificate says who it names,
@@ -122,7 +125,7 @@ func viewOfSource(s sources.Source, now time.Time) sourceView {
 	}
 	v := sourceView{
 		Name: s.Name, About: s.About, URL: s.URL, Host: s.Host(), Enabled: s.Enabled, AuthKind: kind, AuthHeader: s.Auth.Header,
-		TokenPath: s.Auth.TokenPath, Scheme: s.Auth.Scheme, Every: s.Every, PanelsOnly: s.PanelsOnly,
+		TokenPath: s.Auth.TokenPath, Scheme: s.Auth.Scheme, Every: s.Every, PanelsOnly: s.PanelsOnly, Category: s.Category,
 		HasSecret: s.Auth.Sealed != "", Reads: append([]sources.Read{}, s.Reads...), Tool: sources.ToolName(s.Name), Findings: sources.Review(s), CertPEM: s.CertPEM,
 	}
 	if c, ok := s.Trusted(now); ok {

@@ -95,7 +95,7 @@ func TestPanels_AButtonAsksForAValueAtThePress(t *testing.T) {
 
 // Adding the buttons must keep propose_panel's schema within what the core accepts, or the core would drop the tool and only log it.
 func TestProposePanelTool_SchemaFitsTheCoreBound(t *testing.T) {
-	if n := len(proposePanelTool(nil).Schema); n > stacksdk.MaxDynamicToolSchema {
+	if n := len(proposePanelTool(nil, nil).Schema); n > stacksdk.MaxDynamicToolSchema {
 		t.Fatalf("schema is %d bytes, the bound is %d", n, stacksdk.MaxDynamicToolSchema)
 	}
 	var schema map[string]any

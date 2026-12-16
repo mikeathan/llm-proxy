@@ -1,5 +1,5 @@
 import type { DashboardCardSize, DashboardCols } from '../types/dashboard'
-import type { PanelRefresh, SourceAuthKind } from '../types/panels'
+import type { PanelRefresh, SourceAuthKind, SourceCategory } from '../types/panels'
 
 // Words of the HTTP sources and panels sections on Agents · Tools, and of a panel card (plans sources-and-panels, services-and-panel-fixes).
 export const SOURCES_TITLE = 'HTTP sources'
@@ -43,9 +43,24 @@ export const SOURCE_TOKEN_HINT = 'The key is sent once to this path of the same 
 /** Known services (ADR-0146): a gallery a new source can start from. */
 export const SOURCE_PRESETS_LABEL = 'Start from a known service'
 export const SOURCE_PRESETS_HINT = 'Fills in the address, the sign-in and the reads. You paste your own key, press Test and save.'
+/** The add screen's own choice: any service, typed in by hand. */
+export const SOURCE_ANY_TITLE = 'Any HTTP service'
+export const SOURCE_ANY_ABOUT = 'A service on your network or the internet with a JSON API: you fill in its address, sign-in and reads.'
+export const SOURCE_ANY_USE = 'Fill in a service'
+export const SOURCE_CHOOSE_AGAIN = 'Known services'
+/** The headings sources and known services are grouped under, in the order they are shown (the server keeps the same ids). */
+export const SOURCE_CATEGORIES = [
+  { id: 'health', label: 'Health & fitness' },
+  { id: 'media', label: 'Media' },
+  { id: 'home', label: 'Home & devices' },
+  { id: 'network', label: 'Network & servers' },
+  { id: 'other', label: 'Other' },
+] as const satisfies readonly { id: SourceCategory; label: string }[]
+export const SOURCE_CATEGORY_LABEL = 'Category'
+export const SOURCE_CATEGORY_HINT = 'The heading it is listed under.'
+export const SOURCE_PANELS_ONLY_TAG = 'panels only'
 export const SOURCE_PRESET_USE = 'Use'
 export const sourcePresetUse = (title: string) => `Use ${title}`
-export const SOURCE_PRESET_OR = 'Or fill in any service below.'
 export const SOURCE_PRESET_KEY_LINK = 'Make a key'
 export const sourcePresetKeyLink = (title: string) => `Make a key for ${title} (opens in a new tab)`
 /** How a source is used: how often it may be asked, and whether a chat may read it. */

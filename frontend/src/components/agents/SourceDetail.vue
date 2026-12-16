@@ -13,7 +13,7 @@ import { sourceProblems, stillNeeded } from "../../domain/sourceChecks"
 import { blankForm, formOfPreset } from "../../domain/sources"
 import {
   SOURCE_CANCEL, SOURCE_CONNECTION, SOURCE_DISCARD, SOURCE_REMOVE, SOURCE_SAVE_ADD, SOURCE_SAVE_EDIT, SOURCE_SECRET_HOST_CHANGED, SOURCE_SECRET_KEEP, SOURCE_SECRET_NEW,
-  SOURCE_KEY_ENDS_SOON_BODY, SOURCE_KEY_ENDS_SOON_TITLE, SOURCE_TEMPLATE_LABEL, SOURCE_TURN_OFF, sourcePresetKeyLink, SOURCE_PRESET_KEY_LINK, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary, sourceTemplateAdd, sourceTemplateHint,
+  SOURCE_CHOOSE_AGAIN, SOURCE_KEY_ENDS_SOON_BODY, SOURCE_KEY_ENDS_SOON_TITLE, SOURCE_TEMPLATE_LABEL, SOURCE_TURN_OFF, sourcePresetKeyLink, SOURCE_PRESET_KEY_LINK, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary, sourceTemplateAdd, sourceTemplateHint,
 } from "../../constants/panels"
 import type { HttpSource, PanelTemplate, SourceCertificate, SourceForm, SourcePreset, SourceTestAnswer } from "../../types/panels"
 
@@ -52,8 +52,11 @@ const connectionErrors = computed(() => {
   const text = (field: string) => problems.value.find((p) => p.field === field)?.text
   return { name: text("name"), url: text("url"), header: text("header"), token: text("token"), secret: text("secret"), cert: text("cert") }
 })
-// A new, blank form offers the known services; once one is picked its help line (where to make the key, what reaches where) stays above.
-const offerPresets = computed(() => !editing.value && !!props.presets?.length && blankForm(props.modelValue))
+// A new, blank form starts with a choice: a known service or any service by hand (`manual`). The form shows only after it; while it is still blank,
+// Known services goes back. Once a known service is picked its help line (where to make the key, what reaches where) stays above.
+const manual = ref(false)
+const blankNew = computed(() => !editing.value && !!props.presets?.length && blankForm(props.modelValue))
+const choosing = computed(() => blankNew.value && !manual.value)
 const preset = computed(() => props.presets?.find((p) => p.id === props.modelValue.preset))
 const pick = (p: SourcePreset) => {
   emit("update:modelValue", formOfPreset(p))
@@ -79,7 +82,7 @@ async function trust(certificate: SourceCertificate, read = "") {
   await nextTick()
   emit("test", read)
 }
-const showSave = computed(() => props.dirty || !editing.value)
+const showSave = computed(() => (props.dirty || !editing.value) && !choosing.value)
 </script>
 
 <template>
@@ -99,28 +102,32 @@ const showSave = computed(() => props.dirty || !editing.value)
       </div>
     </header>
 
-    <SourcePresets v-if="offerPresets" :presets="presets ?? []" @pick="pick" />
-    <Callout v-if="preset && !editing" :title="preset.title" data-test="source-preset-help">
-      <p class="m-0">{{ preset.key_help }} <a :href="preset.key_url" target="_blank" rel="noopener noreferrer" class="text-accent underline" :aria-label="sourcePresetKeyLink(preset.title)" data-test="source-preset-key">{{ SOURCE_PRESET_KEY_LINK }} ↗</a></p>
-      <p v-if="preset.note" class="m-0 mt-1 text-muted">{{ preset.note }}</p>
-    </Callout>
-    <Callout v-if="current?.key_ends_soon" tone="warning" :title="SOURCE_KEY_ENDS_SOON_TITLE" data-test="source-key-ends-soon">{{ SOURCE_KEY_ENDS_SOON_BODY }}</Callout>
-    <TrustFindings v-if="current" :findings="current.findings" />
-    <IdleNote v-if="current" kind="source" :name="current.name" />
-    <SourceWatches v-if="current" :source="current" />
-    <div v-if="current?.templates?.length && !dirty" class="flex flex-col gap-1.5" data-test="source-templates">
-      <span class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_TEMPLATE_LABEL }}</span>
-      <div class="flex flex-wrap gap-2">
-        <BaseButton v-for="t in current.templates" :key="t.id" variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="templateBusy === t.id" :disabled="!!templateBusy" data-test="source-template-add" @click="emit('add-template', t)">{{ sourceTemplateAdd(t.title) }}</BaseButton>
+    <SourcePresets v-if="choosing" :presets="presets ?? []" @pick="pick" @any="manual = true" @cancel="emit('cancel')" />
+    <template v-else>
+      <BaseButton v-if="blankNew" variant="ghost" size="sm" class-name="self-start -mt-2 max-sm:!h-11" data-test="source-choose-again" @click="manual = false">‹ {{ SOURCE_CHOOSE_AGAIN }}</BaseButton>
+      <Callout v-if="preset && !editing" :title="preset.title" data-test="source-preset-help">
+        <p class="m-0">{{ preset.key_help }} <a :href="preset.key_url" target="_blank" rel="noopener noreferrer" class="text-accent underline" :aria-label="sourcePresetKeyLink(preset.title)" data-test="source-preset-key">{{ SOURCE_PRESET_KEY_LINK }} ↗</a></p>
+        <p v-if="preset.note" class="m-0 mt-1 text-muted">{{ preset.note }}</p>
+      </Callout>
+      <Callout v-if="current?.key_ends_soon" tone="warning" :title="SOURCE_KEY_ENDS_SOON_TITLE" data-test="source-key-ends-soon">{{ SOURCE_KEY_ENDS_SOON_BODY }}</Callout>
+      <TrustFindings v-if="current" :findings="current.findings" />
+      <IdleNote v-if="current" kind="source" :name="current.name" />
+      <SourceWatches v-if="current" :source="current" />
+      <div v-if="current?.templates?.length && !dirty" class="flex flex-col gap-1.5" data-test="source-templates">
+        <span class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_TEMPLATE_LABEL }}</span>
+        <div class="flex flex-wrap gap-2">
+          <BaseButton v-for="t in current.templates" :key="t.id" variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="templateBusy === t.id" :disabled="!!templateBusy" data-test="source-template-add" @click="emit('add-template', t)">{{ sourceTemplateAdd(t.title) }}</BaseButton>
+        </div>
+        <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ sourceTemplateHint }}</p>
       </div>
-      <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ sourceTemplateHint }}</p>
-    </div>
 
-    <Disclosure v-model:open="connectionOpen" quiet :title="SOURCE_CONNECTION" :summary="summary">
-      <SourceConnection :model-value="modelValue" :editing="editing" :secret-hint="secretHint" :errors="connectionErrors" @update:model-value="emit('update:modelValue', $event)" />
-    </Disclosure>
+      <Disclosure v-model:open="connectionOpen" quiet :title="SOURCE_CONNECTION" :summary="summary">
+        <SourceConnection :model-value="modelValue" :editing="editing" :secret-hint="secretHint" :errors="connectionErrors" @update:model-value="emit('update:modelValue', $event)" />
+      </Disclosure>
 
-    <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :test="test" :tested-read="testedRead" :problems="problems" :shown="attempted" :nudge="nudge" :moved="current?.moved" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" @trust="(c, retest) => trust(c, retest ? testedRead : '')" />
+      <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :test="test" :tested-read="testedRead" :problems="problems" :shown="attempted" :nudge="nudge" :moved="current?.moved" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" @trust="(c, retest) => trust(c, retest ? testedRead : '')" />
+
+    </template>
 
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="source-form-error">{{ error }}</p>
 

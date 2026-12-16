@@ -331,8 +331,13 @@ const proposePanelDescription = "Draft a dashboard panel from the owner's MCP to
 const proposePanelSchema = `{"type":"object","required":["title","pieces"],"properties":{"title":{"type":"string","description":"the panel's title, at most 60 characters"},"replaces":{"type":"string","description":"the id of a saved panel this draft replaces"},"every":{"type":"integer","description":"seconds between refreshes, 30 to 86400; default 60"},"pieces":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","required":["kind","title","tool"],"properties":{"kind":{"type":"string","enum":["number","status","text","list","table","chart","image"]},"title":{"type":"string"},"tool":{"type":"string","description":"the name of an HTTP source tool, or of an MCP tool whose server is set to Allow (a panel never asks before a call)"},"args":{"type":"object","description":"the arguments the tool is always called with"},"path":{"type":"string","description":"where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"},"unit":{"type":"string"},"good":{"type":"array","items":{"type":"string"},"description":"status: the values that mean OK"},"label":{"type":"string","description":"list: the path of each item's label"},"value":{"type":"string","description":"list and chart: the path of each item's value"},"x":{"type":"string","description":"chart: the path of each point's time or label"},"time":{"type":"string","description":"the path of the reading's own time in the answer"},"columns":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}},"actions":{"type":"array","maxItems":4,"description":"buttons the owner may press","items":{"type":"object","required":["label","tool"],"properties":{"label":{"type":"string","description":"at most 30 characters, saying what the button does"},"tool":{"type":"string","description":"an MCP tool (any trust: the owner confirms each press)"},"args":{"type":"object","description":"the arguments it is always called with"},"inputs":{"type":"array","maxItems":2,"description":"arguments the owner types when pressing; never fill them in","items":{"type":"object","required":["name","label","kind"],"properties":{"name":{"type":"string","description":"an argument of the tool"},"label":{"type":"string"},"kind":{"type":"string","enum":["text","number"]}}}}}}}}}`
 
 // proposePanelTool is the tool, its description naming the saved panels (bounded) so the model can replace one by its id.
-func proposePanelTool(saved []panels.Panel) stacksdk.DynamicTool {
+func proposePanelTool(saved []panels.Panel, kept []string) stacksdk.DynamicTool {
 	desc := proposePanelDescription
+	if len(kept) > 0 {
+		// The sources kept for panels only (ADR-0146), named so the model does not try them; check_setup and the refusal say what to tell the
+		// owner. Short: the description has little room left, and the saved panels share it.
+		desc += fmt.Sprintf(" Never draft %s: panels only.", strings.Join(kept, ", "))
+	}
 	if len(saved) > 0 {
 		desc += savedList(saved, stacksdk.MaxDynamicToolDescription-len(desc))
 	}
@@ -355,6 +360,17 @@ type panelDraft struct {
 // panelsOnlyDraft refuses a drafted piece that names a source kept for panels only.
 const panelsOnlyDraft = "%s is kept for dashboard panels only, so a chat cannot read it or draft a panel of it: the owner adds its panel under Agents, Tools, HTTP sources, on the source's own screen (Add a panel)"
 
+// panelsOnlyRefusal is the refusal of a draft whose piece names a source kept for panels only, or "".
+func panelsOnlyRefusal(p panels.Panel, set settings) string {
+	hidden := panelsOnly(set)
+	for _, pc := range p.Pieces {
+		if hidden[pc.Tool] {
+			return fmt.Sprintf(panelsOnlyDraft, pc.Tool)
+		}
+	}
+	return ""
+}
+
 func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d panelDraft
 	if err := json.Unmarshal(args, &d); err != nil {
@@ -366,17 +382,14 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	if msg := placeDraft(&d, set.Panels); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
 	}
-	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
+	// A draft is a chat's, and its dry run hands an excerpt of a piece's answer back to the model: a source kept for panels only (ADR-0146) is
+	// refused before anything is read. Its panel is added on the source's own screen. This comes before panelProblem, whose list of readable
+	// tools leaves out a failing source and so would answer with a generic refusal the model cannot act on.
+	if msg := panelsOnlyRefusal(d.Panel, set); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
 	}
-	// A draft is a chat's, and its dry run hands an excerpt of a piece's answer back to the model: a source kept for panels only (ADR-0146) is
-	// refused before anything is read. Its panel is added on the source's own screen.
-	if hidden := panelsOnly(set); len(hidden) > 0 {
-		for _, pc := range d.Pieces {
-			if hidden[pc.Tool] {
-				return stacksdk.ToolResult{IsError: true, Text: fmt.Sprintf(panelsOnlyDraft, pc.Tool)}
-			}
-		}
+	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
+		return stacksdk.ToolResult{IsError: true, Text: msg}
 	}
 	if msg := s.dryRun(ctx, d.Panel); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
