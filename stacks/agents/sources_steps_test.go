@@ -111,6 +111,36 @@ func TestSources_StepsSecretsStayWithTheirHosts(t *testing.T) {
 	}
 }
 
+// What the model is shown of a steps source (its tool, the services list) names the source's own host and its reads, never the steps: not the
+// host the password goes to, nor a step's path (ADR-0149 part 2).
+func TestSources_StepsStayOffWhatTheModelSees(t *testing.T) {
+	api := stepsServer(t)
+	login := stepsServer(t)
+	s, _ := startedStack(t)
+	entry := strings.Replace(stepsEntry(api.URL, login.URL, `{"email":"me@example.com","password":"pw"}`), `"panels_only":true`, `"panels_only":false`, 1)
+	if status, out := call(t, s, http.MethodPost, RouteSources, entry); status != http.StatusCreated {
+		t.Fatalf("add: %d %v", status, out)
+	}
+	tools, err := s.ListTools(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svcs, err := s.Services(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := mustJSON(tools) + mustJSON(svcs)
+	if !strings.Contains(seen, "source__purifier") {
+		t.Fatalf("the source's tool is listed: %s", seen)
+	}
+	loginHost := strings.TrimPrefix(login.URL, "http://")
+	for _, leak := range []string{loginHost, "/login", "/token", "{secret:", "X-Session"} {
+		if strings.Contains(seen, leak) {
+			t.Errorf("the model is shown %q: %s", leak, seen)
+		}
+	}
+}
+
 // The model cannot draft sign-in steps: they name where a password is sent.
 func TestProposeSource_CannotDraftSignInSteps(t *testing.T) {
 	s, _ := startedStack(t)

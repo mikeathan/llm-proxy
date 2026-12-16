@@ -68,6 +68,10 @@ export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: ''
 
 const copyFields = (fields: SourceField[] | undefined): SourceField[] => (fields ?? []).map((f) => ({ ...f }))
 
+/** The typed secrets the steps name, and no others: a secret renamed in the form leaves no stale box behind in what is sent. */
+const namedSecrets = (signIn: SourceSignIn, typed: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(signIn.secrets.map((n) => [n, typed[n] ?? '']))
+
 /** A deep copy of sign-in steps: the form edits its own, never the saved source's. */
 const copySignIn = (s: SourceSignIn | undefined): SourceSignIn | null => (s ? (JSON.parse(JSON.stringify(s)) as SourceSignIn) : null)
 
@@ -131,7 +135,7 @@ export function bodyOf(f: SourceForm): SourceBody {
     ...(f.auth_kind !== 'none' && f.auth_kind !== 'steps' && f.secret !== '' ? { secret: f.secret } : {}),
     // Sign-in steps, and their secrets only once any is typed: none typed keeps the stored ones.
     ...(f.auth_kind === 'steps' && f.sign_in ? { sign_in: f.sign_in } : {}),
-    ...(f.auth_kind === 'steps' && Object.values(f.secrets).some((v) => v !== '') ? { secrets: f.secrets } : {}),
+    ...(f.auth_kind === 'steps' && f.sign_in && f.sign_in.secrets.some((n) => (f.secrets[n] ?? '') !== '') ? { secrets: namedSecrets(f.sign_in, f.secrets) } : {}),
     // A certificate belongs to an https address; it is always sent, even empty, so removing it is saved.
     cert_pem: /^https:/i.test(f.url.trim()) ? f.cert_pem.trim() : '',
     reads: readsOf(f),

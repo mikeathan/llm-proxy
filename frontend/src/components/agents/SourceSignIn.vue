@@ -56,9 +56,10 @@ const choiceOptions = (v: SignInValue) => (v.choices ?? []).map((c) => ({ value:
               <input
                 :id="id"
                 :value="secrets[name] ?? ''"
-                :type="secretInputKind(name) === 'email' || shown[name] ? (secretInputKind(name) === 'email' ? 'email' : 'text') : 'password'"
+                :type="secretInputKind(name) === 'email' || shown[name] ? 'text' : 'password'"
+                :inputmode="secretInputKind(name) === 'email' ? 'email' : undefined"
                 class="form-control min-w-0 flex-1 !h-11 sm:!h-9"
-                :autocomplete="secretInputKind(name) === 'email' ? 'username' : 'current-password'"
+                :autocomplete="secretInputKind(name) === 'email' ? 'off' : 'new-password'"
                 spellcheck="false"
                 :aria-describedby="describedBy"
                 :aria-invalid="error && !secrets[name] ? 'true' : undefined"

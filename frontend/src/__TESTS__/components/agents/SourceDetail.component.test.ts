@@ -238,7 +238,7 @@ describe('SourceDetail', () => {
     ]
     const { w, model } = mountDetail({ current: saved({ reads }), form: { reads } })
     await w.findAll('[data-test="source-read-tab"]')[1]!.trigger('click')
-    const select = w.findAll('[data-test="source-read-method-select"]').at(-1)!
+    const select = w.findAll('[data-test="source-read-method-select"]').slice(-1)[0]!
     expect(select.attributes('disabled')).toBeUndefined()
     await select.setValue('POST')
     expect(model.value.reads[1]!.method).toBe('POST')
@@ -372,8 +372,9 @@ describe('SourceDetail', () => {
       expect(model.value).toMatchObject({ auth_kind: 'steps', sign_in: signIn, secrets: {} })
       expect(w.find('[data-test="source-preset-key"]').exists()).toBe(false)
       const account = w.get('[data-test="sign-in-account"]')
-      expect(account.get('[data-test="sign-in-secret-email"]').attributes('type')).toBe('email')
-      expect(account.get('[data-test="sign-in-secret-password"]').attributes('type')).toBe('password')
+      // No native email check (a user name is no email) and nothing the browser fills from, or saves as, this site's own login.
+      expect(account.get('[data-test="sign-in-secret-email"]').attributes()).toMatchObject({ type: 'text', inputmode: 'email', autocomplete: 'off' })
+      expect(account.get('[data-test="sign-in-secret-password"]').attributes()).toMatchObject({ type: 'password', autocomplete: 'new-password' })
       expect(account.text()).toContain('Sent only to accounts.eu1.gigya.com')
       const how = w.findAll('[data-test="source-sign-in"] button[aria-expanded]').find((b) => b.text().includes('How it signs in'))!
       expect(how.attributes('aria-expanded')).toBe('false')

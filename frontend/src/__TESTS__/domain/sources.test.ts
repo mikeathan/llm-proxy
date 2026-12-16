@@ -278,6 +278,7 @@ describe('a source that signs in with steps (ADR-0149)', () => {
     expect(bodyOf(f)).not.toHaveProperty('secrets')
     expect(bodyOf({ ...f, secrets: { email: 'me@example.com', password: '' } }).secrets).toEqual({ email: 'me@example.com', password: '' })
     expect(bodyOf({ ...f, auth_kind: 'bearer', secret: 'k' })).not.toHaveProperty('sign_in')
+    expect(bodyOf({ ...f, secrets: { email: 'a@b.c', password: 'pw', pin: 'stale' } }).secrets).toEqual({ email: 'a@b.c', password: 'pw' })
   })
 
   it('a steps form needs every secret typed when they are required, and complete steps', () => {

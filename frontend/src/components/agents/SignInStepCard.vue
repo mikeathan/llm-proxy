@@ -78,7 +78,7 @@ const setMethod = (m: string) => emit("update:step", { ...props.step, method: m 
       </div>
       <FormField :label="SIGN_IN_URL">
         <template #default="{ id }">
-          <input :id="id" :value="step.url" type="url" class="form-control font-mono" placeholder="https://accounts.example.com/login" autocomplete="off" spellcheck="false" data-test="sign-in-step-url" @input="set('url', ($event.target as HTMLInputElement).value)" />
+          <input :id="id" :value="step.url" type="text" inputmode="url" class="form-control font-mono" placeholder="https://accounts.example.com/login" autocomplete="off" spellcheck="false" data-test="sign-in-step-url" @input="set('url', ($event.target as HTMLInputElement).value)" />
         </template>
       </FormField>
       <template v-if="step.method === 'POST'">

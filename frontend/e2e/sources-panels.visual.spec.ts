@@ -177,6 +177,38 @@ test('a cloud service signs in with steps: the account first, where each secret 
   await lookAt(page, info, 'source-cloud-test', true)
 })
 
+// An owner-written sign-in (ADR-0149): an address with a {value:} place is no URL to the browser, so no box may hold a native check that
+// would stop Save without a word while its step is folded away. Save sends the steps and the secrets.
+test('an owner-written sign-in with a region in its address saves with the steps folded', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': { ...SOURCES, presets: [] }, '/panels': PANELS } })
+  await page.goto('agents/tools?section=sources&source=new')
+  await page.locator('[data-test="source-any"]').click()
+  await page.locator('[data-test="source-name"]').fill('purifier')
+  await page.locator('[data-test="source-url"]').fill('https://api.example.com')
+  if (info.project.name === 'mobile') await page.locator('[data-test="source-auth-select"]').selectOption('steps')
+  else await page.getByRole('radio', { name: 'Sign-in steps' }).click()
+  const step = page.locator('[data-test="sign-in-step-0"]')
+  await step.locator('[data-test="sign-in-step-url"]').fill('https://accounts.{value:region}.example.com/login')
+  await step.locator('[data-test="sign-in-results"]').getByLabel('Name, row 1').fill('access_token')
+  await step.locator('[data-test="sign-in-results"]').getByLabel('Where, row 1').fill('access_token')
+  await page.locator('[data-test="sign-in-values-add"]').click()
+  await page.locator('[data-test="sign-in-values"]').getByLabel('Name, row 1').fill('region')
+  await page.locator('[data-test="sign-in-values"]').getByLabel('Value, row 1').fill('eu1')
+  await page.getByRole('button', { name: /How it signs in/ }).click()
+  await expect(page.locator('[data-test="sign-in-steps"]')).toBeHidden()
+  await page.locator('[data-test="sign-in-secret-email"]').fill('admin')
+  await page.locator('[data-test="sign-in-secret-password"]').fill('pw')
+  await page.locator('[data-test="source-read-add"]').click()
+  await page.locator('[data-test="source-read-name"]').fill('devices')
+  await page.locator('[data-test="source-read-path"]').fill('/devices')
+  const saved = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/admin/api/sources'))
+  await page.locator('[data-test="source-save"]').click()
+  const body = (await saved).postDataJSON()
+  expect(body).toMatchObject({ auth_kind: 'steps', secrets: { email: 'admin', password: 'pw' } })
+  expect(body.sign_in.steps[0].url).toBe('https://accounts.{value:region}.example.com/login')
+  await expectNoSidewaysScroll(page)
+})
+
 // Web services found on the network (plan http-sources-from-the-network): the chooser lists them first, recognised ones first; a service already
 // saved is a quiet link; picking the air filter fills the address and looks for its endpoints at once, and the usual device paths that answered
 // are offered. Device names are the owner's; nothing a device said is shown as a name.
