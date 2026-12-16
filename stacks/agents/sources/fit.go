@@ -52,6 +52,9 @@ const (
 	textCutNote  = "The answer was too large for this chat, so only its start is shown. " + redraftAdvice
 )
 
+// unwritable is the text of a reading that could not be written as JSON.
+const unwritable = `{"error":"the answer could not be written"}`
+
 // listSlot is where the longest list of a reading is: a picked value (value >= 0), a key of the answer, or the answer itself (key "").
 type listSlot struct {
 	value int
@@ -96,6 +99,23 @@ func (r Reading) Fit(limit int) (string, bool) {
 	return r.shape(limit), true
 }
 
+// CardText is the reading as a dashboard card reads it: what ToolText gives with no limit, and always the whole answer under "answer", so a
+// piece can point into the service's answer itself and not only at a picked value by its place (ADR-0147). It is never cut: the answer is
+// already bounded by the read's own cap (maxBodyBytes). Only the owner's card and the builder's preview read it; the chat, and a draft's
+// check that tells the model what a piece found, never do.
+func (r Reading) CardText() string {
+	r.keepValues = true
+	out := r.whole()
+	if r.Body != nil {
+		out["answer"] = r.Body
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return unwritable
+	}
+	return string(b)
+}
+
 func (r Reading) header() map[string]any {
 	return map[string]any{"source": r.Source, "read": r.Read, "fetched_at": r.FetchedAt.UTC().Format(time.RFC3339)}
 }
@@ -123,7 +143,7 @@ func (r Reading) whole() map[string]any {
 func encodeWithin(v any, limit int) (string, bool) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return `{"error":"the answer could not be written"}`, true
+		return unwritable, true
 	}
 	return string(b), len(b) <= limit
 }

@@ -13,24 +13,26 @@ import { sourceProblems, stillNeeded } from "../../domain/sourceChecks"
 import { blankForm, formOfPreset } from "../../domain/sources"
 import {
   SOURCE_CANCEL, SOURCE_CONNECTION, SOURCE_DISCARD, SOURCE_REMOVE, SOURCE_SAVE_ADD, SOURCE_SAVE_EDIT, SOURCE_SECRET_HOST_CHANGED, SOURCE_SECRET_KEEP, SOURCE_SECRET_NEW,
-  SOURCE_CHOOSE_AGAIN, SOURCE_KEY_ENDS_SOON_BODY, SOURCE_KEY_ENDS_SOON_TITLE, SOURCE_TEMPLATE_LABEL, SOURCE_TURN_OFF, sourcePresetKeyLink, SOURCE_PRESET_KEY_LINK, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary, sourceTemplateAdd, sourceTemplateHint,
+  SOURCE_CHOOSE_AGAIN, SOURCE_KEY_ENDS_SOON_BODY, SOURCE_KEY_ENDS_SOON_TITLE, SOURCE_MAKE_PANEL, SOURCE_MAKE_PANEL_SAVE_FIRST, SOURCE_TURN_OFF, sourcePresetKeyLink, SOURCE_PRESET_KEY_LINK, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary,
 } from "../../constants/panels"
-import type { HttpSource, PanelTemplate, SourceCertificate, SourceForm, SourcePreset, SourceTestAnswer } from "../../types/panels"
+import { toPanelBuilder } from "../../router/routes"
+import type { HttpSource, SourceCertificate, SourceForm, SourcePreset, SourceTestAnswer } from "../../types/panels"
 
 // One source, open: a header (its name, where it is, on or off, Remove), then Connection (name, address, sign-in) and Reads, then a save row that
 // appears once something changed. A saved source opens with Connection folded to one line; a new one opens it, because that is where it starts.
 // The key is typed here and sent once: the server seals it and never sends it back, so on an edit an empty box keeps the stored one, unless the
-// address's host or the sign-in changed (a stored key goes only where it was given for). `test` is the answer of the read named in `testedRead`.
-const props = defineProps<{ modelValue: SourceForm; current?: HttpSource; dirty: boolean; saving: boolean; testing: boolean; test: SourceTestAnswer | null; testedRead: string; error: string; templateBusy?: string; presets?: SourcePreset[] }>()
+// address's host or the sign-in changed (a stored key goes only where it was given for). `results` are the last tests by read name, `testedRead`
+// the read tested last. A saved source with nothing unsaved links to the panel builder (ADR-0147); otherwise the same place says to save first.
+const props = defineProps<{ modelValue: SourceForm; current?: HttpSource; dirty: boolean; saving: boolean; testing: boolean; testingRead: string; results: Record<string, SourceTestAnswer>; testedRead: string; error: string; presets?: SourcePreset[] }>()
 const emit = defineEmits<{
   (e: "update:modelValue", form: SourceForm): void
   (e: "save"): void
   (e: "discard"): void
   (e: "cancel"): void
   (e: "test", read: string): void
+  (e: "test-all"): void
   (e: "remove"): void
   (e: "toggle"): void
-  (e: "add-template", template: PanelTemplate): void
 }>()
 
 const editing = computed(() => !!props.current)
@@ -113,19 +115,16 @@ const showSave = computed(() => (props.dirty || !editing.value) && !choosing.val
       <TrustFindings v-if="current" :findings="current.findings" />
       <IdleNote v-if="current" kind="source" :name="current.name" />
       <SourceWatches v-if="current" :source="current" />
-      <div v-if="current?.templates?.length && !dirty" class="flex flex-col gap-1.5" data-test="source-templates">
-        <span class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_TEMPLATE_LABEL }}</span>
-        <div class="flex flex-wrap gap-2">
-          <BaseButton v-for="t in current.templates" :key="t.id" variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="templateBusy === t.id" :disabled="!!templateBusy" data-test="source-template-add" @click="emit('add-template', t)">{{ sourceTemplateAdd(t.title) }}</BaseButton>
-        </div>
-        <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ sourceTemplateHint }}</p>
-      </div>
+      <p v-if="current" class="m-0 text-[length:var(--text-small)]" data-test="source-make-panel">
+        <RouterLink v-if="!dirty" :to="toPanelBuilder('new', { source: current.name })" class="text-accent-info-text underline">{{ SOURCE_MAKE_PANEL }} →</RouterLink>
+        <span v-else class="text-muted">{{ SOURCE_MAKE_PANEL_SAVE_FIRST }}</span>
+      </p>
 
       <Disclosure v-model:open="connectionOpen" quiet :title="SOURCE_CONNECTION" :summary="summary">
         <SourceConnection :model-value="modelValue" :editing="editing" :secret-hint="secretHint" :errors="connectionErrors" @update:model-value="emit('update:modelValue', $event)" />
       </Disclosure>
 
-      <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :test="test" :tested-read="testedRead" :problems="problems" :shown="attempted" :nudge="nudge" :moved="current?.moved" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" @trust="(c, retest) => trust(c, retest ? testedRead : '')" />
+      <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :testing-read="testingRead" :results="results" :problems="problems" :shown="attempted" :nudge="nudge" :moved="current?.moved" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" @test-all="emit('test-all')" @trust="(c, retest) => trust(c, retest ? testedRead : '')" />
 
     </template>
 

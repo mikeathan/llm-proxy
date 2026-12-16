@@ -1,4 +1,5 @@
 import { WATCH_ID_MAX, WATCH_OP_WORDS } from '../constants/agentHousekeeping'
+import { SOURCE_TOOL_PREFIX } from '../constants/panels'
 import type { HttpSource, PanelPiece, SourceField } from '../types/panels'
 import { formatBase, unitKind } from './units'
 import type { UnitKind, ValueWatch, WatchOp, WatchTarget } from '../types/agentHousekeeping'
@@ -11,17 +12,15 @@ export function watchId(label: string, taken: string[]): string {
   return id
 }
 
-const SOURCE_TOOL = 'source__'
-
 /**
  * What a number piece of a panel can be watched as, or null. Only a number that an HTTP source's read picks out can be watched (nothing else is
  * read on a schedule), so a piece of another tool, of a read that does not pick that path, or of another kind has no Watch button.
  */
 export function watchTarget(piece: PanelPiece | undefined, sources: readonly HttpSource[]): WatchTarget | null {
-  if (!piece || piece.kind !== 'number' || !piece.path || !piece.tool.startsWith(SOURCE_TOOL)) return null
+  if (!piece || piece.kind !== 'number' || !piece.path || !piece.tool.startsWith(SOURCE_TOOL_PREFIX)) return null
   const read = piece.args?.read
   if (typeof read !== 'string') return null
-  const source = sources.find((s) => s.name === piece.tool.slice(SOURCE_TOOL.length))
+  const source = sources.find((s) => s.name === piece.tool.slice(SOURCE_TOOL_PREFIX.length))
   const field = source?.reads.find((r) => r.name === read)?.fields?.find((f) => f.path === piece.path)
   return source && field ? { source: source.name, read, field: field.path, label: field.label || piece.title, unit: field.unit, kind: unitKind(field.unit) } : null
 }

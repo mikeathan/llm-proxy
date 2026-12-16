@@ -61,6 +61,10 @@ func withoutDates(path string) string { return datePlace.ReplaceAllString(path, 
 // HasDates reports whether a read's path names a day.
 func (r Read) HasDates() bool { return datePlace.MatchString(r.Path) }
 
+// Asked is the path a read asks now, with every date place filled in by the reader's clock: what a test shows the owner. The key a source
+// adds to the address is added only when the request is sent, so it is never in it.
+func (r *Reader) Asked(rd Read) string { return fillDates(rd, r.now()).Path }
+
 // fillDates is r with every date place in its path replaced by the day it names, counted from now. A name that is not a day is left as it is
 // (Validate refuses it before any read).
 func fillDates(r Read, now time.Time) Read {

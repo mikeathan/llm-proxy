@@ -86,6 +86,12 @@ export const toAgentsTools = (section?: AgentsToolsSection, source?: string): Ro
   query: { ...(section ? { section } : {}), ...(section === 'sources' && source ? { source } : {}) },
 })
 
+/** The panel builder in Agents · Tools · Panels (ADR-0147): a saved panel by its id, or a new one (`new`), optionally starting on one source's read. */
+export const toPanelBuilder = (panel = 'new', start?: { source: string; read?: string }): RouteLocationNamedRaw => ({
+  ...toAgents('tools'),
+  query: { section: 'panels', panel, ...(start ? { source: start.source, ...(start.read ? { read: start.read } : {}) } : {}) },
+})
+
 /** The Radio page; without a tab it opens on Listening. */
 export const toRadio = (tab?: RadioTab): RouteLocationNamedRaw => ({
   name: ROUTE_NAMES.radio,

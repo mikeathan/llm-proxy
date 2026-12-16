@@ -112,11 +112,39 @@ test('a new source starts from a known service and fills in Garmin', async ({ pa
   await lookAt(page, info, 'source-preset-garmin', true)
 })
 
-test('Agents · Tools lists the panels on their own part', async ({ page }) => {
-  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': SOURCES, '/panels': PANELS } })
+// The Panels page (ADR-0147): each panel drawn as Home draws it with how it stands, what every source offers, and New panel; then the builder,
+// with a Garmin week read explored as a table and two of its values on the panel.
+const WEEK = Array.from({ length: 7 }, (_, i) => ({ calendarDate: `2026-12-${10 + i}`, totalSteps: [9120, 6004, 11875, 7412, 8033, 10210, 5120][i], restingHeartRate: 50 + (i % 3), sleepingSeconds: 24000 + i * 600 }))
+const GARMIN_SOURCE = { ...SOURCES.sources[2], reads: [{ name: 'today', path: '/usersummary-service/v2/dailysummaries?startDate={date:today}&endDate={date:today}' }, { name: 'week', about: 'daily summaries of the last 7 days', path: '/usersummary-service/v2/dailysummaries?startDate={date:-6}&endDate={date:today}' }] }
+
+test('Agents · Tools · Panels shows each panel as Home does, what is ready to add, and makes a panel in the builder', async ({ page }, info) => {
+  const sources = { ...SOURCES, sources: [SOURCES.sources[0], GARMIN_SOURCE] }
+  await mockAdminApi(page, { answers: {
+    '/mcp/servers': { enabled: true, servers: [] }, '/sources': sources, '/panels': PANELS, '/panels/data': VIEW,
+    '/sources/test': { ok: true, read: 'week', asked: '/usersummary-service/v2/dailysummaries?startDate=2026-12-10&endDate=2026-12-16', size: 1830, answer: WEEK },
+    '/panels/preview': { id: '', title: 'garmin week', every: 900, fetched_at: '2026-12-16T09:00:00Z', pieces: [
+      { kind: 'chart', title: 'Total steps', points: WEEK.map((d) => ({ x: d.calendarDate, y: d.totalSteps })) },
+      { kind: 'number', title: 'Resting heart rate', number: 52 },
+    ] },
+  } })
   await page.goto('agents/tools?section=panels')
-  await expect(page.locator('[data-test="panel-row"]')).toContainText('TV energy')
+  await expect(page.locator('[data-test="panel-card"]')).toHaveCount(1)
+  await expect(page.locator('[data-test="panel-card"]')).toHaveAttribute('data-health', 'failing')
+  await expect(page.locator('[data-test="panels-offer"]')).toHaveCount(2)
   await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'agents-panels', true)
+
+  await page.locator('[data-test="panels-offer-open"]').last().click()
+  await expect(page.locator('[data-test="panel-builder"]')).toBeVisible()
+  await expect(page.locator('[data-test="builder-read"]')).toHaveValue('week')
+  await page.locator('[data-test="builder-read-it"]').click()
+  await page.locator('[data-test="answer-table-toggle"]').click()
+  await page.locator('[data-test="answer-column-chart"]').first().click()
+  await page.locator('[data-test="answer-cell"]').nth(4 * 6 + 2).click()
+  await expect(page.locator('[data-test="builder-piece"]')).toHaveCount(2)
+  await expect(page.locator('[data-test="builder-preview"]')).toContainText('Resting heart rate')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'panel-builder', true)
 })
 
 const WORKSPACE = 'workspace-1'

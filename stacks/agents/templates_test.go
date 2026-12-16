@@ -2,8 +2,10 @@ package agents
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"llm-proxy-stacks/agents/panels"
@@ -146,4 +148,30 @@ func TestOffers_APanelOfEachReadsPickedValues(t *testing.T) {
 func panelTemplatesFor(src sources.Source) []templateOffer {
 	usual, _ := usualPanels(src)
 	return usual
+}
+
+// A card reads the whole answer, so a piece can show a value the read never picked (ADR-0147). The check of the assistant's draft reads as a
+// chat does: it tells the model only what the read picked, never the rest of the answer.
+func TestPanels_ACardReadsTheAnswerAndADraftCheckDoesNot(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"SeriesCount":12,"MovieCount":345}`))
+	}))
+	t.Cleanup(ts.Close)
+	s, _ := startedStack(t)
+	if status, _ := call(t, s, http.MethodPost, RouteSources, `{"name":"jellyfin","url":"`+ts.URL+`","reads":[{"name":"counts","path":"/Items/Counts","fields":[{"label":"Series","path":"SeriesCount"}]}]}`); status != http.StatusCreated {
+		t.Fatalf("add: %d", status)
+	}
+	p := panels.Panel{ID: "films", Title: "Films", Pieces: []panels.Piece{{Kind: panels.KindNumber, Title: "Movies", Tool: sources.ToolName("jellyfin"), Args: json.RawMessage(`{"read":"counts"}`), Path: "answer.MovieCount"}}}.Normalize()
+
+	view := s.panelView(t.Context(), s.toolsNow(), p, true)
+	if got := view.Pieces[0]; got.Number == nil || *got.Number != 345 {
+		t.Fatalf("the card's piece = %+v, want 345 from the answer", got)
+	}
+	if status, body := call(t, s, http.MethodPost, RoutePanelPreview, mustJSON(p)); status != http.StatusOK || !strings.Contains(fmt.Sprint(body), "345") {
+		t.Fatalf("preview: %d %v", status, body)
+	}
+	if msg := s.dryRun(t.Context(), p); msg == "" || strings.Contains(msg, "345") {
+		t.Fatalf("the draft check showed the model what the read did not pick: %q", msg)
+	}
 }

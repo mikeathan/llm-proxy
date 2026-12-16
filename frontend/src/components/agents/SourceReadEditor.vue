@@ -4,6 +4,7 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import FormField from "../common/forms/FormField.vue"
 import SourceTestResult from "./SourceTestResult.vue"
 import { labelOf } from "../../domain/sources"
+import { unitOf } from "../../domain/answerExplorer"
 import { SOURCE_FROM_HINT, SOURCE_FROM_LABEL, SOURCE_FROM_NONE } from "../../constants/agentHousekeeping"
 import { SOURCE_FIELDS_LABEL, SOURCE_METHOD_LABELS, SOURCE_PATH_ADD, SOURCE_PATH_ADVANCED, SOURCE_READ_BODY, SOURCE_READ_BODY_HINT, SOURCE_READ_METHOD, SOURCE_READ_NAME, SOURCE_READ_PATH, SOURCE_READ_TEST, SOURCE_UNIT_HINT, SOURCE_VALUES_NONE } from "../../constants/panels"
 import type { SourceCertificate, SourceMethod, SourceReadForm, SourceTestAnswer } from "../../types/panels"
@@ -31,8 +32,11 @@ function setField(i: number, key: "label" | "unit", value: string) {
 const removeField = (i: number) => set("fields", props.modelValue.fields.filter((_, j) => j !== i))
 function pick(p: string) {
   if (props.modelValue.fields.some((f) => f.path === p) || props.modelValue.fields.length >= MAX_FIELDS) return
-  set("fields", [...props.modelValue.fields, { label: labelOf(p), path: p, unit: "" }])
+  set("fields", [...props.modelValue.fields, { label: labelOf(p), path: p, unit: unitOf(p) }])
 }
+// Clicking a picked value again in the answer unpicks it.
+const unpick = (p: string) => set("fields", props.modelValue.fields.filter((f) => f.path !== p))
+const picked = computed(() => props.modelValue.fields.map((f) => f.path))
 function addTyped() {
   pick(typed.value.trim())
   typed.value = ""
@@ -78,7 +82,7 @@ const testable = computed(() => props.canTest && !props.testing && props.modelVa
       <span v-if="from" class="text-[length:var(--text-micro)] text-faint">{{ SOURCE_FROM_HINT }}</span>
     </div>
 
-    <SourceTestResult v-if="test" :test="test" pickable @pick="pick" @trust="emit('trust', $event)" />
+    <SourceTestResult v-if="test" :test="test" pickable :picked="picked" @pick="pick" @unpick="unpick" @trust="emit('trust', $event)" />
 
     <div class="flex flex-col gap-2">
       <span class="text-[length:var(--text-small)] font-medium text-secondary">{{ SOURCE_FIELDS_LABEL }}</span>

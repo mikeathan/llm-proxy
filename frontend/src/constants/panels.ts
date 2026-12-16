@@ -109,10 +109,12 @@ export const SOURCE_SAMPLE = 'What it answered'
 export const sourceRemoveTitle = (name: string) => `Remove ${name}?`
 export const SOURCE_REMOVE_MESSAGE = 'Chats and panels can no longer read it. A panel that reads it shows a problem until it is changed.'
 
+/** The name every HTTP source's tool starts with: source__<name>. */
+export const SOURCE_TOOL_PREFIX = 'source__'
+
 export const PANELS_TITLE = 'Panels'
-export const PANELS_INTRO =
-  'Dashboard cards made from your tools and sources. Ask the assistant for one ("a panel with the TV power and today\'s energy"); it shows a draft you can preview and add.'
-export const PANELS_EMPTY = 'No panels yet. Ask the assistant to build one.'
+export const PANELS_INTRO = 'Cards of live values from your sources and tools. Make one here with New panel, or ask the assistant for one.'
+export const PANELS_EMPTY = 'No panels yet. Press New panel, or add one that is ready above.'
 export const PANELS_OFF_TITLE = 'Panels are switched off'
 export const PANELS_OFF_BODY = 'Saved panels are kept, but their cards show nothing until the module is on.'
 export const panelRemoveTitle = (title: string) => `Remove the panel ${title}?`
@@ -175,10 +177,7 @@ export const sourceMovedWhy = (names: string[]) =>
   `${names.length === 1 ? 'The read' : 'The reads'} ${names.join(', ')} answered before and now ${names.length === 1 ? 'says' : 'say'} not found. The service may have renamed ${names.length === 1 ? 'it' : 'them'} after an update.`
 export const SOURCE_DISCOVER_AGAIN = 'Find reads again'
 
-// The usual panel of a service (ADR-0113): offered when the source already reads what that panel shows.
-export const SOURCE_TEMPLATE_LABEL = 'Panels for this source'
-export const sourceTemplateAdd = (title: string) => `Add a panel: ${title}`
-export const sourceTemplateHint = 'Made from a read this source already has and the values picked in it. It is saved the same way as any panel (your passphrase) and its card goes on Home.'
+// The usual panel of a service (ADR-0113): offered when the source already reads what that panel shows (on the Panels page, ADR-0147).
 export const sourceTemplateAdded = (title: string) => `The panel ${title} is added to Home`
 export const SOURCE_TEMPLATE_FAILED = 'The panel could not be added.'
 export const sourceReadsCount = (n: number) => (n === 1 ? '1 read' : `${n} reads`)
@@ -203,7 +202,6 @@ export const SOURCE_FIX_HINT = 'Puts a message in the assistant. It checks what 
 export const PANEL_FIX_HINT = 'Puts a message in the assistant. It checks what is saved and offers a corrected card for you to review.'
 export const PANEL_SAVE_SETTINGS = 'Save'
 export const PANEL_SETTINGS_HINT = 'Saving asks for your passphrase, like every panel change.'
-export const panelPieceCount = (n: number) => (n === 1 ? '1 piece' : `${n} pieces`)
 
 // Panel buttons (ADR-0099): each runs one MCP tool once, only when pressed, after a confirmation and the passphrase.
 export const PANEL_ACTIONS_LABEL = 'Buttons'
@@ -242,3 +240,87 @@ export const PANEL_CARD_COLS = { one: 3, two: 4, few: 6, many: 8, wide: 6, wideT
 export const PANEL_FEW_READINGS = 4
 /** The most columns a table fits in a card of PANEL_CARD_COLS.wide. */
 export const PANEL_NARROW_TABLE_COLUMNS = 3
+
+// The read explorer (plan panels-redesign-and-read-explorer, F1): a test's answer to search, browse as a tree or a table, and pick from.
+export const EXPLORER_PICK = '+ pick'
+export const EXPLORER_MORE = 'Show more'
+export const explorerMoreLeft = (n: number) => `${n} more`
+export const EXPLORER_TABLE = 'Table'
+export const EXPLORER_TREE = 'Tree'
+export const EXPLORER_AS_CHART = 'Chart'
+export const EXPLORER_AS_LIST = 'List'
+export const explorerColumnActions = (column: string) => `Make a piece of ${column}`
+export const EXPLORER_SEARCH = 'Search keys and values'
+export const EXPLORER_NO_HITS = 'Nothing in the answer matches.'
+export const explorerHitCount = (n: number) => (n === 1 ? '1 value found' : `${n} values found${n >= 100 ? ' (the first 100)' : ''}`)
+export const sourceAsked = (path: string) => `Asked ${path}`
+
+// The source page's reads (F2): their last test, and the way to the panel builder.
+export const SOURCE_TEST_ALL = 'Test all'
+export const SOURCE_READ_NOT_TESTED = 'not tested'
+export const SOURCE_READ_FAILED = 'failed'
+export const SOURCE_MAKE_PANEL = 'Make a panel from this source'
+export const SOURCE_MAKE_PANEL_SAVE_FIRST = 'Save the source first, then make a panel from it.'
+
+// The Panels page (F3).
+export const PANELS_NEW = 'New panel'
+export const PANELS_READY = 'Ready to add'
+export const PANELS_YOURS = 'Your panels'
+export const PANELS_ADD = 'Add'
+export const PANELS_OPEN_IN_BUILDER = 'Open in the builder'
+export const panelsUnpicked = (source: string, read: string) => `${source} · ${read}`
+export const PANELS_UNPICKED_HINT = 'Nothing picked yet. Pick values in the builder.'
+export const PANEL_ON_HOME = 'On Home'
+export const PANEL_PUT_ON_HOME = 'Put on Home'
+export const PANEL_EDIT = 'Edit'
+export const PANEL_DUPLICATE = 'Duplicate'
+export const PANEL_DETAILS = 'Details'
+export const PANEL_REMOVE = 'Remove'
+export const panelDuplicated = (title: string) => `${title} is copied`
+export const panelCopyTitle = (title: string) => `${title} (copy)`.slice(0, 60)
+export const PANEL_HEALTH_WORDS = { loading: 'reading', ok: 'ok', kept: 'last good reading', failing: 'failing' } as const
+export const panelEvery = (seconds: number, manual?: boolean) =>
+  manual ? 'when you press Refresh' : seconds >= 3600 && seconds % 3600 === 0 ? `every ${seconds / 3600} h` : seconds >= 60 ? `every ${Math.round(seconds / 60)} min` : `every ${seconds} s`
+
+// The panel builder (F4).
+export const BUILDER_NEW_TITLE = 'New panel'
+export const builderEditTitle = (title: string) => `Edit ${title}`
+export const BUILDER_DATA = 'Data'
+export const BUILDER_PANEL = 'Panel'
+export const BUILDER_SOURCE = 'Source or tool'
+export const BUILDER_READ = 'Read'
+export const BUILDER_CHOOSE = 'Choose…'
+export const BUILDER_READ_IT = 'Read it'
+export const BUILDER_READ_HINT = 'Reads the source once (your passphrase, if it was not entered lately). Click values to add them to the panel; a table column can become a chart.'
+export const BUILDER_TITLE = 'Title'
+export const BUILDER_REFRESH = 'Refresh'
+export const BUILDER_PIECES = 'Pieces'
+export const builderPieceCount = (n: number, max: number) => `${n} of ${max}`
+export const BUILDER_NO_PIECES = 'No pieces yet. Read a source on the left and click the values you want.'
+export const BUILDER_PREVIEW = 'Preview'
+export const BUILDER_PREVIEW_EMPTY = 'The preview shows here once the panel has a piece.'
+export const BUILDER_PUT_ON_HOME = 'Put on Home'
+export const BUILDER_SAVE = 'Save'
+export const BUILDER_CANCEL = 'Cancel'
+export const builderSaved = (title: string) => `${title} is saved`
+export const BUILDER_SAVE_FAILED = 'The panel was not saved.'
+export const BUILDER_READ_FAILED = 'The source could not be read.'
+export const BUILDER_NOT_FOUND = 'There is no panel by that name. It may have been removed.'
+export const BUILDER_TITLE_NEEDED = 'Give the panel a title.'
+export const BUILDER_PIECE_TITLE = 'Label'
+export const BUILDER_PIECE_KIND = 'Shows as'
+export const BUILDER_PIECE_UNIT = 'Unit'
+export const builderMoveUp = (title: string) => `Move ${title} up`
+export const builderMoveDown = (title: string) => `Move ${title} down`
+export const builderRemovePiece = (title: string) => `Remove ${title}`
+export const BUILDER_MAX_PIECES = 8
+export const BUILDER_KIND_LABELS = { number: 'Number', status: 'Status', text: 'Text', list: 'List', table: 'Table', chart: 'Chart', image: 'Picture' } as const
+export const BUILDER_REFRESH_CHOICES = [
+  { value: 60, label: 'every minute' },
+  { value: 300, label: 'every 5 minutes' },
+  { value: 900, label: 'every 15 minutes' },
+  { value: 3600, label: 'every hour' },
+  { value: 0, label: 'only when I press Refresh' },
+] as const
+export const builderFloorNote = (source: string, seconds: number) => `${source} is read at most ${panelEvery(seconds)}, so a faster refresh shows the same reading.`
+export const CATALOGUE_NEW_PANEL = 'Make a new panel'

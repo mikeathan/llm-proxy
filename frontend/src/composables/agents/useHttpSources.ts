@@ -17,6 +17,10 @@ export function useHttpSources() {
   const refresh = useAgentsRefresh()
   // The read the shown test answer is for: the source's name and the read's name.
   const tested = ref<{ source: string; read: string } | null>(null)
+  // The last test of each read of the open source, by the read's name, so a list of reads can say how each one stands (Test all).
+  const results = ref<Record<string, SourceTestAnswer>>({})
+  // The read being tested now, '' when none.
+  const testingRead = ref('')
 
   async function load(): Promise<void> {
     try {
@@ -56,23 +60,33 @@ export function useHttpSources() {
     testing.value = true
     test.value = null
     tested.value = { source: body.name, read: body.read ?? '' }
+    testingRead.value = body.read ?? ''
+    let answer: SourceTestAnswer
     try {
-      test.value = await SourcesService.test(body)
+      answer = await SourcesService.test(body)
     } catch (e) {
-      test.value = { ok: false, problem: errorMessage(e, 'The test could not run.') }
-    } finally {
-      testing.value = false
+      answer = { ok: false, problem: errorMessage(e, 'The test could not run.') }
     }
+    test.value = answer
+    const read = answer.read ?? body.read ?? ''
+    if (read) results.value = { ...results.value, [read]: answer }
+    testing.value = false
+    testingRead.value = ''
   }
   const testForm = (f: SourceForm, read: string) => runTest({ ...bodyOf(f), read })
   const testSaved = (name: string, read: string) => runTest({ name, read })
+  /** Tests every read of the form as typed, one after another: a service is never asked for all of them at once. */
+  async function testAllForm(f: SourceForm): Promise<void> {
+    for (const r of f.reads.filter((r) => r.name.trim() !== '' && r.path.trim() !== '')) await testForm(f, r.name.trim())
+  }
   const clearTest = () => {
     test.value = null
     tested.value = null
+    results.value = {}
   }
 
   // A change made elsewhere on the page (an undo) reloads this list.
   watch(refresh.tick, load)
 
-  return { answer, loading, error, actionError, saving, testing, test, tested, load, add, save, setEnabled, remove, testForm, testSaved, clearTest }
+  return { answer, loading, error, actionError, saving, testing, testingRead, test, tested, results, load, add, save, setEnabled, remove, testForm, testAllForm, testSaved, clearTest }
 }

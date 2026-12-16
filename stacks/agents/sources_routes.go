@@ -34,8 +34,9 @@ const (
 	sourcesVaultPurpose  = "sources"
 	// maxSample bounds the answer the test route shows as text.
 	maxSample = 8 * 1024
-	// maxTree bounds the answer the test route hands the form to pick values from; a larger one is shown only as text.
-	maxTree = 64 * 1024
+	// maxTree bounds the answer the test route hands the form to pick values from; a larger one is shown only as text. It is the read's own
+	// cap: only the owner's screen reads it, and the screen draws it folded.
+	maxTree = 1 << 20
 )
 
 // ProposeSourceTool is the tool the model drafts a source with; the chat shows the draft on a card whose button opens the form, filled in.
@@ -156,6 +157,9 @@ type testAnswer struct {
 	OK      bool   `json:"ok"`
 	Read    string `json:"read,omitempty"`
 	Problem string `json:"problem,omitempty"`
+	// Asked is the path the read asked, with its date places filled; Size is the answer's size in bytes.
+	Asked string `json:"asked,omitempty"`
+	Size  int    `json:"size,omitempty"`
 	// Untrusted is set when the problem is the service's certificate: the owner can trust the one presented and test again.
 	Untrusted *untrustedView  `json:"untrusted,omitempty"`
 	Warning   string          `json:"warning,omitempty"`
@@ -345,11 +349,13 @@ func (s *Stack) sourcesTest(ctx context.Context, t *toolsState, req stacksdk.Req
 	if !found {
 		return failure(http.StatusNotFound, "the source has no read by that name")
 	}
+	asked := t.reader.Asked(rd)
 	reading, err := t.reader.Fetch(ctx, src, rd)
 	if err != nil {
-		return ok(testAnswer{Read: rd.Name, Problem: err.Error(), Untrusted: untrustedOf(err)})
+		return ok(testAnswer{Read: rd.Name, Asked: asked, Problem: err.Error(), Untrusted: untrustedOf(err)})
 	}
-	out := testAnswer{OK: true, Read: rd.Name, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body), Findings: sources.Review(src)}
+	size := sizeOf(reading.Body)
+	out := testAnswer{OK: true, Read: rd.Name, Asked: asked, Size: size, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body, size), Findings: sources.Review(src)}
 	if reading.AllMissing() {
 		out.Warning = warnAllMissing
 	}
@@ -414,15 +420,23 @@ func (s *Stack) sourceToReach(ctx context.Context, b sourceBody, check func(sour
 }
 
 // tree is the decoded answer when it is JSON and small enough for the form to draw and pick from, else nil.
-func tree(body any) any {
-	if _, isText := body.(string); isText {
-		return nil
-	}
-	b, err := json.Marshal(body)
-	if err != nil || len(b) > maxTree {
+func tree(body any, size int) any {
+	if _, isText := body.(string); isText || size == 0 || size > maxTree {
 		return nil
 	}
 	return body
+}
+
+// sizeOf is the size in bytes of an answer as JSON (or as text), zero when it cannot be written.
+func sizeOf(body any) int {
+	if text, isText := body.(string); isText {
+		return len(text)
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return 0
+	}
+	return len(b)
 }
 
 // testSecret is the sealed value a typed entry is tested with: the one typed, or, for an edit of a saved source with the box left empty, the

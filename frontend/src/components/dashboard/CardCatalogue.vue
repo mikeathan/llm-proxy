@@ -4,10 +4,12 @@ import PopoverPanel from "../common/layout/PopoverPanel.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import MicroLabel from "../common/display/MicroLabel.vue"
 import { ADD_CARD_LABEL, ALL_CARDS_ADDED, SOURCE_LABELS, SOURCE_ORDER } from "../../constants/dashboard"
+import { CATALOGUE_NEW_PANEL } from "../../constants/panels"
+import { toPanelBuilder } from "../../router/routes"
 import type { DashboardCardDef, DashboardSource } from "../../types/dashboard"
 
 // Every card the screen can draw, grouped by where it comes from. A card already on the open board says so. Adding puts the card at the
-// end of the board at its own default size.
+// end of the board at its own default size. Its last line opens the panel builder, for a card of the owner's own (ADR-0147).
 const props = defineProps<{ defs: readonly DashboardCardDef[]; onBoard: ReadonlySet<string> }>()
 const emit = defineEmits<{ (e: "add", def: DashboardCardDef): void; (e: "close"): void }>()
 
@@ -31,6 +33,7 @@ const allOnBoard = computed(() => props.defs.every((d) => props.onBoard.has(d.id
           </li>
         </ul>
       </section>
+      <RouterLink :to="toPanelBuilder()" class="border-t border-hairline pt-3 text-[length:var(--text-small)] text-accent-info-text underline" data-test="catalogue-new-panel" @click="emit('close')">{{ CATALOGUE_NEW_PANEL }} →</RouterLink>
     </div>
   </PopoverPanel>
 </template>

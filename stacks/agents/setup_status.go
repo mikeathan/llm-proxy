@@ -273,8 +273,8 @@ type statusPiece struct {
 const (
 	sourceFix     = "propose_source: this source's name and address and only the read to change; a read of the same name replaces it"
 	panelsOnlyFix = "none in a chat: it is kept for dashboard panels only, so a chat cannot read it, draft a panel of it or change it, and must not try. " +
-		"Tell the owner, in one line, to open it under Agents, Tools, HTTP sources: fix and Test it there if it is failing, then press Add a panel on its own screen " +
-		"(or switch chat on for it there, which sends its data to the model)"
+		"Tell the owner, in one line, to open it under Agents, Tools, HTTP sources: fix and Test it there if it is failing, then make its panel under Agents, Tools, Panels (New panel), " +
+		"or switch chat on for it on the source's screen, which sends its data to the model"
 )
 
 // panelsOnlyShown is what check_setup says instead of a value read from a source kept for panels only.

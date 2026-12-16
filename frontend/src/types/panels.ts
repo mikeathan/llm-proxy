@@ -177,10 +177,49 @@ export interface SourceTestAnswer {
   untrusted?: SourceUntrusted
   warning?: string
   values?: SourceValue[]
-  /** The decoded answer when it is JSON and small enough to draw as a tree. */
+  /** The path the read asked, with its date places filled in. */
+  asked?: string
+  /** The answer's size in bytes. */
+  size?: number
+  /** The decoded answer when it is JSON, up to the read's own cap, to draw as a tree. */
   answer?: unknown
   sample?: string
   findings?: TrustFinding[]
+}
+
+/** One value of an answer that a search found: its path, its key and its value as short text. */
+export interface AnswerHit {
+  path: string
+  key: string
+  text: string
+}
+
+/** A list of objects drawn as a table: the keys of plain values its items have, in the order they first appear. */
+export interface AnswerTableShape {
+  columns: string[]
+  rows: number
+}
+
+/** What a column of a table in the explorer was asked to become: a chart of it (by the column x) or a list of it. */
+export interface AnswerColumnPick {
+  list: string
+  column: string
+  as: 'chart' | 'list'
+  x?: string
+}
+
+/** How a saved panel stands on the Panels page: still reading, showing what it read, showing an older reading, or failing. */
+export type PanelHealth = 'loading' | 'ok' | 'kept' | 'failing'
+
+/** One thing the Panels page offers to add: a ready panel of a source, or a read with nothing picked yet, which only links to its source. */
+export type PanelOffer =
+  | { kind: 'ready'; key: string; source: string; template: PanelTemplate }
+  | { kind: 'unpicked'; key: string; source: string; read: string }
+
+/** Where a panel piece reads from, as a chip says it: the source or tool, and the read when there is one. */
+export interface PieceOrigin {
+  tool: string
+  label: string
 }
 
 export type PieceKind = 'number' | 'status' | 'text' | 'list' | 'table' | 'chart' | 'image'

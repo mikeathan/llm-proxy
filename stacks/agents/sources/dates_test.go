@@ -104,3 +104,12 @@ func TestRead_ASourceFloorKeepsTheReading(t *testing.T) {
 		}
 	}
 }
+
+func TestRead_AskedFillsTheDatePlaces(t *testing.T) {
+	c := &clock{t: time.Date(2026, 12, 16, 9, 0, 0, 0, time.Local)}
+	r := NewReader(plainHTTP{}, openPlain, c.now)
+	rd := Read{Name: "week", Path: "/daily?start={date:-6}&end={date:today}"}
+	if got, want := r.Asked(rd), "/daily?start=2026-12-10&end=2026-12-16"; got != want {
+		t.Fatalf("Asked = %q, want %q", got, want)
+	}
+}

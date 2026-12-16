@@ -35,6 +35,9 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault()
   active.value = Math.min(last, Math.max(0, next))
 }
+// The longest tick label, drawn invisibly in the axis column so the column is as wide as its labels: the labels themselves are placed
+// absolutely, and without it the column had no width and they hung outside the card (seen in the panel builder's preview, 2026-12-16).
+const widestTick = computed(() => (geo.value?.axis.ticks ?? []).map((t) => `${readingNumber(t)}${unit.value}`).reduce((a, b) => (b.length > a.length ? b : a), ""))
 const tipSide = computed(() => (geo.value && active.value !== null && geo.value.xs[active.value]! > 0.6 ? "-translate-x-full -ml-2" : "ml-2"))
 // A ring in the card's own colour, so a dot reads against the line it sits on.
 const DOT_RING = { borderColor: "rgb(var(--surface-raised))" }
@@ -44,6 +47,7 @@ const pct = (n: number) => `${Math.round(n * 1000) / 10}%`
 <template>
   <div v-if="geo" class="grid grid-cols-[auto_1fr] gap-x-2 pt-2 text-[length:var(--text-micro)] text-faint tabular-nums" data-test="chart-frame">
     <span class="relative block" :class="CHART_HEIGHT[size]" aria-hidden="true">
+      <span class="invisible block h-0 overflow-hidden whitespace-nowrap">{{ widestTick }}</span>
       <span v-for="t in geo.axis.ticks" :key="t" class="absolute right-0 -translate-y-1/2 whitespace-nowrap" :style="{ top: pct(1 - (t - geo.axis.lo) / (geo.axis.hi - geo.axis.lo)) }" data-test="chart-tick">{{ readingNumber(t) }}{{ unit }}</span>
     </span>
     <span class="block min-w-0">

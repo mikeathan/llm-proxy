@@ -165,3 +165,26 @@ func TestNotes_DraftWithoutAskingFirst(t *testing.T) {
 		}
 	}
 }
+
+// A card reads the whole answer beside the picked values, so a piece can point into it (ADR-0147); the chat's text never carries it.
+func TestReading_CardTextKeepsTheAnswer(t *testing.T) {
+	days := make([]any, 7)
+	for i := range days {
+		days[i] = map[string]any{"calendarDate": fmt.Sprintf("2026-12-%02d", 10+i), "totalSteps": float64(1000 * i), "note": strings.Repeat("x", 12*1024)}
+	}
+	picked := Reading{Source: "garmin", Read: "week", Body: days, Values: []Value{{Label: "Steps", Value: 6000.0}}}
+
+	var card map[string]any
+	if err := json.Unmarshal([]byte(picked.CardText()), &card); err != nil {
+		t.Fatalf("card text is not JSON: %v", err)
+	}
+	if got, _ := card["answer"].([]any); len(got) != 7 {
+		t.Fatalf("card text answer = %v items, want the whole list of 7 (it is over the chat's 64 KiB bound)", len(got))
+	}
+	if vals, _ := card["values"].([]any); len(vals) != 1 {
+		t.Fatalf("card text values = %v, want the picked value kept", card["values"])
+	}
+	if chat := picked.ToolText(0); strings.Contains(chat, `"answer"`) {
+		t.Fatalf("the chat's text of a read with picked values carries the answer: %.120s", chat)
+	}
+}

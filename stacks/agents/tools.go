@@ -168,13 +168,21 @@ func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessa
 	if strings.HasPrefix(name, sources.ToolPrefix) && s.toolsNow() != nil && panelsOnly(s.settingsNow(ctx))[name] {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the owner keeps this source for dashboard panels only: it is not read in a chat")
 	}
-	return s.callTool(ctx, name, args, stacksdk.ResultChars(ctx))
+	return s.callTool(ctx, name, args, callHow{limit: stacksdk.ResultChars(ctx)})
 }
 
-// callTool is CallDynamic with the answer's limit given outright. A panel reads with limit 0, whatever the context carries: it decodes the
+// callHow is how a tool is called: limit is the most characters of a source's answer the caller keeps (zero or less: the stack's own bound),
+// and card says the owner's dashboard card or the builder's preview reads it, which also gets a source's whole answer (ADR-0147). Nothing that
+// reaches a model sets card.
+type callHow struct {
+	limit int
+	card  bool
+}
+
+// callTool is CallDynamic with how to call given outright. A panel reads with limit 0, whatever the context carries: it decodes the
 // whole answer itself, and a chat's cap on the context (check_setup with fresh, a draft's check) must not shorten what a panel keeps for every
 // screen, or be taken for a chat's own call when a read's outcome is noted.
-func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage, limit int) (stacksdk.ToolResult, error) {
+func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage, how callHow) (stacksdk.ToolResult, error) {
 	t := s.toolsNow()
 	if t == nil {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeUnavailable, "the agents stack is not running")
@@ -197,7 +205,7 @@ func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage,
 		return s.readCore(ctx, t, name, args)
 	case strings.HasPrefix(name, sources.ToolPrefix):
 		s.use.touch(kindSource, strings.TrimPrefix(name, sources.ToolPrefix), s.now())
-		return s.callSource(ctx, t, set, name, args, limit)
+		return s.callSource(ctx, t, set, name, args, how)
 	}
 	if set.MCPOff {
 		return stacksdk.ToolResult{}, errMCPOff
@@ -227,7 +235,7 @@ func noteFit(r *sources.Reader, src sources.Source, read string, limit int, cut 
 
 // callSource makes one saved read of one source; the read's name is checked against the saved ones here, not only by the schema. Its
 // failures are the reader's fixed phrases, never the address.
-func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage, limit int) (stacksdk.ToolResult, error) {
+func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage, how callHow) (stacksdk.ToolResult, error) {
 	if set.SourcesOff {
 		return stacksdk.ToolResult{}, errSourcesOff
 	}
@@ -252,16 +260,21 @@ func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, nam
 		if err != nil {
 			return stacksdk.ToolResult{IsError: true, Text: err.Error()}, nil
 		}
-		text, cut := reading.Fit(limit)
-		noteFit(t.reader, src, in.Read, limit, cut, reading)
+		if how.card {
+			return stacksdk.ToolResult{Text: reading.CardText()}, nil
+		}
+		text, cut := reading.Fit(how.limit)
+		noteFit(t.reader, src, in.Read, how.limit, cut, reading)
 		return stacksdk.ToolResult{Text: text}, nil
 	}
 	return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "no such source is offered now")
 }
 
-// stackCaller lets a panel call the stack's data tools, and nothing else: never propose_panel, never a guide.
+// stackCaller lets a panel call the stack's data tools, and nothing else: never propose_panel, never a guide. card is set for the owner's
+// card and the builder's preview, never for the check of a model's draft (callHow).
 type stackCaller struct {
-	s *Stack
+	s    *Stack
+	card bool
 }
 
 func (c stackCaller) Call(ctx context.Context, tool string, args json.RawMessage) (stacksdk.ToolResult, error) {
@@ -273,7 +286,7 @@ func (c stackCaller) Call(ctx context.Context, tool string, args json.RawMessage
 	if !readable(panelData(t, set), set.MCPServers)[tool] {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the tool is not offered now: its server or source is off or gone")
 	}
-	res, err := c.s.callTool(ctx, tool, args, 0)
+	res, err := c.s.callTool(ctx, tool, args, callHow{card: c.card})
 	if err == nil && res.IsError && tool == coreWeatherTool && res.Text != stacksdk.WeatherNotSetUp {
 		// The service did not answer just now; the card keeps its last good reading. "Not set up" is not a blip and stays a refusal.
 		return stacksdk.ToolResult{}, panels.TransientError{Message: res.Text}
