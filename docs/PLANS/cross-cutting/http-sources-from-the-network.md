@@ -10,7 +10,7 @@ evidence: Owner request 2026-12-16 after #463 merged and deployed ("invesitgate 
 
 # HTTP sources found on the network
 
-**Status:** active. Built on 2026-12-16 in the working tree of `main`, **not committed** (git waits on the owner). Decision record:
+**Status:** active. Built on 2026-12-16 on branch `network-http-source-discovery`, pushed, PR #464 open (not merged). Decision record:
 [ADR-0148](../../decisions/ADR-0148-web-services-found-on-the-network-start-an-http-source-and-find-reads-asks-the-usual-device-paths.md).
 Contracts: SPEC-008 2.24, SPEC-003 2.136, Constitution I.5 (proposed wording).
 
@@ -46,8 +46,7 @@ is not told of found services) holds: nothing found reaches a model.
 
 ## Remaining Work
 
-1. **Owner:** review and commit (git is read-only for the agent). The build changed `backend/internal/transport/http/frontend_dist/index.html`;
-   it goes with the commit.
+1. **Owner:** review and merge PR #464 (it carries the rebuilt `frontend_dist/index.html`).
 2. **Owner:** the Constitution I.5 wording is a security-review item (the probe's table and bounds); merging is the approval.
 3. **Vertex check:** Agents, Tools, HTTP sources, Add a source: the chooser lists devices with web ports; pick the air filter and see
    what Find reads offers. If it offers nothing, note its maker and model: an air filter may have no local HTTP API at all (several talk only
