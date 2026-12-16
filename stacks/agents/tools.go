@@ -40,7 +40,7 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	// propose_panel costs bytes on every request, so the weather alone (a core read the dashboard's Weather card already shows) never offers it: it
 	// appears once an MCP server or an HTTP source can be read, and the weather can then be combined with it (ADR-0118).
 	if !set.PanelsOff && len(readable(out, set.MCPServers)) > 0 && len(out) < stacksdk.MaxDynamicTools {
-		out = append(out, proposePanelTool(set.Panels))
+		out = append(out, proposePanelTool(set.Panels, keptNames(set)))
 	}
 	if items := s.setupItems(t, set); len(items) > 0 && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, checkSetupTool(items))
@@ -77,6 +77,17 @@ func chatTools(tools []stacksdk.DynamicTool, set settings) []stacksdk.DynamicToo
 		return tools
 	}
 	return slices.DeleteFunc(tools, func(tl stacksdk.DynamicTool) bool { return off[tl.Name] })
+}
+
+// keptNames is the names of the enabled sources kept for panels only, in saved order.
+func keptNames(set settings) []string {
+	var out []string
+	for _, src := range set.Sources {
+		if src.PanelsOnly && src.Enabled && !set.SourcesOff {
+			out = append(out, src.Name)
+		}
+	}
+	return out
 }
 
 // panelsOnly is the tool names of the sources kept off the chat.

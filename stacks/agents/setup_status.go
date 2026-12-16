@@ -48,6 +48,8 @@ type setupItem struct {
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
 	Status string `json:"status"`
+	// PanelsOnly marks a source the owner keeps for dashboard panels only (ADR-0146): a chat cannot read it, draft a panel of it or fix it.
+	PanelsOnly bool `json:"panels_only,omitempty"`
 	// IdleDays is set when the item has gone unused for a month or more and the owner has not chosen to keep it.
 	IdleDays int `json:"idle_days,omitempty"`
 }
@@ -65,7 +67,8 @@ func (s *Stack) setupItems(t *toolsState, set settings) []setupItem {
 	var out []setupItem
 	if !set.SourcesOff {
 		for _, src := range set.Sources {
-			out = append(out, setupItem{Kind: kindSource, Name: src.Name, Status: sourceStatus(t, src, set.SourcesOff), IdleDays: s.use.idleDays(kindSource, src.Name, s.now())})
+			out = append(out, setupItem{Kind: kindSource, Name: src.Name, Status: sourceStatus(t, src, set.SourcesOff), PanelsOnly: src.PanelsOnly,
+				IdleDays: s.use.idleDays(kindSource, src.Name, s.now())})
 		}
 	}
 	if !set.PanelsOff {
@@ -131,6 +134,9 @@ func setupBrief(items []setupItem, budget int) string {
 	shown := 0
 	for _, it := range items {
 		entry := fmt.Sprintf(" %s %s;", it.Kind, it.Name)
+		if it.PanelsOnly {
+			entry = fmt.Sprintf(" %s %s (panels only);", it.Kind, it.Name) // changes only on a save, like the names: the prompt cache holds
+		}
 		if len(out)+len(entry)+len(tail) > budget {
 			break
 		}
@@ -220,11 +226,18 @@ func sourceDetail(t *toolsState, set settings, name string) any {
 		for i, rd := range src.Reads {
 			reads = append(reads, readDetail{Name: rd.Name, Path: rd.Path, Picks: rd.Fields, State: states[i].State, Detail: states[i].Detail})
 		}
-		return map[string]any{
+		out := map[string]any{
 			"kind": kindSource, "name": src.Name, "host": hostOf(src.URL), "status": sourceStatus(t, src, set.SourcesOff), "reads": reads,
-			"fix_with": "propose_source: this source's name and address and only the read to change; a read of the same name replaces it",
+			"fix_with": sourceFix,
 			"note":     ownWords,
 		}
+		if sv := sourceService(src, set.SourcesOff); sv.Problem != "" {
+			out["problem"] = sv.Problem
+		}
+		if src.PanelsOnly {
+			out["panels_only"], out["fix_with"] = true, panelsOnlyFix
+		}
+		return out
 	}
 	return nil
 }
@@ -254,6 +267,15 @@ type statusPiece struct {
 	Time  string           `json:"time,omitempty"`
 	Shows panels.PieceView `json:"shows"`
 }
+
+// sourceFix is how a chat fixes a source; panelsOnlyFix replaces it for a source kept for panels only (ADR-0146), which no chat touches, so the
+// model tells the owner where to act instead of trying a tool, the shell or the web.
+const (
+	sourceFix     = "propose_source: this source's name and address and only the read to change; a read of the same name replaces it"
+	panelsOnlyFix = "none in a chat: it is kept for dashboard panels only, so a chat cannot read it, draft a panel of it or change it, and must not try. " +
+		"Tell the owner, in one line, to open it under Agents, Tools, HTTP sources: fix and Test it there if it is failing, then press Add a panel on its own screen " +
+		"(or switch chat on for it there, which sends its data to the model)"
+)
 
 // panelsOnlyShown is what check_setup says instead of a value read from a source kept for panels only.
 const panelsOnlyShown = "kept for dashboard panels only: its value is shown on the owner's screen, never in a chat"

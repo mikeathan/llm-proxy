@@ -291,7 +291,7 @@ func TestProposePanelTool_DescriptionFitsWithManyPanels(t *testing.T) {
 	for i := range saved {
 		saved[i] = panels.Panel{ID: strings.Repeat("p", 30) + string(rune('a'+i)), Title: strings.Repeat("Long title ", 10)}
 	}
-	d := proposePanelTool(saved).Description
+	d := proposePanelTool(saved, nil).Description
 	if len(d) > stacksdk.MaxDynamicToolDescription || !strings.Contains(d, "replaces") || !strings.Contains(d, "more") {
 		t.Errorf("%d bytes: %q", len(d), d)
 	}

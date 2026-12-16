@@ -37,6 +37,10 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 		}, {
 			Name: "plex", URL: "http://192.168.1.3:32400", Enabled: true, Auth: mcpclient.Auth{Kind: mcpclient.AuthQuery, Header: "X-Plex-Token", Sealed: "sealed"},
 			Reads: []sources.Read{{Name: "series", Method: "POST", Path: "/graphql", Body: `{"query":"{ series { title } }"}`}},
+		}, {
+			Name: "garmin", URL: "https://personal.connectapi.garmin.com", Enabled: true, Every: 900, PanelsOnly: true,
+			Auth:  mcpclient.Auth{Kind: mcpclient.AuthExchange, TokenPath: "/token", Scheme: "ApiKey", Sealed: "sealed"},
+			Reads: []sources.Read{{Name: "today", Path: "/daily?date={date:today}"}},
 		}},
 		"panels": []panels.Panel{{
 			ID: "garden", Title: "Garden", Every: 60, Manual: true, Pieces: []panels.Piece{{
@@ -77,5 +81,31 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("lost in the core's copy:\n got %+v\nwant %+v", got, want)
+	}
+	// The round trip proves only the fields the fixture sets: a field added to a source or its sign-in must be set here too, or a save drops
+	// it unseen (the exchange sign-in's token path, the floor and panels-only were lost that way).
+	auths := make([]mcpclient.Auth, 0, len(want.Sources))
+	for _, src := range want.Sources {
+		auths = append(auths, src.Auth)
+	}
+	assertEveryFieldSet(t, want.Sources)
+	assertEveryFieldSet(t, auths)
+}
+
+// assertEveryFieldSet fails for each field of T that no item of the list sets.
+func assertEveryFieldSet[T any](t *testing.T, list []T) {
+	t.Helper()
+	typ := reflect.TypeFor[T]()
+	for i := range typ.NumField() {
+		set := false
+		for _, it := range list {
+			if !reflect.ValueOf(it).Field(i).IsZero() {
+				set = true
+				break
+			}
+		}
+		if !set {
+			t.Errorf("no fixture sets %s.%s: add it so the round trip covers it", typ.Name(), typ.Field(i).Name)
+		}
 	}
 }
