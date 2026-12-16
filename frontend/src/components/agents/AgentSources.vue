@@ -19,6 +19,7 @@ import { useUnsavedChangesGuard } from "../../composables/ui/useUnsavedChangesGu
 import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
 import { blankSourceForm, formOf, groupSources } from "../../domain/sources"
+import { addressOfBase, formOfAddress } from "../../domain/foundServices"
 import { fixSourcePrompt } from "../../domain/panels"
 import {
   PANEL_FIX, SOURCE_BACK, SOURCE_FIX_HINT, SOURCE_PICK, SOURCE_REMOVE, SOURCE_REMOVE_MESSAGE, SOURCE_EMPTY, SOURCES_INTRO, SOURCES_LINE, SOURCES_OFF_BODY, SOURCES_OFF_TITLE, SOURCES_TITLE, sourceRemoveTitle,
@@ -65,9 +66,15 @@ function start(next: SourceForm) {
   m.actionError.value = ""
   m.clearTest()
 }
-const fresh = (): SourceForm => (current.value ? formOf(current.value) : blankSourceForm())
+// A new source opened from the Network page carries the device's address (`?base=`, checked to be a plain http or https base): the form starts on
+// it and looks for its endpoints at once. The address is taken once; a later new source starts blank.
+const startBase = ref(adding.value ? addressOfBase(route.query.base) : "")
+const fresh = (): SourceForm => (current.value ? formOf(current.value) : startBase.value ? formOfAddress(startBase.value) : blankSourceForm())
 // The form follows what is open. A change from elsewhere (an Undo) reaches an open source only while nothing is half typed.
-watch(selected, () => start(fresh()))
+watch(selected, () => {
+  startBase.value = adding.value ? addressOfBase(route.query.base) : ""
+  start(fresh())
+})
 watch(list, () => { if (!dirty.value) start(fresh()) })
 
 onMounted(async () => {
@@ -151,7 +158,7 @@ const fix = () => current.value && ask(fixSourcePrompt(current.value, m.tested.v
           <SourceDetail
             :key="selected" v-model="form" :current="current" :dirty="dirty" :saving="m.saving.value" :testing="m.testing.value" :testing-read="m.testingRead.value" :results="m.results.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"
             @save="submit" @discard="discard" @cancel="back" @test="m.testForm(form, $event)" @test-all="m.testAllForm(form)" @remove="askRemove" @toggle="toggle"
-            :presets="m.answer.value?.presets ?? []"
+            :presets="m.answer.value?.presets ?? []" :sources="list" :find-on-open="!!startBase"
           />
           <div v-if="failedFix" class="mt-3 flex flex-wrap items-center gap-2" data-test="source-fix-row">
             <BaseButton variant="secondary" size="sm" data-test="source-fix" @click="fix">{{ PANEL_FIX }}</BaseButton>

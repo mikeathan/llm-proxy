@@ -158,6 +158,11 @@ export interface SourceDiscoverAnswer {
     need_values?: number
     more?: number
     findings?: TrustFinding[]
+    /** No description was found: `reads` are the usual device paths that answered with data, `locked` those that asked for a sign-in. */
+    probed?: boolean
+    locked?: SourceCandidate[]
+    /** The device was slow and the probe's time limit ended it before every path was asked. */
+    partial?: boolean
   }
 }
 
@@ -452,4 +457,28 @@ export interface SourceProblem {
   text: string
   /** The read it is about (its place in the form), for the read fields. */
   read?: number
+}
+
+/** A web service found on the owner's network (domain/foundServices): the start of a new HTTP source. */
+/** Who saw the service: the last scan, Nearby, or both. */
+export type FoundBy = 'scan' | 'nearby' | 'both'
+
+/** One web service on one device. */
+export interface FoundService {
+  key: string
+  ip: string
+  port: number
+  tls: boolean
+  /** The address a source starts from: the scheme, the address, and the port unless it is the scheme's own. */
+  base: string
+  /** The owner's name for the device, else its maker, else its address. */
+  device: string
+  /** What it usually is, from the fixed tables; absent when nothing says. */
+  kind?: string
+  category: SourceCategory
+  heard: FoundBy
+  /** The saved source at this address, when there is one. */
+  added?: string
+  /** When the device was last seen or heard. */
+  seen?: string
 }

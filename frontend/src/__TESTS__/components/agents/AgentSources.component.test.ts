@@ -7,7 +7,9 @@ import { useLastWorkspace } from '../../../composables/ui/useLastWorkspace'
 import { ROUTE_NAMES } from '../../../types/routes'
 import { memoryStorage } from '../../helpers/memoryStorage'
 
-const service = vi.hoisted(() => ({ list: vi.fn(), test: vi.fn(), add: vi.fn(), update: vi.fn(), remove: vi.fn() }))
+const service = vi.hoisted(() => ({ list: vi.fn(), test: vi.fn(), add: vi.fn(), update: vi.fn(), remove: vi.fn(), discover: vi.fn() }))
+const net = vi.hoisted(() => ({ devices: vi.fn(async () => { throw new Error('the Network stack is off') }), nearby: vi.fn(async () => { throw new Error('the Network stack is off') }), nearbyLook: vi.fn() }))
+vi.mock('../../../services/netaudit/netauditService', () => ({ NetauditService: net }))
 vi.mock('../../../services/agents/sourcesService', () => ({ SourcesService: service }))
 const ledger = vi.hoisted(() => ({ list: vi.fn(), undo: vi.fn() }))
 vi.mock('../../../services/agents/housekeepingService', () => ({
@@ -71,7 +73,7 @@ describe('AgentSources', () => {
   it('opens the first source when a new one is given up, on a desktop, and never pulls the owner back after they navigate away', async () => {
     viewport(true)
     const { w, router } = await mountAt('&source=new')
-    await w.get('[data-test="source-cancel"]').trigger('click')
+    await w.get('[data-test="source-chooser-cancel"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.source).toBe('jellyfin')
     await router.push('/agents/tools?section=mcp')
@@ -112,9 +114,21 @@ describe('AgentSources', () => {
     expect(ledger.undo).toHaveBeenCalledWith(expect.objectContaining({ at: 'T2', kind: 'source', name: 'pihole' }))
   })
 
+  it('opens a new source on an address from the Network page and looks for its endpoints at once; a hostile address opens the choice', async () => {
+    service.discover.mockResolvedValue({ ok: false, problem: 'nothing' })
+    const { w } = await mountAt('&source=new&base=' + encodeURIComponent('http://192.168.50.20:8080'))
+    expect((w.get('[data-test="source-url"]').element as HTMLInputElement).value).toBe('http://192.168.50.20:8080')
+    expect((w.get('[data-test="source-name"]').element as HTMLInputElement).value).toBe('d-192-168-50-20')
+    expect(service.discover).toHaveBeenCalledWith(expect.objectContaining({ url: 'http://192.168.50.20:8080' }))
+    const bad = await mountAt('&source=new&base=' + encodeURIComponent('javascript:alert(1)'))
+    expect(bad.w.find('[data-test="source-presets"]').exists()).toBe(true)
+    expect(service.discover).toHaveBeenCalledTimes(1)
+  })
+
   it('adds a new source without asking about unsaved changes, and ends on its own address', async () => {
     service.add.mockResolvedValue(undefined)
     const { w, router } = await mountAt('&source=new')
+    await w.get('[data-test="source-any"]').trigger('click')
     await w.get('[data-test="source-name"]').setValue('plex')
     await w.get('[data-test="source-url"]').setValue('http://plex.example')
     await w.get('[data-test="source-read-add"]').trigger('click')

@@ -12,7 +12,8 @@ import type { SourceCandidate, SourceCertificate, SourceForm, SourceProblem, Sou
 // was, and the one that is chosen open below it. A source with many reads shows every read at once and only one editor, so nothing scrolls
 // past; Test all tests each read in turn. `results` are the last tests by read name; `testingRead` is the read being tested now.
 // `problems` are shown once Save was pressed (`shown`): the reads that need something are marked and the first of them opens.
-const props = defineProps<{ modelValue: SourceForm; canTest: boolean; testing: boolean; testingRead: string; results: Record<string, SourceTestAnswer>; problems: readonly SourceProblem[]; shown: boolean; nudge: number; moved?: string[] }>()
+// `autoFind` (a service just picked from the network) has Find reads look at once.
+const props = defineProps<{ modelValue: SourceForm; canTest: boolean; testing: boolean; testingRead: string; results: Record<string, SourceTestAnswer>; problems: readonly SourceProblem[]; shown: boolean; nudge: number; moved?: string[]; autoFind?: boolean }>()
 const emit = defineEmits<{ (e: "update:modelValue", form: SourceForm): void; (e: "test", read: string): void; (e: "test-all"): void; (e: "trust", certificate: SourceCertificate, retest: boolean): void }>()
 
 const MAX_READS = 16
@@ -79,7 +80,7 @@ const label = (r: SourceReadForm, i: number) => r.name.trim() || `Read ${i + 1}`
         <BaseButton variant="ghost" size="sm" icon="plus" :disabled="reads.length >= MAX_READS" data-test="source-read-add" @click="add">{{ SOURCE_READ_ADD }}</BaseButton>
       </div>
     </div>
-    <SourceDiscover :form="modelValue" :can-run="canTest" :room="room" :moved="moved" @add="addFound" @trust="emit('trust', $event, false)" />
+    <SourceDiscover :form="modelValue" :can-run="canTest" :room="room" :moved="moved" :auto-run="autoFind" @add="addFound" @trust="emit('trust', $event, false)" />
     <p v-if="!reads.length" :class="['m-0 text-[length:var(--text-small)]', shown ? 'text-state-error' : 'text-muted']" data-test="source-reads-empty">{{ SOURCE_READS_EMPTY }}</p>
     <div v-else role="tablist" aria-label="Reads" class="flex flex-col gap-1" data-test="source-read-tabs">
       <button

@@ -128,3 +128,15 @@ test('the IPv6 refusal is on the Settings tab and fits a phone, and no switch is
   await expect(card.locator('[data-test="follow-up-scan"] [data-test="module-switch-state"]')).toContainText('Switched off')
   await expectNoSidewaysScroll(page)
 })
+
+// A device that serves the web offers each web port as the start of an HTTP source (plan http-sources-from-the-network), inside its opened row.
+test('an opened device offers its web ports as the start of an HTTP source', async ({ page }, testInfo) => {
+  await open(page, 'simple', STATES.unnamed)
+  const row = page.locator('[data-test="devices"] li').filter({ hasText: '192.168.1.5' }).first()
+  await row.locator('[data-test="device-toggle"]').click()
+  const links = row.locator('[data-test="device-use-as-source"]')
+  await expect(links).toHaveCount(2)
+  await expect(links.first()).toHaveAttribute('href', /source=new&base=http:\/\/192\.168\.1\.5/)
+  await expectNoSidewaysScroll(page)
+  await lookAt(row, testInfo, 'device-web-ports')
+})

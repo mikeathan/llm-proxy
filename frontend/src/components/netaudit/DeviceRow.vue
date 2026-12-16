@@ -5,7 +5,9 @@ import StatusTag from "../common/display/StatusTag.vue"
 import Icon from "../icons/Icon.vue"
 import DeviceProbe from "./DeviceProbe.vue"
 import { DEVICE_PROBLEMS_INJECTION } from "../../composables/netaudit/useDeviceProblems"
-import { toDeviceFindings, toRadioDevice } from "../../router/routes"
+import { toDeviceFindings, toNewSourceAt, toRadioDevice } from "../../router/routes"
+import { webPortsOf } from "../../domain/foundServices"
+import { DEVICE_USE_AS_SOURCE, deviceUseAsSourceLabel } from "../../constants/panels"
 import { severityState } from "../../utils/netaudit/friendly"
 import { DEVICE_AIR_PAGE_LABEL, DEVICE_PROBLEMS_LINK, DEVICE_PROBLEMS_LINK_LABEL, DEVICE_DNS_NOTE, DEVICE_DNS_TAG, DEVICE_IMPORTANT_NOTE, DEVICE_MARK_IMPORTANT, DEVICE_NAME_MAX, DEVICE_UNMARK_IMPORTANT, SUGGESTION_ACCEPT, SUGGESTION_APPROVED, SUGGESTION_DISMISS, SUGGESTION_NEW_DEVICE } from "../../constants/netaudit"
 import { isRecorded } from "../../utils/format/time"
@@ -55,6 +57,8 @@ const portsRecorded = computed(() => isRecorded(props.device.ports_scanned_at))
 // Its "heard" part links to the device's Radio page when the core gave the page's id.
 const air = computed(() => airWords(props.device.air, props.airState, props.advanced, props.airLastCycle))
 const airPage = computed(() => (air.value && /^[0-9a-f]{8}$/.test(props.device.air?.page ?? "") ? props.device.air!.page! : ""))
+// Its web ports, each a way to start an HTTP source on it (plan http-sources-from-the-network): at most three, the usual ones first.
+const webPorts = computed(() => webPortsOf(props.device).slice(0, 3))
 const extraIPv6 = computed(() => (props.advanced && props.device.ip && props.device.ipv6?.length ? props.device.ipv6.join(", ") : ""))
 </script>
 
@@ -97,6 +101,13 @@ const extraIPv6 = computed(() => (props.advanced && props.device.ip && props.dev
       <p v-if="advanced && !device.ip" class="m-0 break-all font-mono text-[length:var(--text-small)] text-muted" data-test="device-ipv6">{{ deviceAddress(device, true) }}</p>
       <p v-if="extraIPv6" class="m-0 break-all font-mono text-[length:var(--text-small)] text-muted" data-test="device-ipv6">{{ extraIPv6 }}</p>
       <p v-if="ports" class="m-0 text-[length:var(--text-small)] text-muted" data-test="device-ports">{{ ports }}</p>
+      <p v-if="webPorts.length" class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--text-small)]" data-test="device-web-ports">
+        <span class="text-muted">{{ DEVICE_USE_AS_SOURCE }}:</span>
+        <RouterLink
+          v-for="w in webPorts" :key="w.port" :to="toNewSourceAt(w.base)" :aria-label="deviceUseAsSourceLabel(w.port)"
+          class="flex min-h-11 items-center gap-1 rounded-[var(--radius-sm)] border border-hairline px-2 text-accent-info-text transition-colors duration-fast hover:border-accent-brand hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring sm:min-h-7" data-test="device-use-as-source"
+        ><span class="font-mono">:{{ w.port }}</span><span v-if="w.kind" class="text-muted">{{ w.kind }}</span><span aria-hidden="true">→</span></RouterLink>
+      </p>
       <DeviceProbe
         v-if="device.ip"
         :ip="device.ip"

@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { ref } from 'vue'
 import SourceDetail from '../../../components/agents/SourceDetail.vue'
 import { blankSourceForm, formOf } from '../../../domain/sources'
 import { SOURCE_SECRET_HOST_CHANGED } from '../../../constants/panels'
 import type { HttpSource, SourceForm as Form, SourcePreset, SourceTestAnswer } from '../../../types/panels'
 
+const net = vi.hoisted(() => ({ devices: vi.fn(async () => ({ devices: [] as unknown[] })), nearby: vi.fn(async () => ({ enabled: false, running: false, devices: [] })), nearbyLook: vi.fn() }))
+vi.mock('../../../services/netaudit/netauditService', () => ({ NetauditService: net }))
+const sourcesApi = vi.hoisted(() => ({ discover: vi.fn(async () => ({ ok: false, problem: 'nothing' })) }))
+vi.mock('../../../services/agents/sourcesService', () => ({ SourcesService: sourcesApi }))
 vi.mock('../../../services/agents/housekeepingService', () => ({
   ChangesService: { list: vi.fn(async () => ({ changes: [] })), undo: vi.fn() },
   IdleService: { list: vi.fn(async () => ({ items: [], idle_after_days: 30 })), keep: vi.fn() },
@@ -41,8 +45,21 @@ describe('SourceDetail', () => {
     expect(w.find('[data-test="source-header"]').exists()).toBe(false)
   })
 
+  it('starts a new source from a service found on the network: the address, a name and the category are filled, and its endpoints are looked for', async () => {
+    net.devices.mockResolvedValueOnce({ devices: [{ mac: 'aa', ip: '192.168.50.20', name: 'Air filter', open_ports: [80], first_seen: '', last_seen: '', approved: true, randomized: false, new: false }] })
+    const { w, model } = mountDetail()
+    await flushPromises()
+    await w.get('[data-test="source-found-use"]').trigger('click')
+    await flushPromises()
+    expect(model.value).toMatchObject({ url: 'http://192.168.50.20', name: 'air-filter', category: 'other' })
+    expect(w.find('[data-test="source-presets"]').exists()).toBe(false)
+    expect(w.find('[data-test="source-discover-panel"]').exists()).toBe(true)
+    expect(sourcesApi.discover).toHaveBeenCalledWith(expect.objectContaining({ url: 'http://192.168.50.20' }))
+  })
+
   it('opens a new source with no read, and a read is added by the owner', async () => {
     const { w } = mountDetail()
+    await w.get('[data-test="source-any"]').trigger('click')
     expect(w.find('[data-test="source-read"]').exists()).toBe(false)
     expect(w.get('[data-test="source-reads-empty"]').text()).toContain('No reads yet')
     await w.get('[data-test="source-read-add"]').trigger('click')
@@ -250,7 +267,7 @@ describe('SourceDetail', () => {
     expect(w.find('[data-test="source-discover-panel"]').exists()).toBe(true)
     const quiet = mountDetail({ current: saved() })
     expect(quiet.w.find('[data-test="source-moved"]').exists()).toBe(false)
-    expect(quiet.w.get('[data-test="source-discover-toggle"]').text()).toBe('Find reads in its API description')
+    expect(quiet.w.get('[data-test="source-discover-toggle"]').text()).toBe('Find reads')
   })
 
   describe('known services (ADR-0146)', () => {
@@ -294,6 +311,7 @@ describe('SourceDetail', () => {
 
     it('sets the category from the Connection section', async () => {
       const { w, model } = mountDetail()
+      await w.get('[data-test="source-any"]').trigger('click')
       await w.get('[data-test="source-category"]').setValue('media')
       expect(model.value.category).toBe('media')
     })

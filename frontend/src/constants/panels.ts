@@ -47,7 +47,33 @@ export const SOURCE_PRESETS_HINT = 'Fills in the address, the sign-in and the re
 export const SOURCE_ANY_TITLE = 'Any HTTP service'
 export const SOURCE_ANY_ABOUT = 'A service on your network or the internet with a JSON API: you fill in its address, sign-in and reads.'
 export const SOURCE_ANY_USE = 'Fill in a service'
-export const SOURCE_CHOOSE_AGAIN = 'Known services'
+export const SOURCE_CHOOSE_AGAIN = 'Other choices'
+/** Web services found on the network (plan http-sources-from-the-network): the first group of a new source's choice. */
+export const FOUND_TITLE = 'Found on your network'
+export const FOUND_HINT = 'Devices on your network that answer on a web port. Pick one: its address is filled in and its endpoints are looked for.'
+export const foundFrom = (scanned: string, heard: string) =>
+  [scanned ? `the last scan ${scanned}` : '', heard ? `Nearby ${heard}` : ''].filter(Boolean).join(' and ').replace(/^./, (c) => `From ${c}`) + (scanned || heard ? '.' : '')
+export const FOUND_LOOK = 'Look again'
+export const FOUND_LOOKING = 'Looking…'
+export const FOUND_LOOK_HINT_OFF = 'Reads the device list again. Switch Nearby on in Network to also ask devices what they are.'
+export const FOUND_EMPTY_TITLE = 'No web services found yet'
+export const FOUND_EMPTY_BODY = 'A network scan lists the ports each device has open, and Nearby hears what devices advertise. Run a scan, then look again.'
+export const FOUND_OPEN_NETWORK = 'Open Network'
+export const FOUND_USE = 'Use'
+export const foundUseLabel = (device: string, address: string) => `Start a source from ${device} at ${address}`
+export const FOUND_ADDED = 'Added'
+export const foundAddedLabel = (name: string) => `Already a source: open ${name}`
+export const FOUND_WEB_SERVICE = 'Web service'
+export const foundUsually = (kind: string) => `Usually ${kind}`
+const FOUND_BY: Record<'scan' | 'nearby' | 'both', string> = { scan: 'the last scan', nearby: 'Nearby', both: 'the last scan and Nearby' }
+export const foundSeenBy = (by: 'scan' | 'nearby' | 'both') => `Found by ${FOUND_BY[by]}`
+export const FOUND_FILTER = 'Filter by name, address or kind'
+export const foundShowAll = (n: number) => `Show all ${n}`
+export const FOUND_SHOW_FEWER = 'Show fewer'
+export const foundCount = (n: number) => (n === 1 ? '1 web service found' : `${n} web services found`)
+/** The Network page's device row: a web port as the start of a source. */
+export const DEVICE_USE_AS_SOURCE = 'Use as a source'
+export const deviceUseAsSourceLabel = (port: number) => `Start an HTTP source from port ${port} of this device`
 /** The headings sources and known services are grouped under, in the order they are shown (the server keeps the same ids). */
 export const SOURCE_CATEGORIES = [
   { id: 'health', label: 'Health & fitness' },
@@ -133,7 +159,7 @@ export const PANEL_REFRESH_CHOICES: readonly { value: PanelRefresh; label: strin
 export const PANEL_SETTINGS = 'Settings'
 export const PANEL_REFRESH_NOW = 'Refresh'
 export const SOURCES_LINE = 'Services your assistant and panels can read.'
-export const SOURCE_READS_EMPTY = 'No reads yet. A read is one address of the service that a panel or the assistant can fetch. Add one with its path from the API documentation of the service, or look for reads in its API description if it has one.'
+export const SOURCE_READS_EMPTY = 'No reads yet. A read is one address of the service that a panel or the assistant can fetch. Press Find reads to look for them, or add one with its path from the service\'s documentation.'
 export const SOURCE_FILTER = 'Find a source'
 export const SOURCE_BACK = 'HTTP sources'
 export const SOURCE_PICK = 'Choose a source on the left to see its connection and reads, or add one.'
@@ -222,8 +248,13 @@ export const panelActionNotNumber = (label: string) => `${label} needs a number.
 export const panelDraftAsks = (labels: string[]) => `asks you for: ${labels.join(', ')}`
 
 // Finding reads in a service's API description (ADR-0099).
-export const SOURCE_DISCOVER = 'Find reads in its API description'
-export const SOURCE_DISCOVER_HINT = 'Looks for an OpenAPI or Swagger description at the usual places (such as /openapi.json) or the path you type. If there is none, add a read by hand from the API docs (a path such as /api/status), press Test and tick the values you want. Nothing is saved until you save the source.'
+export const SOURCE_DISCOVER = 'Find reads'
+export const SOURCE_DISCOVER_HINT = 'Looks for an OpenAPI or Swagger description at the usual places (such as /openapi.json) or the path you type. With none, no path typed and an address on your home network, it asks the paths devices usually answer on (WLED, Shelly, Tasmota, AirGradient, Hue, Netdata and others) and lists those that answer with data; a service on the internet is never asked those. Nothing is saved until you save the source.'
+export const sourceProbeFound = (n: number) => (n === 1 ? 'No API description. 1 usual device path answered with data:' : `No API description. ${n} usual device paths answered with data:`)
+export const SOURCE_PROBE_NONE = 'No API description, and no usual device path answered with data.'
+export const SOURCE_PROBE_LOCKED = 'These answered, but only with a sign-in. Set the sign-in in Connection, then look again:'
+export const SOURCE_PROBE_PARTIAL = 'The device was slow, so not every path was asked.'
+export const SOURCE_PROBE_USUALLY = 'The names say what a path usually is on such a device: press Test on a read to see what this one answers.'
 export const SOURCE_DISCOVER_RUN = 'Look for reads'
 export const SOURCE_DISCOVER_PATH = 'Description path (optional)'
 export const SOURCE_DISCOVER_FILTER = 'Filter'
