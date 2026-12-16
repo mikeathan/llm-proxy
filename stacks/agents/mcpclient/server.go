@@ -42,6 +42,10 @@ const (
 	// AuthExchange trades the sealed key for a short-lived token at a fixed path of the same host, and every read then sends
 	// Authorization: Bearer <token> (Garmin's Personal API, ADR-0146). The token lives in the reader's memory only. Only an HTTP source offers it.
 	AuthExchange AuthKind = "exchange"
+	// AuthSteps signs in by the source's own steps (ADR-0149): requests the owner wrote or a preset filled in, such as an app's email and password
+	// login and the token trades after it. The steps and their plain values live on the source; the sealed value is the owner's named secrets as
+	// one JSON object. Only an HTTP source offers it.
+	AuthSteps AuthKind = "steps"
 )
 
 // Auth is a server's sign-in. Sealed is the value encrypted with the vault (the stack never stores it in the clear); it is never sent to the screen.
@@ -132,6 +136,9 @@ func (s Server) Validate() error {
 	if s.Auth.Kind == AuthQuery {
 		return invalid("an MCP server's key goes in a header: a key in the address would be printed by any error or log line that shows the address")
 	}
+	if s.Auth.Kind == AuthSteps {
+		return invalid("an MCP server signs in with a bearer token or a named header; sign-in steps are for HTTP sources")
+	}
 	if err := s.Auth.Validate(); err != nil {
 		return err
 	}
@@ -214,8 +221,12 @@ func (a Auth) Validate() error {
 		return a.validateNamed()
 	case AuthExchange:
 		return a.validateExchange()
+	case AuthSteps:
+		if a.Header != "" {
+			return invalid("a header name does not go with the %q sign-in: its steps name the headers", AuthSteps)
+		}
 	default:
-		return invalid("the sign-in must be %q, %q, %q, %q, %q or %q", AuthNone, AuthBearer, AuthBasic, AuthHeader, AuthQuery, AuthExchange)
+		return invalid("the sign-in must be %q, %q, %q, %q, %q, %q or %q", AuthNone, AuthBearer, AuthBasic, AuthHeader, AuthQuery, AuthExchange, AuthSteps)
 	}
 	return nil
 }
@@ -290,7 +301,7 @@ func (a Auth) Headers(secret string) (map[string]string, error) {
 
 // NeedsSecret reports whether the sign-in kind carries a value.
 func (a Auth) NeedsSecret() bool {
-	return a.Kind == AuthBearer || a.Kind == AuthBasic || a.Kind == AuthHeader || a.Kind == AuthQuery || a.Kind == AuthExchange
+	return a.Kind == AuthBearer || a.Kind == AuthBasic || a.Kind == AuthHeader || a.Kind == AuthQuery || a.Kind == AuthExchange || a.Kind == AuthSteps
 }
 
 // sameConnection reports whether two entries open the same connection: when it is true a change between them needs no reconnect.

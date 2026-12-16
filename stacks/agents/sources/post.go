@@ -25,9 +25,6 @@ func validateMethod(r Read) error {
 	default:
 		return invalid("a read's method is GET or POST")
 	}
-	if r.From != "" {
-		return invalid("a read that follows another is a GET: its path takes the first read's values, its body is fixed")
-	}
 	if r.Body == "" || len(r.Body) > maxBodyText {
 		return invalid("a POST read needs a body of at most %d characters, such as {\"query\":\"{ series { title } }\"}", maxBodyText)
 	}

@@ -2,7 +2,7 @@ import { computed, ref, toRaw, toValue, type MaybeRefOrGetter, type Ref } from '
 import { DashboardService } from '../../services/dashboard/dashboardService'
 import { useToast } from '../useToast'
 import { usePersistedState } from '../ui/usePersistedState'
-import { addBoard, addCard, visibleLayout, arrangeColumns, arrangementOf, editBoard, resetToShipped, setSpacing as spacingOf, settleLayout, boardsToOffer, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, putBack, removeCardEverywhere, renameBoard, spotsOf, resizeCard, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
+import { addBoard, addCard, visibleLayout, arrangeLayout, arrangementOf, editBoard, resetToShipped, setSpacing as spacingOf, settleLayout, boardsToOffer, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, putBack, removeCardEverywhere, renameBoard, spotsOf, resizeCard, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
 import * as sections from '../../domain/dashboardSections'
 import { HOME_BOARD_ID, LAYOUT_LOAD_FAILED, LAYOUT_SAVE_FAILED } from '../../constants/dashboard'
 import { errorMessage } from '../../utils/errors'
@@ -108,8 +108,8 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
   const add = (card: DashboardPlacement) => edit((l, b) => addCard(l, b, card))
   const pin = (cardId: string) => layout.value && change(pinToHome(layout.value, cardId))
   const pinned = (cardId: string): boolean => (layout.value ? isOnBoard(layout.value, HOME_BOARD_ID, cardId) : false)
-  /** The same columns in every section of the open board; every card keeps its height. */
-  const columnsEverywhere = (widths: readonly number[]) => edit((l, b) => arrangeColumns(l, b, widths))
+  /** Arranges the open board in one choice of the edit bar (rows of columns); every card keeps its height and order, and the cards are dealt out evenly. */
+  const arrangeBoard = (rows: readonly (readonly number[])[]) => edit((l, b) => arrangeLayout(l, b, rows))
   const setSpacing = (spacing: DashboardSpacing) => edit((l, b) => spacingOf(l, b, spacing))
   /** Puts the open board back to how it shipped. A board that did not ship has no shipped arrangement, so nothing changes. */
   const resetBoard = () => edit((l, b) => resetToShipped(l, b))
@@ -147,5 +147,5 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     }
   }
 
-  return { layout, boards, board, arrangement, offeredBoards, loading, error, arrange, arrangeColumns: columnsEverywhere, activeId, load, open, resize, moveTo, moveWithin, addSection, renameSection, removeSection, moveSection, setColumns, remove, removeEverywhere, add, pin, pinned, setSpacing, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
+  return { layout, boards, board, arrangement, offeredBoards, loading, error, arrange, arrangeBoard, activeId, load, open, resize, moveTo, moveWithin, addSection, renameSection, removeSection, moveSection, setColumns, remove, removeEverywhere, add, pin, pinned, setSpacing, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
 }

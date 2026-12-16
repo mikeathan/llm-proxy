@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
-import { childPath } from "../../domain/sources"
+import { childPath, itemPath } from "../../domain/sources"
 import { plainText } from "../../domain/answerExplorer"
 import { EXPLORER_AS_CHART, EXPLORER_AS_LIST, EXPLORER_MORE, explorerMoreLeft, explorerColumnActions } from "../../constants/panels"
 import type { AnswerColumnPick, AnswerTableShape } from "../../types/panels"
@@ -16,7 +16,7 @@ const MAX_CELL = 32
 const shown = ref(PAGE)
 const rows = computed(() => props.list.slice(0, shown.value).map((item) => item as Record<string, unknown>))
 const hidden = computed(() => Math.max(props.list.length - shown.value, 0))
-const cellPath = (i: number, col: string) => childPath(childPath(props.path, i), col)
+const cellPath = (i: number, col: string) => childPath(itemPath(props.path, props.list, i), col)
 const isPicked = (i: number, col: string) => props.picked.includes(cellPath(i, col))
 function toggle(i: number, col: string) {
   const p = cellPath(i, col)

@@ -46,6 +46,9 @@ type HTTPSourceSetting struct {
 	URL     string          `yaml:"url" json:"url"`
 	Enabled bool            `yaml:"enabled" json:"enabled"`
 	Auth    ToolAuthSetting `yaml:"auth,omitempty" json:"auth,omitzero"`
+	// SignIn is the sign-in steps of a source whose auth kind is steps (ADR-0149): no secret, only the secrets' names (their values are sealed
+	// together in Auth.Sealed), the plain values, the steps and the headers every read sends.
+	SignIn *SourceSignInSetting `yaml:"sign_in,omitempty" json:"sign_in,omitempty"`
 	// CertPEM is the one certificate an https service must present (ADR-0111): public text, kept beside the address.
 	CertPEM string              `yaml:"cert_pem,omitempty" json:"cert_pem,omitempty"`
 	Reads   []SourceReadSetting `yaml:"reads,omitempty" json:"reads,omitempty"`
@@ -54,6 +57,56 @@ type HTTPSourceSetting struct {
 	PanelsOnly bool `yaml:"panels_only,omitempty" json:"panels_only,omitempty"`
 	// Category is the heading the screen lists the source under.
 	Category string `yaml:"category,omitempty" json:"category,omitempty"`
+}
+
+// SourceSignInSetting is a source's sign-in steps, as the Agents stack keeps them (sources.SignIn).
+type SourceSignInSetting struct {
+	Secrets []string             `yaml:"secrets" json:"secrets"`
+	Values  []SignInValueSetting `yaml:"values,omitempty" json:"values,omitempty"`
+	Steps   []SignInStepSetting  `yaml:"steps" json:"steps"`
+	Send    []NameValueSetting   `yaml:"send" json:"send"`
+	Limited []int                `yaml:"limited,omitempty" json:"limited,omitempty"`
+}
+
+// SignInValueSetting is a plain value of a sign-in (no secret) and the choices the form offers for it.
+type SignInValueSetting struct {
+	Name    string   `yaml:"name" json:"name"`
+	Value   string   `yaml:"value" json:"value"`
+	Choices []string `yaml:"choices,omitempty" json:"choices,omitempty"`
+}
+
+// SignInStepSetting is one request of a sign-in: its address, how it sends its fields, its headers, the results it keeps and the answers the
+// owner gave words to.
+type SignInStepSetting struct {
+	Name    string                `yaml:"name" json:"name"`
+	Method  string                `yaml:"method" json:"method"`
+	URL     string                `yaml:"url" json:"url"`
+	Body    string                `yaml:"body,omitempty" json:"body,omitempty"`
+	Fields  []NameValueSetting    `yaml:"fields,omitempty" json:"fields,omitempty"`
+	Headers []NameValueSetting    `yaml:"headers,omitempty" json:"headers,omitempty"`
+	Results []SignInResultSetting `yaml:"results" json:"results"`
+	Errors  []SignInErrorSetting  `yaml:"errors,omitempty" json:"errors,omitempty"`
+}
+
+// NameValueSetting is a field or a header of a sign-in step, or a header every read sends.
+type NameValueSetting struct {
+	Name  string `yaml:"name" json:"name"`
+	Value string `yaml:"value" json:"value"`
+}
+
+// SignInResultSetting is a value a step keeps from its answer.
+type SignInResultSetting struct {
+	Name  string `yaml:"name" json:"name"`
+	From  string `yaml:"from,omitempty" json:"from,omitempty"`
+	Path  string `yaml:"path" json:"path"`
+	Plain bool   `yaml:"plain,omitempty" json:"plain,omitempty"`
+}
+
+// SignInErrorSetting is an answer of a step the owner gave words to.
+type SignInErrorSetting struct {
+	Path   string `yaml:"path" json:"path"`
+	Equals string `yaml:"equals" json:"equals"`
+	Says   string `yaml:"says" json:"says"`
 }
 
 // SourceReadSetting is one read of a source: its name, its path under the base address, what it answers and the values picked from it.

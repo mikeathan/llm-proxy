@@ -39,7 +39,48 @@ const (
 	garminTokenPath = "/personalapitoken-service/personal-api/personal-api-key/token"
 	// garminEvery is the least time between two requests for one Garmin read: a watch syncs a few times an hour at most.
 	garminEvery = 15 * 60
+
+	// The Blueair cloud of the air purifiers made since 2023 (the 311i Max / 3350i among them), EU accounts: the app signs in at SAP Gigya with
+	// the account's email and password, trades the session for a short JWT, and trades that at Blueair's own API for the token every read sends.
+	blueairAPI    = "https://hkgmr8v960.execute-api.eu-west-1.amazonaws.com/prod"
+	blueairLogin  = "https://accounts.eu1.gigya.com"
+	blueairAppKey = "3_qRseYzrUJl1VyxvSJANalu_kNgQ83swB1B9uzgms58--5w1ClVNmrFdsDnWVQQCl" // the app's public Gigya key, shipped in the app: not a secret
+	// blueairEvery is the least time between two requests for one Blueair read: the cloud answers 229 or 429 to an app that asks more often.
+	blueairEvery = 5 * 60
+	// blueairStatus is a SenML list of every state and sensor of one purifier.
+	blueairStatus = `{"deviceconfigquery":[{"id":"{Device}","r":{"r":["sensors"]}}],"includestates":true}`
 )
+
+// blueairSignIn is the app's sign-in, as the three steps it takes.
+var blueairSignIn = &sources.SignIn{
+	Secrets: []string{"email", "password"},
+	Values:  []sources.PlainValue{{Name: "app_key", Value: blueairAppKey}},
+	Steps: []sources.SignInStep{
+		{
+			Name: "login", Method: "POST", URL: blueairLogin + "/accounts.login", Body: sources.BodyForm,
+			Fields: []sources.Pair{
+				{Name: "apikey", Value: "{value:app_key}"}, {Name: "loginID", Value: "{secret:email}"},
+				{Name: "password", Value: "{secret:password}"}, {Name: "targetEnv", Value: "mobile"},
+			},
+			Results: []sources.StepResult{{Name: "session_token", Path: "sessionInfo.sessionToken"}, {Name: "session_secret", Path: "sessionInfo.sessionSecret"}},
+			Errors:  []sources.StepError{{Path: "errorCode", Equals: "206001", Says: "Your Blueair account is not fully set up: open the Blueair app, finish setting it up, then test again."}},
+		},
+		{
+			Name: "jwt", Method: "POST", URL: blueairLogin + "/accounts.getJWT", Body: sources.BodyForm,
+			Fields: []sources.Pair{
+				{Name: "oauth_token", Value: "{step:session_token}"}, {Name: "secret", Value: "{step:session_secret}"}, {Name: "targetEnv", Value: "mobile"},
+			},
+			Results: []sources.StepResult{{Name: "id_token", Path: "id_token"}},
+		},
+		{
+			Name: "token", Method: "POST", URL: blueairAPI + "/c/login",
+			Headers: []sources.Pair{{Name: "idtoken", Value: "{step:id_token}"}, {Name: "Authorization", Value: "Bearer {step:id_token}"}},
+			Results: []sources.StepResult{{Name: "access_token", Path: "access_token"}, {Name: "user_id", From: sources.FromClaim, Path: "access_token.username", Plain: true}},
+		},
+	},
+	Send:    []sources.Pair{{Name: "Authorization", Value: "Bearer {step:access_token}"}},
+	Limited: []int{229},
+}
 
 var presets = []preset{
 	{
@@ -66,6 +107,26 @@ var presets = []preset{
 		},
 		Evidence: "developer.garmin.com/gc-developer-program/personal/personal-faq (key, token exchange, 24 h token, pull only); " +
 			"github.com/garmin/connect-personal-api-python auth.py (POST token path, Authorization: ApiKey <key>, bare JWT answer) and client.py (paths, YYYY-MM-DD dates), read 2026-12-15",
+	},
+	{
+		ID: "blueair", Title: "Blueair air purifier",
+		About:   "Your Blueair purifiers from the Blueair cloud (EU accounts): fan speed, mode, filter life, and the air quality they measure (PM2.5, PM10, VOC, temperature, humidity).",
+		KeyHelp: "Sign in with the email and password of your Blueair app account. They are sent only to Blueair's sign-in service, shown next to each.",
+		Note:    "Kept for dashboard panels only, read at most every 5 minutes. The sign-in is kept in memory only. Reads the first purifier on the account: change Device under devices to read another.",
+		Source: sources.Source{
+			Name: "blueair", About: "Blueair: my air purifier and the air quality it measures", URL: blueairAPI, Enabled: true,
+			Auth: mcpclient.Auth{Kind: mcpclient.AuthSteps}, SignIn: blueairSignIn,
+			Every: blueairEvery, PanelsOnly: true, Category: "home",
+			Reads: []sources.Read{
+				{Name: "devices", About: "the purifiers on the account", Path: "/c/registered-devices", Fields: []sources.Field{{Label: "Device", Path: "devices[0].uuid"}}},
+				{Name: "status", About: "every state and sensor of the purifier", From: "devices", Method: sources.MethodPost, Path: "/c/{auth:user_id}/r/initial", Body: blueairStatus},
+				{Name: "air-hour", About: "air quality every 5 minutes over the last hour", From: "devices",
+					Path: "/c/{auth:user_id}/r/telemetry/5m/historical?did={Device}&from={epoch:-1h}&to={epoch:now}&s=pm2_5&s=pm10&s=tVOC&s=t&s=h"},
+			},
+		},
+		Evidence: "github.com/dahlb/blueair_api const.py (AWS_APIKEYS eu: accounts.eu1.gigya.com, hkgmr8v960, eu-west-1; 229 and 429 are rate limits), " +
+			"http_aws_blueair.py (accounts.login and accounts.getJWT form fields, /prod/c/login with idtoken and Bearer, username claim, " +
+			"registered-devices, /r/initial body, telemetry/5m/historical did/from/to/s), util_bootstrap.py (a device's id is uuid), read 2026-12-16",
 	},
 }
 

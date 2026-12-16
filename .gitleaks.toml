@@ -42,3 +42,12 @@ regexes = [
   '''AIza\[a-zA-Z0-9_-\]\{35\}''',
   '''-----BEGIN\\\\s\+''',
 ]
+
+[[allowlists]]
+description = "Public app keys shipped inside vendors' phone apps, used by a service preset to sign in as the app does (ADR-0149): not secrets"
+condition = "AND"
+regexTarget = "match"
+paths = ['''stacks/agents/presets\.go''']
+regexes = [
+  '''3_qRseYzrUJl1VyxvSJANalu_kNgQ83swB1B9uzgms58--5w1ClVNmrFdsDnWVQQCl''',
+]

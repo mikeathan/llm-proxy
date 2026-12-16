@@ -5,14 +5,15 @@ import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import DashboardAddBoard from "./DashboardAddBoard.vue"
 import { useDismissable } from "../../composables/ui/useDismissable"
 import {
-  ADD_CARD_LABEL, ARRANGE_CHOICE_LABEL, ARRANGE_EVERY_SECTION, ARRANGE_SHIPPED, COLUMN_CHOICES, EDITING_BOARD_LABEL, EDIT_HINT, SPACING_LABEL, SPACING_OPTIONS,
+  ADD_CARD_LABEL, ARRANGE_BOARD_LABEL, ARRANGE_CHOICE_LABEL, ARRANGE_SHIPPED, ARRANGEMENTS, EDITING_BOARD_LABEL, EDIT_HINT, SPACING_LABEL, SPACING_OPTIONS,
 } from "../../constants/dashboard"
 import type { DashboardBoardTemplate, DashboardSpacing } from "../../types/dashboard"
 
 // The bar shown while editing the dashboard (Edit in the page head), under the tabs: everything that changes the whole board waits here, so
-// reading shows only the title, Edit and the tabs. Columns arranges every section of the board at once, each choice drawn as the columns it
-// gives (As shipped puts a shipped board back as it came); each card keeps its height and its order. Spacing sets the room between the cards.
-// A phone shows every card full width whatever the columns, so the column choices are left out below the tablet width (As shipped stays). The card list is the slot.
+// reading shows only the title, Edit and the tabs. Layout arranges the whole board at once, each choice drawn as the columns and rows it
+// gives (As shipped puts a shipped board back as it came); each card keeps its height and its order, and the cards are dealt so the columns come out
+// even. Spacing sets the room between the cards.
+// A phone shows every card full width whatever the columns, so the layout choices are left out below the tablet width (As shipped stays). The card list is the slot.
 // What changes one card (move, height, pin, remove) is in that card's own header.
 // `cards` false: the board is one page (ADR-0089), so the columns, spacing, Add card and the shipped arrangement, which only place cards, are left out.
 const props = withDefaults(
@@ -20,7 +21,7 @@ const props = withDefaults(
   { cards: true },
 )
 const emit = defineEmits<{
-  (e: "columns", widths: number[]): void
+  (e: "arrange", rows: number[][]): void
   (e: "shipped"): void
   (e: "spacing", value: DashboardSpacing): void
   (e: "add-board", template?: DashboardBoardTemplate): void
@@ -47,19 +48,21 @@ const CHOICE = "inline-flex h-9 items-center justify-center gap-1 rounded-[var(-
       <p v-if="cards" class="m-0 text-[length:var(--text-micro)] text-muted" data-test="edit-hint">{{ EDIT_HINT }}</p>
     </div>
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div v-if="cards" class="flex items-center gap-2" role="group" :aria-label="ARRANGE_EVERY_SECTION" data-test="arrange-choices">
-        <span class="text-[length:var(--text-small)] text-secondary max-md:hidden">{{ ARRANGE_EVERY_SECTION }}</span>
+      <div v-if="cards" class="flex flex-wrap items-center gap-2" role="group" :aria-label="ARRANGE_BOARD_LABEL" data-test="arrange-choices">
+        <span class="text-[length:var(--text-small)] text-secondary max-md:hidden">{{ ARRANGE_BOARD_LABEL }}</span>
         <button
           v-if="shipped" type="button" :class="[CHOICE, 'font-mono text-[length:var(--text-micro)]', pressed('shipped') ? 'border-accent-brand text-primary' : 'border-hairline']"
           :aria-pressed="pressed('shipped')" data-test="arrange-shipped" @click="emit('shipped')"
         >{{ ARRANGE_SHIPPED }}</button>
         <button
-          v-for="c in COLUMN_CHOICES" :key="c.id" type="button" :class="[CHOICE, 'max-md:hidden', pressed(c.id) ? 'border-accent-brand text-accent-brand' : 'border-hairline']"
-          :aria-pressed="pressed(c.id)" :aria-label="ARRANGE_CHOICE_LABEL(c.label, c.widths)" :title="ARRANGE_CHOICE_LABEL(c.label, c.widths)" :data-test="`arrange-${c.id}`"
-          @click="emit('columns', [...c.widths])"
+          v-for="c in ARRANGEMENTS" :key="c.id" type="button" :class="[CHOICE, 'max-md:hidden', pressed(c.id) ? 'border-accent-brand text-accent-brand' : 'border-hairline']"
+          :aria-pressed="pressed(c.id)" :aria-label="ARRANGE_CHOICE_LABEL(c.label, c.rows)" :title="ARRANGE_CHOICE_LABEL(c.label, c.rows)" :data-test="`arrange-${c.id}`"
+          @click="emit('arrange', c.rows.map((r) => [...r]))"
         >
-          <!-- The choice drawn as what it gives: one bar per column, as wide as the column. -->
-          <span class="flex h-4 w-9 gap-[2px]" aria-hidden="true"><span v-for="(w, i) in c.widths" :key="i" class="rounded-[2px] bg-current opacity-80" :style="{ flex: w }" /></span>
+          <!-- The choice drawn as what it gives: one bar per column, as wide as the column, and one line of bars per row. -->
+          <span class="flex h-4 w-9 flex-col gap-[2px]" aria-hidden="true">
+            <span v-for="(row, r) in c.rows" :key="r" class="flex min-h-0 flex-1 gap-[2px]"><span v-for="(w, i) in row" :key="i" class="rounded-[2px] bg-current opacity-80" :style="{ flex: w }" /></span>
+          </span>
         </button>
       </div>
       <div v-if="cards" class="flex items-center gap-2 text-[length:var(--text-small)] text-secondary">

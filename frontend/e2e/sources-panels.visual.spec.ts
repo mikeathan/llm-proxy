@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
+import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 
 // HTTP sources and dashboard panels (ADR-0097; sources are services with reads, ADR-0098): a panel card on Home drawn from typed pieces, the sources and panels sections of Agents · Tools,
 // and the panel the assistant proposes in the chat. Text from a device is shown as text. The data is invented; the shape is the server's.
@@ -110,6 +110,103 @@ test('a new source starts from a known service and fills in Garmin', async ({ pa
   await expect(page.locator('[data-test="source-date-hint"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'source-preset-garmin', true)
+})
+
+// A cloud service that signs in as its phone app does (ADR-0149): the chooser lists it under Cloud services; picking Blueair asks only for the
+// account, says which host each secret goes to, keeps the three steps folded, and a test shows each step before the read.
+const BLUEAIR_SIGN_IN = {
+  secrets: ['email', 'password'], values: [{ name: 'app_key', value: 'public-app-key' }], limited: [229],
+  steps: [
+    { name: 'login', method: 'POST', url: 'https://accounts.eu1.gigya.com/accounts.login', body: 'form',
+      fields: [{ name: 'apikey', value: '{value:app_key}' }, { name: 'loginID', value: '{secret:email}' }, { name: 'password', value: '{secret:password}' }, { name: 'targetEnv', value: 'mobile' }],
+      results: [{ name: 'session_token', path: 'sessionInfo.sessionToken' }, { name: 'session_secret', path: 'sessionInfo.sessionSecret' }],
+      errors: [{ path: 'errorCode', equals: '206001', says: 'Your Blueair account is not fully set up: open the Blueair app, finish setting it up, then test again.' }] },
+    { name: 'jwt', method: 'POST', url: 'https://accounts.eu1.gigya.com/accounts.getJWT', body: 'form',
+      fields: [{ name: 'oauth_token', value: '{step:session_token}' }, { name: 'secret', value: '{step:session_secret}' }, { name: 'targetEnv', value: 'mobile' }],
+      results: [{ name: 'id_token', path: 'id_token' }] },
+    { name: 'token', method: 'POST', url: 'https://api.example.com/prod/c/login',
+      headers: [{ name: 'idtoken', value: '{step:id_token}' }, { name: 'Authorization', value: 'Bearer {step:id_token}' }],
+      results: [{ name: 'access_token', path: 'access_token' }, { name: 'user_id', from: 'claim', path: 'access_token.username', plain: true }] },
+  ],
+  send: [{ name: 'Authorization', value: 'Bearer {step:access_token}' }],
+}
+const BLUEAIR = {
+  id: 'blueair', title: 'Blueair air purifier', about: 'Your Blueair purifiers from the Blueair cloud (EU accounts): fan speed, mode, filter life, and the air quality they measure.',
+  key_help: 'Sign in with the email and password of your Blueair app account. They are sent only to Blueair\'s sign-in service, shown next to each.', key_url: '',
+  note: 'Kept for dashboard panels only, read at most every 5 minutes. The sign-in is kept in memory only.',
+  entry: { name: 'blueair', about: 'Blueair: my air purifier', url: 'https://api.example.com/prod', host: 'api.example.com', enabled: true, category: 'home',
+    auth_kind: 'steps', has_secret: false, every: 300, panels_only: true, tool: 'source__blueair', sign_in: BLUEAIR_SIGN_IN,
+    reads: [{ name: 'devices', about: 'the purifiers on the account', path: '/c/registered-devices', fields: [{ label: 'Device', path: 'devices[0].uuid' }] }] },
+}
+
+test('a cloud service signs in with steps: the account first, where each secret goes, and a test step by step', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': { ...SOURCES, presets: [GARMIN, BLUEAIR] }, '/panels': PANELS,
+    '/sources/test': { ok: true, read: 'devices', values: [{ label: 'Device', value: 'a1b2c3' }], answer: { devices: [{ uuid: 'a1b2c3', name: 'Bedroom' }] },
+      steps: [{ name: 'login', ok: true, found: ['session_token', 'session_secret'] }, { name: 'jwt', ok: true, found: ['id_token'] }, { name: 'token', ok: true, found: ['access_token', 'user_id'], plain: { user_id: 'u-42' } }] } } })
+  await page.goto('agents/tools?section=sources&source=new')
+  await expect(page.locator('[data-test="source-presets"]')).toContainText('Cloud services')
+  await page.getByRole('button', { name: /Blueair/ }).click()
+  const account = page.locator('[data-test="sign-in-account"]')
+  await expect(account).toContainText('Sent only to accounts.eu1.gigya.com')
+  await expect(page.locator('[data-test="source-preset-key"]')).toHaveCount(0)
+  await expect(page.locator('[data-test="sign-in-steps"]')).toBeHidden()
+  if (info.project.name === 'mobile') {
+    await page.locator('[data-test="sign-in-show-password"]').scrollIntoViewIfNeeded()
+    await expectTapArea(page.locator('[data-test="sign-in-show-password"]'))
+  }
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'source-cloud-account', true)
+  await page.locator('[data-test="sign-in-secret-email"]').fill('me@example.com')
+  await page.locator('[data-test="sign-in-secret-password"]').fill('correct horse')
+  await page.getByRole('button', { name: /How it signs in/ }).click()
+  await expect(page.locator('[data-test="sign-in-step-0"]')).toBeVisible()
+  await page.locator('[data-test="sign-in-step-0"] button[aria-expanded]').first().click()
+  await expect(page.locator('[data-test="sign-in-step-0"] [data-test="sign-in-step-url"]')).toHaveValue('https://accounts.eu1.gigya.com/accounts.login')
+  if (info.project.name === 'mobile') {
+    // A phone moves a step from inside the open card, so its header keeps room for the name.
+    const down = page.locator('[data-test="sign-in-step-0"] [data-test="sign-in-step-moves"] [data-test="sign-in-step-down"]')
+    await down.scrollIntoViewIfNeeded()
+    await expectTapArea(down)
+  }
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'source-cloud-steps', true)
+  await page.locator('[data-test="source-test-all"]').click()
+  await expect(page.locator('[data-test="sign-in-outcome-2"]')).toContainText('u-42')
+  await expect(page.locator('[data-test="sign-in-outcomes"]')).not.toContainText('correct horse')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'source-cloud-test', true)
+})
+
+// An owner-written sign-in (ADR-0149): an address with a {value:} place is no URL to the browser, so no box may hold a native check that
+// would stop Save without a word while its step is folded away. Save sends the steps and the secrets.
+test('an owner-written sign-in with a region in its address saves with the steps folded', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': { ...SOURCES, presets: [] }, '/panels': PANELS } })
+  await page.goto('agents/tools?section=sources&source=new')
+  await page.locator('[data-test="source-any"]').click()
+  await page.locator('[data-test="source-name"]').fill('purifier')
+  await page.locator('[data-test="source-url"]').fill('https://api.example.com')
+  if (info.project.name === 'mobile') await page.locator('[data-test="source-auth-select"]').selectOption('steps')
+  else await page.getByRole('radio', { name: 'Sign-in steps' }).click()
+  const step = page.locator('[data-test="sign-in-step-0"]')
+  await step.locator('[data-test="sign-in-step-url"]').fill('https://accounts.{value:region}.example.com/login')
+  await step.locator('[data-test="sign-in-results"]').getByLabel('Name, row 1').fill('access_token')
+  await step.locator('[data-test="sign-in-results"]').getByLabel('Where, row 1').fill('access_token')
+  await page.locator('[data-test="sign-in-values-add"]').click()
+  await page.locator('[data-test="sign-in-values"]').getByLabel('Name, row 1').fill('region')
+  await page.locator('[data-test="sign-in-values"]').getByLabel('Value, row 1').fill('eu1')
+  await page.getByRole('button', { name: /How it signs in/ }).click()
+  await expect(page.locator('[data-test="sign-in-steps"]')).toBeHidden()
+  await page.locator('[data-test="sign-in-secret-email"]').fill('admin')
+  await page.locator('[data-test="sign-in-secret-password"]').fill('pw')
+  await page.locator('[data-test="source-read-add"]').click()
+  await page.locator('[data-test="source-read-name"]').fill('devices')
+  await page.locator('[data-test="source-read-path"]').fill('/devices')
+  const saved = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/admin/api/sources'))
+  await page.locator('[data-test="source-save"]').click()
+  const body = (await saved).postDataJSON()
+  expect(body).toMatchObject({ auth_kind: 'steps', secrets: { email: 'admin', password: 'pw' } })
+  expect(body.sign_in.steps[0].url).toBe('https://accounts.{value:region}.example.com/login')
+  await expectNoSidewaysScroll(page)
 })
 
 // Web services found on the network (plan http-sources-from-the-network): the chooser lists them first, recognised ones first; a service already

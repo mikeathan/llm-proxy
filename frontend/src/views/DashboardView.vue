@@ -168,7 +168,7 @@ function openFromAddress() {
         :board-name="d.board.value.name"
         :offered="d.offeredBoards.value"
         :at-limit="d.boards.value.length >= MAX_BOARDS"
-        @columns="d.arrangeColumns"
+        @arrange="d.arrangeBoard"
         @shipped="d.resetBoard"
         @spacing="d.setSpacing"
         @add-board="d.addBoardFrom"

@@ -84,3 +84,43 @@ func TestPath_Facts(t *testing.T) {
 		t.Error("the empty path is the whole answer")
 	}
 }
+
+// blueairStates is the shape of a Blueair /r/initial device's states (SenML records), from dahlb/blueair_api's intermediate representation.
+const blueairStates = `{"states":[{"n":"standby","vb":false,"t":1765900000},{"n":"fanspeed","v":37,"t":1765900000},{"n":"filterusage","v":12,"t":1765900000}],"ids":[{"id":7,"on":true}]}`
+
+func TestGet_ItemByName(t *testing.T) {
+	doc := decode(t, blueairStates)
+	cases := []struct {
+		path  string
+		want  any
+		found bool
+	}{
+		{"states[n=fanspeed].v", 37.0, true},
+		{"states[n=standby].vb", false, true},
+		{"states[n=filterusage]", map[string]any{"n": "filterusage", "v": 12.0, "t": 1765900000.0}, true},
+		{"ids[id=7].on", true, true},   // a number matches by its JSON text
+		{"ids[on=true].id", 7.0, true}, // so does a yes/no
+		{"states[n=nothing].v", nil, false},
+		{"states[x=fanspeed].v", nil, false},
+		{"ids[id=7.0].on", nil, false}, // the text must be the number as JSON writes it
+		{"status[n=a]", nil, false},
+	}
+	for _, c := range cases {
+		p, err := Parse(c.path)
+		if err != nil {
+			t.Fatalf("%q: %v", c.path, err)
+		}
+		got, found := p.Get(doc)
+		if found != c.found || (found && !reflect.DeepEqual(got, c.want)) {
+			t.Errorf("%q: got %#v %v, want %#v %v", c.path, got, found, c.want, c.found)
+		}
+	}
+}
+
+func TestParse_RefusesBadItemByName(t *testing.T) {
+	for _, bad := range []string{"a[=x]", "a[n=]", "a[n=x=y]", "a[n.m=x]", "a[ n=x]", "a[n=x ]", "a[n=[x]"} {
+		if _, err := Parse(bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q should be refused, got %v", bad, err)
+		}
+	}
+}

@@ -68,11 +68,12 @@ describe('useDashboard', () => {
     expect(useToast().toasts.value.map((t) => t.type)).toContain('error')
   })
 
-  it('arranges every section of the open board in the same columns, keeps heights, and goes back to shipped', async () => {
+  it('arranges the open board in one choice of columns, keeps heights, and goes back to shipped', async () => {
     const d = await opened(filledHome)
     d.resize('host-health', { rows: 2 })
-    d.arrangeColumns([12])
-    expect(d.board.value?.sections?.map((x) => x.columns)).toEqual([[12], [12]])
+    d.arrangeBoard([[12]])
+    // The untitled sections an old board reads as join into one, so the choice gives one section, not one per wide card.
+    expect(d.board.value?.sections?.map((x) => x.columns)).toEqual([[12]])
     expect(d.board.value?.cards.find((c) => c.id === 'host-health')?.rows).toBe(2)
     expect(d.arrangement.value).toBe('one')
     d.setSpacing('roomy')
@@ -132,7 +133,7 @@ describe('useDashboard', () => {
 
   it('settles a card added to a board that has sections', async () => {
     const d = await opened(filledHome)
-    d.arrangeColumns([6, 6])
+    d.arrangeBoard([[6, 6]])
     d.add({ id: 'radio-findings', cols: 4, rows: 1 })
     expect(d.board.value!.cards.find((c) => c.id === 'radio-findings')).toMatchObject({ section: 'main' })
   })

@@ -184,4 +184,8 @@ Passed:
 2. Curated Garmin panels ("Today", "This week", "Last activity") as usual panels in `templates.go`, from the P0 field names (see the mock).
 3. P5, the key expiry notice.
 4. More presets, each after a real Test (candidates: Oura personal token, Intervals.icu). OAuth-redirect services need their own ADR.
+   - 2026-12-16, Blueair purifier (owner's 311i Max / 3350i): **owner to decide**. It is not a preset: the cloud is unofficial, the sign-in is the app's
+     email and password in three steps on two hosts, and `user_id` comes from a token claim (facts and gaps: `docs/learnings/mcp.md`, 2026-12-16).
+     Options: (a) no code — Home Assistant with `ha_blueair`, then a bearer source on HA's `/api/states/<entity>`; (b) declared sign-in steps,
+     now proposed as ADR-0149 and plan [cloud-service-sign-in.md](cloud-service-sign-in.md) (the owner chose to plan this on 2026-12-16).
 5. After merge and use, harvest: mark ADR-0146 accepted, record the as-built UX in SPEC-003, and archive this plan.

@@ -4,6 +4,6 @@ import type { ChoiceOption } from '../types/ui'
 export const AGENTS_TOOLS_LABEL = 'Tools'
 export const AGENTS_TOOLS_OPTIONS: ChoiceOption[] = [
   { value: 'servers', label: 'MCP servers' },
-  { value: 'sources', label: 'HTTP sources' },
+  { value: 'sources', label: 'Sources' },
   { value: 'panels', label: 'Panels' },
 ]

@@ -95,6 +95,38 @@ test('arranging: a column icon re-flows the board into columns, and As shipped p
   await expect(page.locator('[data-test="arrange-shipped"]')).toHaveAttribute('aria-pressed', 'true')
 })
 
+// The owner's report (2026-12-16): after one column, two columns left every card in the first column. Read the cards, not the columns: the columns
+// were side by side all along, the second one empty. And a layout of rows puts the first two side by side and the rest full width below.
+test('arranging: one column then two spreads the cards again, and two above one wide puts the third card below at full width', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the layout icons are for wide screens')
+  await mockAdminApi(page, { answers: { '/netaudit/overview': OVERVIEW, '/metrics': METRICS, '/dashboard': { boards: [] } } })
+  await page.goto('dashboard?board=host')
+  await expect(page.locator('[data-test="host-health-card"]')).toBeVisible()
+  await page.locator('[data-test="arrange"]').click()
+  const cards = page.locator('[data-test="card-controls"]')
+  expect(await cards.count()).toBeGreaterThanOrEqual(3)
+  await page.locator('[data-test="arrange-one"]').click()
+  await page.locator('[data-test="arrange-two"]').click()
+  await expect(page.locator('[data-test="arrange-two"]')).toHaveAttribute('aria-pressed', 'true')
+  // The cards come in the page column by column, so read where every card is: two left edges, and a card at the top of each.
+  const boxes = await Promise.all((await cards.all()).map((c) => c.boundingBox()))
+  const lefts = [...new Set(boxes.map((box) => Math.round(box!.x)))]
+  expect(lefts).toHaveLength(2)
+  const top = Math.min(...boxes.map((box) => box!.y))
+  expect(lefts.every((x) => boxes.some((box) => Math.round(box!.x) === x && box!.y === top))).toBe(true)
+  await page.locator('[data-test="arrange-two-over-one"]').click()
+  await expect(page.locator('[data-test="arrange-two-over-one"]')).toHaveAttribute('aria-pressed', 'true')
+  // Here the page order is the reading order: the first row's two cards, then the rest. Measure each card's own frame (its controls sit at its right).
+  const frame = (i: number) => cards.nth(i).locator('xpath=ancestor::*[starts-with(@data-test, "card-")][1]').boundingBox()
+  const [x, y, z] = [await frame(0), await frame(1), await frame(2)]
+  expect(x!.y).toBe(y!.y)
+  expect(z!.y).toBeGreaterThan(x!.y)
+  expect(z!.x).toBe(x!.x)
+  expect(z!.width).toBeGreaterThan(x!.width + y!.width) // full width below the two
+  await lookAt(page, testInfo, 'dashboard-arrange-rows', true)
+  await expectNoSidewaysScroll(page)
+})
+
 // Real layout, so happy-dom cannot stand in: making one card taller must not change a card in the next column, and the arrow keys on a grip put a card in another column.
 test('arranging on a wide screen: a taller card never stretches the card in the next column, and the grip keys change the column', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the columns stack on a phone')

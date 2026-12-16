@@ -134,3 +134,32 @@ _None recorded yet._
   gated on `certpin.IsLANHost`, tested with a dialer that routes a public name to the test server (`routedHTTP`). A per-try limit test passed
   with the limit removed until the overall limit was also shortened in the test: check that a timeout test fails without the per-try bound.
   Some devices answer the same JSON for every path; three identical answers mark a catch-all and are dropped. Not run against a real device yet.
+- 2026-12-16 (research only, nothing built): **A Blueair purifier (owner's Blue Pure 311i Max / 3350i) does not fit an HTTP source preset yet.** There is no official
+  Blueair API and no local LAN API; the newer Wi-Fi units talk only to Blueair's cloud. The community library `blueair_api` (dahlb, v2.1.5, 2026-11-25;
+  used by the `ha_blueair` Home Assistant integration) signs in with the owner's **app email and password**, not a key, in three steps across two hosts:
+  Gigya (SAP CDC) `accounts.login` (region host plus the app's own Gigya key, hard-coded per region in the library's `const.py`; not copied here) →
+  `accounts.getJWT` (a JWT of about 5 minutes, single use) → `POST https://<api-id>.execute-api.<aws-region>/prod/c/login` with headers `idtoken` and
+  `Authorization: Bearer` → an access token (refreshed near its `exp`; about 24 h). Reads: `GET /c/registered-devices`; `POST /c/<user_id>/r/initial`
+  with a JSON body naming the device uuid (states such as `fanspeed`, `standby`, `filterusage`); `GET /c/<user_id>/r/telemetry/5m/historical`
+  (`pm1`, `pm2_5`, `pm10`, `tVOC`, `t`, `h`). Writes are `POST /c/<uuid>/a/<name>` with `{"n":…,"v"|"vb":…}`. Gaps against ADR-0146: the
+  `exchange` sign-in trades a key on the **same host** in one step, here it is a password and three steps on two hosts; `user_id` comes from a token
+  claim, not from a read (ADR-0110 chains only read values); and the flow is unofficial (ADR-0146 turned down the unofficial Garmin login on that
+  ground). The 311i Max and 3350i take this cloud path: `ha_blueair`'s README lists them under "Current (AWS) models"
+  (legacy is only Classic 280i/290i/480i/680i and Sense+), and ha_blueair#390 shows a 311i Max's traffic through `http_aws_blueair` and AWS IoT shadow
+  topics; the library itself does not route by model (the caller picks `get_aws_devices` or `get_devices`). Route that works today: Home Assistant with `ha_blueair` and a long-lived token as a bearer source on port 8123 (already
+  recognised by `foundServices.ts`). Sources: github.com/dahlb/blueair_api (`http_aws_blueair.py`, `const.py`, `device_aws.py`), github.com/dahlb/ha_blueair.
+- 2026-12-16 (research, follow-up): **blueair.readthedocs.io documents a different, older library** (`blueair` 1.0.0, thedjinn/blueair-py, MIT): the
+  legacy `api.blueair.io` API (home-host lookup, Basic login, `X-AUTH-TOKEN`), tested only on a Classic 280i. It does not reach a 311i Max. In dahlb's
+  `blueair_api` (MIT, Python ≥3.14, aiohttp + aiomqtt) MQTT is optional: `device_aws.refresh()` polls REST only (`/r/initial` + 5-minute telemetry). Two
+  more gaps for an HTTP source: `/r/initial` states are a SenML list (`[{"n":"fanspeed","v":37,"t":…}]`, latest by `t`), and `pick` paths have no
+  "the item whose n is X" selector (`stacks/agents/pick/pick.go`: closed grammar, no filters), so a field cannot name a state by its name; the
+  telemetry read wants `from`/`to` in epoch seconds, while date places give `YYYY-MM-DD`. The library also writes to the account on a Gigya
+  "pending registration" answer (`setAccountInfo` + `finalizeRegistration`, since 2026-09-22): a copied flow must not do that silently.
+- **2026-12-16 — Sign-in steps built (ADR-0149, S1-S5): what bit.** (1) The EU Blueair API is `hkgmr8v960.execute-api.eu-west-1.amazonaws.com`
+  (`const.py` `AWS_APIKEYS`), not eu-central-1 as remembered: read the vendor's constants, never recall them. (2) gitleaks v8 joins an
+  allowlist's `paths` and `regexes` with OR unless `condition = "AND"` (`.gitleaks.toml`), which would allow every secret in the file.
+  (3) A JSON body holds `{...}` of its own: a chain's body place is `\{([^{}"\[\]:,/?&=#\\ ]{1,60})\}` (`sources/chain.go`), so
+  `{"r":["sensors"]}` is never taken for one. (4) An epoch place must be filled after the cache key is taken (`fillEpochs` in `Fetch`, not
+  in `Read`), or every refresh misses the cache. (5) Gigya answers HTTP 200 with `errorCode` in the body: a step fails on a missing result
+  whatever the status, and the owner's `errors` words match a body value. (6) The library sends login as aiohttp form data; the preset sends
+  urlencoded: unproven until the owner's real Test (handoff `cloud-service-sign-in-handoff-2026-12-16.md`).

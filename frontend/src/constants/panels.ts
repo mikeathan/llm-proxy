@@ -2,7 +2,7 @@ import type { DashboardCardSize, DashboardCols } from '../types/dashboard'
 import type { PanelRefresh, PanelsLayout, SourceAuthKind, SourceCategory } from '../types/panels'
 
 // Words of the HTTP sources and panels sections on Agents · Tools, and of a panel card (plans sources-and-panels, services-and-panel-fixes).
-export const SOURCES_TITLE = 'HTTP sources'
+export const SOURCES_TITLE = 'Sources'
 /** Long text on a card stops after this many characters until the owner presses Show all. */
 export const PIECE_TEXT_CLAMP = 280
 export const PIECE_SHOW_ALL = 'Show all'
@@ -17,7 +17,7 @@ export const CHART_NO_POINTS = 'Nothing to show.'
 export const chartLabel = (title: string, count: number, first: string, firstAt: string, last: string, lastAt: string) => `${title}: ${count} points, from ${first} at ${firstAt} to ${last} at ${lastAt}`
 export const SOURCES_INTRO =
   'A service the assistant and your panels can read, such as a media server or a Pi-hole: add its address and key once, then the reads you allow. Each source becomes one tool that makes only those reads without asking; the model picks a read but cannot change an address or request.'
-export const SOURCES_OFF_TITLE = 'HTTP sources are switched off'
+export const SOURCES_OFF_TITLE = 'Sources are switched off'
 export const SOURCES_OFF_BODY = 'Saved sources are kept, but no chat or panel can read them until the module is on.'
 export const SOURCE_ADD = 'Add a source'
 export const SOURCE_SAVE_ADD = 'Add source'
@@ -35,16 +35,16 @@ export const SOURCE_FIELD_ABOUT_HINT = 'One line the assistant reads to know whe
 export const SOURCE_FIELD_URL = 'Address'
 export const SOURCE_FIELD_URL_HINT = 'The service itself, such as http://192.168.50.10:8096: no path to a read and no query. Each read below adds its path.'
 export const SOURCE_AUTH_LABEL = 'Sign-in'
-export const SOURCE_AUTH_LABELS: Record<SourceAuthKind, string> = { none: 'None', bearer: 'Bearer token', basic: 'Password', header: 'Named header', query: 'Key in the address', exchange: 'Key for a token' }
+export const SOURCE_AUTH_LABELS: Record<SourceAuthKind, string> = { none: 'None', bearer: 'Bearer token', basic: 'Password', header: 'Named header', query: 'Key in the address', exchange: 'Key for a token', steps: 'Sign-in steps' }
 /** The exchange sign-in (ADR-0146): the key is traded for a short-lived token at a path of the same service. */
 export const SOURCE_FIELD_TOKEN_PATH = 'Token path'
 export const SOURCE_FIELD_TOKEN_SCHEME = 'Scheme'
 export const SOURCE_TOKEN_HINT = 'The key is sent once to this path of the same address (a POST, with Authorization: scheme and key) and traded for a token that every read then carries. The token is kept in memory only and traded again before it ends.'
 /** Known services (ADR-0146): a gallery a new source can start from. */
-export const SOURCE_PRESETS_LABEL = 'Start from a known service'
-export const SOURCE_PRESETS_HINT = 'Fills in the address, the sign-in and the reads. You paste your own key, press Test and save.'
+export const SOURCE_PRESETS_LABEL = 'Cloud services'
+export const SOURCE_PRESETS_HINT = 'Fills in the address, the sign-in and the reads. You sign in with your own key or account, press Test and save.'
 /** The add screen's own choice: any service, typed in by hand. */
-export const SOURCE_ANY_TITLE = 'Any HTTP service'
+export const SOURCE_ANY_TITLE = 'Your own address'
 export const SOURCE_ANY_ABOUT = 'A service on your network or the internet with a JSON API: you fill in its address, sign-in and reads.'
 export const SOURCE_ANY_USE = 'Fill in a service'
 export const SOURCE_CHOOSE_AGAIN = 'Other choices'
@@ -73,7 +73,7 @@ export const FOUND_SHOW_FEWER = 'Show fewer'
 export const foundCount = (n: number) => (n === 1 ? '1 web service found' : `${n} web services found`)
 /** The Network page's device row: a web port as the start of a source. */
 export const DEVICE_USE_AS_SOURCE = 'Use as a source'
-export const deviceUseAsSourceLabel = (port: number) => `Start an HTTP source from port ${port} of this device`
+export const deviceUseAsSourceLabel = (port: number) => `Start a source from port ${port} of this device`
 /** The headings sources and known services are grouped under, in the order they are shown (the server keeps the same ids). */
 export const SOURCE_CATEGORIES = [
   { id: 'health', label: 'Health & fitness' },
@@ -161,7 +161,7 @@ export const PANEL_REFRESH_NOW = 'Refresh'
 export const SOURCES_LINE = 'Services your assistant and panels can read.'
 export const SOURCE_READS_EMPTY = 'No reads yet. A read is one address of the service that a panel or the assistant can fetch. Press Find reads to look for them, or add one with its path from the service\'s documentation.'
 export const SOURCE_FILTER = 'Find a source'
-export const SOURCE_BACK = 'HTTP sources'
+export const SOURCE_BACK = 'Sources'
 export const SOURCE_PICK = 'Choose a source on the left to see its connection and reads, or add one.'
 export const SOURCE_CONNECTION = 'Connection'
 export const SOURCE_DISCARD = 'Discard changes'
@@ -170,7 +170,7 @@ export const SOURCE_TURN_OFF = 'Turn off'
 export const SOURCE_TURN_ON = 'Turn on'
 /** The Connection section folded to one line: where the source is and how it signs in. */
 export const connectionSummary = (f: { url: string; auth_kind: string; auth_header: string; cert_pem: string }, hasKey: boolean): string => {
-  const how = f.auth_kind === 'none' ? 'No sign-in' : `${f.auth_kind === 'header' ? `${f.auth_header || 'Header'} key` : f.auth_kind === 'query' ? `Key in ${f.auth_header || 'the address'}` : f.auth_kind === 'basic' ? 'User and password' : f.auth_kind === 'exchange' ? 'Key traded for a token' : 'Bearer key'}${hasKey ? ' saved' : ''}`
+  const how = f.auth_kind === 'none' ? 'No sign-in' : `${f.auth_kind === 'header' ? `${f.auth_header || 'Header'} key` : f.auth_kind === 'query' ? `Key in ${f.auth_header || 'the address'}` : f.auth_kind === 'basic' ? 'User and password' : f.auth_kind === 'exchange' ? 'Key traded for a token' : f.auth_kind === 'steps' ? 'Signs in with steps' : 'Bearer key'}${hasKey ? (f.auth_kind === 'steps' ? ', account saved' : ' saved') : ''}`
   return /^https:/i.test(f.url.trim()) && f.cert_pem.trim() ? `${how}, certificate trusted` : how
 }
 /** A source's certificate (ADR-0111): the one an https service must present, trusted by its fingerprint. */

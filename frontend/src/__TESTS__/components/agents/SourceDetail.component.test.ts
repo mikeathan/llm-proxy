@@ -231,6 +231,19 @@ describe('SourceDetail', () => {
     expect(w.find('[data-test="source-read-body"]').exists()).toBe(false)
   })
 
+  it('a read that follows another may be a POST: its value goes in the body (ADR-0149)', async () => {
+    const reads = [
+      { name: 'devices', from: '', path: '/devices', about: '', method: 'GET' as const, body: '', fields: [{ label: 'Device', path: 'devices[0].uuid' }] },
+      { name: 'status', from: 'devices', path: '/status', about: '', method: 'GET' as const, body: '', fields: [] },
+    ]
+    const { w, model } = mountDetail({ current: saved({ reads }), form: { reads } })
+    await w.findAll('[data-test="source-read-tab"]')[1]!.trigger('click')
+    const select = w.findAll('[data-test="source-read-method-select"]').slice(-1)[0]!
+    expect(select.attributes('disabled')).toBeUndefined()
+    await select.setValue('POST')
+    expect(model.value.reads[1]!.method).toBe('POST')
+  })
+
   it('links a saved source to the panel builder, and says to save first while the form has unsaved changes', () => {
     const { w } = mountDetail({ current: saved() })
     const link = w.get('[data-test="source-make-panel"]').getComponent(RouterLinkStub)
@@ -332,6 +345,88 @@ describe('SourceDetail', () => {
     it('says when the key ends within a day', () => {
       const { w } = mountDetail({ current: saved({ auth_kind: 'exchange', token_path: '/t', token_scheme: 'ApiKey', key_ends_soon: true }) })
       expect(w.get('[data-test="source-key-ends-soon"]').text()).toContain('ends within a day')
+    })
+  })
+
+  describe('a cloud service that signs in with steps (ADR-0149)', () => {
+    const signIn = {
+      secrets: ['email', 'password'],
+      values: [{ name: 'app_key', value: 'app-1' }],
+      steps: [
+        { name: 'login', method: 'POST' as const, url: 'https://accounts.eu1.gigya.com/accounts.login', body: 'form' as const,
+          fields: [{ name: 'loginID', value: '{secret:email}' }, { name: 'password', value: '{secret:password}' }], results: [{ name: 'session', path: 'sessionInfo.sessionToken' }] },
+        { name: 'token', method: 'POST' as const, url: 'https://api.example.com/prod/c/login', headers: [{ name: 'idtoken', value: '{step:session}' }],
+          results: [{ name: 'access_token', path: 'access_token' }, { name: 'user_id', from: 'claim' as const, path: 'access_token.username', plain: true }] },
+      ],
+      send: [{ name: 'Authorization', value: 'Bearer {step:access_token}' }],
+    }
+    const blueair: SourcePreset = {
+      id: 'blueair', title: 'Blueair air purifier', about: 'Your purifiers', key_help: 'Sign in with your Blueair app account.', key_url: '',
+      entry: saved({ name: 'blueair', url: 'https://api.example.com/prod', host: 'api.example.com', auth_kind: 'steps', auth_header: undefined, has_secret: false, sign_in: signIn, every: 300, panels_only: true, reads: [{ name: 'devices', path: '/c/registered-devices' }], tool: 'source__blueair' }),
+    }
+
+    it('starts from a cloud service: asks only for the account, says where each secret goes, and folds the steps away', async () => {
+      const { w, model } = mountDetail({ presets: [blueair] })
+      expect(w.get('[data-test="source-presets"]').text()).toContain('Cloud services')
+      await w.get('[data-test="source-preset-use"]').trigger('click')
+      expect(model.value).toMatchObject({ auth_kind: 'steps', sign_in: signIn, secrets: {} })
+      expect(w.find('[data-test="source-preset-key"]').exists()).toBe(false)
+      const account = w.get('[data-test="sign-in-account"]')
+      // No native email check (a user name is no email) and nothing the browser fills from, or saves as, this site's own login.
+      expect(account.get('[data-test="sign-in-secret-email"]').attributes()).toMatchObject({ type: 'text', inputmode: 'email', autocomplete: 'off' })
+      expect(account.get('[data-test="sign-in-secret-password"]').attributes()).toMatchObject({ type: 'password', autocomplete: 'new-password' })
+      expect(account.text()).toContain('Sent only to accounts.eu1.gigya.com')
+      const how = w.findAll('[data-test="source-sign-in"] button[aria-expanded]').find((b) => b.text().includes('How it signs in'))!
+      expect(how.attributes('aria-expanded')).toBe('false')
+      expect(how.text()).toContain('2 steps · accounts.eu1.gigya.com')
+      await w.get('[data-test="sign-in-show-password"]').trigger('click')
+      expect(w.get('[data-test="sign-in-secret-password"]').attributes('type')).toBe('text')
+    })
+
+    it('needs both secrets before a test, and keeps them out of the steps', async () => {
+      const { w, model } = mountDetail({ presets: [blueair] })
+      await w.get('[data-test="source-preset-use"]').trigger('click')
+      expect(w.get('[data-test="source-test-all"]').attributes('disabled')).toBeDefined()
+      await w.get('[data-test="sign-in-secret-email"]').setValue('me@example.com')
+      await w.get('[data-test="sign-in-secret-password"]').setValue('pw')
+      expect(model.value.secrets).toEqual({ email: 'me@example.com', password: 'pw' })
+      expect(JSON.stringify(model.value.sign_in)).not.toContain('pw')
+      expect(w.get('[data-test="source-test-all"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('a saved account is kept until a step sends a secret somewhere new', async () => {
+      const current = saved({ auth_kind: 'steps', auth_header: undefined, sign_in: signIn, has_secret: true })
+      const { w } = mountDetail({ current })
+      expect(w.get('[data-test="sign-in-account"]').text()).toContain('keep the stored ones')
+      const moved = formOf(current)
+      moved.sign_in!.steps[0]!.url = 'https://evil.example/login'
+      const again = mountDetail({ current, form: { sign_in: moved.sign_in } })
+      expect(again.w.get('[data-test="sign-in-account"]').text()).toContain('type them all again')
+    })
+
+    it('edits the steps: adds one up to four, moves one up, and says why Add stops', async () => {
+      const { w, model } = mountDetail({ form: { name: 'x', url: 'https://api.example.com', auth_kind: 'steps', sign_in: signIn, secrets: {} } })
+      await w.findAll('[data-test="source-sign-in"] button[aria-expanded]').find((b) => b.text().includes('How it signs in'))!.trigger('click')
+      await w.get('[data-test="sign-in-add-step"]').trigger('click')
+      await w.get('[data-test="sign-in-add-step"]').trigger('click')
+      expect(model.value.sign_in!.steps).toHaveLength(4)
+      expect(w.get('[data-test="sign-in-add-step"]').attributes('disabled')).toBeDefined()
+      expect(w.get('[data-test="sign-in-steps-full"]').text()).toContain('at most 4')
+      await w.get('[data-test="sign-in-step-1"] [data-test="sign-in-step-up"]').trigger('click')
+      expect(model.value.sign_in!.steps.map((s) => s.name)).toEqual(['token', 'login', 'step-3', 'step-4'])
+    })
+
+    it('shows each step of a test: what worked, what it kept, plain values only', () => {
+      const test: SourceTestAnswer = { ok: false, read: 'devices', problem: 'the service did not accept the sign-in', steps: [
+        { name: 'login', ok: true, found: ['session'] },
+        { name: 'token', ok: false, error: 'the service did not accept the sign-in' },
+      ] }
+      const { w } = mountDetail({ current: saved({ auth_kind: 'steps', sign_in: signIn, reads: [{ name: 'devices', path: '/c/registered-devices' }] }), test, testedRead: 'devices' })
+      const rows = w.findAll('[data-test^="sign-in-outcome-"]')
+      expect(rows).toHaveLength(2)
+      expect(rows[0]!.text()).toContain('Kept session')
+      expect(rows[1]!.attributes('data-ok')).toBe('false')
+      expect(rows[1]!.text()).toContain('did not accept')
     })
   })
 })

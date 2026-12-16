@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
 )
@@ -22,14 +23,17 @@ func TestPresets_AreValidSourcesWithEvidenceAndNoKey(t *testing.T) {
 		if err := p.Source.Validate(); err != nil {
 			t.Errorf("%s: %v", p.ID, err)
 		}
-		if p.Evidence == "" || p.KeyURL == "" || !strings.HasPrefix(p.KeyURL, "https://") {
+		// A sign-in with steps takes the app's own account, so it has no key page.
+		keyPage := p.Source.Auth.Kind == mcpclient.AuthSteps || strings.HasPrefix(p.KeyURL, "https://")
+		if p.Evidence == "" || !keyPage {
 			t.Errorf("%s: evidence %q, key page %q", p.ID, p.Evidence, p.KeyURL)
 		}
 		if p.Source.Auth.Sealed != "" {
 			t.Errorf("%s holds a key", p.ID)
 		}
 		for _, rd := range p.Source.Reads {
-			if len(rd.Fields) > 0 {
+			// The one exception: a value a later read of the preset is chained on, read from the code that consumes the answer (Evidence).
+			if len(rd.Fields) > 0 && !feedsAChain(p.Source, rd) {
 				t.Errorf("%s read %s picks values before a real answer was seen", p.ID, rd.Name)
 			}
 		}
@@ -110,4 +114,18 @@ func TestProposeSource_CannotDraftAnExchangeSignIn(t *testing.T) {
 	if err != nil || !res.IsError || res.Card.Kind != "" {
 		t.Fatalf("an exchange draft was accepted: %v %+v", err, res)
 	}
+}
+
+// feedsAChain reports whether every value rd picks fills a place in a read that follows it.
+func feedsAChain(s sources.Source, rd sources.Read) bool {
+	for _, f := range rd.Fields {
+		used := false
+		for _, o := range s.Reads {
+			used = used || (o.From == rd.Name && strings.Contains(o.Path+o.Body, "{"+f.Label+"}"))
+		}
+		if !used {
+			return false
+		}
+	}
+	return true
 }

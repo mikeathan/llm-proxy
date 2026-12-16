@@ -96,6 +96,8 @@ type Source struct {
 	URL     string         `json:"url"`
 	Enabled bool           `json:"enabled"`
 	Auth    mcpclient.Auth `json:"auth,omitzero"`
+	// SignIn is the sign-in steps of a source whose Auth.Kind is steps (ADR-0149, steps.go); nil for any other.
+	SignIn *SignIn `json:"sign_in,omitempty"`
 	// CertPEM is the one certificate an https service must present (cert.go); empty trusts the certificates the system trusts.
 	CertPEM string `json:"cert_pem,omitempty"`
 	Reads   []Read `json:"reads,omitempty"`
@@ -159,6 +161,9 @@ func (s Source) Validate() error {
 		return err
 	}
 	if err := validateReads(base, s.Reads); err != nil {
+		return err
+	}
+	if err := s.validateSignIn(base); err != nil {
 		return err
 	}
 	return s.checkKeyParam()
@@ -274,7 +279,7 @@ func validateReads(base *url.URL, reads []Read) error {
 		if err := validateDates(r); err != nil {
 			return err
 		}
-		labels := places(withoutDates(r.Path))
+		labels := places(r)
 		if err := validateChain(reads, r, labels); err != nil {
 			return err
 		}
@@ -360,8 +365,8 @@ func validateFields(fields []Field) error {
 		if f.Label == "" || utf8.RuneCountInString(f.Label) > maxLabelLen {
 			return invalid("a value needs a label of 1 to %d characters", maxLabelLen)
 		}
-		if strings.HasPrefix(f.Label, datePrefix) {
-			return invalid("a value's label must not start with %q: that names a date in a read's path", datePrefix)
+		if readerLabel(f.Label) {
+			return invalid("a value's label must not start with %s: those name the reader's own places (a date, a time, a sign-in value)", strings.Join(placePrefixes, ", "))
 		}
 		if strings.HasPrefix(f.Path, "/") {
 			return invalid("the value %q has a path that looks like an address: a value is a path inside the answer, such as MovieCount; put %s in a read's path", f.Label, cutText(f.Path, 60))
@@ -576,6 +581,8 @@ type Reader struct {
 
 	// tokens are the exchange sign-in's traded tokens (exchange.go), in memory only.
 	tokens *tokens
+	// sessions are the sign-in steps' results and rate-limit holds (steps_run.go), in memory only.
+	sessions *sessions
 }
 
 type cached struct {
@@ -588,17 +595,18 @@ func NewReader(h stacksdk.HTTP, open Opener, now func() time.Time) *Reader {
 	if now == nil {
 		now = time.Now
 	}
-	return &Reader{http: h, open: open, now: now, retryAfter: retryPause, cache: map[string]cached{}, locks: map[string]*sync.Mutex{}, outcomes: map[string]outcome{}, worked: map[string]string{}, clients: map[string]*kept{}, tokens: newTokens()}
+	return &Reader{http: h, open: open, now: now, retryAfter: retryPause, cache: map[string]cached{}, locks: map[string]*sync.Mutex{}, outcomes: map[string]outcome{}, worked: map[string]string{}, clients: map[string]*kept{}, tokens: newTokens(), sessions: newSessions()}
 }
 
 // cacheKey changes whenever anything that shapes the request or the reading changes, so an edited source is read afresh.
 func cacheKey(s Source, rd Read) string {
 	b, _ := json.Marshal(struct {
-		URL  string
-		Auth mcpclient.Auth
-		Cert string
-		Read Read
-	}{s.URL, s.Auth, s.CertPEM, rd})
+		URL    string
+		Auth   mcpclient.Auth
+		SignIn *SignIn
+		Cert   string
+		Read   Read
+	}{s.URL, s.Auth, s.SignIn, s.CertPEM, rd})
 	return string(b)
 }
 
@@ -665,13 +673,13 @@ func (r *Reader) Forget(keep []Source) {
 		}
 	}
 	r.forgetClients(keep)
-	names := map[string]bool{}
+	names, steps := map[string]bool{}, map[string]bool{}
 	for _, s := range keep {
-		if s.Auth.Kind == mcpclient.AuthExchange {
-			names[s.Name] = true
-		}
+		names[s.Name] = s.Auth.Kind == mcpclient.AuthExchange
+		steps[s.Name] = s.Auth.Kind == mcpclient.AuthSteps
 	}
 	r.tokens.keep(names)
+	r.sessions.keep(steps)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	dropMissing(r.outcomes, slots)
@@ -697,6 +705,11 @@ func (r *Reader) Fetch(ctx context.Context, s Source, rd Read) (Reading, error) 
 		if rd, err = resolve(s, rd, func(from Read) (Reading, error) { return r.Fetch(ctx, s, from) }); err != nil {
 			return Reading{}, err
 		}
+	}
+	rd = fillEpochs(rd, r.now())
+	rd, err := r.withSignIn(ctx, s, rd)
+	if err != nil {
+		return Reading{}, err
 	}
 	addr, err := s.Address(rd)
 	if err != nil {
@@ -765,15 +778,7 @@ func (r *Reader) get(ctx context.Context, s Source, sh shot, addr string) (any, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	raw, status, contentType, err := r.sendOrRetry(ctx, s, si, sh, addr, maxBodyBytes)
-	if err == nil && status == http.StatusUnauthorized && s.Auth.Kind == mcpclient.AuthExchange {
-		// The token was revoked or ended early: trade the key once more and repeat the read once. A second 401 is the answer.
-		r.forgetToken(s)
-		if si, err = r.headers(ctx, s); err != nil {
-			return nil, err
-		}
-		raw, status, contentType, err = r.send(ctx, s, si, sh, addr, maxBodyBytes)
-	}
+	raw, status, contentType, err := r.sendSignedIn(ctx, s, si, sh, addr)
 	switch {
 	case errors.Is(err, errOverLimit):
 		return nil, ErrTooLarge
@@ -790,6 +795,23 @@ func (r *Reader) get(ctx context.Context, s Source, sh shot, addr string) (any, 
 		return nil, ErrWebPage
 	}
 	return stacksdk.CleanText(string(raw), maxRawBytes), nil
+}
+
+// sendSignedIn is sendOrRetry, then once more with a fresh sign-in after a 401 (the token was revoked or ended early; a second 401 is the
+// answer). A steps source that is told to slow down is held until its floor has passed.
+func (r *Reader) sendSignedIn(ctx context.Context, s Source, si signIn, sh shot, addr string) ([]byte, int, string, error) {
+	raw, status, contentType, err := r.sendOrRetry(ctx, s, si, sh, addr, maxBodyBytes)
+	if err == nil && status == http.StatusUnauthorized && r.forgetSignIn(s) {
+		if si, err = r.headers(ctx, s); err != nil {
+			return nil, 0, "", err
+		}
+		raw, status, contentType, err = r.send(ctx, s, si, sh, addr, maxBodyBytes)
+	}
+	if err == nil && s.Auth.Kind == mcpclient.AuthSteps && limited(s, status) {
+		r.hold(s)
+		return nil, 0, "", ErrLimited
+	}
+	return raw, status, contentType, err
 }
 
 // sendOrRetry is send with one more try after a blip: a dropped or refused connection, or a 502, 503 or 504 (a server that is restarting or briefly
@@ -895,7 +917,23 @@ func (si signIn) withKey(addr string) string {
 	return addr + sep + url.QueryEscape(si.param) + "=" + url.QueryEscape(si.value)
 }
 
+// forgetSignIn drops what a source signed in with, so its next request signs in afresh; false for a sign-in that keeps nothing.
+func (r *Reader) forgetSignIn(s Source) bool {
+	switch s.Auth.Kind {
+	case mcpclient.AuthExchange:
+		r.forgetToken(s)
+	case mcpclient.AuthSteps:
+		r.forgetSession(s)
+	default:
+		return false
+	}
+	return true
+}
+
 func (r *Reader) headers(ctx context.Context, s Source) (signIn, error) {
+	if s.Auth.Kind == mcpclient.AuthSteps {
+		return r.stepHeaders(ctx, s)
+	}
 	secret := ""
 	if s.Auth.NeedsSecret() {
 		if s.Auth.Sealed == "" {

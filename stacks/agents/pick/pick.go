@@ -1,6 +1,7 @@
-// Package pick reads one value out of a decoded JSON answer by a short path: keys separated by dots, [n] for an item of a list and [*] for
-// every item. It is the only way a source's fields and a panel's pieces say what to show, so the grammar stays closed: no expressions, no
-// filters, nothing that runs.
+// Package pick reads one value out of a decoded JSON answer by a short path: keys separated by dots, [n] for an item of a list, [*] for
+// every item and [key=text] for the first item whose key holds that text (a list of named records, such as SenML's {"n":"fanspeed","v":37};
+// ADR-0149). It is the only way a source's fields and a panel's pieces say what to show, so the grammar stays closed: no expressions, no
+// filters beyond that one equality, nothing that runs.
 package pick
 
 import (
@@ -27,12 +28,15 @@ const (
 	stepKey stepKind = iota
 	stepIndex
 	stepAll
+	stepMatch
 )
 
 type step struct {
 	kind  stepKind
 	key   string
 	index int
+	// text is what a [key=text] step looks for, compared with the item's value as JSON writes it.
+	text string
 }
 
 // Path is a parsed path. The zero Path is the whole answer.
@@ -107,7 +111,7 @@ func next(rest string, first bool) (step, string, error) {
 	return step{kind: stepKey, key: rest[:end]}, rest[end:], nil
 }
 
-// bracket reads [n] or [*].
+// bracket reads [n], [*] or [key=text].
 func bracket(rest string) (step, string, error) {
 	end := strings.IndexByte(rest, ']')
 	if end < 0 {
@@ -117,11 +121,52 @@ func bracket(rest string) (step, string, error) {
 	if inner == "*" {
 		return step{kind: stepAll}, rest[end+1:], nil
 	}
+	if key, text, ok := strings.Cut(inner, "="); ok {
+		s, err := match(key, text)
+		return s, rest[end+1:], err
+	}
 	n, err := strconv.Atoi(inner)
 	if err != nil || n < 0 || n > MaxIndex || strings.TrimSpace(inner) != inner || (len(inner) > 1 && inner[0] == '0') {
 		return step{}, "", invalid("[%s] must be a list position from 0 to %d, or *", inner, MaxIndex)
 	}
 	return step{kind: stepIndex, index: n}, rest[end+1:], nil
+}
+
+// match reads the inside of [key=text]: neither empty, no spaces at their ends, no [ ] = in either and no dot in the key (the text may hold
+// one: pm2.5, 0.5).
+func match(key, text string) (step, error) {
+	plain := func(t, not string) bool { return t != "" && strings.TrimSpace(t) == t && !strings.ContainsAny(t, not) }
+	if !plain(key, ".[]=") || !plain(text, "[]=") {
+		return step{}, invalid("[%s=%s] must be a key and the text an item holds there, such as [n=fanspeed]", key, text)
+	}
+	return step{kind: stepMatch, key: key, text: text}, nil
+}
+
+// holds reports whether v, read from JSON, is written as text: a string as itself, a number as JSON writes it (37, 0.5), true or false.
+func holds(v any, text string) bool {
+	switch x := v.(type) {
+	case string:
+		return x == text
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64) == text
+	case bool:
+		return strconv.FormatBool(x) == text
+	}
+	return false
+}
+
+// firstMatch is the first item of v, a list, that is an object whose key holds text.
+func firstMatch(v any, s step) (any, bool) {
+	list, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	for _, item := range list {
+		if m, ok := item.(map[string]any); ok && holds(m[s.key], s.text) {
+			return item, true
+		}
+	}
+	return nil, false
 }
 
 // Get reads the path from v, a value decoded from JSON (maps, lists, strings, numbers, booleans, nil). found is false when a key or a
@@ -130,34 +175,50 @@ func (p Path) Get(v any) (any, bool) { return walk(v, p.steps) }
 
 func walk(v any, steps []step) (any, bool) {
 	for i, s := range steps {
-		switch s.kind {
-		case stepKey:
-			m, ok := v.(map[string]any)
-			if !ok {
-				return nil, false
-			}
-			if v, ok = m[s.key]; !ok {
-				return nil, false
-			}
-		case stepIndex:
-			list, ok := v.([]any)
-			if !ok || s.index >= len(list) {
-				return nil, false
-			}
-			v = list[s.index]
-		case stepAll:
-			list, ok := v.([]any)
-			if !ok {
-				return nil, false
-			}
-			out := make([]any, 0, len(list))
-			for _, item := range list {
-				if got, ok := walk(item, steps[i+1:]); ok {
-					out = append(out, got)
-				}
-			}
-			return out, true
+		if s.kind == stepAll {
+			return walkAll(v, steps[i+1:])
+		}
+		var ok bool
+		if v, ok = one(v, s); !ok {
+			return nil, false
 		}
 	}
 	return v, true
+}
+
+// one takes a single step that names one value: a key, a position or the first item with a name.
+func one(v any, s step) (any, bool) {
+	switch s.kind {
+	case stepKey:
+		m, ok := v.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		got, ok := m[s.key]
+		return got, ok
+	case stepIndex:
+		list, ok := v.([]any)
+		if !ok || s.index >= len(list) {
+			return nil, false
+		}
+		return list[s.index], true
+	case stepMatch:
+		return firstMatch(v, s)
+	}
+	return nil, false
+}
+
+// walkAll is a [*] step: a list with one entry for each item the rest of the path was found in.
+func walkAll(v any, rest []step) (any, bool) {
+	list, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]any, 0, len(list))
+	for _, item := range list {
+		if got, ok := walk(item, rest); ok {
+			out = append(out, got)
+		}
+	}
+	return out, true
 }

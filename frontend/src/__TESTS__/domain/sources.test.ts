@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blankForm, blankSourceForm, bodyOf, childPath, formOf, formOfPreset, groupPresets, groupSources, labelOf, nameableKey, readLine, addCandidates } from '../../domain/sources'
+import { blankForm, blankSourceForm, bodyOf, childPath, itemPath, formOf, formOfPreset, groupPresets, groupSources, labelOf, nameableKey, readLine, addCandidates } from '../../domain/sources'
 import type { HttpSource, SourcePreset } from '../../types/panels'
 import { certificateShaped, sourceProblems } from '../../domain/sourceChecks'
 
@@ -91,6 +91,28 @@ describe('paths from the answer tree', () => {
     expect(labelOf('MovieCount')).toBe('Movie count')
     expect(labelOf('stats.ads_blocked_today')).toBe('Ads blocked today')
     expect(labelOf('data[0].values[0].value')).toBe('Value')
+  })
+
+  it('names an item of a list of named records by its name, so a pick survives the list changing order (ADR-0149)', () => {
+    const states = [{ n: 'standby', vb: false }, { n: 'fanspeed', v: 37 }]
+    expect(itemPath('states', states, 1)).toBe('states[n=fanspeed]')
+    expect(itemPath('d', [{ name: 'pm2.5' }], 0)).toBe('d[name=pm2.5]')
+  })
+
+  it('keeps the position when no name is there to use: plain values, a name used twice, a name the path cannot hold', () => {
+    expect(itemPath('xs', [1, 2], 1)).toBe('xs[1]')
+    expect(itemPath('xs', [{ n: 'a' }, { n: 'a' }], 1)).toBe('xs[1]')
+    expect(itemPath('xs', [{ n: 'a]b' }], 0)).toBe('xs[0]')
+    expect(itemPath('xs', [{ n: ' a' }], 0)).toBe('xs[0]')
+    expect(itemPath('xs', [{ value: 1 }], 0)).toBe('xs[0]')
+    // A feed's items each have an id: a pick of the first one must stay the first one, not freeze on one record.
+    expect(itemPath('activities', [{ id: 987654, distance: 5 }, { id: 987653, distance: 3 }], 0)).toBe('activities[0]')
+  })
+
+  it('labels a value of a named item by the item\'s name when the last key says little', () => {
+    expect(labelOf('states[n=fanspeed].v')).toBe('Fanspeed')
+    expect(labelOf('rooms[name=Living room].temperature')).toBe('Temperature')
+    expect(labelOf('states[n=filter_usage]')).toBe('Filter usage')
   })
 
   it('writes a read as one line', () => {
@@ -231,5 +253,40 @@ describe('categories', () => {
     expect(formOf(src('garmin', 'health')).category).toBe('health')
     expect(bodyOf(formOf(src('garmin', 'health'))).category).toBe('health')
     expect(bodyOf(blankSourceForm())).not.toHaveProperty('category')
+  })
+})
+
+describe('a source that signs in with steps (ADR-0149)', () => {
+  const signIn = {
+    secrets: ['email', 'password'],
+    steps: [{ name: 'login', method: 'POST' as const, url: 'https://accounts.example.com/login', body: 'form' as const, fields: [{ name: 'u', value: '{secret:email}' }], results: [{ name: 'tok', path: 'token' }] }],
+    send: [{ name: 'Authorization', value: 'Bearer {step:tok}' }],
+  }
+  const saved: HttpSource = { name: 'air', url: 'https://api.example.com', host: 'api.example.com', enabled: true, auth_kind: 'steps', has_secret: true, sign_in: signIn, reads: [{ name: 'a', path: '/a' }], tool: 'source__air' }
+
+  it('edits a copy of the steps, and starts with no secret typed', () => {
+    const f = formOf(saved)
+    expect(f.sign_in).toEqual(signIn)
+    f.sign_in!.steps[0]!.fields![0]!.value = 'changed'
+    expect(signIn.steps[0]!.fields[0]!.value).toBe('{secret:email}')
+    expect(f.secrets).toEqual({})
+  })
+
+  it('sends the steps, and the secrets only once any is typed', () => {
+    const f = formOf(saved)
+    expect(bodyOf(f)).toMatchObject({ auth_kind: 'steps', sign_in: signIn })
+    expect(bodyOf(f)).not.toHaveProperty('secrets')
+    expect(bodyOf({ ...f, secrets: { email: 'me@example.com', password: '' } }).secrets).toEqual({ email: 'me@example.com', password: '' })
+    expect(bodyOf({ ...f, auth_kind: 'bearer', secret: 'k' })).not.toHaveProperty('sign_in')
+    expect(bodyOf({ ...f, secrets: { email: 'a@b.c', password: 'pw', pin: 'stale' } }).secrets).toEqual({ email: 'a@b.c', password: 'pw' })
+  })
+
+  it('a steps form needs every secret typed when they are required, and complete steps', () => {
+    const f = { ...formOf(saved), secrets: { email: 'me@example.com' } }
+    expect(sourceProblems(f, true).map((p) => p.field)).toContain('secret')
+    expect(sourceProblems(f, false).map((p) => p.field)).toContain('secret')
+    expect(sourceProblems({ ...f, secrets: {} }, false).map((p) => p.field)).not.toContain('secret')
+    const broken = { ...f, sign_in: { ...signIn, send: [] } }
+    expect(sourceProblems(broken, false).map((p) => p.field)).toContain('steps')
   })
 })

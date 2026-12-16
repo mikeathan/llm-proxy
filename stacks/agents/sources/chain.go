@@ -23,13 +23,20 @@ var ErrChainValue = errors.New("this read follows another, and the value it need
 // place is a {label} in a path: braces around a field's label, which holds none of the characters that shape an address.
 var place = regexp.MustCompile(`\{([^{}/?&=#\\ ]{1,60})\}`)
 
+// bodyPlace is a {label} in a POST body (ADR-0149): stricter than a path's, with no quote, colon, comma or bracket, so a JSON object in the body
+// ({"r":["sensors"]}) is never taken for one. A value fills it only inside a JSON string: safeValue has no quote or backslash to leave it.
+var bodyPlace = regexp.MustCompile(`\{([^{}"\[\]:,/?&=#\\ ]{1,60})\}`)
+
 // safeValue is what may be put into an address: letters, digits and . _ ~ -, up to 128 of them, so it can never change the path's shape.
 var safeValue = regexp.MustCompile(`^[A-Za-z0-9._~-]{1,128}$`)
 
-// places lists the labels a path asks for.
-func places(path string) []string {
+// places lists the labels a read asks for in its path and its body, without the reader's own places (a date, an epoch, a sign-in value).
+func places(r Read) []string {
 	var out []string
-	for _, m := range place.FindAllStringSubmatch(path, -1) {
+	for _, m := range place.FindAllStringSubmatch(withoutDates(r.Path), -1) {
+		out = append(out, m[1])
+	}
+	for _, m := range bodyPlace.FindAllStringSubmatch(withoutDates(r.Body), -1) {
 		out = append(out, m[1])
 	}
 	return out
@@ -39,9 +46,9 @@ func places(path string) []string {
 func validateChain(reads []Read, r Read, labels []string) error {
 	switch {
 	case r.From == "" && len(labels) > 0:
-		return invalid("the read %q has {%s} in its path but follows no read: choose the read it takes the value from", r.Name, labels[0])
+		return invalid("the read %q has {%s} in its path or body but follows no read: choose the read it takes the value from", r.Name, labels[0])
 	case r.From != "" && len(labels) == 0:
-		return invalid("the read %q follows %q but has no {value} in its path to fill", r.Name, r.From)
+		return invalid("the read %q follows %q but has no {value} in its path or body to fill", r.Name, r.From)
 	case r.From == "":
 		return nil
 	case len(labels) > maxPlaces:
@@ -97,18 +104,23 @@ func resolve(s Source, rd Read, read func(Read) (Reading, error)) (Read, error) 
 		return Read{}, err
 	}
 	var bad string
-	path := place.ReplaceAllStringFunc(rd.Path, func(m string) string {
+	fill := func(m string) string {
 		label := m[1 : len(m)-1]
+		if readerLabel(label) {
+			return m // the reader fills its own places when the request is made
+		}
 		text, ok := plainText(valueOf(reading, label))
 		if !ok && bad == "" {
 			bad = label
 		}
 		return text
-	})
+	}
+	rd.Path = place.ReplaceAllStringFunc(rd.Path, fill)
+	rd.Body = bodyPlace.ReplaceAllStringFunc(rd.Body, fill)
 	if bad != "" {
 		return Read{}, fmt.Errorf("%w (%s)", ErrChainValue, bad)
 	}
-	rd.Path, rd.From = path, ""
+	rd.From = ""
 	return rd, nil
 }
 

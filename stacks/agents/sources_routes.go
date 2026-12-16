@@ -60,6 +60,10 @@ type sourceBody struct {
 	TokenPath   string  `json:"token_path"`
 	TokenScheme string  `json:"token_scheme"`
 	Secret      *string `json:"secret"`
+	// SignIn is the steps of a steps sign-in (ADR-0149); Secrets are its secrets as typed, by name, sealed together. Leaving them out keeps the
+	// stored ones; typing one means typing them all, since the stored ones are never opened to be merged.
+	SignIn  *sources.SignIn   `json:"sign_in"`
+	Secrets map[string]string `json:"secrets"`
 	// Every is the least time in seconds between two requests for one read (0: the reader's own 30 s); PanelsOnly keeps the source off the chat.
 	Every      int  `json:"every"`
 	PanelsOnly bool `json:"panels_only"`
@@ -82,6 +86,7 @@ func (b sourceBody) entryOf() sources.Source {
 	return sources.Source{
 		Name: b.Name, About: b.About, URL: b.URL, Enabled: enabled,
 		Auth:    mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader, TokenPath: b.TokenPath, Scheme: b.TokenScheme},
+		SignIn:  b.SignIn,
 		CertPEM: b.CertPEM,
 		Reads:   b.Reads,
 		Every:   b.Every, PanelsOnly: b.PanelsOnly, Category: b.Category,
@@ -100,9 +105,12 @@ type sourceView struct {
 	TokenPath  string             `json:"token_path,omitempty"`
 	Scheme     string             `json:"token_scheme,omitempty"`
 	HasSecret  bool               `json:"has_secret"`
-	Every      int                `json:"every,omitempty"`
-	PanelsOnly bool               `json:"panels_only,omitempty"`
-	Category   string             `json:"category,omitempty"`
+	// SignIn is the steps of a steps sign-in (no secret in them), and SecretHosts the hosts each secret is sent to, for the form to say.
+	SignIn      *sources.SignIn     `json:"sign_in,omitempty"`
+	SecretHosts map[string][]string `json:"secret_hosts,omitempty"`
+	Every       int                 `json:"every,omitempty"`
+	PanelsOnly  bool                `json:"panels_only,omitempty"`
+	Category    string              `json:"category,omitempty"`
 	// KeyEndsSoon is set when the service cut the last token short: the key ends within a day and a new one is needed.
 	KeyEndsSoon bool `json:"key_ends_soon,omitempty"`
 	// CertPEM and Certificate are the certificate the source trusts, when it trusts one: the PEM is public, and Certificate says who it names,
@@ -132,7 +140,32 @@ func viewOfSource(s sources.Source, now time.Time) sourceView {
 	if c, ok := s.Trusted(now); ok {
 		v.Certificate = &c
 	}
+	if s.SignIn != nil {
+		v.SignIn, v.SecretHosts = s.SignIn, s.SignIn.SecretHosts()
+	}
 	return v
+}
+
+// typedSecret is the value a save or a test seals: the one typed, or for a steps sign-in its typed secrets as one JSON object. nil keeps the
+// stored value. Every secret the steps name must be typed, and no other.
+func typedSecret(b sourceBody) (*string, string) {
+	if b.AuthKind != string(mcpclient.AuthSteps) || b.Secrets == nil {
+		return b.Secret, ""
+	}
+	if b.SignIn == nil || len(b.Secrets) != len(b.SignIn.Secrets) {
+		return nil, "type every secret of the sign-in"
+	}
+	for _, name := range b.SignIn.Secrets {
+		if strings.TrimSpace(b.Secrets[name]) == "" {
+			return nil, "type every secret of the sign-in: " + name + " is empty"
+		}
+	}
+	raw, err := json.Marshal(b.Secrets)
+	if err != nil {
+		return nil, "the secrets could not be written"
+	}
+	text := string(raw)
+	return &text, ""
 }
 
 // untrustedView is what a screen needs when a read failed on the service's certificate: the certificate presented, and whether the source already
@@ -168,6 +201,8 @@ type testAnswer struct {
 	Sample    string          `json:"sample,omitempty"`
 	// Findings is the trust check's reading of the entry tested, in fixed words.
 	Findings []sources.Finding `json:"findings,omitempty"`
+	// Steps is each sign-in step's outcome, for a source that signs in with steps.
+	Steps []sources.StepOutcome `json:"steps,omitempty"`
 }
 
 // warnAllMissing is the test route's warning for a read that answered without any of its values.
@@ -256,7 +291,11 @@ func (s *Stack) sourcesAdd(ctx context.Context, t *toolsState, req stacksdk.Requ
 	case len(list) >= sources.MaxSources:
 		return failure(http.StatusBadRequest, "at most 32 sources can be listed")
 	}
-	sealed, msg := s.sealFor(ctx, sourcesVaultPurpose, src.Auth, b.Secret)
+	typed, msg := typedSecret(b)
+	if msg != "" {
+		return failure(http.StatusBadRequest, msg)
+	}
+	sealed, msg := s.sealFor(ctx, sourcesVaultPurpose, src.Auth, typed)
 	if msg != "" {
 		return failure(http.StatusBadRequest, msg)
 	}
@@ -285,7 +324,11 @@ func (s *Stack) sourcesChange(ctx context.Context, t *toolsState, req stacksdk.R
 	if at < 0 {
 		return failure(http.StatusNotFound, "no source with that name")
 	}
-	sealed, msg := s.keptOrNewSecret(ctx, list[at], src, b.Secret)
+	typed, msg := typedSecret(b)
+	if msg != "" {
+		return failure(http.StatusBadRequest, msg)
+	}
+	sealed, msg := s.keptOrNewSecret(ctx, list[at], src, typed)
 	if msg != "" {
 		return failure(http.StatusBadRequest, msg)
 	}
@@ -307,10 +350,19 @@ func (s *Stack) keptOrNewSecret(ctx context.Context, old, next sources.Source, t
 	case !next.Auth.NeedsSecret():
 		return "", ""
 	case old.Auth.Kind != next.Auth.Kind || old.Auth.Header != next.Auth.Header || old.Auth.TokenPath != next.Auth.TokenPath ||
-		old.Auth.Scheme != next.Auth.Scheme || !sameHost(old.URL, next.URL):
+		old.Auth.Scheme != next.Auth.Scheme || !sameHost(old.URL, next.URL) || sources.SecretsMoved(old.SignIn, next.SignIn) ||
+		!slices.Equal(secretNames(old.SignIn), secretNames(next.SignIn)):
 		return "", "the address or the sign-in changed, so enter the sign-in value again: a stored value is never sent to another address"
 	}
 	return old.Auth.Sealed, ""
+}
+
+// secretNames are the names of a sign-in's secrets; nil without steps.
+func secretNames(si *sources.SignIn) []string {
+	if si == nil {
+		return nil
+	}
+	return si.Secrets
 }
 
 func (s *Stack) sourcesRemove(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
@@ -350,12 +402,20 @@ func (s *Stack) sourcesTest(ctx context.Context, t *toolsState, req stacksdk.Req
 		return failure(http.StatusNotFound, "the source has no read by that name")
 	}
 	asked := t.reader.Asked(rd)
+	var steps []sources.StepOutcome
+	if src.Auth.Kind == mcpclient.AuthSteps {
+		// The steps run first, one by one, so the form shows which one failed and what each found before any read is made.
+		steps = t.reader.TrySignIn(ctx, src)
+		if at := slices.IndexFunc(steps, func(o sources.StepOutcome) bool { return !o.OK }); at >= 0 {
+			return ok(testAnswer{Read: rd.Name, Problem: steps[at].Error, Steps: steps})
+		}
+	}
 	reading, err := t.reader.Fetch(ctx, src, rd)
 	if err != nil {
-		return ok(testAnswer{Read: rd.Name, Asked: asked, Problem: err.Error(), Untrusted: untrustedOf(err)})
+		return ok(testAnswer{Read: rd.Name, Asked: asked, Problem: err.Error(), Untrusted: untrustedOf(err), Steps: steps})
 	}
 	size := sizeOf(reading.Body)
-	out := testAnswer{OK: true, Read: rd.Name, Asked: asked, Size: size, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body, size), Findings: sources.Review(src)}
+	out := testAnswer{OK: true, Read: rd.Name, Asked: asked, Size: size, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body, size), Findings: sources.Review(src), Steps: steps}
 	if reading.AllMissing() {
 		out.Warning = warnAllMissing
 	}
@@ -411,7 +471,11 @@ func (s *Stack) sourceToReach(ctx context.Context, b sourceBody, check func(sour
 	if err := check(src); err != nil {
 		return sources.Source{}, http.StatusBadRequest, sourceMessage(err)
 	}
-	sealed, msg := s.testSecret(ctx, src, b.Secret)
+	typed, msg := typedSecret(b)
+	if msg != "" {
+		return sources.Source{}, http.StatusBadRequest, msg
+	}
+	sealed, msg := s.testSecret(ctx, src, typed)
 	if msg != "" {
 		return sources.Source{}, http.StatusBadRequest, msg
 	}
@@ -534,7 +598,11 @@ func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolR
 	if b.AuthKind == string(mcpclient.AuthExchange) {
 		return stacksdk.ToolResult{IsError: true, Text: "a source whose key is traded for a token is added by the owner from Add a known service under Agents, Tools; it is not drafted"}
 	}
-	b.TokenPath, b.TokenScheme = "", ""
+	// Sign-in steps name where a password is sent: the owner writes them or picks a cloud service, and the model never drafts them (ADR-0149).
+	if b.AuthKind == string(mcpclient.AuthSteps) || b.SignIn != nil {
+		return stacksdk.ToolResult{IsError: true, Text: "a source that signs in with steps is added by the owner from Cloud services under Sources; it is not drafted"}
+	}
+	b.TokenPath, b.TokenScheme, b.Secrets = "", "", nil
 	src := b.entryOf()
 	saved := slices.IndexFunc(set.Sources, func(o sources.Source) bool { return o.Name == src.Name })
 	changes, merged := saved >= 0, false

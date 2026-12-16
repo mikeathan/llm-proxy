@@ -11,6 +11,8 @@ import IdleNote from "./IdleNote.vue"
 import TrustFindings from "./TrustFindings.vue"
 import { sourceProblems, stillNeeded } from "../../domain/sourceChecks"
 import { blankForm, formOfPreset } from "../../domain/sources"
+import { secretsMoved } from "../../domain/signInSteps"
+import { SIGN_IN_KEEP, SIGN_IN_RETYPE } from "../../constants/signIn"
 import { formOfFound } from "../../domain/foundServices"
 import {
   SOURCE_CANCEL, SOURCE_CONNECTION, SOURCE_DISCARD, SOURCE_REMOVE, SOURCE_SAVE_ADD, SOURCE_SAVE_EDIT, SOURCE_SECRET_HOST_CHANGED, SOURCE_SECRET_KEEP, SOURCE_SECRET_NEW,
@@ -44,18 +46,20 @@ const needsSecret = computed(() => props.modelValue.auth_kind !== "none")
 const hostOf = (address: string): string => { try { return new URL(address).host.toLowerCase() } catch { return "" } }
 const changedSignIn = computed(() => editing.value && (hostOf(props.modelValue.url) !== hostOf(props.current?.url ?? "")
   || props.modelValue.auth_kind !== props.current?.auth_kind || ((props.modelValue.auth_kind === "header" || props.modelValue.auth_kind === "query") && props.modelValue.auth_header.trim() !== (props.current?.auth_header ?? ""))
-  || (props.modelValue.auth_kind === "exchange" && (props.modelValue.token_path.trim() !== (props.current?.token_path ?? "") || props.modelValue.token_scheme.trim() !== (props.current?.token_scheme ?? "")))))
+  || (props.modelValue.auth_kind === "exchange" && (props.modelValue.token_path.trim() !== (props.current?.token_path ?? "") || props.modelValue.token_scheme.trim() !== (props.current?.token_scheme ?? "")))
+  || (props.modelValue.auth_kind === "steps" && secretsMoved(props.current?.sign_in, props.modelValue.sign_in))))
 const secretRequired = computed(() => needsSecret.value && (!editing.value || !props.current?.has_secret || changedSignIn.value))
-const secretHint = computed(() => (changedSignIn.value && needsSecret.value && props.current?.has_secret ? SOURCE_SECRET_HOST_CHANGED : secretRequired.value ? SOURCE_SECRET_NEW : SOURCE_SECRET_KEEP))
+const steps = computed(() => props.modelValue.auth_kind === "steps")
+const secretHint = computed(() => (changedSignIn.value && needsSecret.value && props.current?.has_secret ? (steps.value ? SIGN_IN_RETYPE : SOURCE_SECRET_HOST_CHANGED) : secretRequired.value ? (steps.value ? "" : SOURCE_SECRET_NEW) : steps.value ? SIGN_IN_KEEP : SOURCE_SECRET_KEEP))
 // What is still missing is never a silent disabled button: it is said in a line beside Save, and Save (pressed too early) marks each field.
 const problems = computed(() => sourceProblems(props.modelValue, secretRequired.value))
 const attempted = ref(false)
 const nudge = ref(0)
-const CONNECTION_FIELDS = ["name", "url", "header", "token", "secret", "cert"]
+const CONNECTION_FIELDS = ["name", "url", "header", "token", "secret", "cert", "steps"]
 const connectionErrors = computed(() => {
   if (!attempted.value) return undefined
   const text = (field: string) => problems.value.find((p) => p.field === field)?.text
-  return { name: text("name"), url: text("url"), header: text("header"), token: text("token"), secret: text("secret"), cert: text("cert") }
+  return { name: text("name"), url: text("url"), header: text("header"), token: text("token"), secret: text("secret"), cert: text("cert"), steps: text("steps") }
 })
 // A new, blank form starts with a choice: a service found on the network, a known service, or any service by hand (`manual`). The form shows only
 // after it; while it is still blank, Known services goes back. Once a known service is picked its help line (where to make the key, what reaches
@@ -83,7 +87,8 @@ function trySave() {
   if (problems.value.some((p) => CONNECTION_FIELDS.includes(p.field))) connectionOpen.value = true
 }
 // A test needs the key typed, unless an edit keeps the stored one (the server uses it under the same rule as a save).
-const canTest = computed(() => props.modelValue.url.trim() !== "" && (!secretRequired.value || props.modelValue.secret !== ""))
+const typedAll = computed(() => (steps.value ? (props.modelValue.sign_in?.secrets ?? []).every((n) => (props.modelValue.secrets[n] ?? "") !== "") : props.modelValue.secret !== ""))
+const canTest = computed(() => props.modelValue.url.trim() !== "" && (!secretRequired.value || typedAll.value))
 const title = computed(() => props.current?.name || props.modelValue.name.trim() || "New source")
 const summary = computed(() => connectionSummary(props.modelValue, !!props.current?.has_secret))
 // "Trust this certificate" on a failed read puts the certificate in the form and tries that read again (a search for reads has no read to retry:
@@ -118,7 +123,7 @@ const showSave = computed(() => (props.dirty || !editing.value) && !choosing.val
     <template v-else>
       <BaseButton v-if="blankNew" variant="ghost" size="sm" class-name="self-start -mt-2 max-sm:!h-11" data-test="source-choose-again" @click="manual = false">‹ {{ SOURCE_CHOOSE_AGAIN }}</BaseButton>
       <Callout v-if="preset && !editing" :title="preset.title" data-test="source-preset-help">
-        <p class="m-0">{{ preset.key_help }} <a :href="preset.key_url" target="_blank" rel="noopener noreferrer" class="text-accent underline" :aria-label="sourcePresetKeyLink(preset.title)" data-test="source-preset-key">{{ SOURCE_PRESET_KEY_LINK }} ↗</a></p>
+        <p class="m-0">{{ preset.key_help }} <a v-if="preset.key_url" :href="preset.key_url" target="_blank" rel="noopener noreferrer" class="text-accent underline" :aria-label="sourcePresetKeyLink(preset.title)" data-test="source-preset-key">{{ SOURCE_PRESET_KEY_LINK }} ↗</a></p>
         <p v-if="preset.note" class="m-0 mt-1 text-muted">{{ preset.note }}</p>
       </Callout>
       <Callout v-if="current?.key_ends_soon" tone="warning" :title="SOURCE_KEY_ENDS_SOON_TITLE" data-test="source-key-ends-soon">{{ SOURCE_KEY_ENDS_SOON_BODY }}</Callout>
