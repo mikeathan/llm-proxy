@@ -175,39 +175,50 @@ func (p Path) Get(v any) (any, bool) { return walk(v, p.steps) }
 
 func walk(v any, steps []step) (any, bool) {
 	for i, s := range steps {
-		switch s.kind {
-		case stepKey:
-			m, ok := v.(map[string]any)
-			if !ok {
-				return nil, false
-			}
-			if v, ok = m[s.key]; !ok {
-				return nil, false
-			}
-		case stepIndex:
-			list, ok := v.([]any)
-			if !ok || s.index >= len(list) {
-				return nil, false
-			}
-			v = list[s.index]
-		case stepMatch:
-			var ok bool
-			if v, ok = firstMatch(v, s); !ok {
-				return nil, false
-			}
-		case stepAll:
-			list, ok := v.([]any)
-			if !ok {
-				return nil, false
-			}
-			out := make([]any, 0, len(list))
-			for _, item := range list {
-				if got, ok := walk(item, steps[i+1:]); ok {
-					out = append(out, got)
-				}
-			}
-			return out, true
+		if s.kind == stepAll {
+			return walkAll(v, steps[i+1:])
+		}
+		var ok bool
+		if v, ok = one(v, s); !ok {
+			return nil, false
 		}
 	}
 	return v, true
+}
+
+// one takes a single step that names one value: a key, a position or the first item with a name.
+func one(v any, s step) (any, bool) {
+	switch s.kind {
+	case stepKey:
+		m, ok := v.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		got, ok := m[s.key]
+		return got, ok
+	case stepIndex:
+		list, ok := v.([]any)
+		if !ok || s.index >= len(list) {
+			return nil, false
+		}
+		return list[s.index], true
+	case stepMatch:
+		return firstMatch(v, s)
+	}
+	return nil, false
+}
+
+// walkAll is a [*] step: a list with one entry for each item the rest of the path was found in.
+func walkAll(v any, rest []step) (any, bool) {
+	list, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]any, 0, len(list))
+	for _, item := range list {
+		if got, ok := walk(item, rest); ok {
+			out = append(out, got)
+		}
+	}
+	return out, true
 }

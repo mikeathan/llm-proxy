@@ -41,6 +41,23 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 			Name: "garmin", URL: "https://personal.connectapi.garmin.com", Enabled: true, Every: 900, PanelsOnly: true, Category: "health",
 			Auth:  mcpclient.Auth{Kind: mcpclient.AuthExchange, TokenPath: "/token", Scheme: "ApiKey", Sealed: "sealed"},
 			Reads: []sources.Read{{Name: "today", Path: "/daily?date={date:today}"}},
+		}, {
+			Name: "purifier", URL: "https://api.example.com/prod", Enabled: true, Every: 300, PanelsOnly: true,
+			Auth: mcpclient.Auth{Kind: mcpclient.AuthSteps, Sealed: "sealed"},
+			SignIn: &sources.SignIn{
+				Secrets: []string{"email", "password"},
+				Values:  []sources.PlainValue{{Name: "region", Value: "eu1", Choices: []string{"eu1", "us1"}}},
+				Steps: []sources.SignInStep{{
+					Name: "login", Method: "POST", URL: "https://accounts.{value:region}.example.com/login", Body: sources.BodyForm,
+					Fields:  []sources.Pair{{Name: "loginID", Value: "{secret:email}"}},
+					Headers: []sources.Pair{{Name: "X-App", Value: "{value:region}"}},
+					Results: []sources.StepResult{{Name: "token", Path: "access_token"}, {Name: "user_id", From: sources.FromClaim, Path: "token.sub", Plain: true}},
+					Errors:  []sources.StepError{{Path: "errorCode", Equals: "206001", Says: "Finish setting up your account."}},
+				}},
+				Send:    []sources.Pair{{Name: "Authorization", Value: "Bearer {step:token}"}},
+				Limited: []int{229},
+			},
+			Reads: []sources.Read{{Name: "state", Path: "/c/{auth:user_id}/r?from={epoch:-1h}"}},
 		}},
 		"panels": []panels.Panel{{
 			ID: "garden", Title: "Garden", Every: 60, Manual: true, Pieces: []panels.Piece{{
@@ -90,6 +107,12 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 	}
 	assertEveryFieldSet(t, want.Sources)
 	assertEveryFieldSet(t, auths)
+	signIn := *want.Sources[len(want.Sources)-1].SignIn
+	assertEveryFieldSet(t, []sources.SignIn{signIn})
+	assertEveryFieldSet(t, signIn.Steps)
+	assertEveryFieldSet(t, signIn.Values)
+	assertEveryFieldSet(t, signIn.Steps[0].Results)
+	assertEveryFieldSet(t, signIn.Steps[0].Errors)
 }
 
 // assertEveryFieldSet fails for each field of T that no item of the list sets.
