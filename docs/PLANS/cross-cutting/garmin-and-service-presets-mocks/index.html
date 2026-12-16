@@ -1,0 +1,66 @@
+<!doctype html><meta charset=utf-8><title>Garmin on the dashboard: card mock</title><style>*{box-sizing:border-box}body{background:#0c0c0c;color:#ddd;font:14px/1.4 system-ui;margin:0;padding:24px;max-width:1200px}
+h1{font-size:18px}h2{font-size:15px;margin:32px 0 4px;color:#fff}p.note{color:#999;margin:0 0 12px;max-width:85ch}
+.card{background:#181818;border-radius:10px;padding:14px;min-width:0}.card h4{margin:0 0 10px;font:600 12px ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;display:flex;gap:8px;align-items:center}
+.card h4 b{margin-left:auto;font-size:10px;background:#2a2a2a;padding:2px 6px;border-radius:4px;font-weight:500}
+s{display:block;font:11px ui-monospace,monospace;letter-spacing:.06em;color:#999;text-decoration:none;text-transform:uppercase;margin:0 0 2px}
+big{font-size:26px;font-weight:600;color:#fff}u{font-size:12px;color:#aaa;text-decoration:none;margin-left:3px}small{display:block;font-size:12px;color:#aaa}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:12px 16px}
+.meter{height:4px;background:#2a2a2a;border-radius:2px;margin-top:6px}.meter i{display:block;height:4px;background:#8b93ff;border-radius:2px}
+.cols{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start}@media(max-width:800px){.cols{grid-template-columns:1fr}}
+svg.spark{width:100%;height:70px;display:block}svg.spark line{stroke:#2a2a2a}svg.spark polyline{fill:none;stroke:#8b93ff;stroke-width:2}svg.spark circle{fill:#8b93ff;stroke:#181818;stroke-width:2}svg.spark text{fill:#999;font:10px ui-monospace,monospace}
+svg.bars rect{fill:#8b93ff}svg.bars rect.goal{fill:none}svg.bars line.goal{stroke:#777;stroke-dasharray:3 3}
+.foot{border-top:1px solid #262626;margin-top:12px;padding-top:8px;color:#888;font-size:12px}
+.chart+.chart{margin-top:12px}
+.problem{color:#e8b46a;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-weight:500;color:#999;padding:4px 6px}td{padding:4px 6px;border-top:1px solid #262626}td.n{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<h1>Garmin on the dashboard (mock, static; numbers invented, shapes from the plan)</h1>
+<p class=note>These are the curated Garmin panels proposed for after P0: each draws only from typed pieces that exist today (number, chart, table), so no new card kind is needed. Field names are placeholders until the owner's first real Test. Values are text in the system's inks; one series per chart, so no legend; the chart's last, low and high are written beside it (ADR-0097 amendment).</p>
+
+<h2>Today (panel "garmin today", every 15 minutes)</h2>
+<div class=cols>
+<div class=card><h4>Garmin · Today <b>AGENTS</b></h4>
+<div class=stats>
+<div><s>Steps</s><big>7,412</big><small>of 10,000 goal</small><div class=meter><i style="width:74%"></i></div></div>
+<div><s>Resting HR</s><big>52<u>bpm</u></big><small>7-day avg 54</small></div>
+<div><s>Body Battery</s><big>61</big><small>high 88 · low 23</small></div>
+<div><s>Stress</s><big>28</big><small>average, low</small></div>
+<div><s>Sleep</s><big>7h 12m</big><small>score 81</small></div>
+<div><s>HRV last night</s><big>64<u>ms</u></big><small>balanced (baseline 58–72)</small></div>
+</div>
+<div class=foot>Updated 6 minutes ago · Every 15 minutes · Garmin syncs when the watch does</div>
+</div>
+<div class=card><h4>Garmin · Key <b>AGENTS</b></h4>
+<p class=problem>The key ends within a day. Make a new one in Garmin Connect and type it in the source's Connection.</p>
+<p class=note style="margin:0">Proposed for the card (P5). Built today: the same warning on the source's screen when the token's own life comes back under 23 h (<code>key_ends_soon</code>). P5 also adds a notice 7 days before.</p>
+</div>
+</div>
+
+<h2>This week (panel "garmin week", every hour)</h2>
+<div class=card><h4>Garmin · This week <b>AGENTS</b></h4>
+<div class=cols>
+<div>
+<div class=chart><s>Steps a day</s>
+<svg class="spark bars" viewBox="0 0 300 70" preserveAspectRatio="none" role="img" aria-label="Steps a day, 7 days: last 7,412, low 4,980, high 12,307"><title>Mon 8,120 · Tue 12,307 · Wed 6,044 · Thu 9,880 · Fri 4,980 · Sat 11,210 · Sun 7,412</title>
+<line class=goal x1=0 x2=300 y1=17 y2=17 /><rect x=4 y=24 width=36 height=46 rx=4 /><rect x=46 y=4 width=36 height=66 rx=4 /><rect x=88 y=36 width=36 height=34 rx=4 /><rect x=130 y=15 width=36 height=55 rx=4 /><rect x=172 y=42 width=36 height=28 rx=4 /><rect x=214 y=8 width=36 height=62 rx=4 /><rect x=256 y=29 width=36 height=41 rx=4 /></svg>
+<small>last 7,412 · low 4,980 · high 12,307 · dashed line is the goal</small></div>
+<div class=chart><s>Sleep</s>
+<svg class=spark viewBox="0 0 300 70" preserveAspectRatio="none" role="img" aria-label="Sleep, 7 nights: last 7h 12m, low 5h 40m, high 8h 05m"><line x1=0 x2=300 y1=69 y2=69 /><polyline points="5,30 53,18 101,52 149,26 197,40 245,10 293,28"/><circle cx=293 cy=28 r=4 /></svg>
+<small>last 7h 12m · low 5h 40m · high 8h 05m</small></div>
+<div class=chart><s>HRV (ms)</s>
+<svg class=spark viewBox="0 0 300 70" preserveAspectRatio="none" role="img" aria-label="HRV, 7 nights: last 64, low 51, high 70"><line x1=0 x2=300 y1=69 y2=69 /><polyline points="5,40 53,30 101,55 149,22 197,34 245,14 293,20"/><circle cx=293 cy=20 r=4 /></svg>
+<small>last 64 · low 51 · high 70</small></div>
+</div>
+<div>
+<s>Last activities</s>
+<table><tr><th>When</th><th>Activity</th><th class=n>Distance</th><th class=n>Time</th></tr>
+<tr><td>Today</td><td>Run</td><td class=n>8.2 km</td><td class=n>41m</td></tr>
+<tr><td>Sat</td><td>Ride</td><td class=n>34.0 km</td><td class=n>1h 22m</td></tr>
+<tr><td>Thu</td><td>Strength</td><td class=n>—</td><td class=n>35m</td></tr></table>
+</div>
+</div>
+<div class=foot>Updated 31 minutes ago · Every hour</div>
+</div>
+
+<h2>How it is made</h2>
+<p class=note>Agents → Tools → HTTP sources → Add a source → <b>Start from a known service: Garmin Connect</b> → paste the key (link to Garmin's page beside it) → Test <code>today</code> → click Steps, Resting HR, … → Save (passphrase) → <b>Add a panel: garmin today</b>. Until the curated panels above exist, that generic panel shows the picked values as numbers, in the order picked. Placement is the board's sections and columns (ADR-0144).</p>

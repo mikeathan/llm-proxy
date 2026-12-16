@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { blankSourceForm, bodyOf, childPath, formOf, labelOf, nameableKey, readLine, addCandidates } from '../../domain/sources'
+import { blankForm, blankSourceForm, bodyOf, childPath, formOf, formOfPreset, labelOf, nameableKey, readLine, addCandidates } from '../../domain/sources'
+import type { SourcePreset } from '../../types/panels'
 import { certificateShaped, sourceProblems } from '../../domain/sourceChecks'
 
 const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----'
@@ -175,5 +176,35 @@ describe('a POST read, a key in the address and the live checks of the Tier A ha
     const f = { ...blankSourceForm(), name: 'github', url: 'https://api.github.com', reads: repos }
     expect(sourceProblems(f, false)).toEqual([])
     expect(bodyOf(f).reads!.map((r) => [r.path, r.fields![0]!.path])).toEqual([['/repos/jellyfin/jellyfin/releases/latest', 'tag_name'], ['/repos/immich-app/immich/releases/latest', 'tag_name']])
+  })
+})
+
+describe('a known service (ADR-0146)', () => {
+  const garmin: SourcePreset = {
+    id: 'garmin', title: 'Garmin Connect', about: 'Health data', key_help: 'Make a key', key_url: 'https://connect.garmin.com/app/settings/personalApiToken',
+    entry: {
+      name: 'garmin', url: 'https://personal.connectapi.garmin.com', host: 'personal.connectapi.garmin.com', enabled: true, auth_kind: 'exchange',
+      token_path: '/personalapitoken-service/personal-api/personal-api-key/token', token_scheme: 'ApiKey', has_secret: false, every: 900, panels_only: true,
+      reads: [{ name: 'today', path: '/usersummary-service/v2/dailysummaries?startDate={date:today}&endDate={date:today}' }], tool: 'source__garmin',
+    },
+  }
+
+  it('fills a new form and sends the exchange sign-in, the floor and the chat switch', () => {
+    const f = { ...formOfPreset(garmin), secret: 'k' }
+    expect(f.preset).toBe('garmin')
+    expect(blankForm(f)).toBe(false)
+    expect(blankForm(blankSourceForm())).toBe(true)
+    const body = bodyOf(f)
+    expect(body).toMatchObject({ auth_kind: 'exchange', token_path: garmin.entry.token_path, token_scheme: 'ApiKey', every: 900, panels_only: true, secret: 'k' })
+    expect(body).not.toHaveProperty('preset')
+    expect(sourceProblems(f, true)).toEqual([])
+  })
+
+  it('needs a token path and a scheme for the exchange sign-in', () => {
+    const f = { ...formOfPreset(garmin), secret: 'k' }
+    expect(sourceProblems({ ...f, token_path: '' }, true).map((p) => p.field)).toEqual(['token'])
+    expect(sourceProblems({ ...f, token_path: '/t?key=x' }, true).map((p) => p.field)).toEqual(['token'])
+    expect(sourceProblems({ ...f, token_scheme: 'Api Key' }, true).map((p) => p.field)).toEqual(['token'])
+    expect(bodyOf({ ...f, auth_kind: 'bearer' })).not.toHaveProperty('token_path')
   })
 })

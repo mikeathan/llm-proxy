@@ -255,6 +255,9 @@ type statusPiece struct {
 	Shows panels.PieceView `json:"shows"`
 }
 
+// panelsOnlyShown is what check_setup says instead of a value read from a source kept for panels only.
+const panelsOnlyShown = "kept for dashboard panels only: its value is shown on the owner's screen, never in a chat"
+
 // panelDetail shows a panel's pieces with what each shows. It uses the kept view; fresh reads the panel now (one panel, through the screens'
 // shared refresh).
 func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id string, fresh bool) any {
@@ -267,8 +270,15 @@ func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id
 			view, kept = s.panelView(ctx, t, p, true), true
 		}
 		pieces := make([]statusPiece, 0, len(p.Pieces))
+		hidden := panelsOnly(set)
 		for i, pc := range p.Pieces {
 			piece := statusPiece{Kind: pc.Kind, Title: pc.Title, Tool: pc.Tool, Args: pc.Args, Path: pc.Path, Time: pc.Time}
+			// A source kept for panels only (ADR-0146) never reaches a model: its piece is named, its value is not.
+			if hidden[pc.Tool] {
+				piece.Shows = panels.PieceView{Kind: pc.Kind, Title: pc.Title, Problem: panelsOnlyShown}
+				pieces = append(pieces, piece)
+				continue
+			}
 			if kept && i < len(view.Pieces) {
 				piece.Shows = view.Pieces[i].Described() // this answer goes to the model: a picture is a line about it, never its bytes
 			}

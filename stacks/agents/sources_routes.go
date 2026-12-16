@@ -49,13 +49,19 @@ var errSourcesOff = stacksdk.Errorf(stacksdk.CodeUnavailable, "HTTP sources are 
 
 // sourceBody is what a route reads: an entry, and the sign-in value in the clear, which is sealed at once and never kept or returned.
 type sourceBody struct {
-	Name       string  `json:"name"`
-	About      string  `json:"about"`
-	URL        string  `json:"url"`
-	Enabled    *bool   `json:"enabled"`
-	AuthKind   string  `json:"auth_kind"`
-	AuthHeader string  `json:"auth_header"`
-	Secret     *string `json:"secret"`
+	Name       string `json:"name"`
+	About      string `json:"about"`
+	URL        string `json:"url"`
+	Enabled    *bool  `json:"enabled"`
+	AuthKind   string `json:"auth_kind"`
+	AuthHeader string `json:"auth_header"`
+	// TokenPath and TokenScheme belong to the exchange sign-in (ADR-0146): where the key is traded for a token, and the word before the key.
+	TokenPath   string  `json:"token_path"`
+	TokenScheme string  `json:"token_scheme"`
+	Secret      *string `json:"secret"`
+	// Every is the least time in seconds between two requests for one read (0: the reader's own 30 s); PanelsOnly keeps the source off the chat.
+	Every      int  `json:"every"`
+	PanelsOnly bool `json:"panels_only"`
 	// CertPEM is the one certificate an https service must present; empty trusts what the system trusts.
 	CertPEM string         `json:"cert_pem"`
 	Reads   []sources.Read `json:"reads"`
@@ -72,9 +78,10 @@ func (b sourceBody) entryOf() sources.Source {
 	}
 	return sources.Source{
 		Name: b.Name, About: b.About, URL: b.URL, Enabled: enabled,
-		Auth:    mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
+		Auth:    mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader, TokenPath: b.TokenPath, Scheme: b.TokenScheme},
 		CertPEM: b.CertPEM,
 		Reads:   b.Reads,
+		Every:   b.Every, PanelsOnly: b.PanelsOnly,
 	}.Normalize()
 }
 
@@ -87,7 +94,13 @@ type sourceView struct {
 	Enabled    bool               `json:"enabled"`
 	AuthKind   mcpclient.AuthKind `json:"auth_kind"`
 	AuthHeader string             `json:"auth_header,omitempty"`
+	TokenPath  string             `json:"token_path,omitempty"`
+	Scheme     string             `json:"token_scheme,omitempty"`
 	HasSecret  bool               `json:"has_secret"`
+	Every      int                `json:"every,omitempty"`
+	PanelsOnly bool               `json:"panels_only,omitempty"`
+	// KeyEndsSoon is set when the service cut the last token short: the key ends within a day and a new one is needed.
+	KeyEndsSoon bool `json:"key_ends_soon,omitempty"`
 	// CertPEM and Certificate are the certificate the source trusts, when it trusts one: the PEM is public, and Certificate says who it names,
 	// until when, and its fingerprint.
 	CertPEM     string               `json:"cert_pem,omitempty"`
@@ -109,6 +122,7 @@ func viewOfSource(s sources.Source, now time.Time) sourceView {
 	}
 	v := sourceView{
 		Name: s.Name, About: s.About, URL: s.URL, Host: s.Host(), Enabled: s.Enabled, AuthKind: kind, AuthHeader: s.Auth.Header,
+		TokenPath: s.Auth.TokenPath, Scheme: s.Auth.Scheme, Every: s.Every, PanelsOnly: s.PanelsOnly,
 		HasSecret: s.Auth.Sealed != "", Reads: append([]sources.Read{}, s.Reads...), Tool: sources.ToolName(s.Name), Findings: sources.Review(s), CertPEM: s.CertPEM,
 	}
 	if c, ok := s.Trusted(now); ok {
@@ -185,11 +199,12 @@ func (s *Stack) sourcesList(ctx context.Context, t *toolsState, _ stacksdk.Reque
 	views := make([]sourceView, 0, len(set.Sources))
 	for _, src := range set.Sources {
 		v := viewOfSource(src, s.now())
-		v.Templates = slices.DeleteFunc(panelTemplatesFor(src), func(o templateOffer) bool {
+		v.Templates = slices.DeleteFunc(offersFor(src), func(o templateOffer) bool {
 			// A panel with the id the template would get is already saved: offering it again would only be refused.
 			return slices.ContainsFunc(set.Panels, func(p panels.Panel) bool { return p.ID == o.Panel.Normalize().ID })
 		})
 		if t != nil {
+			v.KeyEndsSoon = t.reader.KeyEndsSoon(src)
 			for _, st := range t.reader.States(src) {
 				if st.State == sources.StateMoved {
 					v.Moved = append(v.Moved, st.Name)
@@ -198,7 +213,7 @@ func (s *Stack) sourcesList(ctx context.Context, t *toolsState, _ stacksdk.Reque
 		}
 		views = append(views, v)
 	}
-	return ok(map[string]any{"enabled": !set.SourcesOff, "sources": views})
+	return ok(map[string]any{"enabled": !set.SourcesOff, "sources": views, "presets": presetViews()})
 }
 
 func decodeSource(req stacksdk.Request) (sourceBody, string) {
@@ -284,7 +299,8 @@ func (s *Stack) keptOrNewSecret(ctx context.Context, old, next sources.Source, t
 		return s.sealFor(ctx, sourcesVaultPurpose, next.Auth, typed)
 	case !next.Auth.NeedsSecret():
 		return "", ""
-	case old.Auth.Kind != next.Auth.Kind || old.Auth.Header != next.Auth.Header || !sameHost(old.URL, next.URL):
+	case old.Auth.Kind != next.Auth.Kind || old.Auth.Header != next.Auth.Header || old.Auth.TokenPath != next.Auth.TokenPath ||
+		old.Auth.Scheme != next.Auth.Scheme || !sameHost(old.URL, next.URL):
 		return "", "the address or the sign-in changed, so enter the sign-in value again: a stored value is never sent to another address"
 	}
 	return old.Auth.Sealed, ""
@@ -497,6 +513,11 @@ func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolR
 	// A draft is the model's, and a prompt-injected answer could plant a certificate in it: the draft never carries one of its own. A change to a saved
 	// source keeps that source's certificate (WithDraft), and the owner trusts a new one only by pressing the button.
 	b.Secret, b.Enabled, b.CertPEM = nil, nil, ""
+	// A key traded for a token is set up from a known service or by the owner in the form, never drafted: the draft would name where the key goes.
+	if b.AuthKind == string(mcpclient.AuthExchange) {
+		return stacksdk.ToolResult{IsError: true, Text: "a source whose key is traded for a token is added by the owner from Add a known service under Agents, Tools; it is not drafted"}
+	}
+	b.TokenPath, b.TokenScheme = "", ""
 	src := b.entryOf()
 	saved := slices.IndexFunc(set.Sources, func(o sources.Source) bool { return o.Name == src.Name })
 	changes, merged := saved >= 0, false

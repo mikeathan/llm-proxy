@@ -39,6 +39,9 @@ const (
 	// AuthQuery sends the value as one named query parameter (Plex, older Pi-hole). It puts a key in a URL, so only an HTTP source offers it: the
 	// address saved never holds it, the request adds it, and every failure of a read is a fixed phrase (ADR-0114).
 	AuthQuery AuthKind = "query"
+	// AuthExchange trades the sealed key for a short-lived token at a fixed path of the same host, and every read then sends
+	// Authorization: Bearer <token> (Garmin's Personal API, ADR-0146). The token lives in the reader's memory only. Only an HTTP source offers it.
+	AuthExchange AuthKind = "exchange"
 )
 
 // Auth is a server's sign-in. Sealed is the value encrypted with the vault (the stack never stores it in the clear); it is never sent to the screen.
@@ -47,6 +50,10 @@ type Auth struct {
 	// Header is the name of the header (kind header) or of the query parameter (kind query); empty for every other kind.
 	Header string `json:"header,omitempty"`
 	Sealed string `json:"sealed,omitempty"`
+	// TokenPath and Scheme belong to the exchange sign-in only: the path under the base address the key is sent to (POST, no body), and the word
+	// before the key in that request's Authorization header (Authorization: <Scheme> <key>).
+	TokenPath string `json:"token_path,omitempty"`
+	Scheme    string `json:"scheme,omitempty"`
 }
 
 // Server is one MCP server the owner listed, as the stack's settings keep it.
@@ -84,6 +91,7 @@ var (
 	namePattern   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
 	headerPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 	paramPattern  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,39}$`)
+	schemePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,31}$`)
 	// headersOwned are the headers the client sets itself; a server entry may not override one.
 	headersOwned = []string{"host", "content-length", "content-type", "accept", "mcp-session-id", "mcp-protocol-version", "transfer-encoding", "connection", "upgrade", "cookie", "origin", "last-event-id"}
 )
@@ -117,6 +125,9 @@ func (s Server) Validate() error {
 	}
 	if s.Trust != "" && s.Trust != TrustAsk && s.Trust != TrustAllow {
 		return invalid("trust must be %q or %q", TrustAsk, TrustAllow)
+	}
+	if s.Auth.Kind == AuthExchange {
+		return invalid("an MCP server signs in with a bearer token or a named header; a key traded for a token is for HTTP sources")
 	}
 	if s.Auth.Kind == AuthQuery {
 		return invalid("an MCP server's key goes in a header: a key in the address would be printed by any error or log line that shows the address")
@@ -191,21 +202,48 @@ func validateURL(raw string) error {
 
 // Validate checks the sign-in kind and, for a named header, that the name is one a client may set.
 func (a Auth) Validate() error {
+	if a.Kind != AuthExchange && (a.TokenPath != "" || a.Scheme != "") {
+		return invalid("a token path and a scheme only go with the %q sign-in", AuthExchange)
+	}
 	switch a.Kind {
 	case "", AuthNone, AuthBearer, AuthBasic:
 		if a.Header != "" {
 			return invalid("a header name only goes with the %q sign-in", AuthHeader)
 		}
-	case AuthHeader:
-		if !headerPattern.MatchString(a.Header) || slices.Contains(headersOwned, strings.ToLower(a.Header)) {
-			return invalid("the header name must be letters, digits and hyphens, at most %d characters, and not one the client sets itself", maxHeaderNameLen)
-		}
-	case AuthQuery:
+	case AuthHeader, AuthQuery:
+		return a.validateNamed()
+	case AuthExchange:
+		return a.validateExchange()
+	default:
+		return invalid("the sign-in must be %q, %q, %q, %q, %q or %q", AuthNone, AuthBearer, AuthBasic, AuthHeader, AuthQuery, AuthExchange)
+	}
+	return nil
+}
+
+// validateNamed checks the name of the header (kind header) or of the query parameter (kind query) the value goes in.
+func (a Auth) validateNamed() error {
+	if a.Kind == AuthQuery {
 		if !paramPattern.MatchString(a.Header) {
 			return invalid("the query parameter's name must start with a letter, hold letters, digits, - _ or ., and be at most %d characters", maxParamNameLen)
 		}
-	default:
-		return invalid("the sign-in must be %q, %q, %q, %q or %q", AuthNone, AuthBearer, AuthBasic, AuthHeader, AuthQuery)
+		return nil
+	}
+	if !headerPattern.MatchString(a.Header) || slices.Contains(headersOwned, strings.ToLower(a.Header)) {
+		return invalid("the header name must be letters, digits and hyphens, at most %d characters, and not one the client sets itself", maxHeaderNameLen)
+	}
+	return nil
+}
+
+// validateExchange checks the exchange sign-in's own parts. The token path is checked again against the base address by the source (same host).
+func (a Auth) validateExchange() error {
+	switch {
+	case a.Header != "":
+		return invalid("a header name does not go with the %q sign-in", AuthExchange)
+	case !schemePattern.MatchString(a.Scheme):
+		return invalid("the scheme is the word the service wants before the key, such as ApiKey: letters, digits and hyphens, at most 32")
+	case a.TokenPath == "" || len(a.TokenPath) > maxPathLen || !strings.HasPrefix(a.TokenPath, "/") || strings.HasPrefix(a.TokenPath, "//") ||
+		strings.ContainsAny(a.TokenPath, " \t\r\n#\\?{}"):
+		return invalid("the token path starts with one /, such as /oauth/token, and holds no query, spaces or braces")
 	}
 	return nil
 }
@@ -223,7 +261,8 @@ func (a Auth) Headers(secret string) (map[string]string, error) {
 	switch a.Kind {
 	case "", AuthNone:
 		return nil, nil
-	case AuthBearer:
+	case AuthBearer, AuthExchange:
+		// For the exchange sign-in the value handed here is the token the key was traded for, never the key itself.
 		if secret == "" {
 			return nil, invalid("the bearer token is missing")
 		}
@@ -251,7 +290,7 @@ func (a Auth) Headers(secret string) (map[string]string, error) {
 
 // NeedsSecret reports whether the sign-in kind carries a value.
 func (a Auth) NeedsSecret() bool {
-	return a.Kind == AuthBearer || a.Kind == AuthBasic || a.Kind == AuthHeader || a.Kind == AuthQuery
+	return a.Kind == AuthBearer || a.Kind == AuthBasic || a.Kind == AuthHeader || a.Kind == AuthQuery || a.Kind == AuthExchange
 }
 
 // sameConnection reports whether two entries open the same connection: when it is true a change between them needs no reconnect.

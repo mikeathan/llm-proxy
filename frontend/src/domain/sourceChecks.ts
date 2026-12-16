@@ -11,6 +11,7 @@ export function sourceProblems(f: SourceForm, secretRequired: boolean): SourcePr
   if (f.url.trim() === '') out.push({ field: 'url', text: 'Enter its address, for example http://192.168.1.10:9000.' })
   if (f.auth_kind === 'header' && f.auth_header.trim() === '') out.push({ field: 'header', text: 'Name the header the service expects, for example X-API-Key.' })
   if (f.auth_kind === 'query' && !QUERY_PARAM.test(f.auth_header.trim())) out.push({ field: 'header', text: 'Name the query parameter the service expects the key in, for example X-Plex-Token. It starts with a letter and holds letters, digits, - _ or .' })
+  if (f.auth_kind === 'exchange' && (!/^\/(?!\/)[^\s?#{}]*$/.test(f.token_path.trim()) || !/^[A-Za-z][A-Za-z0-9-]{0,31}$/.test(f.token_scheme.trim()))) out.push({ field: 'token', text: 'Give the token path (it starts with /, with no query) and the word the service wants before the key, such as ApiKey.' })
   if (f.auth_kind !== 'none' && secretRequired && f.secret === '') out.push({ field: 'secret', text: 'Type the key. It is sealed and never shown again.' })
   if (f.auth_kind === 'basic' && f.secret !== '' && !/^[^:\s][^:]*:/.test(f.secret.trim())) out.push({ field: 'secret', text: 'Type the user and the password with a colon between them, such as admin:password.' })
   if (/^https:/i.test(f.url.trim()) && f.cert_pem.trim() !== '' && !certificateShaped(f.cert_pem)) out.push({ field: 'cert', text: 'Paste the certificate only: the text from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, never a key.' })
@@ -55,7 +56,7 @@ export function certificateShaped(text: string): boolean {
 
 /** The problems as one short line: "Still needed: a name, an address". */
 export function stillNeeded(problems: readonly SourceProblem[]): string {
-  const words: Record<SourceProblem['field'], string> = { name: 'a name', url: 'an address', header: 'the header name', secret: 'the key', cert: 'a certificate to paste or none', reads: 'a read', 'read-name': 'a read name', 'read-path': 'a read path', 'read-body': 'the JSON body of a POST read' }
+  const words: Record<SourceProblem['field'], string> = { name: 'a name', url: 'an address', header: 'the header name', token: 'the token path and scheme', secret: 'the key', cert: 'a certificate to paste or none', reads: 'a read', 'read-name': 'a read name', 'read-path': 'a read path', 'read-body': 'the JSON body of a POST read' }
   const parts = [...new Set(problems.map((p) => words[p.field]))]
   return parts.length ? `Still needed: ${parts.join(', ')}.` : ''
 }
