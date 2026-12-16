@@ -37,6 +37,12 @@ Status is `proposed` until the owner has read decision 6 (the device lists): it 
    owner's marked devices. One read-only **Devices** card (the inventory, with the core join's presence and what Radio heard) joins the
    catalogue. Nothing is retired. **This deviates from the plan's proposal and needs the owner.**
 
+**Amendment (2026-12-16, plan `dashboard-card-edit-in-header`).** The owner asked for more steps than 1x and 2x: a card now has four
+heights, stepped with − and + in its header — Compact (rows -1), Normal (1), Tall (2) and Extra tall (3, at least min(max(40rem, 85svh),
+56rem)). Tall and Extra tall stay minimums, as decided above. Compact is the one height that scrolls: it caps the card *body* at 12 rem (the
+header and its edit controls never scroll away). That is not the fixed-height box rejected below — it is a height the owner picks for a card
+they want small, never a default. Compact is stored as -1, not 0, because a card sent with no `rows` decodes as 0 in Go and must still be refused.
+
 ## Consequences
 - A saved 2x keeps meaning "tall": the radar (2x on the shipped Radio board) is as tall as its content, as before (measured in `e2e/radio.visual.spec.ts`). On a card whose content is already taller than 28 rem, 2x changes nothing; that is the price of never scrolling inside a card.
 - A page that links to a card must name the card in `BOARD_HINT`; a card moved off a page needs the page's link text changed with it.

@@ -1,5 +1,4 @@
-import type { BoardHintKey, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardColumnChoice, DashboardCols, DashboardPreset, DashboardRows, DashboardSource } from '../types/dashboard'
-import type { ChoiceOption } from '../types/ui'
+import type { BoardHintKey, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardColumnChoice, DashboardCols, DashboardRows, DashboardSource, DashboardSpacing } from '../types/dashboard'
 
 // The dashboard's words and shipped layouts. The limits match core/dashboard on the server, which refuses more.
 
@@ -36,9 +35,12 @@ export const MAX_CARDS_PER_BOARD = 40
 export const MAX_BOARD_NAME = 40
 export const NEW_BOARD_NAME = 'New board'
 
+// The heights a card's − and + step through, shortest first: the order here is the order of the steps, not the stored numbers.
 export const ROWS_OPTIONS: readonly { rows: DashboardRows; label: string; name: string }[] = [
+  { rows: -1, label: 'Compact', name: 'Compact, its content scrolls' },
   { rows: 1, label: 'Normal', name: 'One row tall' },
   { rows: 2, label: 'Tall', name: 'Two rows tall' },
+  { rows: 3, label: 'Extra tall', name: 'Three rows tall' },
 ]
 
 export const SOURCE_LABELS: Record<DashboardSource, string> = {
@@ -68,14 +70,6 @@ export const GROUP_LABELS: Record<DashboardGroup, string> = { network: 'Network'
 export const SUB_TABS_LABEL = (group: string): string => `${group} views`
 export const SOURCE_ORDER: readonly DashboardSource[] = ['host', 'assistant', 'automations', 'reminders', 'network', 'radio', 'agents', 'newsroom']
 
-export const PRESET_OPTIONS: ChoiceOption[] = [
-  { value: 'default', label: 'Default' },
-  { value: 'compact', label: 'Compact tiles' },
-  { value: 'two-columns', label: 'Two columns' },
-  { value: 'one-column', label: 'One column' },
-]
-/** The columns every section gets from a layout choice. */
-export const PRESET_COLUMNS: Record<Exclude<DashboardPreset, 'default'>, readonly number[]> = { compact: [3, 3, 3, 3], 'two-columns': [6, 6], 'one-column': [12] }
 export const PINNED_COLS: DashboardCols = 4
 
 // A board is sections of columns of cards (plan dashboard-cards-redesign P4). Widths are grid columns of twelve.
@@ -131,6 +125,29 @@ export const RESET_BOARD_LABEL = 'Reset board'
 export const PIN_LABEL = 'Pin to Home'
 export const PINNED_LABEL = 'On Home'
 export const REMOVE_CARD_LABEL = 'Remove card'
+// A card's own edit (its pencil, or every card while the board is edited): its actions sit in its header.
+export const CARD_EDIT_LABEL = (title: string): string => `Edit ${title}`
+export const CARD_EDIT_DONE = 'Done'
+export const CARD_OPEN_LABEL = (title: string): string => `Open ${title}: control and settings`
+export const CARD_GRIP_LABEL = (title: string): string => `Move ${title}: drag it, or use the arrow keys`
+export const CARD_SHORTER = (title: string): string => `Make ${title} shorter`
+export const CARD_TALLER = (title: string): string => `Make ${title} taller`
+export const CARD_HEIGHT_NOW = (title: string, height: string): string => `Height of ${title}: ${height}`
+export const CARD_REMOVED = (title: string): string => `${title} was taken off this board`
+/** The one line under the edit bar that says how a card is moved and sized. */
+export const EDIT_HINT = 'Drag a card by its grip to move it (or focus the grip and use the arrow keys); − and + change its height.'
+// The edit bar: every section of the board arranged in the same columns, and the room between the cards.
+export const ARRANGE_EVERY_SECTION = 'Columns'
+export const ARRANGE_SHIPPED = 'As shipped'
+export const ARRANGE_CHOICE_LABEL = (label: string, widths: readonly number[]): string => `${label} in every section (${widths.join(' / ')})`
+export const SPACING_LABEL = 'Spacing'
+export const SPACING_OPTIONS: readonly { value: DashboardSpacing; label: string }[] = [
+  { value: 'tight', label: 'Tight' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'roomy', label: 'Roomy' },
+]
+/** The gap between cards (and between sections) for each spacing. */
+export const SPACING_GAP: Readonly<Record<DashboardSpacing, string>> = { tight: '0.5rem', normal: '1rem', roomy: '1.75rem' }
 export const ADD_SECTION_LABEL = 'Add section'
 export const REMOVE_SECTION_LABEL = 'Remove section'
 export const MOVE_PICKER_HINT = 'Tap a column to put the card at the end of it. Drag the grip on a card to put it between others.'

@@ -234,7 +234,7 @@ describe('PanelCard buttons', () => {
       const { w } = mountCard('lg', true)
       await flushPromises()
       const first = w.findAll('[data-test="piece-remove"]')[0]!
-      expect(first.attributes('aria-label')).toBe('Remove Prices fresh?')
+      expect(first.attributes('aria-label')).toBe('Remove Prices fresh? from the panel (everywhere it is shown)')
       await first.trigger('click')
       await flushPromises()
       expect(confirmMock).not.toHaveBeenCalled()
@@ -247,7 +247,7 @@ describe('PanelCard buttons', () => {
       const { w } = mountCard('lg', true)
       await flushPromises()
       // On screen the status (saved second) is drawn first.
-      await w.get('[aria-label="Remove Prices fresh?"]').trigger('click')
+      await w.get('[aria-label="Remove Prices fresh? from the panel (everywhere it is shown)"]').trigger('click')
       await flushPromises()
       expect(service.change).toHaveBeenCalledWith(expect.objectContaining({ pieces: [expect.objectContaining({ title: 'Stations' })] }))
     })

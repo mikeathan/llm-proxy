@@ -62,10 +62,19 @@ export function usePanelBuilder(panelId: string, start?: { source: string; read?
         draft.value = structuredClone(found)
       }
       baseline.value = JSON.stringify(draft.value)
+      // A saved panel opens on what its first piece reads, so Edit shows the data it was made from (and the values on it, marked).
+      const first = draft.value.pieces.find((p) => sources.value.some((s) => s.name === sourceOfTool(p.tool)))
+      const opensOnPiece = !source.value && !!first
+      if (opensOnPiece) {
+        source.value = sourceOfTool(first.tool)
+        const r = first.args?.read
+        if (typeof r === 'string' && chosen.value?.reads.some((x) => x.name === r)) read.value = r
+      }
       if (!source.value && sources.value.length === 1) source.value = sources.value[0]!.name
       if (!read.value && chosen.value?.reads.length) read.value = chosen.value.reads[0]!.name
       loadError.value = ''
       if (draft.value.pieces.length) void runPreview()
+      if (opensOnPiece) void readIt()
     } catch (e) {
       loadError.value = errorMessage(e, BUILDER_NOT_FOUND)
     } finally {
@@ -73,8 +82,11 @@ export function usePanelBuilder(panelId: string, start?: { source: string; read?
     }
   }
 
-  // A new source starts on its first read; a read that changes drops the answer of the one before.
-  watch(source, () => { read.value = chosen.value?.reads[0]?.name ?? '' })
+  // A new source starts on its first read, unless it has the read already open (one set with the source, as a saved panel opens); a read that
+  // changes drops the answer of the one before.
+  watch(source, () => {
+    if (!chosen.value?.reads.some((r) => r.name === read.value)) read.value = chosen.value?.reads[0]?.name ?? ''
+  })
   // Each read asked gets a number; an answer that comes back after a later read was asked, or after the source or read changed, is dropped, so
   // the last read chosen wins. Synchronous, so a read chosen and read at once is never cleared after its answer lands.
   let asked = 0

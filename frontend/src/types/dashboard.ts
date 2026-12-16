@@ -6,7 +6,8 @@ import type { RouteLocationRaw } from 'vue-router'
 // is read by the card itself from its own stack. Cols is a width on a grid of twelve columns.
 
 export type DashboardCols = 3 | 4 | 6 | 8 | 12
-export type DashboardRows = 1 | 2
+// A card's height step, as stored: 1 Normal, 2 Tall, 3 Extra tall, -1 Compact. Compact is not 0, so a missing value is never read as a height.
+export type DashboardRows = -1 | 1 | 2 | 3
 
 /** Where a card's facts come from; shown as the chip in its header and used to group the catalogue. */
 export type DashboardSource = 'host' | 'assistant' | 'automations' | 'reminders' | 'network' | 'radio' | 'agents' | 'newsroom'
@@ -45,6 +46,8 @@ export interface DashboardBoard {
   cards: DashboardPlacement[]
   /** A board is sections of columns of cards. A board saved without sections reads as one section. */
   sections?: DashboardSection[]
+  /** The room between its cards; left out for normal. */
+  spacing?: Exclude<DashboardSpacing, 'normal'>
 }
 
 /** One section as the screen draws it: each column with its width and its cards (a card's index is its place in the board's list). */
@@ -141,7 +144,11 @@ export type DashboardCardSize = 'xs' | 'sm' | 'lg'
 export type BoardHintKey = 'network' | 'radio' | 'agents' | 'newsroom' | 'models'
 
 /** The layout choices that re-flow the cards of one board. */
-export type DashboardPreset = 'default' | 'compact' | 'two-columns' | 'one-column'
+/** An arrow key on an edited card's grip: up and down in its column, left and right to the column beside it. */
+export type GripKey = 'up' | 'down' | 'left' | 'right'
+
+/** The room between a board's cards; normal is stored as nothing. */
+export type DashboardSpacing = 'tight' | 'normal' | 'roomy'
 
 /** Where a card sits now, on every board that has it: the board, its place in the list and its size. */
 export interface CardSpot {
@@ -169,11 +176,4 @@ export interface DropTarget {
   section: string
   column: number
   before: string | null
-}
-
-/** A section as the Move picker draws it: its columns at their widths, and the titles of the cards in each. */
-export interface MovePickerSection {
-  id: string
-  name: string
-  columns: { width: number; titles: string[] }[]
 }

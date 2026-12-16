@@ -237,7 +237,6 @@ describe('SourceDetail', () => {
   it('draws a list of objects as a table and picks a cell with its row', async () => {
     const test: SourceTestAnswer = { ok: true, read: 'week', answer: [{ calendarDate: '2026-12-10', sleepingSeconds: 25000 }, { calendarDate: '2026-12-11', sleepingSeconds: 26000 }] }
     const { w, model } = mountDetail({ form: { name: 'garmin', url: 'http://x', reads: [{ name: 'week', from: '', path: '/w', about: '', method: 'GET' as const, body: '', fields: [] }] }, test, testedRead: 'week' })
-    await w.get('[data-test="answer-table-toggle"]').trigger('click')
     const cells = w.findAll('[data-test="answer-cell"]')
     expect(cells).toHaveLength(4)
     await cells[3]!.trigger('click')

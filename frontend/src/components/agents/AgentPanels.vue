@@ -2,6 +2,7 @@
 import { computed, onMounted, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import Icon from "../icons/Icon.vue"
 import Callout from "../common/feedback/Callout.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
@@ -80,7 +81,7 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
         </div>
         <p v-if="!page.panels.value.length" class="m-0 text-muted" data-test="panels-empty">{{ PANELS_EMPTY }}</p>
         <p v-else-if="!page.shownPanels.value.length" class="m-0 text-muted" data-test="panels-none-match">{{ PANELS_NONE_MATCH }}</p>
-        <div v-else-if="page.layout.value === 'list'" class="flex flex-col divide-y divide-hairline overflow-hidden rounded-[var(--radius-md)] border border-hairline" data-test="panels-list">
+        <div v-else-if="page.layout.value === 'list'" class="flex flex-col divide-y divide-hairline rounded-[var(--radius-md)] border border-hairline" data-test="panels-list">
           <PanelSummaryCard
             v-for="p in page.shownPanels.value" :key="p.id" compact :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
             @put-on-home="page.putOnHome(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
@@ -95,8 +96,9 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
         <RemovedItems kind="panel" label="panels" class="mt-1" />
       </section>
 
-      <details v-if="page.rows.value.length" :open="!page.panels.value.length || !!page.query.value.trim()" data-test="panels-sources">
-        <summary class="flex min-h-8 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] text-[length:var(--text-small)] font-medium text-secondary focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11">
+      <details v-if="page.rows.value.length" class="group" :open="!page.panels.value.length || !!page.query.value.trim()" data-test="panels-sources">
+        <summary class="flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-sm)] text-[length:var(--text-small)] font-medium text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11 [&::-webkit-details-marker]:hidden">
+          <Icon name="chevron-right" size="sm" class-name="flex-none text-faint transition-transform duration-fast group-open:rotate-90" data-test="panels-sources-chevron" />
           {{ panelsCount(PANELS_START, page.shownRows.value.length) }}
         </summary>
         <PanelSourceList v-if="page.shownRows.value.length" class="mt-2" :rows="page.shownRows.value" :busy="page.offerBusy.value" @add="page.addOffer" />

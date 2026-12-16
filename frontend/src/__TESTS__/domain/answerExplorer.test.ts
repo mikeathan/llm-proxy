@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { searchAnswer, shortText, tableShape, unitOf } from '../../domain/answerExplorer'
+import { plainText, previewOf, searchAnswer, shortText, tableShape, unitOf } from '../../domain/answerExplorer'
 
 // A Garmin-shaped answer: a week of daily summaries (plan panels-redesign-and-read-explorer, F1).
 const week = Array.from({ length: 7 }, (_, i) => ({
@@ -52,5 +52,29 @@ describe('shortText', () => {
     expect(shortText('abc', 10)).toBe('"abc"')
     expect(shortText(12, 10)).toBe('12')
     expect(shortText('x'.repeat(20), 10)).toBe('"xxxxxxxx…')
+  })
+})
+
+describe('previewOf', () => {
+  it('names an item by its first text and its first plain numbers, so the items of a list can be told apart folded', () => {
+    expect(previewOf(week[2])).toBe('2026-12-12 · totalSteps 2000 · restingHeartRate 52')
+    expect(previewOf({ calendarDate: '2026-12-10', lastNight: { avg: 41 } })).toBe('2026-12-10')
+  })
+  it('counts what a value holds when it has no plain value to show', () => {
+    expect(previewOf(week)).toBe('7 items')
+    expect(previewOf([1])).toBe('1 item')
+    expect(previewOf({ a: { b: 1 }, c: [] })).toBe('2 fields')
+    expect(previewOf({})).toBe('empty')
+  })
+})
+
+describe('plainText', () => {
+  it('writes a value the way it reads: text without quotes, numbers as sent (an id or a time is not grouped), nothing as a dash', () => {
+    expect(plainText('rain', 80)).toBe('rain')
+    expect(plainText(46861733, 80)).toBe('46861733')
+    expect(plainText(3.98, 80)).toBe('3.98')
+    expect(plainText(null, 80)).toBe('—')
+    expect(plainText(true, 80)).toBe('true')
+    expect(plainText('x'.repeat(10), 5)).toBe('xxxx…')
   })
 })

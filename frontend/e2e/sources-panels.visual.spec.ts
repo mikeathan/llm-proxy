@@ -130,6 +130,14 @@ test('Agents · Tools · Panels lists the panels and the sources to start from, 
   await page.goto('agents/tools?section=panels')
   await expect(page.locator('[data-test="panel-row"]')).toHaveCount(1)
   await expect(page.locator('[data-test="panel-row"]')).toHaveAttribute('data-health', 'failing')
+  // The row's ⋯ menu opens whole past the list's edge (the list once hid its overflow and cut the menu in half).
+  await page.locator('[data-test="panel-row"] [data-test="panel-menu"]').click()
+  const remove = page.getByRole('button', { name: 'Remove' }).last()
+  await expect(remove).toBeVisible()
+  const at = (await remove.boundingBox())!
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.textContent?.trim(), [at.x + at.width / 2, at.y + at.height / 2])).toBe('Remove')
+  await lookAt(page, info, 'agents-panels-menu', true)
+  await page.keyboard.press('Escape')
   await page.locator('[data-test="panels-sources"] summary').click()
   await expect(page.locator('[data-test="panels-source"]')).toHaveCount(2)
   await expectNoSidewaysScroll(page)
@@ -139,7 +147,8 @@ test('Agents · Tools · Panels lists the panels and the sources to start from, 
   await expect(page.locator('[data-test="panel-builder"]')).toBeVisible()
   await expect(page.locator('[data-test="builder-read-item"]')).toHaveCount(2)
   await page.locator('[data-test="builder-read-item"][data-read="week"]').click()
-  await page.locator('[data-test="answer-table-toggle"]').click()
+  // A list of objects opens as a table.
+  await expect(page.locator('[data-test="answer-table-toggle"]')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('[data-test="answer-column-chart"]').first().click()
   await page.locator('[data-test="answer-cell"]').nth(4 * 6 + 2).click()
   await expect(page.locator('[data-test="builder-piece"]')).toHaveCount(2)

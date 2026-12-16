@@ -72,6 +72,13 @@ describe('AgentPanels', () => {
     expect(w.get('#panels-yours').text()).toBe('Your panels · 2')
   })
 
+  it('never clips a row menu: the list keeps its border without hiding what opens past its edge', async () => {
+    const { w } = await mountPage()
+    // The ⋯ menu is a popover placed under its button; a list that hides overflow cut it in half on the last row.
+    expect(w.get('[data-test="panels-list"]').classes()).not.toContain('overflow-hidden')
+    expect(w.get('[data-test="panels-sources"] summary').find('[data-test="panels-sources-chevron"]').exists()).toBe(true)
+  })
+
   it('draws the panels as cards when asked, as Home does, and keeps the choice', async () => {
     const { w } = await mountPage()
     await w.get('[data-test="panels-layout"]').findAll('button')[1]!.trigger('click')
