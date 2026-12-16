@@ -4,7 +4,7 @@ import { SourcesService } from '../../services/agents/sourcesService'
 import { placeOnHome } from '../panels/usePanelDraftActions'
 import { useAgentsRefresh } from './useAgentsRefresh'
 import { useToast } from '../useToast'
-import { blankPanel, columnPiece, DEFAULT_PANEL_EVERY, pieceOf, sourceOfTool } from '../../domain/panelBuilder'
+import { autoTitleOf, blankPanel, columnPiece, DEFAULT_PANEL_EVERY, pieceOf, readCounts, sourceOfTool } from '../../domain/panelBuilder'
 import { BUILDER_MAX_PIECES, BUILDER_NOT_FOUND, BUILDER_REFRESH_CHOICES, panelEvery, BUILDER_READ_FAILED, BUILDER_SAVE_FAILED, BUILDER_TITLE_NEEDED, builderSaved, SOURCE_TOOL_PREFIX } from '../../constants/panels'
 import { errorMessage } from '../../utils/errors'
 import type { AnswerColumnPick, HttpSource, PanelDef, PanelPiece, PanelView, SourceTestAnswer } from '../../types/panels'
@@ -14,7 +14,9 @@ const PREVIEW_DELAY_MS = 600
 
 /**
  * The panel builder (plan panels-redesign-and-read-explorer, F4; ADR-0147): a new panel, or a saved one by its id. The owner reads one source's
- * read once (the test route: nothing saved), clicks values in its answer, and each becomes a piece that reads the answer itself. The panel is
+ * read once (the test route: nothing saved), clicks values in its answer, and each becomes a piece that reads the answer itself. Each piece keeps
+ * its own source and read, so one panel holds values from several reads and sources (plan panels-page-tidy, T1): the read list says how many
+ * pieces each read gives, and the title follows what the panel reads until the owner types one. The panel is
  * previewed after each change (one preview at a time, the last change wins) and saved with the passphrase; a new one also goes on Home when asked.
  */
 export function usePanelBuilder(panelId: string, start?: { source: string; read?: string }) {
@@ -42,6 +44,7 @@ export function usePanelBuilder(panelId: string, start?: { source: string; read?
   const tool = computed(() => SOURCE_TOOL_PREFIX + source.value)
   const full = computed(() => draft.value.pieces.length >= BUILDER_MAX_PIECES)
   // The paths already on the panel from the read that is open, so the explorer marks them.
+  const counts = computed(() => readCounts(draft.value.pieces, tool.value))
   const picked = computed(() => draft.value.pieces.filter((p) => p.tool === tool.value && p.args?.read === read.value && p.path).map((p) => p.path as string))
   // The slowest source a piece reads sets the least refresh that shows anything new.
   const floor = computed(() => {
@@ -72,29 +75,52 @@ export function usePanelBuilder(panelId: string, start?: { source: string; read?
 
   // A new source starts on its first read; a read that changes drops the answer of the one before.
   watch(source, () => { read.value = chosen.value?.reads[0]?.name ?? '' })
-  watch(read, () => { answer.value = null })
-
+  // Each read asked gets a number; an answer that comes back after a later read was asked, or after the source or read changed, is dropped, so
+  // the last read chosen wins. Synchronous, so a read chosen and read at once is never cleared after its answer lands.
+  let asked = 0
+  watch([source, read], () => {
+    asked++
+    answer.value = null
+    reading.value = false
+  }, { flush: 'sync' })
   /** Reads the open source's read once, through the test route, so its whole answer can be explored. */
   async function readIt(): Promise<void> {
     if (!source.value || !read.value) return
+    const mine = ++asked
     reading.value = true
     try {
-      answer.value = await SourcesService.test({ name: source.value, read: read.value })
+      const got = await SourcesService.test({ name: source.value, read: read.value })
+      if (mine === asked) answer.value = got
     } catch (e) {
-      answer.value = { ok: false, problem: errorMessage(e, BUILDER_READ_FAILED) }
+      if (mine === asked) answer.value = { ok: false, problem: errorMessage(e, BUILDER_READ_FAILED) }
     } finally {
-      reading.value = false
+      if (mine === asked) reading.value = false
     }
   }
 
-  const setPieces = (pieces: PanelPiece[]) => (draft.value = { ...draft.value, pieces })
+  /** Opens one of the source's reads and reads it at once. */
+  function choose(name: string): void {
+    read.value = name
+    void readIt()
+  }
+
+  // The title the builder last gave the panel; while the title is still that (or empty), it follows what the panel reads.
+  let autoTitle = ''
+  function setPieces(pieces: PanelPiece[]): void {
+    const title = draft.value.title.trim()
+    if (!title || title === autoTitle) {
+      autoTitle = autoTitleOf(pieces)
+      draft.value = { ...draft.value, pieces, title: autoTitle }
+    } else {
+      draft.value = { ...draft.value, pieces }
+    }
+  }
   const addPiece = (piece: PanelPiece) => {
     if (full.value) return
     setPieces([...draft.value.pieces, piece])
     // A new panel's refresh starts at the source's own limit when that is slower: reading it more often would only show the same reading.
     const limit = chosen.value?.every ?? 0
     if (isNew && !draft.value.manual && limit > (draft.value.every ?? DEFAULT_PANEL_EVERY)) draft.value = { ...draft.value, every: limit }
-    if (!draft.value.title.trim()) draft.value = { ...draft.value, title: chosen.value ? `${chosen.value.name} ${read.value}` : piece.title }
   }
   const pick = (path: string, value: unknown) => addPiece(pieceOf(tool.value, read.value, path, value))
   const pickColumn = (column: AnswerColumnPick) => addPiece(columnPiece(tool.value, read.value, column))
@@ -177,7 +203,7 @@ export function usePanelBuilder(panelId: string, start?: { source: string; read?
   }
 
   return {
-    isNew, draft, dirty, sources, loading, loadError, source, read, chosen, reading, answer, picked, full, floor, refreshEvery, refreshChoices, putOnHome,
-    preview, previewing, previewError, saving, saveError, load, readIt, pick, pickColumn, unpick, setPiece, removePiece, movePiece, save,
+    isNew, draft, dirty, sources, loading, loadError, source, read, chosen, reading, answer, picked, counts, full, floor, refreshEvery, refreshChoices, putOnHome,
+    preview, previewing, previewError, saving, saveError, load, readIt, choose, pick, pickColumn, unpick, setPiece, removePiece, movePiece, save,
   }
 }

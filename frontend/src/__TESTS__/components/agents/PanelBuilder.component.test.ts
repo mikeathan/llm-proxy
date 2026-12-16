@@ -20,7 +20,7 @@ const saved: PanelDef = { id: 'today', title: 'Garmin today', every: 900, pieces
 
 vi.mock('../../../services/agents/sourcesService', () => ({
   SourcesService: {
-    list: vi.fn(async () => ({ enabled: true, sources: [garmin] })),
+    list: vi.fn(async () => ({ enabled: true, sources: [garmin, { ...garmin, name: 'strava', tool: 'source__strava', reads: [{ name: 'week', path: '/w' }] }] })),
     test: vi.fn(async () => ({ ok: true, read: 'week', asked: '/w?start=2026-12-10', size: 200, answer: week })),
   },
 }))
@@ -54,7 +54,7 @@ describe('PanelBuilder', () => {
 
   it('reads a source once, adds the values clicked as pieces that read the answer, previews them and saves the panel on Home', async () => {
     const { w, router } = await mountBuilder({ panelId: 'new', source: 'garmin', read: 'week' })
-    await w.get('[data-test="builder-read-it"]').trigger('click')
+    await w.get('[data-test="builder-read-item"][data-read="week"]').trigger('click')
     await flushPromises()
     expect(SourcesService.test).toHaveBeenCalledWith({ name: 'garmin', read: 'week' })
 
@@ -83,6 +83,56 @@ describe('PanelBuilder', () => {
     ])
     expect(DashboardService.save).toHaveBeenCalled()
     expect(router.currentRoute.value.query.panel).toBeUndefined()
+  })
+
+  it('holds values from several reads of one source: the read list counts them, each piece says its read, and the title follows', async () => {
+    const { w } = await mountBuilder({ panelId: 'new', source: 'garmin' })
+    expect(w.findAll('[data-test="builder-read-item"]').map((r) => r.attributes('data-read'))).toEqual(['today', 'week'])
+    expect(w.get('[data-test="builder-several"]').text()).toContain('several reads')
+
+    vi.mocked(SourcesService.test).mockResolvedValueOnce({ ok: true, read: 'today', answer: { totalSteps: 7412 } })
+    await w.get('[data-test="builder-read-item"][data-read="today"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-test="answer-leaf"]').trigger('click')
+    expect((w.get('[data-test="builder-title"]').element as HTMLInputElement).value).toBe('garmin today')
+
+    // Opening another read keeps the pieces already picked, and its first value joins them.
+    await w.get('[data-test="builder-read-item"][data-read="week"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-test="answer-table-toggle"]').trigger('click')
+    await w.findAll('[data-test="answer-cell"]')[1]!.trigger('click')
+    expect(w.findAll('[data-test="builder-piece-origin"]').map((o) => o.text())).toEqual(['garmin · today', 'garmin · week'])
+    expect(w.get('[data-test="builder-read-item"][data-read="today"]').text()).toContain('1 picked')
+    expect(w.get('[data-test="builder-read-item"][data-read="week"]').attributes('aria-current')).toBe('true')
+    expect((w.get('[data-test="builder-title"]').element as HTMLInputElement).value).toBe('garmin')
+
+    // A title the owner typed is kept.
+    await w.get('[data-test="builder-title"]').setValue('My day')
+    await w.findAll('[data-test="builder-piece-remove"]')[0]!.trigger('click')
+    expect((w.get('[data-test="builder-title"]').element as HTMLInputElement).value).toBe('My day')
+  })
+
+  it('shows the answer of the read chosen last when two reads come back out of order', async () => {
+    let finishToday: (v: unknown) => void = () => undefined
+    vi.mocked(SourcesService.test).mockImplementationOnce(() => new Promise((r) => { finishToday = r as (v: unknown) => void }))
+    const { w } = await mountBuilder({ panelId: 'new', source: 'garmin' })
+    await w.get('[data-test="builder-read-item"][data-read="today"]').trigger('click')
+    await w.get('[data-test="builder-read-item"][data-read="week"]').trigger('click')
+    await flushPromises()
+    finishToday({ ok: true, read: 'today', answer: { totalSteps: 1 } })
+    await flushPromises()
+    expect(w.find('[data-test="answer-table-toggle"]').exists()).toBe(true)
+  })
+
+  it('drops the answer of a read still on its way when the source changes, even to a read of the same name', async () => {
+    let finish: (v: unknown) => void = () => undefined
+    vi.mocked(SourcesService.test).mockImplementationOnce(() => new Promise((r) => { finish = r as (v: unknown) => void }))
+    const { w } = await mountBuilder({ panelId: 'new', source: 'garmin' })
+    await w.get('[data-test="builder-read-item"][data-read="week"]').trigger('click')
+    await w.get('[data-test="builder-source"]').setValue('strava')
+    finish({ ok: true, read: 'week', answer: week })
+    await flushPromises()
+    expect(w.find('[data-test="read-explorer"]').exists()).toBe(false)
   })
 
   it('edits a saved panel: a piece relabelled, and Save changes the panel in place', async () => {
