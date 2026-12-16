@@ -35,7 +35,33 @@ export const SOURCE_FIELD_ABOUT_HINT = 'One line the assistant reads to know whe
 export const SOURCE_FIELD_URL = 'Address'
 export const SOURCE_FIELD_URL_HINT = 'The service itself, such as http://192.168.50.10:8096: no path to a read and no query. Each read below adds its path.'
 export const SOURCE_AUTH_LABEL = 'Sign-in'
-export const SOURCE_AUTH_LABELS: Record<SourceAuthKind, string> = { none: 'None', bearer: 'Bearer token', basic: 'Password', header: 'Named header', query: 'Key in the address' }
+export const SOURCE_AUTH_LABELS: Record<SourceAuthKind, string> = { none: 'None', bearer: 'Bearer token', basic: 'Password', header: 'Named header', query: 'Key in the address', exchange: 'Key for a token' }
+/** The exchange sign-in (ADR-0146): the key is traded for a short-lived token at a path of the same service. */
+export const SOURCE_FIELD_TOKEN_PATH = 'Token path'
+export const SOURCE_FIELD_TOKEN_SCHEME = 'Scheme'
+export const SOURCE_TOKEN_HINT = 'The key is sent once to this path of the same address (a POST, with Authorization: scheme and key) and traded for a token that every read then carries. The token is kept in memory only and traded again before it ends.'
+/** Known services (ADR-0146): a gallery a new source can start from. */
+export const SOURCE_PRESETS_LABEL = 'Start from a known service'
+export const SOURCE_PRESETS_HINT = 'Fills in the address, the sign-in and the reads. You paste your own key, press Test and save.'
+export const SOURCE_PRESET_USE = 'Use'
+export const sourcePresetUse = (title: string) => `Use ${title}`
+export const SOURCE_PRESET_OR = 'Or fill in any service below.'
+export const SOURCE_PRESET_KEY_LINK = 'Make a key'
+export const sourcePresetKeyLink = (title: string) => `Make a key for ${title} (opens in a new tab)`
+/** How a source is used: how often it may be asked, and whether a chat may read it. */
+export const SOURCE_USE = 'Use'
+export const SOURCE_EVERY_LABEL = 'Ask it at most'
+export const SOURCE_EVERY_HINT = 'However many cards and chats want it, one read is made at most this often; the rest share it.'
+export const SOURCE_EVERY_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 0, label: 'Every 30 seconds' }, { value: 300, label: 'Every 5 minutes' }, { value: 900, label: 'Every 15 minutes' }, { value: 3600, label: 'Every hour' }, { value: 21600, label: 'Every 6 hours' },
+]
+export const SOURCE_CHAT_LABEL = 'The assistant can read it in a chat'
+export const SOURCE_CHAT_HINT = 'Off keeps it for dashboard panels only: its data reaches the screen and never a model.'
+export const SOURCE_CHAT_DETAILS = 'When it is on, what a read answers is sent to the model the chat uses. With a cloud model that is the cloud provider. Personal data such as health readings is safer kept for panels.'
+export const SOURCE_KEY_ENDS_SOON_TITLE = 'The key ends within a day'
+export const SOURCE_KEY_ENDS_SOON_BODY = 'The service gave a token that ends early, which it does when the key itself is about to end. Make a new key and type it in Connection.'
+/** A read's path may name a day the reader fills in (ADR-0146). */
+export const SOURCE_DATE_PLACES_HINT = 'A path may hold {date:today}, {date:yesterday}, {date:month_start} or {date:-N} (N days ago, up to 31): filled in as YYYY-MM-DD when the read is made.'
 export const SOURCE_FIELD_HEADER = 'Header name'
 /** A key in the address (ADR-0114): the one query parameter the service reads it from. */
 export const SOURCE_FIELD_PARAM = 'Parameter name'
@@ -101,7 +127,7 @@ export const SOURCE_TURN_OFF = 'Turn off'
 export const SOURCE_TURN_ON = 'Turn on'
 /** The Connection section folded to one line: where the source is and how it signs in. */
 export const connectionSummary = (f: { url: string; auth_kind: string; auth_header: string; cert_pem: string }, hasKey: boolean): string => {
-  const how = f.auth_kind === 'none' ? 'No sign-in' : `${f.auth_kind === 'header' ? `${f.auth_header || 'Header'} key` : f.auth_kind === 'query' ? `Key in ${f.auth_header || 'the address'}` : f.auth_kind === 'basic' ? 'User and password' : 'Bearer key'}${hasKey ? ' saved' : ''}`
+  const how = f.auth_kind === 'none' ? 'No sign-in' : `${f.auth_kind === 'header' ? `${f.auth_header || 'Header'} key` : f.auth_kind === 'query' ? `Key in ${f.auth_header || 'the address'}` : f.auth_kind === 'basic' ? 'User and password' : f.auth_kind === 'exchange' ? 'Key traded for a token' : 'Bearer key'}${hasKey ? ' saved' : ''}`
   return /^https:/i.test(f.url.trim()) && f.cert_pem.trim() ? `${how}, certificate trusted` : how
 }
 /** A source's certificate (ADR-0111): the one an https service must present, trusted by its fingerprint. */
@@ -135,9 +161,9 @@ export const sourceMovedWhy = (names: string[]) =>
 export const SOURCE_DISCOVER_AGAIN = 'Find reads again'
 
 // The usual panel of a service (ADR-0113): offered when the source already reads what that panel shows.
-export const SOURCE_TEMPLATE_LABEL = 'The usual panel'
-export const sourceTemplateAdd = (title: string) => `Add the usual panel: ${title}`
-export const sourceTemplateHint = 'Made from a read this source already has. It is saved the same way as any panel (your passphrase) and its card goes on Home.'
+export const SOURCE_TEMPLATE_LABEL = 'Panels for this source'
+export const sourceTemplateAdd = (title: string) => `Add a panel: ${title}`
+export const sourceTemplateHint = 'Made from a read this source already has and the values picked in it. It is saved the same way as any panel (your passphrase) and its card goes on Home.'
 export const sourceTemplateAdded = (title: string) => `The panel ${title} is added to Home`
 export const SOURCE_TEMPLATE_FAILED = 'The panel could not be added.'
 export const sourceReadsCount = (n: number) => (n === 1 ? '1 read' : `${n} reads`)

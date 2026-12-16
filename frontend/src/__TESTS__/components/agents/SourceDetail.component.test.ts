@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import SourceDetail from '../../../components/agents/SourceDetail.vue'
 import { blankSourceForm, formOf } from '../../../domain/sources'
 import { SOURCE_SECRET_HOST_CHANGED } from '../../../constants/panels'
-import type { HttpSource, SourceForm as Form, SourceTestAnswer } from '../../../types/panels'
+import type { HttpSource, SourceForm as Form, SourcePreset, SourceTestAnswer } from '../../../types/panels'
 
 vi.mock('../../../services/agents/housekeepingService', () => ({
   ChangesService: { list: vi.fn(async () => ({ changes: [] })), undo: vi.fn() },
@@ -18,11 +18,11 @@ const saved = (over: Partial<HttpSource> = {}): HttpSource => ({
 })
 
 // A parent that keeps the form, as the page does, so typing is reflected back.
-function mountDetail(props: { form?: Partial<Form>; current?: HttpSource; dirty?: boolean; test?: SourceTestAnswer | null; testedRead?: string } = {}) {
+function mountDetail(props: { form?: Partial<Form>; current?: HttpSource; dirty?: boolean; test?: SourceTestAnswer | null; testedRead?: string; presets?: SourcePreset[] } = {}) {
   const model = ref<Form>({ ...(props.current ? formOf(props.current) : blankSourceForm()), ...props.form })
   const w = mount(SourceDetail, {
     props: {
-      modelValue: model.value, current: props.current, dirty: props.dirty ?? false, saving: false, testing: false, test: props.test ?? null, testedRead: props.testedRead ?? '', error: '',
+      modelValue: model.value, current: props.current, dirty: props.dirty ?? false, saving: false, testing: false, test: props.test ?? null, testedRead: props.testedRead ?? '', error: '', presets: props.presets,
       'onUpdate:modelValue': (f: Form) => { model.value = f; void w.setProps({ modelValue: f }) },
     },
     global: { stubs: { Icon: true } },
@@ -146,7 +146,7 @@ describe('SourceDetail', () => {
   it('names the unit the service sends in a plain box, with no divide box and no menu', async () => {
     const { w, model } = mountDetail({ form: { name: 'jellyfin', url: 'http://192.168.50.10:8096', reads: [{ name: 'movies', from: '', path: '/m', about: '', method: 'GET' as const, body: '', fields: [{ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: '' }] }] } })
     expect(w.find('[data-test="source-field-divide"]').exists()).toBe(false)
-    expect(w.findAll('select').filter((s) => s.attributes('data-test') !== 'source-read-method-select')).toHaveLength(0)
+    expect(w.findAll('[data-test="source-reads"] select').filter((s) => s.attributes('data-test') !== 'source-read-method-select')).toHaveLength(0)
     expect(w.get('[data-test="source-unit-hint"]').text()).toContain('ticks')
     await w.get('[data-test="source-field-unit"]').setValue('ticks')
     expect(model.value.reads[0]!.fields[0]).toEqual({ label: 'Runtime', path: 'Items[*].RunTimeTicks', unit: 'ticks' })
@@ -215,7 +215,7 @@ describe('SourceDetail', () => {
     const template = { id: 'jellyfin-films', title: 'Films', panel: { id: '', title: 'Films', pieces: [{ kind: 'number' as const, title: 'Movies', tool: 'source__jellyfin', args: { read: 'counts' }, path: 'values[0].value' }] } }
     const { w } = mountDetail({ current: saved({ templates: [template] }) })
     const button = w.get('[data-test="source-template-add"]')
-    expect(button.text()).toBe('Add the usual panel: Films')
+    expect(button.text()).toBe('Add a panel: Films')
     await button.trigger('click')
     expect(w.emitted('add-template')?.[0]).toEqual([template])
     const dirty = mountDetail({ current: saved({ templates: [template] }), dirty: true })
@@ -230,5 +230,44 @@ describe('SourceDetail', () => {
     const quiet = mountDetail({ current: saved() })
     expect(quiet.w.find('[data-test="source-moved"]').exists()).toBe(false)
     expect(quiet.w.get('[data-test="source-discover-toggle"]').text()).toBe('Find reads in its API description')
+  })
+
+  describe('known services (ADR-0146)', () => {
+    const garmin: SourcePreset = {
+      id: 'garmin', title: 'Garmin Connect', about: 'Your own health data', key_help: 'In Garmin Connect, make a key.', key_url: 'https://connect.garmin.com/app/settings/personalApiToken', note: 'Kept for panels only.',
+      entry: saved({ name: 'garmin', url: 'https://personal.connectapi.garmin.com', host: 'personal.connectapi.garmin.com', auth_kind: 'exchange', auth_header: undefined, token_path: '/token', token_scheme: 'ApiKey', has_secret: false, every: 900, panels_only: true, reads: [{ name: 'today', path: '/s?d={date:today}' }], tool: 'source__garmin' }),
+    }
+
+    it('offers them on a blank new form, fills the form from one and says where to make the key', async () => {
+      const { w, model } = mountDetail({ presets: [garmin] })
+      expect(w.findAll('[data-test="source-preset"]')).toHaveLength(1)
+      await w.get('[data-test="source-preset-use"]').trigger('click')
+      expect(model.value).toMatchObject({ name: 'garmin', auth_kind: 'exchange', token_scheme: 'ApiKey', every: 900, panels_only: true, preset: 'garmin' })
+      expect(w.find('[data-test="source-presets"]').exists()).toBe(false)
+      const help = w.get('[data-test="source-preset-help"]')
+      expect(help.text()).toContain('make a key')
+      expect(help.get('[data-test="source-preset-key"]').attributes('href')).toBe(garmin.key_url)
+      expect(help.get('[data-test="source-preset-key"]').attributes('rel')).toContain('noopener')
+      expect(w.find('[data-test="source-exchange"]').exists()).toBe(true)
+      expect(w.get('[data-test="source-date-hint"]').text()).toContain('{date:today}')
+    })
+
+    it('never offers them over something typed or on a saved source', () => {
+      expect(mountDetail({ presets: [garmin], form: { name: 'x' } }).w.find('[data-test="source-presets"]').exists()).toBe(false)
+      expect(mountDetail({ presets: [garmin], current: saved() }).w.find('[data-test="source-presets"]').exists()).toBe(false)
+    })
+
+    it('switches the chat off and back from the Use section', async () => {
+      const { w, model } = mountDetail({ form: { panels_only: true } })
+      const toggle = w.get('[data-test="source-chat"] input[role="switch"]')
+      expect((toggle.element as HTMLInputElement).checked).toBe(false)
+      await toggle.setValue(true)
+      expect(model.value.panels_only).toBe(false)
+    })
+
+    it('says when the key ends within a day', () => {
+      const { w } = mountDetail({ current: saved({ auth_kind: 'exchange', token_path: '/t', token_scheme: 'ApiKey', key_ends_soon: true }) })
+      expect(w.get('[data-test="source-key-ends-soon"]').text()).toContain('ends within a day')
+    })
   })
 })

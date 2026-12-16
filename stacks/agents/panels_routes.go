@@ -352,6 +352,9 @@ type panelDraft struct {
 // proposePanel checks a draft, runs it once, and hands it to the chat as a card. A draft that fails a check, or has a piece that shows
 // nothing, is the tool's own failure, worded so the model can correct it. A new draft never takes a saved panel's id (Add never replaces a
 // panel by surprise); a draft that names one in replaces keeps that id, and its card replaces that panel.
+// panelsOnlyDraft refuses a drafted piece that names a source kept for panels only.
+const panelsOnlyDraft = "%s is kept for dashboard panels only, so a chat cannot read it or draft a panel of it: the owner adds its panel under Agents, Tools, HTTP sources, on the source's own screen (Add a panel)"
+
 func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d panelDraft
 	if err := json.Unmarshal(args, &d); err != nil {
@@ -365,6 +368,15 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	}
 	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
+	}
+	// A draft is a chat's, and its dry run hands an excerpt of a piece's answer back to the model: a source kept for panels only (ADR-0146) is
+	// refused before anything is read. Its panel is added on the source's own screen.
+	if hidden := panelsOnly(set); len(hidden) > 0 {
+		for _, pc := range d.Pieces {
+			if hidden[pc.Tool] {
+				return stacksdk.ToolResult{IsError: true, Text: fmt.Sprintf(panelsOnlyDraft, pc.Tool)}
+			}
+		}
 	}
 	if msg := s.dryRun(ctx, d.Panel); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
