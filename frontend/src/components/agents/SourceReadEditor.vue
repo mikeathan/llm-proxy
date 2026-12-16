@@ -21,8 +21,6 @@ const path = computed({ get: () => props.modelValue.path, set: (v: string) => se
 const from = computed({ get: () => props.modelValue.from, set: (v: string) => set("from", v) })
 const method = computed({ get: () => props.modelValue.method, set: (v: SourceMethod) => set("method", v) })
 const body = computed({ get: () => props.modelValue.body, set: (v: string) => set("body", v) })
-// A read that follows another stays a GET: only its path takes the first read's values, a body is fixed.
-const canPost = computed(() => !props.modelValue.from)
 const n = computed(() => props.index + 1)
 const typed = ref("")
 
@@ -61,7 +59,7 @@ const testable = computed(() => props.canTest && !props.testing && props.modelVa
 
     <div class="flex flex-wrap items-center gap-2" data-test="source-read-method">
       <label class="text-[length:var(--text-small)] font-medium text-secondary" :for="`read-method-${n}`">{{ SOURCE_READ_METHOD }}</label>
-      <select :id="`read-method-${n}`" v-model="method" class="form-control w-auto font-mono" :disabled="!canPost && method === 'GET'" data-test="source-read-method-select">
+      <select :id="`read-method-${n}`" v-model="method" class="form-control w-auto font-mono" data-test="source-read-method-select">
         <option v-for="m in (['GET', 'POST'] as const)" :key="m" :value="m">{{ SOURCE_METHOD_LABELS[m] }}</option>
       </select>
     </div>

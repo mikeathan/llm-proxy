@@ -37,4 +37,4 @@ export const WATCH_ID_MAX = 24
 
 export const SOURCE_FROM_LABEL = 'Follows'
 export const SOURCE_FROM_NONE = 'No other read'
-export const SOURCE_FROM_HINT = 'Put {name} in the path where a value from that read goes, for example /items/{id}.'
+export const SOURCE_FROM_HINT = 'Put {name} in the path, or inside a string of a POST body, where a value from that read goes, for example /items/{id}.'

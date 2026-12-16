@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: active
 date: 2026-12-16
 last_reviewed: 2026-12-16
 related_specs: [SPEC-008, SPEC-003]
@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-16 - "my air filter is blue air pure 311i max (3350i) h
 
 # Cloud services: sign-in steps, list items by name and epoch places (Blueair first)
 
-**Status:** proposed. Nothing is built. The owner made the S0 decisions on 2026-12-16 (below); next is S1.
+**Status:** active. S1 to S5 are built on branch `cloud-sign-in-and-dashboard-layouts` (2026-12-16, commits 4a5ced6c to 7439f78b, not pushed); S6, the owner's real Blueair Test, is next. Handoff: [cloud-service-sign-in-handoff-2026-12-16.md](cloud-service-sign-in-handoff-2026-12-16.md).
 - Decision record: [ADR-0149](../../decisions/ADR-0149-a-cloud-service-signs-in-with-declared-steps-and-reads-pick-list-items-by-name.md).
 - Builds on [garmin-and-service-presets.md](garmin-and-service-presets.md): presets, the `exchange` sign-in, date places, floor, panels-only.
 
@@ -104,5 +104,10 @@ presets as pre-filled forms. To the open questions the owner answered "yes ... t
 - Telemetry requests sensors the device may not report (`voc`, `hcho`): fields only from the real answer.
 
 ## Remaining Work
-1. S1 to S5 in order (S1 and S2 are independent and small). No owner input is needed until S6, except a look at the gitleaks entry in the PR.
-2. S6 with the owner on vertex (the real Blueair Test, region confirmed), then S7.
+1. ~~S1 to S5~~ built 2026-12-16 (SPEC-008 2.25, SPEC-003 2.138, ADR-0149 amendment). The read explorer offers `[n=…]`/`[name=…]` only
+   (never `id`: a feed's picks must stay on the first item).
+2. S6 with the owner on vertex: add Blueair from Cloud services, type the account, Test `devices`, then `status` and `air-hour`; pick
+   values (`deviceInfo[0].states[n=fanspeed].v` and the like) and make panels from the real answer. Watch for: a Gigya answer that
+   form-encoded login does not satisfy (the library sends multipart form data), a state listed twice (`[n=…]` takes the first), and the
+   `s=` sensors the purifier really reports.
+3. S7: after S6, curated Blueair panel templates (`templates.go`) and ADR-0149 marked as proven in use.

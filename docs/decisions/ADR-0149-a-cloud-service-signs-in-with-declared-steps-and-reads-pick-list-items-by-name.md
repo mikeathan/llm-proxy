@@ -137,6 +137,20 @@ changing. Then Test, pick values, and Save.
 - **No new listener, no background loop and no MQTT.** Reads happen when a card refreshes, no faster than the source's floor (Blueair: 300 s,
   its own update interval).
 
+## Amendment (2026-12-16, as built in S1 to S5)
+- **A chained read may be a POST** and take the other read's value inside a string of its JSON body: this amends ADR-0115's "a read that
+  follows another is a GET". Blueair's status read needs the device id in its body. A body place is `{label}` with no quote, colon or
+  bracket, so JSON's own braces are never taken for one; a value is filled only if it passes `safeValue`, so it cannot leave its string.
+- **Secrets are typed all together or not at all.** The stored ones are never opened to be merged, so changing the password means typing
+  the email too. They are kept while the secret names are the same and no step sends one to a new host.
+- **`send` may not hold a secret**: a secret goes only to the steps' hosts, which the form names.
+- **A preset may pick one value** when a later read of the same preset is chained on it, and when the code that consumes the answer
+  confirms the value (Blueair's `devices[0].uuid`, from `util_bootstrap.py`). Every other value is still picked from a real answer.
+- **Blueair preset facts** (read 2026-12-16 from `const.py`): EU accounts sign in at `accounts.eu1.gigya.com`. The API is
+  `hkgmr8v960.execute-api.eu-west-1.amazonaws.com/prod` (eu-west-1, not eu-central-1). 229 and 429 mean slow down. The preset covers EU
+  accounts only; another region is a different preset or the owner's edit of the step and base addresses. The app's public Gigya key ships
+  in `presets.go` with a gitleaks allow entry for that value in that file only (`condition = "AND"`).
+
 ## Alternatives considered
 - **A "Cloud devices" stack, or one stack per vendor.** ADR-0097 and ADR-0146 already turned this down. It would repeat the sealed values,
   the guarded client, the reads and the panels.

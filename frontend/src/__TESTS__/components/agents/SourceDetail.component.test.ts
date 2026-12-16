@@ -231,6 +231,19 @@ describe('SourceDetail', () => {
     expect(w.find('[data-test="source-read-body"]').exists()).toBe(false)
   })
 
+  it('a read that follows another may be a POST: its value goes in the body (ADR-0149)', async () => {
+    const reads = [
+      { name: 'devices', from: '', path: '/devices', about: '', method: 'GET' as const, body: '', fields: [{ label: 'Device', path: 'devices[0].uuid' }] },
+      { name: 'status', from: 'devices', path: '/status', about: '', method: 'GET' as const, body: '', fields: [] },
+    ]
+    const { w, model } = mountDetail({ current: saved({ reads }), form: { reads } })
+    await w.findAll('[data-test="source-read-tab"]')[1]!.trigger('click')
+    const select = w.findAll('[data-test="source-read-method-select"]').at(-1)!
+    expect(select.attributes('disabled')).toBeUndefined()
+    await select.setValue('POST')
+    expect(model.value.reads[1]!.method).toBe('POST')
+  })
+
   it('links a saved source to the panel builder, and says to save first while the form has unsaved changes', () => {
     const { w } = mountDetail({ current: saved() })
     const link = w.get('[data-test="source-make-panel"]').getComponent(RouterLinkStub)
