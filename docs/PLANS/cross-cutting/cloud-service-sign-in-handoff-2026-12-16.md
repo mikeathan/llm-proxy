@@ -20,11 +20,9 @@ preset and gitleaks entry), 7439f78b (S4 form), then the docs and chained-POST e
   the Blueair preset (`presets.go`).
 - Frontend: `SourceSignIn.vue`, `SignInStepCard.vue`, `SignInRows.vue`, `SignInStepOutcomes.vue`, `domain/signInSteps.ts`,
   `constants/signIn.ts`; "Sources" rename; Cloud services chooser; chained reads may be POST.
-- Checks run, all passing: `go test ./...` and `go test -race ./sources/ .` in `stacks/agents`; `go test ./internal/app/ ./models/` and
-  `go build ./...` in `backend`; `go run ./tools/check-complexity/` (no new violations); `npm test` (4728), `npm run build`,
+- Checks run, all passing: `go test ./...` and `go test -race ./sources/ .` in `stacks/agents`; `go test ./...` and `go build ./...` in `backend`; `go run ./tools/check-complexity/` (no new violations); `npm test` (4728), `npm run build`,
   `npx playwright test` (665 passed, 45 skipped); `./scripts/check-agent-harness.sh`.
-- **Not run:** gitleaks (not installed in this environment), the full `go test ./...` of `backend` (only `internal/app` and `models`),
-  and any request to the real Blueair cloud.
+- **Not run:** gitleaks (not installed in this environment) and any request to the real Blueair cloud.
 
 ## Left, in order
 1. **Owner:** approve the push and the PR; look at the gitleaks allow entry in `.gitleaks.toml` (the app's public Gigya key in `presets.go`).
