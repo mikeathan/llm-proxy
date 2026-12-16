@@ -38,7 +38,7 @@ import { ROUTE_NAMES } from '../../types/routes'
 
 const empty = { template: '<div />' }
 async function show(path = '/dashboard') {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/dashboard', name: ROUTE_NAMES.dashboard, component: DashboardView }, { path: '/:rest(.*)*', component: empty }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/dashboard', name: ROUTE_NAMES.dashboard, component: DashboardView }, { path: '/agents/:tab?', name: ROUTE_NAMES.agents, component: empty }, { path: '/:rest(.*)*', component: empty }] })
   await router.push(path)
   const w = mount(DashboardView, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()

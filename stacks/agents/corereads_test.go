@@ -79,7 +79,7 @@ func TestCoreReads_AWeatherPieceRidesAlongWithAnotherRead(t *testing.T) {
 
 func TestCoreReads_TheAnswerHasTheChatToolsKeysAndLeavesOutThePlace(t *testing.T) {
 	s := startedWithWeather(t, &fakeWeather{view: sunnyView()})
-	res, err := s.callTool(t.Context(), "weather", nil, 0)
+	res, err := s.callTool(t.Context(), "weather", nil, callHow{})
 	if err != nil || res.IsError {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -116,7 +116,7 @@ func TestCoreReads_HoursAreBoundedAndDefaultToTheWholeAnswer(t *testing.T) {
 	f := &fakeWeather{view: sunnyView()}
 	s := startedWithWeather(t, f)
 	for _, args := range []string{"", `{"hours":500}`, `{"hours":-1}`, `{"hours":3}`} {
-		if _, err := s.callTool(t.Context(), "weather", json.RawMessage(args), 0); err != nil {
+		if _, err := s.callTool(t.Context(), "weather", json.RawMessage(args), callHow{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -138,7 +138,7 @@ func TestCoreReads_NotSetUpIsARefusalInFixedWords(t *testing.T) {
 // A host that gave no Weather port leaves weather unreadable, and the refusal says what a panel can read.
 func TestCoreReads_WithoutThePortTheRefusalNamesWhatIsReadable(t *testing.T) {
 	s, _ := startedStack(t)
-	if _, err := s.callTool(t.Context(), "weather", nil, 0); err == nil {
+	if _, err := s.callTool(t.Context(), "weather", nil, callHow{}); err == nil {
 		t.Error("without the port there is nothing to read")
 	}
 	status, out := call(t, s, http.MethodPost, RoutePanelPreview, weatherPanel)

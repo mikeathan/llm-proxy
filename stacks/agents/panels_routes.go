@@ -108,7 +108,7 @@ func (s *Stack) panelView(ctx context.Context, t *toolsState, p panels.Panel, fr
 	}
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	next := panels.Resolve(ctx, p, stackCaller{s}, now)
+	next := panels.Resolve(ctx, p, stackCaller{s: s, card: true}, now)
 	if e.key == string(key) {
 		// The same panel as the kept one: a piece that found nothing this time keeps its last good reading and says why (a sensor silent for
 		// the window asked for is a gap, not a broken panel). A changed panel starts clean so its problems show.
@@ -291,7 +291,7 @@ func (s *Stack) panelsPreview(ctx context.Context, t *toolsState, req stacksdk.R
 	}
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	return ok(panels.Resolve(ctx, p, stackCaller{s}, s.now()))
+	return ok(panels.Resolve(ctx, p, stackCaller{s: s, card: true}, s.now()))
 }
 
 // savePanels saves the owner's change of the list and notes it in the change ledger.
@@ -358,7 +358,7 @@ type panelDraft struct {
 // nothing, is the tool's own failure, worded so the model can correct it. A new draft never takes a saved panel's id (Add never replaces a
 // panel by surprise); a draft that names one in replaces keeps that id, and its card replaces that panel.
 // panelsOnlyDraft refuses a drafted piece that names a source kept for panels only.
-const panelsOnlyDraft = "%s is kept for dashboard panels only, so a chat cannot read it or draft a panel of it: the owner adds its panel under Agents, Tools, HTTP sources, on the source's own screen (Add a panel)"
+const panelsOnlyDraft = "%s is kept for dashboard panels only, so a chat cannot read it or draft a panel of it: the owner makes its panel under Agents, Tools, Panels (New panel)"
 
 // panelsOnlyRefusal is the refusal of a draft whose piece names a source kept for panels only, or "".
 func panelsOnlyRefusal(p panels.Panel, set settings) string {
@@ -383,7 +383,7 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 		return stacksdk.ToolResult{IsError: true, Text: msg}
 	}
 	// A draft is a chat's, and its dry run hands an excerpt of a piece's answer back to the model: a source kept for panels only (ADR-0146) is
-	// refused before anything is read. Its panel is added on the source's own screen. This comes before panelProblem, whose list of readable
+	// refused before anything is read. Its panel is made on the Panels page (ADR-0147). This comes before panelProblem, whose list of readable
 	// tools leaves out a failing source and so would answer with a generic refusal the model cannot act on.
 	if msg := panelsOnlyRefusal(d.Panel, set); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
@@ -428,7 +428,7 @@ func placeDraft(d *panelDraft, saved []panels.Panel) string {
 func (s *Stack) dryRun(ctx context.Context, p panels.Panel) string {
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	failures := panels.Check(ctx, p, stackCaller{s}, s.now())
+	failures := panels.Check(ctx, p, stackCaller{s: s}, s.now())
 	if len(failures) == 0 {
 		return ""
 	}

@@ -457,7 +457,7 @@ func TestCheckSetup_ListsWhatExistsAndWhatNeedsAFix(t *testing.T) {
 			t.Errorf("panel detail lacks %s in %s", want, res.Text)
 		}
 	}
-	if _, err := (stackCaller{s}).Call(t.Context(), CheckSetupTool, nil); err == nil {
+	if _, err := (stackCaller{s: s}).Call(t.Context(), CheckSetupTool, nil); err == nil {
 		t.Error("a panel never calls check_setup")
 	}
 	if bad, _ := s.CallDynamic(t.Context(), CheckSetupTool, json.RawMessage(`{"kind":"panel","name":"nope"}`)); !bad.IsError || !strings.Contains(bad.Text, "ads") {

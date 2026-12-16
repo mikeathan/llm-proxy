@@ -1,0 +1,136 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Panels redesign and read explorer: mock</title>
+<style>*{box-sizing:border-box}body{background:#0c0c0c;color:#ddd;font:14px/1.45 system-ui;margin:0;padding:24px;max-width:1280px}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;margin:36px 0 4px;color:#fff}h3{font-size:16px;margin:0;color:#fff}p.note{color:#999;margin:0 0 12px;max-width:90ch}
+.frame{border:1px solid #262626;border-radius:12px;padding:18px;background:#111}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{margin-left:auto}
+.btn{border:1px solid #333;background:#1b1b1b;color:#ddd;border-radius:7px;padding:5px 11px;font:13px system-ui;cursor:default}.btn.p{background:#8b93ff;border-color:#8b93ff;color:#0c0c0c;font-weight:600}.btn.g{background:none;border-color:transparent;color:#aaa}
+.muted{color:#999}.faint{color:#777;font-size:12px}.mono{font-family:ui-monospace,monospace}
+.label{font:600 11px ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:#999;margin:18px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.card{background:#181818;border-radius:10px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.card h4{margin:0;font:600 13px system-ui;color:#fff;display:flex;gap:8px;align-items:center}
+.chip{font:11px ui-monospace,monospace;background:#232323;border-radius:4px;padding:2px 6px;color:#bbb}
+.state{font-size:11px;border-radius:4px;padding:2px 6px}.ok{background:#16301f;color:#7fd49b}.stale{background:#33290f;color:#e8b46a}.bad{background:#3a1818;color:#f08a8a}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}s{display:block;font:10px ui-monospace,monospace;letter-spacing:.06em;color:#999;text-decoration:none;text-transform:uppercase}
+big{font-size:22px;font-weight:600;color:#fff}u{font-size:11px;color:#aaa;text-decoration:none;margin-left:2px}
+.foot{border-top:1px solid #262626;padding-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.offer{background:#151515;border:1px dashed #333;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+svg.spark{width:100%;height:44px;display:block}svg.spark polyline{fill:none;stroke:#8b93ff;stroke-width:2}
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}@media(max-width:900px){.two{grid-template-columns:1fr}}
+.pane{background:#151515;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+input.f,select.f{background:#0f0f0f;border:1px solid #333;border-radius:7px;color:#ddd;padding:6px 9px;font:13px system-ui;width:100%}
+.steps{display:flex;gap:6px;flex-wrap:wrap}.step{border:1px solid #333;border-radius:20px;padding:3px 10px;font-size:12px;color:#aaa}.step.on{border-color:#8b93ff;color:#fff}
+.tree{font:12.5px/1.7 ui-monospace,monospace;background:#0f0f0f;border-radius:8px;padding:8px 10px;max-height:330px;overflow:auto}
+.tree div{display:flex;gap:8px;padding:0 4px;border-radius:4px}.tree .k{color:#ddd}.tree .v{color:#9aa0a6}.tree .hit{background:#2a2a14}.tree .act{margin-left:auto;color:#8b93ff}.tree .picked{background:#1b2040}.tree .picked .act{color:#7fd49b}
+.ind1{padding-left:16px!important}.ind2{padding-left:32px!important}
+.crumbs{font:12px ui-monospace,monospace;color:#999}.crumbs b{color:#ddd;font-weight:500}
+table{width:100%;border-collapse:collapse;font:12.5px ui-monospace,monospace}th{text-align:left;font-weight:500;color:#999;padding:5px 6px;border-bottom:1px solid #2a2a2a;white-space:nowrap}th em{font-style:normal;color:#8b93ff;font-size:11px;margin-left:4px}td{padding:4px 6px;border-top:1px solid #1f1f1f}td.n{text-align:right}
+.piece{display:grid;grid-template-columns:18px 1fr 7rem 4rem 24px;gap:6px;align-items:center;background:#1b1b1b;border-radius:8px;padding:6px 8px}.piece .h{color:#666;cursor:grab}
+.reads{display:flex;flex-direction:column;gap:4px}.read{display:grid;grid-template-columns:9rem 1fr 5rem 4.5rem;gap:8px;align-items:center;padding:6px 8px;border-radius:7px;background:#171717;font-size:13px}.read.on{outline:1px solid #8b93ff}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}.dot.ok{background:#7fd49b}.dot.bad{background:#f08a8a}.dot.no{background:#555}
+.callout{border-left:3px solid #8b93ff;background:#15172a;padding:8px 12px;border-radius:6px;font-size:13px}
+</style>
+
+<h1>Panels redesign and read explorer (mock, static)</h1>
+<p class=note>Plan: <span class=mono>panels-redesign-and-read-explorer.md</span>. Numbers are invented. Garmin field names are placeholders until the owner's first real Test. Every card here is drawn with the piece kinds that exist today (number, status, chart, table).</p>
+
+<h2>1. The Panels page (P1)</h2>
+<p class=note>A page that makes panels. <b>New panel</b> opens the builder. <b>Ready to add</b> collects what every source offers, with a live preview. Your panels are drawn as they look on Home, each with its state; tool calls only under Details.</p>
+<div class=frame>
+  <div class=row><h3>Panels</h3><span class=sp></span><button class="btn p">+ New panel</button></div>
+  <p class="muted" style="margin:4px 0 0">Cards of live values from your sources and tools. Make one here, or ask the assistant.</p>
+
+  <div class=label>Ready to add</div>
+  <div class=grid>
+    <div class=offer><div class=row><b style="color:#fff">Jellyfin · Library counts</b><span class=sp></span><span class=chip>jellyfin · counts</span></div>
+      <div class=stats><div><s>Movies</s><big>1,204</big></div><div><s>Series</s><big>212</big></div><div><s>Episodes</s><big>9,881</big></div></div>
+      <div class=row><button class="btn p">Add</button><button class="btn g">Open in builder</button></div></div>
+    <div class=offer><div class=row><b style="color:#fff">garmin · today</b><span class=sp></span><span class=chip>garmin · today</span></div>
+      <p class=faint style="margin:0">No values picked yet. <span style="color:#8b93ff">Pick them in the builder →</span></p></div>
+  </div>
+
+  <div class=label>Your panels</div>
+  <div class=grid>
+    <div class=card><h4>Garmin · Today <span class="state ok">ok</span><span class=sp></span><span class=chip>On Home</span></h4>
+      <div class=stats><div><s>Steps</s><big>7,412</big></div><div><s>Resting HR</s><big>52<u>bpm</u></big></div><div><s>Body battery</s><big>61</big></div></div>
+      <div class=foot><span class=chip>garmin · today</span><span class=faint>every 15 min · 6 min ago</span><span class=sp></span><button class="btn g">Edit</button><button class="btn g">⋯</button></div></div>
+    <div class=card><h4>Sleep this week <span class="state stale">last good 14:02</span><span class=sp></span><button class=btn>Put on Home</button></h4>
+      <svg class=spark viewBox="0 0 100 40" preserveAspectRatio=none><polyline points="0,22 16,18 33,26 50,12 66,20 83,9 100,15"/></svg>
+      <p class=faint style="margin:0">Garmin did not answer at 14:17; showing the reading from 14:02.</p>
+      <div class=foot><span class=chip>garmin · sleep-week</span><span class=faint>every 1 h</span><span class=sp></span><button class="btn g">Edit</button><button class="btn g">⋯</button></div></div>
+    <div class=card><h4>Home server <span class="state bad">failing</span><span class=sp></span><span class=chip>On Home</span></h4>
+      <p style="margin:0;color:#f08a8a;font-size:13px">"cpu" found nothing in the answer. Close paths: <span class=mono>load.cpu</span>, <span class=mono>cpu_pct</span></p>
+      <div class=foot><span class=chip>nodeherder · status</span><span class=sp></span><button class=btn>Fix</button><button class="btn g">⋯</button></div></div>
+  </div>
+  <p class=faint>⋯ holds Duplicate, Details (tool calls and paths) and Remove (with undo). Recently removed stays below the grid.</p>
+</div>
+
+<h2>2. The panel builder (P5): New panel → garmin → week</h2>
+<p class=note>Its own page. Left: choose the data and explore it. Right: the panel and its live preview. Clicking a value adds a piece; a table column can become a chart. Nothing about the source changes (B1).</p>
+<div class=frame>
+  <div class=row><span class=muted>Panels ›</span><h3>New panel</h3><span class=sp></span><button class="btn g">Cancel</button><button class="btn p">Save</button></div>
+  <div class=two style="margin-top:14px">
+    <div class=pane>
+      <div class=steps><span class="step on">garmin</span><span class="step on">week</span><span class=step>+ another source</span></div>
+      <div class=row><select class=f style="width:auto"><option>Health · garmin</option><option>Media · jellyfin</option><option>Weather</option></select>
+        <select class=f style="width:auto"><option>week, daily summaries of the last 7 days</option></select><span class=faint>asked <span class=mono>…?startDate=2026-12-10&amp;endDate=2026-12-16</span></span></div>
+      <div class=row><input class=f placeholder="Search keys and values" value="step" style="flex:1"><span class=sp></span><span class=faint>Table · Tree</span></div>
+      <div class=crumbs>answer › <b>list of 7</b> · 3 columns match "step"</div>
+      <table><tr><th>calendarDate</th><th>totalSteps<em>▾ pick</em></th><th>dailyStepGoal<em>▾</em></th><th>restingHeartRate<em>▾</em></th></tr>
+        <tr><td>2026-12-10</td><td class=n>9,120</td><td class=n>10,000</td><td class=n>53</td></tr>
+        <tr><td>2026-12-11</td><td class=n>6,004</td><td class=n>10,000</td><td class=n>55</td></tr>
+        <tr><td>2026-12-12</td><td class=n>11,875</td><td class=n>10,000</td><td class=n>51</td></tr>
+        <tr><td class=faint colspan=4>… 4 more rows · page 1 of 1</td></tr></table>
+      <div class=callout>Column <b class=mono>totalSteps</b>: <span style="color:#8b93ff">Chart this column</span> (by calendarDate) · <span style="color:#8b93ff">Pick the latest</span> · <span style="color:#8b93ff">Pick the first</span></div>
+    </div>
+    <div class=pane>
+      <label class=faint>Title</label><input class=f value="Garmin · This week">
+      <div class=row><span class=faint>Refresh</span><select class=f style="width:auto"><option>every hour</option><option>every 15 min (the source's floor)</option><option>only when I press Refresh</option></select><span class=sp></span><label class=faint><input type=checkbox checked> Put on Home</label></div>
+      <div class=faint>Pieces (3 of 8) · drag to reorder</div>
+      <div class=piece><span class=h>⠿</span><span>Steps <span class="faint mono">answer[*].totalSteps</span></span><select class=f><option>chart</option></select><input class=f value=""><span class=muted>✕</span></div>
+      <div class=piece><span class=h>⠿</span><span>Resting HR <span class="faint mono">answer[6].restingHeartRate</span></span><select class=f><option>number</option></select><input class=f value="bpm"><span class=muted>✕</span></div>
+      <div class=piece><span class=h>⠿</span><span>Temperature <span class="faint mono">weather · now</span></span><select class=f><option>number</option></select><input class=f value="°C"><span class=muted>✕</span></div>
+      <div class=label style="margin:6px 0 0">Preview</div>
+      <div class=card style="background:#1d1d1d"><h4>Garmin · This week</h4>
+        <s>Steps</s><svg class=spark viewBox="0 0 100 40" preserveAspectRatio=none><polyline points="0,20 16,28 33,8 50,18 66,14 83,24 100,16"/></svg>
+        <div class=stats><div><s>Resting HR</s><big>52<u>bpm</u></big></div><div><s>Temperature</s><big>4<u>°C</u></big></div></div></div>
+    </div>
+  </div>
+</div>
+
+<h2>3. The source page: reads with status and the explorer (P2, P4)</h2>
+<p class=note>Reads are a list with their last test. <b>Test all</b> runs each, inside the source's floor. The explorer searches, marks what is picked, suggests a label and unit, and shows how the card would write the value. The hidden "Add a panel" block becomes one line that is always there.</p>
+<div class=frame>
+  <div class=row><h3>garmin</h3><span class=chip>Health</span><span class=chip>panels only</span><span class=sp></span><button class=btn>Make a panel from this source →</button></div>
+  <div class=two style="margin-top:14px">
+    <div class=pane>
+      <div class=row><b style="color:#fff">Reads</b><span class=sp></span><button class=btn>Test all</button><button class="btn g">+ Add a read</button></div>
+      <div class=reads>
+        <div class="read on"><span class=mono><span class="dot ok"></span>today</span><span class="faint mono">/usersummary-service/v2/daily…</span><span class=faint>3 picked</span><span class=faint>4.1 KB</span></div>
+        <div class=read><span class=mono><span class="dot ok"></span>week</span><span class="faint mono">…startDate=2026-12-10</span><span class=faint>—</span><span class=faint>27 KB</span></div>
+        <div class=read><span class=mono><span class="dot ok"></span>sleep</span><span class="faint mono">/sleep-service/sleep/dailySleep</span><span class=faint>—</span><span class=faint>91 KB</span></div>
+        <div class=read><span class=mono><span class="dot bad"></span>hrv</span><span class="faint mono" style="color:#f08a8a">404: the path moved</span><span class=faint>—</span><span class=faint></span></div>
+        <div class=read><span class=mono><span class="dot no"></span>vo2max</span><span class="faint mono">not tested</span><span class=faint>—</span><span class=faint></span></div>
+      </div>
+      <p class=faint style="margin:0">Edit read (name, path, method) is under the selected read.</p>
+    </div>
+    <div class=pane>
+      <div class=row><input class=f value="heart" style="flex:1"><span class=faint>Tree · Table</span></div>
+      <div class=crumbs>answer › <b>restingHeartRate</b></div>
+      <div class=tree>
+        <div><span class=k>calendarDate</span><span class=v>"2026-12-16"</span><span class=act>+ pick</span></div>
+        <div class=picked><span class=k>totalSteps</span><span class=v>7412</span><span class=act>✓ Total steps</span></div>
+        <div class="hit picked"><span class=k>restingHeartRate</span><span class=v>52</span><span class=act>✓ Resting heart rate · bpm</span></div>
+        <div class=hit><span class=k>minHeartRate</span><span class=v>47</span><span class=act>+ pick</span></div>
+        <div class=hit><span class=k>maxHeartRate</span><span class=v>141</span><span class=act>+ pick</span></div>
+        <div><span class=k>sleepingSeconds</span><span class=v>25920</span><span class=act>+ pick <span class=faint>as 7 h 12 min</span></span></div>
+        <div><span class=k>bodyBattery</span><span class=v>{…}</span></div>
+        <div class=ind1><span class=k>mostRecentValue</span><span class=v>61</span><span class=act>+ pick</span></div>
+      </div>
+      <p class=faint style="margin:0">Click a ✓ to unpick. Labels and units are suggestions you can edit before saving.</p>
+    </div>
+  </div>
+</div>
+
+<h2>4. Phone</h2>
+<p class=note>The Panels page is one column of cards. The builder is a full screen with two tabs, <b>Data</b> and <b>Panel</b>, and the preview stays pinned under the panel tab. The explorer's table scrolls sideways inside its box; the page never does.</p>

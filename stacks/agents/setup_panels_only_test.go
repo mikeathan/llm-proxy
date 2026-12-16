@@ -44,7 +44,7 @@ func TestCheckSetup_SaysWhyASourceFails(t *testing.T) {
 }
 
 // A source kept for panels only is named as such before the model tries anything: in check_setup's list, its description and its detail (which
-// points the owner at the source's own Add a panel), and in propose_panel's description. A draft of it is refused with that pointer even
+// points the owner at the Panels page's New panel), and in propose_panel's description. A draft of it is refused with that pointer even
 // when the source is failing (and so in no panel's list).
 func TestPanelsOnly_TheChatKnowsBeforeItTries(t *testing.T) {
 	ts, _ := jsonServer(t, `{"ads_blocked_today":1234}`)
@@ -64,7 +64,7 @@ func TestPanelsOnly_TheChatKnowsBeforeItTries(t *testing.T) {
 		t.Errorf("check_setup's description does not mark it: %s", d)
 	}
 	detail, _ := s.CallDynamic(t.Context(), CheckSetupTool, json.RawMessage(`{"kind":"source","name":"pihole"}`))
-	if !strings.Contains(detail.Text, "Add a panel") || strings.Contains(detail.Text, "propose_source") {
+	if !strings.Contains(detail.Text, "New panel") || strings.Contains(detail.Text, "propose_source") {
 		t.Errorf("check_setup's detail offers a chat fix for a panels-only source: %s", detail.Text)
 	}
 	if d := descriptionOf(t, s, ProposePanelTool); !strings.Contains(d, "Never draft pihole: panels only.") {
@@ -73,7 +73,7 @@ func TestPanelsOnly_TheChatKnowsBeforeItTries(t *testing.T) {
 
 	h.set("http_sources", brokenGarmin)
 	draft, _ := s.CallDynamic(t.Context(), ProposePanelTool, json.RawMessage(`{"title":"Garmin","pieces":[{"kind":"text","title":"Today","tool":"source__garmin","args":{"read":"today"}}]}`))
-	if !draft.IsError || !strings.Contains(draft.Text, "Add a panel") {
-		t.Errorf("a draft of a failing panels-only source is not pointed at Add a panel: %s", draft.Text)
+	if !draft.IsError || !strings.Contains(draft.Text, "New panel") {
+		t.Errorf("a draft of a failing panels-only source is not pointed at New panel: %s", draft.Text)
 	}
 }
