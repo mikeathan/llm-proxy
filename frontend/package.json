@@ -21,8 +21,8 @@
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "@types/node": "^24.10.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-vue": "^6.0.2",
     "@vitest/coverage-v8": "^5.1.2",
