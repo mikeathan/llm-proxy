@@ -97,3 +97,19 @@ describe('DeviceRow air phrase', () => {
     expect(linked({ heard: at, page: '../admin' }).find('[data-test="device-air-link"]').exists()).toBe(false)
   })
 })
+
+// A device that serves the web offers each web port as the start of an HTTP source (plan http-sources-from-the-network).
+describe('DeviceRow web ports', () => {
+  it('links each web port to a new source on that address, and shows nothing for a device with none', async () => {
+    const { createMemoryHistory } = await import('vue-router')
+    const { createAppRouter } = await import('../../../router')
+    const router = createAppRouter(createMemoryHistory())
+    const open = (d: NetworkDevice) => mount(DeviceRow, { props: { device: d, expanded: true, editing: false, draft: '', busy: false, advanced: false }, global: { plugins: [router] } })
+    const w = open(device({ ip: '192.168.50.20', open_ports: [22, 80, 8123] }))
+    const links = w.findAll('[data-test="device-use-as-source"]')
+    expect(links.map((l) => l.text())).toEqual([':80→', ':8123Home Assistant→'])
+    expect(links[1]!.attributes('href')).toContain('base=http://192.168.50.20:8123')
+    expect(links[1]!.attributes('href')).toContain('source=new')
+    expect(open(device({ ip: '192.168.50.21', open_ports: [22] })).find('[data-test="device-web-ports"]').exists()).toBe(false)
+  })
+})

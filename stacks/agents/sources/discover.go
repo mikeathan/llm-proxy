@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
+
+	"llm-proxy-stacks/agents/certpin"
 )
 
 // Finding a service's reads from its API description (ADR-0099). The owner presses "Find reads" on the source form; the stack fetches the
@@ -24,13 +26,17 @@ const (
 	MaxCandidates = 300
 	// maxSpecBytes bounds one description (a large service's runs to a few megabytes).
 	maxSpecBytes = 8 << 20
-	// specTimeout bounds the whole search, every try included.
+	// specTimeout bounds the whole search for a description, every try included; specTryTimeout bounds one try, so one place that hangs does
+	// not use up the search. With the probe's own bound (probe.go) a whole search ends within about 40 seconds.
 	specTimeout = 20 * time.Second
 	// maxSpecHead is how much of an answer is looked at to tell a YAML description.
 	maxSpecHead = 1024
 	// maxYAMLBytes bounds a YAML description, below maxSpecBytes: decoding YAML builds a whole node tree first (BenchmarkParseSpec_YAML).
 	maxYAMLBytes = 2 << 20
 )
+
+// specTryTimeout bounds one try of a description place (see specTimeout). A variable for the tests.
+var specTryTimeout = 8 * time.Second
 
 // SpecPaths are the usual places of a description, tried in order when the owner names none: the JSON ones first, then the two usual YAML
 // ones (O1, accepted by the owner 2026-12-03). Which one a given service uses is not checked here; the owner can type the path.
@@ -64,6 +70,11 @@ type Description struct {
 	Changing    int       `json:"changing,omitempty"`
 	OtherServer string    `json:"other_server,omitempty"`
 	Findings    []Finding `json:"findings,omitempty"`
+	// Probed says no description was found and Reads are the well-known device paths that answered JSON (probe.go); Locked are those that
+	// refused for want of a sign-in, and Partial says the probe's time limit ended it before every path was asked.
+	Probed  bool        `json:"probed,omitempty"`
+	Locked  []Candidate `json:"locked,omitempty"`
+	Partial bool        `json:"partial,omitempty"`
 }
 
 // spec holds only what is used of a description, so a large one is not kept whole in memory. Every field carries a yaml tag as well:
@@ -293,7 +304,10 @@ func clean(s string, n int) string {
 }
 
 // Discover looks for the source's description: at specPath when the owner typed one, else at each of SpecPaths in turn, stopping at the
-// first. Each request carries the source's sign-in and goes through the guard; a refusal of the sign-in stops the search at once.
+// first. Each request carries the source's sign-in and goes through the guard; a refusal of the sign-in stops the search at once. When the
+// usual places hold no description, the well-known device paths are asked instead (probe.go), but only of an address on the home network
+// (certpin.IsLANHost): a service on the internet, such as a cloud API with the owner's key, never gets guessed requests. A typed path is the
+// owner's choice and is not followed by a probe.
 func (r *Reader) Discover(ctx context.Context, s Source, specPath string) (Description, error) {
 	base, err := validateBase(s.URL)
 	if err != nil {
@@ -307,16 +321,35 @@ func (r *Reader) Discover(ctx context.Context, s Source, specPath string) (Descr
 	if specPath != "" {
 		paths = []string{strings.TrimSpace(specPath)}
 	}
+	d, err := r.findDescription(ctx, s, base, si, paths)
+	if !errors.Is(err, ErrNoSpec) || specPath != "" || !certpin.IsLANHost(base.Hostname()) {
+		return d, err
+	}
+	return r.probe(ctx, s, base, si)
+}
+
+// findDescription tries each path under one time limit and gives the first description, or ErrNoSpec.
+func (r *Reader) findDescription(ctx context.Context, s Source, base *url.URL, si signIn, paths []string) (Description, error) {
 	ctx, cancel := context.WithTimeout(ctx, specTimeout)
 	defer cancel()
 	for _, p := range paths {
-		d, err := r.tryDescription(ctx, s, base, si, p)
-		if errors.Is(err, ErrNoSpec) && len(paths) > 1 {
+		d, err := r.tryDescriptionWithin(ctx, s, base, si, p)
+		switch {
+		case errors.Is(err, ErrNoSpec):
 			continue
+		case errors.Is(err, ErrTimeout) && len(paths) > 1 && ctx.Err() == nil:
+			continue // one place that hangs does not use up the search
 		}
 		return d, err
 	}
 	return Description{}, ErrNoSpec
+}
+
+// tryDescriptionWithin is one try under its own limit (specTryTimeout).
+func (r *Reader) tryDescriptionWithin(ctx context.Context, s Source, base *url.URL, si signIn, path string) (Description, error) {
+	ctx, cancel := context.WithTimeout(ctx, specTryTimeout)
+	defer cancel()
+	return r.tryDescription(ctx, s, base, si, path)
 }
 
 func (r *Reader) tryDescription(ctx context.Context, s Source, base *url.URL, si signIn, path string) (Description, error) {

@@ -1,23 +1,28 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import SourceFoundServices from "./SourceFoundServices.vue"
 import { groupPresets } from "../../domain/sources"
 import {
   SOURCE_ANY_ABOUT, SOURCE_ANY_TITLE, SOURCE_ANY_USE, SOURCE_CANCEL, SOURCE_PANELS_ONLY_TAG, SOURCE_PRESETS_HINT, SOURCE_PRESETS_LABEL, sourcePresetUse,
 } from "../../constants/panels"
-import type { SourcePreset } from "../../types/panels"
+import type { FoundService } from "../../types/panels"
+import type { HttpSource, SourcePreset } from "../../types/panels"
 
 // The first step of a new source (ADR-0146): the known services under their category headings, and any service typed in by hand. Picking a known
 // service fills the form; the owner still pastes the key, tests and saves. The form appears only after a choice, so the two never crowd one screen.
-const props = defineProps<{ presets: SourcePreset[] }>()
-const emit = defineEmits<{ (e: "pick", preset: SourcePreset): void; (e: "any"): void; (e: "cancel"): void }>()
+// The web services found on the owner's network come first (SourceFoundServices): picking one fills the address and looks for its endpoints.
+const props = defineProps<{ presets: SourcePreset[]; sources?: readonly HttpSource[] }>()
+const emit = defineEmits<{ (e: "pick", preset: SourcePreset): void; (e: "found", service: FoundService): void; (e: "any"): void; (e: "cancel"): void }>()
 const groups = computed(() => groupPresets(props.presets))
 const TILE = "flex min-w-0 flex-col gap-3 rounded-[var(--radius-md)] border border-hairline bg-surface p-3"
 </script>
 
 <template>
-  <section class="flex flex-col gap-4" data-test="source-presets" aria-labelledby="source-presets-heading">
-    <div class="flex flex-col gap-0.5">
+  <section class="flex flex-col gap-5" data-test="source-presets" aria-labelledby="source-presets-heading">
+    <SourceFoundServices :sources="sources ?? []" @pick="emit('found', $event)" />
+
+    <div v-if="groups.length" class="flex flex-col gap-0.5">
       <h4 id="source-presets-heading" class="m-0 text-[length:var(--text-body)] font-semibold text-primary">{{ SOURCE_PRESETS_LABEL }}</h4>
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ SOURCE_PRESETS_HINT }}</p>
     </div>

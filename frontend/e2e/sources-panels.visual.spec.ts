@@ -112,6 +112,40 @@ test('a new source starts from a known service and fills in Garmin', async ({ pa
   await lookAt(page, info, 'source-preset-garmin', true)
 })
 
+// Web services found on the network (plan http-sources-from-the-network): the chooser lists them first, recognised ones first; a service already
+// saved is a quiet link; picking the air filter fills the address and looks for its endpoints at once, and the usual device paths that answered
+// are offered. Device names are the owner's; nothing a device said is shown as a name.
+const NET_DEVICE = (ip: string, name: string, ports: number[], vendor?: string) => ({ mac: `aa:bb:cc:00:00:${ip.split('.').pop()}`, ip, name, vendor, open_ports: ports, first_seen: '2026-12-01T00:00:00Z', last_seen: '2026-12-16T10:00:00Z', ports_scanned_at: '2026-12-16T09:00:00Z', approved: true, randomized: false, new: false })
+const FOUND_DEVICES = { devices: [
+  NET_DEVICE('192.168.50.20', 'Living room air filter', [80]), NET_DEVICE('192.168.50.21', 'hass', [22, 8123]), NET_DEVICE('192.168.50.10', 'nas', [22, 445, 8096, 5001]),
+  NET_DEVICE('192.168.50.40', '', [80], 'Espressif'), NET_DEVICE('192.168.50.1', 'Router', [53, 80, 443]),
+], gateway: { changed: false }, baselined: true, updated_at: '2026-12-16T09:00:00Z' }
+const FOUND_NEARBY = { enabled: true, running: false, last_look: '2026-12-16T09:30:00Z', devices: [
+  { ip: '192.168.50.30', names: ['wled-desk'], services: ['_wled._tcp', '_http._tcp'], ports: [80], name: 'Desk light', first_heard: '2026-12-16T09:00:00Z', last_heard: '2026-12-16T09:30:00Z', known: true, new: false },
+] }
+const PROBED = { ok: true, found: { spec_path: '', probed: true, reads: [
+  { path: '/measures/current', name: 'air-now', about: 'AirGradient air monitor: current readings (particles, CO2, temperature, humidity)' },
+  { path: '/status', name: 'status', about: 'Status (Shelly Gen 1 and many other devices)' },
+], locked: [{ path: '/api/', name: 'home-assistant', about: 'Home Assistant: API check (needs a long-lived access token)' }] } }
+
+test('a new source can start from a web service found on the network, and its endpoints are looked for at once', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: { '/sources/discover': PROBED, '/sources': { ...SOURCES, presets: [GARMIN] }, '/panels': PANELS, '/netaudit/devices': FOUND_DEVICES, '/netaudit/nearby': FOUND_NEARBY } })
+  await page.goto('agents/tools?section=sources&source=new')
+  const found = page.locator('[data-test="source-found"]')
+  await expect(found.locator('[data-test="source-found-item"]')).toHaveCount(6)
+  await expect(found.locator('[data-test="source-found-use"]').first()).toContainText('Usually WLED light')
+  await expect(found.locator('[data-test="source-found-added"]')).toContainText('Jellyfin')
+  await expect(found.locator('[data-test="source-found-more"]')).toHaveText('Show all 8')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'source-found', true)
+  await found.locator('[data-test="source-found-use"]', { hasText: 'Living room air filter' }).click()
+  await expect(page.locator('[data-test="source-url"]')).toHaveValue('http://192.168.50.20')
+  await expect(page.locator('[data-test="source-discover-found"]')).toHaveText('No API description. 2 usual device paths answered with data:')
+  await expect(page.locator('[data-test="source-probe-locked"]')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'source-found-probed', true)
+})
+
 // The Panels page (ADR-0147; plan panels-page-tidy): the panels as rows that say how each stands, one row per source to start from, and New
 // panel; then the builder opened on Garmin, its read list, a week read explored as a table and two of its values on the panel.
 const WEEK = Array.from({ length: 7 }, (_, i) => ({ calendarDate: `2026-12-${10 + i}`, totalSteps: [9120, 6004, 11875, 7412, 8033, 10210, 5120][i], restingHeartRate: 50 + (i % 3), sleepingSeconds: 24000 + i * 600 }))

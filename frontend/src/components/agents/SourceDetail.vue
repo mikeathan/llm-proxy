@@ -11,19 +11,22 @@ import IdleNote from "./IdleNote.vue"
 import TrustFindings from "./TrustFindings.vue"
 import { sourceProblems, stillNeeded } from "../../domain/sourceChecks"
 import { blankForm, formOfPreset } from "../../domain/sources"
+import { formOfFound } from "../../domain/foundServices"
 import {
   SOURCE_CANCEL, SOURCE_CONNECTION, SOURCE_DISCARD, SOURCE_REMOVE, SOURCE_SAVE_ADD, SOURCE_SAVE_EDIT, SOURCE_SECRET_HOST_CHANGED, SOURCE_SECRET_KEEP, SOURCE_SECRET_NEW,
   SOURCE_CHOOSE_AGAIN, SOURCE_KEY_ENDS_SOON_BODY, SOURCE_KEY_ENDS_SOON_TITLE, SOURCE_MAKE_PANEL, SOURCE_MAKE_PANEL_SAVE_FIRST, SOURCE_TURN_OFF, sourcePresetKeyLink, SOURCE_PRESET_KEY_LINK, SOURCE_TURN_ON, SOURCE_UNSAVED, connectionSummary,
 } from "../../constants/panels"
 import { toPanelBuilder } from "../../router/routes"
-import type { HttpSource, SourceCertificate, SourceForm, SourcePreset, SourceTestAnswer } from "../../types/panels"
+import type { FoundService, HttpSource, SourceCertificate, SourceForm, SourcePreset, SourceTestAnswer } from "../../types/panels"
 
 // One source, open: a header (its name, where it is, on or off, Remove), then Connection (name, address, sign-in) and Reads, then a save row that
 // appears once something changed. A saved source opens with Connection folded to one line; a new one opens it, because that is where it starts.
 // The key is typed here and sent once: the server seals it and never sends it back, so on an edit an empty box keeps the stored one, unless the
 // address's host or the sign-in changed (a stored key goes only where it was given for). `results` are the last tests by read name, `testedRead`
 // the read tested last. A saved source with nothing unsaved links to the panel builder (ADR-0147); otherwise the same place says to save first.
-const props = defineProps<{ modelValue: SourceForm; current?: HttpSource; dirty: boolean; saving: boolean; testing: boolean; testingRead: string; results: Record<string, SourceTestAnswer>; testedRead: string; error: string; presets?: SourcePreset[] }>()
+// `sources` are the saved ones (the network group marks a service already added); `findOnOpen` looks for the endpoints at once, for a form opened
+// on an address from the Network page.
+const props = defineProps<{ modelValue: SourceForm; current?: HttpSource; dirty: boolean; saving: boolean; testing: boolean; testingRead: string; results: Record<string, SourceTestAnswer>; testedRead: string; error: string; presets?: SourcePreset[]; sources?: readonly HttpSource[]; findOnOpen?: boolean }>()
 const emit = defineEmits<{
   (e: "update:modelValue", form: SourceForm): void
   (e: "save"): void
@@ -54,15 +57,22 @@ const connectionErrors = computed(() => {
   const text = (field: string) => problems.value.find((p) => p.field === field)?.text
   return { name: text("name"), url: text("url"), header: text("header"), token: text("token"), secret: text("secret"), cert: text("cert") }
 })
-// A new, blank form starts with a choice: a known service or any service by hand (`manual`). The form shows only after it; while it is still blank,
-// Known services goes back. Once a known service is picked its help line (where to make the key, what reaches where) stays above.
+// A new, blank form starts with a choice: a service found on the network, a known service, or any service by hand (`manual`). The form shows only
+// after it; while it is still blank, Known services goes back. Once a known service is picked its help line (where to make the key, what reaches
+// where) stays above. A found service fills the address and looks for its endpoints at once (`findNow`).
 const manual = ref(false)
-const blankNew = computed(() => !editing.value && !!props.presets?.length && blankForm(props.modelValue))
+const findNow = ref(!!props.findOnOpen)
+const blankNew = computed(() => !editing.value && blankForm(props.modelValue))
 const choosing = computed(() => blankNew.value && !manual.value)
 const preset = computed(() => props.presets?.find((p) => p.id === props.modelValue.preset))
 const pick = (p: SourcePreset) => {
   emit("update:modelValue", formOfPreset(p))
   connectionOpen.value = true
+}
+const pickFound = (s: FoundService) => {
+  emit("update:modelValue", formOfFound(s))
+  connectionOpen.value = true
+  findNow.value = true
 }
 const needed = computed(() => stillNeeded(problems.value))
 function trySave() {
@@ -104,7 +114,7 @@ const showSave = computed(() => (props.dirty || !editing.value) && !choosing.val
       </div>
     </header>
 
-    <SourcePresets v-if="choosing" :presets="presets ?? []" @pick="pick" @any="manual = true" @cancel="emit('cancel')" />
+    <SourcePresets v-if="choosing" :presets="presets ?? []" :sources="sources" @pick="pick" @found="pickFound" @any="manual = true" @cancel="emit('cancel')" />
     <template v-else>
       <BaseButton v-if="blankNew" variant="ghost" size="sm" class-name="self-start -mt-2 max-sm:!h-11" data-test="source-choose-again" @click="manual = false">‹ {{ SOURCE_CHOOSE_AGAIN }}</BaseButton>
       <Callout v-if="preset && !editing" :title="preset.title" data-test="source-preset-help">
@@ -124,7 +134,7 @@ const showSave = computed(() => (props.dirty || !editing.value) && !choosing.val
         <SourceConnection :model-value="modelValue" :editing="editing" :secret-hint="secretHint" :errors="connectionErrors" @update:model-value="emit('update:modelValue', $event)" />
       </Disclosure>
 
-      <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :testing-read="testingRead" :results="results" :problems="problems" :shown="attempted" :nudge="nudge" :moved="current?.moved" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" @test-all="emit('test-all')" @trust="(c, retest) => trust(c, retest ? testedRead : '')" />
+      <SourceReads :model-value="modelValue" :can-test="canTest" :testing="testing" :testing-read="testingRead" :results="results" :problems="problems" :shown="attempted" :nudge="nudge" :moved="current?.moved" :auto-find="findNow && !editing" @update:model-value="emit('update:modelValue', $event)" @test="emit('test', $event)" @test-all="emit('test-all')" @trust="(c, retest) => trust(c, retest ? testedRead : '')" />
 
     </template>
 

@@ -1,7 +1,7 @@
 ---
 id: SPEC-008
 title: MCP Integration
-version: "2.23"
+version: "2.24"
 status: stable
 last_updated: 2026-12-16
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.24 (2026-12-16)** — ADR-0148 (I.5, II.10): **Find reads asks the usual device paths when there is no description.** `Reader.Discover` tries the description places as before (each now under its own 8 s limit, `specTryTimeout`, so one that hangs is passed over); when none holds one, no path was typed and the base is on the home network (`certpin.IsLANHost`), it asks `sources.WellKnown` (at most 32 fixed GETs, `probe.go`) one after another, 3 s each and 20 s in all, with the source's sign-in, through the guard. `Description` gains `probed`, `locked` (paths that answered 401 or 403) and `partial` (the time limit ended it). A path that answers a JSON object or list is offered under the table's name and words; an answer three or more paths gave byte for byte is dropped; device text is never offered. No answer from any path is `ErrUnreachable`; nothing that answers is `ErrNothingFound`. An internet source is never probed. Tests: `probe_test.go`.
 - **2.23 (2026-12-16)** — ADR-0147 (II.10, II.15): **a dashboard card reads a source's whole answer.** When the owner's card is drawn (`panelView`) or the panel builder previews a panel (`/panels/preview`), a source read answers with its usual text plus the whole decoded answer under `answer`, up to the read's 1 MiB cap, so a piece can point at a value no read picked (`answer[6].restingHeartRate`). The marker is explicit (`callHow.card`, `stackCaller{card: true}`); the chat and `dryRun` read as before (`TestPanels_ACardReadsTheAnswerAndADraftCheckDoesNot`). The test route says `asked` and `size`, and hands the screen any JSON answer up to the read's cap (was 64 KiB). The panels-only pointers (`check_setup`'s `fix_with`, `propose_panel`'s refusal) now send the owner to Agents, Tools, Panels (New panel).
 - **2.22 (2026-12-16)** — (II.10) **Sources have a category, and the screen groups them.** A source keeps `category` (health, media, home, network, other; empty is listed with Other; any other word is refused). The HTTP sources rail lists sources under category headings when there is more than one group, marks a panels-only source, and opens sources in that order; Garmin's preset is `health`. A new source starts with a chooser (known services by category, or Any HTTP service) and the form shows only after a choice. Core's `models.AgentsConfig` keeps `category`.
 - **2.21 (2026-12-16)** — ADR-0146 follow-up (II.10, II.11): **the chat knows a panels-only source before it tries, and a failing source says why.** `check_setup` marks a panels-only source (`panels_only` in the list and detail, `(panels only)` in its description) and its detail's `fix_with` tells the model to send the owner to the source's own Add a panel instead of trying; a failing source's detail and service carry the check's own reason as `problem`; `propose_panel` names the panels-only sources in its description and refuses one before the readable-tools check, so a failing one gets the same pointer. Core's `models.AgentsConfig` now keeps `every`, `panels_only`, `token_path` and `scheme` (a save dropped them).

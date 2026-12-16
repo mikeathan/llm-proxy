@@ -86,6 +86,9 @@ export const toAgentsTools = (section?: AgentsToolsSection, source?: string): Ro
   query: { ...(section ? { section } : {}), ...(section === 'sources' && source ? { source } : {}) },
 })
 
+/** A new HTTP source that starts on an address found on the network (`base`): the form opens with it and looks for its endpoints. */
+export const toNewSourceAt = (base: string): RouteLocationNamedRaw => withQuery(toAgentsTools('sources', 'new'), { base })
+
 /** The panel builder in Agents · Tools · Panels (ADR-0147): a saved panel by its id, or a new one (`new`), optionally starting on one source's read. */
 export const toPanelBuilder = (panel = 'new', start?: { source: string; read?: string }): RouteLocationNamedRaw => ({
   ...toAgents('tools'),
