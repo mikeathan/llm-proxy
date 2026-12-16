@@ -1,4 +1,5 @@
-import type { HttpSource, SourceBody, SourceCandidate, SourceDraft, SourceField, SourceForm, SourcePreset, SourceReadForm } from '../types/panels'
+import { SOURCE_CATEGORIES } from '../constants/panels'
+import type { HttpSource, SourceBody, SourceCandidate, SourceCategory, SourceDraft, SourceField, SourceForm, SourceGroup, SourcePreset, SourceReadForm } from '../types/panels'
 
 // The source form's shape and the paths the answer tree offers (ADR-0098). A path follows the stack's closed grammar: keys joined by dots,
 // [n] for a list position; a key that holds a dot or a bracket cannot be named, so the tree does not offer it.
@@ -23,7 +24,7 @@ export function labelOf(path: string): string {
 
 export const blankRead = (name = ''): SourceReadForm => ({ name, from: '', path: '', about: '', method: 'GET', body: '', fields: [] })
 
-export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', token_path: '', token_scheme: '', secret: '', every: 0, panels_only: false, cert_pem: '', reads: [] })
+export const blankSourceForm = (): SourceForm => ({ name: '', about: '', url: '', auth_kind: 'none', auth_header: '', token_path: '', token_scheme: '', secret: '', every: 0, panels_only: false, category: '', cert_pem: '', reads: [] })
 
 const copyFields = (fields: SourceField[] | undefined): SourceField[] => (fields ?? []).map((f) => ({ ...f }))
 
@@ -32,9 +33,27 @@ export const formOf = (s: HttpSource | SourceDraft): SourceForm => ({
   name: s.name, about: s.about ?? '', url: s.url, auth_kind: s.auth_kind, auth_header: s.auth_header ?? '', secret: '',
   token_path: 'token_path' in s ? s.token_path ?? '' : '', token_scheme: 'token_scheme' in s ? s.token_scheme ?? '' : '',
   every: 'every' in s ? s.every ?? 0 : 0, panels_only: 'panels_only' in s ? !!s.panels_only : false,
+  category: 'category' in s ? s.category ?? '' : '',
   cert_pem: s.cert_pem ?? '', ...(s.certificate ? { cert_info: s.certificate } : {}),
   reads: s.reads.map((r) => ({ name: r.name, from: r.from ?? '', path: r.path, about: r.about ?? '', method: r.method === 'POST' ? 'POST' : 'GET', body: r.body ?? '', fields: copyFields(r.fields) })),
 })
+
+const KNOWN_CATEGORIES: readonly string[] = SOURCE_CATEGORIES.map((c) => c.id)
+
+/** The heading a source is listed under: its own category, or Other when it has none or one this screen does not know. */
+export const categoryOf = (s: { category?: string }): SourceCategory =>
+  s.category && KNOWN_CATEGORIES.includes(s.category) ? (s.category as SourceCategory) : 'other'
+
+/** Items under their category headings, in the fixed order; a heading with nothing under it is left out. */
+function groupBy<T>(items: readonly T[], category: (item: T) => SourceCategory): SourceGroup<T>[] {
+  return SOURCE_CATEGORIES.map((c) => ({ id: c.id, label: c.label, items: items.filter((it) => category(it) === c.id) })).filter((g) => g.items.length > 0)
+}
+
+/** Saved sources under their category headings. */
+export const groupSources = (sources: readonly HttpSource[]): SourceGroup<HttpSource>[] => groupBy(sources, categoryOf)
+
+/** Known services under the heading of the source each one makes. */
+export const groupPresets = (presets: readonly SourcePreset[]): SourceGroup<SourcePreset>[] => groupBy(presets, (p) => categoryOf(p.entry))
 
 /** A known service as a new source's form, with its id kept for the help line. */
 export const formOfPreset = (p: SourcePreset): SourceForm => ({ ...formOf(p.entry), preset: p.id })
@@ -64,7 +83,7 @@ export function bodyOf(f: SourceForm): SourceBody {
     ...(f.auth_kind === 'header' || f.auth_kind === 'query' ? { auth_header: f.auth_header.trim() } : {}),
     ...(f.auth_kind === 'exchange' ? { token_path: f.token_path.trim(), token_scheme: f.token_scheme.trim() } : {}),
     // The defaults are left out: the server reads a missing floor as its own 30 s and a missing switch as "chat may read it".
-    ...(f.every > 0 ? { every: f.every } : {}), ...(f.panels_only ? { panels_only: true } : {}),
+    ...(f.every > 0 ? { every: f.every } : {}), ...(f.panels_only ? { panels_only: true } : {}), ...(f.category ? { category: f.category } : {}),
     ...(f.auth_kind !== 'none' && f.secret !== '' ? { secret: f.secret } : {}),
     // A certificate belongs to an https address; it is always sent, even empty, so removing it is saved.
     cert_pem: /^https:/i.test(f.url.trim()) ? f.cert_pem.trim() : '',

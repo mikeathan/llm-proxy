@@ -47,6 +47,16 @@ export interface SourceUntrusted {
 }
 
 /** One saved source (a service) as the server shows it: its base address, sign-in and reads; never the sign-in value. */
+/** The headings sources are grouped under; the server keeps the same fixed set (sources.Categories). */
+export type SourceCategory = 'health' | 'media' | 'home' | 'network' | 'other'
+
+/** One heading of a grouped list: its category, its words and what is under it. */
+export interface SourceGroup<T> {
+  id: SourceCategory
+  label: string
+  items: T[]
+}
+
 export interface HttpSource {
   name: string
   about?: string
@@ -63,6 +73,8 @@ export interface HttpSource {
   every?: number
   /** Kept for dashboard panels only: the assistant does not read it in a chat. */
   panels_only?: boolean
+  /** The heading the list shows it under; absent is Other. */
+  category?: SourceCategory
   /** The service cut the last token short: the key ends within a day. */
   key_ends_soon?: boolean
   reads: SourceRead[]
@@ -115,6 +127,7 @@ export interface SourceBody {
   token_scheme?: string
   every?: number
   panels_only?: boolean
+  category?: SourceCategory
   secret?: string
   /** The certificate to trust; empty trusts what the system trusts. Always sent, so removing it saves. */
   cert_pem?: string
@@ -359,6 +372,8 @@ export interface SourceForm {
   every: number
   /** Kept for dashboard panels only: the assistant does not read it in a chat. */
   panels_only: boolean
+  /** The heading the list shows it under; empty is Other and is not sent. */
+  category: SourceCategory | ''
   /** The known service the form was started from, for its help line; never sent. */
   preset?: string
   /** The certificate to trust, as PEM text; empty for none. */

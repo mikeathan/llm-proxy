@@ -52,6 +52,8 @@ type HTTPSourceSetting struct {
 	// Every is, in seconds, the least time between two requests for one read; PanelsOnly keeps the source off the chat (ADR-0146).
 	Every      int  `yaml:"every,omitempty" json:"every,omitempty"`
 	PanelsOnly bool `yaml:"panels_only,omitempty" json:"panels_only,omitempty"`
+	// Category is the heading the screen lists the source under.
+	Category string `yaml:"category,omitempty" json:"category,omitempty"`
 }
 
 // SourceReadSetting is one read of a source: its name, its path under the base address, what it answers and the values picked from it.

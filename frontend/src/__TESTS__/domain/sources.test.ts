@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { blankForm, blankSourceForm, bodyOf, childPath, formOf, formOfPreset, labelOf, nameableKey, readLine, addCandidates } from '../../domain/sources'
-import type { SourcePreset } from '../../types/panels'
+import { blankForm, blankSourceForm, bodyOf, childPath, formOf, formOfPreset, groupPresets, groupSources, labelOf, nameableKey, readLine, addCandidates } from '../../domain/sources'
+import type { HttpSource, SourcePreset } from '../../types/panels'
 import { certificateShaped, sourceProblems } from '../../domain/sourceChecks'
 
 const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----'
@@ -206,5 +206,30 @@ describe('a known service (ADR-0146)', () => {
     expect(sourceProblems({ ...f, token_path: '/t?key=x' }, true).map((p) => p.field)).toEqual(['token'])
     expect(sourceProblems({ ...f, token_scheme: 'Api Key' }, true).map((p) => p.field)).toEqual(['token'])
     expect(bodyOf({ ...f, auth_kind: 'bearer' })).not.toHaveProperty('token_path')
+  })
+})
+
+describe('categories', () => {
+  const src = (name: string, category?: HttpSource['category']): HttpSource =>
+    ({ name, url: `http://${name}`, host: name, enabled: true, auth_kind: 'none', has_secret: false, reads: [], tool: `source__${name}`, ...(category ? { category } : {}) })
+
+  it('groups sources in the fixed order, with no category or an unknown one under Other, and leaves empty groups out', () => {
+    const groups = groupSources([src('pihole', 'network'), src('misc'), src('garmin', 'health'), src('odd', 'sports' as HttpSource['category']), src('jellyfin', 'media')])
+    expect(groups.map((g) => [g.id, g.items.map((s) => s.name)])).toEqual([
+      ['health', ['garmin']], ['media', ['jellyfin']], ['network', ['pihole']], ['other', ['misc', 'odd']],
+    ])
+    expect(groups[0]!.label).toBe('Health & fitness')
+  })
+
+  it('groups the known services the same way', () => {
+    const preset = (id: string, category?: HttpSource['category']): SourcePreset =>
+      ({ id, title: id, about: '', key_help: '', key_url: '', entry: src(id, category) })
+    expect(groupPresets([preset('plex', 'media'), preset('garmin', 'health')]).map((g) => g.id)).toEqual(['health', 'media'])
+  })
+
+  it('keeps a category from the saved source to the form and back, and sends none while unset', () => {
+    expect(formOf(src('garmin', 'health')).category).toBe('health')
+    expect(bodyOf(formOf(src('garmin', 'health'))).category).toBe('health')
+    expect(bodyOf(blankSourceForm())).not.toHaveProperty('category')
   })
 })

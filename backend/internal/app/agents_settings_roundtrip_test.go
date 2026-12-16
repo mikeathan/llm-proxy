@@ -38,7 +38,7 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 			Name: "plex", URL: "http://192.168.1.3:32400", Enabled: true, Auth: mcpclient.Auth{Kind: mcpclient.AuthQuery, Header: "X-Plex-Token", Sealed: "sealed"},
 			Reads: []sources.Read{{Name: "series", Method: "POST", Path: "/graphql", Body: `{"query":"{ series { title } }"}`}},
 		}, {
-			Name: "garmin", URL: "https://personal.connectapi.garmin.com", Enabled: true, Every: 900, PanelsOnly: true,
+			Name: "garmin", URL: "https://personal.connectapi.garmin.com", Enabled: true, Every: 900, PanelsOnly: true, Category: "health",
 			Auth:  mcpclient.Auth{Kind: mcpclient.AuthExchange, TokenPath: "/token", Scheme: "ApiKey", Sealed: "sealed"},
 			Reads: []sources.Read{{Name: "today", Path: "/daily?date={date:today}"}},
 		}},
