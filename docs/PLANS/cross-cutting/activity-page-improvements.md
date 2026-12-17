@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-17, "can we improve all the activity page ... check eac
 
 # Activity page: audit follow-ups (Runs, App log, Process log)
 
-**Status:** partial. Phase A (performance and bugs) is built on branch `activity-page-perf-and-bugs`; phases B to D are not started. The page
+**Status:** partial. Phase A (performance and bugs) is merged (#470). Branch `activity-page-logs-viewer` builds phase B in order; B1 is done, B2 to B5 and phases C, D are not started. The page
 is `frontend/src/views/ActivityView.vue`; the run ledger is `GET /admin/api/dispatcher/activity`.
 
 ## Built (phase A, harvest into SPEC-003 when merged)
@@ -24,9 +24,11 @@ is `frontend/src/views/ActivityView.vue`; the run ledger is `GET /admin/api/disp
 ## Remaining work (in order)
 
 ### B. Logs: make them a real viewer
+**B1 is built** (uncommitted on `activity-page-logs-viewer`): `GET /admin/api/app-logs/tail?offset=N` returns `{logs, offset, reset}`; `readLogSince` (`process_handlers.go`) returns only complete lines after `offset`, resets on first read, truncation or a gap over 64 KB, and starts a reset read on a line boundary. `useLogs` sends its offset, appends, and caps the buffer at 512 KB. Harvest into the SPEC when merged.
+
 | # | Item | Acceptance check |
 |---|------|------------------|
-| B1 | **Incremental app-log read.** `AdminAppLogsTailHandler` sends the last 64 KB whole every poll and the tail can start mid-line (`readTail` seeks to a byte offset). Return an offset/size and let the client fetch only new bytes; align the first line. | Poll body is only the new bytes when nothing rotated; first line is never partial; truncation (Clear) resets the client. |
+| B1 ✔ | **Incremental app-log read.** `AdminAppLogsTailHandler` sends the last 64 KB whole every poll and the tail can start mid-line (`readTail` seeks to a byte offset). Return an offset/size and let the client fetch only new bytes; align the first line. | Poll body is only the new bytes when nothing rotated; first line is never partial; truncation (Clear) resets the client. |
 | B2 | Faster refresh while focused (the 10 s `POLL_INTERVAL_MS` feels frozen for a live log), or an SSE tail. | New lines appear within ~2 s with the tab focused; no requests while hidden (`usePolling` rule). |
 | B3 | Search box with match count and next/previous; wrap toggle; Pause/Follow with an "N new lines" jump button. | Component tests for each; scroll position is kept while paused. |
 | B4 | Download button (the `/admin/api/app-logs` endpoint exists and has no UI). | Downloads the file; filename from the server header. |
@@ -57,4 +59,4 @@ is `frontend/src/views/ActivityView.vue`; the run ledger is `GET /admin/api/disp
 - Visual check of the new log header (extra select) on a phone was not done: run `npm run test:visual` and look at 390 px.
 
 ## Start here
-`frontend/src/views/ActivityView.vue`, then `backend/internal/transport/http/handlers/process_handlers.go` (`AdminAppLogsTailHandler`) for B1.
+`frontend/src/views/ActivityView.vue` for B2 to B5 (B2 changes `POLL_INTERVAL_MS` use in `frontend/src/composables/system/useLogs.ts`).

@@ -3,10 +3,11 @@ import { mount } from '@vue/test-utils'
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
 
 const fetchLogsMock = vi.fn()
+const fetchAppLogsMock = vi.fn()
 vi.mock('../../../services/monitoring/metricsService', () => ({
   MetricsApiService: {
     fetchLogs: () => fetchLogsMock(),
-    fetchAppLogs: () => Promise.resolve({ logs: '' }),
+    fetchAppLogs: (offset?: number) => fetchAppLogsMock(offset),
     clearLogs: vi.fn(),
     clearAppLogs: vi.fn(),
   },
@@ -19,6 +20,7 @@ describe('useLogs polling lifecycle', () => {
     vi.useFakeTimers()
     vi.resetModules()
     fetchLogsMock.mockReset().mockResolvedValue({ running: false, logs: '' })
+    fetchAppLogsMock.mockReset().mockResolvedValue({ logs: '', offset: 0, reset: true })
   })
   afterEach(() => vi.useRealTimers())
 
@@ -48,5 +50,27 @@ describe('useLogs polling lifecycle', () => {
     mount(Viewer)
     await vi.advanceTimersByTimeAsync(POLL_MS * 3)
     expect(fetchLogsMock).not.toHaveBeenCalled()
+  })
+
+  it('app log: asks only for bytes after its offset, appends them, and replaces on reset', async () => {
+    const { useLogs } = await import('../../../composables/system/useLogs')
+    fetchAppLogsMock
+      .mockResolvedValueOnce({ logs: 'a\nb\n', offset: 4, reset: true })
+      .mockResolvedValueOnce({ logs: 'c\n', offset: 6, reset: false })
+      .mockResolvedValueOnce({ logs: '', offset: 6, reset: false })
+      .mockResolvedValueOnce({ logs: 'x\n', offset: 2, reset: true })
+    let api!: ReturnType<typeof useLogs>
+    mount(defineComponent({ setup() { api = useLogs(); api.appLogsActive.value = true; return () => h('div') } }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchAppLogsMock.mock.calls[0][0]).toBeUndefined()
+    expect(api.appLogLines.value).toBe('a\nb\n')
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(fetchAppLogsMock.mock.calls[1][0]).toBe(4)
+    expect(api.appLogLines.value).toBe('a\nb\nc\n')
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(api.appLogLines.value).toBe('a\nb\nc\n')
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(fetchAppLogsMock.mock.calls[3][0]).toBe(6)
+    expect(api.appLogLines.value).toBe('x\n')
   })
 })
