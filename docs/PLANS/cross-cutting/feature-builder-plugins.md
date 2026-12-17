@@ -99,7 +99,7 @@ When asked, offer: (a) the evidence, (b) the cheap next step (the eval below, wh
 | D1 | Which tier is the goal? | **A now (2026-11-29).** The target for the rest is an internal plugin (Tier D), gated as above. Separate-process plugins and PR-on-a-clone are dropped |
 | D2 | May the process-boundary park in ADR-0032 be reopened? | Not asked, and rung 3 does not need it: the park is about running a *stack* as its own process for privilege (ADR-0032, "Parked, not built"); a short-lived jailed child with no network is what `progexec` and the agent terminal already run (read 2026-12-17) |
 | D3 | Whose model builds? | **Answered 2026-12-17 (R2), see the R2 row.** Cloud for scripted-source code, local for Tier A drafts |
-| D4 | May a plugin reach the network? | Recommendation: no by default; one named host at a time, by the owner's grant. Decide at the gate |
+| D4 | May a plugin reach the network? | **Answered: no (R3).** A named host would be a new proposal |
 | D5 | Live reload or restart? | Live, for Tier D (data and scripts, no rebuild) |
 | D6 | Is Tier D approved to build? | **No.** Needs the gate above |
 | R2 | Which model writes scripted-source code? | **Owner, 2026-12-17: a configurable builder role, defaulting to a cloud provider when one is configured** (the model and provider are chosen on the Models page, Constitution IV.8, never hard-coded). A model is offered for code only after it passes the D0 eval. Local stays for Tier A drafts. With no cloud provider configured, scripted sources say "unavailable" and **never silently fall back to local**. Local is unmeasured for code; no GPU eval window. **The builder sees only the shape of a source (keys and types), never its values**, so no owner data goes to the provider and fetched text never reaches the builder as instructions. Costs accepted: cloud tokens on every build, a provider key, the source's shape sent to that provider. *Checked: no Constitution item restricts cloud use; the existing model-selection mechanism for a role is still to be named in the task plan* |
@@ -147,7 +147,7 @@ Owner request: panels work; investigate what else the agent can be asked to add 
 
 **Recommendation (not yet decided by the owner).** Build rungs 1 and 2 as ordinary Tier-A-style work (no constitutional change). Run D0 for rung 3 in parallel, on a cloud model (not a GPU eval window). Hold rung 4 until rung 3 has run for a while.
 
-**R1 answered 2026-12-17: yes.** Rung 3 is the Tier D direction and replaces the interpreter idea (recorded in the Decisions table; D1 amended). Consequences accepted: an ADR for scripted sources; a SPEC-015 §II.3 clause (`CONSTITUTION.md:148` already requires untrusted scripts to run in Sandboxing, so a Constitution amendment is probably not needed; **confirm by reading the SPEC section before the ADR**); a runner with CPU, memory, time and output caps, an empty environment and a refusal to start unconfined; `scripts/check-sandbox-under-unit.sh` before deploy; Linux only. The yes **depends on R3 = no network and no secrets for scripts**.
+**R1 answered 2026-12-17: yes.** Rung 3 is the Tier D direction and replaces the interpreter idea (recorded in the Decisions table; D1 amended). Consequences accepted: an ADR for scripted sources; a SPEC clause for II.3 (the Constitution digest branch `docs/constitution-digest-and-spec-terms` moves II.3's terms to SPEC-015 `runtime-and-data-terms.md`; that file is not on `main` yet, so cite `CONSTITUTION.md:148` until it merges; `CONSTITUTION.md:148` already requires untrusted scripts to run in Sandboxing, so a Constitution amendment is probably not needed; **confirm by reading the SPEC section before the ADR**); a runner with CPU, memory, time and output caps, an empty environment and a refusal to start unconfined; `scripts/check-sandbox-under-unit.sh` before deploy; Linux only. The yes **depends on R3 = no network and no secrets for scripts**.
 
 **UI/UX requirement (owner, 2026-12-17): clean, professional.** The approval card and the Panels page for built things reuse the `propose_panel` card and the Panels builder (no new visual language). The card states the capabilities asked for in plain words, then the source and the test result, readable at a glance; enable, disable and delete live on the Panels page. Load `.agents/rules/frontend-vue-engineer.md` and run `npm run test:visual` when this is built.
 
@@ -155,7 +155,7 @@ Owner request: panels work; investigate what else the agent can be asked to add 
 
 **R3, R4 and R2a answered 2026-12-17** (Decisions table): no network for scripts, rungs 1 and 2 may start, the local model builds for now.
 
-**Decisions still waiting on the owner (none open; the next gates are the ADR-0097 amendment and D0).** Superseded list: R3: D4, may a script reach the network (recommend no; data comes in through a source; R1's yes depends on it). R4: may rungs 1 and 2 start (each gets its own task plan first)?
+**No owner decision is open on R1 to R4.** The next gates are the ADR-0097 amendment (only if a new piece kind or `propose_panel` field is needed) and D0.
 
 ## Remaining Work
 
