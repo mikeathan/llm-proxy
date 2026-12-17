@@ -13,8 +13,12 @@ export const MetricsApiService = {
   fetchLogs: (): Promise<ProcessLogs> =>
     get<ProcessLogs>(API_ENDPOINTS.logs),
 
-  fetchAppLogs: (): Promise<{ logs: string }> =>
-    get<{ logs: string }>(API_ENDPOINTS.appLogs),
+  // offset is the byte position the last read ended at; the server then returns only the lines after it
+  // (reset: true means the text replaces what the client holds: first read, cleared or rotated file).
+  fetchAppLogs: (offset?: number): Promise<{ logs: string; offset?: number; reset?: boolean }> =>
+    get<{ logs: string; offset?: number; reset?: boolean }>(
+      offset === undefined ? API_ENDPOINTS.appLogs : `${API_ENDPOINTS.appLogs}?offset=${offset}`,
+    ),
 
   clearLogs: (): Promise<void> =>
     del<void>(API_ENDPOINTS.logs),

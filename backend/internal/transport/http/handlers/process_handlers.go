@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -47,6 +48,66 @@ func readTail(f *os.File, maxBytes int64) ([]byte, error) {
 		}
 	}
 	return io.ReadAll(f)
+}
+
+// logChunk is one incremental read of the app log. Next is the byte offset the client sends back on its next poll; Reset says the
+// text replaces what the client holds (first read, truncation, or a gap larger than the window) instead of being appended.
+type logChunk struct {
+	Text  string
+	Next  int64
+	Reset bool
+}
+
+// readLogSince returns the complete lines of f that follow offset. A negative offset, an offset past the end (the file was
+// cleared or rotated) or a gap wider than maxBytes yields a reset read of the last maxBytes, started on a line boundary. A
+// trailing partial line is held back so the next poll sees it whole.
+func readLogSince(f *os.File, offset, maxBytes int64) (logChunk, error) {
+	st, err := f.Stat()
+	if err != nil {
+		return logChunk{}, err
+	}
+	size := st.Size()
+	reset := offset < 0 || offset > size || size-offset > maxBytes
+	start := offset
+	if reset {
+		start = max(size-maxBytes, 0)
+	}
+	buf := make([]byte, size-start)
+	n, err := f.ReadAt(buf, start)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return logChunk{}, err
+	}
+	buf = buf[:n]
+	if reset && start > 0 {
+		skip, err := partialLeadLen(f, start, buf)
+		if err != nil {
+			return logChunk{}, err
+		}
+		start += skip
+		buf = buf[skip:]
+	}
+	if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
+		buf = buf[:i+1]
+	} else {
+		buf = nil
+	}
+	return logChunk{Text: string(buf), Next: start + int64(len(buf)), Reset: reset}, nil
+}
+
+// partialLeadLen is how many leading bytes of buf (read from offset start) belong to a line that began before start: zero when
+// the byte before start is a newline, else everything through the first newline (all of buf when it holds none).
+func partialLeadLen(f *os.File, start int64, buf []byte) (int64, error) {
+	prev := make([]byte, 1)
+	if _, err := f.ReadAt(prev, start-1); err != nil {
+		return 0, err
+	}
+	if prev[0] == '\n' {
+		return 0, nil
+	}
+	if i := bytes.IndexByte(buf, '\n'); i >= 0 {
+		return int64(i + 1), nil
+	}
+	return int64(len(buf)), nil
 }
 
 func NewProcessHandlers(runtime RuntimeService, admin AdminService, logger logging.Logger) *ProcessHandlers {
@@ -217,13 +278,19 @@ func (h *ProcessHandlers) AdminAppLogsTailHandler(w http.ResponseWriter, r *http
 	}
 	defer f.Close()
 
-	b, err := readTail(f, logTailBytes)
+	offset := int64(-1)
+	if v := r.URL.Query().Get("offset"); v != "" {
+		if n, perr := strconv.ParseInt(v, 10, 64); perr == nil {
+			offset = n
+		}
+	}
+	chunk, err := readLogSince(f, offset, logTailBytes)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "failed to read log: "+err.Error())
 		return
 	}
 
-	respondJSON(w, map[string]string{"logs": string(b), "running": "true"})
+	respondJSON(w, map[string]any{"logs": chunk.Text, "running": "true", "offset": chunk.Next, "reset": chunk.Reset})
 }
 
 func (h *ProcessHandlers) AdminAppLogsClearHandler(w http.ResponseWriter, r *http.Request) {

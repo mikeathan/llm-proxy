@@ -13,6 +13,17 @@ const appLogLines = ref<string>('')
 const appLogsFetched = ref(false)
 const appLogsActive = ref(false)
 
+// Byte offset the app log was read up to; undefined asks the server for a fresh tail.
+let appLogOffset: number | undefined
+// The appended text is trimmed to its newest lines so a long-open tab does not grow without bound.
+const APP_LOG_MAX_CHARS = 512 * 1024
+
+function capLog(text: string): string {
+  if (text.length <= APP_LOG_MAX_CHARS) return text
+  const cut = text.indexOf('\n', text.length - APP_LOG_MAX_CHARS)
+  return cut < 0 ? text.slice(-APP_LOG_MAX_CHARS) : text.slice(cut + 1)
+}
+
 const isFetching = ref(false) 
 
 // Private internal state
@@ -49,9 +60,12 @@ async function poll() {
 
     // 2. App Logs (Lazy)
     if (appLogsActive.value) {
-      const appData = await MetricsApiService.fetchAppLogs()
+      const appData = await MetricsApiService.fetchAppLogs(appLogOffset)
       if (appData.logs !== undefined) {
-        appLogLines.value = appData.logs
+        // A server without an offset (or the "file does not exist" notice) replaces the text, as before.
+        const replace = appData.reset !== false || appData.offset === undefined
+        appLogLines.value = replace ? appData.logs : capLog(appLogLines.value + appData.logs)
+        appLogOffset = appData.offset
         appLogsFetched.value = true
       }
     }
@@ -106,6 +120,7 @@ export function useLogs() {
   const clearAppLogs = async () => {
     await MetricsApiService.clearAppLogs()
     appLogLines.value = ''
+    appLogOffset = undefined
   }
 
   return {
