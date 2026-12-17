@@ -411,6 +411,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 		router.Post("/admin/api/dispatcher/schedule/preview", hs.Dispatcher.PreviewSchedule, jsonMethodNotAllowed)
 		router.Get("/admin/api/dispatcher/metrics", hs.Dispatcher.GetDispatcherMetrics, jsonMethodNotAllowed)
 		router.Get("/admin/api/dispatcher/activity", hs.Dispatcher.GetGlobalActivity, jsonMethodNotAllowed)
+		router.Get("/admin/api/dispatcher/activity/{run}", hs.Dispatcher.GetActivityRun, jsonMethodNotAllowed)
 
 		router.Get("/admin/api/dispatcher/workspaces", hs.Dispatcher.ListWorkspaces, jsonMethodNotAllowed)
 		router.Post("/admin/api/dispatcher/workspaces", hs.Dispatcher.CreateWorkspace, jsonMethodNotAllowed)

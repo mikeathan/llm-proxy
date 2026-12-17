@@ -12,6 +12,7 @@ import { automationTarget } from "../utils/runs/runTarget"
 import { filterRuns, runWorkspaces } from "../utils/runs/filterRuns"
 import { formatAbsoluteTime, formatDuration, formatRelativeTime } from "../utils/format/time"
 import { POLL_INTERVAL_MS, LOG_LEVELS } from "../constants/api"
+import type { LogLevel } from "../types/logs"
 import type { AutomationRun } from "../types/dispatcher"
 import type { ActivityFilters } from "../types/routes"
 import type { ChoiceOption, DataTableColumn } from "../types/ui"
@@ -20,6 +21,7 @@ import Panel from "../components/common/layout/Panel.vue"
 import DataTable from "../components/common/display/DataTable.vue"
 import StatusTag from "../components/common/display/StatusTag.vue"
 import { runOutcomeTag } from "../utils/automation/runOutcome"
+import { filterLogLines } from "../utils/logs/filterLogLines"
 import IdChip from "../components/common/display/IdChip.vue"
 import LogViewer from "../components/common/display/LogViewer.vue"
 import SegmentedControl from "../components/common/forms/SegmentedControl.vue"
@@ -47,6 +49,7 @@ const VIEWS: ChoiceOption[] = [
 const STATUS_OPTIONS: ChoiceOption[] = [
   { value: "", label: "Any status" },
   { value: "completed", label: "Completed" },
+  { value: "warning", label: "Completed with warnings" },
   { value: "failed", label: "Failed" },
 ]
 const LEVEL_OPTIONS: ChoiceOption[] = LOG_LEVELS.map((lvl) => ({ value: lvl, label: lvl }))
@@ -55,7 +58,7 @@ const ALL_WORKSPACES = ""
 
 const router = useRouter()
 const current = useDestinationRoute("activity")
-const { fetchGlobalActivity, deleteRun, deleteAutomationRuns } = useDispatcher()
+const { fetchActivitySummary, fetchActivityRun, deleteRun, deleteAutomationRuns } = useDispatcher()
 const { confirm } = useConfirm()
 
 const view = ref<ActivityView>("runs")
@@ -103,7 +106,7 @@ const runsError = ref<string | null>(null)
 async function loadRuns() {
   runsError.value = null
   try {
-    runs.value = await fetchGlobalActivity()
+    runs.value = await fetchActivitySummary()
   } catch (e) {
     runsError.value = e instanceof Error ? e.message : "The run history could not be read."
   } finally {
@@ -131,23 +134,25 @@ const RUN_COLUMNS: DataTableColumn<AutomationRun>[] = [
 const runKey = (run: AutomationRun) => run.id
 
 // Run details open in the drawer, addressed by ?run= so they can be linked to;
-// deleting there refreshes the list. A linked run past the kept history says so.
+// deleting there refreshes the list. The list carries no run bodies (they are most of
+// its bytes), so the drawer reads the one run whole when it opens. A linked run past
+// the kept history says so.
 const openRunId = computed(() => queryText("run"))
-const selectedRun = computed(() => runs.value.find((run) => run.id === openRunId.value) ?? null)
-
-// Kept alive, the list can be older than a run linked from elsewhere (a run
-// that just finished): read the ledger once more before calling it missing.
-const fetchingLinkedRun = ref(false)
-watch(openRunId, async (id) => {
-  if (!id || runsLoading.value || selectedRun.value) return
-  fetchingLinkedRun.value = true
+const detail = ref<AutomationRun | null>(null)
+const detailError = ref<string | null>(null)
+async function loadDetail(id: string) {
+  detail.value = null
+  detailError.value = null
+  if (!id) return
   try {
-    await loadRuns()
-  } finally {
-    fetchingLinkedRun.value = false
+    const whole = await fetchActivityRun(id)
+    if (openRunId.value === id) detail.value = whole
+  } catch (e) {
+    if (openRunId.value === id) detailError.value = e instanceof Error ? e.message : "The run could not be read."
   }
-})
-const linkedRunMissing = computed(() => !!openRunId.value && !runsLoading.value && !fetchingLinkedRun.value && !selectedRun.value)
+}
+watch(openRunId, (id) => void loadDetail(id), { immediate: true })
+const linkedRunMissing = computed(() => !!detailError.value && !runsLoading.value && !runs.value.some((run) => run.id === openRunId.value))
 
 function openRun(run: AutomationRun) {
   void router.replace(toActivity({ ...filters.value, run: run.id }))
@@ -190,24 +195,37 @@ const {
   processLogRunning,
   processLogName,
   processLogReady,
+  processLogError,
+  processLogsActive,
   appLogLines,
   appLogsFetched,
   appLogsActive,
   clearProcessLogs,
   clearAppLogs,
+  refresh: refreshLogs,
 } = useLogs()
 const { logLevel, updateLogLevel } = useLogLevel()
 
-// The app log is fetched only while it is on screen.
+// Each log is fetched only while it is on screen; switching to one reads it at once.
 watch(view, (v) => {
   appLogsActive.value = v === "app"
+  processLogsActive.value = v === "process"
+  if (v !== "runs") void refreshLogs()
 }, { immediate: true })
+
+// A viewer-side filter: hides lines below the chosen level. The server's own log level is a separate, saved setting.
+const SHOW_OPTIONS: ChoiceOption[] = LOG_LEVELS.map((lvl) => ({ value: lvl, label: lvl === "DEBUG" ? "All" : `${lvl}+` }))
+const showLevel = ref<LogLevel>("DEBUG")
+const shownAppLog = computed(() => filterLogLines(appLogLines.value, showLevel.value))
+const shownProcessLog = computed(() => filterLogLines(processLogLines.value, showLevel.value))
 
 async function clearLog() {
   const isApp = view.value === "app"
   const ok = await confirm({
     title: isApp ? "Clear the app log?" : "Clear the process log?",
-    message: "The lines shown here are deleted. New lines keep arriving.",
+    message: isApp
+      ? "The application log file on the server is emptied for everyone; the lines cannot be recovered. New lines keep arriving."
+      : "The model process output kept by the server is cleared. New lines keep arriving.",
     type: "warning",
     confirmText: "Clear log",
   })
@@ -249,7 +267,7 @@ async function clearLog() {
           <EmptyState
             v-if="hasFilters"
             title="No runs match these filters"
-            body="Clear the filters to see every run (the last 100 are kept)."
+            body="Clear the filters to see every run (only the most recent runs are kept)."
           >
             <template #action><BaseButton variant="secondary" @click="clearFilters">Clear filters</BaseButton></template>
           </EmptyState>
@@ -316,18 +334,20 @@ async function clearLog() {
           <StatusTag v-else state="neutral" label="Stopped" />
           <span v-if="processLogRunning" class="font-mono text-[length:var(--text-small)] text-primary">{{ processLogName }}</span>
         </template>
-        <SegmentedControl :model-value="logLevel" :options="LEVEL_OPTIONS" label="Log level" @update:model-value="updateLogLevel" />
+        <SegmentedControl :model-value="showLevel" :options="SHOW_OPTIONS" label="Show log levels" @update:model-value="showLevel = $event as LogLevel" />
+        <SelectInput :model-value="logLevel" :options="LEVEL_OPTIONS" label="Server log level" title="Changes what the server writes to its log, for everyone, and is saved" @update:model-value="updateLogLevel" />
         <BaseButton variant="ghost" size="sm" icon="trash" @click="clearLog">Clear log</BaseButton>
       </template>
+      <p v-if="view === 'process' && !processLogRunning && processLogError" role="alert" class="m-0 mb-3 break-words font-mono text-[length:var(--text-small)] text-state-error">Last model start failed: {{ processLogError }}</p>
       <LogViewer
         v-if="view === 'app'"
-        :text="appLogLines"
+        :text="shownAppLog"
         label="App log lines"
         :empty-text="appLogsFetched ? 'No application log lines yet.' : 'Loading the application log…'"
       />
       <LogViewer
         v-else
-        :text="processLogLines"
+        :text="shownProcessLog"
         label="Process log lines"
         :empty-text="processLogRunning ? 'The process has not logged anything yet.' : 'No model process is running.'"
       />
@@ -335,18 +355,20 @@ async function clearLog() {
 
     <ContextDrawer v-model:open="detailsOpen" title="Run details" wide>
       <HistoricalRunDetails
-        v-if="selectedRun"
-        :run="selectedRun"
+        v-if="detail"
+        :run="detail"
         embedded
         @delete-run="onDeleteRun"
         @delete-automation-runs="onDeleteAutomationRuns"
       />
-      <ErrorState v-else-if="runsError" title="Could not load the run" :cause="runsError" next="The run history is retried automatically." />
       <EmptyState
         v-else-if="linkedRunMissing"
         title="This run is no longer in the run history"
         body="Only the most recent runs are kept; it may also have been deleted."
       />
+      <ErrorState v-else-if="detailError" title="Could not load the run" :cause="detailError" next="Close the drawer and open the run again.">
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="loadDetail(openRunId)">Retry</BaseButton></template>
+      </ErrorState>
       <LoadingState v-else label="Loading the run" :rows="3" />
     </ContextDrawer>
   </div>

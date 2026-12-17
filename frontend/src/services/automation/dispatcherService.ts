@@ -106,6 +106,16 @@ export const DispatcherService = {
     return get<AutomationRun[]>(`${BASE_URL}/activity`)
   },
 
+  /** The run list without each run's output and event log: what the Activity page re-reads on a timer. */
+  async getActivitySummary(): Promise<AutomationRun[]> {
+    return get<AutomationRun[]>(`${BASE_URL}/activity?summary=1`)
+  },
+
+  /** One run, whole (output and events), for the Activity drawer. */
+  async getActivityRun(id: string): Promise<AutomationRun> {
+    return get<AutomationRun>(`${BASE_URL}/activity/${encodeURIComponent(id)}`)
+  },
+
   async getWorkspaceConfig(workspace: string): Promise<any> {
     return get<any>(`${BASE_URL}/workspaces/${workspace}/config`)
   },

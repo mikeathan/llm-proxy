@@ -140,7 +140,7 @@ export type WorkspaceNavSection = 'files' | 'assistant' | WorkspaceSection
 
 // Run outcomes the Activity status filter offers (the run ledger records
 // finished automation runs only, so "running" is not a ledger state).
-export const RUN_STATUS_FILTERS = ['completed', 'failed'] as const
+export const RUN_STATUS_FILTERS = ['completed', 'warning', 'failed'] as const
 export type RunStatusFilter = (typeof RUN_STATUS_FILTERS)[number]
 
 // Activity filters live in the route query so a filtered view is linkable.

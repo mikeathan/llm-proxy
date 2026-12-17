@@ -7,7 +7,8 @@ import { useConfirm } from '../../composables/ui/useConfirm'
 import type { AutomationRun } from '../../types/dispatcher'
 
 const d = {
-  fetchGlobalActivity: vi.fn(),
+  fetchActivitySummary: vi.fn(),
+  fetchActivityRun: vi.fn(),
   deleteRun: vi.fn(),
   deleteAutomationRuns: vi.fn(),
 }
@@ -18,6 +19,9 @@ const logs = {
   processLogRunning: ref(true),
   processLogName: ref('qwen3-8b'),
   processLogReady: ref(true),
+  processLogError: ref(''),
+  processLogsActive: ref(false),
+  refresh: vi.fn(),
   appLogLines: ref('INFO started'),
   appLogsFetched: ref(true),
   appLogsActive: ref(false),
@@ -50,10 +54,15 @@ const rows = (w: VueWrapper) => w.findAll('tbody tr')
 
 describe('Activity', () => {
   beforeEach(() => {
-    d.fetchGlobalActivity.mockReset().mockResolvedValue(RUNS)
+    d.fetchActivitySummary.mockReset().mockResolvedValue(RUNS)
+    d.fetchActivityRun.mockReset().mockImplementation(async (id: string) => ({ ...(RUNS.find((r) => r.id === id) ?? run('9', { id })), output: 'whole output' }))
     d.deleteRun.mockReset().mockResolvedValue(undefined)
     logs.clearProcessLogs.mockReset()
     level.updateLogLevel.mockReset()
+    logs.processLogError.value = ''
+    logs.processLogRunning.value = true
+    logs.processLogsActive.value = false
+    logs.appLogLines.value = 'INFO started'
   })
   afterEach(() => {
     mounted.splice(0).forEach((w) => w.unmount())
@@ -114,16 +123,23 @@ describe('Activity', () => {
   })
 
   it('says when a linked run is no longer in the history', async () => {
+    d.fetchActivityRun.mockRejectedValue(new Error('run not found'))
     const { w } = await mountActivity('/activity?run=run_gone')
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('no longer in the run history')
     expect(rows(w)).toHaveLength(3)
   })
 
-  it('fetches again for a linked run newer than the list it holds', async () => {
+  it('reads one run whole for the drawer, since the list carries no run bodies', async () => {
+    const { w } = await mountActivity()
+    expect(d.fetchActivityRun).not.toHaveBeenCalled()
+    await rows(w)[0]!.trigger('click')
+    await flushPromises()
+    expect(d.fetchActivityRun).toHaveBeenCalledWith('run_3')
+  })
+
+  it('opens a linked run newer than the list it holds', async () => {
     const { router } = await mountActivity()
-    d.fetchGlobalActivity.mockResolvedValue([...RUNS, run('4')])
     await router.push('/activity?run=run_4')
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).not.toContain('no longer in the run history')
     await flushPromises()
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('run_4')
   })
@@ -144,7 +160,7 @@ describe('Activity', () => {
   })
 
   it('gives a phone one compact row per run: automation, time, outcome, duration, model and the failure', async () => {
-    d.fetchGlobalActivity.mockResolvedValue(RUNS)
+    d.fetchActivitySummary.mockResolvedValue(RUNS)
     const { w } = await mountActivity()
     const phone = w.findAll('[data-test="activity-run-row"]')
     expect(phone).toHaveLength(3)
@@ -155,13 +171,13 @@ describe('Activity', () => {
   })
 
   it('reports a failed load with a retry, and an empty ledger', async () => {
-    d.fetchGlobalActivity.mockImplementation(async () => {
+    d.fetchActivitySummary.mockImplementation(async () => {
       throw new Error('timed out after 10s')
     })
     const failed = await mountActivity()
     expect(failed.w.get('[role="alert"]').text()).toContain('timed out after 10s')
 
-    d.fetchGlobalActivity.mockReset().mockResolvedValue([])
+    d.fetchActivitySummary.mockReset().mockResolvedValue([])
     const empty = await mountActivity()
     expect(empty.w.text()).toContain('No runs yet')
   })
@@ -180,12 +196,42 @@ describe('Activity', () => {
     expect(logs.clearProcessLogs).toHaveBeenCalledTimes(1)
   })
 
-  it('reads the app log only while it is shown, and changes the log level', async () => {
+  it('reads each log only while it is shown', async () => {
     const { w } = await mountActivity()
     expect(logs.appLogsActive.value).toBe(false)
+    expect(logs.processLogsActive.value).toBe(false)
     await w.findAll('[role="radio"]').find((r) => r.text() === 'App log')!.trigger('click')
     expect(logs.appLogsActive.value).toBe(true)
-    await w.findAll('[role="radio"]').find((r) => r.text() === 'DEBUG')!.trigger('click')
+    expect(logs.processLogsActive.value).toBe(false)
+    await w.findAll('[role="radio"]').find((r) => r.text() === 'Process log')!.trigger('click')
+    expect(logs.processLogsActive.value).toBe(true)
+    expect(logs.appLogsActive.value).toBe(false)
+    expect(logs.refresh).toHaveBeenCalled()
+  })
+
+  it('filters the lines it shows by level without touching the server log level', async () => {
+    logs.appLogLines.value = '2026-12-17T10:00:00Z [INFO] started\n2026-12-17T10:00:01Z [WARN] slow'
+    const { w } = await mountActivity()
+    await w.findAll('[role="radio"]').find((r) => r.text() === 'App log')!.trigger('click')
+    await w.findAll('[role="radio"]').find((r) => r.text() === 'WARN+')!.trigger('click')
+    const text = w.get('[role="region"][aria-label="App log lines"]').text()
+    expect(text).toContain('slow')
+    expect(text).not.toContain('started')
+    expect(level.updateLogLevel).not.toHaveBeenCalled()
+  })
+
+  it('changes the server log level from its own, labelled control', async () => {
+    const { w } = await mountActivity()
+    await w.findAll('[role="radio"]').find((r) => r.text() === 'App log')!.trigger('click')
+    await w.get('select[aria-label="Server log level"]').setValue('DEBUG')
     expect(level.updateLogLevel).toHaveBeenCalledWith('DEBUG')
+  })
+
+  it('shows why the model failed to start when no process is running', async () => {
+    logs.processLogRunning.value = false
+    logs.processLogError.value = 'exit status 1: out of memory'
+    const { w } = await mountActivity()
+    await w.findAll('[role="radio"]').find((r) => r.text() === 'Process log')!.trigger('click')
+    expect(w.get('[role="alert"]').text()).toContain('out of memory')
   })
 })
