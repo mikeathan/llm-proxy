@@ -13,7 +13,7 @@ import { panelCardId } from '../../domain/panels'
 import { reconcile } from '../../domain/dashboard'
 import { KNOWN_CARD_IDS } from '../../components/dashboard/cardRegistry'
 import { HOME_BOARD_ID } from '../../constants/dashboard'
-import { panelCopyTitle, panelDuplicated } from '../../constants/panels'
+import { panelCopyTitle, panelDuplicated, panelRefreshed } from '../../constants/panels'
 import { errorMessage } from '../../utils/errors'
 import type { HttpSource, PanelDef, PanelsAnswer, PanelsFilter, PanelsLayout, PanelTemplate, PanelView } from '../../types/panels'
 
@@ -22,7 +22,8 @@ import type { HttpSource, PanelDef, PanelsAnswer, PanelsFilter, PanelsLayout, Pa
  * says how it stands, which of them are on Home, and what every source offers to add. Each change needs the passphrase (the shared client asks)
  * and a removal is undone from its notice (ADR-0110). A panel's reading is read once when the page opens; the page does not poll.
  * Plan panels-page-tidy (T2 to T4): one row per source to start a panel from (never one per read), category chips and a search over both the
- * panels and the source rows, and the panels as a list or as cards, the choice kept in the browser.
+ * panels and the source rows, and the panels as a list or as cards, the choice kept in the browser. Refresh now (a row's menu) asks the server for a
+ * fresh read of one panel and shows it in place; the server answers with its kept reading when asked again within 30 s.
  */
 /** Where the browser keeps how the owner likes the panels drawn. */
 const LAYOUT_KEY = 'agents.panels.layout'
@@ -38,6 +39,9 @@ export function usePanelsPage() {
   const toast = useToast()
   const undo = useUndoOffer()
   const refresh = useAgentsRefresh()
+  // This page reads itself after its own change; a bump it made itself is not a cue to read everything again (sources review 2026-12-17).
+  const self = {}
+  const changedElsewhere = () => refresh.byOther(self)
   const templates = usePanelTemplates()
   const filter = ref<PanelsFilter>('all')
   const query = ref('')
@@ -86,7 +90,7 @@ export function usePanelsPage() {
       await work()
       toast.success(done)
       await load()
-      refresh.bump()
+      refresh.bump(self)
     } catch (e) {
       toast.error(errorMessage(e, 'That did not work.'))
     } finally {
@@ -97,6 +101,18 @@ export function usePanelsPage() {
   const putOnHome = (p: PanelDef) => run(p, () => placeOnHome(p), `${p.title} is on Home`)
   const duplicate = (p: PanelDef) => run(p, () => PanelsService.add({ ...p, id: '', title: panelCopyTitle(p.title) }), panelDuplicated(p.title))
 
+  async function refreshNow(p: PanelDef): Promise<void> {
+    busy.value = p.id
+    try {
+      views.value = { ...views.value, [p.id]: await PanelsService.data(p.id, true) }
+      toast.success(panelRefreshed(p.title))
+    } catch (e) {
+      toast.error(errorMessage(e, 'The panel could not be read.'))
+    } finally {
+      busy.value = ''
+    }
+  }
+
   async function remove(p: PanelDef): Promise<void> {
     busy.value = p.id
     try {
@@ -104,7 +120,7 @@ export function usePanelsPage() {
         try {
           await PanelsService.remove(p.id)
           await load()
-          refresh.bump()
+          refresh.bump(self)
           return true
         } catch (e) {
           toast.error(errorMessage(e, 'That did not work.'))
@@ -120,5 +136,5 @@ export function usePanelsPage() {
     if (await templates.add(template)) await load()
   }
 
-  return { answer, panels, sources, views, rows, chips, filter, active, query, layout, shownPanels, shownRows, loading, error, busy, offerBusy: templates.busy, load, isOnHome, putOnHome, duplicate, remove, addOffer }
+  return { answer, panels, sources, views, rows, chips, filter, active, query, layout, shownPanels, shownRows, loading, error, busy, offerBusy: templates.busy, load, changedElsewhere, isOnHome, putOnHome, refreshNow, duplicate, remove, addOffer }
 }

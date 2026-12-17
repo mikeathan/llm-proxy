@@ -35,7 +35,7 @@ onMounted(() => { if (!building.value) void page.load() })
 // Leaving the builder, or a change made elsewhere on the page (an undo), reads the list again.
 watch(building, (now) => { if (!now) void page.load() })
 const refresh = useAgentsRefresh()
-watch(refresh.tick, () => { if (!building.value) void page.load() })
+watch(refresh.tick, () => { if (!building.value && page.changedElsewhere()) void page.load() })
 
 const chipOptions = computed<ChoiceOption[]>(() => [
   { value: "all", label: PANELS_ALL },
@@ -82,13 +82,13 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
         <div v-else-if="page.layout.value === 'list'" class="flex flex-col divide-y divide-hairline rounded-[var(--radius-md)] border border-hairline" data-test="panels-list">
           <PanelSummaryCard
             v-for="p in page.shownPanels.value" :key="p.id" compact :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
-            @put-on-home="page.putOnHome(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
+            @put-on-home="page.putOnHome(p)" @refresh="page.refreshNow(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
           />
         </div>
         <div v-else class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3" data-test="panels-cards">
           <PanelSummaryCard
             v-for="p in page.shownPanels.value" :key="p.id" :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
-            @put-on-home="page.putOnHome(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
+            @put-on-home="page.putOnHome(p)" @refresh="page.refreshNow(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
           />
         </div>
         <RemovedItems kind="panel" label="panels" class="mt-1" />
