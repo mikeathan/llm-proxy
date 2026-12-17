@@ -1,11 +1,11 @@
 ---
 status: approved
 date: 2026-11-20
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-17
 related_specs: [SPEC-006, SPEC-008, SPEC-001, SPEC-007]
 constitution_references: [I.1, II.3, III.3, IV.6, V.2]
 related_plans: [feature-builder-tier-a-design.md, feature-builder-examples.md, ../automation/chat-to-automation.md, mcp-in-agents-stack.md, standing-goals.md, ../autonomy/autonomy-roadmap.md]
-evidence: Read 2026-11-20 - CONSTITUTION II.3 (sandbox isolation, guarded programs), III.3 (workspace jail), ADR-0006, ADR-0028, ADR-0032 (rejects Go plugin and WASM as in-process plugins, parks a process boundary), ADR-0051, ADR-0069 (MCP, stdio out of scope), stacks/sdk manifest, delegation.json. 2026-11-29 - owner decisions D1 and D6 (below); ADR-0032 re-read for the Tier D wording. Nothing was run or built.
+evidence: 2026-12-17 investigation (read only, nothing run or built; see the section below). Read 2026-11-20 - CONSTITUTION II.3 (sandbox isolation, guarded programs), III.3 (workspace jail), ADR-0006, ADR-0028, ADR-0032 (rejects Go plugin and WASM as in-process plugins, parks a process boundary), ADR-0051, ADR-0069 (MCP, stdio out of scope), stacks/sdk manifest, delegation.json. 2026-11-29 - owner decisions D1 and D6 (below); ADR-0032 re-read for the Tier D wording. Nothing was run or built.
 ---
 
 # Feature Builder — the owner asks, the service builds a feature for itself
@@ -118,6 +118,34 @@ stays small and every function is tested as hostile input. Prompt injection: a f
 instructions. A plugin that fetches code or data it then evals is blocked by the missing `eval`/import of remote text. Cost: a coding run is long and
 uses cloud tokens. Tier A's risk is small: a draft the owner reads, saved by the existing path.
 
+## Investigation 2026-12-17: what else can the agent add to the service
+
+Owner request: panels work; investigate what else the agent can be asked to add (dashboard cards, windows, stacks), sandboxed, with the UI/UX. This is the gate's item 2 firing. **Evidence: code and docs read only; no live agent build, no model run.**
+
+**Today (verified in code/ADRs).** Panels: six typed pieces (`frontend/src/domain/panels.ts:29`), draft by `propose_panel`, owner approves in a chat card or the Panels builder (ADR-0097, ADR-0147). Pictures: svg/mermaid/scene canvas cards drawn as `<img>`, image card (ADR-0124, ADR-0145). Boards are data: sections of columns of cards, server-validated (ADR-0144). Sandbox: Landlock FS jail, TCP denial, seccomp Unix-socket denial (`backend/internal/platform/sandbox`, `progexec`); the agent terminal already allows `python3`/`node` inside it.
+
+**Ladder of what the agent could add (cheapest first).**
+
+| Rung | The agent adds | New code runs? | Needs |
+|---|---|---|---|
+| 1 | New piece kinds (gauge) and a fixed compute step: thresholds, "changed since yesterday", alert at >N% | No (fixed code) | Closes the logged BUILD gaps (examples #22, #23, #29). A new kind or `propose_panel` field changes the P4 contract and schema size: ask first (ADR-0097 amendment) |
+| 2 | A whole board: several panels plus layout drafted as one card | No | Board-level draft and its UX |
+| 3 | **Scripted source**: a small Python/JS transform in the workspace. The service fetches through a guarded source and pipes JSON in; the script runs in the existing jail with no network and no secrets; its JSON out feeds typed pieces | Yes, child process | An ADR and the II.3 wording; D0 eval; ADR-0032's parked process boundary reopened |
+| 4 | Interactive widgets: HTML/JS in a sandboxed iframe (no same-origin, data by `postMessage`) | Yes, in the browser | CSP review; riskiest, because the admin API can run code as the service user (I.5) |
+| 5 | Real code (new tools/stacks) as a PR | n/a | Dropped by D1 |
+
+**Rung 3 replaces the interpreter idea of Tier D.** It needs no new dependency (no Starlark or WASM), uses the sandbox already in the core, and fits II.3 (untrusted code inside Sandboxing). ADR-0032 rejected in-process plugins, not a child process. A transform with no network and no secrets cannot leak what it never sees. The UI stays the generic typed renderer: the agent supplies data, never frontend code.
+
+**UX shape (not mocked).** Ask in chat, the agent drafts, a card shows the capabilities asked for, the source and a test result, the owner approves with the passphrase, the card appears. This reuses the propose_panel card and the Panels builder. Open question: where built things live and how the owner sees, disables or deletes them (the Panels page is the natural home).
+
+**Risks found.** macOS has no file jail, and a Linux kernel without Landlock falls back to unconfined (`docs/learnings/guardrails.md`): a script runner must refuse to start unconfined, as `progexec` does. `/proc` is readable by a same-user child: scripts get an empty environment, and this needs a check. Model quality at writing transforms is **unmeasured**. A new sandbox feature must pass `scripts/check-sandbox-under-unit.sh` before deploy (the v0.55.0 seccomp failure, `docs/learnings/network-audit.md`).
+
+**Recommendation (not yet decided by the owner).** Build rungs 1 and 2 as ordinary Tier-A-style work (no constitutional change). Run D0 for rung 3 in parallel, on a cloud model (not a GPU eval window). Hold rung 4 until rung 3 has run for a while.
+
+**Decisions waiting on the owner.** R1: is rung 3 (scripted source in the existing sandbox) the Tier D direction, replacing the interpreter? R2: D3, which model builds code (recommend cloud). R3: D4, may a script reach the network (recommend no; data comes in through a source). R4: may rungs 1 and 2 start (each gets its own task plan first)?
+
 ## Remaining Work
 
 Tier A is built and merged (A1 to A7, #356), and so is the step that replaced "Tier D first": sources and panels (#357, #358; [sources-and-panels.md](sources-and-panels.md)), where no model-written code runs. What is left is the owner's live checks, in [the handoff](feature-builder-tier-a-handoff-2026-12-02.md). Tier D: nothing until the gate. Owner decisions waiting: D3 and D4 at the gate.
+
+**2026-12-17:** investigation above is written; no code. Next: owner answers R1 to R4. On yes: task plans for rungs 1 and 2 (first file: `frontend/src/domain/panels.ts`, `docs/PLANS/cross-cutting/feature-builder-examples.md` #22/#23/#29 for acceptance); D0 eval design for rung 3 (`docs/audits/`). Tier D stays not approved.
