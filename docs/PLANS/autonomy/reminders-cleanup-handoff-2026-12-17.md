@@ -9,7 +9,7 @@ evidence: Branch claude/align-lists-reminders-cleanup; checks listed below were 
 
 # Reminders clean-up: handoff
 
-**Status: partial.** Branch `claude/align-lists-reminders-cleanup`, on top of `main` (`fe5c54cf`). Committed, **not pushed**, no PR.
+**Status: partial.** Branch `claude/align-lists-reminders-cleanup`, on top of `main` (`fe5c54cf`). Pushed; PR #468.
 Commits: `e4d6aabd` (Panels list rows line up; the "List rows line up" rule), `ac913636` (reminders clean-up, SPEC-011 1.14) and a
 follow-up commit (goal runs lose `notify_user` too; the routes test on the real router; confirm dialogs quote only a note's start).
 
@@ -25,7 +25,7 @@ it scans `stacks/` too), `cd stacks/reminders && go test ./...` (pass), `cd fron
 
 ## Left, in order
 
-1. **Owner:** push the branch and open the PR (or ask for it); after the deploy, open Reminders and use Clear finished on the old follow-ups.
+1. **Owner:** review and merge PR #468; after the deploy, open Reminders and use Clear finished on the old follow-ups.
 2. **Open follow-ups of a deleted workspace** still wait until their time and then fail with "The workspace it belonged to is gone."
    There is no workspace-deleted hook to cancel them from (`WorkspaceManager.DeleteWorkspace`, `backend/internal/platform/persistence/workspace.go:438`,
    tells no one). Adding one is lifecycle wiring that belongs in the one init layer (AGENTS → Centralization); the owner can now delete
