@@ -115,7 +115,7 @@ const showSave = computed(() => (props.dirty || !editing.value) && !choosing.val
       </div>
       <div v-if="current" class="flex flex-wrap gap-1">
         <BaseButton variant="ghost" size="sm" :disabled="saving" data-test="source-toggle" @click="emit('toggle')">{{ current.enabled ? SOURCE_TURN_OFF : SOURCE_TURN_ON }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" data-test="source-remove" @click="emit('remove')">{{ SOURCE_REMOVE }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" :disabled="saving" data-test="source-remove" @click="emit('remove')">{{ SOURCE_REMOVE }}</BaseButton>
       </div>
     </header>
 

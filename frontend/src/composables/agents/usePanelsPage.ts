@@ -39,6 +39,9 @@ export function usePanelsPage() {
   const toast = useToast()
   const undo = useUndoOffer()
   const refresh = useAgentsRefresh()
+  // This page reads itself after its own change; a bump it made itself is not a cue to read everything again (sources review 2026-12-17).
+  const self = {}
+  const changedElsewhere = () => refresh.byOther(self)
   const templates = usePanelTemplates()
   const filter = ref<PanelsFilter>('all')
   const query = ref('')
@@ -87,7 +90,7 @@ export function usePanelsPage() {
       await work()
       toast.success(done)
       await load()
-      refresh.bump()
+      refresh.bump(self)
     } catch (e) {
       toast.error(errorMessage(e, 'That did not work.'))
     } finally {
@@ -117,7 +120,7 @@ export function usePanelsPage() {
         try {
           await PanelsService.remove(p.id)
           await load()
-          refresh.bump()
+          refresh.bump(self)
           return true
         } catch (e) {
           toast.error(errorMessage(e, 'That did not work.'))
@@ -133,5 +136,5 @@ export function usePanelsPage() {
     if (await templates.add(template)) await load()
   }
 
-  return { answer, panels, sources, views, rows, chips, filter, active, query, layout, shownPanels, shownRows, loading, error, busy, offerBusy: templates.busy, load, isOnHome, putOnHome, refreshNow, duplicate, remove, addOffer }
+  return { answer, panels, sources, views, rows, chips, filter, active, query, layout, shownPanels, shownRows, loading, error, busy, offerBusy: templates.busy, load, changedElsewhere, isOnHome, putOnHome, refreshNow, duplicate, remove, addOffer }
 }

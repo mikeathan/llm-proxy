@@ -13,7 +13,8 @@ import type { ChangeEntry } from "../../types/agentHousekeeping"
 // row left to hang a button on. An item that was changed again (or saved anew under that name) cannot come back, and is not listed.
 // Folded under one line with its count, as the page's other secondary lists are, so it does not compete with the live items; open, each row says
 // the name, how long ago (the exact time in its tooltip) and Restore at the row's end, and a long ledger shows the newest few until Show all.
-const props = defineProps<{ kind: ChangeEntry["kind"]; label: string }>()
+// `stacked` puts the time under the name, for a narrow column (the Sources rail), so a long name keeps its room.
+const props = defineProps<{ kind: ChangeEntry["kind"]; label: string; stacked?: boolean }>()
 const store = useAgentChanges()
 const undo = useUndoOffer()
 const refresh = useAgentsRefresh()
@@ -35,8 +36,10 @@ watch(refresh.tick, () => void store.load())
     </summary>
     <ul class="m-0 mt-2 flex list-none flex-col divide-y divide-hairline rounded-[var(--radius-md)] border border-hairline p-0">
       <li v-for="c in shown" :key="c.at" class="flex min-w-0 items-center gap-3 px-3 py-1.5 text-[length:var(--text-small)]" data-test="removed-row">
-        <span class="min-w-0 flex-1 truncate text-secondary" :title="c.name">{{ c.name }}</span>
-        <span class="flex-none text-[length:var(--text-micro)] text-faint" :title="exact(c.at)">{{ ago(c.at) }}</span>
+        <span :class="['flex min-w-0 flex-1', stacked ? 'flex-col' : 'items-center gap-3']">
+          <span class="min-w-0 flex-1 truncate text-secondary" :title="c.name">{{ c.name }}</span>
+          <span class="flex-none text-[length:var(--text-micro)] text-faint" :title="exact(c.at)" data-test="removed-when">{{ ago(c.at) }}</span>
+        </span>
         <BaseButton variant="ghost" size="sm" class-name="flex-none max-sm:!h-11" data-test="removed-restore" @click="undo.revert(c)">{{ REMOVED_RESTORE }}</BaseButton>
       </li>
     </ul>

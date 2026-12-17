@@ -35,7 +35,7 @@ onMounted(() => { if (!building.value) void page.load() })
 // Leaving the builder, or a change made elsewhere on the page (an undo), reads the list again.
 watch(building, (now) => { if (!now) void page.load() })
 const refresh = useAgentsRefresh()
-watch(refresh.tick, () => { if (!building.value) void page.load() })
+watch(refresh.tick, () => { if (!building.value && page.changedElsewhere()) void page.load() })
 
 const chipOptions = computed<ChoiceOption[]>(() => [
   { value: "all", label: PANELS_ALL },

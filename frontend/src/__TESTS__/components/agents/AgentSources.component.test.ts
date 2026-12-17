@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AgentSources from '../../../components/agents/AgentSources.vue'
 import { useAskPanel } from '../../../composables/ui/useAskPanel'
@@ -40,6 +40,9 @@ async function mountAt(query: string) {
 
 // The viewport: a phone by default (it starts on the list); `viewport(true)` is a desktop, where the first source opens beside the list.
 const viewport = (desktop: boolean) => vi.stubGlobal('matchMedia', fakeMatchMedia(desktop ? 1440 : 390).matchMedia)
+
+// Each page listens to the shared refresh signal: one left mounted from an earlier test would read the list too.
+enableAutoUnmount(afterEach)
 
 describe('AgentSources', () => {
   beforeEach(() => {
@@ -194,6 +197,95 @@ describe('AgentSources', () => {
     it('is not offered when no workspace is known to ask in', async () => {
       useLastWorkspace().forget('workspace-1')
       expect((await testRead({ ok: false, problem: 'x' })).find('[data-test="source-fix"]').exists()).toBe(false)
+    })
+  })
+
+  describe('tests, reloads and the rail (sources review 2026-12-17)', () => {
+    const readState = (w: Awaited<ReturnType<typeof mountAt>>['w']) => w.get('[data-test="source-read-tab"]').attributes('data-state')
+
+    it('drops a test answer that comes back after another source was opened', async () => {
+      let answer!: (v: unknown) => void
+      service.test.mockImplementationOnce(() => new Promise((r) => { answer = r }))
+      const { w, router } = await mountAt('&source=jellyfin')
+      await w.get('[data-test="source-read-test"]').trigger('click')
+      await router.push('/agents/tools?section=sources&source=pihole')
+      await flushPromises()
+      answer({ ok: true, read: 'movies', size: 10 })
+      await flushPromises()
+      expect(w.get('[data-test="source-form"] h3').text()).toBe('pihole')
+      expect(readState(w)).toBe('untested')
+      expect(w.get('[data-test="source-read-test"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('stops Test all when another source is opened', async () => {
+      const two = { ...source('jellyfin'), reads: [...source('jellyfin').reads, { name: 'series', path: '/s', about: '', method: 'GET' as const, body: '', fields: [] }] }
+      service.list.mockResolvedValue({ enabled: true, sources: [two, source('pihole')] })
+      let answer!: (v: unknown) => void
+      service.test.mockImplementationOnce(() => new Promise((r) => { answer = r })).mockResolvedValue({ ok: true, size: 1 })
+      const { w, router } = await mountAt('&source=jellyfin')
+      await w.get('[data-test="source-test-all"]').trigger('click')
+      await router.push('/agents/tools?section=sources&source=pihole')
+      await flushPromises()
+      answer({ ok: true, read: 'movies', size: 10 })
+      await flushPromises()
+      expect(service.test).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the test results when the source is turned off and on', async () => {
+      // A new list on every read, as the server sends: the page follows it.
+      service.list.mockImplementation(async () => ({ enabled: true, sources: [source('jellyfin'), source('pihole')] }))
+      service.test.mockResolvedValue({ ok: true, read: 'movies', size: 10 })
+      service.update.mockResolvedValue(undefined)
+      const { w } = await mountAt('&source=jellyfin')
+      await w.get('[data-test="source-read-test"]').trigger('click')
+      await flushPromises()
+      expect(readState(w)).toBe('ok')
+      await w.get('[data-test="source-toggle"]').trigger('click')
+      await flushPromises()
+      expect(service.update).toHaveBeenCalledWith(expect.objectContaining({ name: 'jellyfin', enabled: false }))
+      expect(service.list.mock.calls.length).toBeGreaterThan(1)
+      expect(readState(w)).toBe('ok')
+    })
+
+    it('reads the list once after a change, not twice', async () => {
+      service.update.mockResolvedValue(undefined)
+      const { w } = await mountAt('&source=jellyfin')
+      service.list.mockClear()
+      await w.get('[data-test="source-toggle"]').trigger('click')
+      await flushPromises()
+      expect(service.list).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the list on screen when a later read of it fails, and says so in a notice', async () => {
+      service.update.mockResolvedValue(undefined)
+      const { w } = await mountAt('&source=jellyfin')
+      service.list.mockRejectedValueOnce(new Error('the server is restarting'))
+      await w.get('[data-test="source-toggle"]').trigger('click')
+      await flushPromises()
+      expect(w.findAll('[data-test="source-rail-item"]')).toHaveLength(2)
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('the server is restarting'))
+    })
+
+    it('says a failed remove once, in a notice, and not again in the form', async () => {
+      confirmMock.mockResolvedValue(true)
+      service.remove.mockRejectedValue(new Error('locked'))
+      const { w } = await mountAt('&source=jellyfin')
+      await w.get('[data-test="source-remove"]').trigger('click')
+      await flushPromises()
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('locked'))
+      expect(w.find('[data-test="source-form-error"]').exists()).toBe(false)
+    })
+
+    it('marks a source in the rail whose read failed its test, or whose read the service moved', async () => {
+      service.list.mockResolvedValue({ enabled: true, sources: [source('jellyfin'), { ...source('pihole'), moved: ['movies'] }] })
+      service.test.mockResolvedValue({ ok: false, read: 'movies', problem: 'refused' })
+      const { w } = await mountAt('&source=jellyfin')
+      const states = () => w.findAll('[data-test="source-rail-item"]').map((r) => r.attributes('data-state'))
+      expect(states()).toEqual(['on', 'look'])
+      await w.get('[data-test="source-read-test"]').trigger('click')
+      await flushPromises()
+      expect(states()).toEqual(['failing', 'look'])
+      expect(w.get('[data-test="source-rail"]').attributes('aria-label')).toBe('Sources')
     })
   })
 })

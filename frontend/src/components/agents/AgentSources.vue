@@ -17,7 +17,6 @@ import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
 import { useUnsavedChangesGuard } from "../../composables/ui/useUnsavedChangesGuard"
 import { useConfirm } from "../../composables/ui/useConfirm"
-import { useToast } from "../../composables/useToast"
 import { blankSourceForm, formOf, groupSources } from "../../domain/sources"
 import { addressOfBase, formOfAddress } from "../../domain/foundServices"
 import { fixSourcePrompt } from "../../domain/panels"
@@ -27,7 +26,7 @@ import {
 import { toAgents, toAgentsTools } from "../../router/routes"
 import type { SourceForm } from "../../types/panels"
 
-// Agents · Tools · HTTP sources: services the assistant and panels can read, each with its reads (ADR-0098). A list of every source at the side
+// Agents · Tools · Sources: services the assistant and panels can read, each with its reads (ADR-0098). A list of every source at the side
 // and the one that is open beside it, so ten sources are ten lines and not ten forms (the open one is in the address: `?source=name`, or `new`).
 // A change and a test need only the sign-in, not the passphrase again (ADR-0150); each change says so in a notice with Undo. A source the assistant drafted in a chat opens here filled in.
 const route = useRoute()
@@ -35,7 +34,6 @@ const router = useRouter()
 const m = useHttpSources()
 const undo = useUndoOffer()
 const { confirm } = useConfirm()
-const toast = useToast()
 const handoff = useSourceDraftHandoff()
 // Fix shows when the test of the open source just failed (the only health a source has here) and puts a sentence in the assistant's box.
 const { ask } = useAskPanel()
@@ -60,10 +58,14 @@ const baseline = ref(JSON.stringify(form.value))
 const dirty = computed(() => JSON.stringify(form.value) !== baseline.value)
 useUnsavedChangesGuard(dirty)
 
-function start(next: SourceForm) {
+// `start` opens a form afresh (another source: its tests are cleared); `reset` only follows the saved list (a toggle, an undo) and keeps them.
+function reset(next: SourceForm) {
   form.value = next
   baseline.value = JSON.stringify(next)
   m.actionError.value = ""
+}
+function start(next: SourceForm) {
+  reset(next)
   m.clearTest()
 }
 // A new source opened from the Network page carries the device's address (`?base=`, checked to be a plain http or https base): the form starts on
@@ -75,7 +77,7 @@ watch(selected, () => {
   startBase.value = adding.value ? addressOfBase(route.query.base) : ""
   start(fresh())
 })
-watch(list, () => { if (!dirty.value) start(fresh()) })
+watch(list, () => { if (!dirty.value) reset(fresh()) })
 
 onMounted(async () => {
   await m.load()
@@ -115,21 +117,13 @@ async function submit() {
 async function askRemove() {
   const s = current.value
   if (!s || !(await confirm({ title: sourceRemoveTitle(s.name), message: SOURCE_REMOVE_MESSAGE, type: "warning", confirmText: SOURCE_REMOVE }))) return
-  const done = await undo.around("source", s.name, async () => {
-    const ok = await m.remove(s.name)
-    if (!ok) toast.error(m.actionError.value)
-    return ok
-  }, `${s.name} is removed`)
+  const done = await undo.around("source", s.name, () => m.remove(s.name), `${s.name} is removed`)
   if (done) back()
 }
 async function toggle() {
   const s = current.value
   if (!s) return
-  await undo.around("source", s.name, async () => {
-    const ok = await m.setEnabled(s, !s.enabled)
-    if (!ok) toast.error(m.actionError.value)
-    return ok
-  }, `${s.name} is turned ${s.enabled ? "off" : "on"}`)
+  await undo.around("source", s.name, () => m.setEnabled(s, !s.enabled), `${s.name} is turned ${s.enabled ? "off" : "on"}`)
 }
 const discard = () => start(fresh())
 const fix = () => current.value && ask(fixSourcePrompt(current.value, m.tested.value?.read ?? ""))
@@ -144,13 +138,13 @@ const fix = () => current.value && ask(fixSourcePrompt(current.value, m.tested.v
       <template #actions><RouterLink :to="toAgents('modules')" class="text-[length:var(--text-small)] text-accent-info-text underline">Open Modules</RouterLink></template>
     </Callout>
 
-    <LoadingState v-if="m.loading.value" label="Reading the HTTP sources" :rows="1" />
-    <ErrorState v-else-if="m.error.value" title="The HTTP sources could not be read" :cause="m.error.value" next="Reload the page." />
+    <LoadingState v-if="m.loading.value" label="Reading the sources" :rows="1" />
+    <ErrorState v-else-if="m.error.value" title="The sources could not be read" :cause="m.error.value" next="Reload the page." />
     <div v-else class="grid items-start gap-4 md:grid-cols-[240px_minmax(0,1fr)]">
       <div :class="['flex flex-col gap-3', open ? 'max-md:hidden' : '']">
-        <SourceRail :sources="list" :selected="selected" :adding="adding" />
+        <SourceRail :sources="list" :selected="selected" :adding="adding" :failing="m.failing.value" />
         <p v-if="!list.length && !adding" class="m-0 text-muted" data-test="sources-empty">{{ SOURCE_EMPTY }}</p>
-        <RemovedItems kind="source" label="sources" />
+        <RemovedItems kind="source" label="sources" stacked />
       </div>
       <div :class="['flex min-w-0 flex-col gap-3', open ? '' : 'max-md:hidden']">
         <BaseButton variant="ghost" size="sm" class-name="self-start md:hidden max-sm:!h-11" data-test="source-back" @click="back">‹ {{ SOURCE_BACK }}</BaseButton>

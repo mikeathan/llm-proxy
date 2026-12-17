@@ -76,6 +76,25 @@ test('Agents · Tools lists the sources as a rail and opens one beside it, and k
   await lookAt(page, info, 'agents-sources', true)
 })
 
+test('the Sources rail marks a source whose read failed its test, and folds what was removed with the time under each name', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': SOURCES, '/panels': PANELS,
+    '/sources/test': { ok: false, read: 'summary', problem: 'The service answered 401: the key was refused.' },
+    '/agents/changes': { changes: ['nodeherder-power-amp-sensors-long-name', 'old-pihole'].map((name, i) => ({ at: new Date(Date.now() - (i + 1) * 3_600_000).toISOString(), kind: 'source', name, action: 'removed', undoable: true })) } } })
+  // A phone shows the list alone; a desktop the list beside pihole.
+  await page.goto(info.project.name === 'desktop' ? 'agents/tools?section=sources&source=pihole' : 'agents/tools?section=sources')
+  await page.locator('[data-test="removed-items"] summary').click()
+  await expect(page.locator('[data-test="removed-row"]')).toHaveCount(2)
+  // In the narrow rail the time sits under the name, so Restore keeps its place and a long name its room.
+  const [name, when] = await Promise.all([page.locator('[data-test="removed-row"] span[title]').first().boundingBox(), page.locator('[data-test="removed-when"]').first().boundingBox()])
+  expect(when!.y).toBeGreaterThan(name!.y)
+  if (info.project.name === 'desktop') {
+    await page.locator('[data-test="source-read-test"]').click()
+    await expect(page.locator('[data-test="source-rail-item"][data-state="failing"]')).toHaveCount(1)
+  }
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'agents-sources-rail-states', true)
+})
+
 // A known service (ADR-0146): a new source offers the gallery; picking Garmin fills the address, the key-for-a-token sign-in, the reads with date
 // places and the Use section (every 15 minutes, panels only), and says where to make the key.
 const GARMIN = {

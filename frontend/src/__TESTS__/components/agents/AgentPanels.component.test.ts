@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AgentPanels from '../../../components/agents/AgentPanels.vue'
 import { PanelsService } from '../../../services/agents/panelsService'
@@ -50,6 +50,9 @@ async function mountPage(query = '?section=panels') {
   await flushPromises()
   return { w, router }
 }
+
+// Each page listens to the shared refresh signal: one left mounted from an earlier test would read the panels too.
+enableAutoUnmount(afterEach)
 
 describe('AgentPanels', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -149,6 +152,19 @@ describe('AgentPanels', () => {
     expect(box.findAll('[data-test="removed-row"]')[0]!.text()).toContain('1 minute ago')
     await box.get('[data-test="removed-show-all"]').trigger('click')
     expect(box.findAll('[data-test="removed-row"]')).toHaveLength(7)
+  })
+
+  it('reads the panels and their data once after its own change, not twice', async () => {
+    const { w } = await mountPage()
+    vi.mocked(PanelsService.list).mockClear()
+    vi.mocked(PanelsService.data).mockClear()
+    const row = w.findAll('[data-test="panel-row"]')[0]!
+    await row.get('[data-test="panel-menu"]').trigger('click')
+    await row.findAll('button').find((b) => b.text() === 'Duplicate')!.trigger('click')
+    await flushPromises()
+    expect(PanelsService.add).toHaveBeenCalled()
+    expect(PanelsService.list).toHaveBeenCalledTimes(1)
+    expect(PanelsService.data).toHaveBeenCalledTimes(panels.length)
   })
 
   it('opens the builder from New panel, in the address', async () => {

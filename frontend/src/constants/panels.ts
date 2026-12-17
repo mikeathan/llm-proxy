@@ -17,6 +17,9 @@ export const CHART_NO_POINTS = 'Nothing to show.'
 export const chartLabel = (title: string, count: number, first: string, firstAt: string, last: string, lastAt: string) => `${title}: ${count} points, from ${first} at ${firstAt} to ${last} at ${lastAt}`
 export const SOURCES_INTRO =
   'A service the assistant and your panels can read, such as a Pi-hole. Each source is a tool that makes only the reads you allow.'
+export const SOURCES_RELOAD_FAILED = 'The sources could not be read again; the list shown may be out of date.'
+/** The rail's dot for a source, in words for a screen reader. */
+export const SOURCE_STATE_WORDS = { off: 'off', failing: 'a read failed its test', look: 'worth a look', on: 'on' } as const
 export const SOURCES_OFF_TITLE = 'Sources are switched off'
 export const SOURCES_OFF_BODY = 'Saved sources are kept, but no chat or panel can read them until the module is on.'
 export const SOURCE_ADD = 'Add a source'
