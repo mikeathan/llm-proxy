@@ -127,12 +127,11 @@ const runLoggingEnabled = computed({
     <StorageReportCard v-if="show('storage')" />
     <BackupCard v-if="show('storage')" />
 
-    <Panel v-show="show('memory')" title="Memory">
-      <p class="mb-4 mt-0 max-w-[64ch] text-[length:var(--text-small)] text-muted">
-        Hot memory puts the facts you marked "always" in front of the model at the start of a run. It uses a small
-        share of the context window, and only when such facts exist. These are the defaults: a workspace's assistant
-        and each automation can override them.
-      </p>
+    <Panel
+      v-show="show('memory')"
+      title="Memory"
+      info="Hot memory puts the facts you marked &quot;always&quot; in front of the model at the start of a run. It uses a small share of the context window, and only when such facts exist. These are the defaults: a workspace's assistant and each automation can override them."
+    >
       <div class="form-grid">
         <FormField label="Assistant" hint="Chats in every workspace unless the workspace overrides it.">
           <template #default="{ id, describedBy }">
@@ -147,11 +146,11 @@ const runLoggingEnabled = computed({
       </div>
     </Panel>
 
-    <Panel v-show="show('reminders')" title="Reminders">
-      <p class="mb-4 mt-0 max-w-[64ch] text-[length:var(--text-small)] text-muted">
-        Ask the assistant to remind you of something and it is delivered word for word at the time you gave, with no
-        model involved.
-      </p>
+    <Panel
+      v-show="show('reminders')"
+      title="Reminders"
+      info="Ask the assistant to remind you of something and it is delivered word for word at the time you gave, with no model involved."
+    >
       <div class="form-grid">
         <FormField label="Deliver reminders to" :hint="DELIVER_TO_HINT">
           <template #default>

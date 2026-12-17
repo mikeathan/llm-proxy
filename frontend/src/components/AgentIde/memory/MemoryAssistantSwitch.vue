@@ -27,7 +27,7 @@ const { mode, loading, saving, error, save } = useAssistantMemory(toRef(props, '
     </div>
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ error }}</p>
     <p v-else class="m-0 text-[length:var(--text-small)] text-faint">
-      Chats here get your always-on facts at the start of each run. The default is set in Settings.
+      Adds your always-on facts to each run. Default: Settings.
     </p>
   </div>
 </template>

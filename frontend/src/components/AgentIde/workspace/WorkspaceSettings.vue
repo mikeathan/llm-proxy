@@ -170,8 +170,7 @@ watch(() => props.workspaceId, load);
             <span class="font-mono text-primary">{{ workspaceId }}</span> uses the global policy (Settings · Agent Guardrails) as it is.
           </p>
           <p class="m-0 max-w-[72ch] text-[length:var(--text-small)] text-muted">
-            A workspace policy adds to the global one: extra list entries, switches the global policy leaves off, and its own
-            limits and network access. It cannot remove global entries or switch off what the global policy turns on.
+            A workspace policy only adds to the global one; it cannot remove entries or switch off what the global policy turns on.
           </p>
           <BaseButton variant="secondary" icon="plus" @click="customise">Customise for this workspace</BaseButton>
         </div>

@@ -32,7 +32,7 @@ onMounted(load)
 
     <template v-else-if="state === 'scanning-off'">
       <p class="m-0 text-[length:var(--text-body)] font-semibold text-primary">Scanning is off</p>
-      <p class="m-0 text-secondary">No scan range has been set, so nothing can be scanned yet. You choose which networks the assistant may scan.</p>
+      <p class="m-0 text-secondary">No scan range is set. You choose which networks the assistant may scan.</p>
       <div class="flex flex-wrap gap-2">
         <RouterLink :to="toNetworkSettings('scanning')" class="card-link" data-test="setup-settings">Open scan settings</RouterLink>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="emit('dismiss')">Not now</BaseButton>

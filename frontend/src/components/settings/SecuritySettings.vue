@@ -14,6 +14,7 @@ import { useToast } from '../../composables/useToast'
 import { useConfirm } from '../../composables/ui/useConfirm'
 import { useHostSandboxingEditor } from '../../composables/settings/useHostSandboxingEditor'
 import { errorMessage } from '../../utils/errors'
+import InfoTip from '../common/display/InfoTip.vue'
 import { formatSandboxSurface, isUnixSocketsAllowed, sandboxSurfaceShort } from '../../utils/sandboxing'
 import type { SandboxSurface, SettingsTab } from '../../types/admin'
 import type { StatusState } from '../../types/ui'
@@ -204,10 +205,7 @@ const handleWipeout = async () => {
         <div class="flex flex-col divide-y divide-hairline">
           <div class="switch-row">
             <div class="min-w-0">
-              <p class="switch-title">Sandboxing master</p>
-              <p class="switch-copy">
-                Keeps agent terminals running between commands. Off, each command runs on its own.
-              </p>
+              <div class="flex items-center gap-0.5"><p class="switch-title">Sandboxing master</p><InfoTip text="Keeps agent terminals running between commands. Off, each command runs on its own." /></div>
             </div>
             <BaseToggle :model-value="draft.enabled" label="Sandboxing master" hide-label @update:model-value="toggleMaster" />
           </div>
@@ -223,10 +221,7 @@ const handleWipeout = async () => {
 
           <div class="switch-row">
             <div class="min-w-0">
-              <p class="switch-title">Confine agent files to workspaces</p>
-              <p class="switch-copy">
-                On Linux, agents can only read and write their own workspace. Not enforced on macOS. Applies on restart.
-              </p>
+              <div class="flex items-center gap-0.5"><p class="switch-title">Confine agent files to workspaces</p><InfoTip text="On Linux, agents can only read and write their own workspace. Not enforced on macOS. Applies on restart." /></div>
               <StatusTag class="mt-2" :state="filesystemState" :label="`Effective: ${filesystemPill}`" />
             </div>
             <BaseToggle :model-value="filesystemOn" label="Confine agent files to workspaces" hide-label @update:model-value="toggleFilesystem" />
@@ -234,10 +229,7 @@ const handleWipeout = async () => {
 
           <div class="switch-row">
             <div class="min-w-0">
-              <p class="switch-title">Allow agent network <span class="ml-2 font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted">Host master</span></p>
-              <p class="switch-copy">
-                Off stops every agent network tool. On allows what each workspace or automation is granted. Terminal programs aren't blocked on every system; use the egress proxy to filter them.
-              </p>
+              <div class="flex items-center gap-0.5"><p class="switch-title">Allow agent network <span class="ml-2 font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted">Host master</span></p><InfoTip text="Off stops every agent network tool. On allows what each workspace or automation is granted. Terminal programs aren't blocked on every system; use the egress proxy to filter them." /></div>
               <StatusTag class="mt-2" :state="networkState" :label="`Effective: ${networkPill}`" />
             </div>
             <BaseToggle :model-value="networkAllowed" label="Allow agent network" hide-label @update:model-value="setNetwork" />
@@ -245,10 +237,7 @@ const handleWipeout = async () => {
 
           <div class="switch-row">
             <div class="min-w-0">
-              <p class="switch-title">Let programs use Unix sockets</p>
-              <p class="switch-copy">
-                Off blocks them, since they could reach system services. Turn on only if a tool fails with “permission denied” (tmux, Chromium, Docker). Applies on restart.
-              </p>
+              <div class="flex items-center gap-0.5"><p class="switch-title">Let programs use Unix sockets</p><InfoTip text="Off blocks them, since they could reach system services. Turn on only if a tool fails with “permission denied” (tmux, Chromium, Docker). Applies on restart." /></div>
               <StatusTag class="mt-2" :state="unixSocketsState" :label="`Effective: ${unixSocketsPill}`" />
             </div>
             <BaseToggle :model-value="unixSocketsAllowed" label="Let programs use Unix sockets" hide-label @update:model-value="setUnixSockets" />
@@ -297,10 +286,11 @@ const handleWipeout = async () => {
         </p>
       </Panel>
 
-      <Panel v-show="inSecurity" title="Effective enforcement">
-        <p class="mb-3 mt-0 max-w-[72ch] text-[length:var(--text-small)] text-muted">
-          What this computer actually enforces. "Off" with a reason means a setting above is not in effect here.
-        </p>
+      <Panel
+        v-show="inSecurity"
+        title="Effective enforcement"
+        info="What this computer actually enforces. &quot;Off&quot; with a reason means a setting above is not in effect here."
+      >
         <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[length:var(--text-small)]">
           <template v-for="row in effectiveRows" :key="row.key">
             <dt class="text-muted">{{ row.key }}</dt>
@@ -311,10 +301,11 @@ const handleWipeout = async () => {
 
       <TerminalMonitor v-if="inLimits && draft.enabled" />
 
-      <Panel v-show="inLimits" title="Reset controls">
-        <p class="mb-3 mt-0 max-w-[72ch] text-[length:var(--text-small)] text-muted">
-          Clearing and factory reset leave the database, templates and workspaces alone. Wipeout removes everything.
-        </p>
+      <Panel
+        v-show="inLimits"
+        title="Reset controls"
+        info="Clearing and factory reset leave the database, templates and workspaces alone. Wipeout removes everything."
+      >
         <div class="flex flex-wrap gap-2">
           <BaseButton variant="secondary" :disabled="isResetting" @click="handleClearRuntimeData">Clear runtime data</BaseButton>
           <BaseButton variant="danger" :disabled="isResetting" @click="handleFactoryReset">Factory reset</BaseButton>
@@ -331,8 +322,5 @@ const handleWipeout = async () => {
 }
 .switch-title {
   @apply m-0 text-[length:var(--text-small)] font-medium text-primary;
-}
-.switch-copy {
-  @apply mb-0 mt-1 max-w-[72ch] text-[length:var(--text-small)] text-muted;
 }
 </style>
