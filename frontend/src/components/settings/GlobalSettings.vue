@@ -183,8 +183,7 @@ const runLoggingEnabled = computed({
       </div>
     </Panel>
 
-    <Panel v-show="show('attention')" title="Attention">
-      <p class="mb-4 mt-0 max-w-[64ch] text-[length:var(--text-small)] text-muted">{{ ATTENTION_INTRO }}</p>
+    <Panel v-show="show('attention')" title="Attention" :info="ATTENTION_INTRO">
       <div class="mb-4" data-test="attention-switch">
         <ToggleField v-model="attentionOn" label="Hold messages in quiet hours and keep to a daily limit" :hint="ATTENTION_COVERS_HINT" />
       </div>

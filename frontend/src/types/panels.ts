@@ -532,6 +532,8 @@ export interface SourceProblem {
   text: string
   /** The read it is about (its place in the form), for the read fields. */
   read?: number
+  /** The short words for the "Still needed" line when the field's own words would be wrong (a steps sign-in names its secrets, not "the key"). */
+  need?: string
 }
 
 /** A web service found on the owner's network (domain/foundServices): the start of a new HTTP source. */

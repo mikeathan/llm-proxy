@@ -25,11 +25,11 @@ describe('TrafficHeadline', () => {
 
   it('says it could not tell which way traffic went for a look kept before the fix, never that nothing was sent', () => {
     const w = show(traffic({ bytes_in: 0, bytes_out: 0, bytes_through: 1_664_770 }))
-    expect(w.get('[data-test="traffic-headline"]').text()).toContain('could not tell which way it went')
+    expect(w.get('[data-test="traffic-headline"]').text()).toContain('not which way it went')
   })
 
   it('sets this program\'s own page apart', () => {
-    expect(show(traffic({ self_bytes: 21 * MB })).get('[data-test="traffic-self"]').text()).toContain('this program\'s own page and API')
+    expect(show(traffic({ self_bytes: 21 * MB })).get('[data-test="traffic-self"]').text()).toContain('this app\'s own traffic')
     expect(show(traffic()).find('[data-test="traffic-self"]').exists()).toBe(false)
   })
 

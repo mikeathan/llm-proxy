@@ -318,14 +318,14 @@ const COLUMNS: DataTableColumn<string>[] = [
 <template>
   <div class="flex flex-col gap-4">
     <Callout v-for="name in withoutSecret" :key="`nosecret-${name}`" tone="warning" :title="`${name} is not receiving messages`">
-      It has no webhook secret, and the server refuses inbound calls to a connector without one. Create a secret, save, then register the webhook again so Telegram sends it.
+      It has no webhook secret, so inbound calls are refused. Create one, save, then register the webhook again.
       <template #actions>
         <BaseButton variant="secondary" size="sm" @click="createSecret(name)">Create a secret</BaseButton>
       </template>
     </Callout>
 
     <Callout v-if="unconfined && emailInPlay" tone="warning" title="Agents are not confined from this computer's files">
-      The email password is stored encrypted, but its key sits in the same folder, and a command an agent runs can read that folder while file confinement is off. Use a send-only key or an app password made for this alone, and turn file confinement on in Settings, Security.
+      While file confinement is off, an agent command could read the stored password's key. Use a send-only key or app password, and turn confinement on in Settings → Security.
     </Callout>
     <Callout v-if="testFailure" tone="error" :title="`Test email to ${testFailure.name} failed`">{{ testFailure.message }}</Callout>
 
@@ -370,10 +370,10 @@ const COLUMNS: DataTableColumn<string>[] = [
     <Panel v-if="showForm" :title="isEditing ? `Edit ${editingName}` : 'New connector'" preserve-case>
       <form class="flex flex-col gap-4" @submit.prevent="applyForm">
         <p v-if="isEmailForm" class="m-0 text-[length:var(--text-small)] text-muted">
-          The assistant can only send you email: nothing is read from your mailbox and nothing can reply to it. A dedicated sending account or a send-only key is safest.
+          Send-only: nothing is read from your mailbox. A dedicated sending account or send-only key is safest.
         </p>
         <p v-else class="m-0 text-[length:var(--text-small)] text-muted">
-          For outgoing notifications, enter a bot token and a destination Chat ID. To receive messages too, add a workspace and register an inbound webhook after saving.
+          Enter a bot token and Chat ID to send. To receive too, add a workspace and register a webhook after saving.
         </p>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
           <FormField
@@ -421,7 +421,7 @@ const COLUMNS: DataTableColumn<string>[] = [
               <input :id="id" v-model="form.continuity_hours" :aria-describedby="describedBy" type="text" inputmode="numeric" class="form-control font-mono" autocomplete="off" />
             </template>
           </FormField>
-          <FormField label="Approve blocked tool calls from this chat" :error="approvalsError" hint="When a guardrail blocks the agent, ask here with Approve once, Deny and Always allow buttons. The tool, the reason and a shortened request are sent to Telegram (a request that looks like it holds a secret is left out). The web prompt still works; the first answer wins. Needs the workspace above and a webhook secret, plus an owner user ID in a group.">
+          <FormField label="Approve blocked tool calls from this chat" :error="approvalsError" hint="Ask here when a guardrail blocks the agent, with Approve once, Deny and Always allow. The tool, reason and a shortened request are sent (never one that looks like a secret). The first answer wins. Needs the workspace, a webhook secret and, in a group, an owner user ID.">
             <template #default="{ id, describedBy }">
               <BaseToggle :id="id" :model-value="form.remote_approvals === 'on'" :described-by="describedBy" label="Approve blocked tool calls from this chat" @update:model-value="form.remote_approvals = $event ? 'on' : ''" />
             </template>
@@ -432,7 +432,7 @@ const COLUMNS: DataTableColumn<string>[] = [
               <input :id="id" v-model="form.token" :placeholder="botTokenPlaceholder" :aria-describedby="describedBy" type="password" class="form-control font-mono" autocomplete="new-password" data-1p-ignore data-lpignore="true" />
             </template>
           </FormField>
-          <FormField label="Webhook secret token" :hint="isEditing ? 'Leave empty to keep the current secret. A new one takes effect after you save and register the webhook again.' : 'Needed to receive messages. Leave empty and one is created when you add a workspace, or choose your own: letters, numbers, underscores or hyphens (1–256 characters).'">
+          <FormField label="Webhook secret token" :hint="isEditing ? 'Leave empty to keep it. A new one applies after you save and register again.' : 'Needed to receive messages. Leave empty to create one, or use 1–256 letters, numbers, _ or -.'">
             <template #tag><span class="font-mono text-[length:var(--text-micro)] text-faint">{{ webhookSecretStatus }}</span></template>
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="form.webhook_token" :placeholder="webhookSecretPlaceholder" :aria-describedby="describedBy" type="password" class="form-control font-mono" autocomplete="new-password" data-1p-ignore data-lpignore="true" />
@@ -444,7 +444,7 @@ const COLUMNS: DataTableColumn<string>[] = [
           <summary class="cursor-pointer text-secondary focus-visible:outline-none focus-visible:ring-2">How to find your Telegram values</summary>
           <ol class="m-0 mt-3 list-decimal space-y-2 pl-5">
             <li>
-              <strong class="text-secondary">Bot token:</strong> Open @BotFather in Telegram and use /mybots to select your bot, then API Token. Copy the entire token with its numeric prefix, colon and remaining characters.
+              <strong class="text-secondary">Bot token:</strong> In @BotFather, use /mybots, pick your bot, then API Token. Copy all of it, including the number and colon.
             </li>
             <li>
               <strong class="text-secondary">Chat ID:</strong> Open a chat with your bot, press Start and send a message. Before registering a webhook, call Telegram's getUpdates API using your bot token and copy message.chat.id from that message. For a group, add the bot and send it a command in that group, then copy that message's chat ID, including the minus sign.

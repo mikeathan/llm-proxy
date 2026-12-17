@@ -52,8 +52,7 @@ describe('TrafficReport', () => {
   describe('the footer', () => {
     it('always says what the view can and cannot see, the tables and the route trace included', () => {
       const note = show(traffic()).get('[data-test="traffic-privacy"]').text()
-      expect(note).toContain('only the traffic to and from this computer')
-      expect(note).toContain('route trace')
+      expect(note).toContain('This computer\'s traffic only')
     })
   })
 

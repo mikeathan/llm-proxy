@@ -73,7 +73,9 @@ const unknownHostMessage = "this name is not allowed to reach the admin interfac
 // adminCSP refuses framing, and limits images to this server (plus data: and blob: pictures the UI draws itself). A
 // model answer can name an image on another server; the browser must not fetch it, because a prompt injection could put
 // a secret in its address. The markdown renderer already shows such an image as a link; this is the second layer.
-const adminCSP = "frame-ancestors 'none'; img-src 'self' data: blob:"
+// Scripts run only from this server's own files (the UI has no inline script, eval, WebAssembly or worker), so an injected
+// <script> or event handler does not run; no plugin, no <base> that re-points the UI's files, no form posted elsewhere.
+const adminCSP = "frame-ancestors 'none'; img-src 'self' data: blob:; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
 
 func setBrowserHeaders(h http.Header, api bool) {
 	h.Set("X-Frame-Options", "DENY")

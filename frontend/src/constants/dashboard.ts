@@ -24,7 +24,6 @@ export const LARGE_CARD_FROM_PX = 560
 
 export const DASHBOARD_TITLE = 'Dashboard'
 export const DASHBOARD_EYEBROW = 'Control center'
-export const DASHBOARD_SUBTITLE = 'Your boards, made of cards from every part of the system'
 export const HOME_BOARD_ID = 'home'
 /** The Newsroom's two boards: the brief, and the feed of what the watches found. */
 export const NEWSROOM_BRIEF_BOARD = 'newsroom'
@@ -99,16 +98,13 @@ export const ARRANGEMENTS: readonly DashboardArrangement[] = [
   { id: 'one-over-three', label: 'One wide, then three columns', rows: [[12], [4, 4, 4]] },
 ]
 
-/**
- * The line on a stack's page that points to where its views went on the dashboard: the board, and (when a view is one card) the card, so the
- * dashboard can say so when the owner's saved board does not have it yet.
- */
-export const BOARD_HINT: Record<BoardHintKey, { text: string; link: string; board: string }> = {
-  network: { text: 'Devices, findings, audits, traffic and the timeline are on the dashboard.', link: 'Open the Network tab', board: 'network' },
-  agents: { text: 'What the agents did, and where they fetched from, is on the dashboard.', link: 'Open the Agents board', board: 'agents' },
-  radio: { text: 'The radar, your devices, your networks and what changed are on the dashboard.', link: 'Open the Radio board', board: 'radio' },
-  newsroom: { text: 'The brief and the feed are read on the dashboard.', link: 'Open the Newsroom tab', board: NEWSROOM_BRIEF_BOARD },
-  models: { text: 'The running model, calls and speed are on the dashboard.', link: 'Open the LLM and host tab', board: 'host' },
+/** The link on a stack's page to its board on the dashboard. */
+export const BOARD_HINT: Record<BoardHintKey, { link: string; board: string }> = {
+  network: { link: 'Network board', board: 'network' },
+  agents: { link: 'Agents board', board: 'agents' },
+  radio: { link: 'Radio board', board: 'radio' },
+  newsroom: { link: 'Newsroom board', board: NEWSROOM_BRIEF_BOARD },
+  models: { link: 'LLM and host board', board: 'host' },
 }
 /** The Network sub-tab (board) each Network card is on, so a link to a card opens the board that holds it. */
 export const NETWORK_CARD_BOARD: Readonly<Record<string, string>> = {

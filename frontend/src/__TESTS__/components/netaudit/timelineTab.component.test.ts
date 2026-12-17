@@ -248,7 +248,7 @@ describe('TimelineTab', () => {
       const card = w.get('[data-test="router-card"]')
       expect(card.text()).toContain('1,204')
       expect(card.text()).toContain('SSH (22) 700 · MySQL (3306) 300')
-      expect(card.text()).toContain('cannot check')
+      expect(card.text()).toContain('can\'t be verified')
       expect(w.findAll('[role="radio"]').map((b) => b.text())).toContain('Router')
       await w.findAll('[role="radio"]').find((b) => b.text() === 'Router')!.trigger('click')
       expect(w.findAll('li')).toHaveLength(1)

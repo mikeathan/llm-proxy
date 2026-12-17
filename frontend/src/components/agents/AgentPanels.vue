@@ -15,7 +15,7 @@ import RemovedItems from "./RemovedItems.vue"
 import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
 import { usePanelsPage } from "../../composables/agents/usePanelsPage"
 import {
-  PANELS_ALL, PANELS_EMPTY, PANELS_FILTER, PANELS_INTRO, PANELS_LAYOUT, PANELS_LAYOUTS, PANELS_NEW, PANELS_NONE_MATCH, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_SEARCH,
+  PANELS_ALL, PANELS_EMPTY, PANELS_FILTER, PANELS_LAYOUT, PANELS_LAYOUTS, PANELS_NEW, PANELS_NONE_MATCH, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_SEARCH,
   PANELS_START, PANELS_TITLE, PANELS_YOURS, SOURCE_CATEGORIES, panelsCount,
 } from "../../constants/panels"
 import { toAgents, toPanelBuilder } from "../../router/routes"
@@ -52,11 +52,9 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
 <template>
   <PanelBuilder v-if="building" :key="building" :panel-id="building" :source="query('source') || undefined" :read="query('read') || undefined" />
   <section v-else class="flex flex-col gap-4" data-test="agent-panels" aria-labelledby="panels-heading">
-    <header class="flex flex-wrap items-start gap-3">
-      <div class="flex min-w-0 flex-1 flex-col gap-1">
-        <h2 id="panels-heading" class="m-0 text-[length:var(--text-title)] font-semibold text-primary">{{ PANELS_TITLE }}</h2>
-        <p class="m-0 max-w-[68ch] text-muted">{{ PANELS_INTRO }}</p>
-      </div>
+    <!-- The sub-tab already says Panels: the heading is for screen readers, and the row holds only New panel. -->
+    <header class="flex flex-wrap items-start justify-end gap-3">
+      <h2 id="panels-heading" class="sr-only">{{ PANELS_TITLE }}</h2>
       <BaseButton variant="primary" size="sm" icon="plus" class-name="max-sm:!h-11" data-test="panels-new" @click="router.push(toPanelBuilder())">{{ PANELS_NEW }}</BaseButton>
     </header>
     <Callout v-if="page.answer.value && !page.answer.value.enabled" tone="warning" :title="PANELS_OFF_TITLE" data-test="panels-off">

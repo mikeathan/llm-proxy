@@ -50,9 +50,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Panel :title="RADIO_LISTEN_TITLE">
+  <Panel :info="RADIO_LISTEN_INTRO" :title="RADIO_LISTEN_TITLE">
     <div class="flex flex-col gap-3" data-test="radio-listening">
-      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_LISTEN_INTRO }}</p>
 
       <Callout v-if="off" tone="warning" title="The Radio stack is off"><span data-test="radio-listen-off">{{ RADIO_LISTEN_OFF }}</span></Callout>
       <Callout v-else-if="s.view.value && !adapters.length" tone="info" title="No adapter"><span data-test="radio-listen-noadapter">{{ RADIO_LISTEN_NO_ADAPTER }}</span></Callout>

@@ -13,7 +13,7 @@ import { useConfirm } from "../../composables/ui/useConfirm"
 import { useToast } from "../../composables/useToast"
 import {
   MCP_ADD_LABEL, MCP_EMPTY_BODY, MCP_EMPTY_TITLE, MCP_LOAD_FAILED_NEXT, MCP_LOAD_FAILED_TITLE, MCP_OFF_BODY, MCP_OFF_LINK, MCP_OFF_TITLE, MCP_REMOVE, MCP_REMOVE_MESSAGE,
-  MCP_TAB_INTRO, blankMcpForm, mcpAddedToast, mcpRemovedToast, mcpRemoveTitle, mcpSavedToast,
+  blankMcpForm, mcpAddedToast, mcpRemovedToast, mcpRemoveTitle, mcpSavedToast,
 } from "../../constants/mcp"
 import { toAgents } from "../../router/routes"
 import type { McpServer, McpServerForm as ServerForm } from "../../types/mcp"
@@ -82,8 +82,6 @@ async function quietly(change: Promise<boolean>): Promise<void> {
       <template #actions><RouterLink :to="toAgents('modules')" class="text-[length:var(--text-small)] text-accent-info-text underline">{{ MCP_OFF_LINK }}</RouterLink></template>
     </Callout>
 
-    <p class="m-0 max-w-[68ch] text-muted">{{ MCP_TAB_INTRO }}</p>
-
     <Panel v-if="editing === ADD" :title="MCP_ADD_LABEL">
       <McpServerForm
         v-model="form" :saving="m.saving.value" :testing="m.testing.value === NEW_ENTRY" :test="m.tests.value[NEW_ENTRY]" :error="m.actionError.value"
@@ -96,10 +94,10 @@ async function quietly(change: Promise<boolean>): Promise<void> {
     <EmptyState v-else-if="empty" :title="MCP_EMPTY_TITLE" :body="MCP_EMPTY_BODY">
       <template #action><BaseButton icon="plus" data-test="mcp-add-empty" @click="openAdd">{{ MCP_ADD_LABEL }}</BaseButton></template>
     </EmptyState>
-    <Panel v-else-if="servers.length" title="MCP servers">
-      <template #actions>
-        <BaseButton size="sm" icon="plus" :disabled="editing === ADD" data-test="mcp-add" @click="openAdd">{{ MCP_ADD_LABEL }}</BaseButton>
-      </template>
+    <!-- The sub-tab already says MCP servers, so the list has no heading of its own: only the Add button above it. -->
+    <div v-else-if="servers.length" class="flex flex-col gap-3">
+      <div class="flex justify-end"><BaseButton size="sm" icon="plus" class-name="max-sm:!h-11" :disabled="editing === ADD" data-test="mcp-add" @click="openAdd">{{ MCP_ADD_LABEL }}</BaseButton></div>
+      <Panel>
       <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0" aria-label="MCP servers">
         <li v-for="server in servers" :key="server.name" class="py-4 first:pt-0 last:pb-0">
           <McpServerForm
@@ -115,7 +113,8 @@ async function quietly(change: Promise<boolean>): Promise<void> {
           />
         </li>
       </ul>
-    </Panel>
+      </Panel>
+    </div>
 
   </div>
 </template>

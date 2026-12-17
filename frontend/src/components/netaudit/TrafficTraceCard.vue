@@ -42,9 +42,8 @@ watch(prefill, async (a) => {
 </script>
 
 <template>
-  <Panel :title="TRACE_CARD_TITLE">
+  <Panel :info="TRACE_CARD_INTRO" :title="TRACE_CARD_TITLE">
     <div ref="cardEl" class="flex scroll-mt-4 flex-col gap-3" data-test="trace-card">
-      <p class="m-0 text-secondary">{{ TRACE_CARD_INTRO }}</p>
       <p v-if="!supported" class="m-0 text-[length:var(--text-small)] text-muted" data-test="trace-unsupported">{{ ROUTE_UNSUPPORTED }}</p>
       <form v-else class="flex flex-col gap-2" @submit.prevent="go(false)">
         <FormField :label="TRACE_CARD_LABEL" :hint="TRACE_CARD_ADDRESS_ONLY">

@@ -29,9 +29,8 @@ onMounted(() => { void n.load() })
 </script>
 
 <template>
-  <Panel :title="RADIO_NETWORKS_TITLE">
+  <Panel :info="RADIO_NETWORKS_INTRO" :title="RADIO_NETWORKS_TITLE">
     <div class="flex flex-col gap-3" data-test="radio-networks">
-      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_NETWORKS_INTRO }}</p>
       <Callout v-if="n.error.value" tone="error" title="That did not work"><span data-test="radio-networks-error">{{ n.error.value }}</span></Callout>
       <Callout v-if="candidates.length" tone="warning" :title="RADIO_NETWORK_ASK_TITLE">
         <div class="flex flex-col gap-2">

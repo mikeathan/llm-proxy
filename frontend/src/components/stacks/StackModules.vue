@@ -6,7 +6,7 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import ModuleTile from "./ModuleTile.vue"
 import { useStack } from "../../composables/stacks/useStack"
 import { useConfirm } from "../../composables/ui/useConfirm"
-import { LEFT_BLOCKED_PREFIX, STACK_ALL_LABEL, STACK_ALL_OFF_LABEL, STACK_ALL_ON_LABEL, STACK_IS_OFF_LINE, STACK_MODULES_INTRO, STACK_OFF_CONFIRM, STACK_OFF_MESSAGE, STACK_ON_CONFIRM, STACK_ON_MESSAGE, moduleElementId, stackOffTitle, stackOnTitle, stackSummaryLine } from "../../constants/stacks"
+import { LEFT_BLOCKED_PREFIX, STACK_ALL_LABEL, STACK_ALL_OFF_LABEL, STACK_ALL_ON_LABEL, STACK_IS_OFF_LINE, STACK_OFF_CONFIRM, STACK_OFF_MESSAGE, STACK_ON_CONFIRM, STACK_ON_MESSAGE, moduleElementId, stackOffTitle, stackOnTitle, stackSummaryLine } from "../../constants/stacks"
 import { layerNumber } from "../../utils/stacks/modules"
 import { toNetworkSettings } from "../../router/routes"
 import { MODULE_SETTINGS_GROUP } from "../../constants/netaudit"
@@ -43,8 +43,6 @@ onMounted(load)
 
 <template>
   <div class="flex flex-col gap-4" data-test="stack-modules">
-    <p class="m-0 max-w-prose text-[length:var(--text-small)] text-muted">{{ STACK_MODULES_INTRO }}</p>
-
     <ErrorState v-if="error && !stack" title="The modules could not be read" :cause="error" next="Check that the server is running, then retry.">
       <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
     </ErrorState>

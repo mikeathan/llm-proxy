@@ -29,9 +29,8 @@ usePolling(() => { now.value = Math.floor(Date.now() / MS_PER_SECOND) }, MS_PER_
 </script>
 
 <template>
-  <Panel :title="RADIO_CLAIM_TITLE">
+  <Panel :info="RADIO_CLAIM_INTRO" :title="RADIO_CLAIM_TITLE">
     <div class="flex flex-col gap-3" data-test="radio-claim">
-      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_CLAIM_INTRO }}</p>
       <RadioFindMine :devices="everyone" :busy="live.busy.value" :now="now" @mark="mark" />
       <RadioAskCard @answered="live.load()" />
       <p v-if="live.error.value" class="m-0 text-state-error" data-test="radio-claim-error">{{ live.error.value }}</p>

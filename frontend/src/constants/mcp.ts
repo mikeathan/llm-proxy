@@ -2,8 +2,6 @@ import type { McpAuthKind, McpProblem, McpServerForm, McpStatus, McpTrust } from
 
 // The Agents page's Tools tab (ADR-0069): the words for MCP servers, in plain English with the next step for every way a connection can fail.
 
-export const MCP_TAB_INTRO =
-  'MCP servers give the agents more tools: files, a database, a calendar. Each tool asks you first until you set its server to Allow. Nothing is contacted until you add a server.'
 export const MCP_ADD_LABEL = 'Add a server'
 export const MCP_EMPTY_TITLE = 'No MCP servers'
 export const MCP_EMPTY_BODY = 'Add the address of a server to give the agents its tools. A tool never runs without your say-so until you set its server to Allow.'
@@ -55,7 +53,7 @@ export const MCP_TOOLS_HIDE = 'Hide tools'
 export const MCP_NO_TOOLS = 'This server offers no tools.'
 export const MCP_TOOL_OFF_HINT = 'A tool you switch off is not offered to the agents.'
 export const MCP_PANEL_READ = 'Panels may read it'
-export const MCP_PANEL_READ_HINT = 'This server asks before each call. Tick a tool that only reads, so a dashboard panel may call it without asking; a chat still asks. Saving asks for your passphrase.'
+export const MCP_PANEL_READ_HINT = 'This server asks before each call. Tick read-only tools a panel may call without asking; a chat still asks. Saving asks for your passphrase.'
 export const MCP_TEST_RESULT_OK = 'Connected.'
 
 export const mcpToolCount = (n: number): string => (n === 1 ? '1 tool' : `${n} tools`)
@@ -74,7 +72,7 @@ export const MCP_PROBLEM_ADVICE: Record<McpProblem, string> = {
   sign_in: 'The server wants a sign-in. Edit the server and give it the token or header it expects.',
   forbidden: 'The server did not accept the sign-in. Check that the token is the right one and has access.',
   not_mcp: 'The address answered, but not as an MCP server. Check the path; MCP servers usually end in /mcp.',
-  tls: 'The certificate is not trusted. Test the server: it offers the certificate it uses, to trust by its fingerprint. If your own certificate authority signed it, give that authority\'s file under Advanced instead.',
+  tls: 'Untrusted certificate. Test the server to trust it by fingerprint, or add your own CA\'s file under Advanced.',
   timeout: 'The server took too long to answer. Try again; if it keeps happening, check the server.',
   version: 'This program cannot speak the version of MCP this server uses.',
   secret: 'The stored sign-in value could not be opened (the keys were reset). Edit the server and type it again.',

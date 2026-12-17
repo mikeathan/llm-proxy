@@ -36,7 +36,7 @@ onMounted(load)
 </script>
 
 <template>
-  <Panel :title="FOOTPRINT_TITLE">
+  <Panel :info="FOOTPRINT_INTRO" :title="FOOTPRINT_TITLE">
     <div class="flex flex-col gap-3" data-test="footprint">
       <ErrorState v-if="error && !state" :title="FOOTPRINT_LOAD_FAILED" :cause="error" next="">
         <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Try again</BaseButton></template>
@@ -44,7 +44,6 @@ onMounted(load)
       <LoadingState v-else-if="!state" label="Reading…" />
 
       <template v-else>
-        <p class="m-0 text-[length:var(--text-small)] text-muted">{{ FOOTPRINT_INTRO }}</p>
 
         <section class="flex flex-col gap-2" :aria-label="FOOTPRINT_SERVICES_TITLE" data-test="footprint-services">
           <h3 class="m-0 text-[length:var(--text-small)] font-semibold text-primary">{{ FOOTPRINT_SERVICES_TITLE }}</h3>

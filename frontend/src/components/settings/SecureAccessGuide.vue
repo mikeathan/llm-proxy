@@ -101,7 +101,7 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
         <div class="flex flex-col gap-2" data-test="proxy-status">
           <StatusTag :state="encrypted ? 'success' : 'neutral'" :label="encrypted ? 'This page is encrypted' : 'This page is not encrypted'" />
           <p class="m-0 text-muted">
-            A proxy adds the lock: your browser talks https to it, and it passes the traffic to this app. This guide lists the steps for the proxy you choose and checks the result; it does not install or run the proxy.
+            A proxy serves https and passes traffic to this app. This guide gives the steps and checks the result; it doesn't install the proxy.
           </p>
         </div>
 
@@ -172,10 +172,10 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
               <p class="m-0 flex items-center gap-2 font-semibold text-primary">Trust the proxy <StatusTag v-if="trustState === 'done'" state="success" label="Trusted" /></p>
               <Callout v-if="trustState === 'offer'" tone="info" :title="conn!.peer_remote ? 'Is this the machine that runs your proxy?' : 'You are on the proxy now'" data-test="trust-offer">
                 <template v-if="conn!.peer_remote">
-                  This page arrived from <code class="font-mono">{{ conn!.peer }}</code>, another address on your network, and the proxy there says https. If that is the computer or container that runs your proxy (cloudflared, Caddy…), trust it: the server then believes its “this was https” note and counts visitors by the address it forwards. If you do not recognise it, do not.
+                  This page arrived from <code class="font-mono">{{ conn!.peer }}</code>, another machine on your network, and says it was https. Trust it only if that machine runs your proxy (cloudflared, Caddy…): the server will then believe its forwarded address and https note.
                 </template>
                 <template v-else>
-                  This page arrived from <code class="font-mono">{{ conn!.peer }}</code> on this machine and the proxy says https. Trusting it makes the server believe that note, so this page counts as encrypted. Only this one address is added.
+                  This page arrived from <code class="font-mono">{{ conn!.peer }}</code> on this machine and says it was https. Trusting adds only this address.
                 </template>
                 <template #actions><BaseButton variant="primary" icon="check" class-name="max-sm:!h-11" :loading="busy === 'trust'" @click="trust">{{ conn!.peer_remote ? `Yes, trust ${conn!.peer}` : "Trust this proxy" }}</BaseButton></template>
               </Callout>
@@ -187,12 +187,12 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
                 Open this page through the proxy’s https address{{ openUrl ? ` (${openUrl})` : "" }}, then open this guide again from there.
               </Callout>
               <div v-else class="flex flex-col gap-2 text-muted" data-test="trust-direct">
-                <p class="m-0">You are on this page directly, not through the proxy. Once the steps above are done, open Settings through the proxy’s address{{ openUrl ? ` (${openUrl})` : "" }}, sign in, and choose “HTTPS setup help” in Settings → Safety → Sign-in &amp; access. “Trust this proxy” appears here and on that page.</p>
+                <p class="m-0">You're here directly, not through the proxy. When the steps above are done, open{{ openUrl ? ` (${openUrl})` : "" }}, sign in, and open this guide from Settings → Safety → Sign-in &amp; access.</p>
                 <p v-if="exposure.trusted_proxies.length" class="m-0">Already trusted: <code class="font-mono">{{ exposure.trusted_proxies.join(", ") }}</code></p>
               </div>
               <details class="text-muted">
                 <summary class="inline-flex min-h-11 cursor-pointer items-center text-primary sm:min-h-0">Why only one exact address</summary>
-                <p class="m-0 mt-1">Only one exact address is ever trusted from this page, and only a private one (this machine, your home network, a Docker network). A public address or a range is not offered: a wrong range would let anyone forge the address the sign-in lockout counts. Write those by hand in <code class="font-mono">server.trusted_proxies</code> in settings.yml.</p>
+                <p class="m-0 mt-1">Only one private address is trusted from here. A wrong range would let anyone fake the address the sign-in lockout counts, so ranges and public addresses go by hand in <code class="font-mono">server.trusted_proxies</code> in settings.yml.</p>
               </details>
             </div>
           </li>
@@ -205,10 +205,10 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
               <p class="m-0 text-muted">Reads the connection again: “not encrypted” changes when this page comes over https through a trusted proxy.</p>
               <div><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" :loading="busy === 'check'" @click="recheck">Check again</BaseButton></div>
               <Callout v-if="showBindStep && !proxyIsRemote" tone="info" title="Next: close the plain port" data-test="bind-next">
-                The server still listens on <code class="font-mono">{{ exposure.listening.address }}</code>, so other machines can reach it without https. With the proxy on this machine, set <code class="font-mono">server.bind</code> to <code class="font-mono">127.0.0.1:{{ appPort }}</code> in settings.yml and restart the service. Do this from the proxy’s address: a page opened directly from another machine loses its connection after the restart.
+                The server still listens on <code class="font-mono">{{ exposure.listening.address }}</code>, so other machines can reach it without https. With the proxy on this machine, set <code class="font-mono">server.bind</code> to <code class="font-mono">127.0.0.1:{{ appPort }}</code> in settings.yml and restart. Do it from the proxy's address, or this page loses its connection.
               </Callout>
               <Callout v-else-if="showBindStep" tone="info" title="Next: limit who can reach the plain port" data-test="bind-remote">
-                Your proxy is on another machine (<code class="font-mono">{{ conn!.peer }}</code>), so the server must keep listening on the network: do not set <code class="font-mono">server.bind</code> to 127.0.0.1, or the proxy loses its connection. Instead let only <code class="font-mono">{{ conn!.peer }}</code> reach port {{ appPort }} in your firewall (the Cloudflare guide shows a ufw example). A proxy in Docker is the same case.
+                Your proxy is on another machine (<code class="font-mono">{{ conn!.peer }}</code>), so keep listening on the network: don't set <code class="font-mono">server.bind</code> to 127.0.0.1. Instead let only <code class="font-mono">{{ conn!.peer }}</code> reach port {{ appPort }} in your firewall (the Cloudflare guide shows a ufw example). A proxy in Docker is the same case.
               </Callout>
             </div>
           </li>

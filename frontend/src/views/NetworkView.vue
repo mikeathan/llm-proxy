@@ -9,7 +9,7 @@ import NetauditToolbar from "../components/netaudit/NetauditToolbar.vue"
 import ReadinessBanner from "../components/netaudit/ReadinessBanner.vue"
 import NetworkSettings from "../components/netaudit/NetworkSettings.vue"
 import NetauditHelp from "../components/netaudit/NetauditHelp.vue"
-import { NETWORK_SUBTITLE, NETWORK_TAB_LABELS, NETWORK_TITLE } from "../constants/netaudit"
+import { NETWORK_TAB_LABELS, NETWORK_TITLE } from "../constants/netaudit"
 import { toNetwork } from "../router/routes"
 import { NETWORK_SETTINGS_GROUPS, NETWORK_TABS } from "../types/routes"
 import type { StackTabItem } from "../types/stacks"
@@ -37,7 +37,7 @@ const tabs: readonly StackTabItem[] = NETWORK_TABS.map((t) => ({ id: t, label: N
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader :title="NETWORK_TITLE" :subtitle="NETWORK_SUBTITLE">
+    <PageHeader :title="NETWORK_TITLE">
       <template #actions><NetauditToolbar /></template>
     </PageHeader>
     <StackTabs label="Network" :tabs="tabs" :active="tab" />

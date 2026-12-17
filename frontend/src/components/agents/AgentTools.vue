@@ -12,8 +12,8 @@ import type { AgentsToolsSection } from "../../types/routes"
 
 // Agents · Tools: what the agents can reach, one part at a time so a long list never pushes the next one out of sight: the MCP servers (ADR-0069),
 // the HTTP sources, and the dashboard panels made from them. The open part is in the address (`?section=`), so a link and the back button work.
-// The page only controls; what the agents did with a tool is in the run's steps and the Agent activity card. Every change here needs the
-// passphrase (the shared client asks) and says so in a notice that carries Undo.
+// The page only controls; what the agents did with a tool is in the run's steps and the Agent activity card. An MCP server change and a panel save need
+// the passphrase (the shared client asks); a source change or test needs only the sign-in (ADR-0150). Each says so in a notice that carries Undo.
 const route = useRoute()
 const router = useRouter()
 const section = computed<AgentsToolsSection>(() => {

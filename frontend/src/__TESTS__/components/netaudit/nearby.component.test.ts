@@ -36,7 +36,7 @@ describe('Nearby section', () => {
   it('off: says exactly what is sent and sends the person to the switch in Settings, not a second switch here', async () => {
     service.nearby.mockResolvedValue(state([], { enabled: false, last_look: undefined }))
     const w = await mountSection()
-    expect(w.get('[data-test="nearby-off"]').text()).toContain('two small questions')
+    expect(w.get('[data-test="nearby-off"]').text()).toContain('two questions (mDNS and UPnP)')
     expect(w.get('[data-test="nearby-turn-on"]').attributes('href')).toContain('settings')
     expect(w.find('[data-test="nearby-check"]').exists()).toBe(false)
     w.unmount()
@@ -166,7 +166,7 @@ describe('Nearby switch card', () => {
     await w.get('[data-test="toggle-details"]').trigger('click')
     const text = w.get('[data-test="toggle-details-text"]').text()
     expect(text).toContain('two questions')
-    expect(text).toContain('Nothing else a device sends is stored')
+    expect(text).toContain('Keeps only type, services, ports')
     expect(text).toContain('asks for your passphrase')
     w.unmount()
   })

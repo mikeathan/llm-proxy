@@ -104,7 +104,7 @@ describe('RadioRadar', () => {
 
   it('says the distances are a starting guess until calibrated, and that direction is not measured', async () => {
     let w = await show()
-    expect(w.get('[data-test="radio-radar-model"]').text()).toContain('starting guess')
+    expect(w.get('[data-test="radio-radar-model"]').text()).toContain('Rough rings, not metres')
     expect(w.text()).toContain('Which way a device lies is not measured')
     service.live.mockResolvedValue(view([dev({})], { calibrated: true, provisional: false }))
     w = await show()
@@ -126,7 +126,7 @@ describe('RadioRadar', () => {
     expect(w.get('[data-test="radio-radar-summary"]').text()).toBe('1 device heard now')
     expect(w.findAll('[data-test="radio-dot"]')).toHaveLength(1) // the ones usually here stay out until asked for
     expect(w.get('[data-test="radio-radar-usual"]').text()).toContain('2 devices are usually here and not heard now.')
-    expect(w.get('[data-test="radio-radar-legend"]').text()).toContain('not where they were at any moment')
+    expect(w.get('[data-test="radio-radar-legend"]').text()).toContain('at their average spot')
     expect(w.findAll('[data-test="radio-radar-row"]')).toHaveLength(1)
     await w.get('[data-test="radio-usual-toggle"]').trigger('click')
     expect(w.findAll('[data-test="radio-dot"]')).toHaveLength(3)

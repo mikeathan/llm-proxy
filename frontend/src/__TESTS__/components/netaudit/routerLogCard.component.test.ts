@@ -74,10 +74,10 @@ describe('RouterLogCard DNS line counts', () => {
 })
 
 describe('RouterLogCard DNS setup note', () => {
-  it('tells how to make the router log DNS queries, which the Phone-home watch needs', async () => {
+  it('tells how to make the router log DNS queries, which the Phone-home also needs needs', async () => {
     service.routerLog.mockResolvedValue(state())
     const w = await mountCard()
     expect(w.get('[data-test="router-log-dns-note"]').text()).toContain('log-queries')
-    expect(w.get('[data-test="router-log-dns-note"]').text()).toContain('Phone-home watch')
+    expect(w.get('[data-test="router-log-dns-note"]').text()).toContain('Phone-home also needs')
   })
 })

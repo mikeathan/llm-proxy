@@ -189,7 +189,7 @@ describe('DevicesCard', () => {
       const w = await mountCard()
       expect(w.find('[data-test="unnamed-hint"]').exists()).toBe(false)
       await chip(w, 'Unnamed').trigger('click')
-      expect(w.get('[data-test="unnamed-hint"]').text()).toContain('not been on the network for days')
+      expect(w.get('[data-test="unnamed-hint"]').text()).toContain('away for days')
     })
   })
 

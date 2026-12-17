@@ -69,7 +69,7 @@ test('the traffic card says when the last look was, shows it as a sentence, a ma
   }
   const tab = page.locator('[data-test="traffic-devices-block"]')
   await expect(tab.locator('[data-test="traffic-headline"]')).toContainText('sent 6 MB and received 38 MB')
-  await expect(tab.locator('[data-test="traffic-self"]')).toContainText('own page and API')
+  await expect(tab.locator('[data-test="traffic-self"]')).toContainText('own traffic')
   await expect(tab.locator('[data-test="map-dot"]')).toHaveCount(3)
   await expect(tab.locator('[data-test="group-title"]')).toHaveText(['Google LLC', 'GitHub, Inc.', 'Cloudflare, Inc.'])
   await expect(tab.locator('[data-test="talk-network"] [data-test="talk-name"]')).toHaveText(['192.168.50.1', '192.168.50.251'])

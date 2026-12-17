@@ -9,6 +9,8 @@ describe('StackBoardLink', () => {
     const w = mount(StackBoardLink, { props: { stack: key }, global: { stubs: { RouterLink: RouterLinkStub } } })
     const hint = BOARD_HINT[key]
     expect(w.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'dashboard', query: { board: hint.board } })
+    // Only the link: no sentence saying what the board holds (its name says it).
+    expect(w.text()).toBe(`${hint.link} →`)
   })
 
 })

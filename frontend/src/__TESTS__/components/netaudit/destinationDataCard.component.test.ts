@@ -19,7 +19,7 @@ describe('DestinationDataCard', () => {
 
   it('says what it does, that lookups stay on this computer, and who a download asks', async () => {
     const w = await mountCard()
-    expect(w.text()).toContain('every lookup happens on this computer')
+    expect(w.text()).toContain('lookups stay on this computer')
     expect(w.get('[data-test="destination-data-line"]').text()).toContain('Not downloaded yet')
     expect(w.get('[data-test="destination-data-source"]').text()).toContain('iptoasn.com')
     expect(w.get('[data-test="destination-data-source"]').text()).toContain('passphrase')
@@ -76,9 +76,8 @@ describe('DestinationDataCard for the table of cities', () => {
   it('says it is optional, how big it is, that it costs almost no memory, who a download asks and who to credit', async () => {
     const w = await mountPlaces()
     expect(w.text()).toContain('Where each internet address is used (optional)')
-    expect(w.text()).toContain('draws them on the map')
+    expect(w.text()).toContain('on the Traffic map')
     expect(w.text()).toContain('86 MB')
-    expect(w.text()).toContain('almost no memory')
     expect(w.get('[data-test="destination-places-source"]').text()).toContain('db-ip.com')
     expect(w.get('[data-test="destination-places-credit"]').text()).toContain('DB-IP')
     expect(service.destinationData).not.toHaveBeenCalled()

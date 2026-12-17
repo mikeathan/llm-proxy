@@ -170,7 +170,7 @@ describe('DnsCheckCard', () => {
       expect(rows[0]!.text()).toContain('10.0.0.1, 8.8.8.8')
       expect(rows[0]!.text()).toContain('8.8.8.8, 8.8.4.4')
       expect(rows[0]!.text()).toContain('partly differed')
-      expect(w.get('[data-test="dns-check-differences"]').text()).toContain('not proof of a problem')
+      expect(w.get('[data-test="dns-check-differences"]').text()).toContain('repeated difference')
       w.unmount()
     })
 
@@ -186,7 +186,7 @@ describe('DnsCheckCard', () => {
     useNetauditViewMode().set('advanced')
     service.setDnsCheck.mockResolvedValue(state({ finding_enabled: true }))
     const w = await mountCard()
-    expect(w.text()).toContain('two checks in a row')
+    expect(w.text()).toContain('Two mismatches in a row')
     await w.get('[data-test="dns-check-finding"]').setValue(true)
     await flushPromises()
     expect(service.setDnsCheck).toHaveBeenCalledWith({ finding_enabled: true })

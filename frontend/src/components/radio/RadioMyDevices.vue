@@ -10,7 +10,7 @@ import { useNetauditViewMode } from "../../composables/netaudit/useNetauditViewM
 import { duplicateNames, myDeviceRows, rowState } from "../../utils/radio/myDevices"
 import { toRadio } from "../../router/routes"
 import {
-  RADIO_DEVICES_EMPTY, RADIO_DEVICES_INTRO, RADIO_DEVICES_TITLE, RADIO_DUP_TITLE, RADIO_MY_START, radioDupLine, radioMySummary,
+  RADIO_DEVICES_EMPTY, RADIO_DEVICES_TITLE, RADIO_DUP_TITLE, RADIO_MY_START, radioDupLine, radioMySummary,
 } from "../../constants/radio"
 
 // Radio · My devices (the dashboard card): your devices, home ones first, each a row that opens its page. Three reads make the rows: your
@@ -34,7 +34,6 @@ onMounted(() => { void d.load(); void p.load(); void live.load() })
 <template>
   <Panel :title="RADIO_DEVICES_TITLE">
     <div class="flex flex-col gap-3" data-test="radio-devices">
-      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_DEVICES_INTRO }}</p>
       <Callout v-if="d.error.value" tone="error" title="The devices could not be read"><span data-test="radio-devices-error">{{ d.error.value }}</span></Callout>
       <template v-if="rows.length">
         <p class="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-primary" data-test="radio-my-summary">

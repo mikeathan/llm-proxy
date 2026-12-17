@@ -38,9 +38,11 @@ beforeEach(() => {
 afterEach(() => { for (const w of mounted.splice(0)) w.unmount() })
 
 describe('AgentTools', () => {
-  it('lists the servers with the one-line explanation above', async () => {
+  it('lists the servers under Add, with no intro and no heading repeating the sub-tab', async () => {
     const w = await mountTab()
-    expect(w.text()).toContain('Each tool asks you first until you set its server to Allow')
+    expect(w.text()).not.toContain('Each tool asks you first until you set its server to Allow')
+    expect(w.get('[data-test="agent-mcp"]').text()).not.toMatch(/MCP servers/i)
+    expect(w.find('[data-test="mcp-add"]').exists()).toBe(true)
     expect(w.find('[data-test="mcp-server-files"]').exists()).toBe(true)
   })
 

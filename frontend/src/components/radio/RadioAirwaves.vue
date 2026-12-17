@@ -26,9 +26,8 @@ onMounted(() => { void a.load() })
 </script>
 
 <template>
-  <Panel :title="RADIO_AIR_TITLE">
+  <Panel :info="RADIO_AIR_INTRO" :title="RADIO_AIR_TITLE">
     <div class="flex flex-col gap-3" data-test="radio-airwaves">
-      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_AIR_INTRO }}</p>
       <Callout v-if="a.error.value && !view" tone="error" title="Could not read"><span data-test="radio-air-error">{{ a.error.value }}</span></Callout>
       <p v-else-if="empty" class="m-0 text-secondary" data-test="radio-air-empty">{{ RADIO_AIR_EMPTY }}</p>
       <template v-else-if="view">

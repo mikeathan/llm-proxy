@@ -13,7 +13,7 @@ export function sourceProblems(f: SourceForm, secretRequired: boolean): SourcePr
   if (f.auth_kind === 'header' && f.auth_header.trim() === '') out.push({ field: 'header', text: 'Name the header the service expects, for example X-API-Key.' })
   if (f.auth_kind === 'query' && !QUERY_PARAM.test(f.auth_header.trim())) out.push({ field: 'header', text: 'Name the query parameter the service expects the key in, for example X-Plex-Token. It starts with a letter and holds letters, digits, - _ or .' })
   if (f.auth_kind === 'exchange' && (!/^\/(?!\/)[^\s?#{}]*$/.test(f.token_path.trim()) || !/^[A-Za-z][A-Za-z0-9-]{0,31}$/.test(f.token_scheme.trim()))) out.push({ field: 'token', text: 'Give the token path (it starts with /, with no query) and the word the service wants before the key, such as ApiKey.' })
-  if (f.auth_kind !== 'none' && f.auth_kind !== 'steps' && secretRequired && f.secret === '') out.push({ field: 'secret', text: 'Type the key. It is sealed and never shown again.' })
+  if (f.auth_kind !== 'none' && f.auth_kind !== 'steps' && secretRequired && f.secret === '') out.push({ field: 'secret', text: 'Type the key. It is sealed and never shown again.', ...(f.auth_kind === 'basic' ? { need: 'the user and password' } : {}) })
   if (f.auth_kind === 'steps') out.push(...stepsProblems(f, secretRequired))
   if (f.auth_kind === 'basic' && f.secret !== '' && !/^[^:\s][^:]*:/.test(f.secret.trim())) out.push({ field: 'secret', text: 'Type the user and the password with a colon between them, such as admin:password.' })
   if (/^https:/i.test(f.url.trim()) && f.cert_pem.trim() !== '' && !certificateShaped(f.cert_pem)) out.push({ field: 'cert', text: 'Paste the certificate only: the text from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, never a key.' })
@@ -32,7 +32,7 @@ function stepsProblems(f: SourceForm, secretRequired: boolean): SourceProblem[] 
   if (!f.sign_in) return [{ field: 'steps', text: 'Add the sign-in steps, or start from a cloud service.' }]
   const out: SourceProblem[] = stepProblems(f.sign_in).map((text) => ({ field: 'steps' as const, text }))
   const typed = f.sign_in.secrets.filter((name) => (f.secrets[name] ?? '') !== '')
-  if ((secretRequired || typed.length > 0) && typed.length < f.sign_in.secrets.length) out.push({ field: 'secret', text: `Type ${f.sign_in.secrets.join(' and ')}. They are sealed and never shown again.` })
+  if ((secretRequired || typed.length > 0) && typed.length < f.sign_in.secrets.length) out.push({ field: 'secret', text: `Type ${f.sign_in.secrets.join(' and ')}. They are sealed and never shown again.`, need: `your ${f.sign_in.secrets.join(' and ')}` })
   return out
 }
 
@@ -68,6 +68,6 @@ export function certificateShaped(text: string): boolean {
 /** The problems as one short line: "Still needed: a name, an address". */
 export function stillNeeded(problems: readonly SourceProblem[]): string {
   const words: Record<SourceProblem['field'], string> = { name: 'a name', url: 'an address', header: 'the header name', token: 'the token path and scheme', secret: 'the key', cert: 'a certificate to paste or none', reads: 'a read', 'read-name': 'a read name', 'read-path': 'a read path', 'read-body': 'the JSON body of a POST read', steps: 'the sign-in steps' }
-  const parts = [...new Set(problems.map((p) => words[p.field]))]
+  const parts = [...new Set(problems.map((p) => p.need ?? words[p.field]))]
   return parts.length ? `Still needed: ${parts.join(', ')}.` : ''
 }

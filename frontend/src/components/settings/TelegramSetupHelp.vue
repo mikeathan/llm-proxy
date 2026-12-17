@@ -74,7 +74,7 @@ function keepFocusInside(event: KeyboardEvent) {
     "text": "Hello"
   }
 }</pre>
-          <p class="m-0 mt-3">If the result is empty, send another message and refresh. getUpdates cannot be used while a webhook is registered. For an existing setup, reuse the saved Chat ID or read it from the incoming webhook payload.</p>
+          <p class="m-0 mt-3">Empty? Send another message and refresh. getUpdates doesn't work while a webhook is registered; reuse the saved Chat ID instead.</p>
           <p class="m-0 mt-3"><a href="https://core.telegram.org/bots/api#getupdates" target="_blank" rel="noopener noreferrer" class="text-accent-brand underline">Source: Telegram getUpdates</a> · <a href="https://core.telegram.org/bots/api#message" target="_blank" rel="noopener noreferrer" class="text-accent-brand underline">Message fields</a></p>
         </Panel>
 
@@ -82,7 +82,7 @@ function keepFocusInside(event: KeyboardEvent) {
           <dl class="m-0 space-y-3">
             <div><dt class="font-medium text-secondary">Connector name</dt><dd class="m-0 mt-1">Choose a label such as <code class="font-mono">my-telegram</code>. The app uses it to identify the connector and build the webhook URL. It does not need to match your bot's Telegram name.</dd></div>
             <div><dt class="font-medium text-secondary">Type, Chat ID and Bot token</dt><dd class="m-0 mt-1">Select Telegram and enter the two values above. Click Add connector (or Apply changes), then Save communication settings.</dd></div>
-            <div><dt class="font-medium text-secondary">Allow the agent to send</dt><dd class="m-0 mt-1">In Settings · Agent Guardrails, enable Communication and save. To grant it just to one workspace, enable Communication in that workspace's Settings instead. Host network access must be on. Approve each notification controls whether sends pause for your approval.</dd></div>
+            <div><dt class="font-medium text-secondary">Allow the agent to send</dt><dd class="m-0 mt-1">In Settings · Agent Guardrails, enable Communication (or only in one workspace's settings) and save. Host network access must be on.</dd></div>
             <div><dt class="font-medium text-secondary">Outgoing notifications only</dt><dd class="m-0 mt-1">Leave Workspace for inbound messages and Webhook secret token blank. A webhook is optional for sending reports.</dd></div>
           </dl>
           <p class="m-0 mt-3 text-faint">These steps describe this app's Communication settings.</p>
@@ -120,7 +120,7 @@ function keepFocusInside(event: KeyboardEvent) {
           </ul>
           <p class="m-0 mt-3"><a href="https://core.telegram.org/bots/tutorial#sending-messages" target="_blank" rel="noopener noreferrer" class="text-accent-brand underline">Source: Telegram's sending messages guide</a></p>
         </Panel>
-        <p class="m-0 text-faint">Telegram guidance checked against its official documentation on 3 October 2026. Examples are illustrative and never use your saved credentials.</p>
+        <p class="m-0 text-faint">Checked against Telegram's documentation on 3 October 2026. Examples never use your saved credentials.</p>
       </div>
     </ContextDrawer>
   </div>

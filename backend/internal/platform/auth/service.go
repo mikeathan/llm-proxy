@@ -32,13 +32,13 @@ func (e *LockedError) Error() string {
 type Config struct {
 	IdleTimeout      time.Duration // a session unused for this long ends
 	AbsoluteTimeout  time.Duration // and no session lasts longer than this, however active
-	ElevationWindow  time.Duration // how long a passphrase re-entry unlocks the destructive actions
+	ElevationWindow  time.Duration // how long a passphrase re-entry unlocks the destructive actions (15 minutes, ADR-0150; it was 5)
 	SetupCodeTTL     time.Duration
 	MaxSetupAttempts int
 }
 
 func DefaultConfig() Config {
-	return Config{IdleTimeout: DefaultIdleHours * time.Hour, AbsoluteTimeout: DefaultAbsoluteDays * 24 * time.Hour, ElevationWindow: 5 * time.Minute, SetupCodeTTL: 15 * time.Minute, MaxSetupAttempts: 5}
+	return Config{IdleTimeout: DefaultIdleHours * time.Hour, AbsoluteTimeout: DefaultAbsoluteDays * 24 * time.Hour, ElevationWindow: 15 * time.Minute, SetupCodeTTL: 15 * time.Minute, MaxSetupAttempts: 5}
 }
 
 // The most a setting may ask for (exported so the settings page can show them). A session must always end, so there is a

@@ -192,9 +192,9 @@ describe('GlobalSettings', () => {
     it('says which messages it covers and which always arrive', () => {
       const { w } = mountGlobal()
       const text = w.get('[data-test="attention-switch"]').text()
-      expect(text).toMatch(/failure notices/i)
-      expect(text).toMatch(/reminders you set/i)
-      expect(text).toMatch(/message you ask for in a chat/i)
+      expect(text).toMatch(/automation notices/i)
+      expect(text).toMatch(/your reminders/i)
+      expect(text).toMatch(/chat replies/i)
     })
   })
 })

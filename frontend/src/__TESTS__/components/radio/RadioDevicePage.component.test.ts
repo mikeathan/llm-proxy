@@ -161,7 +161,7 @@ describe('RadioDeviceView', () => {
     expect(w.get('[data-test="radio-device-address"]').text()).toContain('made-up address')
     expect(w.get('[data-test="radio-device-signal"]').text()).toContain('far, or behind walls')
     await w.get('[data-test="radio-device-mine"]').trigger('click')
-    expect(w.get('[data-test="radio-device-mine-note"]').text()).toContain('not its address')
+    expect(w.get('[data-test="radio-device-mine-note"]').text()).toContain('not the address')
     expect(w.html()).not.toMatch(/([0-9a-f]{2}:){5}[0-9a-f]{2}/i)
   })
 

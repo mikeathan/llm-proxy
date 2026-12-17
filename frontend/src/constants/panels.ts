@@ -16,7 +16,7 @@ export const CHART_HEIGHT: Record<DashboardCardSize, string> = { xs: 'h-20', sm:
 export const CHART_NO_POINTS = 'Nothing to show.'
 export const chartLabel = (title: string, count: number, first: string, firstAt: string, last: string, lastAt: string) => `${title}: ${count} points, from ${first} at ${firstAt} to ${last} at ${lastAt}`
 export const SOURCES_INTRO =
-  'A service the assistant and your panels can read, such as a media server or a Pi-hole: add its address and key once, then the reads you allow. Each source becomes one tool that makes only those reads without asking; the model picks a read but cannot change an address or request.'
+  'A service the assistant and your panels can read, such as a Pi-hole. Each source is a tool that makes only the reads you allow.'
 export const SOURCES_OFF_TITLE = 'Sources are switched off'
 export const SOURCES_OFF_BODY = 'Saved sources are kept, but no chat or panel can read them until the module is on.'
 export const SOURCE_ADD = 'Add a source'
@@ -39,7 +39,7 @@ export const SOURCE_AUTH_LABELS: Record<SourceAuthKind, string> = { none: 'None'
 /** The exchange sign-in (ADR-0146): the key is traded for a short-lived token at a path of the same service. */
 export const SOURCE_FIELD_TOKEN_PATH = 'Token path'
 export const SOURCE_FIELD_TOKEN_SCHEME = 'Scheme'
-export const SOURCE_TOKEN_HINT = 'The key is sent once to this path of the same address (a POST, with Authorization: scheme and key) and traded for a token that every read then carries. The token is kept in memory only and traded again before it ends.'
+export const SOURCE_TOKEN_HINT = 'The key is sent once to this path and traded for a token that reads carry. The token stays in memory and is renewed before it ends.'
 /** Known services (ADR-0146): a gallery a new source can start from. */
 export const SOURCE_PRESETS_LABEL = 'Cloud services'
 export const SOURCE_PRESETS_HINT = 'Fills in the address, the sign-in and the reads. You sign in with your own key or account, press Test and save.'
@@ -98,7 +98,7 @@ export const SOURCE_EVERY_OPTIONS: ReadonlyArray<{ value: number; label: string 
 ]
 export const SOURCE_CHAT_LABEL = 'The assistant can read it in a chat'
 export const SOURCE_CHAT_HINT = 'Off keeps it for dashboard panels only: its data reaches the screen and never a model.'
-export const SOURCE_CHAT_DETAILS = 'When it is on, what a read answers is sent to the model the chat uses. With a cloud model that is the cloud provider. Personal data such as health readings is safer kept for panels.'
+export const SOURCE_CHAT_DETAILS = 'When on, read results go to the chat\'s model, so to the provider for a cloud model. Keep personal data such as health readings for panels.'
 export const SOURCE_KEY_ENDS_SOON_TITLE = 'The key ends within a day'
 export const SOURCE_KEY_ENDS_SOON_BODY = 'The service gave a token that ends early, which it does when the key itself is about to end. Make a new key and type it in Connection.'
 /** A read's path may name a day the reader fills in (ADR-0146). */
@@ -106,7 +106,7 @@ export const SOURCE_DATE_PLACES_HINT = 'A path may hold {date:today}, {date:yest
 export const SOURCE_FIELD_HEADER = 'Header name'
 /** A key in the address (ADR-0114): the one query parameter the service reads it from. */
 export const SOURCE_FIELD_PARAM = 'Parameter name'
-export const SOURCE_PARAM_HINT = 'The key is added to the address when a read is made, as this parameter. It is never saved in the address, never shown and never put in an error. Use it only for a service that takes its key nowhere else.'
+export const SOURCE_PARAM_HINT = 'The key is added to the address as this parameter at read time. It\'s never saved in the address or shown.'
 export const SOURCE_FIELD_SECRET = 'Key'
 /** The one field of a basic sign-in: typed as user:password, sealed whole. */
 export const SOURCE_FIELD_SECRET_BASIC = 'User and password'
@@ -119,7 +119,7 @@ export const SOURCE_READS_HINT = 'One request each: a name the assistant picks i
 /** A POST read (ADR-0115): a service that takes its question only in a body, such as GraphQL or a search. */
 export const SOURCE_READ_METHOD = 'Request'
 export const SOURCE_READ_BODY = 'Body (JSON)'
-export const SOURCE_READ_BODY_HINT = 'Sent as it is, every time: the assistant picks the read and cannot change the body. It is saved as written, so never put a key in it. A POST is sent once, never tried again after a failure.'
+export const SOURCE_READ_BODY_HINT = 'Sent as written; the assistant can\'t change it. Never put a key here. A POST is never retried.'
 export const SOURCE_METHOD_LABELS = { GET: 'GET', POST: 'POST' } as const
 export const SOURCE_READ_ADD = 'Add a read'
 export const SOURCE_READ_NAME = 'Read name'
@@ -139,7 +139,6 @@ export const SOURCE_REMOVE_MESSAGE = 'Chats and panels can no longer read it. A 
 export const SOURCE_TOOL_PREFIX = 'source__'
 
 export const PANELS_TITLE = 'Panels'
-export const PANELS_INTRO = 'Live values from your sources and tools, as cards for Home. Make one with New panel, or ask the assistant.'
 export const PANELS_EMPTY = 'No panels yet. Press New panel, or start from a source below.'
 export const PANELS_OFF_TITLE = 'Panels are switched off'
 export const PANELS_OFF_BODY = 'Saved panels are kept, but their cards show nothing until the module is on.'
@@ -159,7 +158,7 @@ export const PANEL_REFRESH_CHOICES: readonly { value: PanelRefresh; label: strin
 export const PANEL_SETTINGS = 'Settings'
 export const PANEL_REFRESH_NOW = 'Refresh'
 export const SOURCES_LINE = 'Services your assistant and panels can read.'
-export const SOURCE_READS_EMPTY = 'No reads yet. A read is one address of the service that a panel or the assistant can fetch. Press Find reads to look for them, or add one with its path from the service\'s documentation.'
+export const SOURCE_READS_EMPTY = 'No reads yet. Press Find reads, or add a path from the service\'s documentation.'
 export const SOURCE_FILTER = 'Find a source'
 export const SOURCE_BACK = 'Sources'
 export const SOURCE_PICK = 'Choose a source on the left to see its connection and reads, or add one.'
@@ -249,7 +248,7 @@ export const panelDraftAsks = (labels: string[]) => `asks you for: ${labels.join
 
 // Finding reads in a service's API description (ADR-0099).
 export const SOURCE_DISCOVER = 'Find reads'
-export const SOURCE_DISCOVER_HINT = 'Looks for an OpenAPI or Swagger description at the usual places (such as /openapi.json) or the path you type. With none, no path typed and an address on your home network, it asks the paths devices usually answer on (WLED, Shelly, Tasmota, AirGradient, Hue, Netdata and others) and lists those that answer with data; a service on the internet is never asked those. Nothing is saved until you save the source.'
+export const SOURCE_DISCOVER_HINT = 'Looks for an OpenAPI description (such as /openapi.json) or the path you type. For a home-network device without one, it tries common device paths (WLED, Shelly, Hue and more). Nothing is saved until you save.'
 export const sourceProbeFound = (n: number) => (n === 1 ? 'No API description. 1 usual device path answered with data:' : `No API description. ${n} usual device paths answered with data:`)
 export const SOURCE_PROBE_NONE = 'No API description, and no usual device path answered with data.'
 export const SOURCE_PROBE_LOCKED = 'These answered, but only with a sign-in. Set the sign-in in Connection, then look again:'

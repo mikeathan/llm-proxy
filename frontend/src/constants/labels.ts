@@ -159,6 +159,6 @@ export const MORE_ABOUT_THIS = 'More about this'
 
 // Automation form switches: one short sentence stays visible, the rest opens under "More about this".
 export const AUTOMATION_JOURNAL_HINT = 'The run keeps its own notes between runs.'
-export const AUTOMATION_JOURNAL_DETAILS = 'The run reads its own notes from earlier runs and rewrites them before it finishes: queries that surfaced new items, sources to skip, topics already covered. You can read or clear the journal on the automation\'s page.'
+export const AUTOMATION_JOURNAL_DETAILS = 'Each run reads and rewrites its notes from earlier runs: what worked, what to skip, what\'s covered. Read or clear them on the automation\'s page.'
 export const AUTOMATION_SKIP_BUSY_HINT = 'Skips a run when the model is in use.'
-export const AUTOMATION_SKIP_BUSY_DETAILS = 'If a chat or another run is using the model when this fires, skip it and wait for the next one. Manual runs always wait their turn. The workspace Heartbeat does this on its own.'
+export const AUTOMATION_SKIP_BUSY_DETAILS = 'Skip this run if the model is busy with a chat or another run. Manual runs always wait their turn.'

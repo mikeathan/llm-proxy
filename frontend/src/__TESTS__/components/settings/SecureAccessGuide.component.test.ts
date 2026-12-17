@@ -160,7 +160,7 @@ describe('SecureAccessGuide', () => {
     expect(local.find('[data-test="bind-remote"]').exists()).toBe(false)
     const remote = await show(trusted('192.168.1.9', true))
     expect(remote.find('[data-test="bind-next"]').exists()).toBe(false)
-    expect(remote.get('[data-test="bind-remote"]').text()).toContain('do not set')
+    expect(remote.get('[data-test="bind-remote"]').text()).toContain("don't set")
     expect(remote.get('[data-test="bind-remote"]').text()).toContain('192.168.1.9')
   })
 

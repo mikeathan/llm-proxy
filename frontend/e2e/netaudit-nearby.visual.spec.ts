@@ -51,7 +51,7 @@ for (const theme of Object.keys(SCHEMES) as (keyof typeof SCHEMES)[]) {
       await open(page, 'simple', STATES[name], theme)
       const card = page.locator('[data-test="nearby"]')
       if (name === 'off') {
-        await expect(card.locator('[data-test="nearby-off"]')).toContainText('two small questions')
+        await expect(card.locator('[data-test="nearby-off"]')).toContainText('two questions (mDNS and UPnP)')
         const link = card.locator('[data-test="nearby-turn-on"]')
         await expect(link).toBeVisible()
         if (testInfo.project.name === 'mobile') expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44)
