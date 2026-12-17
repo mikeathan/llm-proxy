@@ -67,7 +67,7 @@ executor.go Execute()
   2. Insert sieve marker: `[System Note: History distilled...]`, then the progress ledger message (`ledger.go`; facts only, one per prune, bounded to a share of `ContextBudget`). Each prune REPLACES earlier sieve messages (`withoutSieveMessages`); the "deliver final answer NOW" warning is sent once per run
   3. Keep priority tail (last 5-10 messages depending on stuck count); it starts at the call that made its first result (`tailStart`), so a call is never kept without its result. `proxy.RepairToolPairing` heals a saved history once at `newRunSession`
   4. `TokenUsage.CachedTokens` (llama.cpp `cache_n`) is summed per run and logged per call: a history rewrite shows as `cached_tokens` collapsing to ~0
-  4. Before dropping, compress long `Content` (>4000 chars) and `ReasoningContent` (>2000 chars) with head+tail truncation
+  5. Before dropping, compress long `Content` (>4000 chars) and `ReasoningContent` (>2000 chars) with head+tail truncation
 
 ## Reasoning Budget
 
@@ -90,12 +90,12 @@ When native tools stream returns empty:
 | `DefaultMaxSteps` | 25 | `agent.go` | Max loop iterations |
 | `DefaultContextBudget` | 8000 | `agent.go` | Char limit before sieve |
 | `DefaultMaxTokens` | 3072 | `agent.go` | Max tokens per LLM response |
-| `DefaultAutomationTemperature` | 0.1 | `agent.go` | Low temp for automation |
+| `Temperature` (config field) | unset (0) | `agent.go`, `stream.go` | Sent only when > 0; no default constant — recovery escalates it up to `maxRecoveryTemp` |
 | `MinReasoningStuckThreshold` | 2000 | `agent.go` | Floor for stuck detection |
 | `AgentGlobalTimeout` | 30 min | `agent.go` | Total wall-clock per Execute |
 | `AgentTurnTimeout` | 10 min | `agent.go` | Per-LLM-call timeout |
 | `AgentRetryTimeout` | 5 min | `agent.go` | Timeout for non-streaming fallback |
-| `DefaultStarvationLimit` | 15 | `session.go` | Consecutive no-tool-call turns before stall error |
+| `DefaultStarvationLimit` | 15 | `agent.go` | Consecutive no-tool-call turns before stall error |
 | `streamReasoningBudgetDivisor` | 3 | `stream.go` | Divisor for reasoning_budget |
 | `emptyToolCallSpiralLimit` | 3 | `stream.go` | Closed empty `<tool_call>` blocks → early stuck |
 | `streamMaxDuration` | 5 min | `stream.go` | Max generation time (from the first token) with no tool calls → terminate (preserves content) |

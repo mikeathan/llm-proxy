@@ -173,9 +173,7 @@ Each rule has one owner in `frontend/src`; the contracts are in
 
 ## Observability
 
--   Structured telemetry.
--   Correlate client/server requests.
--   Capture rendering and API failures.
+-   Surface rendering and API failures to the user (toast or error state), never swallow them.
 -   Console logging only during development.
 
 ## Testing
@@ -196,11 +194,3 @@ Each rule has one owner in `frontend/src`; the contracts are in
 4.  Prefer native browser APIs.
 5.  Avoid unrelated code changes.
 6.  Ship complete implementations.
-
-## Before Coding
-
--   Understand the feature.
--   Identify reusable components.
--   Reuse existing composables/services.
--   Consider accessibility, security and performance.
--   Add tests where behavior changes.

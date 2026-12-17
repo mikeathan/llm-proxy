@@ -22,6 +22,9 @@ modifying or extending the subsystem it describes. Lifecycle and change rules:
 | SPEC-011 | `reminders.md` | Reminders | stable | II.2, II.14, V |
 | SPEC-012 | `prompt-profiles.md` | Prompt Profiles | draft | II.13, II.3 |
 | SPEC-013 | `newsroom.md` | Newsroom | stable | I.1, III.6, IV.6, V.2 |
+| SPEC-014 | `network-security-terms.md` | Network Security Terms (Constitution I.5 to I.17) | stable | I.1 to I.17 |
+| SPEC-015 | `runtime-and-data-terms.md` | Runtime and Data Terms (Constitution II.3, II.6, II.12) | stable | II.3, II.6, II.12 |
+| SPEC-016 | `stack-boundaries.md` | Stack Boundaries (Constitution IV.6) | stable | IV.6 |
 
 **Adding a SPEC:** take the next unused ID, write the sections (Intent, Functional Requirements, Data
 Model, Behavior, Error Handling), add a row above, and follow `docs/SPEC-change-management.md`.
