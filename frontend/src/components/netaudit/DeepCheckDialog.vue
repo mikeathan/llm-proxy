@@ -37,7 +37,7 @@ watch(() => props.open, async (open) => {
           <CopyButton :text="installCommand" title="Copy the install command" />
         </div>
       </div>
-      <p class="m-0 text-[length:var(--text-small)] text-muted">One device only, slowly, and it can take a few minutes. You will be asked for your passphrase. A device can be checked once every ten minutes.</p>
+      <p class="m-0 text-[length:var(--text-small)] text-muted">One device, slowly; it can take a few minutes. You will be asked for your passphrase. Once per device every ten minutes.</p>
       <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="deep-error">{{ error }}</p>
       <div class="flex flex-wrap justify-end gap-2">
         <BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="running" @click="emit('cancel')">Cancel</BaseButton>

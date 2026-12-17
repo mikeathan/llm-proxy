@@ -42,12 +42,12 @@ watch([path, mode], cancelPlan);
 <template>
   <div class="flex flex-col gap-3" data-test="grants">
     <p class="m-0 max-w-[72ch] text-secondary">
-      The assistant works in the workspace folder. A folder you add here, anywhere else on this computer, is one more place it may read, or read and change.
+      Folders you add are more places the assistant may read, or read and change.
     </p>
 
     <Callout v-if="moved" tone="info" title="Your folder lists were moved">
       <p class="m-0">
-        The two older lists of folders became this one list. Look the entries over: each is listed here, and anything that cannot be granted any more was dropped.
+        The two older folder lists became this one. Check the entries; any that cannot be granted were dropped.
       </p>
       <ul v-if="moved.dropped.length" class="m-0 mt-1 list-disc pl-5">
         <li v-for="d in moved.dropped" :key="d.workspace + d.path"><span class="font-mono">{{ d.path }}</span> — {{ d.reason }}</li>

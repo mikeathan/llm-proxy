@@ -100,7 +100,7 @@ const restore = (id: number) => act(async () => {
     <LoadingState v-if="loading" label="Looking for unused facts" :rows="3" />
     <template v-else>
       <section v-if="groups.length > 0" class="flex flex-col gap-2" data-test="cleanup-repeated" aria-label="Repeated facts">
-        <p class="m-0 text-[length:var(--text-small)] text-muted">The same fact saved more than once. Archiving the copies keeps the one that is used most; you can restore them.</p>
+        <p class="m-0 text-[length:var(--text-small)] text-muted">Saved more than once. Archiving keeps the most used; copies can be restored.</p>
         <ul class="m-0 flex list-none flex-col gap-2 p-0">
           <li v-for="g in groups" :key="g.keep.id" class="flex flex-col gap-1 rounded-[var(--radius-md)] border border-hairline p-2" data-test="cleanup-group">
             <span class="text-[length:var(--text-small)] text-primary"><span class="font-mono text-[length:var(--text-micro)] uppercase text-state-success">Keeps</span> {{ snippet(g.keep.content) }}</span>

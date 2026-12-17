@@ -161,11 +161,10 @@ const act = (run: (id: number) => Promise<boolean>, r: ReminderItem) => {
         </ul>
       </Panel>
 
-      <Panel v-if="shownFollowUps.length" :title="FOLLOWUPS_TITLE" data-test="followups">
+      <Panel v-if="shownFollowUps.length" :title="FOLLOWUPS_TITLE" :info="FOLLOWUPS_HINT" data-test="followups">
         <template v-if="endedFollowUps.length" #actions>
           <BaseButton variant="ghost" size="sm" icon="trash" :disabled="!!followUps.busy.value" data-test="followups-clear" @click="askClearFollowUps">{{ FOLLOWUPS_CLEAR }}</BaseButton>
         </template>
-        <p class="m-0 mb-3 text-[length:var(--text-small)] text-muted">{{ FOLLOWUPS_HINT }}</p>
         <p v-if="followUps.actionError.value" role="alert" class="m-0 mb-2 text-[length:var(--text-small)] text-state-error">{{ followUps.actionError.value }}</p>
         <ul v-if="waitingFollowUps.length" class="m-0 flex list-none flex-col divide-y divide-hairline p-0" aria-label="Waiting follow-ups">
           <li v-for="f in waitingFollowUps" :key="f.id" class="py-3 first:pt-0 last:pb-0">

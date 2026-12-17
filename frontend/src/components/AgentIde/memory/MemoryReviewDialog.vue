@@ -32,7 +32,7 @@ defineEmits<{
   <ContextDrawer :open="open" title="Review for memories" wide @update:open="$emit('update:open', $event)">
     <div class="flex flex-col gap-4">
       <p class="m-0 text-[length:var(--text-small)] text-muted">
-        The model read this conversation and suggests what to remember. Nothing is saved until you press Save selected.
+        Suggested from this conversation. Nothing is saved until you press Save selected.
       </p>
 
       <LoadingState v-if="loading" label="Reading this conversation" :rows="3" />

@@ -55,10 +55,7 @@ const COLUMNS: DataTableColumn<ProcessInfo>[] = [
 </script>
 
 <template>
-  <Panel title="Local model processes" flush>
-    <p class="m-0 border-b border-hairline px-4 py-3 text-[length:var(--text-small)] text-muted">
-      llama-server processes on this machine. Stopping an orphaned process frees GPU memory without affecting the proxy.
-    </p>
+  <Panel title="Local model processes" flush info="llama-server processes on this machine. Stopping an orphaned process frees GPU memory without affecting the proxy.">
     <DataTable
       :columns="COLUMNS"
       :rows="processes"

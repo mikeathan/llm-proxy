@@ -355,7 +355,7 @@ describe('FindingsReport grouped problems', () => {
   it('treats the first scan as a baseline: no port is new, the note says so, and what was found stays one tap away', async () => {
     const w = await mountGrouped({ first_scan: true, findings: [finding({ key: 'p1', device: '192.0.2.10', port: 22, version: 'OpenSSH 9.6p1', new: true }), finding({ key: 'p2', device: '192.0.2.10', port: 80, service: 'http', new: true })] })
     expect(w.get('[data-test="summary"]').text()).toBe('Nothing needs a look')
-    expect(w.get('[data-test="baseline-note"]').text()).toContain('first scan')
+    expect(w.get('[data-test="baseline-note"]').text()).toContain('First scan')
     expect(w.get('[data-test="inventory"]').text()).toContain('What was found')
     expect(w.findAll('button').filter((b) => b.text() === 'This is fine')).toHaveLength(0)
   })

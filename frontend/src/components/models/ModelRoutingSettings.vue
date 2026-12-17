@@ -118,10 +118,7 @@ const subagentConcurrency = computed({
       </div>
     </Panel>
 
-    <Panel title="How many at once">
-      <p class="mb-4 mt-0 max-w-[64ch] text-[length:var(--text-small)] text-muted">
-        How many agent runs execute at once per workload class. Local runs share one GPU; cloud runs run in parallel.
-      </p>
+    <Panel title="How many at once" info="How many agent runs execute at once per workload class. Local runs share one GPU; cloud runs run in parallel.">
       <div class="form-grid">
         <FormField label="Local runs at once">
           <template #default="{ id }">
@@ -154,12 +151,10 @@ const subagentConcurrency = computed({
       </div>
     </Panel>
 
-    <Panel title="External requests">
-      <p class="mb-4 mt-0 max-w-[64ch] text-[length:var(--text-small)] text-muted">
-        An external client (another proxy, a tool) asking for a different local model would otherwise stop the
-        running one. It is held or told to retry instead — a run is only interrupted when you serve the request from
-        the run indicator, where queued requests appear and can be dismissed.
-      </p>
+    <Panel
+      title="External requests"
+      info="An external client (another proxy, a tool) asking for a different local model would otherwise stop the running one. It is held or told to retry instead — a run is only interrupted when you serve the request from the run indicator, where queued requests appear and can be dismissed."
+    >
       <div class="form-grid">
         <FormField label="Wait up to (seconds)" hint="0 refuses at once; -1 waits with no limit.">
           <template #default="{ id, describedBy }">

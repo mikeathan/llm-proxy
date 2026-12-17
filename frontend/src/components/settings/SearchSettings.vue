@@ -175,11 +175,10 @@ async function clearKey() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <Panel title="Internet search">
-      <p class="mb-4 mt-0 max-w-[72ch] text-[length:var(--text-small)] text-muted">
-        Choose a search provider and store its API key. The agent's internet_search tool stays hidden until a
-        provider is configured. Changes apply to the next run — no restart needed.
-      </p>
+    <Panel
+      title="Internet search"
+      info="Choose a search provider and store its API key. The agent's internet_search tool stays hidden until a provider is configured. Changes apply to the next run — no restart needed."
+    >
 
       <LoadingState v-if="loading" label="Loading search settings" :rows="3" />
 

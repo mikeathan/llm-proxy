@@ -100,7 +100,7 @@ const toggle = (device: string) => { toggled.value = { ...toggled.value, [device
     <slot name="notice" />
 
     <p v-if="summary.baseline" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="baseline-note">
-      This is the first scan. What it found is saved as the baseline; from the next scan only changes are marked as new.
+      First scan: saved as the baseline. Later scans mark only changes as new.
     </p>
 
     <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">

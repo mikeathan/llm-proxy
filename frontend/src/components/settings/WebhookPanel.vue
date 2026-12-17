@@ -64,13 +64,14 @@ async function remove() {
 </script>
 
 <template>
-  <Panel :title="`Inbound webhook · ${name}`" preserve-case>
+  <Panel
+    :title="`Inbound webhook · ${name}`"
+    preserve-case
+    info="Save first, then Register to receive messages (sending works without it). Register replaces this bot's existing webhook and command menu."
+  >
     <template #actions>
       <StatusTag v-if="verifyTag" v-bind="verifyTag" />
     </template>
-    <p class="m-0 mb-4 text-[length:var(--text-small)] text-muted">
-      Save first, then Register to receive messages (sending works without it). Register replaces this bot's existing webhook and command menu.
-    </p>
     <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
       <dt><MicroLabel>Registered</MicroLabel></dt>
       <dd class="m-0 flex min-w-0 items-center gap-2">

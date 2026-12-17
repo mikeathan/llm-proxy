@@ -255,7 +255,7 @@ async function importFile(file: File) {
         The custom theme <span class="font-mono text-primary">{{ activeCustom.label }}</span> sets its own colours; pick a built-in theme to change the accent.
       </p>
       <p v-else class="m-0 mt-3 text-[length:var(--text-small)] text-muted">
-        Changes the logo, the current-page marker, focus and the edge of the main button. Run status keeps its own colours, and the colour is adjusted per theme so text stays readable.
+        Colours the logo, current-page marker, focus and main button edge. Run status keeps its own colours.
       </p>
     </Panel>
 

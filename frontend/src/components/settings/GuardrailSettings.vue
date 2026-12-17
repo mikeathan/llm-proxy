@@ -27,13 +27,10 @@ function resetToDefaults() {
 </script>
 
 <template>
-  <Panel title="System-wide guardrails">
+  <Panel title="System-wide guardrails" info="The policy every workspace inherits. A workspace can add to it under its own Settings.">
     <template #actions>
       <BaseButton variant="ghost" size="sm" icon="refresh" @click="resetToDefaults">Reset to defaults</BaseButton>
     </template>
-    <p class="mb-4 mt-0 max-w-[72ch] text-[length:var(--text-small)] text-muted">
-      The policy every workspace inherits. A workspace can add to it under its own Settings.
-    </p>
     <GuardrailForm :model-value="config.guardrails" @update:model-value="handleFormUpdate" />
   </Panel>
 </template>

@@ -231,7 +231,7 @@ const tagOf = (section: GuardrailSection, field: string) => {
         </template>
       </template>
       <p v-if="spec.section === 'communication'" class="m-0 text-[length:var(--text-small)] text-muted">
-        Allow the agent to send through connectors configured in Settings · Communication, using notify_user. Enabling a connector alone does not grant this permission. Host network access must also be on.
+        Lets the agent send through the connectors in Settings · Communication (notify_user). A connector alone does not grant it, and host network access must be on.
       </p>
       <p v-if="spec.switchField && lockedOn(spec.section, spec.switchField)" class="m-0 text-[length:var(--text-small)] text-faint">
         On in the global policy — a workspace cannot turn it off.

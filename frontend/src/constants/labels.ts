@@ -156,6 +156,8 @@ export const NETWORK_GRANT_LABEL: Record<string, string> = {
 
 // The expander under a switch: the one-line hint stays visible, the longer explanation opens under this.
 export const MORE_ABOUT_THIS = 'More about this'
+// A field hint up to this many characters stays under its field (a unit, a range); a longer one sits behind an (i) beside the label.
+export const INLINE_HINT_MAX = 24
 
 // Automation form switches: one short sentence stays visible, the rest opens under "More about this".
 export const AUTOMATION_JOURNAL_HINT = 'The run keeps its own notes between runs.'

@@ -118,7 +118,7 @@ onMounted(() => { void s.load() })
 
       <Panel v-if="s.sessionLength.value" title="How long you stay signed in" preserve-case>
         <form class="flex max-w-xl flex-col gap-3" novalidate data-test="session-length-form" @submit.prevent="saveLength">
-          <p class="m-0 text-[length:var(--text-small)] text-secondary">A browser is signed out after this long without use, and never stays signed in past the absolute limit. Changes apply at once and ask for your passphrase.</p>
+          <p class="m-0 text-[length:var(--text-small)] text-secondary">Signed out after this long idle, and never past the absolute limit. Changes ask for your passphrase.</p>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField label="Signed out after idle (hours)" :hint="`Default ${s.sessionLength.value.default_idle_hours}. At most ${s.sessionLength.value.max_idle_hours}.`">
               <template #default="{ id, describedBy }">

@@ -64,7 +64,7 @@ const inventorySummary = computed(() => seenSentence(devicesIn(props.report.find
       {{ problemCount }} {{ problemCount === 1 ? "problem" : "problems" }} found by checks
     </p>
     <p v-if="summary.baseline" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="baseline-note">
-      This is the first scan. What it found is saved as the baseline: from the next scan only what changed is listed here.
+      First scan: saved as the baseline. Later scans list only what changed.
     </p>
     <div v-if="problemCount" class="flex justify-end" data-test="layout-switch">
       <SegmentedControl :model-value="layout" :options="LAYOUT_OPTIONS" :label="LAYOUT_LABEL" variant="compact" @update:model-value="onLayout" />
