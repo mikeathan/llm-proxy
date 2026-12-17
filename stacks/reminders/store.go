@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS reminders (
     event_at   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(status, fire_at);
+CREATE INDEX IF NOT EXISTS idx_reminders_event ON reminders(event_at);
 CREATE TABLE IF NOT EXISTS timers (
     ref     TEXT PRIMARY KEY,
     fire_at INTEGER NOT NULL
@@ -355,6 +356,22 @@ func (s *Store) Delete(ctx context.Context, id int64) error {
 		return fmt.Errorf("reminders delete: %w", err)
 	}
 	return affected(res)
+}
+
+// ClearFinished deletes every reminder that is over (done, missed, failed, cancelled) and says how many; the scheduled and paused stay.
+func (s *Store) ClearFinished(ctx context.Context) (int, error) {
+	db, err := s.conn(false)
+	if errors.Is(err, errAbsent) {
+		return 0, nil
+	} else if err != nil {
+		return 0, err
+	}
+	res, err := db.ExecContext(ctx, `DELETE FROM reminders WHERE status IN ('done','missed','failed','cancelled')`)
+	if err != nil {
+		return 0, fmt.Errorf("reminders clear finished: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }
 
 // Cancel marks a scheduled reminder cancelled; ErrNotFound when it is not open.

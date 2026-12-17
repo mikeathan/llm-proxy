@@ -14,9 +14,12 @@ type FollowUpControl interface {
 	ListAll(ctx context.Context) ([]followup.Record, error)
 	Cancel(ctx context.Context, id string) error
 	Snooze(ctx context.Context, id string, d time.Duration) (followup.Record, error)
+	Delete(ctx context.Context, id string) error
+	ClearFinished(ctx context.Context) (int, error)
 }
 
-// FollowUpHandlers serve the follow-ups the assistant left for itself (ADR-0117): the list on the Reminders page, with Cancel and Snooze. Nothing here
+// FollowUpHandlers serve the follow-ups the assistant left for itself (ADR-0117): the list on the Reminders page, with Cancel and Snooze for a
+// waiting one and Delete or Clear finished for the ones that ended. Nothing here
 // makes one; only the assistant does, in a chat.
 type FollowUpHandlers struct {
 	svc func() FollowUpControl
@@ -86,6 +89,33 @@ func (h *FollowUpHandlers) Cancel(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, map[string]any{"ok": true})
 }
 
+// Delete removes a finished follow-up from the list; a waiting or running one is refused (409): cancel a waiting one first.
+func (h *FollowUpHandlers) Delete(w http.ResponseWriter, r *http.Request) {
+	svc, ok := h.control(w)
+	if !ok {
+		return
+	}
+	if err := svc.Delete(r.Context(), r.PathValue("id")); err != nil {
+		writeFollowUpError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ClearFinished removes every finished follow-up and answers how many: {"cleared": n}.
+func (h *FollowUpHandlers) ClearFinished(w http.ResponseWriter, r *http.Request) {
+	svc, ok := h.control(w)
+	if !ok {
+		return
+	}
+	n, err := svc.ClearFinished(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "the finished follow-ups could not be cleared")
+		return
+	}
+	respondJSON(w, map[string]any{"cleared": n})
+}
+
 type snoozeBody struct {
 	Minutes int `json:"minutes"`
 }
@@ -119,6 +149,8 @@ func writeFollowUpError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, followup.ErrNotFound):
 		writeJSONError(w, http.StatusNotFound, "no such follow-up")
+	case errors.Is(err, followup.ErrNotFinished):
+		writeJSONError(w, http.StatusConflict, "that follow-up has not finished: cancel it first")
 	case errors.Is(err, followup.ErrNotOpen):
 		writeJSONError(w, http.StatusConflict, "that follow-up has already run or was cancelled")
 	case errors.Is(err, followup.ErrInvalid):

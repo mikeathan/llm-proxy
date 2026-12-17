@@ -66,4 +66,11 @@ export class ReminderService {
     const res = await apiFetch(`/admin/api/reminders/${id}`, { method: 'DELETE' })
     if (!res.ok) throw await failureReason(res, 'delete reminder')
   }
+
+  /** Deletes every finished reminder (the history) and answers how many; the upcoming ones stay. */
+  static async clearHistory(): Promise<number> {
+    const res = await apiFetch('/admin/api/reminders/clear-history', { method: 'POST' })
+    if (!res.ok) throw await failureReason(res, 'clear the reminder history')
+    return ((await res.json()) as { cleared: number }).cleared
+  }
 }

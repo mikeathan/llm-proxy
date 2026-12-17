@@ -165,7 +165,7 @@ func TestStack_RoutesAreTheOnesTheScreenAlwaysRead(t *testing.T) {
 	want := []string{
 		"GET /admin/api/reminders", "GET /admin/api/reminders/events", "POST /admin/api/reminders", "PUT /admin/api/reminders/{id}",
 		"DELETE /admin/api/reminders/{id}", "POST /admin/api/reminders/{id}/pause", "POST /admin/api/reminders/{id}/resume", "POST /admin/api/reminders/{id}/skip",
-		"POST /admin/api/reminders/{id}/snooze",
+		"POST /admin/api/reminders/{id}/snooze", "POST /admin/api/reminders/clear-history",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("routes = %v, want %v", got, want)
@@ -580,5 +580,20 @@ func TestEraseAll_RemovesEveryReminderAndLeavesTheCopyMarkerSoNothingComesBack(t
 	}
 	if n, err := e.st.store.ImportLegacy(context.Background(), legacyRows(probe)); err != nil || n != 0 {
 		t.Fatalf("the old rows must not be copied back after an erase: %d, %v", n, err)
+	}
+}
+
+func TestAPI_ClearHistoryRemovesTheFinishedAndKeepsTheUpcoming(t *testing.T) {
+	e := newEnv(t, "", "telegram")
+	if status, _ := e.do("POST", "/admin/api/reminders", `{"message":"later","fire_at":"2026-10-13T09:00:00Z","timezone":"UTC"}`, nil); status != http.StatusCreated {
+		t.Fatalf("create = %d", status)
+	}
+	status, body := e.do("POST", "/admin/api/reminders/clear-history", "", nil)
+	if status != http.StatusOK || body["cleared"] != float64(0) {
+		t.Fatalf("clear = %d %v", status, body)
+	}
+	_, list := e.do("GET", "/admin/api/reminders", "", nil)
+	if open, _ := list["open"].([]any); len(open) != 1 {
+		t.Fatalf("the upcoming reminder went with the history: %v", list)
 	}
 }

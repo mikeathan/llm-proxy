@@ -354,3 +354,36 @@ func TestStore_NoFileUntilTheFirstWriteAndReadsOfNothingAreEmpty(t *testing.T) {
 		t.Fatalf("the first write must create the file: %v", err)
 	}
 }
+
+func TestStore_ClearFinishedKeepsTheOpenOnes(t *testing.T) {
+	s, ctx := newTestStore(t), context.Background()
+	if n, err := s.ClearFinished(ctx); err != nil || n != 0 {
+		t.Fatalf("clear with no file = %d, %v", n, err)
+	}
+	open, _ := s.Add(ctx, Reminder{Message: "open", FireAt: base})
+	paused, _ := s.Add(ctx, Reminder{Message: "paused", FireAt: base})
+	if err := s.Transition(ctx, Reminder{ID: paused, Status: StatusPaused, FireAt: base}, StatusScheduled); err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range []Status{StatusDone, StatusMissed, StatusFailed} {
+		id, _ := s.Add(ctx, Reminder{Message: string(st), FireAt: base})
+		r, _ := s.Get(ctx, id)
+		r.Status = st
+		if err := s.Update(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cancelled, _ := s.Add(ctx, Reminder{Message: "cancelled", FireAt: base})
+	_ = s.Cancel(ctx, cancelled)
+	n, err := s.ClearFinished(ctx)
+	if err != nil || n != 4 {
+		t.Fatalf("cleared %d, %v; want 4 (done, missed, failed, cancelled)", n, err)
+	}
+	left, _ := s.ListOpen(ctx)
+	if len(left) != 2 || left[0].ID+left[1].ID != open+paused {
+		t.Fatalf("left %+v", left)
+	}
+	if recent, _ := s.Recent(ctx, 10); len(recent) != 0 {
+		t.Fatalf("history after clear = %+v", recent)
+	}
+}

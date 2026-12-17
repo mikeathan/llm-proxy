@@ -72,6 +72,8 @@ var (
 	ErrGone = errors.New("the workspace is gone")
 	// ErrNotOpen is the refusal to change a follow-up that is no longer open.
 	ErrNotOpen = errors.New("the follow-up is not open")
+	// ErrNotFinished is the refusal to delete a follow-up that is waiting or running: a waiting one is cancelled first.
+	ErrNotFinished = errors.New("the follow-up has not finished: cancel it first")
 )
 
 // Record is one follow-up. Task is the assistant's own note; it is data, framed as a note to itself when it runs, never an instruction from the owner.
@@ -193,9 +195,11 @@ func newID() string {
 	return "fu-" + hex.EncodeToString(b)
 }
 
-// grantTools is the chat's tools without the one that makes follow-ups, in a stable order.
+// grantTools is the chat's tools without the one that makes follow-ups (depth 1) and without the one that messages the owner: the service
+// sends the run's answer itself, so a run that also messaged the owner sent twice, or was stopped by the approval guardrail and reported that
+// as its answer. In a stable order.
 func grantTools(tools []string) []string {
-	out := slices.DeleteFunc(slices.Clone(tools), func(t string) bool { return t == ToolName })
+	out := slices.DeleteFunc(slices.Clone(tools), func(t string) bool { return t == ToolName || t == models.ToolNotifyUser })
 	slices.Sort(out)
 	return slices.Compact(out)
 }
@@ -344,7 +348,6 @@ func (s *Service) ListAll(_ context.Context) ([]Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	live := func(r Record) bool { return r.Status == StatusOpen || r.Status == StatusRunning }
 	slices.SortFunc(recs, func(a, b Record) int {
 		switch {
 		case live(a) && live(b):
@@ -375,6 +378,46 @@ func (s *Service) Cancel(ctx context.Context, id string) error {
 	}
 	_ = s.d.Timers.Cancel(ctx, id)
 	return nil
+}
+
+// live is a follow-up that is waiting or running: one that still has a timer or a run.
+func live(r Record) bool { return r.Status == StatusOpen || r.Status == StatusRunning }
+
+// Delete removes a finished follow-up (done, failed, missed, cancelled) from the list. A waiting or running one is refused with
+// ErrNotFinished: a waiting one has a timer, which Cancel drops, and a running one's answer is still to be recorded.
+func (s *Service) Delete(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	recs, err := s.d.Store.Load()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(recs, func(r Record) bool { return r.ID == id })
+	if i < 0 {
+		return ErrNotFound
+	}
+	if live(recs[i]) {
+		return ErrNotFinished
+	}
+	return s.d.Store.Save(slices.Delete(recs, i, i+1))
+}
+
+// ClearFinished removes every finished follow-up of every workspace and says how many; the waiting and running ones stay.
+func (s *Service) ClearFinished(_ context.Context) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	recs, err := s.d.Store.Load()
+	if err != nil {
+		return 0, err
+	}
+	kept := slices.DeleteFunc(slices.Clone(recs), func(r Record) bool { return !live(r) })
+	if len(kept) == len(recs) {
+		return 0, nil
+	}
+	if err := s.d.Store.Save(kept); err != nil {
+		return 0, err
+	}
+	return len(recs) - len(kept), nil
 }
 
 func (s *Service) current(id string) (Record, error) {

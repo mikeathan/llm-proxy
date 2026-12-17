@@ -9,9 +9,12 @@ const { listMock, editMock, removeMock, confirmMock, createMock, pauseMock, resu
   listMock: vi.fn(), editMock: vi.fn(), removeMock: vi.fn(), confirmMock: vi.fn(),
   createMock: vi.fn(), pauseMock: vi.fn(), resumeMock: vi.fn(), skipMock: vi.fn(), snoozeMock: vi.fn(),
 }))
+const clearHistoryMock = vi.hoisted(() => vi.fn())
 vi.mock('../../services/reminders/reminderService', () => ({
-  ReminderService: { list: listMock, edit: editMock, remove: removeMock, create: createMock, pause: pauseMock, resume: resumeMock, skip: skipMock, snooze: snoozeMock },
+  ReminderService: { list: listMock, edit: editMock, remove: removeMock, create: createMock, pause: pauseMock, resume: resumeMock, skip: skipMock, snooze: snoozeMock, clearHistory: clearHistoryMock },
 }))
+const fu = vi.hoisted(() => ({ list: vi.fn(), cancel: vi.fn(), snooze: vi.fn(), remove: vi.fn(), clearFinished: vi.fn() }))
+vi.mock('../../services/reminders/followUpService', () => ({ FollowUpService: fu }))
 // The goals section has its own tests (GoalsPanel); here the service is off, so the section is left out.
 vi.mock('../../services/reminders/goalService', () => ({ GoalService: { list: vi.fn().mockResolvedValue({ items: [], available: false }) } }))
 vi.mock('../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm: confirmMock }) }))
@@ -47,6 +50,75 @@ enableAutoUnmount(afterEach)
 beforeEach(() => {
   vi.clearAllMocks()
   confirmMock.mockResolvedValue(true)
+  fu.list.mockResolvedValue({ items: [] })
+})
+
+const followUp = (id: string, status: string, task = `note ${id}`) => ({ id, workspace: 'ws', task, due_at: '2099-01-01T10:00:00Z', status })
+
+describe('RemindersView · follow-ups and clearing up', () => {
+  const FOLLOW_UPS = [followUp('w1', 'open', 'Check the parcel'), followUp('d1', 'done'), followUp('f1', 'failed'), followUp('c1', 'cancelled')]
+
+  it('shows the waiting follow-ups and folds every finished one under one line', async () => {
+    fu.list.mockResolvedValue({ items: FOLLOW_UPS })
+    const w = await mountView({ open: [], recent: [] })
+    expect(w.get('[aria-label="Waiting follow-ups"]').findAll('[data-test="followup-row"]')).toHaveLength(1)
+    const finished = w.get('[data-test="followups-finished"]')
+    expect(finished.attributes('open')).toBeUndefined()
+    expect(finished.get('summary').text()).toBe('Finished · 3')
+    expect(finished.findAll('[data-test="followup-delete"]')).toHaveLength(3)
+  })
+
+  it('cancels a waiting one and deletes a finished one only after the owner confirms', async () => {
+    fu.list.mockResolvedValue({ items: FOLLOW_UPS })
+    fu.cancel.mockResolvedValue(undefined)
+    fu.remove.mockResolvedValue(undefined)
+    const w = await mountView({ open: [], recent: [] })
+    confirmMock.mockResolvedValueOnce(false)
+    await w.get('[data-test="followup-cancel"]').trigger('click')
+    await flushPromises()
+    expect(fu.cancel).not.toHaveBeenCalled()
+    await w.get('[data-test="followup-cancel"]').trigger('click')
+    await flushPromises()
+    expect(fu.cancel).toHaveBeenCalledWith('w1')
+    await w.findAll('[data-test="followup-delete"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(fu.remove).toHaveBeenCalledWith('d1')
+  })
+
+  it('clears every finished follow-up with one confirm and keeps the waiting one', async () => {
+    fu.list.mockResolvedValue({ items: FOLLOW_UPS })
+    fu.clearFinished.mockResolvedValue(3)
+    const w = await mountView({ open: [], recent: [] })
+    fu.list.mockResolvedValue({ items: [FOLLOW_UPS[0]] })
+    await w.get('[data-test="followups-clear"]').trigger('click')
+    await flushPromises()
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+    expect(fu.clearFinished).toHaveBeenCalledTimes(1)
+    expect(w.find('[data-test="followups-finished"]').exists()).toBe(false)
+    expect(w.find('[data-test="followups-clear"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="followup-row"]')).toHaveLength(1)
+  })
+
+  it('opens the finished list when nothing is waiting', async () => {
+    fu.list.mockResolvedValue({ items: [followUp('d1', 'done')] })
+    const w = await mountView({ open: [], recent: [] })
+    expect(w.get('[data-test="followups-finished"]').attributes('open')).toBeDefined()
+  })
+
+  it('clears the reminder history after the owner confirms', async () => {
+    const w = await mountView({ open: [item({})], recent: [item({ id: 9, status: 'done', message: 'Sent one' })] })
+    confirmMock.mockResolvedValueOnce(false)
+    await w.get('[data-test="reminders-clear-history"]').trigger('click')
+    await flushPromises()
+    expect(clearHistoryMock).not.toHaveBeenCalled()
+    clearHistoryMock.mockResolvedValue(1)
+    listMock.mockResolvedValue({ open: [item({})], recent: [] })
+    await w.get('[data-test="reminders-clear-history"]').trigger('click')
+    await flushPromises()
+    expect(clearHistoryMock).toHaveBeenCalledTimes(1)
+    expect(w.text()).not.toContain('Sent one')
+    expect(w.text()).toContain('Call the bank')
+  })
 })
 
 describe('RemindersView', () => {
