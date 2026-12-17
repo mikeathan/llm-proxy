@@ -66,9 +66,8 @@ onMounted(() => { void p.load() })
 </script>
 
 <template>
-  <Panel :title="RADIO_SCAN_TITLE">
+  <Panel :info="RADIO_SCAN_INTRO" :title="RADIO_SCAN_TITLE">
     <div class="flex flex-col gap-3" data-test="radio-scan">
-      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_SCAN_INTRO }}</p>
       <Callout v-if="p.error.value && !scan" tone="error" title="Could not read"><span data-test="radio-scan-error">{{ p.error.value }}</span></Callout>
       <template v-else-if="scan">
         <p class="m-0 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-primary">

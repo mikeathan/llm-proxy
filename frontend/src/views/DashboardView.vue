@@ -19,7 +19,7 @@ import { useEnabledStacks } from "../composables/stacks/useEnabledStacks"
 import { useDashboard } from "../composables/dashboard/useDashboard"
 import { cardsToOffer, groupOf, newShippedCards, templateOf, viewOf } from "../domain/dashboard"
 import { BOARD_VIEWS } from "../components/dashboard/boardViews"
-import { ARRANGE_DONE_LABEL, ARRANGE_LABEL, CARD_MISSING, CARD_REMOVED, CARD_MISSING_ADD, DASHBOARD_EYEBROW, DASHBOARD_PANEL_ACTIONS, DASHBOARD_SUBTITLE, DASHBOARD_TITLE, MAX_BOARDS, RESET_ALL_CONFIRM, NEW_CARDS_ADD, NEW_CARDS_DISMISS, NEW_CARDS_TITLE } from "../constants/dashboard"
+import { ARRANGE_DONE_LABEL, ARRANGE_LABEL, CARD_MISSING, CARD_REMOVED, CARD_MISSING_ADD, DASHBOARD_EYEBROW, DASHBOARD_PANEL_ACTIONS, DASHBOARD_TITLE, MAX_BOARDS, RESET_ALL_CONFIRM, NEW_CARDS_ADD, NEW_CARDS_DISMISS, NEW_CARDS_TITLE } from "../constants/dashboard"
 import { useConfirm } from "../composables/ui/useConfirm"
 import { useToast } from "../composables/useToast"
 import { usePersistedState } from "../composables/ui/usePersistedState"
@@ -121,7 +121,7 @@ function openFromAddress() {
 <template>
   <div class="flex flex-col gap-4">
     <!-- Reading shows only Edit; it turns into Done while the edit bar under the tabs holds everything that changes the board. -->
-    <PageHeader class="print:hidden" :eyebrow="DASHBOARD_EYEBROW" :title="DASHBOARD_TITLE" :subtitle="DASHBOARD_SUBTITLE">
+    <PageHeader class="print:hidden" :eyebrow="DASHBOARD_EYEBROW" :title="DASHBOARD_TITLE">
       <template v-if="d.board.value" #actions>
         <BaseButton
           :variant="d.arrange.value ? 'primary' : 'ghost'"

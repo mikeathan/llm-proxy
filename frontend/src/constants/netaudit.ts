@@ -289,7 +289,6 @@ export const DECOYS_NONE = 'Nothing has connected to a decoy.'
 /** The Network page: tabs, headlines and the words around the numbers. */
 export const NETWORK_TAB_LABELS = { modules: 'Modules', settings: 'Settings' } as const
 export const NETWORK_TITLE = 'Network'
-export const NETWORK_SUBTITLE = 'Who is on your network, what needs a look, and what changed.'
 export const NETWORK_OVERVIEW_LOAD_FAILED = 'The network overview could not be read.'
 export const NETWORK_REFRESH_MS = 60_000
 export const NETWORK_TREND_DAYS = 30
@@ -886,7 +885,6 @@ export const TRAFFIC_FLOWS_MORE = (n: number): string => `Show ${n} more ${n ===
 export const TRAFFIC_FLOWS_FEWER = 'Show fewer'
 export const TRAFFIC_FLOWS_KINDS_LABEL = 'Filter conversations by kind'
 export const TRAFFIC_WHAT_TITLE = 'What kind of traffic'
-export const TRAFFIC_WHAT_INTRO = 'The share of everything counted, by kind. Open Advanced to see each conversation.'
 export const TRAFFIC_KINDS_LABEL = 'Share of the traffic by kind'
 export const TRAFFIC_CONVERSATIONS_TITLE = 'Every conversation'
 export const TRAFFIC_WHERE_OWNERS = 'By network operator'

@@ -8,7 +8,7 @@ import StackBoardLink from "../components/stacks/StackBoardLink.vue"
 import RadioListening from "../components/radio/RadioListening.vue"
 import RadioScanPlan from "../components/radio/RadioScanPlan.vue"
 import RadioKeeping from "../components/radio/RadioKeeping.vue"
-import { RADIO_LISTENING_LABEL, RADIO_SUBTITLE, RADIO_TAB_LABELS, RADIO_TITLE } from "../constants/stacks"
+import { RADIO_LISTENING_LABEL, RADIO_TAB_LABELS, RADIO_TITLE } from "../constants/stacks"
 import { toRadio } from "../router/routes"
 import { RADIO_TABS } from "../types/routes"
 import type { RadioTab } from "../types/routes"
@@ -32,7 +32,7 @@ const tabs: readonly StackTabItem[] = [
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader :title="RADIO_TITLE" :subtitle="RADIO_SUBTITLE" />
+    <PageHeader :title="RADIO_TITLE" />
     <StackTabs :label="RADIO_TITLE" :tabs="tabs" :active="tab ?? 'listening'" />
     <StackBoardLink stack="radio" />
     <StackModules v-if="tab === 'modules'" stack="radio" />

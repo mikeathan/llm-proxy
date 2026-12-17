@@ -4,7 +4,6 @@ import type { StatusState } from '../types/ui'
 // The words of the Radio · Sensors page. Capability titles and notes come from the server; these are the fixed phrases around them.
 
 export const RADIO_SENSORS_TITLE = 'Sensors'
-export const RADIO_SENSORS_INTRO = 'The radios on this computer and what each is for. Looking at this page sends nothing and listens to nothing.'
 export const RADIO_OFF_TITLE = 'The Radio stack is off'
 export const RADIO_OFF_BODY = 'Nothing listens until you switch it on in Modules.'
 export const RADIO_OFF_ACTION = 'Open Modules'
@@ -129,7 +128,6 @@ export const RADIO_ENDED: Record<string, { title: string; next: string }> = {
 
 // Radio · My devices: the owner names the devices that are theirs; everyone else's is only counted.
 export const RADIO_DEVICES_TITLE = 'My devices'
-export const RADIO_DEVICES_INTRO = 'The devices you marked as yours, whether they are home, and which router box they are on. Open one to see it on the radar, rename it or change its kind.'
 export const RADIO_DEVICES_EMPTY = 'No device marked as yours yet. On the Radio page, My devices tab, hold a device next to this computer and use Find my device.'
 export const RADIO_MANAGE_TITLE = 'Add or remove a device'
 export const RADIO_MANAGE_EMPTY = 'No device marked as yours yet. Use Find my device above.'

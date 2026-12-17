@@ -18,9 +18,8 @@ onMounted(() => { void k.load() })
 </script>
 
 <template>
-  <Panel :title="RADIO_KEEP_TITLE">
+  <Panel :info="RADIO_KEEP_INTRO" :title="RADIO_KEEP_TITLE">
     <div class="flex flex-col gap-3" data-test="radio-keeping">
-      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_KEEP_INTRO }}</p>
       <p v-if="k.error.value" class="m-0 text-state-error" data-test="radio-keeping-error">{{ k.error.value }}</p>
       <template v-if="k.keeping.value">
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">

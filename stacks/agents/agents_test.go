@@ -354,8 +354,8 @@ func TestStack_ManifestIsValidAndItsPortsArePinned(t *testing.T) {
 		t.Errorf("routes = %+v", m.Routes)
 	}
 	for _, rt := range m.Routes[1:] {
-		if rt.Method != http.MethodGet && rt.Level() != stacksdk.AccessStepUp {
-			t.Errorf("%s %s changes or tries a server, a source or a panel, so it needs the passphrase again", rt.Method, rt.Path)
+		if want := stepUpWrite(rt); (rt.Level() == stacksdk.AccessStepUp) != want {
+			t.Errorf("%s %s: needs the passphrase again = %v, want %v (only what can call an MCP tool or choose its arguments does, ADR-0150)", rt.Method, rt.Path, !want, want)
 		}
 	}
 	if len(m.Layers) != 3 || m.Layers[0].ID != "tools" || m.Layers[1].ID != "watch" || m.Layers[2].ID != "panels" {
@@ -563,4 +563,20 @@ func TestAlertIDs_AreThoseThePassAndTheLoopPublish(t *testing.T) {
 	if got := strings.Join(AlertIDs(), ","); got != "agent_tool_refused,agent_new_destination,agent_secrets_found" {
 		t.Errorf("alert ids = %s", got)
 	}
+}
+
+// stepUpWrite is the one rule for the Agents routes (ADR-0150): a write to an MCP server, saving or previewing a panel, a panel button press
+// and Undo need the passphrase again; a source, removing a panel, a value watch and Keep do not, and no read does.
+func stepUpWrite(rt stacksdk.RouteSpec) bool {
+	switch {
+	case rt.Method == http.MethodGet:
+		return false
+	case rt.Path == RoutePanels:
+		return rt.Method != http.MethodDelete
+	}
+	switch rt.Path {
+	case RouteMCPServers, RouteMCPTest, RoutePanelPreview, RoutePanelAction, RouteUndo:
+		return true
+	}
+	return false
 }

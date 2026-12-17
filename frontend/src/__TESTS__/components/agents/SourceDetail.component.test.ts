@@ -394,6 +394,14 @@ describe('SourceDetail', () => {
       expect(w.get('[data-test="source-test-all"]').attributes('disabled')).toBeUndefined()
     })
 
+    it('says which account values are still needed, never "the key"', async () => {
+      const { w } = mountDetail({ presets: [blueair] })
+      await w.get('[data-test="source-preset-use"]').trigger('click')
+      const needed = w.get('[data-test="source-needed"]').text()
+      expect(needed).toContain('email and password')
+      expect(needed).not.toContain('key')
+    })
+
     it('a saved account is kept until a step sends a secret somewhere new', async () => {
       const current = saved({ auth_kind: 'steps', auth_header: undefined, sign_in: signIn, has_secret: true })
       const { w } = mountDetail({ current })

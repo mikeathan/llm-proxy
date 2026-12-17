@@ -4,7 +4,6 @@ import type { ChoiceOption, StatusState } from '../types/ui'
 // The words of the Newsroom screens.
 
 export const NEWSROOM_TITLE = 'Newsroom'
-export const NEWSROOM_SUBTITLE = 'Your news, written up daily, plus alerts when something you watch changes.'
 export const NEWSROOM_TAB_LABELS = { following: 'Following', settings: 'Settings' } as const
 /** The feed: what the watches found, on the dashboard's Newsroom tab (ADR-0089). Named Feed by the owner (2026-11-25), not Alerts. */
 // The first choice of the feed's own switch: what the model judged to match the watch (the other is what it left out). Named for the model's sort, so "Should have matched" moves a post here.
@@ -101,7 +100,6 @@ export const NEW_WATCH_LABEL = 'New watch'
 export const WATCH_NAME_LABEL = 'Name'
 export const WATCH_NAME_MAX = 80
 export const WATCH_NAME_HINT = 'Only a label for you, such as "AI model news".'
-export const WATCH_FORM_INTRO = 'Pick where to read, what to look for and how often. Start from a suggestion or write your own.'
 export const WATCH_INTERVAL_LABEL = 'Check every'
 export const WATCH_CHANNEL_LABEL = 'Send a message when something is new'
 export const WATCH_CHANNEL_HINT = 'Every change is kept in the feed either way. Pick a channel to be told as well.'

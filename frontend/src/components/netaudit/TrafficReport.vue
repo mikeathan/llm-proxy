@@ -12,7 +12,7 @@ import { useNetauditViewMode } from "../../composables/netaudit/useNetauditViewM
 import { talkGroups, trafficPlace } from "../../utils/netaudit/traffic"
 import { motionScroll } from "../../utils/motion"
 import {
-  TRAFFIC_ADVANCED_TITLE, TRAFFIC_CONVERSATIONS_TITLE, TRAFFIC_PRIVACY_NOTE, TRAFFIC_TALK_TITLE, TRAFFIC_WHAT_INTRO, TRAFFIC_WHAT_TITLE, TRAFFIC_WHERE_VIEW_LABELS, TRAFFIC_WHERE_VIEWS_LABEL,
+  TRAFFIC_ADVANCED_TITLE, TRAFFIC_CONVERSATIONS_TITLE, TRAFFIC_PRIVACY_NOTE, TRAFFIC_TALK_TITLE, TRAFFIC_WHAT_TITLE, TRAFFIC_WHERE_VIEW_LABELS, TRAFFIC_WHERE_VIEWS_LABEL,
 } from "../../constants/netaudit"
 import type { ChoiceOption } from "../../types/ui"
 import type { HostTraffic, TrafficWhereView } from "../../types/netaudit"
@@ -61,7 +61,6 @@ const views: ChoiceOption[] = (["operators", "countries"] as const).map((value) 
     <Panel v-if="traffic.kinds.length" :title="TRAFFIC_WHAT_TITLE">
       <div class="flex flex-col gap-3">
         <TrafficKinds :traffic="traffic" />
-        <p v-if="!advanced" class="m-0 text-[length:var(--text-small)] text-muted" data-test="kinds-intro">{{ TRAFFIC_WHAT_INTRO }}</p>
       </div>
     </Panel>
 

@@ -10,7 +10,6 @@ export const STACKS_INFO = 'Every stack and whether anything of it is on. A stac
 export const STACKS_MODULES_LINK = 'Open its modules'
 export const stackStateLine = (on: number, total: number): string => (on === 0 ? `Off: none of its ${total} modules is on` : `On: ${on} of ${total} modules`)
 
-export const STACK_MODULES_INTRO = 'Every module of this stack, in layers. A module builds on the ones below it. Switch them here; details stay on each module’s own page.'
 
 /** What a module sends, in the status line. */
 export const TRAFFIC_WORDS: Record<ModuleTraffic, string> = {
@@ -53,7 +52,6 @@ export const LEFT_BLOCKED_PREFIX = 'Now waiting for it: '
 
 /** The Agents page. Activity is the page without a tab. */
 export const AGENTS_TITLE = 'Agents'
-export const AGENTS_SUBTITLE = 'The tools the agents on this computer can use, and what to do if something looks wrong.'
 export const AGENTS_LOCKDOWN_LABEL = 'Lock down'
 export const AGENTS_TAB_LABELS = { tools: 'Tools', modules: 'Modules' } as const
 
@@ -81,6 +79,5 @@ export const REMINDERS_TAB_LABELS = { modules: 'Modules' } as const
 
 /** The Radio page. Sensors is the page without a tab. */
 export const RADIO_TITLE = 'Radio'
-export const RADIO_SUBTITLE = 'Listen to the radio around this computer, and see what is there.'
 export const RADIO_LISTENING_LABEL = 'Listening'
 export const RADIO_TAB_LABELS = { modules: 'Modules' } as const

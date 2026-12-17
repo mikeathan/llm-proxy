@@ -2,8 +2,6 @@ import type { McpAuthKind, McpProblem, McpServerForm, McpStatus, McpTrust } from
 
 // The Agents page's Tools tab (ADR-0069): the words for MCP servers, in plain English with the next step for every way a connection can fail.
 
-export const MCP_TAB_INTRO =
-  'MCP servers give the agents more tools: files, a database, a calendar. Each tool asks you first until you set its server to Allow. Nothing is contacted until you add a server.'
 export const MCP_ADD_LABEL = 'Add a server'
 export const MCP_EMPTY_TITLE = 'No MCP servers'
 export const MCP_EMPTY_BODY = 'Add the address of a server to give the agents its tools. A tool never runs without your say-so until you set its server to Allow.'

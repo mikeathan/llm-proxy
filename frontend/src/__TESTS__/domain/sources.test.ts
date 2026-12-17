@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blankForm, blankSourceForm, bodyOf, childPath, itemPath, formOf, formOfPreset, groupPresets, groupSources, labelOf, nameableKey, readLine, addCandidates } from '../../domain/sources'
 import type { HttpSource, SourcePreset } from '../../types/panels'
-import { certificateShaped, sourceProblems } from '../../domain/sourceChecks'
+import { certificateShaped, sourceProblems, stillNeeded } from '../../domain/sourceChecks'
 
 const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----'
 
@@ -48,6 +48,7 @@ describe('the source form', () => {
     expect(problem(':pw')).toContain('colon')
     expect(problem('admin:p:w')).toBeUndefined()
     expect(problem('admin:')).toBeUndefined()
+    expect(stillNeeded(sourceProblems({ ...f, secret: '' }, true))).toBe('Still needed: the user and password.')
   })
 
   it('sends the key only with a sign-in that uses one, and the header name only for a header', () => {

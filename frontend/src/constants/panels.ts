@@ -139,7 +139,6 @@ export const SOURCE_REMOVE_MESSAGE = 'Chats and panels can no longer read it. A 
 export const SOURCE_TOOL_PREFIX = 'source__'
 
 export const PANELS_TITLE = 'Panels'
-export const PANELS_INTRO = 'Live values from your sources and tools, as cards for Home. Make one with New panel, or ask the assistant.'
 export const PANELS_EMPTY = 'No panels yet. Press New panel, or start from a source below.'
 export const PANELS_OFF_TITLE = 'Panels are switched off'
 export const PANELS_OFF_BODY = 'Saved panels are kept, but their cards show nothing until the module is on.'

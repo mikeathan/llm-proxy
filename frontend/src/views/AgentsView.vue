@@ -7,7 +7,7 @@ import StackModules from "../components/stacks/StackModules.vue"
 import AgentLockdown from "../components/agents/AgentLockdown.vue"
 import AgentTools from "../components/agents/AgentTools.vue"
 import StackBoardLink from "../components/stacks/StackBoardLink.vue"
-import { AGENTS_LOCKDOWN_LABEL, AGENTS_SUBTITLE, AGENTS_TAB_LABELS, AGENTS_TITLE } from "../constants/stacks"
+import { AGENTS_LOCKDOWN_LABEL, AGENTS_TAB_LABELS, AGENTS_TITLE } from "../constants/stacks"
 import { toAgents } from "../router/routes"
 import { AGENTS_TABS } from "../types/routes"
 import type { AgentsTab } from "../types/routes"
@@ -29,7 +29,7 @@ const tabs: readonly StackTabItem[] = [
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader :title="AGENTS_TITLE" :subtitle="AGENTS_SUBTITLE" />
+    <PageHeader :title="AGENTS_TITLE" />
     <StackTabs :label="AGENTS_TITLE" :tabs="tabs" :active="tab ?? 'lockdown'" />
     <StackBoardLink stack="agents" />
     <StackModules v-if="tab === 'modules'" stack="agents" />

@@ -163,3 +163,13 @@ _None recorded yet._
   in `Read`), or every refresh misses the cache. (5) Gigya answers HTTP 200 with `errorCode` in the body: a step fails on a missing result
   whatever the status, and the owner's `errors` words match a body value. (6) The library sends login as aiohttp form data; the preset sends
   urlencoded: unproven until the owner's real Test (handoff `cloud-service-sign-in-handoff-2026-12-16.md`).
+- 2026-12-17 (ADR-0150, owner: "to do a lot of operations you need to add the key, which is getting very annoying"): **Every Agents write was
+  step-up with a 5-minute window, so building one source asked for the passphrase again and again.** Relaxed: sources, removing a panel,
+  value watches and Keep are ordinary signed-in writes; the window is 15 minutes. What made it safe: `keptOrNewSecret`
+  (`stacks/agents/sources_routes.go`) never sends a stored key to a new host or sign-in. **Trap: panel save and preview look harmless but are
+  not** — a piece calls an MCP tool with arguments fixed at save (`stacks/agents/panels/panels.go`), and the plain `GET /panels/data` then
+  runs it, so a save without the passphrase could choose arguments for an Ask server's tool; they stay step-up, and so does Undo (the
+  ledger can bring back a panel). A stack handler cannot read the step-up state (`stacks/sdk` has no hook), so a conditional step-up needs an
+  SDK change or split routes.
+- 2026-12-17: **A steps sign-in said "Still needed: the key."** `stillNeeded` (`domain/sourceChecks.ts`) mapped every `secret` problem to
+  "the key"; a `SourceProblem` now carries an optional `need` ("your email and password", "the user and password").

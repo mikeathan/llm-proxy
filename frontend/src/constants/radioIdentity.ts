@@ -119,7 +119,6 @@ export const RADIO_NETWORK_HIDDEN = 'hidden network'
 
 // The "help it learn" card.
 export const RADIO_ASK_TITLE = 'Help it learn'
-export const RADIO_ASK_INTRO = 'Your answers train the sorting for this house. A few at a time, the ones it is least sure of.'
 export const RADIO_ASK_REASONS: Record<string, string> = {
   likely_yours: 'The evidence says this may be yours.',
   close_and_unsure: 'Close by, and the sorting is not sure.',

@@ -12,7 +12,7 @@ import { compactInterval } from "../../utils/newsroom/interval"
 import { regionProblem, sourceProblem, tagList } from "../../utils/newsroom/sourceCheck"
 import {
   ADD_SOURCE_LABEL, NEW_SOURCE_WORDS, tooManySourcesWords, DEFAULT_INTERVAL, DEFAULT_MAX_AGE, MAX_AGE_OPTIONS, WATCH_MAX_AGE_HINT, WATCH_MAX_AGE_LABEL, WATCH_KEYWORDS_HINT, WATCH_KEYWORDS_LABEL, WATCH_LOOK_FOR_HINT, WATCH_LOOK_FOR_LABEL, WATCH_LOOK_FOR_MAX, WATCH_SKIP_HINT, WATCH_SKIP_LABEL, WATCH_SUGGESTIONS_LABEL, WATCH_TEMPLATES, GUIDE_SHOW_LABEL, INTERVAL_OPTIONS, MAX_SOURCES, REMOVE_SOURCE_LABEL, SOURCE_INSTANCE_HINT, SOURCE_REGION_HINT, SOURCE_REGION_LABEL, SOURCE_INSTANCE_LABEL, SOURCE_KIND_INFO,
-  SOURCE_KIND_LABEL, SOURCE_KIND_OPTIONS, SOURCE_TARGET_MAX, WATCH_CHANNEL_HINT, WATCH_CHANNEL_LABEL, WATCH_INTERVAL_LABEL, WATCH_NAME_LABEL, WATCH_NAME_HINT, WATCH_FORM_INTRO, WATCH_NAME_MAX,
+  SOURCE_KIND_LABEL, SOURCE_KIND_OPTIONS, SOURCE_TARGET_MAX, WATCH_CHANNEL_HINT, WATCH_CHANNEL_LABEL, WATCH_INTERVAL_LABEL, WATCH_NAME_LABEL, WATCH_NAME_HINT, WATCH_NAME_MAX,
   WATCH_ON_LABEL, WATCH_SOURCES_LABEL,
 } from "../../constants/newsroom"
 import type { ChoiceOption } from "../../types/ui"
@@ -110,7 +110,6 @@ function submit() {
 
 <template>
   <form class="flex flex-col gap-3" @submit.prevent="submit">
-    <p class="m-0 text-[length:var(--text-small)] text-secondary">{{ WATCH_FORM_INTRO }}</p>
     <FormField :label="WATCH_NAME_LABEL" :hint="WATCH_NAME_HINT">
       <template #default="{ id, describedBy }">
         <input :id="id" v-model="name" :aria-describedby="describedBy" type="text" :maxlength="WATCH_NAME_MAX" required class="form-control" />

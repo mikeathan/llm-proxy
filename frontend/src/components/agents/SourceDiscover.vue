@@ -14,8 +14,8 @@ import SourceUntrusted from "./SourceUntrusted.vue"
 import TrustFindings from "./TrustFindings.vue"
 import type { SourceCandidate, SourceCertificate, SourceDiscoverAnswer, SourceForm } from "../../types/panels"
 
-// Finds a service's reads in its own API description (ADR-0099). The server fetches the description with the form's address and key (the
-// passphrase is asked, as for Test) and lists the GET operations that need no value; the owner ticks the ones to add. Nothing is saved here.
+// Finds a service's reads in its own API description (ADR-0099). The server fetches the description with the form's address and key (only the
+// sign-in is needed, as for Test, ADR-0150) and lists the GET operations that need no value; the owner ticks the ones to add. Nothing is saved here.
 // `moved` names the reads that answered before and now get a 404 (ADR-0113): the panel opens on its own and the button says to look again.
 // With no description the server asks the paths devices usually answer on (`probed`): those that answered with data are offered under the
 // server's own names and words, those that want a sign-in are listed. `autoRun` (a service just picked from the network) opens the panel and

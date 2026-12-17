@@ -132,6 +132,12 @@ func TestGuard_SecurityHeaders(t *testing.T) {
 	if !strings.Contains(csp, "frame-ancestors 'none'") || !strings.Contains(csp, "img-src 'self' data: blob:") {
 		t.Errorf("CSP = %q, want framing refused and images limited to this server", csp)
 	}
+	// An injected script must not run: only the UI's own files, no plugins, no <base> that re-points them, no form posted elsewhere.
+	for _, d := range []string{"script-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'"} {
+		if !strings.Contains(csp, d) {
+			t.Errorf("CSP = %q, want %s", csp, d)
+		}
+	}
 	if shell.Get("Cache-Control") == "no-store" {
 		t.Error("the shell's assets may be cached")
 	}

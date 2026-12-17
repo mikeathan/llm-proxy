@@ -4,7 +4,7 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import RadioMemberRow from "./RadioMemberRow.vue"
 import { useRadioAsk } from "../../composables/radio/useRadioAsk"
 import { usePolling } from "../../composables/ui/usePolling"
-import { RADIO_ASK_INTRO, RADIO_ASK_MINE, RADIO_ASK_NOT_MINE, RADIO_ASK_REASONS, RADIO_ASK_TITLE, radioLearnedLine } from "../../constants/radioIdentity"
+import { RADIO_ASK_MINE, RADIO_ASK_NOT_MINE, RADIO_ASK_REASONS, RADIO_ASK_TITLE, radioLearnedLine } from "../../constants/radioIdentity"
 import { defaultLabel } from "../../utils/radio/identity"
 import type { RadioMember } from "../../types/radio"
 
@@ -33,7 +33,7 @@ usePolling(() => { void ask.load() }, REFRESH_MS)
   <section v-if="devices.length" class="flex flex-col gap-2 rounded-[var(--radius-md)] border border-accent-brand/50 px-3 py-3" data-test="radio-ask">
     <header class="flex flex-col gap-0.5">
       <h3 class="m-0 text-[length:var(--text-body)] text-primary">{{ RADIO_ASK_TITLE }}</h3>
-      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_ASK_INTRO }} {{ radioLearnedLine(learned.owner_labels ?? 0, learned.agree ?? 0, learned.checked ?? 0) }}</p>
+      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ radioLearnedLine(learned.owner_labels ?? 0, learned.agree ?? 0, learned.checked ?? 0) }}</p>
     </header>
     <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
       <li v-for="m in devices" :key="m.id" class="flex flex-col gap-1 py-1 sm:flex-row sm:items-center sm:gap-3" data-test="radio-ask-row">

@@ -12,8 +12,7 @@ import { useRadioSensors } from "../../composables/radio/useRadioSensors"
 import { toRadio } from "../../router/routes"
 import {
   RADIO_CAPABILITIES_TITLE, RADIO_EMPTY_BODY, RADIO_EMPTY_TITLE, RADIO_KIND_WORDS, RADIO_LOAD_FAILED_TITLE, RADIO_LOAD_NEXT, RADIO_NOT_READ_YET,
-  RADIO_OFF_ACTION, RADIO_OFF_BODY, RADIO_OFF_TITLE, RADIO_PROBE_PENDING, RADIO_RELOAD, RADIO_ROLE_STATE, RADIO_ROLE_WORDS, RADIO_SENSORS_INTRO,
-  RADIO_SENSORS_TITLE, RADIO_USE_STATE, RADIO_USE_WORDS, radioDetailsSummary, radioFoundLine, radioProbeLine, radioUnusedLine,
+  RADIO_OFF_ACTION, RADIO_OFF_BODY, RADIO_OFF_TITLE, RADIO_PROBE_PENDING, RADIO_RELOAD, RADIO_ROLE_STATE, RADIO_ROLE_WORDS, RADIO_SENSORS_TITLE, RADIO_USE_STATE, RADIO_USE_WORDS, radioDetailsSummary, radioFoundLine, radioProbeLine, radioUnusedLine,
 } from "../../constants/radio"
 import type { RadioSensor } from "../../types/radio"
 
@@ -48,7 +47,6 @@ onMounted(() => { void r.load() })
 
     <Panel :title="RADIO_SENSORS_TITLE">
       <div class="flex flex-col gap-3">
-        <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_SENSORS_INTRO }}</p>
         <ErrorState v-if="r.error.value && !r.view.value" :title="RADIO_LOAD_FAILED_TITLE" :cause="r.error.value" :next="RADIO_LOAD_NEXT" />
         <LoadingState v-else-if="!r.view.value" label="Reading the radios" />
         <EmptyState v-else-if="!sensors.length" :title="RADIO_EMPTY_TITLE" :body="r.view.value.reason || RADIO_EMPTY_BODY" />

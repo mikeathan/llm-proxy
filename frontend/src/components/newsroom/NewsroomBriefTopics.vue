@@ -68,11 +68,10 @@ const readsOf = (t: BriefTopic): string => topicReads(t).join(", ")
 </script>
 
 <template>
-  <Panel :title="TOPICS_TITLE">
+  <Panel :info="TOPICS_INTRO" :title="TOPICS_TITLE">
     <template #actions>
       <BaseButton size="sm" icon="plus" :disabled="addingSection" @click="addingSection = true">{{ NEW_SECTION_LABEL }}</BaseButton>
     </template>
-    <p class="m-0 text-[length:var(--text-small)] text-muted">{{ TOPICS_INTRO }}</p>
     <form v-if="addingSection" class="mt-3 flex flex-wrap gap-2" data-test="new-section-form" @submit.prevent="addSection">
       <input v-model="sectionName" type="text" :maxlength="WATCH_NAME_MAX" :aria-label="SECTION_NAME_LABEL" :placeholder="SECTION_NAME_PLACEHOLDER" class="form-control min-w-0 flex-1" data-test="new-section-name" />
       <BaseButton type="submit" size="sm" :disabled="sectionName.trim() === ''">{{ ADD_SECTION_LABEL }}</BaseButton>

@@ -21,7 +21,7 @@ import { useNewsroomChannels } from "../composables/newsroom/useNewsroomChannels
 import { useConfirm } from "../composables/ui/useConfirm"
 import { useToast } from "../composables/useToast"
 import {
-  deleteWatchMessage, deleteWatchTitle, FOLLOWING_KIND_LABELS, FOLLOWING_VIEW_LABEL, FOLLOW_LABEL, FOLLOW_TITLE, followDoneWords, NEW_WATCH_LABEL, NEWSROOM_RELOAD_HINT, NEWSROOM_SUBTITLE, NEWSROOM_TAB_LABELS,
+  deleteWatchMessage, deleteWatchTitle, FOLLOWING_KIND_LABELS, FOLLOWING_VIEW_LABEL, FOLLOW_LABEL, FOLLOW_TITLE, followDoneWords, NEW_WATCH_LABEL, NEWSROOM_RELOAD_HINT, NEWSROOM_TAB_LABELS,
   NEWSROOM_TITLE, NO_WATCHES_ACTION, NO_WATCHES_BODY, NO_WATCHES_TITLE, runDoneWords, FOLLOWING_READ_LINKS,
 } from "../constants/newsroom"
 import { toBrief, toFeed, toFollow, toFollowing, toNewsroom } from "../router/routes"
@@ -108,7 +108,7 @@ async function check(t: NewsroomWatch) {
 
 <template>
   <div class="flex flex-col gap-4">
-    <PageHeader eyebrow="Stacks" :title="NEWSROOM_TITLE" :subtitle="NEWSROOM_SUBTITLE">
+    <PageHeader :title="NEWSROOM_TITLE">
       <template v-if="tab !== 'settings'" #actions>
         <!-- A small outline, not the page's loudest thing; the area around it answers a finger (44 px: the inset counts from inside the border). -->
         <BaseButton size="sm" variant="secondary" icon="plus" :disabled="followText !== null" class-name="relative before:absolute before:-inset-x-1 before:-inset-y-[10px] before:content-['']" data-test="follow-open" @click="startFollow">{{ FOLLOW_LABEL }}</BaseButton>

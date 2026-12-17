@@ -181,12 +181,14 @@ func TestPanels_ProposeAddDataRemove(t *testing.T) {
 	}
 }
 
-func TestPanels_WritesAreStepUp(t *testing.T) {
+// Saving or previewing a panel and pressing its button ask for the passphrase again (a piece or a button calls a tool with arguments fixed at
+// save); saving, testing and finding the reads of a source, and removing a panel, are ordinary signed-in writes (ADR-0150).
+func TestPanels_OnlyWhatChoosesAToolCallIsStepUp(t *testing.T) {
 	m := New().Manifest()
 	want := map[string]bool{
-		"POST " + RouteSources: true, "PUT " + RouteSources: true, "DELETE " + RouteSources: true, "POST " + RouteSourcesTest: true,
-		"POST " + RoutePanels: true, "PUT " + RoutePanels: true, "DELETE " + RoutePanels: true, "POST " + RoutePanelPreview: true,
-		"POST " + RoutePanelAction: true, "POST " + RouteSourcesDiscover: true,
+		"POST " + RouteSources: false, "PUT " + RouteSources: false, "DELETE " + RouteSources: false, "POST " + RouteSourcesTest: false,
+		"POST " + RoutePanels: true, "PUT " + RoutePanels: true, "DELETE " + RoutePanels: false, "POST " + RoutePanelPreview: true,
+		"POST " + RoutePanelAction: true, "POST " + RouteSourcesDiscover: false,
 		"GET " + RouteSources: false, "GET " + RoutePanels: false, "GET " + RoutePanelData: false,
 	}
 	for _, r := range m.Routes {

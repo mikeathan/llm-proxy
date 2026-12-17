@@ -29,7 +29,7 @@ import type { SourceForm } from "../../types/panels"
 
 // Agents · Tools · HTTP sources: services the assistant and panels can read, each with its reads (ADR-0098). A list of every source at the side
 // and the one that is open beside it, so ten sources are ten lines and not ten forms (the open one is in the address: `?source=name`, or `new`).
-// Every change and test needs the passphrase; each change says so in a notice with Undo. A source the assistant drafted in a chat opens here filled in.
+// A change and a test need only the sign-in, not the passphrase again (ADR-0150); each change says so in a notice with Undo. A source the assistant drafted in a chat opens here filled in.
 const route = useRoute()
 const router = useRouter()
 const m = useHttpSources()

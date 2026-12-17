@@ -28,14 +28,13 @@ onMounted(load)
 </script>
 
 <template>
-  <Panel :title="KNOWN_BAD_TITLE">
+  <Panel :info="KNOWN_BAD_INTRO" :title="KNOWN_BAD_TITLE">
     <div class="flex flex-col gap-3" data-test="known-bad">
       <ErrorState v-if="error && !state" title="The known-bad names could not be read" :cause="error" next="Check that the server is running, then retry.">
         <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!state" label="Reading the known-bad names" />
       <template v-else>
-        <p class="m-0 text-secondary">{{ KNOWN_BAD_INTRO }}</p>
         <p class="m-0 flex flex-wrap items-center gap-x-3">
           <a :href="KNOWN_BAD_LINK_URL" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center text-accent-info-text underline-offset-2 hover:underline sm:min-h-8" data-test="known-bad-link">{{ KNOWN_BAD_LINK_LABEL }}</a>
           <button type="button" class="inline-flex min-h-11 items-center text-[length:var(--text-small)] text-accent-info-text underline-offset-2 hover:underline sm:min-h-8" :aria-expanded="howto" data-test="known-bad-howto-toggle" @click="howto = !howto">How to</button>
