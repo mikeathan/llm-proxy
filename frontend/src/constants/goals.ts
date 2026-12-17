@@ -2,7 +2,7 @@ import type { GoalAction, GoalEntryKind, GoalProgress, GoalStatus } from '../typ
 import type { ChoiceOption, StatusState } from '../types/ui'
 
 export const GOALS_TITLE = 'Goals'
-export const GOALS_HINT = 'Tell the assistant an outcome once. It works at it by itself over days, with no more access than the workspace gives an unattended run, and tells you only when it finds something, needs you, or thinks it is done.'
+export const GOALS_HINT = 'Give the assistant an outcome. It works on it over days, with unattended-run access, and tells you only when it finds something, needs you or is done.'
 export const GOALS_EMPTY = 'No goals yet. Try “find me a flat under €1,200 in district X”, or “watch this bug until it is fixed upstream”.'
 export const GOAL_NEW = 'New goal'
 export const GOAL_NEW_TITLE = 'New goal'

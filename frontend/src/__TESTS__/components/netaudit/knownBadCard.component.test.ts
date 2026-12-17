@@ -21,8 +21,8 @@ describe('KnownBadCard', () => {
 
   it('keeps its explanation behind the (i), links to abuse.ch and keeps the how-to folded until asked', async () => {
     const w = await mountCard()
-    expect(w.text()).not.toContain('Compares the names your devices ask for')
-    expect(w.getComponent({ name: 'InfoTip' }).props('text')).toContain('Compares the names your devices ask for')
+    expect(w.text()).not.toContain('Matches the names your devices look up')
+    expect(w.getComponent({ name: 'InfoTip' }).props('text')).toContain('Matches the names your devices look up')
     expect(w.get('[data-test="known-bad-link"]').attributes('href')).toBe('https://urlhaus.abuse.ch/api/')
     expect(w.get('[data-test="known-bad-link"]').attributes('rel')).toContain('noopener')
     expect(w.find('[data-test="known-bad-howto"]').exists()).toBe(false)

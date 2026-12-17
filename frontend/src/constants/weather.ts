@@ -2,7 +2,7 @@
 
 export const WEATHER_TITLE = 'Weather'
 export const WEATHER_INFO =
-  'One place and one forecast service for the whole app: the Newsroom brief reads it, and so can anything else that shows weather. The forecast is fetched at most every 30 minutes, and if a refresh fails the last good forecast is kept and marked old.'
+  'One place and forecast service for the whole app. Refreshed at most every 30 minutes; if a refresh fails, the last forecast is kept and marked old.'
 export const WEATHER_SAVE_LABEL = 'Save weather settings'
 
 export const WEATHER_SERVICE_LABEL = 'Forecast service'

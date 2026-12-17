@@ -210,3 +210,7 @@ eval, audit or merged phase teaches something (newest last within each section).
   watch form). Intros that carry a privacy or "what is sent" fact moved behind the Panel's (i) (`info` prop): Radio keeping, scan plan,
   networks, listening, claim, airwaves; Known-bad, Footprint, Trace a route; Brief topics; Attention. Left visible: setup text shown only
   until a thing is set up (router connections), download sizes, the manual vulnerability-data import.
+- 2026-12-17 (owner: "some pages feel like essays"): **The text rule for the UI** — shown by default: one sentence (≤ ~140 characters);
+  behind an (i) or "More about this": ≤ ~300; keep what is sent, what is kept, "asks for your passphrase", sizes and the Constitution's
+  required wording. About 120 strings rewritten; remaining work and the scan in `docs/PLANS/cross-cutting/quiet-ui-text-handoff-2026-12-17.md`.
+  Trap: e2e specs assert phrases too (`toContainText` in `e2e/*.visual.spec.ts`), not only the unit tests.

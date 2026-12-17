@@ -226,7 +226,7 @@ describe('SourceDetail', () => {
   it('a read can be a POST: its body box appears, says it is sent once, and a read that follows another stays a GET', async () => {
     const { w } = mountDetail({ current: saved(), form: { reads: [{ name: 'series', from: '', path: '/graphql', about: '', method: 'POST' as const, body: '{"query":"{ x }"}', fields: [] }] } })
     expect(w.get('[data-test="source-read-body-text"]').element).toHaveProperty('value', '{"query":"{ x }"}')
-    expect(w.get('[data-test="source-read-body"]').text()).toContain('sent once')
+    expect(w.get('[data-test="source-read-body"]').text()).toContain('never retried')
     await w.get('[data-test="source-read-method-select"]').setValue('GET')
     expect(w.find('[data-test="source-read-body"]').exists()).toBe(false)
   })

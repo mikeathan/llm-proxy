@@ -62,7 +62,7 @@ export const radioUnusedLine = (n: number): string => (n === 1 ? '1 thing could 
 
 // Radio · Listening: starting a bounded run, and what each way it can end means. Every ending names its fix (UX rule: problems shown with their fix).
 export const RADIO_LISTEN_TITLE = 'Listening'
-export const RADIO_LISTEN_INTRO = 'Listens on one adapter, a short window on each channel in turn, for the length the scan plan sets. It sends nothing. You confirm your passphrase once; it stops when the time is up or when you stop it.'
+export const RADIO_LISTEN_INTRO = 'Listens on one adapter, channel by channel, for as long as the scan plan sets. Sends nothing. Starting asks for your passphrase.'
 export const RADIO_LISTEN_ADAPTER = 'Adapter'
 export const RADIO_LISTEN_START = 'Start listening'
 export const RADIO_LISTEN_STOP = 'Stop listening'
@@ -167,7 +167,7 @@ export const RADIO_DEVICES_FAILED = 'Your devices could not be read.'
 // Radio · Around you: what the air holds, as counts by class. Never a device of someone else.
 export const RADIO_AROUND_TITLE = 'Around you'
 export const RADIO_CLAIM_TITLE = 'Claim your devices'
-export const RADIO_CLAIM_INTRO = 'Tell the stack which devices are yours. Hold a device next to this computer to find it, or answer for the few devices it is least sure about. Only ownership is recorded.'
+export const RADIO_CLAIM_INTRO = 'Hold a device next to this computer to find it, or answer for the ones it\'s least sure about. Only ownership is recorded.'
 export const RADIO_CLASS_WORDS: Record<RadioClass, string> = {
   infrastructure: 'Always here',
   personal: 'Comes and goes',
@@ -220,7 +220,7 @@ export const radioChangeLine = (n: number, from: string, to: string, reason: str
 
 // Radio · Your networks: the names of your own Wi-Fi, and which access points are yours.
 export const RADIO_NETWORKS_TITLE = 'Your Wi-Fi networks'
-export const RADIO_NETWORKS_INTRO = 'A device that joins one of these is sorted as yours. The names and which access points are yours come from Wi-Fi look-alikes on the Network page, the one list of your networks: anyone can use the same name, so an access point counts only once you confirm it there.'
+export const RADIO_NETWORKS_INTRO = 'Devices that join these count as yours. Access points count once you confirm them in Network → Wi-Fi look-alikes.'
 /** A network's one line: its band and channels and how many of its access points you confirmed. */
 export const radioNetworkLine = (channels: number[], confirmed: number): string => {
   const where = channels.length ? `${[...new Set(channels.map((c) => radioBand(c)))].join(' and ')} · channel ${channels.join(', ')} · ` : ''
@@ -274,7 +274,7 @@ export const radioWaitingPercent = (heard: number, needHeard: number, listened: 
 export const RADIO_DETAIL_SIGNAL = 'Signal'
 export const RADIO_DETAIL_NETWORK_NOTE = 'Shown while it is heard. A network name is never stored.'
 export const RADIO_MAKER_RANDOM_HELP = 'Phones and laptops send a made-up address on purpose, so their maker cannot be read.'
-export const RADIO_MARK_NOTE = 'Only a marker for this device is kept, not its address. A phone with a random address stops matching when it picks a new one, and every mark ends when you forget the neighbours.'
+export const RADIO_MARK_NOTE = 'Only a marker is kept, not the address. A phone with a random address stops matching when it changes it.'
 /** When a device was first and last heard, for its page. */
 export const radioHeardSpan = (first: string, last: string): string => `First heard ${first} · last heard ${last}`
 export const RADIO_RANDOM_ADDRESS = 'Uses a changing address, like a phone does'
@@ -328,16 +328,16 @@ export const RADIO_TREND_WORDS: Record<RadioTrend, string> = { closer: 'getting 
 export const RADIO_TREND_MARK: Record<RadioTrend, string> = { closer: '▲', away: '▼', steady: '•', unknown: '' }
 export const RADIO_RADAR_MINE = 'Yours'
 export const RADIO_RADAR_NOT_HEARD = 'not heard this cycle'
-export const RADIO_RADAR_PROVISIONAL = 'Distances come from a starting guess for how fast a signal fades, so read them as rough rings, not metres. Stand one of your devices one metre from this computer and press Calibrate to measure from it.'
+export const RADIO_RADAR_PROVISIONAL = 'Rough rings, not metres. Hold one of your devices 1 m away and press Calibrate to improve them.'
 export const RADIO_RADAR_CALIBRATED = 'Calibrated against your device at one metre. Still a range: walls and antennas move it.'
 export const radioRangeLine = (near: number, far: number): string => (near >= far - 0.05 ? `about ${near} m` : `${near}–${far} m`)
 export const radioDotLabel = (d: { mine: boolean; label?: string; id: string }): string => (d.mine ? d.label || d.id : d.id)
 export const radioRadarSummary = (n: number, mine: number): string => `${n} ${n === 1 ? 'device' : 'devices'} heard now${mine ? `, ${mine} of them yours` : ''}`
-export const RADIO_RETRIES_NOT_REPORTED = 'This adapter reports no retried frames at all (0 of every frame heard), so retry shares are not shown. The code reads the flag correctly in its tests, so the adapter or its driver may be hiding it: not yet confirmed.'
+export const RADIO_RETRIES_NOT_REPORTED = 'This adapter reports no retried frames, so retry shares are hidden. Its driver may not expose them.'
 
 // Radio · Scan plan: which channels a run visits, how long it stays on each and how often it comes round.
 export const RADIO_SCAN_TITLE = 'Scan plan'
-export const RADIO_SCAN_INTRO = 'A run visits each chosen channel for a short window, then comes round again. More channels or shorter cycles hear more and ask the helper for more windows. The plan also says how long a start runs for, up to 7 days. A new plan takes effect the next time you start listening, and that start asks for your passphrase again.'
+export const RADIO_SCAN_INTRO = 'Each run cycles through the chosen channels, for up to 7 days. More channels or shorter cycles hear more. Changes apply at the next start, which asks for your passphrase.'
 export const RADIO_SCAN_CHANGE = 'Change the plan'
 export const RADIO_SCAN_CLOSE = 'Close'
 export const RADIO_SCAN_CHANNELS = 'Channels to visit'
@@ -362,7 +362,7 @@ export const radioScanTooMany = (max: number): string => `That is more than ${ma
 export const RADIO_SCAN_NO_FIT = 'The windows do not fit in one cycle. Shorten them, choose fewer channels or a longer cycle.'
 
 // Radio · usual positions and changes from them (the stored days, day resolution).
-export const RADIO_RADAR_USUAL_LEGEND = 'Hollow dots are devices usually here that are not heard now, placed by their average over the days kept. They show where things usually are, not where they were at any moment.'
+export const RADIO_RADAR_USUAL_LEGEND = 'Hollow dots: devices usually here but not heard now, at their average spot.'
 export const radioUsualMore = (n: number): string => `${n} ${n === 1 ? 'device is' : 'devices are'} usually here and not heard now.`
 export const RADIO_RADAR_USUAL_SHOW = 'Show them'
 export const RADIO_RADAR_USUAL_HIDE = 'Hide them'
@@ -383,7 +383,7 @@ export function radioTrackSummary(heard: number, spanSeconds: number): string {
 }
 
 export const RADIO_KEEP_TITLE = 'What is kept'
-export const RADIO_KEEP_INTRO = 'Other people’s devices are kept as a one-way code with a kind and a signal band, by the day, for 14 days. Nothing finer is written to disk unless you turn the track on.'
+export const RADIO_KEEP_INTRO = 'Other people\'s devices are kept as a one-way code, kind and signal band, per day, for 14 days. Nothing finer unless you turn the track on.'
 export const RADIO_KEEP_TRACK_LABEL = 'Signal track on disk'
 export const RADIO_KEEP_CHOICES = [
   { value: '0', label: 'Off' },
@@ -391,7 +391,7 @@ export const RADIO_KEEP_CHOICES = [
   { value: '48', label: '48 hours' },
 ]
 export const RADIO_KEEP_OFF_NOTE = 'Off: a track is drawn from memory while listening and is gone when it stops.'
-export const RADIO_KEEP_ON_NOTE = 'On: each device’s signal is kept every cycle, so a track survives a restart. It holds a one-way code, a time and a signal, never an address, and it is deleted when it is older than the time you chose.'
+export const RADIO_KEEP_ON_NOTE = 'On: each device\'s signal is kept every cycle as a one-way code, time and signal, never an address. Deleted after the time you chose.'
 export const RADIO_KEEP_FAILED = 'What is kept could not be read or changed.'
 export const RADIO_KEEP_DROP = 'Delete stored tracks'
 export const RADIO_KEEP_DROPPED = 'The stored tracks are deleted.'
@@ -426,9 +426,9 @@ export const RADIO_LIST_NONE = 'No device in this group.'
 export const radioListMore = (n: number): string => `Show ${n} more`
 export const RADIO_LIST_LESS = 'Show fewer'
 export const RADIO_GUIDE_TITLE = 'How to read this'
-export const RADIO_GUIDE_DIRECTION = 'Which way a device lies is not measured with one adapter, so a dot keeps a steady place on its ring. Only how far is estimated, as a range, from how strong its signal is.'
-export const RADIO_GUIDE_MOTION = 'A dot moves only when the sensor hears the device again: once a cycle, and more often for your own devices between cycles. A phone with its screen off can stay quiet for 10 minutes or more, so its dot stays where it was last heard, faded, and its row says when that was. Moving it a step or two within a room changes its signal less than the signal wobbles, so the dot may not move at all.'
-export const RADIO_LISTEN_MANUAL = 'A run lasts the length the scan plan sets, up to 7 days, then ends by itself. Nothing starts a run on its own. A restart of the service ends one that is going, and this page then offers to resume it, which asks for your passphrase again.'
+export const RADIO_GUIDE_DIRECTION = 'One adapter can\'t tell direction, so a dot keeps its place on the ring. Only distance is estimated, from signal strength.'
+export const RADIO_GUIDE_MOTION = 'A dot moves only when the device is heard again. A phone with its screen off can be silent for 10+ minutes, so its dot fades where last heard. Small moves within a room may not show.'
+export const RADIO_LISTEN_MANUAL = 'A run ends by itself after the planned time (up to 7 days). A service restart ends it; resuming asks for your passphrase.'
 export const RADIO_RESUME_TITLE = 'Listening stopped before its time'
 export const RADIO_RESUME_BUTTON = 'Resume listening'
 export const RADIO_RESUME_DISMISS = 'No, leave it stopped'
@@ -485,7 +485,7 @@ export const RADIO_MARK_NO_NAME = 'Give it a name first.'
 // Find mine: hold the device by the computer and pick it from the strongest.
 export const RADIO_FIND_BUTTON = 'Find my device'
 export const RADIO_FIND_TITLE = 'Find my device'
-export const RADIO_FIND_STEPS = 'Hold your device next to the computer and make it send something: open a web page on it. The strongest devices heard now are listed. Wait for the next reading if yours is not there.'
+export const RADIO_FIND_STEPS = 'Hold your device next to the computer and open a web page on it. The strongest devices heard now are listed.'
 export const RADIO_FIND_NONE = 'Nothing is being heard strongly yet.'
 export const RADIO_FIND_CLOSE = 'Close'
 export const RADIO_FIND_CANDIDATE = 'Strongest now'

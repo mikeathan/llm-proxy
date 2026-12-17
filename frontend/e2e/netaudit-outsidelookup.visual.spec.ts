@@ -64,7 +64,7 @@ for (const view of ['simple', 'advanced'] as const) {
         }
       }
       await more.click()
-      await expect(card.locator('[data-test="toggle-details-text"]')).toContainText('learns your public internet address')
+      await expect(card.locator('[data-test="toggle-details-text"]')).toContainText('sends your public IPv4 address')
       await expectNoSidewaysScroll(page)
       await lookAt(page.getByRole('region', { name: 'Internet view' }), testInfo, `internet-view-${name}-${view}`)
     })

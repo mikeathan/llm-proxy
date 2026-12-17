@@ -1,7 +1,7 @@
 // Settings · Storage & logging · What is stored: the words of the data management card.
 import type { StorageAction } from '../types/storage'
 export const STORAGE_TITLE = 'What is stored'
-export const STORAGE_INFO = 'Everything this service keeps in its data folder, with sizes, grouped by what keeps it. Unrecognised files are listed under Other files. Sizes refresh at most once a minute. Press the (i) on a row to see where it can be removed.'
+export const STORAGE_INFO = 'What this service keeps in its data folder, by owner. Sizes refresh at most once a minute.'
 export const STORAGE_GROUP_SERVICE = 'This service'
 export const STORAGE_GROUP_PEOPLE = 'Your workspaces'
 export const STORAGE_GROUP_OTHER = 'Other files'
@@ -34,7 +34,7 @@ export const storageRecordsLine = (n: number): string => `${n} ${n === 1 ? 'reco
 // Settings · Storage · Backup (plan service-review-backlog, phase 8): one copy of the data folder to download, and a restore from one.
 export const BACKUP_TITLE = 'Backup'
 export const BACKUP_INFO =
-  'A backup holds your settings, models, conversations, memory, dashboards, reminders and stack data. It never holds API keys or your sign-in, so it is safe to keep elsewhere; after restoring on another computer, add the keys again on Models. Logs, run history, downloaded tables and workspace folders are left out: copy those yourself.'
+  'Holds settings, models, conversations, memory, dashboards, reminders and stack data. Never API keys or sign-in; add keys again after restoring. Logs, downloaded tables and workspace folders are not included.'
 export const BACKUP_LEAD = 'A copy of your settings, conversations and memory. API keys and sign-in are never in it.'
 export const BACKUP_DOWNLOAD = 'Download backup'
 export const BACKUP_DOWNLOADING = 'Preparing…'

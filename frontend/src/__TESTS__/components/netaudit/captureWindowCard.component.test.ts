@@ -35,7 +35,7 @@ describe('CaptureWindowCard', () => {
   it('offers the button and says plainly that it is a snapshot', async () => {
     const w = await mountCard()
     expect(w.get('[data-test="capture-listen"]').text()).toContain('Listen for 60 seconds')
-    expect(w.get('[data-test="capture-note"]').text()).toContain('snapshot, not monitoring')
+    expect(w.get('[data-test="capture-note"]').text()).toContain('A snapshot of broadcast frames')
     expect(w.find('[data-test="capture-never"]').exists()).toBe(true)
   })
 

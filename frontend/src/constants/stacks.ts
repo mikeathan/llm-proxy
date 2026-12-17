@@ -6,7 +6,7 @@ export const STACK_LOAD_FAILED = 'The modules could not be read. Check that the 
 export const STACK_SWITCH_FAILED = 'The switch could not be changed. Try again.'
 
 export const STACKS_GROUP_LABEL = 'Stacks'
-export const STACKS_INFO = 'Every stack and whether anything of it is on. A stack with nothing on has no menu entry and no board on the dashboard; open its modules to switch one on.'
+export const STACKS_INFO = 'Each stack and whether any of it is on. A stack with nothing on is hidden from the menu and dashboard.'
 export const STACKS_MODULES_LINK = 'Open its modules'
 export const stackStateLine = (on: number, total: number): string => (on === 0 ? `Off: none of its ${total} modules is on` : `On: ${on} of ${total} modules`)
 
@@ -40,11 +40,11 @@ export const STACK_ALL_OFF_LABEL = 'Switch stack off'
 export const STACK_ALL_LABEL = 'Switch this stack on or off, which switches all of its modules'
 export const stackOffTitle = (title: string): string => `Switch ${title} off?`
 export const STACK_OFF_MESSAGE =
-  'Switches off every module that is on, so the stack stops watching and sending. Your settings and findings are kept; its menu entry and dashboard board are hidden until a module is on again. To bring it back, open Settings → Stacks.'
+  'Switches off every module. Settings and findings are kept; the stack is hidden until a module is on again (Settings → Stacks).'
 export const STACK_OFF_CONFIRM = 'Switch off'
 export const stackOnTitle = (title: string): string => `Switch every ${title} module on?`
 export const STACK_ON_MESSAGE =
-  'Switches on every module that is off, including ones that scan, listen or send. Each module says what it does under About, and a module the Guardrails block stays blocked. Switch them off one by one, or the whole stack at once.'
+  'Switches on every module, including ones that scan, listen or send. Modules blocked by Guardrails stay blocked.'
 export const STACK_ON_CONFIRM = 'Switch stack on'
 export const STACK_IS_OFF_LINE = 'Off: no module of this stack is on. Switch one on below to bring the stack back. This page stays reachable from Settings → Stacks.'
 

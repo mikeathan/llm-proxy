@@ -205,7 +205,7 @@ export const SCAN_WINDOW_OPTIONS: ChoiceOption[] = [
 /** The wording around the vulnerability data: where it comes from, and what a match does and does not say. */
 export const VULN_ATTRIBUTION = "Data from the U.S. National Vulnerability Database (NVD) and CISA's Known Exploited Vulnerabilities catalog. Not endorsed by NIST or CISA."
 export const VULN_NOT_PROOF = 'A match means the software may be affected, not proof that it is: the maker may have fixed it without changing the version number.'
-export const VULN_IMPORT_INTRO = 'If this computer cannot download the data, fetch the file on another computer and pick it here. It is checked before it is used, and nothing in it is shown. Pick the compressed .gz file as NVD publishes it: it is much smaller than the unpacked one.'
+export const VULN_IMPORT_INTRO = 'No internet here? Download the .gz file on another computer and pick it. It is checked before use.'
 /** The two official files an import takes, with where to get each (the same fixed addresses the download uses). */
 export const VULN_IMPORT_FILES: readonly { source: 'nvd' | 'kev'; name: string; where: string }[] = [
   { source: 'nvd', name: 'NVD yearly file', where: 'https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-YEAR.json.gz' },
@@ -225,18 +225,18 @@ export const DEVICES_ACTION_FAILED: Record<DeviceAction, string> = {
   'confirm-gateway': 'The router\'s address could not be confirmed.',
 }
 export const SUGGESTION_DISMISS = 'Not this'
-export const UNNAMED_HINT = 'A name lets the check tell you when a device you know has not been on the network for days. A phone with a private address, or a device with no IPv4 address, is not counted, because that check cannot follow it.'
+export const UNNAMED_HINT = 'Name a device to hear when it has been away for days. Phones with a private address can\'t be followed.'
 export const PRESENCE_LOAD_FAILED = 'The new-device check could not be read.'
 export const PRESENCE_SAVE_FAILED = 'The new-device check could not be changed.'
 export const PRESENCE_HINT = 'Notices a device that was not on the network before and messages you.'
-export const PRESENCE_DETAILS = 'Looks for a device that was not on the network before, and sends you a short message the first time one shows up. It only connects to the networks allowed above; it never looks at what a device sends.'
+export const PRESENCE_DETAILS = 'Messages you the first time a new device appears. It only looks at the networks allowed above, never at what a device sends.'
 export const IPV6_LOAD_FAILED = 'The IPv6 setting could not be read.'
 export const IPV6_HINT = 'Finds devices that only show up over IPv6.'
-export const IPV6_DETAILS = 'Some devices only show up over IPv6. Each look sends one small message to the devices on your network asking them to announce themselves, and lists the ones that answer. It does not scan or connect to anything.'
+export const IPV6_DETAILS = 'Some devices only show up over IPv6. Each look asks devices to announce themselves; nothing is scanned.'
 export const IPV6_FIX_COMMAND = 'sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"'
 export const IPV6_FIX_KEEP_COMMAND = 'echo \'net.ipv4.ping_group_range = 0 2147483647\' | sudo tee /etc/sysctl.d/90-ping-group.conf'
 export const IPV6_PROBLEMS: Record<IPv6DiscoveryProblem, string> = {
-  not_permitted: 'This computer does not let the program send that message (the ping_group_range setting). Run this on the computer, then look again. It also lets other accounts on it send pings.',
+  not_permitted: 'This computer blocks that message (ping_group_range). Run the command shown, then look again. It also lets other accounts ping.',
   unavailable: 'Only a Linux computer can look for IPv6 devices.',
   failed: 'The message could not be sent. Check the server log, then look again.',
 }
@@ -261,7 +261,7 @@ export const UDP_COVERAGE = (scanned: number, total: number, oldest: string): st
   `UDP scan kept for ${scanned} of ${total} ${total === 1 ? 'device' : 'devices'}, the oldest ${oldest}. A device never scanned has not been checked for UDP services.`
 export const DEVICES_BASELINE_NOTE = 'The first look is taken as the normal state: every device found then counts as approved, and only later arrivals are reported.'
 export const GATEWAY_CHANGED_TITLE = 'The router\'s hardware address changed'
-export const GATEWAY_CHANGED_BODY = 'Something else may be answering for the router, which would let it read or change the network\'s traffic. A replaced or reset router does this too. If you know why, confirm it.'
+export const GATEWAY_CHANGED_BODY = 'Something else may be answering as the router, or it was replaced or reset. Confirm only if you know why.'
 export const FORGET_CONFIRM = {
   title: 'Remove this device from the list?',
   message: 'It will come back as a new device if it is still on the network.',
@@ -271,7 +271,7 @@ export const FORGET_CONFIRM = {
 /** Network · Settings · Decoy services: the words the card uses. */
 export const DECOYS_TITLE = 'Decoy services'
 export const SCAN_PROFILES_TITLE = 'Scan types the assistant may use'
-export const SCAN_PROFILES_HINT = 'The scans a chat or an automation can ask for, lightest first. Turning one off stops it everywhere at once. Turning one on asks for your passphrase, because it lets scans send more.'
+export const SCAN_PROFILES_HINT = 'Scans a chat or automation may ask for. Turning one on asks for your passphrase.'
 export const SCAN_PROFILES_LOAD_FAILED = 'The scan types could not be read.'
 export const SCAN_PROFILES_SAVE_FAILED = 'The scan type could not be changed.'
 export const DECOYS_LOAD_FAILED = 'The decoy services could not be read.'
@@ -280,7 +280,7 @@ export const DECOYS_CLEAR_LABEL = 'Clear list'
 export const DECOYS_CLEAR_TITLE = 'Clear the list of connections?'
 export const DECOYS_CLEAR_MESSAGE = 'The list of devices that connected to a decoy is emptied. The decoy services stay as they are, and the next connection is listed and alerted again.'
 export const DECOYS_HINT = 'Fake services that note any device that connects to them.'
-export const DECOYS_DETAILS = 'Fake services on a few unused ports that nothing on your network should ever use. A device that connects to one is probing for services, which is what an intruder or malware does first. They only note who connected; they read a few bytes, throw them away and run nothing. Off until you turn them on, and turning them on asks for your passphrase. A scanner app on your own phone or laptop will also touch them; accept that finding.'
+export const DECOYS_DETAILS = 'Fake services on unused ports. Anything that connects is probing, as intruders and malware do. They note who connected and run nothing. Turning them on asks for your passphrase. Your own scanner app will trigger them too.'
 export const DECOYS_FIREWALL = 'If this computer has a firewall, the ports must be allowed in, or connections never arrive.'
 export const DECOYS_CONNECTIONS_TITLE = 'Connections'
 export const DECOYS_NEEDS_LOOK = 'Needs a look'
@@ -317,7 +317,7 @@ export const SETTINGS_GROUP_COPY: Readonly<Record<NetworkSettingsGroup, { label:
   devices: { label: 'Devices & Wi-Fi', hint: 'What is kept an eye on among the devices: new devices, decoy services, nearby devices and Wi-Fi look-alikes.' },
   router: { label: 'Router', hint: 'What the router tells this computer: its log, the connections it is read for, and a check of its DNS.' },
   outside: { label: 'Outside services', hint: 'Looks that ask a service on the internet. Each stays off until you turn it on here.' },
-  data: { label: 'Downloaded data', hint: 'Tables kept on this computer so a check can run without asking anyone: known flaws, Ubuntu security notices, and who runs each internet address and where it is used (for Traffic).' },
+  data: { label: 'Downloaded data', hint: 'Tables kept here so checks run without asking anyone: known flaws, Ubuntu notices and address owners.' },
   helper: { label: 'Privileged helper', hint: 'The small program that lets this one computer do the few things that need more rights, and the actions it may take.' },
 }
 export const ADVANCED_SETTINGS_TITLE = 'Advanced'
@@ -338,7 +338,7 @@ export const NETWORK_RECENT_TITLE = 'What changed lately'
 export const NETWORK_RECENT_NONE = 'Nothing has changed in the last two weeks.'
 export const NETWORK_AUDITS_TITLE = 'Network audits'
 export const NETWORK_FINDINGS_NEEDS_AUDIT = 'Findings come from a network audit. Set one up and its results appear here.'
-export const NETWORK_TREND_NOTE = 'Counts only, kept for 13 months. Looking never adds scanning: these come from checks that already run.'
+export const NETWORK_TREND_NOTE = 'Counts only, kept 13 months. From checks that already run.'
 export const NETWORK_POINTER_BODY = 'Part of Network: the devices, findings and what changed are on its board; this one runs and schedules the audit.'
 export const NETWORK_POINTER_LINK = 'Open the Network board'
 
@@ -350,43 +350,43 @@ export const SUGGESTION_ACCEPT = 'Use this name'
 /** Devices · Suggest names for devices. */
 export const NAMES_LOAD_FAILED = 'The device names setting could not be read.'
 export const NAMES_HINT = 'Asks devices you have not named what they call themselves.'
-export const NAMES_DETAILS = 'Each look asks a device you have not named what it calls itself: one small question, no more than once a week for a device that answers, and less and less often for one that does not. The answer is only offered to you to confirm.'
+export const NAMES_DETAILS = 'Asks an unnamed device what it calls itself, at most weekly, and offers the answer for you to confirm.'
 export const FOLLOW_UP_HINT = 'Scans a device once, as soon as the new-device check finds it.'
-export const FOLLOW_UP_DETAILS = 'When the new-device check finds a device nobody has approved or named, this runs one ordinary scan of that device alone, so you learn within minutes what it offers (an open Telnet port, a camera stream) instead of at the next nightly audit. The alert gives the count of open ports and what is worth a look; the nightly audit still compares it with the rest. It scans only inside your scan networks, one scan at a time, never the deep check, and no model is involved. Devices with a private hardware address (phones and laptops that change it) are left out, each device is scanned at most once a day, and no more than three an hour. Scans run one at a time, so a nightly audit that starts while one runs is told a scan is already running, as it is during a new-device sweep. It adds scan traffic during the day, so it is off until you turn it on, and turning it on asks for your passphrase. It needs the new-device check on.'
+export const FOLLOW_UP_DETAILS = 'Scans a new, unapproved device once, so you learn within minutes what it offers. Only inside your scan networks, at most once a day per device and three an hour; phones with private addresses are skipped. Needs the new-device check. Turning it on asks for your passphrase.'
 export const FOLLOW_UP_LOAD_FAILED = 'The scan-on-arrival setting could not be read.'
 
 export const ROUTER_LOG_TITLE = 'Router log'
 /** The extra router setting the Phone-home watch needs: the router must log the names devices ask for. */
-export const ROUTER_LOG_DNS_NOTE = 'The Phone-home watch also needs the router to log DNS queries. On an Asuswrt-Merlin router, add the line log-queries to /jffs/configs/dnsmasq.conf.add, set the log level to debug (nvram set log_level=7, then nvram commit), and restart dnsmasq or the router. Other routers: look for "log DNS queries" in the router\'s settings.'
+export const ROUTER_LOG_DNS_NOTE = 'Phone-home also needs the router to log DNS queries. On Asuswrt-Merlin: add log-queries to /jffs/configs/dnsmasq.conf.add, run nvram set log_level=7 and nvram commit, then restart dnsmasq.'
 /** Advanced: how busy the router's DNS log is, so the limit on those lines can be tuned from the real rate. */
 export const routerLogQueriesLine = (read: number, limited: number, peak: number, since: string): string =>
   `DNS lines since ${since}: ${read.toLocaleString('en-US')} read, ${limited.toLocaleString('en-US')} turned away by the limit, ${peak} in the busiest second.`
 export const ROUTER_LOG_LOAD_FAILED = 'The router log setting could not be read.'
 export const ROUTER_LOG_HINT = 'Lets the router tell this computer at once when a device joins.'
-export const ROUTER_LOG_DETAILS = 'Lets your router tell this computer, as it happens, that a device was given an address or joined the Wi-Fi. If the list does not know the device, the presence check looks straight away instead of at its next turn, so a new device is noticed in seconds instead of minutes. It only wakes the check, and a device\'s own host name in the log may be offered as a name suggestion on the Devices card, which you confirm. The log also tells this computer when the router refuses a connection attempt from the internet: only the protocol and the port are counted, as a number for the day (shown on the Overview and the Timeline, never as an alert), and no address and no line of the log is kept. Nothing else from the log is kept, shown or acted on, and the list of devices still comes from this computer\'s own view of the network. Needs the presence check to be on. Off until you turn it on, and turning it on asks for your passphrase. Anything on your network can send a message that looks like the router; at worst that makes the check look early, never more than once a minute, or makes the day\'s count of refused attempts wrong.'
+export const ROUTER_LOG_DETAILS = 'Your router tells this computer when a device joins, so new devices are noticed in seconds. It also counts refused internet attempts per day, by protocol and port only; no address or log line is kept. Needs the presence check. Turning it on asks for your passphrase. A forged message can at most make the check look early or skew the count.'
 export const ROUTER_LOG_NOT_HEARD = 'Nothing has been heard from your router yet. Check the router setting and the redirect below.'
 export const ROUTER_LOG_SETUP_TITLE = 'Point the router at this computer'
 export const ROUTER_LOG_SETUP_STEPS = [
   "In the router's settings, open the system log and set the remote log server to this computer's address (the port stays 514).",
-  'The router can only send to port 514, which the program may not open, so this computer passes it on to a port the program may use. Run the commands below once, on this computer. They are shown, not run for you.',
+  'The router sends to port 514, which this program can\'t open. Run these commands once to forward it. Nothing is run for you.',
 ]
 export const ROUTER_LOG_SETUP_COMMAND = [
   'sudo nft add table ip syslogredirect',
   "sudo nft 'add chain ip syslogredirect prerouting { type nat hook prerouting priority dstnat; policy accept; }'",
   'sudo nft add rule ip syslogredirect prerouting udp dport 514 redirect to :5514',
 ].join('\n')
-export const ROUTER_LOG_SETUP_AFTER = 'These commands last until the next restart. To keep them, add the same table to /etc/nftables.conf and enable the nftables service. To check them, run "sudo nft list ruleset", or listen on port 5514 and see datagrams from the router arrive. To undo, run:'
+export const ROUTER_LOG_SETUP_AFTER = 'These last until restart. To keep them, add the table to /etc/nftables.conf and enable nftables. Check with sudo nft list ruleset. To undo, run:'
 export const ROUTER_LOG_UNDO_COMMAND = 'sudo nft delete table ip syslogredirect'
 
 export const SCAN_CHECKS_HINT = 'Looks for common weak settings, read only.'
-export const SCAN_CHECKS_DETAILS = 'SMBv1, anonymous FTP, a VNC or Redis with no password, exposed NFS shares, expired certificates and a few more. They only read; nothing tries a password and nothing changes on a device.'
+export const SCAN_CHECKS_DETAILS = 'SMBv1, anonymous FTP, VNC or Redis with no password, open NFS shares, expired certificates and more. Read-only: no password is tried.'
 export const SCAN_KNOWN_VULNS_HINT = 'Matches recognised software against publicly known flaws.'
-export const SCAN_KNOWN_VULNS_DETAILS = 'Compares the software the scan recognises with a list of publicly known flaws kept on this computer. A match means it may be affected, not that it is. The list is downloaded in Network → Settings; without it the audit still runs and says this check was skipped.'
+export const SCAN_KNOWN_VULNS_DETAILS = 'Compares recognised software with known flaws kept on this computer. A match means it may be affected. Download the list in Network → Settings.'
 
 // Network → Devices → Internet view: the opt-in look at what the internet can reach.
 export const OUTSIDE_LOOKUP_TITLE = 'Internet view'
 export const OUTSIDE_LOOKUP_HINT = 'Asks an outside service which of your ports it can see open.'
-export const OUTSIDE_LOOKUP_DETAILS = 'Each nightly audit asks your router for its internet address, then sends that address, and nothing else, to an outside scan database. That service learns your public internet address and that it is looked up from a home network. It answers with the ports it has seen open there; its information can be up to a week old, and it can miss a port. Any port it lists is reported as a finding on the router. It works only when your router tells this computer its internet address (UPnP) or you type that address in below, and it says so when it cannot look. It looks at your IPv4 address only: a device with its own public IPv6 address is reachable in other ways this check does not see. Off until you turn it on, and turning it on asks for your passphrase.'
+export const OUTSIDE_LOOKUP_DETAILS = 'Each nightly audit sends your public IPv4 address, and nothing else, to an outside scan database, which reports ports it has seen open there (up to a week old). It can\'t see IPv6. Needs UPnP on the router or the address typed below. Turning it on asks for your passphrase.'
 export const OUTSIDE_LOOKUP_LOAD_FAILED = 'The internet view setting could not be read.'
 export const OUTSIDE_LOOKUP_SAVE_FAILED = 'The internet view setting could not be changed.'
 export const OUTSIDE_LOOKUP_NOT_YET = 'Not looked yet. The next nightly audit makes the first look.'
@@ -416,7 +416,7 @@ export const OUTSIDE_LOOKUP_REASON_OTHER = 'Could not look. Nothing was sent.'
 export const OUTSIDE_LOOKUP_AT_ENTERED = 'at the address you entered'
 export const OUTSIDE_LOOKUP_DIFFERS = "Your router reports a different public address than the one you entered, so the one you entered may be out of date. The router's was used."
 export const OUTSIDE_LOOKUP_ADDRESS_LABEL = 'Your public internet address (optional)'
-export const OUTSIDE_LOOKUP_ADDRESS_HINT = 'Used only when your router does not share it (UPnP is off). Find it on your router\'s status page, often called "WAN IP" or "Internet IP". If your provider changes it, update it here. It is sent to the outside service like the one the router gives.'
+export const OUTSIDE_LOOKUP_ADDRESS_HINT = 'Only needed when the router doesn\'t share it. Find "WAN IP" on the router\'s status page.'
 export const OUTSIDE_LOOKUP_ADDRESS_SAVE = 'Save address'
 export const OUTSIDE_LOOKUP_NEEDS_ADDRESS = ['upnp_off', 'no_address', 'private_address']
 export const OUTSIDE_LOOKUP_URL_LABEL = 'Service address'
@@ -434,7 +434,7 @@ export const DNS_CHECK_RETRY = 'Retry'
 export const DNS_CHECK_INTERNET_OFF = 'internet_off'
 export const DNS_CHECK_INTERNET_OFF_LINE = 'Internet access is off, so nothing could be compared and nothing was sent. Allow "Internet" under "Agent network access" in Settings → Guardrails.'
 export const DNS_CHECK_LAN_OFF = 'lan_off'
-export const DNS_CHECK_LAN_OFF_LINE = 'Local network access is off, so your router could not be asked and nothing was sent. Allow "Local network (LAN)" under "Agent network access" in Settings → Guardrails.'
+export const DNS_CHECK_LAN_OFF_LINE = 'Local network access is off, so nothing was sent. Allow "Local network (LAN)" in Settings → Guardrails.'
 export const DNS_CHECK_SERVER_LABEL = "Router's DNS address"
 export const DNS_CHECK_SERVER_HINT = 'A private address such as 192.168.1.1. Leave empty to use your router (the default gateway). Change it only if your network hands out a different DNS server.'
 export const DNS_CHECK_OPEN_SETTINGS = 'Open the guardrail settings'
@@ -455,7 +455,7 @@ export const DNS_CHECK_LAST_CHECK_WAS = 'The last check was'
 export const DNS_CHECK_MAX_DIFFERENCES = 5
 export const DNS_CHECK_NO_ADDRESS = 'no address'
 export const DNS_CHECK_DIFFERENCES_TITLE = 'Differences'
-export const DNS_CHECK_DIFFERENCES_HINT = 'A difference is not proof of a problem: some names answer differently by place and time. Only a difference that keeps coming back for a name that should not change is worth acting on.'
+export const DNS_CHECK_DIFFERENCES_HINT = 'Some names differ by place and time. Only a repeated difference for a stable name is worth acting on.'
 export const DNS_CHECK_ROUTER_SAID = 'Router:'
 export const DNS_CHECK_OUTSIDE_SAID = 'Outside:'
 export const DNS_CHECK_PARTLY = 'partly differed'
@@ -463,7 +463,7 @@ export const DNS_CHECK_MORE_DIFFERENCES = 'more differences are recorded. The ne
 export const DNS_CHECK_SAVE = 'Save settings'
 export const DNS_CHECK_COPY = 'Copy the results'
 export const DNS_CHECK_FINDING_LABEL = 'Raise a finding when the router keeps disagreeing'
-export const DNS_CHECK_FINDING_HINT = 'When the router gives other addresses than the outside resolver on two checks in a row, the nightly report says so. Switch it on after you have seen the check catch a resolver that lies.'
+export const DNS_CHECK_FINDING_HINT = 'Two mismatches in a row appear in the nightly report.'
 export const DNS_CHECK_COPY_HINT = 'Copies the counts and any differences, to bring back after a week.'
 export const DNS_CHECK_COPIED = 'Copied'
 export const DNS_CHECK_COPY_FAILED = 'Copy failed'
@@ -475,10 +475,10 @@ export const SCAN_UNCONFINED_DETAILS = 'Normally nmap is kept inside its own fol
 export const NEARBY_TITLE = 'Nearby'
 export const NEARBY_SETTINGS_TITLE = 'Nearby devices'
 export const NEARBY_HINT = 'Sends two small questions to the whole network and listens for the answers. Off until you turn it on.'
-export const NEARBY_DETAILS = 'When you check, this computer sends two questions to every device on your network at once: one over mDNS ("which services do you offer?", the way printers and TVs announce themselves) and one over UPnP ("who are you?"). It then listens for about five seconds and reads the answers, and may read a short description page from a device that says where it is. Only the device type, services, port numbers and a cleaned name, maker and model are kept. Nothing else a device sends is stored, and nothing is ever sent to the internet. What a device says is only a claim: a device can say anything, so it is shown as "advertises as". Some routers and access points block these questions, and some devices stay quiet, so a device that does not answer is not gone. Off until you turn it on, and turning it on asks for your passphrase.'
+export const NEARBY_DETAILS = 'Sends two questions to every device at once, one over mDNS and one over UPnP, and listens for five seconds. Keeps only type, services, ports and a cleaned name, maker and model; nothing goes to the internet. Answers are claims, and a silent device is not gone. Turning it on asks for your passphrase.'
 export const NEARBY_CHECK_NOW = 'Check now'
 export const NEARBY_CHECKING = 'Looking…'
-export const NEARBY_OFF_BODY = 'Nearby is off. When it is on, this computer sends two small questions to everything on your network ("which services do you offer?" and "who are you?") and listens for a few seconds for the answers. Nothing is sent while it is off.'
+export const NEARBY_OFF_BODY = 'Off. When on, it sends two questions (mDNS and UPnP) to your network and listens for a few seconds.'
 export const NEARBY_TURN_ON = 'Turn it on in Settings'
 export const NEARBY_NEVER = 'Nearby is on but has not looked yet. Press Check now.'
 export const NEARBY_RUNNING = 'Looking… this takes a few seconds.'
@@ -555,7 +555,7 @@ export const ROUTER_PORTS_SHOWN = 3
 export const ROUTER_FILTER_OPTION = { value: 'router', label: 'Router' }
 export const ROUTER_CARD_TITLE = 'At the router'
 export const ROUTER_CARD_LABEL = 'Refused today'
-export const ROUTER_CARD_NOTE = 'Counted from the router\u2019s own log, which this program cannot check. These are attempts that reached your router from the internet side; if the router sits behind another device, the number says nothing about your public address. It is a figure to watch, never an alert.'
+export const ROUTER_CARD_NOTE = 'From the router\'s own log, which can\'t be verified. Attempts from the internet side; a figure to watch, not an alert.'
 export const ROUTER_CARD_NO_PORTS = 'No port is named yet today.'
 export const ROUTER_STAT_LABEL = 'Refused at the router'
 export const ROUTER_STAT_CAPTION = 'attempts from the internet today'
@@ -581,8 +581,8 @@ export const UBUNTU_CLEAR_FAILED = 'The Ubuntu security data could not be delete
 export const UBUNTU_UNSUPPORTED = 'This computer is not running Ubuntu, so there are no security notices to compare its packages with.'
 export const UBUNTU_EMPTY = 'Not downloaded yet. With it, the audit can say which installed packages are behind a security fix.'
 export const UBUNTU_SIZE = 'One download of about 1.3 MB from security-metadata.canonical.com, only when you press Update.'
-export const UBUNTU_NOTE = 'Fixes that only an Ubuntu Pro subscription installs are not counted, so a package can be behind a fix this list does not show. A flaw that CISA lists as exploited makes the finding high.'
-export const UBUNTU_ATTRIBUTION = 'Security notices © Canonical Ltd., from security-metadata.canonical.com. Canonical states no licence for this data; it is fetched once, kept on this computer and never sent anywhere.'
+export const UBUNTU_NOTE = 'Fixes only Ubuntu Pro installs are not counted. A flaw CISA lists as exploited makes a finding high.'
+export const UBUNTU_ATTRIBUTION = 'Security notices © Canonical Ltd. (security-metadata.canonical.com), kept on this computer and never sent on.'
 export const UBUNTU_OLD_DAYS = 14
 export const UBUNTU_OLD_NOTE = 'This data is more than two weeks old, so newer fixes are missing. Update it.'
 
@@ -600,10 +600,10 @@ export const KNOWN_BAD_TITLE = 'Known-bad names'
 export const KNOWN_BAD_LOAD_FAILED = 'The known-bad names could not be read.'
 export const KNOWN_BAD_SAVE_FAILED = 'The address could not be saved.'
 export const KNOWN_BAD_DOWNLOAD_FAILED = 'The list could not be downloaded.'
-export const KNOWN_BAD_INTRO = 'Compares the names your devices ask for with abuse.ch\u2019s list of hosts that serve malware. The comparison happens on this computer; nothing a device asked for is sent anywhere. It needs a free abuse.ch account.'
+export const KNOWN_BAD_INTRO = 'Matches the names your devices look up against abuse.ch\'s malware host list, on this computer. Needs a free abuse.ch account.'
 export const KNOWN_BAD_LINK_LABEL = 'Get your list address at abuse.ch'
 export const KNOWN_BAD_LINK_URL = 'https://urlhaus.abuse.ch/api/'
-export const KNOWN_BAD_HOWTO = 'Sign in at abuse.ch, create an Auth-Key in your profile, then open the URLhaus API page while signed in. In the section "host file (domains only)" copy the address of the file. Paste it below. It contains your key, so it is kept encrypted and is never shown again.'
+export const KNOWN_BAD_HOWTO = 'Sign in at abuse.ch, create an Auth-Key, open the URLhaus API page and copy the "host file (domains only)" address. Paste it below; it is stored encrypted.'
 export const KNOWN_BAD_ADDRESS_LABEL = 'List address (from abuse.ch)'
 export const KNOWN_BAD_ADDRESS_HINT = 'An https address on abuse.ch. Saving it asks for your passphrase.'
 export const KNOWN_BAD_ADDRESS_SAVED = 'An address is saved.'
@@ -616,7 +616,7 @@ export const KNOWN_BAD_SWITCH_NOTE = 'The comparison is off until you switch it 
 export const WIFI_TITLE = 'Wi-Fi look-alikes'
 export const WIFI_LOAD_FAILED = 'The Wi-Fi look-alikes setting could not be read.'
 export const WIFI_HINT = 'Tells you when an access point uses your network\u2019s name from an address you have not confirmed, which is how a fake copy of your Wi-Fi catches devices.'
-export const WIFI_DETAILS = 'It reads the list of networks this computer\u2019s own NetworkManager already hears, in a sandbox that cannot use the network, and, when the Radio stack is on, what Radio heard broadcasting your names. It never scans, connects or sends anything. This is the one list of your networks: Radio reads the names and the access points you confirm here. Only your own network\u2019s name and addresses are kept; other people\u2019s networks are not.'
+export const WIFI_DETAILS = 'Reads the networks this computer\'s NetworkManager already hears, and what Radio heard under your names. It never scans or sends. Only your own networks are kept.'
 export const WIFI_STEPS = [
   'Type your Wi-Fi network\u2019s name exactly as it appears on your devices, and add it.',
   'Press Look now. Every access point that uses the name is listed with its address.',
@@ -641,7 +641,7 @@ export const wifiSeenLine = (signal: number, security: string): string => `${sig
 export const HELPER_TITLE = 'Privileged helper'
 export const HELPER_LOAD_FAILED = 'The privileged helper could not be read.'
 export const HELPER_SAVE_FAILED = 'The change could not be saved.'
-export const HELPER_WHAT = 'UDP scans and OS detection need a raw-packet permission the service deliberately does not have. A small separate helper, installed by you, runs just those scans for the service and nothing else.'
+export const HELPER_WHAT = 'UDP scans and OS detection need raw-packet permission the service doesn\'t have. A small helper you install runs just those.'
 export const HELPER_NOT_INSTALLED = 'The helper is not installed on this computer.'
 export const HELPER_INSTALL_STEP = 'To install it, run this on the computer that runs this app:'
 export const HELPER_HELP = 'Details: docs/service_setup.md, "Privileged helper". The helper stays off until you turn an action on here.'
@@ -683,7 +683,7 @@ export const CAPTURE_BUTTON = 'Listen for 60 seconds'
 export const CAPTURE_RUNNING = 'Listening. This takes up to a minute.'
 export const CAPTURE_FAILED = 'The listen could not be run.'
 export const CAPTURE_PASSPHRASE_NOTE = 'Asks for your passphrase each time.'
-export const CAPTURE_SNAPSHOT_NOTE = 'This is a snapshot, not monitoring. It counts the broadcast and multicast frames this computer receives on its own link (address announcements, DHCP, device discovery). It sees nothing sent privately between other devices, and on Wi-Fi it cannot see their traffic at all. It sends nothing and keeps the first 64 bytes of each frame at most.'
+export const CAPTURE_SNAPSHOT_NOTE = 'A snapshot of broadcast frames on this computer\'s link. It can\'t see other devices\' private traffic, sends nothing and keeps at most 64 bytes per frame.'
 export const CAPTURE_NEVER = 'No frames yet. Press the button to listen once.'
 export const CAPTURE_STOPPED: Readonly<Record<string, string>> = {
   window: 'Ran the full time.',
@@ -706,7 +706,7 @@ export const CAPTURE_COPIES = (n: number): string => `${n} of them copies of the
 /** The note on a device the router has not heard ask for a name: a fact with its harmless reasons, not a finding to accept. */
 export const DEVICE_DNS_TAG = 'Not heard on router DNS'
 export const DEVICE_DNS_NOTE =
-  'The router has not heard this device ask it for a name in a day. A phone with Private DNS, a browser with secure DNS or a Chromecast does this on purpose, and so does a device the router does not log. It is only worth a look if this device should be using the router.'
+  'No lookups through the router for a day. Normal for Private DNS or secure-DNS browsers; worth a look otherwise.'
 
 // Network · Traffic: a look at this computer's own traffic for up to 60 seconds (the helper's capture_host, Constitution I.13).
 export const TRAFFIC_TITLE = 'Traffic on this computer'
@@ -717,7 +717,7 @@ export const TRAFFIC_FAILED = 'The look could not be run.'
 export const TRAFFIC_PASSPHRASE_NOTE = 'Asks for your passphrase each time.'
 export const TRAFFIC_LOAD_FAILED = 'The last look could not be read.'
 export const TRAFFIC_PRIVACY_NOTE =
-  'This shows only the traffic to and from this computer. Names come from DNS answers and from the server name in a TLS handshake, and any device can make one up, so treat a name as a hint. Who runs a server, and the city it is used in, come from two public tables kept on this computer; a city is approximate. A route trace sends small probes towards one address and only when you press for it. Nothing in the traffic is kept except these totals.'
+  'This computer\'s traffic only. Names are hints (any device can fake one); places are approximate. Only totals are kept.'
 export const TRAFFIC_UNSUPPORTED = 'This computer cannot listen to its own traffic: the privileged helper needs Linux with systemd.'
 export const TRAFFIC_NOT_INSTALLED = 'The privileged helper is not installed on this computer. Settings shows the one command that installs it.'
 export const TRAFFIC_NOT_READY = (why: string): string => `The privileged helper is not ready: ${why}`
@@ -774,8 +774,8 @@ export const TRAFFIC_STATUS_UNKNOWN = 'The state of the privileged helper could 
 export const TRAFFIC_FOLLOW_INTERVAL_MS = 3000
 
 /** The deep check dialog's lines about the closer TLS look (testssl.sh); the dialog must say what will really be sent (Constitution II.3). */
-export const DEEP_TLS_NMAP = 'On a service that speaks TLS: open about 60 connections in a row to list the TLS versions and ciphers it accepts. A fragile device can slow down or restart under that.'
-export const DEEP_TLS_TESTSSL = 'On a service that speaks TLS (at most 3): testssl.sh opens a few hundred connections in a row, a minute or two for each, to list the TLS versions and weak ciphers it accepts. A fragile device can slow down or restart under that.'
+export const DEEP_TLS_NMAP = 'TLS services: about 60 connections to list versions and ciphers. Fragile devices may slow or restart.'
+export const DEEP_TLS_TESTSSL = 'TLS services (up to 3): testssl.sh makes a few hundred connections, a minute or two each. Fragile devices may slow or restart.'
 export const DEEP_INSTALL_HINT = 'testssl.sh is not installed. It is optional and gives a closer look at encryption. To install it, run:'
 
 /** "Check again": one finding's own check run again on its device. */
@@ -793,7 +793,7 @@ export const FINDING_CAME_BACK_MANY = 'It has come back {n} times after going aw
 
 /** Footprint: what is visible about the operator's own domains and email addresses outside the network. */
 export const FOOTPRINT_TITLE = 'Your domains and email addresses'
-export const FOOTPRINT_INTRO = 'Watch a domain for new certificates, its expiry date and its mail-protection records, and an email address for known data breaches. Each look asks an outside service, only after you turn that service on below. Nothing here scans your network.'
+export const FOOTPRINT_INTRO = 'Watch a domain\'s certificates, expiry and mail records, and an email address for breaches. Each check uses an outside service you turn on below.'
 export const FOOTPRINT_LOAD_FAILED = 'The footprint could not be read.'
 export const FOOTPRINT_SAVE_FAILED = 'The change could not be saved.'
 export const FOOTPRINT_CHECK_FAILED = 'It could not be checked.'
@@ -850,7 +850,7 @@ export const STANDING_TREND_WORDS: Record<'better' | 'worse' | 'same', string> =
 
 /** Who runs the servers the traffic went to: a public table of address ranges, downloaded once and looked up on this computer. */
 export const DESTINATION_DATA_TITLE = 'Who runs each internet address'
-export const DESTINATION_DATA_INTRO = 'Used by Network \u2192 Traffic: names the company behind each internet address and each router of a route trace (Cloudflare, your provider), and the country the address is registered in. The table is downloaded once; every lookup happens on this computer, so none of your destinations is sent anywhere.'
+export const DESTINATION_DATA_INTRO = 'Names who runs each internet address and the country it\'s registered in, for Traffic. Downloaded once; lookups stay on this computer.'
 export const DESTINATION_DATA_NEEDS = 'Not downloaded yet. Until it is, internet addresses show without an operator or country.'
 export const DESTINATION_DATA_SOURCE = (source: string): string => `Downloading asks ${source} for two files of address ranges (about 11 MB). It learns this computer\u2019s address and nothing about your traffic. It needs your passphrase.`
 export const DESTINATION_DATA_HELD = (ranges: string, when: string): string => `${ranges} address ranges, downloaded ${when}.`
@@ -866,10 +866,10 @@ export const DESTINATION_DATA_OLD = (months: number): string => `This table is a
 export const DESTINATION_DATA_ACCURACY = 'The table says who an address is registered to, not where the machine stands: a company that serves from many countries shows one.'
 /** The optional table of cities: large, kept on disk and searched there, so it costs disk and one download, not memory. */
 export const DESTINATION_PLACES_TITLE = 'Where each internet address is used (optional)'
-export const DESTINATION_PLACES_INTRO = 'Used by Network \u2192 Traffic: puts each internet address that has an operator, and each router of a route trace, in a city, and draws them on the map. Needs the table above. About 86 MB to download; it is kept on disk and searched there, so it uses almost no memory. Every lookup happens on this computer.'
+export const DESTINATION_PLACES_INTRO = 'Places addresses in a city on the Traffic map. Needs the table above. About 86 MB; lookups stay on this computer.'
 export const DESTINATION_PLACES_NEEDS = 'Not downloaded yet. Until it is, addresses show the country they are registered in, and there is no map.'
 export const DESTINATION_PLACES_SOURCE = (source: string): string => `Downloading asks ${source} for one file (about 86 MB). It learns this computer\u2019s address and nothing about your traffic. It needs your passphrase.`
-export const DESTINATION_PLACES_ACCURACY = 'The city is where the table says an address is used, and it is approximate: a company\u2019s servers often show the city of the hub that serves them, not the machine.'
+export const DESTINATION_PLACES_ACCURACY = 'Cities are approximate: servers often show their hub\'s city, not the machine\'s.'
 export const DESTINATION_PLACES_CREDIT = 'IP geolocation by DB-IP (db-ip.com), CC BY 4.0.'
 export const DESTINATION_PLACES_LOAD_FAILED = 'The table of cities could not be read.'
 /** What each table's card says, so one card draws both. The held line is the same for both. */
@@ -890,7 +890,7 @@ export const TRAFFIC_CONVERSATIONS_TITLE = 'Every conversation'
 export const TRAFFIC_WHERE_OWNERS = 'By network operator'
 export const TRAFFIC_WHERE_COUNTRIES = 'By country'
 export const TRAFFIC_WHERE_UNKNOWN = 'Not in the table'
-export const TRAFFIC_WHERE_NO_TABLE = 'This look was made without the table of address owners. Download it in Settings \u2192 Downloaded data, then listen again to see which companies and countries the traffic went to.'
+export const TRAFFIC_WHERE_NO_TABLE = 'Made without the address-owner table. Download it in Settings → Downloaded data, then listen again.'
 export const TRAFFIC_WHERE_NOTHING = 'No internet address in this look is in the table.'
 export const TRAFFIC_WHERE_OF_INTERNET = 'Shares are of the traffic to the internet.'
 export const TRAFFIC_OWNER_LINE = (name: string, country: string): string => [name, country].filter(Boolean).join(' \u00b7 ')
@@ -950,7 +950,7 @@ export const ROUTE_TITLE = 'Route from this computer'
 export const ROUTE_BUTTON = 'Trace the route'
 export const ROUTE_AGAIN = 'Trace again'
 export const ROUTE_RUNNING = 'Tracing. Each step takes up to three seconds.'
-export const ROUTE_EXPLAIN = 'Sends a few small probes towards this address, each allowed one more step than the last, and shows which router answered at each step. Asks for your passphrase.'
+export const ROUTE_EXPLAIN = 'Sends a few probes toward this address and shows the router at each step. Asks for your passphrase.'
 export const ROUTE_UNSUPPORTED = 'A route trace needs Linux; this computer cannot send the probes without privilege.'
 export const ROUTE_LOAD_FAILED = 'The route traces could not be read.'
 export const ROUTE_START_FAILED = 'The route trace could not be started.'
@@ -1022,7 +1022,7 @@ export const LOOKUPS_FLAG_HELP: Readonly<Record<'new_place' | 'beaconing' | 'kno
   around_dns: 'It is online but asks your router for nothing.',
 }
 
-export const ROUTER_CONN_INTRO = 'Reads the router’s own list of open connections, once, when you press. It shows which device on this network connected to which place on the internet, with who runs it and where it is. It does not say how much was sent: the router does not count that.'
+export const ROUTER_CONN_INTRO = 'Reads the router\'s open connections once, when you press: which device talked to which internet place. It can\'t show amounts.'
 export const ROUTER_CONN_LOAD_FAILED = 'The router setup could not be read.'
 export const ROUTER_CONN_FAILED = 'The router could not be read.'
 export const ROUTER_CONN_STEPS: Readonly<Record<'target' | 'key' | 'trust' | 'ready', string>> = {
@@ -1037,11 +1037,11 @@ export const ROUTER_CONN_USER = 'Router user'
 export const ROUTER_CONN_USER_HINT = 'The account you sign in to the router with.'
 export const ROUTER_CONN_SAVE = 'Save'
 export const ROUTER_CONN_KEY = 'Private key'
-export const ROUTER_CONN_KEY_HINT = 'Make one just for this: ssh-keygen -t ed25519 -N "" -f router_key. Paste the contents of router_key here, and the contents of router_key.pub into the router’s Authorized Keys (Administration, System, with SSH on for the local network only). The key is stored encrypted and never shown again.'
+export const ROUTER_CONN_KEY_HINT = 'Make one: ssh-keygen -t ed25519 -N "" -f router_key. Paste router_key here and router_key.pub into the router\'s Authorized Keys. Stored encrypted.'
 export const ROUTER_CONN_KEY_SAVE = 'Save the key'
 export const ROUTER_CONN_KEY_REMOVE = 'Remove the key'
 export const ROUTER_CONN_CHECK = 'Check the router’s key'
-export const ROUTER_CONN_CHECK_HINT = 'Asks the router for its SSH key without signing in. Compare the fingerprint with the one the router shows (on Asus routers, in the SSH settings) before you trust it.'
+export const ROUTER_CONN_CHECK_HINT = 'Fetches the router\'s SSH key without signing in. Compare its fingerprint with the router\'s before trusting it.'
 export const ROUTER_CONN_FINGERPRINT = (fp: string): string => `The router says its key is ${fp}`
 export const ROUTER_CONN_TRUST = 'Trust this key'
 export const ROUTER_CONN_TRUSTED = (fp: string): string => `Trusted router key ${fp}. A router that shows another key is refused.`

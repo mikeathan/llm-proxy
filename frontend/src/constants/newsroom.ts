@@ -507,7 +507,7 @@ export const WEATHER_CONDITIONS: Record<string, string> = {
 }
 export const WEATHER_CONDITION_UNKNOWN = 'Not known'
 export const EDITION_SEND_LABEL = 'Send a short summary to Telegram'
-export const EDITION_SEND_HINT = 'A short, phone-sized version: top stories and home counts, never reminders, device names or addresses. Needs a Telegram connector; the link is included only over https.'
+export const EDITION_SEND_HINT = 'A short phone version: top stories and home counts, never reminders or device details. Needs a Telegram connector.'
 export const DAY_BLOCK_LABEL = 'Your day'
 export const dayHeading = (tomorrow: boolean): string => (tomorrow ? 'Tomorrow' : 'Today')
 export const DAY_NONE = 'Nothing set for the day.'

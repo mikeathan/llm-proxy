@@ -206,7 +206,7 @@ const handleWipeout = async () => {
             <div class="min-w-0">
               <p class="switch-title">Sandboxing master</p>
               <p class="switch-copy">
-                Persistent-terminal runtime switch. Off = agent commands run one-shot (no session state) and startup logs a warning; the service still boots. The switches below are the containment switches that gate agent work.
+                Keeps agent terminals running between commands. Off, each command runs on its own.
               </p>
             </div>
             <BaseToggle :model-value="draft.enabled" label="Sandboxing master" hide-label @update:model-value="toggleMaster" />
@@ -214,7 +214,7 @@ const handleWipeout = async () => {
 
           <div v-if="!draft.enabled || !draft.functional" class="py-3">
             <Callout v-if="!draft.enabled" tone="warning" title="Persistent terminals disabled">
-              Agent terminal commands fall back to one-shot execution without session state. The filesystem and network switches below still apply — turn the master back on for full agentic execution.
+              Each agent command runs on its own. The file and network switches below still apply.
             </Callout>
             <Callout v-else tone="error" title="Terminal provider error">
               The terminal provider failed to start, so single-shot execution is used. Check the app log in Activity.
@@ -225,7 +225,7 @@ const handleWipeout = async () => {
             <div class="min-w-0">
               <p class="switch-title">Confine agent files to workspaces</p>
               <p class="switch-copy">
-                On (default): on Linux, agent processes are kernel-confined to their workspace files (workspace↔workspace isolation; host secrets unreadable). On macOS/dev no OS jail is active yet — production there uses the dedicated-user launchd deployment. Applies on restart.
+                On Linux, agents can only read and write their own workspace. Not enforced on macOS. Applies on restart.
               </p>
               <StatusTag class="mt-2" :state="filesystemState" :label="`Effective: ${filesystemPill}`" />
             </div>
@@ -236,8 +236,7 @@ const handleWipeout = async () => {
             <div class="min-w-0">
               <p class="switch-title">Allow agent network <span class="ml-2 font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted">Host master</span></p>
               <p class="switch-copy">
-                Off = network-capable agent tools stop everywhere (fetch/scan/search/connector sends; inbound receipt unaffected). On = permitted; scope is granted per workspace / automation.
-                Terminal processes are not yet OS-blocked on every host — enable the egress proxy for domain-level filtering and keep untrusted workspaces restricted.
+                Off stops every agent network tool. On allows what each workspace or automation is granted. Terminal programs aren't blocked on every system; use the egress proxy to filter them.
               </p>
               <StatusTag class="mt-2" :state="networkState" :label="`Effective: ${networkPill}`" />
             </div>
@@ -248,7 +247,7 @@ const handleWipeout = async () => {
             <div class="min-w-0">
               <p class="switch-title">Let programs use Unix sockets</p>
               <p class="switch-copy">
-                Off (default): the programs agents run are refused Unix sockets, because the file jail cannot control them: a program could otherwise reach the system D-Bus or a control socket. Turn it on only if something you need breaks with “permission denied” (tmux, an ssh ControlMaster, Playwright or Chromium, a Docker or D-Bus client, Python multiprocessing). Applies on restart.
+                Off blocks them, since they could reach system services. Turn on only if a tool fails with “permission denied” (tmux, Chromium, Docker). Applies on restart.
               </p>
               <StatusTag class="mt-2" :state="unixSocketsState" :label="`Effective: ${unixSocketsPill}`" />
             </div>
@@ -258,8 +257,7 @@ const handleWipeout = async () => {
           <!-- Migration banner: key absent = undecided (legacy allowed) -->
           <div v-if="draft.enabled && !networkDecided" class="py-3">
             <Callout tone="warning" title="Agent network is unrestricted (legacy default)">
-              This install predates the network switch. Until you choose, any workspace or automation the guardrails permit can use the network.
-              Restricting is recommended — you can turn the host switch back on here at any time; per-workspace and per-automation grants only apply while it is on.
+              Until you choose, any workspace or automation the guardrails permit can use the network. Restricting is recommended; you can change it later.
               <template #actions>
                 <BaseButton variant="primary" size="sm" @click="restrictNetwork">Restrict network</BaseButton>
                 <BaseButton variant="secondary" size="sm" @click="keepNetworkAllowed">Keep allowed</BaseButton>
@@ -270,7 +268,7 @@ const handleWipeout = async () => {
           <div class="pt-3">
             <FormField
               label="Egress proxy port"
-              hint="0 = off. When set, agent network traffic goes through a local proxy that enforces the domain policy (egress_allow_domains / egress_deny_domains in settings.yml). Applies on restart."
+              hint="0 is off. Otherwise agent traffic goes through a local proxy that applies your allowed and denied domains. Applies on restart."
             >
               <template #default="{ id, describedBy }">
                 <input
@@ -295,13 +293,13 @@ const handleWipeout = async () => {
         <p class="m-0 max-w-[72ch] text-[length:var(--text-small)] text-secondary">
           Max memory <span class="font-mono tabular-nums text-primary">{{ draft.max_memory_mb }} MB</span> (informational) · max storage
           <span class="font-mono tabular-nums text-primary">{{ draft.max_storage_gb }} GB</span> per workspace.
-          Storage is enforced as best-effort accounting before shell execution (not a hard quota). Memory is deployment-level: the Linux service unit caps the whole service (MemoryMax/MemoryHigh in docs/services); macOS cannot cap per-process memory (measured) — nothing in-process enforces it yet.
+          Storage is checked before each command, not a hard quota. Memory is capped by the service unit on Linux, not by the app.
         </p>
       </Panel>
 
       <Panel v-show="inSecurity" title="Effective enforcement">
         <p class="mb-3 mt-0 max-w-[72ch] text-[length:var(--text-small)] text-muted">
-          What the running host actually enforces, next to the policy above. A surface reported "off" with a reason means the requested enforcement is not active on this host — downgrades are never silent.
+          What this computer actually enforces. "Off" with a reason means a setting above is not in effect here.
         </p>
         <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[length:var(--text-small)]">
           <template v-for="row in effectiveRows" :key="row.key">
@@ -315,7 +313,7 @@ const handleWipeout = async () => {
 
       <Panel v-show="inLimits" title="Reset controls">
         <p class="mb-3 mt-0 max-w-[72ch] text-[length:var(--text-small)] text-muted">
-          Clear runtime state or reset configuration and secrets to factory defaults. Operates on a fixed allowlist of paths — the orchestrator database, templates and workspaces are never touched, except by a wipeout.
+          Clearing and factory reset leave the database, templates and workspaces alone. Wipeout removes everything.
         </p>
         <div class="flex flex-wrap gap-2">
           <BaseButton variant="secondary" :disabled="isResetting" @click="handleClearRuntimeData">Clear runtime data</BaseButton>

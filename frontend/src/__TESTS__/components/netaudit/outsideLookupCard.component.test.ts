@@ -45,7 +45,7 @@ describe('OutsideLookupCard', () => {
   it('tells the person, before they switch it on, that the outside service learns the public address', async () => {
     const w = await mountCard()
     await w.get('[data-test="toggle-details"]').trigger('click')
-    expect(w.get('[data-test="toggle-details-text"]').text()).toContain('learns your public internet address')
+    expect(w.get('[data-test="toggle-details-text"]').text()).toContain('sends your public IPv4 address')
     w.unmount()
   })
 
@@ -131,7 +131,7 @@ describe('OutsideLookupCard', () => {
       service.outsideLookup.mockResolvedValue(state({ enabled: true }, { outcome: 'cannot_look', reason: 'upnp_off' }))
       const w = await mountCard()
       expect(w.find('[data-test="outside-lookup-address"]').exists()).toBe(true)
-      expect(w.text()).toContain('Used only when your router does not share it')
+      expect(w.text()).toContain('Only needed when the router doesn\'t share it')
       w.unmount()
     })
 
