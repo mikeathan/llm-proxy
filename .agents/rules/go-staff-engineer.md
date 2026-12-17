@@ -25,6 +25,22 @@ description: Staff-level Go backend and agentic workflow engineering guide optim
 -   Domain contains no framework, HTTP, SQL or LLM code.
 -   Prefer events over tight orchestration.
 
+## Domain-Driven Design (mandatory for new features and new packages)
+
+-   Model each new feature as a bounded context: one package under `internal/core/<context>/` that owns its own
+    vocabulary (the ubiquitous language: name types, methods and errors in the terms the SPEC uses).
+-   Aggregate roots enforce invariants: state changes only through the root's methods, never by writing fields from
+    outside; a method either leaves the aggregate valid or returns a typed error.
+-   Value objects are immutable and compared by value; validate in the constructor so an invalid one cannot exist.
+-   Repositories persist whole aggregates behind an interface the domain package defines; the SQL, file or HTTP
+    implementation lives at the edge (`platform/` or the transport layer), never in the domain.
+-   Domain events record completed business actions in the past tense; publish them through the event bus, and keep
+    other contexts reacting to events or calling a small interface, never importing each other's internals.
+-   Application services orchestrate (load, call the aggregate, save, publish); they hold no business rules.
+-   DTOs and wire types stay in transport; map to domain types at the boundary.
+-   Existing packages that are not DDD-shaped are not rewritten as a side effect of a task; move them toward this shape
+    only when a plan says so, and never make a new feature depend on their internals.
+
 ## Context
 
 -   `context.Context` is the first parameter.
