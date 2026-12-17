@@ -25,4 +25,17 @@ describe('FollowUpService', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 409, text: async () => '{"error":"that follow-up has already run or was cancelled"}' }))
     await expect(FollowUpService.cancel('fu-1')).rejects.toThrow('already run')
   })
+
+  it('deletes a finished one by id and clears the finished, saying how many', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 204 })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ cleared: 3 }) })
+    vi.stubGlobal('fetch', fetchMock)
+    await FollowUpService.remove('fu-1')
+    expect(await FollowUpService.clearFinished()).toBe(3)
+    expect(fetchMock.mock.calls[0]![0]).toBe('/admin/api/followups/fu-1')
+    expect(fetchMock.mock.calls[0]![1].method).toBe('DELETE')
+    expect(fetchMock.mock.calls[1]![0]).toBe('/admin/api/followups/clear-finished')
+    expect(fetchMock.mock.calls[1]![1].method).toBe('POST')
+  })
 })

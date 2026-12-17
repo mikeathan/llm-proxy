@@ -1,9 +1,9 @@
 ---
 id: SPEC-011
 title: Reminders
-version: "1.13"
+version: "1.14"
 status: stable
-last_updated: 2026-12-13
+last_updated: 2026-12-17
 constitution_references: [II.2, II.14, V]
 related_specs: [SPEC-009, SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.14 (2026-12-17)** — **Clearing up: follow-ups can be deleted, the history cleared; a follow-up run does not message the owner itself.** (a) A finished follow-up (done, failed, missed, cancelled) is deleted with `DELETE /admin/api/followups/{id}` (204; a waiting or running one is 409 "cancel it first"; 404 unknown), and every finished one at once with `POST /admin/api/followups/clear-finished` → `{cleared}`; the waiting and running ones stay. (b) `POST /admin/api/reminders/clear-history` → `{cleared}` deletes every finished reminder (done, missed, failed, and the cancelled ones nothing shows); the scheduled and paused stay. Finished reminders are still never removed on their own. (c) A follow-up run is never given `notify_user` (beside `schedule_followup`): the service sends its answer to the owner, so a run that also messaged the owner sent twice or was stopped by the approval guardrail and reported that as its answer; its framing says the reply is sent for it. A goal's check is not given `notify_user` either: the service decides when the owner is told (§2.12). (d) The Reminders page shows the waiting follow-ups and folds the finished ones under **Finished · N** (open when nothing waits) with **Clear finished**; a follow-up's note is drawn small and folded to two lines and its answer is model markdown drawn through the safe renderer, folded with **Show more**; Cancel, Delete, Clear finished and **Clear history** (on History) ask first. Rows are two columns from `sm` up (text | status and actions). The follow-up list is one shared poller for the page and the dashboard card, and a refresh that fails keeps the list it had. (e) The reminders table has an index on `event_at`, which the app-wide events poll filters on. Tests: `followup/service_test.go`, `followup_handlers_test.go`, `prompts/followup_task_test.go`, `stacks/reminders` `store_test.go` and `stack_test.go`, `FollowUpRow`, `Reminders`, `useFollowUps`, the services, `e2e/reminders.visual.spec.ts`.
 - **1.13 (2026-12-13)** — **Make this a goal, from a chat.** The assistant composer's **Goal** button (the + menu on a phone) asks `POST …/goal-draft` (SPEC-007 1.32) and opens the Reminders page with the new-goal form's first box filled with the owner's first words in that chat and the chat's workspace (`?goal=<key>`; the words wait in a one-shot store and the key leaves the address once taken). Nothing is started until the owner presses Start goal. A goal made this way has the workspace's unattended grants like any other, not the chat's tool list. No new field or route on the goals API.
 - **1.12 (2026-12-13)** — **Standing goals (ADR-0143).** An outcome the owner states once, worked at over days. §2.12; the API in §4. A goal is a record in `goals.json` with a bounded journal; its timer is a `goal-<id>` ref in the stack, routed by prefix in `followUpPort.Fire`. New tools `propose_goal` (attended chat) and `report_goal_progress` (a goal's own run only); the Reminders page has a Goals section. Tests: `core/goals`, `goaltool`, `goal_handlers_test.go`, `app/goals_test.go`, `GoalsPanel.component.test.ts`.
 - **1.11 (2026-12-12)** — **A failed follow-up says why.** A run that ends in error keeps its error on the record's `note` (one line, at most 300 characters), shown on the Reminders page (two lines, the whole text on hover) and in the notice to the owner. The notice has a 30-second deadline and a send that fails is logged. A follow-up for a workspace that does not exist is refused when it is made (`invalid follow-up`), not when the timer fires. Finished follow-ups are kept 20 per workspace (unchanged). No new route or field.
@@ -158,7 +159,8 @@ timezone validated at save (400).
 
 `GET /admin/api/reminders` → `{open: [...], recent: [...]}` (open includes paused), `POST /admin/api/reminders` (create),
 `PUT /admin/api/reminders/{id}` (edit / reschedule), `POST /admin/api/reminders/{id}/pause|resume|skip` and
-`GET /admin/api/reminders/events?after=<ms>` (the outcomes after a cursor, §Changelog 1.6) and
+`GET /admin/api/reminders/events?after=<ms>` (the outcomes after a cursor, §Changelog 1.6),
+`POST /admin/api/reminders/clear-history` (every finished reminder, §Changelog 1.14) and
 `DELETE /admin/api/reminders/{id}` (see [api-reference](../api-reference.md#reminders-api)). The Settings page edits
 `reminders` through `PUT /admin/api/config`; the Overview page summarises the list and the Reminders page manages it.
 

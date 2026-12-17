@@ -481,6 +481,8 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Get("/admin/api/attention/held", hs.Attention.Held, jsonMethodNotAllowed)
 	router.Post("/admin/api/followups/{id}/cancel", hs.FollowUps.Cancel, jsonMethodNotAllowed)
 	router.Post("/admin/api/followups/{id}/snooze", hs.FollowUps.Snooze, jsonMethodNotAllowed)
+	router.Delete("/admin/api/followups/{id}", hs.FollowUps.Delete, jsonMethodNotAllowed)
+	router.Post("/admin/api/followups/clear-finished", hs.FollowUps.ClearFinished, jsonMethodNotAllowed)
 	router.Get("/admin/api/goals", hs.Goals.List, jsonMethodNotAllowed)
 	router.Post("/admin/api/goals", hs.Goals.Create, jsonMethodNotAllowed)
 	router.Get("/admin/api/goals/{id}", hs.Goals.Get, jsonMethodNotAllowed)

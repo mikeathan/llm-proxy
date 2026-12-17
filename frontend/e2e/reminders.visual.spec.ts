@@ -62,3 +62,29 @@ test('with nothing muted or held there is no line', async ({ page }) => {
   await expect(page.getByText('Call the bank about the standing order')).toBeVisible()
   await expect(page.locator('[data-test="attention-glance"]')).toHaveCount(0)
 })
+
+test('follow-ups: the waiting one shown, the finished folded with Clear finished; long notes and answers fold and each status ends at the same place', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(NOW)
+  const long = 'Review this conversation (the request to cancel reminder 12 and use schedule_followup for a self-check) and write one line of notes in my own notes about it, then say what changed.'
+  const items = [
+    followups.items[0],
+    { id: 'fu-3', workspace: 'default', task: 'Nudge the owner to stretch.', due_at: at(-28), finished_at: at(-28), status: 'done',
+      result: 'The note asked for one thing: a stretch reminder.\n\n**Result:** the reminder went out. ' + 'Nothing else needed checking. '.repeat(12) },
+    { id: 'fu-4', workspace: 'default', task: long, due_at: at(-48), finished_at: at(-48), status: 'failed', note: 'The run did not finish: the model stopped answering.' },
+    { id: 'fu-5', workspace: 'gone', task: 'Remind the owner to stretch.', due_at: at(-120), finished_at: at(-120), status: 'failed', note: 'The workspace it belonged to is gone.' },
+  ]
+  await mockAdminApi(page, { answers: { '/reminders': reminders, '/followups': { items } } })
+  await page.goto('reminders')
+  const section = page.locator('[data-test="followups"]')
+  await expect(section.locator('[data-test="followup-row"]:visible')).toHaveCount(1)
+  await expect(section.locator('[data-test="followups-clear"]')).toBeVisible()
+  await section.locator('[data-test="followups-finished"] summary').click()
+  await expect(section.locator('[data-test="followup-row"]:visible')).toHaveCount(4)
+  // The answer is drawn as markdown, not as asterisks.
+  await expect(section.locator('[data-test="followup-result"] strong')).toHaveText('Result:')
+  // Every status tag ends at the same place, however long the note beside it (on a phone they go under the text and start at its left).
+  const rights = await section.locator('[data-test="followup-row"] > div:last-child').evaluateAll((els, side) => els.map((e) => Math.round(e.getBoundingClientRect()[side])), testInfo.project.name === 'mobile' ? 'left' as const : 'right' as const)
+  expect(new Set(rights).size).toBe(1)
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, testInfo, 'reminders-followups', true)
+})

@@ -102,4 +102,12 @@ describe.each(['pause', 'resume', 'skip'] as const)('ReminderService.%s', (actio
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 400, text: async () => '{"error":"invalid reminder: only a repeating reminder can be paused"}' }))
     await expect(ReminderService[action](3)).rejects.toThrow('only a repeating reminder')
   })
+
+  it('clears the history, saying how many', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ cleared: 4 }) })
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await ReminderService.clearHistory()).toBe(4)
+    expect(fetchMock.mock.calls[0]![0]).toBe('/admin/api/reminders/clear-history')
+    expect(fetchMock.mock.calls[0]![1].method).toBe('POST')
+  })
 })

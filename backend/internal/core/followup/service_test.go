@@ -424,3 +424,74 @@ func TestListShowsOpenFirstThenRecentFinished(t *testing.T) {
 		t.Fatalf("list %+v", got)
 	}
 }
+
+func TestAFollowUpRunIsNotGivenTheToolThatMessagesTheOwner(t *testing.T) {
+	// The service sends the run's answer to the owner itself; a run that also messaged the owner sent twice, or was
+	// stopped by the approval guardrail and reported that as its answer.
+	r := newRig(t)
+	q := r.req("task", time.Hour)
+	q.Tools = []string{"internet_search", models.ToolNotifyUser}
+	rec, _ := r.svc.Schedule(context.Background(), q)
+	r.now = r.now.Add(time.Hour)
+	_ = r.svc.Fire(context.Background(), rec.ID)
+	if got := strings.Join(r.run.jobs[0].Tools, ","); got != "internet_search" {
+		t.Fatalf("tools = %q", got)
+	}
+}
+
+// finishedRig holds one follow-up of each kind: open, running, done, cancelled.
+func finishedRig(t *testing.T) (*rig, map[Status]string) {
+	t.Helper()
+	r := newRig(t)
+	ctx := context.Background()
+	ids := map[Status]string{}
+	for _, s := range []Status{StatusDone, StatusCancelled, StatusRunning, StatusOpen} {
+		rec, err := r.svc.Schedule(ctx, r.req("task "+string(s), time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[s] = rec.ID
+	}
+	_ = r.svc.Cancel(ctx, ids[StatusCancelled])
+	r.now = r.now.Add(time.Hour)
+	_ = r.svc.Fire(ctx, ids[StatusDone])
+	r.run.done(Outcome{Output: "found it"})
+	_ = r.svc.Fire(ctx, ids[StatusRunning])
+	return r, ids
+}
+
+func TestDeleteRemovesAFinishedFollowUpOnly(t *testing.T) {
+	r, ids := finishedRig(t)
+	ctx := context.Background()
+	if err := r.svc.Delete(ctx, ids[StatusDone]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Get(ctx, ids[StatusDone]); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a deleted follow-up is still there: %v", err)
+	}
+	for _, s := range []Status{StatusOpen, StatusRunning} {
+		if err := r.svc.Delete(ctx, ids[s]); !errors.Is(err, ErrNotFinished) {
+			t.Fatalf("delete of a %s follow-up: got %v, want ErrNotFinished", s, err)
+		}
+	}
+	if err := r.svc.Delete(ctx, "fu-nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown id: %v", err)
+	}
+}
+
+func TestClearFinishedKeepsTheWaitingAndRunningOnes(t *testing.T) {
+	r, ids := finishedRig(t)
+	ctx := context.Background()
+	n, err := r.svc.ClearFinished(ctx)
+	if err != nil || n != 2 {
+		t.Fatalf("cleared %d, %v; want 2", n, err)
+	}
+	recs, _ := r.svc.ListAll(ctx)
+	got := map[string]bool{}
+	for _, rec := range recs {
+		got[rec.ID] = true
+	}
+	if len(recs) != 2 || !got[ids[StatusOpen]] || !got[ids[StatusRunning]] {
+		t.Fatalf("left %+v", recs)
+	}
+}

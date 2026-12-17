@@ -15,7 +15,9 @@ import type { PanelDef, PanelHealth, PanelView } from "../../types/panels"
 // and Remove are in the menu. `view` is null while its reading is on its way.
 // `compact` draws it as one row of a list instead (plan panels-page-tidy, T3), quiet so many panels read at a glance: a dot for how it stands
 // (words only when it needs a look), the title, which opens its reading under the row, what it reads, how often, Edit and the menu (Put on
-// Home is in the menu). On a phone what it reads and how often wrap under the title and actions.
+// Home is in the menu). On a phone what it reads and how often wrap under the title and actions. From `sm` up the row is a grid with fixed
+// column shares (title | what it reads | how often | actions), so every row of the list starts each column at the same place; a flex row
+// sized by content let each row's middle text start somewhere else.
 const props = defineProps<{ panel: PanelDef; view: PanelView | null; atHome: boolean; busy: boolean; compact?: boolean }>()
 const emit = defineEmits<{ "put-on-home": []; refresh: []; duplicate: []; remove: [] }>()
 
@@ -45,9 +47,9 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
 
 <template>
   <article v-if="compact" class="flex min-w-0 flex-col gap-2 px-3 py-2" :data-health="health" data-test="panel-row" :aria-label="panel.title">
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 sm:grid sm:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)_auto]">
       <button
-        type="button" class="order-1 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-sm)] text-left focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11 sm:flex-[1_1_14rem]"
+        type="button" class="order-1 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-sm)] text-left focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11"
         :aria-expanded="previewing" data-test="panel-preview-toggle" @click="previewing = !previewing"
       >
         <Icon name="chevron-right" size="sm" :class-name="['flex-none text-faint transition-transform duration-fast', previewing ? 'rotate-90' : ''].join(' ')" />
@@ -56,11 +58,15 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
         <span class="sr-only">{{ PANEL_PREVIEW }}, {{ PANEL_HEALTH_WORDS[health] }}</span>
         <span v-if="needsLook" :class="[BADGE, TONE[health], 'flex-none']" data-test="panel-health">{{ PANEL_HEALTH_WORDS[health] }}</span>
       </button>
-      <span class="order-3 flex min-w-0 basis-full flex-wrap items-center gap-1 max-sm:pl-6 sm:order-2 sm:flex-[2_1_12rem] sm:basis-auto">
-        <span v-for="o in origins" :key="o.label" :class="CHIP" data-test="panel-origin">{{ o.label }}</span>
-        <span class="ml-1 text-[length:var(--text-micro)] text-faint">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
-        <span v-if="fetchedAt" class="text-[length:var(--text-micro)] text-faint" :title="formatAbsoluteTime(fetchedAt)" data-test="panel-updated">· {{ panelUpdated(formatRelativeTime(fetchedAt)) }}</span>
-        <span v-if="atHome" :class="[BADGE, 'ml-1 bg-surface-hover text-secondary']" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
+      <span class="order-3 flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1 max-sm:pl-6 sm:contents">
+        <span class="flex min-w-0 flex-wrap items-center gap-1 sm:order-2">
+          <span v-for="o in origins" :key="o.label" :class="[CHIP, 'max-w-full truncate']" :title="o.label" data-test="panel-origin">{{ o.label }}</span>
+        </span>
+        <span class="flex min-w-0 flex-wrap items-center gap-1 sm:order-2">
+          <span class="text-[length:var(--text-micro)] text-faint" data-test="panel-every">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
+          <span v-if="fetchedAt" class="text-[length:var(--text-micro)] text-faint" :title="formatAbsoluteTime(fetchedAt)" data-test="panel-updated">· {{ panelUpdated(formatRelativeTime(fetchedAt)) }}</span>
+          <span v-if="atHome" :class="[BADGE, 'ml-1 bg-surface-hover text-secondary']" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
+        </span>
       </span>
       <span class="order-2 ml-auto flex flex-none items-center gap-1 sm:order-3">
         <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" home-in-menu @put-on-home="emit('put-on-home')" @select="select" />

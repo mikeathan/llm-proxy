@@ -111,6 +111,13 @@ Each rule has one owner in `frontend/src`; the contracts are in
     only sanctioned `v-html` source (raw HTML escaped, safe URL schemes only).
 -   **Motion via tokens**; scripted scrolling via `utils/motion.ts` so
     `prefers-reduced-motion` is honoured.
+-   **List rows line up.** Rows of one list (a name, then what it is, then
+    actions) share fixed columns from `sm` up: a grid with one column
+    template on every row (`sm:grid sm:grid-cols-[…]`, `minmax(0,…fr)` for
+    text, `auto` only for cells that are the same width on every row, such
+    as the actions). Never size a middle cell by its content
+    (`basis-auto`, a `flex-1` neighbour of auto-width text): each row then
+    starts its text somewhere else. On a phone the cells may wrap.
 -   **Buttons are `BaseButton`** (icon-only needs `label`); a raw `<button>`
     only where it is not an action (tree rows, tabs, list items).
 

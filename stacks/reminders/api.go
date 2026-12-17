@@ -23,6 +23,8 @@ const (
 	RouteSkip   = "/admin/api/reminders/{id}/skip"
 	// RouteSnooze pushes a scheduled reminder later: {"minutes": n}.
 	RouteSnooze = "/admin/api/reminders/{id}/snooze"
+	// RouteClearHistory deletes every finished reminder: {"cleared": n}.
+	RouteClearHistory = "/admin/api/reminders/clear-history"
 )
 
 // recentLimit bounds the finished-reminder list shown in the UI.
@@ -315,6 +317,16 @@ func (a *api) remove(ctx context.Context, req stacksdk.Request) stacksdk.Respons
 	return noContent()
 }
 
+// clearHistory answers POST /admin/api/reminders/clear-history: the finished reminders are deleted, the upcoming ones stay.
+func (a *api) clearHistory(ctx context.Context) stacksdk.Response {
+	n, err := a.svc.ClearHistory(ctx)
+	if err != nil {
+		a.log(stacksdk.LevelWarn, "clearing the reminder history failed", "error", err.Error())
+		return failure(http.StatusInternalServerError, "failed to clear the history")
+	}
+	return answer(http.StatusOK, map[string]int{"cleared": n})
+}
+
 // handle routes one request to its answer. A path past the list route is /{id} or /{id}/{pause|resume|skip|snooze}; the id itself arrives in Params.
 func (a *api) handle(ctx context.Context, req stacksdk.Request) (stacksdk.Response, error) {
 	switch {
@@ -324,6 +336,8 @@ func (a *api) handle(ctx context.Context, req stacksdk.Request) (stacksdk.Respon
 		return a.events(ctx, req.Query), nil
 	case req.Method == http.MethodPost && req.Path == RouteList:
 		return a.create(ctx, req), nil
+	case req.Method == http.MethodPost && req.Path == RouteClearHistory:
+		return a.clearHistory(ctx), nil
 	}
 	if rest, found := strings.CutPrefix(req.Path, RouteList+"/"); found {
 		if resp, ok := a.item(ctx, req, strings.Split(rest, "/")); ok {

@@ -326,10 +326,11 @@ func addEntry(j []Entry, e Entry) []Entry {
 	return j
 }
 
-// grantTools is the grants without the tools a goal's own run must never have (depth 1, D7), in a stable order.
+// grantTools is the grants without the tools a goal's own run must never have (depth 1, D7), in a stable order. notify_user is left out
+// too: the service, not the run, decides when the owner is told (only for a finding, a question, a done candidate, a block or a deadline).
 func grantTools(tools []string) []string {
 	out := slices.DeleteFunc(slices.Clone(tools), func(t string) bool {
-		return t == models.ToolScheduleFollowUp || t == models.ToolProposeGoal || t == models.ToolReportGoalProgress
+		return t == models.ToolScheduleFollowUp || t == models.ToolProposeGoal || t == models.ToolReportGoalProgress || t == models.ToolNotifyUser
 	})
 	slices.Sort(out)
 	return slices.Compact(out)

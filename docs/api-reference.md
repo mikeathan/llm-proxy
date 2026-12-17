@@ -400,8 +400,21 @@ Supports streaming (SSE) with `stream: true`.
 | POST | `/admin/api/reminders/{id}/resume` | Un-silence a paused reminder at its next occurrence after now. 400 if not paused or its end date has passed |
 | POST | `/admin/api/reminders/{id}/skip` | Skip a repeating reminder's next occurrence. 400 if it is a one-off, not scheduled, or this is its last occurrence |
 | DELETE | `/admin/api/reminders/{id}` | Delete a reminder in any status (an open one is never sent). 204; 404 unknown; 400 bad id |
+| POST | `/admin/api/reminders/clear-history` | Delete every finished reminder (`done`, `missed`, `failed`, `cancelled`) → `{cleared}`; the scheduled and paused stay |
 
 Each item also carries `connector` (the channel as chosen: `""` automatic, `in-app`, or a type) and `until`. Reminders are created by the assistant's tools, by `/remind` (Commands API) and by `POST` above (SPEC-011).
+
+## Follow-ups API
+
+Notes the assistant left for itself (SPEC-011 §Changelog 1.9 and 1.14, ADR-0117). Only the assistant makes one, in a chat. 503 while the follow-up service is off.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/admin/api/followups` | `{items}`, the waiting and running ones by due time, then the finished ones newest first; each `{id, workspace, task, due_at, status, result?, note?, finished_at?}` |
+| POST | `/admin/api/followups/{id}/cancel` | Cancel a waiting one. 409 if it is no longer waiting; 404 unknown |
+| POST | `/admin/api/followups/{id}/snooze` | `{minutes}` (1 to 1440): move a waiting one later. Returns the item. 409 if it is no longer waiting |
+| DELETE | `/admin/api/followups/{id}` | Delete a finished one (done, failed, missed, cancelled). 204; 409 while it is waiting or running (cancel it first); 404 unknown |
+| POST | `/admin/api/followups/clear-finished` | Delete every finished one → `{cleared}`; the waiting and running ones stay |
 
 ## Goals API
 

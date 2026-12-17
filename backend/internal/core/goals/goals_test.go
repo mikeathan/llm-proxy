@@ -110,7 +110,9 @@ func (r *rig) get(id string) Goal {
 func TestCreate_StartsActiveWithATimerAndNeverGrantsGoalOrFollowUpTools(t *testing.T) {
 	r := newRig(t)
 	q := req()
-	q.Tools = []string{"read_file", models.ToolScheduleFollowUp, models.ToolProposeGoal, models.ToolReportGoalProgress, "read_file"}
+	// notify_user too: the service tells the owner only for a finding, a question, a done candidate, a block or a deadline (SPEC-011 §2.12),
+	// so a check that could message the owner itself would get round it.
+	q.Tools = []string{"read_file", models.ToolScheduleFollowUp, models.ToolProposeGoal, models.ToolReportGoalProgress, models.ToolNotifyUser, "read_file"}
 	g, err := r.svc.Create(context.Background(), q)
 	if err != nil {
 		t.Fatal(err)

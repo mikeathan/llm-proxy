@@ -263,6 +263,9 @@ func (s *Service) Remove(ctx context.Context, id int64) error {
 	return err
 }
 
+// ClearHistory deletes every finished reminder (the History list and the cancelled ones nothing shows) and says how many.
+func (s *Service) ClearHistory(ctx context.Context) (int, error) { return s.store.ClearFinished(ctx) }
+
 // List returns the open reminders, soonest first.
 func (s *Service) List(ctx context.Context) ([]Reminder, error) { return s.store.ListOpen(ctx) }
 

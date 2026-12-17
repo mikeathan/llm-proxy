@@ -16,10 +16,14 @@ type fakeFollowUps struct {
 	cancelErr error
 	snoozeErr error
 	gotMin    time.Duration
+	deleteErr error
+	cleared   int
 }
 
 func (f *fakeFollowUps) ListAll(context.Context) ([]followup.Record, error) { return f.recs, nil }
 func (f *fakeFollowUps) Cancel(context.Context, string) error               { return f.cancelErr }
+func (f *fakeFollowUps) Delete(context.Context, string) error               { return f.deleteErr }
+func (f *fakeFollowUps) ClearFinished(context.Context) (int, error)         { return f.cleared, nil }
 func (f *fakeFollowUps) Snooze(_ context.Context, id string, d time.Duration) (followup.Record, error) {
 	f.gotMin = d
 	return followup.Record{ID: id, Status: followup.StatusOpen}, f.snoozeErr
@@ -31,6 +35,8 @@ func followUpMux(c FollowUpControl) *http.ServeMux {
 	mux.HandleFunc("GET /f", h.List)
 	mux.HandleFunc("POST /f/{id}/cancel", h.Cancel)
 	mux.HandleFunc("POST /f/{id}/snooze", h.Snooze)
+	mux.HandleFunc("DELETE /f/{id}", h.Delete)
+	mux.HandleFunc("POST /f/clear-finished", h.ClearFinished)
 	return mux
 }
 
@@ -74,5 +80,24 @@ func TestFollowUpHandlers_SnoozeRangeAndErrors(t *testing.T) {
 func TestFollowUpHandlers_UnavailableAnswers503(t *testing.T) {
 	if w := doFollowUp(followUpMux(nil), "GET", "/f", ""); w.Code != 503 {
 		t.Fatalf("nil service = %d, want 503", w.Code)
+	}
+}
+
+func TestFollowUpHandlers_DeleteAFinishedOneAndClearTheFinished(t *testing.T) {
+	f := &fakeFollowUps{cleared: 3}
+	mux := followUpMux(f)
+	if w := doFollowUp(mux, "DELETE", "/f/a", ""); w.Code != 204 {
+		t.Fatalf("delete = %d, want 204", w.Code)
+	}
+	f.deleteErr = followup.ErrNotFinished
+	if w := doFollowUp(mux, "DELETE", "/f/a", ""); w.Code != 409 || !strings.Contains(w.Body.String(), "cancel it first") {
+		t.Fatalf("delete of a waiting one = %d %s, want 409", w.Code, w.Body.String())
+	}
+	f.deleteErr = followup.ErrNotFound
+	if w := doFollowUp(mux, "DELETE", "/f/a", ""); w.Code != 404 {
+		t.Fatalf("unknown = %d, want 404", w.Code)
+	}
+	if w := doFollowUp(mux, "POST", "/f/clear-finished", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"cleared":3`) {
+		t.Fatalf("clear = %d %s", w.Code, w.Body.String())
 	}
 }

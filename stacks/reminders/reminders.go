@@ -93,6 +93,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPost, Path: RouteResume},
 			{Method: http.MethodPost, Path: RouteSkip},
 			{Method: http.MethodPost, Path: RouteSnooze},
+			{Method: http.MethodPost, Path: RouteClearHistory},
 		},
 		Settings:      stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
 		Storage:       []string{DBFile},

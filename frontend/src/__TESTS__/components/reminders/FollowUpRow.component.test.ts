@@ -27,12 +27,47 @@ describe('FollowUpRow', () => {
     expect((select.element as HTMLSelectElement).value).toBe('')
   })
 
-  it('shows what a finished one found, and nothing to act on', () => {
+  it('shows what a finished one found, and offers only Delete', async () => {
     const w = mountRow(item({ status: 'done', result: 'It shipped on Friday.', finished_at: '2099-01-01T10:05:00Z' }))
     expect(w.get('[data-test="followup-result"]').text()).toBe('It shipped on Friday.')
     expect(w.text()).toContain('Done')
     expect(w.find('[data-test="followup-snooze"]').exists()).toBe(false)
     expect(w.find('[data-test="followup-cancel"]').exists()).toBe(false)
+    const del = w.get('[data-test="followup-delete"]')
+    expect(del.attributes('aria-label')).toBe('Delete follow-up: Check whether the parcel shipped')
+    await del.trigger('click')
+    expect(w.emitted('delete')).toHaveLength(1)
+  })
+
+  it('draws the answer as markdown, never as raw HTML', () => {
+    const w = mountRow(item({ status: 'done', result: '**Result:** sent. <img src=x onerror=alert(1)>' }))
+    const result = w.get('[data-test="followup-result"]')
+    expect(result.find('strong').text()).toBe('Result:')
+    expect(result.text()).not.toContain('**')
+    expect(result.find('img').exists()).toBe(false)
+  })
+
+  it('folds a long note and a long answer to a few lines, and Show more opens the whole of it', async () => {
+    const long = 'Look at the parcel page and the courier page. '.repeat(8).trim()
+    const w = mountRow(item({ status: 'done', task: long, result: long }))
+    expect(w.get('[data-test="followup-task"]').classes()).toContain('line-clamp-2')
+    expect(w.get('[data-test="followup-result"]').classes()).toContain('followup-folded')
+    const more = w.get('[data-test="followup-more"]')
+    expect(more.attributes('aria-expanded')).toBe('false')
+    await more.trigger('click')
+    expect(w.get('[data-test="followup-task"]').classes()).not.toContain('line-clamp-2')
+    expect(w.get('[data-test="followup-result"]').classes()).not.toContain('followup-folded')
+    expect(w.get('[data-test="followup-more"]').attributes('aria-expanded')).toBe('true')
+  })
+
+  it('offers no Show more for a short one', () => {
+    expect(mountRow(item({ status: 'done', result: 'Shipped.' })).find('[data-test="followup-more"]').exists()).toBe(false)
+  })
+
+  it('holds its actions while a change to it is on its way', () => {
+    const w = mount(FollowUpRow, { props: { item: item(), busy: true }, global: { stubs: { Icon: true } } })
+    expect(w.get('[data-test="followup-snooze"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-test="followup-cancel"]').attributes('disabled')).toBeDefined()
   })
 
   it('has no kind cue on the page, where the section already says it', () => {
@@ -58,6 +93,7 @@ describe('FollowUpRow', () => {
     expect(w.text()).toContain('Waiting')
     expect(w.find('[data-test="followup-snooze"]').exists()).toBe(false)
     expect(w.find('[data-test="followup-cancel"]').exists()).toBe(false)
+    expect(w.find('[data-test="followup-delete"]').exists()).toBe(false)
     expect(w.get('[data-test="followup-kind"]').text()).toBe('Assistant follow-up')
   })
 })
