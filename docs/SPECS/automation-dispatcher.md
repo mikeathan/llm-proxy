@@ -185,7 +185,8 @@ of run events to the frontend.
 - **Run history** — each workspace's `state.json` `history` (newest 30, `models.MaxStateHistory`) is
   the single source of truth for finished runs. The automation list and the global activity feed
   (`GET /admin/api/dispatcher/activity`: newest `persistence.MaxRecentRuns` = 100 across workspaces,
-  oldest first, via `WorkspaceManager.RecentRuns`) both read it on request; nothing keeps a copy in
+  oldest first, via `WorkspaceManager.RecentRuns`; `?summary=1` drops each run's `output` and `events`, and
+  `GET /admin/api/dispatcher/activity/{run}` returns one run whole) both read it on request; nothing keeps a copy in
   memory, so the run delete endpoints need no extra bookkeeping. At startup the dispatcher seeds its
   execution counters from the same history.
 

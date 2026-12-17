@@ -6,6 +6,8 @@ const processLogLines = ref<string>('')
 const processLogRunning = ref(false)
 const processLogName = ref('')
 const processLogReady = ref(false)
+const processLogError = ref('')
+const processLogsActive = ref(false)
 
 const appLogLines = ref<string>('')
 const appLogsFetched = ref(false)
@@ -27,19 +29,22 @@ async function poll() {
   isFetching.value = true
 
   try {
-    // 1. Process Logs
-    const data = await MetricsApiService.fetchLogs()
-    processLogRunning.value = data.running
-    processLogName.value = data.name ?? ''
-    processLogReady.value = data.ready ?? false
+    // 1. Process Logs (Lazy: only while the process log is on screen)
+    if (processLogsActive.value) {
+      const data = await MetricsApiService.fetchLogs()
+      processLogRunning.value = data.running
+      processLogName.value = data.name ?? ''
+      processLogReady.value = data.ready ?? false
+      processLogError.value = data.error ?? ''
 
-    if (data.running && !_wasRunning) {
-      processLogLines.value = '' // Reset on new start
-    }
-    _wasRunning = data.running
+      if (data.running && !_wasRunning) {
+        processLogLines.value = '' // Reset on new start
+      }
+      _wasRunning = data.running
 
-    if (data.logs !== undefined) {
-      processLogLines.value = data.logs
+      if (data.logs !== undefined) {
+        processLogLines.value = data.logs
+      }
     }
 
     // 2. App Logs (Lazy)
@@ -109,6 +114,8 @@ export function useLogs() {
     processLogRunning,
     processLogName,
     processLogReady,
+    processLogError,
+    processLogsActive,
     appLogLines,
     appLogsFetched,
     appLogsActive,

@@ -1697,3 +1697,47 @@ func TestDispatcherJSONHandlers_RefuseOversizedBodies(t *testing.T) {
 		})
 	}
 }
+
+// TestGlobalActivity_SummaryDropsRunBodies guards the Activity poll cost: the list the page re-reads every few seconds
+// carries no output or event log (96% of the bytes), while the default feed keeps them for the other readers.
+func TestGlobalActivity_SummaryDropsRunBodies(t *testing.T) {
+	h := newActivityTestHandlers(t, "ws", []models.AutomationRun{
+		{ID: "r1", WorkspaceID: "ws", AutomationName: "a", Timestamp: time.Now(), Output: "big output", Error: "boom", Events: []any{"e"}},
+	})
+	read := func(url string) models.AutomationRun {
+		rr := httptest.NewRecorder()
+		h.GetGlobalActivity(rr, httptest.NewRequest("GET", url, nil))
+		var runs []models.AutomationRun
+		if err := json.Unmarshal(rr.Body.Bytes(), &runs); err != nil || len(runs) != 1 {
+			t.Fatalf("decode %q: %v", rr.Body.String(), err)
+		}
+		return runs[0]
+	}
+	if got := read("/admin/api/dispatcher/activity?summary=1"); got.Output != "" || len(got.Events) != 0 || got.Error != "boom" || got.ID != "r1" {
+		t.Errorf("summary kept bodies or lost fields: %+v", got)
+	}
+	if got := read("/admin/api/dispatcher/activity"); got.Output != "big output" || len(got.Events) != 1 {
+		t.Errorf("default feed must stay whole: %+v", got)
+	}
+}
+
+// TestGetActivityRun_ReturnsOneWholeRun is the drawer's read: one run by id with its output, 404 when it is gone.
+func TestGetActivityRun_ReturnsOneWholeRun(t *testing.T) {
+	h := newActivityTestHandlers(t, "ws", []models.AutomationRun{{ID: "r1", WorkspaceID: "ws", Timestamp: time.Now(), Output: "big output"}})
+	get := func(id string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/admin/api/dispatcher/activity/"+id, nil)
+		req.SetPathValue("run", id)
+		rr := httptest.NewRecorder()
+		h.GetActivityRun(rr, req)
+		return rr
+	}
+	if rr := get("r1"); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "big output") {
+		t.Errorf("run not returned whole: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := get("nope"); rr.Code != http.StatusNotFound {
+		t.Errorf("missing run: want 404, got %d", rr.Code)
+	}
+	if rr := get("../x"); rr.Code != http.StatusBadRequest {
+		t.Errorf("unsafe id: want 400, got %d", rr.Code)
+	}
+}

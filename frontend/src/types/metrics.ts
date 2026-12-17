@@ -89,4 +89,6 @@ export interface ProcessLogs {
   started_at?: string
   logs: string
   app_log_ok?: boolean
+  /** Why the last model start failed; empty when it did not. */
+  error?: string
 }

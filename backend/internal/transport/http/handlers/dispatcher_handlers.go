@@ -644,7 +644,36 @@ func (h *DispatcherHandlers) GetGlobalActivity(w http.ResponseWriter, r *http.Re
 		respondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// ?summary=1 is the list the Activity page re-reads every few seconds: the run bodies (output, event log) are most of
+	// the bytes and are read one run at a time by GetActivityRun when a run is opened.
+	if r.URL.Query().Get("summary") == "1" {
+		for i := range runs {
+			runs[i].Output = ""
+			runs[i].Events = nil
+		}
+	}
 	respondJSON(w, runs)
+}
+
+// GetActivityRun returns one run from the recent history, whole (output and events), for the Activity drawer.
+func (h *DispatcherHandlers) GetActivityRun(w http.ResponseWriter, r *http.Request) {
+	runID := r.PathValue("run")
+	if isUnsafeFileParam(runID) {
+		respondError(w, http.StatusBadRequest, "invalid run id")
+		return
+	}
+	runs, err := h.workspace.RecentRuns(r.Context())
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	for _, run := range runs {
+		if run.ID == runID {
+			respondJSON(w, run)
+			return
+		}
+	}
+	respondError(w, http.StatusNotFound, "run not found")
 }
 
 func (h *DispatcherHandlers) ListWorkspaces(w http.ResponseWriter, r *http.Request) {

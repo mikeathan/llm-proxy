@@ -1,11 +1,12 @@
 import type { AutomationRun } from '../../types/dispatcher'
 import type { ActivityFilters, RunStatusFilter } from '../../types/routes'
 import { RUN_STATUS_FILTERS } from '../../types/routes'
+import { runOutcome } from '../automation/runOutcome'
 
 const isStatusFilter = (value: string | undefined): value is RunStatusFilter =>
   (RUN_STATUS_FILTERS as readonly (string | undefined)[]).includes(value)
 
-const matchesStatus = (run: AutomationRun, status: RunStatusFilter) => (status === 'failed' ? !!run.error : !run.error)
+const matchesStatus = (run: AutomationRun, status: RunStatusFilter) => runOutcome(run) === status
 
 function matchesQuery(run: AutomationRun, query: string): boolean {
   return [run.automation_name, run.workspace_id, run.model, run.error, run.id]

@@ -257,6 +257,14 @@ async function fetchGlobalActivity(): Promise<AutomationRun[]> {
   return DispatcherService.getGlobalActivity()
 }
 
+async function fetchActivitySummary(): Promise<AutomationRun[]> {
+  return DispatcherService.getActivitySummary()
+}
+
+async function fetchActivityRun(id: string): Promise<AutomationRun> {
+  return DispatcherService.getActivityRun(id)
+}
+
 export function useDispatcher() {
   return {
     automations,
@@ -272,6 +280,8 @@ export function useDispatcher() {
     fetchWorkspaceTree,
     fetchWorkspaceState,
     fetchGlobalActivity,
+    fetchActivitySummary,
+    fetchActivityRun,
     createWorkspace,
     deleteWorkspacePaths,
     deleteWorkspace,
