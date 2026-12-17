@@ -2,23 +2,24 @@
 import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import OverflowMenu from "../common/buttons/OverflowMenu.vue"
-import { PANEL_DETAILS, PANEL_DUPLICATE, PANEL_EDIT, PANEL_PUT_ON_HOME, PANEL_REMOVE } from "../../constants/panels"
+import { PANEL_DETAILS, PANEL_DUPLICATE, PANEL_EDIT, PANEL_PUT_ON_HOME, PANEL_REFRESH_NOW_MENU, PANEL_REMOVE } from "../../constants/panels"
 import { toPanelBuilder } from "../../router/routes"
 import type { OverflowMenuItem } from "../../types/ui"
 
 // The actions of one saved panel on the Panels page, the same in its row and its card: Put on Home (when it is not there), Edit (the builder),
-// and a menu of Duplicate, Details and Remove. A row (`homeInMenu`) keeps Put on Home in the menu too, so a list of many panels does not
+// and a menu of Refresh now (a fresh read), Duplicate, Details and Remove. A row (`homeInMenu`) keeps Put on Home in the menu too, so a list of many panels does not
 // repeat the same button on every line.
 const props = defineProps<{ panelId: string; title: string; atHome: boolean; busy: boolean; homeInMenu?: boolean }>()
-const emit = defineEmits<{ "put-on-home": []; select: [id: "duplicate" | "details" | "remove"] }>()
+const emit = defineEmits<{ "put-on-home": []; select: [id: "refresh" | "duplicate" | "details" | "remove"] }>()
 
 const menu = computed<OverflowMenuItem[]>(() => [
   ...(props.homeInMenu && !props.atHome ? [{ id: "home", label: PANEL_PUT_ON_HOME, disabled: props.busy, dataTest: "panel-put-on-home" }] : []),
+  { id: "refresh", label: PANEL_REFRESH_NOW_MENU, disabled: props.busy, dataTest: "panel-refresh-now" },
   { id: "duplicate", label: PANEL_DUPLICATE },
   { id: "details", label: PANEL_DETAILS },
   { id: "remove", label: PANEL_REMOVE, danger: true, separated: true },
 ])
-const ITEM_IDS = ["duplicate", "details", "remove"] as const
+const ITEM_IDS = ["refresh", "duplicate", "details", "remove"] as const
 function select(id: string) {
   if (id === "home") return emit("put-on-home")
   const known = ITEM_IDS.find((x) => x === id)

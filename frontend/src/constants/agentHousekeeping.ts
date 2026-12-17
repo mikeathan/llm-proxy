@@ -4,6 +4,11 @@ export const TRUST_TITLE = 'Worth a look before saving'
 
 export const REMOVED_TITLE = 'Recently removed'
 export const REMOVED_RESTORE = 'Restore'
+/** The removed list shows the newest few until the owner asks for all. */
+export const REMOVED_SHOWN = 5
+export const removedCount = (n: number) => `${REMOVED_TITLE} · ${n}`
+export const removedShowAll = (n: number) => `Show all ${n}`
+export const REMOVED_SHOW_FEWER = 'Show fewer'
 export const removedRestored = (kind: string, name: string) => `The ${kind} ${name} is back.`
 
 export const IDLE_KEEP = 'Keep'

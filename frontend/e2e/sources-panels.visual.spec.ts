@@ -252,6 +252,7 @@ test('Agents · Tools · Panels lists the panels and the sources to start from, 
   const sources = { ...SOURCES, sources: [SOURCES.sources[0], GARMIN_SOURCE] }
   await mockAdminApi(page, { answers: {
     '/mcp/servers': { enabled: true, servers: [] }, '/sources': sources, '/panels': PANELS, '/panels/data': VIEW,
+    '/agents/changes': { changes: ['nodeherder-silence-check', 'media-stack-health', 'nodeherder-power-amp-sensors'].map((name, i) => ({ at: new Date(Date.now() - (i + 1) * 3_600_000).toISOString(), kind: 'panel', name, action: 'removed', undoable: true })) },
     '/sources/test': { ok: true, read: 'week', asked: '/usersummary-service/v2/dailysummaries?startDate=2026-12-10&endDate=2026-12-16', size: 1830, answer: WEEK },
     '/panels/preview': { id: '', title: 'garmin week', every: 900, fetched_at: '2026-12-16T09:00:00Z', pieces: [
       { kind: 'chart', title: 'Total steps', points: WEEK.map((d) => ({ x: d.calendarDate, y: d.totalSteps })) },
@@ -269,6 +270,11 @@ test('Agents · Tools · Panels lists the panels and the sources to start from, 
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.textContent?.trim(), [at.x + at.width / 2, at.y + at.height / 2])).toBe('Remove')
   await lookAt(page, info, 'agents-panels-menu', true)
   await page.keyboard.press('Escape')
+  // What was removed is folded under one line; open, each row's Restore sits at the same place, whatever the name's length.
+  await page.locator('[data-test="removed-items"] summary').click()
+  await expect(page.locator('[data-test="removed-row"]')).toHaveCount(3)
+  const restores = await page.locator('[data-test="removed-restore"]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)))
+  expect(new Set(restores).size).toBe(1)
   await page.locator('[data-test="panels-sources"] summary').click()
   await expect(page.locator('[data-test="panels-source"]')).toHaveCount(2)
   await expectNoSidewaysScroll(page)

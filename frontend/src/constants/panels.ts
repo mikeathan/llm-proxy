@@ -316,6 +316,10 @@ export const PANEL_PUT_ON_HOME = 'Put on Home'
 export const PANEL_EDIT = 'Edit'
 export const PANEL_DUPLICATE = 'Duplicate'
 export const PANEL_DETAILS = 'Details'
+/** The row menu's fresh read; the server allows one at most every 30 s per panel. */
+export const PANEL_REFRESH_NOW_MENU = 'Refresh now'
+export const panelRefreshed = (title: string) => `${title} is read again`
+export const panelUpdated = (ago: string) => `updated ${ago}`
 export const PANEL_REMOVE = 'Remove'
 export const panelDuplicated = (title: string) => `${title} is copied`
 export const panelCopyTitle = (title: string) => `${title} (copy)`.slice(0, 60)

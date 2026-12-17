@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AgentPanels from '../../../components/agents/AgentPanels.vue'
+import { PanelsService } from '../../../services/agents/panelsService'
 import { ROUTE_NAMES } from '../../../types/routes'
 import type { HttpSource, PanelDef, PanelView } from '../../../types/panels'
 
@@ -118,6 +119,36 @@ describe('AgentPanels', () => {
     await w.get('[data-test="panels-search"] input').setValue('garmin')
     expect(w.findAll('[data-test="panel-row"]').map((r) => r.attributes('aria-label'))).toEqual(['Garmin today'])
     expect(w.findAll('[data-test="panels-source"]').map((r) => r.attributes('data-source'))).toEqual(['garmin'])
+  })
+
+  it('reads a panel again from its menu, Refresh now, and says when it was last read', async () => {
+    const { w } = await mountPage()
+    // No reading time yet: the row does not say "updated".
+    expect(w.findAll('[data-test="panel-updated"]')).toHaveLength(0)
+    const fresh = { ...views.server!, fetched_at: new Date(Date.now() - 5_000).toISOString(), pieces: [{ kind: 'number' as const, title: 'CPU', number: 12 }] }
+    vi.mocked(PanelsService.data).mockResolvedValueOnce(fresh)
+    const row = () => w.findAll('[data-test="panel-row"]')[1]!
+    await row().get('[data-test="panel-menu"]').trigger('click')
+    await row().get('[data-test="panel-refresh-now"]').trigger('click')
+    await flushPromises()
+    expect(PanelsService.data).toHaveBeenLastCalledWith('server', true)
+    expect(row().attributes('data-health')).toBe('ok')
+    expect(row().get('[data-test="panel-updated"]').text()).toBe('· updated now')
+  })
+
+  it('folds what was removed under one line with its count, each row naming when, with Restore', async () => {
+    const { ChangesService } = await import('../../../services/agents/housekeepingService')
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+    vi.mocked(ChangesService.list).mockResolvedValueOnce({ changes: Array.from({ length: 7 }, (_, i) => ({ at: at(i + 1), kind: 'panel' as const, name: `old-${i}`, action: 'removed' as const, undoable: true })) })
+    const { w } = await mountPage()
+    const box = w.get('[data-test="removed-items"]')
+    expect(box.attributes('open')).toBeUndefined()
+    expect(box.get('summary').text()).toBe('Recently removed · 7')
+    // A long ledger shows the newest few until asked for all.
+    expect(box.findAll('[data-test="removed-row"]')).toHaveLength(5)
+    expect(box.findAll('[data-test="removed-row"]')[0]!.text()).toContain('1 minute ago')
+    await box.get('[data-test="removed-show-all"]').trigger('click')
+    expect(box.findAll('[data-test="removed-row"]')).toHaveLength(7)
   })
 
   it('opens the builder from New panel, in the address', async () => {

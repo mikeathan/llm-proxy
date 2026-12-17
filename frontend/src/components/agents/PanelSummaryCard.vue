@@ -6,7 +6,8 @@ import IdleNote from "./IdleNote.vue"
 import PanelSummaryActions from "./PanelSummaryActions.vue"
 import { argsText } from "../../domain/panels"
 import { originsOf, panelHealth } from "../../domain/panelBuilder"
-import { PANEL_HEALTH_WORDS, PANEL_ON_HOME, PANEL_PREVIEW, panelEvery } from "../../constants/panels"
+import { PANEL_HEALTH_WORDS, PANEL_ON_HOME, PANEL_PREVIEW, panelEvery, panelUpdated } from "../../constants/panels"
+import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
 import type { PanelDef, PanelHealth, PanelView } from "../../types/panels"
 
 // One saved panel on the Panels page, drawn as Home draws it (PanelPieces) from one reading, with how it stands (reading, ok, an older reading
@@ -16,7 +17,7 @@ import type { PanelDef, PanelHealth, PanelView } from "../../types/panels"
 // (words only when it needs a look), the title, which opens its reading under the row, what it reads, how often, Edit and the menu (Put on
 // Home is in the menu). On a phone what it reads and how often wrap under the title and actions.
 const props = defineProps<{ panel: PanelDef; view: PanelView | null; atHome: boolean; busy: boolean; compact?: boolean }>()
-const emit = defineEmits<{ "put-on-home": []; duplicate: []; remove: [] }>()
+const emit = defineEmits<{ "put-on-home": []; refresh: []; duplicate: []; remove: [] }>()
 
 const health = computed<PanelHealth>(() => panelHealth(props.view))
 const TONE: Record<PanelHealth, string> = {
@@ -32,8 +33,11 @@ const needsLook = computed(() => health.value === "kept" || health.value === "fa
 const origins = computed(() => originsOf(props.panel))
 const details = ref(false)
 const previewing = ref(false)
-function select(id: "duplicate" | "details" | "remove") {
-  if (id === "duplicate") emit("duplicate")
+// When the reading was made, as "updated 5 minutes ago" (the exact time in its tooltip); nothing while it is on its way.
+const fetchedAt = computed(() => props.view?.fetched_at ?? "")
+function select(id: "refresh" | "duplicate" | "details" | "remove") {
+  if (id === "refresh") emit("refresh")
+  else if (id === "duplicate") emit("duplicate")
   else if (id === "remove") emit("remove")
   else details.value = !details.value
 }
@@ -55,6 +59,7 @@ function select(id: "duplicate" | "details" | "remove") {
       <span class="order-3 flex min-w-0 basis-full flex-wrap items-center gap-1 max-sm:pl-6 sm:order-2 sm:flex-[2_1_12rem] sm:basis-auto">
         <span v-for="o in origins" :key="o.label" :class="CHIP" data-test="panel-origin">{{ o.label }}</span>
         <span class="ml-1 text-[length:var(--text-micro)] text-faint">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
+        <span v-if="fetchedAt" class="text-[length:var(--text-micro)] text-faint" :title="formatAbsoluteTime(fetchedAt)" data-test="panel-updated">· {{ panelUpdated(formatRelativeTime(fetchedAt)) }}</span>
         <span v-if="atHome" :class="[BADGE, 'ml-1 bg-surface-hover text-secondary']" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
       </span>
       <span class="order-2 ml-auto flex flex-none items-center gap-1 sm:order-3">
@@ -85,6 +90,7 @@ function select(id: "duplicate" | "details" | "remove") {
     <footer class="flex flex-wrap items-center gap-2 border-t border-hairline pt-2">
       <span v-for="o in origins" :key="o.label" :class="CHIP" data-test="panel-origin">{{ o.label }}</span>
       <span class="text-[length:var(--text-micro)] text-faint">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
+      <span v-if="fetchedAt" class="text-[length:var(--text-micro)] text-faint" :title="formatAbsoluteTime(fetchedAt)" data-test="panel-updated">· {{ panelUpdated(formatRelativeTime(fetchedAt)) }}</span>
       <span class="flex-1" />
       <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" @put-on-home="emit('put-on-home')" @select="select" />
     </footer>
