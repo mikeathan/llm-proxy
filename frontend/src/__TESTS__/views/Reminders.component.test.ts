@@ -99,6 +99,17 @@ describe('RemindersView · follow-ups and clearing up', () => {
     expect(w.findAll('[data-test="followup-row"]')).toHaveLength(1)
   })
 
+  it('quotes only the start of a long note in the confirm', async () => {
+    fu.list.mockResolvedValue({ items: [followUp('d1', 'done', 'x'.repeat(2000))] })
+    const w = await mountView({ open: [], recent: [] })
+    confirmMock.mockResolvedValueOnce(false)
+    await w.get('[data-test="followup-delete"]').trigger('click')
+    await flushPromises()
+    const { message } = confirmMock.mock.calls[0]![0] as { message: string }
+    expect(message.length).toBeLessThan(160)
+    expect(message).toContain('…')
+  })
+
   it('opens the finished list when nothing is waiting', async () => {
     fu.list.mockResolvedValue({ items: [followUp('d1', 'done')] })
     const w = await mountView({ open: [], recent: [] })

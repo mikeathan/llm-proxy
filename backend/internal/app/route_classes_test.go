@@ -157,3 +157,18 @@ func zeroHandlerSet() *HandlerSet {
 		Helper: newHelperRoutes(&AppContext{}, nil, helperSinks{}), Hosted: []stacksdk.Stack{networkStack(), agentsStack(), remindersStack()},
 	}
 }
+
+// The clearing-up routes of the Reminders page are on the real router (the follow-up handlers and the hosted Reminders stack), as admin
+// routes: their handler and stack tests build their own mux, which would not catch a route that never got registered.
+func TestRouteClassification_TheRemindersClearUpRoutesAreRegistered(t *testing.T) {
+	routes := allRoutes(t)
+	for _, want := range []string{
+		"DELETE /admin/api/followups/{id}", "POST /admin/api/followups/clear-finished", "POST /admin/api/reminders/clear-history",
+	} {
+		if !slices.Contains(routes, want) {
+			t.Errorf("route %q is not registered", want)
+		} else if classify(want) != classAdmin {
+			t.Errorf("%q must be an admin route, got %q", want, classify(want))
+		}
+	}
+}

@@ -23,7 +23,7 @@ import { useToast } from "../composables/useToast"
 import { browserTimeZone, defaultReminderTime } from "../utils/format/timezone"
 import {
   FOLLOWUPS_CLEAR, FOLLOWUPS_CLEAR_CONFIRM, FOLLOWUPS_HINT, FOLLOWUPS_TITLE, REMINDER_EXAMPLE, REMINDERS_CLEAR_HISTORY, REMINDERS_CLEAR_HISTORY_CONFIRM,
-  RELOAD_HINT, followUpCancelConfirm, followUpsCleared, followUpsFinished,
+  RELOAD_HINT, followUpCancelConfirm, followUpDeleteConfirm, followUpsCleared, followUpsFinished,
 } from "../constants/reminders"
 import { REMINDERS_LIST_LABEL, REMINDERS_TAB_LABELS } from "../constants/stacks"
 import { toReminders } from "../router/routes"
@@ -102,7 +102,7 @@ async function askCancelFollowUp(f: FollowUpItem) {
   if (await confirm({ ...followUpCancelConfirm(f.task), type: "warning" })) await followUps.cancel(f.id)
 }
 async function askDeleteFollowUp(f: FollowUpItem) {
-  if (!(await confirm({ title: "Delete follow-up", message: `Remove "${f.task}" from the list.`, type: "warning", confirmText: "Delete" }))) return
+  if (!(await confirm({ ...followUpDeleteConfirm(f.task), type: "warning" }))) return
   if (await followUps.remove(f.id)) toast.success("Follow-up deleted")
 }
 async function askClearFollowUps() {

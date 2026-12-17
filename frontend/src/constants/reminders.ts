@@ -60,7 +60,11 @@ export const FOLLOWUP_SHOW_LESS = 'Show less'
 export const followUpsFinished = (n: number) => `Finished · ${n}`
 export const FOLLOWUPS_CLEAR = 'Clear finished'
 export const FOLLOWUPS_CLEAR_CONFIRM = { title: 'Clear finished follow-ups', message: 'Every follow-up that has run, failed, was missed or was cancelled is removed. The waiting ones stay.', confirmText: 'Clear' }
-export const followUpCancelConfirm = (task: string) => ({ title: 'Cancel follow-up', message: `The assistant will not come back to "${task}".`, confirmText: 'Cancel follow-up', cancelText: 'Keep it' })
+// A note can be 2000 characters of the model's prompt: a dialog quotes its start.
+const CONFIRM_QUOTE_CHARS = 120
+const quote = (task: string) => (task.length > CONFIRM_QUOTE_CHARS ? `${task.slice(0, CONFIRM_QUOTE_CHARS - 1).trimEnd()}…` : task)
+export const followUpCancelConfirm = (task: string) => ({ title: 'Cancel follow-up', message: `The assistant will not come back to "${quote(task)}".`, confirmText: 'Cancel follow-up', cancelText: 'Keep it' })
+export const followUpDeleteConfirm = (task: string) => ({ title: 'Delete follow-up', message: `Remove "${quote(task)}" from the list.`, confirmText: 'Delete' })
 export const followUpsCleared = (n: number) => (n === 1 ? '1 follow-up cleared' : `${n} follow-ups cleared`)
 // The reminders' History can be cleared at once; the upcoming ones stay.
 export const REMINDERS_CLEAR_HISTORY = 'Clear history'
