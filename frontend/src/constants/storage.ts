@@ -49,7 +49,7 @@ export const BACKUP_RESTART_NOW = 'Restart now'
 export const restorePendingLine = (made: string): string => `The backup from ${made} is ready. It goes in place at the next restart.`
 export const restorePrompt = (fileName: string) => ({
   title: 'Restore from this backup?',
-  message: `${fileName} replaces the settings, conversations and memory it holds, then the backend restarts. What it replaces is kept until the next restore. API keys and sign-in stay as they are.`,
+  message: `${fileName} replaces settings, conversations and memory, then the backend restarts. The old data is kept until the next restore; API keys and sign-in stay.`,
   type: 'warning',
   confirmText: 'Restore and restart',
 } as const)

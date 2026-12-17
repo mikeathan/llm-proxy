@@ -54,7 +54,7 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
       'A network scan looks at the devices on your own network and lists which doors are open on each one: the services that answer when something knocks.',
       'It only looks. It never changes a device, signs in to one or tries passwords.',
       'A nightly audit runs a scan on a schedule and tells you only what is new since the last time.',
-      'Checks look for common weak settings on the services found: SMBv1, anonymous FTP, Telnet, a VNC, Redis, MongoDB, Memcached or MQTT broker with no password, an open Docker control port, Android debug bridge, open proxy, Elasticsearch, X11, rsync, Kubernetes or etcd port, expired or weak certificates, weak SSH settings and a few more. They only read; nothing tries a password and nothing changes on a device.',
+      'Checks look for weak settings on the services found: SMBv1, anonymous FTP, Telnet, password-less VNC, Redis, MongoDB or MQTT, open Docker or Android debug ports, weak certificates or SSH, and more. They only read; nothing tries a password or changes a device.',
     ],
   },
   setup: {
@@ -68,10 +68,10 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
   reports: {
     title: HELP_TOPIC_LABELS.reports,
     paragraphs: [
-      'Problems the checks found come first, grouped by kind: the same problem on several devices is one card that lists each place, with the fix written once. Below them, each device lists the services that answered. "New" means the last scan did not show it before. Something marked "Gone" was seen earlier and has disappeared.',
+      'Problems come first, grouped by kind: one card per problem, listing every device it\'s on, with the fix written once. Below, each device lists the services that answered. "New" wasn\'t there last scan; "Gone" has disappeared.',
       'The first scan has nothing to compare with, so it marks nothing as new: what it found is saved as the baseline, and later scans point out what changed. Ports the scan could not identify are folded into one line per device.',
       '"This is fine" hides a finding you expect, such as your own file server, for 30 days, 90 days or a year. It comes back if the service changes, and you can take it back at any time.',
-      'In Advanced, "Set as expected" on a device saves the ports open on it now as what it should offer. After that, any other open port is reported as a problem, and so is a listed port that stops answering. "Edit expected" changes the list, and "Remove expected" takes it back. Devices are told apart by their address, so if your router gives a device a new address, set it again.',
+      'In Advanced, "Set as expected" saves a device\'s open ports as what it should offer. Any other open port, or a listed one that stops answering, is then a problem. Devices are matched by address, so set it again if the address changes.',
       'A scan can run out of time on a slow device, and is tried a second time before it gives up. Such a device is reported as not scanned to completion; that is not the same as having no open doors. In Advanced settings, "Time allowed per device" gives slow devices longer.',
     ],
   },
@@ -79,8 +79,8 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
     title: HELP_TOPIC_LABELS.vulns,
     paragraphs: [
       'When a scan recognises a program and its version, such as OpenSSH 9.6, the audit can compare it with a list of publicly known security flaws kept on this computer. If the version is on the list, the report says the software may be affected by those flaws.',
-      '"May be affected" is not proof. A version number can look old while the maker has already fixed the flaw (Linux distributions often do), and some flaws only matter in a particular setup. If you have checked, use "This is fine" and it stays quiet until a new flaw appears for that version.',
-      'The list comes from the U.S. National Vulnerability Database (NVD) and, to rank what matters first, CISA\'s Known Exploited Vulnerabilities catalog, which names flaws attackers are already using. Download it from Network → Settings. More than 100 MB is fetched, only when you press the button; the scan itself never uses the Internet.',
+      '"May be affected" is not proof: vendors often fix flaws without changing the version (Linux distributions especially), and some flaws need a particular setup. If you\'ve checked, use "This is fine" until a new flaw appears.',
+      'The list comes from the U.S. National Vulnerability Database, ranked by CISA\'s catalog of flaws attackers already use. Download it (over 100 MB) from Network → Settings; scans themselves never use the internet.',
       'It can only look at what the scan recognised. Many routers, cameras and phones do not say which program or firmware they run, so they are not covered, and the report says how many services were looked at. Silence from this check does not mean a device is safe.',
       'Without the list, audits still run and say that the check was skipped. You can turn the check off for one audit in its settings.',
       'If this computer cannot reach the Internet, fetch the two files on another computer and pick them under "Import a file instead" (Advanced, or after a download stops). Importing asks for your passphrase again, because it replaces what every audit compares with.',
@@ -89,7 +89,7 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
   nearby: {
     title: HELP_TOPIC_LABELS.nearby,
     paragraphs: [
-      'Nearby asks the whole network what each device is. It sends two small questions at once: one over mDNS ("which services do you offer?", how printers, TVs and cameras announce themselves) and one over UPnP ("who are you?"). It listens for about five seconds and keeps only the device type, the services, port numbers and a cleaned name, maker and model.',
+      'Nearby asks the whole network what each device is, with two questions at once: one over mDNS ("which services do you offer?") and one over UPnP ("who are you?"). It listens for five seconds and keeps only type, services, ports and a cleaned name, maker and model.',
       'It is off until you turn it on in Settings, and turning it on asks for your passphrase. Nothing is sent to the internet.',
       'What a device says is only a claim, so a type is shown as "advertises as". A device can say anything, which is why the problems Nearby reports use fixed words and never repeat what a device said.',
       'Silence is not proof. Some routers and access points block these questions, and some devices stay quiet, so a device that did not answer is shown as "not heard", never as gone, and a problem does not clear just because a look was quiet.',
@@ -101,13 +101,13 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
     paragraphs: [
       'This computer keeps a list of the devices it has seen on your network, told apart by their hardware (MAC) address, which is read from this computer\'s own list of neighbours. It cannot see devices on another network, or what any device sends.',
       'The first time it looks, every device it finds counts as yours. After that a device it has not seen before is reported as new, until you press "It\'s mine" or give it a name. Naming a device also means you want to hear if it goes missing for three days.',
-      'Phones and laptops often use a private hardware address to avoid being tracked. They are reported as new, but only as a note, and never as missing. Some phones pick a different private address every time they join, so each rejoin looks like a new device and sends a message. To stop that for your own phone, open its settings for this Wi-Fi network and use the phone\'s real address (iPhone: turn off Private Wi-Fi Address; Android: choose "Use device MAC"), join again, and press "It\'s mine" once.',
-      '"Look for new devices" checks every few minutes, not only at night, and sends one short message when something new shows up. The message lists the addresses of the new devices, never their names. It is off until you turn it on. It needs Linux and at least one chat connector; otherwise it says so here.',
+      'Phones and laptops often use a private hardware address. They\'re reported as new only as a note, never as missing. If your phone changes it on every join, set it to use its real address for your Wi-Fi (iPhone: turn off Private Wi-Fi Address; Android: "Use device MAC") and press "It\'s mine" once.',
+      '"Look for new devices" checks every few minutes and sends one short message listing new devices\' addresses, never names. Off until you turn it on. Needs Linux and a chat connector.',
       'If the router\'s own hardware address changes, the report says so in red. A replaced or reset router does this, but so does someone pretending to be the router to read your traffic, so check before you confirm. Confirming asks for your passphrase again.',
       'An address that now belongs to a different device than the one you approved, one device answering for several addresses, and a device that answers the network but nothing else are reported as well. Each has a note on what is harmless and what is not.',
-      'A full audit also asks your router, once, whether it offers UPnP: a setting that lets any device on the network open a port to the internet by itself. It is common and often needed by games and video calls, but malware uses it too, so it is reported as a note you can turn off in the router. It also reads the router\'s list of ports it has opened this way: each one is reported on the device it leads to, because anyone on the internet can try to connect to it.',
-      'Decoy services are fake services on a few unused ports (an SSH login, file sharing and Telnet). Nothing on your network should ever use them, so a device that connects to one is probing for services, and you get a message with its address. They are off until you turn them on, and turning them on asks for your passphrase. If this computer has a firewall, allow the ports in. A scanner app on your own phone will also touch them; accept that finding.',
-      'The IPv6 tab lists each device by its IPv6 addresses. Without help, this computer only knows devices it has already talked to, so "Look for IPv6 devices" makes each look send one small message to the devices on your network asking them to announce themselves. It needs a one-time setting on this computer (the screen shows the command if it is missing). The first look after you turn it on counts what it finds as yours; later arrivals are reported as new. A device found only over IPv6 is listed and you are told about it, but it has no finding of its own.',
+      'A full audit also asks whether your router offers UPnP, which lets any device open a port to the internet. Games use it, but so does malware, so it\'s a note you can turn off. Each port the router opened this way is reported on its device.',
+      'Decoys are fake services on unused ports (SSH, file sharing, Telnet). Nothing should use them, so a device that connects is probing, and you get a message with its address. Off until turned on (asks for your passphrase). If this computer has a firewall, allow the ports in. Your own scanner app will trigger them too.',
+      'The IPv6 tab lists devices by IPv6 address. "Look for IPv6 devices" asks devices to announce themselves; it needs a one-time setting (the command is shown if missing). The first look counts what it finds as yours; later arrivals are new.',
       'A full audit also remembers each SSH server\'s host keys and each web service\'s certificate, and reports one that was replaced: a reinstalled server does this, and so does someone pretending to be it. A certificate renewed under the same name and issuer is only a note.',
     ],
   },
@@ -125,7 +125,7 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
     title: HELP_TOPIC_LABELS.deep,
     paragraphs: [
       'The deep check looks harder at one device, and only when you ask for it from the Advanced view. It is the one thing here that sends more than ordinary connections, so it never runs on a schedule and no assistant can start it. You confirm your passphrase first.',
-      'It reads which ports the last scan found open and looks at those, up to 16. On a service that speaks TLS (secure web pages and similar) it opens about 60 connections in a row to list which TLS versions and ciphers the service still accepts. A fragile device, such as an old printer or camera, can slow down or restart under that.',
+      'It looks at up to 16 ports the last scan found open. On TLS services it opens about 60 connections to list accepted versions and ciphers; an old printer or camera can slow down or restart under that.',
       'On an SSH service it starts one login with a made-up user name, only to learn whether the server accepts passwords. It guesses no password and changes nothing, but the device will log a failed login from this computer.',
       'It reports old TLS versions, weak ciphers and SSH password login. A device with no TLS or SSH service gives it nothing to look at: the result then says so, which is not the same as nothing being wrong.',
       'A device can be checked once every ten minutes. The result is kept, and every later nightly audit carries its findings, marked with the date of the deep check, until the device is checked again (after 90 days an old result is dropped).',
@@ -138,8 +138,8 @@ export const HELP_SECTIONS: Record<NetauditHelpTopic, HelpSection> = {
       'A normal scan or audit only looks: it never signs in to a device or tries a password. The deep check is the one exception, and it is described in its own part of this help.',
       'The scan runs in a private folder, and the program is limited to it by the operating system where that is possible. Where it is not, scans refuse to run unless you allow it for development.',
       'Nightly audits use a model that runs on this computer, so the list of your devices never leaves it.',
-      'The Internet view is one of two exceptions to that. It is off until you turn it on. When it is on, each nightly audit asks your router for its internet address (or uses the one you typed in) and sends that address, and nothing else, to an outside scan database, which learns your public internet address and lists the ports it has seen open there. Its information can be up to a week old. If the router does not share its address and you have not entered it, or the service cannot be reached, the audit says it could not look, which does not mean nothing is open.',
-      'The Router DNS check is the other. It is off until you turn it on, and turning it on asks for your passphrase. When it is on, this computer asks your router for the address of a few well-known names, asks an outside resolver the same, and records whether the answers agree. The outside resolver learns the names it asks and your public internet address. It only keeps a record and raises no alert. If either side does not answer, that is recorded as not compared, which does not mean the answers agree.',
+      'The Internet view is one exception, off until you turn it on. Each nightly audit sends your public internet address, and nothing else, to an outside scan database that lists ports it has seen open (up to a week old). If it can\'t look, it says so, which does not mean nothing is open.',
+      'The Router DNS check is the other, off until you turn it on (asks for your passphrase). It asks your router and an outside resolver for a few well-known names, which learns the names it asks and your public internet address. It only keeps a record, no alert. A missed comparison does not mean the answers agree.',
     ],
   },
   words: {
@@ -363,7 +363,7 @@ export const routerLogQueriesLine = (read: number, limited: number, peak: number
   `DNS lines since ${since}: ${read.toLocaleString('en-US')} read, ${limited.toLocaleString('en-US')} turned away by the limit, ${peak} in the busiest second.`
 export const ROUTER_LOG_LOAD_FAILED = 'The router log setting could not be read.'
 export const ROUTER_LOG_HINT = 'Lets the router tell this computer at once when a device joins.'
-export const ROUTER_LOG_DETAILS = 'Your router tells this computer when a device joins, so new devices are noticed in seconds. It also counts refused internet attempts per day, by protocol and port only; no address or log line is kept. Needs the presence check. Turning it on asks for your passphrase. A forged message can at most make the check look early or skew the count.'
+export const ROUTER_LOG_DETAILS = 'Your router tells this computer when a device joins, so it\'s noticed in seconds. Refused internet attempts are counted per day by port only; no address or log line is kept. Needs the presence check. Turning it on asks for your passphrase.'
 export const ROUTER_LOG_NOT_HEARD = 'Nothing has been heard from your router yet. Check the router setting and the redirect below.'
 export const ROUTER_LOG_SETUP_TITLE = 'Point the router at this computer'
 export const ROUTER_LOG_SETUP_STEPS = [
@@ -913,12 +913,12 @@ export const PROBLEMS_SEE_ALL = 'See all problems'
 export const TRAFFIC_HEADLINE = (seconds: number, sent: string, received: string): string => `In ${seconds} ${seconds === 1 ? 'second' : 'seconds'} this computer sent ${sent} and received ${received}.`
 export const TRAFFIC_HEADLINE_QUIET = (seconds: number): string => `In ${seconds} ${seconds === 1 ? 'second' : 'seconds'} nothing was sent or received by this computer.`
 export const TRAFFIC_HEADLINE_UNKNOWN = (seconds: number, total: string): string =>
-  `In ${seconds} ${seconds === 1 ? 'second' : 'seconds'} ${total} was counted, but this computer could not tell which way it went. Listen again after the update; if this stays, the service cannot read this computer's addresses.`
+  `In ${seconds} ${seconds === 1 ? 'second' : 'seconds'} ${total} was counted, but not which way it went. Listen again; if it persists, this computer's addresses can't be read.`
 export const TRAFFIC_REACH = (internet: string, network: string): string => `${internet} to the internet, ${network} on this network.`
 export const TRAFFIC_ENCRYPTED = (percent: number): string => `${percent < 1 ? 'Under 1' : percent}% of it was encrypted web traffic.`
 export const TRAFFIC_LOOKUPS = (n: number): string => `${n} ${n === 1 ? 'name was' : 'names were'} looked up.`
 export const TRAFFIC_SELF_LINE = (bytes: string, percent: number): string =>
-  `${bytes} (${percent < 1 ? 'under 1' : percent}%) was this program's own page and API, most of it likely your browser viewing this page. It is left out of the list below.`
+  `${bytes} (${percent < 1 ? 'under 1' : percent}%) was this app's own traffic, likely your browser on this page. It's left out below.`
 export const TRAFFIC_ONLY_THIS = 'Only this computer\u2019s own traffic is seen: your phone and your other computers are not.'
 export const TRAFFIC_TALK_TITLE = 'On this network'
 export const TRAFFIC_TALK_GROUPS: Readonly<Record<'internet' | 'network' | 'shared', { title: string; empty: string }>> = {

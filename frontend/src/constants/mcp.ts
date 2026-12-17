@@ -72,7 +72,7 @@ export const MCP_PROBLEM_ADVICE: Record<McpProblem, string> = {
   sign_in: 'The server wants a sign-in. Edit the server and give it the token or header it expects.',
   forbidden: 'The server did not accept the sign-in. Check that the token is the right one and has access.',
   not_mcp: 'The address answered, but not as an MCP server. Check the path; MCP servers usually end in /mcp.',
-  tls: 'The certificate is not trusted. Test the server: it offers the certificate it uses, to trust by its fingerprint. If your own certificate authority signed it, give that authority\'s file under Advanced instead.',
+  tls: 'Untrusted certificate. Test the server to trust it by fingerprint, or add your own CA\'s file under Advanced.',
   timeout: 'The server took too long to answer. Try again; if it keeps happening, check the server.',
   version: 'This program cannot speak the version of MCP this server uses.',
   secret: 'The stored sign-in value could not be opened (the keys were reset). Edit the server and type it again.',

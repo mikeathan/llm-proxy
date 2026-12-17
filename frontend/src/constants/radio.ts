@@ -187,7 +187,7 @@ export const radioListenedLine = (cycles: number, need: number, days: number): s
   cycles >= need
     ? `Listened through ${cycles} cycles in the last ${days} days.`
     : `Listened through ${cycles} of the ${need} cycles needed before devices are sorted. Keep listening.`
-export const RADIO_RULES_PROVISIONAL = 'The sorting rules are a first draft with cautious starting numbers, not yet fitted to your own air. Anything unclear stays “not enough evidence”.'
+export const RADIO_RULES_PROVISIONAL = 'The sorting rules are a cautious first draft. Anything unclear stays “not enough evidence”.'
 export const radioRulesLine = (version: number): string => `Sorting rules, version ${version}.`
 export const radioProvisionalLine = (advanced: boolean, version: number): string => (advanced ? `${RADIO_RULES_PROVISIONAL} ${radioRulesLine(version)}` : RADIO_RULES_PROVISIONAL)
 export const RADIO_CHANGES_TITLE = 'Recent changes in how devices were sorted'
@@ -227,7 +227,7 @@ export const radioNetworkLine = (channels: number[], confirmed: number): string 
   return confirmed ? `${where}${confirmed} ${confirmed === 1 ? 'access point' : 'access points'} confirmed` : 'No access point confirmed yet'
 }
 export const RADIO_NETWORK_ASK_TITLE = 'Are these yours?'
-export const radioNetworkAsk = (n: number): string => `${n} ${n === 1 ? 'access point broadcasts' : 'access points broadcast'} one of your network names and ${n === 1 ? 'is' : 'are'} not confirmed. Confirm the ones that are yours on the Network page.`
+export const radioNetworkAsk = (n: number): string => `${n} ${n === 1 ? 'access point broadcasts' : 'access points broadcast'} one of your network names, unconfirmed. Confirm yours on the Network page.`
 export const RADIO_NETWORK_NONE = 'No network named yet. Add your network\u2019s name on the Network page.'
 export const RADIO_NETWORKS_OPEN = 'Open Wi-Fi look-alikes'
 export const RADIO_AP_CONFIRMED = 'Confirmed as yours'
@@ -492,7 +492,7 @@ export const RADIO_FIND_CANDIDATE = 'Strongest now'
 export const radioFindLead = (db: number | null, clear: boolean): string =>
   db === null ? 'Only one device is heard strongly: if it is not yours, make yours send and wait for the next reading.'
     : clear ? `The strongest is ${db} dB ahead of the next: very likely the one next to the computer.`
-      : `The strongest is only ${db} dB ahead of the next, about as much as a signal wobbles. Make your device send again and wait for the next reading before you name one.`
+      : `The strongest is only ${db} dB ahead of the next, within normal wobble. Make your device send again and wait for the next reading.`
 export const RADIO_FIND_OPEN_HINT = 'Tap a name to see its page: what it is, whose it probably is and why.'
 
 // What changed.

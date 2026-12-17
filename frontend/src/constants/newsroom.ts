@@ -304,7 +304,7 @@ export const SOURCE_GUIDES: Record<SourceKind, SourceGuide> = {
       'Use specific words. A broad word finds new posts at almost every check.',
     ],
     example: '"claude code"',
-    note: 'Read from Google\'s index of public X posts, so it may miss posts and runs some hours late. You get the post text (cut at about 200 characters) and a link, with no author, counts or replies. This is an unofficial service and can change.',
+    note: 'From Google\'s index of public X posts: may miss posts and lag by hours. Text (about 200 characters) and a link only. Unofficial; can change.',
   },
 }
 

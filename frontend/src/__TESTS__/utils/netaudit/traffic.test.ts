@@ -26,7 +26,7 @@ describe('trafficSentence', () => {
     // The look vertex kept on 2026-11-11, before the direction was fixed: everything counted as passing through, no flag.
     const old = traffic({ bytes_in: 0, bytes_out: 0, bytes_through: 1_664_770 })
     expect(directionUnknown(old)).toBe(true)
-    expect(trafficSentence(old).headline).toContain('could not tell which way it went')
+    expect(trafficSentence(old).headline).toContain('not which way it went')
     expect(trafficSentence(old).headline).not.toContain('nothing was sent')
     expect(directionUnknown(traffic({ direction_unknown: true }))).toBe(true)
     expect(directionUnknown(traffic())).toBe(false)
@@ -77,10 +77,10 @@ describe('chartBars', () => {
 })
 
 describe('selfLine', () => {
-  it('sets this program\'s own page and API apart with its share, and says nothing when there was none', () => {
+  it('sets this app\'s own traffic apart with its share, and says nothing when there was none', () => {
     const t = traffic({ bytes_in: 300, bytes_out: 700, self_bytes: 890 })
-    expect(selfLine(t)).toContain('890 B (89%) was this program\'s own page and API')
-    expect(selfLine(t)).toContain('most of it likely your browser')
+    expect(selfLine(t)).toContain('890 B (89%) was this app\'s own traffic')
+    expect(selfLine(t)).toContain('likely your browser')
     expect(selfLine(traffic())).toBe('')
   })
 })

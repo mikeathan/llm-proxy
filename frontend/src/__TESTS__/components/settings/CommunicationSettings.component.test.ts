@@ -90,7 +90,7 @@ describe('CommunicationSettings', () => {
       [/chat id/i, /separate from the bot token/i],
       [/^bot token/i, /including the colon/i],
       [/workspace for inbound/i, /workspace ID/i],
-      [/webhook secret token/i, /one is created when you add a workspace/i],
+      [/webhook secret token/i, /Leave empty to create one/i],
     ] as const) {
       const control = fieldByLabel(w, label)
       const hint = w.get(`[id="${control.attributes('aria-describedby')}"]`)

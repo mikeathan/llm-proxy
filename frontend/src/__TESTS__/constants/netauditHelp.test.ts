@@ -25,7 +25,7 @@ describe('network help', () => {
 
   it('explains Nearby: what is sent, that it is off until switched on, that a device only claims what it is, and that silence is not proof', () => {
     const nearby = HELP_SECTIONS.nearby.paragraphs.join('\n')
-    expect(nearby).toContain('two small questions')
+    expect(nearby).toContain('two questions at once')
     expect(nearby).toContain('off until you turn it on')
     expect(nearby).toContain('only a claim')
     expect(nearby).toContain('Silence is not proof')
