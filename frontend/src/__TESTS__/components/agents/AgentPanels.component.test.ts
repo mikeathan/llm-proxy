@@ -94,6 +94,20 @@ describe('AgentPanels', () => {
     expect(JSON.parse(localStorage.getItem('admin-ui:agents.panels.layout') ?? '{}')).toEqual({ version: 1, data: 'cards' })
   })
 
+  it('lays each list out on fixed grid columns, so the middle text starts at the same place on every row', async () => {
+    const { w } = await mountPage()
+    // A content-sized flex cell (sm:basis-auto) let each row start its middle text somewhere else; a shared grid template cannot.
+    const cols = (el: Element) => [...el.classList].filter((c) => c.startsWith('sm:grid-cols-'))
+    const panelRows = w.findAll('[data-test="panel-row"]').map((r) => r.element.firstElementChild!)
+    const sourceRows = w.findAll('[data-test="panels-source"]').map((r) => r.element)
+    for (const rows of [panelRows, sourceRows]) {
+      expect(rows.length).toBeGreaterThan(1)
+      expect(cols(rows[0]!)).toHaveLength(1)
+      expect(rows.map(cols)).toEqual(rows.map(() => cols(rows[0]!)))
+      expect(rows.some((r) => r.outerHTML.includes('sm:basis-auto'))).toBe(false)
+    }
+  })
+
   it('offers one row per source, never one per read: its ready panels to add and Build a panel on that source', async () => {
     const { w } = await mountPage()
     const rows = w.findAll('[data-test="panels-source"]')

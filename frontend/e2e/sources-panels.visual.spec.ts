@@ -270,7 +270,7 @@ const GARMIN_SOURCE = { ...SOURCES.sources[2], reads: [{ name: 'today', path: '/
 test('Agents · Tools · Panels lists the panels and the sources to start from, and makes a panel in the builder', async ({ page }, info) => {
   const sources = { ...SOURCES, sources: [SOURCES.sources[0], GARMIN_SOURCE] }
   await mockAdminApi(page, { answers: {
-    '/mcp/servers': { enabled: true, servers: [] }, '/sources': sources, '/panels': PANELS, '/panels/data': VIEW,
+    '/mcp/servers': { enabled: true, servers: [] }, '/sources': sources, '/panels': { ...PANELS, panels: [PANEL, { id: 'weather', title: 'Weather', every: 21600, pieces: [{ kind: 'number', title: 'Now', tool: 'weather', path: 'temp' }] }] }, '/panels/data': VIEW,
     '/agents/changes': { changes: ['nodeherder-silence-check', 'media-stack-health', 'nodeherder-power-amp-sensors'].map((name, i) => ({ at: new Date(Date.now() - (i + 1) * 3_600_000).toISOString(), kind: 'panel', name, action: 'removed', undoable: true })) },
     '/sources/test': { ok: true, read: 'week', asked: '/usersummary-service/v2/dailysummaries?startDate=2026-12-10&endDate=2026-12-16', size: 1830, answer: WEEK },
     '/panels/preview': { id: '', title: 'garmin week', every: 900, fetched_at: '2026-12-16T09:00:00Z', pieces: [
@@ -279,10 +279,18 @@ test('Agents · Tools · Panels lists the panels and the sources to start from, 
     ] },
   } })
   await page.goto('agents/tools?section=panels')
-  await expect(page.locator('[data-test="panel-row"]')).toHaveCount(1)
-  await expect(page.locator('[data-test="panel-row"]')).toHaveAttribute('data-health', 'failing')
+  await expect(page.locator('[data-test="panel-row"]')).toHaveCount(2)
+  await expect(page.locator('[data-test="panel-row"]').first()).toHaveAttribute('data-health', 'failing')
+  // Each column starts at the same place on every row, whatever the title's or the source's length (the middle text once wandered).
+  const lefts = (sel: string) => page.locator(sel).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)))
+  // On a phone the cells wrap under the title, so the check is for wider screens.
+  for (const sel of info.project.name === 'mobile' ? [] : ['[data-test="panel-row"] [data-test="panel-origin"]:first-child', '[data-test="panel-row"] [data-test="panel-every"]', '[data-test="panel-row"] [data-test="panel-edit"]']) {
+    const xs = await lefts(sel)
+    expect(xs).toHaveLength(2)
+    expect(new Set(xs).size).toBe(1)
+  }
   // The row's ⋯ menu opens whole past the list's edge (the list once hid its overflow and cut the menu in half).
-  await page.locator('[data-test="panel-row"] [data-test="panel-menu"]').click()
+  await page.locator('[data-test="panel-row"]').first().locator('[data-test="panel-menu"]').click()
   const remove = page.getByRole('button', { name: 'Remove' }).last()
   await expect(remove).toBeVisible()
   const at = (await remove.boundingBox())!
