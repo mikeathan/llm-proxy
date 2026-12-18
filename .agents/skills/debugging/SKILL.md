@@ -43,7 +43,7 @@ Use the subsystem hub (`docs/subsystems/`), `docs/architecture/map.md` and a key
 | Tool executes wrong / not at all | `models/tools.go` const → `internal/core/tools/manifests/<tool>.json` → `core/tools/<category>.go` → `core/toolregistry/registry.go` |
 | Prompt text wrong | `internal/core/assistant/prompts/templates.go` (the ONLY home — Constitution II.13) |
 | Model field ignored | `models/{config,infrastructure}.go` → `transport/http/handlers/{registry_handlers,admin_handlers,admin_view}.go` → `core/llm/manager.go` → `internal/testing/mocks/manager.go` |
-| Event not reaching the UI | `assistant/agent_events.go` producer → `core/eventbus/` → `/live` SSE → `frontend/.../useAssistantSSE.ts` → `utils/message/messageBuilder.ts` |
+| Event not reaching the UI | `assistant/agent_events.go` producer → `core/eventbus/` → `/live` SSE → `frontend/src/composables/assistant/useAssistantSSE.ts` → `utils/message/messageBuilder.ts` |
 | Frontend behavior | `composables/` → `services/` → `types/` (see the affected UI skill) |
 
 Grep by symbol, not by file: `rg -n "func .*Foo|FooBar"`, `rg -n "EventX|notify.*X"`, `rg -n "route|HandleFunc|\.Get\(|\.Post\("`.
