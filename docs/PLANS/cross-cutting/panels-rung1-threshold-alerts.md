@@ -39,7 +39,7 @@ Writes, any network from the step, new panel kinds, scripts (rung 3), boards (ru
 
 ## Phases (TDD; each ends with its own check)
 
-R1a. **Disk tool**: tests first (mounts, unreadable, bounded list); capability row. *Accept:* `go test ./...` for the package.
+R1a. **Disk tool** (built 2026-12-18): `disk_usage` over `platform/metrics/disk.go` and `core/tools/disktool`, tests first (mounts, unreadable, zero-size, bound with the count left out, failed list is an error, unattended allowed, connector chat hidden); capability row; dropped on an 8192-token window like `top_processes`. *Accept:* `go build ./...` and `go test ./...` pass; complexity gate clean. *Not run:* the tool against the real mounts through the live service.
 R1b. **Compare and last-reading store**: pure functions plus a small bounded store; table tests for each rule, first reading (no previous), missing value, non-number. *Accept:* tests pass; complexity ≤ 12.
 R1c. **Wire into the automation run and draft**: verdict in the run record; draft carries the rule; notify through the existing path. *Accept:* an automation over a fake tool alerts once, dedups the repeat, stays quiet under the limit.
 R1d. **UI line and run view**; **docs** (SPEC row, hub, learnings, examples #22/#23/#29 updated).

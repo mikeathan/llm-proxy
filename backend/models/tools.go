@@ -251,6 +251,9 @@ const (
 	// ToolTopProcesses reads what is using this computer's CPU and memory now: the machine and the processes that use the most, by short name
 	// only. It changes nothing and is offered in attended chat only (the system category).
 	ToolTopProcesses = "top_processes"
+	// ToolDiskUsage reads how full each mounted volume of this computer is: mount, size, free space and percent used. It changes nothing, names
+	// no file or folder, and is offered in unattended runs too, so an automation can alert on a full disk (the system category).
+	ToolDiskUsage = "disk_usage"
 	// ToolWeather reads the saved place's forecast from the one weather service (ADR-0092): the next hours and days, or why there is none. It
 	// changes nothing and names neither the place nor its coordinates (the system category).
 	ToolWeather = "weather"

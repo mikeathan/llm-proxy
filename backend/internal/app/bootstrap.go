@@ -270,6 +270,7 @@ func (c *Container) BuildAppServices() *AppServices {
 	c.initGoals(s)
 	c.initGrantedFolders(s)
 	c.initProcessTool(s)
+	c.initDiskTool(s)
 	c.initWeatherTool(s)
 	c.initDraftSetup(s)
 	// The sub-agent runner gets a copy of the services taken now, before it is set: a child run's own services have
