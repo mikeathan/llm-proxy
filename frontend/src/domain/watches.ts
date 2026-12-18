@@ -1,4 +1,4 @@
-import { WATCH_ID_MAX, WATCH_OP_WORDS } from '../constants/agentHousekeeping'
+import { CORE_WATCH_SOURCE, MACHINE_TOOL, MACHINE_WATCH_PATHS, WATCH_ID_MAX, WATCH_OP_WORDS } from '../constants/agentHousekeeping'
 import { SOURCE_TOOL_PREFIX } from '../constants/panels'
 import type { HttpSource, PanelPiece, SourceField } from '../types/panels'
 import { formatBase, unitKind } from './units'
@@ -13,10 +13,14 @@ export function watchId(label: string, taken: string[]): string {
 }
 
 /**
- * What a number piece of a panel can be watched as, or null. Only a number that an HTTP source's read picks out can be watched (nothing else is
- * read on a schedule), so a piece of another tool, of a read that does not pick that path, or of another kind has no Watch button.
+ * What a number piece of a panel can be watched as, or null. A number that an HTTP source's read picks out can be watched, and so can a number of this
+ * computer's use (the core's machine read); nothing else is read on a schedule, so a piece of another tool, of a read that does not pick that path, or
+ * of another kind has no Watch button.
  */
 export function watchTarget(piece: PanelPiece | undefined, sources: readonly HttpSource[]): WatchTarget | null {
+  if (piece?.kind === 'number' && piece.tool === MACHINE_TOOL && (MACHINE_WATCH_PATHS as readonly string[]).includes(piece.path ?? '')) {
+    return { source: CORE_WATCH_SOURCE, read: MACHINE_TOOL, field: piece.path!, label: piece.title, ...(piece.unit ? { unit: piece.unit } : {}) }
+  }
   if (!piece || piece.kind !== 'number' || !piece.path || !piece.tool.startsWith(SOURCE_TOOL_PREFIX)) return null
   const read = piece.args?.read
   if (typeof read !== 'string') return null

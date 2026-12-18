@@ -201,7 +201,7 @@ func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage,
 			return stacksdk.ToolResult{}, errSourcesOff
 		}
 		return s.proposeSource(set, args), nil
-	case name == coreWeatherTool:
+	case isCoreRead(name):
 		return s.readCore(ctx, t, name, args)
 	case strings.HasPrefix(name, sources.ToolPrefix):
 		s.use.touch(kindSource, strings.TrimPrefix(name, sources.ToolPrefix), s.now())

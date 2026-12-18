@@ -353,7 +353,7 @@ func newHostSource(startedAt time.Time) hostwatch.Source {
 	return hostwatch.Source{
 		Proc:    hostwatch.Proc{Root: "/proc"},
 		Watch:   hostwatch.Files{Specs: hostwatch.FileSpecsFor(runtime.GOOS, home, exe), ProgramTag: strconv.FormatInt(startedAt.Unix(), 10)},
-		Harden:  hardenerFor(runtime.GOOS, hostwatch.Hardener{SSHDir: "/etc/ssh", SysDir: "/proc/sys", AptDir: "/etc/apt/apt.conf.d", UfwConf: "/etc/ufw/ufw.conf", KeyGlobs: keyGlobs(home), DiskPaths: diskPaths(home)}),
+		Harden:  hardenerFor(runtime.GOOS, hostwatch.Hardener{SSHDir: "/etc/ssh", SysDir: "/proc/sys", AptDir: "/etc/apt/apt.conf.d", UfwConf: "/etc/ufw/ufw.conf", KeyGlobs: keyGlobs(home), DiskPaths: hostwatch.DiskPaths(home)}),
 		Patcher: hostwatch.Patcher{RebootFile: "/var/run/reboot-required", UpdatesFile: "/var/lib/update-notifier/updates-available", AutoUpgradeLog: "/var/log/unattended-upgrades/unattended-upgrades.log"},
 		Docker:  hostwatch.Docker{NetDir: "/sys/class/net"},
 		// A pass over the packaged program files; a longer one is cut short and reported as not finished.
@@ -395,15 +395,6 @@ func keyGlobs(home string) []string {
 		globs = append(globs, filepath.Join(home, ".ssh", "id_*"))
 	}
 	return globs
-}
-
-// diskPaths are the folders whose volume's free space is checked: the system disk and the one holding the service account's home
-// (where the program's data and, by default, the model files live).
-func diskPaths(home string) []string {
-	if home == "" {
-		return []string{"/"}
-	}
-	return []string{"/", home}
 }
 
 // NetauditDecoys is where the run reporter reads the decoy touches; nil until the services are wired.

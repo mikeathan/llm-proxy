@@ -8,7 +8,7 @@ import { useToast } from "../../composables/useToast"
 import { LINE_UNITS, defaultLineUnit } from "../../domain/units"
 import { lineUnit, watchId, watchOf, watchPhrase, watchTarget } from "../../domain/watches"
 import {
-  watchButton, WATCH_CANCEL, WATCH_EVERY, WATCH_EVERY_CHOICES, WATCH_FULL, WATCH_LAST, WATCH_LINE, WATCH_LINE_VALUE, WATCH_MORE, WATCH_NAME, WATCH_NO_CHANNEL, WATCH_NOW,
+  CORE_WATCH_SOURCE, watchButton, WATCH_CANCEL, WATCH_EVERY, WATCH_EVERY_CHOICES, WATCH_FULL, WATCH_LAST, WATCH_LINE, WATCH_LINE_VALUE, WATCH_MORE, WATCH_NAME, WATCH_NO_CHANNEL, WATCH_NOW,
   WATCH_OP_WORDS, WATCH_SAVE, WATCH_STARTED, WATCH_STOP, WATCH_STOPPED,
 } from "../../constants/agentHousekeeping"
 import type { PanelPiece, PieceView } from "../../types/panels"
@@ -44,7 +44,8 @@ const field = computed(() => {
   return t ? sources.value.find((s) => s.name === t.source)?.reads.find((r) => r.name === t.read)?.fields?.find((f) => f.path === t.field) : undefined
 })
 const watching = computed(() => (target.value ? w.ofValue(target.value.source, target.value.read, target.value.field) : []))
-const unit = computed(() => lineUnit(field.value))
+// A number of this computer has no source field: its unit is the card's own (%, GB).
+const unit = computed(() => (target.value?.source === CORE_WATCH_SOURCE ? target.value.unit ?? "" : lineUnit(field.value)))
 const kind = computed(() => target.value?.kind)
 const lineNumber = computed(() => (String(form.line).trim() === "" ? NaN : Number(form.line)))
 // What is sent: the line in the base unit the stack compares (seconds, bytes), or the plain number as typed.

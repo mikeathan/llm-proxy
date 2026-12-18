@@ -62,3 +62,22 @@ func TestDisk_ARealVolumeIsReadable(t *testing.T) {
 		t.Errorf("free %d total %d err %v", free, total, err)
 	}
 }
+
+func TestDiskPaths_AreTheSystemDiskAndTheHome(t *testing.T) {
+	if got := DiskPaths(""); len(got) != 1 || got[0] != "/" {
+		t.Errorf("an unknown home leaves only the system disk: %v", got)
+	}
+	if got := DiskPaths("/home/me"); len(got) != 2 || got[0] != "/" || got[1] != "/home/me" {
+		t.Errorf("the system disk and the home: %v", got)
+	}
+}
+
+func TestSameVolume(t *testing.T) {
+	dir := t.TempDir()
+	if !SameVolume(dir, dir) {
+		t.Error("a path is on its own volume")
+	}
+	if SameVolume(dir, dir+"/missing") || SameVolume(dir+"/missing", dir) {
+		t.Error("a path that cannot be read is not the same as anything")
+	}
+}

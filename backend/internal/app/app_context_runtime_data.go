@@ -107,6 +107,15 @@ func (s *AppContext) MetricsSnapshot() metrics.MetricsSnapshot {
 	return s.metrics.Snapshot()
 }
 
+// HostMetrics is the cached host reading alone (no GPU read, no program started); the metrics service is rebuilt when its settings change, so the
+// current one is looked up on each call. It is the Machine port's source (ADR-0118).
+func (s *AppContext) HostMetrics() metrics.HostMetrics {
+	if s.metrics == nil {
+		s.refreshMetricsService()
+	}
+	return s.metrics.Host()
+}
+
 // Footprint reports what this service and the model server (modelPID, 0 when none runs) cost the machine.
 func (s *AppContext) Footprint(modelPID int) metrics.Footprint {
 	return s.footprint.Read([]metrics.FootprintTarget{

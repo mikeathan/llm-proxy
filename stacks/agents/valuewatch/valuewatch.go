@@ -24,6 +24,9 @@ const (
 	FailuresBeforeAlert = 3
 )
 
+// CorePrefix starts the Source of a watch on a core read (not a saved source): no saved source's name can start with it.
+const CorePrefix = "@"
+
 // Op is the line's kind.
 type Op string
 
@@ -76,17 +79,27 @@ func (w Watch) Validate() error {
 	if err := w.validateNames(); err != nil {
 		return err
 	}
-	switch {
-	case w.Source == "" || w.Read == "" || w.Field == "":
+	if w.Source == "" || w.Read == "" || w.Field == "" {
 		return invalid("a watch names a source, one of its reads and one of that read's values")
+	}
+	if err := w.validateLine(); err != nil {
+		return err
+	}
+	if w.Every < MinEvery || w.Every > MaxEvery {
+		return invalid("a watch looks every %d to %d seconds (5 minutes to a day)", MinEvery, MaxEvery)
+	}
+	return nil
+}
+
+// validateLine checks the line: its kind and its number.
+func (w Watch) validateLine() error {
+	switch {
 	case w.Op != OpAbove && w.Op != OpBelow && w.Op != OpChanges && w.Op != OpMoves:
-		return invalid("the line is above, below or changes")
+		return invalid("the line is above, below, changes or moves")
 	case math.IsNaN(w.Value) || math.IsInf(w.Value, 0):
 		return invalid("the line is not a number")
 	case w.Op == OpMoves && w.Value <= 0:
 		return invalid("a watch for a move needs a percent above 0")
-	case w.Every < MinEvery || w.Every > MaxEvery:
-		return invalid("a watch looks every %d to %d seconds (5 minutes to a day)", MinEvery, MaxEvery)
 	}
 	return nil
 }
@@ -169,5 +182,8 @@ func Message(w Watch, prev State, v float64, show func(float64) string) string {
 
 // BlindMessage is the one sentence said when a watch has failed FailuresBeforeAlert reads in a row.
 func BlindMessage(w Watch) string {
+	if strings.HasPrefix(w.Source, CorePrefix) {
+		return fmt.Sprintf("%s: the watch could not read this computer's use %d times in a row, so it is not watching.", w.Label, FailuresBeforeAlert)
+	}
 	return fmt.Sprintf("%s: the watch could not read %s %d times in a row, so it is not watching. Check the source under Agents, Tools.", w.Label, w.Source, FailuresBeforeAlert)
 }

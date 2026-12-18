@@ -149,11 +149,14 @@ func TestCoreReads_WithoutThePortTheRefusalNamesWhatIsReadable(t *testing.T) {
 
 // The closed list: a name here needs its port declared by the manifest and a line in ADR-0118. Adding one is a decision, not a convenience.
 func TestCoreReads_TheListIsClosedAndEveryNameHasItsPort(t *testing.T) {
-	if got := CoreReadNames(); !slices.Equal(got, []string{"weather"}) {
+	if got := CoreReadNames(); !slices.Equal(got, []string{"weather", "machine"}) {
 		t.Fatalf("the panel-readable core reads are %v: a new one needs an ADR (ADR-0118) and a port in the manifest", got)
 	}
 	if !slices.Contains(New().Manifest().Requires, stacksdk.PortWeather) {
 		t.Error("weather is read through the Weather port, which the manifest must require")
+	}
+	if !slices.Contains(New().Manifest().Requires, stacksdk.PortMachine) {
+		t.Error("the machine is read through the Machine port, which the manifest must require")
 	}
 }
 

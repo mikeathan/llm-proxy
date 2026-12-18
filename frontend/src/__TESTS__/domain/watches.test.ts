@@ -64,4 +64,13 @@ describe('what a card can watch', () => {
     expect(watchTarget(piece, [])).toBeNull()
     expect(watchTarget(undefined, [src])).toBeNull()
   })
+
+  it('lets a number of this computer be watched, with no source saved', () => {
+    const piece = { kind: 'number' as const, title: 'System disk', tool: 'machine', path: 'disks.system.used_percent', unit: '%' }
+    expect(watchTarget(piece, [])).toEqual({ source: '@core', read: 'machine', field: 'disks.system.used_percent', label: 'System disk', unit: '%' })
+    expect(watchTarget({ ...piece, path: 'cpu_percent' }, [])?.field).toBe('cpu_percent')
+    expect(watchTarget({ ...piece, path: 'disks.system.path' }, [])).toBeNull()
+    expect(watchTarget({ ...piece, kind: 'text' }, [])).toBeNull()
+    expect(watchTarget({ ...piece, tool: 'weather' }, [])).toBeNull()
+  })
 })

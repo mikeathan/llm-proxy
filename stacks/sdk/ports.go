@@ -52,6 +52,8 @@ type Host struct {
 	Day Day
 	// Weather reads the next hours of the owner's weather, as plain values; nil unless the manifest requires PortWeather.
 	Weather Weather
+	// Machine reads this computer's resource use now, as numbers only; nil unless the manifest requires PortMachine.
+	Machine Machine
 	// FollowUp tells the core a follow-up timer is due, by id; nil unless the manifest requires PortFollowUp.
 	FollowUp FollowUp
 }
@@ -829,6 +831,49 @@ type FollowUp interface {
 	Fire(ctx context.Context, ref string) error
 }
 
+// The two volumes the Machine port reports, by the core's own names: the system disk and the service account's home (the same two the network audit
+// checks). A raw mount point is never given, because it can hold an account name or a label the owner typed. Home is left out when it is on the same
+// volume as the system disk.
+const (
+	MachineDiskSystem = "system"
+	MachineDiskHome   = "home"
+	MaxMachineDisks   = 2
+)
+
+// MachineDisk is how full one fixed volume is. Name is MachineDiskSystem or MachineDiskHome. UsedPercent is the part of the volume in use, counting what an
+// ordinary account may not use as used, 0 to 100; FreeGB is what an ordinary account may use, in binary gigabytes.
+type MachineDisk struct {
+	Name        string  `json:"name"`
+	UsedPercent float64 `json:"used_percent"`
+	FreeGB      float64 `json:"free_gb"`
+	TotalGB     float64 `json:"total_gb"`
+}
+
+// MachineView is this computer's resource use at the moment of asking. A reading that could not be taken has its Has flag false and the number beside it
+// zero, and it must never be shown or compared as 0 (port types are plain data, so unknown is a flag and not a missing pointer). CPUPercent is the average
+// busy part of all cores since the core last asked, not an instant; MemoryPercent is (total - available) / total. Swap is not part of it.
+type MachineView struct {
+	HasCPU        bool          `json:"has_cpu,omitempty"`
+	CPUPercent    float64       `json:"cpu_percent,omitempty"`
+	HasMemory     bool          `json:"has_memory,omitempty"`
+	MemoryPercent float64       `json:"memory_percent,omitempty"`
+	Disks         []MachineDisk `json:"disks,omitempty"`
+}
+
+// The keys of the answer an agent reads for the machine, in a chat's tool, a panel's read and a watch's path: {"cpu_percent":..,"memory_percent":..,
+// "disks":{"system":{"used_percent":..,"free_gb":..,"total_gb":..},"home":{..}}}. A value that is not known is left out. A test on each side holds its
+// answer to these lists.
+var (
+	MachineAnswerKeys     = []string{"cpu_percent", "memory_percent", "disks"}
+	MachineAnswerDiskKeys = []string{"used_percent", "free_gb", "total_gb"}
+)
+
+// Machine is the one way a stack reads this computer's resource use. It is pulled (the core never pushes), read-only, reads the core's cached host reading
+// (never the process table) and is bounded by MaxMachineDisks. A failure is an *Error with CodeUnavailable and a fixed sentence.
+type Machine interface {
+	Now(ctx context.Context) (MachineView, error)
+}
+
 // MaxWeatherHours bounds one answer of the Weather port; the core sends no more and a stack takes no more.
 const MaxWeatherHours = 12
 
@@ -1123,5 +1168,5 @@ type ServicePart struct {
 // PortTypes are the request, result and event types that cross a port. A test checks that each is plain data and survives a JSON
 // round trip (Constitution IV.6).
 func PortTypes() []any {
-	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ToolCard{}, Service{}, ServicePart{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherDay{}, WeatherView{}, BriefNoticeHome{}, BriefNoticeWeather{}, BriefNoticeRequest{}}
+	return []any{Manifest{}, Event{}, FetchRequest{}, FetchResponse{}, ModuleStatus{}, Tally{}, RunRequest{}, RunResult{}, Error{}, ToolSpec{}, RouteSpec{}, Request{}, Response{}, PrivilegedRequest{}, PrivilegedResult{}, StackFinding{}, LookRequest{}, LookResult{}, Pair{}, WebTarget{}, WebRequest{}, WebHit{}, WebResult{}, CertFact{}, CertResult{}, RouterRequest{}, RouterMapping{}, RouterResult{}, Observation{}, SecretHit{}, Alert{}, StorageUse{}, LANDevice{}, AirFact{}, AirReport{}, HTTPOptions{}, DynamicTool{}, ToolResult{}, ToolCard{}, Service{}, ServicePart{}, ModelRequest{}, ModelResponse{}, HomeLine{}, DayItem{}, WeatherHour{}, WeatherDay{}, WeatherView{}, MachineDisk{}, MachineView{}, BriefNoticeHome{}, BriefNoticeWeather{}, BriefNoticeRequest{}}
 }

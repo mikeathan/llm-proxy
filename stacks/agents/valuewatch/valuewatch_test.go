@@ -181,3 +181,15 @@ func TestMessage_MovesSaysTheStepAndThePercent(t *testing.T) {
 		t.Errorf("got %q, want %q", down, want)
 	}
 }
+
+func TestBlindMessage_ACoreReadIsNotASourceToCheck(t *testing.T) {
+	w := good()
+	if got := BlindMessage(w); !strings.Contains(got, "nas") || !strings.Contains(got, "Check the source") {
+		t.Errorf("a source watch names its source: %q", got)
+	}
+	w.Source = "@core"
+	got := BlindMessage(w)
+	if strings.Contains(got, "@core") || strings.Contains(got, "Check the source") || !strings.Contains(got, "this computer") {
+		t.Errorf("a core watch names the computer, not a source: %q", got)
+	}
+}

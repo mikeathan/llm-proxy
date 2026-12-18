@@ -247,6 +247,7 @@ func (s *MetricsService) computeHostMetrics() HostMetrics {
 		Cores:     cores,
 		Timestamp: s.nowFn(),
 		LoadPct:   pct,
+		CPUKnown:  err == nil && len(percents) > 0,
 	}
 
 	if loadAvg != nil {
@@ -260,10 +261,15 @@ func (s *MetricsService) computeHostMetrics() HostMetrics {
 		m.MemFreeMB = float64(vmem.Free) / 1024 / 1024
 		m.MemAvailableMB = float64(vmem.Available) / 1024 / 1024
 		m.MemUsedMB = float64(vmem.Used) / 1024 / 1024
+		m.MemKnown = vmem.Total > 0
 	}
 
 	return m
 }
+
+// Host is the cached host reading alone (CPU, load and memory, at most two seconds old): no GPU is read and no program started. It is what a
+// reader of this computer's resource use, other than the dashboard, takes.
+func (s *MetricsService) Host() HostMetrics { return s.readHostMetrics() }
 
 func (s *MetricsService) SetSmoothingAlpha(a float64) {
 	s.gpuMu.Lock()

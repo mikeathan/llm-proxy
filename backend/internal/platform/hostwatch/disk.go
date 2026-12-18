@@ -15,6 +15,24 @@ const (
 	criticalBytes    = 2 << 30
 )
 
+// DiskPaths are the folders whose volume's free space is checked: the system disk and the one holding the service account's home (where the
+// program's data and, by default, the model files live). The network audit and the Machine port read these two and no others.
+func DiskPaths(home string) []string {
+	if home == "" {
+		return []string{"/"}
+	}
+	return []string{"/", home}
+}
+
+// SameVolume says whether two paths are on one volume (the same device); a path that cannot be read is not the same as anything.
+func SameVolume(a, b string) bool {
+	var sa, sb syscall.Stat_t
+	if syscall.Stat(a, &sa) != nil || syscall.Stat(b, &sb) != nil {
+		return false
+	}
+	return uint64(sa.Dev) == uint64(sb.Dev) //nolint:gosec // a device number is never negative
+}
+
 // DiskLevel judges one volume (0, DiskLow or DiskCritical). A large volume is not a finding for being at 9%: the free bytes must be low too.
 func DiskLevel(free, total uint64) int {
 	if total == 0 {
