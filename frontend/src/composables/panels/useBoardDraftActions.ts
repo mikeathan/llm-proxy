@@ -19,17 +19,17 @@ export function useBoardDraftActions(board: Ref<BoardDraft>) {
   const state = ref<BoardDraftState>('idle')
   const message = ref('')
   const boardId = ref<string | null>(null)
-  // The id each draft panel was saved under (the server may give another when one is taken), kept across a retry.
+  // The id each draft panel was saved under, kept across a retry. The server refuses a taken id (409) and never renames, so the two are the same.
   const savedAs = new Map<string, string>()
 
   const panelsOf = () => board.value.sections.flatMap((s) => s.panels)
 
-  /** What the server holds already under a draft panel's id and title is ours (a draft never takes a saved panel's id), left from a try before a reload. */
+  /** What the server holds already under a draft panel's id, title and pieces is ours, left from a try before a reload. A panel that merely shares the id (another draft added first) is not. */
   async function noteAlreadySaved(): Promise<void> {
     try {
       const held = (await PanelsService.list()).panels
       for (const panel of panelsOf()) {
-        if (!savedAs.has(panel.id) && held.some((h) => h.id === panel.id && h.title === panel.title)) savedAs.set(panel.id, panel.id)
+        if (!savedAs.has(panel.id) && held.some((h) => h.id === panel.id && h.title === panel.title && JSON.stringify(h.pieces) === JSON.stringify(panel.pieces))) savedAs.set(panel.id, panel.id)
       }
     } catch {
       // The list is only a shortcut: a panel that is not noted is saved, and a refusal says why.

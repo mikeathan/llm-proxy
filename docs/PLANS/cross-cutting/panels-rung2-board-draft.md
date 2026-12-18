@@ -31,8 +31,8 @@ Searched `backend/`, `stacks/`, `frontend/src` and `docs/` for `propose_board`, 
 
 - **Partial failure is honest, not rolled back.** The card names what saved ("2 of 4 panels saved") and keeps a retry that skips what is saved. Rejected: a server-side all-or-nothing across both stores (needs a new SDK port and a core write path for a rarely hit case).
 - **The layout write replaces the whole layout** (`dashboard.Manager.Put`, no version check). The board add reads the layout at press time and writes straight after, as `placeOnHome` already does; a second tab editing in that gap is overwritten. Inherited, recorded as a pitfall in the learnings, not fixed here.
-- **A retry after a reload.** The server refuses a panel id that is saved (409), so before saving the card lists the saved panels and takes one with the same id and title as already saved; otherwise a half-saved board could never finish.
-- **Time.** Each panel's dry run may take 45 s (`resolveTimeout`); a board has one 90 s deadline for all of them, so a slow source is that panel's refusal, not a timeout of the whole tool.
+- **A retry after a reload.** The server refuses a panel id that is saved (409), so before saving the card lists the saved panels and takes one with the same id, title and pieces as already saved; otherwise a half-saved board could never finish.
+- **Time.** Each panel's dry run may take 45 s (`resolveTimeout`); a board runs them three at a time under one 90 s deadline (the core's tool timeout is 2 minutes), and one refusal lists every panel that failed. A board that would pass the 24 saved panels the server allows is refused at draft time.
 - **Board count:** `MaxBoards` is 20. The card reads the layout at press time and says "You already have 20 boards" before saving any panel.
 
 ## UI (no new visual language)

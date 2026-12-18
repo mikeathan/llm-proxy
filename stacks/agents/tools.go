@@ -311,13 +311,14 @@ func isDraftTool(name string) bool {
 // callDraft runs propose_panel, propose_board or propose_watch. A draft tool of a module that is off is refused in words.
 func (s *Stack) callDraft(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
 	switch name {
-	case ProposePanelTool:
+	case ProposePanelTool, ProposeBoardTool:
 		if set.PanelsOff {
 			return stacksdk.ToolResult{}, errPanelsOff
 		}
+		if name == ProposeBoardTool {
+			return s.proposeBoard(ctx, t, set, args), nil
+		}
 		return s.proposePanel(ctx, t, set, args), nil
-	case ProposeBoardTool:
-		return s.proposeBoard(ctx, t, set, args), nil
 	}
 	return s.proposeWatch(ctx, t, set, args), nil
 }

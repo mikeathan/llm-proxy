@@ -30,14 +30,6 @@ describe('useBoardDraftActions', () => {
     expect(state.value).toBe('added')
   })
 
-  it('uses the id the server gave a panel, which may differ from the draft', async () => {
-    panels.add.mockImplementation(async (x: { id: string }) => ({ ...x, id: x.id === 'b' ? 'b-2' : x.id }))
-    const { add } = useBoardDraftActions(ref(draft))
-    await add()
-    const ids = dashboard.save.mock.calls[0]![0].boards.at(-1).cards.map((c: { id: string }) => c.id)
-    expect(ids).toEqual(['panel-a', 'panel-b-2', 'panel-c'])
-  })
-
   it('says it first, and saves nothing, when the dashboard already has the most boards', async () => {
     dashboard.layout.mockResolvedValue({ boards: Array.from({ length: 20 }, (_, i) => ({ id: `b${i}`, name: `B${i}`, cards: [] })) })
     const { add, message, state } = useBoardDraftActions(ref(draft))
@@ -71,8 +63,8 @@ describe('useBoardDraftActions', () => {
     expect(panels.add).toHaveBeenCalledTimes(3)
   })
 
-  it('after a reload, takes a panel the server already holds under that id and title for saved, instead of being refused for ever', async () => {
-    panels.list.mockResolvedValue({ enabled: true, panels: [p('a'), { ...p('b'), title: 'Someone else' }], tools: [] })
+  it('after a reload, takes a panel the server already holds with that id, title and pieces for saved, instead of being refused for ever', async () => {
+    panels.list.mockResolvedValue({ enabled: true, panels: [p('a'), { ...p('b'), title: 'Someone else' }, { ...p('c'), pieces: [{ kind: 'text' as const, title: 'Other', tool: 'source__y' }] }], tools: [] })
     panels.add.mockImplementation(async (x: { id: string }) => x)
     const { add } = useBoardDraftActions(ref(draft))
     expect(await add()).toBe(true)

@@ -15,12 +15,12 @@ evidence: Built and gated 2026-12-18 on the branch below; nothing run live (no d
 ## What is built
 
 - **Rung 1** ([plan](panels-rung1-threshold-alerts.md)): `disk_usage` (attended chat only); the `moves` line on value watches; a `Machine` port and watches on this computer (`@core`); `propose_watch` with its chat card and a "Watching this computer" list.
-- **Rung 2** ([plan](panels-rung2-board-draft.md)): `propose_board` and the `board_draft` card (up to 6 panels, in up to 4 sections; saves each panel, then one layout; the first save asks for the passphrase, saving a panel being a step-up route). A retry after a reload takes a panel already saved under the same id and title; the deadline for the whole board is 90 s.
+- **Rung 2** ([plan](panels-rung2-board-draft.md)): `propose_board` and the `board_draft` card (up to 6 panels, in up to 4 sections; saves each panel, then one layout; the first save asks for the passphrase, saving a panel being a step-up route). A retry after a reload takes a panel already saved with the same id, title and pieces; dry runs go three at a time under one 90 s deadline (the core's tool timeout is 2 minutes) and one refusal lists every panel that failed; a board that would pass the 24-panel save limit is refused when drafted.
 - **D0 design** for rung 3: [`docs/audits/2026-12-18-scripted-source-eval-design.md`](../../audits/2026-12-18-scripted-source-eval-design.md). Design only.
 
 ## Checks run (all on the final tree of each commit unless noted)
 
-Backend `go build`, `go test ./...`, `go run ./tools/check-complexity/`; `stacks/sdk` and `stacks/agents` `GOWORK=off go vet` and `go test`; frontend `npm test`, `npm run build`, `npm run test:visual`; `./scripts/check-agent-harness.sh`. All pass except one visual test: `e2e/activity.visual.spec.ts` on mobile (the filter row sits differently from its snapshot). The snapshot predates the page's last change (#470); I think it is `main`'s own stale snapshot but did not run `main` to confirm, and did not update it.
+Backend `go build`, `go test ./...`, `go run ./tools/check-complexity/`; `stacks/sdk` and `stacks/agents` `GOWORK=off go vet` and `go test`; frontend `npm test`, `npm run build`, `npm run test:visual`; `./scripts/check-agent-harness.sh`. All pass except one visual test: `e2e/activity.visual.spec.ts` on mobile (the filter row sits differently from its snapshot). The snapshot predates the page's last change (#470); The same test **fails on `main`** (run from an export of `main`, 2026-12-18), so it is `main`'s own stale snapshot, not this branch's; it was not updated.
 
 ## Not run (needs the owner or a live service)
 
@@ -28,7 +28,6 @@ Backend `go build`, `go test ./...`, `go run ./tools/check-complexity/`; `stacks
 2. `propose_watch` and `propose_board` with the local model. Both are dynamic tools and are dropped on an 8192-token window: the local model needs a window of **at least 16k** (not measured).
 3. Adding a real board from the card against the live Agents stack (the partial-failure path is covered by a fake only).
 4. `scripts/check-sandbox-under-unit.sh` (nothing here changes the sandbox).
-5. The Activity mobile snapshot against `main`.
 
 ## Proposed, in force when the owner merges
 

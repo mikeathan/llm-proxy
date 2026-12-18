@@ -132,3 +132,14 @@ func TestProposeBoard_OfferedBesideProposePanelAndWithinTheSchemaBound(t *testin
 		t.Fatalf("propose_board is offered when something can be read: %v", toolNames(tools))
 	}
 }
+
+func TestProposeBoard_ListsEveryPanelThatShowsNothing(t *testing.T) {
+	ts, _ := jsonServer(t, `{"data":[]}`)
+	s, _ := startedStack(t)
+	call(t, s, http.MethodPost, RouteSources, `{"name":"pihole","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
+	empty := strings.Replace(boardPanel, `values[0].value`, `data[0].x`, 1)
+	res := proposeBoard(t, s, boardArgs(section("", empty, strings.Replace(empty, `"Ads"`, `"Second"`, 1))))
+	if !res.IsError || !strings.Contains(res.Text, `Panel 1 "Ads"`) || !strings.Contains(res.Text, `Panel 2 "Second"`) {
+		t.Errorf("one refusal names every panel that showed nothing: %+v", res)
+	}
+}
