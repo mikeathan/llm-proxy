@@ -162,3 +162,5 @@ Owner request: panels work; investigate what else the agent can be asked to add 
 Tier A is built and merged (A1 to A7, #356), and so is the step that replaced "Tier D first": sources and panels (#357, #358; [sources-and-panels.md](sources-and-panels.md)), where no model-written code runs. What is left is the owner's live checks, in [the handoff](feature-builder-tier-a-handoff-2026-12-02.md). Tier D: nothing until the gate. No owner decision waiting on R1 to R4 (all answered 2026-12-17); next are the rung 1 and 2 task plans and the ADR-0097 amendment.
 
 **2026-12-17:** investigation above is written; no code. Next: R1 to R4 are answered. On yes: task plans for rungs 1 and 2 (first file: `frontend/src/domain/panels.ts`, `docs/PLANS/cross-cutting/feature-builder-examples.md` #22/#23/#29 for acceptance); D0 eval design for rung 3 (`docs/audits/`). Tier D stays not approved.
+
+**2026-12-18:** rungs 1 and 2 are built and committed on `docs/r1-scripted-source-direction` (not pushed); D0 eval design written, not run. Next: the owner's merge and live checks ([handoff](feature-builder-rungs-1-2-handoff-2026-12-18.md)). Rung 3 and above stay not approved.

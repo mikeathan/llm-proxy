@@ -1,5 +1,5 @@
 ---
-status: approved
+status: partial
 date: 2026-12-18
 last_reviewed: 2026-12-18
 related_specs: [SPEC-003, SPEC-008]
