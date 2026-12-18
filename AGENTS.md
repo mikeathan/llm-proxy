@@ -20,7 +20,8 @@ cd backend && go run main.go                             # :4001 (omit --data fo
 
 ## Before coding
 
-1. Read `CONSTITUTION.md` (6 sections — the law).
+1. Read `CONSTITUTION.md` (6 sections — the law, one short rule per item). Where an item links a SPEC for its full terms
+   (network I.5–I.17, II.3/II.6/II.12 sub-rules, IV.6), read that SPEC section before changing the code it governs.
 2. **Classify** the work: backend / frontend / cross-cutting / docs / tests, and name the subsystem.
 3. Open its hub, `docs/subsystems/<slug>.md` (list: `docs/subsystems/README.md`). It links the SPEC, the code,
    the decisions, the open plans and the **learnings ledger** — read the ledger before choosing an approach so
