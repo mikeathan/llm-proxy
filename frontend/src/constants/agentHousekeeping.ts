@@ -30,7 +30,7 @@ export const WATCH_FULL = (max: number) => `${max} watches is the most. Stop one
 export const WATCH_STARTED = (label: string) => `${label} is watched`
 export const WATCH_STOPPED = (label: string) => `${label} is no longer watched`
 export const WATCH_LAST = (shown: string) => `last ${shown}`
-export const WATCH_OP_WORDS = { above: 'goes above', below: 'goes below', changes: 'changes' } as const
+export const WATCH_OP_WORDS = { above: 'goes above', below: 'goes below', changes: 'changes', moves: 'moves by more than' } as const
 export const WATCH_EVERY_CHOICES = [
   { seconds: 300, label: '5 minutes' },
   { seconds: 900, label: '15 minutes' },

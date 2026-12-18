@@ -160,7 +160,7 @@ func (b *valueBook) record(w valuewatch.Watch, prev, next valuewatch.State, seen
 	defer b.mu.Unlock()
 	b.load()
 	b.state[w.ID], b.seen[w.ID] = next, seen
-	moved := prev.Tripped != next.Tripped || prev.Blind != next.Blind || (w.Op == valuewatch.OpChanges && !sameNumber(prev.Last, next.Last))
+	moved := prev.Tripped != next.Tripped || prev.Blind != next.Blind || ((w.Op == valuewatch.OpChanges || w.Op == valuewatch.OpMoves) && !sameNumber(prev.Last, next.Last))
 	if moved {
 		b.write()
 	}

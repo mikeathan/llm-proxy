@@ -32,6 +32,8 @@ const (
 	OpAbove   Op = "above"
 	OpBelow   Op = "below"
 	OpChanges Op = "changes"
+	// OpMoves fires when the value moved by more than Value percent since the look before (not since a start or a day: a slow drift never fires).
+	OpMoves Op = "moves"
 )
 
 // ErrInvalid starts every refusal of a watch.
@@ -77,10 +79,12 @@ func (w Watch) Validate() error {
 	switch {
 	case w.Source == "" || w.Read == "" || w.Field == "":
 		return invalid("a watch names a source, one of its reads and one of that read's values")
-	case w.Op != OpAbove && w.Op != OpBelow && w.Op != OpChanges:
+	case w.Op != OpAbove && w.Op != OpBelow && w.Op != OpChanges && w.Op != OpMoves:
 		return invalid("the line is above, below or changes")
 	case math.IsNaN(w.Value) || math.IsInf(w.Value, 0):
 		return invalid("the line is not a number")
+	case w.Op == OpMoves && w.Value <= 0:
+		return invalid("a watch for a move needs a percent above 0")
 	case w.Every < MinEvery || w.Every > MaxEvery:
 		return invalid("a watch looks every %d to %d seconds (5 minutes to a day)", MinEvery, MaxEvery)
 	}
@@ -121,9 +125,14 @@ func Judge(w Watch, prev State, v float64) (fire bool, next State) {
 		fire = next.Tripped && !prev.Tripped
 	case OpChanges:
 		fire = prev.Last != nil && *prev.Last != v
+	case OpMoves:
+		fire = prev.Last != nil && *prev.Last != 0 && movedPercent(*prev.Last, v) > w.Value
 	}
 	return fire, next
 }
+
+// movedPercent is how far v is from the earlier value was in percent of that earlier value (always positive); the earlier value is never 0.
+func movedPercent(was, v float64) float64 { return math.Abs(v-was) / math.Abs(was) * 100 }
 
 // Failed is the state after a read that did not give a number, and whether the owner is to be told the watch is blind now.
 func Failed(prev State) (next State, tell bool) {
@@ -143,6 +152,13 @@ func Message(w Watch, prev State, v float64, show func(float64) string) string {
 		return fmt.Sprintf("%s: %s is above %s.", w.Label, show(v), show(w.Value))
 	case OpBelow:
 		return fmt.Sprintf("%s: %s is below %s.", w.Label, show(v), show(w.Value))
+	}
+	if w.Op == OpMoves && prev.Last != nil && *prev.Last != 0 {
+		way := "up"
+		if v < *prev.Last {
+			way = "down"
+		}
+		return fmt.Sprintf("%s moved from %s to %s (%s %s%%).", w.Label, show(*prev.Last), show(v), way, show(math.Round(movedPercent(*prev.Last, v)*10)/10))
 	}
 	was := "nothing"
 	if prev.Last != nil {

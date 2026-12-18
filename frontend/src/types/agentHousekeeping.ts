@@ -41,7 +41,7 @@ export interface IdleAnswer {
 }
 
 /** The lines a value watch can draw over a number. */
-export type WatchOp = 'above' | 'below' | 'changes'
+export type WatchOp = 'above' | 'below' | 'changes' | 'moves'
 
 /** The number a card shows, as a watch can look at it: which source read and which picked value (by its path in the answer). */
 export interface WatchTarget {

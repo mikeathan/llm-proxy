@@ -16,10 +16,13 @@ describe('watch helpers', () => {
     expect(watchOf(f)).not.toHaveProperty('value')
     expect(watchOf({ ...f, op: 'above' }).value).toBe(5)
     expect(watchOf(f).label).toBe('X')
+    expect(watchOf({ ...f, op: 'moves' }).value).toBe(5)
   })
   it('says a watch in a phrase', () => {
     expect(watchPhrase({ op: 'above', value: 80 })).toBe('goes above 80')
     expect(watchPhrase({ op: 'changes' })).toBe('changes')
+    expect(watchPhrase({ op: 'moves', value: 5 })).toBe('moves by more than 5%')
+    expect(watchPhrase({ op: 'moves', value: 5 }, 'size')).toBe('moves by more than 5%')
     expect(watchPhrase({ op: 'above', value: 5e9 }, 'size')).toBe('goes above 5 GB')
     expect(watchPhrase({ op: 'below', value: 5340 }, 'duration')).toBe('goes below 1h 29m')
   })

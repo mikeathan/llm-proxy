@@ -35,6 +35,8 @@ onMounted(() => {
 // A source saved or removed elsewhere on the page changes what can be watched; a card that reads again shows how its watch last looked.
 watch(refresh.tick, () => void loadSources())
 watch(() => props.view, () => { if (target.value) void w.load() })
+// The line a move starts from is a modest percent, not the number now shown (which is in the field's own unit).
+watch(() => form.op, (op) => { if (op === "moves") form.line = "5" })
 
 const target = computed(() => watchTarget(props.piece, sources.value))
 const field = computed(() => {
@@ -46,8 +48,10 @@ const unit = computed(() => lineUnit(field.value))
 const kind = computed(() => target.value?.kind)
 const lineNumber = computed(() => (String(form.line).trim() === "" ? NaN : Number(form.line)))
 // What is sent: the line in the base unit the stack compares (seconds, bytes), or the plain number as typed.
-const lineBase = computed(() => (kind.value ? lineNumber.value * form.unit.factor : lineNumber.value))
-const canStart = computed(() => form.op === "changes" || Number.isFinite(lineNumber.value))
+// A move's line is a percent of the last look: it never takes the field's unit.
+const moves = computed(() => form.op === "moves")
+const lineBase = computed(() => (kind.value && !moves.value ? lineNumber.value * form.unit.factor : lineNumber.value))
+const canStart = computed(() => form.op === "changes" || (Number.isFinite(lineNumber.value) && (!moves.value || lineNumber.value > 0)))
 const showNow = computed(() => props.view.value ?? (props.view.number !== undefined ? String(props.view.number) : ""))
 const disabledWhy = computed(() => (w.noChannel.value ? WATCH_NO_CHANNEL : w.full.value ? WATCH_FULL(w.answer.value?.max ?? 0) : ""))
 
@@ -96,7 +100,8 @@ async function stop(id: string, label: string) {
         </select>
         <template v-if="form.op !== 'changes'">
           <input v-model="form.line" type="number" step="any" class="form-control w-28" :aria-label="WATCH_LINE_VALUE" data-test="piece-watch-value" />
-          <select v-if="kind" v-model="form.unit" class="form-control w-auto" aria-label="Unit of the line" data-test="piece-watch-unit">
+          <span v-if="moves" class="text-muted">%</span>
+          <select v-else-if="kind" v-model="form.unit" class="form-control w-auto" aria-label="Unit of the line" data-test="piece-watch-unit">
             <option v-for="u in LINE_UNITS[kind]" :key="u.label" :value="u">{{ u.label }}</option>
           </select>
           <span v-else-if="unit" class="text-muted">{{ unit }}</span>

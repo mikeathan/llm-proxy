@@ -36,5 +36,7 @@ export function watchOf(f: { id: string; label: string; source: string; read: st
 /** A watch as one phrase: "goes above 80", "goes above 5 GB", "changes". A time or a size is written the way the card draws it, not in seconds or bytes. */
 export function watchPhrase(w: Pick<ValueWatch, 'op' | 'value'>, kind?: UnitKind): string {
   if (w.op === 'changes') return WATCH_OP_WORDS.changes
+  // The line of a move is a percent of the last look, never in the field's own unit.
+  if (w.op === 'moves') return `${WATCH_OP_WORDS.moves} ${w.value}%`
   return `${WATCH_OP_WORDS[w.op]} ${kind && w.value !== undefined ? formatBase(w.value, kind) : w.value}`
 }
