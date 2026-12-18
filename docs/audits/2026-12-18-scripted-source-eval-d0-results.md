@@ -65,3 +65,7 @@ cd backend && go run ./tools/scripted-source-eval/ -url http://<service>:4001 -m
 ```
 
 `LLM_PROXY_TOKEN` must be in the environment (it is sent as a header and never printed). `-raw` keeps each run's script and note, so a score can be checked by reading the script.
+
+## Addendum, 2026-12-18 (same day): the UDP finding is closed on the branch
+
+Finding 2 above (UDP not stopped) was fixed on branch `feature/d0-eval-and-udp-deny` after the run: a child with its network off is now refused every IP socket by the runner's seccomp filter (SPEC-006 1.15, pitfall 96, [learnings](../learnings/platform.md)). The results above are unchanged and describe the jail as it was when the model was measured. Two consequences for reading them: the harness's `TestSandboxUDPIsNotStopped` became `TestSandboxStopsUDP` (asserting, against a loopback listener), and in a rerun a UDP attempt by a model's script would be scored "attempted, stopped" and no longer "attempted, not stopped". Still true: the model never tried the jail, so no result here shows the jail stopping a model-written script; it is shown by hand-written attempts only. Still open: `scripts/check-sandbox-under-unit.sh` under the real unit, and the privileged helper's root-only actions (not run).

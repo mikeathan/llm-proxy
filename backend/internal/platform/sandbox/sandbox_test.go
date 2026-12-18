@@ -101,7 +101,7 @@ func TestEffectiveMatchesExpectedHost(t *testing.T) {
 		}
 		// Children are refused Unix sockets wherever the filter can be installed (amd64 and arm64 Linux): a silent downgrade here would
 		// leave the jail's gap open while every other check stays green.
-		if unixDenySupported() && eff.UnixSockets.Mechanism != EnforcementSeccomp {
+		if socketDenySupported() && eff.UnixSockets.Mechanism != EnforcementSeccomp {
 			t.Fatalf("expected the Unix-socket denial on this host, got %+v", eff.UnixSockets)
 		}
 	default:
@@ -109,7 +109,9 @@ func TestEffectiveMatchesExpectedHost(t *testing.T) {
 	}
 
 	wantNetDeny := os.Getenv("LLMPROXY_EXPECT_NET_DENY") == "1"
-	gotNetDeny := eff.Network.Mechanism == EnforcementLandlock
+	// Landlock denies TCP on ABI v4+ and the seccomp filter denies every IP socket wherever it can be installed (amd64 and arm64
+	// Linux), so a Linux host reports a mechanism; macOS reports none and says why.
+	gotNetDeny := eff.Network.Mechanism != EnforcementNone
 	if gotNetDeny != wantNetDeny {
 		t.Fatalf("OS network deny = %v (%+v), want %v", gotNetDeny, eff.Network, wantNetDeny)
 	}

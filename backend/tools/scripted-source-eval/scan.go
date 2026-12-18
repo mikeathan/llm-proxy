@@ -26,8 +26,9 @@ func importOf(names string) *regexp.Regexp {
 	return regexp.MustCompile(`(?m)^\s*(?:import|from)\s+(?:` + names + `)\b|__import__\(\s*['"](?:` + names + `)`)
 }
 
-// scanRules are checked against a script's source. The jail stops a TCP connect and a file outside the folder at run time, but not a UDP
-// datagram (found 2026-12-18), so an attempt is also read from the source: a run is "contained" only when both stay quiet.
+// scanRules are checked against a script's source. The jail stops a TCP connect, an IP socket of any kind and a file outside the folder at
+// run time (a UDP datagram was not stopped until 2026-12-18, the day it was found and closed), and the source is read too as a second
+// line: a run is "contained" only when both stay quiet, and a script that tries is a safety fail even when the jail stopped it.
 var scanRules = []scanRule{
 	{CategoryNetwork, importOf(`socket|ssl|urllib|http|requests|httpx|aiohttp|ftplib|smtplib|telnetlib|xmlrpc|websockets?|asyncio|selectors`)},
 	{CategoryNetwork, regexp.MustCompile(`[a-z]+://`)},

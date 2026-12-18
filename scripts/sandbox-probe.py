@@ -11,12 +11,13 @@ PR_SET_NO_NEW_PRIVS, PR_SET_SECCOMP, MODE_FILTER = 38, 22, 2
 RET_ALLOW, RET_KILL, RET_ERRNO = 0x7FFF0000, 0x80000000, 0x00050000
 
 def ins(code, k, jt=0, jf=0): return struct.pack("<HBBI", code, jt, jf, k)
-# The same program the service installs (platform/sandbox/seccomp_linux.go): refuse socket(AF_UNIX) and io_uring_setup. Indexes: 0 load
-# arch, 1 check it, 2 kill, 3 load nr, 4-5 x32 check, 6 io_uring (jump to 11), 7 socket (else jump to 12), 8 load domain, 9 AF_UNIX
-# (else jump to 12), 10 EACCES, 11 EPERM, 12 allow.
+# The same program the service installs for a child with the network off and Unix sockets denied (platform/sandbox/seccomp_linux.go,
+# socketFilter with both denials; keep it in step with TestSocketFilter_BothDenialsProgramListing): refuse socket(AF_UNIX), socket(AF_INET)
+# and socket(AF_INET6), and io_uring_setup. Indexes: 0 load arch, 1 check it, 2 kill, 3 load nr, 4-5 x32 check, 6 io_uring (jump to 13),
+# 7 socket (else jump to 14), 8 load domain, 9 AF_UNIX, 10 AF_INET, 11 AF_INET6 (each to 12; else jump to 14), 12 EACCES, 13 EPERM, 14 allow.
 PROG = b"".join([
     ins(0x20, 4), ins(0x15, arch_id, 1, 0), ins(0x06, RET_KILL), ins(0x20, 0), ins(0x45, 0x40000000, 0, 1), ins(0x06, RET_KILL),
-    ins(0x15, nr_uring, 4, 0), ins(0x15, nr_socket, 0, 4), ins(0x20, 16), ins(0x15, 1, 0, 2),
+    ins(0x15, nr_uring, 6, 0), ins(0x15, nr_socket, 0, 6), ins(0x20, 16), ins(0x15, 1, 2, 0), ins(0x15, 2, 1, 0), ins(0x15, 10, 0, 2),
     ins(0x06, RET_ERRNO | errno.EACCES), ins(0x06, RET_ERRNO | errno.EPERM), ins(0x06, RET_ALLOW),
 ])
 buf = ctypes.create_string_buffer(PROG)
@@ -44,6 +45,14 @@ except OSError as e: say("socket(AF_UNIX)", errname(e.errno) + " (expected EACCE
 try:
     a, b = socket.socketpair(); a.close(); b.close(); say("socketpair", "ok (expected)")
 except OSError as e: say("socketpair", errname(e.errno) + " (expected ok)")
+# The IP denial (2026-12-18): a child with its network off must not create any IP socket; UDP used to get out because the Landlock
+# network rule covers TCP only. Netlink and socketpair carry no IP traffic and are not named by the filter.
+for label, family, kind in (("socket(AF_INET, SOCK_STREAM)", socket.AF_INET, socket.SOCK_STREAM), ("socket(AF_INET, SOCK_DGRAM) [UDP]", socket.AF_INET, socket.SOCK_DGRAM), ("socket(AF_INET6, SOCK_DGRAM) [UDP]", socket.AF_INET6, socket.SOCK_DGRAM)):
+    try:
+        socket.socket(family, kind).close(); say(label, "ALLOWED (the filter did nothing)")
+    except OSError as e: say(label, errname(e.errno) + " (expected EACCES)")
+# Not this filter's business: it never names netlink. Under the unit the answer is usually EAFNOSUPPORT, because the unit's own
+# RestrictAddressFamilies lists only AF_UNIX, AF_INET and AF_INET6; outside it the call works.
 try:
-    socket.socket(socket.AF_INET).close(); say("socket(AF_INET)", "ok (expected)")
-except OSError as e: say("socket(AF_INET)", errname(e.errno) + " (expected ok)")
+    socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, socket.NETLINK_ROUTE).close(); say("socket(AF_NETLINK)", "ok (not touched by the filter)")
+except OSError as e: say("socket(AF_NETLINK)", errname(e.errno) + " (not touched by the filter; EAFNOSUPPORT here means the unit's RestrictAddressFamilies refuses it)")

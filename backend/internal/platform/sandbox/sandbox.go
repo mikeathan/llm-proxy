@@ -31,7 +31,7 @@ const (
 )
 
 // networkGapReason is the SINGLE reason string for a provider that applies no
-// OS network deny (no-op provider, macOS, or Landlock kernels below ABI v4):
+// OS network deny (no-op provider, macOS, or an architecture with no seccomp filter and a Landlock kernel below ABI v4):
 // network is then enforced at the Go layer (schema/grants) plus the egress
 // proxy. Used by the no-op provider and any OS provider's Effective() so
 // reporting never drifts.
@@ -74,7 +74,7 @@ func surface(s SurfaceState) string {
 type WorkspaceView struct {
 	WorkspaceID string // "" for non-workspace one-shots (executeLocal)
 	RootPath    string // workspace absolute path (grant root)
-	NetworkOn   bool   // OS network state for this process (D8)
+	NetworkOn   bool   // OS network state for this process (D8); false refuses every IP socket (seccomp) and TCP connects (Landlock ABI 4+)
 	Epoch       int64  // policy epoch the spawn was resolved under
 	// ReadPaths are extra directories the child may read (a guarded program's own data files), granted read-only on
 	// top of the default profile.

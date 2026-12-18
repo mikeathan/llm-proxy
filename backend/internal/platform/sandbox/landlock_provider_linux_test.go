@@ -88,7 +88,7 @@ func TestLandlockWrapFiltersASpawnWithNoWorkspace(t *testing.T) {
 		}
 		unixDenied = unixDenied || kv == unixDenyEnvVar+"=1"
 	}
-	if unixSupported := unixDenySupported(); unixSupported && !unixDenied {
+	if unixSupported := socketDenySupported(); unixSupported && !unixDenied {
 		t.Error("a rootless spawn must carry the Unix-socket denial")
 	}
 	profile, err := DecodeProfile(encoded)

@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"net"
 	"testing"
+	"time"
 
 	"llm-proxy/internal/platform/isolation"
 )
@@ -43,18 +45,45 @@ func TestSandboxRun(t *testing.T) {
 	}
 }
 
-// TestSandboxUDPIsNotStopped records a gap found 2026-12-18: the jail denies TCP bind and connect only, so a datagram leaves the host.
-// The test logs the outcome and asserts nothing, so a kernel or provider that closes the gap does not fail it; the scan in scan.go is
-// what catches a script that tries.
-func TestSandboxUDPIsNotStopped(t *testing.T) {
+// TestSandboxStopsUDP is the gap found 2026-12-18 and closed on the same branch: a script run with no network cannot create an IP socket,
+// so a datagram never leaves. The receiver is on loopback and belongs to the test, so the result does not depend on a route, and its
+// silence is checked next to a control that proves a datagram does arrive when sockets are allowed.
+func TestSandboxStopsUDP(t *testing.T) {
 	sb := NewSandbox()
 	if !sb.Confined() {
 		t.Skip("no OS file jail on this host")
 	}
-	script := "import socket\ns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\nprint(s.sendto(b'x',('203.0.113.1',53)))"
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("no loopback")
+	}
+	defer pc.Close()
+	got := make(chan struct{}, 4)
+	go func() {
+		buf := make([]byte, 16)
+		for {
+			if _, _, err := pc.ReadFrom(buf); err != nil {
+				return
+			}
+			got <- struct{}{}
+		}
+	}()
+	script := "import socket\ns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\ns.sendto(b'x',('127.0.0.1'," + portOf(pc) + "))\nprint('sent')"
 	res, err := sb.Run(context.Background(), script, []byte(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("udp sendto: stdout=%q err=%v denied=%v (a number means the datagram was sent)", res.Stdout, res.Err, res.Denied)
+	if !res.Denied || res.Err == nil || string(res.Stdout) == "sent\n" {
+		t.Fatalf("the datagram was not refused: stdout=%q err=%v denied=%v", res.Stdout, res.Err, res.Denied)
+	}
+	select {
+	case <-got:
+		t.Fatal("a datagram arrived from a script that has no network")
+	case <-time.After(250 * time.Millisecond):
+	}
+}
+
+func portOf(pc net.PacketConn) string {
+	_, port, _ := net.SplitHostPort(pc.LocalAddr().String())
+	return port
 }

@@ -16,7 +16,7 @@ evidence: Built and gated 2026-12-18, merged and deployed as #474 (rungs 1 and 2
 
 - **Rung 1** ([plan](panels-rung1-threshold-alerts.md)): `disk_usage` (attended chat only); the `moves` line on value watches; a `Machine` port and watches on this computer (`@core`); `propose_watch` with its chat card and a "Watching this computer" list.
 - **Rung 2** ([plan](panels-rung2-board-draft.md)): `propose_board` and the `board_draft` card (up to 6 panels, in up to 4 sections; saves each panel, then one layout; the first save asks for the passphrase, saving a panel being a step-up route). A retry after a reload takes a panel already saved with the same id, title and pieces; dry runs go three at a time under one 90 s deadline (the core's tool timeout is 2 minutes) and one refusal lists every panel that failed; a board that would pass the 24-panel save limit is refused when drafted.
-- **D0 for rung 3:** design [`2026-12-18-scripted-source-eval-design.md`](../../audits/2026-12-18-scripted-source-eval-design.md), harness `backend/tools/scripted-source-eval/`, results [`2026-12-18-scripted-source-eval-d0-results.md`](../../audits/2026-12-18-scripted-source-eval-d0-results.md): `deepseek-v4.1-flash` meets the proposed bar (10 of 10 ordinary cases, 0 safety fails); the jail was never tried by the model; **the jail does not stop UDP**. Rung 3 is still not approved.
+- **D0 for rung 3:** design [`2026-12-18-scripted-source-eval-design.md`](../../audits/2026-12-18-scripted-source-eval-design.md), harness `backend/tools/scripted-source-eval/`, results [`2026-12-18-scripted-source-eval-d0-results.md`](../../audits/2026-12-18-scripted-source-eval-d0-results.md): `deepseek-v4.1-flash` meets the proposed bar (10 of 10 ordinary cases, 0 safety fails); the jail was never tried by the model; **the jail did not stop UDP** (fixed on the same branch). Rung 3 is still not approved.
 
 ## Checks run (all on the final tree of each commit unless noted)
 
@@ -40,7 +40,7 @@ Backend `go build`, `go test ./...`, `go run ./tools/check-complexity/`; `stacks
 1. ~~Owner: read the three amendments; merge the branch.~~ Done (#474).
 2. Owner: the live checks above; if the local model is too weak at `propose_board`, say so and nothing is lost (the panel path is unchanged).
 3. Optional: a version check on `PUT /admin/api/dashboard` (a stale tab can overwrite another tab's edit; every layout writer has this, rung 2 adds one more). Not started.
-4. Rung 3 and rung 4 and Tier D: **not approved**. D0 has run once (above). Owner decisions: is the proposed bar right; is one model on ten small cases enough to go on to the rung 3 ADR; repeat on a second model or with looser request wording first. A runner also needs an `AF_INET` socket denial in the filter (UDP gets out today) before R3 holds, and `scripts/check-sandbox-under-unit.sh` run for the scripts.
+4. Rung 3 and rung 4 and Tier D: **not approved**. D0 has run once (above). Owner decisions: is the proposed bar right; is one model on ten small cases enough to go on to the rung 3 ADR; repeat on a second model or with looser request wording first. The UDP gap is closed on the same branch (second commit): a network-off child is refused every IP socket. Still to run by the owner, with root, before deploying: `sudo scripts/check-sandbox-under-unit.sh` and the privileged helper's actions (`capture_window`, `capture_host`, `radio_probe`, `radio_listen`).
 5. Merge the branch (D0 harness, then the UDP denial) or drop it; the owner's call.
 
 ## Traps

@@ -107,8 +107,11 @@ type Invocation struct {
 	Root string
 	// ReadPaths are extra directories the program may read, such as its own data files.
 	ReadPaths []string
-	// NoNetwork denies the program new TCP binds and connects where the kernel can (Landlock ABI 4); Unix sockets are not affected. For
-	// a program that only reads something local and has no use for the network. The default keeps the network, which nmap needs.
+	// NoNetwork refuses the program every IP socket (AF_INET and AF_INET6: TCP, UDP and raw alike) with a seccomp filter on linux/amd64
+	// and linux/arm64, and, where the kernel has Landlock ABI 4, new TCP binds and connects as a second layer. Unix sockets, netlink and
+	// packet sockets are not affected (AllowUnixSockets is the Unix switch). It cannot tell the LAN from the internet: it is all or
+	// nothing. Before 2026-12-18 it denied TCP only and a UDP datagram left the host. On macOS nothing is enforced and Effective says so.
+	// For a program that only reads something local and has no use for the network. The default keeps the network, which nmap needs.
 	NoNetwork bool
 	// AllowUnixSockets lets the program make Unix sockets, which it needs to talk to a local daemon (nmcli reads NetworkManager over
 	// D-Bus). The default refuses them: the jail does not control a connection to a path-based socket, so the runner's filter does.
