@@ -50,13 +50,13 @@ The examples are the acceptance set for the catalog, the profiles and the draft 
 |---|---|---|---|
 | 21 | "Do that scan every night and message me only if something is new" | DRAFT | Draft automation from the nightly audit playbook: cron, notify with dedup, send-empty off. You press Save |
 | 22 | "Check Bitcoin and Ethereum at 8pm every day" | DRAFT | Draft: cron `0 20 * * *`, `fetch_url` on a keyless price host you grant, Journal on to keep yesterday's value. The change is compared by fixed code, not by the model, or the draft warns the number may be wrong. A reliable compare step is a BUILD item |
-| 23 | "Tell me if BTC moves more than 5%" | DRAFT / BUILD | Same; the 5% rule needs a small fixed compare tool (BUILD) |
+| 23 | "Tell me if BTC moves more than 5%" | NOW (2026-12-18) | A **value watch** on the price source's number with the line "moves by more than 5%" (since the look before, at least 5 minutes apart; a slow drift never fires). Asked for in chat with `propose_watch`; the owner starts it from the card. The price needs an HTTP source with a read that picks the number |
 | 24 | "Tell me about frost at 6:30" | BUILD | The weather service exists but no assistant tool was found. Nearest draft: `fetch_url` on a forecast host you grant. Logged as a gap (since v0.172.0 the `weather` tool exists, and since v0.174.0 a panel can read it, ADR-0118) |
 | 25 | "Put the weather in my morning brief" | NOW | Not an automation: the Newsroom edition has a weather block; the assistant turns it on |
 | 26 | "Follow llama.cpp releases" | NOW | A Newsroom watch, not an automation |
 | 27 | "Remind me every Friday to back up" | NOW | A reminder |
 | 28 | "When a new device appears, deep-check it" | DRAFT (approximate) | No event trigger exists: an interval draft with `SkipIfBusy`, and it says so |
-| 29 | "Alert me when the disk is over 80%" | BUILD / DRAFT | Needs a disk tool in the catalog; `df` exists in the terminal list but is not a monitored tool |
+| 29 | "Alert me when the disk is over 80%" | NOW (2026-12-18) | A **value watch** on `@core` / `machine` / `disks.system.used_percent` (the system disk; the home too when it is a different volume). Asked for in chat with `propose_watch`; no source needed; it keeps looking when HTTP sources are off. The network audit's own fixed `host_disk_low` finding stays (under 10% free and under 50 GB) |
 | 30 | "Every morning list new GitHub issues" | DRAFT (trust) | MCP tool; trust Ask pauses an unattended run, so the draft says you must promote the tool first |
 | 31 | "Buy when it dips" | NEVER | A financial action |
 
@@ -67,6 +67,7 @@ The examples are the acceptance set for the catalog, the profiles and the draft 
 | 32 | "Add a panel that shows my GitHub release versions" | DRAFT (source + panel) | Was TIER D. Since v0.157.0/v0.158.0 (ADR-0097, ADR-0098): the owner saves an HTTP source on `https://api.github.com` with one read per repository (`/repos/<owner>/<repo>/releases/latest`, value `tag_name`), then `propose_panel` drafts the card. Not tried live |
 | 33 | "Add a map / a new chart type" | TIER D / core | New UI is a core change |
 | 34 | "Read the files inside that share and tell me if one changes" | TIER D | Not a tool today and widens trust; logged |
+| 35 | "Make me a board for my home network: ads blocked, DNS queries and router uptime side by side, broadband speed below" | NOW (2026-12-18) | `propose_board`: one card with the sections and each panel's title; Add board saves the panels, then the board. Needs a readable source or MCP tool (as a panel does); no buttons on a board's panels |
 
 ## What the examples say
 

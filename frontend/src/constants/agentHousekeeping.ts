@@ -30,7 +30,16 @@ export const WATCH_FULL = (max: number) => `${max} watches is the most. Stop one
 export const WATCH_STARTED = (label: string) => `${label} is watched`
 export const WATCH_STOPPED = (label: string) => `${label} is no longer watched`
 export const WATCH_LAST = (shown: string) => `last ${shown}`
-export const WATCH_OP_WORDS = { above: 'goes above', below: 'goes below', changes: 'changes' } as const
+/** A watch on a core read names this as its source: no saved source can be called it (a source name is letters, digits and hyphens). */
+export const CORE_WATCH_SOURCE = '@core'
+export const CORE_WATCHING = 'Watching this computer'
+/** The one core read a number can be watched on: this computer's use. The paths are the numbers of its answer, the same list as the stack's `machineWatchFields`. */
+export const MACHINE_TOOL = 'machine'
+export const MACHINE_WATCH_PATHS = [
+  'cpu_percent', 'memory_percent',
+  ...(['system', 'home'] as const).flatMap((disk) => (['used_percent', 'free_gb', 'total_gb'] as const).map((k) => `disks.${disk}.${k}`)),
+] as const
+export const WATCH_OP_WORDS = { above: 'goes above', below: 'goes below', changes: 'changes', moves: 'moves by more than' } as const
 export const WATCH_EVERY_CHOICES = [
   { seconds: 300, label: '5 minutes' },
   { seconds: 900, label: '15 minutes' },

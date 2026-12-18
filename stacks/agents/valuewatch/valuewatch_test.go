@@ -122,3 +122,74 @@ func TestMessages_AreFixedWordsAroundNumbers(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestJudge_MovesFiresOnABigStepFromTheLastLookOnly(t *testing.T) {
+	w := good()
+	w.Op, w.Value = OpMoves, 5
+	st := State{}
+	for i, step := range []struct {
+		v    float64
+		fire bool
+	}{{100, false}, {103, false}, {110, true}, {105, false}, {99, true}, {99, false}, {0, true}, {50, false}} {
+		fire, next := Judge(w, st, step.v)
+		if fire != step.fire {
+			t.Errorf("step %d (%v): fire = %v", i, step.v, fire)
+		}
+		if next.Last == nil || *next.Last != step.v {
+			t.Errorf("step %d: the last value is the one just read", i)
+		}
+		st = next
+	}
+}
+
+func TestJudge_MovesNeverDividesByZeroOrFiresOnAFirstLook(t *testing.T) {
+	w := good()
+	w.Op, w.Value = OpMoves, 5
+	zero := 0.0
+	if fire, _ := Judge(w, State{Last: &zero}, 10); fire {
+		t.Error("a last value of 0 has no percent to move by: nothing fires")
+	}
+	if fire, _ := Judge(w, State{}, 10); fire {
+		t.Error("a first look only notes the value")
+	}
+}
+
+func TestValidate_MovesNeedsAPositivePercent(t *testing.T) {
+	w := good()
+	w.Op, w.Value = OpMoves, 5
+	if err := w.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []float64{0, -1} {
+		w.Value = v
+		if err := w.Validate(); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%v: %v", v, err)
+		}
+	}
+}
+
+func TestMessage_MovesSaysTheStepAndThePercent(t *testing.T) {
+	w := good()
+	w.Label, w.Op, w.Value = "Bitcoin", OpMoves, 5
+	prev := 100.0
+	got := Message(w, State{Last: &prev}, 110, show)
+	if want := "Bitcoin moved from 100 to 110 (up 10%)."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	down := Message(w, State{Last: &prev}, 90, show)
+	if want := "Bitcoin moved from 100 to 90 (down 10%)."; down != want {
+		t.Errorf("got %q, want %q", down, want)
+	}
+}
+
+func TestBlindMessage_ACoreReadIsNotASourceToCheck(t *testing.T) {
+	w := good()
+	if got := BlindMessage(w); !strings.Contains(got, "nas") || !strings.Contains(got, "Check the source") {
+		t.Errorf("a source watch names its source: %q", got)
+	}
+	w.Source = "@core"
+	got := BlindMessage(w)
+	if strings.Contains(got, "@core") || strings.Contains(got, "Check the source") || !strings.Contains(got, "this computer") {
+		t.Errorf("a core watch names the computer, not a source: %q", got)
+	}
+}

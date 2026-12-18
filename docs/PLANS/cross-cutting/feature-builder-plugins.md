@@ -97,11 +97,16 @@ When asked, offer: (a) the evidence, (b) the cheap next step (the eval below, wh
 | # | Decision | Answer |
 |---|---|---|
 | D1 | Which tier is the goal? | **A now (2026-11-29).** The target for the rest is an internal plugin (Tier D), gated as above. Separate-process plugins and PR-on-a-clone are dropped |
-| D2 | May the process-boundary park in ADR-0032 be reopened? | Not asked: no tier here needs it |
-| D3 | Whose model builds? | Open; recommendation: a cloud model for plugin code, local for Tier A drafts. Decide at the gate |
-| D4 | May a plugin reach the network? | Recommendation: no by default; one named host at a time, by the owner's grant. Decide at the gate |
+| D2 | May the process-boundary park in ADR-0032 be reopened? | Not asked, and rung 3 does not need it: the park is about running a *stack* as its own process for privilege (ADR-0032, "Parked, not built"); a short-lived jailed child with no network is what `progexec` and the agent terminal already run (read 2026-12-17) |
+| D3 | Whose model builds? | **Answered 2026-12-17 (R2), see the R2 row.** Cloud for scripted-source code, local for Tier A drafts |
+| D4 | May a plugin reach the network? | **Answered: no (R3).** A named host would be a new proposal |
 | D5 | Live reload or restart? | Live, for Tier D (data and scripts, no rebuild) |
 | D6 | Is Tier D approved to build? | **No.** Needs the gate above |
+| R2 | Which model writes scripted-source code? | **Owner, 2026-12-17: a configurable builder role, defaulting to a cloud provider when one is configured** (the model and provider are chosen on the Models page, Constitution IV.8, never hard-coded). A model is offered for code only after it passes the D0 eval. Local stays for Tier A drafts. With no cloud provider configured, scripted sources say "unavailable" and **never silently fall back to local**. Local is unmeasured for code; no GPU eval window. **The builder sees only the shape of a source (keys and types), never its values**, so no owner data goes to the provider and fetched text never reaches the builder as instructions. Costs accepted: cloud tokens on every build, a provider key, the source's shape sent to that provider. *Checked: no Constitution item restricts cloud use; the existing model-selection mechanism for a role is still to be named in the task plan* |
+| R2a | Amendment to R2: which model builds while no cloud key exists? | **Owner, 2026-12-17: the local model, for testing, for now** (no cloud API key can be given). The builder role is set to a local model on the Models page by the owner's explicit choice, so "never silently fall back to local" still holds. The local model's code quality stays unmeasured and is not a reason to offer scripted sources before D0 passes; no GPU eval window is proposed |
+| R3 | May a script reach the network? (= D4) | **Owner, 2026-12-17: no** (the recommendation). Scripts get no network and no secrets; data comes in through a guarded source and the owner's egress grants. A named host is a new proposal, not part of this plan |
+| R4 | May rungs 1 and 2 start? | **Owner, 2026-12-17: yes.** Each rung gets its own task plan first (AGENTS.md); a new piece kind or `propose_panel` field still needs the owner's approval of the ADR-0097 amendment before code |
+| R1 | Is rung 3 (scripted source in the existing sandbox) the Tier D direction, replacing the interpreter? | **Yes (owner, 2026-12-17).** This **amends D1**: the Tier D plugin is a data-only manifest plus a script run as a short-lived jailed child process, not an interpreter inside the service. It is a new proposal under D1's own rule, not a revival of the dropped separate-process tier. **Linux only** (the jail is Landlock; the runner refuses to start unconfined, so no scripted sources on macOS or a kernel without Landlock). Still **not approved to build**: R2, R3, R4 and the D0 eval come first |
 
 ## Phases if the gate is passed (not scheduled)
 
@@ -142,10 +147,20 @@ Owner request: panels work; investigate what else the agent can be asked to add 
 
 **Recommendation (not yet decided by the owner).** Build rungs 1 and 2 as ordinary Tier-A-style work (no constitutional change). Run D0 for rung 3 in parallel, on a cloud model (not a GPU eval window). Hold rung 4 until rung 3 has run for a while.
 
-**Decisions waiting on the owner.** R1: is rung 3 (scripted source in the existing sandbox) the Tier D direction, replacing the interpreter? R2: D3, which model builds code (recommend cloud). R3: D4, may a script reach the network (recommend no; data comes in through a source). R4: may rungs 1 and 2 start (each gets its own task plan first)?
+**R1 answered 2026-12-17: yes.** Rung 3 is the Tier D direction and replaces the interpreter idea (recorded in the Decisions table; D1 amended). Consequences accepted: an ADR for scripted sources; a SPEC clause for II.3 (the Constitution digest branch `docs/constitution-digest-and-spec-terms` moves II.3's terms to SPEC-015 `runtime-and-data-terms.md`; that file is not on `main` yet, so cite `CONSTITUTION.md:148` until it merges; `CONSTITUTION.md:148` already requires untrusted scripts to run in Sandboxing, so a Constitution amendment is probably not needed; **confirm by reading the SPEC section before the ADR**); a runner with CPU, memory, time and output caps, an empty environment and a refusal to start unconfined; `scripts/check-sandbox-under-unit.sh` before deploy; Linux only. The yes **depends on R3 = no network and no secrets for scripts**.
+
+**UI/UX requirement (owner, 2026-12-17): clean, professional.** The approval card and the Panels page for built things reuse the `propose_panel` card and the Panels builder (no new visual language). The card states the capabilities asked for in plain words, then the source and the test result, readable at a glance; enable, disable and delete live on the Panels page. Load `.agents/rules/frontend-vue-engineer.md` and run `npm run test:visual` when this is built.
+
+**R2 answered 2026-12-17** (Decisions table): configurable builder role, cloud by default, the builder sees the shape of a source and never its values, no silent local fallback.
+
+**R3, R4 and R2a answered 2026-12-17** (Decisions table): no network for scripts, rungs 1 and 2 may start, the local model builds for now.
+
+**No owner decision is open on R1 to R4.** The next gates are the ADR-0097 amendment (only if a new piece kind or `propose_panel` field is needed) and D0.
 
 ## Remaining Work
 
-Tier A is built and merged (A1 to A7, #356), and so is the step that replaced "Tier D first": sources and panels (#357, #358; [sources-and-panels.md](sources-and-panels.md)), where no model-written code runs. What is left is the owner's live checks, in [the handoff](feature-builder-tier-a-handoff-2026-12-02.md). Tier D: nothing until the gate. Owner decisions waiting: D3 and D4 at the gate.
+Tier A is built and merged (A1 to A7, #356), and so is the step that replaced "Tier D first": sources and panels (#357, #358; [sources-and-panels.md](sources-and-panels.md)), where no model-written code runs. What is left is the owner's live checks, in [the handoff](feature-builder-tier-a-handoff-2026-12-02.md). Tier D: nothing until the gate. No owner decision waiting on R1 to R4 (all answered 2026-12-17); next are the rung 1 and 2 task plans and the ADR-0097 amendment.
 
-**2026-12-17:** investigation above is written; no code. Next: owner answers R1 to R4. On yes: task plans for rungs 1 and 2 (first file: `frontend/src/domain/panels.ts`, `docs/PLANS/cross-cutting/feature-builder-examples.md` #22/#23/#29 for acceptance); D0 eval design for rung 3 (`docs/audits/`). Tier D stays not approved.
+**2026-12-17:** investigation above is written; no code. Next: R1 to R4 are answered. On yes: task plans for rungs 1 and 2 (first file: `frontend/src/domain/panels.ts`, `docs/PLANS/cross-cutting/feature-builder-examples.md` #22/#23/#29 for acceptance); D0 eval design for rung 3 (`docs/audits/`). Tier D stays not approved.
+
+**2026-12-18:** rungs 1 and 2 are built and committed on `docs/r1-scripted-source-direction` (not pushed); D0 eval design written, not run. Next: the owner's merge and live checks ([handoff](feature-builder-rungs-1-2-handoff-2026-12-18.md)). Rung 3 and above stay not approved.

@@ -566,3 +566,28 @@ func TestValidate_StorageTitlesNameListedFiles(t *testing.T) {
 		t.Fatal("an empty title must be refused")
 	}
 }
+
+func TestManifest_AcceptsTheMachinePort(t *testing.T) {
+	m := validManifest()
+	m.Requires = append(m.Requires, PortMachine)
+	if err := m.Validate(); err != nil {
+		t.Fatalf("a manifest requiring %q must validate: %v", PortMachine, err)
+	}
+}
+
+// The machine answer carries numbers and the core's two fixed volume names only: no path, mount, device or process name can be put in it.
+func TestMachineView_HasNoFreeText(t *testing.T) {
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[MachineDisk]()) {
+		if f.Type.Kind() == reflect.String && f.Name != "Name" {
+			t.Errorf("MachineDisk.%s is free text; only Name (one of the fixed volume names) may be a string", f.Name)
+		}
+	}
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[MachineView]()) {
+		if f.Type.Kind() == reflect.String {
+			t.Errorf("MachineView.%s is a string: the view is numbers and fixed names only", f.Name)
+		}
+	}
+	if MachineDiskSystem == MachineDiskHome || MaxMachineDisks != 2 {
+		t.Error("two fixed volumes, with different names")
+	}
+}

@@ -41,7 +41,7 @@ export interface IdleAnswer {
 }
 
 /** The lines a value watch can draw over a number. */
-export type WatchOp = 'above' | 'below' | 'changes'
+export type WatchOp = 'above' | 'below' | 'changes' | 'moves'
 
 /** The number a card shows, as a watch can look at it: which source read and which picked value (by its path in the answer). */
 export interface WatchTarget {
@@ -93,4 +93,15 @@ export interface WatchesAnswer {
   /** The connector types that are enabled now; none means a watch has nowhere to send its message. */
   channels: string[]
   max: number
+}
+
+/** A watch the assistant proposed, as the chat keeps it: the checked watch, the number now as the owner reads it, the connectors a message would go to, whose chat it belongs to, and whether it was started. */
+export interface WatchDraftCard {
+  key: string
+  conversationId: string
+  workspace_id: string
+  watch: ValueWatch
+  now: string
+  channels: string[]
+  started?: boolean
 }

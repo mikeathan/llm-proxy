@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -30,8 +31,10 @@ import (
 	"llm-proxy/internal/core/stackalerts"
 	"llm-proxy/internal/core/stackport"
 	"llm-proxy/internal/core/tools"
+	"llm-proxy/internal/platform/hostwatch"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/loginlog"
+	"llm-proxy/internal/platform/metrics"
 	"llm-proxy/internal/platform/neighbors"
 	"llm-proxy/internal/platform/storage"
 	"llm-proxy/models"
@@ -442,9 +445,11 @@ func (s *AppServices) newAgentsHost(policy agentsPolicy, notify func(ctx context
 		HTTP:  stackport.HTTP{Dial: refuseWhileLockedDown(ports.Dial, s.AppCtx.LockedDown)},
 		// A value watch tells the owner in fixed words around their own label and numbers, through the connectors they enabled (ADR-0110).
 		Notify: s.notifyPort(),
-		// A panel may read the weather of the owner's saved place, cache only and without the place's name: the one core read it is given (ADR-0118).
+		// A panel or a watch may read the weather of the owner's saved place, cache only and without the place's name (ADR-0118).
 		// s.weather must already be built: wireWeather runs before wireNetaudit (bootstrap.go), and a nil service would panic on the first refresh.
 		Weather: stackport.Weather{Source: s.weather},
+		// ... and this computer's CPU, memory and two fixed volumes as numbers (ADR-0118, amended): the cached host reading, never the process table.
+		Machine: s.machinePort(),
 	}
 	h, err := newStackHost(st, host)
 	if err != nil {
@@ -941,3 +946,22 @@ func (p remindersPort) CancelTimer(ctx context.Context, ref string) error {
 func (p remindersPort) Remind(ctx context.Context, r commands.RemindRequest) (string, error) {
 	return p.call(ctx, reminders.ToolCommand, reminders.CommandArgs{Text: r.Text, Zone: r.Zone, Now: r.Now, Origin: r.Origin, Preview: r.Preview})
 }
+
+// machinePort is the Machine port of the Agents stack: this computer's CPU and memory from the core's cached host reading, and how full the system disk and
+// the service account's home are, by the two fixed names and never a path. An unknown home leaves that volume out.
+func (s *AppServices) machinePort() stackport.Machine {
+	home, _ := os.UserHomeDir()
+	paths := hostwatch.DiskPaths(home)
+	m := stackport.Machine{
+		Source: hostMetricsSource{s.AppCtx}, System: paths[0], Space: hostwatch.VolumeSpace, SameVolume: hostwatch.SameVolume,
+	}
+	if len(paths) > 1 {
+		m.Home = paths[1]
+	}
+	return m
+}
+
+// hostMetricsSource reads the current metrics service through the app context, which rebuilds it when its settings change.
+type hostMetricsSource struct{ ctx *AppContext }
+
+func (h hostMetricsSource) Host() metrics.HostMetrics { return h.ctx.HostMetrics() }

@@ -179,6 +179,7 @@ var panelTable = []itemDef{
 	{label: "Check this computer for changes", tools: []string{models.ToolHostCheck}, try: "Check this computer for changes", more: hostCheckHints},
 	{label: "Look for secrets in agent files", tools: []string{models.ToolAgentSecrets}, try: "Look for secrets in agent files"},
 	{label: "See what uses CPU and memory", tools: []string{models.ToolTopProcesses}, try: "What is using my memory?", more: processHints},
+	{label: "See how full my disks are", tools: []string{models.ToolDiskUsage}, try: "Is my disk getting full?"},
 	{label: "Weather at my place", tools: []string{models.ToolWeather}, try: "Will it rain today?", more: weatherHints},
 	{label: "Remind me at a time", tools: []string{models.ToolScheduleReminder}, try: "Remind me in 10 minutes to ", more: fixedHints("Remind me tomorrow at 9 to ", "Remind me every Monday at 9 to ")},
 	{label: "Come back to it later", tools: []string{models.ToolScheduleFollowUp}, try: "Check again tomorrow morning and tell me what you find: "},
@@ -226,6 +227,7 @@ var toolArea = map[string]string{
 	models.ToolHostCheck:    areaComputer,
 	models.ToolAgentSecrets: areaComputer,
 	models.ToolTopProcesses: areaComputer,
+	models.ToolDiskUsage:    areaComputer,
 	models.ToolNetworkFetch: areaWeb,
 	models.ToolWeather:      areaWeb,
 }

@@ -41,12 +41,18 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	// appears once an MCP server or an HTTP source can be read, and the weather can then be combined with it (ADR-0118).
 	if !set.PanelsOff && len(readable(out, set.MCPServers)) > 0 && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposePanelTool(set.Panels, keptNames(set)))
+		if len(out) < stacksdk.MaxDynamicTools {
+			out = append(out, proposeBoardTool())
+		}
 	}
 	if items := s.setupItems(t, set); len(items) > 0 && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, checkSetupTool(items))
 	}
 	if !set.SourcesOff && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposeSourceTool())
+	}
+	if watchable(t, set) && len(out) < stacksdk.MaxDynamicTools {
+		out = append(out, proposeWatchTool())
 	}
 	return out, nil
 }
@@ -189,11 +195,8 @@ func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage,
 	}
 	set := s.settingsNow(ctx)
 	switch {
-	case name == ProposePanelTool:
-		if set.PanelsOff {
-			return stacksdk.ToolResult{}, errPanelsOff
-		}
-		return s.proposePanel(ctx, t, set, args), nil
+	case isDraftTool(name):
+		return s.callDraft(ctx, t, set, name, args)
 	case name == CheckSetupTool:
 		return s.checkSetup(ctx, t, set, args), nil
 	case name == ProposeSourceTool:
@@ -201,7 +204,7 @@ func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage,
 			return stacksdk.ToolResult{}, errSourcesOff
 		}
 		return s.proposeSource(set, args), nil
-	case name == coreWeatherTool:
+	case isCoreRead(name):
 		return s.readCore(ctx, t, name, args)
 	case strings.HasPrefix(name, sources.ToolPrefix):
 		s.use.touch(kindSource, strings.TrimPrefix(name, sources.ToolPrefix), s.now())
@@ -299,3 +302,23 @@ func (c stackCaller) Call(ctx context.Context, tool string, args json.RawMessage
 }
 
 var _ panels.Caller = stackCaller{}
+
+// isDraftTool reports whether name is one of the tools that drafts something for the owner and saves nothing, other than propose_source.
+func isDraftTool(name string) bool {
+	return name == ProposePanelTool || name == ProposeBoardTool || name == ProposeWatchTool
+}
+
+// callDraft runs propose_panel, propose_board or propose_watch. A draft tool of a module that is off is refused in words.
+func (s *Stack) callDraft(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+	switch name {
+	case ProposePanelTool, ProposeBoardTool:
+		if set.PanelsOff {
+			return stacksdk.ToolResult{}, errPanelsOff
+		}
+		if name == ProposeBoardTool {
+			return s.proposeBoard(ctx, t, set, args), nil
+		}
+		return s.proposePanel(ctx, t, set, args), nil
+	}
+	return s.proposeWatch(ctx, t, set, args), nil
+}

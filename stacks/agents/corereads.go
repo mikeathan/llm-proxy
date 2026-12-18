@@ -18,22 +18,42 @@ import (
 // (TestCoreReads_TheListIsClosedAndEveryNameHasItsPort).
 const coreWeatherTool = "weather"
 
+// coreMachineTool is this computer's CPU, memory and two fixed volumes as numbers (ADR-0118, amended). A panel may read it, and so may a value watch.
+const coreMachineTool = "machine"
+
 // CoreReadNames is the closed list of core reads a panel may name, in the order they are shown.
-func CoreReadNames() []string { return []string{coreWeatherTool} }
+func CoreReadNames() []string { return []string{coreWeatherTool, coreMachineTool} }
+
+// isCoreRead says whether name is one of the closed list.
+func isCoreRead(name string) bool { return slices.Contains(CoreReadNames(), name) }
 
 // coreWeatherSchema is the one argument of the weather read: how many of the next hours, at most the port's bound.
 const coreWeatherSchema = `{"type":"object","properties":{"hours":{"type":"integer","description":"how many of the next hours, 1 to 12; default 12"}}}`
 
-// coreReadTools are the core reads this host can serve now, as the data tools a panel may name. Nothing is offered when the host gave no port.
+// coreMachineSchema takes no argument: the answer is the same few numbers every time.
+const coreMachineSchema = `{"type":"object","properties":{}}`
+
+// coreReadTools are the core reads this host can serve now, as the data tools a panel may name: one for each port the host gave, none without it.
 func coreReadTools(t *toolsState) []stacksdk.DynamicTool {
-	if t == nil || t.host.Weather == nil {
+	if t == nil {
 		return nil
 	}
-	return []stacksdk.DynamicTool{{
-		Name: coreWeatherTool, Title: "Weather at your saved place", Source: "core",
-		Description: "The weather at the owner's saved place: hours (time, condition, temperature in °C, rain_chance %, wind_kmh) and days (date, condition, high, low, rain_chance). The same keys as the weather tool. The place's name is never in it.",
-		Schema:      json.RawMessage(coreWeatherSchema),
-	}}
+	var out []stacksdk.DynamicTool
+	if t.host.Weather != nil {
+		out = append(out, stacksdk.DynamicTool{
+			Name: coreWeatherTool, Title: "Weather at your saved place", Source: "core",
+			Description: "The weather at the owner's saved place: hours (time, condition, temperature in °C, rain_chance %, wind_kmh) and days (date, condition, high, low, rain_chance). The same keys as the weather tool. The place's name is never in it.",
+			Schema:      json.RawMessage(coreWeatherSchema),
+		})
+	}
+	if t.host.Machine != nil {
+		out = append(out, stacksdk.DynamicTool{
+			Name: coreMachineTool, Title: "This computer's use", Source: "core",
+			Description: "This computer now: cpu_percent, memory_percent (percent in use) and disks.system / disks.home (used_percent, free_gb, total_gb). A value that could not be read is absent. No path or name is in it.",
+			Schema:      json.RawMessage(coreMachineSchema),
+		})
+	}
+	return out
 }
 
 // panelData is what a panel may name: the data tools of the servers and sources, then the core reads. propose_panel, the preview, a saved panel and
@@ -78,6 +98,9 @@ func known(has bool, v float64) *float64 {
 // readCore answers one core read. The weather's failures are the port's fixed sentences, said as the tool's own error so a draft is refused in words
 // and never drawn as an empty card; a transient failure is never taken for "not set up".
 func (s *Stack) readCore(ctx context.Context, t *toolsState, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+	if name == coreMachineTool && t.host.Machine != nil {
+		return readMachine(ctx, t.host.Machine), nil
+	}
 	if name != coreWeatherTool || t.host.Weather == nil {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the tool is not offered now: its server or source is off or gone")
 	}
@@ -94,6 +117,47 @@ func (s *Stack) readCore(ctx context.Context, t *toolsState, name string, args j
 		return stacksdk.ToolResult{IsError: true, Text: msgWeatherUnread}, nil
 	}
 	return stacksdk.ToolResult{Text: string(body)}, nil
+}
+
+// msgMachineUnread is the fixed sentence for a machine read that failed: nothing the core or the system said crosses.
+const msgMachineUnread = "this computer's use could not be read"
+
+// machineDisk is one fixed volume's numbers in the answer.
+type machineDisk struct {
+	UsedPercent float64 `json:"used_percent"`
+	FreeGB      float64 `json:"free_gb"`
+	TotalGB     float64 `json:"total_gb"`
+}
+
+// machineAnswer is what a machine read answers: a value that could not be read is left out, never zero, and a volume is keyed by its fixed name, so a path
+// to it stays the same when the other one is missing.
+type machineAnswer struct {
+	CPUPercent    *float64               `json:"cpu_percent,omitempty"`
+	MemoryPercent *float64               `json:"memory_percent,omitempty"`
+	Disks         map[string]machineDisk `json:"disks,omitempty"`
+}
+
+// readMachine answers one machine read through the port.
+func readMachine(ctx context.Context, m stacksdk.Machine) stacksdk.ToolResult {
+	view, err := m.Now(ctx)
+	if err != nil {
+		return stacksdk.ToolResult{IsError: true, Text: msgMachineUnread}
+	}
+	out := machineAnswer{CPUPercent: known(view.HasCPU, view.CPUPercent), MemoryPercent: known(view.HasMemory, view.MemoryPercent)}
+	for _, d := range view.Disks {
+		if d.Name != stacksdk.MachineDiskSystem && d.Name != stacksdk.MachineDiskHome {
+			continue
+		}
+		if out.Disks == nil {
+			out.Disks = map[string]machineDisk{}
+		}
+		out.Disks[d.Name] = machineDisk{UsedPercent: d.UsedPercent, FreeGB: d.FreeGB, TotalGB: d.TotalGB}
+	}
+	body, err := json.Marshal(out)
+	if err != nil {
+		return stacksdk.ToolResult{IsError: true, Text: msgMachineUnread}
+	}
+	return stacksdk.ToolResult{Text: string(body)}
 }
 
 // msgWeatherUnread is the fixed sentence for a weather read that failed for any reason but "not set up".

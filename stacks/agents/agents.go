@@ -139,7 +139,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			ValuesFile: "Value watches' last readings",
 		},
 		Observes: []string{stacksdk.ObservedRefused, stacksdk.ObservedApproval, stacksdk.ObservedFetch},
-		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify, stacksdk.PortWeather},
+		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify, stacksdk.PortWeather, stacksdk.PortMachine},
 	}
 }
 

@@ -37,6 +37,8 @@ import SetupCard from "./SetupCard.vue";
 import FolderSetupCard from "./FolderSetupCard.vue";
 import DraftCard from "./DraftCard.vue";
 import PanelDraftCard from "./PanelDraftCard.vue";
+import WatchDraftCard from "./WatchDraftCard.vue";
+import BoardDraftCard from "./BoardDraftCard.vue";
 import SourceDraftCard from "./SourceDraftCard.vue";
 import { useCapabilityPanel } from "../../../composables/assistant/useCapabilityPanel";
 import { useAssistantModel } from "../../../composables/assistant/useAssistantModel";
@@ -82,7 +84,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -629,6 +631,14 @@ const handleDeleteGroup = async (ids: string[]) => {
 
       <div v-if="panelDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="panel-draft-cards">
         <PanelDraftCard v-for="card in panelDraftCards" :key="card.key" :card="card" @dismiss="dismissPanelDraft(card.key)" @added="markPanelDraftAdded(card.key)" />
+      </div>
+
+      <div v-if="watchDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="watch-draft-cards">
+        <WatchDraftCard v-for="card in watchDraftCards" :key="card.key" :card="card" @dismiss="dismissWatchDraft(card.key)" @started="markWatchDraftStarted(card.key)" />
+      </div>
+
+      <div v-if="boardDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="board-draft-cards">
+        <BoardDraftCard v-for="card in boardDraftCards" :key="card.key" :card="card" @dismiss="dismissBoardDraft(card.key)" @added="markBoardDraftAdded(card.key)" />
       </div>
 
       <div v-if="sourceDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="source-draft-cards">

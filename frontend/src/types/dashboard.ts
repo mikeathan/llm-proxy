@@ -187,3 +187,9 @@ export interface DropTarget {
   column: number
   before: string | null
 }
+
+/** One row of a drafted board: its heading (may be empty) and the saved panels it holds, side by side. */
+export interface DraftedSection {
+  name: string
+  panelIds: readonly string[]
+}

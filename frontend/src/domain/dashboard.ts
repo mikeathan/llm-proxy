@@ -1,9 +1,9 @@
 import { BOARD_TEMPLATES, GROUP_LABELS, HOME_BOARD_ID, LARGE_CARD_FROM_PX, SMALL_CARD_BELOW_PX, MAX_BOARDS, MAX_BOARD_NAME, MAX_CARDS_PER_BOARD, NEW_BOARD_NAME, PINNED_COLS, ARRANGEMENTS } from '../constants/dashboard'
 import { STACK_IDS } from '../types/stacks'
-import { isPanelCard } from './panels'
+import { isPanelCard, panelCardId } from './panels'
 import { isCanvasCard } from './canvas'
 import { arrangeBoard, sectionViews, settleBoard } from './dashboardSections'
-import type { CardSpot, DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardArrangement, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardRows, DashboardSpacing, DashboardSource, DashboardTab } from '../types/dashboard'
+import type { CardSpot, DraftedSection, DashboardBoard, DashboardBoardTemplate, DashboardBoardView, DashboardCardDef, DashboardArrangement, DashboardCardSize, DashboardCols, DashboardGroup, DashboardLayout, DashboardPlacement, DashboardRows, DashboardSpacing, DashboardSource, DashboardTab } from '../types/dashboard'
 
 // The dashboard's layout rules, as pure functions: each takes a layout (or a board's cards) and returns a new one, so the
 // composable that owns the state stays thin and every rule is testable without a screen.
@@ -176,6 +176,22 @@ export function addBoard(layout: DashboardLayout, template?: DashboardBoardTempl
   if (layout.boards.length >= MAX_BOARDS) return { layout, id: null }
   const board = template ? boardFromTemplate(template) : { id: freshId(layout, slug(NEW_BOARD_NAME)), name: NEW_BOARD_NAME, cards: [] }
   if (template) board.id = freshId(layout, template.id)
+  return { layout: { boards: [...layout.boards, board] }, id: board.id }
+}
+
+/** A row of 1 to 3 panels as equal columns on the grid of twelve (ADR-0144; a column is at least 3 wide). */
+const equalColumns = (n: number): DashboardCols[] => (n <= 1 ? [12] : n === 2 ? [6, 6] : [4, 4, 4])
+
+/**
+ * Adds a board the assistant drafted: one section for each row, each panel the card of one column. The panels are already saved; this only lays
+ * them out. A name that is taken gets a free id, a long one is cut to what the server takes, and the layout is returned unchanged at the board limit.
+ */
+export function addDraftedBoard(layout: DashboardLayout, name: string, rows: readonly DraftedSection[]): { layout: DashboardLayout; id: string | null } {
+  if (layout.boards.length >= MAX_BOARDS) return { layout, id: null }
+  const title = name.trim().slice(0, MAX_BOARD_NAME) || NEW_BOARD_NAME
+  const sections = rows.map((r, i) => ({ id: `s${i + 1}`, name: r.name.trim().slice(0, MAX_BOARD_NAME), columns: equalColumns(r.panelIds.length) }))
+  const cards = rows.flatMap((r, i) => r.panelIds.map((id, column): DashboardPlacement => ({ id: panelCardId(id), cols: sections[i].columns[column] as DashboardCols, rows: 1, section: sections[i].id, column })))
+  const board: DashboardBoard = { id: freshId(layout, slug(title)), name: title, cards, sections }
   return { layout: { boards: [...layout.boards, board] }, id: board.id }
 }
 

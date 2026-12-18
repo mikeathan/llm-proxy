@@ -51,6 +51,35 @@ describe('PieceWatch', () => {
     expect(toast.success).toHaveBeenCalledWith('Disk is watched')
   })
 
+  it('watches a number of this computer with the percent as its unit, saved under the core source', async () => {
+    const machine: PanelPiece = { kind: 'number', title: 'System disk', tool: 'machine', path: 'disks.system.used_percent', unit: '%' }
+    const w = await mountWatch(machine)
+    await w.get('[data-test="piece-watch-open"]').trigger('click')
+    expect(w.text()).toContain('%')
+    expect(w.find('[data-test="piece-watch-unit"]').exists()).toBe(false)
+    await w.get('[data-test="piece-watch-value"]').setValue('80')
+    await w.get('[data-test="piece-watch-form"]').trigger('submit')
+    await flushPromises()
+    expect(watches.add).toHaveBeenCalledWith(expect.objectContaining({ source: '@core', read: 'machine', field: 'disks.system.used_percent', op: 'above', value: 80 }))
+  })
+
+  it('takes a move as a percent of the last look, starting at 5 and never in the field unit', async () => {
+    sourcesService.list.mockResolvedValue({ enabled: true, sources: [{ ...source, reads: [{ name: 'usage', path: '/u', fields: [{ label: 'Used', path: 'used', unit: 'GB' }] }] }] })
+    const { useSourceReads } = await import('../../../composables/agents/useSourceReads')
+    await useSourceReads().load(true)
+    const w = await mountWatch()
+    await w.get('[data-test="piece-watch-open"]').trigger('click')
+    await w.get('[data-test="piece-watch-op"]').setValue('moves')
+    expect((w.get('[data-test="piece-watch-value"]').element as HTMLInputElement).value).toBe('5')
+    expect(w.find('[data-test="piece-watch-unit"]').exists()).toBe(false)
+    await w.get('[data-test="piece-watch-value"]').setValue('0')
+    expect(w.get('[data-test="piece-watch-save"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-test="piece-watch-value"]').setValue('7')
+    await w.get('[data-test="piece-watch-form"]').trigger('submit')
+    await flushPromises()
+    expect(watches.add).toHaveBeenCalledWith(expect.objectContaining({ op: 'moves', value: 7 }))
+  })
+
   it('takes a size in a unit the person types and saves it in bytes', async () => {
     sourcesService.list.mockResolvedValue({ enabled: true, sources: [{ ...source, reads: [{ name: 'usage', path: '/u', fields: [{ label: 'Used', path: 'used', unit: 'GB' }] }] }] })
     const { useSourceReads } = await import('../../../composables/agents/useSourceReads')

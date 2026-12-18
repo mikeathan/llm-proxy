@@ -22,6 +22,7 @@ import (
 	"llm-proxy/internal/core/stack"
 	"llm-proxy/internal/core/stackport"
 	"llm-proxy/internal/core/weather"
+	"llm-proxy/internal/platform/metrics"
 	api "llm-proxy/internal/transport/http"
 	"llm-proxy/models"
 )
@@ -162,6 +163,8 @@ func newAgentsRig(t *testing.T) *agentsRig {
 		Notify: stackport.Notify{Types: func() []string { return nil }, Deliver: func(context.Context, string, string) error { return nil }},
 		// The manifest requires the Weather port (ADR-0118); a rig with no place set up reads "not set up".
 		Weather: stackport.Weather{Source: noWeather{}},
+		// ... and the Machine port (ADR-0118, amended); a rig with nothing readable answers unavailable.
+		Machine: stackport.Machine{Source: noHost{}},
 	}
 	h, err := newStackHost(st, host)
 	if err != nil {
@@ -332,6 +335,11 @@ func TestObservedModule_TheAgentsStackAnswersForBothOfItsParts(t *testing.T) {
 		}
 	}
 }
+
+// noHost is a host reading where nothing could be read.
+type noHost struct{}
+
+func (noHost) Host() metrics.HostMetrics { return metrics.HostMetrics{} }
 
 // noWeather is a weather service with nothing set up.
 type noWeather struct{}

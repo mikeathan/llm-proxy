@@ -62,5 +62,28 @@ existing pattern (the Newsroom's Weather, Home and Day ports).
   would refuse legitimate APIs. The test that matters is the same request on vertex after deploy.
 - *A `weather` description short enough to keep on a small window*: needs a measurement against `TestFirstChatRequest_FitsAnEightKWindow` first; not done.
 
+## Amendment 2026-12-18 (proposed: in force when the owner merges the pull request that carries it)
+**A second core read, `machine`, and a value watch may name a core read.** Owner decision R1c, option A (2026-12-18; Feature Builder rung 1, `docs/PLANS/cross-cutting/panels-rung1-threshold-alerts.md`).
+- **The port.** `stacksdk.Machine` (`PortMachine`), one capability: this computer's resource use now. `Now(ctx)` answers CPU percent, memory percent
+  ((total - available) / total) and how full two fixed volumes are, as numbers. The volumes are the system disk and the service account's home, by the names
+  `system` and `home` (the two the network audit already checks); a home on the system volume is the same disk and is said once. **No path, mount point, volume label,
+  device, process name or command line is ever in it**, because a mount point can hold an account name or a label the owner typed. A reading that failed has its
+  `Has` flag false and is left out of the answer: it is never 0, so a "below" line cannot fire on it and a read that fails reaches the watch's blind path.
+  Swap is not in it (the cached host reading does not hold it). CPU is the average since the core last asked, not an instant.
+- **The source.** The core's cached host reading (`MetricsService.Host`, at most 2 s old). It reads no GPU, starts no program and never walks the process table;
+  the process table and names stay in the attended-only `top_processes` tool. Only the Agents stack is given the port.
+- **The read.** `machine` joins the closed list (`CoreReadNames`: weather, machine). The answer is keyed: `{"cpu_percent","memory_percent","disks":{"system":{"used_percent",
+  "free_gb","total_gb"},"home":{..}}}` (`stacksdk.MachineAnswerKeys`), so a path to the system disk stays the same when home is missing. It is not a chat tool and, like the
+  weather, never offers `propose_panel` by itself.
+- **Watches.** A value watch may name a core read: `source` is `@core` (a saved source's name is lower-case letters, digits and hyphens, so no source can have it and no
+  saved watch changes meaning), `read` is `machine`, `field` is one number of the answer. **No saved format changes**: the same `ValueWatchSetting` fields. A watch on
+  a core read is checked when saved (the read, the port and the field) and read in fixed code through the same path language as a panel piece.
+- **HTTP sources off.** Switching HTTP sources off stops the watches on sources only; a watch on a core read keeps looking, because a full-disk alert does not depend
+  on a source. A message still goes only through the connectors the owner enabled, in fixed words around the owner's label and the number.
+- **Lock down.** A machine read dials nothing. What lock down does to the connectors a message goes through is the Notify port's own behaviour and is not changed here.
+- **Costs and bounds.** A look is one cached read and at most two `statfs` calls; the watch bounds (at least 5 minutes, at most 20 watches, 4 checks a tick) are unchanged.
+- **Rejected:** a generic "read a core value by name" port (it dissolves the one-capability-per-port rule); a narrow disk-only port (the same adapter would be written again
+  for memory and CPU); passing raw mount points (leaks account names and labels).
+
 ## Links
-ADR-0092, ADR-0097, ADR-0099, ADR-0116, `docs/SPECS/mcp-integration.md` 2.18, `docs/PLANS/cross-cutting/sources-and-panels.md` (P2), `stacks/agents/corereads.go`.
+ADR-0092, ADR-0097, ADR-0110 (value watches), ADR-0103 (`top_processes`), ADR-0099, ADR-0116, `docs/SPECS/mcp-integration.md` 2.18, `docs/PLANS/cross-cutting/sources-and-panels.md` (P2), `stacks/agents/corereads.go`.

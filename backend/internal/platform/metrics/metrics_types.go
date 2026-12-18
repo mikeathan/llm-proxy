@@ -18,6 +18,10 @@ type HostMetrics struct {
 	MemAvailableMB float64   `json:"mem_available_mb"`
 	MemUsedMB      float64   `json:"mem_used_mb"`
 	Timestamp      time.Time `json:"timestamp"`
+	// CPUKnown and MemKnown say the reading was taken: a failed read leaves the numbers zero, which must never be taken for an idle computer or
+	// a full one. They are not part of the dashboard's payload.
+	CPUKnown bool `json:"-"`
+	MemKnown bool `json:"-"`
 }
 
 type GPUMetrics struct {

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"llm-proxy-stacks/agents/pick"
 	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/agents/units"
 	"llm-proxy-stacks/agents/valuewatch"
@@ -160,7 +161,7 @@ func (b *valueBook) record(w valuewatch.Watch, prev, next valuewatch.State, seen
 	defer b.mu.Unlock()
 	b.load()
 	b.state[w.ID], b.seen[w.ID] = next, seen
-	moved := prev.Tripped != next.Tripped || prev.Blind != next.Blind || (w.Op == valuewatch.OpChanges && !sameNumber(prev.Last, next.Last))
+	moved := prev.Tripped != next.Tripped || prev.Blind != next.Blind || ((w.Op == valuewatch.OpChanges || w.Op == valuewatch.OpMoves) && !sameNumber(prev.Last, next.Last))
 	if moved {
 		b.write()
 	}
@@ -173,6 +174,30 @@ func sameNumber(a, b *float64) bool {
 	return *a == *b
 }
 
+// coreWatchSource is the Source of a watch on a core read (this computer's use). A saved source's name is lower-case letters, digits and hyphens, so no
+// source can ever be called this and no saved watch changes meaning (ADR-0118, amended). Read names the core read and Field the path in its answer.
+const coreWatchSource = "@core"
+
+// machineWatchFields are the numbers of the machine read a watch may pick: the paths of its answer, from the shared contract.
+var machineWatchFields = func() []string {
+	out := []string{"cpu_percent", "memory_percent"}
+	for _, disk := range []string{stacksdk.MachineDiskSystem, stacksdk.MachineDiskHome} {
+		for _, k := range stacksdk.MachineAnswerDiskKeys {
+			out = append(out, "disks."+disk+"."+k)
+		}
+	}
+	return out
+}()
+
+// activeWatches are the watches the minute tick looks at: all of them, or, with HTTP sources switched off, only those on a core read (a disk alert
+// does not depend on a source).
+func activeWatches(set settings) []valuewatch.Watch {
+	if !set.SourcesOff {
+		return set.ValueWatches
+	}
+	return slices.DeleteFunc(slices.Clone(set.ValueWatches), func(w valuewatch.Watch) bool { return w.Source != coreWatchSource })
+}
+
 // checkValueWatches is the loop's minute tick: the watches that are due, a few at a time, under one deadline.
 func (s *Stack) checkValueWatches(ctx context.Context) {
 	t := s.toolsNow()
@@ -181,11 +206,12 @@ func (s *Stack) checkValueWatches(ctx context.Context) {
 	}
 	set := s.settingsNow(ctx)
 	s.vals.prune(set.ValueWatches)
-	if set.SourcesOff || len(set.ValueWatches) == 0 {
+	active := activeWatches(set)
+	if len(active) == 0 {
 		return
 	}
 	now := s.now()
-	due := s.vals.due(set.ValueWatches, now, maxChecksPerTick)
+	due := s.vals.due(active, now, maxChecksPerTick)
 	if len(due) == 0 {
 		return
 	}
@@ -222,6 +248,9 @@ func (s *Stack) checkValue(ctx context.Context, t *toolsState, set settings, w v
 // valueOf reads the watch's value now: from the source's read (a chat, a panel and a watch share one request in 30 seconds) as a number. why
 // is the reader's fixed phrase, or ours, when it cannot.
 func (s *Stack) valueOf(ctx context.Context, t *toolsState, set settings, w valuewatch.Watch, now time.Time) (float64, string) {
+	if w.Source == coreWatchSource {
+		return s.coreValueOf(ctx, t, w)
+	}
 	src, ok := sourceNamed(set, w.Source)
 	if !ok || !src.Enabled || src.Validate() != nil {
 		return 0, "the source is gone or switched off"
@@ -250,6 +279,34 @@ func (s *Stack) valueOf(ctx context.Context, t *toolsState, set settings, w valu
 		return 0, "the value is not a number"
 	}
 	return 0, "the read no longer picks that value"
+}
+
+// coreValueOf reads a watch's number from a core read: the same answer a panel piece reads, picked by the same path language. A value the read did not
+// give is "not in the answer" and never 0, so the blind path handles it and a "below" line cannot fire on it.
+func (s *Stack) coreValueOf(ctx context.Context, t *toolsState, w valuewatch.Watch) (float64, string) {
+	if t.host.Machine == nil || w.Read != coreMachineTool {
+		return 0, "this computer's use is not offered here"
+	}
+	res := readMachine(ctx, t.host.Machine)
+	if res.IsError {
+		return 0, res.Text
+	}
+	path, err := pick.Parse(w.Field)
+	if err != nil {
+		return 0, "the value is not in the answer"
+	}
+	var body any
+	if json.Unmarshal([]byte(res.Text), &body) != nil {
+		return 0, msgMachineUnread
+	}
+	got, found := path.Get(body)
+	if !found {
+		return 0, "the value is not in the answer"
+	}
+	if n, ok := asNumber(got); ok {
+		return n, ""
+	}
+	return 0, "the value is not a number"
 }
 
 func sourceNamed(set settings, name string) (sources.Source, bool) {
@@ -363,11 +420,16 @@ func (s *Stack) watchesList(ctx context.Context, _ stacksdk.Request) stacksdk.Re
 			channels = c
 		}
 	}
+	// enabled is whether HTTP sources are on: it says nothing of the watches on this computer, which keep looking while sources are off.
 	return ok(map[string]any{"enabled": !set.SourcesOff, "watches": views, "channels": channels, "max": valuewatch.MaxWatches})
 }
 
-// checkWatch checks a watch against the saved sources: the read and the picked value it names must exist.
-func checkWatch(set settings, w valuewatch.Watch) error {
+// checkWatch checks a watch against the saved sources (or, for a core read, against the read and its answer's paths): the read and the picked value it
+// names must exist.
+func (s *Stack) checkWatch(set settings, w valuewatch.Watch) error {
+	if w.Source == coreWatchSource {
+		return s.checkCoreWatch(w)
+	}
 	src, found := sourceNamed(set, w.Source)
 	if !found {
 		return fmt.Errorf("no source called %q is saved", w.Source)
@@ -378,6 +440,20 @@ func checkWatch(set settings, w valuewatch.Watch) error {
 	}
 	if _, found := fieldByPath(src, rd.Name, w.Field); !found {
 		return fmt.Errorf("the read %q picks no value at %q", w.Read, w.Field)
+	}
+	return nil
+}
+
+// checkCoreWatch checks a watch on a core read: only the machine read can be watched, the host must offer it, and the field must be a number of its answer.
+func (s *Stack) checkCoreWatch(w valuewatch.Watch) error {
+	if w.Read != coreMachineTool {
+		return fmt.Errorf("only this computer's use (%q) can be watched among the core reads", coreMachineTool)
+	}
+	if t := s.toolsNow(); t == nil || t.host.Machine == nil {
+		return errors.New("this computer's use is not offered here")
+	}
+	if !slices.Contains(machineWatchFields, w.Field) {
+		return fmt.Errorf("the read %q has no number at %q", w.Read, w.Field)
 	}
 	return nil
 }
@@ -433,7 +509,7 @@ func (s *Stack) watchesAdd(ctx context.Context, req stacksdk.Request) stacksdk.R
 	case len(set.ValueWatches) >= valuewatch.MaxWatches:
 		return failure(http.StatusBadRequest, fmt.Sprintf("at most %d watches can be listed", valuewatch.MaxWatches))
 	}
-	if err := checkWatch(set, w); err != nil {
+	if err := s.checkWatch(set, w); err != nil {
 		return failure(http.StatusBadRequest, err.Error())
 	}
 	if err := s.saveWatches(ctx, append(slices.Clone(set.ValueWatches), w)); err != nil {
@@ -456,7 +532,7 @@ func (s *Stack) watchesChange(ctx context.Context, req stacksdk.Request) stacksd
 	if at < 0 {
 		return failure(http.StatusNotFound, "no watch with that name")
 	}
-	if err := checkWatch(set, w); err != nil {
+	if err := s.checkWatch(set, w); err != nil {
 		return failure(http.StatusBadRequest, err.Error())
 	}
 	list := slices.Clone(set.ValueWatches)
