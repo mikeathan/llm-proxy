@@ -67,6 +67,7 @@ The examples are the acceptance set for the catalog, the profiles and the draft 
 | 32 | "Add a panel that shows my GitHub release versions" | DRAFT (source + panel) | Was TIER D. Since v0.157.0/v0.158.0 (ADR-0097, ADR-0098): the owner saves an HTTP source on `https://api.github.com` with one read per repository (`/repos/<owner>/<repo>/releases/latest`, value `tag_name`), then `propose_panel` drafts the card. Not tried live |
 | 33 | "Add a map / a new chart type" | TIER D / core | New UI is a core change |
 | 34 | "Read the files inside that share and tell me if one changes" | TIER D | Not a tool today and widens trust; logged |
+| 35 | "Make me a board for my home network: ads blocked, DNS queries and router uptime side by side, broadband speed below" | NOW (2026-12-18) | `propose_board`: one card with the sections and each panel's title; Add board saves the panels, then the board. Needs a readable source or MCP tool (as a panel does); no buttons on a board's panels |
 
 ## What the examples say
 

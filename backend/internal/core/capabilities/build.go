@@ -28,7 +28,7 @@ var automationExamples = []buildExample{
 }
 
 func buildArea(f Facts) Area {
-	items := []Item{automationItem(f), panelItem(f), watchItem(f), sourceItem(f)}
+	items := []Item{automationItem(f), panelItem(f), boardItem(f), watchItem(f), sourceItem(f)}
 	return Area{ID: AreaBuild, Title: "Build with the assistant", Summary: "drafts you check before anything is saved", Items: items}
 }
 
@@ -68,6 +68,18 @@ func panelItem(f Facts) Item {
 			it.More = append(it.More, Hint{Say: "Make a dashboard panel from " + sv.Name})
 		}
 	}
+	return it
+}
+
+// boardItem is "Make a dashboard board": several panels laid out in sections, drafted at once (propose_board).
+func boardItem(f Facts) Item {
+	it := Item{Label: "Make a dashboard board", Tool: stacksdk.ProposeBoardTool}
+	if !f.Visible[stacksdk.ProposeBoardTool] {
+		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Connect a service a panel may read under Agents, Tools. A board is several panels laid out together.", FixToAgentTools
+		return it
+	}
+	it.Status, it.Try = StatusReady, "Make a board with "
+	it.More = []Hint{{Say: "Make a board for my home network with its numbers in two columns"}}
 	return it
 }
 

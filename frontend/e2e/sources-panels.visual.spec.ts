@@ -323,12 +323,12 @@ test('Agents · Tools · Panels lists the panels and the sources to start from, 
 
 const WORKSPACE = 'workspace-1'
 const CONV = 'conv_panel'
-const liveBody = () => [
+const liveBody = (card: { kind: string; data: unknown }) => [
   'event: ping\ndata: {}\n\n',
-  `event: agent_update\ndata: ${JSON.stringify({ id: 'ev-card-1', type: 'tool_card', channel: 'assistant', conversation_id: CONV, payload: { kind: 'panel_draft', data: PANEL, workspace_id: WORKSPACE } })}\n\n`,
+  `event: agent_update\ndata: ${JSON.stringify({ id: 'ev-card-1', type: 'tool_card', channel: 'assistant', conversation_id: CONV, payload: { kind: card.kind, data: card.data, workspace_id: WORKSPACE } })}\n\n`,
 ].join('')
 
-async function openChat(page: Page) {
+async function openChat(page: Page, card: { kind: string; data: unknown } = { kind: 'panel_draft', data: PANEL }) {
   await mockAdminApi(page, { answers: {
     '/dispatcher/workspaces': [{ id: WORKSPACE }],
     [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'TV energy', updated_at: '2026-12-02T09:00:00Z', source: 'manual', running: true }],
@@ -338,7 +338,7 @@ async function openChat(page: Page) {
     [`/dispatcher/workspaces/${WORKSPACE}/tree`]: { entries: [], truncated: false },
     '/panels/preview': VIEW,
   } })
-  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody() }))
+  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody(card) }))
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
 }
 
@@ -352,6 +352,25 @@ test('the assistant\'s panel is a draft card: its tools as text, Preview reads o
   await expect(card.locator('[data-test="panel-pieces"]')).toContainText('87.4')
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'panel-draft', true)
+})
+
+const BOARD = {
+  title: 'Home network',
+  sections: [
+    { title: 'Today', panels: [{ ...PANEL, id: 'ads', title: 'Ads blocked' }, { ...PANEL, id: 'dns', title: 'DNS queries' }, { ...PANEL, id: 'up', title: 'Uptime of the router in the loft' }] },
+    { panels: [{ ...PANEL, id: 'speed', title: 'Broadband speed over the last week' }] },
+  ],
+}
+
+test('the assistant\'s board is a draft card: sections and panel titles as text, one Add board, nothing is saved', async ({ page }, info) => {
+  await openChat(page, { kind: 'board_draft', data: BOARD })
+  const card = page.locator('[data-test="board-draft-card"]')
+  await expect(card).toBeVisible()
+  await expect(card.locator('[data-test="board-draft-title"]')).toHaveText('Home network')
+  await expect(card.locator('[data-test="board-draft-panel"]')).toHaveCount(4)
+  await expect(card.locator('[data-test="board-draft-add"]')).toHaveText('Add board')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'board-draft', true)
 })
 
 // One card with every kind of reading, to see how a card adapts to its data (hardening 2026-12-05): a percent has a meter, a ranking has bars,

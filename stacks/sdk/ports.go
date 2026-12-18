@@ -1042,11 +1042,12 @@ func ValidDynamicToolName(name string) bool {
 }
 
 // The Agents stack's draft tools, named here because the core offers next steps that use them (ADR-0100): propose_panel drafts a dashboard
-// panel, propose_source drafts an HTTP source and propose_watch drafts a value watch. None saves anything.
+// panel, propose_source drafts an HTTP source, propose_watch drafts a value watch and propose_board drafts a dashboard board of several panels. None saves anything.
 const (
 	ProposePanelTool  = "propose_panel"
 	ProposeSourceTool = "propose_source"
 	ProposeWatchTool  = "propose_watch"
+	ProposeBoardTool  = "propose_board"
 )
 
 // DraftFixRule is the one rule for when the model drafts a fix with a draft tool (ADR-0106): when what the owner saved cannot answer, it drafts in the

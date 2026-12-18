@@ -559,3 +559,18 @@ export interface FoundService {
   /** When the device was last seen or heard. */
   seen?: string
 }
+
+/** A board the assistant drafted (the board_draft card): sections of panels, each panel one column of its section. Nothing in it is saved. */
+export interface BoardDraft {
+  title: string
+  sections: { title?: string; panels: PanelDef[] }[]
+}
+
+/** A board draft as the chat keeps it: whose chat it belongs to and whether it was added. */
+export interface BoardDraftCard {
+  key: string
+  conversationId: string
+  workspace_id: string
+  board: BoardDraft
+  added?: boolean
+}

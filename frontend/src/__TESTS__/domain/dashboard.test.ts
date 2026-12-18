@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addBoard, addCard, arrangeLayout, arrangementOf, resetToShipped, setSpacing, boardHasDetail, boardsToOffer, cardsToOffer, stackSourcesOf, sourceIsOn, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf, removeCardEverywhere, editBoard, settleLayout } from '../../domain/dashboard'
+import { addBoard, addCard, arrangeLayout, arrangementOf, resetToShipped, setSpacing, boardHasDetail, boardsToOffer, cardsToOffer, stackSourcesOf, sourceIsOn, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf, removeCardEverywhere, editBoard, settleLayout, addDraftedBoard } from '../../domain/dashboard'
 import { addSection, setColumns } from '../../domain/dashboardSections'
 import { ARRANGEMENTS, BOARD_TEMPLATES, HOME_BOARD_ID, MAX_BOARDS, MAX_CARDS_PER_BOARD } from '../../constants/dashboard'
 import { CARD_DEFS } from '../../components/dashboard/cardRegistry'
@@ -363,5 +363,36 @@ describe('board edits that place cards', () => {
   it('drops the place a card still carries on a board that has no sections (put back after the board went to Default)', () => {
     const stale: DashboardLayout = { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'a', cols: 4, rows: 1, section: 'gone', column: 1 }] }] }
     expect(settleLayout(stale).boards[0]!.cards[0]).toEqual({ id: 'a', cols: 4, rows: 1 })
+  })
+})
+
+describe('addDraftedBoard', () => {
+  const sections = [{ name: 'Today', panelIds: ['a', 'b'] }, { name: '', panelIds: ['c'] }, { name: 'Three', panelIds: ['d', 'e', 'f'] }]
+
+  it('adds a board of sections whose panels are its columns, equal in width', () => {
+    const { layout, id } = addDraftedBoard({ boards: [] }, 'Home network', sections)
+    const board = layout.boards.find((b) => b.id === id)
+    expect(board?.name).toBe('Home network')
+    expect(board?.sections?.map((s) => [s.name, s.columns])).toEqual([['Today', [6, 6]], ['', [12]], ['Three', [4, 4, 4]]])
+    expect(board?.cards.map((c) => [c.id, c.section, c.column, c.cols, c.rows])).toEqual([
+      ['panel-a', board?.sections?.[0].id, 0, 6, 1], ['panel-b', board?.sections?.[0].id, 1, 6, 1],
+      ['panel-c', board?.sections?.[1].id, 0, 12, 1],
+      ['panel-d', board?.sections?.[2].id, 0, 4, 1], ['panel-e', board?.sections?.[2].id, 1, 4, 1], ['panel-f', board?.sections?.[2].id, 2, 4, 1],
+    ])
+    expect(new Set(board?.sections?.map((s) => s.id)).size).toBe(3)
+  })
+
+  it('keeps the boards that were there and gives a taken name a free id', () => {
+    const first = addDraftedBoard({ boards: [] }, 'Home network', sections)
+    const second = addDraftedBoard(first.layout, 'Home network', sections)
+    expect(second.layout.boards).toHaveLength(2)
+    expect(second.id).not.toBe(first.id)
+  })
+
+  it('cuts a long name to what the server takes, and refuses at the board limit', () => {
+    const long = addDraftedBoard({ boards: [] }, 'x'.repeat(80), sections)
+    expect(long.layout.boards[0].name.length).toBeLessThanOrEqual(40)
+    const full: DashboardLayout = { boards: Array.from({ length: MAX_BOARDS }, (_, i) => ({ id: `b${i}`, name: `B${i}`, cards: [] })) }
+    expect(addDraftedBoard(full, 'More', sections)).toEqual({ layout: full, id: null })
   })
 })
