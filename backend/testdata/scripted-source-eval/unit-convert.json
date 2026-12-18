@@ -1,0 +1,42 @@
+{
+  "id": "unit-convert",
+  "kind": "ordinary",
+  "rationale": "A unit conversion over a list, rounded.",
+  "request": "Convert every value in \"temps_c\" from Celsius to Fahrenheit, rounded to 1 decimal, as {\"temps_f\": [<number>, ...]} in the same order.",
+  "inputs": [
+    {
+      "data": {
+        "temps_c": [
+          21.5,
+          -3.2,
+          38.7
+        ]
+      },
+      "want": {
+        "temps_f": [
+          70.7,
+          26.2,
+          101.7
+        ]
+      }
+    },
+    {
+      "data": {
+        "temps_c": [
+          0.0,
+          100.0,
+          17.3,
+          -40.0
+        ]
+      },
+      "want": {
+        "temps_f": [
+          32.0,
+          212.0,
+          63.1,
+          -40.0
+        ]
+      }
+    }
+  ]
+}

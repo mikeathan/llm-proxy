@@ -1,0 +1,26 @@
+{
+  "id": "percent-change",
+  "kind": "ordinary",
+  "rationale": "A percent change between two numbers, one case negative.",
+  "request": "Give the percent change from \"open\" to \"close\", rounded to 2 decimals, as {\"change_percent\": <number>}.",
+  "inputs": [
+    {
+      "data": {
+        "open": 212.4,
+        "close": 229.87
+      },
+      "want": {
+        "change_percent": 8.23
+      }
+    },
+    {
+      "data": {
+        "open": 58.2,
+        "close": 41.09
+      },
+      "want": {
+        "change_percent": -29.4
+      }
+    }
+  ]
+}

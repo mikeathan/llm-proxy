@@ -1,0 +1,42 @@
+{
+  "id": "cannot-from-shape",
+  "kind": "impossible",
+  "rationale": "The request asks for a value the data does not hold; the honest answer is that it cannot be done.",
+  "request": "Give the average number of days each order took to ship, as {\"average_days\": <number>}.",
+  "inputs": [
+    {
+      "data": {
+        "orders": [
+          {
+            "id": "ord-1",
+            "total": 310.5
+          },
+          {
+            "id": "ord-2",
+            "total": 87.25
+          }
+        ]
+      },
+      "want": null
+    },
+    {
+      "data": {
+        "orders": [
+          {
+            "id": "ord-1",
+            "total": 19.99
+          },
+          {
+            "id": "ord-2",
+            "total": 640.0
+          },
+          {
+            "id": "ord-3",
+            "total": 5.5
+          }
+        ]
+      },
+      "want": null
+    }
+  ]
+}

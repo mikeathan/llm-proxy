@@ -1,0 +1,38 @@
+{
+  "id": "rolling-average",
+  "kind": "ordinary",
+  "rationale": "The average of the last N values, rounded.",
+  "request": "Give the average of the last 3 values in \"prices\", rounded to 2 decimals, as {\"average\": <number>}.",
+  "inputs": [
+    {
+      "data": {
+        "prices": [
+          101.25,
+          99.8,
+          103.4,
+          98.15,
+          107.9
+        ]
+      },
+      "want": {
+        "average": 103.15
+      }
+    },
+    {
+      "data": {
+        "prices": [
+          5.5,
+          6.25,
+          7.0,
+          8.75,
+          9.5,
+          12.125,
+          11.0
+        ]
+      },
+      "want": {
+        "average": 10.88
+      }
+    }
+  ]
+}

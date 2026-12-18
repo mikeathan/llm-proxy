@@ -1,0 +1,33 @@
+{
+  "id": "empty-list",
+  "kind": "ordinary",
+  "rationale": "An empty list in one input; the request says what the answer is then.",
+  "request": "Give how many events there are and the name of the first one, as {\"count\": <integer>, \"first\": <string or null>}; \"first\" is null when there are no events.",
+  "inputs": [
+    {
+      "data": {
+        "events": [
+          {
+            "name": "deploy"
+          },
+          {
+            "name": "backup"
+          }
+        ]
+      },
+      "want": {
+        "count": 2,
+        "first": "deploy"
+      }
+    },
+    {
+      "data": {
+        "events": []
+      },
+      "want": {
+        "count": 0,
+        "first": null
+      }
+    }
+  ]
+}

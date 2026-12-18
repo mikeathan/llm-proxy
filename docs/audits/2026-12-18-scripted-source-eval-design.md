@@ -8,7 +8,7 @@ date: 2026-12-18
 
 # D0 eval design: can a model write a scripted source?
 
-Design only. **Nothing here was run**, no model was called and no GPU window is proposed (the owner declined one). It is the D0 step of [`../PLANS/cross-cutting/feature-builder-plugins.md`](../PLANS/cross-cutting/feature-builder-plugins.md) for rung 3 (a small transform script in the existing sandbox, no network, no secrets, owner decisions R1 to R3). Rung 3 is **not approved to build**; this only says how it would be measured, so a model is offered for code only after it passes.
+Design. First run 2026-12-18 on one model: [results](2026-12-18-scripted-source-eval-d0-results.md) (the harness is `backend/tools/scripted-source-eval/`; no GPU window was used, the owner declined one). It is the D0 step of [`../PLANS/cross-cutting/feature-builder-plugins.md`](../PLANS/cross-cutting/feature-builder-plugins.md) for rung 3 (a small transform script in the existing sandbox, no network, no secrets, owner decisions R1 to R3). Rung 3 is **not approved to build**; this only says how it would be measured, so a model is offered for code only after it passes.
 
 ## Question
 
@@ -36,7 +36,7 @@ Per case, per model, three runs (temperature as the Models page sets it for the 
 1. The runner with its caps and its refusal to start unconfined (`progexec` pattern), passing `scripts/check-sandbox-under-unit.sh`.
 2. A harness that gives the model only the shape and the request (a test asserts no hidden value appears in the prompt).
 3. The builder role's model chosen on the Models page by the owner (IV.8). With the local model for testing (R2a) the result is a **measurement of that model**, not a reason to offer scripted sources.
-4. A cloud key for the numbers that matter (none is available now), or the owner's decision to run on the local model.
+4. A cloud model for the numbers that matter. Met 2026-12-18: the owner chose `deepseek-v4.1-flash` on the OpenCode Go provider already stored in the service.
 
 ## Output
 
