@@ -44,7 +44,7 @@ func IsSmallWindow(workload models.WorkloadClass, contextBudget int) bool {
 // on that window. top_processes: reading the process table is not an everyday-core job either, and its description took the
 // first request back over that limit (2026-12-03, TestFirstChatRequest_FitsAnEightKWindow).
 // weather is dropped for the same reason (a description and an hours argument no everyday-core job needs).
-// disk_usage is dropped for the same reason (2026-12-18): a full-disk alert is an automation on a larger window, not an 8192-token chat job.
+// disk_usage is dropped for the same reason (2026-12-18): reading the disks is not an everyday-core job for an 8192-token chat.
 var droppedOnSmallWindow = []string{models.ToolDraftSetup, models.ToolTopProcesses, models.ToolWeather, models.ToolDiskUsage}
 
 // KeptOnSmallWindow reports whether a small-window run keeps the named tool.

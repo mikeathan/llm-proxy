@@ -1,7 +1,6 @@
 // Package disktool gives the assistant the disk_usage tool: how full each mounted volume of this computer is. It reads the mount list and each
-// volume's size counters and nothing else (no file or folder name), and changes nothing. Unlike top_processes it is also offered in an unattended
-// run, because an alert on a full disk is an automation that runs without the owner (Feature Builder rung 1); the answer names mount points only,
-// which the connector chat does not get.
+// volume's size counters and nothing else (no file or folder name), and changes nothing. It is offered in the owner's own attended chat only, like
+// top_processes: an alert on a full disk is a value watch that reads the disk in fixed code (Feature Builder rung 1), so no unattended model needs it.
 package disktool
 
 import (
@@ -17,7 +16,7 @@ import (
 )
 
 // fix is what the capabilities tool tells the owner while the tool is hidden.
-const fix = "Seeing how full the disks are works in your own chat and in automations (not in a connector chat)."
+const fix = "Seeing how full the disks are works in your own chat (not in an unattended run or a connector chat)."
 
 // Reader takes one reading of the mounted volumes: metrics.ReadVolumes over this computer.
 type Reader func(ctx context.Context) (metrics.VolumeTable, error)
@@ -28,8 +27,10 @@ func Module(read Reader) toolregistry.Module {
 		Handlers: map[string]toolregistry.ToolHandler{
 			models.ToolDiskUsage: toolregistry.Handle(func(ctx context.Context, _ struct{}) (any, error) { return answer(ctx, read) }),
 		},
-		Available: func(ctx context.Context) bool { return models.OriginConnector(ctx) == "" },
-		Fix:       fix,
+		Available: func(ctx context.Context) bool {
+			return !models.IsUnattendedRun(ctx) && models.OriginConnector(ctx) == ""
+		},
+		Fix: fix,
 	}
 }
 

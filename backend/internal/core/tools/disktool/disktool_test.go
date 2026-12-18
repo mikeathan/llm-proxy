@@ -44,10 +44,10 @@ func TestAnswerErrors(t *testing.T) {
 	}
 }
 
-func TestModule_UnattendedToo(t *testing.T) {
+func TestModule_OwnChatOnly(t *testing.T) {
 	m := Module(nil)
-	if !m.Available(t.Context()) || !m.Available(models.WithUnattendedRun(t.Context())) {
-		t.Error("offered in attended chat and in an unattended run: an alert on a full disk runs unattended")
+	if !m.Available(t.Context()) || m.Available(models.WithUnattendedRun(t.Context())) {
+		t.Error("offered in attended chat, never in an unattended run: a full-disk alert is a value watch, not a model's call")
 	}
 	if m.Available(models.WithOriginConnector(t.Context(), "telegram")) {
 		t.Error("not offered in a connector chat")
