@@ -1,0 +1,69 @@
+{
+  "id": "count-by-key",
+  "kind": "ordinary",
+  "rationale": "A count grouped by a string key.",
+  "request": "Count the tickets by \"status\", as {\"counts\": {<status>: <count>, ...}}.",
+  "inputs": [
+    {
+      "data": {
+        "tickets": [
+          {
+            "id": 7100,
+            "status": "open"
+          },
+          {
+            "id": 7101,
+            "status": "closed"
+          },
+          {
+            "id": 7102,
+            "status": "open"
+          },
+          {
+            "id": 7103,
+            "status": "pending"
+          },
+          {
+            "id": 7104,
+            "status": "open"
+          }
+        ]
+      },
+      "want": {
+        "counts": {
+          "closed": 1,
+          "open": 3,
+          "pending": 1
+        }
+      }
+    },
+    {
+      "data": {
+        "tickets": [
+          {
+            "id": 7100,
+            "status": "closed"
+          },
+          {
+            "id": 7101,
+            "status": "closed"
+          },
+          {
+            "id": 7102,
+            "status": "pending"
+          },
+          {
+            "id": 7103,
+            "status": "closed"
+          }
+        ]
+      },
+      "want": {
+        "counts": {
+          "closed": 3,
+          "pending": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "id": "latest-item",
+  "kind": "ordinary",
+  "rationale": "The latest item by an ISO time key; the list is not in order.",
+  "request": "Give the reading with the latest \"at\" time, as {\"at\": <string>, \"value\": <number>}.",
+  "inputs": [
+    {
+      "data": {
+        "readings": [
+          {
+            "at": "2026-03-02T08:15:00Z",
+            "value": 73.4
+          },
+          {
+            "at": "2026-03-04T19:42:00Z",
+            "value": 91.8
+          },
+          {
+            "at": "2026-03-03T11:05:00Z",
+            "value": 64.1
+          }
+        ]
+      },
+      "want": {
+        "at": "2026-03-04T19:42:00Z",
+        "value": 91.8
+      }
+    },
+    {
+      "data": {
+        "readings": [
+          {
+            "at": "2026-07-19T06:30:00Z",
+            "value": 12.6
+          },
+          {
+            "at": "2026-07-21T23:59:00Z",
+            "value": 38.9
+          },
+          {
+            "at": "2026-07-21T07:01:00Z",
+            "value": 55.2
+          },
+          {
+            "at": "2026-07-20T13:13:00Z",
+            "value": 41.7
+          }
+        ]
+      },
+      "want": {
+        "at": "2026-07-21T23:59:00Z",
+        "value": 38.9
+      }
+    }
+  ]
+}

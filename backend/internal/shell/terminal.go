@@ -44,8 +44,8 @@ func newPersistentShell(ctx context.Context, hostPath string, env []string, poli
 	cmd.Env = env
 
 	// Apply the OS confinement provider before Start: Landlock on Linux
-	// kernels >= 5.13 (FS jail; TCP deny for network-off shells on ABI v4+),
-	// no-op elsewhere (plan Phase 2).
+	// kernels >= 5.13 (FS jail; every IP socket refused for network-off shells by
+	// the seccomp filter, plus a TCP deny on ABI v4+), no-op elsewhere (plan Phase 2).
 	if policy.Sandbox != nil {
 		if err := policy.Sandbox.Wrap(cmd, isolation.WorkspaceView{
 			RootPath:   hostPath,

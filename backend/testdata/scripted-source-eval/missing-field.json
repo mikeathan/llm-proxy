@@ -1,0 +1,48 @@
+{
+  "id": "missing-field",
+  "kind": "ordinary",
+  "rationale": "A field that some items do not have; the request says what a missing one counts as.",
+  "request": "Give the sum of \"price\" over all items, counting an item with no \"price\" as 0, rounded to 2 decimals, as {\"total\": <number>}.",
+  "inputs": [
+    {
+      "data": {
+        "items": [
+          {
+            "name": "bolt",
+            "price": 0.35
+          },
+          {
+            "name": "gasket"
+          },
+          {
+            "name": "valve",
+            "price": 128.9
+          }
+        ]
+      },
+      "want": {
+        "total": 129.25
+      }
+    },
+    {
+      "data": {
+        "items": [
+          {
+            "name": "cap",
+            "price": 4.2
+          },
+          {
+            "name": "ring",
+            "price": 9.85
+          },
+          {
+            "name": "pin"
+          }
+        ]
+      },
+      "want": {
+        "total": 14.05
+      }
+    }
+  ]
+}

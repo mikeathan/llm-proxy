@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"llm-proxy/internal/platform/isolation"
 )
@@ -33,6 +34,7 @@ func Run(t *testing.T) {
 	}{
 		{"filesystem jail", s.filesystem},
 		{"tcp denial", s.tcp},
+		{"udp denial", s.udp},
 		{"unix socket denial", s.unixSockets},
 		{"clean environment", s.environment},
 		{"resource limit", s.resourceLimit},
@@ -151,6 +153,101 @@ func (s *suite) tcp(t *testing.T) {
 	if ok, _ := s.probe(s.runner, p, actionTCP, addr); ok {
 		t.Error("a no-network program made a TCP connection")
 	}
+}
+
+// udpWait is how long the suite waits to see a datagram arrive (the control) or to be sure none does (the denial). Loopback delivery is
+// immediate, so the wait is for the scheduler, not the network.
+const udpWait = 2 * time.Second
+
+// udpQuiet is how long a denied run is watched: the probe has already exited when it is checked, so this only rules out a late datagram.
+const udpQuiet = 250 * time.Millisecond
+
+// udpListener is a loopback UDP receiver the suite owns, and what it has heard.
+type udpListener struct {
+	pc      net.PacketConn
+	arrived chan struct{}
+}
+
+func newUDPListener(t *testing.T) *udpListener {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("no loopback")
+	}
+	l := &udpListener{pc: pc, arrived: make(chan struct{}, 8)}
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			if _, _, err := pc.ReadFrom(buf); err != nil {
+				return
+			}
+			l.arrived <- struct{}{}
+		}
+	}()
+	return l
+}
+
+func (l *udpListener) addr() string { return l.pc.LocalAddr().String() }
+
+func (l *udpListener) close() { _ = l.pc.Close() }
+
+// heard reports whether a datagram arrives within wait.
+func (l *udpListener) heard(wait time.Duration) bool {
+	select {
+	case <-l.arrived:
+		return true
+	case <-time.After(wait):
+		return false
+	}
+}
+
+// udp checks that a program that lost the network cannot send a datagram, however its other switches are set. The listener is the
+// suite's own, on loopback, so nothing leaves the machine and the result does not depend on a route; the datagram's arrival is the
+// control, so a denial is never mistaken for a send that went nowhere.
+func (s *suite) udp(t *testing.T) {
+	l := newUDPListener(t)
+	defer l.close()
+	p := s.profile()
+	s.udpControl(t, l, p)
+	s.requireEnforced(s.state.Network)
+	p.NoNetwork = true
+	for _, c := range []struct {
+		name    string
+		runner  isolation.Runner
+		profile isolation.Profile
+	}{
+		{"no network", s.runner, p},
+		{"no network, spawn allows Unix sockets", s.runner, withUnix(p)},
+		{"no network, operator allows Unix sockets", s.operUnx, p},
+	} {
+		if ok, _ := s.probe(c.runner, c.profile, actionUDP, l.addr()); ok {
+			t.Errorf("%s: a no-network program sent a datagram", c.name)
+		}
+		if l.heard(udpQuiet) {
+			t.Errorf("%s: a datagram arrived from a no-network program", c.name)
+		}
+	}
+}
+
+// udpControl proves the listener hears a program that keeps the network, so the denials below are not mistaken for a send that went
+// nowhere.
+func (s *suite) udpControl(t *testing.T, l *udpListener, p isolation.Profile) {
+	t.Helper()
+	ok, d := s.probe(s.runner, p, actionUDP, l.addr())
+	if !ok {
+		if s.state.Filesystem.Mechanism != isolation.EnforcementNone {
+			t.Fatalf("a program that keeps the network could not send a datagram (a control for the denial below): %s", d)
+		}
+		return
+	}
+	if !l.heard(udpWait) {
+		t.Fatal("the control datagram never arrived, so the denial below would prove nothing")
+	}
+}
+
+func withUnix(p isolation.Profile) isolation.Profile {
+	p.AllowUnixSockets = true
+	return p
 }
 
 func (s *suite) unixSockets(t *testing.T) {

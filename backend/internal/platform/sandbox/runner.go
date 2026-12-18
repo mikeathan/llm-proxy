@@ -1,7 +1,6 @@
 package sandbox
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,6 +31,11 @@ const (
 	// not control the connection to a path-based Unix socket. Providers set it only when the filter can be applied here; a runner
 	// that is asked for it and cannot apply it fails closed.
 	unixDenyEnvVar = "LLMPROXY_SANDBOX_UNIX_DENY"
+	// inetDenyEnvVar marks a runner invocation that must refuse socket(AF_INET) and socket(AF_INET6), the same seccomp filter: a child
+	// with its network off has no use for an IP socket of any kind, and the Landlock network rule covers TCP only (a datagram left the
+	// host until 2026-12-18). It follows the spawn's network switch alone, never the Landlock ABI or the Unix-socket switches, and a
+	// runner that is asked for it and cannot apply it fails closed.
+	inetDenyEnvVar = "LLMPROXY_SANDBOX_INET_DENY"
 	// fsizeEnvVar carries the per-file RLIMIT_FSIZE backstop (bytes) derived
 	// from the max_storage_gb accounting boundary; unset/0 = no cap.
 	fsizeEnvVar = "LLMPROXY_SANDBOX_FSIZE_BYTES"
@@ -66,9 +70,24 @@ func EncodeProfile(p Profile) string {
 // cannot express it must fail, never silently skip. Overridable in tests.
 var applyRules func(encoded string, denyNet bool) error
 
-// applyUnixDeny installs the filter that refuses socket(AF_UNIX) (seccomp_linux.go sets it on the architectures that have it). Nil
-// means this build cannot, and a runner asked for it fails closed. Overridable in tests.
-var applyUnixDeny func() error
+// socketDenial says which sockets a child is refused: Unix sockets (a path-based socket such as the system D-Bus), and the IP sockets
+// (AF_INET and AF_INET6, TCP and UDP and raw alike). One seccomp program serves both, so a spawn that wants either gets one filter.
+type socketDenial struct {
+	unix bool
+	inet bool
+}
+
+// any reports whether the denial asks for anything.
+func (d socketDenial) any() bool { return d.unix || d.inet }
+
+// socketDenialFromEnv reads which denials the parent asked this runner for.
+func socketDenialFromEnv() socketDenial {
+	return socketDenial{unix: os.Getenv(unixDenyEnvVar) == "1", inet: os.Getenv(inetDenyEnvVar) == "1"}
+}
+
+// applySocketDenial installs the seccomp filter that refuses the sockets d names (seccomp_linux.go sets it on the architectures that
+// have it). Nil means this build cannot, and a runner asked for a denial fails closed. Overridable in tests.
+var applySocketDenial func(socketDenial) error
 
 // childLimitsFromEnv derives the child rlimits the parent requested. Only the
 // measured-safe per-file FSIZE backstop is wired by default; memory (RLIMIT_AS/
@@ -95,6 +114,7 @@ var runnerEnvKeys = map[string]bool{
 	rulesEnvVar:     true,
 	netDenyEnvVar:   true,
 	unixDenyEnvVar:  true,
+	inetDenyEnvVar:  true,
 	fsizeEnvVar:     true,
 }
 
@@ -166,7 +186,7 @@ func RunChildIfRequested() bool {
 }
 
 // confineSelf applies, in this order, the resource limits the parent asked for, the filesystem jail (and the TCP denial when asked)
-// and the Unix-socket denial when asked. Any step that was requested and cannot be applied is an error: the runner then exits
+// and the socket denial (Unix, IP, or both) when asked. Any step that was requested and cannot be applied is an error: the runner then exits
 // before the real command runs, so an unconfined child is never started.
 func confineSelf() error {
 	limits, err := childLimitsFromEnv()
@@ -182,14 +202,36 @@ func confineSelf() error {
 	if err := applyRules(os.Getenv(rulesEnvVar), os.Getenv(netDenyEnvVar) == "1"); err != nil {
 		return fmt.Errorf("confinement failed: %w", err)
 	}
-	if os.Getenv(unixDenyEnvVar) != "1" {
+	d := socketDenialFromEnv()
+	if !d.any() {
 		return nil
 	}
-	if applyUnixDeny == nil {
-		return errors.New("the unix socket denial was requested but this build cannot apply it (sandboxing.unix_sockets: true runs programs without it)")
+	if applySocketDenial == nil {
+		return fmt.Errorf("the socket denial %s was requested but this build cannot apply it%s", d, unixSwitchHint(d))
 	}
-	if err := applyUnixDeny(); err != nil {
-		return fmt.Errorf("unix socket denial failed: %w (sandboxing.unix_sockets: true runs programs without it)", err)
+	if err := applySocketDenial(d); err != nil {
+		return fmt.Errorf("socket denial %s failed: %w%s", d, err, unixSwitchHint(d))
 	}
 	return nil
+}
+
+// String names the denial for an error: "(unix)", "(ip)" or "(unix+ip)".
+func (d socketDenial) String() string {
+	switch {
+	case d.unix && d.inet:
+		return "(unix+ip)"
+	case d.inet:
+		return "(ip)"
+	default:
+		return "(unix)"
+	}
+}
+
+// unixSwitchHint is the way out an operator has when the Unix denial cannot be applied. There is none for the IP denial: a spawn that
+// is meant to have no network must not run with one.
+func unixSwitchHint(d socketDenial) string {
+	if d.unix {
+		return " (sandboxing.unix_sockets: true runs programs without the Unix-socket denial)"
+	}
+	return ""
 }

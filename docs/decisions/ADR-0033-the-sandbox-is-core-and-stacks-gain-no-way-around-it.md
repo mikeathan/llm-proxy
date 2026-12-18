@@ -44,6 +44,9 @@ We will keep the isolation code in the core and make these rules:
 - If agents or a stack ever run as their own process, this ADR already says what must not move: the isolation library goes with the
   model-driven code, and secrets stay in the core.
 
+## Amendment 2026-12-18 (proposed)
+The sandbox's network-off promise now covers every IP socket. Found by the D0 eval of scripted sources (`docs/audits/2026-12-18-scripted-source-eval-d0-results.md`): a UDP datagram left a no-network child, because Landlock's network rule is TCP only. The runner's seccomp filter refuses `socket(AF_INET)` and `socket(AF_INET6)` for a spawn whose network is off, and `io_uring_setup` whenever a socket denial is on; there is no operator switch for it, and a runner that cannot install it fails closed. Decision 3 stands (no relaxation for stacks): this closes a gap in a guarantee, it adds no privilege. Not claimed: separating the LAN from the internet (the OS cannot), file descriptors passed in, macOS. SPEC-006 1.15, Constitution II.3 (SPEC-015).
+
 ## Alternatives considered
 - **Make the sandbox an installable stack** — then it could be removed or replaced, which is itself the bypass.
 - **Let a stack's manifest request a privilege** — a request an operator approves is a second bypass path to defend; with no separate

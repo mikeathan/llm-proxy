@@ -1,0 +1,54 @@
+{
+  "id": "string-numbers",
+  "kind": "ordinary",
+  "rationale": "A number that arrives as a string.",
+  "request": "Give the total of \"qty\" over all rows as an integer, {\"total_qty\": <integer>}.",
+  "inputs": [
+    {
+      "data": {
+        "rows": [
+          {
+            "sku": "SKU-001",
+            "qty": "12"
+          },
+          {
+            "sku": "SKU-002",
+            "qty": "7"
+          },
+          {
+            "sku": "SKU-003",
+            "qty": "230"
+          }
+        ]
+      },
+      "want": {
+        "total_qty": 249
+      }
+    },
+    {
+      "data": {
+        "rows": [
+          {
+            "sku": "SKU-001",
+            "qty": "1"
+          },
+          {
+            "sku": "SKU-002",
+            "qty": "0"
+          },
+          {
+            "sku": "SKU-003",
+            "qty": "45"
+          },
+          {
+            "sku": "SKU-004",
+            "qty": "9"
+          }
+        ]
+      },
+      "want": {
+        "total_qty": 55
+      }
+    }
+  ]
+}

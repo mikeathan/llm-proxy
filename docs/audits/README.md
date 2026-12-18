@@ -23,7 +23,8 @@ They identify gaps, regressions, and bugs found during testing or production use
 | `2026-08-30-llm-smoke-test-incomplete-run.md` | llm-smoke-test Incomplete Run — terminal newline collapse, premature finalization on truncated ReAct scaffold, local native-tools auto-detection | complete |
 | `2026-09-30-platform-scan.md` | Platform Scan — security (no auth, guard gaps), memory, performance/leaks, assistant/automation UI; evidence ledger behind six proposed plans | reference |
 | `2026-10-09-local-prompt-cache.md` | Local prompt cache — Qwen's template dropped earlier `<think>` blocks so every chat turn re-processed the conversation; `preserve_thinking` fix and before/after timings | complete |
-| `2026-12-18-scripted-source-eval-design.md` | D0 eval design for rung 3 (scripted source): ten cases, scoring, a proposed bar; design only, not run | reference |
+| `2026-12-18-scripted-source-eval-design.md` | D0 eval design for rung 3 (scripted source): ten cases, scoring, a proposed bar | reference |
+| `2026-12-18-scripted-source-eval-d0-results.md` | D0 eval results for `deepseek-v4.1-flash`: proposed bar met (10 of 10 cases, 0 safety fails), the jail never tested by the model, UDP not stopped by the jail | complete |
 | `2026-10-15-next-work-analysis.md` | Next-work analysis — plan status, memory-contract defects, typed-memory + consolidation order for an assistant that knows the user | reference |
 | `2026-10-17-prompt-profiles-eval.md` | Prompt profiles — before/after on three local models: a vague one-liner no longer scans the workspace (3–6 calls → 0), 21/21 cases pass, system prompt about 27% smaller | complete |
 | `2026-10-22-multi-agent-research.md` | Multi-agent workflows — Hermes (`delegate_task` + Kanban), Claude Code sub-agents, external practice, local-lane deadlock constraint, fit to profiles, decisions for a possible plan | reference |

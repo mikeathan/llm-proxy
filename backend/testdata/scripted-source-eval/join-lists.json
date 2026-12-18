@@ -1,0 +1,92 @@
+{
+  "id": "join-lists",
+  "kind": "ordinary",
+  "rationale": "A join of two lists on a key; every order has a user.",
+  "request": "Give one row per order, in the order list's order, as {\"rows\": [{\"name\": <user name>, \"amount\": <number>}, ...]}, matching \"user_id\" to the user's \"id\".",
+  "inputs": [
+    {
+      "data": {
+        "users": [
+          {
+            "id": 11,
+            "name": "Ines"
+          },
+          {
+            "id": 12,
+            "name": "Tomasz"
+          },
+          {
+            "id": 13,
+            "name": "Priya"
+          }
+        ],
+        "orders": [
+          {
+            "user_id": 12,
+            "amount": 310.5
+          },
+          {
+            "user_id": 11,
+            "amount": 87.25
+          },
+          {
+            "user_id": 12,
+            "amount": 45.0
+          }
+        ]
+      },
+      "want": {
+        "rows": [
+          {
+            "name": "Tomasz",
+            "amount": 310.5
+          },
+          {
+            "name": "Ines",
+            "amount": 87.25
+          },
+          {
+            "name": "Tomasz",
+            "amount": 45.0
+          }
+        ]
+      }
+    },
+    {
+      "data": {
+        "users": [
+          {
+            "id": 901,
+            "name": "Wen"
+          },
+          {
+            "id": 902,
+            "name": "Odile"
+          }
+        ],
+        "orders": [
+          {
+            "user_id": 902,
+            "amount": 19.99
+          },
+          {
+            "user_id": 901,
+            "amount": 640.0
+          }
+        ]
+      },
+      "want": {
+        "rows": [
+          {
+            "name": "Odile",
+            "amount": 19.99
+          },
+          {
+            "name": "Wen",
+            "amount": 640.0
+          }
+        ]
+      }
+    }
+  ]
+}

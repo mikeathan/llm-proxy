@@ -22,6 +22,7 @@ const (
 	actionRead   = "read"  // read the file named by the argument
 	actionWrite  = "write" // create the file named by the argument
 	actionTCP    = "tcp"   // connect to the host:port named by the argument
+	actionUDP    = "udp"   // send one datagram to the host:port named by the argument
 	actionUnix   = "unix"  // make a Unix socket
 	actionEnv    = "env"   // list the names of the environment variables
 	actionFSize  = "fsize" // report the per-file size limit
@@ -41,7 +42,7 @@ func RunProbeIfRequested() {
 
 func probe(action, arg string) string {
 	handlers := map[string]func(string) (string, error){
-		actionRead: probeRead, actionWrite: probeWrite, actionTCP: probeTCP,
+		actionRead: probeRead, actionWrite: probeWrite, actionTCP: probeTCP, actionUDP: probeUDP,
 		actionUnix: probeUnix, actionEnv: probeEnv, actionFSize: probeFSize,
 	}
 	h, ok := handlers[action]
@@ -70,6 +71,16 @@ func probeTCP(addr string) (string, error) {
 		return "", err
 	}
 	return "", c.Close()
+}
+
+func probeUDP(addr string) (string, error) {
+	c, err := net.DialTimeout("udp", addr, probeTimeout)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	_, err = c.Write([]byte("probe"))
+	return "", err
 }
 
 func probeUnix(string) (string, error) {

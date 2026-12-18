@@ -158,9 +158,11 @@ type landlockProvider struct {
 // Wrap rewrites cmd to run through the runner with the serialized profile. A spawn with no workspace root is wrapped too, with a
 // profile that grants nothing writable (D9): the Unix-socket filter that keeps a child from the privileged helper's socket must
 // reach every child, and a one-shot with no workspace is one.
-// A network-off spawn additionally requests TCP bind/connect denial when the
-// kernel can express it (ABI v4+); older kernels leave network alone and
-// Effective reports the gap honestly.
+// A network-off spawn additionally requests the IP socket denial (seccomp: every
+// AF_INET and AF_INET6 socket, TCP and UDP alike, on any kernel, wherever the
+// filter can be installed) and TCP bind/connect denial when the kernel can express
+// it (ABI v4+); a host that can do neither leaves network alone and Effective
+// reports the gap honestly.
 func (lp landlockProvider) Wrap(cmd *exec.Cmd, ws WorkspaceView) error {
 	// Idempotent (Provider contract): a cmd already routed through the runner
 	// must not be wrapped twice (double argv prefix + duplicated env markers).
@@ -204,8 +206,11 @@ func (lp landlockProvider) runnerEnv(p Profile, ws WorkspaceView, abi int) []str
 	if !ws.NetworkOn && abi >= 4 {
 		env = append(env, netDenyEnvVar+"=1")
 	}
-	if !lp.allowUnixSockets && !ws.AllowUnixSockets && unixDenySupported() {
+	if !lp.allowUnixSockets && !ws.AllowUnixSockets && socketDenySupported() {
 		env = append(env, unixDenyEnvVar+"=1")
+	}
+	if !ws.NetworkOn && socketDenySupported() {
+		env = append(env, inetDenyEnvVar+"=1")
 	}
 	if lp.maxFileSizeBytes > 0 {
 		env = append(env, fsizeEnvVar+"="+strconv.FormatInt(lp.maxFileSizeBytes, 10))
@@ -213,22 +218,36 @@ func (lp landlockProvider) runnerEnv(p Profile, ws WorkspaceView, abi int) []str
 	return env
 }
 
+// ipDenialReason says what a network-off child is refused. The seccomp filter covers every IP socket on any kernel; Landlock adds the TCP
+// rule as a second layer where the kernel has it.
+func ipDenialReason(landlockTCP bool) string {
+	reason := "socket(AF_INET) and socket(AF_INET6) refused for network-off children (seccomp): TCP, UDP and raw alike, on any kernel; netlink and Unix sockets are not covered by this denial"
+	if landlockTCP {
+		reason += "; TCP bind/connect is also denied by Landlock (ABI v4+)"
+	}
+	return reason
+}
+
 func (lp landlockProvider) Effective() EffectiveState {
 	// Network enforcement is host-dependent even on Linux: ABI v4+ (kernel
 	// 6.7+) can deny new TCP binds/connects for network-off children; older
 	// kernels cannot express any OS network denial.
 	network := SurfaceState{Mechanism: EnforcementNone, Reason: networkGapReason}
-	if abi, err := landlockABI(); err == nil && abi >= 4 {
+	abi, err := landlockABI()
+	switch {
+	case socketDenySupported():
+		network = SurfaceState{Mechanism: EnforcementSeccomp, Reason: ipDenialReason(err == nil && abi >= 4)}
+	case err == nil && abi >= 4:
 		network = SurfaceState{
 			Mechanism: EnforcementLandlock,
-			Reason:    "TCP bind/connect denied for network-off children (ABI v4+; includes loopback binds); UDP sendto not covered",
+			Reason:    "TCP bind/connect denied for network-off children (ABI v4+; includes loopback binds); UDP sendto not covered on this architecture",
 		}
 	}
 	unixSockets := SurfaceState{Mechanism: EnforcementNone, Reason: unixGapReason}
 	switch {
 	case lp.allowUnixSockets:
 		unixSockets.Reason = "Unix sockets allowed for children by the operator (sandboxing.unix_sockets)"
-	case unixDenySupported():
+	case socketDenySupported():
 		unixSockets = SurfaceState{Mechanism: EnforcementSeccomp, Reason: "socket(AF_UNIX) and io_uring_setup refused for children (seccomp); a spawn site that needs a Unix socket allows it for itself"}
 	}
 	return EffectiveState{

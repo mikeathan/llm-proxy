@@ -1,9 +1,9 @@
 ---
 id: SPEC-006
 title: Guardrail Engine
-version: "1.14"
+version: "1.15"
 status: stable
-last_updated: 2026-12-03
+last_updated: 2026-12-18
 constitution_references: [II.3]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.15 (2026-12-18)** — **A child with its network off is refused every IP socket, not only TCP (proposed; in force when the owner merges the pull request that carries this text).** Found by the D0 eval of scripted sources: with `NoNetwork` on and Landlock ABI 4, a TCP connect, a read outside the root and a write outside it were refused, but a UDP `sendto` succeeded, because Landlock's network rule covers TCP bind and connect only. The runner's seccomp filter (item 6) now also refuses `socket(AF_INET)` and `socket(AF_INET6)` (EACCES, any type: TCP, UDP, raw) when the spawn's network is off (`LLMPROXY_SANDBOX_INET_DENY`), on any kernel and whatever the Unix-socket switches say, and refuses `io_uring_setup` whenever any denial is on. A runner asked for it that cannot install it fails before the command runs, with no operator switch to lift it. Netlink, `AF_PACKET` and `socketpair` are not named. `Effective().network` now reports `seccomp` where the filter can be installed. The OS still cannot tell the LAN from the internet: network off is all or nothing (item 5, pitfall 96).
 - **1.14 (2026-12-10)** — A blocked tool call can also be answered from the owner's phone (SPEC-009 1.16). Answering is one function,
   `assistant.ResolveGuardrailDecision`, used by the web handler and by a connector's button, so the late "allow and remember" rule
   (an expired wait takes only that answer, persists the override, and leaves the current call skipped) is the same on both.
@@ -277,9 +278,10 @@ Host-level OS sandboxing (plan: `docs/PLANS/ARCHIVE/cross-cutting/agent-os-sandb
 5. **Shell network state is a process-level OS property (D8).** When the effective run scope
    is none, shells are pooled under `networkOn=false` and the OS layer denies new TCP
    binds/connects where the kernel can (Landlock ABI v4+, kernel ≥ 6.7; this denies ALL
-   binds/connects for network-off children, including loopback binds, and does not cover
-   unconnected UDP `sendto`); where it cannot, `Effective` reports the gap and enforcement
-   relies on the Go tool layer and the optional egress proxy. A `networkOn=true` shell reaches both LAN and the internet (the OS cannot
+   binds/connects for network-off children, including loopback binds) and refuses every IP
+   socket, UDP included, with the seccomp filter of item 6 wherever that can be installed
+   (linux/amd64 and linux/arm64, any kernel); where neither can, `Effective` reports the gap and
+   enforcement relies on the Go tool layer and the optional egress proxy. A `networkOn=true` shell reaches both LAN and the internet (the OS cannot
    split them) — LAN-vs-internet, including `internet_only`'s LAN ban, is enforced only on the
    in-process tools; closing the shell path requires the egress proxy (or an OS network jail).
    The egress proxy additionally refuses, at dial time and regardless of host policy, any resolved
@@ -291,6 +293,7 @@ Host-level OS sandboxing (plan: `docs/PLANS/ARCHIVE/cross-cutting/agent-os-sandb
    every redirect target before following it; the proxy re-resolves names without that policy, so a DNS answer
    that changes to a LAN address between the two lookups is a known residual.
 6. **Children are refused Unix sockets (1.9).** Landlock (ABI up to 8) does not control the connection to a path-based Unix socket, so the runner adds a seccomp filter to every child (`platform/sandbox/seccomp_linux.go`): `socket(AF_UNIX)` returns EACCES, `io_uring_setup` EPERM, a call through another architecture or the x32 ABI kills the process, and everything else is allowed. `socketpair` is not refused (an anonymous pair cannot reach a path; node and python use them). The denial is the default; a spawn site that talks to a local daemon allows Unix sockets for itself in code (`nmcli`, over D-Bus), and the operator can lift it for all children with `sandboxing.unix_sockets: true`. Where the filter cannot be applied (any architecture but amd64 and arm64) the provider does not request it and `Effective().unix_sockets` says `none` with the reason; where it is requested and the runner cannot install it, the spawn fails and the command never runs.
+   **The same filter refuses IP sockets for a network-off child (1.15).** `socket(AF_INET)` and `socket(AF_INET6)` return EACCES for every socket type when the spawn's network is off (marker `LLMPROXY_SANDBOX_INET_DENY`, set from `WorkspaceView.NetworkOn` alone: not the Landlock ABI, not the Unix-socket switches), and `io_uring_setup` is refused whenever either denial is on, because io_uring can open a socket without the socket call. Netlink (interface and route state), `AF_PACKET` (the privileged helper's capture, which needs a capability) and `socketpair` are not refused. There is no operator switch for it: a spawn that is meant to have no network must not run with one, and a runner that cannot install the filter fails closed. Not covered: file descriptors passed in from outside, and macOS (nothing is enforced there and `Effective` says so). A side effect: an address lookup in a network-off child sees no IPv6 (`getent hosts localhost` answers `127.0.0.1`, not `::1`).
 
 6. **Guarded programs (`platform/progexec`).** A tool that runs a known external program does not use the
    shell. The runner: refuses an invocation without an explicit environment (a nil one would inherit the host's), a

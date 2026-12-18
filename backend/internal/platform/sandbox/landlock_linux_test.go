@@ -152,12 +152,23 @@ func TestNewSelectsLandlockWhenAvailable_linux(t *testing.T) {
 	if eff.Provider != "landlock" || eff.Filesystem.Mechanism != EnforcementLandlock {
 		t.Fatalf("expected landlock provider on ABI %d, got %+v", abi, eff)
 	}
-	if abi >= 4 {
+	switch {
+	case socketDenySupported():
+		// The seccomp filter refuses every IP socket for a network-off child on any kernel; Landlock's TCP rule is a second layer on ABI v4+.
+		if eff.Network.Mechanism != EnforcementSeccomp || !strings.Contains(eff.Network.Reason, "network-off") {
+			t.Errorf("a host that can install the filter must claim the IP socket denial: %+v", eff.Network)
+		}
+		if got := strings.Contains(eff.Network.Reason, "Landlock"); got != (abi >= 4) {
+			t.Errorf("the reason must name Landlock exactly when ABI v4+ adds its TCP rule (ABI %d): %+v", abi, eff.Network)
+		}
+	case abi >= 4:
 		if eff.Network.Mechanism != EnforcementLandlock || !strings.Contains(eff.Network.Reason, "network-off") {
 			t.Errorf("ABI v4+ must claim TCP deny for network-off children: %+v", eff.Network)
 		}
-	} else if eff.Network.Mechanism != EnforcementNone {
-		t.Errorf("ABI < 4 must report network as unenforced at OS level: %+v", eff.Network)
+	default:
+		if eff.Network.Mechanism != EnforcementNone {
+			t.Errorf("ABI < 4 must report network as unenforced at OS level: %+v", eff.Network)
+		}
 	}
 }
 
