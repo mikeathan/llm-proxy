@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import BoardDraftCard from '../../../../components/AgentIde/assistant/BoardDraftCard.vue'
+import { toDashboard } from '../../../../router/routes'
 import type { BoardDraftCard as Card } from '../../../../types/panels'
 
-const panels = vi.hoisted(() => ({ add: vi.fn() }))
+const panels = vi.hoisted(() => ({ add: vi.fn(), list: vi.fn() }))
 const dashboard = vi.hoisted(() => ({ layout: vi.fn(), save: vi.fn() }))
 vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: panels }))
 vi.mock('../../../../services/dashboard/dashboardService', () => ({ DashboardService: dashboard }))
@@ -26,6 +27,7 @@ describe('BoardDraftCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     panels.add.mockImplementation(async (x: unknown) => x)
+    panels.list.mockResolvedValue({ enabled: true, panels: [], tools: [] })
     dashboard.layout.mockResolvedValue({ boards: [] })
     dashboard.save.mockResolvedValue(undefined)
   })
@@ -54,7 +56,8 @@ describe('BoardDraftCard', () => {
     expect(w.emitted('added')).toHaveLength(1)
     expect(w.find('[data-test="board-draft-add"]').exists()).toBe(false)
     await w.get('[data-test="board-draft-open"]').trigger('click')
-    expect(push).toHaveBeenCalled()
+    expect(w.get('[data-test="board-draft-open"]').text()).toBe('Open the board')
+    expect(push).toHaveBeenCalledWith(toDashboard('home-network'))
   })
 
   it('shows what saved when a panel fails, in place, and keeps Add board for a retry', async () => {

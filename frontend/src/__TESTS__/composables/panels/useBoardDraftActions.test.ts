@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useBoardDraftActions } from '../../../composables/panels/useBoardDraftActions'
 import type { BoardDraft } from '../../../types/panels'
 
-const panels = vi.hoisted(() => ({ add: vi.fn() }))
+const panels = vi.hoisted(() => ({ add: vi.fn(), list: vi.fn() }))
 const dashboard = vi.hoisted(() => ({ layout: vi.fn(), save: vi.fn() }))
 vi.mock('../../../services/agents/panelsService', () => ({ PanelsService: panels }))
 vi.mock('../../../services/dashboard/dashboardService', () => ({ DashboardService: dashboard }))
@@ -15,6 +15,7 @@ describe('useBoardDraftActions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     panels.add.mockImplementation(async (x: { id: string }) => x)
+    panels.list.mockResolvedValue({ enabled: true, panels: [], tools: [] })
     dashboard.layout.mockResolvedValue({ boards: [] })
     dashboard.save.mockResolvedValue(undefined)
   })
@@ -68,5 +69,20 @@ describe('useBoardDraftActions', () => {
     expect(state.value).toBe('idle')
     expect(await add()).toBe(true)
     expect(panels.add).toHaveBeenCalledTimes(3)
+  })
+
+  it('after a reload, takes a panel the server already holds under that id and title for saved, instead of being refused for ever', async () => {
+    panels.list.mockResolvedValue({ enabled: true, panels: [p('a'), { ...p('b'), title: 'Someone else' }], tools: [] })
+    panels.add.mockImplementation(async (x: { id: string }) => x)
+    const { add } = useBoardDraftActions(ref(draft))
+    expect(await add()).toBe(true)
+    expect(panels.add.mock.calls.map((c) => c[0].id)).toEqual(['b', 'c'])
+    expect(dashboard.save.mock.calls[0]![0].boards.at(-1).cards.map((c: { id: string }) => c.id)).toEqual(['panel-a', 'panel-b', 'panel-c'])
+  })
+
+  it('answers with the id of the board it added, to open it', async () => {
+    const { add, boardId } = useBoardDraftActions(ref(draft))
+    await add()
+    expect(boardId.value).toBe('home-network')
   })
 })

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/sdk"
@@ -23,6 +24,9 @@ const (
 	MaxBoardSections = 4
 	MaxBoardColumns  = 3
 	MaxBoardPanels   = 6
+	// boardTimeout is one deadline for the whole board: each panel's dry run may take up to resolveTimeout (45 s), so six in turn could take 270 s
+	// and turn a valid board into a timeout. A slow source is told to the model as that panel's refusal.
+	boardTimeout = 90 * time.Second
 )
 
 const proposeBoardDescription = "Draft a dashboard board of several panels at once: sections (rows), each holding 1 to 3 panels side by side, at most " +
@@ -125,6 +129,8 @@ func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, a
 	if msg := boardShape(d); msg != "" {
 		return refuse(msg)
 	}
+	ctx, cancel := context.WithTimeout(ctx, boardTimeout)
+	defer cancel()
 	taken := append([]panels.Panel(nil), set.Panels...)
 	data := panelData(t, set)
 	n := 0

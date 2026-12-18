@@ -10,12 +10,12 @@ evidence: Built and gated 2026-12-18 on the branch below; nothing run live (no d
 
 # Feature builder, rungs 1 and 2: handoff
 
-**Branch** `docs/r1-scripted-source-direction`, cut from `main`, committed, **not pushed**. Commits, oldest first: `df76fe5f` and `ebf4fea9` (plans), `9adf6f84` (`disk_usage`), `6d29fa79`, `2c5dbbdc` (percent-move line), `a179656a` (Machine port), `79bbdea9` (`propose_watch`), `c4bf74b3` (`propose_board`), then this handoff and the D0 design. Each carries the built `frontend_dist/index.html`.
+**Branch** `docs/r1-scripted-source-direction`, cut from `main`, committed, **not pushed**. Commits, oldest first: `df76fe5f` and `ebf4fea9` (plans), `9adf6f84` (`disk_usage`), `6d29fa79`, `2c5dbbdc` (percent-move line), `a179656a` (Machine port), `79bbdea9` (`propose_watch`), `c4bf74b3` (`propose_board`), then this handoff and the D0 design. The commits that changed the frontend carry the rebuilt `frontend_dist/index.html`: `2c5dbbdc`, `a179656a`, `79bbdea9`, `c4bf74b3` and the fix after it; the docs-only commits and `9adf6f84` (no frontend change) do not.
 
 ## What is built
 
 - **Rung 1** ([plan](panels-rung1-threshold-alerts.md)): `disk_usage` (attended chat only); the `moves` line on value watches; a `Machine` port and watches on this computer (`@core`); `propose_watch` with its chat card and a "Watching this computer" list.
-- **Rung 2** ([plan](panels-rung2-board-draft.md)): `propose_board` and the `board_draft` card (up to 6 panels, in up to 4 sections; saves each panel, then one layout).
+- **Rung 2** ([plan](panels-rung2-board-draft.md)): `propose_board` and the `board_draft` card (up to 6 panels, in up to 4 sections; saves each panel, then one layout; the first save asks for the passphrase, saving a panel being a step-up route). A retry after a reload takes a panel already saved under the same id and title; the deadline for the whole board is 90 s.
 - **D0 design** for rung 3: [`docs/audits/2026-12-18-scripted-source-eval-design.md`](../../audits/2026-12-18-scripted-source-eval-design.md). Design only.
 
 ## Checks run (all on the final tree of each commit unless noted)

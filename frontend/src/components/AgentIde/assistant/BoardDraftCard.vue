@@ -13,7 +13,7 @@ const props = defineProps<{ card: BoardDraftCard }>()
 const emit = defineEmits<{ dismiss: []; added: [] }>()
 
 const router = useRouter()
-const { state, message, add } = useBoardDraftActions(toRef(() => props.card.board))
+const { state, message, boardId, add } = useBoardDraftActions(toRef(() => props.card.board))
 const added = computed(() => state.value === "added" || !!props.card.added)
 watch(added, (now) => { if (now) emit("added") })
 const busy = computed(() => state.value === "adding")
@@ -39,7 +39,7 @@ const panelWord = (n: number) => (n === 1 ? "1 panel" : `${n} panels`)
     <template v-if="added">
       <p class="m-0 text-secondary" data-test="board-draft-added">The board is on your dashboard. Each panel reads its tools on its own while it is on screen.</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="primary" size="sm" class-name="min-h-11" data-test="board-draft-open" @click="router.push(toDashboard(HOME_BOARD_ID))">Open the dashboard</BaseButton>
+        <BaseButton variant="primary" size="sm" class-name="min-h-11" data-test="board-draft-open" @click="router.push(toDashboard(boardId ?? HOME_BOARD_ID))">{{ boardId ? "Open the board" : "Open the dashboard" }}</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>

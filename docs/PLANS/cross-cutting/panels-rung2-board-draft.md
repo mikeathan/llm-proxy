@@ -27,10 +27,12 @@ Searched `backend/`, `stacks/`, `frontend/src` and `docs/` for `propose_board`, 
 - It checks and dry-runs **every** panel with the same code `propose_panel` uses (`panelProblem`, `dryRun`, panels-only refusal), writes nothing, and answers a `board_draft` tool card. Ids are made free against the saved panels and against each other.
 - Cost: measured in the test and held under `MaxDynamicToolSchema` (16 KiB); the description is kept short. Dynamic tools are dropped on an 8192-token window, so the local model needs a window of at least 16k (**not measured**; stated in the handoff).
 
-**Saving (client, owner only).** The card's "Add board" saves each panel (`PanelsService.add`, the signed-in save, ADR-0150), then one layout save that adds a board with the sections, columns and cards. Panels first: a panel with no card is harmless (it shows under Panels and "Add card"), a card with no panel is not.
+**Saving (client, owner only).** The card's "Add board" saves each panel (`PanelsService.add`, the same save a single panel uses: a step-up route, owner decision P7, so the first Add board asks for the passphrase and it then holds for a while), then one layout save that adds a board with the sections, columns and cards. Panels first: a panel with no card is harmless (it shows under Panels and "Add card"), a card with no panel is not.
 
 - **Partial failure is honest, not rolled back.** The card names what saved ("2 of 4 panels saved") and keeps a retry that skips what is saved. Rejected: a server-side all-or-nothing across both stores (needs a new SDK port and a core write path for a rarely hit case).
 - **The layout write replaces the whole layout** (`dashboard.Manager.Put`, no version check). The board add reads the layout at press time and writes straight after, as `placeOnHome` already does; a second tab editing in that gap is overwritten. Inherited, recorded as a pitfall in the learnings, not fixed here.
+- **A retry after a reload.** The server refuses a panel id that is saved (409), so before saving the card lists the saved panels and takes one with the same id and title as already saved; otherwise a half-saved board could never finish.
+- **Time.** Each panel's dry run may take 45 s (`resolveTimeout`); a board has one 90 s deadline for all of them, so a slow source is that panel's refusal, not a timeout of the whole tool.
 - **Board count:** `MaxBoards` is 20. The card reads the layout at press time and says "You already have 20 boards" before saving any panel.
 
 ## UI (no new visual language)

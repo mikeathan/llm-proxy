@@ -18,12 +18,26 @@ type BoardDraftState = 'idle' | 'adding' | 'added'
 export function useBoardDraftActions(board: Ref<BoardDraft>) {
   const state = ref<BoardDraftState>('idle')
   const message = ref('')
+  const boardId = ref<string | null>(null)
   // The id each draft panel was saved under (the server may give another when one is taken), kept across a retry.
   const savedAs = new Map<string, string>()
 
   const panelsOf = () => board.value.sections.flatMap((s) => s.panels)
 
+  /** What the server holds already under a draft panel's id and title is ours (a draft never takes a saved panel's id), left from a try before a reload. */
+  async function noteAlreadySaved(): Promise<void> {
+    try {
+      const held = (await PanelsService.list()).panels
+      for (const panel of panelsOf()) {
+        if (!savedAs.has(panel.id) && held.some((h) => h.id === panel.id && h.title === panel.title)) savedAs.set(panel.id, panel.id)
+      }
+    } catch {
+      // The list is only a shortcut: a panel that is not noted is saved, and a refusal says why.
+    }
+  }
+
   async function saveMissingPanels(): Promise<boolean> {
+    await noteAlreadySaved()
     const all = panelsOf()
     for (const panel of all) {
       if (savedAs.has(panel.id)) continue
@@ -59,7 +73,9 @@ export function useBoardDraftActions(board: Ref<BoardDraft>) {
     if (!(await saveMissingPanels())) return finish(false)
     const rows = board.value.sections.map((s) => ({ name: s.title ?? '', panelIds: s.panels.map((p) => savedAs.get(p.id) ?? p.id) }))
     try {
-      await DashboardService.save(addDraftedBoard(stored, board.value.title, rows).layout)
+      const drafted = addDraftedBoard(stored, board.value.title, rows)
+      await DashboardService.save(drafted.layout)
+      boardId.value = drafted.id
     } catch (err) {
       message.value = `${savedAs.size} panels are saved, but the board could not be added: ${errorMessage(err, 'the layout was not saved')}. Press Add board to try again.`
       return finish(false)
@@ -67,5 +83,5 @@ export function useBoardDraftActions(board: Ref<BoardDraft>) {
     return finish(true)
   }
 
-  return { state, message, add }
+  return { state, message, boardId, add }
 }
