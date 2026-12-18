@@ -41,7 +41,7 @@ Searched `backend/`, `stacks/`, `frontend/src` and `docs/` for `propose_board`, 
 
 ## Phases (each its own commit, full gate)
 
-Status 2026-12-18: R2a, R2b and R2c are built (one commit); live check with the local model not run.
+Status 2026-12-18: R2a, R2b and R2c are built (commits `c4bf74b3`, `4afbf0fb`, `e4f73000`); live check with the local model not run.
 
 - **R2a** `propose_board` tool + tests (checks, refusals, size, ids). Capability line and `droppedOnSmallWindow`, examples file rows, `network-capabilities.md` row.
 - **R2b** frontend: parse the card (`useBoardDrafts`), `addBoard` in `domain/dashboard.ts`, the sequence in a composable, `BoardDraftCard`, wired in `AssistantChat`.

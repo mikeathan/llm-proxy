@@ -10,7 +10,7 @@ evidence: Built and gated 2026-12-18 on the branch below; nothing run live (no d
 
 # Feature builder, rungs 1 and 2: handoff
 
-**Branch** `docs/r1-scripted-source-direction`, cut from `main`, committed, **not pushed**. Commits, oldest first: `df76fe5f` and `ebf4fea9` (plans), `9adf6f84` (`disk_usage`), `6d29fa79`, `2c5dbbdc` (percent-move line), `a179656a` (Machine port), `79bbdea9` (`propose_watch`), `c4bf74b3` (`propose_board`), then this handoff and the D0 design. The commits that changed the frontend carry the rebuilt `frontend_dist/index.html`: `2c5dbbdc`, `a179656a`, `79bbdea9`, `c4bf74b3` and the fix after it; the docs-only commits and `9adf6f84` (no frontend change) do not.
+**Branch** `docs/r1-scripted-source-direction`, cut from `main`, committed, **not pushed**. Commits, oldest first: `df76fe5f` and `ebf4fea9` (plans), `9adf6f84` (`disk_usage`), `6d29fa79`, `2c5dbbdc` (percent-move line), `a179656a` (Machine port), `79bbdea9` (`propose_watch`), `c4bf74b3` (`propose_board`), `15b9afa1` (this handoff and the D0 design), `4afbf0fb` (board card: opens the new board, finishes after a reload) and `e4f73000` (review fixes: parallel dry runs, saved-panel bound, match by pieces). The commits that changed the frontend carry the rebuilt `frontend_dist/index.html`: `2c5dbbdc`, `a179656a`, `79bbdea9`, `c4bf74b3`, `4afbf0fb` and `e4f73000`; the docs-only commits and `9adf6f84` (no frontend change) do not.
 
 ## What is built
 
@@ -26,7 +26,7 @@ Backend `go build`, `go test ./...`, `go run ./tools/check-complexity/`; `stacks
 
 1. A disk or memory watch actually firing through the running service, and a message arriving.
 2. `propose_watch` and `propose_board` with the local model. Both are dynamic tools and are dropped on an 8192-token window: the local model needs a window of **at least 16k** (not measured).
-3. Adding a real board from the card against the live Agents stack (the partial-failure path is covered by a fake only).
+3. Adding a real board from the card against the live Agents stack (the partial-failure path is covered by a fake only), and that a retry after a reload really matches the saved panels (it compares the pieces as JSON text, which holds only while the server keeps the draft's key order).
 4. `scripts/check-sandbox-under-unit.sh` (nothing here changes the sandbox).
 
 ## Proposed, in force when the owner merges
