@@ -48,6 +48,21 @@ func TestBuildArea_FirstAndFollowsTheDraftTools(t *testing.T) {
 	}
 }
 
+// "Watch a number" follows propose_watch: ready with an example when the tool is offered, otherwise it says where something to watch is connected.
+func TestBuildArea_WatchANumberFollowsTheWatchTool(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeWatchTool] = true
+	it := item(t, BuildPanel(Facts{Workspace: "ws", Visible: v}), AreaBuild, "Watch a number")
+	if it.Status != StatusReady || it.Tool != stacksdk.ProposeWatchTool || !strings.Contains(it.Try, "Tell me when") {
+		t.Errorf("ready, with a sentence to say: %+v", it)
+	}
+	delete(v, stacksdk.ProposeWatchTool)
+	it = item(t, BuildPanel(Facts{Workspace: "ws", Visible: v}), AreaBuild, "Watch a number")
+	if it.Status != StatusNeedsYou || it.FixTo != FixToAgentTools || it.Try != "" {
+		t.Errorf("no watch tool: say where a number comes from: %+v", it)
+	}
+}
+
 // Every example names a tool, and none names a tool that only works in the owner's own chat: draft_setup would refuse it every time.
 func TestBuildArea_ExamplesNeverNameAChatOnlyTool(t *testing.T) {
 	for _, ex := range automationExamples {

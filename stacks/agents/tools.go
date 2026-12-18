@@ -48,6 +48,9 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	if !set.SourcesOff && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposeSourceTool())
 	}
+	if watchable(t, set) && len(out) < stacksdk.MaxDynamicTools {
+		out = append(out, proposeWatchTool())
+	}
 	return out, nil
 }
 
@@ -194,6 +197,8 @@ func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage,
 			return stacksdk.ToolResult{}, errPanelsOff
 		}
 		return s.proposePanel(ctx, t, set, args), nil
+	case name == ProposeWatchTool:
+		return s.proposeWatch(ctx, t, set, args), nil
 	case name == CheckSetupTool:
 		return s.checkSetup(ctx, t, set, args), nil
 	case name == ProposeSourceTool:

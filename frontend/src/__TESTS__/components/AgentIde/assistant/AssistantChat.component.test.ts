@@ -25,6 +25,9 @@ const a = {
   panelDraftCards: ref<unknown[]>([]),
   dismissPanelDraft: vi.fn(),
   markPanelDraftAdded: vi.fn(),
+  watchDraftCards: ref<unknown[]>([]),
+  dismissWatchDraft: vi.fn(),
+  markWatchDraftStarted: vi.fn(),
   sourceDraftCards: ref<unknown[]>([]),
   dismissSourceDraft: vi.fn(),
   thinking: ref(false),
@@ -120,6 +123,7 @@ describe('AssistantChat', () => {
     a.setupCards.value = []
     a.draftCards.value = []
     a.panelDraftCards.value = []
+    a.watchDraftCards.value = []
     a.modelBusy.value = null
     a.sseConnected.value = true
     picker.model.value = ''
@@ -209,6 +213,17 @@ describe('AssistantChat', () => {
     expect(card.find('img').exists()).toBe(false)
     await w.get('[data-test="panel-draft-dismiss"]').trigger('click')
     expect(a.dismissPanelDraft).toHaveBeenCalledWith('p1')
+  })
+
+  it('shows a proposed watch as text, and "Not now" asks to drop it', async () => {
+    a.watchDraftCards.value = [{ key: 'w1', conversationId: 'c', workspace_id: 'ws', now: '84', channels: ['telegram'], watch: { id: 'd', label: '<b>Disk</b>', source: '@core', read: 'machine', field: 'disks.system.used_percent', op: 'above', value: 80, every: 900, enabled: true } }]
+    const { w } = mountChat()
+    await flushPromises()
+    const card = w.get('[data-test="watch-draft-cards"] [data-test="watch-draft-card"]')
+    expect(card.get('[data-test="watch-draft-sentence"]').text()).toBe('Tell me when <b>Disk</b> goes above 80%, checked every 15 minutes.')
+    expect(card.find('b').exists()).toBe(false)
+    await w.get('[data-test="watch-draft-dismiss"]').trigger('click')
+    expect(a.dismissWatchDraft).toHaveBeenCalledWith('w1')
   })
 
   it('retries a failed turn on the model chosen there, for this message only, and leaves the picker alone', async () => {

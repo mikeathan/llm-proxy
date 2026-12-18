@@ -94,3 +94,14 @@ export interface WatchesAnswer {
   channels: string[]
   max: number
 }
+
+/** A watch the assistant proposed, as the chat keeps it: the checked watch, the number now as the owner reads it, the connectors a message would go to, whose chat it belongs to, and whether it was started. */
+export interface WatchDraftCard {
+  key: string
+  conversationId: string
+  workspace_id: string
+  watch: ValueWatch
+  now: string
+  channels: string[]
+  started?: boolean
+}

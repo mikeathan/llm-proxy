@@ -32,6 +32,7 @@ export const WATCH_STOPPED = (label: string) => `${label} is no longer watched`
 export const WATCH_LAST = (shown: string) => `last ${shown}`
 /** A watch on a core read names this as its source: no saved source can be called it (a source name is letters, digits and hyphens). */
 export const CORE_WATCH_SOURCE = '@core'
+export const CORE_WATCHING = 'Watching this computer'
 /** The one core read a number can be watched on: this computer's use. The paths are the numbers of its answer, the same list as the stack's `machineWatchFields`. */
 export const MACHINE_TOOL = 'machine'
 export const MACHINE_WATCH_PATHS = [

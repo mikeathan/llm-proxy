@@ -56,3 +56,20 @@ HTTP source opens in a list-and-detail layout (Connection folded, reads as names
 - Manifest: `Storage` gains three files, `Requires` gains the Notify port, and 6 new routes (all non-GET are step-up).
 - Core's `models.AgentsConfig` mirrors `value_watches` and a read's `from`; the round-trip test guards both.
 - The routine chip is offered once per chat (the second turn only), never from an answer's text.
+
+## Amendment 2026-12-18 (proposed: in force when the owner merges the pull request that carries it)
+**A watch can be asked for in chat, started from a card, and set on a "moves by more than N percent" line and on this computer's use.** Feature Builder rung 1
+(`docs/PLANS/cross-cutting/panels-rung1-threshold-alerts.md`); this reverses the line "Not built: asking for a watch in chat" above.
+- **`propose_watch`** (Agents stack tool, name in the SDK beside `propose_panel`). It checks the watch (`Normalize`, `Validate`, the saved source or the core read, a
+  copy already listed, the list bound, a connector switched on), **reads the number once** and hands the chat a `watch_draft` card; it writes nothing. The model never
+  picks the watch's name (a free one is made from the label). A source kept for panels only is refused, because the dry run hands a value to the model (ADR-0146). Every
+  refusal is worded so the model can correct the call; a number that cannot be read is refused, never taken for 0.
+- **The card** (attended web chat, as `propose_panel`'s is) says the watch in one sentence with the number now and where the message goes. **Start watching** is the
+  same signed-in save as "Watch this" on a number card (ADR-0150: no passphrase, so the card asks for none); the server checks the watch again on save. The assistant cannot press it.
+- **Cost.** The tool is about 1.06 KB (description 610 + schema 448 bytes) on every request, against `propose_panel`'s 3.25 KB, and is offered only when something can be
+  watched (this computer, or an enabled source with a read that picks a number). A stack tool is already dropped on a small window.
+- **A fourth line, `moves`**: fires when the number moved by more than N percent since the look before (N above 0; a first look or a last value of 0 never fires).
+- **A watch on a core read** (this computer's use, ADR-0118 amendment): `source` `@core`. Such a watch is listed on the Sources page under "Watching this computer" with
+  Stop, so it can be found when its panel is gone or it was started from a chat, and it keeps looking while HTTP sources are off.
+- **Not built:** "report this number at 8 pm with its change" (a report, not a crossing; it stays an automation draft).
+

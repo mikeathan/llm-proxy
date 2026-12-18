@@ -420,6 +420,7 @@ func (s *Stack) watchesList(ctx context.Context, _ stacksdk.Request) stacksdk.Re
 			channels = c
 		}
 	}
+	// enabled is whether HTTP sources are on: it says nothing of the watches on this computer, which keep looking while sources are off.
 	return ok(map[string]any{"enabled": !set.SourcesOff, "watches": views, "channels": channels, "max": valuewatch.MaxWatches})
 }
 

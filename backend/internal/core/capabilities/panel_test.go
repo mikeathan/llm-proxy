@@ -152,7 +152,7 @@ func TestBuildPanel_OnlyAReadyLineHasASentenceToSay(t *testing.T) {
 		}
 	}
 	all["source__jellyfin"] = true
-	all[models.ToolDraftSetup], all[stacksdk.ProposePanelTool], all[stacksdk.ProposeSourceTool] = true, true, true
+	all[models.ToolDraftSetup], all[stacksdk.ProposePanelTool], all[stacksdk.ProposeSourceTool], all[stacksdk.ProposeWatchTool] = true, true, true, true
 	jellyfin := []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Reads: []Part{{Name: "counts"}}, Tools: []Part{{Name: "source__jellyfin"}}}}
 	ready := BuildPanel(Facts{Workspace: "w", Visible: all, GrantedFolders: []string{"/a"}, DeclaredRanges: []string{"10.0.0.0/24"}, Services: jellyfin})
 	for _, a := range ready.Areas {

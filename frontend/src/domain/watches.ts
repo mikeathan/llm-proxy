@@ -1,6 +1,7 @@
 import { CORE_WATCH_SOURCE, MACHINE_TOOL, MACHINE_WATCH_PATHS, WATCH_ID_MAX, WATCH_OP_WORDS } from '../constants/agentHousekeeping'
 import { SOURCE_TOOL_PREFIX } from '../constants/panels'
 import type { HttpSource, PanelPiece, SourceField } from '../types/panels'
+import { refreshLabel } from './panels'
 import { formatBase, unitKind } from './units'
 import type { UnitKind, ValueWatch, WatchOp, WatchTarget } from '../types/agentHousekeeping'
 
@@ -27,6 +28,15 @@ export function watchTarget(piece: PanelPiece | undefined, sources: readonly Htt
   const source = sources.find((s) => s.name === piece.tool.slice(SOURCE_TOOL_PREFIX.length))
   const field = source?.reads.find((r) => r.name === read)?.fields?.find((f) => f.path === piece.path)
   return source && field ? { source: source.name, read, field: field.path, label: field.label || piece.title, unit: field.unit, kind: unitKind(field.unit) } : null
+}
+
+/** The unit written after a number of this computer's use: a percent or gigabytes. */
+export const coreUnitOf = (field: string): string => (field.endsWith('_percent') ? '%' : field.endsWith('_gb') ? ' GB' : '')
+
+/** A proposed watch in one plain sentence for its card. The line is in the base unit (bytes, seconds), so a size or a time is written in words, and a number of this computer carries its unit. */
+export function draftSentence(w: ValueWatch, kind?: UnitKind): string {
+  const phrase = watchPhrase(w, kind) + (w.source === CORE_WATCH_SOURCE && (w.op === 'above' || w.op === 'below') ? coreUnitOf(w.field) : '')
+  return `Tell me when ${w.label} ${phrase}, checked ${refreshLabel(w.every).toLowerCase()}.`
 }
 
 /** The unit a plain number's line is drawn in: the field's own. A time or a size is typed in a unit chosen in the form (domain/units). */

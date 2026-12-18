@@ -6,6 +6,7 @@ import Callout from "../common/feedback/Callout.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import InfoTip from "../common/display/InfoTip.vue"
+import CoreWatches from "./CoreWatches.vue"
 import RemovedItems from "./RemovedItems.vue"
 import SourceDetail from "./SourceDetail.vue"
 import SourceRail from "./SourceRail.vue"
@@ -138,6 +139,7 @@ const fix = () => current.value && ask(fixSourcePrompt(current.value, m.tested.v
       <template #actions><RouterLink :to="toAgents('modules')" class="text-[length:var(--text-small)] text-accent-info-text underline">Open Modules</RouterLink></template>
     </Callout>
 
+    <CoreWatches />
     <LoadingState v-if="m.loading.value" label="Reading the sources" :rows="1" />
     <ErrorState v-else-if="m.error.value" title="The sources could not be read" :cause="m.error.value" next="Reload the page." />
     <div v-else class="grid items-start gap-4 md:grid-cols-[240px_minmax(0,1fr)]">

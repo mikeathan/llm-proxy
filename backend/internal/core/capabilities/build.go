@@ -28,7 +28,7 @@ var automationExamples = []buildExample{
 }
 
 func buildArea(f Facts) Area {
-	items := []Item{automationItem(f), panelItem(f), sourceItem(f)}
+	items := []Item{automationItem(f), panelItem(f), watchItem(f), sourceItem(f)}
 	return Area{ID: AreaBuild, Title: "Build with the assistant", Summary: "drafts you check before anything is saved", Items: items}
 }
 
@@ -68,6 +68,18 @@ func panelItem(f Facts) Item {
 			it.More = append(it.More, Hint{Say: "Make a dashboard panel from " + sv.Name})
 		}
 	}
+	return it
+}
+
+// watchItem is "Watch a number": a message when a number of a connected service, or of this computer, crosses a line (propose_watch).
+func watchItem(f Facts) Item {
+	it := Item{Label: "Watch a number", Tool: stacksdk.ProposeWatchTool}
+	if !f.Visible[stacksdk.ProposeWatchTool] {
+		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Connect a service with a number to watch under Agents, Tools, or switch the Agents stack on.", FixToAgentTools
+		return it
+	}
+	it.Status, it.Try = StatusReady, "Tell me when "
+	it.More = []Hint{{Say: "Tell me when the disk is over 80%"}, {Say: "Tell me when memory is over 90%"}}
 	return it
 }
 

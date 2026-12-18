@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineUnit, watchId, watchOf, watchPhrase, watchTarget } from '../../domain/watches'
+import { draftSentence, lineUnit, watchId, watchOf, watchPhrase, watchTarget } from '../../domain/watches'
 import { bodyOf, formOf } from '../../domain/sources'
 import type { HttpSource } from '../../types/panels'
 
@@ -25,6 +25,14 @@ describe('watch helpers', () => {
     expect(watchPhrase({ op: 'moves', value: 5 }, 'size')).toBe('moves by more than 5%')
     expect(watchPhrase({ op: 'above', value: 5e9 }, 'size')).toBe('goes above 5 GB')
     expect(watchPhrase({ op: 'below', value: 5340 }, 'duration')).toBe('goes below 1h 29m')
+  })
+  it('says a proposed watch in one plain sentence, with the unit of this computer\'s numbers', () => {
+    const w = { id: 'd', label: 'System disk', source: '@core', read: 'machine', field: 'disks.system.used_percent', op: 'above' as const, value: 80, every: 900, enabled: true }
+    expect(draftSentence(w)).toBe('Tell me when System disk goes above 80%, checked every 15 minutes.')
+    expect(draftSentence({ ...w, field: 'disks.system.free_gb', op: 'below', value: 20 })).toBe('Tell me when System disk goes below 20 GB, checked every 15 minutes.')
+    expect(draftSentence({ ...w, op: 'moves', value: 5, every: 300 })).toBe('Tell me when System disk moves by more than 5%, checked every 5 minutes.')
+    expect(draftSentence({ ...w, source: 'nas', read: 'r', field: 'f', op: 'above', value: 5e9, every: 3600 }, 'size')).toBe('Tell me when System disk goes above 5 GB, checked every hour.')
+    expect(draftSentence({ ...w, op: 'changes', value: undefined })).toBe('Tell me when System disk changes, checked every 15 minutes.')
   })
   it("draws the line in the field's own unit, and none for a time or size", () => {
     expect(lineUnit({ unit: 'W' })).toBe('W')
