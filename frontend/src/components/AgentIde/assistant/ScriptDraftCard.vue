@@ -6,16 +6,17 @@ import { ScriptsService } from "../../../services/agents/scriptsService"
 import { HttpError } from "../../../services/httpClient"
 import { errorMessage } from "../../../utils/errors"
 import { toAgentsTools } from "../../../router/routes"
+import type { PanelRequest } from "../../../types/panels"
 import type { ScriptBuildView, ScriptDraftCard } from "../../../types/agentHousekeeping"
 
 // A script the assistant asked the core to build (ADR-0152). The build runs in the core and takes minutes, so the card follows it by id: it shows how
 // long it has run, survives a reload, and can be stopped. The assistant never writes the code and never sees the data. Everything shown from the
 // build (the script, its dry-run result, the failure) is the core's own words, drawn as text. Adding it is the owner's press; the assistant cannot.
-const props = defineProps<{ card: ScriptDraftCard }>()
+const props = defineProps<{ card: ScriptDraftCard; offerPanel?: (panel: unknown) => PanelRequest }>()
 const emit = defineEmits<{ dismiss: []; added: [scriptId: string] }>()
 
 const POLL_MS = 3000
-const GONE = "This build is no longer kept: ask the assistant again."
+const GONE = "This build is no longer kept. A script you already added is under Panels, Scripts; otherwise ask the assistant again."
 const router = useRouter()
 const build = ref<ScriptBuildView | null>(null)
 const problem = ref("")
@@ -25,6 +26,8 @@ const saving = ref(false)
 const addedHere = ref(false)
 const removed = ref(false)
 const scriptId = ref(props.card.scriptId ?? "")
+const drawing = ref(false)
+const panelResult = ref<PanelRequest | "">("")
 const showCode = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
@@ -70,6 +73,23 @@ async function poll() {
     problem.value = errorMessage(e, "The build could not be read just now.")
   }
   if (!stopped && (running.value || problem.value)) timer = setTimeout(poll, POLL_MS)
+}
+
+// A script draws nothing (ADR-0152): its panel is drafted by the core from what the script prints now, and offered below as the card the assistant's own
+// panel proposals use, so the owner previews it and adds it there. Nothing is saved by this press.
+async function showPanel() {
+  drawing.value = true
+  problem.value = ""
+  try {
+    const draft = await ScriptsService.panel(scriptId.value)
+    const result = props.offerPanel?.(draft) ?? "invalid"
+    if (result === "invalid") problem.value = "The panel could not be shown here: open Panels, Scripts."
+    panelResult.value = result
+  } catch (e) {
+    problem.value = e instanceof HttpError && e.status === 404 ? "This script is no longer kept: add it back first." : errorMessage(e, "The panel could not be drafted.")
+  } finally {
+    drawing.value = false
+  }
 }
 
 // An added script the owner has since removed is shown as such, with a button that puts it back (the core keeps the last few removed ones).
@@ -150,9 +170,13 @@ async function add() {
     </template>
 
     <template v-else-if="added">
-      <p class="m-0 text-secondary" data-test="script-draft-added">Added to your scripts.</p>
+      <p class="m-0 text-secondary" data-test="script-draft-added">Added to your scripts. A script only computes: a panel draws what it prints.</p>
+      <p v-if="panelResult === 'shown'" class="m-0 text-secondary" data-test="script-draft-panel-offered">A panel for it is drafted in this chat: preview it and add it there.</p>
+      <p v-else-if="panelResult === 'added'" class="m-0 text-secondary" data-test="script-draft-panel-already">A panel like this one is already added.</p>
+      <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="primary" size="sm" class-name="min-h-11" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
+        <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="drawing" data-test="script-draft-panel" @click="showPanel">{{ drawing ? "Drafting…" : "Show it in a panel" }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>
@@ -192,6 +216,7 @@ async function add() {
       <p v-if="state === 'failed' && build?.fields?.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-fields">The data holds only: {{ build.fields.join(', ') }}. If the field you need is missing, the source's read has to request it.</p>
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-muted">Ask the assistant again, in other words or for something smaller.</p>
       <div class="flex flex-wrap gap-2">
+        <BaseButton v-if="state === 'gone'" variant="primary" size="sm" class-name="min-h-11" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-dismiss" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>

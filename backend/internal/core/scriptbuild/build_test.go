@@ -513,6 +513,27 @@ func TestAQueuedBuildIsWaitingAndAWritingBuildCountsTheAnswer(t *testing.T) {
 	}
 }
 
+// A model that has finished loading is no longer "loading": the stage goes back to asking, and a later stage is never pulled back by a late "loaded".
+func TestAModelThatHasLoadedStopsShowingAsLoading(t *testing.T) {
+	ask := func(context.Context, string, string) (string, error) { return "", ErrNoModel }
+	s := newService(ask, scriptrun.Result{}, &clock{t: time.Unix(1000, 0)})
+	defer s.Close()
+	b := &build{view: View{State: StateBuilding, Stage: StageAsking}}
+	s.progress(b, Update{Loading: true})
+	if b.view.Stage != StageLoading {
+		t.Fatalf("stage = %q", b.view.Stage)
+	}
+	s.progress(b, Update{Loaded: true})
+	if b.view.Stage != StageAsking {
+		t.Fatalf("a loaded model still shows as %q", b.view.Stage)
+	}
+	s.progress(b, Update{Reasoning: 10})
+	s.progress(b, Update{Loaded: true})
+	if b.view.Stage != StageThinking {
+		t.Fatalf("a late loaded changed the stage to %q", b.view.Stage)
+	}
+}
+
 // What the owner wrote about the read reaches the builder's user text, and the system text stays the measured one.
 func TestBuild_TellsTheBuilderWhatTheOwnerSaidAboutTheRead(t *testing.T) {
 	var system, user string

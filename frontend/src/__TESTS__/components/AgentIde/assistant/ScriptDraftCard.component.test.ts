@@ -3,8 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import ScriptDraftCard from '../../../../components/AgentIde/assistant/ScriptDraftCard.vue'
 import { HttpError } from '../../../../services/httpClient'
 import type { ScriptDraftCard as Card } from '../../../../types/agentHousekeeping'
+import type { PanelRequest } from '../../../../types/panels'
 
-const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), restore: vi.fn() }))
+const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), restore: vi.fn(), panel: vi.fn() }))
 vi.mock('../../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
 const push = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
@@ -12,8 +13,8 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 const card = (over: Partial<Card> = {}): Card => ({ key: 'a|ws|b1', conversationId: 'a', workspace_id: 'ws', build: 'b1', request: 'sum the values', source: 'router', read: 'summary', ...over })
 const ready = { id: 'b1', state: 'ready', request: 'sum the values', elapsed_seconds: 90, code: 'print("<b>hi</b>")', result: { total: 3 } }
 
-async function mountCard(c: Card = card()) {
-  const w = mount(ScriptDraftCard, { props: { card: c }, global: { stubs: { Icon: true } } })
+async function mountCard(c: Card = card(), offerPanel?: (panel: unknown) => PanelRequest) {
+  const w = mount(ScriptDraftCard, { props: { card: c, ...(offerPanel ? { offerPanel } : {}) }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
@@ -148,5 +149,68 @@ describe('ScriptDraftCard', () => {
     await fresh.get('[data-test="script-draft-add"]').trigger('click')
     await flushPromises()
     expect(fresh.emitted('added')?.[0]).toEqual(['sum_of_values'])
+  })
+
+  const added = { enabled: true, scripts: [{ id: 'sum_of_values' }], max: 12 }
+
+  it('drafts a panel over what the saved script prints, hands it to the chat and says it is there only when it is', async () => {
+    scripts.list.mockResolvedValue(added)
+    const draft = { id: 'sum', title: 'Sum', every: 60, pieces: [{ kind: 'table', title: 'Sum', tool: 'script_sum_of_values' }] }
+    scripts.panel.mockResolvedValue(draft)
+    const offer = vi.fn((): PanelRequest => 'shown')
+    const w = await mountCard(card({ added: true, scriptId: 'sum_of_values' }), offer)
+    await w.get('[data-test="script-draft-panel"]').trigger('click')
+    await flushPromises()
+    expect(scripts.panel).toHaveBeenCalledWith('sum_of_values')
+    expect(offer).toHaveBeenCalledWith(draft)
+    expect(w.get('[data-test="script-draft-panel-offered"]').text()).toContain('add it there')
+  })
+
+  it('says so when a panel like it is already added, and when the chat could not show the draft', async () => {
+    scripts.list.mockResolvedValue(added)
+    scripts.panel.mockResolvedValue({ id: 'sum' })
+    const already = await mountCard(card({ added: true, scriptId: 'sum_of_values' }), () => 'added')
+    await already.get('[data-test="script-draft-panel"]').trigger('click')
+    await flushPromises()
+    expect(already.get('[data-test="script-draft-panel-already"]').text()).toContain('already added')
+    expect(already.find('[data-test="script-draft-panel-offered"]').exists()).toBe(false)
+    const refused = await mountCard(card({ added: true, scriptId: 'sum_of_values' }), () => 'invalid')
+    await refused.get('[data-test="script-draft-panel"]').trigger('click')
+    await flushPromises()
+    expect(refused.find('[data-test="script-draft-panel-offered"]').exists()).toBe(false)
+    expect(refused.get('[data-test="script-draft-error"]').text()).toContain('Panels')
+  })
+
+  it('offers the panel right after adding, for the id the save answered with', async () => {
+    scripts.build.mockResolvedValue(ready)
+    scripts.save.mockResolvedValue({ id: 'sum_of_values' })
+    scripts.panel.mockResolvedValue({ id: 'sum' })
+    const w = await mountCard(card(), () => 'shown')
+    await w.get('[data-test="script-draft-add"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-test="script-draft-panel"]').trigger('click')
+    await flushPromises()
+    expect(scripts.panel).toHaveBeenCalledWith('sum_of_values')
+  })
+
+  it('says why no panel could be drafted and offers nothing', async () => {
+    scripts.list.mockResolvedValue(added)
+    scripts.panel.mockRejectedValue(new HttpError("the script's answer has nothing a panel can draw", '', 422))
+    const offer = vi.fn((): PanelRequest => 'shown')
+    const w = await mountCard(card({ added: true, scriptId: 'sum_of_values' }), offer)
+    await w.get('[data-test="script-draft-panel"]').trigger('click')
+    await flushPromises()
+    expect(offer).not.toHaveBeenCalled()
+    expect(w.get('[data-test="script-draft-error"]').text()).toContain('nothing a panel can draw')
+    expect(w.find('[data-test="script-draft-panel-offered"]').exists()).toBe(false)
+    expect((w.get('[data-test="script-draft-panel"]').element as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('points a forgotten build at the Panels page, where an added script lives', async () => {
+    scripts.build.mockRejectedValue(new HttpError('this build is no longer kept: ask again', '', 404))
+    const w = await mountCard()
+    expect(w.get('[data-test="script-draft-failed"]').text()).toContain('Panels, Scripts')
+    await w.get('[data-test="script-draft-open-panels"]').trigger('click')
+    expect(push).toHaveBeenCalled()
   })
 })

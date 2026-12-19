@@ -133,6 +133,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodDelete, Path: RouteScripts},
 			{Method: http.MethodPost, Path: RouteScriptsBuildCancel},
 			{Method: http.MethodPost, Path: RouteScriptsRestore},
+			{Method: http.MethodPost, Path: RouteScriptsPanel},
 			{Method: http.MethodGet, Path: RouteKeep},
 			{Method: http.MethodPost, Path: RouteKeep},
 		},

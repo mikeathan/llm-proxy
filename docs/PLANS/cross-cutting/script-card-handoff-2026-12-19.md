@@ -38,8 +38,7 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
 
 ## Left, in order
 
-1. **"Add to Home" at the end of a run.** When a build is ready (or the script is added) offer a panel over the script's answer, from the card.
-   Needs the owner's call: what the panel shows (the build's dry-run result has the shape) and whether it reuses `propose_panel`'s draft card.
+1. **Done 2026-12-19 (not yet deployed or tried live): "Show it in a panel" on the added card.** `POST /admin/api/scripts/panel` runs the saved script once and drafts the piece from the shape of what it printed (`stacks/agents/scripts_panel.go`: list of records → table, plain list → list, number, text, record → one piece per plain key); the card hands the draft to the chat as the usual panel draft card, and the owner previews and adds it there (that save stays step-up). Left: try it on vertex with the playcounts script; a dismissed draft of identical content is not offered again (`usePanelDrafts.offer`).
 2. **Deploy this branch** (nothing of the third pass is on vertex yet; the live `playcounts` build ran on a6c7d3c2 with only the data fixed) and
    run the "5 largest" request once to see the hint reach the builder. The `movies` read's units look swapped (Runtime on `GB`, Total on `ticks`).
 3. **The builder model** is the owner's assistant model (`SelectModels`), so a chat on another model swaps models twice. The owner asked for

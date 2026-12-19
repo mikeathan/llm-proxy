@@ -139,6 +139,7 @@ export const API_ENDPOINTS = {
   scriptsBuild: `${API_BASE}/scripts/build`,
   scriptsBuildCancel: `${API_BASE}/scripts/build/cancel`,
   scriptsRestore: `${API_BASE}/scripts/restore`,
+  scriptsPanel: `${API_BASE}/scripts/panel`,
   providerModels: `${API_BASE}/providers/models`,
   providerManifests: `${API_BASE}/providers/manifests`,
   testConnection: `${API_BASE}/providers/test`,
