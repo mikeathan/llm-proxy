@@ -35,6 +35,14 @@ describe('ScriptDraftCard', () => {
     expect(w.get('[data-test="script-draft-failed"]').text()).toBe('The build was stopped.')
   })
 
+  it('explains a cannot with the builder reason and the fields the data holds, as plain text', async () => {
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'failed', failure: 'cannot', sentence: 'The data does not hold what this needs.', reason: 'no size field <b>x</b>', fields: ['Items[*].Name', 'Items[*].Id'], request: 'x', elapsed_seconds: 5 })
+    const w = await mountCard()
+    expect(w.get('[data-test="script-draft-reason"]').text()).toContain('no size field <b>x</b>')
+    expect(w.find('[data-test="script-draft-reason"] b').exists()).toBe(false)
+    expect(w.get('[data-test="script-draft-fields"]').text()).toContain('Items[*].Name, Items[*].Id')
+  })
+
   it('keeps polling until the build is ready, then stops', async () => {
     scripts.build.mockResolvedValueOnce({ id: 'b1', state: 'waiting', request: 'x', elapsed_seconds: 0 }).mockResolvedValue(ready)
     const w = await mountCard()

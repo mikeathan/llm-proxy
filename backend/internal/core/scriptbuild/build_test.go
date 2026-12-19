@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"llm-proxy/internal/core/scriptsource"
 	"llm-proxy/internal/platform/scriptrun"
@@ -353,5 +354,21 @@ func TestABuildStoppedByTheLaneIsPreemptedNotCancelled(t *testing.T) {
 	v := waitFor(t, s, id, StateFailed)
 	if v.Failure != FailurePreempted || !strings.Contains(v.Sentence, "chat") {
 		t.Fatalf("failure = %q sentence = %q", v.Failure, v.Sentence)
+	}
+}
+
+func TestCannotCarriesTheBuildersReasonAndTheFieldsTheDataHolds(t *testing.T) {
+	s := newService(answer("CANNOT: there is no size field\x00 in the data"), scriptrun.Result{}, &clock{t: time.Unix(1000, 0)})
+	defer s.Close()
+	id, _ := s.Start("largest", json.RawMessage(goodInput))
+	v := waitFor(t, s, id, StateFailed)
+	if v.Failure != FailureCannot || v.Reason != "there is no size field in the data" {
+		t.Fatalf("failure %q reason %q", v.Failure, v.Reason)
+	}
+	if len(v.Fields) == 0 || strings.Contains(strings.Join(v.Fields, ","), "top-secret") {
+		t.Fatalf("fields name keys, never values: %v", v.Fields)
+	}
+	if got := cleanReason(strings.Repeat("é", 400)); len(got) > maxReasonBytes || !utf8.ValidString(got) {
+		t.Fatalf("reason is cut on a character boundary: %d", len(got))
 	}
 }

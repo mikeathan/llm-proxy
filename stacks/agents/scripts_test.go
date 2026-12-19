@@ -123,6 +123,9 @@ func TestProposeScript_StartsABuildFromTheWholeAnswerAndHandsTheChatOnlyACard(t 
 	if _, saved := call(t, s, http.MethodGet, RouteScripts, ""); len(saved["scripts"].([]any)) != 0 {
 		t.Errorf("a proposal saves nothing: %v", saved)
 	}
+	if !strings.Contains(res.Text, "still being built") || !strings.Contains(res.Text, "may fail") || !strings.Contains(res.Text, `never say it is ready`) {
+		t.Errorf("the model is told the build is running, may fail, and must not call it ready: %q", res.Text)
+	}
 }
 
 func TestProposeScript_RefusesInWordsTheModelCanActOn(t *testing.T) {

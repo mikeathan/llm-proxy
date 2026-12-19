@@ -169,6 +169,8 @@ async function add() {
 
     <template v-else>
       <p class="m-0 text-state-error" role="alert" data-test="script-draft-failed">{{ state === "gone" ? GONE : (build?.sentence || "The script could not be built.") }}</p>
+      <p v-if="state === 'failed' && build?.reason" class="m-0 text-[length:var(--text-small)]" data-test="script-draft-reason">The builder said: {{ build.reason }}</p>
+      <p v-if="state === 'failed' && build?.fields?.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-fields">The data holds only: {{ build.fields.join(', ') }}. If the field you need is missing, the source's read has to request it.</p>
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-muted">Ask the assistant again, in other words or for something smaller.</p>
       <div class="flex flex-wrap gap-2">
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-dismiss" @click="emit('dismiss')">Close</BaseButton>
