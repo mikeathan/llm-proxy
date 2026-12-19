@@ -129,7 +129,7 @@ func TestProposeScript_RefusesInWordsTheModelCanActOn(t *testing.T) {
 	s, _, fs := startedWithScript(t)
 	for name, c := range map[string]struct{ args, want string }{
 		"unknown source":   {`{"source":"nope","request":"x"}`, "no saved HTTP source"},
-		"unknown read":     {`{"source":"router","read":"zzz","request":"x"}`, "no read"},
+		"unknown read":     {`{"source":"router","read":"zzz","request":"x"}`, "its reads are: "},
 		"not an object":    {`[1]`, "arguments"},
 		"a busy builder":   {`{"source":"router","request":"x"}`, "another build"},
 		"a refused answer": {`{"source":"router","request":"x"}`, "too large"},
@@ -311,5 +311,52 @@ func TestProposeScript_ARefusalNamesTheSourcesThatWorkAndSaysItIsNotAnMCPServer(
 		if !strings.Contains(res.Text, want) {
 			t.Errorf("the refusal should say %q: %q", want, res.Text)
 		}
+	}
+}
+
+// A model that leaves the read out of a source with several reads (the 2026-12-19 lfm run, which tried four times) is told the read names, the way an
+// ordinary read's refusal does, so it can name one.
+func TestProposeScript_ARefusedMissingReadNamesTheReads(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	ts, _ := jsonServer(t, scriptBody)
+	if status, out := call(t, s, http.MethodPost, RouteSources, `{"name":"media","url":"`+ts.URL+`","reads":[`+summaryRead+`,{"name":"more","path":"/more"}]}`); status != http.StatusCreated {
+		t.Fatalf("source: %d %v", status, out)
+	}
+	res, err := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(`{"source":"media","request":"rank the largest"}`))
+	if err != nil || !res.IsError || !strings.Contains(res.Text, "its reads are: summary, more") {
+		t.Fatalf("want a refusal naming the reads, got %v %+v", err, res)
+	}
+	if len(fs.started) != 0 {
+		t.Errorf("a refused call starts no build: %+v", fs.started)
+	}
+}
+
+// A removed script is kept on a shelf, so the assistant's card can add it back without a new build (the build is forgotten once it is saved).
+func TestScriptsRestore_AddsARemovedScriptBackWithItsCode(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	saveScript(t, s)
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsRestore, `{"id":"sum_of_values"}`); status != http.StatusNotFound {
+		t.Errorf("a script that is still saved is not on the shelf: %d", status)
+	}
+	call(t, s, http.MethodDelete, RouteScripts+"?id=sum_of_values", "")
+	status, out := call(t, s, http.MethodPost, RouteScriptsRestore, `{"id":"sum_of_values"}`)
+	if status != http.StatusCreated || out["id"] != "sum_of_values" || out["code"] != "print(1)" || out["title"] != "Sum of values" {
+		t.Fatalf("restore: %d %v", status, out)
+	}
+	if _, list := call(t, s, http.MethodGet, RouteScripts, ""); len(list["scripts"].([]any)) != 1 {
+		t.Errorf("the script is saved again: %v", list)
+	}
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsRestore, `{"id":"sum_of_values"}`); status != http.StatusNotFound {
+		t.Errorf("a restored script leaves the shelf: %d", status)
+	}
+}
+
+func TestScriptsRestore_RefusesWhenItsSourceIsGone(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	saveScript(t, s)
+	call(t, s, http.MethodDelete, RouteScripts+"?id=sum_of_values", "")
+	call(t, s, http.MethodDelete, RouteSources+"?name=router", "")
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsRestore, `{"id":"sum_of_values"}`); status != http.StatusBadRequest {
+		t.Errorf("a script over a source that is gone cannot come back: %d", status)
 	}
 }

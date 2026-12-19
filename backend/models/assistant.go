@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 )
@@ -23,6 +24,19 @@ type AssistantSession struct {
 	// Memory is the memory the conversation's first run showed the model, kept so every later run sends the same bytes
 	// (the model server's prompt cache is reused only up to the first byte two requests differ; pitfall 92).
 	Memory *MemorySnapshot `json:"memory,omitempty"`
+	// Cards are the cards the conversation's tools offered the owner (a started script build, a panel draft), kept so a browser that missed the live
+	// event (a stalled or backgrounded tab) finds them when it reads the session. The newest MaxSessionCards stay.
+	Cards []SessionCard `json:"cards,omitempty"`
+}
+
+// MaxSessionCards bounds Cards, so a long conversation cannot grow its record without end.
+const MaxSessionCards = 20
+
+// SessionCard is one card a tool offered: the kind and the data the stack's tool checked, never text the model wrote.
+type SessionCard struct {
+	Kind        string          `json:"kind"`
+	Data        json.RawMessage `json:"data"`
+	WorkspaceID string          `json:"workspace_id,omitempty"`
 }
 
 // MemorySnapshot is the <memory> block a chat showed its model when it began, with the facts it held. Later runs of the chat

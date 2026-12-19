@@ -32,8 +32,12 @@ const (
 	// RouteScriptsBuild reads a build by the id in the query; RouteScriptsBuildCancel stops it (the id in the body).
 	RouteScriptsBuild       = "/admin/api/scripts/build"
 	RouteScriptsBuildCancel = "/admin/api/scripts/build/cancel"
+	// RouteScriptsRestore puts a removed script back (the id in the body), from the shelf the last few removed ones are kept on.
+	RouteScriptsRestore = "/admin/api/scripts/restore"
 	// MaxScripts bounds what is saved: every one is a tool a panel may name.
 	MaxScripts = 12
+	// MaxRemovedScripts bounds the shelf of removed scripts a chat card can add back.
+	MaxRemovedScripts = 12
 	// maxScriptTitle is the longest title, in characters.
 	maxScriptTitle = 60
 )
@@ -230,7 +234,7 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 	if rd, found := src.ReadNamed(read); found {
 		read = rd.Name
 	} else {
-		return refuse("%s has no read %q", src.Name, stacksdk.CleanText(d.Read, 40))
+		return noSuchRead(src, d.Read)
 	}
 	in, why := s.scriptInput(ctx, t, set, src.Name, read)
 	if why != "" {
@@ -251,6 +255,15 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 	text := "A script is being built for that request. It takes a few minutes and runs without internet, files or secrets. The owner follows it on the card and adds it there; " +
 		"nothing is saved yet, and you cannot see or change its code. Do not write code yourself."
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
+}
+
+// noSuchRead refuses a read the source does not have, naming the ones it has, so a model that left the read out of a source with several can name one.
+func noSuchRead(src sources.Source, read string) stacksdk.ToolResult {
+	names := make([]string, 0, len(src.Reads))
+	for _, r := range src.Reads {
+		names = append(names, r.Name)
+	}
+	return refuse("%s has no read %q; its reads are: %s. Say which read the script is over.", src.Name, stacksdk.CleanText(read, 40), strings.Join(names, ", "))
 }
 
 // scriptView is a saved script as the Panels page lists it. Code is shown as text only.
@@ -285,6 +298,8 @@ func (s *Stack) handleScripts(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.scriptsBuild
 	case http.MethodPost + " " + RouteScriptsBuildCancel:
 		fn = s.scriptsCancel
+	case http.MethodPost + " " + RouteScriptsRestore:
+		fn = s.scriptsRestore
 	default:
 		return stacksdk.Response{}, false
 	}
@@ -379,7 +394,7 @@ func (s *Stack) scriptsSave(ctx context.Context, t *toolsState, req stacksdk.Req
 		return failure(http.StatusInternalServerError, "the script could not be taken")
 	}
 	sc := savedScript{ID: freeScriptID(title, set.Scripts), Title: title, Request: draft.Request, Source: src.Name, Read: rd.Name, Code: draft.Code, Paths: draft.Paths}
-	if err := s.persistScripts(ctx, append(slices.Clone(set.Scripts), sc)); err != nil {
+	if err := s.persistScripts(ctx, append(slices.Clone(set.Scripts), sc), set.RemovedScripts); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the script: ask for it again")
 	}
 	resp := ok(scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, Read: sc.Read, Code: sc.Code, Tool: sc.toolName()})
@@ -395,23 +410,66 @@ func (s *Stack) scriptsRemove(ctx context.Context, t *toolsState, req stacksdk.R
 	}
 	s.mcpMu.Lock()
 	defer s.mcpMu.Unlock()
-	list := s.w.settings(ctx).Scripts
+	set := s.w.settings(ctx)
+	list := set.Scripts
 	at := slices.IndexFunc(list, func(sc savedScript) bool { return sc.ID == id })
 	if at < 0 {
 		return failure(http.StatusNotFound, "no script with that id")
 	}
-	if err := s.persistScripts(ctx, slices.Delete(slices.Clone(list), at, at+1)); err != nil {
+	if err := s.persistScripts(ctx, slices.Delete(slices.Clone(list), at, at+1), shelve(set.RemovedScripts, list[at])); err != nil {
 		return failure(http.StatusInternalServerError, "failed to remove the script")
 	}
 	t.scriptRuns.Delete(id)
 	return stacksdk.Response{Status: http.StatusNoContent}
 }
 
-func (s *Stack) persistScripts(ctx context.Context, list []savedScript) error {
+// shelve puts a removed script on the shelf, newest last, and keeps the newest MaxRemovedScripts; a script of the same id is replaced.
+func shelve(shelf []savedScript, removed savedScript) []savedScript {
+	out := slices.DeleteFunc(slices.Clone(shelf), func(sc savedScript) bool { return sc.ID == removed.ID })
+	out = append(out, removed)
+	if over := len(out) - MaxRemovedScripts; over > 0 {
+		out = out[over:]
+	}
+	return out
+}
+
+// scriptsRestore adds a removed script back from the shelf, with the code it had: the build it came from is long forgotten. It is refused when a
+// script could not be saved now (its source is gone or off, the list is full).
+func (s *Stack) scriptsRestore(ctx context.Context, _ *toolsState, req stacksdk.Request) stacksdk.Response {
+	var b struct {
+		ID string `json:"id"`
+	}
+	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.ID == "" {
+		return failure(http.StatusBadRequest, "the id of the script to add back is required")
+	}
+	s.mcpMu.Lock()
+	defer s.mcpMu.Unlock()
+	set := s.w.settings(ctx)
+	at := slices.IndexFunc(set.RemovedScripts, func(sc savedScript) bool { return sc.ID == b.ID })
+	if at < 0 {
+		return failure(http.StatusNotFound, "that script is not on the shelf of removed ones")
+	}
+	sc := set.RemovedScripts[at]
+	if _, _, refusal := checkScriptSave(set, scriptSave{Source: sc.Source, Read: sc.Read}); refusal != nil {
+		return *refusal
+	}
+	sc.ID = freeScriptID(sc.ID, set.Scripts)
+	if err := s.persistScripts(ctx, append(slices.Clone(set.Scripts), sc), slices.Delete(slices.Clone(set.RemovedScripts), at, at+1)); err != nil {
+		return failure(http.StatusInternalServerError, "failed to add the script back")
+	}
+	resp := ok(scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, Read: sc.Read, Code: sc.Code, Tool: sc.toolName()})
+	resp.Status = http.StatusCreated
+	return resp
+}
+
+func (s *Stack) persistScripts(ctx context.Context, list, shelf []savedScript) error {
 	if list == nil {
 		list = []savedScript{}
 	}
-	doc, err := json.Marshal(map[string][]savedScript{"scripts": list})
+	if shelf == nil {
+		shelf = []savedScript{}
+	}
+	doc, err := json.Marshal(map[string][]savedScript{"scripts": list, "removed_scripts": shelf})
 	if err != nil {
 		return err
 	}

@@ -649,7 +649,7 @@ const handleDeleteGroup = async (ids: string[]) => {
       </div>
 
       <div v-if="scriptDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="script-draft-cards">
-        <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key)" />
+        <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key, $event)" />
       </div>
 
       <div v-if="boardDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="board-draft-cards">

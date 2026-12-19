@@ -124,6 +124,15 @@ describe('useAssistant', () => {
     expect(a.helpersOn.value, 'so does a new chat').toBe(false)
   })
 
+  it('shows the cards kept with a saved conversation, once, for a tab that missed the live event', async () => {
+    const a = await freshAssistant()
+    const card = { kind: 'script_draft', workspace_id: 'ws', data: { build: 'b1', request: 'rank', source: 'jellyfin', read: 'items' } }
+    service.getSession.mockResolvedValue({ id: 's1', history: [{ role: 'user', content: 'q' }], cards: [card] })
+    await a.loadSession('ws', 's1')
+    await a.loadSession('ws', 's1')
+    expect(a.scriptDraftCards.value.map((c) => c.build)).toEqual(['b1'])
+  })
+
   it("takes the open conversation's profile from the saved session, and forgets it for a new chat", async () => {
     const a = await freshAssistant()
     service.getSession.mockResolvedValue({ id: 's1', profile: 'builder', history: [{ role: 'user', content: 'q' }] })

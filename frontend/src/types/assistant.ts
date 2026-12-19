@@ -107,6 +107,8 @@ export interface AssistantSession {
   history: AssistantMessage[]
   metadata?: Record<string, any>
   cancelled_indices?: number[]
+  // The cards the conversation's tools offered (a started script build, a panel draft), kept with it for a tab that missed the live event.
+  cards?: ToolCardPayload[]
   updated_at: string
   // The prompt profile this conversation runs under; absent for one that never chose.
   profile?: string
@@ -250,6 +252,7 @@ export interface LaneSummary {
 }
 
 import type { LifecyclePhase } from './dispatcher'
+import type { ToolCardPayload } from './panels'
 
 // How a chat run ended. `completed` is only an answer that arrived: a run that raised an error is `failed` (the server
 // still sends the completed lifecycle after it) and one the user stopped is `stopped`.

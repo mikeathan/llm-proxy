@@ -20,7 +20,7 @@ function parseOffered(data: unknown): Offered | null {
 function parseCards(data: unknown): ScriptDraftCard[] | null {
   if (!Array.isArray(data)) return null
   return data.filter((c): c is ScriptDraftCard =>
-    isRecord(c) && isText(c.key) && isText(c.conversationId) && isText(c.workspace_id) && parseOffered(c) !== null && (c.added === undefined || typeof c.added === 'boolean'))
+    isRecord(c) && isText(c.key) && isText(c.conversationId) && isText(c.workspace_id) && parseOffered(c) !== null && (c.added === undefined || typeof c.added === 'boolean') && (c.scriptId === undefined || isText(c.scriptId)))
 }
 
 const parseKeys = (data: unknown): string[] | null => (Array.isArray(data) ? data.filter(isText) : null)
@@ -47,9 +47,11 @@ export function useScriptDrafts(currentConversationId: Readonly<Ref<string | nul
     cards.value = cards.value.filter((c) => c.key !== key)
   }
 
-  function markAdded(key: string): void {
+  function markAdded(key: string, scriptId?: string): void {
     const card = cards.value.find((c) => c.key === key)
-    if (card) card.added = true
+    if (!card) return
+    card.added = true
+    if (scriptId) card.scriptId = scriptId
   }
 
   const visible = computed(() => cards.value.filter((c) => c.conversationId === currentConversationId.value))
