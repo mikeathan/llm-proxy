@@ -59,6 +59,9 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 			},
 			Reads: []sources.Read{{Name: "state", Path: "/c/{auth:user_id}/r?from={epoch:-1h}"}},
 		}},
+		"scripts": []scriptSide{{ID: "top_five", Title: "Top five", Request: "Rank the 5 most played", Source: "jellyfin", Read: "playcounts",
+			Code: "return input.items.slice(0, 5)", Paths: json.RawMessage(`{"items":["Name","UserData.PlayCount"]}`)}},
+		"removed_scripts": []scriptSide{{ID: "old", Title: "Old", Request: "r", Source: "plex", Read: "series", Code: "return input", Paths: json.RawMessage(`{"a":1}`)}},
 		"panels": []panels.Panel{{
 			ID: "garden", Title: "Garden", Every: 60, Manual: true, Pieces: []panels.Piece{{
 				Kind: panels.KindTable, Title: "All", Tool: "mcp__nh__query", Args: json.RawMessage(`{"a":1,"b":["x"]}`),
@@ -88,6 +91,8 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 		Sources    []sources.Source   `json:"http_sources"`
 		Panels     []panels.Panel     `json:"panels"`
 		Watches    []valuewatch.Watch `json:"value_watches"`
+		Scripts    []scriptSide       `json:"scripts"`
+		Shelf      []scriptSide       `json:"removed_scripts"`
 	}
 	var want, got stackSide
 	if err := json.Unmarshal(in, &want); err != nil {
@@ -106,6 +111,7 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 		auths = append(auths, src.Auth)
 	}
 	assertEveryFieldSet(t, want.Sources)
+	assertEveryFieldSet(t, want.Scripts)
 	assertEveryFieldSet(t, auths)
 	signIn := *want.Sources[len(want.Sources)-1].SignIn
 	assertEveryFieldSet(t, []sources.SignIn{signIn})
@@ -113,6 +119,17 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 	assertEveryFieldSet(t, signIn.Values)
 	assertEveryFieldSet(t, signIn.Steps[0].Results)
 	assertEveryFieldSet(t, signIn.Steps[0].Errors)
+}
+
+// scriptSide mirrors the stack's saved script (unexported there), field for field: a field the stack adds must be added here and in the core's copy.
+type scriptSide struct {
+	ID      string          `json:"id"`
+	Title   string          `json:"title"`
+	Request string          `json:"request"`
+	Source  string          `json:"source"`
+	Read    string          `json:"read"`
+	Code    string          `json:"code"`
+	Paths   json.RawMessage `json:"paths"`
 }
 
 // assertEveryFieldSet fails for each field of T that no item of the list sets.

@@ -524,7 +524,15 @@ func (s *Stack) persistScripts(ctx context.Context, list, shelf []savedScript) e
 	if err != nil {
 		return err
 	}
-	return s.w.config.Save(ctx, doc)
+	if err := s.w.config.Save(ctx, doc); err != nil {
+		return err
+	}
+	// A core whose settings shape lacks a field drops it without an error (that is how every saved script once vanished): read it back.
+	back := s.w.settings(ctx)
+	if !slices.EqualFunc(back.Scripts, list, func(a, b savedScript) bool { return a.ID == b.ID }) || len(back.RemovedScripts) != len(shelf) {
+		return errors.New("the settings did not keep the scripts")
+	}
+	return nil
 }
 
 // freeScriptID is a tool-name-safe id from the title that no saved script has: letters, digits and underscores, with a number when taken.

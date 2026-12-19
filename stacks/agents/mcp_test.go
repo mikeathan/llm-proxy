@@ -18,10 +18,12 @@ import (
 
 // mcpHost is a host whose settings really save, whose vault seals with a visible prefix, and whose HTTP port is a plain client.
 type mcpHost struct {
-	mu       sync.Mutex
-	settings map[string]json.RawMessage
-	logged   []string
-	files    map[string][]byte
+	mu sync.Mutex
+	// dropScripts makes Save forget the scripts, as a core whose settings shape lacks the field does.
+	dropScripts bool
+	settings    map[string]json.RawMessage
+	logged      []string
+	files       map[string][]byte
 }
 
 func newMCPHost() *mcpHost {
@@ -64,6 +66,9 @@ func (c mcpConfig) Save(_ context.Context, doc json.RawMessage) error {
 	}
 	c.m.mu.Lock()
 	for k, v := range over {
+		if c.m.dropScripts && (k == "scripts" || k == "removed_scripts") {
+			continue
+		}
 		c.m.settings[k] = v
 	}
 	c.m.mu.Unlock()

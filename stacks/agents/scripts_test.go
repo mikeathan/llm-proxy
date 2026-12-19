@@ -197,6 +197,17 @@ func TestScriptsSave_StoresAReadyBuildAndOffersItToPanelsNeverToAChat(t *testing
 	}
 }
 
+func TestScriptsSave_FailsLoudlyWhenTheCoreDropsTheScripts(t *testing.T) {
+	s, h, _ := startedWithScript(t)
+	h.mu.Lock()
+	h.dropScripts = true
+	h.mu.Unlock()
+	status, out := saveScript(t, s)
+	if status != http.StatusInternalServerError {
+		t.Fatalf("a save the core did not keep must not say it worked: %d %v", status, out)
+	}
+}
+
 func TestScriptsSave_ChecksEverythingBeforeItTakesTheBuild(t *testing.T) {
 	s, _, fs := startedWithScript(t)
 	for name, body := range map[string]string{
