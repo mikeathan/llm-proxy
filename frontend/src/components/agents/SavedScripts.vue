@@ -55,9 +55,10 @@ async function remove(s: ScriptView) {
   busy.value = true
   try {
     await ScriptsService.remove(s.id)
-    toast.success(`Removed the script ${s.title}.`)
+    toast.success(`Removed the script ${s.title}, and the panels that showed only it.`)
     confirming.value = ""
-    await load()
+    // The panels that read only this script went with it: every list on the page (this one, Panels, Recent changes) reads itself again.
+    refresh.bump()
   } catch (e) {
     toast.error(errorMessage(e, "The script was not removed."))
   } finally {
@@ -87,6 +88,7 @@ async function remove(s: ScriptView) {
           <template v-else>
             <BaseButton variant="danger" size="sm" class-name="min-h-11" :disabled="busy" data-test="saved-script-confirm" @click="remove(s)">Remove it</BaseButton>
             <BaseButton variant="ghost" size="sm" class-name="min-h-11" :disabled="busy" @click="confirming = ''">Keep it</BaseButton>
+            <span class="self-center text-muted" data-test="saved-script-confirm-note">Panels that show only this script are removed with it.</span>
           </template>
         </div>
         <p v-if="draftProblem[s.id]" class="m-0 text-state-error" role="alert" data-test="saved-script-panel-error">{{ draftProblem[s.id] }}</p>

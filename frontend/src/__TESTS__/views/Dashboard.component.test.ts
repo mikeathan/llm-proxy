@@ -8,6 +8,8 @@ import type { DashboardCardDef, DashboardLayout } from '../../types/dashboard'
 const service = vi.hoisted(() => ({ layout: vi.fn(), save: vi.fn(), reset: vi.fn() }))
 vi.mock('../../services/dashboard/dashboardService', () => ({ DashboardService: service }))
 const stacksService = vi.hoisted(() => ({ list: vi.fn() }))
+const panelsService = vi.hoisted(() => ({ list: vi.fn() }))
+vi.mock('../../services/agents/panelsService', () => ({ PanelsService: panelsService }))
 vi.mock('../../services/stacks/stacksService', () => ({ StacksService: stacksService }))
 // The Newsroom's dots read two counts; each test sets them.
 const counts = vi.hoisted(() => ({ alerts: vi.fn(), latest: vi.fn() }))
@@ -60,6 +62,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
   service.layout.mockResolvedValue({ boards: [] })
   service.save.mockImplementation(async (l: DashboardLayout) => l)
+  panelsService.list.mockRejectedValue(new Error('not read')) // each test that needs the panels says what they are
   service.reset.mockResolvedValue({ boards: [] })
   stacksService.list.mockResolvedValue([
     { id: 'network', title: 'Network', purpose: '', on: 3, total: 5, stopped: 0, blocked: 0 },
@@ -385,6 +388,31 @@ describe('DashboardView', () => {
       expect(tab.text()).toMatch(/brief.*3 unread alerts/i)
     })
   })
+  describe('the cards of panels that are gone', () => {
+    const board = { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'panel-gone', cols: 4, rows: 1 }, { id: 'panel-kept', cols: 4, rows: 1 }] }] }
+    const saved = () => service.save.mock.calls.map((c) => (c[0] as DashboardLayout).boards[0]!.cards.map((k) => k.id))
+
+    it('are taken off the boards once the panels have been read, and the others stay', async () => {
+      service.layout.mockResolvedValue(board)
+      panelsService.list.mockResolvedValue({ enabled: true, panels: [{ id: 'kept', title: 'Kept', pieces: [] }], tools: [] })
+      await open()
+      expect(saved()[saved().length - 1]).toEqual(['host-health', 'panel-kept'])
+    })
+
+    it('go in one saved edit, however many there are', async () => {
+      service.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'panel-a', cols: 4, rows: 1 }, { id: 'panel-b', cols: 4, rows: 1 }] }] })
+      panelsService.list.mockResolvedValue({ enabled: true, panels: [], tools: [] })
+      await open()
+      expect(saved()).toEqual([['host-health']])
+    })
+
+    it('stay when the panels could not be read: an unread list says nothing about which panels are gone', async () => {
+      service.layout.mockResolvedValue(board)
+      await open()
+      expect(service.save).not.toHaveBeenCalled()
+    })
+  })
+
 })
 
 function saved(call: number) {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { useAgentsRefresh } from '../../../composables/agents/useAgentsRefresh'
 import SavedScripts from '../../../components/agents/SavedScripts.vue'
 
 const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), panel: vi.fn() }))
@@ -65,10 +66,15 @@ describe('SavedScripts', () => {
     const w = await mountList()
     await w.get('[data-test="saved-script-remove"]').trigger('click')
     expect(scripts.remove).not.toHaveBeenCalled()
+    expect(w.get('[data-test="saved-script-confirm-note"]').text()).toContain('Panels that show only this script are removed with it')
+    const before = useAgentsRefresh().tick.value
     await w.get('[data-test="saved-script-confirm"]').trigger('click')
     await flushPromises()
     expect(scripts.remove).toHaveBeenCalledWith('sum')
     expect(w.find('[data-test="saved-scripts"]').exists()).toBe(false)
+    // The Panels list and Recent changes read themselves again off the same signal, so a removed panel is not left listed.
+    expect(useAgentsRefresh().tick.value).toBeGreaterThan(before)
+    expect(toast.success.mock.calls[0]![0]).toContain('the panels that showed only it')
   })
 })
 

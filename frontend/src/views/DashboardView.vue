@@ -12,7 +12,7 @@ import DashboardStackChrome from "../components/dashboard/DashboardStackChrome.v
 import DashboardStackToolbar from "../components/dashboard/DashboardStackToolbar.vue"
 import { CARD_DEFS, CARD_DEFS_BY_ID, KNOWN_CARD_IDS } from "../components/dashboard/cardRegistry"
 import { PANEL_FALLBACK_TITLE, panelCardDef, usePanelCards } from "../composables/panels/usePanelCards"
-import { isPanelCard, panelIdOf } from "../domain/panels"
+import { isPanelCard, panelCardId, panelIdOf } from "../domain/panels"
 import { canvasCardDef } from "../composables/canvas/useCanvasCards"
 import { canvasPinCount } from "../composables/canvas/usePinCanvas"
 import { useEnabledStacks } from "../composables/stacks/useEnabledStacks"
@@ -32,8 +32,9 @@ import type { DashboardCardDef } from "../types/dashboard"
 const route = useRoute()
 const stacks = useEnabledStacks()
 const panelCards = usePanelCards()
-// The shipped cards and the owner's panels. A panel card on a board whose panel the list does not have (not read yet, or removed) still gets an entry,
-// so it draws and says so itself instead of vanishing.
+// The shipped cards and the owner's panels. A panel card on a board whose panel the list does not have (not read yet, or a removal the page has not
+// caught up with) still gets an entry for as long as it is on the board, so it draws and says so itself instead of vanishing mid-load; once the list has
+// been read, such a card is taken off the board (dropCardsOfGonePanels).
 const defs = computed(() => {
   const all = new Map(CARD_DEFS_BY_ID)
   for (const def of panelCards.defs()) all.set(def.id, def)
@@ -48,7 +49,7 @@ const defs = computed(() => {
 })
 const d = useDashboard(KNOWN_CARD_IDS, stacks.on, () => defs.value)
 // A panel card deletes its panel from its own settings: its card then leaves every board, and the list of panels is read again.
-provide(DASHBOARD_PANEL_ACTIONS, { removeEverywhere: (cardId) => d.removeEverywhere(cardId), reloadPanels: panelCards.load })
+provide(DASHBOARD_PANEL_ACTIONS, { removeEverywhere: (cardId) => d.removeEverywhere(cardId), reloadPanels: async () => { await panelCards.load() } })
 // A card or board of a stack with nothing switched on is not offered (one already on a board stays, and says it is off itself).
 const offeredCards = computed(() => cardsToOffer([...CARD_DEFS, ...panelCards.defs()], stacks.on.value))
 const onBoard = computed(() => new Set(d.board.value?.cards.map((c) => c.id)))
@@ -104,9 +105,18 @@ function addCard(def: DashboardCardDef) {
 }
 
 onMounted(async () => {
-  await Promise.all([d.load(), stacks.load(), panelCards.load()])
+  const [, , panelsRead] = await Promise.all([d.load(), stacks.load(), panelCards.load()])
+  if (panelsRead) dropCardsOfGonePanels()
   openFromAddress()
 })
+// A panel can go without its card being used (its script was removed, or it was deleted from the Panels page or the chat); the card would stay on the
+// board saying "This panel was deleted". Once the list of panels has been read, a card of a panel that is not in it is taken off every board.
+function dropCardsOfGonePanels() {
+  const have = new Set(panelCards.panels.value.map((p) => panelCardId(p.id)))
+  const gone = new Set<string>()
+  for (const b of d.layout.value?.boards ?? []) for (const c of b.cards) if (isPanelCard(c.id) && !have.has(c.id)) gone.add(c.id)
+  d.removeAllEverywhere([...gone])
+}
 watch(() => route.query.board, openFromAddress)
 // A canvas pinned from the ask panel while this page is open: read the layout again, or the next move or resize would save the old one over it.
 watch(canvasPinCount, () => void d.load())

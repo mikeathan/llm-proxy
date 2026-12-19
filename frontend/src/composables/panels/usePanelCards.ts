@@ -35,11 +35,14 @@ const panels = ref<PanelDef[]>([])
  * draw (each reads its own data), only the catalogue cannot offer them.
  */
 export function usePanelCards() {
-  async function load(): Promise<void> {
+  /** True when the list was read: only then does a panel missing from it mean it is gone. */
+  async function load(): Promise<boolean> {
     try {
       panels.value = (await PanelsService.list()).panels ?? []
+      return true
     } catch {
       // The placed cards still show; the catalogue just has no panels to offer.
+      return false
     }
   }
   const defs = (): DashboardCardDef[] => panels.value.map(panelCardDef)
