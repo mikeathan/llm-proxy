@@ -23,6 +23,22 @@ type AgentsConfig struct {
 	Panels    []PanelSetting `yaml:"panels,omitempty" json:"panels"`
 	// ValueWatches are the lines the owner drew over a number a source's read picks (ADR-0110). Same rule as MCPServers.
 	ValueWatches []ValueWatchSetting `yaml:"value_watches,omitempty" json:"value_watches"`
+	// Scripts are the model-built transforms the owner saved over a source's answer (ADR-0152), and RemovedScripts is the shelf of the last few
+	// the owner removed. Same rule as MCPServers: without these fields every save of a script was dropped here, unseen.
+	Scripts        []ScriptSetting `yaml:"scripts,omitempty" json:"scripts"`
+	RemovedScripts []ScriptSetting `yaml:"removed_scripts,omitempty" json:"removed_scripts"`
+}
+
+// ScriptSetting is one saved script as the Agents stack keeps it. Paths is the recorded shape of the data the script was built on (any JSON),
+// kept as a generic value so the YAML file holds it as plain structure; Code is the builder's text, run only by the core.
+type ScriptSetting struct {
+	ID      string `yaml:"id" json:"id"`
+	Title   string `yaml:"title" json:"title"`
+	Request string `yaml:"request" json:"request"`
+	Source  string `yaml:"source" json:"source"`
+	Read    string `yaml:"read" json:"read"`
+	Code    string `yaml:"code" json:"code"`
+	Paths   any    `yaml:"paths,omitempty" json:"paths"`
 }
 
 // ValueWatchSetting is one value watch as the Agents stack keeps it: which read and picked value, the line and how often.

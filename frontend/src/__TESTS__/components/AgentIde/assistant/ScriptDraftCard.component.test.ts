@@ -84,7 +84,7 @@ describe('ScriptDraftCard', () => {
   it('shows the result and the fixed chips, and the script only as escaped text behind a button', async () => {
     scripts.build.mockResolvedValue(ready)
     const w = await mountCard()
-    expect(w.get('[data-test="script-draft-chips"]').text()).toContain('No internet')
+    expect(w.find('[data-test="script-draft-chips"]').exists()).toBe(false)
     expect(w.get('[data-test="script-draft-result"]').text()).toContain('"total": 3')
     expect(w.find('[data-test="script-draft-code"]').exists()).toBe(false)
     await w.get('[data-test="script-draft-toggle"]').trigger('click')

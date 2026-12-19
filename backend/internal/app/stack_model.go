@@ -75,11 +75,14 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	}
 	// What a failed call reports too: the port logs the class of every call, and an empty answer made every failure read "cloud".
 	failed := stackport.ModelAnswer{Local: s.modelIsLocal(model)}
-	if lim.progress != nil && failed.Local {
-		lim.progress(scriptbuild.Update{Loading: true})
+	// Loading is reported only when the model is really starting (ErrModelStarting), so a model that is already loaded never shows as loading.
+	onStarting := func() {
+		if lim.progress != nil {
+			lim.progress(scriptbuild.Update{Loading: true})
+		}
 	}
 	client, err := proxy.WaitForClient(ctx, func() (proxy.Client, error) { return s.GetClientForModel(ctx, model) }, proxy.ModelWait{
-		ModelName: model, PollInterval: models.ModelStartPollInterval, Timeout: models.ModelStartWaitTimeout,
+		ModelName: model, PollInterval: models.ModelStartPollInterval, Timeout: models.ModelStartWaitTimeout, OnStarting: onStarting,
 	})
 	if err != nil {
 		return failed, err

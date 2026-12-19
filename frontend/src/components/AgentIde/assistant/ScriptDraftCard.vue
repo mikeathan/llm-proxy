@@ -150,7 +150,7 @@ async function add() {
     </template>
 
     <template v-else-if="added">
-      <p class="m-0 text-secondary" data-test="script-draft-added">Added. Ask the assistant to show it in a panel, or manage it under Agents, Tools, Panels.</p>
+      <p class="m-0 text-secondary" data-test="script-draft-added">Added to your scripts.</p>
       <div class="flex flex-wrap gap-2">
         <BaseButton variant="primary" size="sm" class-name="min-h-11" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="emit('dismiss')">Close</BaseButton>
@@ -169,9 +169,8 @@ async function add() {
     </template>
 
     <template v-else-if="state === 'ready'">
-      <p class="m-0 text-[length:var(--text-small)] text-secondary" data-test="script-draft-chips">No internet · No files · No secrets · Sees only the shape of the data</p>
       <div v-if="resultText" class="flex flex-col gap-1">
-        <p class="m-0 text-[length:var(--text-small)] text-muted">What it gives on your data now:</p>
+        <p class="m-0 text-[length:var(--text-small)] text-muted">Result on your data:</p>
         <pre class="script-pre" data-test="script-draft-result">{{ resultText }}</pre>
       </div>
       <button type="button" class="self-start text-left text-[length:var(--text-small)] text-accent underline" data-test="script-draft-toggle" :aria-expanded="showCode" @click="showCode = !showCode">{{ showCode ? "Hide the script" : "Show the script" }}</button>
