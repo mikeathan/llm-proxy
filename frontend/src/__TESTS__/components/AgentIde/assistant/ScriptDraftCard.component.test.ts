@@ -4,7 +4,7 @@ import ScriptDraftCard from '../../../../components/AgentIde/assistant/ScriptDra
 import { HttpError } from '../../../../services/httpClient'
 import type { ScriptDraftCard as Card } from '../../../../types/agentHousekeeping'
 
-const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn() }))
+const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), restore: vi.fn() }))
 vi.mock('../../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
 const push = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
@@ -88,5 +88,31 @@ describe('ScriptDraftCard', () => {
     await flushPromises()
     expect(w.get('[data-test="script-draft-error"]').text()).toContain('at most 12')
     expect(w.find('[data-test="script-draft-add"]').exists()).toBe(true)
+  })
+
+  it('says an added script was removed and adds it back as it was', async () => {
+    scripts.list.mockResolvedValue({ enabled: true, scripts: [], max: 12 })
+    scripts.restore.mockResolvedValue({ id: 'sum_of_values_2' })
+    const w = await mountCard(card({ added: true, scriptId: 'sum_of_values' }))
+    expect(scripts.build).not.toHaveBeenCalled()
+    expect(w.get('[data-test="script-draft-removed"]').text()).toContain('Removed from your scripts')
+    await w.get('[data-test="script-draft-add-again"]').trigger('click')
+    await flushPromises()
+    expect(scripts.restore).toHaveBeenCalledWith('sum_of_values')
+    expect(w.emitted('added')?.[0]).toEqual(['sum_of_values_2'])
+    expect(w.find('[data-test="script-draft-removed"]').exists()).toBe(false)
+  })
+
+  it('shows an added script that is still saved as added, and keeps the id it was saved under', async () => {
+    scripts.list.mockResolvedValue({ enabled: true, scripts: [{ id: 'sum_of_values' }], max: 12 })
+    const w = await mountCard(card({ added: true, scriptId: 'sum_of_values' }))
+    expect(w.find('[data-test="script-draft-removed"]').exists()).toBe(false)
+    expect(w.find('[data-test="script-draft-added"]').exists()).toBe(true)
+    scripts.build.mockResolvedValue(ready)
+    scripts.save.mockResolvedValue({ id: 'sum_of_values' })
+    const fresh = await mountCard()
+    await fresh.get('[data-test="script-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(fresh.emitted('added')?.[0]).toEqual(['sum_of_values'])
   })
 })

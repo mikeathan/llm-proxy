@@ -12,7 +12,7 @@ import type { ScriptBuildView, ScriptDraftCard } from "../../../types/agentHouse
 // long it has run, survives a reload, and can be stopped. The assistant never writes the code and never sees the data. Everything shown from the
 // build (the script, its dry-run result, the failure) is the core's own words, drawn as text. Adding it is the owner's press; the assistant cannot.
 const props = defineProps<{ card: ScriptDraftCard }>()
-const emit = defineEmits<{ dismiss: []; added: [] }>()
+const emit = defineEmits<{ dismiss: []; added: [scriptId: string] }>()
 
 const POLL_MS = 3000
 const GONE = "This build is no longer kept: ask the assistant again."
@@ -23,6 +23,8 @@ const gone = ref(false)
 const title = ref(props.card.request.slice(0, 60))
 const saving = ref(false)
 const addedHere = ref(false)
+const removed = ref(false)
+const scriptId = ref(props.card.scriptId ?? "")
 const showCode = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
@@ -30,6 +32,7 @@ let stopped = false
 const state = computed(() => (gone.value ? "gone" : (build.value?.state ?? "waiting")))
 const added = computed(() => addedHere.value || !!props.card.added)
 const label = computed(() => {
+  if (added.value && removed.value) return "Script · removed"
   if (added.value) return "Script added"
   return { waiting: "Script · waiting for the model", building: "Script · building", ready: "Script · ready, not added yet", failed: "Script · not built", gone: "Script · build forgotten" }[state.value]
 })
@@ -52,7 +55,21 @@ async function poll() {
   if (!stopped && (running.value || problem.value)) timer = setTimeout(poll, POLL_MS)
 }
 
-onMounted(() => void poll())
+// An added script the owner has since removed is shown as such, with a button that puts it back (the core keeps the last few removed ones).
+async function checkStillSaved() {
+  if (!scriptId.value) return
+  try {
+    const saved = await ScriptsService.list()
+    removed.value = !saved.scripts.some((s) => s.id === scriptId.value)
+  } catch {
+    removed.value = false
+  }
+}
+
+onMounted(() => {
+  if (added.value) void checkStillSaved()
+  else void poll()
+})
 onBeforeUnmount(() => {
   stopped = true
   clearTimeout(timer)
@@ -68,13 +85,29 @@ async function cancel() {
   }
 }
 
+async function addAgain() {
+  saving.value = true
+  problem.value = ""
+  try {
+    const saved = await ScriptsService.restore(scriptId.value)
+    scriptId.value = saved.id
+    removed.value = false
+    emit("added", saved.id)
+  } catch (e) {
+    problem.value = e instanceof HttpError && e.status === 404 ? "This script is no longer kept: ask the assistant to build it again." : errorMessage(e, "The script was not added back.")
+  } finally {
+    saving.value = false
+  }
+}
+
 async function add() {
   saving.value = true
   problem.value = ""
   try {
-    await ScriptsService.save({ build: props.card.build, title: title.value, source: props.card.source, read: props.card.read })
+    const saved = await ScriptsService.save({ build: props.card.build, title: title.value, source: props.card.source, read: props.card.read })
     addedHere.value = true
-    emit("added")
+    scriptId.value = saved?.id ?? ""
+    emit("added", scriptId.value)
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) gone.value = true
     else problem.value = errorMessage(e, "The script was not added.")
@@ -90,7 +123,16 @@ async function add() {
     <p class="m-0 text-[length:var(--text-body)] font-semibold text-primary break-words" data-test="script-draft-request">{{ card.request }}</p>
     <p class="m-0 break-all font-mono text-[length:var(--text-micro)] text-muted">{{ card.source }} · {{ card.read }}</p>
 
-    <template v-if="added">
+    <template v-if="added && removed">
+      <p class="m-0 text-secondary" data-test="script-draft-removed">Removed from your scripts. You can add it back as it was.</p>
+      <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
+      <div class="flex flex-wrap gap-2">
+        <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="saving" data-test="script-draft-add-again" @click="addAgain">Add again</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="emit('dismiss')">Close</BaseButton>
+      </div>
+    </template>
+
+    <template v-else-if="added">
       <p class="m-0 text-secondary" data-test="script-draft-added">Added. Ask the assistant to show it in a panel, or manage it under Agents, Tools, Panels.</p>
       <div class="flex flex-wrap gap-2">
         <BaseButton variant="primary" size="sm" class-name="min-h-11" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>

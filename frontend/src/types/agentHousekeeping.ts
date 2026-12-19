@@ -151,4 +151,6 @@ export interface ScriptDraftCard {
   source: string
   read: string
   added?: boolean
+  /** The id the script was saved under, so the card can tell when it was removed and add it back. */
+  scriptId?: string
 }

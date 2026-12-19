@@ -102,6 +102,8 @@ type settings struct {
 	ValueWatches []valuewatch.Watch `json:"value_watches"`
 	// Scripts are the model-built transforms the owner saved over a source's answer (ADR-0152); they run with the HTTP sources and stop with them.
 	Scripts []savedScript `json:"scripts"`
+	// RemovedScripts is the shelf of the last few scripts the owner removed, so the assistant's card can add one back without a new build.
+	RemovedScripts []savedScript `json:"removed_scripts"`
 }
 
 // watch is the agent security record and its alerts.

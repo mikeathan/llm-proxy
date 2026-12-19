@@ -389,6 +389,27 @@ func (s *conversationService) setupRun(ctx context.Context, sessionID, workspace
 	return
 }
 
+// keepToolCard keeps a card a tool offered on the session, once, and only the newest models.MaxSessionCards: the live event reaches only a browser
+// whose stream is open at that moment, and the session is what every later reader has.
+func keepToolCard(session *models.AssistantSession, ev assistant.AgentEvent) {
+	if ev.Type != assistant.EventToolCard {
+		return
+	}
+	p, ok := ev.Payload.(assistant.ToolCardPayload)
+	if !ok || p.Kind == "" {
+		return
+	}
+	for _, c := range session.Cards {
+		if c.Kind == p.Kind && string(c.Data) == string(p.Data) {
+			return
+		}
+	}
+	session.Cards = append(session.Cards, models.SessionCard{Kind: p.Kind, Data: p.Data, WorkspaceID: p.WorkspaceID})
+	if over := len(session.Cards) - models.MaxSessionCards; over > 0 {
+		session.Cards = append([]models.SessionCard(nil), session.Cards[over:]...)
+	}
+}
+
 func (s *conversationService) buildObserver(baseHistory []proxy.Message, session *models.AssistantSession, workspaceID string, events assistant.EventPublisher, recorder assistant.EventRecorder, log logging.Logger) (assistant.Observer, func() []assistant.AgentEvent) {
 	var collectedEvents []assistant.AgentEvent
 	sessionStep := 0
@@ -402,6 +423,7 @@ func (s *conversationService) buildObserver(baseHistory []proxy.Message, session
 			collectedEvents = collectedEvents[:n-1]
 		}
 		collectedEvents = append(collectedEvents, ev)
+		keepToolCard(session, ev)
 		events.Publish(workspaceID, ev)
 		if recorder != nil {
 			if recErr := recorder.Write(ev); recErr != nil {

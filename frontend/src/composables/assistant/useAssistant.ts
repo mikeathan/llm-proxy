@@ -129,6 +129,15 @@ export function useAssistant() {
   // What to do next after a capability chat, as chips under the last answer (see useNextSteps).
   const nextSteps = useNextSteps(currentSessionId)
 
+  // Each card kind takes only its own; the live event and the cards kept on a loaded session go the same way, and a card already held is not stacked again.
+  function offerToolCard(conversationId: string, payload: ToolCardPayload): void {
+    panelDrafts.offer(conversationId, payload)
+    sourceDrafts.offer(conversationId, payload)
+    watchDrafts.offer(conversationId, payload)
+    boardDrafts.offer(conversationId, payload)
+    scriptDrafts.offer(conversationId, payload)
+  }
+
   const sse = useAssistantSSE(
     () => activeWorkspaceId.value || '',
     (ev) => {
@@ -151,13 +160,7 @@ export function useAssistant() {
         return
       }
       if (ev.type === 'tool_card') {
-        if (currentSessionId.value) {
-          panelDrafts.offer(currentSessionId.value, ev.payload as ToolCardPayload)
-          sourceDrafts.offer(currentSessionId.value, ev.payload as ToolCardPayload)
-          watchDrafts.offer(currentSessionId.value, ev.payload as ToolCardPayload)
-          boardDrafts.offer(currentSessionId.value, ev.payload as ToolCardPayload)
-          scriptDrafts.offer(currentSessionId.value, ev.payload as ToolCardPayload)
-        }
+        if (currentSessionId.value) offerToolCard(currentSessionId.value, ev.payload as ToolCardPayload)
         return
       }
       if (ev.type === 'next_steps') {
@@ -347,6 +350,8 @@ export function useAssistant() {
       // would hide the already-loaded answer. The running-session branch
       // returns before here, so live SSE still owns phase for in-flight runs.
       phase.value = 'done'
+      // The cards the conversation's tools offered, kept with it: a tab that missed the live event (stalled, backgrounded) still gets them.
+      for (const card of session.cards ?? []) offerToolCard(session.id, card)
       // Apply every cancelled turn's marker so all of them are shown as
       // "Response interrupted" in the UI.  Older sessions may still have
       // the legacy metadata keys; honour them as a fallback.

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -1802,5 +1803,32 @@ func TestConversationService_Execute_MemoryBlockIsFrozenPerConversation(t *testi
 	saved, err := pm.ReadSession("ws-1", id)
 	if err != nil || saved.Memory == nil || !strings.Contains(saved.Memory.Block, "go build") {
 		t.Errorf("the session must keep the snapshot it started with, got %+v (%v)", saved.Memory, err)
+	}
+}
+
+// A card a tool offered (a started script build, a panel draft) is kept on the session when it is offered, so a browser whose live stream was stalled
+// or closed at that moment still finds it when the session is read; the same card sent again is kept once.
+func TestBuildObserver_KeepsToolCardsOnTheSession(t *testing.T) {
+	svc := &conversationService{deps: newMockConvDeps(), persistence: newTestPersistence(t)}
+	session := &models.AssistantSession{ID: "conv-cards", WorkspaceID: "ws-cards"}
+	obs, _ := svc.buildObserver(nil, session, "ws-cards", &mockEventPublisher{}, nil, logging.NewNopLogger())
+
+	card := assistant.ToolCardPayload{Kind: "script_draft", Data: json.RawMessage(`{"build":"b1"}`), WorkspaceID: "ws-cards"}
+	obs(assistant.AgentEvent{Type: assistant.EventToolCard, Payload: card})
+	obs(assistant.AgentEvent{Type: assistant.EventToolCard, Payload: card})
+	obs(assistant.AgentEvent{Type: assistant.EventToolResult, Payload: map[string]any{"id": "t1", "result": "r"}})
+
+	persisted, err := svc.persistence.ReadSession("ws-cards", "conv-cards")
+	if err != nil || persisted == nil {
+		t.Fatalf("read: %v %v", persisted, err)
+	}
+	if len(persisted.Cards) != 1 || persisted.Cards[0].Kind != "script_draft" || string(persisted.Cards[0].Data) != `{"build":"b1"}` {
+		t.Fatalf("want one kept script_draft card, got %+v", persisted.Cards)
+	}
+	for i := 0; i < models.MaxSessionCards+5; i++ {
+		obs(assistant.AgentEvent{Type: assistant.EventToolCard, Payload: assistant.ToolCardPayload{Kind: "k", Data: json.RawMessage(fmt.Sprintf(`{"n":%d}`, i))}})
+	}
+	if len(session.Cards) != models.MaxSessionCards {
+		t.Errorf("a session keeps at most %d cards, has %d", models.MaxSessionCards, len(session.Cards))
 	}
 }

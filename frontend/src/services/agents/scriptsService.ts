@@ -9,5 +9,6 @@ export const ScriptsService = {
   build: (id: string): Promise<ScriptBuildView> => get<ScriptBuildView>(`${API_ENDPOINTS.scriptsBuild}?id=${encodeURIComponent(id)}`),
   cancel: (id: string): Promise<void> => post<void>(API_ENDPOINTS.scriptsBuildCancel, { id }),
   save: (input: { build: string; title: string; source: string; read: string }): Promise<ScriptView> => post<ScriptView>(API_ENDPOINTS.scripts, input),
+  restore: (id: string): Promise<ScriptView> => post<ScriptView>(API_ENDPOINTS.scriptsRestore, { id }),
   remove: (id: string): Promise<void> => del<void>(`${API_ENDPOINTS.scripts}?id=${encodeURIComponent(id)}`),
 }

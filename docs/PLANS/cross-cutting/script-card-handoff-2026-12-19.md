@@ -1,0 +1,45 @@
+---
+status: partial
+date: 2026-12-19
+last_reviewed: 2026-12-19
+related_specs: [SPEC-008]
+related_plans: []
+evidence: Branch claude/script-card-kept-with-chat; checks listed below were run 2026-12-19. Live findings are in docs/learnings/platform.md (2026-12-19 entries).
+---
+
+# Script build card: handoff
+
+**Status: partial.** Branch `claude/script-card-kept-with-chat`, on top of `main` (`db43ebd5`). Pushed with the pull request; merge order does not matter.
+
+## Built
+
+- A card a tool offers is kept on the session (`AssistantSession.Cards`, newest 20) and shown again when the conversation is loaded
+  (`keepToolCard`, `loadSession`): a tab that missed the live event no longer loses it.
+- A removed script goes on a shelf (`removed_scripts`, newest 12) and the card's "Add again" puts it back with its code
+  (`POST /admin/api/scripts/restore`); the card says "Removed from your scripts" when an added script is gone.
+- `propose_script_source` refuses a missing or wrong read with the source's read names.
+
+## Checks run
+
+Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`; frontend `npm test`, `npm run build`;
+`scripts/check-agent-harness.sh`. **Not run:** `npm run test:visual`, a real phone run on the deployed build, the page-outage retry.
+
+## Left, in order
+
+1. **"Add to Home" at the end of a run.** When a build is ready (or the script is added) offer a panel over the script's answer, from the card.
+   Needs the owner's call: what the panel shows (the build's dry-run result has the shape) and whether it reuses `propose_panel`'s draft card.
+2. **A builder that sees the fields.** The Qwen run asked for a "Size" the jellyfin `items` read does not return, and the build said `cannot`.
+   Tell the builder model which fields the read has, or have `propose_script_source` check the request against them.
+3. **The builder model** is the owner's assistant model (`SelectModels`), so a chat on another model swaps models twice. The owner asked for
+   "what the model is set to" and is open to a cloud model (it sees the request and the shape, never values): nothing to change unless they want it said on the card.
+4. **The unreachable page** (phone, and ssh, while a run is going). Not reproduced from the box: a 0.2 s ping to the router across both model
+   swaps showed no gap. Retry from the phone and note whether ssh and the page drop together and when.
+
+## Traps
+
+- The build is forgotten once saved and after 30 minutes; only the shelf keeps a removed script's code.
+- `tool_card` is not in `eventbus.criticalEvents`: a slow subscriber still drops the live event; the kept card is what makes that safe.
+
+## First file to open
+
+`stacks/agents/scripts.go` (`scriptsRestore`, `proposeScript`), then `frontend/src/components/AgentIde/assistant/ScriptDraftCard.vue`.
