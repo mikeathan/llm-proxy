@@ -36,7 +36,26 @@ const label = computed(() => {
   if (added.value) return "Script added"
   return { waiting: "Script · waiting for the model", building: "Script · building", ready: "Script · ready, not added yet", failed: "Script · not built", gone: "Script · build forgotten" }[state.value]
 })
-const minutes = computed(() => Math.max(0, Math.floor((build.value?.elapsed_seconds ?? 0) / 60)))
+const elapsed = computed(() => {
+  const seconds = Math.max(0, build.value?.elapsed_seconds ?? 0)
+  return seconds >= 60 ? `${Math.floor(seconds / 60)} min so far` : `${seconds} s so far`
+})
+// What the build is doing now, in the core's stages. The counts are characters the model has written, so a long think still shows as movement.
+const STUCK_AFTER_SECONDS = 90
+const stage = computed(() => {
+  const b = build.value
+  const chars = (b?.chars ?? 0).toLocaleString("en-GB")
+  switch (b?.stage) {
+    case "asking": return "Sent to the model; waiting for its first words"
+    case "loading": return "The model is being loaded, which takes 20 to 30 seconds"
+    case "thinking": return `The model is thinking it through: ${chars} characters so far`
+    case "writing": return `The model is writing the script: ${chars} characters so far`
+    case "testing": return "Testing the script on your data now"
+    case "fixing": return "The first script crashed on your data, so the model is writing it again, told where"
+    default: return state.value === "waiting" ? "Waiting for the model to be free" : "Building"
+  }
+})
+const quiet = computed(() => state.value === "building" && (build.value?.idle_seconds ?? 0) >= STUCK_AFTER_SECONDS)
 const resultText = computed(() => (build.value?.result === undefined ? "" : JSON.stringify(build.value.result, null, 2)))
 const running = computed(() => state.value === "waiting" || state.value === "building")
 
@@ -142,8 +161,10 @@ async function add() {
 
     <template v-else-if="running">
       <p class="m-0 text-secondary" data-test="script-draft-progress">
-        {{ state === "waiting" ? "Waiting for the model to be free" : "Building" }}<template v-if="build"> · {{ minutes }} min so far</template>. It usually takes 1 to 4 minutes; you can keep chatting or reload.
+        {{ stage }}<template v-if="build"> · {{ elapsed }}<template v-if="build.try === 2"> · second try</template></template>.
       </p>
+      <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="script-draft-quiet">Nothing has changed for {{ build?.idle_seconds }} s. The model may be stuck: you can stop it and ask again.</p>
+      <p v-else class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-why">A local model thinks before it writes, and is loaded first if another model had the computer. It usually takes 1 to 4 minutes; you can keep chatting or reload.</p>
       <div class="flex flex-wrap gap-2">
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-cancel" @click="cancel">Stop</BaseButton>
       </div>
@@ -169,6 +190,7 @@ async function add() {
 
     <template v-else>
       <p class="m-0 text-state-error" role="alert" data-test="script-draft-failed">{{ state === "gone" ? GONE : (build?.sentence || "The script could not be built.") }}</p>
+      <p v-if="state === 'failed' && build?.detail" class="m-0 text-[length:var(--text-small)]" data-test="script-draft-detail">{{ build.detail }}<template v-if="build.try === 2"> The model was asked once more and it still failed.</template></p>
       <p v-if="state === 'failed' && build?.reason" class="m-0 text-[length:var(--text-small)]" data-test="script-draft-reason">The builder said: {{ build.reason }}</p>
       <p v-if="state === 'failed' && build?.fields?.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-fields">The data holds only: {{ build.fields.join(', ') }}. If the field you need is missing, the source's read has to request it.</p>
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-muted">Ask the assistant again, in other words or for something smaller.</p>

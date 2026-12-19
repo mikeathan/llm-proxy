@@ -193,3 +193,85 @@ func TestBuildArea_ScriptExampleNamesAnHTTPSourceNotAServer(t *testing.T) {
 		t.Errorf("only the HTTP source is named: %v", it.More)
 	}
 }
+
+func jellyfinReads() []Part {
+	return []Part{
+		{Name: "items", About: "Gets items based on a query."},
+		{Name: "system-info", About: "Gets information about the server."},
+		{Name: "movies", About: "All movies, one line each"},
+		{Name: "playcounts", About: "Every movie with the signed-in user's play count and last played date"},
+		{Name: "series", About: "All TV series, one line each; answers Title, Year, Rating, Episodes, Total"},
+		{Name: "episodes", About: "Every episode on the server with its show, season and episode number"},
+		{Name: "sizes", About: "Every movie with its file size in bytes (MediaSources[].Size) and its name, for ranking by size"},
+	}
+}
+
+// The examples come from what the owner's own reads say they hold, name both the read and the source, and are tried best-first: the owner's jellyfin has a
+// sizes read, so the first example ranks by size in it. None asks for a change over time, which a script (one answer, no history) cannot give.
+func TestBuildArea_ScriptExamplesFollowTheOwnersReads(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__jellyfin"] = true, true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Panel: true,
+		Tools: []Part{{Name: "source__jellyfin"}}, Reads: jellyfinReads()}}}
+	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
+	got := says(it.More)
+	if len(got) != maxScriptExamples {
+		t.Fatalf("examples = %d: %v", len(got), got)
+	}
+	if got[0] != "Build a script that ranks the 5 largest by size in the sizes read of jellyfin and shows them as a list" {
+		t.Errorf("the size read should lead: %q", got[0])
+	}
+	joined := strings.Join(got, "|")
+	// The series read gives the episodes idea; the episodes read then adds nothing, because an idea is used once per source.
+	for _, want := range []string{"the playcounts read of jellyfin", "the series read of jellyfin"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("no example for %q in %v", want, got)
+		}
+	}
+	for _, say := range got {
+		if !strings.HasPrefix(say, "Build a script that ") || strings.Contains(say, "readings") || strings.Contains(say, "percent change") {
+			t.Errorf("an example a script cannot answer, or not asking for a script: %q", say)
+		}
+	}
+	if !strings.Contains(it.More[len(it.More)-1].Note, "no earlier answers or history") {
+		t.Errorf("the limit is said beside the last example: %+v", it.More)
+	}
+}
+
+// With no read worth reading from, the fixed sentences fill the line and name the owner's source; and "the last two readings" is never offered.
+func TestBuildArea_ScriptExamplesFallBackToFixedOnes(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true,
+		Tools: []Part{{Name: "source__pihole"}}, Reads: []Part{{Name: "summary"}, {Name: "top", About: "Gets stuff"}}}}}
+	got := says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More)
+	if len(got) != len(scriptFallbacks) {
+		t.Fatalf("examples = %v", got)
+	}
+	for _, say := range got {
+		if !strings.Contains(say, "Pi-hole") || strings.Contains(say, "readings") {
+			t.Errorf("%q", say)
+		}
+	}
+}
+
+// Each source's best idea shows before any source's second, and an idea is never matched inside another word ("displays" is not "plays").
+func TestBuildArea_ScriptExamplesTakeTurnsAcrossSourcesAndMatchWords(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__a"], v["source__b"] = true, true, true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceHTTP, Name: "a", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__a"}}, Reads: []Part{
+			{Name: "disk", About: "free space on each disk"}, {Name: "ui", About: "what the page displays"}, {Name: "weekly", About: "totals of the week"}}},
+		{Kind: ServiceHTTP, Name: "b", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__b"}}, Reads: []Part{
+			{Name: "sleep", About: "the last 7 nights"}}},
+	}}
+	got := says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More)
+	if !strings.Contains(got[0], "disk read of a") || !strings.Contains(got[1], "sleep read of b") || !strings.Contains(got[2], "weekly read of a") {
+		t.Fatalf("not taking turns: %v", got)
+	}
+	for _, say := range got[:3] {
+		if strings.Contains(say, "most played") {
+			t.Errorf("'displays' matched 'plays': %q", say)
+		}
+	}
+}

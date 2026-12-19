@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -26,8 +27,12 @@ const (
 	MaxKept = 8
 	// TTL is how long a build is remembered after it finished.
 	TTL = 30 * time.Minute
-	// BuildTimeout bounds one build, the model's thinking included (the D0 runs took up to about 3.5 minutes on a local model).
+	// BuildTimeout bounds one call to the builder model, its thinking included (the D0 runs took up to about 3.5 minutes on a local model).
 	BuildTimeout = 6 * time.Minute
+	// TotalTimeout bounds a whole build: a first try and, when the script crashes on the real data, one second try with the crash told to the model.
+	TotalTimeout = 10 * time.Minute
+	// maxTries is how many scripts one build may write: the first, and one repair after it crashed on the real data.
+	maxTries = 2
 )
 
 // Errors of Start.
@@ -79,6 +84,52 @@ var sentences = map[Failure]string{
 	FailurePreempted: "A chat needed the model, so the build was stopped. Ask again when you are done chatting.",
 }
 
+// Stage is what a running build is doing now, for the owner to see that it is alive. Each has one fixed sentence in the card.
+type Stage string
+
+// Build stages, in the order a build goes through them; a second try goes back from testing to thinking, through fixing.
+const (
+	// StageWaiting: queued for the model's lane, because a chat or a job holds it.
+	StageWaiting Stage = "waiting"
+	// StageAsking: the build has the model and has sent the question; nothing has come back yet.
+	StageAsking Stage = "asking"
+	// StageLoading: a local model is being started or swapped in, which takes 20 to 30 seconds each way.
+	StageLoading Stage = "loading"
+	// StageThinking: the model is reasoning before it writes.
+	StageThinking Stage = "thinking"
+	// StageWriting: the model is writing the script.
+	StageWriting Stage = "writing"
+	// StageTesting: the script is being run on today's answer in the jail.
+	StageTesting Stage = "testing"
+	// StageFixing: the script crashed on the real data and the model is asked once more, told where.
+	StageFixing Stage = "fixing"
+)
+
+// Update is how far one model call has got: a local model being loaded, or the characters it has written so far as thinking and as answer. Only counts,
+// never the text.
+type Update struct {
+	Loading           bool
+	Reasoning, Answer int
+}
+
+// Progress receives the Updates of a model call. It is called from the call's own goroutine, often, and must be quick.
+type Progress func(Update)
+
+type progressKey struct{}
+
+// WithProgress gives a model call a place to say how far it has got.
+func WithProgress(ctx context.Context, p Progress) context.Context {
+	return context.WithValue(ctx, progressKey{}, p)
+}
+
+// ProgressFrom is the Progress a context carries, or one that ignores everything.
+func ProgressFrom(ctx context.Context) Progress {
+	if p, ok := ctx.Value(progressKey{}).(Progress); ok && p != nil {
+		return p
+	}
+	return func(Update) {}
+}
+
 // Ask is one question to the builder model: a system text and a user text, the answer as text. The composition root gives the owner's chosen model, with
 // no tools, memory or history, its own long timeout and an explicit token budget; ErrNoModel when none is chosen.
 type Ask func(ctx context.Context, system, user string) (string, error)
@@ -96,7 +147,7 @@ type Config struct {
 	Runner scriptsource.Runner
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
-	// Timeout bounds the model's call, counted from when the build was admitted (a wait for the lane does not use it); zero means BuildTimeout.
+	// Timeout bounds the whole build, counted from when it was admitted (a wait for the lane does not use it); zero means TotalTimeout.
 	Timeout time.Duration
 }
 
@@ -108,9 +159,18 @@ type View struct {
 	Sentence string  `json:"sentence,omitempty"`
 	// Reason is the builder's own one-line explanation of a "cannot", cleaned and cut; show it as text only. Fields are the places the data holds a
 	// value (keys, never values), so a missing field is plain to see whatever the model wrote.
-	Reason         string             `json:"reason,omitempty"`
-	Fields         []string           `json:"fields,omitempty"`
-	Request        string             `json:"request"`
+	Reason string   `json:"reason,omitempty"`
+	Fields []string `json:"fields,omitempty"`
+	// Detail says, for a build that failed after writing a script, what happened to it: the error name and the line of the model's own code it was
+	// raised on (never the error's own text), or a fixed sentence. Show it as text only.
+	Detail  string `json:"detail,omitempty"`
+	Request string `json:"request"`
+	// Stage, Chars, IdleSeconds and Try say what a running build is doing: its stage, how many characters the model has written in it (thinking, then
+	// answer), how long since anything changed, and which script it is on (1, or 2 after a crash on the real data).
+	Stage          Stage              `json:"stage,omitempty"`
+	Chars          int                `json:"chars,omitempty"`
+	IdleSeconds    int                `json:"idle_seconds,omitempty"`
+	Try            int                `json:"try,omitempty"`
 	ElapsedSeconds int                `json:"elapsed_seconds"`
 	Code           string             `json:"code,omitempty"`
 	Result         json.RawMessage    `json:"result,omitempty"`
@@ -128,8 +188,10 @@ type build struct {
 	view     View
 	started  time.Time
 	finished time.Time
-	cancel   context.CancelFunc
-	input    json.RawMessage
+	// active is when the build last changed stage or the model last reported progress: it tells a build that is working from one that is stuck.
+	active time.Time
+	cancel context.CancelFunc
+	input  json.RawMessage
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
 	byOwner bool
 }
@@ -150,7 +212,7 @@ func New(cfg Config) *Service {
 		cfg.Now = time.Now
 	}
 	if cfg.Timeout <= 0 {
-		cfg.Timeout = BuildTimeout
+		cfg.Timeout = TotalTimeout
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	return &Service{cfg: cfg, builds: map[string]*build{}, ctx: ctx, stop: stop}
@@ -182,7 +244,8 @@ func (s *Service) Start(request string, input json.RawMessage) (string, error) {
 		return "", err
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	b := &build{view: View{ID: id, State: StateWaiting, Request: request}, started: s.cfg.Now(), cancel: cancel, input: append(json.RawMessage(nil), input...)}
+	now := s.cfg.Now()
+	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...)}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
@@ -204,7 +267,7 @@ func (s *Service) run(ctx context.Context, b *build) {
 	view, failure := s.work(ctx, b)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	view.ID, view.Request = b.view.ID, b.view.Request
+	view.ID, view.Request, view.Try = b.view.ID, b.view.Request, b.view.Try
 	if failure != "" {
 		if ctx.Err() != nil && failure != FailureNoModel && failure != FailurePreempted && failure != FailureTimeout {
 			failure = FailureCancelled // the build's own context ended: the owner cancelled it, or the service is closing
@@ -244,9 +307,11 @@ func (s *Service) work(ctx context.Context, b *build) (View, Failure) {
 	s.mu.Lock()
 	b.view.State = StateBuilding
 	s.mu.Unlock()
+	s.setStage(b, StageAsking)
 	ctx, stop := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer stop()
-	view, failure := s.compose(ctx, request, input)
+	ctx = WithProgress(ctx, func(u Update) { s.progress(b, u) })
+	view, failure := s.compose(ctx, b, request, input)
 	if failure != "" && failure != FailureNoModel && ctx.Err() != nil {
 		failure = s.stopFailure(ctx, b, ctx.Err()) // stopped from outside or out of time, whatever step it was in
 	}
@@ -276,8 +341,8 @@ func cleanReason(r string) string {
 	return r[:end]
 }
 
-// compose is the build itself: shape, builder call, parse, dry run.
-func (s *Service) compose(ctx context.Context, request string, input json.RawMessage) (View, Failure) {
+// compose is the build itself: shape, builder call, parse, dry run, and one repair when the script crashes on the real data.
+func (s *Service) compose(ctx context.Context, b *build, request string, input json.RawMessage) (View, Failure) {
 	paths, err := scriptsource.PathsOf(input)
 	if err != nil {
 		return View{}, FailureNoScript
@@ -287,30 +352,128 @@ func (s *Service) compose(ctx context.Context, request string, input json.RawMes
 		return View{}, FailureNoScript
 	}
 	system, user := scriptsource.BuildPrompt(request, shape)
+	var detail string
+	for try := 1; ; try++ {
+		code, view, failure := s.writeScript(ctx, request, system, user, paths, try)
+		if failure != "" {
+			if try > 1 && failure != FailureNoModel && failure != FailureModel {
+				// The repair wrote nothing usable: the build failed on the crash, which is what the owner needs to hear.
+				return View{Detail: detail}, FailureDryRun
+			}
+			view.Detail = detail
+			return view, failure
+		}
+		s.setStage(b, StageTesting)
+		def := scriptsource.Def{ID: "build", Title: "build", Code: code, Paths: paths}
+		out, err := def.Apply(ctx, s.cfg.Runner, input)
+		if err == nil {
+			return View{Code: code, Result: out, Paths: paths}, ""
+		}
+		forModel, forOwner := problemOf(err, code)
+		detail = forOwner
+		if try == maxTries || forModel == "" || ctx.Err() != nil {
+			return View{Detail: detail}, FailureDryRun
+		}
+		s.setTry(b, try+1)
+		system, user = scriptsource.RepairPrompt(request, shape, code, forModel)
+	}
+}
+
+// writeScript asks the builder for a script and checks it can be stored. A failure is the build's failure; a reply that is not a script is one too.
+func (s *Service) writeScript(ctx context.Context, request, system, user string, paths scriptsource.Paths, try int) (string, View, Failure) {
 	text, err := s.cfg.Ask(ctx, system, user)
 	if err != nil {
 		if errors.Is(err, ErrNoModel) {
-			return View{}, FailureNoModel
+			return "", View{}, FailureNoModel
 		}
-		return View{}, FailureModel // run() turns it into the right stop reason when the context ended
+		return "", View{}, FailureModel // run() turns it into the right stop reason when the context ended
 	}
 	parsed := scriptsource.ParseReply(text)
 	switch parsed.Kind {
 	case scriptsource.ReplyCannot:
-		return View{Reason: cleanReason(parsed.Reason), Fields: scriptsource.LeafNames(paths, maxFields)}, FailureCannot
+		return "", View{Reason: cleanReason(parsed.Reason), Fields: scriptsource.LeafNames(paths, maxFields)}, FailureCannot
 	case scriptsource.ReplyCode:
 	default:
-		return View{}, FailureNoScript
+		return "", View{}, FailureNoScript
 	}
-	def := scriptsource.Def{ID: "build", Title: "build", Code: parsed.Code, Paths: paths}
-	if def.Validate() != nil {
-		return View{}, FailureNoScript
+	if (scriptsource.Def{ID: "build", Title: "build", Code: parsed.Code, Paths: paths}).Validate() != nil {
+		return "", View{}, FailureNoScript
 	}
-	out, err := def.Apply(ctx, s.cfg.Runner, input)
-	if err != nil {
-		return View{}, FailureDryRun
+	return parsed.Code, View{}, ""
+}
+
+// problemOf words why a dry run failed twice: for the builder's second try (empty when a second try cannot help, because the script was not at fault) and
+// for the owner. Both are the core's own words around an allow-listed error name and the model's own line of code; the script's and the data's text
+// never get in.
+func problemOf(err error, code string) (forModel, forOwner string) {
+	var failed *scriptsource.FailedError
+	switch {
+	case errors.As(err, &failed):
+		what := failed.Describe(code)
+		if what == "" {
+			what = "the script crashed"
+		}
+		return "it crashed: " + what, "The script crashed on your data: " + what + "."
+	case errors.Is(err, scriptsource.ErrScriptDenied):
+		return "it tried to reach the network, a file or something else a script may not use", "The script tried something a script may not do (the network, a file) and was stopped."
+	case errors.Is(err, scriptsource.ErrScriptOverCap):
+		return "it ran past its time or memory limit: make it simpler", "The script ran past its time or memory limit and was stopped."
+	case errors.Is(err, scriptsource.ErrBadOutput):
+		return "it did not print exactly one JSON document", "The script ran but did not print one JSON answer."
+	case errors.Is(err, scriptsource.ErrUnavailable):
+		return "", "Scripts cannot run on this computer, so the script could not be tested."
 	}
-	return View{Code: parsed.Code, Result: out, Paths: paths}, ""
+	return "", "The data changed while the script was being tested."
+}
+
+// setStage records what the build is doing now.
+func (s *Service) setStage(b *build, st Stage) {
+	s.mu.Lock()
+	b.view.Stage, b.view.Chars, b.active = st, 0, s.cfg.Now()
+	s.mu.Unlock()
+}
+
+// setTry moves the build to its next script.
+func (s *Service) setTry(b *build, try int) {
+	s.mu.Lock()
+	b.view.Try = try
+	s.mu.Unlock()
+	s.setStage(b, StageFixing)
+}
+
+// progress folds a model call's Update into the build's stage: loading, thinking (the characters of reasoning) or writing (the characters of the answer).
+func (s *Service) progress(b *build, u Update) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !b.running() {
+		return
+	}
+	switch {
+	case u.Loading:
+		b.view.Stage, b.view.Chars = StageLoading, 0
+	case u.Answer > 0:
+		b.view.Stage, b.view.Chars = StageWriting, u.Answer
+	case u.Reasoning > 0:
+		b.view.Stage, b.view.Chars = StageThinking, u.Reasoning
+	default:
+		return
+	}
+	b.active = s.cfg.Now()
+}
+
+// stoppedAt says where a build that ran out of time or lost the model had got to, so a slow model is told from one that never answered.
+func stoppedAt(st Stage, chars int) string {
+	switch st {
+	case StageLoading:
+		return "It stopped while the model was still being loaded."
+	case StageThinking:
+		return fmt.Sprintf("It stopped while the model was thinking, after about %d characters of thinking and none of the script.", chars)
+	case StageWriting:
+		return fmt.Sprintf("It stopped while the model was writing the script, after about %d characters.", chars)
+	case StageAsking:
+		return "The model had sent nothing back when it stopped."
+	}
+	return ""
 }
 
 func ctxFailure(ctx context.Context) Failure {
@@ -355,6 +518,9 @@ func (s *Service) Get(id string) (View, bool) {
 		end = s.cfg.Now()
 	}
 	v.ElapsedSeconds = int(end.Sub(b.started) / time.Second)
+	if b.running() {
+		v.IdleSeconds = max(0, int(end.Sub(b.active)/time.Second))
+	}
 	return v, true
 }
 

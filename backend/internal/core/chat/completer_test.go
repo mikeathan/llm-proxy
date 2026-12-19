@@ -128,6 +128,21 @@ func TestCompleter_StreamJoinsTheAnswer(t *testing.T) {
 	}
 }
 
+// A streamed call reports how many characters are written as thinking and as answer, counts only, so a slow model can be seen working.
+func TestCompleter_StreamReportsCounts(t *testing.T) {
+	think := &proxy.ChatResponse{Choices: []proxy.Choice{{Delta: proxy.Message{ReasoningContent: "hmm"}}}}
+	var seen [][2]int
+	c := Completer{Client: streamClient{chunks: []*proxy.ChatResponse{think, delta("[1,", ""), delta("2]", "stop")}}, Model: "m", Stream: true,
+		Progress: func(reasoning, answer int) { seen = append(seen, [2]int{reasoning, answer}) }}
+	if _, err := c.Complete(context.Background(), "sys", "user"); err != nil {
+		t.Fatal(err)
+	}
+	want := [][2]int{{3, 0}, {3, 3}, {3, 5}}
+	if len(seen) != len(want) || seen[0] != want[0] || seen[1] != want[1] || seen[2] != want[2] {
+		t.Fatalf("progress = %v, want %v", seen, want)
+	}
+}
+
 // A stream that ends with no finish reason was broken off (a timeout or a dropped connection): its text is not whole and is never returned.
 func TestCompleter_StreamBrokenOffIsCutOff(t *testing.T) {
 	c := Completer{Client: streamClient{chunks: []*proxy.ChatResponse{delta("[1,", "")}}, Model: "m", Stream: true}

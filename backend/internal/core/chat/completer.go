@@ -47,6 +47,9 @@ type Completer struct {
 	// JSON asks a local server to constrain the answer to JSON (response_format json_object): a caller that parses the answer gets one or none, and a
 	// small model that would write an explanation first, or think for minutes, answers in seconds. Not sent to a cloud model.
 	JSON bool
+	// Progress, when set on a streamed call, is told after each chunk how many characters have been written as thinking and as answer (counts only, never
+	// the text), so a caller can show that a slow model is working.
+	Progress func(reasoning, answer int)
 }
 
 // Complete returns the model's answer. An empty answer is an error: a thinking model can spend the whole allowance reasoning.
@@ -100,6 +103,9 @@ func (c Completer) ask(ctx context.Context, req proxy.ChatRequest) (content, fin
 			}
 			b.WriteString(chunk.Choices[0].Delta.Content)
 			reasoning += len(chunk.Choices[0].Delta.ExtractReasoning())
+			if c.Progress != nil {
+				c.Progress(reasoning, b.Len())
+			}
 			if f := chunk.Choices[0].FinishReason; f != "" {
 				finish = f
 			}

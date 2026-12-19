@@ -372,3 +372,143 @@ func TestCannotCarriesTheBuildersReasonAndTheFieldsTheDataHolds(t *testing.T) {
 		t.Fatalf("reason is cut on a character boundary: %d", len(got))
 	}
 }
+
+// seqRunner answers each run with the next result, then the last one again.
+type seqRunner struct {
+	mu   sync.Mutex
+	res  []scriptrun.Result
+	runs int
+}
+
+func (r *seqRunner) Run(context.Context, string, []byte) (scriptrun.Result, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := min(r.runs, len(r.res)-1)
+	r.runs++
+	return r.res[i], nil
+}
+
+const keyErrorText = `prlimit failed: exit status 1: Traceback (most recent call last): | File "script.py", line 1, in <module> | KeyError: 'MediaSources'`
+
+// A script that crashes on the real data is written again once, told what crashed and where, and the second one is what the owner gets.
+func TestACrashOnTheRealDataIsRepairedOnce(t *testing.T) {
+	var prompts []string
+	ask := func(_ context.Context, _, user string) (string, error) {
+		prompts = append(prompts, user)
+		if len(prompts) == 1 {
+			return "```python\nprint(it['MediaSources'])\n```", nil
+		}
+		return "```python\nprint(2)\n```", nil
+	}
+	runner := &seqRunner{res: []scriptrun.Result{{Err: errors.New(keyErrorText)}, {Stdout: []byte(`{"ok":1}`)}}}
+	s := New(Config{Ask: ask, Runner: runner})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	v := waitFor(t, s, id, StateReady)
+	if v.Code != "print(2)\n" || v.Try != 2 || len(prompts) != 2 {
+		t.Fatalf("view = %+v, asks = %d", v, len(prompts))
+	}
+	for _, want := range []string{"KeyError on line 1", "print(it['MediaSources'])"} {
+		if !strings.Contains(prompts[1], want) {
+			t.Fatalf("the second try was not told %q:\n%s", want, prompts[1])
+		}
+	}
+	if strings.Contains(prompts[1], "424242") || strings.Contains(prompts[1], "top-secret-name") {
+		t.Fatal("a value of the data reached the repair")
+	}
+}
+
+// Two crashes end the build, and the owner is told what crashed, never the error's own words.
+func TestTwoCrashesFailTheBuildWithTheDiagnosisAndNoErrorText(t *testing.T) {
+	asks := 0
+	ask := func(context.Context, string, string) (string, error) { asks++; return "```python\nx\n```", nil }
+	crash := scriptrun.Result{Err: errors.New(`Traceback (most recent call last): | File "script.py", line 1, in <module> | ValueError: bad value 'top-secret-name'`)}
+	s := New(Config{Ask: ask, Runner: &seqRunner{res: []scriptrun.Result{crash}}})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	v := waitFor(t, s, id, StateFailed)
+	if v.Failure != FailureDryRun || asks != maxTries || v.Try != 2 {
+		t.Fatalf("failure = %q, asks = %d, try = %d", v.Failure, asks, v.Try)
+	}
+	if !strings.Contains(v.Detail, "ValueError on line 1: x") || strings.Contains(v.Detail, "secret") || strings.Contains(v.Detail, "bad value") {
+		t.Fatalf("detail = %q", v.Detail)
+	}
+}
+
+// A problem that is not the script's fault is not sent back to the model, and the owner is still told.
+func TestAProblemThatIsNotTheScriptsFaultIsNotRepaired(t *testing.T) {
+	for _, err := range []error{scriptsource.ErrShapeChanged, scriptsource.ErrUnavailable} {
+		forModel, forOwner := problemOf(err, "x")
+		if forModel != "" || forOwner == "" {
+			t.Errorf("%v: forModel = %q, forOwner = %q", err, forModel, forOwner)
+		}
+	}
+	for _, err := range []error{scriptsource.ErrScriptDenied, scriptsource.ErrScriptOverCap, scriptsource.ErrBadOutput, &scriptsource.FailedError{}} {
+		if forModel, _ := problemOf(err, "x"); forModel == "" {
+			t.Errorf("%v: the model was not told", err)
+		}
+	}
+}
+
+func TestAModelThatWritesNothingOnTheSecondTryLeavesTheCrash(t *testing.T) {
+	asks := 0
+	ask := func(context.Context, string, string) (string, error) {
+		asks++
+		if asks == 1 {
+			return "```python\nx\n```", nil
+		}
+		return "I could not", nil
+	}
+	s := New(Config{Ask: ask, Runner: &seqRunner{res: []scriptrun.Result{{Err: errors.New(keyErrorText)}}}})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	v := waitFor(t, s, id, StateFailed)
+	if v.Failure != FailureDryRun || !strings.Contains(v.Detail, "KeyError") {
+		t.Fatalf("failure = %q, detail = %q", v.Failure, v.Detail)
+	}
+}
+
+// What the model reports as progress shows on the running build as a stage and a count, and how long ago it last moved.
+func TestAProgressUpdateShowsAsAStageAndAnIdleTime(t *testing.T) {
+	reported := make(chan struct{})
+	release := make(chan struct{})
+	ask := func(ctx context.Context, _, _ string) (string, error) {
+		p := ProgressFrom(ctx)
+		p(Update{Loading: true})
+		p(Update{Reasoning: 1200})
+		close(reported)
+		<-release
+		return "CANNOT: x", nil
+	}
+	c := &clock{t: time.Unix(1000, 0)}
+	s := newService(ask, scriptrun.Result{}, c)
+	defer func() { s.Close() }()
+	id, _ := s.Start("x", json.RawMessage(goodInput))
+	<-reported
+	c.add(7 * time.Second)
+	v, _ := s.Get(id)
+	if v.Stage != StageThinking || v.Chars != 1200 || v.IdleSeconds != 7 || v.State != StateBuilding {
+		t.Fatalf("view = %+v", v)
+	}
+	close(release)
+	if done := waitFor(t, s, id, StateFailed); done.Stage != "" || done.IdleSeconds != 0 {
+		t.Fatalf("a finished build still shows a stage: %+v", done)
+	}
+}
+
+func TestAQueuedBuildIsWaitingAndAWritingBuildCountsTheAnswer(t *testing.T) {
+	ask := func(ctx context.Context, _, _ string) (string, error) { return "", ErrNoModel }
+	c := &clock{t: time.Unix(1000, 0)}
+	s := newService(ask, scriptrun.Result{}, c)
+	defer s.Close()
+	b := &build{view: View{State: StateBuilding}, active: c.now()}
+	s.progress(b, Update{Reasoning: 10})
+	s.progress(b, Update{Reasoning: 20, Answer: 5})
+	if b.view.Stage != StageWriting || b.view.Chars != 5 {
+		t.Fatalf("view = %+v", b.view)
+	}
+	s.progress(b, Update{})
+	if b.view.Stage != StageWriting {
+		t.Fatal("an empty update changed the stage")
+	}
+}

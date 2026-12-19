@@ -124,8 +124,8 @@ func (s Script) Build(_ context.Context, id string) (stacksdk.ScriptBuild, error
 		return stacksdk.ScriptBuild{}, stacksdk.Errorf(stacksdk.CodeNotFound, msgBuildNotFound)
 	}
 	return stacksdk.ScriptBuild{
-		ID: v.ID, State: string(v.State), Failure: string(v.Failure), Sentence: v.Sentence, Reason: v.Reason, Fields: v.Fields, Request: v.Request,
-		ElapsedSeconds: v.ElapsedSeconds, Code: v.Code, Result: v.Result,
+		ID: v.ID, State: string(v.State), Failure: string(v.Failure), Sentence: v.Sentence, Reason: v.Reason, Fields: v.Fields, Detail: v.Detail, Request: v.Request,
+		Stage: string(v.Stage), Chars: v.Chars, IdleSeconds: v.IdleSeconds, Try: v.Try, ElapsedSeconds: v.ElapsedSeconds, Code: v.Code, Result: v.Result,
 	}, nil
 }
 

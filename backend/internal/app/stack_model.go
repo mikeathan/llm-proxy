@@ -58,6 +58,8 @@ type oneShotLimits struct {
 	timeout   time.Duration
 	minOutput int
 	json      bool
+	// progress, when set, is told when a local model is being loaded and then how much of the answer has been written (counts only).
+	progress scriptbuild.Progress
 }
 
 // oneShotAsk is the one-shot completion behind the stack's Model port and the script builder: the owner's chosen model, waited for while a local one loads,
@@ -73,6 +75,9 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	}
 	// What a failed call reports too: the port logs the class of every call, and an empty answer made every failure read "cloud".
 	failed := stackport.ModelAnswer{Local: s.modelIsLocal(model)}
+	if lim.progress != nil && failed.Local {
+		lim.progress(scriptbuild.Update{Loading: true})
+	}
 	client, err := proxy.WaitForClient(ctx, func() (proxy.Client, error) { return s.GetClientForModel(ctx, model) }, proxy.ModelWait{
 		ModelName: model, PollInterval: models.ModelStartPollInterval, Timeout: models.ModelStartWaitTimeout,
 	})
@@ -86,7 +91,13 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	// The model has loaded: only the call itself is held to its time, so a slow start cannot eat it.
 	callCtx, cancel := context.WithTimeout(ctx, lim.timeout)
 	defer cancel()
-	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true, JSON: lim.json}.Complete(callCtx, system, user)
+	completer := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true, JSON: lim.json}
+	if lim.progress != nil {
+		completer.Progress = func(reasoning, answer int) {
+			lim.progress(scriptbuild.Update{Reasoning: reasoning, Answer: answer})
+		}
+	}
+	text, err := completer.Complete(callCtx, system, user)
 	if err != nil {
 		return failed, stackModelCause(model, err)
 	}
@@ -151,7 +162,7 @@ func (s *AppServices) newScriptBuilds() *scriptbuild.Service {
 // scriptBuildAsk is one question to the owner's chosen model for a script: no tools, memory or history, outside the run lane, a long call time and a
 // token budget above the model's own cap. A cut-off reply is refused, so half a script is never kept.
 func (s *AppServices) scriptBuildAsk(ctx context.Context, system, user string) (string, error) {
-	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{timeout: scriptbuild.BuildTimeout, minOutput: scriptBuildOutput})
+	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{timeout: scriptbuild.BuildTimeout, minOutput: scriptBuildOutput, progress: scriptbuild.ProgressFrom(ctx)})
 	if errors.Is(err, stackport.ErrNoModel) {
 		return "", scriptbuild.ErrNoModel
 	}

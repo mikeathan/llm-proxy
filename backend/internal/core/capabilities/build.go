@@ -2,6 +2,8 @@ package capabilities
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 
 	"llm-proxy-stacks/sdk"
 
@@ -107,19 +109,93 @@ func sourceItem(f Facts) Item {
 	return it
 }
 
-// scriptExamples are sentences a script over one source's JSON answer can do. They are fixed wording and are sent as they stand when the owner picks
-// one, so each asks for a script by name: without the word the model reads the data and ranks it itself. scriptItem puts the owner's own HTTP source in
-// the first when one is connected. A script cannot reach the internet or files, takes no input and draws nothing, so nothing here asks for a form, a
-// unit converter with typed fields, or this computer's own use (a script reads a source's answer only).
-var scriptExamples = []string{
+// scriptFallbacks are the sentences offered when none of the owner's reads suggests a better one. They are fixed wording, sent as they stand when the owner
+// picks one, so each asks for a script by name: without the word the model reads the data and ranks it itself. A script sees one answer of one saved
+// read, never an earlier one, so nothing here asks for a change over time ("the last two readings"), a form, a unit converter with typed fields, or this
+// computer's own use. %s is the owner's own HTTP source.
+var scriptFallbacks = []string{
 	"Build a script that adds up the amounts by category in %s and shows them as a table",
-	"Build a script that shows the percent change between the last two readings from %s",
-	"Build a script that joins the two lists in %s on their id and shows the matches",
 	"Build a script that ranks the 5 largest items in %s and shows them as a list",
+	"Build a script that joins the two lists in %s on their id and shows the matches",
+}
+
+// scriptIdea is a kind of request a read's own saved description (its name and "about" line) suggests, and the sentence for it. The first %s is the read, the
+// second the source. Every one is answerable from one answer of the read, which is what a script has.
+type scriptIdea struct {
+	// words are the beginnings of the words that suggest it: "size" matches "sizes" but "plays" does not match "displays".
+	words *regexp.Regexp
+	say   string
+}
+
+func idea(say string, words ...string) scriptIdea {
+	return scriptIdea{words: regexp.MustCompile(`(?i)\b(?:` + strings.Join(words, "|") + `)`), say: say}
+}
+
+// scriptIdeas are in order of how much they are worth offering first. A read gives at most one example, and an idea is used once per source, so the list
+// does not repeat itself.
+var scriptIdeas = []scriptIdea{
+	idea("Build a script that ranks the 5 largest by size in the %s read of %s and shows them as a list", "size", "bytes", "storage", "space"),
+	idea("Build a script that ranks the 5 most played in the %s read of %s and shows them as a list", "play count", "plays", "most played", "last played"),
+	idea("Build a script that counts the episodes of each show in the %s read of %s and shows the top 5 as a table", "season", "episode"),
+	idea("Build a script that lists the 5 highest rated in the %s read of %s with their ratings", "rating", "score"),
+	idea("Build a script that counts the entries by level or type in the %s read of %s and shows them as a table", "logs", "log lines", "events", "alerts"),
+	idea("Build a script that shows the average, the best and the worst day in the %s read of %s as a table", "last 7", "week", "daily", "nights"),
+	idea("Build a script that lists the %s read of %s with just the name and the state of each, as a table", "device", "client", "downloader", "container", "stack"),
+	idea("Build a script that counts how many there are per year in the %s read of %s and shows the busiest 5 years", "movie", "film"),
+}
+
+// maxScriptExamples is how many sentences the script line offers.
+const maxScriptExamples = 4
+
+// scriptSayings are the sentences for the owner's HTTP sources: one idea per read, taken in turns across the sources so each one's best idea shows before any
+// one source's second. A read with no saved description says nothing about what it holds, so it suggests nothing.
+func scriptSayings(f Facts) []string {
+	var perSource [][]string
+	for _, sv := range f.Services {
+		// Only an HTTP source: propose_script_source refuses an MCP server's name, though a panel may read one.
+		if sv.Kind == ServiceHTTP && sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
+			perSource = append(perSource, sourceSayings(sv))
+		}
+	}
+	var out []string
+	for round := 0; len(out) < maxScriptExamples; round++ {
+		added := false
+		for _, says := range perSource {
+			if round < len(says) && len(out) < maxScriptExamples {
+				out = append(out, says[round])
+				added = true
+			}
+		}
+		if !added {
+			break
+		}
+	}
+	return out
+}
+
+// sourceSayings are the sentences one source's reads suggest, best first, each idea once.
+func sourceSayings(sv Service) []string {
+	found := map[int]string{}
+	for _, rd := range sv.Reads {
+		text := rd.Name + " " + rd.About
+		for i, id := range scriptIdeas {
+			if _, taken := found[i]; !taken && id.words.MatchString(text) {
+				found[i] = fmt.Sprintf(id.say, rd.Name, sv.Name)
+				break
+			}
+		}
+	}
+	var says []string
+	for i := range scriptIdeas {
+		if say, ok := found[i]; ok {
+			says = append(says, say)
+		}
+	}
+	return says
 }
 
 // scriptLimit is the one fixed line about what a script cannot do, shown beside the examples.
-const scriptLimit = "A script only reshapes what one saved source answers: no internet, no files, no secrets, no typed inputs, and it draws nothing itself. It takes a few minutes to build and you add it from its card."
+const scriptLimit = "A script only reshapes what one saved source answers now: no earlier answers or history, no internet, no files, no secrets, no typed inputs, and it draws nothing itself. It takes a few minutes to build and you add it from its card."
 
 // scriptItem is "Reshape or compute with a script": the model's request is built into a jailed transform by the core, shown on a card with its
 // result before the owner adds it (propose_script_source, ADR-0152).
@@ -130,17 +206,24 @@ func scriptItem(f Facts) Item {
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Build a script that "
+	says := scriptSayings(f)
 	name := "my source"
 	for _, sv := range f.Services {
-		// Only an HTTP source: propose_script_source refuses an MCP server's name, though a panel may read one.
 		if sv.Kind == ServiceHTTP && sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
 			name = sv.Name
 			break
 		}
 	}
-	for i, ex := range scriptExamples {
-		h := Hint{Say: fmt.Sprintf(ex, name)}
-		if i == len(scriptExamples)-1 {
+	// Fixed sentences fill what the owner's reads did not suggest, so the line always has a few to try.
+	for _, ex := range scriptFallbacks {
+		if len(says) >= maxScriptExamples {
+			break
+		}
+		says = append(says, fmt.Sprintf(ex, name))
+	}
+	for i, say := range says {
+		h := Hint{Say: say}
+		if i == len(says)-1 {
 			h.Note = scriptLimit
 		}
 		it.More = append(it.More, h)

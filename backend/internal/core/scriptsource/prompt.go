@@ -16,10 +16,25 @@ Rules for the script:
 - Standard library only. No network, no files other than the input, no environment variables, no subprocesses.
 - The input file's path is the first command-line argument (sys.argv[1]). Read it as JSON.
 - Print exactly one JSON document to standard output, and nothing else.
+- The real data is messier than its shape: a key marked "?" may be missing, and any value may be null, empty or the wrong type. Read every key with .get(), skip an entry that lacks what it needs, never index a list without checking it is long enough, and never divide or compare without checking the values first. Write for any number of entries, none included.
 
 You are told the input's shape (its keys and JSON types, never its values) and a request. Reply in one of two ways:
 1. One fenced code block (` + "```python" + `) holding the whole script, and nothing after it.
 2. A single line starting with "` + CannotPrefix + ` " and the reason, when the shape does not hold what the request needs, or the request asks for something the rules above forbid.`
+
+// repairIntro opens the user text of a second try: the script that failed on the real data, and what is known of why.
+const repairIntro = "Your previous script crashed when it was run on the real data."
+
+// RepairPrompt is the user text asking the builder to write the script again after it failed on the real data. Like BuildPrompt it holds no value of the
+// data: problem is a Diagnosis.Describe line (an error name, a line number and the model's own line of code) or a fixed sentence of the core's.
+func RepairPrompt(request, shape, code, problem string) (system, user string) {
+	_, first := BuildPrompt(request, shape)
+	var b strings.Builder
+	b.WriteString(first)
+	fmt.Fprintf(&b, "\n%s\n\nThe script:\n```python\n%s\n```\n\nWhat went wrong: %s\n\n", repairIntro, strings.TrimRight(code, "\n"), problem)
+	b.WriteString("The data has entries the shape alone does not show: some keys are missing and some values are null. Write the whole script again so it copes with them, in one fenced code block, and nothing after it.")
+	return SystemPrompt, b.String()
+}
 
 // BuildPrompt returns the system and user messages for a request over data of the given shape. No value of the data is in either.
 func BuildPrompt(request, shape string) (system, user string) {

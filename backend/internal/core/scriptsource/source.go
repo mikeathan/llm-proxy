@@ -101,7 +101,7 @@ func (d Def) Apply(ctx context.Context, r Runner, input json.RawMessage) (json.R
 		case res.OverCap:
 			return nil, ErrScriptOverCap
 		}
-		return nil, ErrScriptFailed
+		return nil, &FailedError{Diagnosis: Diagnose(res.Err.Error())}
 	}
 	text := bytes.TrimSpace(res.Stdout)
 	if len(text) == 0 || !json.Valid(text) {

@@ -117,11 +117,21 @@ export interface ScriptBuildView {
   sentence?: string
   reason?: string
   fields?: string[]
+  /** What happened to a script that crashed on the data: the error name and the model's own line of code, as text only. */
+  detail?: string
   request: string
+  /** What a running build is doing, how many characters the model has written in that stage, and how long since anything changed. */
+  stage?: ScriptBuildStage
+  chars?: number
+  idle_seconds?: number
+  /** 1, or 2 once the first script crashed and the model was asked again. */
+  try?: number
   elapsed_seconds: number
   code?: string
   result?: unknown
 }
+
+export type ScriptBuildStage = 'waiting' | 'asking' | 'loading' | 'thinking' | 'writing' | 'testing' | 'fixing'
 
 /** A script the owner saved, as the Panels page lists it. */
 export interface ScriptView {
