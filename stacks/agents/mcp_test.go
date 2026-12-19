@@ -21,9 +21,11 @@ type mcpHost struct {
 	mu sync.Mutex
 	// dropScripts makes Save forget the scripts, as a core whose settings shape lacks the field does.
 	dropScripts bool
-	settings    map[string]json.RawMessage
-	logged      []string
-	files       map[string][]byte
+	// loadFails makes Load fail, as a host whose settings cannot be read would.
+	loadFails bool
+	settings  map[string]json.RawMessage
+	logged    []string
+	files     map[string][]byte
 }
 
 func newMCPHost() *mcpHost {
@@ -56,6 +58,12 @@ func (m *mcpHost) set(key, raw string) {
 type mcpConfig struct{ m *mcpHost }
 
 func (c mcpConfig) Load(context.Context) (json.RawMessage, error) {
+	c.m.mu.Lock()
+	failing := c.m.loadFails
+	c.m.mu.Unlock()
+	if failing {
+		return nil, stacksdk.Errorf(stacksdk.CodeInternal, "settings cannot be read")
+	}
 	return json.RawMessage(c.m.doc()), nil
 }
 

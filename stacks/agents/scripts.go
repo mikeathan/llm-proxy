@@ -473,7 +473,22 @@ func (s *Stack) scriptsRemove(ctx context.Context, t *toolsState, req stacksdk.R
 		return failure(http.StatusInternalServerError, "failed to remove the script")
 	}
 	t.scriptRuns.Delete(id)
+	// A panel that read only this script would stay on the dashboard with no data: it goes with the script (kept in the change ledger, so it can
+	// be undone). A panel that reads something else keeps that and shows this piece's own problem.
+	tool := list[at].toolName()
+	if kept := withoutPanelsOnlyReading(set.Panels, tool); len(kept) != len(set.Panels) {
+		if err := s.savePanels(ctx, t, kept); err != nil {
+			return failure(http.StatusInternalServerError, "the script was removed but its panels were not: remove them from Panels")
+		}
+	}
 	return stacksdk.Response{Status: http.StatusNoContent}
+}
+
+// withoutPanelsOnlyReading drops the panels whose every piece reads the tool; a panel with a piece of another tool stays.
+func withoutPanelsOnlyReading(list []panels.Panel, tool string) []panels.Panel {
+	return slices.DeleteFunc(slices.Clone(list), func(p panels.Panel) bool {
+		return len(p.Pieces) > 0 && !slices.ContainsFunc(p.Pieces, func(pc panels.Piece) bool { return pc.Tool != tool })
+	})
 }
 
 // shelve puts a removed script on the shelf, newest last, and keeps the newest MaxRemovedScripts; a script of the same id is replaced.

@@ -570,3 +570,89 @@ func TestBuild_AnEmptyResultIsRepairedOnceThenKept(t *testing.T) {
 		t.Errorf("asks = %d, second = %q, result = %s", len(asks), asks[len(asks)-1], v.Result)
 	}
 }
+
+// A reply with no script is a form problem: the builder is asked once more for the form, and the second reply is the first script (never a repair of a
+// "script" that was the quoted shape).
+func TestBuild_AReplyWithNoScriptIsAskedForAgainNotRepaired(t *testing.T) {
+	var prompts []string
+	ask := func(_ context.Context, _, user string) (string, error) {
+		prompts = append(prompts, user)
+		if len(prompts) == 1 {
+			return "```\n{\n  \"app\": [{\"bytes?\": number, ...}],\n}\n```", nil
+		}
+		return "```python\nprint(1)\n```", nil
+	}
+	var traced []string
+	s := New(Config{Ask: ask, Runner: runnerFake{res: scriptrun.Result{Stdout: []byte(`{"ok":1}`)}}, Trace: func(msg string, f ...string) { traced = append(traced, msg+" "+strings.Join(f, " ")) }})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	v := waitFor(t, s, id, StateReady)
+	if v.Code != "print(1)\n" || v.Try > 1 || len(prompts) != 2 {
+		t.Fatalf("view = %+v, asks = %d", v, len(prompts))
+	}
+	if !strings.Contains(prompts[1], reaskForm) || strings.Contains(prompts[1], repairWord) {
+		t.Fatalf("the second ask must name the form and not be a repair:\n%s", prompts[1])
+	}
+	if got := strings.Join(traced, "\n"); !strings.Contains(got, "kind malformed") || !strings.Contains(got, "kind code") || strings.Contains(got, "424242") ||
+		!strings.Contains(got, "blocks bare") || !strings.Contains(got, "reasked true") || !strings.Contains(got, "code_start print(1)") {
+		t.Fatalf("trace:\n%s", got)
+	}
+}
+
+// A python block that holds a JSON document is not a script.
+func TestBuild_AFencedDocumentIsNoScript(t *testing.T) {
+	c := &clock{t: time.Unix(1000, 0)}
+	s := newService(answer("```python\n{\"a\": number}\n```"), scriptrun.Result{}, c)
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	if v := waitFor(t, s, id, StateFailed); v.Failure != FailureNoScript {
+		t.Fatalf("failure = %q", v.Failure)
+	}
+}
+
+const repairWord = "crashed when it was run"
+
+// A script that was written but is unfit (here, too long) is not a reply without a script: the builder is not told it wrote none, and is asked once.
+func TestBuild_AnUnfitScriptIsNotAskedForAgain(t *testing.T) {
+	asks := 0
+	ask := func(context.Context, string, string) (string, error) {
+		asks++
+		return "```python\n" + strings.Repeat("x", scriptsource.MaxCodeBytes) + "\n```", nil
+	}
+	s := New(Config{Ask: ask, Runner: runnerFake{}})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	if v := waitFor(t, s, id, StateFailed); v.Failure != FailureNoScript || asks != 1 {
+		t.Fatalf("failure = %q, asks = %d", v.Failure, asks)
+	}
+}
+
+// The second try is never asked for the form again: a repair that wrote nothing ends the build on the crash, at once.
+func TestBuild_ARepairWithNoScriptIsNotAskedForAgain(t *testing.T) {
+	asks := 0
+	ask := func(context.Context, string, string) (string, error) {
+		asks++
+		if asks == 1 {
+			return "```python\nprint(it['MediaSources'])\n```", nil
+		}
+		return "no idea", nil
+	}
+	s := New(Config{Ask: ask, Runner: &seqRunner{res: []scriptrun.Result{{Err: errors.New(keyErrorText)}}}})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	if v := waitFor(t, s, id, StateFailed); v.Failure != FailureDryRun || asks != 2 {
+		t.Fatalf("failure = %q, asks = %d", v.Failure, asks)
+	}
+}
+
+// Both asks for the form that fail leave the build with "no script", after exactly two asks.
+func TestBuild_TwoRepliesWithNoScriptStopAfterTwoAsks(t *testing.T) {
+	asks := 0
+	ask := func(context.Context, string, string) (string, error) { asks++; return "```json\n{}\n```", nil }
+	s := New(Config{Ask: ask, Runner: runnerFake{}})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	if v := waitFor(t, s, id, StateFailed); v.Failure != FailureNoScript || asks != 2 {
+		t.Fatalf("failure = %q, asks = %d", v.Failure, asks)
+	}
+}

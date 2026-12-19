@@ -24,19 +24,95 @@ type Parsed struct {
 	Reason string
 }
 
-var fencedBlock = regexp.MustCompile("(?s)```(?:python|py|python3)?[ \t]*\n(.*?)```")
-
 // ParseReply reads a model's reply: a fenced script, or a line saying it cannot. A script wins when both are present, so a reply that
 // explains itself before the code is still run; text with neither is malformed.
 func ParseReply(text string) Parsed {
-	if m := fencedBlock.FindStringSubmatch(text); m != nil {
-		return Parsed{Kind: ReplyCode, Code: m[1]}
+	if code, ok := scriptBlock(text); ok {
+		if !LooksLikeJSON(code) {
+			return Parsed{Kind: ReplyCode, Code: code}
+		}
+		return Parsed{Kind: ReplyMalformed} // a fenced document, not a script: no Python script opens with a brace or a bracket
 	}
-	for _, line := range strings.Split(text, "\n") {
+	for _, line := range strings.Split(thinkBlock.ReplaceAllString(text, ""), "\n") {
 		line = strings.TrimSpace(line)
 		if reason, ok := strings.CutPrefix(line, CannotPrefix); ok {
 			return Parsed{Kind: ReplyCannot, Reason: strings.TrimSpace(reason)}
 		}
 	}
 	return Parsed{Kind: ReplyMalformed}
+}
+
+// thinkBlock is reasoning a server left in the answer's text: nothing in it is the reply.
+var thinkBlock = regexp.MustCompile(`(?s)<think>.*?(?:</think>|$)`)
+
+// block is one fenced block of a reply: the first word after its opening fence, lower-cased, and the lines it holds.
+type block struct {
+	lang string
+	body string
+}
+
+// fencedBlocks reads a reply line by line. An opening fence is a line starting with three backticks and may carry a language word; the closing one is a
+// line of only backticks. Reading by line keeps a block of any language (json, text) from pairing its closing fence with the next block's opening one,
+// which a pattern over the whole text does. A block never closed is dropped: it is half a script, and half a script is never run.
+func fencedBlocks(text string) []block {
+	var out []block
+	var cur *block
+	var body []string
+	for _, line := range strings.Split(text, "\n") {
+		t := strings.TrimSpace(line)
+		switch {
+		case cur == nil && strings.HasPrefix(t, "```"):
+			fields := strings.Fields(strings.TrimLeft(t, "`"))
+			cur = &block{}
+			if len(fields) > 0 {
+				cur.lang = strings.ToLower(fields[0])
+			}
+			body = body[:0]
+		case cur != nil && strings.Trim(t, "`") == "" && strings.HasPrefix(t, "```"):
+			cur.body = strings.Join(body, "\n") + "\n"
+			out = append(out, *cur)
+			cur = nil
+		case cur != nil:
+			body = append(body, line)
+		}
+	}
+	return out
+}
+
+// scriptBlock picks the script out of a reply's fenced blocks. The first block marked python wins; failing that, the first unmarked block that does
+// not open like JSON: a model that quotes the input's shape in a fence before its script would otherwise have the shape run as the script.
+func scriptBlock(text string) (string, bool) {
+	var bare string
+	var haveBare bool
+	for _, b := range fencedBlocks(thinkBlock.ReplaceAllString(text, "")) {
+		switch b.lang {
+		case "python", "py", "python3":
+			return b.body, true
+		case "":
+			if t := strings.TrimSpace(b.body); !haveBare && t != "" && t[0] != '{' && t[0] != '[' {
+				bare, haveBare = b.body, true
+			}
+		}
+	}
+	return bare, haveBare
+}
+
+// LooksLikeJSON says a block opens like a JSON document, which no Python script does.
+func LooksLikeJSON(code string) bool {
+	t := strings.TrimSpace(code)
+	return t != "" && (t[0] == '{' || t[0] == '[')
+}
+
+// FenceLanguages names the fenced blocks of a reply in order, by their language word ("bare" for none), for a trace: which block was picked is the
+// question a failed build asks next. Reasoning in <think> is left out, as ParseReply leaves it.
+func FenceLanguages(text string) string {
+	var langs []string
+	for _, b := range fencedBlocks(thinkBlock.ReplaceAllString(text, "")) {
+		if b.lang == "" {
+			langs = append(langs, "bare")
+		} else {
+			langs = append(langs, b.lang)
+		}
+	}
+	return strings.Join(langs, ",")
 }

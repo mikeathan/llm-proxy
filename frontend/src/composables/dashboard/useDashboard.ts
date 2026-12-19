@@ -105,6 +105,11 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
       if (layout.value) change(putBack(layout.value, spots))
     }
   }
+  /** Takes several cards off every board in one saved edit (the cards of panels that are gone). */
+  function removeAllEverywhere(cardIds: readonly string[]): void {
+    if (!layout.value || cardIds.length === 0) return
+    change(cardIds.reduce((l, id) => removeCardEverywhere(l, id), layout.value))
+  }
   const add = (card: DashboardPlacement) => edit((l, b) => addCard(l, b, card))
   const pin = (cardId: string) => layout.value && change(pinToHome(layout.value, cardId))
   const pinned = (cardId: string): boolean => (layout.value ? isOnBoard(layout.value, HOME_BOARD_ID, cardId) : false)
@@ -147,5 +152,5 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     }
   }
 
-  return { layout, boards, board, arrangement, offeredBoards, loading, error, arrange, arrangeBoard, activeId, load, open, resize, moveTo, moveWithin, addSection, renameSection, removeSection, moveSection, setColumns, remove, removeEverywhere, add, pin, pinned, setSpacing, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
+  return { layout, boards, board, arrangement, offeredBoards, loading, error, arrange, arrangeBoard, activeId, load, open, resize, moveTo, moveWithin, addSection, renameSection, removeSection, moveSection, setColumns, remove, removeEverywhere, removeAllEverywhere, add, pin, pinned, setSpacing, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
 }

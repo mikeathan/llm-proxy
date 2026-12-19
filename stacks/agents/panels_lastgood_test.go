@@ -51,3 +51,22 @@ func TestPanelView_AServiceThatDidNotAnswerKeepsTheLastGoodReading(t *testing.T)
 		t.Fatalf("a refused key must show, not hide behind an old reading: %+v", refused)
 	}
 }
+
+func TestPanelsList_AFailedReadOfTheSettingsIsAnErrorNotAnEmptyList(t *testing.T) {
+	s, h, _ := startedWithScript(t)
+	if status, out := call(t, s, http.MethodPost, RoutePanels, `{"id":"p","title":"P","pieces":[{"kind":"number","title":"T","tool":"source__router","path":"ads_blocked_today"}]}`); status != http.StatusCreated {
+		t.Fatalf("panel: %d %v", status, out)
+	}
+	h.mu.Lock()
+	h.loadFails = true
+	h.mu.Unlock()
+	if status, out := call(t, s, http.MethodGet, RoutePanels, ""); status == http.StatusOK {
+		t.Fatalf("a panel list that could not be read must not answer 200: %v", out)
+	}
+	h.mu.Lock()
+	h.loadFails = false
+	h.mu.Unlock()
+	if status, out := call(t, s, http.MethodGet, RoutePanels, ""); status != http.StatusOK || len(out["panels"].([]any)) != 1 {
+		t.Fatalf("read again: %d %v", status, out)
+	}
+}

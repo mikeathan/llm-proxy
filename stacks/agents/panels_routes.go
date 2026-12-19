@@ -175,6 +175,10 @@ func (s *Stack) handlePanels(ctx context.Context, req stacksdk.Request) (stacksd
 }
 
 func (s *Stack) panelsList(ctx context.Context, t *toolsState, _ stacksdk.Request) stacksdk.Response {
+	// A list that cannot be read is an error, never an empty list: the dashboard takes the cards of panels that are not in the list off its boards.
+	if _, err := s.w.config.Load(ctx); err != nil {
+		return failure(http.StatusInternalServerError, "the panels could not be read")
+	}
 	set := s.w.settings(ctx)
 	choices := []toolChoice{}
 	data := panelData(t, set)

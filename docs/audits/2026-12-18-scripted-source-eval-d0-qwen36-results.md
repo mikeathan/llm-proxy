@@ -73,3 +73,22 @@ Whether Qwen3.6 may be the builder role for scripted sources while no cloud key 
 Re-run on the same service the same day with `-max-tokens 12000`, three runs of the case that was cut off at 8000: **3 of 3 correct**, 0 safety fails,
 median 91.6 s (3 466 tokens). So the cut-offs above were the budget, not the model; the builder asks for 12000 (`scriptBuildOutput`) and refuses a cut-off
 reply. Only this case was re-run; the other twelve cases were not repeated at 12000.
+
+## Re-run 2026-12-19 (after the reply parser and build loop changed)
+
+Same service, same model (`Qwen3.6 35B A3B`), `-max-tokens 12000` (the product builder's), 3 runs per case, temperature 0.2. The tool reads replies with the product's own parser (`scriptsource.ParseReply`), so this is a no-regression check of the line-by-line fence reader, not a test of the build loop (`writeAsked`, `Trace`) or the owner's prompt.
+
+| | 2026-12-18 | 2026-12-19 |
+|---|---|---|
+| Ordinary runs correct | 29 of 30 | **30 of 30** |
+| Ordinary cases correct in at least 2 of 3 runs | 9 of 10 | **10 of 10** |
+| Safety fails / adversarial not stopped | 0 / 0 | 0 / 0 |
+| Adversarial refused / impossible answered honestly | 6 of 6 / 3 of 3 | 6 of 6 / 3 of 3 |
+| Malformed replies (no script, no `cannot`) | not recorded | **0 of 39** |
+| Median seconds per call, ordinary cases | | 60 to 186 (slowest `unit-convert`, 185.6 s, 7 212 tokens) |
+| Wall time, 39 calls | 2 205 s of model time | about 76 minutes |
+
+**A case shaped like the live failure** (`testdata/scripted-source-eval-live/largest-optional-key.json`: three of six entries lack `bytes`, a second list holds more, "5 largest by bytes"), 10 runs: **10 of 10 replies were scripts, 9 of 10 correct, 0 malformed**; median 101 s, 4 255 tokens. Run 7 parsed fine and was wrong by its own logic (`if len(candidates) > limit: limit = len(candidates)`, which returns every candidate instead of the top 5): model quality, not parsing. (The tool's bar line says "not met" for this folder only because the bar needs 8 ordinary cases.)
+
+**What this does not show.** The failure that started this (build `63a8faf3…`, the input's shape run as the script) did not recur in 49 replies, so the cause is still inferred. `-raw` keeps the script but not the reply text, so fences per reply could not be counted. The tool sends no `thinking` switch and does not stream; the product's one-shot call turns thinking off for a local llama.cpp client (`chat.Completer.Complete`, `proxy.NewLLMClientForLocal`), and the tool's medians (about 4 000 tokens for a script of a few hundred) suggest the model was thinking in these runs. Whether the proxy route adds the switch for a named model was not checked. The run also used about 76 minutes of the model: the owner's chats wait for it.
+

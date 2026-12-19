@@ -289,6 +289,30 @@ func TestScriptsRemove_DeletesAndForgets(t *testing.T) {
 	}
 }
 
+func TestScriptsRemove_TakesDownThePanelsThatOnlyReadThatScript(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	saveScript(t, s)
+	tool := ScriptToolPrefix + "sum_of_values"
+	// A mixed panel keeps its other piece: the removed script's piece shows its own problem.
+	only := `{"id":"only","title":"Only","pieces":[{"kind":"number","title":"T","tool":"` + tool + `","path":"total"}]}`
+	mixed := `{"id":"mixed","title":"Mixed","pieces":[{"kind":"number","title":"T","tool":"` + tool + `","path":"total"},{"kind":"number","title":"U","tool":"source__router","path":"ads_blocked_today"}]}`
+	for _, body := range []string{only, mixed} {
+		if status, out := call(t, s, http.MethodPost, RoutePanels, body); status != http.StatusCreated {
+			t.Fatalf("panel: %d %v", status, out)
+		}
+	}
+	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=sum_of_values", ""); status != http.StatusNoContent {
+		t.Fatalf("delete: %d", status)
+	}
+	var ids []string
+	for _, p := range s.settingsNow(t.Context()).Panels {
+		ids = append(ids, p.ID)
+	}
+	if len(ids) != 1 || ids[0] != "mixed" {
+		t.Errorf("only the panel that read nothing else goes with the script: %v", ids)
+	}
+}
+
 func TestScriptsBuild_ReadsAndCancelsByIdAndSaysWhenItIsForgotten(t *testing.T) {
 	s, _, _ := startedWithScript(t)
 	if status, out := call(t, s, http.MethodGet, RouteScriptsBuild+"?id=b1", ""); status != http.StatusOK || out["state"] != "building" {
