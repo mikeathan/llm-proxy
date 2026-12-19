@@ -178,6 +178,9 @@ func sourceSayings(sv Service) []string {
 	found := map[int]string{}
 	for _, rd := range sv.Reads {
 		text := rd.Name + " " + rd.About
+		if len(rd.Fields) > 0 {
+			text = rd.Name + " " + strings.Join(rd.Fields, " ") // what the read picks, not what its About line hopes for
+		}
 		for i, id := range scriptIdeas {
 			if _, taken := found[i]; !taken && id.words.MatchString(text) {
 				found[i] = fmt.Sprintf(id.say, rd.Name, sv.Name)

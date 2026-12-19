@@ -30,13 +30,16 @@ const (
 // outcome is one remembered result; key is the read's cache key, which changes with anything that shapes the request or the reading.
 type outcome struct {
 	key, state, detail string
+	// dry are the labels of the fields the last answer left empty while the rest had values; the next-step examples skip them.
+	dry []string
 }
 
 // ReadState is one read and how it stands.
 type ReadState struct {
-	Name   string `json:"name"`
-	State  string `json:"state"`
-	Detail string `json:"detail,omitempty"`
+	Name   string   `json:"name"`
+	State  string   `json:"state"`
+	Detail string   `json:"detail,omitempty"`
+	Dry    []string `json:"dry,omitempty"`
 }
 
 // Note remembers what became of a read. A caller that fits an answer to the chat notes needs_picks, too_big or ok; the reader notes errors and
@@ -73,10 +76,24 @@ func (r *Reader) noteReading(s Source, rd Read, reading Reading) {
 		r.Note(s, rd, StateMissing, "")
 		return
 	}
-	if cur := r.state(s, rd); cur == StateNeedsPicks || cur == StateTooBig {
-		return
+	if cur := r.state(s, rd); cur != StateNeedsPicks && cur != StateTooBig {
+		r.Note(s, rd, StateOK, "")
 	}
-	r.Note(s, rd, StateOK, "")
+	r.noteDry(s, rd, reading.Dry(rd))
+}
+
+// noteDry remembers which fields the last answer left empty, on the outcome the read already has.
+func (r *Reader) noteDry(s Source, rd Read, dry []Field) {
+	labels := make([]string, 0, len(dry))
+	for _, f := range dry {
+		labels = append(labels, f.Label)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if o, ok := r.outcomes[slot(s.Name, rd.Name)]; ok && o.key == cacheKey(s, rd) {
+		o.dry = labels
+		r.outcomes[slot(s.Name, rd.Name)] = o
+	}
 }
 
 func (r *Reader) state(s Source, rd Read) string {
@@ -85,21 +102,26 @@ func (r *Reader) state(s Source, rd Read) string {
 }
 
 func (r *Reader) stateDetail(s Source, rd Read) (string, string) {
+	st, detail, _ := r.stateFull(s, rd)
+	return st, detail
+}
+
+func (r *Reader) stateFull(s Source, rd Read) (string, string, []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	o, ok := r.outcomes[slot(s.Name, rd.Name)]
 	if !ok || o.key != cacheKey(s, rd) {
-		return StateUnknown, ""
+		return StateUnknown, "", nil
 	}
-	return o.state, o.detail
+	return o.state, o.detail, o.dry
 }
 
 // States are the source's reads with how each stands, in the order saved.
 func (r *Reader) States(s Source) []ReadState {
 	out := make([]ReadState, 0, len(s.Reads))
 	for _, rd := range s.Reads {
-		st, detail := r.stateDetail(s, rd)
-		out = append(out, ReadState{Name: rd.Name, State: st, Detail: detail})
+		st, detail, dry := r.stateFull(s, rd)
+		out = append(out, ReadState{Name: rd.Name, State: st, Detail: detail, Dry: dry})
 	}
 	return out
 }

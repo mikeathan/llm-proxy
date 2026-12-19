@@ -3,6 +3,7 @@ package scriptsource
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // CannotPrefix is how a reply says the request cannot be answered from the data's shape.
@@ -28,7 +29,12 @@ const repairIntro = "Your previous script crashed when it was run on the real da
 // RepairPrompt is the user text asking the builder to write the script again after it failed on the real data. Like BuildPrompt it holds no value of the
 // data: problem is a Diagnosis.Describe line (an error name, a line number and the model's own line of code) or a fixed sentence of the core's.
 func RepairPrompt(request, shape, code, problem string) (system, user string) {
-	_, first := BuildPrompt(request, shape)
+	return RepairPromptFor(request, "", shape, code, problem)
+}
+
+// RepairPromptFor is RepairPrompt for a read the owner described: the same text opens it as opens the first try.
+func RepairPromptFor(request, hint, shape, code, problem string) (system, user string) {
+	_, first := BuildPromptFor(request, hint, shape)
 	var b strings.Builder
 	b.WriteString(first)
 	fmt.Fprintf(&b, "\n%s\n\nThe script:\n```python\n%s\n```\n\nWhat went wrong: %s\n\n", repairIntro, strings.TrimRight(code, "\n"), problem)
@@ -38,8 +44,38 @@ func RepairPrompt(request, shape, code, problem string) (system, user string) {
 
 // BuildPrompt returns the system and user messages for a request over data of the given shape. No value of the data is in either.
 func BuildPrompt(request, shape string) (system, user string) {
+	return BuildPromptFor(request, "", shape)
+}
+
+// MaxHintBytes is the longest description of a read a build is told.
+const MaxHintBytes = 700
+
+// CleanHint makes the owner's own words about a read one plain line, cut on a character boundary: it is config the owner typed, never a value of the data.
+func CleanHint(h string) string {
+	h = strings.Join(strings.Fields(strings.Map(func(c rune) rune {
+		if c < 0x20 || c == 0x7f {
+			return ' '
+		}
+		return c
+	}, strings.ToValidUTF8(h, "?"))), " ")
+	if len(h) > MaxHintBytes {
+		end := MaxHintBytes
+		for end > 0 && !utf8.RuneStart(h[end]) {
+			end--
+		}
+		h = h[:end]
+	}
+	return h
+}
+
+// BuildPromptFor is BuildPrompt with what the owner wrote about the read the data comes from (its description and the places it picks values from),
+// which tells the builder where a value the request needs lives. The system text is the measured one, unchanged; no value of the data is sent.
+func BuildPromptFor(request, hint, shape string) (system, user string) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Request: %s\n\n", request)
+	if hint = CleanHint(hint); hint != "" {
+		fmt.Fprintf(&b, "The owner describes this data: %s\n\n", hint)
+	}
 	fmt.Fprintf(&b, "Shape of the input document (\"?\" after a key means some objects lack it; \"a|b\" means either type):\n%s\n", shape)
 	return SystemPrompt, b.String()
 }

@@ -512,3 +512,40 @@ func TestAQueuedBuildIsWaitingAndAWritingBuildCountsTheAnswer(t *testing.T) {
 		t.Fatal("an empty update changed the stage")
 	}
 }
+
+// What the owner wrote about the read reaches the builder's user text, and the system text stays the measured one.
+func TestBuild_TellsTheBuilderWhatTheOwnerSaidAboutTheRead(t *testing.T) {
+	var system, user string
+	ask := func(_ context.Context, s, u string) (string, error) {
+		system, user = s, u
+		return "CANNOT: no such key", nil
+	}
+	svc := newService(ask, scriptrun.Result{}, &clock{t: time.Unix(1000, 0)})
+	id, err := svc.StartFor("rank by size", "Every movie with its size (MediaSources[].Size)", json.RawMessage(`{"Items":[{"Name":"a"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, svc, id, StateFailed)
+	if !strings.Contains(user, "MediaSources[].Size") || system != scriptsource.SystemPrompt {
+		t.Errorf("hint missing from the user text, or the system text changed: %q", user)
+	}
+}
+
+// A script that runs but prints an empty result on data that has entries (it read a key at the wrong level) is written again once, told so; an answer that
+// is still empty is kept, because "nothing matched" can be the true answer.
+func TestBuild_AnEmptyResultIsRepairedOnceThenKept(t *testing.T) {
+	var asks []string
+	ask := func(_ context.Context, _, u string) (string, error) {
+		asks = append(asks, u)
+		return "```python\nprint('[]')\n```", nil
+	}
+	svc := newService(ask, scriptrun.Result{Stdout: []byte(`[]`)}, &clock{t: time.Unix(1000, 0)})
+	id, err := svc.Start("rank", json.RawMessage(`{"Items":[{"Name":"a"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := waitFor(t, svc, id, StateReady)
+	if len(asks) != 2 || !strings.Contains(asks[1], "empty result") || string(v.Result) != "[]" {
+		t.Errorf("asks = %d, second = %q, result = %s", len(asks), asks[len(asks)-1], v.Result)
+	}
+}

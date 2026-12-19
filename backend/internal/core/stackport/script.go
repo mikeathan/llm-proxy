@@ -102,7 +102,7 @@ func (s Script) StartBuild(_ context.Context, req stacksdk.ScriptBuildRequest) (
 	if s.builds == nil {
 		return "", stacksdk.Errorf(stacksdk.CodeUnavailable, msgBuildNone)
 	}
-	id, err := s.builds.Start(req.Request, req.Input)
+	id, err := s.builds.StartFor(req.Request, req.Hint, req.Input)
 	switch {
 	case errors.Is(err, scriptbuild.ErrInvalid):
 		return "", stacksdk.Errorf(stacksdk.CodeInvalid, msgBuildBadAsk)

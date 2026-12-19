@@ -275,3 +275,20 @@ func TestBuildArea_ScriptExamplesTakeTurnsAcrossSourcesAndMatchWords(t *testing.
 		}
 	}
 }
+
+// A read that names the values it picks is judged by them: its About line may promise play counts the read never picks, and no example is offered for that.
+func TestBuildArea_ScriptExamplesFollowTheFieldsAReadPicks(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__jellyfin"] = true, true
+	reads := []Part{{Name: "watched", About: "Every movie with its play count", Fields: []string{"Title", "Year"}}}
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__jellyfin"}}, Reads: reads}}}
+	for _, say := range says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More) {
+		if strings.Contains(say, "most played") {
+			t.Errorf("offered an example the read's fields cannot answer: %q", say)
+		}
+	}
+	reads[0].Fields = []string{"Title", "Plays"}
+	if joined := strings.Join(says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More), "|"); !strings.Contains(joined, "most played in the watched read") {
+		t.Errorf("a read that picks Plays should offer it: %s", joined)
+	}
+}

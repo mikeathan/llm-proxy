@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strings"
 
 	"llm-proxy-stacks/agents/mcpclient"
@@ -73,9 +74,14 @@ func serverService(v mcpclient.View, off bool) stacksdk.Service {
 func markCut(sv *stacksdk.Service, states []sources.ReadState) {
 	for i, p := range sv.Parts {
 		for _, st := range states {
-			if st.Name == p.Name && (st.State == sources.StateNeedsPicks || st.State == sources.StateTooBig) {
+			if st.Name != p.Name {
+				continue
+			}
+			if st.State == sources.StateNeedsPicks || st.State == sources.StateTooBig {
 				sv.Parts[i].Cut = true
 			}
+			// A field the last answer left empty is not offered as something a script can use.
+			sv.Parts[i].Fields = slices.DeleteFunc(slices.Clone(p.Fields), func(l string) bool { return slices.Contains(st.Dry, l) })
 		}
 	}
 }
@@ -99,7 +105,7 @@ func sourceService(src sources.Source, off bool) stacksdk.Service {
 		if len(sv.Parts) == stacksdk.MaxServiceParts {
 			break
 		}
-		sv.Parts = append(sv.Parts, stacksdk.ServicePart{Name: rd.Name, About: rd.About})
+		sv.Parts = append(sv.Parts, stacksdk.ServicePart{Name: rd.Name, About: rd.About, Fields: fieldLabels(rd.Fields)})
 	}
 	return sv
 }
@@ -126,4 +132,15 @@ func hostOf(raw string) string {
 // server's invalid entry (mcpclient problemOfInvalid).
 func needsFix(err error) string {
 	return stacksdk.CleanText("it needs a fix before it can be read: "+strings.TrimPrefix(err.Error(), sources.ErrInvalid.Error()+": "), 200)
+}
+
+// fieldLabels are the labels a read picks, so a next-step example is offered only for what the read really names.
+func fieldLabels(fields []sources.Field) []string {
+	var out []string
+	for _, f := range fields {
+		if l := strings.TrimSpace(f.Label); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
 }

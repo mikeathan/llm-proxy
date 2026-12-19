@@ -292,7 +292,7 @@ func cleanParts(kind string, parts []stacksdk.ServicePart) []stacksdk.ServicePar
 			continue
 		}
 		if name := oneLine(p.Name); name != "" {
-			out = append(out, stacksdk.ServicePart{Name: name, About: oneLine(p.About), Cut: p.Cut && kind == stacksdk.ServiceHTTP})
+			out = append(out, stacksdk.ServicePart{Name: name, About: oneLine(p.About), Cut: p.Cut && kind == stacksdk.ServiceHTTP, Fields: cleanFields(kind, p.Fields)})
 		}
 	}
 	return out
@@ -313,4 +313,21 @@ func cleanHost(h string) string {
 // oneLine is a stack's text on one line, cleaned and cut to maxServiceText bytes.
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(stacksdk.CleanText(s, maxServiceText)), " ")
+}
+
+// cleanFields keeps a read's field labels as one line each, at most MaxServiceParts of them; only an HTTP source's read has any.
+func cleanFields(kind string, fields []string) []string {
+	if kind != stacksdk.ServiceHTTP {
+		return nil
+	}
+	var out []string
+	for _, f := range fields {
+		if len(out) == stacksdk.MaxServiceParts {
+			break
+		}
+		if l := oneLine(f); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
 }

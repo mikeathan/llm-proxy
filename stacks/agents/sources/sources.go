@@ -518,6 +518,48 @@ type Reading struct {
 	keepValues bool
 }
 
+// Dry lists the read's fields that came back with nothing while the answer is not empty, so the read asks for something the service did not send (a
+// Jellyfin read without a user asks for play counts). A field picked from a list is dry when it is empty and a sibling picked from the same list has
+// items; any other field is dry when it is not in the answer but another field is. A list that is empty for every field is a quiet day, not a fault.
+func (r Reading) Dry(rd Read) []Field {
+	n := min(len(r.Values), len(rd.Fields))
+	filled := map[string]bool{} // list prefix -> some field picked items from it
+	any := false
+	for i := 0; i < n; i++ {
+		if !r.Values[i].Missing && !emptyList(r.Values[i].Value) {
+			any = true
+			filled[listOf(rd.Fields[i].Path)] = true
+		}
+	}
+	var dry []Field
+	for i := 0; i < n; i++ {
+		v, list := r.Values[i], listOf(rd.Fields[i].Path)
+		switch {
+		case list != "" && (v.Missing || emptyList(v.Value)):
+			if filled[list] {
+				dry = append(dry, rd.Fields[i])
+			}
+		case list == "" && v.Missing && any:
+			dry = append(dry, rd.Fields[i])
+		}
+	}
+	return dry
+}
+
+// listOf is the part of a path before its first "[*]": the list the field is picked from, empty for a path that picks one value.
+func listOf(path string) string {
+	list, _, found := strings.Cut(path, "[*]")
+	if !found {
+		return ""
+	}
+	return list
+}
+
+func emptyList(v any) bool {
+	l, ok := v.([]any)
+	return ok && len(l) == 0
+}
+
 // AllMissing says the read names values and none of them was in the answer: the read answered, but not with what was asked of it.
 func (r Reading) AllMissing() bool {
 	if len(r.Values) == 0 {

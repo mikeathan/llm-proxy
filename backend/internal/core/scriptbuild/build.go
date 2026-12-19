@@ -192,6 +192,8 @@ type build struct {
 	active time.Time
 	cancel context.CancelFunc
 	input  json.RawMessage
+	// hint is what the owner wrote about the read the data comes from, so the builder knows where a value lives.
+	hint string
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
 	byOwner bool
 }
@@ -226,6 +228,11 @@ func (s *Service) Close() {
 
 // Start begins a build of a script for the request over the source's answer and returns its id at once.
 func (s *Service) Start(request string, input json.RawMessage) (string, error) {
+	return s.StartFor(request, "", input)
+}
+
+// StartFor is Start for data from a read the owner described: hint is that description, told to the builder with the shape.
+func (s *Service) StartFor(request, hint string, input json.RawMessage) (string, error) {
 	request = strings.TrimSpace(request)
 	if request == "" || utf8.RuneCountInString(request) > MaxRequestRunes || len(input) > scriptsource.MaxInputBytes || !json.Valid(input) {
 		return "", ErrInvalid
@@ -245,7 +252,7 @@ func (s *Service) Start(request string, input json.RawMessage) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	now := s.cfg.Now()
-	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...)}
+	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint)}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
@@ -311,7 +318,7 @@ func (s *Service) work(ctx context.Context, b *build) (View, Failure) {
 	ctx, stop := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer stop()
 	ctx = WithProgress(ctx, func(u Update) { s.progress(b, u) })
-	view, failure := s.compose(ctx, b, request, input)
+	view, failure := s.compose(ctx, b, request, b.hint, input)
 	if failure != "" && failure != FailureNoModel && ctx.Err() != nil {
 		failure = s.stopFailure(ctx, b, ctx.Err()) // stopped from outside or out of time, whatever step it was in
 	}
@@ -342,7 +349,7 @@ func cleanReason(r string) string {
 }
 
 // compose is the build itself: shape, builder call, parse, dry run, and one repair when the script crashes on the real data.
-func (s *Service) compose(ctx context.Context, b *build, request string, input json.RawMessage) (View, Failure) {
+func (s *Service) compose(ctx context.Context, b *build, request, hint string, input json.RawMessage) (View, Failure) {
 	paths, err := scriptsource.PathsOf(input)
 	if err != nil {
 		return View{}, FailureNoScript
@@ -351,7 +358,7 @@ func (s *Service) compose(ctx context.Context, b *build, request string, input j
 	if err != nil {
 		return View{}, FailureNoScript
 	}
-	system, user := scriptsource.BuildPrompt(request, shape)
+	system, user := scriptsource.BuildPromptFor(request, hint, shape)
 	var detail string
 	for try := 1; ; try++ {
 		code, view, failure := s.writeScript(ctx, request, system, user, paths, try)
@@ -365,7 +372,7 @@ func (s *Service) compose(ctx context.Context, b *build, request string, input j
 		}
 		s.setStage(b, StageTesting)
 		def := scriptsource.Def{ID: "build", Title: "build", Code: code, Paths: paths}
-		out, err := def.Apply(ctx, s.cfg.Runner, input)
+		out, err := dryRun(ctx, s.cfg.Runner, def, input, try)
 		if err == nil {
 			return View{Code: code, Result: out, Paths: paths}, ""
 		}
@@ -375,7 +382,7 @@ func (s *Service) compose(ctx context.Context, b *build, request string, input j
 			return View{Detail: detail}, FailureDryRun
 		}
 		s.setTry(b, try+1)
-		system, user = scriptsource.RepairPrompt(request, shape, code, forModel)
+		system, user = scriptsource.RepairPromptFor(request, hint, shape, code, forModel)
 	}
 }
 
@@ -402,12 +409,46 @@ func (s *Service) writeScript(ctx context.Context, request, system, user string,
 	return parsed.Code, View{}, ""
 }
 
+// dryRun runs the script on the real data. An empty answer from a first script counts as a failure to write it again; from the last it is kept.
+func dryRun(ctx context.Context, r scriptsource.Runner, def scriptsource.Def, input json.RawMessage, try int) (json.RawMessage, error) {
+	out, err := def.Apply(ctx, r, input)
+	if err == nil && emptyResult(out) && try < maxTries {
+		return nil, errEmptyResult // the data has entries and the answer has none: probably a key read at the wrong level
+	}
+	return out, err
+}
+
+// errEmptyResult is a script that ran and printed an empty answer; it is the builder's second try that decides whether nothing is the true answer.
+var errEmptyResult = errors.New("the script printed an empty result")
+
+// emptyResult says the script's answer holds nothing: an empty list or object, null, an empty string or zero entries of any of those.
+func emptyResult(out json.RawMessage) bool {
+	var v any
+	if json.Unmarshal(out, &v) != nil {
+		return false
+	}
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return x == ""
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	}
+	return false
+}
+
 // problemOf words why a dry run failed twice: for the builder's second try (empty when a second try cannot help, because the script was not at fault) and
 // for the owner. Both are the core's own words around an allow-listed error name and the model's own line of code; the script's and the data's text
 // never get in.
 func problemOf(err error, code string) (forModel, forOwner string) {
 	var failed *scriptsource.FailedError
 	switch {
+	case errors.Is(err, errEmptyResult):
+		return "it printed an empty result on the real data, which has entries: a key it reads is probably not where the shape puts it (look for a value nested inside a list or an object, and read it at that path)",
+			"The script found nothing in your data."
 	case errors.As(err, &failed):
 		what := failed.Describe(code)
 		if what == "" {

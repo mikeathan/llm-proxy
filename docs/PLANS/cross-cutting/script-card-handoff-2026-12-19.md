@@ -23,6 +23,14 @@ evidence: Branch claude/script-card-kept-with-chat; checks listed below were run
   repaired once (error name and line only) and the card says why it failed; the card shows a stage, a characters-so-far count and a stuck warning;
   the capability menu's script examples come from the owner's reads; `propose_script_source` says a script sees one answer only.
 
+- **Third pass** (owner: "it keeps failing on fields", learnings 2026-12-19 mcp.md): the cause was data and read choice, not extraction.
+  `playcounts` on vertex had no `userId`, so Jellyfin sent no `UserData`; the owner's read was changed on vertex (`&userId=` of the owner's
+  user; backup of the old read in `/tmp/w/jellyfin-backup.json`, not kept in the repo) and a live build then gave the right top 5.
+  Code: `propose_script_source` refuses at once when a read's named field is empty in the answer (`Reading.Dry`); the menu offers only what a read's
+  fields hold and drops fields the last answer left empty (`ServicePart.Fields`, `ReadState.Dry`); the refusal lists each read's description; the
+  builder's **user** text now carries the read's description and where it picks values (`ScriptBuildRequest.Hint`, `BuildPromptFor`; system text
+  unchanged, so the D0 numbers still describe it); an empty result is written again once (the `sizes` build had printed `[]` and shown ready); the card shows "Step n of 4", no character counts.
+
 ## Checks run
 
 Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`; frontend `npm test`, `npm run build`;
@@ -32,9 +40,8 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
 
 1. **"Add to Home" at the end of a run.** When a build is ready (or the script is added) offer a panel over the script's answer, from the card.
    Needs the owner's call: what the panel shows (the build's dry-run result has the shape) and whether it reuses `propose_panel`'s draft card.
-2. **A builder that sees the fields.** The Qwen run asked for a "Size" the jellyfin `items` read does not return, and the build said `cannot`.
-   The builder already sees the whole shape; the owner's `sizes` read now exists. What is left is only whether `propose_script_source` should check the
-   request against the read's fields before starting a build that will say `cannot`.
+2. **Deploy this branch** (nothing of the third pass is on vertex yet; the live `playcounts` build ran on a6c7d3c2 with only the data fixed) and
+   run the "5 largest" request once to see the hint reach the builder. The `movies` read's units look swapped (Runtime on `GB`, Total on `ticks`).
 3. **The builder model** is the owner's assistant model (`SelectModels`), so a chat on another model swaps models twice. The owner asked for
    "what the model is set to" and is open to a cloud model (it sees the request and the shape, never values): nothing to change unless they want it said on the card.
 4. **The unreachable page** (phone, and ssh, while a run is going). Not reproduced from the box: a 0.2 s ping to the router across both model

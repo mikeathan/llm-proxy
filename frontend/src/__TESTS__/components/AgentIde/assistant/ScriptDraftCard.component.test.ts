@@ -35,18 +35,19 @@ describe('ScriptDraftCard', () => {
     expect(w.get('[data-test="script-draft-failed"]').text()).toBe('The build was stopped.')
   })
 
-  it('says what a running build is doing, with a count that moves, and warns when nothing has changed for a while', async () => {
+  it('says what a running build is doing, as a step with no character count, and warns when nothing has changed for a while', async () => {
     scripts.build.mockResolvedValue({ id: 'b1', state: 'building', stage: 'thinking', chars: 12345, idle_seconds: 3, request: 'x', elapsed_seconds: 45 })
     const w = await mountCard()
     const text = w.get('[data-test="script-draft-progress"]').text()
-    expect(text).toContain('thinking it through: 12,345 characters so far')
+    expect(text).toContain('Step 2 of 4 · The model is thinking')
+    expect(text).not.toContain('characters')
     expect(text).toContain('45 s so far')
     expect(w.find('[data-test="script-draft-quiet"]').exists()).toBe(false)
     expect(w.get('[data-test="script-draft-why"]').text()).toContain('1 to 4 minutes')
     scripts.build.mockResolvedValue({ id: 'b1', state: 'building', stage: 'fixing', try: 2, idle_seconds: 120, request: 'x', elapsed_seconds: 200 })
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
-    expect(w.get('[data-test="script-draft-progress"]').text()).toContain('writing it again, told where')
+    expect(w.get('[data-test="script-draft-progress"]').text()).toContain('rewriting it')
     expect(w.get('[data-test="script-draft-progress"]').text()).toContain('second try')
     expect(w.get('[data-test="script-draft-quiet"]').text()).toContain('Nothing has changed for 120 s')
   })

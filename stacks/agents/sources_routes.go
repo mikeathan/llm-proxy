@@ -208,6 +208,15 @@ type testAnswer struct {
 // warnAllMissing is the test route's warning for a read that answered without any of its values.
 const warnAllMissing = "it answered, but none of the values is in the answer: check the read's path, or pick the values from the answer below"
 
+// dryWarning words, for the owner who is testing a read, the fields that came back empty while the rest had values.
+func dryWarning(dry []sources.Field) string {
+	parts := make([]string, 0, len(dry))
+	for _, f := range dry {
+		parts = append(parts, f.Label+" ("+f.Path+")")
+	}
+	return "it answered, but " + strings.Join(parts, ", ") + " is empty in every item while the other values are there: the service may need a user or another parameter in the path"
+}
+
 type sourceRoute func(context.Context, *toolsState, stacksdk.Request) stacksdk.Response
 
 // handleSources answers the sources routes; found is false for any other request.
@@ -418,6 +427,8 @@ func (s *Stack) sourcesTest(ctx context.Context, t *toolsState, req stacksdk.Req
 	out := testAnswer{OK: true, Read: rd.Name, Asked: asked, Size: size, Values: reading.Values, Sample: sample(reading.Body), Answer: tree(reading.Body, size), Findings: sources.Review(src), Steps: steps}
 	if reading.AllMissing() {
 		out.Warning = warnAllMissing
+	} else if dry := reading.Dry(rd); len(dry) > 0 {
+		out.Warning = dryWarning(dry)
 	}
 	return ok(out)
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"llm-proxy-stacks/agents/panels"
+	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -326,7 +327,7 @@ func TestProposeScript_ARefusedMissingReadNamesTheReads(t *testing.T) {
 		t.Fatalf("source: %d %v", status, out)
 	}
 	res, err := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(`{"source":"media","request":"rank the largest"}`))
-	if err != nil || !res.IsError || !strings.Contains(res.Text, "its reads are: summary, more") {
+	if err != nil || !res.IsError || !strings.Contains(res.Text, "its reads are: summary; more") {
 		t.Fatalf("want a refusal naming the reads, got %v %+v", err, res)
 	}
 	if len(fs.started) != 0 {
@@ -372,5 +373,50 @@ func TestProposeScriptDescriptionSaysOneAnswerAndSurvivesTheCap(t *testing.T) {
 		if !strings.Contains(d, want) {
 			t.Errorf("the description lacks %q: %s", want, d)
 		}
+	}
+}
+
+// A read that names a field the answer does not hold (a Jellyfin read without a user returns movies with no play counts) used to cost the owner a
+// model run that ended in "the data does not hold what this needs". The check is on the data, so it refuses at once, in the owner's words.
+func TestProposeScript_RefusesAtOnceWhenAFieldTheReadNamesIsNotInTheAnswer(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	ts, _ := jsonServer(t, scriptBody)
+	read := `{"name":"plays","path":"/api","fields":[{"label":"Key","path":"items[*].k"},{"label":"Plays","path":"items[*].user.plays"}]}`
+	if status, out := call(t, s, http.MethodPost, RouteSources, `{"name":"media","url":"`+ts.URL+`","reads":[`+read+`]}`); status != http.StatusCreated {
+		t.Fatalf("source: %d %v", status, out)
+	}
+	res, err := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(`{"source":"media","read":"plays","request":"rank the most played"}`))
+	if err != nil || !res.IsError || res.Card.Kind != "" || !strings.Contains(res.Text, "Plays") || !strings.Contains(res.Text, "items[*].user.plays") || strings.Contains(res.Text, "Key") {
+		t.Fatalf("want a refusal naming only the empty field and its path, got %v %+v", err, res)
+	}
+	if len(fs.started) != 0 {
+		t.Errorf("no model run is spent on data that cannot answer: %+v", fs.started)
+	}
+}
+
+// After one real read, a field the service left empty is no longer offered to the menu, though the read still declares it.
+func TestMarkCut_DropsTheFieldsTheLastAnswerLeftEmpty(t *testing.T) {
+	sv := stacksdk.Service{Parts: []stacksdk.ServicePart{{Name: "playcounts", Fields: []string{"Title", "Plays"}}, {Name: "movies", Fields: []string{"Title"}}}}
+	markCut(&sv, []sources.ReadState{{Name: "playcounts", State: sources.StateOK, Dry: []string{"Plays"}}, {Name: "movies", State: sources.StateOK}})
+	if got := sv.Parts[0].Fields; len(got) != 1 || got[0] != "Title" {
+		t.Errorf("playcounts fields = %v", got)
+	}
+	if got := sv.Parts[1].Fields; len(got) != 1 {
+		t.Errorf("movies keeps its fields: %v", got)
+	}
+}
+
+func TestProposeScript_TellsTheCoreWhatTheReadSaysItHolds(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	ts, _ := jsonServer(t, scriptBody)
+	read := `{"name":"sizes","about":"Every item with its size","path":"/api","fields":[{"label":"Key","path":"items[*].k"},{"label":"Size","path":"items[*].v"}]}`
+	if status, out := call(t, s, http.MethodPost, RouteSources, `{"name":"media","url":"`+ts.URL+`","reads":[`+read+`]}`); status != http.StatusCreated {
+		t.Fatalf("source: %d %v", status, out)
+	}
+	if res, err := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(`{"source":"media","read":"sizes","request":"rank"}`)); err != nil || res.IsError {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if h := fs.started[0].Hint; !strings.Contains(h, "Every item with its size") || !strings.Contains(h, "Size = items[*].v") {
+		t.Errorf("hint = %q", h)
 	}
 }
