@@ -115,6 +115,8 @@ export interface ScriptBuildView {
   state: ScriptBuildState
   failure?: string
   sentence?: string
+  reason?: string
+  fields?: string[]
   request: string
   elapsed_seconds: number
   code?: string

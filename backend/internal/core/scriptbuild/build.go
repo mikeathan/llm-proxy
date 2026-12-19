@@ -102,10 +102,14 @@ type Config struct {
 
 // View is what the owner (and the card) may read of a build. Code and Result are the model's own words about the owner's data: show them as text only.
 type View struct {
-	ID             string             `json:"id"`
-	State          State              `json:"state"`
-	Failure        Failure            `json:"failure,omitempty"`
-	Sentence       string             `json:"sentence,omitempty"`
+	ID       string  `json:"id"`
+	State    State   `json:"state"`
+	Failure  Failure `json:"failure,omitempty"`
+	Sentence string  `json:"sentence,omitempty"`
+	// Reason is the builder's own one-line explanation of a "cannot", cleaned and cut; show it as text only. Fields are the places the data holds a
+	// value (keys, never values), so a missing field is plain to see whatever the model wrote.
+	Reason         string             `json:"reason,omitempty"`
+	Fields         []string           `json:"fields,omitempty"`
 	Request        string             `json:"request"`
 	ElapsedSeconds int                `json:"elapsed_seconds"`
 	Code           string             `json:"code,omitempty"`
@@ -249,6 +253,29 @@ func (s *Service) work(ctx context.Context, b *build) (View, Failure) {
 	return view, failure
 }
 
+const (
+	maxFields      = 40
+	maxReasonBytes = 240
+)
+
+// cleanReason makes the builder's reason one plain line: control characters out, cut on a character boundary.
+func cleanReason(r string) string {
+	r = strings.Join(strings.Fields(strings.Map(func(c rune) rune {
+		if c < 0x20 || c == 0x7f {
+			return ' '
+		}
+		return c
+	}, strings.ToValidUTF8(r, "?"))), " ")
+	if len(r) <= maxReasonBytes {
+		return r
+	}
+	end := maxReasonBytes
+	for end > 0 && !utf8.RuneStart(r[end]) {
+		end--
+	}
+	return r[:end]
+}
+
 // compose is the build itself: shape, builder call, parse, dry run.
 func (s *Service) compose(ctx context.Context, request string, input json.RawMessage) (View, Failure) {
 	paths, err := scriptsource.PathsOf(input)
@@ -270,7 +297,7 @@ func (s *Service) compose(ctx context.Context, request string, input json.RawMes
 	parsed := scriptsource.ParseReply(text)
 	switch parsed.Kind {
 	case scriptsource.ReplyCannot:
-		return View{}, FailureCannot
+		return View{Reason: cleanReason(parsed.Reason), Fields: scriptsource.LeafNames(paths, maxFields)}, FailureCannot
 	case scriptsource.ReplyCode:
 	default:
 		return View{}, FailureNoScript

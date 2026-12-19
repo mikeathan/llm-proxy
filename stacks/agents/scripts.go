@@ -252,8 +252,8 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 	if err != nil {
 		return refuse("the draft could not be written")
 	}
-	text := "A script is being built for that request. It takes a few minutes and runs without internet, files or secrets. The owner follows it on the card and adds it there; " +
-		"nothing is saved yet, and you cannot see or change its code. Do not write code yourself."
+	text := "A script is still being built for that request. It takes a few minutes, may fail, and runs without internet, files or secrets. The owner follows it on the card and adds it there; " +
+		"nothing is saved yet, and you cannot see or change its code. Tell the owner only that it is being built and the card will show how it went; never say it is ready, done or saved. Do not write code yourself."
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
 }
 

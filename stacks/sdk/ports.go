@@ -932,6 +932,8 @@ type ScriptBuild struct {
 	State          string          `json:"state"` // "waiting" (queued for the model), "building", "ready" or "failed"
 	Failure        string          `json:"failure,omitempty"`
 	Sentence       string          `json:"sentence,omitempty"`
+	Reason         string          `json:"reason,omitempty"` // the builder's one-line "cannot", as text only
+	Fields         []string        `json:"fields,omitempty"` // the places the data holds a value: keys, never values
 	Request        string          `json:"request"`
 	ElapsedSeconds int             `json:"elapsed_seconds"`
 	Code           string          `json:"code,omitempty"`

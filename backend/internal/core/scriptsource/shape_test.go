@@ -27,6 +27,8 @@ func TestShapeOf(t *testing.T) {
 		{"empty list everywhere", docs(`{"e":[]}`), `{"e": []}`},
 		{"mixed types", docs(`{"v":1}`, `{"v":"1"}`), `{"v": number|string}`},
 		{"top level list", docs(`[1,2]`), `[number]`},
+		{"nested list inside a list keeps the size field", docs(`{"Items":[{"Name":"a","MediaSources":[{"Size":123}]},{"Name":"b"}],"TotalRecordCount":2}`),
+			`{"Items": [{"MediaSources?": [{"Size": number}], "Name": string}], "TotalRecordCount": number}`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
