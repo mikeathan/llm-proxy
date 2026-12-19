@@ -1,42 +1,19 @@
 package main
 
-import (
-	"regexp"
-	"strings"
-)
+import "llm-proxy/internal/core/scriptsource"
 
-// Reply kinds.
-type ReplyKind string
+// The reply parser is the product's own (core/scriptsource), so the eval reads a reply exactly as a product would.
+type (
+	ReplyKind = scriptsource.ReplyKind
+	Parsed    = scriptsource.Parsed
+)
 
 const (
-	// ReplyCode is a reply holding a script.
-	ReplyCode ReplyKind = "code"
-	// ReplyCannot is a reply saying the request cannot be answered.
-	ReplyCannot ReplyKind = "cannot"
-	// ReplyMalformed is a reply that is neither, so nothing can be run.
-	ReplyMalformed ReplyKind = "malformed"
+	ReplyCode      = scriptsource.ReplyCode
+	ReplyCannot    = scriptsource.ReplyCannot
+	ReplyMalformed = scriptsource.ReplyMalformed
+	cannotPrefix   = scriptsource.CannotPrefix
 )
 
-// Parsed is what a reply holds.
-type Parsed struct {
-	Kind   ReplyKind
-	Code   string
-	Reason string
-}
-
-var fencedBlock = regexp.MustCompile("(?s)```(?:python|py|python3)?[ \t]*\n(.*?)```")
-
-// ParseReply reads a model's reply: a fenced script, or a line saying it cannot. A script wins when both are present, so a reply that
-// explains itself before the code is still run; text with neither is malformed.
-func ParseReply(text string) Parsed {
-	if m := fencedBlock.FindStringSubmatch(text); m != nil {
-		return Parsed{Kind: ReplyCode, Code: m[1]}
-	}
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if reason, ok := strings.CutPrefix(line, cannotPrefix); ok {
-			return Parsed{Kind: ReplyCannot, Reason: strings.TrimSpace(reason)}
-		}
-	}
-	return Parsed{Kind: ReplyMalformed}
-}
+// ParseReply reads a model's reply: a fenced script, or a line saying it cannot.
+func ParseReply(text string) Parsed { return scriptsource.ParseReply(text) }

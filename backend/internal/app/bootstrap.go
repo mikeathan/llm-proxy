@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"llm-proxy/internal/core/scriptbuild"
 	"llm-proxy/internal/platform/auth"
 	"log"
 	"net/http"
@@ -519,14 +520,16 @@ func (c *Container) initShellOrchestrator(s *AppServices) (shell.ShellProvider, 
 
 type AppServices struct {
 	// requestExit asks the app to shut down cleanly and exit with a code (Restart in Settings); set by New.
-	requestExit            func(code int)
-	Runtime                llm.RuntimeManager
-	AppCtx                 *AppContext
-	dynamicTools           *toolregistry.StackTools
-	toolProvider           assistantPkg.ToolProvider
-	clientProvider         proxy.LLMClientProvider
-	engine                 assistantPkg.Engine
-	guardrailEngine        *guardrails.GuardrailEngine
+	requestExit     func(code int)
+	Runtime         llm.RuntimeManager
+	AppCtx          *AppContext
+	dynamicTools    *toolregistry.StackTools
+	toolProvider    assistantPkg.ToolProvider
+	clientProvider  proxy.LLMClientProvider
+	engine          assistantPkg.Engine
+	guardrailEngine *guardrails.GuardrailEngine
+	// scriptBuilds builds scripted sources in the background (ADR-0152); made with the Agents stack's host, closed at shutdown.
+	scriptBuilds           *scriptbuild.Service
 	persistence            *persistence.WorkspaceManager
 	profiles               *profile.Catalog
 	logger                 logging.Logger
@@ -603,6 +606,9 @@ func (s AppServices) Shutdown(ctx context.Context) {
 	if s.Runtime != nil {
 		logging.Info("Shutting down LLM runtime...")
 		s.Runtime.Shutdown()
+	}
+	if s.scriptBuilds != nil {
+		s.scriptBuilds.Close() // stops a build that is still thinking
 	}
 	if s.guardrailEngine != nil {
 		logging.Info("Stopping guardrail override reaper...")

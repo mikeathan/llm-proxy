@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"llm-proxy-stacks/agents/mcpclient"
@@ -42,6 +43,8 @@ type toolsState struct {
 	views   *panelViews
 	presses *pressFloor
 	host    stacksdk.Host
+	// scriptRuns is the last outcome of each saved script's run, by id, for the Panels page; it is kept in memory only.
+	scriptRuns sync.Map
 }
 
 // startMCP builds the pool over the host's ports under ctx and connects the servers the owner listed, unless the module is off. A host without the

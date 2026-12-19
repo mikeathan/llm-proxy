@@ -70,6 +70,8 @@ type Profile struct {
 	NoNetwork bool
 	// AllowUnixSockets is a relaxation: the program may make Unix sockets (a local daemon over D-Bus). Refused by default.
 	AllowUnixSockets bool
+	// NoProc is a tightening, not a relaxation: the program may not read /proc, so it cannot see other processes' command lines (ADR-0152).
+	NoProc bool
 	// Env is the program's whole environment; nil is refused, because it would inherit the host's.
 	Env []string
 	// Timeout kills the program and its process group when exceeded.
@@ -93,7 +95,7 @@ func ProfileFor(root string) Profile {
 func (p Profile) invocation(args []string) progexec.Invocation {
 	return progexec.Invocation{
 		Args: args, Env: p.Env, Root: p.Root, ReadPaths: p.ReadPaths, NoNetwork: p.NoNetwork,
-		AllowUnixSockets: p.AllowUnixSockets, Timeout: p.Timeout, MaxOutput: p.MaxOutput,
+		AllowUnixSockets: p.AllowUnixSockets, NoProc: p.NoProc, Timeout: p.Timeout, MaxOutput: p.MaxOutput,
 	}
 }
 

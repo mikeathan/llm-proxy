@@ -36,6 +36,7 @@ import (
 	"llm-proxy/internal/platform/loginlog"
 	"llm-proxy/internal/platform/metrics"
 	"llm-proxy/internal/platform/neighbors"
+	"llm-proxy/internal/platform/scriptrun"
 	"llm-proxy/internal/platform/storage"
 	"llm-proxy/models"
 )
@@ -450,6 +451,9 @@ func (s *AppServices) newAgentsHost(policy agentsPolicy, notify func(ctx context
 		Weather: stackport.Weather{Source: s.weather},
 		// ... and this computer's CPU, memory and two fixed volumes as numbers (ADR-0118, amended): the cached host reading, never the process table.
 		Machine: s.machinePort(),
+		// A saved, model-written transform runs in the core's own jail, a few at a time (ADR-0152). The port is always given: a host that cannot confine a
+		// script answers CodeUnavailable, so the stack (sources, panels, watches) still starts there.
+		Script: stackport.NewScript(scriptrun.New(), stackport.DefaultScriptSlots).WithBuilder(s.newScriptBuilds()),
 	}
 	h, err := newStackHost(st, host)
 	if err != nil {

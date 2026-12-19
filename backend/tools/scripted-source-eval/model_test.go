@@ -96,11 +96,49 @@ type errString string
 
 func (e errString) Error() string { return string(e) }
 
+// A local model answers 202 {"status":"starting"} while it loads: that is waiting, not failing, and it takes far longer than a server error.
+func TestCompleteWaitsForAModelThatIsStarting(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls <= maxAttempts+2 {
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = w.Write([]byte(`{"status":"starting"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer srv.Close()
+	r, err := newTestClient(srv.URL).Complete(context.Background(), "s", "u")
+	if err != nil || r.Text != "ok" {
+		t.Fatalf("reply %q, err %v after %d calls", r.Text, err, calls)
+	}
+}
+
 func TestParseResponseRefusals(t *testing.T) {
 	if _, err := parseResponse(http.StatusOK, []byte(`{"choices":[]}`), 0); err == nil {
 		t.Fatal("no choices must be refused")
 	}
 	if _, err := parseResponse(http.StatusOK, []byte(`not json`), 0); err == nil {
 		t.Fatal("bad json must be refused")
+	}
+}
+
+func TestClientSendsTheTokenBudgetItWasGiven(t *testing.T) {
+	var got struct {
+		MaxTokens int `json:"max_tokens"`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer srv.Close()
+	c := newTestClient(srv.URL)
+	if _, err := c.Complete(context.Background(), "s", "u"); err != nil || got.MaxTokens != maxReplyTokens {
+		t.Fatalf("default budget: %d err=%v", got.MaxTokens, err)
+	}
+	c.MaxTokens = 12000
+	if _, err := c.Complete(context.Background(), "s", "u"); err != nil || got.MaxTokens != 12000 {
+		t.Fatalf("set budget: %d err=%v", got.MaxTokens, err)
 	}
 }

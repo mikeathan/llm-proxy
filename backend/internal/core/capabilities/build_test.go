@@ -141,3 +141,34 @@ func TestServicesArea_ListsTheBuiltInWeatherAndOffersAPanelFromIt(t *testing.T) 
 		}
 	}
 }
+
+// "Reshape or compute with a script" follows propose_script_source: ready with examples (the owner's own service named when there is one) and one
+// fixed line on what a script cannot do; otherwise it says where a source is connected. The examples are all things a script over a source's JSON can do.
+func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}}}}
+	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
+	if it.Status != StatusReady || it.Tool != stacksdk.ProposeScriptTool || it.Try == "" {
+		t.Fatalf("ready, with a sentence to say: %+v", it)
+	}
+	if len(it.More) < 3 {
+		t.Errorf("examples to copy: %+v", it.More)
+	}
+	joined := strings.Join(says(it.More), "|")
+	if !strings.Contains(joined, "Pi-hole") {
+		t.Errorf("the owner's own service is named: %v", it.More)
+	}
+	var note string
+	for _, h := range it.More {
+		note += h.Note
+	}
+	if !strings.Contains(note, "no internet") {
+		t.Errorf("the limit is said in a fixed line: %+v", it.More)
+	}
+	delete(v, stacksdk.ProposeScriptTool)
+	it = item(t, BuildPanel(Facts{Workspace: "ws", Visible: v}), AreaBuild, "Reshape or compute with a script")
+	if it.Status != StatusNeedsYou || it.FixTo != FixToAgentTools || it.Try != "" || !strings.Contains(it.Fix, "source") {
+		t.Errorf("no script tool: say where a source is connected: %+v", it)
+	}
+}

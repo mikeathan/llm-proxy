@@ -1,0 +1,100 @@
+---
+id: ADR-0152
+title: A scripted source is a short-lived jailed child that transforms JSON and draws nothing
+status: proposed
+date: 2026-12-18
+subsystems: [automation, guardrails, platform]
+supersedes:
+superseded_by:
+---
+
+# ADR-0152: A scripted source is a short-lived jailed child that transforms JSON and draws nothing
+
+Proposed: it is in force when the owner accepts it. The owner asked for rung 3 on 2026-12-18 ("lets do rung 3"; local models as the builder).
+Plan: [`panels-rung3-scripted-source.md`](../PLANS/cross-cutting/panels-rung3-scripted-source.md). Direction: owner decision R1 in
+[`feature-builder-plugins.md`](../PLANS/cross-cutting/feature-builder-plugins.md).
+
+## Context
+Panels show data from a guarded source through six typed pieces. Some asks need a transform no fixed piece does (group and aggregate, join,
+compare with yesterday, rules to a status). Reopening ADR-0032's park (a stack as its own process) is not needed: what exists is the one door to
+guarded programs, `platform/isolation` over `platform/progexec` and `platform/sandbox` (a Landlock file jail, a refusal of every IP socket and of
+`AF_UNIX` for a child with its network off, `io_uring_setup` refused; ADR-0033, SPEC-006 1.15), which the agent terminal and the D0 eval already
+use. Constitution II.3 (`CONSTITUTION.md:148`) already requires untrusted scripts to run inside Sandboxing.
+
+Evidence read 2026-12-18: D0 results (`docs/audits/2026-12-18-scripted-source-eval-d0-results.md`): one model, ten small cases, the proposed bar met;
+the jail was never tried by a model; it did not stop UDP before 792c9a12.
+
+## Decision
+1. **A scripted source is a script plus the shape it was written for.** The service fetches through an existing guarded source and passes the JSON
+   to the script as a file. The script's JSON on stdout is mapped to the existing piece kinds. It draws nothing, has no inputs and holds no state.
+2. **The script runs as a child through `platform/isolation` only**: `NoNetwork`, a fresh folder holding two files (the script and its input), an
+   empty environment, CPU, memory, time and output caps, Python with `-I -S`. **The runner refuses to start unconfined**; a host without a file jail
+   gets "scripted sources are unavailable here", never an unconfined run. Linux only.
+3. **No operator switch relaxes it.** A script gets no network, no secrets, no Unix socket, no files outside its folder, whatever the settings say.
+4. **The builder sees the shape (keys and types), never a value.** A test asserts it, as the eval's does. A model is offered for code only after it
+   passes the D0 eval (R2); with no builder role set the feature says "unavailable" and never falls back silently (R2a: a local model is the
+   owner's explicit choice).
+5. **Saving a script is an ordinary signed-in write, not a step-up one (changed at build time; owner to confirm).** The first draft of this ADR said
+   step-up. The stack's pinned rule (ADR-0150, `TestStack_ManifestIsValidAndItsPortsArePinned`) gives the passphrase only to what can call an MCP tool
+   or choose its arguments, and a script can do neither: it runs jailed, draws nothing, and is read only through a saved panel, whose own save stays
+   step-up. The card shows the script on request, the dry-run result on live data and the fixed "no internet, no files, no secrets" chips. A saved
+   script is never offered to a chat (`CallDynamic` refuses it), so a model cannot run one. Saves are not in the change ledger yet (the ledger is typed
+   for sources and panels); removal is a plain delete on the Panels page.
+6. **A script that fails, exceeds a cap or returns an unmappable shape shows a named problem on its piece**; it never shows a stale value as
+   current and never guesses a missing key.
+
+## Amendment 2026-12-18: the Script port (proposed)
+The Agents stack cannot import core (ADR-0032) and the `Isolation` port runs only programs from the core's own table, so a stack reaches the runner
+through one new port, `Script` (`stacks/sdk/ports.go`; core side `core/stackport/script.go`). The owner approved it on condition that it is safe
+("for the new sdk port script, assuming thats safe"); the checks that decide that are below.
+- **Narrow:** a request is the code, the recorded shape and the input, and nothing that names a program, an argument, a limit or a switch (a test pins
+  the three fields). The core fixes the interpreter, the jail, the limits and the timeout, and runs `scriptsource.Apply`.
+- **Bounded:** code 16 KiB, input 4 MiB, output 64 KiB (the SDK and the runner hold the same numbers; a test compares them). At most 2 scripts at once, a third
+  is refused at once with `CodeUnavailable`, never queued (each may use 256 MiB and 5 s of CPU, and panels refresh on their own timers). `-race` run.
+- **Always given:** the host refuses to start a stack whose required port is missing, so the port is never nil; a host with no file jail answers
+  `CodeUnavailable` and the rest of the Agents stack (sources, panels, watches) is unaffected.
+- **Fixed sentences:** a failure carries the named problem's own sentence and never the script's output or error text.
+- **Output is untrusted data:** a stack shows it as text in a typed piece and never gives it to a model as instructions (Constitution V.2).
+- **`/proc` (a gap found 2026-12-18, closed the same day):** the jail grants every guarded program `/proc` (Go and git need it), which let a script read the
+  command line of every process the kernel shows it (a token on the owner's own `curl -H "Authorization: ..."`). Decided with the advisor: **a script profile
+  without `/proc`**, not `ProtectProc=invisible` (that hides only other users' processes, needs root, and leaves the service's own children visible).
+  `isolation.Profile.NoProc` (a tightening, never a relaxation; not on the SDK `Isolation` port) drops `/proc` from the Landlock read list of that run only; the
+  runner sets it. Python (`-I -S`) starts and runs without it. Tests: `TestRunCannotReadOtherProcessesCommandLines` (a separate process with a canary in its
+  argv; a mutation with `NoProc` off fails it), `TestRunCannotReadWhatProcKeepsFromAChild`, and `proc denial` in the isolation conformance suite. The kernel
+  already refused a child another process's environment, executable, working directory and open-file targets.
+- **Not covered:** the root checks have not run (`scripts/check-sandbox-under-unit.sh`, the helper tests, **and one real scripted run under the unit's
+  hardening**: the script probes only sockets and seccomp, so `MkdirTemp` under `ProtectSystem=strict`, `prlimit`, `python3` and `-I -S` are unproven there).
+  The runner's own tests were run under the unit's hardening through `systemd-run --user` (`ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp`,
+  `MemoryDenyWriteExecute`, the syscall filter, `NoNewPrivileges`; not `User`, `Group` or the capability set, which need root): all pass. That is not the root check.
+  `stacks.go` already wires the runner into the service, so the next build contains it: **no deploy before the root checks.**
+
+## Where the code is written (decided 2026-12-18, advisor; replaces the first draft of this section)
+The chat model must not write the code: it has seen the source's values and any text injected into them, which is what shape-only exists to prevent (R2).
+`propose_script_source` therefore takes **the request and a source name, not code**, reads the source's raw JSON answer and hands it to the core, which
+**builds in the background** (`core/scriptbuild`, through the Script port's `StartBuild`, `Build`, `CancelBuild` and `TakeBuild`):
+- **The builder sees the request and the shape only** (`scriptsource.BuildPrompt`, the prompt the D0 eval measured; a test holds that no value reaches it).
+- **It is asynchronous**: a build takes one to four minutes on a local model, longer than a chat tool call may wait. The chat gets a build id and a card in
+  a building state; the state is read from the core by id, so it survives a reload. One build at a time. A build is kept 30 minutes; `TakeBuild` hands the
+  code to a save once and forgets it.
+- **It is background work that yields to the owner's chat**: for a model on this computer it is a preemptible job of the run lane (`admitLocalLane`), so it
+  waits while a chat or a job runs (state `waiting`), never starts under a chat, and is stopped, with its own fixed sentence, when a chat needs the model.
+  The model's time (6 minutes) starts after the lane is won. A model that is not on this computer needs no lane.
+- **Which model builds (amends R2, R2a):** the owner's chosen assistant model (`SelectModels`, the mechanism the Model port already uses), not a separate
+  Models-page role: no model swap, the resident local model, and it never falls back to a model the owner did not choose. Cost: if the owner switches the
+  assistant to a model D0 never measured, that model builds scripts. Qwen3.6 35B A3B (resident) and LFM2.5-24B-A2B both passed D0. A configurable role stays
+  a later option.
+- **Budget:** the build asks for up to 12000 tokens (the model's own cap is lower on this host: 4096), a reply cut off is refused, so half a script is never
+  kept. D0 evidence at that budget: see the Qwen results.
+- A failed build has one fixed sentence per reason (the data cannot answer, no usable script, failed on today's data, no model chosen, model error, too slow,
+  cancelled, a chat needed the model); the model's own words are never shown as a reason.
+
+## Not decided here
+Interactive widgets (rung 4: HTML or JS in the browser) stay not approved. The runner never runs JavaScript in this ADR; a second language is a
+separate decision.
+
+## Consequences
+- A new runner package and a source kind; `scripts/check-sandbox-under-unit.sh` must pass before a deploy that contains the runner (pitfall 68).
+- Each run costs a process start; caps bound the damage of a bad script, and a refresh period bounds how often one runs.
+- Network off is all or nothing (pitfall 96): data a script needs from the LAN comes through the guarded source, not from the script.
+- The conformance suite (`isolationtest`) is the test of every guarantee above; the runner adds hand-written escape attempts, since a model has
+  not yet tried one.

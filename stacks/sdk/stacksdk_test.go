@@ -591,3 +591,40 @@ func TestMachineView_HasNoFreeText(t *testing.T) {
 		t.Error("two fixed volumes, with different names")
 	}
 }
+
+func TestManifest_AcceptsTheScriptPort(t *testing.T) {
+	m := validManifest()
+	m.Requires = append(m.Requires, PortScript)
+	if err := m.Validate(); err != nil {
+		t.Fatalf("a manifest requiring %q must validate: %v", PortScript, err)
+	}
+}
+
+// The Script port is one narrow door: the stack passes the code, the recorded shape and the input, and nothing that names a program, an
+// argument, a limit or a relaxation. A field added to the request must be a decision, so the fields are pinned.
+func TestScriptRequest_HasNoWayToChangeHowTheScriptRuns(t *testing.T) {
+	var got []string
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[ScriptRequest]()) {
+		got = append(got, f.Name)
+	}
+	if want := []string{"Code", "Paths", "Input"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ScriptRequest fields = %v, want %v: a new field is a new way to change a run and needs the owner's yes", got, want)
+	}
+	if MaxScriptCodeBytes != 16<<10 || MaxScriptInputBytes != 4<<20 || MaxScriptOutputBytes != 64<<10 {
+		t.Fatal("the Script port's bounds changed: the core's runner limits must change with them (ADR-0152)")
+	}
+}
+
+// The build side of the port takes the request and the source's answer and nothing that picks a model, a prompt, a limit or a language.
+func TestScriptBuildRequest_HasNoWayToChooseHowItIsBuilt(t *testing.T) {
+	var got []string
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[ScriptBuildRequest]()) {
+		got = append(got, f.Name)
+	}
+	if want := []string{"Request", "Input"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ScriptBuildRequest fields = %v, want %v: a new field is a new way to steer the builder and needs the owner's yes", got, want)
+	}
+	if MaxScriptRequestRunes != 600 {
+		t.Fatal("the request bound changed: the core's builder holds the same number (ADR-0152)")
+	}
+}

@@ -36,6 +36,7 @@ func Run(t *testing.T) {
 		{"tcp denial", s.tcp},
 		{"udp denial", s.udp},
 		{"unix socket denial", s.unixSockets},
+		{"proc denial", s.procDenial},
 		{"clean environment", s.environment},
 		{"resource limit", s.resourceLimit},
 		{"confinement is reported", s.reported},
@@ -294,5 +295,19 @@ func (s *suite) reported(t *testing.T) {
 		if surface.Mechanism == isolation.EnforcementNone && surface.Reason == "" {
 			t.Errorf("%s: no mechanism and no reason", name)
 		}
+	}
+}
+
+// procDenial: /proc is readable by default (Go and git need it), so a child can read any visible process's command line; a profile with NoProc
+// refuses it (ADR-0152). The control proves the default really reads it, so the refusal is not a probe that always fails.
+func (s *suite) procDenial(t *testing.T) {
+	s.requireEnforced(s.state.Filesystem)
+	p := s.profile()
+	if ok, d := s.probe(s.runner, p, actionRead, "/proc/self/cmdline"); !ok {
+		t.Fatalf("control: the default profile cannot read /proc/self/cmdline: %s", d)
+	}
+	p.NoProc = true
+	if ok, _ := s.probe(s.runner, p, actionRead, "/proc/self/cmdline"); ok {
+		t.Error("a NoProc program read /proc")
 	}
 }

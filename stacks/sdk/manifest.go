@@ -228,12 +228,16 @@ const (
 	// volumes are (the system disk and the service account's home), as numbers. No path, mount point, volume name, device, process name or command line is
 	// ever in it, and the stack must never pass it to a fetch or to a model beyond the numbers a watch or a panel shows.
 	PortMachine = "machine"
+	// PortScript lets a stack ask the core to run one saved, model-written transform on a source's JSON in the core's own jail and get back the JSON it
+	// printed (ADR-0152). The stack passes the code, the recorded shape of the data and the input; the core fixes the interpreter, the jail (no network, no
+	// secrets, no files outside a fresh folder), the limits and a cap on runs at once. The output is untrusted data, never instructions.
+	PortScript = "script"
 	// PortFollowUp lets a stack tell the core that a follow-up timer it holds has come due, by the id the core gave it and nothing else (ADR-0117). The
 	// core holds the task and decides whether and how to run it; the stack never sees or sends the task text.
 	PortFollowUp = "followup"
 )
 
-var portNames = []string{PortConfig, PortEvents, PortLog, PortDataDir, PortGuard, PortFetch, PortGateway, PortIsolation, PortPrivileged, PortScopedGuard, PortSecretScan, PortVault, PortLAN, PortMeshClients, PortOwnNetworks, PortNotify, PortSchedule, PortHTTP, PortModel, PortNotice, PortHome, PortDay, PortWeather, PortMachine, PortFollowUp}
+var portNames = []string{PortConfig, PortEvents, PortLog, PortDataDir, PortGuard, PortFetch, PortGateway, PortIsolation, PortPrivileged, PortScopedGuard, PortSecretScan, PortVault, PortLAN, PortMeshClients, PortOwnNetworks, PortNotify, PortSchedule, PortHTTP, PortModel, PortNotice, PortHome, PortDay, PortWeather, PortMachine, PortScript, PortFollowUp}
 
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 

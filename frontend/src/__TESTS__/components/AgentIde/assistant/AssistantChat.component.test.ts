@@ -31,6 +31,9 @@ const a = {
   boardDraftCards: ref<unknown[]>([]),
   dismissBoardDraft: vi.fn(),
   markBoardDraftAdded: vi.fn(),
+  scriptDraftCards: ref<unknown[]>([]),
+  dismissScriptDraft: vi.fn(),
+  markScriptDraftAdded: vi.fn(),
   sourceDraftCards: ref<unknown[]>([]),
   dismissSourceDraft: vi.fn(),
   thinking: ref(false),
@@ -128,6 +131,7 @@ describe('AssistantChat', () => {
     a.panelDraftCards.value = []
     a.watchDraftCards.value = []
     a.boardDraftCards.value = []
+    a.scriptDraftCards.value = []
     a.modelBusy.value = null
     a.sseConnected.value = true
     picker.model.value = ''
