@@ -35,6 +35,31 @@ describe('ScriptDraftCard', () => {
     expect(w.get('[data-test="script-draft-failed"]').text()).toBe('The build was stopped.')
   })
 
+  it('says what a running build is doing, with a count that moves, and warns when nothing has changed for a while', async () => {
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'building', stage: 'thinking', chars: 12345, idle_seconds: 3, request: 'x', elapsed_seconds: 45 })
+    const w = await mountCard()
+    const text = w.get('[data-test="script-draft-progress"]').text()
+    expect(text).toContain('thinking it through: 12,345 characters so far')
+    expect(text).toContain('45 s so far')
+    expect(w.find('[data-test="script-draft-quiet"]').exists()).toBe(false)
+    expect(w.get('[data-test="script-draft-why"]').text()).toContain('1 to 4 minutes')
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'building', stage: 'fixing', try: 2, idle_seconds: 120, request: 'x', elapsed_seconds: 200 })
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(w.get('[data-test="script-draft-progress"]').text()).toContain('writing it again, told where')
+    expect(w.get('[data-test="script-draft-progress"]').text()).toContain('second try')
+    expect(w.get('[data-test="script-draft-quiet"]').text()).toContain('Nothing has changed for 120 s')
+  })
+
+  it('shows why a script that was written failed, as plain text', async () => {
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'failed', failure: 'dry_run', sentence: "The script did not work on today's data.", detail: 'The script crashed on your data: KeyError on line 4: x = it["<b>m</b>"].', try: 2, request: 'x', elapsed_seconds: 130 })
+    const w = await mountCard()
+    const detail = w.get('[data-test="script-draft-detail"]')
+    expect(detail.text()).toContain('KeyError on line 4')
+    expect(detail.text()).toContain('asked once more')
+    expect(detail.find('b').exists()).toBe(false)
+  })
+
   it('explains a cannot with the builder reason and the fields the data holds, as plain text', async () => {
     scripts.build.mockResolvedValue({ id: 'b1', state: 'failed', failure: 'cannot', sentence: 'The data does not hold what this needs.', reason: 'no size field <b>x</b>', fields: ['Items[*].Name', 'Items[*].Id'], request: 'x', elapsed_seconds: 5 })
     const w = await mountCard()

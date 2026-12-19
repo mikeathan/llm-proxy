@@ -53,7 +53,7 @@ through one new port, `Script` (`stacks/sdk/ports.go`; core side `core/stackport
   is refused at once with `CodeUnavailable`, never queued (each may use 256 MiB and 5 s of CPU, and panels refresh on their own timers). `-race` run.
 - **Always given:** the host refuses to start a stack whose required port is missing, so the port is never nil; a host with no file jail answers
   `CodeUnavailable` and the rest of the Agents stack (sources, panels, watches) is unaffected.
-- **Fixed sentences:** a failure carries the named problem's own sentence and never the script's output or error text.
+- **Fixed sentences:** a failure carries the named problem's own sentence and never the script's output or error text. Amended 2026-12-19: a build's dry-run failure may also carry the Python error *name* from a fixed list and the *line* of the model's own code it was raised on (`scriptsource.Diagnose`); the error's own message is never kept, because it can quote a value of the data. The same one line, and nothing else, goes to the builder for one repair try (`scriptsource.RepairPrompt`), so the builder still never sees a value.
 - **Output is untrusted data:** a stack shows it as text in a typed piece and never gives it to a model as instructions (Constitution V.2).
 - **`/proc` (a gap found 2026-12-18, closed the same day):** the jail grants every guarded program `/proc` (Go and git need it), which let a script read the
   command line of every process the kernel shows it (a token on the owner's own `curl -H "Authorization: ..."`). Decided with the advisor: **a script profile

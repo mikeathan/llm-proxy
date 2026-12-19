@@ -19,6 +19,10 @@ evidence: Branch claude/script-card-kept-with-chat; checks listed below were run
   (`POST /admin/api/scripts/restore`); the card says "Removed from your scripts" when an added script is gone.
 - `propose_script_source` refuses a missing or wrong read with the source's read names.
 
+- **Second pass the same day** (owner's two failed builds, learnings 2026-12-19): the builder prompt tolerates missing and null keys; a crash is
+  repaired once (error name and line only) and the card says why it failed; the card shows a stage, a characters-so-far count and a stuck warning;
+  the capability menu's script examples come from the owner's reads; `propose_script_source` says a script sees one answer only.
+
 ## Checks run
 
 Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`; frontend `npm test`, `npm run build`;
@@ -29,7 +33,8 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
 1. **"Add to Home" at the end of a run.** When a build is ready (or the script is added) offer a panel over the script's answer, from the card.
    Needs the owner's call: what the panel shows (the build's dry-run result has the shape) and whether it reuses `propose_panel`'s draft card.
 2. **A builder that sees the fields.** The Qwen run asked for a "Size" the jellyfin `items` read does not return, and the build said `cannot`.
-   Tell the builder model which fields the read has, or have `propose_script_source` check the request against them.
+   The builder already sees the whole shape; the owner's `sizes` read now exists. What is left is only whether `propose_script_source` should check the
+   request against the read's fields before starting a build that will say `cannot`.
 3. **The builder model** is the owner's assistant model (`SelectModels`), so a chat on another model swaps models twice. The owner asked for
    "what the model is set to" and is open to a cloud model (it sees the request and the shape, never values): nothing to change unless they want it said on the card.
 4. **The unreachable page** (phone, and ssh, while a run is going). Not reproduced from the box: a 0.2 s ping to the router across both model

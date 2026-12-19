@@ -934,7 +934,12 @@ type ScriptBuild struct {
 	Sentence       string          `json:"sentence,omitempty"`
 	Reason         string          `json:"reason,omitempty"` // the builder's one-line "cannot", as text only
 	Fields         []string        `json:"fields,omitempty"` // the places the data holds a value: keys, never values
+	Detail         string          `json:"detail,omitempty"` // what happened to a script that crashed: an error name and the model's own line, as text only
 	Request        string          `json:"request"`
+	Stage          string          `json:"stage,omitempty"`        // what a running build is doing: waiting, asking, loading, thinking, writing, testing or fixing
+	Chars          int             `json:"chars,omitempty"`        // characters the model has written in that stage (a count, never text)
+	IdleSeconds    int             `json:"idle_seconds,omitempty"` // seconds since the build last changed stage or the model last wrote
+	Try            int             `json:"try,omitempty"`          // 1, or 2 once the first script crashed on the real data
 	ElapsedSeconds int             `json:"elapsed_seconds"`
 	Code           string          `json:"code,omitempty"`
 	Result         json.RawMessage `json:"result,omitempty"`

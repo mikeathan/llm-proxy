@@ -363,3 +363,14 @@ func TestScriptsRestore_RefusesWhenItsSourceIsGone(t *testing.T) {
 		t.Errorf("a script over a source that is gone cannot come back: %d", status)
 	}
 }
+
+// The chat model is told a script sees one answer only: a "last two readings" request was drafted for a source that holds no history, and the build could
+// only say it cannot. The description is cut at a cap, so the closing rule must still be there.
+func TestProposeScriptDescriptionSaysOneAnswerAndSurvivesTheCap(t *testing.T) {
+	d := proposeScriptTool().Description
+	for _, want := range []string{"never an earlier answer", "last two readings", "not a draft"} {
+		if !strings.Contains(d, want) {
+			t.Errorf("the description lacks %q: %s", want, d)
+		}
+	}
+}

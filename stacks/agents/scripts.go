@@ -65,7 +65,7 @@ const (
 const proposeScriptDescription = "Build a script that reshapes or computes from one saved HTTP source's JSON answer (sum by key, percent change, join two lists, convert units, " +
 	"rank, group) so a panel can show the result as a number, status, text, list, table or chart. Give the owner's request in plain words (source, read, request); never write code: " +
 	"the core builds it from the answer's shape, sees none of the values, and it takes a few minutes. The owner follows it on a card and adds it from there. " +
-	"A script cannot reach the internet, files or secrets and has no inputs: use an ordinary read when picking values from the answer is enough. " + stacksdk.DraftFixRule
+	"A script sees only the one answer the read gives now: never an earlier answer, a history, or a 'last two readings' (it cannot compare with before), and it cannot reach the internet, files or secrets or take inputs. Ask only for what that one answer holds; use an ordinary read when picking values from it is enough. " + stacksdk.DraftFixRule
 
 const proposeScriptSchema = `{"type":"object","required":["source","request"],"properties":{` +
 	`"source":{"type":"string","description":"the saved source's name"},` +
