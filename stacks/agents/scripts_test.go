@@ -128,7 +128,7 @@ func TestProposeScript_StartsABuildFromTheWholeAnswerAndHandsTheChatOnlyACard(t 
 func TestProposeScript_RefusesInWordsTheModelCanActOn(t *testing.T) {
 	s, _, fs := startedWithScript(t)
 	for name, c := range map[string]struct{ args, want string }{
-		"unknown source":   {`{"source":"nope","request":"x"}`, "no source"},
+		"unknown source":   {`{"source":"nope","request":"x"}`, "no saved HTTP source"},
 		"unknown read":     {`{"source":"router","read":"zzz","request":"x"}`, "no read"},
 		"not an object":    {`[1]`, "arguments"},
 		"a busy builder":   {`{"source":"router","request":"x"}`, "another build"},
@@ -295,6 +295,21 @@ func TestFreeScriptID_IsAToolNameAndNeverRepeats(t *testing.T) {
 	for title, want := range map[string]string{"Sum of values": "sum_of_values_2", "  ": "script", "Über — ÇA!": "ber_a", "A": "a"} {
 		if got := freeScriptID(title, have); got != want {
 			t.Errorf("%q: %q, want %q", title, got, want)
+		}
+	}
+}
+
+// A script reads a saved HTTP source only. A request naming anything else (an MCP server such as nodeherder was the 2026-12-19 case) is refused with
+// the names that do work, so the model can say so or pick one instead of going back to the server.
+func TestProposeScript_ARefusalNamesTheSourcesThatWorkAndSaysItIsNotAnMCPServer(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	res, err := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(`{"source":"nodeherder","request":"rank the largest"}`))
+	if err != nil || !res.IsError || len(fs.started) != 0 {
+		t.Fatalf("refused, nothing started: %v %+v", err, res)
+	}
+	for _, want := range []string{"HTTP source", "MCP server", "router"} {
+		if !strings.Contains(res.Text, want) {
+			t.Errorf("the refusal should say %q: %q", want, res.Text)
 		}
 	}
 }

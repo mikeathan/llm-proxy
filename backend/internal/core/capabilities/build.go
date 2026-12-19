@@ -107,14 +107,15 @@ func sourceItem(f Facts) Item {
 	return it
 }
 
-// scriptExamples are sentences a script over one source's JSON answer can do. They are fixed wording; scriptItem puts the owner's own service in the
-// first when one is connected. A script cannot reach the internet or files, takes no input and draws nothing, so nothing here asks for a form, a
+// scriptExamples are sentences a script over one source's JSON answer can do. They are fixed wording and are sent as they stand when the owner picks
+// one, so each asks for a script by name: without the word the model reads the data and ranks it itself. scriptItem puts the owner's own HTTP source in
+// the first when one is connected. A script cannot reach the internet or files, takes no input and draws nothing, so nothing here asks for a form, a
 // unit converter with typed fields, or this computer's own use (a script reads a source's answer only).
 var scriptExamples = []string{
-	"Add up the amounts by category in %s and show them as a table",
-	"Show the percent change between the last two readings from %s",
-	"Join the two lists in %s on their id and show the matches",
-	"Rank the 5 largest items in %s and show them as a list",
+	"Build a script that adds up the amounts by category in %s and shows them as a table",
+	"Build a script that shows the percent change between the last two readings from %s",
+	"Build a script that joins the two lists in %s on their id and shows the matches",
+	"Build a script that ranks the 5 largest items in %s and shows them as a list",
 }
 
 // scriptLimit is the one fixed line about what a script cannot do, shown beside the examples.
@@ -131,7 +132,8 @@ func scriptItem(f Facts) Item {
 	it.Status, it.Try = StatusReady, "Build a script that "
 	name := "my source"
 	for _, sv := range f.Services {
-		if sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
+		// Only an HTTP source: propose_script_source refuses an MCP server's name, though a panel may read one.
+		if sv.Kind == ServiceHTTP && sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
 			name = sv.Name
 			break
 		}

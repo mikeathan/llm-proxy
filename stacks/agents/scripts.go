@@ -83,6 +83,20 @@ func scriptable(t *toolsState, set settings) bool {
 	return slices.ContainsFunc(set.Sources, func(src sources.Source) bool { return src.Enabled && src.Validate() == nil })
 }
 
+// scriptableNames is the sentence naming the sources a script can be built over, for a refusal.
+func scriptableNames(set settings) string {
+	var names []string
+	for _, src := range set.Sources {
+		if src.Enabled && src.Validate() == nil {
+			names = append(names, src.Name)
+		}
+	}
+	if len(names) == 0 {
+		return "No HTTP source is on."
+	}
+	return "The sources a script can be built over: " + strings.Join(names, ", ") + "."
+}
+
 // scriptTools are the saved scripts as tools: only for a panel (panelData), and only those whose source is still listed and switched on.
 func scriptTools(set settings) []stacksdk.DynamicTool {
 	if set.SourcesOff {
@@ -209,7 +223,8 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 	}
 	src, ok := sourceNamed(set, d.Source)
 	if !ok || !src.Enabled || src.Validate() != nil {
-		return refuse("no source named %q is on: its saved names are the ones offered as tools", stacksdk.CleanText(d.Source, 40))
+		return refuse("no saved HTTP source named %q is on: a script reads only a saved HTTP source's answer, never an MCP server's. %s",
+			stacksdk.CleanText(d.Source, 40), scriptableNames(set))
 	}
 	read := d.Read
 	if rd, found := src.ReadNamed(read); found {

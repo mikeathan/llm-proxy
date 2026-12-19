@@ -18,7 +18,8 @@ evidence: Built and gated 2026-12-18 on branch feature/rung3-scripted-sources (P
 
 ## Do first (in order)
 1. **Owner, as root:** `sudo scripts/check-sandbox-under-unit.sh` and the privileged-helper tests. **Do not deploy the merged build before these plus one real scripted run under the unit.**
-2. Deploy, then one real build through the card: Qwen3.6 (production model), then LFM2.5. Check: progress and Stop, a reload mid-build, Add, then ask for a panel that reads `script_<id>` and look at it. Read the deployed service with `zsh -ic 'curl -H "Authorization: Bearer $LLM_PROXY_TOKEN" http://vertex.local:4001/…'` and never print the token. Loading LFM evicts Qwen for about 36 minutes.
+2. **Found on the first deploy (2026-12-19):** the Build menu's script examples named an MCP server (nodeherder) and did not say "script", so two runs never reached `propose_script_source`; fixed in the capabilities examples (see `docs/learnings/automation.md`, 2026-12-19). Redeploy, then retry from the menu with an HTTP source. Also fixed: a refusal for a non-HTTP source now lists the sources that work, and LFM and Mistral raw tool-call text is no longer accepted as a loop-stop answer.
+   Original step: Deploy, then one real build through the card: Qwen3.6 (production model), then LFM2.5. Check: progress and Stop, a reload mid-build, Add, then ask for a panel that reads `script_<id>` and look at it. Read the deployed service with `zsh -ic 'curl -H "Authorization: Bearer $LLM_PROXY_TOKEN" http://vertex.local:4001/…'` and never print the token. Loading LFM evicts Qwen for about 36 minutes.
 3. Check the two visual failures on a clean `main` (`cd frontend && npx playwright test e2e/activity.visual.spec.ts --project=mobile --trace off`); if they fail there, they are not this work.
 4. Owner decisions: accept or change ADR-0152 (item 5: save is **not** step-up, because ADR-0150 pins step-up to routes that call tools; item on the builder: the assistant model builds, R2b).
 
@@ -27,6 +28,9 @@ evidence: Built and gated 2026-12-18 on branch feature/rung3-scripted-sources (P
 - Disable and edit for scripts; a change-ledger entry and Undo (the ledger is typed for sources and panels).
 - A Models-page builder role (R2); the looser-wording D0 run.
 - Rung 4 (interactive widgets) stays not approved.
+
+## Also open
+- The no-match run (`conv_20261219072913`) ended at the step cap: one prompt sentence was added (`general.md` UNSURE), not measured. Loop-level fallback is described in `docs/learnings/automation.md` (2026-12-19, last entry).
 
 ## Traps
 - A local model needs a window of at least 16k for dynamic tools; the build asks for a 12000-token reply and refuses a cut-off one.

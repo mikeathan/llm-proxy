@@ -38,7 +38,7 @@ func endsWithBareActionMarker(content string) bool {
 func hasToolCallMarker(content string) bool {
 	lower := strings.ToLower(content)
 	markers := []string{
-		"<tool_call", "</tool_call",
+		"<tool_call", "</tool_call", "<|tool_call", "[tool_calls]",
 		"<function", "</function",
 		"<tool ", "<tool>",
 	}
