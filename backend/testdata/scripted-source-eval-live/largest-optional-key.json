@@ -1,0 +1,53 @@
+{
+  "id": "largest-optional-key",
+  "kind": "ordinary",
+  "rationale": "Found live 2026-12-19 (a storage read: three of six entries had no \"bytes\", and a build ran the input's shape as the script). The request ranks by a key that only some entries in a list have; the other lists hold none, and the answer must skip an entry without it.",
+  "request": "List the 5 entries with the largest \"bytes\" across the whole document, largest first, as a list of {\"name\": <string>, \"bytes\": <number>}. Skip any entry that has no \"bytes\".",
+  "inputs": [
+    {
+      "data": {
+        "app": [
+          {"name": "Config folder", "path": "/config", "free_bytes": 72310595584},
+          {"name": "Main database", "path": "/config/main.db", "bytes": 903299072, "free_bytes": 72310595584},
+          {"name": "History database", "path": "/config/events.db", "bytes": 3338240, "free_bytes": 72310595584},
+          {"name": "Backups", "path": "/config/backups", "free_bytes": 72310595584},
+          {"name": "Log files", "path": "/config/logs", "bytes": 863070, "free_bytes": 72310595584}
+        ],
+        "library_folders": [
+          {"name": "movies", "kind": "movie", "free_bytes": 162154475520},
+          {"name": "tv", "kind": "show", "free_bytes": 162154475520}
+        ],
+        "save_path": ""
+      },
+      "want": [
+        {"name": "Main database", "bytes": 903299072},
+        {"name": "History database", "bytes": 3338240},
+        {"name": "Log files", "bytes": 863070}
+      ]
+    },
+    {
+      "data": {
+        "app": [
+          {"name": "Cache", "path": "/c", "bytes": 500},
+          {"name": "Index", "path": "/i", "bytes": 9000},
+          {"name": "Temp", "path": "/t"},
+          {"name": "Media", "path": "/m", "bytes": 120000},
+          {"name": "Thumbs", "path": "/th", "bytes": 42},
+          {"name": "Export", "path": "/e", "bytes": 7},
+          {"name": "Spool", "path": "/s", "bytes": 3100}
+        ],
+        "library_folders": [
+          {"name": "music", "kind": "music", "bytes": 55000}
+        ],
+        "save_path": "/x"
+      },
+      "want": [
+        {"name": "Media", "bytes": 120000},
+        {"name": "music", "bytes": 55000},
+        {"name": "Index", "bytes": 9000},
+        {"name": "Spool", "bytes": 3100},
+        {"name": "Cache", "bytes": 500}
+      ]
+    }
+  ]
+}

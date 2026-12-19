@@ -164,7 +164,8 @@ const scriptBuildOutput = 12000
 // newScriptBuilds makes the service that builds scripted sources (ADR-0152) over the owner's chosen model and the jailed runner, and keeps it so
 // Shutdown can stop a build that is still thinking.
 func (s *AppServices) newScriptBuilds() *scriptbuild.Service {
-	s.scriptBuilds = scriptbuild.New(scriptbuild.Config{Ask: s.scriptBuildAsk, Admit: s.scriptBuildAdmit, Runner: scriptrun.New()})
+	s.scriptBuilds = scriptbuild.New(scriptbuild.Config{Ask: s.scriptBuildAsk, Admit: s.scriptBuildAdmit, Runner: scriptrun.New(),
+		Trace: func(msg string, fields ...string) { logging.Info(msg, stringsToAny(fields)...) }})
 	return s.scriptBuilds
 }
 

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -149,6 +150,9 @@ type Config struct {
 	Runner scriptsource.Runner
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// Trace, when set, is told what each reply and each dry run came to, as fixed words and numbers plus the first characters of the reply (the builder is
+	// only ever sent the data's shape, never a value). It is how a flaky build is told apart from a wrong parse: a build keeps neither reply nor code.
+	Trace func(msg string, fields ...string)
 	// Timeout bounds the whole build, counted from when it was admitted (a wait for the lane does not use it); zero means TotalTimeout.
 	Timeout time.Duration
 }
@@ -363,7 +367,7 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 	system, user := scriptsource.BuildPromptFor(request, hint, shape)
 	var detail string
 	for try := 1; ; try++ {
-		code, view, failure := s.writeScript(ctx, request, system, user, paths, try)
+		code, view, failure := s.writeAsked(ctx, request, system, user, paths, try)
 		if failure != "" {
 			if try > 1 && failure != FailureNoModel && failure != FailureModel {
 				// The repair wrote nothing usable: the build failed on the crash, which is what the owner needs to hear.
@@ -376,9 +380,11 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 		def := scriptsource.Def{ID: "build", Title: "build", Code: code, Paths: paths}
 		out, err := dryRun(ctx, s.cfg.Runner, def, input, try)
 		if err == nil {
+			s.trace("script build dry run", "try", strconv.Itoa(try), "outcome", "ok", "code_start", head(code, traceCodeStart))
 			return View{Code: code, Result: out, Paths: paths}, ""
 		}
 		forModel, forOwner := problemOf(err, code)
+		s.trace("script build dry run", "try", strconv.Itoa(try), "outcome", forOwner, "code_start", head(code, traceCodeStart))
 		detail = forOwner
 		if try == maxTries || forModel == "" || ctx.Err() != nil {
 			return View{Detail: detail}, FailureDryRun
@@ -388,27 +394,70 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 	}
 }
 
+// writeAsked is writeScript, and once more when the first reply held no script at all: that is a form problem, not a crash, so the builder is asked
+// again for the form and nothing is repaired (a "script" that was the quoted shape came back to be fixed, and both tries failed the same way). Only the
+// first try is asked again: a repair that wrote nothing already ends the build on the crash, and a second wait would run the build out of time.
+func (s *Service) writeAsked(ctx context.Context, request, system, user string, paths scriptsource.Paths, try int) (string, View, Failure) {
+	code, view, failure, noReply := s.writeScript(ctx, request, system, user, paths, try, false)
+	if noReply && try == 1 {
+		code, view, failure, _ = s.writeScript(ctx, request, system, user+"\n\n"+reaskForm, paths, try, true)
+	}
+	return code, view, failure
+}
+
+// reaskForm is added to the question when the reply held no script.
+const reaskForm = "Your last reply held no Python script. Reply with the script in one fenced code block marked python, and nothing after it."
+
+// traceHead is how much of a reply the trace keeps; traceCodeStart is how much of the script that was run (its first line or two: a "script" that begins
+// with the input's shape, inside a python block, shows there when the reply's own first characters are all prose).
+const (
+	traceHead      = 300
+	traceCodeStart = 120
+)
+
+// head is the first n bytes of text on one line, cut on a character boundary.
+func head(text string, n int) string {
+	text = strings.Join(strings.Fields(strings.ToValidUTF8(text, "?")), " ")
+	if len(text) <= n {
+		return text
+	}
+	for n > 0 && !utf8.RuneStart(text[n]) {
+		n--
+	}
+	return text[:n]
+}
+
+func (s *Service) trace(msg string, fields ...string) {
+	if s.cfg.Trace != nil {
+		s.cfg.Trace(msg, fields...)
+	}
+}
+
 // writeScript asks the builder for a script and checks it can be stored. A failure is the build's failure; a reply that is not a script is one too.
-func (s *Service) writeScript(ctx context.Context, request, system, user string, paths scriptsource.Paths, try int) (string, View, Failure) {
+// noReply is true when the reply held neither a script nor a "cannot" (a script that failed the storage checks is not that: it was written, only unfit).
+// reasked marks the trace line of a second ask for the form.
+func (s *Service) writeScript(ctx context.Context, request, system, user string, paths scriptsource.Paths, try int, reasked bool) (code string, view View, failure Failure, noReply bool) {
 	text, err := s.cfg.Ask(ctx, system, user)
 	if err != nil {
 		if errors.Is(err, ErrNoModel) {
-			return "", View{}, FailureNoModel
+			return "", View{}, FailureNoModel, false
 		}
-		return "", View{}, FailureModel // run() turns it into the right stop reason when the context ended
+		return "", View{}, FailureModel, false // run() turns it into the right stop reason when the context ended
 	}
 	parsed := scriptsource.ParseReply(text)
+	s.trace("script build reply", "try", strconv.Itoa(try), "reasked", strconv.FormatBool(reasked), "kind", string(parsed.Kind),
+		"blocks", scriptsource.FenceLanguages(text), "reply_bytes", strconv.Itoa(len(text)), "head", head(text, traceHead))
 	switch parsed.Kind {
 	case scriptsource.ReplyCannot:
-		return "", View{Reason: cleanReason(parsed.Reason), Fields: scriptsource.LeafNames(paths, maxFields)}, FailureCannot
+		return "", View{Reason: cleanReason(parsed.Reason), Fields: scriptsource.LeafNames(paths, maxFields)}, FailureCannot, false
 	case scriptsource.ReplyCode:
 	default:
-		return "", View{}, FailureNoScript
+		return "", View{}, FailureNoScript, true
 	}
 	if (scriptsource.Def{ID: "build", Title: "build", Code: parsed.Code, Paths: paths}).Validate() != nil {
-		return "", View{}, FailureNoScript
+		return "", View{}, FailureNoScript, false
 	}
-	return parsed.Code, View{}, ""
+	return parsed.Code, View{}, "", false
 }
 
 // dryRun runs the script on the real data. An empty answer from a first script counts as a failure to write it again; from the last it is kept.
