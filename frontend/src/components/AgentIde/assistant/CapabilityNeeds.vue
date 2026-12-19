@@ -8,7 +8,7 @@ import type { CapabilityItem } from '../../../types/capabilities'
 // where it is fixed. It is the same pattern as the "worth a look" line (ADR-0101): minimal until asked. It only reads; a link opens the
 // place where the owner decides, and nothing here turns anything on.
 defineProps<{ items: CapabilityItem[]; workspaceId: string }>()
-const emit = defineEmits<{ navigate: []; use: [text: string] }>()
+const emit = defineEmits<{ navigate: []; use: [text: string, tool?: string] }>()
 
 const open = ref(false)
 const regionId = useId()
@@ -29,7 +29,7 @@ const regionId = useId()
       >{{ open ? CAPABILITY_LOOK_HIDE : CAPABILITY_LOOK_SHOW }}</button>
     </p>
     <div v-if="open" :id="regionId" data-test="capability-needs-list">
-      <CapabilityItems :items="items" :workspace-id="workspaceId" @navigate="emit('navigate')" @use="emit('use', $event)" />
+      <CapabilityItems :items="items" :workspace-id="workspaceId" @navigate="emit('navigate')" @use="(...a) => emit('use', ...a)" />
     </div>
   </div>
 </template>

@@ -49,6 +49,30 @@ describe('CapabilityItems, a service line', () => {
   })
 })
 
+describe('CapabilityItems, a draft tool line', () => {
+  const script: CapabilityItem = {
+    label: 'Reshape or compute with a script', status: 'ready', tool: 'propose_script_source', try: 'Build a script that ',
+    more: [{ say: 'Build a script that ranks the 5 largest items in jellyfin and shows them as a list' }],
+  }
+  const read: CapabilityItem = { label: 'Weather', status: 'ready', tool: 'weather', try: 'What is the weather like?' }
+
+  it('sends the draft tool with the sentence, for the line and for each further sentence', async () => {
+    const w = mount(CapabilityItems, { props: { items: [script], workspaceId: 'ws', expanded: true }, global: { stubs } })
+    await w.get('[data-test="capability-use"]').trigger('click')
+    await w.get('[data-test="capability-more-use"]').trigger('click')
+    expect(w.emitted('use')).toEqual([
+      ['Build a script that ', 'propose_script_source'],
+      ['Build a script that ranks the 5 largest items in jellyfin and shows them as a list', 'propose_script_source'],
+    ])
+  })
+
+  it('sends no tool for a line that is not a draft', async () => {
+    const w = mount(CapabilityItems, { props: { items: [read], workspaceId: 'ws' }, global: { stubs } })
+    await w.get('[data-test="capability-use"]').trigger('click')
+    expect(w.emitted('use')).toEqual([['What is the weather like?']])
+  })
+})
+
 describe('CapabilityItems, a line with data suggestions', () => {
   const scan: CapabilityItem = {
     label: 'Scan a device or address', status: 'ready', try: 'Scan my network for devices',

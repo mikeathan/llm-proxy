@@ -94,6 +94,15 @@ describe('useAssistant', () => {
     expect(service.sendMessage.mock.lastCall![0].use_scene).toBeUndefined()
   })
 
+  it('sends tool_hint only for the message that carries one', async () => {
+    sse.isConnected.value = true
+    const a = await freshAssistant()
+    await a.sendMessage('ws', 'Build a script that', { toolHint: 'propose_script_source' })
+    expect(service.sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ tool_hint: 'propose_script_source' }))
+    await a.sendMessage('ws', 'again', {})
+    expect(service.sendMessage.mock.lastCall![0].tool_hint).toBeUndefined()
+  })
+
   it('sends a one-message agent only when one is chosen', async () => {
     sse.isConnected.value = true
     const a = await freshAssistant()

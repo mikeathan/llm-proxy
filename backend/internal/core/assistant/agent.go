@@ -749,6 +749,16 @@ func NewAgent(client proxy.Client, provider ToolProvider, engine Engine, opts Ag
 	return a
 }
 
+// Offers says whether the model of this run is shown the named tool: the list after the guardrails, the profile and the run's own
+// exclusions, and the small-window trim (the registry's own list is wider than what a run sees). A listing error answers false.
+func (a *Agent) Offers(ctx context.Context, name string) bool {
+	tools, err := a.deps.Provider.ListTools(ctx)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(tools, func(t proxy.Tool) bool { return t.Function.Name == name })
+}
+
 // watchdogGracePeriod is the extra time the watchdog waits past GlobalTimeout
 // before force-cancelling the run. It gives legitimate long-running tools a
 // small margin beyond the configured bound before the hard kill.

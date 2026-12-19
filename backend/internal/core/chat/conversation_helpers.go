@@ -10,6 +10,7 @@ import (
 	"llm-proxy/internal/core/assistant/profile"
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/proxy"
+	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
 )
 
@@ -289,6 +290,43 @@ func withHelpersNote(history []proxy.Message) []proxy.Message {
 	out := make([]proxy.Message, len(history))
 	copy(out, history)
 	out[last].Content += "\n\n" + prompts.HelpersNote
+	return out
+}
+
+// toolHintName is what a tool hint may be: a plain tool name, since it is put in a note the model reads.
+var toolHintName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// validToolHint says whether name can be a tool hint.
+func validToolHint(name string) bool { return toolHintName.MatchString(name) }
+
+// toolHintFor is hint when it is a plain tool name that the run is shown, and "" otherwise. The hint comes from the client (the menu item
+// the owner picked), so it never adds a tool: a hidden, excluded, trimmed or unknown one is dropped and the message runs as typed. offered is
+// the built agent's own answer (assistant.Agent.Offers), because the registry's list is wider than what a run is shown. A dropped hint is
+// logged with its reason so a live run shows whether the note was added.
+func toolHintFor(log logging.Logger, hint string, offered func(string) bool) string {
+	switch {
+	case hint == "":
+		return ""
+	case !validToolHint(hint):
+		log.Info("tool hint dropped: not a tool name")
+		return ""
+	case !offered(hint):
+		log.Info("tool hint dropped: this run is not shown the tool", "tool", hint)
+		return ""
+	}
+	return hint
+}
+
+// withToolHintNote returns history with the tool hint note appended to the last user message, for the model only: what is stored and shown
+// stays what the user typed. An empty tool, or a history that does not end on the user's message, is returned as it is.
+func withToolHintNote(history []proxy.Message, tool string) []proxy.Message {
+	last := len(history) - 1
+	if tool == "" || last < 0 || history[last].Role != proxy.UserRole {
+		return history
+	}
+	out := make([]proxy.Message, len(history))
+	copy(out, history)
+	out[last].Content += "\n\n" + prompts.ToolHintNote(tool)
 	return out
 }
 

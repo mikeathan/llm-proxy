@@ -122,6 +122,8 @@ export interface RunChoice {
   useHelpers?: boolean
   /** The composer's 3D scene chip is on: this message teaches the scene extras. */
   useScene?: boolean
+  /** The draft tool of the capabilities-menu line sent unedited: the model is told to use it (never adds a tool). */
+  toolHint?: string
 }
 
 export interface ChatRequestPayload {
@@ -140,6 +142,8 @@ export interface ChatRequestPayload {
   use_helpers?: boolean
   // The composer's 3D scene chip is on for this message; absent means it is off.
   use_scene?: boolean
+  // The draft tool of the capabilities-menu line sent unedited; the backend tells the model to use it only when the chat is offered it.
+  tool_hint?: string
 }
 
 // ChatResponsePayload is the response to POST /conversation/message. The

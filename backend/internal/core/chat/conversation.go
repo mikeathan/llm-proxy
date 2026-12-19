@@ -25,7 +25,9 @@ type ExecuteRequest struct {
 	Timezone       string
 	// Agent runs this turn under that profile and leaves the conversation's own as it was (a turn command); ""
 	// runs the conversation's profile.
-	Agent        string
+	Agent string
+	// ToolHint is a tool the model's copy of the message is told to use (the capabilities menu line the owner picked); see toolHintFor.
+	ToolHint     string
 	ExcludeTools []string
 	Log          logging.Logger
 	Provider     assistant.ToolProvider

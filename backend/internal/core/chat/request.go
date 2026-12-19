@@ -20,4 +20,7 @@ type Request struct {
 	UseHelpers bool `json:"use_helpers,omitempty"`
 	// UseScene is the composer's 3D scene switch: this message teaches the model the scene extras (ADR-0129).
 	UseScene bool `json:"use_scene,omitempty"`
+	// ToolHint is the tool of the capabilities-menu line the owner picked and sent unedited. The model's copy of the message is told to use
+	// it, only when this chat is offered it; the stored message is unchanged.
+	ToolHint string `json:"tool_hint,omitempty"`
 }

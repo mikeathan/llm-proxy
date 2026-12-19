@@ -23,6 +23,9 @@ evidence: Built and gated 2026-12-18 on branch feature/rung3-scripted-sources (P
 3. Check the two visual failures on a clean `main` (`cd frontend && npx playwright test e2e/activity.visual.spec.ts --project=mobile --trace off`); if they fail there, they are not this work.
 4. Owner decisions: accept or change ADR-0152 (item 5: save is **not** step-up, because ADR-0150 pins step-up to routes that call tools; item on the builder: the assistant model builds, R2b).
 
+## Added 2026-12-19 (branch `feature/capability-tool-hint`, ADR-0153)
+- The deployed menu line still did not reach `propose_script_source` on LFM2.5 (the active primary, not Qwen3.6): see `docs/learnings/automation.md`, last entry. The branch sends the picked line's tool as `tool_hint` and adds a one-message note. **Live re-run on LFM2.5 is still to do** after deploy: pick the script line, expect a build card, then Add. If it still writes a file, the next step is to offer only the hinted tool with `required` for that turn (needs the owner).
+
 ## Left to build
 - A "Use in a panel" button on the card (today it says to ask the assistant); the dry-run result is JSON text, not drawn in its piece kind.
 - Disable and edit for scripts; a change-ledger entry and Undo (the ledger is typed for sources and panels).
