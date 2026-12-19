@@ -1,6 +1,8 @@
 package capabilities
 
 import (
+	"fmt"
+
 	"llm-proxy-stacks/sdk"
 
 	"llm-proxy/models"
@@ -28,7 +30,7 @@ var automationExamples = []buildExample{
 }
 
 func buildArea(f Facts) Area {
-	items := []Item{automationItem(f), panelItem(f), boardItem(f), watchItem(f), sourceItem(f)}
+	items := []Item{automationItem(f), panelItem(f), boardItem(f), watchItem(f), scriptItem(f), sourceItem(f)}
 	return Area{ID: AreaBuild, Title: "Build with the assistant", Summary: "drafts you check before anything is saved", Items: items}
 }
 
@@ -102,5 +104,44 @@ func sourceItem(f Facts) Item {
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Set up a source for my "
+	return it
+}
+
+// scriptExamples are sentences a script over one source's JSON answer can do. They are fixed wording; scriptItem puts the owner's own service in the
+// first when one is connected. A script cannot reach the internet or files, takes no input and draws nothing, so nothing here asks for a form, a
+// unit converter with typed fields, or this computer's own use (a script reads a source's answer only).
+var scriptExamples = []string{
+	"Add up the amounts by category in %s and show them as a table",
+	"Show the percent change between the last two readings from %s",
+	"Join the two lists in %s on their id and show the matches",
+	"Rank the 5 largest items in %s and show them as a list",
+}
+
+// scriptLimit is the one fixed line about what a script cannot do, shown beside the examples.
+const scriptLimit = "A script only reshapes what one saved source answers: no internet, no files, no secrets, no typed inputs, and it draws nothing itself. It takes a few minutes to build and you add it from its card."
+
+// scriptItem is "Reshape or compute with a script": the model's request is built into a jailed transform by the core, shown on a card with its
+// result before the owner adds it (propose_script_source, ADR-0152).
+func scriptItem(f Facts) Item {
+	it := Item{Label: "Reshape or compute with a script", Tool: stacksdk.ProposeScriptTool}
+	if !f.Visible[stacksdk.ProposeScriptTool] {
+		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Connect a source to reshape under Agents, Tools, and make sure the assistant model is set under Models: a script is built by it.", FixToAgentTools
+		return it
+	}
+	it.Status, it.Try = StatusReady, "Build a script that "
+	name := "my source"
+	for _, sv := range f.Services {
+		if sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
+			name = sv.Name
+			break
+		}
+	}
+	for i, ex := range scriptExamples {
+		h := Hint{Say: fmt.Sprintf(ex, name)}
+		if i == len(scriptExamples)-1 {
+			h.Note = scriptLimit
+		}
+		it.More = append(it.More, h)
+	}
 	return it
 }

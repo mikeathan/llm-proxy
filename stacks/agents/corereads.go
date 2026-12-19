@@ -59,7 +59,7 @@ func coreReadTools(t *toolsState) []stacksdk.DynamicTool {
 // panelData is what a panel may name: the data tools of the servers and sources, then the core reads. propose_panel, the preview, a saved panel and
 // its refresh all use this one list.
 func panelData(t *toolsState, set settings) []stacksdk.DynamicTool {
-	return append(dataTools(t, set), coreReadTools(t)...)
+	return append(append(dataTools(t, set), scriptTools(set)...), coreReadTools(t)...)
 }
 
 // weatherDay and weatherHour are the answer's items; a value the service did not give is left out, never zero.

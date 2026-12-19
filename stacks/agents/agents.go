@@ -127,6 +127,11 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPost, Path: RouteValueWatches},
 			{Method: http.MethodPut, Path: RouteValueWatches},
 			{Method: http.MethodDelete, Path: RouteValueWatches},
+			{Method: http.MethodGet, Path: RouteScripts},
+			{Method: http.MethodGet, Path: RouteScriptsBuild},
+			{Method: http.MethodPost, Path: RouteScripts},
+			{Method: http.MethodDelete, Path: RouteScripts},
+			{Method: http.MethodPost, Path: RouteScriptsBuildCancel},
 			{Method: http.MethodGet, Path: RouteKeep},
 			{Method: http.MethodPost, Path: RouteKeep},
 		},
@@ -139,7 +144,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			ValuesFile: "Value watches' last readings",
 		},
 		Observes: []string{stacksdk.ObservedRefused, stacksdk.ObservedApproval, stacksdk.ObservedFetch},
-		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify, stacksdk.PortWeather, stacksdk.PortMachine},
+		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify, stacksdk.PortWeather, stacksdk.PortMachine, stacksdk.PortScript},
 	}
 }
 
@@ -232,7 +237,7 @@ func (s *Stack) Findings(context.Context) ([]stacksdk.StackFinding, error) { ret
 // Handle answers the one route: the newest entries first, and what each automation's destinations look like. A record that cannot be read is
 // an error, never an empty record.
 func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Response, error) {
-	for _, handle := range []func(context.Context, stacksdk.Request) (stacksdk.Response, bool){s.handleMCP, s.handleSources, s.handlePanels, s.handleChanges, s.handleKeep, s.handleValueWatches} {
+	for _, handle := range []func(context.Context, stacksdk.Request) (stacksdk.Response, bool){s.handleMCP, s.handleSources, s.handlePanels, s.handleChanges, s.handleKeep, s.handleValueWatches, s.handleScripts} {
 		if resp, found := handle(ctx, req); found {
 			return resp, nil
 		}

@@ -12,6 +12,7 @@ import PanelBuilder from "./PanelBuilder.vue"
 import PanelSourceList from "./PanelSourceList.vue"
 import PanelSummaryCard from "./PanelSummaryCard.vue"
 import RemovedItems from "./RemovedItems.vue"
+import SavedScripts from "./SavedScripts.vue"
 import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
 import { usePanelsPage } from "../../composables/agents/usePanelsPage"
 import {
@@ -93,6 +94,8 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
         </div>
         <RemovedItems kind="panel" label="panels" class="mt-1" />
       </section>
+
+      <SavedScripts />
 
       <details v-if="page.rows.value.length" class="group" :open="!page.panels.value.length || !!page.query.value.trim()" data-test="panels-sources">
         <summary class="flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-sm)] text-[length:var(--text-small)] font-medium text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11 [&::-webkit-details-marker]:hidden">

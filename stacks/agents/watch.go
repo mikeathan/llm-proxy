@@ -100,6 +100,8 @@ type settings struct {
 	Panels    []panels.Panel `json:"panels"`
 	// ValueWatches are the lines the owner drew over a number a source's read picks (ADR-0110); they run with the HTTP sources and stop with them.
 	ValueWatches []valuewatch.Watch `json:"value_watches"`
+	// Scripts are the model-built transforms the owner saved over a source's answer (ADR-0152); they run with the HTTP sources and stop with them.
+	Scripts []savedScript `json:"scripts"`
 }
 
 // watch is the agent security record and its alerts.

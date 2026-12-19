@@ -105,3 +105,50 @@ export interface WatchDraftCard {
   channels: string[]
   started?: boolean
 }
+
+/** The states of a script build the core reports (ADR-0152). */
+export type ScriptBuildState = 'waiting' | 'building' | 'ready' | 'failed'
+
+/** A script build as the core describes it. `code` and `result` are the builder's own words about the owner's data: shown as text only. */
+export interface ScriptBuildView {
+  id: string
+  state: ScriptBuildState
+  failure?: string
+  sentence?: string
+  request: string
+  elapsed_seconds: number
+  code?: string
+  result?: unknown
+}
+
+/** A script the owner saved, as the Panels page lists it. */
+export interface ScriptView {
+  id: string
+  title: string
+  request: string
+  source: string
+  read: string
+  code: string
+  tool: string
+  gone?: boolean
+  last_run?: string
+  problem?: string
+}
+
+export interface ScriptsAnswer {
+  enabled: boolean
+  scripts: ScriptView[]
+  max: number
+}
+
+/** A script build the assistant started, as the chat keeps it: which build to follow and what it was asked, whose chat it is, and whether it was added. */
+export interface ScriptDraftCard {
+  key: string
+  conversationId: string
+  workspace_id: string
+  build: string
+  request: string
+  source: string
+  read: string
+  added?: boolean
+}

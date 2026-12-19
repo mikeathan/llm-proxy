@@ -116,6 +116,8 @@ type Invocation struct {
 	// AllowUnixSockets lets the program make Unix sockets, which it needs to talk to a local daemon (nmcli reads NetworkManager over
 	// D-Bus). The default refuses them: the jail does not control a connection to a path-based socket, so the runner's filter does.
 	AllowUnixSockets bool
+	// NoProc takes /proc away from the program (see sandbox.WorkspaceView.NoProc): for untrusted code that needs none of it.
+	NoProc bool
 	// Timeout kills the program (and its process group) when exceeded.
 	Timeout time.Duration
 	// MaxOutput caps the stdout bytes kept; the program keeps running past the cap, its output is dropped.
@@ -179,7 +181,7 @@ func (r Runner) Run(ctx context.Context, p Program, inv Invocation) (Output, err
 	// The jail's PATH holds only /usr/bin and /bin, so the program's own file is granted here, for every caller: without it a program
 	// installed anywhere else cannot be executed once the jail is on. The file, never its directory.
 	readPaths := append(slices.Clone(inv.ReadPaths), installed)
-	if err := r.Sandbox.Wrap(cmd, sandbox.WorkspaceView{RootPath: inv.Root, NetworkOn: !inv.NoNetwork, ReadPaths: readPaths, AllowUnixSockets: inv.AllowUnixSockets}); err != nil {
+	if err := r.Sandbox.Wrap(cmd, sandbox.WorkspaceView{RootPath: inv.Root, NetworkOn: !inv.NoNetwork, ReadPaths: readPaths, AllowUnixSockets: inv.AllowUnixSockets, NoProc: inv.NoProc}); err != nil {
 		return Output{}, fmt.Errorf("failed to confine %s: %w", p.Name, err)
 	}
 	if err := cmd.Run(); err != nil {

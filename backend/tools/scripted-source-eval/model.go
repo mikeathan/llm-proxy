@@ -21,6 +21,9 @@ const (
 	callTimeout      = 4 * time.Minute
 	maxAttempts      = 3
 	retryBackoff     = 2 * time.Second
+	// A local model that is not loaded answers 202 {"status":"starting"} until it is up: wait for it, about three minutes at most.
+	maxStartWaits = 36
+	startWait     = 5 * time.Second
 )
 
 // Client calls a model through the service's OpenAI-compatible endpoint with the owner's token.
@@ -29,7 +32,9 @@ type Client struct {
 	Token       string
 	Model       string
 	Temperature float64
-	HTTP        *http.Client
+	// MaxTokens is the most the model may write in one reply; zero means maxReplyTokens.
+	MaxTokens int
+	HTTP      *http.Client
 	// Sleep waits between attempts; nil means time.Sleep.
 	Sleep func(time.Duration)
 }
@@ -64,8 +69,11 @@ type chatResponse struct {
 	} `json:"usage"`
 }
 
-// transientError is a failure worth another attempt: a transport error, a 429 or a 5xx.
-type transientError struct{ err error }
+// transientError is a failure worth another attempt: a transport error, a 429 or a 5xx. starting marks a model still loading.
+type transientError struct {
+	err      error
+	starting bool
+}
 
 func (e transientError) Error() string { return e.err.Error() }
 func (e transientError) Unwrap() error { return e.err }
@@ -74,19 +82,37 @@ func (e transientError) Unwrap() error { return e.err }
 // failure is returned at once. The token appears in no error text.
 func (c Client) Complete(ctx context.Context, system, user string) (Reply, error) {
 	var lastErr error
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
+	failures, starts := 0, 0
+	for {
 		reply, err := c.once(ctx, system, user)
 		if err == nil {
 			return reply, nil
 		}
 		lastErr = err
 		var transient transientError
-		if !errors.As(err, &transient) || attempt == maxAttempts {
+		if !errors.As(err, &transient) {
 			break
 		}
-		c.sleep(time.Duration(attempt) * retryBackoff)
+		if transient.starting {
+			if starts++; starts > maxStartWaits {
+				break
+			}
+			c.sleep(startWait)
+			continue
+		}
+		if failures++; failures >= maxAttempts {
+			break
+		}
+		c.sleep(time.Duration(failures) * retryBackoff)
 	}
 	return Reply{}, lastErr
+}
+
+func (c Client) replyTokens() int {
+	if c.MaxTokens > 0 {
+		return c.MaxTokens
+	}
+	return maxReplyTokens
 }
 
 func (c Client) sleep(d time.Duration) {
@@ -102,7 +128,7 @@ func (c Client) once(ctx context.Context, system, user string) (Reply, error) {
 		Model:       c.Model,
 		Messages:    []chatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}},
 		Temperature: c.Temperature,
-		MaxTokens:   maxReplyTokens,
+		MaxTokens:   c.replyTokens(),
 	})
 	if err != nil {
 		return Reply{}, fmt.Errorf("encode the request: %w", err)
@@ -118,12 +144,12 @@ func (c Client) once(ctx context.Context, system, user string) (Reply, error) {
 	started := time.Now()
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return Reply{}, transientError{fmt.Errorf("call the model: %w", redact(err, c.Token))}
+		return Reply{}, transientError{err: fmt.Errorf("call the model: %w", redact(err, c.Token))}
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
-		return Reply{}, transientError{fmt.Errorf("read the reply: %w", err)}
+		return Reply{}, transientError{err: fmt.Errorf("read the reply: %w", err)}
 	}
 	return parseResponse(resp.StatusCode, raw, time.Since(started))
 }
@@ -139,8 +165,11 @@ func redact(err error, token string) error {
 func parseResponse(status int, raw []byte, took time.Duration) (Reply, error) {
 	if status != http.StatusOK {
 		err := fmt.Errorf("the service answered %d: %s", status, clip(string(raw), maxErrorText))
+		if status == http.StatusAccepted {
+			return Reply{}, transientError{err: err, starting: true}
+		}
 		if status == http.StatusTooManyRequests || status >= http.StatusInternalServerError {
-			return Reply{}, transientError{err}
+			return Reply{}, transientError{err: err}
 		}
 		return Reply{}, err
 	}

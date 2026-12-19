@@ -10,7 +10,9 @@ evidence: Built and gated 2026-12-18, merged and deployed as #474 (rungs 1 and 2
 
 # Feature builder, rungs 1 and 2: handoff
 
-**Merged:** rungs 1 and 2 are on `main` as #474 (squashed) and deployed, so the three ADR amendments below are in force. **On branch `feature/d0-eval-and-udp-deny` (not pushed):** the D0 harness (`backend/tools/scripted-source-eval/`, `backend/testdata/scripted-source-eval/`) and its docs (the audit results, learnings lines, hub and plan lines), in the branch's first commit; the UDP denial work follows on the same branch.
+> Rung 3 is now active: the handoff for it is the last section of [`panels-rung3-scripted-source.md`](panels-rung3-scripted-source.md). Items 4 and 5 under "Left" below are superseded by it (the UDP work merged; the root checks are listed there).
+
+**Merged:** rungs 1 and 2 are on `main` as #474 (squashed) and deployed, so the three ADR amendments below are in force. **Merged as #475 (2026-12-18), deployed:** the D0 harness (`backend/tools/scripted-source-eval/`, `backend/testdata/scripted-source-eval/`) and its docs (the audit results, learnings lines, hub and plan lines), in the branch's first commit; the UDP denial work follows on the same branch.
 
 ## What is built
 

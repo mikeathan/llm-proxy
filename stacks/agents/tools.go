@@ -51,10 +51,19 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	if !set.SourcesOff && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposeSourceTool())
 	}
+	return offerBuilders(out, t, set), nil
+}
+
+// offerBuilders adds the draft tools that need a number to watch or a source to build on: propose_watch and propose_script_source, each only while
+// there is room for it.
+func offerBuilders(out []stacksdk.DynamicTool, t *toolsState, set settings) []stacksdk.DynamicTool {
 	if watchable(t, set) && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposeWatchTool())
 	}
-	return out, nil
+	if scriptable(t, set) && len(out) < stacksdk.MaxDynamicTools {
+		out = append(out, proposeScriptTool())
+	}
+	return out
 }
 
 // dataTools are the tools that answer with data: the MCP servers' (and their guides) and the HTTP sources'.
@@ -171,6 +180,9 @@ func schemaOf(data []stacksdk.DynamicTool, name string) json.RawMessage {
 
 // CallDynamic runs one tool by the name ListTools gave it, for a chat: a source's answer is fitted to the chat's result cap.
 func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
+	if strings.HasPrefix(name, ScriptToolPrefix) && s.toolsNow() != nil && s.isSavedScript(ctx, name) {
+		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "a saved script is read by dashboard panels only: it is not offered to a chat")
+	}
 	if strings.HasPrefix(name, sources.ToolPrefix) && s.toolsNow() != nil && panelsOnly(s.settingsNow(ctx))[name] {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the owner keeps this source for dashboard panels only: it is not read in a chat")
 	}
@@ -194,6 +206,9 @@ func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage,
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeUnavailable, "the agents stack is not running")
 	}
 	set := s.settingsNow(ctx)
+	if res, handled, err := s.callScripted(ctx, t, set, name, args); handled {
+		return res, err
+	}
 	switch {
 	case isDraftTool(name):
 		return s.callDraft(ctx, t, set, name, args)
@@ -321,4 +336,26 @@ func (s *Stack) callDraft(ctx context.Context, t *toolsState, set settings, name
 		return s.proposePanel(ctx, t, set, args), nil
 	}
 	return s.proposeWatch(ctx, t, set, args), nil
+}
+
+// isSavedScript says whether name is a saved script's tool.
+func (s *Stack) isSavedScript(ctx context.Context, name string) bool {
+	_, ok := scriptNamed(s.settingsNow(ctx), name)
+	return ok
+}
+
+// callScripted answers the two calls of scripted sources: propose_script_source, and a saved script's own tool (a panel's read). handled is false for any
+// other name.
+func (s *Stack) callScripted(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage) (res stacksdk.ToolResult, handled bool, err error) {
+	if name == ProposeScriptTool {
+		if set.SourcesOff {
+			return stacksdk.ToolResult{}, true, errSourcesOff
+		}
+		return s.proposeScript(ctx, t, set, args), true, nil
+	}
+	if sc, ok := scriptNamed(set, name); ok && !set.SourcesOff {
+		res, err = s.callScript(ctx, t, set, sc)
+		return res, true, err
+	}
+	return stacksdk.ToolResult{}, false, nil
 }

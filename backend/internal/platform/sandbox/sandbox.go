@@ -84,6 +84,9 @@ type WorkspaceView struct {
 	// AllowUnixSockets lets this child make Unix sockets. The zero value is "denied": a spawn site that talks to a local daemon over
 	// one (a program that reads NetworkManager over D-Bus) says so for itself, in code.
 	AllowUnixSockets bool
+	// NoProc takes /proc out of what the child may read. The default grants it (Go's runtime and git read it), which lets a child read the command
+	// line of every process the kernel shows it; a spawn site that runs untrusted code and needs none of that says so for itself, in code (ADR-0152).
+	NoProc bool
 }
 
 // Provider wraps a prepared exec.Cmd so the child runs under the OS sandbox.

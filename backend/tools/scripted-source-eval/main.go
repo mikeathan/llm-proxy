@@ -33,6 +33,7 @@ type options struct {
 	cases, url, model, out, raw, only string
 	runs                              int
 	temperature                       float64
+	maxTokens                         int
 }
 
 func parseFlags(args []string) (options, error) {
@@ -46,6 +47,7 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.only, "only", "", "run one case id only (a cheap check)")
 	fs.IntVar(&o.runs, "runs", defaultRuns, "runs per case")
 	fs.Float64Var(&o.temperature, "temperature", defaultTemperature, "sampling temperature")
+	fs.IntVar(&o.maxTokens, "max-tokens", 0, "most tokens a reply may use (0: the default, 8000; the product builder uses 12000)")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
@@ -85,7 +87,7 @@ func run(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	client := Client{BaseURL: o.url, Token: token, Model: o.model, Temperature: o.temperature, HTTP: &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: callTimeout}}}
+	client := Client{BaseURL: o.url, Token: token, Model: o.model, Temperature: o.temperature, MaxTokens: o.maxTokens, HTTP: &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: callTimeout}}}
 	records, err := measure(ctx, client, Scorer{Sandbox: sb}, cases, o)
 	if err != nil {
 		return err

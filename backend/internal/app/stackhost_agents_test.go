@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"llm-proxy/internal/platform/scriptrun"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -165,6 +166,8 @@ func newAgentsRig(t *testing.T) *agentsRig {
 		Weather: stackport.Weather{Source: noWeather{}},
 		// ... and the Machine port (ADR-0118, amended); a rig with nothing readable answers unavailable.
 		Machine: stackport.Machine{Source: noHost{}},
+		// ... and the Script port (ADR-0152); the real runner, which answers unavailable on a host with no jail.
+		Script: stackport.NewScript(scriptrun.New(), 1),
 	}
 	h, err := newStackHost(st, host)
 	if err != nil {

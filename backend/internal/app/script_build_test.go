@@ -1,0 +1,106 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"llm-proxy/internal/core/runlane"
+	"llm-proxy/internal/core/scriptbuild"
+)
+
+// With no model chosen (or no client at all) a build says so, in the build's own error, so the card can send the owner to the Models page.
+func TestScriptBuildAskReportsNoModel(t *testing.T) {
+	s := &AppServices{}
+	if _, err := s.scriptBuildAsk(context.Background(), "system", "user"); !errors.Is(err, scriptbuild.ErrNoModel) {
+		t.Fatalf("err = %v, want ErrNoModel", err)
+	}
+}
+
+func buildTestLane(t *testing.T, preempt bool) *runlane.Scheduler {
+	t.Helper()
+	lane := runlane.New(runlane.Limits{Local: 1, Cloud: 1}, preempt)
+	ctx, cancel := context.WithCancel(context.Background())
+	lane.Start(ctx)
+	t.Cleanup(func() { cancel(); _ = lane.Close(context.Background()) })
+	return lane
+}
+
+// A build waits for the lane while a chat holds it, and starts when the chat is done (it never starts under a chat).
+func TestAScriptBuildWaitsForAChatToFinish(t *testing.T) {
+	lane := buildTestLane(t, true)
+	_, release, err := lane.ClaimInteractive(context.Background(), runlane.LaneLocal, "ws", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan error, 1)
+	go func() {
+		_, rel, err := admitLocalLane(context.Background(), lane, "m")
+		if err == nil {
+			rel()
+		}
+		got <- err
+	}()
+	select {
+	case <-got:
+		t.Fatal("the build was admitted while a chat held the lane")
+	case <-time.After(80 * time.Millisecond):
+	}
+	release()
+	select {
+	case err := <-got:
+		if err != nil {
+			t.Fatalf("after the chat finished: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the build was not admitted after the chat finished")
+	}
+}
+
+// A chat that comes while a build holds the lane takes it back: the build's context ends, and the lane does not start it again.
+func TestAChatTakesTheModelBackFromAScriptBuild(t *testing.T) {
+	lane := buildTestLane(t, true)
+	runCtx, release, err := admitLocalLane(context.Background(), lane, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	claimed := make(chan struct{})
+	go func() {
+		_, rel, err := lane.ClaimInteractive(context.Background(), runlane.LaneLocal, "ws", "m")
+		if err == nil {
+			rel()
+		}
+		close(claimed)
+	}()
+	select {
+	case <-runCtx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("the build was not stopped for the chat")
+	}
+	select {
+	case <-claimed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the chat never got the lane")
+	}
+}
+
+func TestACancelledWaitingScriptBuildLeavesTheLane(t *testing.T) {
+	lane := buildTestLane(t, true)
+	_, release, _ := lane.ClaimInteractive(context.Background(), runlane.LaneLocal, "ws", "m")
+	defer release()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { _, _, err := admitLocalLane(ctx, lane, "m"); done <- err }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	for _, l := range lane.Snapshot().Lanes {
+		if l.Lane == runlane.LaneLocal && len(l.Queued) != 0 {
+			t.Fatalf("the cancelled build is still queued: %+v", l.Queued)
+		}
+	}
+}

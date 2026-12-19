@@ -54,6 +54,8 @@ type Host struct {
 	Weather Weather
 	// Machine reads this computer's resource use now, as numbers only; nil unless the manifest requires PortMachine.
 	Machine Machine
+	// Script runs a saved transform in the core's jail; nil unless the manifest requires PortScript.
+	Script Script
 	// FollowUp tells the core a follow-up timer is due, by id; nil unless the manifest requires PortFollowUp.
 	FollowUp FollowUp
 }
@@ -874,6 +876,75 @@ type Machine interface {
 	Now(ctx context.Context) (MachineView, error)
 }
 
+// The bounds of the Script port. The core's runner holds the same numbers (platform/scriptrun, core/scriptsource); a test on each side pins them.
+const (
+	MaxScriptCodeBytes   = 16 << 10
+	MaxScriptInputBytes  = 4 << 20
+	MaxScriptOutputBytes = 64 << 10
+)
+
+// ScriptRequest is everything a stack may say about one run: the script, the recorded shape of the data it was written for (the JSON of the core's
+// shape description, which the core checks the input against before it runs anything) and the input. There is no program name, argument, limit or
+// switch: the core decides how a script runs.
+type ScriptRequest struct {
+	Code  string          `json:"code"`
+	Paths json.RawMessage `json:"paths"`
+	Input json.RawMessage `json:"input"`
+}
+
+// ScriptResult is the JSON the script printed, compacted and at most MaxScriptOutputBytes. It is the script's own words about the owner's data: show
+// it as text in a typed piece, never to a model as instructions and never as markup.
+type ScriptResult struct {
+	Output json.RawMessage `json:"output"`
+}
+
+// Script is the one way a stack runs a model-written transform. A failure is an *Error with a fixed sentence and never the script's own text:
+// CodeInvalid for input that is not JSON, data whose shape changed since the script was written, or output that is not JSON or that the script failed
+// to produce; CodeDenied when the jail refused something the script tried; CodeTimeout when it ran past its limits; CodeUnavailable when this host cannot
+// confine a script or too many are running (try again later).
+type Script interface {
+	Run(ctx context.Context, req ScriptRequest) (ScriptResult, error)
+	// StartBuild starts building a script for a request over a source's answer and returns the build's id at once; the build takes minutes and runs in the
+	// core. The core tells the builder model the request and the answer's shape and never a value of the answer. CodeInvalid for a request or answer that
+	// cannot be built from, CodeUnavailable while another build runs.
+	StartBuild(ctx context.Context, req ScriptBuildRequest) (string, error)
+	// Build reads a build by id: building, ready or failed, with fixed sentences for a failure. CodeNotFound for an id that is unknown or forgotten.
+	Build(ctx context.Context, id string) (ScriptBuild, error)
+	// CancelBuild stops a running build. CodeNotFound for an unknown id.
+	CancelBuild(ctx context.Context, id string) error
+	// TakeBuild hands over a ready build's request, script and recorded shape once and forgets the build: what a save stores. CodeNotFound when the build is
+	// unknown, not ready or already taken.
+	TakeBuild(ctx context.Context, id string) (ScriptDraft, error)
+}
+
+// MaxScriptRequestRunes is the longest request a build takes.
+const MaxScriptRequestRunes = 600
+
+// ScriptBuildRequest is what a stack may ask of a build: what the owner wants, in their words, and the source's answer to shape it on.
+type ScriptBuildRequest struct {
+	Request string          `json:"request"`
+	Input   json.RawMessage `json:"input"`
+}
+
+// ScriptBuild is a build as the owner may see it. Code and Result are the builder's own words about the owner's data: show them as text only.
+type ScriptBuild struct {
+	ID             string          `json:"id"`
+	State          string          `json:"state"` // "waiting" (queued for the model), "building", "ready" or "failed"
+	Failure        string          `json:"failure,omitempty"`
+	Sentence       string          `json:"sentence,omitempty"`
+	Request        string          `json:"request"`
+	ElapsedSeconds int             `json:"elapsed_seconds"`
+	Code           string          `json:"code,omitempty"`
+	Result         json.RawMessage `json:"result,omitempty"`
+}
+
+// ScriptDraft is a ready build taken for saving: the three things a saved script holds.
+type ScriptDraft struct {
+	Request string          `json:"request"`
+	Code    string          `json:"code"`
+	Paths   json.RawMessage `json:"paths"`
+}
+
 // MaxWeatherHours bounds one answer of the Weather port; the core sends no more and a stack takes no more.
 const MaxWeatherHours = 12
 
@@ -1048,6 +1119,8 @@ const (
 	ProposeSourceTool = "propose_source"
 	ProposeWatchTool  = "propose_watch"
 	ProposeBoardTool  = "propose_board"
+	// ProposeScriptTool starts the build of a script over one source's answer (ADR-0152); it takes the owner's words and never code.
+	ProposeScriptTool = "propose_script_source"
 )
 
 // DraftFixRule is the one rule for when the model drafts a fix with a draft tool (ADR-0106): when what the owner saved cannot answer, it drafts in the

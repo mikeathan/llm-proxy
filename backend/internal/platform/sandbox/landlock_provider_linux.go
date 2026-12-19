@@ -56,12 +56,15 @@ func DecodeProfile(encoded string) (Profile, error) {
 	return p, nil
 }
 
+// procPath is the one support path a spawn may ask to go without (WorkspaceView.NoProc).
+const procPath = "/proc"
+
 // linuxSupportPaths are read-only files/dirs every jailed child needs
 // (git/curl TLS, resolv, /dev nodes, Go runtime /proc reads, ld.so cache).
 var linuxSupportPaths = []string{
 	"/etc/ssl/certs", "/etc/ssl", "/etc/resolv.conf", "/etc/hosts",
 	"/etc/ld.so.cache", "/dev/zero", "/dev/random", "/dev/urandom",
-	"/proc",
+	procPath,
 }
 
 // linuxWritableDevices are device nodes a jailed child may write: programs open /dev/null for their standard streams
@@ -175,7 +178,12 @@ func (lp landlockProvider) Wrap(cmd *exec.Cmd, ws WorkspaceView) error {
 	}
 
 	support := make([]string, 0, len(linuxSupportPaths)+8)
-	support = append(support, linuxSupportPaths...)
+	for _, path := range linuxSupportPaths {
+		if ws.NoProc && path == procPath {
+			continue
+		}
+		support = append(support, path)
+	}
 	support = append(support, loaderDirs()...)
 	support = append(support, existing(ws.ReadPaths)...)
 	p := DefaultProfile(ws.RootPath, toolchainDirs(cmd.Env), support)

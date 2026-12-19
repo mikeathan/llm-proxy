@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"sync"
+	"time"
 
 	"llm-proxy-stacks/sdk"
 
@@ -10,8 +12,11 @@ import (
 	"llm-proxy/internal/core/llm/providers"
 	"llm-proxy/internal/core/orchestrator"
 	"llm-proxy/internal/core/proxy"
+	"llm-proxy/internal/core/runlane"
+	"llm-proxy/internal/core/scriptbuild"
 	"llm-proxy/internal/core/stackport"
 	"llm-proxy/internal/platform/logging"
+	"llm-proxy/internal/platform/scriptrun"
 	"llm-proxy/models"
 )
 
@@ -44,6 +49,20 @@ func stringsToAny(fields []string) []any {
 // local model still loading, asked once with no tools, no memory and no history, and not admitted through the run lane (it is background work and must
 // not take a chat's place). It never falls back to a model the owner did not choose.
 func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (stackport.ModelAnswer, error) {
+	return s.oneShotAsk(ctx, system, user, oneShotLimits{timeout: stackport.ModelTimeout, json: stackport.WantsJSONAnswer(ctx)})
+}
+
+// oneShotLimits are what a one-shot call may take: the time of the call itself (after a cold model has loaded), the most it may write when the model's own
+// cap is lower (0 keeps the model's cap), and whether the answer must be JSON.
+type oneShotLimits struct {
+	timeout   time.Duration
+	minOutput int
+	json      bool
+}
+
+// oneShotAsk is the one-shot completion behind the stack's Model port and the script builder: the owner's chosen model, waited for while a local one loads,
+// asked once with no tools, memory or history, outside the run lane, never falling back to a model the owner did not choose, and refusing a cut-off answer.
+func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim oneShotLimits) (stackport.ModelAnswer, error) {
 	if s.clientProvider == nil || s.AppCtx == nil {
 		return stackport.ModelAnswer{}, stackport.ErrNoModel
 	}
@@ -60,14 +79,14 @@ func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (s
 	if err != nil {
 		return failed, err
 	}
-	allowance, err := s.stackModelAllowance(model, len(system)+len(user))
+	allowance, err := s.stackModelAllowance(model, len(system)+len(user), lim.minOutput)
 	if err != nil {
 		return failed, stackModelCause(model, err)
 	}
-	// The model has loaded: only the call itself is held to the port's own time, so a slow start cannot eat it.
-	callCtx, cancel := context.WithTimeout(ctx, stackport.ModelTimeout)
+	// The model has loaded: only the call itself is held to its time, so a slow start cannot eat it.
+	callCtx, cancel := context.WithTimeout(ctx, lim.timeout)
 	defer cancel()
-	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true, JSON: stackport.WantsJSONAnswer(ctx)}.Complete(callCtx, system, user)
+	text, err := chat.Completer{Client: client, Model: model, MaxTokens: allowance, Temperature: stackModelTemperature, RejectCutOff: true, Stream: true, JSON: lim.json}.Complete(callCtx, system, user)
 	if err != nil {
 		return failed, stackModelCause(model, err)
 	}
@@ -76,13 +95,13 @@ func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (s
 }
 
 // stackModelAllowance is what the model may write for a question of promptBytes: its own output cap, as far as its window leaves room.
-func (s *AppServices) stackModelAllowance(model string, promptBytes int) (int, error) {
+func (s *AppServices) stackModelAllowance(model string, promptBytes, minOutput int) (int, error) {
 	cfg, known := s.ModelConfig(model)
 	if !known {
-		return chat.OneShotAllowance(0, 0, promptBytes)
+		return chat.OneShotAllowance(0, minOutput, promptBytes)
 	}
 	window, _ := orchestrator.ContextWindow(cfg)
-	return chat.OneShotAllowance(window, orchestrator.ResolveOutputCap(cfg), promptBytes)
+	return chat.OneShotAllowance(window, max(orchestrator.ResolveOutputCap(cfg), minOutput), promptBytes)
 }
 
 // stackModelCause names why a call failed, as one of the port's causes, and logs it for the owner: the port tells a stack only a fixed sentence, but the
@@ -117,3 +136,71 @@ func stackModelCause(model string, err error) error {
 }
 
 var _ stacksdk.Model = (*stackport.Model)(nil)
+
+// scriptBuildOutput is the most a script build may write when the model's own cap is lower: a reasoning model spends part of it thinking, and the
+// D0 runs that were cut off at 8000 tokens wrote no script at all (docs/audits/2026-12-18-scripted-source-eval-d0-qwen36-results.md).
+const scriptBuildOutput = 12000
+
+// newScriptBuilds makes the service that builds scripted sources (ADR-0152) over the owner's chosen model and the jailed runner, and keeps it so
+// Shutdown can stop a build that is still thinking.
+func (s *AppServices) newScriptBuilds() *scriptbuild.Service {
+	s.scriptBuilds = scriptbuild.New(scriptbuild.Config{Ask: s.scriptBuildAsk, Admit: s.scriptBuildAdmit, Runner: scriptrun.New()})
+	return s.scriptBuilds
+}
+
+// scriptBuildAsk is one question to the owner's chosen model for a script: no tools, memory or history, outside the run lane, a long call time and a
+// token budget above the model's own cap. A cut-off reply is refused, so half a script is never kept.
+func (s *AppServices) scriptBuildAsk(ctx context.Context, system, user string) (string, error) {
+	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{timeout: scriptbuild.BuildTimeout, minOutput: scriptBuildOutput})
+	if errors.Is(err, stackport.ErrNoModel) {
+		return "", scriptbuild.ErrNoModel
+	}
+	return ans.Text, err
+}
+
+// scriptBuildAdmit holds the model's run lane for a build. A build is minutes of generation on a model that serves one thing at a time, so it is background
+// work that yields to the owner's chat: it is a preemptible job of the local lane, so it waits while a chat or a job runs, never starts under one, and
+// is stopped (and says so) when a chat needs the model. A model that is not on this computer needs no lane.
+func (s *AppServices) scriptBuildAdmit(ctx context.Context) (context.Context, func(), error) {
+	model, _ := s.SelectModels()
+	if model == "" || !s.modelIsLocal(model) || s.runLane == nil {
+		return ctx, func() {}, nil
+	}
+	return admitLocalLane(ctx, s.runLane, model)
+}
+
+// scriptBuildLaneKey names the build in the lane's list of running and queued work.
+const scriptBuildLaneKey = "script-build"
+
+// admitLocalLane submits a job that holds a local-lane slot until the returned release is called. The returned context ends when the lane takes the
+// slot back for a chat (the job is Manual, so the lane drops it and does not start it again).
+func admitLocalLane(ctx context.Context, lane *runlane.Scheduler, model string) (context.Context, func(), error) {
+	granted := make(chan context.Context, 1)
+	done := make(chan struct{})
+	job := runlane.Job{
+		Key: scriptBuildLaneKey, LaneKey: runlane.LaneLocal, Automation: scriptBuildLaneKey, Label: "Script build",
+		Kind: runlane.KindFollowUp, Manual: true, Model: model,
+		Run: func(runCtx context.Context) error {
+			granted <- runCtx
+			select {
+			case <-done:
+			case <-runCtx.Done():
+			}
+			return nil
+		},
+	}
+	if _, err := lane.Submit(job); err != nil {
+		return nil, nil, err
+	}
+	select {
+	case runCtx := <-granted:
+		var once sync.Once
+		return runCtx, func() { once.Do(func() { close(done) }) }, nil
+	case <-ctx.Done():
+		if !lane.CancelQueued(scriptBuildLaneKey) {
+			<-granted // it started in the same instant: let it go at once
+			close(done)
+		}
+		return nil, nil, ctx.Err()
+	}
+}
