@@ -15,7 +15,11 @@ import type { CapabilityItem } from '../../../types/capabilities'
 // calm; the line's toggle opens them. While a search is on, everything shows. Quiet (the home) leaves out each ready line's sentence and
 // status, and folds the off lines into one muted row.
 const props = defineProps<{ items: CapabilityItem[]; workspaceId: string; expanded?: boolean; quiet?: boolean }>()
-const emit = defineEmits<{ navigate: []; use: [text: string] }>()
+const emit = defineEmits<{ navigate: []; use: [text: string, tool?: string] }>()
+
+// A draft tool is sent along with the sentence the owner picks: a small model reads "build a script" as "write code" and calls a file tool,
+// so the backend tells it which tool the line is for. Other lines (a read, a lookup) need no such nudge.
+const use = (text: string, item: CapabilityItem) => (item.tool?.startsWith('propose_') ? emit('use', text, item.tool) : emit('use', text))
 
 const shownItems = computed(() => (props.quiet ? props.items.filter((i) => i.status !== 'off') : props.items))
 const offLabels = computed(() => (props.quiet ? props.items.filter((i) => i.status === 'off').map((i) => i.label) : []))
@@ -57,7 +61,7 @@ const regionId = (i: number) => `${listId}-line-${i}`
             :class="['self-start', quiet ? 'min-h-8 [@media(pointer:coarse)]:min-h-11' : 'min-h-11']"
             class="text-left text-[length:var(--text-body)] text-primary underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
             data-test="capability-use"
-            @click="emit('use', item.try)"
+            @click="use(item.try, item)"
           >{{ item.label }}</button>
           <span v-else class="text-[length:var(--text-body)] text-primary">{{ item.label }}</span>
           <button
@@ -91,7 +95,7 @@ const regionId = (i: number) => `${listId}-line-${i}`
                 :class="quiet ? 'min-h-6 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
                 class="text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
                 data-test="capability-more-use"
-                @click="emit('use', m.say)"
+                @click="use(m.say, item)"
               >{{ m.say }}</button>
               <span v-if="m.note" class="text-[length:var(--text-small)] text-faint" data-test="capability-more-note">{{ m.note }}</span>
             </span>

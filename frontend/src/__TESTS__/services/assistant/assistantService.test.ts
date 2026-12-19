@@ -32,6 +32,13 @@ describe('AssistantService.sendMessage', () => {
     expect(bodyOf()).not.toHaveProperty('use_scene')
   })
 
+  it('sends tool_hint only when a menu line named a tool', async () => {
+    await AssistantService.sendMessage({ workspace_id: 'ws', message: 'Build a script that', tool_hint: 'propose_script_source' })
+    expect(bodyOf()).toMatchObject({ tool_hint: 'propose_script_source' })
+    await AssistantService.sendMessage({ workspace_id: 'ws', message: 'hello' })
+    expect(bodyOf()).not.toHaveProperty('tool_hint')
+  })
+
   it('sends a one-message agent only when a turn command named one', async () => {
     await AssistantService.sendMessage({ workspace_id: 'ws', message: 'compare A and B', agent: 'research' })
     expect(bodyOf()).toMatchObject({ message: 'compare A and B', agent: 'research' })

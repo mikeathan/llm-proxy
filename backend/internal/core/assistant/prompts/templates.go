@@ -997,3 +997,12 @@ const AnimationNote = ContextNotePrefix + " Animated artwork: if you draw it, us
 // HelpersNote is added to the model's copy of a message whose user switched on helpers (the composer's "Use helpers"),
 // in the same form as the local-time note: context, not something the user wrote.
 const HelpersNote = ContextNotePrefix + " The user switched on helpers for this message: hand each independent part of the task to a helper with delegate_task, one task per part, each written to stand alone, then answer from their summaries.]"
+
+// ToolHintNote is added to the model's copy of a message the owner picked from the capabilities menu: that line is for one tool, and a
+// small model reads "build a script" as "write code" and calls a file tool instead. It is context, not the user's words, and names the tool
+// only when this chat is offered it (the chat package checks), so it can never point at a tool the model cannot call. The name is checked
+// to be a plain tool name first: it comes from the client.
+func ToolHintNote(tool string) string {
+	return ContextNotePrefix + " The user picked this request from the capabilities menu, and it is for the " + tool + " tool: call " + tool +
+		" once for it, and when it answers, reply to the user. Do not write a file or code for it.]"
+}

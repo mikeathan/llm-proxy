@@ -245,6 +245,32 @@ describe('AssistantChat', () => {
     expect(a.dismissBoardDraft).toHaveBeenCalledWith('b1')
   })
 
+  // A picked menu line for a draft tool is sent with its tool, so a small model that reads "build a script" as "write code" is told which tool the line is for.
+  it('sends the tool of a picked menu line with the message, only for that one send and only while the box still holds the sentence', async () => {
+    const { w } = mountChat()
+    await flushPromises()
+    const sentence = 'Build a script that ranks the 5 largest items in jellyfin and shows them as a list'
+    const pick = async (tool?: string) => { w.findComponent(ChatMessages).vm.$emit('useCapability', sentence, tool); await flushPromises() }
+    const send = async () => { await w.get('textarea').trigger('keydown', { key: 'Enter' }); await flushPromises() }
+
+    await pick('propose_script_source')
+    await send()
+    expect(a.sendMessage).toHaveBeenLastCalledWith('ws', sentence, { model: '', profile: '', toolHint: 'propose_script_source' })
+
+    await w.get('textarea').setValue('and now something else')
+    await send()
+    expect(a.sendMessage).toHaveBeenLastCalledWith('ws', 'and now something else', { model: '', profile: '' })
+
+    await pick('propose_script_source')
+    await w.get('textarea').setValue('Rank the biggest items in jellyfin')
+    await send()
+    expect(a.sendMessage).toHaveBeenLastCalledWith('ws', 'Rank the biggest items in jellyfin', { model: '', profile: '' })
+
+    await pick()
+    await send()
+    expect(a.sendMessage).toHaveBeenLastCalledWith('ws', sentence, { model: '', profile: '' })
+  })
+
   it('retries a failed turn on the model chosen there, for this message only, and leaves the picker alone', async () => {
     const { w } = mountChat()
     await flushPromises()

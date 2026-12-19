@@ -15,7 +15,7 @@ const HEADING = 'What would you like to do?'
 const HEADING_COMPACT = 'Ask the assistant'
 
 const props = defineProps<{ panel: CapabilityPanel | null; compact: boolean; workspaceId?: string }>()
-const emit = defineEmits<{ open: []; use: [text: string] }>()
+const emit = defineEmits<{ open: []; use: [text: string, tool?: string] }>()
 
 const openId = ref('')
 const listId = useId()
@@ -67,7 +67,7 @@ watch(
           <BaseButton variant="ghost" size="sm" icon="search" icon-only :label="CAPABILITY_FIND" data-test="home-find" class-name="mb-1 flex-none" @click="emit('open')" />
         </div>
         <div v-if="openArea" :id="listId" data-test="home-area-lines">
-          <CapabilityItems :items="openArea.items ?? []" :workspace-id="workspaceId ?? ''" quiet @use="emit('use', $event)" />
+          <CapabilityItems :items="openArea.items ?? []" :workspace-id="workspaceId ?? ''" quiet @use="(...a) => emit('use', ...a)" />
         </div>
       </template>
     </template>

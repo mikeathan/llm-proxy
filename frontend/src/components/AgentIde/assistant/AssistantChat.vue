@@ -238,12 +238,12 @@ async function scrollToLatest() {
 // bleed the new run's live reasoning into it), send, then scroll to the new
 // output after the DOM updates. A turn command's turn brings its own agent and
 // helpers, for this message only; the model and the conversation's profile stay.
-async function launchRun(text: string, turn?: CommandTurn, modelOverride?: string) {
+async function launchRun(text: string, turn?: CommandTurn, modelOverride?: string, toolHint?: string) {
   collapseAllInsets();
   startedHere.value = modelOverride ?? model.value;
   const helpers = turn ? turn.use_helpers === true : helpersToSend.value;
   await sendMessage(props.workspaceId, text, {
-    model: modelOverride ?? model.value, profile: profileToSend.value, ...(turn?.agent ? { agent: turn.agent } : {}), ...(helpers && { useHelpers: true }), ...(sceneOn.value && { useScene: true }),
+    model: modelOverride ?? model.value, profile: profileToSend.value, ...(turn?.agent ? { agent: turn.agent } : {}), ...(helpers && { useHelpers: true }), ...(sceneOn.value && { useScene: true }), ...(toolHint && { toolHint }),
   });
   await scrollToLatest();
 }
@@ -359,16 +359,25 @@ const confirmDelete = (title: string, message: string) =>
   };
   // A capability line was chosen: its sentence goes in the message box, never straight to the assistant, so the owner reads it and presses
   // Enter or finishes it. A draft already typed is kept: the sentence goes after it on a new line.
-  const useCapability = (text: string) => {
+  const useCapability = (text: string, tool?: string) => {
+    pickedTool = tool ? { tool, text } : null;
     inputMessage.value = inputMessage.value.trim() ? `${inputMessage.value.trimEnd()}\n${text}` : text;
     capabilitiesOpen.value = false;
     void nextTick(() => chatInputRef.value?.focus());
+  };
+  // The draft tool of the menu line just picked, kept only while the box still holds that sentence: an edited or replaced sentence is the
+  // owner's own request and goes without the hint. Taken (and cleared) by the one send, so it never reaches a later message or a queued one.
+  let pickedTool: { tool: string; text: string } | null = null;
+  const takePickedTool = (sent: string) => {
+    const picked = pickedTool;
+    pickedTool = null;
+    return picked && sent.includes(picked.text) ? picked.tool : undefined;
   };
   const CAPABILITIES_COMMAND = /^\/can\s*$/i;
 
   // The one way a written message is acted on: a command is answered by the backend, anything else starts a run. A
   // refused command is given back to the box so it can be corrected.
-  async function submitText(text: string, modelOverride?: string) {
+  async function submitText(text: string, modelOverride?: string, toolHint?: string) {
     if (CAPABILITIES_COMMAND.test(text)) {
       openCapabilities();
       return;
@@ -376,18 +385,19 @@ const confirmDelete = (title: string, message: string) =>
     const command: CommandOutcome = text.startsWith("/") ? await runCommand(text) : { kind: "none" };
     if (command.kind === "refused") restoreDraft(text);
     else if (command.kind === "turn") await launchRun(command.turn.message, command.turn, modelOverride);
-    else if (command.kind === "none") await launchRun(text, undefined, modelOverride);
+    else if (command.kind === "none") await launchRun(text, undefined, modelOverride, toolHint);
   }
 
   const handleSend = async () => {
     const text = inputMessage.value.trim();
     if (!text) return;
+    const toolHint = takePickedTool(text);
     if (loading.value) {
       await queueBehindRun(text);
       return;
     }
     inputMessage.value = "";
-    await submitText(text);
+    await submitText(text, undefined, toolHint);
   };
 
   // Sending would replace the live run, so the message is queued behind it. One message waits: a second asks first.

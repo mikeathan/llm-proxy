@@ -721,3 +721,28 @@ func TestProcessStream_LogsTimeToFirstByte(t *testing.T) {
 		t.Errorf("ttfb_ms = %d, want at least 40", ms)
 	}
 }
+
+// A tool hint is kept only for a tool the run is really shown, so the question is put to the built agent: a small local window leaves a
+// stack's tool out, and the registry's wider list must not say otherwise.
+func TestAgent_OffersOnlyWhatTheRunIsShown(t *testing.T) {
+	ctx := context.Background()
+	cloud := offerAgent(AgentOptions{WorkloadClass: models.WorkloadCloud, ContextBudget: 21848, MaxResponseTokens: 8192})
+	small := offerAgent(AgentOptions{WorkloadClass: models.WorkloadLocal, ContextBudget: 21848, MaxResponseTokens: 2730})
+	excluded := offerAgent(AgentOptions{WorkloadClass: models.WorkloadCloud, ContextBudget: 21848, MaxResponseTokens: 8192, ExcludedTools: []string{"stack_offered_tool"}})
+	if !cloud.Offers(ctx, "stack_offered_tool") {
+		t.Error("an unconstrained run was not offered the stack tool")
+	}
+	if small.Offers(ctx, "stack_offered_tool") {
+		t.Error("a small-window run was offered a stack tool it is trimmed of")
+	}
+	if excluded.Offers(ctx, "stack_offered_tool") {
+		t.Error("an excluded tool was offered")
+	}
+	if cloud.Offers(ctx, "no_such_tool") {
+		t.Error("an unknown tool was offered")
+	}
+}
+
+func offerAgent(opts AgentOptions) *Agent {
+	return NewAgent(&MockClient{}, &MockProvider{Tools: catalogTools()}, &MockEngine{}, opts)
+}

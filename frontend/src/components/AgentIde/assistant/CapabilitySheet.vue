@@ -26,14 +26,15 @@ import type { CapabilityArea, CapabilityItem, CapabilityPanel } from '../../../t
 // match, opens them, and unfolds each line. It only reads.
 // It is teleported to <body>: a fixed ancestor (the phone's chat box) is a stacking context, so a sheet left inside would sit under the bars.
 const props = defineProps<{ open: boolean; panel: CapabilityPanel | null; loading: boolean; error: string; compact: boolean; workspaceId: string }>()
-const emit = defineEmits<{ close: []; use: [text: string] }>()
+const emit = defineEmits<{ close: []; use: [text: string, tool?: string] }>()
 
 let opener: HTMLElement | null = null
 // A line was used: the message box gets the focus, not the control that opened the sheet.
 let used = false
-function useLine(text: string) {
+function useLine(text: string, tool?: string) {
   used = true
-  emit('use', text)
+  if (tool) emit('use', text, tool)
+  else emit('use', text)
   emit('close')
 }
 const dialog = ref<HTMLElement | null>(null)

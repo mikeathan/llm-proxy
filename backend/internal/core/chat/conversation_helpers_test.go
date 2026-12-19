@@ -9,6 +9,7 @@ import (
 	"llm-proxy/internal/core/assistant/profile"
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/proxy"
+	"llm-proxy/internal/platform/logging"
 	"llm-proxy/internal/platform/persistence"
 	"llm-proxy/internal/platform/storage"
 	"llm-proxy/models"
@@ -532,5 +533,58 @@ func TestWithAnimationNote(t *testing.T) {
 	}
 	if len(prompts.AnimationNote) > 450 {
 		t.Errorf("the note is %d characters; it is paid on every gated message", len(prompts.AnimationNote))
+	}
+}
+
+// The tool a picked menu example names rides on the model's copy of the message only, like the other notes, and only for a plain tool name:
+// the name comes from the client, so a line break or a sentence in it would be text the model reads as context.
+func TestWithToolHintNote(t *testing.T) {
+	plain := []proxy.Message{{Role: proxy.UserRole, Content: "Build a script that ranks the 5 largest items in jellyfin and shows them as a list"}}
+	if got := withToolHintNote(plain, ""); &got[0] != &plain[0] {
+		t.Error("a message without a hint was copied or changed")
+	}
+	got := withToolHintNote(plain, "propose_script_source")
+	if !strings.HasSuffix(got[0].Content, prompts.ToolHintNote("propose_script_source")) || !strings.Contains(got[0].Content, "propose_script_source") {
+		t.Errorf("the note is missing or does not name the tool: %q", got[0].Content)
+	}
+	if prompts.StripContextNotes(got[0].Content) != plain[0].Content {
+		t.Error("recall would search the note, or the user's words changed")
+	}
+	if strings.Contains(plain[0].Content, "propose_script_source") {
+		t.Errorf("the stored history was changed: %q", plain[0].Content)
+	}
+	assistantLast := []proxy.Message{{Role: proxy.UserRole, Content: "hi"}, {Role: proxy.AssistantRole, Content: "ok"}}
+	if got := withToolHintNote(assistantLast, "propose_script_source"); &got[0] != &assistantLast[0] {
+		t.Error("a history that does not end on the user's message was changed")
+	}
+}
+
+func TestValidToolHint(t *testing.T) {
+	for name, want := range map[string]bool{
+		"propose_script_source": true, "propose_panel": true, "": false, "two words": false,
+		"x\n\n[Context for this message": false, "Propose": false, "9lives": false, strings.Repeat("a", 65): false,
+	} {
+		if got := validToolHint(name); got != want {
+			t.Errorf("validToolHint(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// A hint is kept only for a tool the run is really shown (the built agent's answer): it must never name a tool that is hidden, trimmed to a
+// small window, excluded or unknown, and a dropped hint is logged.
+func TestToolHintFor(t *testing.T) {
+	log := logging.NewNopLogger()
+	offered := func(name string) bool { return name == "propose_script_source" }
+	if got := toolHintFor(log, "propose_script_source", offered); got != "propose_script_source" {
+		t.Errorf("an offered tool was dropped: %q", got)
+	}
+	if got := toolHintFor(log, "propose_panel", offered); got != "" {
+		t.Errorf("a tool the run is not shown was kept: %q", got)
+	}
+	if got := toolHintFor(log, "bad name", func(string) bool { return true }); got != "" {
+		t.Errorf("a malformed name was kept: %q", got)
+	}
+	if got := toolHintFor(log, "", func(string) bool { t.Error("asked for an empty hint"); return true }); got != "" {
+		t.Errorf("no hint became %q", got)
 	}
 }

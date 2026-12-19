@@ -464,6 +464,7 @@ export function useAssistant() {
         agent: choice.agent || undefined,
         use_helpers: choice.useHelpers || undefined,
         use_scene: choice.useScene || undefined,
+        tool_hint: choice.toolHint || undefined,
       })
 
       if (!currentSessionId.value && response.conversation_id) {
