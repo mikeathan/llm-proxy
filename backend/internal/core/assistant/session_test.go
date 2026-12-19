@@ -86,6 +86,16 @@ func TestHasToolCallMarker(t *testing.T) {
 			want:    true,
 		},
 		{
+			name:    "LFM pipe-delimited call, the 2026-12-19 loop-stop answer",
+			content: "<|tool_call_start|>[session_search(query='largest items nodeherder devices')]<|tool_call_end|>",
+			want:    true,
+		},
+		{
+			name:    "Mistral [TOOL_CALLS] form",
+			content: "[TOOL_CALLS][{\"name\": \"x\", \"arguments\": {}}]",
+			want:    true,
+		},
+		{
 			name:    "mixed case tool call",
 			content: "text <Tool_Call>{\"tool\":\"x\"}",
 			want:    true,

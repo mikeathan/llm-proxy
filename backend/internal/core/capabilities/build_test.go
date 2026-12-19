@@ -147,7 +147,7 @@ func TestServicesArea_ListsTheBuiltInWeatherAndOffersAPanelFromIt(t *testing.T) 
 func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
-	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}}}}
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}}}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
 	if it.Status != StatusReady || it.Tool != stacksdk.ProposeScriptTool || it.Try == "" {
 		t.Fatalf("ready, with a sentence to say: %+v", it)
@@ -166,9 +166,30 @@ func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
 	if !strings.Contains(note, "no internet") {
 		t.Errorf("the limit is said in a fixed line: %+v", it.More)
 	}
+	for _, say := range says(it.More) {
+		if !strings.HasPrefix(say, "Build a script") {
+			t.Errorf("an example is sent as it stands, so it must ask for a script or the model reads the data instead: %q", say)
+		}
+	}
 	delete(v, stacksdk.ProposeScriptTool)
 	it = item(t, BuildPanel(Facts{Workspace: "ws", Visible: v}), AreaBuild, "Reshape or compute with a script")
 	if it.Status != StatusNeedsYou || it.FixTo != FixToAgentTools || it.Try != "" || !strings.Contains(it.Fix, "source") {
 		t.Errorf("no script tool: say where a source is connected: %+v", it)
+	}
+}
+
+// A script reshapes an HTTP source's answer only (propose_script_source refuses any other name), so the example never names an MCP server a panel may
+// also read: the owner's 2026-12-19 runs sent "Rank the 5 largest items in nodeherder" and the model correctly queried the server instead.
+func TestBuildArea_ScriptExampleNamesAnHTTPSourceNotAServer(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__pihole"], v["mcp__nodeherder__query_device"] = true, true, true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "mcp__nodeherder__query_device"}}},
+		{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}},
+	}}
+	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
+	joined := strings.Join(says(it.More), "|")
+	if strings.Contains(joined, "nodeherder") || !strings.Contains(joined, "Pi-hole") {
+		t.Errorf("only the HTTP source is named: %v", it.More)
 	}
 }
