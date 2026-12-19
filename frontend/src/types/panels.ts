@@ -431,6 +431,9 @@ export interface ToolCardPayload {
   workspace_id: string
 }
 
+/** What the owner's own press for a panel came to: its card is on offer, a panel of that content is already added, or the data was not a panel. */
+export type PanelRequest = 'shown' | 'added' | 'invalid'
+
 /** A panel the assistant proposed, as the chat keeps it: the checked panel, the saved panel it replaces (if any), whose chat it belongs to, and whether it was added. */
 export interface PanelDraftCard {
   key: string

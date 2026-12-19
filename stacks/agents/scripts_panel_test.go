@@ -1,0 +1,158 @@
+package agents
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"llm-proxy-stacks/agents/panels"
+	"llm-proxy-stacks/sdk"
+)
+
+func drawn(t *testing.T, output string) (panels.Panel, string) {
+	t.Helper()
+	return scriptPanel(savedScript{ID: "top_played", Title: "Top played"}, json.RawMessage(output))
+}
+
+func TestScriptPanel_AListOfRecordsIsATableWithTheKeysInTheOrderTheScriptWroteThem(t *testing.T) {
+	p, why := drawn(t, `[{"title":"A","year":2001,"play_count":5,"extra":{"x":1}},{"title":"B","year":1999,"play_count":3}]`)
+	if why != "" || len(p.Pieces) != 1 {
+		t.Fatalf("%q %+v", why, p)
+	}
+	pc := p.Pieces[0]
+	var got []string
+	for _, c := range pc.Columns {
+		got = append(got, c.Label+"="+c.Path)
+	}
+	if pc.Kind != panels.KindTable || pc.Tool != "script_top_played" || pc.Path != "" || strings.Join(got, ",") != "Title=title,Year=year,Play count=play_count" {
+		t.Errorf("%+v %v (a nested value is no column)", pc, got)
+	}
+	if p.Title != "Top played" {
+		t.Errorf("the panel is named as the script: %q", p.Title)
+	}
+}
+
+func TestScriptPanel_EachShapeGetsTheFittingPiece(t *testing.T) {
+	cases := []struct {
+		name, output string
+		kind         panels.Kind
+		pieces       int
+	}{
+		{"a list of words", `["a","b"]`, panels.KindList, 1},
+		{"a list of numbers", `[1,2]`, panels.KindList, 1},
+		{"a number", `42`, panels.KindNumber, 1},
+		{"a text", `"hello"`, panels.KindText, 1},
+		{"a record of scalars", `{"total":3,"name":"x","nested":{"a":1}}`, panels.KindNumber, 2},
+	}
+	for _, c := range cases {
+		p, why := drawn(t, c.output)
+		if why != "" || len(p.Pieces) != c.pieces || p.Pieces[0].Kind != c.kind {
+			t.Errorf("%s: %q %+v", c.name, why, p.Pieces)
+		}
+	}
+}
+
+func TestScriptPanel_ARecordGetsOnePiecePerScalarKeyAndAtMostTheLimit(t *testing.T) {
+	p, _ := drawn(t, `{"a":1,"b":"two","c":true,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"j":10}`)
+	if len(p.Pieces) != panels.MaxPieces {
+		t.Fatalf("%d pieces", len(p.Pieces))
+	}
+	if p.Pieces[0].Path != "a" || p.Pieces[0].Kind != panels.KindNumber || p.Pieces[1].Path != "b" || p.Pieces[1].Kind != panels.KindText || p.Pieces[2].Kind != panels.KindText {
+		t.Errorf("%+v", p.Pieces[:3])
+	}
+}
+
+func TestScriptPanel_AnAnswerWithNothingToDrawSaysWhy(t *testing.T) {
+	for _, output := range []string{`[]`, `{}`, `null`, `true`, `{"a":{"b":1}}`, `[[1],[2]]`, `[{"a":{"b":1}}]`, `not json`, ``, `[{"a.b":1,"c[0]":2}]`} {
+		if _, why := drawn(t, output); why == "" {
+			t.Errorf("%q should not make a panel", output)
+		}
+	}
+}
+
+func TestScriptPanel_AKeyThePathGrammarCannotNameIsLeftOut(t *testing.T) {
+	p, why := drawn(t, `[{"a.b":1,"ok":2}]`)
+	if why != "" || len(p.Pieces[0].Columns) != 1 || p.Pieces[0].Columns[0].Path != "ok" {
+		t.Errorf("%q %+v", why, p.Pieces)
+	}
+}
+
+// panelFor saves the script with the fake's output and asks for its panel.
+func panelFor(t *testing.T, output string) (*Stack, int, map[string]any) {
+	t.Helper()
+	s, _, fs := startedWithScript(t)
+	fs.output = output
+	if status, out := saveScript(t, s); status != http.StatusCreated {
+		t.Fatalf("save: %d %v", status, out)
+	}
+	status, out := call(t, s, http.MethodPost, RouteScriptsPanel, `{"id":"sum_of_values"}`)
+	return s, status, out
+}
+
+func TestScriptsPanel_RunsTheSavedScriptOnceAndDraftsAPanelThatResolvesOnItsAnswer(t *testing.T) {
+	s, status, out := panelFor(t, `[{"title":"A","year":2001,"play_count":5},{"title":"B","year":1999,"play_count":3}]`)
+	if status != http.StatusOK {
+		t.Fatalf("%d %v", status, out)
+	}
+	body, _ := json.Marshal(out)
+	var d panelDraft
+	if err := json.Unmarshal(body, &d); err != nil || len(d.Pieces) != 1 || d.Pieces[0].Tool != "script_sum_of_values" || d.ID == "" {
+		t.Fatalf("%v %+v", err, d)
+	}
+	// The gate: the panel's own read path (the same caller a saved panel and the preview use) reaches the script and draws the rows.
+	failures := panels.Check(t.Context(), d.Panel, stackCaller{s: s}, s.now())
+	if len(failures) != 0 {
+		t.Fatalf("a panel on a script must resolve: %+v", failures)
+	}
+	view := panels.Resolve(t.Context(), d.Panel, stackCaller{s: s}, s.now())
+	if len(view.Pieces) != 1 || view.Pieces[0].Problem != "" || len(view.Pieces[0].Rows) != 2 || view.Pieces[0].Rows[0][0] != "A" {
+		t.Errorf("%+v", view.Pieces)
+	}
+}
+
+func TestScriptsPanel_RefusalsAreNamed(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsPanel, `{"id":"nope"}`); status != http.StatusNotFound {
+		t.Errorf("an unknown script: %d", status)
+	}
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsPanel, `{}`); status != http.StatusBadRequest {
+		t.Errorf("no id: %d", status)
+	}
+	fs.output = `[]`
+	if status, _ := saveScript(t, s); status != http.StatusCreated {
+		t.Fatal("save")
+	}
+	if status, out := call(t, s, http.MethodPost, RouteScriptsPanel, `{"id":"sum_of_values"}`); status != http.StatusUnprocessableEntity || out["error"] == "" {
+		t.Errorf("an answer with nothing to draw: %d %v", status, out)
+	}
+	fs.runErr = stacksdk.Errorf(stacksdk.CodeUnavailable, "busy")
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsPanel, `{"id":"sum_of_values"}`); status != http.StatusServiceUnavailable {
+		t.Errorf("a busy host is a retry, not a broken script: %d", status)
+	}
+	fs.runErr = stacksdk.Errorf(stacksdk.CodeInvalid, "bad")
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsPanel, `{"id":"sum_of_values"}`); status != http.StatusUnprocessableEntity {
+		t.Errorf("a script that fails: %d", status)
+	}
+}
+
+func TestScriptsPanel_TheDraftIsSavedAsItIsAndThenDrawsTheScriptsRows(t *testing.T) {
+	s, status, out := panelFor(t, `[{"title":"A","year":2001,"play_count":5},{"title":"B","year":1999,"play_count":3}]`)
+	if status != http.StatusOK {
+		t.Fatalf("%d %v", status, out)
+	}
+	body, _ := json.Marshal(out)
+	// What the owner's Add sends is the draft as the card holds it (the step-up is the host's, in front of this).
+	if status, saved := call(t, s, http.MethodPost, RoutePanels, string(body)); status != http.StatusCreated {
+		t.Fatalf("the draft must save as it is: %d %v", status, saved)
+	}
+	status, view := call(t, s, http.MethodGet, RoutePanelData+"?id="+out["id"].(string), "")
+	if status != http.StatusOK {
+		t.Fatalf("%d %v", status, view)
+	}
+	raw, _ := json.Marshal(view)
+	var v panels.View
+	if err := json.Unmarshal(raw, &v); err != nil || len(v.Pieces) != 1 || v.Pieces[0].Problem != "" || len(v.Pieces[0].Rows) != 2 || v.Pieces[0].Rows[1][0] != "B" {
+		t.Errorf("%v %s", err, raw)
+	}
+}

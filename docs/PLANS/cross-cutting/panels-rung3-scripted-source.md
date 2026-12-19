@@ -85,4 +85,4 @@ Checks run: `go test ./...` (backend), `-race` on `scriptbuild`, `scriptsource`,
 
 ## Remaining Work
 
-The root checks, the live end-to-end build, "Use in a panel", disable/edit/ledger for scripts, the Models-page builder role, and the looser-wording run. Rung 4 (interactive widgets, e.g. a typed unit converter) stays not approved.
+The root checks, the live end-to-end build, disable/edit/ledger for scripts, the Models-page builder role, and the looser-wording run. Rung 4 (interactive widgets, e.g. a typed unit converter) stays not approved.

@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import SavedScripts from '../../../components/agents/SavedScripts.vue'
 
-const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn() }))
+const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), panel: vi.fn() }))
 vi.mock('../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 
@@ -36,6 +37,26 @@ describe('SavedScripts', () => {
     const code = w.get('[data-test="saved-script-code"]')
     expect(code.text()).toBe('print("<b>x</b>")')
     expect(code.find('b').exists()).toBe(false)
+  })
+
+  it('drafts a panel over a script and draws it in the panel draft card, nothing saved', async () => {
+    scripts.list.mockResolvedValue(answer([row()]))
+    scripts.panel.mockResolvedValue({ id: 'sum', title: 'Sum', every: 60, pieces: [{ kind: 'number', title: 'Sum', tool: 'script_sum' }] })
+    const w = await mountList()
+    await w.get('[data-test="saved-script-panel"]').trigger('click')
+    await flushPromises()
+    expect(scripts.panel).toHaveBeenCalledWith('sum')
+    expect(w.get('[data-test="panel-draft-card"]').text()).toContain('Sum')
+  })
+
+  it('says why a script cannot be drawn and leaves the row as it was', async () => {
+    scripts.list.mockResolvedValue(answer([row()]))
+    scripts.panel.mockRejectedValue(new Error('the script printed nothing a panel can draw'))
+    const w = await mountList()
+    await w.get('[data-test="saved-script-panel"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="saved-script-panel-error"]').text()).toContain('nothing a panel can draw')
+    expect(w.find('[data-test="panel-draft-card"]').exists()).toBe(false)
   })
 
   it('removes only after a second press, then reads the list again', async () => {

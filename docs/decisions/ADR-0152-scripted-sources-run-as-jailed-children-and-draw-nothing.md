@@ -98,3 +98,11 @@ separate decision.
 - Network off is all or nothing (pitfall 96): data a script needs from the LAN comes through the guarded source, not from the script.
 - The conformance suite (`isolationtest`) is the test of every guarantee above; the runner adds hand-written escape attempts, since a model has
   not yet tried one.
+
+## Amendment 2026-12-19: a saved script's panel is drafted by the stack, not asked of a model
+A script draws nothing, so "added" was a dead end: the owner had a row under Panels, Scripts and nothing on a board. `POST /admin/api/scripts/panel`
+(`stacks/agents/scripts_panel.go`) runs the saved script once, drafts the one piece its answer's shape calls for (a list of records is a table with a
+column per plain key, a plain list a list, a number a number, a text a text, a record one piece per plain key) and answers it as the draft the panel
+card holds. Nothing is saved: the owner previews and adds it, and that save stays a step-up write. Rejected: asking the chat model to call `propose_panel`
+on a `script_*` tool, because a chat cannot call it (`CallDynamic` refuses it, above) and would guess the paths blind, and a wrong path hands the start of
+the script's answer back to the model as a tool result. The answer's keys become paths and headings as text only; its values are not read.

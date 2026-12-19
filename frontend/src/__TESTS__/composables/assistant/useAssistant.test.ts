@@ -133,6 +133,17 @@ describe('useAssistant', () => {
     expect(a.scriptDraftCards.value.map((c) => c.build)).toEqual(['b1'])
   })
 
+  it("offers a panel drafted over a script as the chat's own panel card, for the conversation the script card is in", async () => {
+    const a = await freshAssistant()
+    service.getSession.mockResolvedValue({ id: 's1', history: [{ role: 'user', content: 'q' }] })
+    await a.loadSession('ws', 's1')
+    // The shape the Agents stack answers: a table over the script's tool, with the keys as columns.
+    const draft = { id: 'top-played', title: 'Top played', every: 60, pieces: [{ kind: 'table', title: 'Top played', tool: 'script_top_played', columns: [{ label: 'Title', path: 'title' }, { label: 'Play count', path: 'play_count' }] }] }
+    expect(a.offerScriptPanel({ conversationId: 's1', workspace_id: 'ws' }, draft)).toBe('shown')
+    expect(a.offerScriptPanel({ conversationId: 's1', workspace_id: 'ws' }, draft)).toBe('shown')
+    expect(a.panelDraftCards.value.map((c) => c.panel.id), 'once, however often it is asked').toEqual(['top-played'])
+  })
+
   it("takes the open conversation's profile from the saved session, and forgets it for a new chat", async () => {
     const a = await freshAssistant()
     service.getSession.mockResolvedValue({ id: 's1', profile: 'builder', history: [{ role: 'user', content: 'q' }] })

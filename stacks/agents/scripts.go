@@ -351,6 +351,8 @@ func (s *Stack) handleScripts(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.scriptsCancel
 	case http.MethodPost + " " + RouteScriptsRestore:
 		fn = s.scriptsRestore
+	case http.MethodPost + " " + RouteScriptsPanel:
+		fn = s.scriptsPanel
 	default:
 		return stacksdk.Response{}, false
 	}

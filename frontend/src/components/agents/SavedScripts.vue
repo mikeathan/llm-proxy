@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import PanelDraftCard from "../AgentIde/assistant/PanelDraftCard.vue"
 import { ScriptsService } from "../../services/agents/scriptsService"
 import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
 import { useToast } from "../../composables/useToast"
 import { errorMessage } from "../../utils/errors"
 import type { ScriptView } from "../../types/agentHousekeeping"
+import type { PanelDef, PanelDraftCard as PanelDraft } from "../../types/panels"
 
 // The scripts the owner added from a chat card (ADR-0152), listed with how the last run went, the script itself as text, and Remove. A panel reads a script
 // by its tool name; a script whose source is gone or switched off says so, and a panel on it shows that problem instead of a reading. Nothing here
@@ -14,6 +16,10 @@ const scripts = ref<ScriptView[]>([])
 const open = ref("")
 const confirming = ref("")
 const busy = ref(false)
+// The panel drafted over a script, drawn by the same card the chat uses (preview, then Add with the passphrase); nothing is saved by drafting.
+const drafts = ref<Record<string, PanelDraft>>({})
+const drafting = ref("")
+const draftProblem = ref<Record<string, string>>({})
 const toast = useToast()
 const refresh = useAgentsRefresh()
 
@@ -26,6 +32,24 @@ async function load() {
 }
 onMounted(() => void load())
 watch(refresh.tick, () => void load())
+
+async function showPanel(s: ScriptView) {
+  drafting.value = s.id
+  draftProblem.value = { ...draftProblem.value, [s.id]: "" }
+  try {
+    const panel: PanelDef = await ScriptsService.panel(s.id)
+    drafts.value = { ...drafts.value, [s.id]: { key: `script|${s.id}|${panel.id}`, conversationId: "", workspace_id: "", panel } }
+  } catch (e) {
+    draftProblem.value = { ...draftProblem.value, [s.id]: errorMessage(e, "The panel could not be drafted.") }
+  } finally {
+    drafting.value = ""
+  }
+}
+
+function closeDraft(id: string) {
+  const { [id]: _gone, ...rest } = drafts.value
+  drafts.value = rest
+}
 
 async function remove(s: ScriptView) {
   busy.value = true
@@ -58,12 +82,15 @@ async function remove(s: ScriptView) {
         <p class="m-0 text-muted break-words">{{ s.request }}</p>
         <div class="flex flex-wrap gap-2">
           <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="saved-script-show" :aria-expanded="open === s.id" @click="open = open === s.id ? '' : s.id">{{ open === s.id ? "Hide the script" : "Show the script" }}</BaseButton>
+          <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="drafting === s.id || !!s.gone" data-test="saved-script-panel" @click="showPanel(s)">{{ drafting === s.id ? "Drafting…" : "Show it in a panel" }}</BaseButton>
           <BaseButton v-if="confirming !== s.id" variant="ghost" size="sm" class-name="min-h-11" data-test="saved-script-remove" @click="confirming = s.id">Remove</BaseButton>
           <template v-else>
             <BaseButton variant="danger" size="sm" class-name="min-h-11" :disabled="busy" data-test="saved-script-confirm" @click="remove(s)">Remove it</BaseButton>
             <BaseButton variant="ghost" size="sm" class-name="min-h-11" :disabled="busy" @click="confirming = ''">Keep it</BaseButton>
           </template>
         </div>
+        <p v-if="draftProblem[s.id]" class="m-0 text-state-error" role="alert" data-test="saved-script-panel-error">{{ draftProblem[s.id] }}</p>
+        <PanelDraftCard v-if="drafts[s.id]" :card="drafts[s.id]!" @dismiss="closeDraft(s.id)" />
         <pre v-if="open === s.id" class="m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] bg-surface-hover p-2 font-mono text-[length:var(--text-small)] text-primary" data-test="saved-script-code">{{ s.code }}</pre>
       </li>
     </ul>

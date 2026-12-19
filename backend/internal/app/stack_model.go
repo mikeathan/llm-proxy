@@ -76,7 +76,9 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	// What a failed call reports too: the port logs the class of every call, and an empty answer made every failure read "cloud".
 	failed := stackport.ModelAnswer{Local: s.modelIsLocal(model)}
 	// Loading is reported only when the model is really starting (ErrModelStarting), so a model that is already loaded never shows as loading.
+	starting := false
 	onStarting := func() {
+		starting = true
 		if lim.progress != nil {
 			lim.progress(scriptbuild.Update{Loading: true})
 		}
@@ -86,6 +88,10 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	})
 	if err != nil {
 		return failed, err
+	}
+	// The wait is over, so the card stops saying "loading": the model is reading the question now, which on a long one takes a while before any text.
+	if starting && lim.progress != nil {
+		lim.progress(scriptbuild.Update{Loaded: true})
 	}
 	allowance, err := s.stackModelAllowance(model, len(system)+len(user), lim.minOutput)
 	if err != nil {

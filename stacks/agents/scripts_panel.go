@@ -1,0 +1,198 @@
+package agents
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"llm-proxy-stacks/agents/panels"
+	"llm-proxy-stacks/sdk"
+)
+
+// RouteScriptsPanel runs a saved script once and answers a panel drafted over what it printed (the id in the body). A script draws nothing itself
+// (ADR-0152): a panel reads it by its tool, so this is the step from "added" to something on the dashboard. The draft is only offered; the owner
+// previews and adds it, and that save stays a step-up write.
+const RouteScriptsPanel = "/admin/api/scripts/panel"
+
+// maxPieceLabel bounds a column heading or a piece title drawn from a key.
+const maxPieceLabel = 40
+
+// scriptPanel drafts the panel that shows what a script printed, from the shape of that one answer alone (no model, no guess): a list of records is a
+// table with a column per plain key, a list of plain values a list, a number a number, a text a text, and a record one piece per plain key. It answers
+// the reason when the answer has nothing a piece can draw. The answer is the script's own words about the owner's data: only its keys and kinds are read
+// here, and the keys go into paths and headings as text.
+func scriptPanel(sc savedScript, output json.RawMessage) (panels.Panel, string) {
+	var got any
+	if err := json.Unmarshal(output, &got); err != nil {
+		return panels.Panel{}, "the script's answer is not JSON"
+	}
+	piece := func(kind panels.Kind, title, path string) panels.Piece {
+		return panels.Piece{Kind: kind, Title: cutRunes(title, maxPieceLabel), Tool: sc.toolName(), Path: path}
+	}
+	var pieces []panels.Piece
+	switch v := got.(type) {
+	case float64:
+		pieces = []panels.Piece{piece(panels.KindNumber, sc.Title, "")}
+	case string:
+		pieces = []panels.Piece{piece(panels.KindText, sc.Title, "")}
+	case []any:
+		pieces = listPieces(sc, v, output, piece)
+	case map[string]any:
+		pieces = recordPieces(output, v, piece)
+	}
+	if len(pieces) == 0 {
+		return panels.Panel{}, "the script's answer has nothing a panel can draw: a list of records or of plain values, a number, a text or a record of plain values"
+	}
+	return panels.Panel{Title: cutRunes(sc.Title, maxPieceLabel+20), Pieces: pieces}, ""
+}
+
+func listPieces(sc savedScript, list []any, raw json.RawMessage, piece func(panels.Kind, string, string) panels.Piece) []panels.Piece {
+	if len(list) == 0 {
+		return nil
+	}
+	switch first := list[0].(type) {
+	case map[string]any:
+		keys := plainKeys(firstRecordRaw(raw), first)
+		if len(keys) == 0 {
+			return nil
+		}
+		pc := piece(panels.KindTable, sc.Title, "")
+		for _, k := range keys {
+			pc.Columns = append(pc.Columns, panels.Column{Label: heading(k), Path: k})
+		}
+		return []panels.Piece{pc}
+	case string, float64, bool:
+		return []panels.Piece{piece(panels.KindList, sc.Title, "")}
+	}
+	return nil
+}
+
+func recordPieces(raw json.RawMessage, record map[string]any, piece func(panels.Kind, string, string) panels.Piece) []panels.Piece {
+	var pieces []panels.Piece
+	for _, k := range plainKeys(raw, record) {
+		kind := panels.KindText
+		if _, isNumber := record[k].(float64); isNumber {
+			kind = panels.KindNumber
+		}
+		pieces = append(pieces, piece(kind, heading(k), k))
+	}
+	return pieces
+}
+
+// plainKeys are the keys of a record that hold a text, number or true/false and that a path can name, in the order the script wrote them (a decoded
+// map has none), at most a table's columns.
+func plainKeys(raw json.RawMessage, record map[string]any) []string {
+	var keys []string
+	for _, k := range orderedKeys(raw) {
+		if len(keys) == panels.MaxPieces {
+			break
+		}
+		if k == "" || len(k) > 100 || strings.ContainsAny(k, ".[]") || slices.Contains(keys, k) {
+			continue
+		}
+		switch record[k].(type) {
+		case string, float64, bool:
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// firstRecordRaw is the text of the first item of a list of records, so its keys can be read in order.
+func firstRecordRaw(raw json.RawMessage) json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('[') {
+		return nil
+	}
+	var first json.RawMessage
+	if err := dec.Decode(&first); err != nil {
+		return nil
+	}
+	return first
+}
+
+// orderedKeys are the top-level keys of a JSON record in the order they were written; nothing when it is not one.
+func orderedKeys(raw json.RawMessage) []string {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	var keys []string
+	for dec.More() {
+		t, err := dec.Token()
+		key, isKey := t.(string)
+		if err != nil || !isKey {
+			return keys
+		}
+		keys = append(keys, key)
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return keys
+		}
+	}
+	return keys
+}
+
+// heading is a key as a person reads it: "play_count" is "Play count".
+func heading(key string) string {
+	words := strings.TrimSpace(strings.NewReplacer("_", " ", "-", " ").Replace(key))
+	r, size := utf8.DecodeRuneInString(words)
+	if size == 0 {
+		return key
+	}
+	return cutRunes(string(unicode.ToUpper(r))+words[size:], maxPieceLabel)
+}
+
+func cutRunes(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+// scriptsPanel runs a saved script once on its source's current answer and drafts a panel over what it printed. A busy host is a retry; a script
+// that fails (its source's read included, which callScript words) or prints nothing drawable is the owner's to see, in the core's own fixed sentence.
+// The draft passes the checks a save runs (panelProblem, Validate included), so a bad one fails here and not at Add.
+func (s *Stack) scriptsPanel(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
+	var b struct {
+		ID string `json:"id"`
+	}
+	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.ID == "" {
+		return failure(http.StatusBadRequest, "the request must be a JSON object with the id of the script")
+	}
+	set := s.w.settings(ctx)
+	i := slices.IndexFunc(set.Scripts, func(sc savedScript) bool { return sc.ID == b.ID })
+	if i < 0 {
+		return failure(http.StatusNotFound, "no saved script has that id")
+	}
+	sc := set.Scripts[i]
+	res, err := s.callScript(ctx, t, set, sc)
+	var transient panels.TransientError
+	switch {
+	case errors.As(err, &transient):
+		return failure(http.StatusServiceUnavailable, "the script could not run just now: try again in a moment")
+	case err != nil:
+		return failure(http.StatusServiceUnavailable, scriptsOff)
+	case res.IsError:
+		return failure(http.StatusUnprocessableEntity, res.Text)
+	}
+	panel, why := scriptPanel(sc, json.RawMessage(res.Text))
+	if why != "" {
+		return failure(http.StatusUnprocessableEntity, why)
+	}
+	d := panelDraft{Panel: panel.Normalize()}
+	if msg := placeDraft(&d, set.Panels); msg != "" {
+		return failure(http.StatusInternalServerError, msg)
+	}
+	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
+		return failure(http.StatusUnprocessableEntity, msg)
+	}
+	return ok(d)
+}

@@ -108,7 +108,9 @@ const (
 // Update is how far one model call has got: a local model being loaded, or the characters it has written so far as thinking and as answer. Only counts,
 // never the text.
 type Update struct {
-	Loading           bool
+	Loading bool
+	// Loaded says the model that was loading is ready and the question is on its way: the stage goes back to asking until it starts to answer.
+	Loaded            bool
 	Reasoning, Answer int
 }
 
@@ -492,6 +494,11 @@ func (s *Service) progress(b *build, u Update) {
 	switch {
 	case u.Loading:
 		b.view.Stage, b.view.Chars = StageLoading, 0
+	case u.Loaded:
+		if b.view.Stage != StageLoading {
+			return
+		}
+		b.view.Stage, b.view.Chars = StageAsking, 0
 	case u.Answer > 0:
 		b.view.Stage, b.view.Chars = StageWriting, u.Answer
 	case u.Reasoning > 0:
