@@ -924,6 +924,8 @@ const MaxScriptRequestRunes = 600
 type ScriptBuildRequest struct {
 	Request string          `json:"request"`
 	Input   json.RawMessage `json:"input"`
+	// Hint is what the owner wrote about the read the answer comes from (its description and where it picks values); the core cleans and caps it.
+	Hint string `json:"hint,omitempty"`
 }
 
 // ScriptBuild is a build as the owner may see it. Code and Result are the builder's own words about the owner's data: show them as text only.
@@ -1245,6 +1247,8 @@ type ServicePart struct {
 	About string `json:"about,omitempty"`
 	// Cut is set on an HTTP source's read whose last chat call was too large for the chat (ADR-0106): a read that picks fewer values would fit.
 	Cut bool `json:"cut,omitempty"`
+	// Fields are the labels of the values a read picks (an HTTP source's read only): what it holds, which the next-step examples are chosen from.
+	Fields []string `json:"fields,omitempty"`
 }
 
 // PortTypes are the request, result and event types that cross a port. A test checks that each is plain data and survives a JSON

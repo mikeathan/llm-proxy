@@ -69,7 +69,7 @@ const proposeScriptDescription = "Build a script that reshapes or computes from 
 
 const proposeScriptSchema = `{"type":"object","required":["source","request"],"properties":{` +
 	`"source":{"type":"string","description":"the saved source's name"},` +
-	`"read":{"type":"string","description":"the read's name; may be left out when the source has one read"},` +
+	`"read":{"type":"string","description":"the read's name; may be left out when the source has one read. With several, name the one whose description says it holds the values the request needs (a generic read such as items usually lacks them); leave it out to be shown each read's description"},` +
 	`"request":{"type":"string","description":"what the owner wants computed, in their words, at most 600 characters"}}}`
 
 func proposeScriptTool() stacksdk.DynamicTool {
@@ -131,22 +131,68 @@ func scriptNamed(set settings, tool string) (savedScript, bool) {
 // scriptInput reads one saved read of a source and returns its whole answer as JSON: the decoded body, never the rendered text a model reads (that
 // is cut to a cap and shows picked values only).
 func (s *Stack) scriptInput(ctx context.Context, t *toolsState, set settings, source, read string) (json.RawMessage, string) {
+	in, _, why := s.scriptReading(ctx, t, set, source, read)
+	return in, why
+}
+
+// scriptReading is scriptInput that also returns the reading, so a caller can check the read's fields against the answer.
+func (s *Stack) scriptReading(ctx context.Context, t *toolsState, set settings, source, read string) (json.RawMessage, sources.Reading, string) {
 	src, ok := sourceNamed(set, source)
 	if !ok || !src.Enabled || src.Validate() != nil {
-		return nil, "no such source is on now"
+		return nil, sources.Reading{}, "no such source is on now"
 	}
 	reading, err := t.reader.Read(ctx, src, read)
 	if err != nil {
-		return nil, err.Error()
+		return nil, reading, err.Error()
 	}
 	if reading.Body == nil {
-		return nil, "the source did not answer with JSON a script can work on"
+		return nil, reading, "the source did not answer with JSON a script can work on"
 	}
 	in, err := json.Marshal(reading.Body)
 	if err != nil {
-		return nil, "the source's answer could not be written as JSON"
+		return nil, reading, "the source's answer could not be written as JSON"
 	}
-	return in, ""
+	return in, reading, ""
+}
+
+// readHint is the owner's own words about a read, for the builder: its description and where it picks each value from. It is saved config, never a
+// value of the answer, and the core cleans and caps it again.
+func readHint(rd sources.Read) string {
+	hint := strings.TrimSpace(rd.About)
+	var picks []string
+	for _, f := range rd.Fields {
+		picks = append(picks, f.Label+" = "+f.Path)
+	}
+	if len(picks) > 0 {
+		hint += ". The read picks: " + strings.Join(picks, "; ")
+	}
+	return hint
+}
+
+// scriptShape reads the answer a build works on and refuses, before any model run, an answer that cannot hold what the read names.
+func (s *Stack) scriptShape(ctx context.Context, t *toolsState, set settings, src sources.Source, rd sources.Read) (json.RawMessage, *stacksdk.ToolResult) {
+	in, reading, why := s.scriptReading(ctx, t, set, src.Name, rd.Name)
+	if why != "" {
+		res := refuse("the source could not be read for its shape: %s", why)
+		return nil, &res
+	}
+	if dry := reading.Dry(rd); len(dry) > 0 {
+		res := dryRefusal(src.Name, rd.Name, dry)
+		return nil, &res
+	}
+	return in, nil
+}
+
+// dryRefusal words, for the owner, a read whose named fields the service did not send, so no model run is spent on data that cannot answer. Labels and
+// paths are the owner's own text; they are cut like any text shown back.
+func dryRefusal(source, read string, dry []sources.Field) stacksdk.ToolResult {
+	parts := make([]string, 0, len(dry))
+	for _, f := range dry {
+		parts = append(parts, fmt.Sprintf("%s (%s)", stacksdk.CleanText(f.Label, 40), stacksdk.CleanText(f.Path, 80)))
+	}
+	return refuse("no script was started: the %s read of %s answers without %s, so a script would have nothing to work on. Tell the owner to fix that read in Sources "+
+		"(the service may need a user or another parameter in its path) and then ask again. Do not offer another script on that read.",
+		stacksdk.CleanText(read, 40), stacksdk.CleanText(source, 40), strings.Join(parts, ", "))
 }
 
 // scriptProblem words a refusal of the Script port. Every sentence is the core's own fixed one, so none carries the script or the data.
@@ -230,17 +276,16 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 		return refuse("no saved HTTP source named %q is on: a script reads only a saved HTTP source's answer, never an MCP server's. %s",
 			stacksdk.CleanText(d.Source, 40), scriptableNames(set))
 	}
-	read := d.Read
-	if rd, found := src.ReadNamed(read); found {
-		read = rd.Name
-	} else {
+	rd, found := src.ReadNamed(d.Read)
+	if !found {
 		return noSuchRead(src, d.Read)
 	}
-	in, why := s.scriptInput(ctx, t, set, src.Name, read)
-	if why != "" {
-		return refuse("the source could not be read for its shape: %s", why)
+	read := rd.Name
+	in, refused := s.scriptShape(ctx, t, set, src, rd)
+	if refused != nil {
+		return *refused
 	}
-	id, err := t.host.Script.StartBuild(ctx, stacksdk.ScriptBuildRequest{Request: d.Request, Input: in})
+	id, err := t.host.Script.StartBuild(ctx, stacksdk.ScriptBuildRequest{Request: d.Request, Input: in, Hint: readHint(rd)})
 	if err != nil {
 		var e *stacksdk.Error
 		if errors.As(err, &e) {
@@ -257,13 +302,19 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
 }
 
-// noSuchRead refuses a read the source does not have, naming the ones it has, so a model that left the read out of a source with several can name one.
+// noSuchRead refuses a read the source does not have, naming the ones it has with what each holds, so a model that left the read out of a source with
+// several can pick the one that has the values the request needs (a bare name such as "items" tells it nothing, and it guessed that one).
 func noSuchRead(src sources.Source, read string) stacksdk.ToolResult {
-	names := make([]string, 0, len(src.Reads))
+	lines := make([]string, 0, len(src.Reads))
 	for _, r := range src.Reads {
-		names = append(names, r.Name)
+		line := r.Name
+		if about := stacksdk.CleanText(r.About, 120); about != "" {
+			line += " (" + about + ")"
+		}
+		lines = append(lines, line)
 	}
-	return refuse("%s has no read %q; its reads are: %s. Say which read the script is over.", src.Name, stacksdk.CleanText(read, 40), strings.Join(names, ", "))
+	return refuse("%s has no read %q; its reads are: %s. Say which read the script is over: the one whose description holds the values the request needs.",
+		src.Name, stacksdk.CleanText(read, 40), strings.Join(lines, "; "))
 }
 
 // scriptView is a saved script as the Panels page lists it. Code is shown as text only.

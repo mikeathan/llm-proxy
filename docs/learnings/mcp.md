@@ -173,3 +173,16 @@ _None recorded yet._
   SDK change or split routes.
 - 2026-12-17: **A steps sign-in said "Still needed: the key."** `stillNeeded` (`domain/sourceChecks.ts`) mapped every `secret` problem to
   "the key"; a `SourceProblem` now carries an optional `need` ("your email and password", "the user and password").
+- 2026-12-19: **A script build "always failed" on Jellyfin's `playcounts` read.** `/Items?...&Fields=UserData&EnableUserData=true` with the
+  server's API key (no `userId`) returns movies with no `UserData`, so `Plays`/`Last played` are empty lists while Title/Year fill; the builder's
+  `cannot` was right (build `de447ac9…`, 74 s). `proposeScript` (`stacks/agents/scripts.go`) now refuses at once, naming the empty fields, via
+  `Reading.Dry` (`sources/sources.go`). Fix for the owner: add a user to the read's path. Verified live: adding `&userId=<id>` to the path returns `UserData.PlayCount` (120 movies in that user's view, 101 without); the build then ranked the top 5 correctly (286 s).
+- 2026-12-19: **"Rank the 5 largest items in jellyfin" kept failing: the chat model picked the wrong read, not the extractor.** Card of
+  `conv_20261219135444` shows `read: "items"` (About "Gets items based on a query.", no size); the owner's `sizes` read holds `MediaSources[].Size`.
+  Checked the extraction against the real `sizes` answer (684 KB): `ShapeOf` is 2.8 KB and keeps `"Size": number`, so shapes are not dropping fields.
+  `noSuchRead` listed read names only; it now lists each read's About. Failure kinds of the earlier builds are unknown (builds are kept 30 min).
+  Open: the builder prompt never sees the read's About/field paths (`scriptsource.BuildPrompt`); adding them changes the D0-measured prompt.
+- 2026-12-19: **A "ready" build with an empty result.** The `sizes` build on vertex (`e186b745…`, 187 s) read `item.get("Size")` at the top level of
+  each movie, but the shape holds `Size` only inside `MediaSources[]`, so it printed `[]` and the card said ready. Two fixes: the builder is now
+  told the read's description and the paths it picks (`BuildPromptFor`, user text only), and an empty result gets one repair try (`emptyResult`,
+  `scriptbuild/build.go`); an empty result on the second try is kept, since nothing matching can be the true answer. Not run on vertex yet.

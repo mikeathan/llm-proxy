@@ -54,3 +54,23 @@ func TestSystemPromptWarnsThatDataHasMissingAndNullValues(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptsCarryTheReadsOwnWordsWhenThereAreAny(t *testing.T) {
+	hint := "Every movie with its file size in bytes. The read picks: Title = Items[*].Name; Size = Items[*].MediaSources[*].Size"
+	_, user := BuildPromptFor("rank the 5 largest", hint, `{"Items": []}`)
+	if !strings.Contains(user, "Items[*].MediaSources[*].Size") || !strings.Contains(user, "rank the 5 largest") {
+		t.Errorf("the owner's description of the read is in the user text: %q", user)
+	}
+	if _, repair := RepairPromptFor("rank", hint, `{}`, "print(1)", "it crashed"); !strings.Contains(repair, "MediaSources[*].Size") {
+		t.Errorf("the second try keeps it: %q", repair)
+	}
+	if _, bare := BuildPromptFor("rank", "", `{}`); strings.Contains(bare, "The owner describes") {
+		t.Errorf("no hint, no heading: %q", bare)
+	}
+	if sys, _ := BuildPromptFor("rank", hint, `{}`); sys != SystemPrompt {
+		t.Errorf("the measured system prompt is untouched")
+	}
+	if got := CleanHint(strings.Repeat("é", 2000) + "\n\x00x"); len(got) > MaxHintBytes || strings.ContainsAny(got, "\n\x00") {
+		t.Errorf("a hint is one clean capped line: %d", len(got))
+	}
+}

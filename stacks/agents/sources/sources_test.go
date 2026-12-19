@@ -316,3 +316,24 @@ func TestReader_RemembersEachReadsLastOutcome(t *testing.T) {
 		t.Error("an edited read starts clean: the old outcome is about a read that no longer exists")
 	}
 }
+
+func TestReadingDry_OnlyAFieldEmptyBesideItsFilledSiblingsIsDry(t *testing.T) {
+	rd := Read{Name: "r", Fields: []Field{{Label: "Title", Path: "Items[*].Name"}, {Label: "Plays", Path: "Items[*].UserData.PlayCount"}, {Label: "Total", Path: "Count"}}}
+	list := func(n int) any { return make([]any, n) }
+	got := func(vs ...Value) []string {
+		var out []string
+		for _, f := range (Reading{Values: vs}).Dry(rd) {
+			out = append(out, f.Label)
+		}
+		return out
+	}
+	if d := got(Value{Value: list(101)}, Value{Value: list(0)}, Value{Value: 101}); len(d) != 1 || d[0] != "Plays" {
+		t.Errorf("Plays is empty beside 101 titles: %v", d)
+	}
+	if d := got(Value{Value: list(0)}, Value{Value: list(0)}, Value{Value: 0}); len(d) != 0 {
+		t.Errorf("an empty library is not a broken read: %v", d)
+	}
+	if d := got(Value{Value: list(0)}, Value{Value: list(0)}, Value{Value: 0, Missing: true}); len(d) != 0 {
+		t.Errorf("nothing filled, so nothing to compare: %v", d)
+	}
+}

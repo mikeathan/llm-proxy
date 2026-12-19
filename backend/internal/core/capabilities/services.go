@@ -48,6 +48,8 @@ type Service struct {
 // Part is one tool or read of a service.
 type Part struct {
 	Name, About string
+	// Fields are the labels of the values a read picks; when it has any, they say what the read holds and its About line is not used to suggest a script.
+	Fields []string
 }
 
 func servicesArea(f Facts) Area {

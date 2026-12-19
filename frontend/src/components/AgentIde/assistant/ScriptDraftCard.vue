@@ -40,18 +40,16 @@ const elapsed = computed(() => {
   const seconds = Math.max(0, build.value?.elapsed_seconds ?? 0)
   return seconds >= 60 ? `${Math.floor(seconds / 60)} min so far` : `${seconds} s so far`
 })
-// What the build is doing now, in the core's stages. The counts are characters the model has written, so a long think still shows as movement.
+// What the build is doing now, as a step of four. No character counts: the idle warning below already says when nothing moves.
 const STUCK_AFTER_SECONDS = 90
 const stage = computed(() => {
-  const b = build.value
-  const chars = (b?.chars ?? 0).toLocaleString("en-GB")
-  switch (b?.stage) {
-    case "asking": return "Sent to the model; waiting for its first words"
-    case "loading": return "The model is being loaded, which takes 20 to 30 seconds"
-    case "thinking": return `The model is thinking it through: ${chars} characters so far`
-    case "writing": return `The model is writing the script: ${chars} characters so far`
-    case "testing": return "Testing the script on your data now"
-    case "fixing": return "The first script crashed on your data, so the model is writing it again, told where"
+  switch (build.value?.stage) {
+    case "asking": return "Step 1 of 4 · Sent to the model"
+    case "loading": return "Step 1 of 4 · Loading the model (20 to 30 s)"
+    case "thinking": return "Step 2 of 4 · The model is thinking"
+    case "writing": return "Step 3 of 4 · The model is writing the script"
+    case "testing": return "Step 4 of 4 · Testing it on your data"
+    case "fixing": return "Step 4 of 4 · The test failed, so the model is rewriting it"
     default: return state.value === "waiting" ? "Waiting for the model to be free" : "Building"
   }
 })
@@ -164,7 +162,7 @@ async function add() {
         {{ stage }}<template v-if="build"> · {{ elapsed }}<template v-if="build.try === 2"> · second try</template></template>.
       </p>
       <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="script-draft-quiet">Nothing has changed for {{ build?.idle_seconds }} s. The model may be stuck: you can stop it and ask again.</p>
-      <p v-else class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-why">A local model thinks before it writes, and is loaded first if another model had the computer. It usually takes 1 to 4 minutes; you can keep chatting or reload.</p>
+      <p v-else class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-why">Usually 1 to 4 minutes. You can keep chatting.</p>
       <div class="flex flex-wrap gap-2">
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-cancel" @click="cancel">Stop</BaseButton>
       </div>
