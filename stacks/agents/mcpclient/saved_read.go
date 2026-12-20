@@ -34,7 +34,10 @@ type SavedRead struct {
 
 // validateReads holds a server's saved reads to their bounds. Reads on a server not set to Allow are inert, not invalid: an invalid entry gets no
 // connection, which would take the server's chat tools down with it. Allow is enforced where a read is used (readableConn, mcpReadNamed). A read's tool is not checked against the server's list here (it is not known until the server answers); the route checks it.
-func (s Server) validateReads() error {
+func (s Server) validateReads() error { return s.ValidateReads() }
+
+// ValidateReads holds the saved reads to their bounds; the Test button of one read checks it the same way a save would.
+func (s Server) ValidateReads() error {
 	if len(s.Reads) == 0 {
 		return nil
 	}

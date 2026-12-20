@@ -13,14 +13,16 @@ import { askServerPrompt } from "../../domain/panels"
 import { useAskPanel } from "../../composables/ui/useAskPanel"
 import { useLastWorkspace } from "../../composables/ui/useLastWorkspace"
 import { MCP_TRUSTS } from "../../types/mcp"
-import type { McpProblem, McpServer, McpTrust } from "../../types/mcp"
+import type { McpProblem, McpSavedRead, McpServer, McpTrust } from "../../types/mcp"
+import type { SourceTestAnswer } from "../../types/panels"
+import McpServerReads from "./McpServerReads.vue"
 import TrustFindings from "./TrustFindings.vue"
 import type { TrustFinding } from "../../types/agentHousekeeping"
 import type { ChoiceOption } from "../../types/ui"
 
 // One MCP server: where it is, how its connection is doing in words with the next step, how its tools are trusted, and the tools it offers with a switch
 // each. Every change is made on the spot (no Save), through the page; the card only reports what the person did.
-const props = defineProps<{ server: McpServer; busy: boolean; testing: boolean; test?: McpServer; findings?: TrustFinding[] }>()
+const props = defineProps<{ server: McpServer; busy: boolean; testing: boolean; test?: McpServer; findings?: TrustFinding[]; readTest?: SourceTestAnswer; readTesting?: boolean }>()
 const emit = defineEmits<{
   (e: "edit"): void
   (e: "remove"): void
@@ -29,6 +31,9 @@ const emit = defineEmits<{
   (e: "trust", trust: McpTrust): void
   (e: "tool", name: string, off: boolean): void
   (e: "panel", name: string, on: boolean): void
+  (e: "reads", reads: McpSavedRead[]): void
+  (e: "tryRead", read: McpSavedRead): void
+  (e: "clearRead"): void
 }>()
 
 const TRUST_OPTIONS: ChoiceOption[] = MCP_TRUSTS.map((value) => ({ value, label: MCP_TRUST_LABELS[value] }))
@@ -105,6 +110,11 @@ const testProblem = computed(() => (props.test?.problem_code ? MCP_PROBLEM_ADVIC
       </p>
       <p v-if="testProblem" class="m-0 text-[length:var(--text-small)] text-muted">{{ testProblem }}</p>
     </div>
+
+    <McpServerReads
+      v-if="state === 'ready'" :server="server" :busy="busy" :testing="!!readTesting" :test="readTest ?? null"
+      @save="emit('reads', $event)" @try="emit('tryRead', $event)" @clear="emit('clearRead')"
+    />
 
     <div v-if="showTools" :id="toolsId" class="flex flex-col gap-1 rounded-[var(--radius-md)] bg-canvas p-2" data-test="mcp-tools">
       <p class="m-0 px-1 text-[length:var(--text-small)] text-faint">{{ MCP_TOOL_OFF_HINT }}</p>

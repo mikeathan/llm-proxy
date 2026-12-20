@@ -135,6 +135,8 @@ type serverBody struct {
 	PanelTools    []string `json:"panel_tools"`
 	// Reads are the tool calls fixed for scripts (ADR-0154). Left out, a change keeps the stored ones; an empty list removes them.
 	Reads *[]mcpclient.SavedRead `json:"reads"`
+	// TryRead, on a test of a saved server, is one read to run once and show, never saved.
+	TryRead *mcpclient.SavedRead `json:"try_read"`
 }
 
 // listAnswer is the answer of the list route: the module's switch, so the page can say why nothing runs, and the servers.
@@ -313,6 +315,9 @@ func (s *Stack) mcpTest(ctx context.Context, pool *mcpclient.Pool, req stacksdk.
 	if msg != "" {
 		return failure(http.StatusBadRequest, msg)
 	}
+	if b.URL == "" && b.TryRead != nil {
+		return s.mcpTryRead(ctx, pool, b.Name, *b.TryRead)
+	}
 	if b.URL == "" {
 		return s.mcpTestSaved(ctx, pool, b.Name)
 	}
@@ -329,6 +334,32 @@ func (s *Stack) mcpTest(ctx context.Context, pool *mcpclient.Pool, req stacksdk.
 		srv.Auth.Sealed = sealed
 	}
 	return ok(pool.Test(ctx, srv))
+}
+
+// readTry is what the Test button of a saved read shows: whether a script would be given an answer, that answer, or the reason it would not.
+type readTry struct {
+	OK      bool            `json:"ok"`
+	Answer  json.RawMessage `json:"answer,omitempty"`
+	Problem string          `json:"problem,omitempty"`
+}
+
+// mcpTryRead runs one read of a saved server once, by the same call a script's build makes (mcpclient.Pool.CallRead): the server must be on Allow and
+// ready, the arguments an object, the answer JSON. The arguments are the owner's, typed here (this route is step-up, as saving a panel is). Nothing is saved.
+func (s *Stack) mcpTryRead(ctx context.Context, pool *mcpclient.Pool, server string, rd mcpclient.SavedRead) stacksdk.Response {
+	if !slices.ContainsFunc(s.w.settings(ctx).MCPServers, func(o mcpclient.Server) bool { return o.Name == server }) {
+		return failure(http.StatusNotFound, "no server with that name")
+	}
+	if rd.Name == "" {
+		rd.Name = "try"
+	}
+	if err := (mcpclient.Server{Name: server, Trust: mcpclient.TrustAllow, Reads: []mcpclient.SavedRead{rd}}).ValidateReads(); err != nil {
+		return ok(readTry{Problem: messageOf(err)})
+	}
+	got, why := pool.CallRead(ctx, server, rd.Tool, rd.Args)
+	if why != "" {
+		return ok(readTry{Problem: why})
+	}
+	return ok(readTry{OK: true, Answer: got})
 }
 
 func (s *Stack) mcpTestSaved(ctx context.Context, pool *mcpclient.Pool, name string) stacksdk.Response {

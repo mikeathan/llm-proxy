@@ -116,3 +116,31 @@ func TestMCPReads_SwitchingTheServerOffDropsItsScripts(t *testing.T) {
 		t.Fatalf("a script over a server that is off is not offered: %+v", got)
 	}
 }
+
+// The Test button of a read: the saved server runs the one call the owner is shaping, with the call's own rules (a script's), and answers what a script
+// would be given or why it would be refused. Nothing is saved.
+func TestMCPReads_TryARead(t *testing.T) {
+	s, _, _, url := startedWithMCPRead(t)
+	status, out := call(t, s, http.MethodPost, RouteMCPTest, `{"name":"files","try_read":{"name":"x","tool":"records"}}`)
+	if status != http.StatusOK || out["ok"] != true {
+		t.Fatalf("a good read: %d %v", status, out)
+	}
+	if ans, _ := out["answer"].(map[string]any); len(ans["items"].([]any)) != 2 {
+		t.Fatalf("the answer a script would be given: %v", out)
+	}
+	for name, body := range map[string]string{
+		"a tool the server does not have":  `{"name":"files","try_read":{"name":"x","tool":"nope"}}`,
+		"arguments that are not an object": `{"name":"files","try_read":{"name":"x","tool":"records","args":[1]}}`,
+		"an answer that is not JSON":       `{"name":"files","try_read":{"name":"x","tool":"echo","args":{"text":"hi"}}}`,
+	} {
+		status, out := call(t, s, http.MethodPost, RouteMCPTest, body)
+		if status != http.StatusOK || out["ok"] != false || out["problem"] == "" || out["problem"] == nil {
+			t.Errorf("%s: want ok false with a reason, got %d %v", name, status, out)
+		}
+	}
+	putServer(t, s, url, `"trust":"ask"`)
+	_, out = call(t, s, http.MethodPost, RouteMCPTest, `{"name":"files","try_read":{"name":"x","tool":"records"}}`)
+	if out["ok"] != false || !strings.Contains(out["problem"].(string), "Allow") {
+		t.Fatalf("on Ask the test says why a script cannot read it: %v", out)
+	}
+}
