@@ -5,6 +5,8 @@ import BaseButton from "../../common/buttons/BaseButton.vue"
 import Icon from "../../icons/Icon.vue"
 import { ScriptsService } from "../../../services/agents/scriptsService"
 import { PanelsService } from "../../../services/agents/panelsService"
+import ScriptCodeBlock from "../../agents/ScriptCodeBlock.vue"
+import ScriptCodeToggle from "../../agents/ScriptCodeToggle.vue"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HttpError } from "../../../services/httpClient"
 import { markBuilding } from "../../../utils/assistant/buildingSessions"
@@ -229,8 +231,8 @@ async function add() {
       <p class="m-0 text-secondary" data-test="script-draft-removed">Removed from your scripts. You can add it back as it was.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="saving" data-test="script-draft-add-again" @click="addAgain">Add again</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="emit('dismiss')">Close</BaseButton>
+        <BaseButton variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="script-draft-add-again" @click="addAgain">Add again</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>
 
@@ -239,11 +241,12 @@ async function add() {
       <p v-else-if="panelPending" class="m-0 text-secondary" data-test="script-draft-added">The script is saved. Its panel is not on the dashboard yet.</p>
       <p v-else class="m-0 text-secondary" data-test="script-draft-added">Added to your scripts. A script only computes: a panel draws what it prints.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
+      <ScriptCodeToggle :match="(s) => s.source === card.source && s.read === card.read && s.request === card.request" />
       <div class="flex flex-wrap gap-2">
-        <BaseButton v-if="panelPending" variant="primary" size="sm" class-name="min-h-11" :disabled="saving" data-test="script-draft-add" @click="add">{{ saving ? "Adding…" : "Add panel to dashboard" }}</BaseButton>
-        <BaseButton v-else-if="placed" variant="primary" size="sm" class-name="min-h-11" data-test="script-draft-open-dashboard" @click="router.push(toDashboard(HOME_BOARD_ID))">Open the dashboard</BaseButton>
-        <BaseButton v-else variant="primary" size="sm" class-name="min-h-11" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="emit('dismiss')">Close</BaseButton>
+        <BaseButton v-if="panelPending" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="script-draft-add" @click="add">{{ saving ? "Adding…" : "Add panel to dashboard" }}</BaseButton>
+        <BaseButton v-else-if="placed" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-open-dashboard" @click="router.push(toDashboard(HOME_BOARD_ID))">Open the dashboard</BaseButton>
+        <BaseButton v-else variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>
 
@@ -255,14 +258,14 @@ async function add() {
       <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="script-draft-quiet">Nothing has changed for {{ build?.idle_seconds }} s. The model may be stuck: you can stop it and ask again.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton v-if="log.length > 1" variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-log-hide" :aria-expanded="open" @click="open = !open">{{ open ? "Hide steps" : "Show steps" }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-cancel" @click="cancel">Stop</BaseButton>
+        <BaseButton v-if="log.length > 1" variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-log-hide" :aria-expanded="open" @click="open = !open">{{ open ? "Hide steps" : "Show steps" }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-cancel" @click="cancel">Stop</BaseButton>
       </div>
     </template>
 
     <template v-else-if="state === 'ready'">
       <template v-if="log.length > 1">
-        <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
         <ol v-if="showLog" class="script-log" data-test="script-draft-log">
           <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
         </ol>
@@ -271,30 +274,30 @@ async function add() {
         <p class="m-0 text-[length:var(--text-small)] text-muted">Result on your data:</p>
         <pre class="script-pre" data-test="script-draft-result">{{ resultText }}</pre>
       </div>
-      <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start" data-test="script-draft-toggle" :aria-expanded="showCode" @click="showCode = !showCode">{{ showCode ? "Hide the script" : "Show the script" }}</BaseButton>
-      <pre v-if="showCode" class="script-pre" data-test="script-draft-code">{{ build?.code }}</pre>
+      <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0 self-start" data-test="script-draft-toggle" :aria-expanded="showCode" @click="showCode = !showCode">{{ showCode ? "Hide the script" : "Show the script" }}</BaseButton>
+      <ScriptCodeBlock v-if="showCode" :code="build?.code ?? ''" test-id="script-draft-code" />
       <label class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">Name
-        <input v-model="title" maxlength="60" class="min-h-11 rounded-[var(--radius-sm)] border border-strong bg-surface px-2 text-primary" data-test="script-draft-title" />
+        <input v-model="title" maxlength="60" class="min-h-11 rounded-[var(--radius-sm)] border border-strong bg-surface px-2 sm:min-h-8 text-primary" data-test="script-draft-title" />
       </label>
       <p class="m-0 text-[length:var(--text-small)] text-muted">Saves the script and puts a panel for it on your Home dashboard.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="saving || !title.trim()" data-test="script-draft-add" @click="add">{{ saving ? "Adding…" : "Add to dashboard" }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="min-h-11" :disabled="saving" data-test="script-draft-dismiss" @click="emit('dismiss')">Not now</BaseButton>
+        <BaseButton variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving || !title.trim()" data-test="script-draft-add" @click="add">{{ saving ? "Adding…" : "Add to dashboard" }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="script-draft-dismiss" @click="emit('dismiss')">Not now</BaseButton>
       </div>
     </template>
 
     <template v-else-if="state === 'gone'">
       <p class="m-0 text-secondary" data-test="script-draft-gone">This build has finished and is no longer kept. If you added the script, it is under Panels, Scripts; otherwise ask the assistant again.</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="secondary" size="sm" class-name="min-h-11" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-dismiss" @click="emit('dismiss')">Close</BaseButton>
+        <BaseButton variant="secondary" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-dismiss" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>
 
     <template v-else>
       <template v-if="log.length > 1">
-        <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
         <ol v-if="showLog" class="script-log" data-test="script-draft-log">
           <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
         </ol>
@@ -305,7 +308,7 @@ async function add() {
       <p v-if="build?.fields?.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-fields">The data holds only: {{ build.fields.join(', ') }}. If the field you need is missing, the source's read has to request it.</p>
       <p class="m-0 text-[length:var(--text-small)] text-muted">Ask the assistant again, in other words or for something smaller.</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-dismiss" @click="emit('dismiss')">Close</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-dismiss" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>
   </section>

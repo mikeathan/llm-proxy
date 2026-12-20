@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import ScriptCodeBlock from "./ScriptCodeBlock.vue"
 import PanelDraftCard from "../AgentIde/assistant/PanelDraftCard.vue"
 import { ScriptsService } from "../../services/agents/scriptsService"
 import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
@@ -82,18 +83,18 @@ async function remove(s: ScriptView) {
         </div>
         <p class="m-0 text-muted break-words">{{ s.request }}</p>
         <div class="flex flex-wrap gap-2">
-          <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="saved-script-show" :aria-expanded="open === s.id" @click="open = open === s.id ? '' : s.id">{{ open === s.id ? "Hide the script" : "Show the script" }}</BaseButton>
-          <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="drafting === s.id || !!s.gone" data-test="saved-script-panel" @click="showPanel(s)">{{ drafting === s.id ? "Drafting…" : "Show it in a panel" }}</BaseButton>
-          <BaseButton v-if="confirming !== s.id" variant="ghost" size="sm" class-name="min-h-11" data-test="saved-script-remove" @click="confirming = s.id">Remove</BaseButton>
+          <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="saved-script-show" :aria-expanded="open === s.id" @click="open = open === s.id ? '' : s.id">{{ open === s.id ? "Hide the script" : "Show the script" }}</BaseButton>
+          <BaseButton variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="drafting === s.id || !!s.gone" data-test="saved-script-panel" @click="showPanel(s)">{{ drafting === s.id ? "Drafting…" : "Show it in a panel" }}</BaseButton>
+          <BaseButton v-if="confirming !== s.id" variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="saved-script-remove" @click="confirming = s.id">Remove</BaseButton>
           <template v-else>
-            <BaseButton variant="danger" size="sm" class-name="min-h-11" :disabled="busy" data-test="saved-script-confirm" @click="remove(s)">Remove it</BaseButton>
-            <BaseButton variant="ghost" size="sm" class-name="min-h-11" :disabled="busy" @click="confirming = ''">Keep it</BaseButton>
+            <BaseButton variant="danger" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="busy" data-test="saved-script-confirm" @click="remove(s)">Remove it</BaseButton>
+            <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="busy" @click="confirming = ''">Keep it</BaseButton>
             <span class="self-center text-muted" data-test="saved-script-confirm-note">Panels that show only this script are removed with it.</span>
           </template>
         </div>
         <p v-if="draftProblem[s.id]" class="m-0 text-state-error" role="alert" data-test="saved-script-panel-error">{{ draftProblem[s.id] }}</p>
         <PanelDraftCard v-if="drafts[s.id]" :card="drafts[s.id]!" @dismiss="closeDraft(s.id)" />
-        <pre v-if="open === s.id" class="m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] bg-surface-hover p-2 font-mono text-[length:var(--text-small)] text-primary" data-test="saved-script-code">{{ s.code }}</pre>
+        <ScriptCodeBlock v-if="open === s.id" :code="s.code" test-id="saved-script-code" />
       </li>
     </ul>
   </section>

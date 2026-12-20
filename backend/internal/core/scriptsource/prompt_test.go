@@ -74,3 +74,25 @@ func TestPromptsCarryTheReadsOwnWordsWhenThereAreAny(t *testing.T) {
 		t.Errorf("a hint is one clean capped line: %d", len(got))
 	}
 }
+
+// The unit rule is for requests about a size or a duration. Told to every builder it was taken as something to print, and a stack list came back
+// with a file size and a date span the owner never asked for.
+func TestUnitRuleIsToldOnlyWhenTheRequestIsAboutASizeOrADuration(t *testing.T) {
+	for _, req := range []string{"List each stack as a table with two columns: the stack Name and its state", "rank the top 5 movies by play count"} {
+		if _, user := BuildPromptFor(req, "", `{}`); strings.Contains(user, "_bytes") || strings.Contains(user, "_seconds") {
+			t.Errorf("%q was told the unit rule:\n%s", req, user)
+		}
+	}
+	for _, req := range []string{"Rank the 5 largest storage items by size", "how long was each run", "total bytes per app", "average duration in minutes"} {
+		if _, user := BuildPromptFor(req, "", `{}`); !strings.Contains(user, "_bytes") || !strings.Contains(user, "_seconds") {
+			t.Errorf("%q was not told the unit rule", req)
+		}
+	}
+}
+
+// Without the unit rule the builder is still told to print only what was asked, so nothing else lands in the answer.
+func TestPromptsAskForOnlyWhatTheRequestNames(t *testing.T) {
+	if _, user := BuildPromptFor("list the names", "", `{}`); !strings.Contains(user, onlyAsked) {
+		t.Errorf("the prompt does not say to print only what was asked:\n%s", user)
+	}
+}

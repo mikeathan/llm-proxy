@@ -42,7 +42,7 @@ func scriptPanel(sc savedScript, output json.RawMessage) (panels.Panel, string) 
 	case string:
 		pieces = []panels.Piece{piece(panels.KindText, sc.Title, "")}
 	case []any:
-		pieces = listPieces(sc, v, output, piece)
+		pieces = listPieces(sc.Title, v, output, piece)
 	case map[string]any:
 		pieces = recordPieces(output, v, piece)
 	}
@@ -52,7 +52,7 @@ func scriptPanel(sc savedScript, output json.RawMessage) (panels.Panel, string) 
 	return panels.Panel{Title: cutRunes(sc.Title, maxPieceLabel+20), Pieces: pieces}, ""
 }
 
-func listPieces(sc savedScript, list []any, raw json.RawMessage, piece func(panels.Kind, string, string) panels.Piece) []panels.Piece {
+func listPieces(title string, list []any, raw json.RawMessage, piece func(panels.Kind, string, string) panels.Piece) []panels.Piece {
 	if len(list) == 0 {
 		return nil
 	}
@@ -62,29 +62,46 @@ func listPieces(sc savedScript, list []any, raw json.RawMessage, piece func(pane
 		if len(keys) == 0 {
 			return nil
 		}
-		pc := piece(panels.KindTable, sc.Title, "")
+		pc := piece(panels.KindTable, title, "")
 		for _, k := range keys {
 			pc.Columns = append(pc.Columns, panels.Column{Label: heading(k), Path: k, Unit: keyUnit(k)})
 		}
 		return []panels.Piece{pc}
 	case string, float64, bool:
-		return []panels.Piece{piece(panels.KindList, sc.Title, "")}
+		return []panels.Piece{piece(panels.KindList, title, "")}
 	}
 	return nil
 }
 
 func recordPieces(raw json.RawMessage, record map[string]any, piece func(panels.Kind, string, string) panels.Piece) []panels.Piece {
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &fields)
 	var pieces []panels.Piece
-	for _, k := range plainKeys(raw, record) {
-		kind := panels.KindText
-		if _, isNumber := record[k].(float64); isNumber {
-			kind = panels.KindNumber
+	for _, k := range orderedKeys(raw) {
+		if len(pieces) == panels.MaxPieces {
+			break
 		}
-		pc := piece(kind, heading(k), k)
-		if kind == panels.KindNumber {
-			pc.Unit = keyUnit(k)
+		if k == "" || len(k) > 100 || strings.ContainsAny(k, ".[]") || slices.ContainsFunc(pieces, func(p panels.Piece) bool { return p.Path == k }) {
+			continue
 		}
-		pieces = append(pieces, pc)
+		switch v := record[k].(type) {
+		case string, float64, bool:
+			kind := panels.KindText
+			if _, isNumber := v.(float64); isNumber {
+				kind = panels.KindNumber
+			}
+			pc := piece(kind, heading(k), k)
+			if kind == panels.KindNumber {
+				pc.Unit = keyUnit(k)
+			}
+			pieces = append(pieces, pc)
+		case []any:
+			// A list under a key is drawn as the list or table it is, read at that key: a script that wraps its rows in a record still gets its table.
+			for _, pc := range listPieces(heading(k), v, fields[k], piece) {
+				pc.Path = k
+				pieces = append(pieces, pc)
+			}
+		}
 	}
 	return pieces
 }
