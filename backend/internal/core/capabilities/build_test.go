@@ -215,7 +215,7 @@ func TestBuildArea_ScriptExamplesFollowTheOwnersReads(t *testing.T) {
 		Tools: []Part{{Name: "source__jellyfin"}}, ScriptReads: jellyfinReads()}}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
 	got := says(it.More)
-	if len(got) != maxScriptExamples {
+	if len(got) < minScriptExamples || len(got) > maxScriptExamples {
 		t.Fatalf("examples = %d: %v", len(got), got)
 	}
 	if got[0] != "Build a script that ranks the 5 largest by size in the sizes read of jellyfin and shows them as a list" {
@@ -233,8 +233,8 @@ func TestBuildArea_ScriptExamplesFollowTheOwnersReads(t *testing.T) {
 			t.Errorf("an example a script cannot answer, or not asking for a script: %q", say)
 		}
 	}
-	if !strings.Contains(it.More[len(it.More)-1].Note, "no history, internet, files or secrets") {
-		t.Errorf("the limit is said beside the last example: %+v", it.More)
+	if !strings.Contains(it.More[scriptAlwaysShown-1].Note, "no history, internet, files or secrets") {
+		t.Errorf("the limit is said beside the third example, which is always shown: %+v", it.More)
 	}
 }
 
@@ -324,5 +324,45 @@ func TestBuildArea_AServiceWithNoScriptReadsGivesNoScriptLine(t *testing.T) {
 		if strings.Contains(say, "disk read of a") || strings.Contains(say, "nodeherder") {
 			t.Errorf("a service the stack did not mark scriptable gave a line: %q", say)
 		}
+	}
+}
+
+// The line names the sources a script can be built over, as chips the owner can tap: each says its kind and a sentence to finish, built from its
+// first read. A service the stack did not mark scriptable gives none.
+func TestBuildArea_ScriptLineNamesTheSourcesWithTheirKind(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceHTTP, Name: "pihole", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "summary"}, {Name: "top"}}},
+		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "devices", About: "each device and its state"}}},
+		{Kind: ServiceMCP, Name: "nolist", Status: ServiceReady, Panel: true},
+	}}
+	chips := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").Sources
+	if len(chips) != 2 || chips[0].Name != "pihole" || chips[0].Kind != ServiceHTTP || chips[1].Name != "nodeherder" || chips[1].Kind != ServiceMCP {
+		t.Fatalf("the two scriptable sources, in order, with their kind: %+v", chips)
+	}
+	if chips[1].Say != "Build a script over the devices read of nodeherder that " {
+		t.Errorf("a sentence to finish, from the first read: %q", chips[1].Say)
+	}
+}
+
+func TestBuildArea_ScriptLineHasNoChipsWithoutASource(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	if chips := item(t, BuildPanel(Facts{Workspace: "ws", Visible: v}), AreaBuild, "Reshape or compute with a script").Sources; len(chips) != 0 {
+		t.Fatalf("%+v", chips)
+	}
+}
+
+// A source with many reads gives more ideas than the line's few; the screen shows the first three and folds the rest behind a Show more.
+func TestBuildArea_ScriptLineMayOfferMoreThanFourWhenTheReadsSuggestThem(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "media", Status: ServiceReady, Panel: true, ScriptReads: []Part{
+		{Name: "sizes", About: "file size in bytes"}, {Name: "plays", About: "most played movies"}, {Name: "shows", About: "every episode of each show"},
+		{Name: "ratings", About: "rating of each"}, {Name: "logs", About: "log lines"}, {Name: "week", About: "the last 7 days"}}}}}
+	got := says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More)
+	if len(got) != 6 {
+		t.Fatalf("six reads, six ideas: %v", got)
 	}
 }

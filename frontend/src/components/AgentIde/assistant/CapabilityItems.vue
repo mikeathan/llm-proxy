@@ -3,7 +3,10 @@ import { computed, ref, useId } from 'vue'
 import { RouterLink } from 'vue-router'
 import StatusTag from '../../common/display/StatusTag.vue'
 import Icon from '../../icons/Icon.vue'
-import { CAPABILITY_DETAILS, CAPABILITY_STATUS_LABEL, CAPABILITY_STATUS_STATE, capabilityMoreLabel, capabilityOffLine } from '../../../constants/capabilities'
+import {
+  CAPABILITY_DETAILS, CAPABILITY_MORE_FOLD_AT, CAPABILITY_MORE_SHOWN, CAPABILITY_SHOW_FEWER, CAPABILITY_SOURCE_KIND, CAPABILITY_SOURCES_LABEL, CAPABILITY_STATUS_LABEL,
+  CAPABILITY_STATUS_STATE, capabilityMoreLabel, capabilityOffLine, capabilityShowMore,
+} from '../../../constants/capabilities'
 import { CAPABILITY_FIX_LABEL, capabilityFixRoute } from '../../../utils/capabilities'
 import type { CapabilityItem } from '../../../types/capabilities'
 
@@ -37,8 +40,18 @@ const sameFixAs = (item: CapabilityItem) => {
 }
 const opened = ref(new Set<string>())
 const moreOf = (item: CapabilityItem) => (item.status === 'ready' ? (item.more ?? []) : [])
-const foldable = (item: CapabilityItem) => moreOf(item).length > 0 || !!item.detail
+const sourcesOf = (item: CapabilityItem) => (item.status === 'ready' ? (item.sources ?? []) : [])
+const foldable = (item: CapabilityItem) => moreOf(item).length > 0 || sourcesOf(item).length > 0 || !!item.detail
 const isOpen = (item: CapabilityItem) => props.expanded || opened.value.has(item.label)
+// A line with many ideas shows the first few and folds the rest; a search shows everything.
+const unfolded = ref(new Set<string>())
+const foldsMore = (item: CapabilityItem) => !props.expanded && moreOf(item).length > CAPABILITY_MORE_FOLD_AT
+const moreShown = (item: CapabilityItem) => (foldsMore(item) && !unfolded.value.has(item.label) ? moreOf(item).slice(0, CAPABILITY_MORE_SHOWN) : moreOf(item))
+function toggleFold(item: CapabilityItem) {
+  const next = new Set(unfolded.value)
+  if (!next.delete(item.label)) next.add(item.label)
+  unfolded.value = next
+}
 function toggle(item: CapabilityItem) {
   const next = new Set(opened.value)
   if (!next.delete(item.label)) next.add(item.label)
@@ -88,8 +101,17 @@ const regionId = (i: number) => `${listId}-line-${i}`
           @click="emit('navigate')"
         >{{ CAPABILITY_FIX_LABEL[item.fix_to] }}</RouterLink>
         <span v-if="foldable(item) && isOpen(item)" :id="regionId(i)" class="order-6 flex flex-col gap-0.5">
+          <span v-if="sourcesOf(item).length" class="flex flex-wrap items-center gap-x-2 gap-y-1" data-test="capability-sources">
+            <span class="text-[length:var(--text-small)] text-faint">{{ CAPABILITY_SOURCES_LABEL }}</span>
+            <button
+              v-for="s in sourcesOf(item)" :key="s.name" type="button"
+              :class="quiet ? 'min-h-6 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
+              class="inline-flex items-center gap-1.5 text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
+              data-test="capability-source" @click="use(s.say, item)"
+            >{{ s.name }} <span class="rounded-[var(--radius-sm)] border border-hairline px-1 font-mono text-[length:var(--text-micro)] text-muted no-underline">{{ CAPABILITY_SOURCE_KIND[s.kind] }}</span></button>
+          </span>
           <span v-if="moreOf(item).length" class="flex flex-col" data-test="capability-more">
-            <span v-for="m in moreOf(item)" :key="m.say" class="flex flex-wrap items-baseline gap-x-2">
+            <span v-for="m in moreShown(item)" :key="m.say" class="flex flex-wrap items-baseline gap-x-2">
               <button
                 type="button"
                 :class="quiet ? 'min-h-6 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
@@ -100,6 +122,11 @@ const regionId = (i: number) => `${listId}-line-${i}`
               <span v-if="m.note" class="text-[length:var(--text-small)] text-faint" data-test="capability-more-note">{{ m.note }}</span>
             </span>
           </span>
+          <button
+            v-if="foldsMore(item)" type="button" :aria-expanded="unfolded.has(item.label)"
+            :class="quiet ? 'min-h-7 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
+            class="self-start text-[length:var(--text-small)] text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2" data-test="capability-more-fold" @click="toggleFold(item)"
+          >{{ unfolded.has(item.label) ? CAPABILITY_SHOW_FEWER : capabilityShowMore(moreOf(item).length - CAPABILITY_MORE_SHOWN) }}</button>
           <span v-if="item.detail" class="break-words font-mono text-[length:var(--text-micro)] text-faint">{{ item.detail }}</span>
         </span>
       </span>

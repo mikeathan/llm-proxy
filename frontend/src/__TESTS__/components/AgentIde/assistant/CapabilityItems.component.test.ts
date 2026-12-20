@@ -123,3 +123,53 @@ describe('CapabilityItems, lines that wait on one step', () => {
     expect(capabilityFixRoute('workspace_guardrails', 'ws')).toEqual(capabilityFixRoute('workspace_grants', 'ws'))
   })
 })
+
+describe('CapabilityItems, the script line names its sources', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ say: `Build a script that does thing ${i + 1}` }))
+  const scriptLine = (n: number): CapabilityItem => ({
+    label: 'Reshape or compute with a script', tool: 'propose_script_source', status: 'ready', try: 'Build a script that ', more: many(n),
+    sources: [
+      { name: 'pihole', kind: 'http', say: 'Build a script over the summary read of pihole that ' },
+      { name: 'nodeherder', kind: 'mcp', say: 'Build a script over the devices read of nodeherder that ' },
+    ],
+  })
+  const open = async (item: CapabilityItem) => {
+    const w = mount(CapabilityItems, { props: { items: [item], workspaceId: 'ws' }, global: { stubs } })
+    await w.get('[data-test="capability-expand"]').trigger('click')
+    return w
+  }
+
+  it('shows each source as a chip with its kind, and a tap fills the message box with the sentence to finish', async () => {
+    const w = await open(scriptLine(3))
+    const chips = w.findAll('[data-test="capability-source"]')
+    expect(chips.map((c) => c.text())).toEqual(['pihole HTTP', 'nodeherder MCP'])
+    await chips[1]!.trigger('click')
+    expect(w.emitted('use')).toEqual([['Build a script over the devices read of nodeherder that ', 'propose_script_source']])
+  })
+
+  it('keeps the chips out of sight until the line is opened, so the sheet stays calm', () => {
+    const w = mount(CapabilityItems, { props: { items: [scriptLine(3)], workspaceId: 'ws' }, global: { stubs } })
+    expect(w.find('[data-test="capability-source"]').exists()).toBe(false)
+  })
+
+  it('shows four ideas as they are, and from five on shows three with a Show more for the rest', async () => {
+    const four = await open(scriptLine(4))
+    expect(four.findAll('[data-test="capability-more-use"]')).toHaveLength(4)
+    expect(four.find('[data-test="capability-more-fold"]').exists()).toBe(false)
+
+    const six = await open(scriptLine(6))
+    expect(six.findAll('[data-test="capability-more-use"]')).toHaveLength(3)
+    const fold = six.get('[data-test="capability-more-fold"]')
+    expect(fold.text()).toBe('Show 3 more')
+    expect(fold.attributes('aria-expanded')).toBe('false')
+    await fold.trigger('click')
+    expect(six.findAll('[data-test="capability-more-use"]')).toHaveLength(6)
+    expect(six.get('[data-test="capability-more-fold"]').text()).toBe('Show fewer')
+  })
+
+  it('shows every idea at once while a search is on', () => {
+    const w = mount(CapabilityItems, { props: { items: [scriptLine(6)], workspaceId: 'ws', expanded: true }, global: { stubs } })
+    expect(w.findAll('[data-test="capability-more-use"]')).toHaveLength(6)
+    expect(w.find('[data-test="capability-more-fold"]').exists()).toBe(false)
+  })
+})

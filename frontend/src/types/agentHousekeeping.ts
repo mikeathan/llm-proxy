@@ -139,6 +139,8 @@ export interface ScriptView {
   title: string
   request: string
   source: string
+  /** "mcp" for a script over an MCP server's saved read; absent for an HTTP source. */
+  source_kind?: 'mcp'
   read: string
   code: string
   tool: string

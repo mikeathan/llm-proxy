@@ -144,8 +144,15 @@ var scriptIdeas = []scriptIdea{
 	idea("Build a script that counts how many there are per year in the %s read of %s and shows the busiest 5 years", "movie", "film"),
 }
 
-// maxScriptExamples is how many sentences the script line offers.
-const maxScriptExamples = 4
+// The script line offers at least minScriptExamples sentences (fixed ones fill what the owner's reads do not suggest) and at most maxScriptExamples; the
+// screen shows the first few and folds the rest behind a Show more.
+const (
+	minScriptExamples = 4
+	maxScriptExamples = 6
+	maxScriptSources  = 8
+	// scriptAlwaysShown is how many sentences the screen shows before it folds the rest behind Show more (CAPABILITY_MORE_SHOWN).
+	scriptAlwaysShown = 3
+)
 
 // scriptSayings are the sentences for the owner's HTTP sources: one idea per read, taken in turns across the sources so each one's best idea shows before any
 // one source's second. A read with no saved description says nothing about what it holds, so it suggests nothing.
@@ -169,6 +176,21 @@ func scriptSayings(f Facts) []string {
 		}
 		if !added {
 			break
+		}
+	}
+	return out
+}
+
+// scriptSources are the sources a script can be built over, each with its kind and a sentence to finish from its first read, so the screen can
+// name them as chips. Only what the stack marked scriptable; at most maxScriptSources.
+func scriptSources(f Facts) []SourceChip {
+	var out []SourceChip
+	for _, sv := range f.Services {
+		if len(out) == maxScriptSources {
+			break
+		}
+		if scriptable(sv) {
+			out = append(out, SourceChip{Name: sv.Name, Kind: sv.Kind, Say: fmt.Sprintf("Build a script over the %s read of %s that ", sv.ScriptReads[0].Name, sv.Name)})
 		}
 	}
 	return out
@@ -225,14 +247,17 @@ func scriptItem(f Facts) Item {
 	}
 	// Fixed sentences fill what the owner's reads did not suggest, so the line always has a few to try.
 	for _, ex := range scriptFallbacks {
-		if len(says) >= maxScriptExamples {
+		if len(says) >= minScriptExamples {
 			break
 		}
 		says = append(says, fmt.Sprintf(ex, name))
 	}
+	it.Sources = scriptSources(f)
+	// The limit sits on the third sentence, which the screen always shows (it folds a long list after three), so it is never hidden behind Show more.
+	noteAt := min(len(says), scriptAlwaysShown) - 1
 	for i, say := range says {
 		h := Hint{Say: say}
-		if i == len(says)-1 {
+		if i == noteAt {
 			h.Note = scriptLimit
 		}
 		it.More = append(it.More, h)

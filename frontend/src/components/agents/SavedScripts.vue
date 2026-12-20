@@ -75,8 +75,8 @@ async function remove(s: ScriptView) {
       <li v-for="s in scripts" :key="s.id" class="flex flex-col gap-1 text-[length:var(--text-small)]" data-test="saved-script-row">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span class="font-medium text-primary">{{ s.title }}</span>
-          <span class="font-mono text-[length:var(--text-micro)] text-muted">{{ s.tool }} · {{ s.source }} · {{ s.read }}</span>
-          <span v-if="s.gone" class="text-state-error" data-test="saved-script-gone">Its source is gone or switched off.</span>
+          <span class="font-mono text-[length:var(--text-micro)] text-muted">{{ s.tool }} · {{ s.source }} · {{ s.read }}<template v-if="s.source_kind === 'mcp'"> (MCP)</template></span>
+          <span v-if="s.gone" class="text-state-error" data-test="saved-script-gone">{{ s.source_kind === 'mcp' ? 'Its server is off, not set to Allow, or its read is gone.' : 'Its source is gone or switched off.' }}</span>
           <span v-else-if="s.problem" class="text-state-error" data-test="saved-script-problem">{{ s.problem }}</span>
           <span v-else-if="s.last_run" class="text-muted" data-test="saved-script-ok">Last run worked</span>
           <span v-else class="text-muted">Not run yet</span>
