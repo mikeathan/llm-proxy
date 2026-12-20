@@ -295,6 +295,15 @@ type stackCaller struct {
 	card bool
 }
 
+// notOffered answers a panel's read of a tool that is not offered: a script the owner switched off is named as that, not as a source that is gone,
+// so a panel on it says what to do.
+func notOffered(set settings, tool string) (stacksdk.ToolResult, error) {
+	if sc, found := scriptNamed(set, tool); found && sc.Off {
+		return stacksdk.ToolResult{IsError: true, Text: scriptIsOff}, nil
+	}
+	return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the tool is not offered now: its server or source is off or gone")
+}
+
 func (c stackCaller) Call(ctx context.Context, tool string, args json.RawMessage) (stacksdk.ToolResult, error) {
 	t := c.s.toolsNow()
 	if t == nil {
@@ -302,7 +311,7 @@ func (c stackCaller) Call(ctx context.Context, tool string, args json.RawMessage
 	}
 	set := c.s.settingsNow(ctx)
 	if !readable(panelData(t, set), set.MCPServers)[tool] {
-		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the tool is not offered now: its server or source is off or gone")
+		return notOffered(set, tool)
 	}
 	res, err := c.s.callTool(ctx, tool, args, callHow{card: c.card})
 	if err == nil && res.IsError && tool == coreWeatherTool && res.Text != stacksdk.WeatherNotSetUp {

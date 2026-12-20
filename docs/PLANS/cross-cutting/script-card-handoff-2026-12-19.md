@@ -63,6 +63,34 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
 6. **After deploy:** rebuild the hollyar "5 largest" script and check the size column shows e.g. `903.3 MB`, not `884528.00 B`; check a build with thinking
    off numbers its steps 1, 2, 3; leave the chat while a build runs and see the Building tag on its conversation.
 
+## Added 2026-12-20: off / rename / Undo for scripts, and the widgets question (uncommitted on `main`)
+
+- **Built, nothing committed or pushed:** `POST /admin/api/scripts/update` (switch a script off or on, rename; the id never changes), `savedScript.Off` and the core's
+  `ScriptSetting.Off` (round-trip test updated), script entries in the change ledger (`ledgerScripts`, kind `script`; save, remove, restore, switch, rename) with Undo
+  (`undoScript`; an undone save goes on the shelf), `SavedScripts.vue` (Switch off/on, Rename, Recently removed). A panel on an off script shows "this script is switched off".
+  Checks run: stacks `go test ./...`, backend `go build`, `go test ./...`, `check-complexity`, frontend `npm test`, `npm run build`, harness check. **Not run:** `npm run test:visual`, a live run.
+- **Replace in place (built the same day, uncommitted):** `scriptsReplace` (`stacks/agents/scripts.go`), the card's "What to do with it" choice
+  (`ScriptDraftCard.vue`), "Change it" on the Scripts page (stages a message and the build tool with `stageDraft`, preselects with `utils/assistant/scriptChange.ts`),
+  ADR-0152 amendment. Tests: stacks `scripts_test.go` (`TestScriptsReplace_*`), `ScriptDraftCard`/`SavedScripts` component tests. **Not run live.** `npm run test:visual`:
+  678 passed, 1 failed (`activity.visual.spec.ts` mobile), the one this file already lists as failing on a clean `main`; not re-checked on a clean tree here. New spec
+  `frontend/e2e/scripts-change.visual.spec.ts` (layout asserts, no baseline images; run with `SCREENSHOTS=1` to get the pictures). The Scripts row keeps three buttons and a ⋯ menu
+  (Switch off/on, Rename, Remove). "Change it" stages its message through `stageDraft` (the workspace view is kept alive, so the chat watches it); the card takes the
+  preselection only if it was offered after the choice, and only the first such card.
+- **Next (4): widgets, a plan, not started. Owner decision first: (a) or (b).** The owner asked (2026-12-20) for a script's result to sit in a card "with inputs or any
+  components for rendering depending on the request". Rung 4 is "not approved" in `feature-builder-plugins.md` until the owner picks.
+  - **(a) Typed inputs and components, no model-written browser code (recommended).**
+    1. ADR-0097 amendment: new piece kinds (gauge, progress, bar/line, key-value grid, badge) and an `inputs` list on a panel (select, number, toggle, text, date range) that a
+       piece reads by name. Ask first: it changes the `propose_panel` contract and schema size. First file: `frontend/src/domain/panels.ts`, then `stacks/agents/panels/panels.go`.
+    2. Parameters reach a script one of two ways, owner to choose: a new `ScriptRequest` field (changes the port, needs the ADR-0152 amendment; a test pins it to three fields on
+       purpose) or the values folded into `Input` under a reserved key (no port change). The builder gets parameter names and types as shape only, never values.
+    3. Runs on submit, never per keystroke: the runner allows 2 scripts at once and refuses a third.
+    4. The build card and the panel draft say which inputs the script takes; the generic renderer draws them (no new visual language, `npm run test:visual`).
+    5. Acceptance: a panel with a select over a script re-runs it with the chosen value; a bad value is refused by the server with the core's sentence; D0-style eval case for a
+       script that takes a parameter.
+  - **(b) Rung 4, model-written HTML/JS in a sandboxed frame.** Only if the owner wants arbitrary layouts. A separate route with `sandbox allow-scripts`, no same-origin, data by
+    `postMessage` only (the admin CSP's `script-src 'self'` blocks a `srcdoc` frame), an I.5 review and its own ADR. Riskiest; hold until (a) has run for a while.
+  - **Also open, smaller:** "Recently removed" shows a script's id, not its title; the movies read's units look swapped; deploy and the root sandbox checks (items 0 to 2 above).
+
 ## Traps
 
 - The build is forgotten once saved and after 30 minutes; only the shelf keeps a removed script's code.

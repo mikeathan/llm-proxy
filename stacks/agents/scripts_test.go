@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,6 +26,10 @@ type fakeScript struct {
 	output   string
 	buildErr error
 	draft    stacksdk.ScriptDraft
+	// view, when set, is what Build answers for "b1"; otherwise the build is still running.
+	view *stacksdk.ScriptBuild
+	// viewErr, when set, is what Build answers instead.
+	viewErr error
 }
 
 func (f *fakeScript) Run(_ context.Context, r stacksdk.ScriptRequest) (stacksdk.ScriptResult, error) {
@@ -50,6 +55,14 @@ func (f *fakeScript) StartBuild(_ context.Context, r stacksdk.ScriptBuildRequest
 func (f *fakeScript) Build(_ context.Context, id string) (stacksdk.ScriptBuild, error) {
 	if id != "b1" {
 		return stacksdk.ScriptBuild{}, stacksdk.Errorf(stacksdk.CodeNotFound, "no build")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.viewErr != nil {
+		return stacksdk.ScriptBuild{}, f.viewErr
+	}
+	if f.view != nil {
+		return *f.view, nil
 	}
 	return stacksdk.ScriptBuild{ID: id, State: "building", Request: "r"}, nil
 }
@@ -453,5 +466,263 @@ func TestProposeScript_TellsTheCoreWhatTheReadSaysItHolds(t *testing.T) {
 	}
 	if h := fs.started[0].Hint; !strings.Contains(h, "Every item with its size") || !strings.Contains(h, "Size = items[*].v") {
 		t.Errorf("hint = %q", h)
+	}
+}
+
+func TestScriptsUpdate_SwitchesAScriptOffAndOnAndRenamesIt(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	saveScript(t, s)
+	caller := stackCaller{s: s, card: true}
+	if status, out := call(t, s, http.MethodPost, RouteScriptsUpdate, `{"id":"sum_of_values","off":true}`); status != http.StatusOK || out["off"] != true {
+		t.Fatalf("off: %d %v", status, out)
+	}
+	// A panel's read of an off script says it is switched off (not that a source is gone), and nothing runs.
+	if res, err := caller.Call(t.Context(), "script_sum_of_values", nil); err != nil || !res.IsError || !strings.Contains(res.Text, "switched off") || len(fs.ran) != 0 {
+		t.Errorf("an off script runs nothing and says why: %v %+v ran=%d", err, res, len(fs.ran))
+	}
+	if got := scriptTools(s.settingsNow(t.Context())); len(got) != 0 {
+		t.Errorf("a panel is not offered an off script: %+v", got)
+	}
+	if status, out := call(t, s, http.MethodPost, RouteScriptsUpdate, `{"id":"sum_of_values","off":false,"title":"  Total of values "}`); status != http.StatusOK || out["off"] == true || out["title"] != "Total of values" {
+		t.Fatalf("on and renamed: %d %v", status, out)
+	}
+	if res, err := caller.Call(t.Context(), "script_sum_of_values", nil); err != nil || res.IsError || len(fs.ran) != 1 {
+		t.Errorf("a script that is on again runs: %v %+v", err, res)
+	}
+	if got := s.settingsNow(t.Context()).Scripts[0].ID; got != "sum_of_values" {
+		t.Errorf("a rename never changes the id a panel reads by: %q", got)
+	}
+}
+
+func TestScriptsUpdate_RefusesWhatItCannotDo(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	saveScript(t, s)
+	for body, want := range map[string]int{
+		`{"id":"nope","off":true}`:           http.StatusNotFound,
+		`{"off":true}`:                       http.StatusBadRequest,
+		`{"id":"sum_of_values"}`:             http.StatusBadRequest,
+		`{"id":"sum_of_values","title":" "}`: http.StatusBadRequest,
+		`not json`:                           http.StatusBadRequest,
+	} {
+		if status, _ := call(t, s, http.MethodPost, RouteScriptsUpdate, body); status != want {
+			t.Errorf("%s: %d, want %d", body, status, want)
+		}
+	}
+}
+
+func TestScriptsLedger_SavesRemovalsAndSwitchesAreUndoable(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	saveScript(t, s)
+	if got := changeNames(t, s); len(got) == 0 || got[0]["kind"] != "script" || got[0]["action"] != "added" || got[0]["name"] != "sum_of_values" {
+		t.Fatalf("a saved script is noted: %v", got)
+	}
+	call(t, s, http.MethodPost, RouteScriptsUpdate, `{"id":"sum_of_values","off":true}`)
+	if got := changeNames(t, s); got[0]["action"] != "changed" {
+		t.Fatalf("a switch is noted: %v", got)
+	}
+	if status, out := undoAt(t, s, 0); status != http.StatusOK {
+		t.Fatalf("undo the switch: %d %v", status, out)
+	}
+	if s.settingsNow(t.Context()).Scripts[0].Off {
+		t.Error("the script is on again")
+	}
+	call(t, s, http.MethodDelete, RouteScripts+"?id=sum_of_values", "")
+	if got := changeNames(t, s); got[0]["action"] != "removed" || got[0]["undoable"] != true {
+		t.Fatalf("a removal is noted: %v", got)
+	}
+	if status, out := undoAt(t, s, 0); status != http.StatusOK {
+		t.Fatalf("undo the removal: %d %v", status, out)
+	}
+	set := s.settingsNow(t.Context())
+	if len(set.Scripts) != 1 || set.Scripts[0].Code != "print(1)" || len(set.RemovedScripts) != 0 {
+		t.Errorf("the script is back with its code and off the shelf: %+v", set)
+	}
+	// The save itself is now the latest change of the item: undoing it removes the script, and its code goes on the shelf like any removal.
+	if status, _ := undoAt(t, s, 0); status != http.StatusOK || len(s.settingsNow(t.Context()).Scripts) != 0 {
+		t.Errorf("undo of an added script removes it: %d", status)
+	}
+	if shelf := s.settingsNow(t.Context()).RemovedScripts; len(shelf) != 1 || shelf[0].Code != "print(1)" {
+		t.Errorf("an undone save keeps its code on the shelf: %+v", shelf)
+	}
+}
+
+func TestScriptsLedger_AnOlderCopyNeverOverwritesNewerWork(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	saveScript(t, s)
+	call(t, s, http.MethodPost, RouteScriptsUpdate, `{"id":"sum_of_values","off":true}`)
+	got := changeNames(t, s)
+	// Another change since: the first entry (added) is no longer the latest of its item.
+	if status, _ := undoAt(t, s, 1); status != http.StatusConflict {
+		t.Errorf("only the latest change of an item undoes: %d %v", status, got)
+	}
+}
+
+// readyBuild makes the fake's build b1 ready with this code and dry-run result, as the core would after a good build.
+func readyBuild(fs *fakeScript, code, result string) {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	fs.taken = nil
+	fs.draft = stacksdk.ScriptDraft{Request: "sum v again", Code: code, Paths: json.RawMessage(`["items[*].v"]`)}
+	fs.view = &stacksdk.ScriptBuild{ID: "b1", State: "ready", Request: "sum v again", Code: code, Result: json.RawMessage(result)}
+}
+
+const replaceBody = `{"build":"b1","title":"","source":"router","read":"summary","replaces":"sum_of_values"`
+
+func TestScriptsReplace_KeepsTheIdItsSwitchAndItsNameAndSwapsTheCode(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	saveScript(t, s)
+	call(t, s, http.MethodPost, RouteScriptsUpdate, `{"id":"sum_of_values","off":true}`)
+	readyBuild(fs, "print(2)", `{"total":9}`)
+	status, out := call(t, s, http.MethodPost, RouteScripts, replaceBody+`}`)
+	if status != http.StatusOK || out["id"] != "sum_of_values" || out["code"] != "print(2)" || out["title"] != "Sum of values" || out["off"] != true {
+		t.Fatalf("replace: %d %v", status, out)
+	}
+	set := s.settingsNow(t.Context())
+	if len(set.Scripts) != 1 || set.Scripts[0].Request != "sum v again" || len(set.RemovedScripts) != 0 {
+		t.Errorf("one script, the new request, nothing shelved: %+v", set)
+	}
+	if got := changeNames(t, s); got[0]["action"] != "changed" || got[0]["kind"] != "script" {
+		t.Fatalf("the swap is a change in the ledger: %v", got)
+	}
+	if status, _ := undoAt(t, s, 0); status != http.StatusOK || s.settingsNow(t.Context()).Scripts[0].Code != "print(1)" {
+		t.Errorf("undo puts the old code back under the same id: %d", status)
+	}
+}
+
+func TestScriptsReplace_ARenameInTheSameSaveIsKept(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	saveScript(t, s)
+	readyBuild(fs, "print(2)", `{"total":9}`)
+	status, out := call(t, s, http.MethodPost, RouteScripts, `{"build":"b1","title":"Total","source":"router","read":"summary","replaces":"sum_of_values"}`)
+	if status != http.StatusOK || out["title"] != "Total" || out["id"] != "sum_of_values" {
+		t.Errorf("%d %v", status, out)
+	}
+}
+
+func TestScriptsReplace_ATargetThatIsGoneLeavesTheBuildUntaken(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	saveScript(t, s)
+	readyBuild(fs, "print(2)", `{"total":9}`)
+	fs.mu.Lock()
+	fs.taken = nil
+	fs.mu.Unlock()
+	body := `{"build":"b1","title":"","source":"router","read":"summary","replaces":"nope"}`
+	if status, _ := call(t, s, http.MethodPost, RouteScripts, body); status != http.StatusNotFound {
+		t.Errorf("a script that is gone: %d", status)
+	}
+	if len(fs.taken) != 0 {
+		t.Error("the build is kept so the owner can add it as a new script")
+	}
+}
+
+func TestScriptsReplace_WorksWhenTheListIsFullAndAddingIsRefused(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	full := make([]savedScript, MaxScripts)
+	for i := range full {
+		full[i] = savedScript{ID: fmt.Sprintf("s%d", i), Title: "S", Request: "r", Source: "router", Read: "summary", Code: "print(1)", Paths: json.RawMessage(`[]`)}
+	}
+	if err := s.persistScripts(t.Context(), full, nil); err != nil {
+		t.Fatal(err)
+	}
+	readyBuild(fs, "print(2)", `{"total":9}`)
+	if status, _ := call(t, s, http.MethodPost, RouteScripts, `{"build":"b1","title":"New","source":"router","read":"summary"}`); status != http.StatusConflict {
+		t.Errorf("a new script past the limit is refused: %d", status)
+	}
+	if status, out := call(t, s, http.MethodPost, RouteScripts, `{"build":"b1","title":"","source":"router","read":"summary","replaces":"s3"}`); status != http.StatusOK {
+		t.Errorf("a replace adds nothing, so a full list may do it: %d %v", status, out)
+	}
+}
+
+func TestScriptsReplace_NamesThePanelsThatWouldGoBlankAndForceOverridesIt(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	saveScript(t, s)
+	panel := `{"id":"tot","title":"Total panel","pieces":[{"kind":"number","title":"T","tool":"script_sum_of_values","path":"total"}]}`
+	if status, out := call(t, s, http.MethodPost, RoutePanels, panel); status != http.StatusCreated {
+		t.Fatalf("panel: %d %v", status, out)
+	}
+	readyBuild(fs, "print(2)", `{"other":1}`)
+	fs.mu.Lock()
+	fs.taken = nil
+	fs.mu.Unlock()
+	status, out := call(t, s, http.MethodPost, RouteScripts, replaceBody+`}`)
+	if status != http.StatusConflict || !strings.Contains(fmt.Sprint(out["panels"]), "Total panel") || out["code"] != CodePanelsBlank || out["detail"] != "Total panel" || len(fs.taken) != 0 {
+		t.Fatalf("a panel that would show nothing is named and nothing is taken: %d %v taken=%v", status, out, fs.taken)
+	}
+	if got := s.settingsNow(t.Context()).Scripts[0].Code; got != "print(1)" {
+		t.Errorf("nothing changed: %q", got)
+	}
+	if status, out := call(t, s, http.MethodPost, RouteScripts, replaceBody+`,"force":true}`); status != http.StatusOK {
+		t.Errorf("force replaces anyway: %d %v", status, out)
+	}
+}
+
+func TestScriptsReplace_APanelThatStillShowsItsValueIsNotInTheWay(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	saveScript(t, s)
+	panel := `{"id":"tot","title":"Total panel","pieces":[{"kind":"number","title":"T","tool":"script_sum_of_values","path":"total"}]}`
+	call(t, s, http.MethodPost, RoutePanels, panel)
+	readyBuild(fs, "print(2)", `{"total":12}`)
+	if status, out := call(t, s, http.MethodPost, RouteScripts, replaceBody+`}`); status != http.StatusOK {
+		t.Errorf("%d %v", status, out)
+	}
+}
+
+func TestScriptsReplace_RefusesABuildThatIsNotReady(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	saveScript(t, s)
+	if status, _ := call(t, s, http.MethodPost, RouteScripts, replaceBody+`}`); status != http.StatusConflict {
+		t.Errorf("a build still running cannot replace: %d", status)
+	}
+}
+
+func TestProposeScript_RefusesAtOnceWhenTheListIsFullAndNoScriptReadsThatSource(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	full := make([]savedScript, MaxScripts)
+	for i := range full {
+		full[i] = savedScript{ID: fmt.Sprintf("s%d", i), Title: "S", Source: "plex", Read: "series"}
+	}
+	if err := s.persistScripts(t.Context(), full, nil); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(`{"source":"router","read":"summary","request":"sum v"}`))
+	if err != nil || !res.IsError || !strings.Contains(res.Text, "removes one") || len(fs.started) != 0 {
+		t.Errorf("no minutes of the model for a script that cannot be saved: %v %+v started=%d", err, res, len(fs.started))
+	}
+}
+
+func TestScriptsReplace_ABlipReadingTheBuildDoesNotCloseTheCard(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	saveScript(t, s)
+	readyBuild(fs, "print(2)", `{"total":9}`)
+	fs.mu.Lock()
+	fs.buildErr = nil
+	fs.viewErr = stacksdk.Errorf(stacksdk.CodeUnavailable, "core busy")
+	fs.mu.Unlock()
+	if status, _ := call(t, s, http.MethodPost, RouteScripts, replaceBody+`}`); status != http.StatusServiceUnavailable {
+		t.Errorf("a transient failure is not a closed build (404): %d", status)
+	}
+	fs.mu.Lock()
+	fs.viewErr = nil
+	fs.mu.Unlock()
+	if status, _ := call(t, s, http.MethodPost, RouteScripts, replaceBody+`}`); status != http.StatusOK {
+		t.Errorf("pressing again works: %d", status)
+	}
+}
+
+func TestProposeScript_StillBuildsWhenTheListIsFullAndSaysTheCardWillOnlyReplace(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	full := make([]savedScript, MaxScripts)
+	for i := range full {
+		full[i] = savedScript{ID: fmt.Sprintf("s%d", i), Title: "S", Source: "router", Read: "summary"}
+	}
+	if err := s.persistScripts(t.Context(), full, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !scriptable(s.toolsNow(), s.settingsNow(t.Context())) {
+		t.Error("a full list still offers the build tool: changing a script must stay possible")
+	}
+	res, err := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(`{"source":"router","read":"summary","request":"sum v"}`))
+	if err != nil || res.IsError || res.Card.Kind != ScriptCardKind || !strings.Contains(res.Text, "replace one") {
+		t.Errorf("%v %+v", err, res)
 	}
 }

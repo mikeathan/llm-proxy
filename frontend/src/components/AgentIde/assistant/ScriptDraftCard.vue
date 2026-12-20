@@ -10,17 +10,18 @@ import ScriptCodeToggle from "../../agents/ScriptCodeToggle.vue"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HttpError } from "../../../services/httpClient"
 import { markBuilding } from "../../../utils/assistant/buildingSessions"
+import { clearScriptTarget, scriptTargetFor } from "../../../utils/assistant/scriptChange"
 import { errorMessage } from "../../../utils/errors"
 import { toAgentsTools, toDashboard } from "../../../router/routes"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
-import type { ScriptBuildView, ScriptDraftCard } from "../../../types/agentHousekeeping"
+import type { ScriptBuildView, ScriptDraftCard, ScriptView } from "../../../types/agentHousekeeping"
 
 // A script the assistant asked the core to build (ADR-0152). The build runs in the core and takes minutes, so the card follows it by id: it is an
 // expander in the chat (like a tool call) that logs each step as it happens, survives a reload, and can be stopped. The assistant never writes the
 // code and never sees the data. Everything shown from the build (the script, its dry-run result, the failure) is the core's own words, drawn as
 // text. One press of "Add to dashboard" saves the script and puts a panel for it on Home; the assistant cannot press it.
 const props = defineProps<{ card: ScriptDraftCard }>()
-const emit = defineEmits<{ dismiss: []; added: [scriptId: string]; placed: [] }>()
+const emit = defineEmits<{ dismiss: []; added: [scriptId: string]; placed: []; replaced: [scriptId: string] }>()
 
 const POLL_MS = 3000
 const router = useRouter()
@@ -43,6 +44,17 @@ let stopped = false
 
 const state = computed(() => (gone.value ? "gone" : (build.value?.state ?? "waiting")))
 const added = computed(() => addedHere.value || !!props.card.added)
+const replacedHere = ref(false)
+const replaced = computed(() => replacedHere.value || !!props.card.replaced)
+// What a ready build may do with the owner's saved scripts: be added as a new one, or take the place of one over the same source (its id, switch and
+// name stay, so its panels keep reading it). The owner chooses; "Change it" on the Scripts page only preselects. A full list allows only a replace.
+const saved = ref<ScriptView[]>([])
+const limit = ref(0)
+const target = ref("")
+const blankPanels = ref("")
+const candidates = computed(() => saved.value.filter((x) => x.source === props.card.source))
+const full = computed(() => limit.value > 0 && saved.value.length >= limit.value)
+const targetTitle = computed(() => saved.value.find((x) => x.id === target.value)?.title ?? "")
 const placed = computed(() => placedHere.value || !!props.card.placed)
 // In this session the script saved but its panel did not: the one case where the card offers the panel step again.
 const savedNow = ref(false)
@@ -50,6 +62,7 @@ const panelSaved = ref(false)
 const panelPending = computed(() => savedNow.value && !placed.value && !panelSaved.value)
 const label = computed(() => {
   if (added.value && removed.value) return "Script · removed"
+  if (replaced.value) return "Script replaced"
   if (added.value) return placed.value ? "Script added · on your dashboard" : "Script added"
   return { waiting: "Script · waiting for the model", building: "Script · building", ready: "Script · ready, not added yet", failed: "Script · not built", gone: "Script · build closed" }[state.value]
 })
@@ -78,6 +91,21 @@ const stage = computed(() => {
 const quiet = computed(() => state.value === "building" && (build.value?.idle_seconds ?? 0) >= STUCK_AFTER_SECONDS)
 const resultText = computed(() => (build.value?.result === undefined ? "" : JSON.stringify(build.value.result, null, 2)))
 const running = computed(() => state.value === "waiting" || state.value === "building")
+// When the build is ready the saved scripts are read once, to offer what it can replace; a preselected target (from "Change it") is used only if it is still there.
+async function loadTargets() {
+  try {
+    const answer = await ScriptsService.list()
+    saved.value = answer.scripts ?? []
+    limit.value = answer.max ?? 0
+  } catch {
+    saved.value = []
+  }
+  const wanted = scriptTargetFor(props.card.source, props.card.offeredAt, props.card.key)
+  if (wanted && candidates.value.some((x) => x.id === wanted.id)) target.value = wanted.id
+  else if (full.value && candidates.value.length) target.value = candidates.value[0]!.id
+}
+watch(state, (now) => { if (now === "ready" && !added.value) void loadTargets() }, { immediate: true })
+
 // The session list says "Building" for this conversation for as long as the build runs (it outlives the turn that started it).
 watch(() => running.value && !added.value, (on) => markBuilding(props.card.conversationId, on), { immediate: true })
 
@@ -200,7 +228,57 @@ async function placePanel() {
   }
 }
 
+// A replace saves the build in place of the chosen script and does nothing else: its panels already exist, so none is drafted or put on Home.
+async function replace(force = false) {
+  saving.value = true
+  problem.value = ""
+  blankPanels.value = ""
+  try {
+    const done = await ScriptsService.save({ build: props.card.build, title: "", source: props.card.source, read: props.card.read, replaces: target.value, ...(force ? { force: true } : {}) })
+    clearScriptTarget()
+    replacedHere.value = true
+    addedHere.value = true
+    scriptId.value = done.id
+    emit("replaced", done.id)
+  } catch (e) {
+    await replaceFailed(e)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function replaceFailed(e: unknown) {
+  if (!(e instanceof HttpError)) {
+    problem.value = errorMessage(e, "The script was not replaced.")
+    return
+  }
+  if (e.status === 409 && e.code === "panels_blank") {
+    blankPanels.value = e.detail || "a panel on it"
+    return
+  }
+  if (e.status !== 404) {
+    problem.value = errorMessage(e, "The script was not replaced.")
+    return
+  }
+  await loadTargets()
+  if (candidates.value.some((x) => x.id === target.value)) {
+    // The build is no longer kept: if the target now holds this very request, a press (or another tab) already replaced it.
+    await closeGone()
+    if (addedHere.value && scriptId.value === target.value) {
+      replacedHere.value = true
+      emit("replaced", scriptId.value)
+    }
+    return
+  }
+  target.value = ""
+  problem.value = "That script is no longer saved: this build can still be added as a new script."
+}
+
 async function add() {
+  if (target.value) {
+    await replace()
+    return
+  }
   saving.value = true
   problem.value = ""
   try {
@@ -237,11 +315,12 @@ async function add() {
     </template>
 
     <template v-else-if="added">
-      <p v-if="placed" class="sr-only" data-test="script-draft-added">Added to your scripts and shown on your dashboard.</p>
+      <p v-if="replaced" class="m-0 text-secondary" data-test="script-draft-replaced">Replaced the script. Its panels read the new one from now on.</p>
+      <p v-else-if="placed" class="sr-only" data-test="script-draft-added">Added to your scripts and shown on your dashboard.</p>
       <p v-else-if="panelPending" class="m-0 text-secondary" data-test="script-draft-added">The script is saved. Its panel is not on the dashboard yet.</p>
       <p v-else class="m-0 text-secondary" data-test="script-draft-added">Added to your scripts. A script only computes: a panel draws what it prints.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
-      <ScriptCodeToggle :match="(s) => s.source === card.source && s.read === card.read && s.request === card.request" />
+      <ScriptCodeToggle :match="(s) => scriptId ? s.id === scriptId : s.source === card.source && s.read === card.read && s.request === card.request" />
       <div class="flex flex-wrap gap-2">
         <BaseButton v-if="panelPending" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="script-draft-add" @click="add">{{ saving ? "Adding…" : "Add panel to dashboard" }}</BaseButton>
         <BaseButton v-else-if="placed" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-open-dashboard" @click="router.push(toDashboard(HOME_BOARD_ID))">Open the dashboard</BaseButton>
@@ -276,13 +355,23 @@ async function add() {
       </div>
       <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0 self-start" data-test="script-draft-toggle" :aria-expanded="showCode" @click="showCode = !showCode">{{ showCode ? "Hide the script" : "Show the script" }}</BaseButton>
       <ScriptCodeBlock v-if="showCode" :code="build?.code ?? ''" test-id="script-draft-code" />
-      <label class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">Name
+      <label v-if="candidates.length" class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">What to do with it
+        <select v-model="target" class="min-h-11 rounded-[var(--radius-sm)] border border-strong bg-surface px-2 sm:min-h-8 text-primary" data-test="script-draft-target" @change="blankPanels = ''">
+          <option value="" :disabled="full">Add as a new script</option>
+          <option v-for="c in candidates" :key="c.id" :value="c.id">Replace “{{ c.title }}”</option>
+        </select>
+      </label>
+      <p v-else-if="full" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="script-draft-full">Your scripts are full, and none of them reads this source: remove one under Panels first.</p>
+      <label v-if="!target" class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">Name
         <input v-model="title" maxlength="60" class="min-h-11 rounded-[var(--radius-sm)] border border-strong bg-surface px-2 sm:min-h-8 text-primary" data-test="script-draft-title" />
       </label>
-      <p class="m-0 text-[length:var(--text-small)] text-muted">Saves the script and puts a panel for it on your Home dashboard.</p>
+      <p v-if="target" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-replace-note">Swaps the code of “{{ targetTitle }}”. Its name, its switch and every panel on it stay.</p>
+      <p v-else class="m-0 text-[length:var(--text-small)] text-muted">Saves the script and puts a panel for it on your Home dashboard.</p>
+      <p v-if="blankPanels" class="m-0 text-state-error" role="alert" data-test="script-draft-blank">These panels would show nothing from the new script: {{ blankPanels }}. Replace anyway, or add it as a new script.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving || !title.trim()" data-test="script-draft-add" @click="add">{{ saving ? "Adding…" : "Add to dashboard" }}</BaseButton>
+        <BaseButton v-if="blankPanels" variant="danger" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="script-draft-force" @click="replace(true)">Replace anyway</BaseButton>
+        <BaseButton variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving || (!target && (!title.trim() || full))" data-test="script-draft-add" @click="add">{{ saving ? (target ? "Replacing…" : "Adding…") : target ? "Replace the script" : "Add to dashboard" }}</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="script-draft-dismiss" @click="emit('dismiss')">Not now</BaseButton>
       </div>
     </template>
