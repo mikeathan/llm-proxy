@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue"
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRouter } from "vue-router"
 import BaseButton from "../../common/buttons/BaseButton.vue"
 import Icon from "../../icons/Icon.vue"
@@ -7,6 +7,7 @@ import { ScriptsService } from "../../../services/agents/scriptsService"
 import { PanelsService } from "../../../services/agents/panelsService"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HttpError } from "../../../services/httpClient"
+import { markBuilding } from "../../../utils/assistant/buildingSessions"
 import { errorMessage } from "../../../utils/errors"
 import { toAgentsTools, toDashboard } from "../../../router/routes"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
@@ -52,28 +53,39 @@ const label = computed(() => {
 })
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 const elapsed = computed(() => clock(Math.max(0, build.value?.elapsed_seconds ?? 0)))
-// What the build is doing now, as a step of four. No character counts: the idle warning below already says when nothing moves.
+// What the build is doing now, as the Nth step it has reached. The steps a build takes differ (a model that does not think has no thinking step), so
+// a step is numbered by the order it was reached in, and no total is promised. Sending and loading are one step, and so are testing and rewriting.
 const STUCK_AFTER_SECONDS = 90
+const STEP_GROUP: Record<string, string> = { asking: "start", loading: "start", thinking: "think", writing: "write", testing: "test", fixing: "test" }
+const STEP_TEXT: Record<string, string> = {
+  asking: "Sent to the model",
+  loading: "Loading the model (20 to 30 s)",
+  thinking: "The model is thinking",
+  writing: "The model is writing the script",
+  testing: "Testing it on your data",
+  fixing: "The test failed, so the model is rewriting it",
+}
+const seenSteps = ref<string[]>([])
 const stage = computed(() => {
-  switch (build.value?.stage) {
-    case "asking": return "Step 1 of 4 · Sent to the model"
-    case "loading": return "Step 1 of 4 · Loading the model (20 to 30 s)"
-    case "thinking": return "Step 2 of 4 · The model is thinking"
-    case "writing": return "Step 3 of 4 · The model is writing the script"
-    case "testing": return "Step 4 of 4 · Testing it on your data"
-    case "fixing": return "Step 4 of 4 · The test failed, so the model is rewriting it"
-    default: return state.value === "waiting" ? "Waiting for the model to be free" : "Building"
-  }
+  const name = build.value?.stage ?? ""
+  const group = STEP_GROUP[name]
+  if (!group) return state.value === "waiting" ? "Waiting for the model to be free" : "Building"
+  const at = seenSteps.value.indexOf(group)
+  return `Step ${(at < 0 ? seenSteps.value.length + 1 : at + 1)} · ${STEP_TEXT[name]}`
 })
 const quiet = computed(() => state.value === "building" && (build.value?.idle_seconds ?? 0) >= STUCK_AFTER_SECONDS)
 const resultText = computed(() => (build.value?.result === undefined ? "" : JSON.stringify(build.value.result, null, 2)))
 const running = computed(() => state.value === "waiting" || state.value === "building")
+// The session list says "Building" for this conversation for as long as the build runs (it outlives the turn that started it).
+watch(() => running.value && !added.value, (on) => markBuilding(props.card.conversationId, on), { immediate: true })
 
 // One line in the log for each change of step (and for each second try), stamped with how long the build had run.
 function note(view: ScriptBuildView) {
   const step = `${view.state}|${view.stage ?? ""}|${view.try ?? 1}`
   if (step === lastStep) return
   lastStep = step
+  const group = STEP_GROUP[view.stage ?? ""]
+  if (group && !seenSteps.value.includes(group)) seenSteps.value.push(group)
   const text = view.state === "ready" ? "Ready: the script ran on your data" : view.state === "failed" ? (view.sentence || "The script could not be built.") : stage.value + (view.try === 2 ? " (second try)" : "")
   log.value.push({ at: Math.max(0, view.elapsed_seconds ?? 0), text })
 }

@@ -198,7 +198,7 @@ func sourceSayings(sv Service) []string {
 }
 
 // scriptLimit is the one fixed line about what a script cannot do, shown beside the examples.
-const scriptLimit = "A script only reshapes what one saved source answers now: no earlier answers or history, no internet, no files, no secrets, no typed inputs, and it draws nothing itself. It takes a few minutes to build and you add it from its card."
+const scriptLimit = "Reshapes one source's current answer only: no history, internet, files or secrets. Takes a few minutes; add it from its card."
 
 // scriptItem is "Reshape or compute with a script": the model's request is built into a jailed transform by the core, shown on a card with its
 // result before the owner adds it (propose_script_source, ADR-0152).

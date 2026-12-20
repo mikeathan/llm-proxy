@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-19
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-20
 related_specs: [SPEC-008]
 related_plans: []
 evidence: Branch claude/script-card-kept-with-chat; checks listed below were run 2026-12-19. Live findings are in docs/learnings/platform.md (2026-12-19 entries).
@@ -33,6 +33,13 @@ evidence: Branch claude/script-card-kept-with-chat; checks listed below were run
 
 - **Fourth pass** (owner, 2026-12-19: build `63a8faf3…` failed with the input's shape as the "script"; a removed script left its panel card on the dashboard). **Uncommitted on `main`, nothing pushed.** Reply parsing is line by line and `ParseReply` rejects a block that opens like JSON; a reply with no script is asked for again once (first try only); `Config.Trace` logs each reply and dry run (ADR-0152 amendment); removing a script removes the panels that read only it (`stacks/agents/scripts.go`), and the Dashboard drops cards of panels that are gone (`DashboardView.vue`). Cause of the `63a8faf3…` failure is **inferred**: the reply was never kept.
 
+- **Fifth pass** (owner, 2026-12-20, branch `claude/script-card-units-and-steps`): the session list says **Building** while a script build runs
+  (`utils/assistant/buildingSessions.ts`, marked by the card; the turn's own "Running" ends when the build starts, and a mark expires after 11 minutes, so
+  it shows only once the card has loaded); steps are numbered in the order reached with no "of 4" (a model that does not think has no step 2);
+  the builder's user text says to print sizes as plain bytes under `*_bytes` and durations as seconds under `*_seconds` (`unitRule`, system text unchanged)
+  and `scriptPanel` gives those columns and number pieces the matching unit, so `units.Format` draws them (an already-saved panel keeps its old columns until
+  the script is rebuilt); the capability menu's limit line (`scriptLimit`) is one short sentence.
+
 ## Checks run
 
 Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`; frontend `npm test`, `npm run build`;
@@ -48,6 +55,13 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
    "what the model is set to" and is open to a cloud model (it sees the request and the shape, never values): nothing to change unless they want it said on the card.
 4. **The unreachable page** (phone, and ssh, while a run is going). Not reproduced from the box: a 0.2 s ping to the router across both model
    swaps showed no gap. Retry from the phone and note whether ssh and the page drop together and when.
+
+5. **Scripts over MCP sources (decision, not built).** A script is HTTP-only on purpose (ADR-0152; `propose_script_source` refuses an MCP server's name, and
+   `scriptSayings` offers examples for HTTP sources only). An MCP tool call has no saved read and no known answer shape, takes arguments and may have side
+   effects, so a dry run on every build and refresh is a risk. Before building it, an ADR must choose which MCP tools count as safe reads and how the builder
+   learns the shape. Start only with a concrete read in mind (for example a nodeherder query). A panel can already read an MCP tool directly.
+6. **After deploy:** rebuild the hollyar "5 largest" script and check the size column shows e.g. `903.3 MB`, not `884528.00 B`; check a build with thinking
+   off numbers its steps 1, 2, 3; leave the chat while a build runs and see the Building tag on its conversation.
 
 ## Traps
 

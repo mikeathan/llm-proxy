@@ -43,7 +43,7 @@ describe('ScriptDraftCard', () => {
     scripts.build.mockResolvedValue({ id: 'b1', state: 'building', stage: 'thinking', chars: 12345, idle_seconds: 3, request: 'x', elapsed_seconds: 45 })
     const w = await mountCard()
     const text = w.get('[data-test="script-draft-progress"]').text()
-    expect(text).toContain('Step 2 of 4 · The model is thinking')
+    expect(text).toContain('Step 1 · The model is thinking')
     expect(text).not.toContain('characters')
     expect(text).toContain('0:45')
     expect(w.find('[data-test="script-draft-quiet"]').exists()).toBe(false)
@@ -55,6 +55,18 @@ describe('ScriptDraftCard', () => {
     expect(w.get('[data-test="script-draft-progress"]').text()).toContain('second try')
     expect(w.get('[data-test="script-draft-log"]').findAll('li')).toHaveLength(2)
     expect(w.get('[data-test="script-draft-quiet"]').text()).toContain('Nothing has changed for 120 s')
+  })
+
+  it('numbers the steps in the order they happen, so a build with no thinking step has no gap', async () => {
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'building', stage: 'asking', request: 'x', elapsed_seconds: 1 })
+    const w = await mountCard()
+    expect(w.get('[data-test="script-draft-progress"]').text()).toContain('Step 1 · Sent to the model')
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'building', stage: 'writing', request: 'x', elapsed_seconds: 4 })
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    const text = w.get('[data-test="script-draft-progress"]').text()
+    expect(text).toContain('Step 2 · The model is writing the script')
+    expect(text).not.toContain('of 4')
   })
 
   it('shows why a script that was written failed, as plain text', async () => {
