@@ -186,3 +186,4 @@ _None recorded yet._
   each movie, but the shape holds `Size` only inside `MediaSources[]`, so it printed `[]` and the card said ready. Two fixes: the builder is now
   told the read's description and the paths it picks (`BuildPromptFor`, user text only), and an empty result gets one repair try (`emptyResult`,
   `scriptbuild/build.go`); an empty result on the second try is kept, since nothing matching can be the true answer. Not run on vertex yet.
+- 2026-12-20 · **Jellyfin units fixed on vertex** (owner data, not code): the `movies` read's units were already right (Runtime on `ticks`, Total none); `series` and `episodes` still had `unit: ticks` on `TotalRecordCount`, a record count, which a panel would draw as a duration. Removed with `PUT /admin/api/sources` (the stored key is kept when the address and sign-in are unchanged; `has_secret` stayed true). Backup of the old source was in the session scratchpad only.

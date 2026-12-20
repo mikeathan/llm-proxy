@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -132,6 +133,8 @@ type serverBody struct {
 	CertPEM       string   `json:"cert_pem"`
 	DisabledTools []string `json:"disabled_tools"`
 	PanelTools    []string `json:"panel_tools"`
+	// Reads are the tool calls fixed for scripts (ADR-0154). Left out, a change keeps the stored ones; an empty list removes them.
+	Reads *[]mcpclient.SavedRead `json:"reads"`
 }
 
 // listAnswer is the answer of the list route: the module's switch, so the page can say why nothing runs, and the servers.
@@ -201,8 +204,13 @@ func (b serverBody) entryOf() mcpclient.Server {
 	if b.Enabled != nil {
 		enabled = *b.Enabled
 	}
+	var reads []mcpclient.SavedRead
+	if b.Reads != nil {
+		reads = *b.Reads
+	}
 	return mcpclient.Server{
-		Name: b.Name, URL: b.URL, Enabled: enabled, Trust: mcpclient.Trust(b.Trust),
+		Reads: reads,
+		Name:  b.Name, URL: b.URL, Enabled: enabled, Trust: mcpclient.Trust(b.Trust),
 		Auth:   mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
 		CACert: b.CACert, CertPEM: b.CertPEM, DisabledTools: b.DisabledTools, PanelTools: b.PanelTools,
 	}.Normalize()
@@ -251,9 +259,9 @@ func (s *Stack) mcpChange(ctx context.Context, pool *mcpclient.Pool, req stacksd
 		return failure(http.StatusNotFound, "no server with that name")
 	}
 	old := servers[at]
-	srv := b.entryOf()
-	if err := srv.Validate(); err != nil {
-		return failure(http.StatusBadRequest, messageOf(err))
+	srv, msg := changedEntry(pool, b, old)
+	if msg != "" {
+		return failure(http.StatusBadRequest, msg)
 	}
 	switch {
 	case b.Secret != nil:
@@ -386,6 +394,45 @@ func (s *Stack) afterWrite(ctx context.Context, pool *mcpclient.Pool, name strin
 		}
 	}
 	return failure(http.StatusInternalServerError, "the server was saved but could not be read back")
+}
+
+// changedEntry is the entry a change describes: the body's, with the stored reads kept when it names none, checked as a whole. The message is
+// empty when the entry may be saved.
+func changedEntry(pool *mcpclient.Pool, b serverBody, old mcpclient.Server) (mcpclient.Server, string) {
+	srv := b.entryOf()
+	if b.Reads == nil {
+		srv.Reads = old.Reads
+	}
+	if err := srv.Validate(); err != nil {
+		return srv, messageOf(err)
+	}
+	return srv, unknownReadTool(pool, old, srv)
+}
+
+// unknownReadTool names a saved read whose tool the connected server does not offer. It checks only a server that is ready at the same address as
+// before: any other, its tools are not known yet, and a missing tool then fails the read's own run with the server's words.
+func unknownReadTool(pool *mcpclient.Pool, old, next mcpclient.Server) string {
+	if len(next.Reads) == 0 || !sameHost(old.URL, next.URL) {
+		return ""
+	}
+	var have []string
+	for _, v := range pool.Views() {
+		if v.Name == next.Name && v.Status == string(mcpclient.StatusReady) {
+			for _, t := range v.Tools {
+				have = append(have, t.Name)
+			}
+			break
+		}
+	}
+	if have == nil {
+		return ""
+	}
+	for _, r := range next.Reads {
+		if !slices.Contains(have, r.Tool) {
+			return "read " + strconv.Quote(r.Name) + ": the server has no tool named " + strconv.Quote(r.Tool)
+		}
+	}
+	return ""
 }
 
 // sameHost reports whether two addresses name the same scheme, host and port.
