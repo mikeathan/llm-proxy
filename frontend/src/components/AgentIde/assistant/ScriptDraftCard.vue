@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { useRouter } from "vue-router"
 import BaseButton from "../../common/buttons/BaseButton.vue"
+import Icon from "../../icons/Icon.vue"
 import { ScriptsService } from "../../../services/agents/scriptsService"
 import { PanelsService } from "../../../services/agents/panelsService"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
@@ -235,7 +236,7 @@ async function add() {
     </template>
 
     <template v-else-if="running">
-      <p class="m-0 text-secondary" data-test="script-draft-progress">{{ stage }} · {{ elapsed }}<template v-if="build?.try === 2"> · second try</template></p>
+      <p class="m-0 flex items-center gap-2 text-secondary" data-test="script-draft-progress"><Icon name="spinner" size="sm" class="shrink-0 text-state-running" />{{ stage }} · {{ elapsed }}<template v-if="build?.try === 2"> · second try</template></p>
       <ol v-if="open && log.length > 1" class="script-log" data-test="script-draft-log">
         <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
       </ol>
