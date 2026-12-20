@@ -34,7 +34,7 @@ const a = {
   scriptDraftCards: ref<unknown[]>([]),
   dismissScriptDraft: vi.fn(),
   markScriptDraftAdded: vi.fn(),
-  offerScriptPanel: vi.fn(),
+  markScriptDraftPlaced: vi.fn(),
   sourceDraftCards: ref<unknown[]>([]),
   dismissSourceDraft: vi.fn(),
   thinking: ref(false),
@@ -208,17 +208,6 @@ describe('AssistantChat', () => {
     expect(w.find('[data-test="draft-cards"] [data-test="draft-card"]').exists()).toBe(true)
     await w.get('[data-test="draft-dismiss"]').trigger('click')
     expect(a.dismissDraft).toHaveBeenCalledWith('d1')
-  })
-
-  it('hands a panel drafted from a script card to the chat, with the card it came from', async () => {
-    const card = { key: 's1', conversationId: 'c', workspace_id: 'ws', build: 'b1', request: 'rank', source: 'jellyfin', read: 'items', added: true, scriptId: 'rank' }
-    a.scriptDraftCards.value = [card]
-    const { w } = mountChat()
-    await flushPromises()
-    const draft = { id: 'rank', title: 'Rank', pieces: [] }
-    const offer = w.findComponent({ name: 'ScriptDraftCard' }).props('offerPanel') as (panel: unknown) => unknown
-    offer(draft)
-    expect(a.offerScriptPanel).toHaveBeenCalledWith(card, draft)
   })
 
   it('shows a proposed panel as text with its tools, and "Not now" asks to drop it', async () => {

@@ -3,12 +3,12 @@ import { AssistantService } from '../../services/assistant/assistantService'
 import { useAssistantSSE } from './useAssistantSSE'
 import { useSetupCards } from './useSetupCards'
 import { useDraftCards } from './useDraftCards'
-import { usePanelDrafts, PANEL_DRAFT_KIND } from './usePanelDrafts'
+import { usePanelDrafts } from './usePanelDrafts'
 import { useWatchDrafts } from './useWatchDrafts'
 import { useBoardDrafts } from './useBoardDrafts'
 import { useScriptDrafts } from './useScriptDrafts'
 import { useSourceDrafts } from './useSourceDrafts'
-import type { PanelRequest, ToolCardPayload } from '../../types/panels'
+import type { ToolCardPayload } from '../../types/panels'
 import { useNextSteps } from './useNextSteps'
 import type { DraftReadyPayload, NextStepsPayload, SetupNeededPayload } from '../../types/setup'
 import { useMessageBuilder } from '../../utils/message/messageBuilder'
@@ -136,11 +136,6 @@ export function useAssistant() {
     watchDrafts.offer(conversationId, payload)
     boardDrafts.offer(conversationId, payload)
     scriptDrafts.offer(conversationId, payload)
-  }
-
-  // A panel drafted over a saved script (the script card's button) is offered as the card the assistant's own panel proposals use.
-  function offerScriptPanel(card: { conversationId: string; workspace_id: string }, panel: unknown): PanelRequest {
-    return panelDrafts.request(card.conversationId, { kind: PANEL_DRAFT_KIND, data: panel, workspace_id: card.workspace_id })
   }
 
   const sse = useAssistantSSE(
@@ -672,7 +667,7 @@ export function useAssistant() {
     scriptDraftCards: scriptDrafts.visible,
     dismissScriptDraft: scriptDrafts.dismiss,
     markScriptDraftAdded: scriptDrafts.markAdded,
-    offerScriptPanel,
+    markScriptDraftPlaced: scriptDrafts.markPlaced,
     sourceDraftCards: sourceDrafts.visible,
     dismissSourceDraft: sourceDrafts.dismiss,
     nextSteps: nextSteps.visible,

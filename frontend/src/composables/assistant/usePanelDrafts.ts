@@ -1,7 +1,7 @@
 import { computed, type Ref } from 'vue'
 import { parsePanelDef } from '../../domain/panels'
 import { isRecord, isText, lastOf, useOfferState } from './useOfferState'
-import type { PanelDraftCard, PanelDef, PanelRequest, ToolCardPayload } from '../../types/panels'
+import type { PanelDraftCard, PanelDef, ToolCardPayload } from '../../types/panels'
 
 /** The card kind the Agents stack's propose_panel tool sends; the chat draws no other kind. */
 export const PANEL_DRAFT_KIND = 'panel_draft'
@@ -66,22 +66,6 @@ export function usePanelDrafts(currentConversationId: Readonly<Ref<string | null
     cards.value = lastOf([...cards.value, { key, conversationId, workspace_id: payload.workspace_id, panel, ...(replaces ? { replaces } : {}) }], MAX_CARDS)
   }
 
-  /**
-   * A panel the owner asked for with a press (a script card's button), unlike one a tool proposed: a "Not now" said about the same draft earlier is
-   * forgotten, and the answer says whether a card is on offer, so the press never ends in silence.
-   */
-  function request(conversationId: string, payload: ToolCardPayload): PanelRequest {
-    const parsed = payload.kind === PANEL_DRAFT_KIND ? parsePanelDef(payload.data) : null
-    if (!parsed) return 'invalid'
-    const panel = panelOnly(parsed)
-    const base = `${conversationId}|${payload.workspace_id}|${panel.id}`
-    const content = contentOf({ panel })
-    if (cards.value.some((c) => (c.key === base || c.key.startsWith(base + '#')) && c.added && contentOf(c) === content)) return 'added'
-    dismissed.value = dismissed.value.filter((d) => !(d.startsWith(base + '#') && d.endsWith('#' + content)))
-    offer(conversationId, payload)
-    return 'shown'
-  }
-
   function dismiss(key: string): void {
     const card = cards.value.find((c) => c.key === key)
     if (card) dismissed.value = lastOf([...dismissed.value, key + '#' + contentOf(card)], MAX_DISMISSED)
@@ -94,5 +78,5 @@ export function usePanelDrafts(currentConversationId: Readonly<Ref<string | null
   }
 
   const visible = computed(() => cards.value.filter((c) => c.conversationId === currentConversationId.value))
-  return { cards, offer, request, dismiss, markAdded, visible }
+  return { cards, offer, dismiss, markAdded, visible }
 }

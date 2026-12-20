@@ -3,18 +3,21 @@ import { flushPromises, mount } from '@vue/test-utils'
 import ScriptDraftCard from '../../../../components/AgentIde/assistant/ScriptDraftCard.vue'
 import { HttpError } from '../../../../services/httpClient'
 import type { ScriptDraftCard as Card } from '../../../../types/agentHousekeeping'
-import type { PanelRequest } from '../../../../types/panels'
 
 const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), restore: vi.fn(), panel: vi.fn() }))
 vi.mock('../../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
+const panels = vi.hoisted(() => ({ add: vi.fn(), list: vi.fn() }))
+vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: panels }))
+const place = vi.hoisted(() => vi.fn())
+vi.mock('../../../../composables/panels/usePanelDraftActions', () => ({ placeOnHome: place }))
 const push = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 
 const card = (over: Partial<Card> = {}): Card => ({ key: 'a|ws|b1', conversationId: 'a', workspace_id: 'ws', build: 'b1', request: 'sum the values', source: 'router', read: 'summary', ...over })
 const ready = { id: 'b1', state: 'ready', request: 'sum the values', elapsed_seconds: 90, code: 'print("<b>hi</b>")', result: { total: 3 } }
 
-async function mountCard(c: Card = card(), offerPanel?: (panel: unknown) => PanelRequest) {
-  const w = mount(ScriptDraftCard, { props: { card: c, ...(offerPanel ? { offerPanel } : {}) }, global: { stubs: { Icon: true } } })
+async function mountCard(c: Card = card()) {
+  const w = mount(ScriptDraftCard, { props: { card: c }, global: { stubs: { Icon: true } } })
   await flushPromises()
   return w
 }
@@ -28,7 +31,7 @@ describe('ScriptDraftCard', () => {
     scripts.cancel.mockResolvedValue(undefined)
     const w = await mountCard()
     expect(scripts.build).toHaveBeenCalledWith('b1')
-    expect(w.get('[data-test="script-draft-progress"]').text()).toContain('2 min so far')
+    expect(w.get('[data-test="script-draft-progress"]').text()).toContain('2:05')
     scripts.build.mockResolvedValue({ id: 'b1', state: 'failed', failure: 'cancelled', sentence: 'The build was stopped.', request: 'x', elapsed_seconds: 130 })
     await w.get('[data-test="script-draft-cancel"]').trigger('click')
     await flushPromises()
@@ -42,14 +45,15 @@ describe('ScriptDraftCard', () => {
     const text = w.get('[data-test="script-draft-progress"]').text()
     expect(text).toContain('Step 2 of 4 · The model is thinking')
     expect(text).not.toContain('characters')
-    expect(text).toContain('45 s so far')
+    expect(text).toContain('0:45')
     expect(w.find('[data-test="script-draft-quiet"]').exists()).toBe(false)
-    expect(w.get('[data-test="script-draft-why"]').text()).toContain('1 to 4 minutes')
+    expect(w.get('[data-test="script-draft-log"]').text()).toContain('The model is thinking')
     scripts.build.mockResolvedValue({ id: 'b1', state: 'building', stage: 'fixing', try: 2, idle_seconds: 120, request: 'x', elapsed_seconds: 200 })
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
     expect(w.get('[data-test="script-draft-progress"]').text()).toContain('rewriting it')
     expect(w.get('[data-test="script-draft-progress"]').text()).toContain('second try')
+    expect(w.get('[data-test="script-draft-log"]').findAll('li')).toHaveLength(2)
     expect(w.get('[data-test="script-draft-quiet"]').text()).toContain('Nothing has changed for 120 s')
   })
 
@@ -94,23 +98,95 @@ describe('ScriptDraftCard', () => {
     expect(code.find('b').exists()).toBe(false)
   })
 
-  it('adds the build under the name the owner gave and then says where to manage it', async () => {
+  it('adds the script and puts its panel on Home with one press, and then says so', async () => {
     scripts.build.mockResolvedValue(ready)
-    scripts.save.mockResolvedValue({})
+    scripts.save.mockResolvedValue({ id: 'sum_of_values' })
+    const draft = { id: 'sum', title: 'Sum', pieces: [{ kind: 'table', title: 'Sum', tool: 'script_sum_of_values' }] }
+    scripts.panel.mockResolvedValue(draft)
+    panels.add.mockResolvedValue(draft)
+    place.mockResolvedValue(undefined)
     const w = await mountCard()
     await w.get('[data-test="script-draft-title"]').setValue('Sum of values')
     await w.get('[data-test="script-draft-add"]').trigger('click')
     await flushPromises()
     expect(scripts.save).toHaveBeenCalledWith({ build: 'b1', title: 'Sum of values', source: 'router', read: 'summary' })
-    expect(w.emitted('added')).toHaveLength(1)
-    expect(w.get('[data-test="script-draft-added"]').text()).toContain('Added')
+    expect(scripts.panel).toHaveBeenCalledWith('sum_of_values')
+    expect(panels.add).toHaveBeenCalledWith(draft)
+    expect(place).toHaveBeenCalledWith(draft)
+    expect(w.emitted('added')?.[0]).toEqual(['sum_of_values'])
+    expect(w.emitted('placed')).toHaveLength(1)
+    expect(w.get('[data-test="script-draft-added"]').text()).toContain('shown on your dashboard')
+    expect(w.findAll('[data-test="script-draft-add"]')).toHaveLength(0)
+    await w.get('[data-test="script-draft-open-dashboard"]').trigger('click')
+    expect(push).toHaveBeenCalled()
   })
 
-  it('says a forgotten build is gone and asks to ask again', async () => {
-    scripts.build.mockRejectedValue(new HttpError('this build is no longer kept: ask again', '', 404))
+  it('when the panel fails after the script saved, pressing again repeats only the panel', async () => {
+    scripts.build.mockResolvedValue(ready)
+    scripts.save.mockResolvedValue({ id: 'sum_of_values' })
+    scripts.panel.mockResolvedValue({ id: 'sum' })
+    panels.add.mockRejectedValueOnce(new HttpError('passphrase needed', '', 403)).mockResolvedValue({ id: 'sum' })
+    place.mockResolvedValue(undefined)
     const w = await mountCard()
-    expect(w.get('[data-test="script-draft-failed"]').text()).toContain('no longer kept')
+    await w.get('[data-test="script-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="script-draft-error"]').text()).toContain('passphrase')
+    expect(w.get('[data-test="script-draft-added"]').text()).toContain('not on the dashboard yet')
+    await w.get('[data-test="script-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(scripts.save, 'the script is never saved twice').toHaveBeenCalledTimes(1)
+    expect(panels.add).toHaveBeenCalledTimes(2)
+    expect(w.emitted('placed')).toHaveLength(1)
+  })
+
+  it('says a closed build is no longer kept in plain words, not as an error', async () => {
+    scripts.build.mockRejectedValue(new HttpError('this build is no longer kept: ask again', '', 404))
+    scripts.list.mockResolvedValue({ enabled: true, scripts: [], max: 12 })
+    const w = await mountCard()
+    expect(w.get('[data-test="script-draft-gone"]').text()).toContain('no longer kept')
+    expect(w.get('[data-test="script-draft-label"]').text()).not.toMatch(/forgotten|not built/i)
+    expect(w.find('[role="alert"]').exists()).toBe(false)
+    expect(w.classes()).not.toContain('is-failed')
     expect(w.find('[data-test="script-draft-add"]').exists()).toBe(false)
+    await w.get('[data-test="script-draft-open-panels"]').trigger('click')
+    expect(push).toHaveBeenCalled()
+  })
+
+  const closedScript = { id: 'sum_of_values', source: 'router', read: 'summary', request: 'sum the values', tool: 'script_sum_of_values' }
+
+  it('shows a closed build as added and on the dashboard only when a saved panel draws its script', async () => {
+    scripts.build.mockRejectedValue(new HttpError('this build is no longer kept: ask again', '', 404))
+    scripts.list.mockResolvedValue({ enabled: true, scripts: [closedScript], max: 12 })
+    panels.list.mockResolvedValue({ enabled: true, panels: [{ id: 'sum', title: 'Sum', pieces: [{ kind: 'table', title: 'Sum', tool: 'script_sum_of_values' }] }], tools: [] })
+    const w = await mountCard()
+    expect(w.find('[data-test="script-draft-gone"]').exists()).toBe(false)
+    expect(w.emitted('added')?.[0]).toEqual(['sum_of_values'])
+    expect(w.emitted('placed')).toHaveLength(1)
+    expect(w.get('[data-test="script-draft-label"]').text()).toContain('on your dashboard')
+  })
+
+  it('shows a closed build whose script has no panel as added only, with a way to Panels', async () => {
+    scripts.build.mockRejectedValue(new HttpError('this build is no longer kept: ask again', '', 404))
+    scripts.list.mockResolvedValue({ enabled: true, scripts: [closedScript], max: 12 })
+    panels.list.mockResolvedValue({ enabled: true, panels: [{ id: 'x', title: 'X', pieces: [{ kind: 'number', title: 'X', tool: 'other' }] }], tools: [] })
+    const w = await mountCard()
+    expect(w.emitted('added')?.[0]).toEqual(['sum_of_values'])
+    expect(w.emitted('placed')).toBeUndefined()
+    expect(w.get('[data-test="script-draft-label"]').text()).not.toContain('dashboard')
+    expect(w.get('[data-test="script-draft-added"]').text()).toContain('Added to your scripts')
+    expect(w.find('[data-test="script-draft-open-panels"]').exists()).toBe(true)
+  })
+
+  it('keeps the steps behind a button once the build is ready', async () => {
+    scripts.build.mockResolvedValueOnce({ id: 'b1', state: 'building', stage: 'thinking', request: 'x', elapsed_seconds: 5 }).mockResolvedValue(ready)
+    const w = await mountCard()
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(w.find('[data-test="script-draft-log"]').exists()).toBe(false)
+    await w.get('[data-test="script-draft-log-toggle"]').trigger('click')
+    const lines = w.get('[data-test="script-draft-log"]').findAll('li').map((l) => l.text())
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain('Ready')
   })
 
   it('shows a failed build as the core worded it, and a refused save without losing the card', async () => {
@@ -149,68 +225,5 @@ describe('ScriptDraftCard', () => {
     await fresh.get('[data-test="script-draft-add"]').trigger('click')
     await flushPromises()
     expect(fresh.emitted('added')?.[0]).toEqual(['sum_of_values'])
-  })
-
-  const added = { enabled: true, scripts: [{ id: 'sum_of_values' }], max: 12 }
-
-  it('drafts a panel over what the saved script prints, hands it to the chat and says it is there only when it is', async () => {
-    scripts.list.mockResolvedValue(added)
-    const draft = { id: 'sum', title: 'Sum', every: 60, pieces: [{ kind: 'table', title: 'Sum', tool: 'script_sum_of_values' }] }
-    scripts.panel.mockResolvedValue(draft)
-    const offer = vi.fn((): PanelRequest => 'shown')
-    const w = await mountCard(card({ added: true, scriptId: 'sum_of_values' }), offer)
-    await w.get('[data-test="script-draft-panel"]').trigger('click')
-    await flushPromises()
-    expect(scripts.panel).toHaveBeenCalledWith('sum_of_values')
-    expect(offer).toHaveBeenCalledWith(draft)
-    expect(w.get('[data-test="script-draft-panel-offered"]').text()).toContain('add it there')
-  })
-
-  it('says so when a panel like it is already added, and when the chat could not show the draft', async () => {
-    scripts.list.mockResolvedValue(added)
-    scripts.panel.mockResolvedValue({ id: 'sum' })
-    const already = await mountCard(card({ added: true, scriptId: 'sum_of_values' }), () => 'added')
-    await already.get('[data-test="script-draft-panel"]').trigger('click')
-    await flushPromises()
-    expect(already.get('[data-test="script-draft-panel-already"]').text()).toContain('already added')
-    expect(already.find('[data-test="script-draft-panel-offered"]').exists()).toBe(false)
-    const refused = await mountCard(card({ added: true, scriptId: 'sum_of_values' }), () => 'invalid')
-    await refused.get('[data-test="script-draft-panel"]').trigger('click')
-    await flushPromises()
-    expect(refused.find('[data-test="script-draft-panel-offered"]').exists()).toBe(false)
-    expect(refused.get('[data-test="script-draft-error"]').text()).toContain('Panels')
-  })
-
-  it('offers the panel right after adding, for the id the save answered with', async () => {
-    scripts.build.mockResolvedValue(ready)
-    scripts.save.mockResolvedValue({ id: 'sum_of_values' })
-    scripts.panel.mockResolvedValue({ id: 'sum' })
-    const w = await mountCard(card(), () => 'shown')
-    await w.get('[data-test="script-draft-add"]').trigger('click')
-    await flushPromises()
-    await w.get('[data-test="script-draft-panel"]').trigger('click')
-    await flushPromises()
-    expect(scripts.panel).toHaveBeenCalledWith('sum_of_values')
-  })
-
-  it('says why no panel could be drafted and offers nothing', async () => {
-    scripts.list.mockResolvedValue(added)
-    scripts.panel.mockRejectedValue(new HttpError("the script's answer has nothing a panel can draw", '', 422))
-    const offer = vi.fn((): PanelRequest => 'shown')
-    const w = await mountCard(card({ added: true, scriptId: 'sum_of_values' }), offer)
-    await w.get('[data-test="script-draft-panel"]').trigger('click')
-    await flushPromises()
-    expect(offer).not.toHaveBeenCalled()
-    expect(w.get('[data-test="script-draft-error"]').text()).toContain('nothing a panel can draw')
-    expect(w.find('[data-test="script-draft-panel-offered"]').exists()).toBe(false)
-    expect((w.get('[data-test="script-draft-panel"]').element as HTMLButtonElement).disabled).toBe(false)
-  })
-
-  it('points a forgotten build at the Panels page, where an added script lives', async () => {
-    scripts.build.mockRejectedValue(new HttpError('this build is no longer kept: ask again', '', 404))
-    const w = await mountCard()
-    expect(w.get('[data-test="script-draft-failed"]').text()).toContain('Panels, Scripts')
-    await w.get('[data-test="script-draft-open-panels"]').trigger('click')
-    expect(push).toHaveBeenCalled()
   })
 })
