@@ -25,6 +25,15 @@ func TestResult_AToolErrorIsTheToolsOwnWords(t *testing.T) {
 	}
 }
 
+func TestResult_AToolErrorWithNoWordsStillSaysItFailed(t *testing.T) {
+	for _, r := range []*mcp.CallToolResult{{IsError: true}, {IsError: true, Content: []mcp.Content{mcp.NewTextContent("  ")}}} {
+		got := Result(r)
+		if !got.IsError || strings.TrimSpace(got.Text) == "" {
+			t.Fatalf("an error with no words must still say it failed: %+v", got)
+		}
+	}
+}
+
 func TestResult_ImageAndAudioBecomeASentenceWithTheirSize(t *testing.T) {
 	data := base64.StdEncoding.EncodeToString(make([]byte, 300))
 	r := Result(&mcp.CallToolResult{Content: []mcp.Content{

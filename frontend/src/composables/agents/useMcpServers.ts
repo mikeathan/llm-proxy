@@ -3,6 +3,7 @@ import { McpApiService } from '../../services/mcp/mcpService'
 import { POLL_INTERVAL_MS } from '../../constants/api'
 import { MCP_ACTION_FAILED, MCP_TEST_FAILED } from '../../constants/mcp'
 import { errorMessage } from '../../utils/errors'
+import { isPassphraseRefused } from '../../services/httpClient'
 import type { McpReadTest, McpSavedRead, McpServer, McpServerBody, McpServerForm, McpServersAnswer, McpTestRequest, McpTrust } from '../../types/mcp'
 
 const LOAD_FAILED = 'The MCP servers could not be read.'
@@ -147,7 +148,9 @@ async function tryRead(server: McpServer, read: McpSavedRead): Promise<void> {
   try {
     readTests.value = { ...readTests.value, [server.name]: await McpApiService.tryRead({ name: server.name, try_read: read }) }
   } catch (e) {
-    actionError.value = errorMessage(e, MCP_TEST_FAILED)
+    // The request itself failed (a slow tool timing out, a refused sign-in): say so beside the read, where the owner is looking. The page shows
+    // actionError only for a card's own change, so a message left there was never seen. A closed passphrase dialog is not a failure: nothing ran.
+    if (!isPassphraseRefused(e)) readTests.value = { ...readTests.value, [server.name]: { ok: false, problem: errorMessage(e, MCP_TEST_FAILED) } }
   } finally {
     tryingRead.value = ''
   }

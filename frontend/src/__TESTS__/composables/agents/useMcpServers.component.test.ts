@@ -3,11 +3,12 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { bodyFromForm, bodyFromServer, NEW_ENTRY, useMcpServers } from '../../../composables/agents/useMcpServers'
 import { McpApiService } from '../../../services/mcp/mcpService'
+import { HttpError } from '../../../services/httpClient'
 import { blankMcpForm } from '../../../constants/mcp'
 import type { McpServer, McpServersAnswer } from '../../../types/mcp'
 
 vi.mock('../../../services/mcp/mcpService', () => ({
-  McpApiService: { list: vi.fn(), add: vi.fn(), update: vi.fn(), remove: vi.fn(), test: vi.fn() },
+  McpApiService: { list: vi.fn(), add: vi.fn(), update: vi.fn(), remove: vi.fn(), test: vi.fn(), tryRead: vi.fn() },
 }))
 const api = vi.mocked(McpApiService)
 
@@ -43,6 +44,22 @@ describe('useMcpServers', () => {
     expect(state.loading.value).toBe(false)
     w.unmount()
     expect(state.answer.value).toBeNull()
+  })
+
+  it('shows a read test whose request failed as a failed test with the reason, not as nothing', async () => {
+    api.tryRead.mockRejectedValue(new Error('the request timed out'))
+    mountIt()
+    await flushPromises()
+    await state.tryRead(server(), { name: 'cpu', tool: 'query_device', args: { metric: 'cpu' } } as never)
+    expect(state.readTests.value.files).toMatchObject({ ok: false, problem: 'the request timed out' })
+  })
+
+  it('shows nothing for a read test when the passphrase dialog was closed', async () => {
+    api.tryRead.mockRejectedValue(new HttpError('reauth_required', '', 403))
+    mountIt()
+    await flushPromises()
+    await state.tryRead(server(), { name: 'cpu', tool: 'query_device' } as never)
+    expect(state.readTests.value.files).toBeUndefined()
   })
 
   it('says why the list could not be read', async () => {
