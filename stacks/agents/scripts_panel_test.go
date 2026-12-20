@@ -171,3 +171,29 @@ func TestScriptPanel_ASizeOrDurationKeyIsDrawnWithTheSharedUnitFormatter(t *test
 		t.Errorf("%q %+v", why, r.Pieces)
 	}
 }
+
+// A script may wrap its list in a record next to other keys; the list is still the table, headed by its own key's name.
+func TestScriptPanel_AListUnderARecordKeyIsATableAtThatKey(t *testing.T) {
+	p, why := drawn(t, `{"stacks":[{"Name":"web","State":"active"},{"Name":"db","State":"error"}],"total":2}`)
+	if why != "" || len(p.Pieces) != 2 {
+		t.Fatalf("%q %+v", why, p.Pieces)
+	}
+	tb := p.Pieces[0]
+	var cols []string
+	for _, c := range tb.Columns {
+		cols = append(cols, c.Label+"="+c.Path)
+	}
+	if tb.Kind != panels.KindTable || tb.Path != "stacks" || tb.Title != "Stacks" || strings.Join(cols, ",") != "Name=Name,State=State" {
+		t.Errorf("%+v %v", tb, cols)
+	}
+	if p.Pieces[1].Kind != panels.KindNumber || p.Pieces[1].Path != "total" {
+		t.Errorf("a plain key beside the list still gets its piece: %+v", p.Pieces[1])
+	}
+}
+
+func TestScriptPanel_AListOfWordsUnderARecordKeyIsAListAndAnEmptyOneIsLeftOut(t *testing.T) {
+	p, why := drawn(t, `{"names":["a","b"],"none":[]}`)
+	if why != "" || len(p.Pieces) != 1 || p.Pieces[0].Kind != panels.KindList || p.Pieces[0].Path != "names" {
+		t.Errorf("%q %+v", why, p.Pieces)
+	}
+}

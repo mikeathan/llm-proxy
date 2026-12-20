@@ -55,6 +55,8 @@ const a = {
   cancelSession: vi.fn(),
   cancel: vi.fn(),
   liveEvents: ref([]),
+  nextSteps: ref<unknown[]>([]),
+  nextStepsWaiting: ref(false),
 }
 vi.mock('../../../../composables/assistant/useAssistant', () => ({ useAssistant: () => a }))
 const review = {
@@ -90,6 +92,7 @@ const commandService = vi.hoisted(() => ({ list: vi.fn(), run: vi.fn(), preview:
 vi.mock('../../../../services/commands/commandService', () => ({ CommandService: commandService }))
 
 import AssistantChat from '../../../../components/AgentIde/assistant/AssistantChat.vue'
+import { markBuilding } from '../../../../utils/assistant/buildingSessions'
 import ChatMessages from '../../../../components/AgentIde/assistant/ChatMessages.vue'
 
 // Every chat mounted by a test, so it can be taken down: the queued message is shared by the whole app, and a chat left
@@ -172,6 +175,28 @@ describe('AssistantChat', () => {
     const back = mountChat()
     await flushPromises()
     expect((back.w.get('textarea').element as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it('keeps next steps back while this conversation\'s script build runs, and brings them back when it ends', async () => {
+    a.currentSessionId.value = 's1'
+    a.nextSteps.value = [{ label: 'Put portainer on a panel', prompt: 'Put portainer on a panel' }]
+    a.nextStepsWaiting.value = true
+    const Probe = { props: ['nextSteps', 'nextStepsWaiting'], template: '<div data-test="probe" :data-steps="nextSteps.length" :data-waiting="String(nextStepsWaiting)" />', methods: { scrollToBottom() {} } }
+    const w = track(mount(AssistantChat, { props: { workspaceId: 'ws' }, global: { stubs: { Icon: true, teleport: true, ChatMessages: Probe } } }))
+    await flushPromises()
+    expect(w.get('[data-test="probe"]').attributes('data-steps')).toBe('1')
+    markBuilding('s1', true)
+    await flushPromises()
+    expect(w.get('[data-test="probe"]').attributes('data-steps')).toBe('0')
+    expect(w.get('[data-test="probe"]').attributes('data-waiting')).toBe('false')
+    markBuilding('other', true)
+    markBuilding('s1', false)
+    await flushPromises()
+    expect(w.get('[data-test="probe"]').attributes('data-steps')).toBe('1')
+    markBuilding('other', false)
+    a.currentSessionId.value = null
+    a.nextSteps.value = []
+    a.nextStepsWaiting.value = false
   })
 
   it('states what the assistant is doing, from the real run state', async () => {

@@ -41,6 +41,7 @@ import WatchDraftCard from "./WatchDraftCard.vue";
 import BoardDraftCard from "./BoardDraftCard.vue";
 import ScriptDraftCard from "./ScriptDraftCard.vue";
 import SourceDraftCard from "./SourceDraftCard.vue";
+import { isBuilding } from "../../../utils/assistant/buildingSessions";
 import { useCapabilityPanel } from "../../../composables/assistant/useCapabilityPanel";
 import { useAssistantModel } from "../../../composables/assistant/useAssistantModel";
 import { runningActivitySnapshot } from "../../../composables/assistant/useRunningActivity";
@@ -91,6 +92,8 @@ const {
   deleteSessionsByIds, cancelSession, cancel,
   liveEvents, sseConnected, conversationProfile, helpersOn, sceneOn,
 } = useAssistant();
+// Next steps wait while this conversation's script build runs: the saved script is what they would build on, and a step sent now would start a second turn beside the build.
+const scriptBuilding = computed(() => !!currentSessionId.value && isBuilding(currentSessionId.value));
 // What the next message runs with. The model is remembered per browser (empty = the primary). The profile belongs to
 // the conversation: a new chat starts with the workspace's (else the default for chats) until one is picked here, and
 // nothing is sent while none was, so a conversation keeps the profile it already has.
@@ -620,8 +623,8 @@ const handleDeleteGroup = async (ids: string[]) => {
         :workspace-id="workspaceId"
         :panel="capabilityPanel"
         :compact="compact"
-        :next-steps="nextSteps"
-        :next-steps-waiting="nextStepsWaiting"
+        :next-steps="scriptBuilding ? [] : nextSteps"
+        :next-steps-waiting="scriptBuilding ? false : nextStepsWaiting"
         :turns-collapsed="insetCollapsed"
         :expanded-segments="expandedSegments"
         :is-inset-collapsed="isInsetCollapsed"

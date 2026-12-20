@@ -3,6 +3,7 @@ import { computed, ref } from "vue"
 import Icon from "../icons/Icon.vue"
 import PanelPieces from "../panels/PanelPieces.vue"
 import IdleNote from "./IdleNote.vue"
+import ScriptCodeToggle from "./ScriptCodeToggle.vue"
 import PanelSummaryActions from "./PanelSummaryActions.vue"
 import { argsText } from "../../domain/panels"
 import { originsOf, panelHealth } from "../../domain/panelBuilder"
@@ -75,6 +76,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
     <div v-if="previewing" class="min-h-12 rounded-[var(--radius-md)] bg-surface-raised p-3" :aria-busy="!view" data-test="panel-row-preview">
       <PanelPieces v-if="view" :pieces="view.pieces" />
     </div>
+    <ScriptCodeToggle v-if="previewing" :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" class="px-3" />
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
       <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
@@ -89,6 +91,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
     <div class="min-h-12" :aria-busy="!view">
       <PanelPieces v-if="view" :pieces="view.pieces" />
     </div>
+    <ScriptCodeToggle :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" />
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
       <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
