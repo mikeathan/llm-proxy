@@ -163,7 +163,7 @@ func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
 	for _, h := range it.More {
 		note += h.Note
 	}
-	if !strings.Contains(note, "no internet") {
+	if !strings.Contains(note, "no history, internet") {
 		t.Errorf("the limit is said in a fixed line: %+v", it.More)
 	}
 	for _, say := range says(it.More) {
@@ -233,7 +233,7 @@ func TestBuildArea_ScriptExamplesFollowTheOwnersReads(t *testing.T) {
 			t.Errorf("an example a script cannot answer, or not asking for a script: %q", say)
 		}
 	}
-	if !strings.Contains(it.More[len(it.More)-1].Note, "no earlier answers or history") {
+	if !strings.Contains(it.More[len(it.More)-1].Note, "no history, internet, files or secrets") {
 		t.Errorf("the limit is said beside the last example: %+v", it.More)
 	}
 }

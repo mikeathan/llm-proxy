@@ -156,3 +156,18 @@ func TestScriptsPanel_TheDraftIsSavedAsItIsAndThenDrawsTheScriptsRows(t *testing
 		t.Errorf("%v %s", err, raw)
 	}
 }
+
+func TestScriptPanel_ASizeOrDurationKeyIsDrawnWithTheSharedUnitFormatter(t *testing.T) {
+	p, why := drawn(t, `[{"name":"Main database","size_bytes":903300000},{"name":"Log files","size_bytes":884528}]`)
+	if why != "" || len(p.Pieces) != 1 {
+		t.Fatalf("%q %+v", why, p)
+	}
+	cols := p.Pieces[0].Columns
+	if len(cols) != 2 || cols[1].Label != "Size" || cols[1].Unit != "bytes" || cols[0].Unit != "" {
+		t.Errorf("%+v", cols)
+	}
+	r, why := drawn(t, `{"total_seconds":5340,"count":3}`)
+	if why != "" || len(r.Pieces) != 2 || r.Pieces[0].Unit != "seconds" || r.Pieces[1].Unit != "" {
+		t.Errorf("%q %+v", why, r.Pieces)
+	}
+}

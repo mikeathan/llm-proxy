@@ -68,11 +68,15 @@ func CleanHint(h string) string {
 	return h
 }
 
+// unitRule is in the user text of every try: a size or a duration is printed as a plain number, so the panel that draws the answer writes it the one
+// way every other panel does (4.7 GB, 1h 29m) and a script never formats one itself. The system text is unchanged.
+const unitRule = "Print a size as a plain number of bytes in a key whose name ends in _bytes, and a duration as a plain number of seconds in a key whose name ends in _seconds. Never format either as text (no \"MB\", no rounding): the panel shows the unit."
+
 // BuildPromptFor is BuildPrompt with what the owner wrote about the read the data comes from (its description and the places it picks values from),
 // which tells the builder where a value the request needs lives. The system text is the measured one, unchanged; no value of the data is sent.
 func BuildPromptFor(request, hint, shape string) (system, user string) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Request: %s\n\n", request)
+	fmt.Fprintf(&b, "Request: %s\n\n%s\n\n", request, unitRule)
 	if hint = CleanHint(hint); hint != "" {
 		fmt.Fprintf(&b, "The owner describes this data: %s\n\n", hint)
 	}

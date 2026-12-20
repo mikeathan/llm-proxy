@@ -64,7 +64,7 @@ func listPieces(sc savedScript, list []any, raw json.RawMessage, piece func(pane
 		}
 		pc := piece(panels.KindTable, sc.Title, "")
 		for _, k := range keys {
-			pc.Columns = append(pc.Columns, panels.Column{Label: heading(k), Path: k})
+			pc.Columns = append(pc.Columns, panels.Column{Label: heading(k), Path: k, Unit: keyUnit(k)})
 		}
 		return []panels.Piece{pc}
 	case string, float64, bool:
@@ -80,9 +80,26 @@ func recordPieces(raw json.RawMessage, record map[string]any, piece func(panels.
 		if _, isNumber := record[k].(float64); isNumber {
 			kind = panels.KindNumber
 		}
-		pieces = append(pieces, piece(kind, heading(k), k))
+		pc := piece(kind, heading(k), k)
+		if kind == panels.KindNumber {
+			pc.Unit = keyUnit(k)
+		}
+		pieces = append(pieces, pc)
 	}
 	return pieces
+}
+
+// keyUnit is the unit a script's number is in, from the key it was printed under: the builder is told to print a size in bytes under a key ending
+// _bytes and a duration in seconds under one ending _seconds, so the panel draws it with the shared formatter (units.Format) and not as the script wrote it.
+func keyUnit(key string) string {
+	k := strings.ToLower(key)
+	switch {
+	case k == "bytes" || strings.HasSuffix(k, "_bytes"):
+		return "bytes"
+	case k == "seconds" || strings.HasSuffix(k, "_seconds"):
+		return "seconds"
+	}
+	return ""
 }
 
 // plainKeys are the keys of a record that hold a text, number or true/false and that a path can name, in the order the script wrote them (a decoded
@@ -141,6 +158,12 @@ func orderedKeys(raw json.RawMessage) []string {
 
 // heading is a key as a person reads it: "play_count" is "Play count".
 func heading(key string) string {
+	// The unit is drawn with the value (keyUnit), so "size_bytes" is headed "Size".
+	for _, unit := range []string{"_bytes", "_seconds"} {
+		if t := strings.TrimSuffix(key, unit); t != "" && t != key {
+			key = t
+		}
+	}
 	words := strings.TrimSpace(strings.NewReplacer("_", " ", "-", " ").Replace(key))
 	r, size := utf8.DecodeRuneInString(words)
 	if size == 0 {

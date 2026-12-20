@@ -8,6 +8,7 @@ import { usePinnedSessions } from '../../../composables/assistant/usePinnedSessi
 import BaseButton from '../../common/buttons/BaseButton.vue'
 import MicroLabel from '../../common/display/MicroLabel.vue'
 import StatusTag from '../../common/display/StatusTag.vue'
+import { isBuilding } from '../../../utils/assistant/buildingSessions'
 import SearchInput from '../../common/forms/SearchInput.vue'
 import Icon from '../../icons/Icon.vue'
 import WorkspaceSwitcher from '../../layout/WorkspaceSwitcher.vue'
@@ -164,6 +165,7 @@ function rowAction(action: () => void) {
                 </span>
                 <span class="flex items-center gap-2">
                   <StatusTag v-if="session.running" state="running" label="Running" />
+                  <StatusTag v-else-if="isBuilding(session.id)" state="running" label="Building" />
                   <StatusTag v-else-if="session.failed" state="error" label="Failed" />
                   <time
                     v-if="session.updated_at"
