@@ -1,3 +1,4 @@
+import type { McpSavedRead } from './mcp'
 /** The Agents · Tools extras (ADR-0110): the trust check's findings, the change ledger, idle items and value watches. */
 
 /** One thing the trust check found, in fixed words: a warning is worth reading before saving, a note is for information. */
@@ -188,4 +189,14 @@ export interface ScriptTarget {
   at: number
   /** The key of the card that took it; no other card does. */
   claimedBy?: string
+}
+
+/** An MCP read the assistant drafted, as the chat keeps it: the server and the exact call (tool and arguments) the owner would approve by saving, whose chat it belongs to, and whether it was saved. */
+export interface McpReadDraftCard {
+  key: string
+  conversationId: string
+  workspace_id: string
+  server: string
+  read: McpSavedRead
+  saved?: boolean
 }

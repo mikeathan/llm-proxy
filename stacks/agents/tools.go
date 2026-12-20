@@ -63,6 +63,9 @@ func offerBuilders(out []stacksdk.DynamicTool, t *toolsState, set settings) []st
 	if scriptable(t, set) && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposeScriptTool())
 	}
+	if mcpReadable(t, set) && len(out) < stacksdk.MaxDynamicTools {
+		out = append(out, proposeMCPReadTool())
+	}
 	return out
 }
 
@@ -329,7 +332,7 @@ var _ panels.Caller = stackCaller{}
 
 // isDraftTool reports whether name is one of the tools that drafts something for the owner and saves nothing, other than propose_source.
 func isDraftTool(name string) bool {
-	return name == ProposePanelTool || name == ProposeBoardTool || name == ProposeWatchTool
+	return name == ProposePanelTool || name == ProposeBoardTool || name == ProposeWatchTool || name == ProposeMCPReadTool
 }
 
 // callDraft runs propose_panel, propose_board or propose_watch. A draft tool of a module that is off is refused in words.
@@ -343,6 +346,8 @@ func (s *Stack) callDraft(ctx context.Context, t *toolsState, set settings, name
 			return s.proposeBoard(ctx, t, set, args), nil
 		}
 		return s.proposePanel(ctx, t, set, args), nil
+	case ProposeMCPReadTool:
+		return s.proposeMCPRead(ctx, t, set, args), nil
 	}
 	return s.proposeWatch(ctx, t, set, args), nil
 }

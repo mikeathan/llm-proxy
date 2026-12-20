@@ -1130,6 +1130,9 @@ const (
 	ProposeBoardTool  = "propose_board"
 	// ProposeScriptTool starts the build of a script over one source's answer (ADR-0152); it takes the owner's words and never code.
 	ProposeScriptTool = "propose_script_source"
+	// ProposeMCPReadTool drafts a saved read of an MCP server set to Allow: one tool with its arguments fixed, which the owner saves with a step-up
+	// (ADR-0154 amended), so a script can be built over it. It saves nothing.
+	ProposeMCPReadTool = "propose_mcp_read"
 )
 
 // DraftFixRule is the one rule for when the model drafts a fix with a draft tool (ADR-0106): when what the owner saved cannot answer, it drafts in the

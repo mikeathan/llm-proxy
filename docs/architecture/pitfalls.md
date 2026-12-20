@@ -189,3 +189,5 @@ Block only explicit path operands — leave env-driven resolution (`HOME=.../.sa
 
 98. **A kept-alive view never runs its setup again, so a value read once when it mounts misses what another page writes later.** The workspace view (and the chat in it) is kept alive (`App.vue` `keepAliveNames`, `keepAlive` route meta), so `ref(peekDraft(...))` ran on the first visit only: a message another page staged for the chat ("Change it" on a saved script) was never seen. Staging is a reactive store the chat watches (`useComposerDraft.ts` `stagedDrafts`, `AssistantChat.vue`), taken once. Test the already-mounted case, not only a fresh mount (`AssistantChat.component.test.ts`, "a chat that is already open").
 
+99. **A dynamic tool's description is cut silently at 1024 bytes, from the end.** `stacksdk.CleanText(desc, stacksdk.MaxDynamicToolDescription)` drops what does not fit, and the tail of these descriptions is the rule that matters (`stacksdk.DraftFixRule`). Add a sentence to `proposeScriptDescription` or `proposeMCPReadDescription` only after shortening another, and run `TestDraftToolDescriptionsAreNotCutOffTheirClosingRule` (`stacks/agents/desc_len_test.go`).
+

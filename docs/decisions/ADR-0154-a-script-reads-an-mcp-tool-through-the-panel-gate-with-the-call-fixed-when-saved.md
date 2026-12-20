@@ -51,6 +51,25 @@ We will let a script read an MCP tool through the **panel gate, unchanged**, and
    measurement. If the server is no longer enabled and on Allow, its scripts leave `scriptTools` and the capabilities menu, as a disabled HTTP source's do.
 6. `propose_script_source` accepts an MCP server's name only when it holds at least one such read, and lists them in its refusal.
 
+## Amendment 2026-12-20: the assistant drafts the read; the owner saves it
+Accepted the same day by the owner ("no go on with the work", after the problem below was shown to them).
+
+**Problem, live on vertex.** Decision 1 left the owner to type a tool's arguments in the read editor. nodeherder's `query_device` needs a
+`target_name` and `metrics` whose only source is the guide text the server publishes (device names, exact metric names); its `inputSchema` has no
+enums, so a form built from the schema could not offer them either. The owner would have to know the properties of the MCP server, so no script
+could be built over any tool with required arguments, and the saved-read work was unusable for nodeherder's data.
+
+**Amendment.** A model may *propose* a read's arguments **at save time**: the tool `propose_mcp_read` (`stacks/agents/propose_mcp_read.go`) takes a
+server, a name, a tool and its arguments, calls the tool once, and hands the chat a card; nothing is saved. The owner saves it with the existing
+step-up `PUT /admin/api/mcp/servers`, which is the approval of those exact arguments, as for a panel (ADR-0150). At build and run time the
+arguments stay fixed and the model supplies none (Decision 1 otherwise unchanged).
+- The tool is offered only while an MCP server is on Allow, scripts run on the host and sources are on, so a draft always leads to a script.
+- The draft's call is an ordinary call of an Allow tool, which a chat can already make; it adds no new exposure.
+- The model is shown the answer (fitted, as for any read) and, on a refusal, the server's own words, cleaned and cut; both are untrusted server text
+  that reaches the model as every MCP result already does. The step-up save is the gate, not the text.
+- `propose_script_source` never guesses an MCP read: the read is named, and a refusal lists the reads and points at `propose_mcp_read`.
+- No new route, no new trust level, no annotation is read.
+
 ## Consequences
 - A nodeherder query can feed a script without a new rule: the owner's existing Allow and step-up decisions are the approval.
 - An Allow server's tool whose description lies about side effects is already a risk for panels; this adds no new exposure, but one more repeat
