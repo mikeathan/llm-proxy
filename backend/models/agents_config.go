@@ -41,6 +41,8 @@ type ScriptSetting struct {
 	Read       string `yaml:"read" json:"read"`
 	Code       string `yaml:"code" json:"code"`
 	Paths      any    `yaml:"paths,omitempty" json:"paths"`
+	// Off says the owner switched the script off: it runs nothing until switched on.
+	Off bool `yaml:"off,omitempty" json:"off,omitempty"`
 }
 
 // ValueWatchSetting is one value watch as the Agents stack keeps it: which read and picked value, the line and how often.

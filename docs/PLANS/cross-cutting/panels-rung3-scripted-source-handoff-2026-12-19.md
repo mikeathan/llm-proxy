@@ -28,7 +28,7 @@ evidence: Built and gated 2026-12-18 on branch feature/rung3-scripted-sources (P
 
 ## Left to build
 - A "Use in a panel" button on the card (today it says to ask the assistant); the dry-run result is JSON text, not drawn in its piece kind.
-- Disable and edit for scripts; a change-ledger entry and Undo (the ledger is typed for sources and panels).
+- ~~Disable and edit for scripts; a change-ledger entry and Undo~~ Done 2026-12-20 (switch off/on, rename, ledger + Undo; ADR-0152 item 5). Replacing a script's code in place (a rebuild that keeps the id) is built too, from the card: see the script-card handoff.
 - A Models-page builder role (R2); the looser-wording D0 run.
 - Rung 4 (interactive widgets) stays not approved.
 

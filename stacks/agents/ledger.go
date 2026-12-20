@@ -32,6 +32,7 @@ const (
 
 	ledgerSources = "http_sources"
 	ledgerPanels  = "panels"
+	ledgerScripts = "scripts"
 )
 
 // change is one entry. Before and After hold the item as saved, with a source's sealed sign-in value taken out: the ledger never holds a key,
@@ -173,6 +174,8 @@ func newChange(key, name, action string, before, after any, now time.Time) chang
 func sourceName(s sources.Source) string    { return s.Name }
 func panelName(p panels.Panel) string       { return p.ID }
 func keepPanel(p panels.Panel) panels.Panel { return p }
+func scriptID(sc savedScript) string        { return sc.ID }
+func keepScript(sc savedScript) savedScript { return sc }
 
 // recordSources and recordPanels note a save the owner just made, when it changed something.
 func (s *Stack) recordSources(before, after []sources.Source) {
@@ -181,6 +184,10 @@ func (s *Stack) recordSources(before, after []sources.Source) {
 
 func (s *Stack) recordPanels(before, after []panels.Panel) {
 	s.led.append(diffChanges(ledgerPanels, before, after, panelName, keepPanel, s.now()))
+}
+
+func (s *Stack) recordScripts(before, after []savedScript) {
+	s.led.append(diffChanges(ledgerScripts, before, after, scriptID, keepScript, s.now()))
 }
 
 // changeView is an entry as the screen shows it: no item, only what happened. Undoable is true for the latest change of its item.
@@ -193,8 +200,11 @@ type changeView struct {
 }
 
 func kindOf(key string) string {
-	if key == ledgerPanels {
+	switch key {
+	case ledgerPanels:
 		return "panel"
+	case ledgerScripts:
+		return "script"
 	}
 	return "source"
 }
@@ -303,6 +313,8 @@ func (s *Stack) reverse(ctx context.Context, t *toolsState, c change) (string, e
 		return s.undoSource(ctx, t, c)
 	case ledgerPanels:
 		return "", s.undoPanel(ctx, t, c)
+	case ledgerScripts:
+		return "", s.undoScript(ctx, c)
 	}
 	return "", errUndoUnknown
 }
@@ -311,6 +323,8 @@ var (
 	errUndoUnknown  = errors.New("that change cannot be undone")
 	errChangedSince = errors.New("it was changed after that, so the older copy would overwrite newer work: change it by hand")
 	errUndoSave     = errors.New("failed to save")
+	// errScriptCannotReturn is the one reason a removed script does not come back: its source is not on, or the list is full.
+	errScriptCannotReturn = errors.New("the script's source is not on, or the scripts are full: switch the source on or remove a script first")
 )
 
 func undoFailure(err error) stacksdk.Response {
@@ -391,6 +405,42 @@ func placeSource(next []sources.Source, at int, s sources.Source) ([]sources.Sou
 // the rule a normal edit follows (keptOrNewSecret).
 func keepsKey(cur, before sources.Source) bool {
 	return cur.Auth.Kind == before.Auth.Kind && cur.Auth.Header == before.Auth.Header && sameHost(cur.URL, before.URL)
+}
+
+// undoScript puts a script back as an entry left it. A removed script comes back from its own copy in the entry (code and shape included), takes its
+// place off the shelf of removed ones, and is refused when its source is gone or the list is full, as a restore is. It uses persistScripts directly,
+// since it ends the entry it reverses instead of adding one.
+func (s *Stack) undoScript(ctx context.Context, c change) error {
+	set := s.w.settings(ctx)
+	at := slices.IndexFunc(set.Scripts, func(o savedScript) bool { return o.ID == c.Name })
+	if err := checkLeft(at >= 0, func() bool { return sameKept(set.Scripts[at], c.After) }, c.Action); err != nil {
+		return err
+	}
+	next, shelf := slices.Clone(set.Scripts), set.RemovedScripts
+	switch c.Action {
+	case actionAdded:
+		// An undone save is a removal: the code goes on the shelf, so it is not lost with the ledger entry.
+		shelf = shelve(shelf, next[at])
+		next = slices.Delete(next, at, at+1)
+	default:
+		var before savedScript
+		if err := json.Unmarshal(c.Before, &before); err != nil {
+			return errUndoUnknown
+		}
+		if at >= 0 {
+			next[at] = before
+		} else {
+			if _, refusal := checkScriptSave(set, scriptSave{Source: before.Source, Read: before.Read, Only: before.only()}); refusal != nil {
+				return errScriptCannotReturn
+			}
+			next = append(next, before)
+			shelf = slices.DeleteFunc(slices.Clone(shelf), func(o savedScript) bool { return o.ID == before.ID })
+		}
+	}
+	if err := s.persistScripts(ctx, next, shelf); err != nil {
+		return errUndoSave
+	}
+	return nil
 }
 
 func (s *Stack) undoPanel(ctx context.Context, t *toolsState, c change) error {

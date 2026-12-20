@@ -156,7 +156,7 @@ describe('AgentPanels', () => {
   it('folds what was removed under one line with its count, each row naming when, with Restore', async () => {
     const { ChangesService } = await import('../../../services/agents/housekeepingService')
     const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
-    vi.mocked(ChangesService.list).mockResolvedValueOnce({ changes: Array.from({ length: 7 }, (_, i) => ({ at: at(i + 1), kind: 'panel' as const, name: `old-${i}`, action: 'removed' as const, undoable: true })) })
+    vi.mocked(ChangesService.list).mockResolvedValue({ changes: Array.from({ length: 7 }, (_, i) => ({ at: at(i + 1), kind: 'panel' as const, name: `old-${i}`, action: 'removed' as const, undoable: true })) })
     const { w } = await mountPage()
     const box = w.get('[data-test="removed-items"]')
     expect(box.attributes('open')).toBeUndefined()

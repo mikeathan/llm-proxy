@@ -4,6 +4,7 @@ import { ref, shallowRef } from 'vue'
 import { memoryStorage } from '../../../helpers/memoryStorage'
 import type { RunEnd, SessionBrief } from '../../../../types/assistant'
 import { AssistantService } from '../../../../services/assistant/assistantService'
+import { stageDraft } from '../../../../composables/assistant/useComposerDraft'
 
 const a = {
   loading: ref(false),
@@ -35,6 +36,7 @@ const a = {
   dismissScriptDraft: vi.fn(),
   markScriptDraftAdded: vi.fn(),
   markScriptDraftPlaced: vi.fn(),
+  markScriptDraftReplaced: vi.fn(),
   sourceDraftCards: ref<unknown[]>([]),
   dismissSourceDraft: vi.fn(),
   thinking: ref(false),
@@ -295,6 +297,31 @@ describe('AssistantChat', () => {
     await pick()
     await send()
     expect(a.sendMessage).toHaveBeenLastCalledWith('ws', sentence, { model: '', profile: '' })
+  })
+
+  // "Change it" on a saved script leaves a message for the workspace's chat. The workspace view is kept alive, so the chat is usually already mounted.
+  it('puts a message left by another page in the box of a chat that is already open, after what is typed, and sends it with its tool', async () => {
+    const { w } = mountChat()
+    await flushPromises()
+    await w.get('textarea').setValue('half written')
+    stageDraft('ws', 'Build a script over my router source: sum. Change it so that ', 'propose_script_source')
+    await flushPromises()
+    const box = (w.get('textarea').element as HTMLTextAreaElement).value
+    expect(box).toBe('half written\nBuild a script over my router source: sum. Change it so that ')
+    await w.get('textarea').setValue(`${box}it ranks them`)
+    await w.get('textarea').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(a.sendMessage).toHaveBeenLastCalledWith('ws', expect.stringContaining('Change it so that it ranks them'), { model: '', profile: '', toolHint: 'propose_script_source' })
+  })
+
+  it('ignores a message left for another workspace and sends nothing by itself', async () => {
+    a.sendMessage.mockClear()
+    const { w } = mountChat()
+    await flushPromises()
+    stageDraft('elsewhere', 'for someone else', 'propose_script_source')
+    await flushPromises()
+    expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('')
+    expect(a.sendMessage).not.toHaveBeenCalled()
   })
 
   it('retries a failed turn on the model chosen there, for this message only, and leaves the picker alone', async () => {

@@ -33,8 +33,12 @@ const (
 	// RouteScriptsBuild reads a build by the id in the query; RouteScriptsBuildCancel stops it (the id in the body).
 	RouteScriptsBuild       = "/admin/api/scripts/build"
 	RouteScriptsBuildCancel = "/admin/api/scripts/build/cancel"
+	// RouteScriptsUpdate switches a script off or on and renames it (the id in the body). The id never changes, so a panel keeps reading it.
+	RouteScriptsUpdate = "/admin/api/scripts/update"
 	// RouteScriptsRestore puts a removed script back (the id in the body), from the shelf the last few removed ones are kept on.
 	RouteScriptsRestore = "/admin/api/scripts/restore"
+	// CodePanelsBlank is the problem code of a replace refused because a saved panel would show nothing from the new code (Force overrides it).
+	CodePanelsBlank = "panels_blank"
 	// MaxScripts bounds what is saved: every one is a tool a panel may name.
 	MaxScripts = 12
 	// MaxRemovedScripts bounds the shelf of removed scripts a chat card can add back.
@@ -55,6 +59,8 @@ type savedScript struct {
 	Read       string          `json:"read"`
 	Code       string          `json:"code"`
 	Paths      json.RawMessage `json:"paths"`
+	// Off says the owner switched it off: it runs nothing, a panel on it shows that, and a new panel is not offered it.
+	Off bool `json:"off,omitempty"`
 }
 
 // SourceMCP is the source kind of a script over a saved read of an MCP server (ADR-0154).
@@ -62,8 +68,16 @@ const SourceMCP = "mcp"
 
 func (sc savedScript) fromMCP() bool { return sc.SourceKind == SourceMCP }
 
+// only is the scriptSave.Only that keeps a save, restore or undo to the kind this script was made over.
+func (sc savedScript) only() string {
+	if sc.fromMCP() {
+		return SourceMCP
+	}
+	return "http"
+}
+
 func viewOfScript(sc savedScript) scriptView {
-	return scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, SourceKind: sc.SourceKind, Read: sc.Read, Code: sc.Code, Tool: sc.toolName()}
+	return scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, SourceKind: sc.SourceKind, Read: sc.Read, Code: sc.Code, Tool: sc.toolName(), Off: sc.Off}
 }
 
 func (sc savedScript) toolName() string { return ScriptToolPrefix + sc.ID }
@@ -72,6 +86,7 @@ const (
 	rebuildAdvice = " Ask the assistant to rebuild this script."
 	scriptsOff    = "scripts are not available on this computer"
 	noBuild       = "this build is no longer kept: ask again"
+	scriptIsOff   = "this script is switched off: switch it on in Panels"
 )
 
 const proposeScriptDescription = "Build a script that reshapes or computes from one saved source's JSON answer, an HTTP source's read or an MCP server's saved read (sum by key, percent change, join two lists, convert units, " +
@@ -93,7 +108,7 @@ func proposeScriptTool() stacksdk.DynamicTool {
 
 // scriptable says whether a script could be built now: the host runs scripts and either an enabled HTTP source or an MCP server's saved read is listed.
 func scriptable(t *toolsState, set settings) bool {
-	if t == nil || t.host.Script == nil || len(set.Scripts) >= MaxScripts {
+	if t == nil || t.host.Script == nil {
 		return false
 	}
 	hasHTTP := !set.SourcesOff && slices.ContainsFunc(set.Sources, func(src sources.Source) bool { return src.Enabled && src.Validate() == nil })
@@ -126,7 +141,7 @@ func scriptableNames(set settings) string {
 func scriptTools(set settings) []stacksdk.DynamicTool {
 	var out []stacksdk.DynamicTool
 	for _, sc := range set.Scripts {
-		if !scriptSourceOn(set, sc) {
+		if sc.Off || !scriptSourceOn(set, sc) {
 			continue
 		}
 		out = append(out, stacksdk.DynamicTool{
@@ -413,9 +428,6 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 	if t.host.Script == nil {
 		return refuse("%s", scriptsOff)
 	}
-	if len(set.Scripts) >= MaxScripts {
-		return refuse("at most %d scripts can be saved: the owner removes one first", MaxScripts)
-	}
 	kind, source, rd, in, refused := s.proposeTarget(ctx, t, set, d)
 	if refused != nil {
 		return *refused
@@ -434,6 +446,10 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 	}
 	text := "A script is still being built for that request. It takes a few minutes, may fail, and runs without internet, files or secrets. The owner follows it on the card and adds it there; " +
 		"nothing is saved yet, and you cannot see or change its code. Tell the owner only that it is being built and the card will show how it went; never say it is ready, done or saved. Do not write code yourself."
+	if len(set.Scripts) >= MaxScripts {
+		// The owner can still use the build, as a replacement of a saved script; the card says so.
+		text += " The owner's scripts are full, so the card will offer only to replace one of them."
+	}
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
 }
 
@@ -448,6 +464,9 @@ func (s *Stack) proposeTarget(ctx context.Context, t *toolsState, set settings, 
 		rd, found := src.ReadNamed(d.Read)
 		if !found {
 			return fail(noSuchRead(src.Name, src.Reads, d.Read))
+		}
+		if full := listFullFor(set, src.Name, ""); full != nil {
+			return fail(*full)
 		}
 		in, refusal := s.scriptShape(ctx, t, set, src, rd)
 		if refusal != nil {
@@ -464,11 +483,24 @@ func (s *Stack) proposeTarget(ctx context.Context, t *toolsState, set settings, 
 	if !found {
 		return fail(noSuchRead(d.Source, reads, d.Read))
 	}
+	if full := listFullFor(set, d.Source, SourceMCP); full != nil {
+		return fail(*full)
+	}
 	in, refusal := s.mcpScriptShape(ctx, t, set, d.Source, rd)
 	if refusal != nil {
 		return fail(*refusal)
 	}
 	return SourceMCP, d.Source, rd, in, nil
+}
+
+// listFullFor refuses a build when the saved list is full and none of its scripts reads this source: the card then offers only to replace a script
+// over this source, so a build that could not be saved is refused now, not after minutes of the model.
+func listFullFor(set settings, source, kind string) *stacksdk.ToolResult {
+	if len(set.Scripts) < MaxScripts || slices.ContainsFunc(set.Scripts, func(sc savedScript) bool { return sc.Source == source && sc.SourceKind == kind }) {
+		return nil
+	}
+	res := refuse("the owner's %d scripts are full and none reads %s, so a new one could not be saved: the owner removes one first", MaxScripts, source)
+	return &res
 }
 
 // noSuchRead refuses a read the source does not have, naming the ones it has with what each holds, so a model that left the read out of a source with
@@ -497,6 +529,7 @@ type scriptView struct {
 	Read       string `json:"read"`
 	Code       string `json:"code"`
 	Tool       string `json:"tool"`
+	Off        bool   `json:"off,omitempty"`
 	// Gone says the source is not listed or not on now, so a panel on the script shows a problem.
 	Gone bool `json:"gone,omitempty"`
 	// LastRun is when it last ran since the stack started; Problem is the core's sentence for a failed run, empty for a good one.
@@ -520,6 +553,8 @@ func (s *Stack) handleScripts(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.scriptsBuild
 	case http.MethodPost + " " + RouteScriptsBuildCancel:
 		fn = s.scriptsCancel
+	case http.MethodPost + " " + RouteScriptsUpdate:
+		fn = s.scriptsUpdate
 	case http.MethodPost + " " + RouteScriptsRestore:
 		fn = s.scriptsRestore
 	case http.MethodPost + " " + RouteScriptsPanel:
@@ -592,6 +627,10 @@ type scriptSave struct {
 	Read   string `json:"read"`
 	// Only limits what the source may be: "http" or "mcp"; empty takes an HTTP source first, then an MCP server's saved read. Not read from the request.
 	Only string `json:"-"`
+	// Replaces is the id of a saved script this build takes the place of: the id, the switch and (unless Title is given) the name stay, so panels
+	// keep reading it. The owner picks it on the card; the model never names it. Force replaces even when a panel would show nothing from the new code.
+	Replaces string `json:"replaces,omitempty"`
+	Force    bool   `json:"force,omitempty"`
 }
 
 // scriptsSave stores a ready build as a script. Everything is checked before the build is taken, because a taken build is gone.
@@ -599,6 +638,9 @@ func (s *Stack) scriptsSave(ctx context.Context, t *toolsState, req stacksdk.Req
 	var b scriptSave
 	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.Build == "" {
 		return failure(http.StatusBadRequest, "the request must be a JSON object with the build and a title")
+	}
+	if b.Replaces != "" {
+		return s.scriptsReplace(ctx, t, b)
 	}
 	title := strings.TrimSpace(stacksdk.CleanText(b.Title, maxScriptTitle))
 	if title == "" {
@@ -619,12 +661,89 @@ func (s *Stack) scriptsSave(ctx context.Context, t *toolsState, req stacksdk.Req
 		return failure(http.StatusInternalServerError, "the script could not be taken")
 	}
 	sc := savedScript{ID: freeScriptID(title, set.Scripts), Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths}
-	if err := s.persistScripts(ctx, append(slices.Clone(set.Scripts), sc), set.RemovedScripts); err != nil {
+	if err := s.saveScripts(ctx, set, append(slices.Clone(set.Scripts), sc), set.RemovedScripts); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the script: ask for it again")
 	}
 	resp := ok(viewOfScript(sc))
 	resp.Status = http.StatusCreated
 	return resp
+}
+
+// scriptsReplace puts a ready build in place of a saved script, keeping its id so every panel on it keeps reading it. Everything is checked before the
+// build is taken (a taken build is gone): the script is still saved, the build is ready, and no panel on the script would show nothing from the new
+// code unless the owner forced it.
+func (s *Stack) scriptsReplace(ctx context.Context, t *toolsState, b scriptSave) stacksdk.Response {
+	s.mcpMu.Lock()
+	defer s.mcpMu.Unlock()
+	set := s.w.settings(ctx)
+	at := slices.IndexFunc(set.Scripts, func(sc savedScript) bool { return sc.ID == b.Replaces })
+	if at < 0 {
+		return failure(http.StatusNotFound, "the script to replace is no longer saved: add this one as a new script")
+	}
+	target, refusal := checkScriptSave(set, b)
+	if refusal != nil {
+		return *refusal
+	}
+	view, err := t.host.Script.Build(ctx, b.Build)
+	if err != nil {
+		// Only a build the core no longer holds closes the card; any other failure is a blip the owner can press again after.
+		if stacksdk.CodeOf(err) == stacksdk.CodeNotFound {
+			return failure(http.StatusNotFound, noBuild)
+		}
+		return failure(http.StatusServiceUnavailable, "the build could not be read just now: try again")
+	}
+	if view.State != "ready" {
+		return failure(http.StatusConflict, "the build is not ready yet")
+	}
+	old := set.Scripts[at]
+	if blank := s.panelsLeftBlank(ctx, set.Panels, old.toolName(), view.Result); len(blank) > 0 && !b.Force {
+		body, _ := json.Marshal(map[string]any{"error": "panels on this script would show nothing from the new one: " + strings.Join(blank, ", "), "code": CodePanelsBlank, "detail": strings.Join(blank, ", "), "panels": blank})
+		return stacksdk.Response{Status: http.StatusConflict, ContentType: "application/json", Body: append(body, '\n')}
+	}
+	draft, err := t.host.Script.TakeBuild(ctx, b.Build)
+	if err != nil {
+		if stacksdk.CodeOf(err) == stacksdk.CodeNotFound {
+			return failure(http.StatusNotFound, noBuild)
+		}
+		return failure(http.StatusInternalServerError, "the script could not be taken")
+	}
+	title := old.Title
+	if given := strings.TrimSpace(stacksdk.CleanText(b.Title, maxScriptTitle)); given != "" {
+		title = given
+	}
+	next := slices.Clone(set.Scripts)
+	next[at] = savedScript{ID: old.ID, Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Off: old.Off}
+	if err := s.saveScripts(ctx, set, next, set.RemovedScripts); err != nil {
+		return failure(http.StatusInternalServerError, "failed to save the script: ask for it again")
+	}
+	t.scriptRuns.Delete(old.ID)
+	sc := next[at]
+	return ok(viewOfScript(sc))
+}
+
+// panelsLeftBlank names the saved panels with a piece on the script whose path finds nothing in the new answer: each such piece is resolved with
+// the same code a card is drawn by, over the build's own dry-run result, and the pieces of other tools are left out.
+func (s *Stack) panelsLeftBlank(ctx context.Context, list []panels.Panel, tool string, result json.RawMessage) []string {
+	var names []string
+	for _, p := range list {
+		mine := slices.DeleteFunc(slices.Clone(p.Pieces), func(pc panels.Piece) bool { return pc.Tool != tool })
+		if len(mine) == 0 {
+			continue
+		}
+		p.Pieces, p.Actions = mine, nil
+		view := panels.Resolve(ctx, p, fixedAnswer{text: string(result)}, s.now())
+		if slices.ContainsFunc(view.Pieces, func(pv panels.PieceView) bool { return pv.Problem != "" }) {
+			names = append(names, p.Title)
+		}
+	}
+	return names
+}
+
+// fixedAnswer is a panels.Caller that answers every read with one text: the dry-run result of a build, so a panel can be tried on it.
+type fixedAnswer struct{ text string }
+
+func (f fixedAnswer) Call(context.Context, string, json.RawMessage) (stacksdk.ToolResult, error) {
+	return stacksdk.ToolResult{Text: f.text}, nil
 }
 
 func (s *Stack) scriptsRemove(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
@@ -641,7 +760,7 @@ func (s *Stack) scriptsRemove(ctx context.Context, t *toolsState, req stacksdk.R
 	if at < 0 {
 		return failure(http.StatusNotFound, "no script with that id")
 	}
-	if err := s.persistScripts(ctx, slices.Delete(slices.Clone(list), at, at+1), shelve(set.RemovedScripts, list[at])); err != nil {
+	if err := s.saveScripts(ctx, set, slices.Delete(slices.Clone(list), at, at+1), shelve(set.RemovedScripts, list[at])); err != nil {
 		return failure(http.StatusInternalServerError, "failed to remove the script")
 	}
 	t.scriptRuns.Delete(id)
@@ -690,20 +809,63 @@ func (s *Stack) scriptsRestore(ctx context.Context, _ *toolsState, req stacksdk.
 		return failure(http.StatusNotFound, "that script is not on the shelf of removed ones")
 	}
 	sc := set.RemovedScripts[at]
-	only := "http"
-	if sc.fromMCP() {
-		only = SourceMCP
-	}
-	if _, refusal := checkScriptSave(set, scriptSave{Source: sc.Source, Read: sc.Read, Only: only}); refusal != nil {
+	if _, refusal := checkScriptSave(set, scriptSave{Source: sc.Source, Read: sc.Read, Only: sc.only()}); refusal != nil {
 		return *refusal
 	}
 	sc.ID = freeScriptID(sc.ID, set.Scripts)
-	if err := s.persistScripts(ctx, append(slices.Clone(set.Scripts), sc), slices.Delete(slices.Clone(set.RemovedScripts), at, at+1)); err != nil {
+	if err := s.saveScripts(ctx, set, append(slices.Clone(set.Scripts), sc), slices.Delete(slices.Clone(set.RemovedScripts), at, at+1)); err != nil {
 		return failure(http.StatusInternalServerError, "failed to add the script back")
 	}
 	resp := ok(viewOfScript(sc))
 	resp.Status = http.StatusCreated
 	return resp
+}
+
+// saveScripts saves the owner's change of the scripts and notes it in the change ledger, so the latest change of a script can be undone.
+func (s *Stack) saveScripts(ctx context.Context, before settings, list, shelf []savedScript) error {
+	if err := s.persistScripts(ctx, list, shelf); err != nil {
+		return err
+	}
+	s.recordScripts(before.Scripts, list)
+	return nil
+}
+
+// scriptUpdate is the body of a switch or a rename: the id, and whichever of off and title the owner changed.
+type scriptUpdate struct {
+	ID    string  `json:"id"`
+	Off   *bool   `json:"off"`
+	Title *string `json:"title"`
+}
+
+// scriptsUpdate switches a script off or on and renames it. Nothing else of a script can change: its code is only ever replaced by a new build.
+func (s *Stack) scriptsUpdate(ctx context.Context, _ *toolsState, req stacksdk.Request) stacksdk.Response {
+	var b scriptUpdate
+	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.ID == "" || (b.Off == nil && b.Title == nil) {
+		return failure(http.StatusBadRequest, "the request must be a JSON object with the script's id and what to change: off, title or both")
+	}
+	s.mcpMu.Lock()
+	defer s.mcpMu.Unlock()
+	set := s.w.settings(ctx)
+	at := slices.IndexFunc(set.Scripts, func(sc savedScript) bool { return sc.ID == b.ID })
+	if at < 0 {
+		return failure(http.StatusNotFound, "no script with that id")
+	}
+	next := slices.Clone(set.Scripts)
+	if b.Title != nil {
+		title := strings.TrimSpace(stacksdk.CleanText(*b.Title, maxScriptTitle))
+		if title == "" {
+			return failure(http.StatusBadRequest, "the script needs a title")
+		}
+		next[at].Title = title
+	}
+	if b.Off != nil {
+		next[at].Off = *b.Off
+	}
+	if err := s.saveScripts(ctx, set, next, set.RemovedScripts); err != nil {
+		return failure(http.StatusInternalServerError, "failed to save the script")
+	}
+	sc := next[at]
+	return ok(viewOfScript(sc))
 }
 
 func (s *Stack) persistScripts(ctx context.Context, list, shelf []savedScript) error {
@@ -763,18 +925,14 @@ func checkScriptSave(set settings, b scriptSave) (scriptTarget, *stacksdk.Respon
 		r := failure(status, msg)
 		return scriptTarget{}, &r
 	}
-	if len(set.Scripts) >= MaxScripts {
-		return refuse(http.StatusConflict, fmt.Sprintf("at most %d scripts can be saved: remove one first", MaxScripts))
+	if len(set.Scripts) >= MaxScripts && b.Replaces == "" {
+		return refuse(http.StatusConflict, fmt.Sprintf("at most %d scripts can be saved: replace one or remove one first", MaxScripts))
 	}
 	// The same eligibility as a proposal (proposeTarget): an HTTP source that is on, valid and not switched off, else an MCP saved read.
 	src, found := sourceNamed(set, b.Source)
 	httpAsked := found && src.Enabled && b.Only != SourceMCP
 	if httpAsked && !set.SourcesOff && src.Validate() == nil {
-		rd, ok := src.ReadNamed(b.Read)
-		if !ok {
-			return refuse(http.StatusBadRequest, "that source has no read with that name")
-		}
-		return scriptTarget{Source: src.Name, Read: rd.Name}, nil
+		return httpSaveTarget(src, b.Read)
 	}
 	if b.Only != "http" {
 		if rd, ok := readOf(mcpScriptReads(set, b.Source), b.Read); ok {
@@ -785,4 +943,14 @@ func checkScriptSave(set settings, b scriptSave) (scriptTarget, *stacksdk.Respon
 		return refuse(http.StatusConflict, errSourcesOff.Message)
 	}
 	return refuse(http.StatusBadRequest, "no source with that name is on")
+}
+
+// httpSaveTarget is a save over an HTTP source's read, or the refusal that it has no read of that name.
+func httpSaveTarget(src sources.Source, read string) (scriptTarget, *stacksdk.Response) {
+	rd, ok := src.ReadNamed(read)
+	if !ok {
+		r := failure(http.StatusBadRequest, "that source has no read with that name")
+		return scriptTarget{}, &r
+	}
+	return scriptTarget{Source: src.Name, Read: rd.Name}, nil
 }

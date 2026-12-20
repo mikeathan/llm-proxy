@@ -38,8 +38,17 @@ the jail was never tried by a model; it did not stop UDP before 792c9a12.
    step-up. The stack's pinned rule (ADR-0150, `TestStack_ManifestIsValidAndItsPortsArePinned`) gives the passphrase only to what can call an MCP tool
    or choose its arguments, and a script can do neither: it runs jailed, draws nothing, and is read only through a saved panel, whose own save stays
    step-up. The card shows the script on request, the dry-run result on live data and the fixed "no internet, no files, no secrets" chips. A saved
-   script is never offered to a chat (`CallDynamic` refuses it), so a model cannot run one. Saves are not in the change ledger yet (the ledger is typed
-   for sources and panels); removal is a plain delete on the Panels page.
+   script is never offered to a chat (`CallDynamic` refuses it), so a model cannot run one. Amended 2026-12-20: a save, a removal, a restore, a switch and a rename are noted in the change ledger (key `scripts`, kind `script`), and the latest change of a
+   script is undone like a panel's (step-up, refused when the script changed since; a removed script comes back from the ledger's own copy and leaves the shelf).
+   A script can be **switched off** (`off`, `POST /admin/api/scripts/update`, also a rename; the id a panel reads by never changes): it runs nothing, is not offered to a new
+   panel, and a panel already on it shows "this script is switched off". Its code still changes only by a new build. An entry holds two copies of the script (32 KiB cap, `maxChangeBytes`):
+   a script near the 16 KiB code cap is noted but its change has no Undo. An undone save puts the script on the shelf, so its code is not lost with the entry.
+   Amended 2026-12-20 (change a script): a ready build can **replace** a saved script (`POST /admin/api/scripts` with `replaces`, not step-up for the same reason). The owner
+   chooses the target on the build card ("Change it" on the Scripts page only preselects it); the model never names a script, so no tool argument can overwrite one. The id,
+   the switch and (unless renamed) the title stay, so panels keep reading it; request, code, shape, source and read come from the build. Before the build is taken the
+   server checks that the script is still saved, the build is ready, and that no saved piece on the script would show nothing from the build's dry-run result (the panel
+   code's own `Resolve`); otherwise `409` with code `panels_blank` and the panel names, which `force` overrides. A replace adds nothing, so it is allowed with the list full
+   and `propose_script_source` still builds then. The ledger notes it as `changed`; Undo puts the old code back under the same id.
 6. **A script that fails, exceeds a cap or returns an unmappable shape shows a named problem on its piece**; it never shows a stale value as
    current and never guesses a missing key.
 

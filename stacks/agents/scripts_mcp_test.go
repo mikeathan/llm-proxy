@@ -321,3 +321,38 @@ func TestScriptsSave_WithSourcesOffAndNoMCPReadSaysSourcesAreOff(t *testing.T) {
 		t.Fatalf("%d %v", status, out)
 	}
 }
+
+// Changing a saved script (switch off, rename, replace in place) keeps what it is over: an MCP script stays an MCP script, and says so in each answer.
+func TestScriptsChange_AnMCPScriptKeepsItsKindThroughSwitchRenameAndReplace(t *testing.T) {
+	s, fs := startedWithMCPScript(t)
+	if status, out := call(t, s, http.MethodPost, RouteScriptsUpdate, `{"id":"sum","off":true,"title":"Totals"}`); status != http.StatusOK || out["source_kind"] != "mcp" || out["off"] != true {
+		t.Fatalf("switch and rename: %d %v", status, out)
+	}
+	readyBuild(fs, "print(2)", `{"total":9}`)
+	status, out := call(t, s, http.MethodPost, RouteScripts, `{"build":"b1","title":"","source":"files","read":"recs","replaces":"sum"}`)
+	if status != http.StatusOK || out["source_kind"] != "mcp" || out["id"] != "sum" || out["off"] != true || out["code"] != "print(2)" {
+		t.Fatalf("replace keeps the id, the switch and the kind: %d %v", status, out)
+	}
+	if got := s.settingsNow(t.Context()).Scripts[0]; got.SourceKind != "mcp" || got.Source != "files" {
+		t.Errorf("stored: %+v", got)
+	}
+}
+
+// A full list can still take a build over a source a saved script already reads (the card offers only a replacement), MCP included, and refuses one over a
+// source no script reads.
+func TestProposeScript_WithAFullListOnlyAScriptOverTheSameMCPReadIsAccepted(t *testing.T) {
+	s, h, _, _ := startedWithMCPRead(t)
+	var list []string
+	for i := range MaxScripts {
+		src, kind := "other", ""
+		if i == 0 {
+			src, kind = "files", `,"source_kind":"mcp"`
+		}
+		list = append(list, `{"id":"s`+strings.Repeat("x", i)+`","title":"T","source":"`+src+`"`+kind+`,"read":"recs","code":"print(1)"}`)
+	}
+	h.set("scripts", "["+strings.Join(list, ",")+"]")
+	res, _ := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(`{"source":"files","read":"recs","request":"sum"}`))
+	if res.IsError || res.Card.Data == nil {
+		t.Fatalf("a replacement of the script over files is possible: %+v", res)
+	}
+}

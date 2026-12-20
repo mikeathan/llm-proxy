@@ -5,7 +5,7 @@ import { CANVAS_PIN, CANVAS_SAVE } from "../../../constants/canvas";
 import { useSaveCanvas } from "../../../composables/canvas/useSaveCanvas";
 import { useAssistant } from "../../../composables/assistant/useAssistant";
 import { useMessageQueue } from "../../../composables/assistant/useMessageQueue";
-import { peekDraft, stashDraft } from "../../../composables/assistant/useComposerDraft";
+import { peekDraft, stagedDrafts, stashDraft, takeStaged } from "../../../composables/assistant/useComposerDraft";
 import { useMemoryReview } from "../../../composables/memory/useMemoryReview";
 import { useRouter } from "vue-router";
 import { AUTOMATE_FAILED_CHAT } from "../../../constants/capabilities";
@@ -86,7 +86,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, scriptDraftCards, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, scriptDraftCards, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -376,6 +376,12 @@ const confirmDelete = (title: string, message: string) =>
     pickedTool = null;
     return picked && sent.includes(picked.text) ? picked.tool : undefined;
   };
+  // A message another page left for this chat ("Change it" on a saved script) goes in the box like a picked capability line: after any draft already
+  // there, with its tool named for the one send, and never sent by itself. The chat may already be mounted (the workspace view is kept alive).
+  watch(() => stagedDrafts.value[props.workspaceId], () => {
+    const staged = takeStaged(props.workspaceId);
+    if (staged) useCapability(staged.text, staged.tool);
+  }, { immediate: true });
   const CAPABILITIES_COMMAND = /^\/can\s*$/i;
 
   // The one way a written message is acted on: a command is answered by the backend, anything else starts a run. A
@@ -640,7 +646,7 @@ const handleDeleteGroup = async (ids: string[]) => {
       >
         <template #after-turns>
           <div v-if="scriptDraftCards.length" class="flex flex-col gap-2" data-test="script-draft-cards">
-            <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key, $event)" @placed="markScriptDraftPlaced(card.key)" />
+            <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key, $event)" @placed="markScriptDraftPlaced(card.key)" @replaced="markScriptDraftReplaced(card.key, $event)" />
           </div>
         </template>
       </ChatMessages>
