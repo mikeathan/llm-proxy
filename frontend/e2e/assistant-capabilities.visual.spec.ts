@@ -238,7 +238,7 @@ const SCRIPT_LINE = {
     { name: 'nodeherder', kind: 'mcp', say: 'Build a script over the devices read of nodeherder that ' },
   ],
   note: 'Reshapes one source\'s current answer only: no history, internet, files or secrets. Takes a few minutes; add it from its card.',
-  notice: 'cautious (MCP) must be set to Allow and have a saved read first, under Agents, Tools.',
+  notice: 'cautious (MCP) is built over only when set to Allow and given a saved read: both are set under Agents, Tools.',
   fix_to: 'agent_tools',
   more: [
     { say: 'Build a script that ranks the 5 largest by size in the sizes read of jellyfin and shows them as a list' },

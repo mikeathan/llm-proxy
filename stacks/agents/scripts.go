@@ -96,8 +96,8 @@ func scriptable(t *toolsState, set settings) bool {
 	if t == nil || t.host.Script == nil || len(set.Scripts) >= MaxScripts {
 		return false
 	}
-	http := !set.SourcesOff && slices.ContainsFunc(set.Sources, func(src sources.Source) bool { return src.Enabled && src.Validate() == nil })
-	return http || len(mcpScriptServers(set)) > 0
+	hasHTTP := !set.SourcesOff && slices.ContainsFunc(set.Sources, func(src sources.Source) bool { return src.Enabled && src.Validate() == nil })
+	return hasHTTP || len(mcpScriptServers(set)) > 0
 }
 
 // scriptableNames is the sentence naming the sources a script can be built over, for a refusal.
@@ -722,7 +722,7 @@ func (s *Stack) persistScripts(ctx context.Context, list, shelf []savedScript) e
 	}
 	// A core whose settings shape lacks a field drops it without an error (that is how every saved script once vanished): read it back.
 	back := s.w.settings(ctx)
-	if !slices.EqualFunc(back.Scripts, list, func(a, b savedScript) bool { return a.ID == b.ID }) || len(back.RemovedScripts) != len(shelf) {
+	if !slices.EqualFunc(back.Scripts, list, func(a, b savedScript) bool { return a.ID == b.ID && a.SourceKind == b.SourceKind }) || len(back.RemovedScripts) != len(shelf) {
 		return errors.New("the settings did not keep the scripts")
 	}
 	return nil
@@ -766,10 +766,10 @@ func checkScriptSave(set settings, b scriptSave) (scriptTarget, *stacksdk.Respon
 	if len(set.Scripts) >= MaxScripts {
 		return refuse(http.StatusConflict, fmt.Sprintf("at most %d scripts can be saved: remove one first", MaxScripts))
 	}
-	if src, found := sourceNamed(set, b.Source); found && src.Enabled && b.Only != SourceMCP {
-		if set.SourcesOff {
-			return refuse(http.StatusConflict, errSourcesOff.Message)
-		}
+	// The same eligibility as a proposal (proposeTarget): an HTTP source that is on, valid and not switched off, else an MCP saved read.
+	src, found := sourceNamed(set, b.Source)
+	httpAsked := found && src.Enabled && b.Only != SourceMCP
+	if httpAsked && !set.SourcesOff && src.Validate() == nil {
 		rd, ok := src.ReadNamed(b.Read)
 		if !ok {
 			return refuse(http.StatusBadRequest, "that source has no read with that name")
@@ -780,6 +780,9 @@ func checkScriptSave(set settings, b scriptSave) (scriptTarget, *stacksdk.Respon
 		if rd, ok := readOf(mcpScriptReads(set, b.Source), b.Read); ok {
 			return scriptTarget{Kind: SourceMCP, Source: b.Source, Read: rd.Name}, nil
 		}
+	}
+	if httpAsked && set.SourcesOff {
+		return refuse(http.StatusConflict, errSourcesOff.Message)
 	}
 	return refuse(http.StatusBadRequest, "no source with that name is on")
 }

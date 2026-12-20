@@ -282,7 +282,7 @@ func scriptGaps(f Facts) string {
 		parts = append(parts, nameList(save)+" (MCP) needs a saved read to build over: save one under Agents, Tools.")
 	}
 	if len(allow) > 0 {
-		parts = append(parts, nameList(allow)+" (MCP) must be set to Allow and have a saved read first, under Agents, Tools.")
+		parts = append(parts, nameList(allow)+" (MCP) is built over only when set to Allow and given a saved read: both are set under Agents, Tools.")
 	}
 	return strings.Join(parts, " ")
 }

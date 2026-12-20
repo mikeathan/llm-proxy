@@ -296,3 +296,28 @@ func TestServices_NoPanelsMeansNoScriptReads(t *testing.T) {
 		t.Fatalf("a script's answer is read by panels: with them off the menu offers none: %+v", got.ScriptReads)
 	}
 }
+
+// A save is over the same source a proposal is: with HTTP sources off an HTTP source of the same name is not eligible, so a build over the MCP read of
+// that name is saved as the MCP one, not refused as "sources off" and not recorded as HTTP.
+func TestScriptsSave_AnNameBothKindsShareSavesTheKindTheProposalUsed(t *testing.T) {
+	s, h, _, _ := startedWithMCPRead(t)
+	ts, _ := jsonServer(t, scriptBody)
+	if status, out := call(t, s, http.MethodPost, RouteSources, `{"name":"files","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`); status != http.StatusCreated {
+		t.Fatalf("source: %d %v", status, out)
+	}
+	h.set("sources_off", "true")
+	status, out := call(t, s, http.MethodPost, RouteScripts, `{"build":"b1","title":"Sum","source":"files","read":"recs"}`)
+	if status != http.StatusCreated || out["source_kind"] != "mcp" {
+		t.Fatalf("the MCP read is what the proposal was over: %d %v", status, out)
+	}
+}
+
+// With HTTP sources off and no MCP read to fall back on, the owner still hears that sources are off.
+func TestScriptsSave_WithSourcesOffAndNoMCPReadSaysSourcesAreOff(t *testing.T) {
+	s, h, _ := startedWithScript(t)
+	h.set("sources_off", "true")
+	status, out := call(t, s, http.MethodPost, RouteScripts, `{"build":"b1","title":"Again","source":"router","read":"summary"}`)
+	if status != http.StatusConflict {
+		t.Fatalf("%d %v", status, out)
+	}
+}
