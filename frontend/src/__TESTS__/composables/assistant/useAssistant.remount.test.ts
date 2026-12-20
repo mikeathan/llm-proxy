@@ -102,7 +102,7 @@ describe('returning to a chat whose run is still going', () => {
     recent = runSoFar()
     service.listSessions.mockResolvedValue([{ id: 'run-1', snippet: 'do the long task', updated_at: '2026-10-01T10:00:00Z' }])
     service.getSession.mockResolvedValue(null) // not on disk yet: a first turn that is still running
-    service.getActiveRuns.mockResolvedValue({ assistant_running: false, automation_running: false, assistant_conversation_id: '' })
+    service.getActiveRuns.mockResolvedValue({ assistant_running: true, automation_running: false, assistant_conversation_id: 'run-1' })
   })
 
   it('stops the first visit listening when the chat unmounts, so only one live connection remains', async () => {
@@ -284,5 +284,64 @@ describe('a run the app has not been told about yet', () => {
 
     await assistant.fetchSessions('ws') // before any /active-runs answer
     expect(assistant.sessions.value.find((s) => s.id === 'run-1')?.running, 'the flag must survive the refresh').toBe(true)
+  })
+})
+
+// Switching away to a finished conversation and back to the running one, inside one mounted chat.
+describe('switching to another conversation and back to the running one', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    connections.length = 0
+    nextId = 0
+    recent = runSoFar()
+    service.listSessions.mockResolvedValue([
+      { id: 'run-1', snippet: 'do the long task', updated_at: '2026-10-01T10:00:00Z' },
+      { id: 'old-1', snippet: 'an old chat', updated_at: '2026-10-01T09:00:00Z' },
+    ])
+    service.getSession.mockImplementation(async (_ws: string, id: string) =>
+      id === 'old-1' ? { id: 'old-1', history: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] } : null)
+    service.getActiveRuns.mockResolvedValue({ assistant_running: true, automation_running: false, assistant_conversation_id: 'run-1' })
+  })
+
+  it('shows the running turn again, once', async () => {
+    const { assistant } = await visit()
+    await mountChat(assistant)
+    assistant.reconcileRunningConversation('run-1')
+    await assistant.loadSession('ws', 'run-1')
+    expect(userAnchors(assistant)).toBe(1)
+
+    await assistant.loadSession('ws', 'old-1')
+    expect(assistant.currentSessionId.value).toBe('old-1')
+    // the run keeps streaming while another conversation is on screen
+    const live = liveStep()
+    recent.push(...live)
+    for (const e of live) for (const c of connections.filter((c) => c.open)) c.onMessage(e)
+
+    await assistant.loadSession('ws', 'run-1')
+    expect(assistant.messages.value.length, 'the running turn must appear').toBeGreaterThan(0)
+    expect(userAnchors(assistant)).toBe(1)
+    expect(toolCalls(assistant, 'a.txt')).toBe(1)
+    expect(toolCalls(assistant, 'b.txt')).toBe(1)
+  })
+})
+
+// The list can still say "running" for a turn the server has finished (the completed event was missed, or the turn answered and only next steps were
+// left): the server clears its replay when the turn ends, so waiting on the stream shows a blank page for ever. The server's answer decides.
+describe('opening a conversation the list still flags running after the server finished it', () => {
+  it('opens it from disk and clears the stale flag', async () => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    connections.length = 0
+    recent = [] // the server cleared its replay when the turn ended
+    service.listSessions.mockResolvedValue([{ id: 'run-1', snippet: 'do the long task', updated_at: '2026-10-01T10:00:00Z', running: true }])
+    service.getSession.mockResolvedValue({ id: 'run-1', history: [{ role: 'user', content: 'do the long task' }, { role: 'assistant', content: 'done' }] })
+    service.getActiveRuns.mockResolvedValue({ assistant_running: false, automation_running: false, assistant_conversation_id: '' })
+    const { assistant } = await visit()
+    assistant.activeWorkspaceId.value = 'ws'
+    await assistant.fetchSessions('ws')
+    await assistant.loadSession('ws', 'run-1')
+    expect(userAnchors(assistant), 'the saved conversation is shown').toBe(1)
+    expect(assistant.sessions.value.find((s) => s.id === 'run-1')?.running).toBe(false)
   })
 })

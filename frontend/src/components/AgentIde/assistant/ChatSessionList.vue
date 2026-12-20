@@ -138,7 +138,8 @@ function rowAction(action: () => void) {
               v-for="session in section.sessions"
               :key="session.id"
               :class="[
-                'session-row group relative flex min-w-0 flex-wrap items-center gap-1 border-l-2 px-2 py-1.5',
+                'session-row group relative flex min-w-0 items-center gap-1 border-l-2 px-2 py-1.5',
+                isMobile ? 'flex-wrap' : 'flex-nowrap',
                 currentSessionId === session.id ? 'border-accent-brand bg-surface-active' : 'border-transparent hover:bg-surface-hover',
               ]"
             >
@@ -163,7 +164,7 @@ function rowAction(action: () => void) {
                   <Icon v-if="sourceIcon(session.source)" :name="sourceIcon(session.source)!" size="xs" class-name="flex-none text-muted" />
                   <span class="truncate text-[length:var(--text-small)] text-primary">{{ titleOf(session) }}</span>
                 </span>
-                <span class="flex items-center gap-2">
+                <span class="flex min-w-0 flex-nowrap items-center gap-2 whitespace-nowrap">
                   <StatusTag v-if="session.running" state="running" label="Running" />
                   <StatusTag v-else-if="isBuilding(session.id)" state="running" label="Building" />
                   <StatusTag v-else-if="session.failed" state="error" label="Failed" />
@@ -171,7 +172,7 @@ function rowAction(action: () => void) {
                     v-if="session.updated_at"
                     :datetime="session.updated_at"
                     :title="formatAbsoluteTime(session.updated_at)"
-                    class="font-mono text-[length:var(--text-micro)] text-faint"
+                    class="min-w-0 truncate font-mono text-[length:var(--text-micro)] tabular-nums text-faint"
                   >{{ formatRelativeTime(session.updated_at) }}</time>
                 </span>
               </button>
@@ -196,7 +197,7 @@ function rowAction(action: () => void) {
               </span>
               <span
                 v-if="!isMobile && renaming !== session.id"
-                class="session-actions hidden flex-none items-center group-hover:flex group-focus-within:flex"
+                class="session-actions absolute right-1 top-1/2 hidden -translate-y-1/2 items-center rounded-[var(--radius-sm)] bg-surface-hover group-hover:flex group-focus-within:flex"
               >
                 <BaseButton
                   variant="ghost"

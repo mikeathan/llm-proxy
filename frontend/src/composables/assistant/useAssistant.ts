@@ -100,13 +100,13 @@ function reconcileRunningConversation(conversationId: string) {
 // isRunningNow asks the backend whether this conversation is the workspace's running assistant run. The session list's
 // running flag comes from the /active-runs poll (every POLL_INTERVAL_MS) and from session_started, so right after a page
 // load or a click it can still say "not running" for a run that is: opening that from disk shows a finished turn with
-// nothing streaming. An unreachable endpoint reads as "no": the disk snapshot is the safe fallback.
-async function isRunningNow(workspaceId: string, sessionId: string): Promise<boolean> {
+// nothing streaming. An unreachable endpoint answers null: the caller keeps the list's flag (no flag means the disk snapshot).
+async function isRunningNow(workspaceId: string, sessionId: string): Promise<boolean | null> {
   try {
     const runs = await AssistantService.getActiveRuns(workspaceId)
     return runs.assistant_running && runs.assistant_conversation_id === sessionId
   } catch {
-    return false
+    return null // unanswered: the caller keeps what it already believes
   }
 }
 
@@ -309,13 +309,17 @@ export function useAssistant() {
     // rebuild the turn — followed by live events. `loading` starts false so the
     // replayed session_started sets it (and would otherwise skip the anchor);
     // sse.reset() clears the dedup set so the replayed events are accepted.
-    let runningNow = !!sessions.value.find(s => s.id === sessionId)?.running
-    if (!runningNow) {
-      loading.value = true // the check below is a request: the screen is busy, not showing a stale conversation as settled
-      if (await isRunningNow(workspaceId, sessionId)) {
-        reconcileRunningConversation(sessionId)
-        runningNow = true
-      }
+    // The list's flag can outlive the run (a missed completed event, or a turn that answered and only has next steps left): the server clears its
+    // replay when the turn ends, so streaming a conversation it no longer runs would show a blank page for ever. The server's answer decides; an
+    // unanswered request keeps the flag.
+    const flagged = !!sessions.value.find(s => s.id === sessionId)?.running
+    loading.value = true // the check below is a request: the screen is busy, not showing a stale conversation as settled
+    const asked = await isRunningNow(workspaceId, sessionId)
+    let runningNow = asked ?? flagged
+    if (asked === true) reconcileRunningConversation(sessionId)
+    else if (asked === false && flagged) {
+      if (lastRunningConversationId === sessionId) lastRunningConversationId = ''
+      sessions.value = clearRunningFlags(sessions.value)
     }
     if (runningNow) {
       currentSessionId.value = sessionId
