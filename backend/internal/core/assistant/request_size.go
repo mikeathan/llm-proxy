@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"llm-proxy/internal/core/assistant/reasoning"
@@ -73,7 +74,7 @@ func (a *Agent) measureRequest(history []proxy.Message, tools []proxy.Tool) requ
 	if a.config.ContextBudget <= 0 {
 		return requestSize{}
 	}
-	llmTools := tools
+	llmTools := a.wireTools(tools)
 	if !a.config.UseNativeTools {
 		llmTools = nil
 	}
@@ -114,11 +115,13 @@ func toolSchemaChars(tools []proxy.Tool) int {
 // sendStream and sendChat are the one place a request leaves the agent: a local request's size is noted on the way out
 // so the server's count of it can be matched to it when it comes back.
 func (a *Agent) sendStream(ctx context.Context, req proxy.ChatRequest) (<-chan *proxy.ChatResponse, error) {
+	req.Messages = replayableMessages(req.Messages)
 	a.noteSent(req)
 	return a.deps.Client.Stream(ctx, req)
 }
 
 func (a *Agent) sendChat(ctx context.Context, req proxy.ChatRequest) (*proxy.ChatResponse, error) {
+	req.Messages = replayableMessages(req.Messages)
 	a.noteSent(req)
 	return a.deps.Client.Chat(ctx, req)
 }
@@ -351,4 +354,46 @@ func HistoryChars(history []proxy.Message) int {
 		total += len(m.Content)
 	}
 	return total
+}
+
+// replayableMessages returns messages with every assistant tool call's arguments valid JSON. A model server parses the
+// arguments of each call in the replayed history (llama.cpp answers HTTP 500 "Failed to parse tool call arguments as
+// JSON" for one that does not parse), so a single malformed call stored earlier, such as one cut off by the output cap,
+// would fail every later request of the conversation, including conversations stored before this check. The call's own
+// tool result already tells the model what went wrong. The history itself is left as it is; only the copy that is sent
+// is changed, and only when a call needs it.
+func replayableMessages(messages []proxy.Message) []proxy.Message {
+	var out []proxy.Message
+	for i, m := range messages {
+		fixed, changed := replayableToolCalls(m.ToolCalls)
+		if !changed {
+			continue
+		}
+		if out == nil {
+			out = slices.Clone(messages)
+		}
+		out[i].ToolCalls = fixed
+	}
+	if out == nil {
+		return messages
+	}
+	return out
+}
+
+func replayableToolCalls(calls []proxy.ToolCall) ([]proxy.ToolCall, bool) {
+	var out []proxy.ToolCall
+	for i, tc := range calls {
+		args := tc.Function.Arguments
+		if json.Valid([]byte(args)) && strings.HasPrefix(strings.TrimSpace(args), "{") {
+			continue
+		}
+		if out == nil {
+			out = slices.Clone(calls)
+		}
+		out[i].Function.Arguments = `{"_truncated":"arguments were cut off before the JSON was complete"}`
+		if strings.TrimSpace(args) == "" {
+			out[i].Function.Arguments = "{}"
+		}
+	}
+	return out, out != nil
 }

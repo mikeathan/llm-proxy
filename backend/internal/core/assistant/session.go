@@ -5,6 +5,8 @@ package assistant
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -151,6 +153,7 @@ type finalizeState struct {
 // sieveState tracks physical-context sieve retries and no-tool starvation.
 type sieveState struct {
 	sieveStreak     int
+	cutOffs         int // tool calls cut off by the window in this run; never reset, so repeats end the run
 	starvationCount int
 	warnedAdvisory  bool
 	contextWarned   bool // the one-time "wrap up now" sieve warning has been sent this run
@@ -574,7 +577,10 @@ func previousConversationMessage(history []proxy.Message) *proxy.Message {
 func (s *runSession) run() (string, []proxy.Message, error) {
 	s.agent.runS = s
 	// Only clear the back-pointer when run() exits (not panics).
-	defer func() { s.agent.runS = nil }()
+	defer func() { s.agent.runS = nil; s.agent.deferred = nil }()
+
+	// Decide which tool schemas this run sends whole, before memory is sized: memory takes what the fixed part leaves.
+	s.agent.deferToolSchemas(s.ctx)
 
 	// Freeze hot memory once per run, before any strategy builds a request, so a
 	// delegating strategy (plan-execute -> react) never re-snapshots.
@@ -730,6 +736,19 @@ func readFileRepeatNag(history []proxy.Message) string {
 
 // done=true means return from run(); done=false means continue the loop.
 func (s *runSession) handleToolTurn(turnMsg proxy.Message, toolsList []proxy.Tool) (done bool, reply string, err error) {
+	if cutOffToolCall(turnMsg) {
+		// The turn ran out of room (finish_reason "length") in the middle of a call's arguments. It is an overflow, not a
+		// call: running it only fails, and keeping it in the history would put arguments the server cannot parse into
+		// every later request. Drop the turn and shrink the conversation, as for a rejected-too-large request.
+		s.agent.deps.Logger.Warn("turn cut off inside a tool call (finish_reason=length): dropping it and shrinking the conversation",
+			"tool_calls", len(turnMsg.ToolCalls))
+		s.sieve.cutOffs++
+		if s.sieve.cutOffs >= sessionMaxSieveRetries {
+			// handleToolTurn is only reached after a turn that worked, which resets sieveStreak, so repeats are counted here.
+			return true, "", fmt.Errorf("agent stalled: a tool call was cut off by the context window %d times: the request leaves too little room for it", s.sieve.cutOffs)
+		}
+		return false, "", s.handleContextSizeError(errors.New("tool call cut off by the output or context cap"))
+	}
 	s.resetParseErrorState()
 
 	isDuplicate, nagPrompt, dupErr := s.rd.Check(s.agent.deps.Logger, turnMsg.ToolCalls)
@@ -1110,4 +1129,23 @@ func (s *runSession) handleParseErrorFeedback(parseErr *proxy.ParseError, toolsL
 		Content: feedback,
 	})
 	return "", false
+}
+
+// cutOffToolCall reports a turn that ended on the output or context cap with a call whose arguments are not JSON: the
+// model was writing the call when it ran out of room. A cut-off write that carries enough content is not one: the salvage in
+// processToolCalls recovers it as the report (trySalvageWriteContent).
+func cutOffToolCall(turn proxy.Message) bool {
+	if turn.FinishReason != "length" {
+		return false
+	}
+	cut := false
+	for _, tc := range turn.ToolCalls {
+		if trySalvageWriteContent(tc) != "" {
+			return false
+		}
+		if strings.TrimSpace(tc.Function.Arguments) != "" && !json.Valid([]byte(tc.Function.Arguments)) {
+			cut = true
+		}
+	}
+	return cut
 }
