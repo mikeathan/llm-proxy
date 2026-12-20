@@ -85,7 +85,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, scriptDraftCards, dismissScriptDraft, markScriptDraftAdded, offerScriptPanel, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, scriptDraftCards, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -634,7 +634,13 @@ const handleDeleteGroup = async (ids: string[]) => {
         @use-capability="useCapability"
         @toggle-inset="toggleInset"
         @toggle-segment="toggleSegment"
-      />
+      >
+        <template #after-turns>
+          <div v-if="scriptDraftCards.length" class="flex flex-col gap-2" data-test="script-draft-cards">
+            <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key, $event)" @placed="markScriptDraftPlaced(card.key)" />
+          </div>
+        </template>
+      </ChatMessages>
 
       <div v-if="draftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="draft-cards">
         <DraftCard v-for="card in draftCards" :key="card.key" :card="card" @dismiss="dismissDraft(card.key)" @saved="markDraftSaved(card.key)" />
@@ -646,10 +652,6 @@ const handleDeleteGroup = async (ids: string[]) => {
 
       <div v-if="watchDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="watch-draft-cards">
         <WatchDraftCard v-for="card in watchDraftCards" :key="card.key" :card="card" @dismiss="dismissWatchDraft(card.key)" @started="markWatchDraftStarted(card.key)" />
-      </div>
-
-      <div v-if="scriptDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="script-draft-cards">
-        <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key, $event)" :offer-panel="(panel: unknown) => offerScriptPanel(card, panel)" />
       </div>
 
       <div v-if="boardDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="board-draft-cards">

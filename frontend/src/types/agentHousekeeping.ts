@@ -163,6 +163,8 @@ export interface ScriptDraftCard {
   source: string
   read: string
   added?: boolean
+  /** The script's panel was put on Home from this card, so the card says so and offers nothing more. */
+  placed?: boolean
   /** The id the script was saved under, so the card can tell when it was removed and add it back. */
   scriptId?: string
 }

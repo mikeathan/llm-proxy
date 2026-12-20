@@ -107,3 +107,13 @@ column per plain key, a plain list a list, a number a number, a text a text, a r
 card holds. Nothing is saved: the owner previews and adds it, and that save stays a step-up write. Rejected: asking the chat model to call `propose_panel`
 on a `script_*` tool, because a chat cannot call it (`CallDynamic` refuses it, above) and would guess the paths blind, and a wrong path hands the start of
 the script's answer back to the model as a tool result. The answer's keys become paths and headings as text only; its values are not read.
+
+## Amendment 2026-12-20: one card, one press; the panel is no longer a second card
+The 2026-12-19 amendment offered the drafted panel as the chat's own panel card, so a script cost three prompts: the script card, its "Show it in a
+panel" step, and the panel card (drawn above it), and the last two stayed on screen after adding. The script card now does it in one press, "Add to
+dashboard": save the script, draft its panel (`POST /admin/api/scripts/panel`), add it (`PanelsService.add`, step-up as before) and put it on Home
+(`placeOnHome`). A script that saved but whose panel did not keeps its id, so the retry repeats only the panel. The panel is still never added by the
+assistant, and the owner no longer previews it first (the script's own result is on the card). A closed build (404 after 30 minutes) first looks for a
+saved script with the same source, read and request and shows it as added; otherwise it says plainly that the build is no longer kept, without error
+styling. The running card shows its stage and, from the second step on, a step log drawn from the polled stage (counts only: the model's text is still
+never exposed). It is drawn inside the conversation's scroll area, after the last answer (`ChatMessages` slot `after-turns`), not as a bar above the input.

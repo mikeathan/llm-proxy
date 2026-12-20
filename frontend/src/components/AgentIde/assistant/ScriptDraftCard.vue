@@ -2,21 +2,24 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { useRouter } from "vue-router"
 import BaseButton from "../../common/buttons/BaseButton.vue"
+import Icon from "../../icons/Icon.vue"
 import { ScriptsService } from "../../../services/agents/scriptsService"
+import { PanelsService } from "../../../services/agents/panelsService"
+import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HttpError } from "../../../services/httpClient"
 import { errorMessage } from "../../../utils/errors"
-import { toAgentsTools } from "../../../router/routes"
-import type { PanelRequest } from "../../../types/panels"
+import { toAgentsTools, toDashboard } from "../../../router/routes"
+import { HOME_BOARD_ID } from "../../../constants/dashboard"
 import type { ScriptBuildView, ScriptDraftCard } from "../../../types/agentHousekeeping"
 
-// A script the assistant asked the core to build (ADR-0152). The build runs in the core and takes minutes, so the card follows it by id: it shows how
-// long it has run, survives a reload, and can be stopped. The assistant never writes the code and never sees the data. Everything shown from the
-// build (the script, its dry-run result, the failure) is the core's own words, drawn as text. Adding it is the owner's press; the assistant cannot.
-const props = defineProps<{ card: ScriptDraftCard; offerPanel?: (panel: unknown) => PanelRequest }>()
-const emit = defineEmits<{ dismiss: []; added: [scriptId: string] }>()
+// A script the assistant asked the core to build (ADR-0152). The build runs in the core and takes minutes, so the card follows it by id: it is an
+// expander in the chat (like a tool call) that logs each step as it happens, survives a reload, and can be stopped. The assistant never writes the
+// code and never sees the data. Everything shown from the build (the script, its dry-run result, the failure) is the core's own words, drawn as
+// text. One press of "Add to dashboard" saves the script and puts a panel for it on Home; the assistant cannot press it.
+const props = defineProps<{ card: ScriptDraftCard }>()
+const emit = defineEmits<{ dismiss: []; added: [scriptId: string]; placed: [] }>()
 
 const POLL_MS = 3000
-const GONE = "This build is no longer kept. A script you already added is under Panels, Scripts; otherwise ask the assistant again."
 const router = useRouter()
 const build = ref<ScriptBuildView | null>(null)
 const problem = ref("")
@@ -26,23 +29,29 @@ const saving = ref(false)
 const addedHere = ref(false)
 const removed = ref(false)
 const scriptId = ref(props.card.scriptId ?? "")
-const drawing = ref(false)
-const panelResult = ref<PanelRequest | "">("")
+const placedHere = ref(false)
 const showCode = ref(false)
+const open = ref(true)
+const showLog = ref(false)
+const log = ref<{ at: number; text: string }[]>([])
+let lastStep = ""
 let timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
 
 const state = computed(() => (gone.value ? "gone" : (build.value?.state ?? "waiting")))
 const added = computed(() => addedHere.value || !!props.card.added)
+const placed = computed(() => placedHere.value || !!props.card.placed)
+// In this session the script saved but its panel did not: the one case where the card offers the panel step again.
+const savedNow = ref(false)
+const panelSaved = ref(false)
+const panelPending = computed(() => savedNow.value && !placed.value && !panelSaved.value)
 const label = computed(() => {
   if (added.value && removed.value) return "Script · removed"
-  if (added.value) return "Script added"
-  return { waiting: "Script · waiting for the model", building: "Script · building", ready: "Script · ready, not added yet", failed: "Script · not built", gone: "Script · build forgotten" }[state.value]
+  if (added.value) return placed.value ? "Script added · on your dashboard" : "Script added"
+  return { waiting: "Script · waiting for the model", building: "Script · building", ready: "Script · ready, not added yet", failed: "Script · not built", gone: "Script · build closed" }[state.value]
 })
-const elapsed = computed(() => {
-  const seconds = Math.max(0, build.value?.elapsed_seconds ?? 0)
-  return seconds >= 60 ? `${Math.floor(seconds / 60)} min so far` : `${seconds} s so far`
-})
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+const elapsed = computed(() => clock(Math.max(0, build.value?.elapsed_seconds ?? 0)))
 // What the build is doing now, as a step of four. No character counts: the idle warning below already says when nothing moves.
 const STUCK_AFTER_SECONDS = 90
 const stage = computed(() => {
@@ -60,14 +69,37 @@ const quiet = computed(() => state.value === "building" && (build.value?.idle_se
 const resultText = computed(() => (build.value?.result === undefined ? "" : JSON.stringify(build.value.result, null, 2)))
 const running = computed(() => state.value === "waiting" || state.value === "building")
 
+// One line in the log for each change of step (and for each second try), stamped with how long the build had run.
+function note(view: ScriptBuildView) {
+  const step = `${view.state}|${view.stage ?? ""}|${view.try ?? 1}`
+  if (step === lastStep) return
+  lastStep = step
+  const text = view.state === "ready" ? "Ready: the script ran on your data" : view.state === "failed" ? (view.sentence || "The script could not be built.") : stage.value + (view.try === 2 ? " (second try)" : "")
+  log.value.push({ at: Math.max(0, view.elapsed_seconds ?? 0), text })
+}
+
+// A build the core no longer holds may still have been added (from this chat or another browser): the saved scripts say so.
+async function savedFromThisBuild(): Promise<{ id: string; onDashboard: boolean } | null> {
+  try {
+    const found = (await ScriptsService.list()).scripts.find((s) => s.source === props.card.source && s.read === props.card.read && s.request === props.card.request)
+    if (!found) return null
+    // "On your dashboard" is said only when a saved panel draws this script's tool.
+    const onDashboard = await PanelsService.list().then((a) => a.panels.some((p) => p.pieces.some((piece) => piece.tool === found.tool))).catch(() => false)
+    return { id: found.id, onDashboard }
+  } catch {
+    return null
+  }
+}
+
 async function poll() {
   if (stopped || added.value) return
   try {
     build.value = await ScriptsService.build(props.card.build)
     problem.value = ""
+    note(build.value)
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) {
-      gone.value = true
+      await closeGone()
       return
     }
     problem.value = errorMessage(e, "The build could not be read just now.")
@@ -75,20 +107,18 @@ async function poll() {
   if (!stopped && (running.value || problem.value)) timer = setTimeout(poll, POLL_MS)
 }
 
-// A script draws nothing (ADR-0152): its panel is drafted by the core from what the script prints now, and offered below as the card the assistant's own
-// panel proposals use, so the owner previews it and adds it there. Nothing is saved by this press.
-async function showPanel() {
-  drawing.value = true
-  problem.value = ""
-  try {
-    const draft = await ScriptsService.panel(scriptId.value)
-    const result = props.offerPanel?.(draft) ?? "invalid"
-    if (result === "invalid") problem.value = "The panel could not be shown here: open Panels, Scripts."
-    panelResult.value = result
-  } catch (e) {
-    problem.value = e instanceof HttpError && e.status === 404 ? "This script is no longer kept: add it back first." : errorMessage(e, "The panel could not be drafted.")
-  } finally {
-    drawing.value = false
+async function closeGone() {
+  const saved = await savedFromThisBuild()
+  if (!saved) {
+    gone.value = true
+    return
+  }
+  scriptId.value = saved.id
+  addedHere.value = true
+  emit("added", saved.id)
+  if (saved.onDashboard) {
+    placedHere.value = true
+    emit("placed")
   }
 }
 
@@ -137,16 +167,39 @@ async function addAgain() {
   }
 }
 
+// The panel step: a panel is drafted by the core from what the script prints now, saved (the shared client asks for the passphrase) and put on Home.
+// A script that saved but whose panel did not keeps its id, so pressing again repeats only this step and never saves the script twice.
+async function placePanel() {
+  try {
+    const saved = await PanelsService.add(await ScriptsService.panel(scriptId.value))
+    panelSaved.value = true
+    try {
+      await placeOnHome(saved)
+    } catch {
+      problem.value = "The panel is saved, but its card could not be put on Home. Add it from the dashboard: Edit, then Add card."
+      return
+    }
+    placedHere.value = true
+    emit("placed")
+  } catch (e) {
+    problem.value = errorMessage(e, "The panel could not be added.")
+  }
+}
+
 async function add() {
   saving.value = true
   problem.value = ""
   try {
-    const saved = await ScriptsService.save({ build: props.card.build, title: title.value, source: props.card.source, read: props.card.read })
-    addedHere.value = true
-    scriptId.value = saved?.id ?? ""
-    emit("added", scriptId.value)
+    if (!scriptId.value) {
+      const saved = await ScriptsService.save({ build: props.card.build, title: title.value, source: props.card.source, read: props.card.read })
+      addedHere.value = true
+      savedNow.value = true
+      scriptId.value = saved?.id ?? ""
+      emit("added", scriptId.value)
+    }
+    await placePanel()
   } catch (e) {
-    if (e instanceof HttpError && e.status === 404) gone.value = true
+    if (e instanceof HttpError && e.status === 404) await closeGone()
     else problem.value = errorMessage(e, "The script was not added.")
   } finally {
     saving.value = false
@@ -155,8 +208,8 @@ async function add() {
 </script>
 
 <template>
-  <section class="script-draft" :class="{ 'is-added': added, 'is-failed': state === 'failed' || state === 'gone' }" role="group" :aria-label="label" data-test="script-draft-card">
-    <p class="m-0 font-mono text-[length:var(--text-micro)] font-medium uppercase tracking-[var(--tracking-micro)]" :class="added ? 'text-state-success' : 'text-state-running'" data-test="script-draft-label">{{ label }}</p>
+  <section class="script-draft" :class="{ 'is-added': added, 'is-failed': state === 'failed', 'is-gone': state === 'gone' && !added }" role="group" :aria-label="label" data-test="script-draft-card">
+    <p class="m-0 font-mono text-[length:var(--text-micro)] font-medium uppercase tracking-[var(--tracking-micro)]" :class="added ? 'text-state-success' : state === 'gone' ? 'text-muted' : 'text-state-running'" data-test="script-draft-label">{{ label }}</p>
     <p class="m-0 text-[length:var(--text-body)] font-semibold text-primary break-words" data-test="script-draft-request">{{ card.request }}</p>
     <p class="m-0 break-all font-mono text-[length:var(--text-micro)] text-muted">{{ card.source }} · {{ card.read }}</p>
 
@@ -170,53 +223,76 @@ async function add() {
     </template>
 
     <template v-else-if="added">
-      <p class="m-0 text-secondary" data-test="script-draft-added">Added to your scripts. A script only computes: a panel draws what it prints.</p>
-      <p v-if="panelResult === 'shown'" class="m-0 text-secondary" data-test="script-draft-panel-offered">A panel for it is drafted in this chat: preview it and add it there.</p>
-      <p v-else-if="panelResult === 'added'" class="m-0 text-secondary" data-test="script-draft-panel-already">A panel like this one is already added.</p>
+      <p v-if="placed" class="sr-only" data-test="script-draft-added">Added to your scripts and shown on your dashboard.</p>
+      <p v-else-if="panelPending" class="m-0 text-secondary" data-test="script-draft-added">The script is saved. Its panel is not on the dashboard yet.</p>
+      <p v-else class="m-0 text-secondary" data-test="script-draft-added">Added to your scripts. A script only computes: a panel draws what it prints.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="drawing" data-test="script-draft-panel" @click="showPanel">{{ drawing ? "Drafting…" : "Show it in a panel" }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
+        <BaseButton v-if="panelPending" variant="primary" size="sm" class-name="min-h-11" :disabled="saving" data-test="script-draft-add" @click="add">{{ saving ? "Adding…" : "Add panel to dashboard" }}</BaseButton>
+        <BaseButton v-else-if="placed" variant="primary" size="sm" class-name="min-h-11" data-test="script-draft-open-dashboard" @click="router.push(toDashboard(HOME_BOARD_ID))">Open the dashboard</BaseButton>
+        <BaseButton v-else variant="primary" size="sm" class-name="min-h-11" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>
 
     <template v-else-if="running">
-      <p class="m-0 text-secondary" data-test="script-draft-progress">
-        {{ stage }}<template v-if="build"> · {{ elapsed }}<template v-if="build.try === 2"> · second try</template></template>.
-      </p>
+      <p class="m-0 flex items-center gap-2 text-secondary" data-test="script-draft-progress"><Icon name="spinner" size="sm" class="shrink-0 text-state-running" />{{ stage }} · {{ elapsed }}<template v-if="build?.try === 2"> · second try</template></p>
+      <ol v-if="open && log.length > 1" class="script-log" data-test="script-draft-log">
+        <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
+      </ol>
       <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="script-draft-quiet">Nothing has changed for {{ build?.idle_seconds }} s. The model may be stuck: you can stop it and ask again.</p>
-      <p v-else class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-why">Usually 1 to 4 minutes. You can keep chatting.</p>
+      <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
+        <BaseButton v-if="log.length > 1" variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-log-hide" :aria-expanded="open" @click="open = !open">{{ open ? "Hide steps" : "Show steps" }}</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-cancel" @click="cancel">Stop</BaseButton>
       </div>
     </template>
 
     <template v-else-if="state === 'ready'">
+      <template v-if="log.length > 1">
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
+        <ol v-if="showLog" class="script-log" data-test="script-draft-log">
+          <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
+        </ol>
+      </template>
       <div v-if="resultText" class="flex flex-col gap-1">
         <p class="m-0 text-[length:var(--text-small)] text-muted">Result on your data:</p>
         <pre class="script-pre" data-test="script-draft-result">{{ resultText }}</pre>
       </div>
-      <button type="button" class="self-start text-left text-[length:var(--text-small)] text-accent underline" data-test="script-draft-toggle" :aria-expanded="showCode" @click="showCode = !showCode">{{ showCode ? "Hide the script" : "Show the script" }}</button>
+      <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start" data-test="script-draft-toggle" :aria-expanded="showCode" @click="showCode = !showCode">{{ showCode ? "Hide the script" : "Show the script" }}</BaseButton>
       <pre v-if="showCode" class="script-pre" data-test="script-draft-code">{{ build?.code }}</pre>
       <label class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">Name
         <input v-model="title" maxlength="60" class="min-h-11 rounded-[var(--radius-sm)] border border-strong bg-surface px-2 text-primary" data-test="script-draft-title" />
       </label>
+      <p class="m-0 text-[length:var(--text-small)] text-muted">Saves the script and puts a panel for it on your Home dashboard.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="saving || !title.trim()" data-test="script-draft-add" @click="add">Add script</BaseButton>
+        <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="saving || !title.trim()" data-test="script-draft-add" @click="add">{{ saving ? "Adding…" : "Add to dashboard" }}</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" :disabled="saving" data-test="script-draft-dismiss" @click="emit('dismiss')">Not now</BaseButton>
       </div>
     </template>
 
-    <template v-else>
-      <p class="m-0 text-state-error" role="alert" data-test="script-draft-failed">{{ state === "gone" ? GONE : (build?.sentence || "The script could not be built.") }}</p>
-      <p v-if="state === 'failed' && build?.detail" class="m-0 text-[length:var(--text-small)]" data-test="script-draft-detail">{{ build.detail }}<template v-if="build.try === 2"> The model was asked once more and it still failed.</template></p>
-      <p v-if="state === 'failed' && build?.reason" class="m-0 text-[length:var(--text-small)]" data-test="script-draft-reason">The builder said: {{ build.reason }}</p>
-      <p v-if="state === 'failed' && build?.fields?.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-fields">The data holds only: {{ build.fields.join(', ') }}. If the field you need is missing, the source's read has to request it.</p>
-      <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-muted">Ask the assistant again, in other words or for something smaller.</p>
+    <template v-else-if="state === 'gone'">
+      <p class="m-0 text-secondary" data-test="script-draft-gone">This build has finished and is no longer kept. If you added the script, it is under Panels, Scripts; otherwise ask the assistant again.</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton v-if="state === 'gone'" variant="primary" size="sm" class-name="min-h-11" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
+        <BaseButton variant="secondary" size="sm" class-name="min-h-11" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-dismiss" @click="emit('dismiss')">Close</BaseButton>
+      </div>
+    </template>
+
+    <template v-else>
+      <template v-if="log.length > 1">
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
+        <ol v-if="showLog" class="script-log" data-test="script-draft-log">
+          <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
+        </ol>
+      </template>
+      <p class="m-0 text-state-error" role="alert" data-test="script-draft-failed">{{ build?.sentence || "The script could not be built." }}</p>
+      <p v-if="build?.detail" class="m-0 text-[length:var(--text-small)]" data-test="script-draft-detail">{{ build.detail }}<template v-if="build.try === 2"> The model was asked once more and it still failed.</template></p>
+      <p v-if="build?.reason" class="m-0 text-[length:var(--text-small)]" data-test="script-draft-reason">The builder said: {{ build.reason }}</p>
+      <p v-if="build?.fields?.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-fields">The data holds only: {{ build.fields.join(', ') }}. If the field you need is missing, the source's read has to request it.</p>
+      <p class="m-0 text-[length:var(--text-small)] text-muted">Ask the assistant again, in other words or for something smaller.</p>
+      <div class="flex flex-wrap gap-2">
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-dismiss" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>
@@ -227,5 +303,7 @@ async function add() {
 .script-draft { @apply flex flex-col gap-2 rounded-[var(--radius-md)] border border-strong bg-surface p-3 text-[length:var(--text-body)]; border-left: 3px solid rgb(var(--state-running)); }
 .script-draft.is-added { border-left-color: rgb(var(--state-success)); }
 .script-draft.is-failed { border-left-color: rgb(var(--state-error)); }
+.script-draft.is-gone { border-left-color: rgb(var(--border-strong)); }
+.script-log { @apply m-0 flex list-none flex-col gap-1 p-0 font-mono text-[length:var(--text-micro)] text-secondary; }
 .script-pre { @apply m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] bg-surface-hover p-2 font-mono text-[length:var(--text-small)] text-primary; }
 </style>

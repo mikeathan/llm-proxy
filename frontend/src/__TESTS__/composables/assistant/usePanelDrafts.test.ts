@@ -48,30 +48,4 @@ describe('usePanelDrafts', () => {
     expect(cards.value[0]!.replaces).toEqual({ id: 'tv', title: 'TV' })
     expect(cards.value[0]!.panel).not.toHaveProperty('replaces')
   })
-
-  // The shape the Agents stack's POST /admin/api/scripts/panel answers: omitempty leaves out path, args and the like.
-  const fromScript = () => ({ id: 'top-played', title: 'Top played', every: 60, pieces: [{ kind: 'table', title: 'Top played', tool: 'script_top_played', columns: [{ label: 'Title', path: 'title' }, { label: 'Play count', path: 'play_count' }] }] })
-
-  it('a panel the owner asked for is shown, even after an earlier "Not now" for the same draft', () => {
-    const { request, offer, cards, dismiss, visible } = usePanelDrafts(ref('a'), memoryStorage())
-    expect(request('a', card(fromScript()))).toBe('shown')
-    expect(visible.value.map((c) => c.panel.id)).toEqual(['top-played'])
-    expect(request('a', card(fromScript())), 'asking twice stays one card').toBe('shown')
-    expect(cards.value).toHaveLength(1)
-    dismiss(cards.value[0]!.key)
-    offer('a', card(fromScript()))
-    expect(cards.value, 'a proposal a tool repeats stays hidden').toHaveLength(0)
-    expect(request('a', card(fromScript())), 'a press is not').toBe('shown')
-    expect(cards.value).toHaveLength(1)
-  })
-
-  it('says so when that panel is already added, or when the data is not a panel', () => {
-    const { request, cards, markAdded } = usePanelDrafts(ref('a'), memoryStorage())
-    request('a', card(fromScript()))
-    markAdded(cards.value[0]!.key)
-    expect(request('a', card(fromScript()))).toBe('added')
-    expect(cards.value).toHaveLength(1)
-    expect(request('a', card({ id: 'x', title: 'X', pieces: [{ kind: 'html', title: 't', tool: 'x' }] }))).toBe('invalid')
-    expect(request('a', card('<b>x</b>'))).toBe('invalid')
-  })
 })

@@ -198,6 +198,9 @@ defineExpose({
       />
     </section>
 
+    <!-- Cards that belong to the conversation itself (a script build), drawn in the reading column right after the last answer. -->
+    <div class="contents"><slot name="after-turns" /></div>
+
     <NextSteps
       v-if="(nextSteps?.length || nextStepsWaiting) && !loading && !isAutomation"
       :steps="nextSteps ?? []"
