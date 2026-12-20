@@ -244,6 +244,15 @@ describe('ScriptDraftCard', () => {
     const saved = (id: string, source = 'router') => ({ id, title: `T ${id}`, request: 'r', source, read: 'summary', code: 'c', tool: `script_${id}` })
     const withSaved = (list: unknown[], max = 12) => scripts.list.mockResolvedValue({ enabled: true, scripts: list, max })
 
+    it('offers a script over an MCP read only for a build over an MCP read, not one of an HTTP source that shares its name', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a'), { ...saved('m'), source_kind: 'mcp' }])
+      const w = await mountCard()
+      expect(w.get('[data-test="script-draft-target"]').findAll('option').map((o) => o.text())).toEqual(['Add as a new script', 'Replace “T a”'])
+      await w.setProps({ card: card({ source_kind: 'mcp' }) })
+      expect(w.get('[data-test="script-draft-target"]').findAll('option').map((o) => o.text())).toEqual(['Add as a new script', 'Replace “T m”'])
+    })
+
     it('offers only the scripts over the same source and defaults to adding a new one', async () => {
       scripts.build.mockResolvedValue(ready)
       withSaved([saved('a'), saved('b', 'plex')])

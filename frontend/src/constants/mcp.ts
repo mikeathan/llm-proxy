@@ -56,6 +56,29 @@ export const MCP_PANEL_READ = 'Panels may read it'
 export const MCP_PANEL_READ_HINT = 'This server asks before each call. Tick read-only tools a panel may call without asking; a chat still asks. Saving asks for your passphrase.'
 export const MCP_TEST_RESULT_OK = 'Connected.'
 
+// Reads saved for scripts (ADR-0154): one tool call with fixed arguments, run without asking.
+export const MCP_READS_TITLE = 'Reads for scripts'
+export const MCP_READS_HINT = 'A saved read is one tool call with fixed arguments. A script can be built over it, and it runs without asking, so the server must be set to Allow. Saving asks for your passphrase.'
+export const MCP_READS_NEED_ALLOW = 'Set this server to Allow to save reads a script can use.'
+export const MCP_READS_NONE = 'No reads saved yet.'
+export const MCP_READ_ADD = 'Save a read'
+export const MCP_READ_NAME = 'Name'
+export const MCP_READ_TOOL = 'Tool'
+export const MCP_READ_ARGS = 'Arguments (JSON)'
+export const MCP_READ_ARGS_HINT = 'The arguments the tool is always called with, as one JSON object. Leave empty for none.'
+export const MCP_READ_ABOUT = 'What it answers'
+export const MCP_READ_TEST = 'Test the call'
+export const MCP_READ_SAVE = 'Save read'
+export const MCP_READ_CANCEL = 'Cancel'
+export const MCP_READ_REMOVE = 'Remove read'
+export const MCP_READ_ARGS_BAD = 'The arguments must be one JSON object, such as {"metric": "cpu"}.'
+export const MCP_READ_NAME_BAD = 'Use lower-case letters, digits and hyphens, starting with a letter.'
+export const MCP_READ_TOOL_BAD = 'Choose the tool to call.'
+export const MCP_READ_FIELDS_LABEL = 'Values it picks'
+export const MCP_READ_FIELDS_NONE = 'Pick values from the answer above, or leave none: a script then sees the whole answer.'
+export const MCP_READ_NAME_PATTERN = /^[a-z][a-z0-9-]{0,23}$/
+export const MCP_READ_MAX_FIELDS = 8
+
 export const mcpToolCount = (n: number): string => (n === 1 ? '1 tool' : `${n} tools`)
 export const mcpRemoveTitle = (name: string): string => `Remove ${name}?`
 export const MCP_REMOVE_MESSAGE = 'The server and its stored sign-in value are deleted. Its tools stop being offered at once.'

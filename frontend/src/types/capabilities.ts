@@ -15,7 +15,20 @@ export interface CapabilityItem {
   try?: string
   /** Other sentences worth trying on a ready line: fixed ones, a service's, and ones built from the owner's own data (ADR-0101). */
   more?: CapabilityHint[]
+  /** The sources the line works on (the script line), each with its kind and a sentence to finish about it. */
+  sources?: CapabilitySource[]
+  /** One fixed line under the ideas, outside their fold (what the line cannot do). */
+  note?: string
+  /** A short sentence on a ready line about something still to set up; `fix_to` then says where. */
+  notice?: string
   fix_to?: CapabilityFixTo
+}
+
+/** One source named on a line: an HTTP source or an MCP server, and the sentence its chip puts in the message box. */
+export interface CapabilitySource {
+  name: string
+  kind: 'http' | 'mcp'
+  say: string
 }
 
 /** One more sentence for a line: `say` goes in the message box, `note` (a device's name, when) is shown beside it and never sent. */

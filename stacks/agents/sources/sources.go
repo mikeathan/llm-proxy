@@ -761,7 +761,13 @@ func (r *Reader) Fetch(ctx context.Context, s Source, rd Read) (Reading, error) 
 	if err != nil {
 		return Reading{}, err
 	}
-	reading := Reading{Source: s.Name, Read: rd.Name, FetchedAt: r.now(), Body: body}
+	return ReadingOf(s.Name, rd, body, r.now()), nil
+}
+
+// ReadingOf is the reading of an answer already in hand: the read's fields picked out of the decoded body, the same way a fetched answer is. A saved
+// MCP read goes through it so Dry, the units and the fields a builder is offered mean the same for both kinds of source (ADR-0154).
+func ReadingOf(source string, rd Read, body any, at time.Time) Reading {
+	reading := Reading{Source: source, Read: rd.Name, FetchedAt: at, Body: body}
 	if len(rd.Fields) > 0 {
 		reading.Values = make([]Value, 0, len(rd.Fields))
 		for _, f := range rd.Fields {
@@ -769,7 +775,7 @@ func (r *Reader) Fetch(ctx context.Context, s Source, rd Read) (Reading, error) 
 		}
 		reading.Rows = buildRows(body, rd.Fields, reading.Values)
 	}
-	return reading, nil
+	return reading
 }
 
 func pickValue(body any, f Field) Value {

@@ -75,6 +75,8 @@ type Server struct {
 	// PanelTools are the tools of a server set to Ask that panels may read without asking (ADR-0099). A chat still asks before each call;
 	// on a server set to Allow the list changes nothing.
 	PanelTools []string `json:"panel_tools,omitempty"`
+	// Reads are the tool calls the owner fixed for scripts to read (ADR-0154); only on a server set to Allow.
+	Reads []SavedRead `json:"reads,omitempty"`
 }
 
 // The bounds on what a server entry may hold.
@@ -156,7 +158,10 @@ func (s Server) validateLimits() error {
 	if err := validToolNames(s.DisabledTools, "switched off"); err != nil {
 		return err
 	}
-	return validToolNames(s.PanelTools, "read by panels")
+	if err := validToolNames(s.PanelTools, "read by panels"); err != nil {
+		return err
+	}
+	return s.validateReads()
 }
 
 // validateCertificate checks the pinned certificate: PEM text that holds only a certificate, on an https address, and not beside an authority file (the

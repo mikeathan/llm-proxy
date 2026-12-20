@@ -144,16 +144,22 @@ var scriptIdeas = []scriptIdea{
 	idea("Build a script that counts how many there are per year in the %s read of %s and shows the busiest 5 years", "movie", "film"),
 }
 
-// maxScriptExamples is how many sentences the script line offers.
-const maxScriptExamples = 4
+// The script line offers at least minScriptExamples sentences (fixed ones fill what the owner's reads do not suggest) and at most maxScriptExamples; the
+// screen shows the first few and folds the rest behind a Show more.
+const (
+	minScriptExamples = 4
+	maxScriptExamples = 6
+	maxScriptSources  = 8
+)
 
 // scriptSayings are the sentences for the owner's HTTP sources: one idea per read, taken in turns across the sources so each one's best idea shows before any
 // one source's second. A read with no saved description says nothing about what it holds, so it suggests nothing.
 func scriptSayings(f Facts) []string {
 	var perSource [][]string
 	for _, sv := range f.Services {
-		// Only an HTTP source: propose_script_source refuses an MCP server's name, though a panel may read one.
-		if sv.Kind == ServiceHTTP && sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
+		// Only what the stack says a script may be built over now (an HTTP source's reads, an MCP server's saved reads on Allow): the menu then
+		// cannot offer a line that propose_script_source refuses (ADR-0154).
+		if scriptable(sv) {
 			perSource = append(perSource, sourceSayings(sv))
 		}
 	}
@@ -173,10 +179,30 @@ func scriptSayings(f Facts) []string {
 	return out
 }
 
+// scriptSources are the sources a script can be built over, each with its kind and a sentence to finish from its first read, so the screen can
+// name them as chips. Only what the stack marked scriptable; at most maxScriptSources.
+func scriptSources(f Facts) []SourceChip {
+	var out []SourceChip
+	for _, sv := range f.Services {
+		if len(out) == maxScriptSources {
+			break
+		}
+		if scriptable(sv) {
+			out = append(out, SourceChip{Name: sv.Name, Kind: sv.Kind, Say: fmt.Sprintf("Build a script over the %s read of %s that ", sv.ScriptReads[0].Name, sv.Name)})
+		}
+	}
+	return out
+}
+
+// scriptable says the stack reported a read of the service a script may be built over, and the service is ready and readable by panels.
+func scriptable(sv Service) bool {
+	return sv.Status == ServiceReady && sv.Panel && len(sv.ScriptReads) > 0
+}
+
 // sourceSayings are the sentences one source's reads suggest, best first, each idea once.
 func sourceSayings(sv Service) []string {
 	found := map[int]string{}
-	for _, rd := range sv.Reads {
+	for _, rd := range sv.ScriptReads {
 		text := rd.Name + " " + rd.About
 		if len(rd.Fields) > 0 {
 			text = rd.Name + " " + strings.Join(rd.Fields, " ") // what the read picks, not what its About line hopes for
@@ -206,30 +232,67 @@ func scriptItem(f Facts) Item {
 	it := Item{Label: "Reshape or compute with a script", Tool: stacksdk.ProposeScriptTool}
 	if !f.Visible[stacksdk.ProposeScriptTool] {
 		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Connect a source to reshape under Agents, Tools, and make sure the assistant model is set under Models: a script is built by it.", FixToAgentTools
+		if gap := scriptGaps(f); gap != "" {
+			it.Fix = gap + " Also make sure the assistant model is set under Models: a script is built by it."
+		}
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Build a script that "
 	says := scriptSayings(f)
 	name := "my source"
 	for _, sv := range f.Services {
-		if sv.Kind == ServiceHTTP && sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
+		if scriptable(sv) {
 			name = sv.Name
 			break
 		}
 	}
 	// Fixed sentences fill what the owner's reads did not suggest, so the line always has a few to try.
 	for _, ex := range scriptFallbacks {
-		if len(says) >= maxScriptExamples {
+		if len(says) >= minScriptExamples {
 			break
 		}
 		says = append(says, fmt.Sprintf(ex, name))
 	}
-	for i, say := range says {
-		h := Hint{Say: say}
-		if i == len(says)-1 {
-			h.Note = scriptLimit
-		}
-		it.More = append(it.More, h)
+	it.Sources = scriptSources(f)
+	it.Note = scriptLimit
+	if it.Notice = scriptGaps(f); it.Notice != "" {
+		it.FixTo = FixToAgentTools
+	}
+	for _, say := range says {
+		it.More = append(it.More, Hint{Say: say})
 	}
 	return it
+}
+
+// scriptGaps says which MCP servers a script is not offered over yet and the step that changes it: ready servers panels may read (or that wait on
+// Allow) with no saved read, at most maxScriptGapNames named. Empty when there is none, so a line with nothing to set up says nothing.
+func scriptGaps(f Facts) string {
+	var save, allow []string
+	for _, sv := range f.Services {
+		switch {
+		case sv.Kind != ServiceMCP || sv.Status != ServiceReady || len(sv.ScriptReads) > 0:
+		case sv.Ask:
+			allow = append(allow, sv.Name)
+		case sv.Panel:
+			save = append(save, sv.Name)
+		}
+	}
+	var parts []string
+	if len(save) > 0 {
+		parts = append(parts, nameList(save)+" (MCP) needs a saved read to build over: save one under Agents, Tools.")
+	}
+	if len(allow) > 0 {
+		parts = append(parts, nameList(allow)+" (MCP) is built over only when set to Allow and given a saved read: both are set under Agents, Tools.")
+	}
+	return strings.Join(parts, " ")
+}
+
+// maxScriptGapNames caps the servers one notice names; the rest are counted.
+const maxScriptGapNames = 2
+
+func nameList(names []string) string {
+	if len(names) <= maxScriptGapNames {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:maxScriptGapNames], ", "), len(names)-maxScriptGapNames)
 }

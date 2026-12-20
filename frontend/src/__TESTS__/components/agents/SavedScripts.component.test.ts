@@ -29,6 +29,15 @@ describe('SavedScripts', () => {
     expect((await mountList()).find('[data-test="saved-scripts"]').exists()).toBe(false)
   })
 
+  it('marks a script over an MCP read, and says in its own words why a gone one is gone', async () => {
+    scripts.list.mockResolvedValue(answer([row({ id: 'm', source: 'nodeherder', read: 'devices', source_kind: 'mcp', gone: true }), row({ id: 'h' })]))
+    const w = await mountList()
+    const rows = w.findAll('[data-test="saved-script-row"]')
+    expect(rows[0]!.text()).toContain('nodeherder · devices (MCP)')
+    expect(rows[0]!.get('[data-test="saved-script-gone"]').text()).toContain('server')
+    expect(rows[1]!.text()).not.toContain('(MCP)')
+  })
+
   it('says how each last run went, in the core\'s words, and that a source is gone', async () => {
     scripts.list.mockResolvedValue(answer([row(), row({ id: 'b', problem: 'The data no longer has the shape the script was written for. Ask the assistant to rebuild this script.', last_run: '2026-12-18T10:00:00Z' }), row({ id: 'c', gone: true })]))
     const w = await mountList()

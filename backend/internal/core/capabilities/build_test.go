@@ -147,7 +147,7 @@ func TestServicesArea_ListsTheBuiltInWeatherAndOffersAPanelFromIt(t *testing.T) 
 func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
-	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}}}}
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}, ScriptReads: []Part{{Name: "summary"}}}}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
 	if it.Status != StatusReady || it.Tool != stacksdk.ProposeScriptTool || it.Try == "" {
 		t.Fatalf("ready, with a sentence to say: %+v", it)
@@ -159,12 +159,13 @@ func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
 	if !strings.Contains(joined, "Pi-hole") {
 		t.Errorf("the owner's own service is named: %v", it.More)
 	}
-	var note string
-	for _, h := range it.More {
-		note += h.Note
+	if !strings.Contains(it.Note, "no history, internet") {
+		t.Errorf("the limit is said once, in a fixed line under the list: %+v", it)
 	}
-	if !strings.Contains(note, "no history, internet") {
-		t.Errorf("the limit is said in a fixed line: %+v", it.More)
+	for _, h := range it.More {
+		if h.Note != "" {
+			t.Errorf("no idea carries the limit: %+v", h)
+		}
 	}
 	for _, say := range says(it.More) {
 		if !strings.HasPrefix(say, "Build a script") {
@@ -178,14 +179,14 @@ func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
 	}
 }
 
-// A script reshapes an HTTP source's answer only (propose_script_source refuses any other name), so the example never names an MCP server a panel may
-// also read: the owner's 2026-12-19 runs sent "Rank the 5 largest items in nodeherder" and the model correctly queried the server instead.
+// A script is offered only over what the stack says it may be built over (ADR-0154), so an example never names an MCP server a panel may also read
+// but that has no saved read: the owner's 2026-12-19 runs sent "Rank the 5 largest items in nodeherder" and the model correctly queried the server instead.
 func TestBuildArea_ScriptExampleNamesAnHTTPSourceNotAServer(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__pihole"], v["mcp__nodeherder__query_device"] = true, true, true
 	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
 		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "mcp__nodeherder__query_device"}}},
-		{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}},
+		{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}, ScriptReads: []Part{{Name: "summary"}}},
 	}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
 	joined := strings.Join(says(it.More), "|")
@@ -212,10 +213,10 @@ func TestBuildArea_ScriptExamplesFollowTheOwnersReads(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__jellyfin"] = true, true
 	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Panel: true,
-		Tools: []Part{{Name: "source__jellyfin"}}, Reads: jellyfinReads()}}}
+		Tools: []Part{{Name: "source__jellyfin"}}, ScriptReads: jellyfinReads()}}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
 	got := says(it.More)
-	if len(got) != maxScriptExamples {
+	if len(got) < minScriptExamples || len(got) > maxScriptExamples {
 		t.Fatalf("examples = %d: %v", len(got), got)
 	}
 	if got[0] != "Build a script that ranks the 5 largest by size in the sizes read of jellyfin and shows them as a list" {
@@ -233,8 +234,8 @@ func TestBuildArea_ScriptExamplesFollowTheOwnersReads(t *testing.T) {
 			t.Errorf("an example a script cannot answer, or not asking for a script: %q", say)
 		}
 	}
-	if !strings.Contains(it.More[len(it.More)-1].Note, "no history, internet, files or secrets") {
-		t.Errorf("the limit is said beside the last example: %+v", it.More)
+	if !strings.Contains(it.Note, "no history, internet, files or secrets") {
+		t.Errorf("the limit is one footer on the line, outside the fold: %+v", it)
 	}
 }
 
@@ -243,7 +244,7 @@ func TestBuildArea_ScriptExamplesFallBackToFixedOnes(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
 	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true,
-		Tools: []Part{{Name: "source__pihole"}}, Reads: []Part{{Name: "summary"}, {Name: "top", About: "Gets stuff"}}}}}
+		Tools: []Part{{Name: "source__pihole"}}, ScriptReads: []Part{{Name: "summary"}, {Name: "top", About: "Gets stuff"}}}}}
 	got := says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More)
 	if len(got) != len(scriptFallbacks) {
 		t.Fatalf("examples = %v", got)
@@ -260,9 +261,9 @@ func TestBuildArea_ScriptExamplesTakeTurnsAcrossSourcesAndMatchWords(t *testing.
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__a"], v["source__b"] = true, true, true
 	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
-		{Kind: ServiceHTTP, Name: "a", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__a"}}, Reads: []Part{
+		{Kind: ServiceHTTP, Name: "a", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__a"}}, ScriptReads: []Part{
 			{Name: "disk", About: "free space on each disk"}, {Name: "ui", About: "what the page displays"}, {Name: "weekly", About: "totals of the week"}}},
-		{Kind: ServiceHTTP, Name: "b", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__b"}}, Reads: []Part{
+		{Kind: ServiceHTTP, Name: "b", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__b"}}, ScriptReads: []Part{
 			{Name: "sleep", About: "the last 7 nights"}}},
 	}}
 	got := says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More)
@@ -281,7 +282,7 @@ func TestBuildArea_ScriptExamplesFollowTheFieldsAReadPicks(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__jellyfin"] = true, true
 	reads := []Part{{Name: "watched", About: "Every movie with its play count", Fields: []string{"Title", "Year"}}}
-	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__jellyfin"}}, Reads: reads}}}
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__jellyfin"}}, ScriptReads: reads}}}
 	for _, say := range says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More) {
 		if strings.Contains(say, "most played") {
 			t.Errorf("offered an example the read's fields cannot answer: %q", say)
@@ -290,5 +291,125 @@ func TestBuildArea_ScriptExamplesFollowTheFieldsAReadPicks(t *testing.T) {
 	reads[0].Fields = []string{"Title", "Plays"}
 	if joined := strings.Join(says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More), "|"); !strings.Contains(joined, "most played in the watched read") {
 		t.Errorf("a read that picks Plays should offer it: %s", joined)
+	}
+}
+
+// A saved read of an MCP server is a source a script can be built over once the stack says so (ScriptReads), whatever tools the chat is shown.
+func TestBuildArea_ScriptExamplesIncludeAnMCPServersSavedReads(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "devices", About: "each device and its state"}}},
+	}}
+	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
+	joined := strings.Join(says(it.More), "|")
+	if !strings.Contains(joined, "devices read of nodeherder") {
+		t.Fatalf("an MCP server's saved read is a source for a script line: %s", joined)
+	}
+	for _, say := range says(it.More) {
+		if strings.Contains(say, "my source") {
+			t.Errorf("the fallback sentences name a real source, an MCP server included: %q", say)
+		}
+	}
+}
+
+// Without the stack's say-so a service gives a script line nothing, so the menu never offers what propose_script_source would refuse.
+func TestBuildArea_AServiceWithNoScriptReadsGivesNoScriptLine(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__a"] = true, true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceHTTP, Name: "a", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__a"}}, Reads: []Part{{Name: "disk", About: "free space on each disk"}}},
+		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "mcp__nodeherder__query"}}},
+	}}
+	for _, say := range says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More) {
+		if strings.Contains(say, "disk read of a") || strings.Contains(say, "nodeherder") {
+			t.Errorf("a service the stack did not mark scriptable gave a line: %q", say)
+		}
+	}
+}
+
+// The line names the sources a script can be built over, as chips the owner can tap: each says its kind and a sentence to finish, built from its
+// first read. A service the stack did not mark scriptable gives none.
+func TestBuildArea_ScriptLineNamesTheSourcesWithTheirKind(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceHTTP, Name: "pihole", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "summary"}, {Name: "top"}}},
+		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "devices", About: "each device and its state"}}},
+		{Kind: ServiceMCP, Name: "nolist", Status: ServiceReady, Panel: true},
+	}}
+	chips := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").Sources
+	if len(chips) != 2 || chips[0].Name != "pihole" || chips[0].Kind != ServiceHTTP || chips[1].Name != "nodeherder" || chips[1].Kind != ServiceMCP {
+		t.Fatalf("the two scriptable sources, in order, with their kind: %+v", chips)
+	}
+	if chips[1].Say != "Build a script over the devices read of nodeherder that " {
+		t.Errorf("a sentence to finish, from the first read: %q", chips[1].Say)
+	}
+}
+
+func TestBuildArea_ScriptLineHasNoChipsWithoutASource(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	if chips := item(t, BuildPanel(Facts{Workspace: "ws", Visible: v}), AreaBuild, "Reshape or compute with a script").Sources; len(chips) != 0 {
+		t.Fatalf("%+v", chips)
+	}
+}
+
+// A source with many reads gives more ideas than the line's few; the screen shows the first three and folds the rest behind a Show more.
+func TestBuildArea_ScriptLineMayOfferMoreThanFourWhenTheReadsSuggestThem(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "media", Status: ServiceReady, Panel: true, ScriptReads: []Part{
+		{Name: "sizes", About: "file size in bytes"}, {Name: "plays", About: "most played movies"}, {Name: "shows", About: "every episode of each show"},
+		{Name: "ratings", About: "rating of each"}, {Name: "logs", About: "log lines"}, {Name: "week", About: "the last 7 days"}}}}}
+	got := says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More)
+	if len(got) != 6 {
+		t.Fatalf("six reads, six ideas: %v", got)
+	}
+}
+
+// An MCP server a panel may read but with no saved read gets one short notice on the line, so the owner learns why it is not offered and where to
+// fix it; a server on Ask is told to set Allow too. A server already scriptable, an HTTP source and a server that is off give none.
+func TestBuildArea_ScriptLineSaysWhichMCPServersNeedASavedRead(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceHTTP, Name: "pihole", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "summary"}}},
+		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true},
+		{Kind: ServiceMCP, Name: "cautious", Status: ServiceReady, Ask: true, Panel: true},
+		{Kind: ServiceMCP, Name: "ready", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "x"}}},
+		{Kind: ServiceMCP, Name: "gone", Status: ServiceOff},
+	}}
+	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
+	if it.Status != StatusReady || it.FixTo != FixToAgentTools {
+		t.Fatalf("still ready, with the place to go: %+v", it)
+	}
+	if !strings.Contains(it.Notice, "nodeherder") || !strings.Contains(it.Notice, "saved read") || !strings.Contains(it.Notice, "cautious") || !strings.Contains(it.Notice, "Allow") {
+		t.Errorf("names the servers and what each needs: %q", it.Notice)
+	}
+	for _, not := range []string{"pihole", "ready", "gone"} {
+		if strings.Contains(it.Notice, not) {
+			t.Errorf("%s needs nothing: %q", not, it.Notice)
+		}
+	}
+}
+
+func TestBuildArea_ScriptLineHasNoNoticeWhenEveryServerIsScriptable(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "pihole", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "summary"}}}}}
+	if it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script"); it.Notice != "" || it.FixTo != "" {
+		t.Errorf("%+v", it)
+	}
+}
+
+// With only MCP servers and no saved read the script tool is hidden, so the line waits on the owner and its fix names the server and the step.
+func TestBuildArea_ScriptFixNamesAnMCPServerThatNeedsASavedRead(t *testing.T) {
+	v := visibleAll()
+	delete(v, stacksdk.ProposeScriptTool)
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true}}}
+	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
+	if it.Status != StatusNeedsYou || !strings.Contains(it.Fix, "nodeherder") || !strings.Contains(it.Fix, "saved read") || it.FixTo != FixToAgentTools {
+		t.Errorf("%+v", it)
 	}
 }

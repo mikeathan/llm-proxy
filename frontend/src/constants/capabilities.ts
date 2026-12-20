@@ -38,6 +38,8 @@ export const CAPABILITY_FIND = 'Find what I can do'
 export const capabilityFindNone = (q: string) => `Nothing matches “${q}”.`
 export const CAPABILITY_DETAILS = 'Details'
 export const capabilityMoreLabel = (n: number) => `${n} more to try`
+export const CAPABILITY_SOURCES_LABEL = 'Build over'
+export const CAPABILITY_SOURCE_KIND = { http: 'HTTP', mcp: 'MCP' } as const
 // The quiet line above the areas, when something is worth a look (ADR-0101), and its toggle.
 export const capabilityLookLine = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'} worth a look`
 // The quiet line above the areas when something waits on the owner, beside the look line.

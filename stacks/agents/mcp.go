@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -132,6 +133,10 @@ type serverBody struct {
 	CertPEM       string   `json:"cert_pem"`
 	DisabledTools []string `json:"disabled_tools"`
 	PanelTools    []string `json:"panel_tools"`
+	// Reads are the tool calls fixed for scripts (ADR-0154). Left out, a change keeps the stored ones; an empty list removes them.
+	Reads *[]mcpclient.SavedRead `json:"reads"`
+	// TryRead, on a test of a saved server, is one read to run once and show, never saved.
+	TryRead *mcpclient.SavedRead `json:"try_read"`
 }
 
 // listAnswer is the answer of the list route: the module's switch, so the page can say why nothing runs, and the servers.
@@ -201,8 +206,13 @@ func (b serverBody) entryOf() mcpclient.Server {
 	if b.Enabled != nil {
 		enabled = *b.Enabled
 	}
+	var reads []mcpclient.SavedRead
+	if b.Reads != nil {
+		reads = *b.Reads
+	}
 	return mcpclient.Server{
-		Name: b.Name, URL: b.URL, Enabled: enabled, Trust: mcpclient.Trust(b.Trust),
+		Reads: reads,
+		Name:  b.Name, URL: b.URL, Enabled: enabled, Trust: mcpclient.Trust(b.Trust),
 		Auth:   mcpclient.Auth{Kind: mcpclient.AuthKind(b.AuthKind), Header: b.AuthHeader},
 		CACert: b.CACert, CertPEM: b.CertPEM, DisabledTools: b.DisabledTools, PanelTools: b.PanelTools,
 	}.Normalize()
@@ -251,9 +261,9 @@ func (s *Stack) mcpChange(ctx context.Context, pool *mcpclient.Pool, req stacksd
 		return failure(http.StatusNotFound, "no server with that name")
 	}
 	old := servers[at]
-	srv := b.entryOf()
-	if err := srv.Validate(); err != nil {
-		return failure(http.StatusBadRequest, messageOf(err))
+	srv, msg := changedEntry(pool, b, old)
+	if msg != "" {
+		return failure(http.StatusBadRequest, msg)
 	}
 	switch {
 	case b.Secret != nil:
@@ -305,6 +315,9 @@ func (s *Stack) mcpTest(ctx context.Context, pool *mcpclient.Pool, req stacksdk.
 	if msg != "" {
 		return failure(http.StatusBadRequest, msg)
 	}
+	if b.URL == "" && b.TryRead != nil {
+		return s.mcpTryRead(ctx, pool, b.Name, *b.TryRead)
+	}
 	if b.URL == "" {
 		return s.mcpTestSaved(ctx, pool, b.Name)
 	}
@@ -321,6 +334,32 @@ func (s *Stack) mcpTest(ctx context.Context, pool *mcpclient.Pool, req stacksdk.
 		srv.Auth.Sealed = sealed
 	}
 	return ok(pool.Test(ctx, srv))
+}
+
+// readTry is what the Test button of a saved read shows: whether a script would be given an answer, that answer, or the reason it would not.
+type readTry struct {
+	OK      bool            `json:"ok"`
+	Answer  json.RawMessage `json:"answer,omitempty"`
+	Problem string          `json:"problem,omitempty"`
+}
+
+// mcpTryRead runs one read of a saved server once, by the same call a script's build makes (mcpclient.Pool.CallRead): the server must be on Allow and
+// ready, the arguments an object, the answer JSON. The arguments are the owner's, typed here (this route is step-up, as saving a panel is). Nothing is saved.
+func (s *Stack) mcpTryRead(ctx context.Context, pool *mcpclient.Pool, server string, rd mcpclient.SavedRead) stacksdk.Response {
+	if !slices.ContainsFunc(s.w.settings(ctx).MCPServers, func(o mcpclient.Server) bool { return o.Name == server }) {
+		return failure(http.StatusNotFound, "no server with that name")
+	}
+	if rd.Name == "" {
+		rd.Name = "try"
+	}
+	if err := (mcpclient.Server{Name: server, Trust: mcpclient.TrustAllow, Reads: []mcpclient.SavedRead{rd}}).ValidateReads(); err != nil {
+		return ok(readTry{Problem: messageOf(err)})
+	}
+	got, why := pool.CallRead(ctx, server, rd.Tool, rd.Args)
+	if why != "" {
+		return ok(readTry{Problem: why})
+	}
+	return ok(readTry{OK: true, Answer: got})
 }
 
 func (s *Stack) mcpTestSaved(ctx context.Context, pool *mcpclient.Pool, name string) stacksdk.Response {
@@ -386,6 +425,45 @@ func (s *Stack) afterWrite(ctx context.Context, pool *mcpclient.Pool, name strin
 		}
 	}
 	return failure(http.StatusInternalServerError, "the server was saved but could not be read back")
+}
+
+// changedEntry is the entry a change describes: the body's, with the stored reads kept when it names none, checked as a whole. The message is
+// empty when the entry may be saved.
+func changedEntry(pool *mcpclient.Pool, b serverBody, old mcpclient.Server) (mcpclient.Server, string) {
+	srv := b.entryOf()
+	if b.Reads == nil {
+		srv.Reads = old.Reads
+	}
+	if err := srv.Validate(); err != nil {
+		return srv, messageOf(err)
+	}
+	return srv, unknownReadTool(pool, old, srv)
+}
+
+// unknownReadTool names a saved read whose tool the connected server does not offer. It checks only a server that is ready at the same address as
+// before: any other, its tools are not known yet, and a missing tool then fails the read's own run with the server's words.
+func unknownReadTool(pool *mcpclient.Pool, old, next mcpclient.Server) string {
+	if len(next.Reads) == 0 || !sameHost(old.URL, next.URL) {
+		return ""
+	}
+	var have []string
+	for _, v := range pool.Views() {
+		if v.Name == next.Name && v.Status == string(mcpclient.StatusReady) {
+			for _, t := range v.Tools {
+				have = append(have, t.Name)
+			}
+			break
+		}
+	}
+	if have == nil {
+		return ""
+	}
+	for _, r := range next.Reads {
+		if !slices.Contains(have, r.Tool) {
+			return "read " + strconv.Quote(r.Name) + ": the server has no tool named " + strconv.Quote(r.Tool)
+		}
+	}
+	return ""
 }
 
 // sameHost reports whether two addresses name the same scheme, host and port.

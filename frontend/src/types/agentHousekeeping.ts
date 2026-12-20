@@ -139,6 +139,8 @@ export interface ScriptView {
   title: string
   request: string
   source: string
+  /** "mcp" for a script over an MCP server's saved read; absent for an HTTP source. */
+  source_kind?: 'mcp'
   read: string
   code: string
   tool: string
@@ -163,6 +165,8 @@ export interface ScriptDraftCard {
   build: string
   request: string
   source: string
+  /** "mcp" when the build is over an MCP server's saved read; absent for an HTTP source. */
+  source_kind?: 'mcp'
   read: string
   added?: boolean
   /** The script's panel was put on Home from this card, so the card says so and offers nothing more. */

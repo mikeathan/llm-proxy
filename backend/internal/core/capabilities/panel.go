@@ -52,8 +52,22 @@ type Item struct {
 	// More are other sentences worth trying on a ready line, worded like Try: fixed ones, the services area's, and ones built from the
 	// owner's own data (ADR-0101).
 	More []Hint `json:"more,omitempty"`
+	// Sources are the services the line works on, for a line that is about the owner's sources (the script line), each with its kind.
+	Sources []SourceChip `json:"sources,omitempty"`
+	// Note is one fixed line under the ideas, outside their fold (what the line cannot do). Notice is a short sentence on a ready line about
+	// something the owner can still set up (an MCP server with no saved read); FixTo then says where.
+	Note   string `json:"note,omitempty"`
+	Notice string `json:"notice,omitempty"`
 	// FixTo says where the fix is made (one of the FixTo constants), so the screen can offer a link; empty when there is nowhere to go.
 	FixTo string `json:"fix_to,omitempty"`
+}
+
+// SourceChip is one source named on a line: its name and kind (an HTTP source or an MCP server), and a sentence to finish about it. Fixed wording around
+// the owner's own names.
+type SourceChip struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	Say  string `json:"say"`
 }
 
 // Area is one group of items.

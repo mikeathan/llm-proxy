@@ -108,6 +108,8 @@ async function quietly(change: Promise<boolean>): Promise<void> {
           <McpServerCard
             v-else
             :server="server" :findings="m.answer.value?.findings?.[server.name]" :busy="m.saving.value" :testing="m.testing.value === server.name" :test="m.tests.value[server.name]"
+            :read-test="m.readTests.value[server.name]" :read-testing="m.tryingRead.value === server.name"
+            @reads="quietly(m.saveReads(server, $event))" @try-read="m.tryRead(server, $event)" @clear-read="m.clearReadTest(server.name)"
             @edit="openEdit(server)" @remove="askRemove(server)" @test="m.testSaved(server.name)"
             @enable="quietly(m.setEnabled(server, $event))" @trust="quietly(m.setTrust(server, $event))" @tool="(name, off) => quietly(m.setToolOff(server, name, off))" @panel="(name, on) => quietly(m.setPanelRead(server, name, on))"
           />

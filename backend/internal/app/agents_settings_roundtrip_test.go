@@ -22,6 +22,8 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 			Auth: mcpclient.Auth{Kind: mcpclient.AuthBasic, Sealed: "sealed"}, CACert: "/etc/ca.pem",
 			CertPEM:       "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
 			DisabledTools: []string{"rm"}, PanelTools: []string{"query_device"},
+			Reads: []mcpclient.SavedRead{{Name: "devices", Tool: "list_integrations", Args: json.RawMessage(`{"a":1,"b":["x"]}`), About: "each device",
+				Fields: []mcpclient.ReadField{{Label: "Name", Path: "items[0].name", Unit: "u"}}}},
 		}},
 		"panels_off":    true,
 		"value_watches": []valuewatch.Watch{{ID: "disk", Label: "Disk used", Source: "pihole", Read: "summary", Field: "Blocked", Op: valuewatch.OpAbove, Value: 80.5, Every: 600, Enabled: true}},
@@ -60,7 +62,8 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 			Reads: []sources.Read{{Name: "state", Path: "/c/{auth:user_id}/r?from={epoch:-1h}"}},
 		}},
 		"scripts": []scriptSide{{ID: "top_five", Title: "Top five", Request: "Rank the 5 most played", Source: "jellyfin", Read: "playcounts",
-			Code: "return input.items.slice(0, 5)", Paths: json.RawMessage(`{"items":["Name","UserData.PlayCount"]}`), Off: true}},
+			Code: "return input.items.slice(0, 5)", Paths: json.RawMessage(`{"items":["Name","UserData.PlayCount"]}`), Off: true},
+			{ID: "devs", Title: "Devices", Request: "r", Source: "nh", SourceKind: "mcp", Read: "devices", Code: "return input", Paths: json.RawMessage(`{"a":1}`)}},
 		"removed_scripts": []scriptSide{{ID: "old", Title: "Old", Request: "r", Source: "plex", Read: "series", Code: "return input", Paths: json.RawMessage(`{"a":1}`)}},
 		"panels": []panels.Panel{{
 			ID: "garden", Title: "Garden", Every: 60, Manual: true, Pieces: []panels.Piece{{
@@ -112,6 +115,9 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 	}
 	assertEveryFieldSet(t, want.Sources)
 	assertEveryFieldSet(t, want.Scripts)
+	assertEveryFieldSet(t, want.MCPServers)
+	assertEveryFieldSet(t, want.MCPServers[0].Reads)
+	assertEveryFieldSet(t, want.MCPServers[0].Reads[0].Fields)
 	assertEveryFieldSet(t, auths)
 	signIn := *want.Sources[len(want.Sources)-1].SignIn
 	assertEveryFieldSet(t, []sources.SignIn{signIn})
@@ -123,14 +129,16 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 
 // scriptSide mirrors the stack's saved script (unexported there), field for field: a field the stack adds must be added here and in the core's copy.
 type scriptSide struct {
-	ID      string          `json:"id"`
-	Title   string          `json:"title"`
-	Request string          `json:"request"`
-	Source  string          `json:"source"`
-	Read    string          `json:"read"`
-	Code    string          `json:"code"`
-	Paths   json.RawMessage `json:"paths"`
-	Off     bool            `json:"off,omitempty"`
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Request string `json:"request"`
+	Source  string `json:"source"`
+	// SourceKind is "mcp" for a script over an MCP server's saved read, empty for an HTTP source.
+	SourceKind string          `json:"source_kind,omitempty"`
+	Read       string          `json:"read"`
+	Code       string          `json:"code"`
+	Paths      json.RawMessage `json:"paths"`
+	Off        bool            `json:"off,omitempty"`
 }
 
 // assertEveryFieldSet fails for each field of T that no item of the list sets.

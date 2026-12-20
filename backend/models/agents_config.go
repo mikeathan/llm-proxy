@@ -36,9 +36,11 @@ type ScriptSetting struct {
 	Title   string `yaml:"title" json:"title"`
 	Request string `yaml:"request" json:"request"`
 	Source  string `yaml:"source" json:"source"`
-	Read    string `yaml:"read" json:"read"`
-	Code    string `yaml:"code" json:"code"`
-	Paths   any    `yaml:"paths,omitempty" json:"paths"`
+	// SourceKind says what Source names: "mcp" for a saved read of an MCP server, empty for an HTTP source (ADR-0154).
+	SourceKind string `yaml:"source_kind,omitempty" json:"source_kind,omitempty"`
+	Read       string `yaml:"read" json:"read"`
+	Code       string `yaml:"code" json:"code"`
+	Paths      any    `yaml:"paths,omitempty" json:"paths"`
 	// Off says the owner switched the script off: it runs nothing until switched on.
 	Off bool `yaml:"off,omitempty" json:"off,omitempty"`
 }
@@ -131,7 +133,7 @@ type SignInErrorSetting struct {
 type SourceReadSetting struct {
 	Name string `yaml:"name" json:"name"`
 	// From names the read of the same source whose picked values fill the {label} places in Path (ADR-0110).
-	From   string               `yaml:"from,omitempty" json:"from,omitempty"`
+	From  string `yaml:"from,omitempty" json:"from,omitempty"`
 	Path  string `yaml:"path" json:"path"`
 	About string `yaml:"about,omitempty" json:"about,omitempty"`
 	// Method is "" (GET) or POST; Body is the fixed JSON a POST read sends (ADR-0115).
@@ -199,16 +201,35 @@ type PanelColumnSetting struct {
 
 // MCPServerSetting is one MCP server as the Agents stack keeps it. The sign-in value is sealed by the stack's vault and never stored in the clear.
 type MCPServerSetting struct {
-	Name          string          `yaml:"name" json:"name"`
-	URL           string          `yaml:"url" json:"url"`
-	Enabled       bool            `yaml:"enabled" json:"enabled"`
-	Trust         string          `yaml:"trust,omitempty" json:"trust,omitempty"`
-	Auth          ToolAuthSetting `yaml:"auth,omitempty" json:"auth,omitzero"`
-	CACert        string          `yaml:"ca_cert,omitempty" json:"ca_cert,omitempty"`
+	Name    string          `yaml:"name" json:"name"`
+	URL     string          `yaml:"url" json:"url"`
+	Enabled bool            `yaml:"enabled" json:"enabled"`
+	Trust   string          `yaml:"trust,omitempty" json:"trust,omitempty"`
+	Auth    ToolAuthSetting `yaml:"auth,omitempty" json:"auth,omitzero"`
+	CACert  string          `yaml:"ca_cert,omitempty" json:"ca_cert,omitempty"`
 	// CertPEM is the one certificate an https server must present (ADR-0111, ADR-0113): public text, kept beside the address.
 	CertPEM       string   `yaml:"cert_pem,omitempty" json:"cert_pem,omitempty"`
 	DisabledTools []string `yaml:"disabled_tools,omitempty" json:"disabled_tools,omitempty"`
-	PanelTools    []string        `yaml:"panel_tools,omitempty" json:"panel_tools,omitempty"`
+	PanelTools    []string `yaml:"panel_tools,omitempty" json:"panel_tools,omitempty"`
+	// Reads are the tool calls the owner fixed on this server for a script to read (ADR-0154).
+	Reads []SavedReadSetting `yaml:"reads,omitempty" json:"reads,omitempty"`
+}
+
+// SavedReadSetting is one saved MCP read as the Agents stack keeps it. Args is the call's arguments (any JSON, kept as a generic value so the YAML
+// file holds plain structure).
+type SavedReadSetting struct {
+	Name   string                  `yaml:"name" json:"name"`
+	Tool   string                  `yaml:"tool" json:"tool"`
+	Args   any                     `yaml:"args,omitempty" json:"args,omitempty"`
+	About  string                  `yaml:"about,omitempty" json:"about,omitempty"`
+	Fields []SavedReadFieldSetting `yaml:"fields,omitempty" json:"fields,omitempty"`
+}
+
+// SavedReadFieldSetting is one value a saved read picks: its label, its path in the answer and an optional unit.
+type SavedReadFieldSetting struct {
+	Label string `yaml:"label" json:"label"`
+	Path  string `yaml:"path" json:"path"`
+	Unit  string `yaml:"unit,omitempty" json:"unit,omitempty"`
 }
 
 // ToolAuthSetting is how an MCP server or an HTTP source is signed in to: none, a bearer token, a user and password (basic), one named header, or (a source only)

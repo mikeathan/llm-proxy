@@ -128,6 +128,7 @@ Architecture Decision Records: **why** the system is the way it is. One short fi
 | [ADR-0150](ADR-0150-http-sources-are-ordinary-writes-and-step-up-holds-15-minutes.md) | HTTP sources are ordinary signed-in writes, and a confirmed passphrase holds for 15 minutes | proposed 2026-12-17 | 2026-12-17 |
 | [ADR-0151](ADR-0151-constitution-keeps-the-rule-and-specs-keep-the-terms.md) | The Constitution keeps each rule short and the SPECs keep the full terms | proposed | 2026-12-17 |
 | [ADR-0153](ADR-0153-a-capabilities-menu-line-for-a-draft-tool-tells-the-model-its-tool-in-a-one-message-note.md) | A capabilities-menu line for a draft tool tells the model its tool in a one-message note | proposed 2026-12-19 | 2026-12-19 |
+| [ADR-0154](ADR-0154-a-script-reads-an-mcp-tool-through-the-panel-gate-with-the-call-fixed-when-saved.md) | A script reads an MCP tool through the same gate a panel uses, with the call fixed when it is saved | proposed 2026-12-20 | 2026-12-20 |
 | [ADR-0152](ADR-0152-scripted-sources-run-as-jailed-children-and-draw-nothing.md) | A scripted source is a short-lived jailed child that transforms JSON and draws nothing | proposed 2026-12-18 | 2026-12-18 |
 | [ADR-0147](ADR-0147-a-dashboard-card-reads-a-sources-whole-answer-and-panels-are-made-on-the-panels-page.md) | A dashboard card reads a source's whole answer, and panels are made on the Panels page | accepted | 2026-12-16 |
 | [ADR-0144](ADR-0144-a-board-is-sections-of-columns-of-cards.md) | A board is sections of columns of cards | proposed | 2026-12-15 |

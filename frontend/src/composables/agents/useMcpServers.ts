@@ -3,7 +3,7 @@ import { McpApiService } from '../../services/mcp/mcpService'
 import { POLL_INTERVAL_MS } from '../../constants/api'
 import { MCP_ACTION_FAILED, MCP_TEST_FAILED } from '../../constants/mcp'
 import { errorMessage } from '../../utils/errors'
-import type { McpServer, McpServerBody, McpServerForm, McpServersAnswer, McpTestRequest, McpTrust } from '../../types/mcp'
+import type { McpReadTest, McpSavedRead, McpServer, McpServerBody, McpServerForm, McpServersAnswer, McpTestRequest, McpTrust } from '../../types/mcp'
 
 const LOAD_FAILED = 'The MCP servers could not be read.'
 // While a server is still connecting its status changes within seconds, so the list is read faster until it settles.
@@ -23,6 +23,9 @@ const saving = ref(false)
 const testing = ref('')
 // The last answer of a test, by server name (or NEW_ENTRY for the form), shown where it was asked.
 const tests = ref<Record<string, McpServer>>({})
+// The last answer of a read's Test button, by server name, shown beside the read being edited.
+const readTests = ref<Record<string, McpReadTest>>({})
+const tryingRead = ref('')
 
 let consumers = 0
 let timer: ReturnType<typeof setTimeout> | null = null
@@ -84,6 +87,7 @@ function release(): void {
   error.value = null
   actionError.value = ''
   tests.value = {}
+  readTests.value = {}
 }
 
 /** The body of a write from the form; the entry's own switch and switched-off tools are kept. */
@@ -133,6 +137,27 @@ const setPanelRead = (server: McpServer, tool: string, on: boolean) => {
   return change(() => McpApiService.update(bodyFromServer(server, { panel_tools: on ? [...new Set([...now, tool])] : now.filter((t) => t !== tool) })))
 }
 
+/** Saves the server's reads (the whole list), leaving everything else about it as it is. Saving asks for the passphrase. */
+const saveReads = (server: McpServer, reads: McpSavedRead[]) => change(() => McpApiService.update(bodyFromServer(server, { reads })))
+
+/** Runs one read once on the saved server and keeps what a script would be given, or why it would not be. Nothing is saved. */
+async function tryRead(server: McpServer, read: McpSavedRead): Promise<void> {
+  tryingRead.value = server.name
+  actionError.value = ''
+  try {
+    readTests.value = { ...readTests.value, [server.name]: await McpApiService.tryRead({ name: server.name, try_read: read }) }
+  } catch (e) {
+    actionError.value = errorMessage(e, MCP_TEST_FAILED)
+  } finally {
+    tryingRead.value = ''
+  }
+}
+const clearReadTest = (name: string): void => {
+  const rest = { ...readTests.value }
+  delete rest[name]
+  readTests.value = rest
+}
+
 async function runTest(key: string, request: McpTestRequest): Promise<void> {
   testing.value = key
   actionError.value = ''
@@ -156,5 +181,5 @@ const clearTest = (key: string): void => {
 export function useMcpServers() {
   onMounted(acquire)
   onUnmounted(release)
-  return { answer, loading, error, actionError, saving, testing, tests, load, add, save, remove, setTrust, setEnabled, setToolOff, setPanelRead, testSaved, testForm, clearTest }
+  return { answer, loading, error, actionError, saving, testing, tests, readTests, tryingRead, saveReads, tryRead, clearReadTest, load, add, save, remove, setTrust, setEnabled, setToolOff, setPanelRead, testSaved, testForm, clearTest }
 }

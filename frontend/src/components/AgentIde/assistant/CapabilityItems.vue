@@ -3,7 +3,10 @@ import { computed, ref, useId } from 'vue'
 import { RouterLink } from 'vue-router'
 import StatusTag from '../../common/display/StatusTag.vue'
 import Icon from '../../icons/Icon.vue'
-import { CAPABILITY_DETAILS, CAPABILITY_STATUS_LABEL, CAPABILITY_STATUS_STATE, capabilityMoreLabel, capabilityOffLine } from '../../../constants/capabilities'
+import {
+  CAPABILITY_DETAILS, CAPABILITY_SOURCE_KIND, CAPABILITY_SOURCES_LABEL, CAPABILITY_STATUS_LABEL,
+  CAPABILITY_STATUS_STATE, capabilityMoreLabel, capabilityOffLine,
+} from '../../../constants/capabilities'
 import { CAPABILITY_FIX_LABEL, capabilityFixRoute } from '../../../utils/capabilities'
 import type { CapabilityItem } from '../../../types/capabilities'
 
@@ -37,8 +40,17 @@ const sameFixAs = (item: CapabilityItem) => {
 }
 const opened = ref(new Set<string>())
 const moreOf = (item: CapabilityItem) => (item.status === 'ready' ? (item.more ?? []) : [])
-const foldable = (item: CapabilityItem) => moreOf(item).length > 0 || !!item.detail
+const sourcesOf = (item: CapabilityItem) => (item.status === 'ready' ? (item.sources ?? []) : [])
+const foldable = (item: CapabilityItem) => moreOf(item).length > 0 || sourcesOf(item).length > 0 || !!item.detail
 const isOpen = (item: CapabilityItem) => props.expanded || opened.value.has(item.label)
+// The ideas are bullets. When every one starts with the line's own sentence ("Build a script that ") that sentence is said once above them and
+// each bullet shows only what follows it; otherwise a bullet shows its whole sentence. A tap still puts the whole sentence in the box.
+const leadOf = (item: CapabilityItem) => {
+  const lead = item.try?.trim() ?? ''
+  const more = moreOf(item)
+  return lead && more.length > 0 && more.every((m) => m.say.startsWith(item.try ?? '')) ? lead : ''
+}
+const bulletText = (item: CapabilityItem, say: string) => (leadOf(item) ? say.slice((item.try ?? '').length) : say)
 function toggle(item: CapabilityItem) {
   const next = new Set(opened.value)
   if (!next.delete(item.label)) next.add(item.label)
@@ -78,6 +90,7 @@ const regionId = (i: number) => `${listId}-line-${i}`
           </button>
         </span>
         <span v-if="item.try && !quiet" class="text-[length:var(--text-small)] text-muted" data-test="capability-try">Says: “{{ item.try.trim() }}”</span>
+        <span v-if="item.notice" class="text-[length:var(--text-small)] text-muted" data-test="capability-notice">{{ item.notice }}</span>
         <span v-if="sameFixAs(item)" class="text-[length:var(--text-small)] text-muted" data-test="capability-same-fix">Same step as “{{ sameFixAs(item) }}”.</span>
         <span v-else-if="item.fix" class="text-[length:var(--text-small)] text-muted">{{ item.fix }}</span>
         <RouterLink
@@ -88,18 +101,34 @@ const regionId = (i: number) => `${listId}-line-${i}`
           @click="emit('navigate')"
         >{{ CAPABILITY_FIX_LABEL[item.fix_to] }}</RouterLink>
         <span v-if="foldable(item) && isOpen(item)" :id="regionId(i)" class="order-6 flex flex-col gap-0.5">
-          <span v-if="moreOf(item).length" class="flex flex-col" data-test="capability-more">
-            <span v-for="m in moreOf(item)" :key="m.say" class="flex flex-wrap items-baseline gap-x-2">
-              <button
-                type="button"
-                :class="quiet ? 'min-h-6 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
-                class="text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
-                data-test="capability-more-use"
-                @click="use(m.say, item)"
-              >{{ m.say }}</button>
-              <span v-if="m.note" class="text-[length:var(--text-small)] text-faint" data-test="capability-more-note">{{ m.note }}</span>
-            </span>
+          <span v-if="sourcesOf(item).length" class="flex flex-wrap items-center gap-x-2 gap-y-1" data-test="capability-sources">
+            <span class="text-[length:var(--text-small)] text-faint">{{ CAPABILITY_SOURCES_LABEL }}</span>
+            <button
+              v-for="s in sourcesOf(item)" :key="s.name" type="button"
+              :class="quiet ? 'min-h-6 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
+              class="inline-flex items-center gap-1.5 text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
+              data-test="capability-source" @click="use(s.say, item)"
+            >{{ s.name }} <span class="rounded-[var(--radius-sm)] border border-hairline px-1 font-mono text-[length:var(--text-micro)] text-muted no-underline">{{ CAPABILITY_SOURCE_KIND[s.kind] }}</span></button>
           </span>
+          <span v-if="moreOf(item).length" class="flex flex-col" data-test="capability-more">
+            <span v-if="leadOf(item)" class="text-[length:var(--text-small)] text-faint" data-test="capability-more-lead">{{ leadOf(item) }}…</span>
+            <ul class="m-0 flex list-none flex-col p-0">
+              <li v-for="m in moreOf(item)" :key="m.say" class="flex flex-wrap items-baseline gap-x-2">
+                <span class="flex items-baseline gap-2">
+                  <span class="text-faint" aria-hidden="true">•</span>
+                  <button
+                    type="button"
+                    :class="quiet ? 'min-h-6 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
+                    class="text-left text-[length:var(--text-small)] text-accent-info-text decoration-dotted underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2"
+                    data-test="capability-more-use"
+                    @click="use(m.say, item)"
+                  >{{ bulletText(item, m.say) }}</button>
+                </span>
+                <span v-if="m.note" class="text-[length:var(--text-small)] text-faint" data-test="capability-more-note">{{ m.note }}</span>
+              </li>
+            </ul>
+          </span>
+          <span v-if="item.note" class="text-[length:var(--text-small)] text-faint" data-test="capability-note">{{ item.note }}</span>
           <span v-if="item.detail" class="break-words font-mono text-[length:var(--text-micro)] text-faint">{{ item.detail }}</span>
         </span>
       </span>

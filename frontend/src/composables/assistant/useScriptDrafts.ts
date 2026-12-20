@@ -9,12 +9,12 @@ export const SCRIPT_DRAFT_KIND = 'script_draft'
 const MAX_CARDS = 20
 const MAX_DISMISSED = 100
 
-interface Offered { build: string; request: string; source: string; read: string }
+interface Offered { build: string; request: string; source: string; read: string; source_kind?: 'mcp' }
 
 /** A started build as the tool described it; anything else is null, so a card never draws a shape it does not know. */
 function parseOffered(data: unknown): Offered | null {
   if (!isRecord(data) || !isText(data.build) || !data.build || !isText(data.request) || !isText(data.source) || !isText(data.read)) return null
-  return { build: data.build, request: data.request, source: data.source, read: data.read }
+  return { build: data.build, request: data.request, source: data.source, read: data.read, ...(data.source_kind === 'mcp' ? { source_kind: 'mcp' as const } : {}) }
 }
 
 function parseCards(data: unknown): ScriptDraftCard[] | null {

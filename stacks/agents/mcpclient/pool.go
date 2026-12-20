@@ -1,6 +1,7 @@
 package mcpclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -52,6 +53,8 @@ type View struct {
 	DisabledTools []string `json:"disabled_tools"`
 	// PanelTools are the tools of a server set to Ask that panels may read, kept for the same reason.
 	PanelTools []string `json:"panel_tools"`
+	// Reads are the tool calls fixed for scripts to read (ADR-0154).
+	Reads []SavedRead `json:"reads"`
 }
 
 // StatusOff is the status of a server the owner switched off: it has no connection.
@@ -69,6 +72,8 @@ type Pool struct {
 	conns  map[string]*conn
 	all    []Server // every listed server, switched on or off, for the screen
 	active bool     // false while the module is switched off
+
+	reads flight // saved reads in flight, so two askers of one read share a call (CallRead)
 }
 
 // NewPool returns a pool that opens no connection until Start and Reconcile.
@@ -277,6 +282,65 @@ func (p *Pool) Call(ctx context.Context, name string, args json.RawMessage) (sta
 	return Result(res), nil
 }
 
+// CallRead runs one tool of a server for a script's input and gives its answer as JSON (RawJSON), or the reason there is none. It is the one way a saved
+// read becomes a call (ADR-0154): the server must be listed, on, set to Allow and ready, and the tool not switched off. The arguments are the owner's,
+// fixed when the read was saved. The reason is a fixed phrase or the server's own words, cleaned and cut.
+func (p *Pool) CallRead(ctx context.Context, server, tool string, args json.RawMessage) (json.RawMessage, string) {
+	c, why := p.readableConn(server, tool)
+	if c == nil {
+		return nil, why
+	}
+	arguments := map[string]any{}
+	if len(bytes.TrimSpace(args)) > 0 && string(args) != "null" {
+		if err := json.Unmarshal(args, &arguments); err != nil || arguments == nil {
+			return nil, "the arguments must be one JSON object"
+		}
+	}
+	key := server + "\x00" + tool + "\x00" + compactArgs(arguments)
+	return p.reads.do(ctx, key, func() (json.RawMessage, string) {
+		res, err := c.call(ctx, tool, arguments)
+		if err != nil {
+			var e *stacksdk.Error
+			if errors.As(callError(ctx, err), &e) {
+				return nil, e.Message
+			}
+			return nil, "the tool could not be called"
+		}
+		return RawJSON(res)
+	})
+}
+
+// compactArgs is the arguments as one canonical text (encoding/json writes a map's keys in order), so spacing and key order never make two asks differ.
+func compactArgs(args map[string]any) string {
+	b, err := json.Marshal(args)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// readableConn is the connection a script may call a tool on, or the reason there is none.
+func (p *Pool) readableConn(server, tool string) (*conn, string) {
+	for _, c := range p.sorted() {
+		if c.server().Name != server {
+			continue
+		}
+		srv := c.server().Normalize()
+		switch {
+		case !srv.Enabled:
+			return nil, "the server is switched off"
+		case srv.Trust != TrustAllow:
+			return nil, "the server is not set to Allow, so a script may not call it"
+		case slices.Contains(srv.DisabledTools, tool):
+			return nil, "that tool is switched off on the server"
+		case c.snapshot().Status != StatusReady:
+			return nil, "the server is not connected"
+		}
+		return c, ""
+	}
+	return nil, "no such server is listed"
+}
+
 // callError turns a failed call into an *Error with a plain sentence; a server's own words are cleaned and cut.
 func callError(ctx context.Context, err error) error {
 	switch {
@@ -349,7 +413,7 @@ func viewOf(s Server) View {
 	return View{CertPEM: s.CertPEM, Certificate: trusted,
 		Name: s.Name, URL: s.URL, Enabled: s.Enabled, Trust: s.Trust, AuthKind: s.Auth.Kind, AuthHeader: s.Auth.Header,
 		HasSecret: s.Auth.Sealed != "", CACert: s.CACert, Tools: []ToolView{}, DisabledTools: append([]string{}, s.DisabledTools...),
-		PanelTools: append([]string{}, s.PanelTools...),
+		PanelTools: append([]string{}, s.PanelTools...), Reads: slices.Clone(s.Reads),
 	}
 }
 

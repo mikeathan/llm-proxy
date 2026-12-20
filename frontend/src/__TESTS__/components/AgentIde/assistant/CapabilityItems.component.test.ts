@@ -123,3 +123,66 @@ describe('CapabilityItems, lines that wait on one step', () => {
     expect(capabilityFixRoute('workspace_guardrails', 'ws')).toEqual(capabilityFixRoute('workspace_grants', 'ws'))
   })
 })
+
+describe('CapabilityItems, the script line names its sources', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ say: `Build a script that does thing ${i + 1}` }))
+  const scriptLine = (n: number): CapabilityItem => ({
+    label: 'Reshape or compute with a script', tool: 'propose_script_source', status: 'ready', try: 'Build a script that ', more: many(n),
+    sources: [
+      { name: 'pihole', kind: 'http', say: 'Build a script over the summary read of pihole that ' },
+      { name: 'nodeherder', kind: 'mcp', say: 'Build a script over the devices read of nodeherder that ' },
+    ],
+  })
+  const open = async (item: CapabilityItem) => {
+    const w = mount(CapabilityItems, { props: { items: [item], workspaceId: 'ws' }, global: { stubs } })
+    await w.get('[data-test="capability-expand"]').trigger('click')
+    return w
+  }
+
+  it('shows each source as a chip with its kind, and a tap fills the message box with the sentence to finish', async () => {
+    const w = await open(scriptLine(3))
+    const chips = w.findAll('[data-test="capability-source"]')
+    expect(chips.map((c) => c.text())).toEqual(['pihole HTTP', 'nodeherder MCP'])
+    await chips[1]!.trigger('click')
+    expect(w.emitted('use')).toEqual([['Build a script over the devices read of nodeherder that ', 'propose_script_source']])
+  })
+
+  it('keeps the chips out of sight until the line is opened, so the sheet stays calm', () => {
+    const w = mount(CapabilityItems, { props: { items: [scriptLine(3)], workspaceId: 'ws' }, global: { stubs } })
+    expect(w.find('[data-test="capability-source"]').exists()).toBe(false)
+  })
+
+  it('says the line\'s own sentence once and shows each idea as a bullet with only what follows it; a tap still sends the whole sentence', async () => {
+    const w = await open(scriptLine(6))
+    expect(w.get('[data-test="capability-more-lead"]').text()).toBe('Build a script that…')
+    const bullets = w.findAll('[data-test="capability-more-use"]')
+    expect(bullets).toHaveLength(6)
+    expect(bullets[0]!.text()).toBe('does thing 1')
+    await bullets[1]!.trigger('click')
+    expect(w.emitted('use')).toEqual([['Build a script that does thing 2', 'propose_script_source']])
+    expect(w.find('[data-test="capability-more-fold"]').exists()).toBe(false)
+  })
+
+  it('shows a whole sentence when the ideas do not all start with the line\'s own', async () => {
+    const item: CapabilityItem = { label: 'x', status: 'ready', try: 'Make a ', more: [{ say: 'Make a panel' }, { say: 'Scan 10.0.0.1' }] }
+    const w = await open(item)
+    expect(w.find('[data-test="capability-more-lead"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="capability-more-use"]').map((b) => b.text())).toEqual(['Make a panel', 'Scan 10.0.0.1'])
+  })
+
+  it('shows the limit note once under the list, and the notice with its link without opening the line', async () => {
+    const item: CapabilityItem = { ...scriptLine(4), note: 'Reshapes one source only.', notice: 'nodeherder (MCP) needs a saved read to build over: save one under Agents, Tools.', fix_to: 'agent_tools' }
+    const closed = mount(CapabilityItems, { props: { items: [item], workspaceId: 'ws' }, global: { stubs } })
+    expect(closed.get('[data-test="capability-notice"]').text()).toContain('nodeherder (MCP) needs a saved read')
+    expect(closed.find('[data-test="capability-fix-link"]').exists()).toBe(true)
+    expect(closed.find('[data-test="capability-note"]').exists()).toBe(false)
+    const w = await open(item)
+    expect(w.findAll('[data-test="capability-note"]')).toHaveLength(1)
+    expect(w.get('[data-test="capability-note"]').text()).toBe('Reshapes one source only.')
+  })
+
+  it('shows every idea at once while a search is on', () => {
+    const w = mount(CapabilityItems, { props: { items: [scriptLine(6)], workspaceId: 'ws', expanded: true }, global: { stubs } })
+    expect(w.findAll('[data-test="capability-more-use"]')).toHaveLength(6)
+  })
+})
