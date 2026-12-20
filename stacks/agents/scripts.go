@@ -89,14 +89,15 @@ const (
 	scriptIsOff   = "this script is switched off: switch it on in Panels"
 )
 
-const proposeScriptDescription = "Build a script that reshapes or computes from one saved source's JSON answer, an HTTP source's read or an MCP server's saved read (sum by key, percent change, join two lists, convert units, " +
+const proposeScriptDescription = "Build a script that reshapes or computes from one saved source's JSON answer, an HTTP source's read or an MCP server's saved read (sum, percent change, join, convert units, " +
 	"rank, group) so a panel can show the result as a number, status, text, list, table or chart. Give the owner's request in plain words (source, read, request); never write code: " +
-	"the core builds it from the answer's shape, sees none of the values, and it takes a few minutes. The owner follows it on a card and adds it from there. " +
-	"A script sees only the one answer the read gives now: never an earlier answer, a history, or a 'last two readings' (it cannot compare with before), and it cannot reach the internet, files or secrets or take inputs. Ask only for what that one answer holds; use an ordinary read when picking values from it is enough. " + stacksdk.DraftFixRule
+	"the core builds it from the answer's shape, sees none of the values, and it takes a few minutes. The owner adds it from a card. " +
+	"A script sees only the one answer the read gives now: never an earlier answer, a history, or a 'last two readings' (it cannot compare with before), and it cannot reach the internet, files or secrets or take inputs. Ask only for what that one answer holds; picking values needs no script. " +
+	"An MCP server's reads lacking the values: " + ProposeMCPReadTool + " first. " + stacksdk.DraftFixRule
 
 const proposeScriptSchema = `{"type":"object","required":["source","request"],"properties":{` +
 	`"source":{"type":"string","description":"the saved source's name"},` +
-	`"read":{"type":"string","description":"the read's name; may be left out when the source has one read. With several, name the one whose description says it holds the values the request needs (a generic read such as items usually lacks them); leave it out to be shown each read's description"},` +
+	`"read":{"type":"string","description":"the read's name; may be left out when an HTTP source has one read; an MCP server's read is always named. With several, name the one whose description says it holds the values the request needs (a generic read such as items usually lacks them); leave it out to be shown each read's description"},` +
 	`"request":{"type":"string","description":"what the owner wants computed, in their words, at most 600 characters"}}}`
 
 func proposeScriptTool() stacksdk.DynamicTool {
@@ -474,23 +475,31 @@ func (s *Stack) proposeTarget(ctx context.Context, t *toolsState, set settings, 
 		}
 		return "", src.Name, rd, in, nil
 	}
-	reads := mcpScriptReads(set, d.Source)
-	if len(reads) == 0 {
-		return fail(refuse("no saved HTTP source or MCP server with a saved read is named %q: a script reads a saved HTTP source's answer or an MCP server's saved read, nothing else. %s",
-			stacksdk.CleanText(d.Source, 40), scriptableNames(set)))
-	}
-	rd, found := readOf(reads, d.Read)
-	if !found {
-		return fail(noSuchRead(d.Source, reads, d.Read))
-	}
-	if full := listFullFor(set, d.Source, SourceMCP); full != nil {
-		return fail(*full)
-	}
-	in, refusal := s.mcpScriptShape(ctx, t, set, d.Source, rd)
+	rd, in, refusal := s.mcpTarget(ctx, t, set, d)
 	if refusal != nil {
 		return fail(*refusal)
 	}
 	return SourceMCP, d.Source, rd, in, nil
+}
+
+// mcpTarget is proposeTarget for an MCP server: its saved read, named (an MCP read is never guessed: the only read of a server may be about something
+// else, and a build over it costs minutes), and the read's answer for the shape; or a refusal worded for the model.
+func (s *Stack) mcpTarget(ctx context.Context, t *toolsState, set settings, d scriptDraft) (sources.Read, json.RawMessage, *stacksdk.ToolResult) {
+	reads := mcpScriptReads(set, d.Source)
+	if len(reads) == 0 {
+		res := noReadsRefusal(set, d.Source)
+		return sources.Read{}, nil, &res
+	}
+	rd, found := readOf(reads, d.Read)
+	if !found || d.Read == "" {
+		res := mcpNoSuchRead(d.Source, reads, d.Read)
+		return sources.Read{}, nil, &res
+	}
+	if full := listFullFor(set, d.Source, SourceMCP); full != nil {
+		return sources.Read{}, nil, full
+	}
+	in, refusal := s.mcpScriptShape(ctx, t, set, d.Source, rd)
+	return rd, in, refusal
 }
 
 // listFullFor refuses a build when the saved list is full and none of its scripts reads this source: the card then offers only to replace a script
@@ -953,4 +962,34 @@ func httpSaveTarget(src sources.Source, read string) (scriptTarget, *stacksdk.Re
 		return scriptTarget{}, &r
 	}
 	return scriptTarget{Source: src.Name, Read: rd.Name}, nil
+}
+
+// mcpWithoutRead says whether the name is an enabled MCP server on Allow that holds no saved read: the one case where a read can be drafted for it.
+func mcpWithoutRead(set settings, server string) bool {
+	return !set.MCPOff && slices.ContainsFunc(set.MCPServers, func(sv mcpclient.Server) bool {
+		sv = sv.Normalize()
+		return sv.Name == server && sv.Enabled && sv.Trust == mcpclient.TrustAllow && len(sv.Reads) == 0
+	})
+}
+
+// noReadsRefusal words the refusal of a name that is no saved HTTP source and holds no saved MCP read: an Allow server with none is told how to get
+// one, anything else what a script can be built over.
+func noReadsRefusal(set settings, source string) stacksdk.ToolResult {
+	if mcpWithoutRead(set, source) {
+		return refuse("%s is an MCP server with no saved read yet: draft one with %s (read its guide tool first for the exact values), tell the owner to save it, then build the script over it",
+			stacksdk.CleanText(source, 40), ProposeMCPReadTool)
+	}
+	return refuse("no saved HTTP source or MCP server with a saved read is named %q: a script reads a saved HTTP source's answer or an MCP server's saved read, nothing else. %s",
+		stacksdk.CleanText(source, 40), scriptableNames(set))
+}
+
+// mcpNoSuchRead is noSuchRead for an MCP server, ending with the way to get the read the request needs. With no read named it asks for one.
+func mcpNoSuchRead(server string, reads []sources.Read, read string) stacksdk.ToolResult {
+	res := noSuchRead(server, reads, read)
+	if read == "" {
+		_, list, _ := strings.Cut(res.Text, "its reads are: ")
+		res.Text = fmt.Sprintf("name the read the script is over; the reads of %s are: %s", stacksdk.CleanText(server, 40), list)
+	}
+	res.Text += " If none of them holds the values the request needs, draft one with " + ProposeMCPReadTool + " (read the server's guide tool first), tell the owner to save it, then build the script."
+	return res
 }

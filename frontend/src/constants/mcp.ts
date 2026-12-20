@@ -110,3 +110,17 @@ export const blankMcpForm = (): McpServerForm => ({ name: '', url: '', trust: 'a
 
 /** The status tag's state for each status. */
 export const MCP_STATUS_STATE = { connecting: 'running', ready: 'success', stopped: 'error', off: 'neutral' } as const
+
+// The card the assistant shows for an MCP read it drafted (ADR-0154 amended): the exact call is what the owner approves by saving.
+export const MCP_READ_DRAFT_TITLE = 'Draft MCP read · not saved yet'
+export const MCP_READ_DRAFT_SAVED_TITLE = 'MCP read saved'
+export const MCP_READ_DRAFT_NOTE = 'Saving asks for your passphrase and approves exactly this call, every time a script reads it. The assistant cannot save it for you.'
+export const MCP_READ_DRAFT_SAVE = 'Save this read'
+export const MCP_READ_DRAFT_NOT_NOW = 'Not now'
+export const MCP_READ_DRAFT_BUILD = 'Build a script'
+export const MCP_READ_DRAFT_CLOSE = 'Close'
+export const MCP_READ_DRAFT_GONE = 'That server is no longer listed, so the read cannot be saved.'
+export const MCP_READ_DRAFT_TAKEN = (name: string): string => `The server already has a read named ${name}: ask the assistant to draft it again under another name.`
+export const MCP_READ_DRAFT_SAVED_NEXT = 'The read is saved. Build the script over it when you are ready: the assistant already has your request.'
+export const MCP_READ_DRAFT_SENTENCE = (server: string, read: string): string => `The ${read} read of ${server} is saved. Build the script I asked for over it.`
+export const MCP_READ_DRAFT_SAVE_FAILED = 'The read was not saved.'

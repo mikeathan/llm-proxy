@@ -40,6 +40,7 @@ import PanelDraftCard from "./PanelDraftCard.vue";
 import WatchDraftCard from "./WatchDraftCard.vue";
 import BoardDraftCard from "./BoardDraftCard.vue";
 import ScriptDraftCard from "./ScriptDraftCard.vue";
+import McpReadDraftCard from "./McpReadDraftCard.vue";
 import SourceDraftCard from "./SourceDraftCard.vue";
 import { isBuilding } from "../../../utils/assistant/buildingSessions";
 import { useCapabilityPanel } from "../../../composables/assistant/useCapabilityPanel";
@@ -86,7 +87,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, scriptDraftCards, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -645,6 +646,9 @@ const handleDeleteGroup = async (ids: string[]) => {
         @toggle-segment="toggleSegment"
       >
         <template #after-turns>
+          <div v-if="mcpReadDraftCards.length" class="flex flex-col gap-2" data-test="mcp-read-draft-cards">
+            <McpReadDraftCard v-for="card in mcpReadDraftCards" :key="card.key" :card="card" @dismiss="dismissMcpReadDraft(card.key)" @saved="markMcpReadDraftSaved(card.key)" />
+          </div>
           <div v-if="scriptDraftCards.length" class="flex flex-col gap-2" data-test="script-draft-cards">
             <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key, $event)" @placed="markScriptDraftPlaced(card.key)" @replaced="markScriptDraftReplaced(card.key, $event)" />
           </div>
