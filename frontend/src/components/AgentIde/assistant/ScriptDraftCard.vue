@@ -42,7 +42,8 @@ const added = computed(() => addedHere.value || !!props.card.added)
 const placed = computed(() => placedHere.value || !!props.card.placed)
 // In this session the script saved but its panel did not: the one case where the card offers the panel step again.
 const savedNow = ref(false)
-const panelPending = computed(() => savedNow.value && !placed.value)
+const panelSaved = ref(false)
+const panelPending = computed(() => savedNow.value && !placed.value && !panelSaved.value)
 const label = computed(() => {
   if (added.value && removed.value) return "Script · removed"
   if (added.value) return placed.value ? "Script added · on your dashboard" : "Script added"
@@ -170,13 +171,15 @@ async function addAgain() {
 async function placePanel() {
   try {
     const saved = await PanelsService.add(await ScriptsService.panel(scriptId.value))
-    placedHere.value = true
-    emit("placed")
+    panelSaved.value = true
     try {
       await placeOnHome(saved)
     } catch {
       problem.value = "The panel is saved, but its card could not be put on Home. Add it from the dashboard: Edit, then Add card."
+      return
     }
+    placedHere.value = true
+    emit("placed")
   } catch (e) {
     problem.value = errorMessage(e, "The panel could not be added.")
   }
@@ -232,22 +235,21 @@ async function add() {
     </template>
 
     <template v-else-if="running">
-      <button type="button" class="self-start text-left text-[length:var(--text-small)] text-accent underline" data-test="script-draft-progress" :aria-expanded="open" @click="open = !open">
-        {{ stage }} · {{ elapsed }}<template v-if="build?.try === 2"> · second try</template> {{ open ? "▾" : "▸" }}
-      </button>
-      <ol v-if="open" class="script-log" data-test="script-draft-log">
+      <p class="m-0 text-secondary" data-test="script-draft-progress">{{ stage }} · {{ elapsed }}<template v-if="build?.try === 2"> · second try</template></p>
+      <ol v-if="open && log.length > 1" class="script-log" data-test="script-draft-log">
         <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
       </ol>
       <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="script-draft-quiet">Nothing has changed for {{ build?.idle_seconds }} s. The model may be stuck: you can stop it and ask again.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
+        <BaseButton v-if="log.length > 1" variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-log-hide" :aria-expanded="open" @click="open = !open">{{ open ? "Hide steps" : "Show steps" }}</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11" data-test="script-draft-cancel" @click="cancel">Stop</BaseButton>
       </div>
     </template>
 
     <template v-else-if="state === 'ready'">
-      <template v-if="log.length">
-        <button type="button" class="self-start text-left text-[length:var(--text-small)] text-muted underline" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</button>
+      <template v-if="log.length > 1">
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
         <ol v-if="showLog" class="script-log" data-test="script-draft-log">
           <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
         </ol>
@@ -256,7 +258,7 @@ async function add() {
         <p class="m-0 text-[length:var(--text-small)] text-muted">Result on your data:</p>
         <pre class="script-pre" data-test="script-draft-result">{{ resultText }}</pre>
       </div>
-      <button type="button" class="self-start text-left text-[length:var(--text-small)] text-accent underline" data-test="script-draft-toggle" :aria-expanded="showCode" @click="showCode = !showCode">{{ showCode ? "Hide the script" : "Show the script" }}</button>
+      <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start" data-test="script-draft-toggle" :aria-expanded="showCode" @click="showCode = !showCode">{{ showCode ? "Hide the script" : "Show the script" }}</BaseButton>
       <pre v-if="showCode" class="script-pre" data-test="script-draft-code">{{ build?.code }}</pre>
       <label class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">Name
         <input v-model="title" maxlength="60" class="min-h-11 rounded-[var(--radius-sm)] border border-strong bg-surface px-2 text-primary" data-test="script-draft-title" />
@@ -278,8 +280,8 @@ async function add() {
     </template>
 
     <template v-else>
-      <template v-if="log.length">
-        <button type="button" class="self-start text-left text-[length:var(--text-small)] text-muted underline" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</button>
+      <template v-if="log.length > 1">
+        <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start" data-test="script-draft-log-toggle" :aria-expanded="showLog" @click="showLog = !showLog">{{ showLog ? "Hide the steps" : "Show the steps" }}</BaseButton>
         <ol v-if="showLog" class="script-log" data-test="script-draft-log">
           <li v-for="(line, i) in log" :key="i" class="flex gap-2"><span class="text-muted">{{ clock(line.at) }}</span><span class="break-words">{{ line.text }}</span></li>
         </ol>

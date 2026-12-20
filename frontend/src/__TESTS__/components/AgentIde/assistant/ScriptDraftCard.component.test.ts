@@ -47,7 +47,7 @@ describe('ScriptDraftCard', () => {
     expect(text).not.toContain('characters')
     expect(text).toContain('0:45')
     expect(w.find('[data-test="script-draft-quiet"]').exists()).toBe(false)
-    expect(w.get('[data-test="script-draft-log"]').text()).toContain('The model is thinking')
+    expect(w.find('[data-test="script-draft-log"]').exists(), 'one step is the status line itself').toBe(false)
     scripts.build.mockResolvedValue({ id: 'b1', state: 'building', stage: 'fixing', try: 2, idle_seconds: 120, request: 'x', elapsed_seconds: 200 })
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()

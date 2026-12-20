@@ -115,4 +115,5 @@ dashboard": save the script, draft its panel (`POST /admin/api/scripts/panel`), 
 (`placeOnHome`). A script that saved but whose panel did not keeps its id, so the retry repeats only the panel. The panel is still never added by the
 assistant, and the owner no longer previews it first (the script's own result is on the card). A closed build (404 after 30 minutes) first looks for a
 saved script with the same source, read and request and shows it as added; otherwise it says plainly that the build is no longer kept, without error
-styling. The running card is an expander with a step log, drawn from the polled stage (counts only: the model's text is still never exposed).
+styling. The running card shows its stage and, from the second step on, a step log drawn from the polled stage (counts only: the model's text is still
+never exposed). It is drawn inside the conversation's scroll area, after the last answer (`ChatMessages` slot `after-turns`), not as a bar above the input.
