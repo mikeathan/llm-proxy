@@ -291,6 +291,10 @@ type Agent struct {
 	sentAt atomic.Int64
 	// smallWindow is set once, when the run is built, if its tools were trimmed to fit a small window (fitToolsToWindow).
 	smallWindow bool
+	// deferred names the tools this run sends as stubs: first description sentence, property names with types (fitSchemasToWindow); nil when the schemas fit.
+	deferred map[string]bool
+	// keepWhole is a tool sent with its whole schema even when others are stubbed (KeepSchemaWhole).
+	keepWhole string
 
 	cachedToolManual    string // cached BuildToolManual output
 	cachedToolReference string // cached BuildNativeToolReference output

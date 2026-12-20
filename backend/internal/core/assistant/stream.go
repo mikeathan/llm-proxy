@@ -337,7 +337,7 @@ func isUserCanceled(err error) bool {
 // request — the shared opening of every computeNextResponse variant, so the
 // three fallback tiers cannot drift in how they prepare a turn.
 func (a *Agent) prepareTurnRequest(history []proxy.Message, tools []proxy.Tool, toolChoice proxy.ToolChoice) (prepared []proxy.Message, llmTools []proxy.Tool, req proxy.ChatRequest, prefill string) {
-	llmTools = tools
+	llmTools = a.wireTools(tools)
 	if !a.config.UseNativeTools {
 		llmTools = nil
 	}

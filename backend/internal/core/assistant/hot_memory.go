@@ -89,11 +89,18 @@ func (a *Agent) elasticMemoryCap(ctx context.Context) int {
 	if err != nil {
 		return capChars
 	}
+	return elasticMemoryChars(capChars, a.requestLimit(), a.fixedRequestChars(head, tools))
+}
+
+// fixedRequestChars is the part of a local request the conversation never changes, as it is sent: the head system message as the
+// turn prepares it, the tool list the request carries (stubs included) and the memory-save reminder. The memory cap and the
+// decision to defer tool schemas size the same request, so both ask here.
+func (a *Agent) fixedRequestChars(head []proxy.Message, tools []proxy.Tool) int {
 	fixed := a.measureRequest(head, tools).chars
 	if a.guidesMemorySaves() {
 		fixed += len(prompts.MemorySaveReminder) // rides on the run's user message, after the cap is decided (snapshotRecall)
 	}
-	return elasticMemoryChars(capChars, a.requestLimit(), fixed)
+	return fixed
 }
 
 // memoryCapChars is the cap this run's memory block and recall share: the frozen elastic one, or the plain share before a snapshot.
