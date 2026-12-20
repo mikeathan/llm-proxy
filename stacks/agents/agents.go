@@ -132,6 +132,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPost, Path: RouteScripts},
 			{Method: http.MethodDelete, Path: RouteScripts},
 			{Method: http.MethodPost, Path: RouteScriptsBuildCancel},
+			{Method: http.MethodPost, Path: RouteScriptsUpdate},
 			{Method: http.MethodPost, Path: RouteScriptsRestore},
 			{Method: http.MethodPost, Path: RouteScriptsPanel},
 			{Method: http.MethodGet, Path: RouteKeep},
@@ -141,7 +142,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 		Storage:  []string{File, LedgerFile, UsageFile, ValuesFile},
 		StorageTitles: map[string]string{
 			File:       "Automation activity record",
-			LedgerFile: "Saved changes to sources and panels",
+			LedgerFile: "Saved changes to sources, panels and scripts",
 			UsageFile:  "When each source, panel and server was last used",
 			ValuesFile: "Value watches' last readings",
 		},

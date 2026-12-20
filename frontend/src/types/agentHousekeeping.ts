@@ -9,7 +9,7 @@ export interface TrustFinding {
 /** One entry of the change ledger as the screen shows it: what happened, never the item itself. Only the newest can be undone. */
 export interface ChangeEntry {
   at: string
-  kind: 'source' | 'panel'
+  kind: 'source' | 'panel' | 'script'
   name: string
   action: 'added' | 'changed' | 'removed'
   undoable: boolean
@@ -142,6 +142,8 @@ export interface ScriptView {
   read: string
   code: string
   tool: string
+  /** The owner switched it off: it runs nothing until switched on. */
+  off?: boolean
   gone?: boolean
   last_run?: string
   problem?: string
@@ -167,4 +169,19 @@ export interface ScriptDraftCard {
   placed?: boolean
   /** The id the script was saved under, so the card can tell when it was removed and add it back. */
   scriptId?: string
+  /** When the card was offered (ms), so a "Change it" choice made earlier never reaches an older card. */
+  offeredAt?: number
+  /** The build replaced a saved script (its id kept) instead of adding a new one, so the card says so after a reload. */
+  replaced?: boolean
+}
+
+/** The saved script the owner chose "Change it" on: the build card it leads to preselects replacing it. */
+export interface ScriptTarget {
+  id: string
+  title: string
+  source: string
+  /** When the owner chose it: only a card offered after this can take it. */
+  at: number
+  /** The key of the card that took it; no other card does. */
+  claimedBy?: string
 }

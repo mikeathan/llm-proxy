@@ -35,6 +35,13 @@ describe('useScriptDrafts', () => {
     expect(cards.value).toHaveLength(0)
   })
 
+  it('marks a replaced card as added, replaced and under the id it kept', () => {
+    const { offer, cards, markReplaced } = useScriptDrafts(ref('a'), memoryStorage())
+    offer('a', card(data()))
+    markReplaced('a|ws|b1', 'sum_of_values')
+    expect(cards.value[0]).toMatchObject({ added: true, replaced: true, scriptId: 'sum_of_values' })
+  })
+
   it('keeps the cards across a reload', async () => {
     const storage = memoryStorage()
     useScriptDrafts(ref('a'), storage).offer('a', card(data()))

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ScriptDraftCard from '../../../../components/AgentIde/assistant/ScriptDraftCard.vue'
 import { HttpError } from '../../../../services/httpClient'
+import { clearScriptTarget, setScriptTarget } from '../../../../utils/assistant/scriptChange'
 import type { ScriptDraftCard as Card } from '../../../../types/agentHousekeeping'
 
 const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), restore: vi.fn(), panel: vi.fn() }))
@@ -23,7 +24,7 @@ async function mountCard(c: Card = card()) {
 }
 
 describe('ScriptDraftCard', () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers() })
+  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); clearScriptTarget() })
   afterEach(() => vi.useRealTimers())
 
   it('follows a running build by id, says how long it has run and can stop it', async () => {
@@ -237,5 +238,153 @@ describe('ScriptDraftCard', () => {
     await fresh.get('[data-test="script-draft-add"]').trigger('click')
     await flushPromises()
     expect(fresh.emitted('added')?.[0]).toEqual(['sum_of_values'])
+  })
+
+  describe('replacing a saved script', () => {
+    const saved = (id: string, source = 'router') => ({ id, title: `T ${id}`, request: 'r', source, read: 'summary', code: 'c', tool: `script_${id}` })
+    const withSaved = (list: unknown[], max = 12) => scripts.list.mockResolvedValue({ enabled: true, scripts: list, max })
+
+    it('offers only the scripts over the same source and defaults to adding a new one', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a'), saved('b', 'plex')])
+      const w = await mountCard()
+      const options = w.get('[data-test="script-draft-target"]').findAll('option').map((o) => o.text())
+      expect(options).toEqual(['Add as a new script', 'Replace “T a”'])
+      expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('')
+      expect(w.get('[data-test="script-draft-add"]').text()).toBe('Add to dashboard')
+    })
+
+    it('preselects the script "Change it" named, and only for a build over its source', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a'), saved('c')])
+      setScriptTarget({ id: 'c', title: 'T c', source: 'router' }, Date.now())
+      const w = await mountCard(card({ offeredAt: Date.now() + 1 }))
+      expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('c')
+      expect(w.get('[data-test="script-draft-add"]').text()).toBe('Replace the script')
+      expect(w.find('[data-test="script-draft-title"]').exists(), 'a replace keeps its name').toBe(false)
+      expect(w.get('[data-test="script-draft-replace-note"]').text()).toContain('every panel on it stay')
+      const other = await mountCard(card({ source: 'plex', key: 'x|ws|b2', offeredAt: Date.now() + 1 }))
+      expect(other.find('[data-test="script-draft-target"]').exists()).toBe(false)
+    })
+
+    it('gives the choice only to a card offered after it, only once, and not after it expired', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a')])
+      setScriptTarget({ id: 'a', title: 'T a', source: 'router' }, Date.now())
+      const older = await mountCard(card({ key: 'old|ws|b0', offeredAt: Date.now() - 60_000 }))
+      expect((older.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value, 'an older ready card in the chat never takes it').toBe('')
+      const first = await mountCard(card({ key: 'new|ws|b1', offeredAt: Date.now() + 1 }))
+      expect((first.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('a')
+      const second = await mountCard(card({ key: 'next|ws|b2', offeredAt: Date.now() + 2 }))
+      expect((second.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value, 'the first card claimed it').toBe('')
+      const again = await mountCard(card({ key: 'new|ws|b1', offeredAt: Date.now() + 1 }))
+      expect((again.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value, 'the same card still has it after a reload').toBe('a')
+    })
+
+    it('does not use a choice made more than half an hour ago', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a')])
+      setScriptTarget({ id: 'a', title: 'T a', source: 'router' }, Date.now() - 31 * 60_000)
+      const w = await mountCard(card({ offeredAt: Date.now() }))
+      expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('')
+    })
+
+    it('ignores a preselected script that is no longer saved', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a')])
+      setScriptTarget({ id: 'gone', title: 'Gone', source: 'router' }, Date.now())
+      const w = await mountCard(card({ offeredAt: Date.now() + 1 }))
+      expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('')
+    })
+
+    it('replaces in place and draws no panel, then says so and keeps the id', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a')])
+      scripts.save.mockResolvedValue({ id: 'a' })
+      const w = await mountCard()
+      await w.get('[data-test="script-draft-target"]').setValue('a')
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      expect(scripts.save).toHaveBeenCalledWith({ build: 'b1', title: '', source: 'router', read: 'summary', replaces: 'a' })
+      expect(scripts.panel).not.toHaveBeenCalled()
+      expect(panels.add).not.toHaveBeenCalled()
+      expect(place).not.toHaveBeenCalled()
+      expect(w.emitted('replaced')?.[0]).toEqual(['a'])
+      expect(w.emitted('placed')).toBeUndefined()
+      expect(w.get('[data-test="script-draft-replaced"]').text()).toContain('Replaced the script')
+      expect(w.get('[data-test="script-draft-label"]').text()).toBe('Script replaced')
+    })
+
+    it('says a replaced card was replaced after a reload', async () => {
+      scripts.list.mockResolvedValue({ enabled: true, scripts: [saved('a')], max: 12 })
+      const w = await mountCard(card({ added: true, replaced: true, scriptId: 'a' }))
+      expect(w.find('[data-test="script-draft-replaced"]').exists()).toBe(true)
+    })
+
+    it('names the panels that would go blank and replaces anyway only on a second press', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a')])
+      scripts.save.mockRejectedValueOnce(new HttpError('panels on this script would show nothing from the new one: Total panel', '', 409, 'panels_blank', 'Total panel')).mockResolvedValue({ id: 'a' })
+      const w = await mountCard()
+      await w.get('[data-test="script-draft-target"]').setValue('a')
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      expect(w.get('[data-test="script-draft-blank"]').text()).toBe('These panels would show nothing from the new script: Total panel. Replace anyway, or add it as a new script.')
+      expect(w.emitted('replaced')).toBeUndefined()
+      await w.get('[data-test="script-draft-force"]').trigger('click')
+      await flushPromises()
+      expect(scripts.save).toHaveBeenLastCalledWith({ build: 'b1', title: '', source: 'router', read: 'summary', replaces: 'a', force: true })
+      expect(w.emitted('replaced')?.[0]).toEqual(['a'])
+    })
+
+    it('choosing to add a new script instead clears the warning', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a')])
+      scripts.save.mockRejectedValue(new HttpError('panels on this script would show nothing from the new one: P', '', 409, 'panels_blank', 'P'))
+      const w = await mountCard()
+      await w.get('[data-test="script-draft-target"]').setValue('a')
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      await w.get('[data-test="script-draft-target"]').setValue('')
+      expect(w.find('[data-test="script-draft-blank"]').exists()).toBe(false)
+    })
+
+    it('a script removed meanwhile is said in words and the build can still be added as new', async () => {
+      scripts.build.mockResolvedValue(ready)
+      scripts.list.mockResolvedValueOnce({ enabled: true, scripts: [saved('a')], max: 12 }).mockResolvedValue({ enabled: true, scripts: [], max: 12 })
+      scripts.save.mockRejectedValue(new HttpError('the script to replace is no longer saved: add this one as a new script', '', 404))
+      const w = await mountCard()
+      await w.get('[data-test="script-draft-target"]').setValue('a')
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      expect(w.get('[data-test="script-draft-error"]').text()).toContain('no longer saved')
+      expect(w.find('[data-test="script-draft-gone"]').exists(), 'the build itself is not closed').toBe(false)
+      expect(w.get('[data-test="script-draft-add"]').text()).toBe('Add to dashboard')
+    })
+
+    it('a replace that finds its build already taken says the script was replaced when the script now holds that request', async () => {
+      scripts.build.mockResolvedValue(ready)
+      scripts.list.mockResolvedValueOnce({ enabled: true, scripts: [saved('a')], max: 12 }).mockResolvedValue({ enabled: true, scripts: [{ ...saved('a'), request: 'sum the values' }], max: 12 })
+      panels.list.mockResolvedValue({ panels: [] })
+      scripts.save.mockRejectedValue(new HttpError('this build is no longer kept: ask again', '', 404))
+      const w = await mountCard()
+      await w.get('[data-test="script-draft-target"]').setValue('a')
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      expect(w.get('[data-test="script-draft-label"]').text()).toBe('Script replaced')
+      expect(w.emitted('replaced')?.[0]).toEqual(['a'])
+    })
+
+    it('a full list allows only a replace, and a full list with nothing to replace says to remove one', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a'), saved('b')], 2)
+      const w = await mountCard()
+      expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('a')
+      expect(w.get('[data-test="script-draft-target"]').findAll('option')[0]!.attributes('disabled')).toBeDefined()
+      withSaved([saved('a', 'plex'), saved('b', 'plex')], 2)
+      const none = await mountCard(card({ key: 'x|ws|b3' }))
+      expect(none.get('[data-test="script-draft-full"]').text()).toContain('remove one')
+      expect(none.get('[data-test="script-draft-add"]').attributes('disabled')).toBeDefined()
+    })
   })
 })

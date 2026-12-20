@@ -672,6 +672,7 @@ export function useAssistant() {
     dismissScriptDraft: scriptDrafts.dismiss,
     markScriptDraftAdded: scriptDrafts.markAdded,
     markScriptDraftPlaced: scriptDrafts.markPlaced,
+    markScriptDraftReplaced: scriptDrafts.markReplaced,
     sourceDraftCards: sourceDrafts.visible,
     dismissSourceDraft: sourceDrafts.dismiss,
     nextSteps: nextSteps.visible,
