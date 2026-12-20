@@ -48,6 +48,23 @@ func TestRawJSON_TheOrderOfWhatAScriptIsGiven(t *testing.T) {
 	}
 }
 
+func TestRawJSON_AnErrorResultCarriesTheServersReason(t *testing.T) {
+	msg := `{"status":"error","error":{"code":"resolution_error","message":"device not found: \"x\""}}`
+	_, why := RawJSON(&mcp.CallToolResult{IsError: true, Content: []mcp.Content{mcp.NewTextContent(msg)}})
+	if !strings.HasPrefix(why, "the tool reported an error") || !strings.Contains(why, "device not found") {
+		t.Fatalf("the reason hides the server's words: %q", why)
+	}
+	long := strings.Repeat("y", 5000)
+	_, why = RawJSON(&mcp.CallToolResult{IsError: true, Content: []mcp.Content{mcp.NewTextContent(long)}})
+	if len(why) > 600 {
+		t.Fatalf("the server's words are not bounded: %d bytes", len(why))
+	}
+	_, why = RawJSON(&mcp.CallToolResult{IsError: true})
+	if why != "the tool reported an error" {
+		t.Fatalf("an error with no words: %q", why)
+	}
+}
+
 func TestRawJSON_AnAnswerOverTheCapIsRefusedNotCut(t *testing.T) {
 	big := `{"a":"` + strings.Repeat("x", MaxReadBytes) + `"}`
 	got, why := RawJSON(&mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(big)}})

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -20,7 +21,7 @@ func RawJSON(r *mcp.CallToolResult) (json.RawMessage, string) {
 		return nil, "the tool answered nothing"
 	}
 	if r.IsError {
-		return nil, "the tool reported an error"
+		return nil, errorReason(r)
 	}
 	raw, why := rawBytes(r)
 	if why != "" {
@@ -73,4 +74,23 @@ func asText(c mcp.Content) (string, bool) {
 		return v.Text, true
 	}
 	return "", false
+}
+
+// maxErrorReason bounds the server's own words in a refusal: enough for "device not found", not a page.
+const maxErrorReason = 400
+
+// errorReason is the fixed phrase plus what the server said, cleaned and cut. The owner who saved the read sees it, so a wrong argument shows its cause.
+func errorReason(r *mcp.CallToolResult) string {
+	const base = "the tool reported an error"
+	var parts []string
+	for _, c := range r.Content {
+		if t, ok := asText(c); ok && strings.TrimSpace(t) != "" {
+			parts = append(parts, t)
+		}
+	}
+	said := Text(strings.Join(parts, " "), maxErrorReason)
+	if said == "" {
+		return base
+	}
+	return base + ": " + said
 }
