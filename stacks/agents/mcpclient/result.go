@@ -38,6 +38,10 @@ func Result(r *mcp.CallToolResult) stacksdk.ToolResult {
 	if text == "" && !r.IsError {
 		text = "the tool answered with no content"
 	}
+	if r.IsError && strings.TrimSpace(clean(text)) == "" {
+		// A failure with no words of its own would reach the model and the owner as a blank, which reads as "no error message".
+		text = "the tool reported an error and gave no reason"
+	}
 	text, cut := bound(clean(text), stacksdk.MaxDynamicResult)
 	return stacksdk.ToolResult{Text: text, IsError: r.IsError, Truncated: cut}
 }

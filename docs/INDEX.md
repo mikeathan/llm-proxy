@@ -89,5 +89,6 @@ do not keep a second copy here. How the pieces fit: [ADR-0002](decisions/ADR-000
 | `docs/guides/prompt-cache-journal-checks.md` | Prompt cache — read new-chat reuse from the `llm call usage` journal line | Operators |
 | `docs/guides/skill-eval.md` | Skill evaluation — run a skill with and without it on past tasks, with any agent and model | Maintainers |
 | `docs/guides/memory-testing.md` | Memory — verify it works (store then recall runs) and the optional live A/B comparison on a small local model | Operators |
+| `docs/guides/agent-access-to-the-running-service.md` | Reach the live service from an agent session on the server: journal, admin token, MCP state, what is off limits | Agents, operators |
 
 Guides in `docs/guides/` are operator how-tos and non-normative; SPECs stay authoritative.
