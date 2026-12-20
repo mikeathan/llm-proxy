@@ -38,11 +38,6 @@ export const CAPABILITY_FIND = 'Find what I can do'
 export const capabilityFindNone = (q: string) => `Nothing matches “${q}”.`
 export const CAPABILITY_DETAILS = 'Details'
 export const capabilityMoreLabel = (n: number) => `${n} more to try`
-// A line with more than CAPABILITY_MORE_FOLD_AT ideas shows the first CAPABILITY_MORE_SHOWN and folds the rest behind a Show more.
-export const CAPABILITY_MORE_FOLD_AT = 4
-export const CAPABILITY_MORE_SHOWN = 3
-export const capabilityShowMore = (n: number) => `Show ${n} more`
-export const CAPABILITY_SHOW_FEWER = 'Show fewer'
 export const CAPABILITY_SOURCES_LABEL = 'Build over'
 export const CAPABILITY_SOURCE_KIND = { http: 'HTTP', mcp: 'MCP' } as const
 // The quiet line above the areas, when something is worth a look (ADR-0101), and its toggle.

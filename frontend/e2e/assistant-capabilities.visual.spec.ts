@@ -237,17 +237,20 @@ const SCRIPT_LINE = {
     { name: 'jellyfin', kind: 'http', say: 'Build a script over the sizes read of jellyfin that ' },
     { name: 'nodeherder', kind: 'mcp', say: 'Build a script over the devices read of nodeherder that ' },
   ],
+  note: 'Reshapes one source\'s current answer only: no history, internet, files or secrets. Takes a few minutes; add it from its card.',
+  notice: 'cautious (MCP) must be set to Allow and have a saved read first, under Agents, Tools.',
+  fix_to: 'agent_tools',
   more: [
     { say: 'Build a script that ranks the 5 largest by size in the sizes read of jellyfin and shows them as a list' },
     { say: 'Build a script that ranks the 5 most played in the playcounts read of jellyfin and shows them as a list' },
-    { say: 'Build a script that lists the devices read of nodeherder with just the name and the state of each, as a table', note: 'Reshapes one source\'s current answer only: no history, internet, files or secrets. Takes a few minutes; add it from its card.' },
+    { say: 'Build a script that lists the devices read of nodeherder with just the name and the state of each, as a table' },
     { say: 'Build a script that counts the entries by level or type in the logs read of pihole and shows them as a table' },
     { say: 'Build a script that lists the 5 highest rated in the ratings read of jellyfin with their ratings' },
   ],
 }
 const WITH_SCRIPT = { ...CAPABILITIES, areas: CAPABILITIES.areas.map((a) => (a.id === 'build' ? { ...a, items: [...a.items, SCRIPT_LINE] } : a)) }
 
-test('the script line names its sources with their kind and folds a long list behind Show more', async ({ page }, info) => {
+test('the script line names its sources with their kind, lists its ideas as bullets and says what is still to set up', async ({ page }, info) => {
   await open(page, WITH_SCRIPT)
   if (info.project.name === 'mobile') {
     await page.locator('[data-test="home-open"]').click()
@@ -257,12 +260,10 @@ test('the script line names its sources with their kind and folds a long list be
   const line = page.locator('[data-test="capability-item"]', { hasText: 'Reshape or compute with a script' })
   await line.locator('[data-test="capability-expand"]').click()
   await expect(line.locator('[data-test="capability-source"]')).toHaveText(['pihole HTTP', 'jellyfin HTTP', 'nodeherder MCP'])
-  await expect(line.locator('[data-test="capability-more-use"]')).toHaveCount(3)
-  await expect(line.locator('[data-test="capability-more-note"]')).toBeVisible()
-  await expectNoSidewaysScroll(page)
-  await lookAt(page, info, 'script-line-folded')
-  await line.locator('[data-test="capability-more-fold"]').click()
   await expect(line.locator('[data-test="capability-more-use"]')).toHaveCount(5)
+  await expect(line.locator('[data-test="capability-more-lead"]')).toHaveText('Build a script that…')
+  await expect(line.locator('[data-test="capability-note"]')).toBeVisible()
+  await expect(line.locator('[data-test="capability-notice"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'script-line-open')
   await line.locator('[data-test="capability-source"]', { hasText: 'nodeherder' }).click()

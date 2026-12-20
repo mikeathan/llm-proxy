@@ -150,8 +150,6 @@ const (
 	minScriptExamples = 4
 	maxScriptExamples = 6
 	maxScriptSources  = 8
-	// scriptAlwaysShown is how many sentences the screen shows before it folds the rest behind Show more (CAPABILITY_MORE_SHOWN).
-	scriptAlwaysShown = 3
 )
 
 // scriptSayings are the sentences for the owner's HTTP sources: one idea per read, taken in turns across the sources so each one's best idea shows before any
@@ -234,6 +232,9 @@ func scriptItem(f Facts) Item {
 	it := Item{Label: "Reshape or compute with a script", Tool: stacksdk.ProposeScriptTool}
 	if !f.Visible[stacksdk.ProposeScriptTool] {
 		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Connect a source to reshape under Agents, Tools, and make sure the assistant model is set under Models: a script is built by it.", FixToAgentTools
+		if gap := scriptGaps(f); gap != "" {
+			it.Fix = gap + " Also make sure the assistant model is set under Models: a script is built by it."
+		}
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Build a script that "
@@ -253,14 +254,45 @@ func scriptItem(f Facts) Item {
 		says = append(says, fmt.Sprintf(ex, name))
 	}
 	it.Sources = scriptSources(f)
-	// The limit sits on the third sentence, which the screen always shows (it folds a long list after three), so it is never hidden behind Show more.
-	noteAt := min(len(says), scriptAlwaysShown) - 1
-	for i, say := range says {
-		h := Hint{Say: say}
-		if i == noteAt {
-			h.Note = scriptLimit
-		}
-		it.More = append(it.More, h)
+	it.Note = scriptLimit
+	if it.Notice = scriptGaps(f); it.Notice != "" {
+		it.FixTo = FixToAgentTools
+	}
+	for _, say := range says {
+		it.More = append(it.More, Hint{Say: say})
 	}
 	return it
+}
+
+// scriptGaps says which MCP servers a script is not offered over yet and the step that changes it: ready servers panels may read (or that wait on
+// Allow) with no saved read, at most maxScriptGapNames named. Empty when there is none, so a line with nothing to set up says nothing.
+func scriptGaps(f Facts) string {
+	var save, allow []string
+	for _, sv := range f.Services {
+		switch {
+		case sv.Kind != ServiceMCP || sv.Status != ServiceReady || len(sv.ScriptReads) > 0:
+		case sv.Ask:
+			allow = append(allow, sv.Name)
+		case sv.Panel:
+			save = append(save, sv.Name)
+		}
+	}
+	var parts []string
+	if len(save) > 0 {
+		parts = append(parts, nameList(save)+" (MCP) needs a saved read to build over: save one under Agents, Tools.")
+	}
+	if len(allow) > 0 {
+		parts = append(parts, nameList(allow)+" (MCP) must be set to Allow and have a saved read first, under Agents, Tools.")
+	}
+	return strings.Join(parts, " ")
+}
+
+// maxScriptGapNames caps the servers one notice names; the rest are counted.
+const maxScriptGapNames = 2
+
+func nameList(names []string) string {
+	if len(names) <= maxScriptGapNames {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:maxScriptGapNames], ", "), len(names)-maxScriptGapNames)
 }

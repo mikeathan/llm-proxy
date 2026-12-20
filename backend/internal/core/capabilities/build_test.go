@@ -159,12 +159,13 @@ func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
 	if !strings.Contains(joined, "Pi-hole") {
 		t.Errorf("the owner's own service is named: %v", it.More)
 	}
-	var note string
-	for _, h := range it.More {
-		note += h.Note
+	if !strings.Contains(it.Note, "no history, internet") {
+		t.Errorf("the limit is said once, in a fixed line under the list: %+v", it)
 	}
-	if !strings.Contains(note, "no history, internet") {
-		t.Errorf("the limit is said in a fixed line: %+v", it.More)
+	for _, h := range it.More {
+		if h.Note != "" {
+			t.Errorf("no idea carries the limit: %+v", h)
+		}
 	}
 	for _, say := range says(it.More) {
 		if !strings.HasPrefix(say, "Build a script") {
@@ -233,8 +234,8 @@ func TestBuildArea_ScriptExamplesFollowTheOwnersReads(t *testing.T) {
 			t.Errorf("an example a script cannot answer, or not asking for a script: %q", say)
 		}
 	}
-	if !strings.Contains(it.More[scriptAlwaysShown-1].Note, "no history, internet, files or secrets") {
-		t.Errorf("the limit is said beside the third example, which is always shown: %+v", it.More)
+	if !strings.Contains(it.Note, "no history, internet, files or secrets") {
+		t.Errorf("the limit is one footer on the line, outside the fold: %+v", it)
 	}
 }
 
@@ -364,5 +365,51 @@ func TestBuildArea_ScriptLineMayOfferMoreThanFourWhenTheReadsSuggestThem(t *test
 	got := says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More)
 	if len(got) != 6 {
 		t.Fatalf("six reads, six ideas: %v", got)
+	}
+}
+
+// An MCP server a panel may read but with no saved read gets one short notice on the line, so the owner learns why it is not offered and where to
+// fix it; a server on Ask is told to set Allow too. A server already scriptable, an HTTP source and a server that is off give none.
+func TestBuildArea_ScriptLineSaysWhichMCPServersNeedASavedRead(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceHTTP, Name: "pihole", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "summary"}}},
+		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true},
+		{Kind: ServiceMCP, Name: "cautious", Status: ServiceReady, Ask: true, Panel: true},
+		{Kind: ServiceMCP, Name: "ready", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "x"}}},
+		{Kind: ServiceMCP, Name: "gone", Status: ServiceOff},
+	}}
+	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
+	if it.Status != StatusReady || it.FixTo != FixToAgentTools {
+		t.Fatalf("still ready, with the place to go: %+v", it)
+	}
+	if !strings.Contains(it.Notice, "nodeherder") || !strings.Contains(it.Notice, "saved read") || !strings.Contains(it.Notice, "cautious") || !strings.Contains(it.Notice, "Allow") {
+		t.Errorf("names the servers and what each needs: %q", it.Notice)
+	}
+	for _, not := range []string{"pihole", "ready", "gone"} {
+		if strings.Contains(it.Notice, not) {
+			t.Errorf("%s needs nothing: %q", not, it.Notice)
+		}
+	}
+}
+
+func TestBuildArea_ScriptLineHasNoNoticeWhenEveryServerIsScriptable(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "pihole", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "summary"}}}}}
+	if it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script"); it.Notice != "" || it.FixTo != "" {
+		t.Errorf("%+v", it)
+	}
+}
+
+// With only MCP servers and no saved read the script tool is hidden, so the line waits on the owner and its fix names the server and the step.
+func TestBuildArea_ScriptFixNamesAnMCPServerThatNeedsASavedRead(t *testing.T) {
+	v := visibleAll()
+	delete(v, stacksdk.ProposeScriptTool)
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true}}}
+	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
+	if it.Status != StatusNeedsYou || !strings.Contains(it.Fix, "nodeherder") || !strings.Contains(it.Fix, "saved read") || it.FixTo != FixToAgentTools {
+		t.Errorf("%+v", it)
 	}
 }

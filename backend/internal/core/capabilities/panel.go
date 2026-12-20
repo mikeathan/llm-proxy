@@ -54,6 +54,10 @@ type Item struct {
 	More []Hint `json:"more,omitempty"`
 	// Sources are the services the line works on, for a line that is about the owner's sources (the script line), each with its kind.
 	Sources []SourceChip `json:"sources,omitempty"`
+	// Note is one fixed line under the ideas, outside their fold (what the line cannot do). Notice is a short sentence on a ready line about
+	// something the owner can still set up (an MCP server with no saved read); FixTo then says where.
+	Note   string `json:"note,omitempty"`
+	Notice string `json:"notice,omitempty"`
 	// FixTo says where the fix is made (one of the FixTo constants), so the screen can offer a link; empty when there is nowhere to go.
 	FixTo string `json:"fix_to,omitempty"`
 }

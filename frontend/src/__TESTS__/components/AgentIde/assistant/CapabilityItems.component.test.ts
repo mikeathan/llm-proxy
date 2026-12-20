@@ -152,24 +152,37 @@ describe('CapabilityItems, the script line names its sources', () => {
     expect(w.find('[data-test="capability-source"]').exists()).toBe(false)
   })
 
-  it('shows four ideas as they are, and from five on shows three with a Show more for the rest', async () => {
-    const four = await open(scriptLine(4))
-    expect(four.findAll('[data-test="capability-more-use"]')).toHaveLength(4)
-    expect(four.find('[data-test="capability-more-fold"]').exists()).toBe(false)
+  it('says the line\'s own sentence once and shows each idea as a bullet with only what follows it; a tap still sends the whole sentence', async () => {
+    const w = await open(scriptLine(6))
+    expect(w.get('[data-test="capability-more-lead"]').text()).toBe('Build a script that…')
+    const bullets = w.findAll('[data-test="capability-more-use"]')
+    expect(bullets).toHaveLength(6)
+    expect(bullets[0]!.text()).toBe('does thing 1')
+    await bullets[1]!.trigger('click')
+    expect(w.emitted('use')).toEqual([['Build a script that does thing 2', 'propose_script_source']])
+    expect(w.find('[data-test="capability-more-fold"]').exists()).toBe(false)
+  })
 
-    const six = await open(scriptLine(6))
-    expect(six.findAll('[data-test="capability-more-use"]')).toHaveLength(3)
-    const fold = six.get('[data-test="capability-more-fold"]')
-    expect(fold.text()).toBe('Show 3 more')
-    expect(fold.attributes('aria-expanded')).toBe('false')
-    await fold.trigger('click')
-    expect(six.findAll('[data-test="capability-more-use"]')).toHaveLength(6)
-    expect(six.get('[data-test="capability-more-fold"]').text()).toBe('Show fewer')
+  it('shows a whole sentence when the ideas do not all start with the line\'s own', async () => {
+    const item: CapabilityItem = { label: 'x', status: 'ready', try: 'Make a ', more: [{ say: 'Make a panel' }, { say: 'Scan 10.0.0.1' }] }
+    const w = await open(item)
+    expect(w.find('[data-test="capability-more-lead"]').exists()).toBe(false)
+    expect(w.findAll('[data-test="capability-more-use"]').map((b) => b.text())).toEqual(['Make a panel', 'Scan 10.0.0.1'])
+  })
+
+  it('shows the limit note once under the list, and the notice with its link without opening the line', async () => {
+    const item: CapabilityItem = { ...scriptLine(4), note: 'Reshapes one source only.', notice: 'nodeherder (MCP) needs a saved read to build over: save one under Agents, Tools.', fix_to: 'agent_tools' }
+    const closed = mount(CapabilityItems, { props: { items: [item], workspaceId: 'ws' }, global: { stubs } })
+    expect(closed.get('[data-test="capability-notice"]').text()).toContain('nodeherder (MCP) needs a saved read')
+    expect(closed.find('[data-test="capability-fix-link"]').exists()).toBe(true)
+    expect(closed.find('[data-test="capability-note"]').exists()).toBe(false)
+    const w = await open(item)
+    expect(w.findAll('[data-test="capability-note"]')).toHaveLength(1)
+    expect(w.get('[data-test="capability-note"]').text()).toBe('Reshapes one source only.')
   })
 
   it('shows every idea at once while a search is on', () => {
     const w = mount(CapabilityItems, { props: { items: [scriptLine(6)], workspaceId: 'ws', expanded: true }, global: { stubs } })
     expect(w.findAll('[data-test="capability-more-use"]')).toHaveLength(6)
-    expect(w.find('[data-test="capability-more-fold"]').exists()).toBe(false)
   })
 })

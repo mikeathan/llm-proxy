@@ -4,8 +4,8 @@ import { RouterLink } from 'vue-router'
 import StatusTag from '../../common/display/StatusTag.vue'
 import Icon from '../../icons/Icon.vue'
 import {
-  CAPABILITY_DETAILS, CAPABILITY_MORE_FOLD_AT, CAPABILITY_MORE_SHOWN, CAPABILITY_SHOW_FEWER, CAPABILITY_SOURCE_KIND, CAPABILITY_SOURCES_LABEL, CAPABILITY_STATUS_LABEL,
-  CAPABILITY_STATUS_STATE, capabilityMoreLabel, capabilityOffLine, capabilityShowMore,
+  CAPABILITY_DETAILS, CAPABILITY_SOURCE_KIND, CAPABILITY_SOURCES_LABEL, CAPABILITY_STATUS_LABEL,
+  CAPABILITY_STATUS_STATE, capabilityMoreLabel, capabilityOffLine,
 } from '../../../constants/capabilities'
 import { CAPABILITY_FIX_LABEL, capabilityFixRoute } from '../../../utils/capabilities'
 import type { CapabilityItem } from '../../../types/capabilities'
@@ -43,15 +43,14 @@ const moreOf = (item: CapabilityItem) => (item.status === 'ready' ? (item.more ?
 const sourcesOf = (item: CapabilityItem) => (item.status === 'ready' ? (item.sources ?? []) : [])
 const foldable = (item: CapabilityItem) => moreOf(item).length > 0 || sourcesOf(item).length > 0 || !!item.detail
 const isOpen = (item: CapabilityItem) => props.expanded || opened.value.has(item.label)
-// A line with many ideas shows the first few and folds the rest; a search shows everything.
-const unfolded = ref(new Set<string>())
-const foldsMore = (item: CapabilityItem) => !props.expanded && moreOf(item).length > CAPABILITY_MORE_FOLD_AT
-const moreShown = (item: CapabilityItem) => (foldsMore(item) && !unfolded.value.has(item.label) ? moreOf(item).slice(0, CAPABILITY_MORE_SHOWN) : moreOf(item))
-function toggleFold(item: CapabilityItem) {
-  const next = new Set(unfolded.value)
-  if (!next.delete(item.label)) next.add(item.label)
-  unfolded.value = next
+// The ideas are bullets. When every one starts with the line's own sentence ("Build a script that ") that sentence is said once above them and
+// each bullet shows only what follows it; otherwise a bullet shows its whole sentence. A tap still puts the whole sentence in the box.
+const leadOf = (item: CapabilityItem) => {
+  const lead = item.try?.trim() ?? ''
+  const more = moreOf(item)
+  return lead && more.length > 0 && more.every((m) => m.say.startsWith(item.try ?? '')) ? lead : ''
 }
+const bulletText = (item: CapabilityItem, say: string) => (leadOf(item) ? say.slice((item.try ?? '').length) : say)
 function toggle(item: CapabilityItem) {
   const next = new Set(opened.value)
   if (!next.delete(item.label)) next.add(item.label)
@@ -91,6 +90,7 @@ const regionId = (i: number) => `${listId}-line-${i}`
           </button>
         </span>
         <span v-if="item.try && !quiet" class="text-[length:var(--text-small)] text-muted" data-test="capability-try">Says: “{{ item.try.trim() }}”</span>
+        <span v-if="item.notice" class="text-[length:var(--text-small)] text-muted" data-test="capability-notice">{{ item.notice }}</span>
         <span v-if="sameFixAs(item)" class="text-[length:var(--text-small)] text-muted" data-test="capability-same-fix">Same step as “{{ sameFixAs(item) }}”.</span>
         <span v-else-if="item.fix" class="text-[length:var(--text-small)] text-muted">{{ item.fix }}</span>
         <RouterLink
@@ -111,22 +111,24 @@ const regionId = (i: number) => `${listId}-line-${i}`
             >{{ s.name }} <span class="rounded-[var(--radius-sm)] border border-hairline px-1 font-mono text-[length:var(--text-micro)] text-muted no-underline">{{ CAPABILITY_SOURCE_KIND[s.kind] }}</span></button>
           </span>
           <span v-if="moreOf(item).length" class="flex flex-col" data-test="capability-more">
-            <span v-for="m in moreShown(item)" :key="m.say" class="flex flex-wrap items-baseline gap-x-2">
-              <button
-                type="button"
-                :class="quiet ? 'min-h-6 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
-                class="text-left text-[length:var(--text-small)] text-accent-info-text underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:outline-none focus-visible:ring-2"
-                data-test="capability-more-use"
-                @click="use(m.say, item)"
-              >{{ m.say }}</button>
-              <span v-if="m.note" class="text-[length:var(--text-small)] text-faint" data-test="capability-more-note">{{ m.note }}</span>
-            </span>
+            <span v-if="leadOf(item)" class="text-[length:var(--text-small)] text-faint" data-test="capability-more-lead">{{ leadOf(item) }}…</span>
+            <ul class="m-0 flex list-none flex-col p-0">
+              <li v-for="m in moreOf(item)" :key="m.say" class="flex flex-wrap items-baseline gap-x-2">
+                <span class="flex items-baseline gap-2">
+                  <span class="text-faint" aria-hidden="true">•</span>
+                  <button
+                    type="button"
+                    :class="quiet ? 'min-h-6 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
+                    class="text-left text-[length:var(--text-small)] text-accent-info-text decoration-dotted underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2"
+                    data-test="capability-more-use"
+                    @click="use(m.say, item)"
+                  >{{ bulletText(item, m.say) }}</button>
+                </span>
+                <span v-if="m.note" class="text-[length:var(--text-small)] text-faint" data-test="capability-more-note">{{ m.note }}</span>
+              </li>
+            </ul>
           </span>
-          <button
-            v-if="foldsMore(item)" type="button" :aria-expanded="unfolded.has(item.label)"
-            :class="quiet ? 'min-h-7 [@media(pointer:coarse)]:min-h-11' : 'min-h-11'"
-            class="self-start text-[length:var(--text-small)] text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2" data-test="capability-more-fold" @click="toggleFold(item)"
-          >{{ unfolded.has(item.label) ? CAPABILITY_SHOW_FEWER : capabilityShowMore(moreOf(item).length - CAPABILITY_MORE_SHOWN) }}</button>
+          <span v-if="item.note" class="text-[length:var(--text-small)] text-faint" data-test="capability-note">{{ item.note }}</span>
           <span v-if="item.detail" class="break-words font-mono text-[length:var(--text-micro)] text-faint">{{ item.detail }}</span>
         </span>
       </span>

@@ -17,6 +17,10 @@ export interface CapabilityItem {
   more?: CapabilityHint[]
   /** The sources the line works on (the script line), each with its kind and a sentence to finish about it. */
   sources?: CapabilitySource[]
+  /** One fixed line under the ideas, outside their fold (what the line cannot do). */
+  note?: string
+  /** A short sentence on a ready line about something still to set up; `fix_to` then says where. */
+  notice?: string
   fix_to?: CapabilityFixTo
 }
 
