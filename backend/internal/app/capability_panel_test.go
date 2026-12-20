@@ -162,3 +162,12 @@ func TestServiceFact_SourcesAndServers(t *testing.T) {
 		t.Fatalf("server: %+v", srv)
 	}
 }
+
+// The reads the stack says a script may be built over reach the menu as they are.
+func TestServiceFact_CarriesTheScriptReads(t *testing.T) {
+	got := serviceFact(stacksdk.Service{Kind: stacksdk.ServiceMCP, Name: "nh", Status: stacksdk.ServiceReady, Panel: true,
+		ScriptReads: []stacksdk.ServicePart{{Name: "devices", About: "each device", Fields: []string{"Name"}}}})
+	if len(got.ScriptReads) != 1 || got.ScriptReads[0].Name != "devices" || got.ScriptReads[0].About != "each device" || len(got.ScriptReads[0].Fields) != 1 {
+		t.Fatalf("%+v", got.ScriptReads)
+	}
+}

@@ -204,6 +204,26 @@ func TestStackTools_ServicesKeepTheCutFlagOfASourcesRead(t *testing.T) {
 	}
 }
 
+// The reads a script may be built over (ADR-0154) are the stack's word and cross the port cleaned: bounded, one line each, fields kept for either kind
+// of service (an MCP server's saved reads pick values too), and a read name is not held to the rule for a tool name.
+func TestStackTools_ServicesKeepAndCleanTheScriptReads(t *testing.T) {
+	s := NewStackTools()
+	reads := make([]stacksdk.ServicePart, stacksdk.MaxServiceParts+5)
+	for i := range reads {
+		reads[i] = stacksdk.ServicePart{Name: "r" + strings.Repeat("x", i), About: "every\ndevice", Fields: []string{"Name", "Sta\nte"}}
+	}
+	reads[0].Name = "devices"
+	s.Set(&serviceSource{services: []stacksdk.Service{{Kind: stacksdk.ServiceMCP, Name: "nh", Status: stacksdk.ServiceReady, Panel: true, ScriptReads: reads}}})
+	got := s.Services(t.Context())
+	if len(got) != 1 || len(got[0].ScriptReads) != stacksdk.MaxServiceParts {
+		t.Fatalf("bounded: %+v", got)
+	}
+	r := got[0].ScriptReads[0]
+	if r.Name != "devices" || r.About != "every device" || len(r.Fields) != 2 || r.Fields[1] != "Sta te" {
+		t.Errorf("cleaned to one line, fields kept for an MCP server: %+v", r)
+	}
+}
+
 // The services a stack reports are cut to the bounds and cleaned, and a part whose name is not a valid tool name (for an MCP server) is left
 // out. A stack that reports none, or no stack, gives none.
 // The hosts of the owner's services reach the terminal guard, cleaned; a service with no host or a host that is not one is left out.

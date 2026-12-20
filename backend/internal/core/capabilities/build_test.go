@@ -147,7 +147,7 @@ func TestServicesArea_ListsTheBuiltInWeatherAndOffersAPanelFromIt(t *testing.T) 
 func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
-	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}}}}
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}, ScriptReads: []Part{{Name: "summary"}}}}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
 	if it.Status != StatusReady || it.Tool != stacksdk.ProposeScriptTool || it.Try == "" {
 		t.Fatalf("ready, with a sentence to say: %+v", it)
@@ -178,14 +178,14 @@ func TestBuildArea_ScriptFollowsTheScriptTool(t *testing.T) {
 	}
 }
 
-// A script reshapes an HTTP source's answer only (propose_script_source refuses any other name), so the example never names an MCP server a panel may
-// also read: the owner's 2026-12-19 runs sent "Rank the 5 largest items in nodeherder" and the model correctly queried the server instead.
+// A script is offered only over what the stack says it may be built over (ADR-0154), so an example never names an MCP server a panel may also read
+// but that has no saved read: the owner's 2026-12-19 runs sent "Rank the 5 largest items in nodeherder" and the model correctly queried the server instead.
 func TestBuildArea_ScriptExampleNamesAnHTTPSourceNotAServer(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__pihole"], v["mcp__nodeherder__query_device"] = true, true, true
 	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
 		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "mcp__nodeherder__query_device"}}},
-		{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}},
+		{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__pihole"}}, ScriptReads: []Part{{Name: "summary"}}},
 	}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
 	joined := strings.Join(says(it.More), "|")
@@ -212,7 +212,7 @@ func TestBuildArea_ScriptExamplesFollowTheOwnersReads(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__jellyfin"] = true, true
 	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Panel: true,
-		Tools: []Part{{Name: "source__jellyfin"}}, Reads: jellyfinReads()}}}
+		Tools: []Part{{Name: "source__jellyfin"}}, ScriptReads: jellyfinReads()}}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
 	got := says(it.More)
 	if len(got) != maxScriptExamples {
@@ -243,7 +243,7 @@ func TestBuildArea_ScriptExamplesFallBackToFixedOnes(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
 	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "Pi-hole", Status: ServiceReady, Panel: true,
-		Tools: []Part{{Name: "source__pihole"}}, Reads: []Part{{Name: "summary"}, {Name: "top", About: "Gets stuff"}}}}}
+		Tools: []Part{{Name: "source__pihole"}}, ScriptReads: []Part{{Name: "summary"}, {Name: "top", About: "Gets stuff"}}}}}
 	got := says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More)
 	if len(got) != len(scriptFallbacks) {
 		t.Fatalf("examples = %v", got)
@@ -260,9 +260,9 @@ func TestBuildArea_ScriptExamplesTakeTurnsAcrossSourcesAndMatchWords(t *testing.
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__a"], v["source__b"] = true, true, true
 	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
-		{Kind: ServiceHTTP, Name: "a", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__a"}}, Reads: []Part{
+		{Kind: ServiceHTTP, Name: "a", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__a"}}, ScriptReads: []Part{
 			{Name: "disk", About: "free space on each disk"}, {Name: "ui", About: "what the page displays"}, {Name: "weekly", About: "totals of the week"}}},
-		{Kind: ServiceHTTP, Name: "b", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__b"}}, Reads: []Part{
+		{Kind: ServiceHTTP, Name: "b", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__b"}}, ScriptReads: []Part{
 			{Name: "sleep", About: "the last 7 nights"}}},
 	}}
 	got := says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More)
@@ -281,7 +281,7 @@ func TestBuildArea_ScriptExamplesFollowTheFieldsAReadPicks(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__jellyfin"] = true, true
 	reads := []Part{{Name: "watched", About: "Every movie with its play count", Fields: []string{"Title", "Year"}}}
-	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__jellyfin"}}, Reads: reads}}}
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceHTTP, Name: "jellyfin", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__jellyfin"}}, ScriptReads: reads}}}
 	for _, say := range says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More) {
 		if strings.Contains(say, "most played") {
 			t.Errorf("offered an example the read's fields cannot answer: %q", say)
@@ -290,5 +290,39 @@ func TestBuildArea_ScriptExamplesFollowTheFieldsAReadPicks(t *testing.T) {
 	reads[0].Fields = []string{"Title", "Plays"}
 	if joined := strings.Join(says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More), "|"); !strings.Contains(joined, "most played in the watched read") {
 		t.Errorf("a read that picks Plays should offer it: %s", joined)
+	}
+}
+
+// A saved read of an MCP server is a source a script can be built over once the stack says so (ScriptReads), whatever tools the chat is shown.
+func TestBuildArea_ScriptExamplesIncludeAnMCPServersSavedReads(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool] = true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "devices", About: "each device and its state"}}},
+	}}
+	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
+	joined := strings.Join(says(it.More), "|")
+	if !strings.Contains(joined, "devices read of nodeherder") {
+		t.Fatalf("an MCP server's saved read is a source for a script line: %s", joined)
+	}
+	for _, say := range says(it.More) {
+		if strings.Contains(say, "my source") {
+			t.Errorf("the fallback sentences name a real source, an MCP server included: %q", say)
+		}
+	}
+}
+
+// Without the stack's say-so a service gives a script line nothing, so the menu never offers what propose_script_source would refuse.
+func TestBuildArea_AServiceWithNoScriptReadsGivesNoScriptLine(t *testing.T) {
+	v := visibleAll()
+	v[stacksdk.ProposeScriptTool], v["source__a"] = true, true
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
+		{Kind: ServiceHTTP, Name: "a", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "source__a"}}, Reads: []Part{{Name: "disk", About: "free space on each disk"}}},
+		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "mcp__nodeherder__query"}}},
+	}}
+	for _, say := range says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More) {
+		if strings.Contains(say, "disk read of a") || strings.Contains(say, "nodeherder") {
+			t.Errorf("a service the stack did not mark scriptable gave a line: %q", say)
+		}
 	}
 }

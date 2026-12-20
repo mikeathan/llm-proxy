@@ -278,7 +278,23 @@ func cleanService(sv stacksdk.Service) (stacksdk.Service, bool) {
 		return stacksdk.Service{}, false
 	}
 	out.Parts = cleanParts(sv.Kind, sv.Parts)
+	out.ScriptReads = cleanReads(sv.ScriptReads)
 	return out, true
+}
+
+// cleanReads keeps at most MaxServiceParts of the reads a script may be built over, each named, on one line, with its field labels. A read's name is the
+// owner's own (not a tool name), and an MCP server's saved read has fields as an HTTP source's does.
+func cleanReads(reads []stacksdk.ServicePart) []stacksdk.ServicePart {
+	var out []stacksdk.ServicePart
+	for _, r := range reads {
+		if len(out) == stacksdk.MaxServiceParts {
+			break
+		}
+		if name := oneLine(r.Name); name != "" {
+			out = append(out, stacksdk.ServicePart{Name: name, About: oneLine(r.About), Fields: cleanFields(stacksdk.ServiceHTTP, r.Fields)})
+		}
+	}
+	return out
 }
 
 // cleanParts keeps at most MaxServiceParts parts with a name; an MCP server's part is a tool, so its name must be a valid tool name.

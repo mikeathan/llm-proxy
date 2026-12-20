@@ -1239,6 +1239,10 @@ type Service struct {
 	// IdleDays is how many days the service has gone unused, once that is a month or more and the owner has not chosen to keep it.
 	IdleDays int           `json:"idle_days,omitempty"`
 	Parts    []ServicePart `json:"parts,omitempty"`
+	// ScriptReads are the reads a script may be built over now, decided by the stack that owns the settings: an HTTP source's reads, or an MCP
+	// server's saved reads while it is on and set to Allow (ADR-0154). The menu offers a script line only for these, so it cannot offer one that
+	// propose_script_source refuses. Name is the read's name, About what it answers, Fields the labels of the values it picks.
+	ScriptReads []ServicePart `json:"script_reads,omitempty"`
 }
 
 // ServicePart is one tool or read of a service.

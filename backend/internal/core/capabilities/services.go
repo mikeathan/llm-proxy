@@ -43,6 +43,8 @@ type Service struct {
 	IdleDays int
 	Tools    []Part
 	Reads    []Part
+	// ScriptReads are the reads a script may be built over now, as the stack decided: the script line offers these and nothing else (ADR-0154).
+	ScriptReads []Part
 }
 
 // Part is one tool or read of a service.

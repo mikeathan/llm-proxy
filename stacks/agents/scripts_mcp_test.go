@@ -239,3 +239,60 @@ func TestProposeScript_AnHTTPSourceWinsAnAmbiguousName(t *testing.T) {
 		t.Fatalf("the HTTP source with that name is the one built over, as before MCP reads: %+v %+v", card, res)
 	}
 }
+
+func scriptReadNames(sv stacksdk.Service) []string {
+	var out []string
+	for _, p := range sv.ScriptReads {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
+func serviceNamed(t *testing.T, s *Stack, name string) stacksdk.Service {
+	t.Helper()
+	all, err := s.Services(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sv := range all {
+		if sv.Name == name {
+			return sv
+		}
+	}
+	t.Fatalf("no service %q in %+v", name, all)
+	return stacksdk.Service{}
+}
+
+// The stack, which owns the settings, says which reads a script may be built over; the core's menu offers nothing else, so a menu line cannot lead
+// to a refusal from propose_script_source (2026-12-19).
+func TestServices_ReportTheReadsAScriptMayBeBuiltOver(t *testing.T) {
+	s, _, _, url := startedWithMCPRead(t)
+	got := serviceNamed(t, s, "files")
+	if names := scriptReadNames(got); len(names) != 2 || names[0] != "recs" || got.ScriptReads[0].About != "Every record" || len(got.ScriptReads[1].Fields) != 2 {
+		t.Fatalf("an Allow server's saved reads, with their words and field labels: %+v", got.ScriptReads)
+	}
+	putServer(t, s, url, `"trust":"ask"`)
+	if got := serviceNamed(t, s, "files"); len(got.ScriptReads) != 0 {
+		t.Fatalf("a server on Ask offers a script nothing: %+v", got.ScriptReads)
+	}
+	putServer(t, s, url, `"trust":"allow","reads":[]`)
+	if got := serviceNamed(t, s, "files"); len(got.ScriptReads) != 0 {
+		t.Fatalf("no saved read, nothing to build over: %+v", got.ScriptReads)
+	}
+}
+
+func TestServices_AnHTTPSourceReportsItsReadsAndASourceKeptForPanelsOnlyNone(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	got := serviceNamed(t, s, "router")
+	if names := scriptReadNames(got); len(names) != 1 || names[0] != "summary" {
+		t.Fatalf("an HTTP source's reads: %+v", got.ScriptReads)
+	}
+}
+
+func TestServices_NoPanelsMeansNoScriptReads(t *testing.T) {
+	s, h, _, _ := startedWithMCPRead(t)
+	h.set("panels_off", "true")
+	if got := serviceNamed(t, s, "files"); len(got.ScriptReads) != 0 {
+		t.Fatalf("a script's answer is read by panels: with them off the menu offers none: %+v", got.ScriptReads)
+	}
+}

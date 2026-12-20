@@ -191,6 +191,9 @@ func serviceFact(sv stacksdk.Service) capabilities.Service {
 	for _, p := range sv.Parts {
 		parts = append(parts, capabilities.Part{Name: p.Name, About: p.About, Fields: p.Fields})
 	}
+	for _, p := range sv.ScriptReads {
+		out.ScriptReads = append(out.ScriptReads, capabilities.Part{Name: p.Name, About: p.About, Fields: p.Fields})
+	}
 	if sv.Kind == stacksdk.ServiceHTTP {
 		out.Reads = parts
 		if sv.Tool != "" {

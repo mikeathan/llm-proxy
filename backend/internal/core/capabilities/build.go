@@ -152,8 +152,9 @@ const maxScriptExamples = 4
 func scriptSayings(f Facts) []string {
 	var perSource [][]string
 	for _, sv := range f.Services {
-		// Only an HTTP source: propose_script_source refuses an MCP server's name, though a panel may read one.
-		if sv.Kind == ServiceHTTP && sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
+		// Only what the stack says a script may be built over now (an HTTP source's reads, an MCP server's saved reads on Allow): the menu then
+		// cannot offer a line that propose_script_source refuses (ADR-0154).
+		if scriptable(sv) {
 			perSource = append(perSource, sourceSayings(sv))
 		}
 	}
@@ -173,10 +174,15 @@ func scriptSayings(f Facts) []string {
 	return out
 }
 
+// scriptable says the stack reported a read of the service a script may be built over, and the service is ready and readable by panels.
+func scriptable(sv Service) bool {
+	return sv.Status == ServiceReady && sv.Panel && len(sv.ScriptReads) > 0
+}
+
 // sourceSayings are the sentences one source's reads suggest, best first, each idea once.
 func sourceSayings(sv Service) []string {
 	found := map[int]string{}
-	for _, rd := range sv.Reads {
+	for _, rd := range sv.ScriptReads {
 		text := rd.Name + " " + rd.About
 		if len(rd.Fields) > 0 {
 			text = rd.Name + " " + strings.Join(rd.Fields, " ") // what the read picks, not what its About line hopes for
@@ -212,7 +218,7 @@ func scriptItem(f Facts) Item {
 	says := scriptSayings(f)
 	name := "my source"
 	for _, sv := range f.Services {
-		if sv.Kind == ServiceHTTP && sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
+		if scriptable(sv) {
 			name = sv.Name
 			break
 		}

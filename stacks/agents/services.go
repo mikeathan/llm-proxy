@@ -21,10 +21,7 @@ func (s *Stack) Services(ctx context.Context) ([]stacksdk.Service, error) {
 	set := s.settingsNow(ctx)
 	var out []stacksdk.Service
 	for _, v := range t.pool.Views() {
-		sv := serverService(v, set.MCPOff)
-		sv.Panel = !set.PanelsOff && sv.Status == stacksdk.ServiceReady && (!sv.Ask || len(v.PanelTools) > 0)
-		sv.IdleDays = s.use.idleDays(kindServer, v.Name, s.now())
-		out = append(out, sv)
+		out = append(out, s.serverFact(set, v))
 	}
 	for _, src := range set.Sources {
 		sv := sourceService(src, set.SourcesOff)
@@ -33,6 +30,9 @@ func (s *Stack) Services(ctx context.Context) ([]stacksdk.Service, error) {
 		sv.IdleDays = s.use.idleDays(kindSource, src.Name, s.now())
 		if t.reader != nil {
 			markCut(&sv, t.reader.States(src))
+		}
+		if sv.Panel {
+			sv.ScriptReads = slices.Clone(sv.Parts)
 		}
 		out = append(out, sv)
 	}
@@ -43,6 +43,17 @@ func (s *Stack) Services(ctx context.Context) ([]stacksdk.Service, error) {
 }
 
 var _ stacksdk.ServiceSource = (*Stack)(nil)
+
+// serverFact is one MCP server as the capability panel sees it, with the saved reads a script may be built over while it is on Allow and panels can read it.
+func (s *Stack) serverFact(set settings, v mcpclient.View) stacksdk.Service {
+	sv := serverService(v, set.MCPOff)
+	sv.Panel = !set.PanelsOff && sv.Status == stacksdk.ServiceReady && (!sv.Ask || len(v.PanelTools) > 0)
+	sv.IdleDays = s.use.idleDays(kindServer, v.Name, s.now())
+	if sv.Panel {
+		sv.ScriptReads = scriptReadParts(mcpScriptReads(set, v.Name))
+	}
+	return sv
+}
 
 func serverService(v mcpclient.View, off bool) stacksdk.Service {
 	sv := stacksdk.Service{Kind: stacksdk.ServiceMCP, Name: v.Name, Host: hostOf(v.URL), Ask: v.Trust != mcpclient.TrustAllow}
@@ -108,6 +119,18 @@ func sourceService(src sources.Source, off bool) stacksdk.Service {
 		sv.Parts = append(sv.Parts, stacksdk.ServicePart{Name: rd.Name, About: rd.About, Fields: fieldLabels(rd.Fields)})
 	}
 	return sv
+}
+
+// scriptReadParts are saved reads as the parts a service reports: name, words, and the labels of the values each picks.
+func scriptReadParts(reads []sources.Read) []stacksdk.ServicePart {
+	var out []stacksdk.ServicePart
+	for _, rd := range reads {
+		if len(out) == stacksdk.MaxServiceParts {
+			break
+		}
+		out = append(out, stacksdk.ServicePart{Name: rd.Name, About: rd.About, Fields: fieldLabels(rd.Fields)})
+	}
+	return out
 }
 
 func firstNonEmpty(a, b string) string {
