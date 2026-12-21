@@ -171,7 +171,7 @@ func TestPanels_ACardReadsTheAnswerAndADraftCheckDoesNot(t *testing.T) {
 	if status, body := call(t, s, http.MethodPost, RoutePanelPreview, mustJSON(p)); status != http.StatusOK || !strings.Contains(fmt.Sprint(body), "345") {
 		t.Fatalf("preview: %d %v", status, body)
 	}
-	if msg := s.dryRun(t.Context(), p); msg == "" || strings.Contains(msg, "345") {
+	if msg, _ := s.dryRun(t.Context(), p); msg == "" || strings.Contains(msg, "345") {
 		t.Fatalf("the draft check showed the model what the read did not pick: %q", msg)
 	}
 }
@@ -189,5 +189,18 @@ func TestDryRunText_TheFixComesBeforeTheExcerpt(t *testing.T) {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the message lacks %q: %q", want, msg)
 		}
+	}
+}
+
+// A panel refusal is guidance only when every failed piece shows what its tool answered; a tool the server refused has no answer, and that failure counts
+// with the others (ADR-0158).
+func TestAllAnswered_OnlyAnswersMakeAPanelRefusalCorrective(t *testing.T) {
+	answered := panels.Failure{Piece: 1, Problem: "nothing at x", Excerpt: `{"candidates":[]}`}
+	refused := panels.Failure{Piece: 2, Problem: "the tool answered with an error: device not found"}
+	if !allAnswered([]panels.Failure{answered}) {
+		t.Error("a piece that read nothing from an answer is guidance")
+	}
+	if allAnswered([]panels.Failure{answered, refused}) || allAnswered([]panels.Failure{refused}) || allAnswered(nil) {
+		t.Error("a server's own refusal, or no failure, is not guidance")
 	}
 }

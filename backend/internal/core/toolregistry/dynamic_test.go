@@ -9,6 +9,8 @@ import (
 
 	"llm-proxy-stacks/sdk"
 
+	"llm-proxy/internal/core/proxy"
+	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
 )
 
@@ -270,5 +272,33 @@ func TestStackTools_ServicesAreBoundedAndCleaned(t *testing.T) {
 	}
 	if strings.Contains(got[0].Parts[0].About, "\n") {
 		t.Errorf("text is cleaned: %q", got[0].Parts[0].About)
+	}
+}
+
+// A refusal that carries the answer a draft was checked against reaches the loop as a corrective refusal, not as a failure to count.
+func TestStackTools_ACorrectiveRefusalIsAGuidanceNotAFailure(t *testing.T) {
+	src := &fakeSource{result: stacksdk.ToolResult{Text: "no script was started", IsError: true, Corrective: true}}
+	s := NewStackTools()
+	s.Set(src)
+	got, err := s.CallTool(t.Context(), "mcp__files__echo", nil)
+	if !errors.Is(err, models.ErrCorrectiveRefusal) || got != "no script was started" || !strings.Contains(err.Error(), "no script was started") {
+		t.Fatalf("%#v %v", got, err)
+	}
+	src.result = stacksdk.ToolResult{Text: "it failed", IsError: true}
+	if _, err := s.CallTool(t.Context(), "mcp__files__echo", nil); errors.Is(err, models.ErrCorrectiveRefusal) {
+		t.Error("a plain failure stays plain")
+	}
+}
+
+// The class must survive the whole path the loop uses (composite engine, then the stack engine, then the stack tools): a layer that rebuilt the error
+// would lose it without any unit test noticing.
+func TestStackTools_ACorrectiveRefusalSurvivesTheEnginePath(t *testing.T) {
+	src := &fakeSource{result: stacksdk.ToolResult{Text: "no script was started", IsError: true, Corrective: true}}
+	dynamic := NewStackTools()
+	dynamic.Set(src)
+	engine := NewCompositeEngine(&MockEngine{Err: ErrToolNotInternal}, NewEngine(dynamic, logging.NewNopLogger()))
+	_, err := engine.ExecuteTool(t.Context(), proxy.ToolCall{ID: "c", Function: proxy.FunctionCall{Name: "mcp__files__echo", Arguments: `{}`}})
+	if !errors.Is(err, models.ErrCorrectiveRefusal) {
+		t.Fatalf("the class is lost on the way to the loop: %v", err)
 	}
 }

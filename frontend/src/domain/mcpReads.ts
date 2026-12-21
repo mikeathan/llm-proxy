@@ -1,5 +1,5 @@
 import { MCP_READ_NAME_PATTERN } from '../constants/mcp'
-import type { McpReadForm, McpReadProblem, McpSavedRead } from '../types/mcp'
+import type { McpReadForm, McpReadProblem, McpSavedRead, McpToolParam } from '../types/mcp'
 
 export const blankReadForm = (tool = ''): McpReadForm => ({ name: '', tool, argsText: '', about: '', fields: [] })
 
@@ -29,4 +29,21 @@ export function readOfForm(form: McpReadForm, needName = true): { read: McpSaved
   if (form.about.trim()) read.about = form.about.trim()
   if (form.fields.length) read.fields = form.fields.map((f) => ({ label: f.label.trim() || f.path, path: f.path, ...(f.unit ? { unit: f.unit } : {}) }))
   return { read }
+}
+
+const emptyOf = (type?: string): unknown => {
+  switch (type) {
+    case 'array': return []
+    case 'object': return {}
+    case 'integer': case 'number': return 0
+    case 'boolean': return false
+    default: return ''
+  }
+}
+
+/** The arguments box a tool starts with: one JSON object of its required arguments, each empty, for the owner to fill in. Nothing when none is required. */
+export function argsTemplate(params: McpToolParam[] | undefined): string {
+  const required = (params ?? []).filter((p) => p.required)
+  if (!required.length) return ''
+  return JSON.stringify(Object.fromEntries(required.map((p) => [p.name, emptyOf(p.type)])), null, 2)
 }

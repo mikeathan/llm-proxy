@@ -98,7 +98,8 @@ func (s *Stack) proposeMCPRead(ctx context.Context, t *toolsState, set settings,
 	if err != nil {
 		return refuse("the draft could not be written")
 	}
-	text := fmt.Sprintf("The call worked. The owner sees a card to save this read of %s; nothing is saved until they do, and you must not say it is saved. "+
+	text := fmt.Sprintf("The server answered. Check the answer holds the reading the owner wants and not a list of names to choose from or a hint: if it does not, correct the args and draft again. "+
+		"If it does, the owner sees a card to save this read of %s; nothing is saved until they do, and you must not say it is saved. "+
 		"Once they have saved it, build the script with %s. The answer was: %s", stacksdk.CleanText(d.Server, 40), ProposeScriptTool, reading.ToolText(maxReadAnswerText))
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: MCPReadCardKind, Data: data}}
 }
@@ -138,7 +139,8 @@ func (s *Stack) readingOfDraft(d mcpReadDraft, rd mcpclient.SavedRead, answer js
 	reading := sources.ReadingOf(d.Server, read, body, s.now())
 	for i, v := range reading.Values {
 		if v.Missing {
-			res := refuse("the answer has no value at %s (%s): correct the path, or leave fields out", stacksdk.CleanText(rd.Fields[i].Label, 40), stacksdk.CleanText(rd.Fields[i].Path, 80))
+			res := refuse("the answer has no value at %s (%s): correct the path, or leave fields out.%s", stacksdk.CleanText(rd.Fields[i].Label, 40), stacksdk.CleanText(rd.Fields[i].Path, 80), answerExcerpt(body, true))
+			res.Corrective = true // the refusal shows the answer it was checked against
 			return sources.Reading{}, &res
 		}
 	}

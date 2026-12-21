@@ -61,6 +61,10 @@ const (
 // tool calls and lets the model finalize.
 const toolFailureStreakLimit = 3
 
+// revisionsPerTool bounds how often one tool may refuse a draft with guidance (models.ErrCorrectiveRefusal) in a run before that tool alone is ended.
+// Such a refusal is not counted with the consecutive failures: the same answer, probed directly, would have been a success that resets them.
+const revisionsPerTool = 3
+
 // errToolFailureLimit marks a run that exceeded the consecutive tool-failure
 // bound. (Terminal tool errors carry models.ErrToolUnavailable instead.)
 var errToolFailureLimit = errors.New("too many consecutive tool failures")
@@ -72,6 +76,8 @@ var errToolFailureLimit = errors.New("too many consecutive tool failures")
 // Agent/runSession and gives the policy a single mutation point.
 type toolFailureState struct {
 	disabled   map[string]struct{}
+	revisions  map[string]int // corrective refusals per tool
+	spent      map[string]struct{}
 	streak     int
 	suppressed bool
 	warnings   []string
@@ -104,6 +110,9 @@ func (s *toolFailureState) shortCircuit(tool string) (string, bool) {
 	if s.suppressed {
 		return prompts.ToolCallsSuppressedPrompt, true
 	}
+	if _, spent := s.spent[tool]; spent {
+		return fmt.Sprintf(prompts.ToolRevisionsSpentPrompt, tool), true
+	}
 	if _, disabled := s.disabled[tool]; disabled {
 		return fmt.Sprintf(prompts.ToolUnavailablePrompt, tool,
 			"it failed earlier this run and is disabled until its configuration is fixed"), true
@@ -121,6 +130,23 @@ func (s *toolFailureState) disable(tool string) {
 
 // addWarning records a non-fatal (delivery) failure for the run report.
 func (s *toolFailureState) addWarning(warning string) { s.warnings = append(s.warnings, warning) }
+
+// noteCorrective counts a refusal with guidance against its tool and reports whether the tool's revisions are spent (it is then answered by
+// shortCircuit, and no other tool is affected). It neither adds to the consecutive-failure streak nor resets it.
+func (s *toolFailureState) noteCorrective(tool string) (spent bool) {
+	if s.revisions == nil {
+		s.revisions = make(map[string]int)
+	}
+	s.revisions[tool]++
+	if s.revisions[tool] < revisionsPerTool {
+		return false
+	}
+	if s.spent == nil {
+		s.spent = make(map[string]struct{})
+	}
+	s.spent[tool] = struct{}{}
+	return true
+}
 
 // noteFailure increments the consecutive-failure streak and reports whether the
 // bound tripped (which suppresses all further tool execution). Inside a batch
@@ -293,10 +319,20 @@ func (a *Agent) executeSingleToolStep(
 		}
 		return false, err
 	}
-	if a.toolFailure.noteFailure() {
-		return false, fmt.Errorf("%w: %s", errToolFailureLimit, err)
+	return false, a.noteToolError(tc.Function.Name, err)
+}
+
+// noteToolError books a failed call: a refusal with guidance counts against its tool's revisions, anything else against the consecutive-failure streak,
+// and the error that tripped the streak's bound is the one the loop reads.
+func (a *Agent) noteToolError(tool string, err error) error {
+	if errors.Is(err, models.ErrCorrectiveRefusal) {
+		a.toolFailure.noteCorrective(tool)
+		return err
 	}
-	return false, err
+	if a.toolFailure.noteFailure() {
+		return fmt.Errorf("%w: %s", errToolFailureLimit, err)
+	}
+	return err
 }
 
 // processToolCalls validates tool args, resolves guardrails, and executes

@@ -518,6 +518,11 @@ func hasToolResult(history []proxy.Message) bool {
 	return false
 }
 
+// isRepeatedCallNag reports the nags sent for a call the model repeats unchanged (the earlier result restated, or the wording for when it is gone).
+func isRepeatedCallNag(content string) bool {
+	return strings.HasPrefix(content, prompts.RepeatedCallNagPrefix) || content == prompts.RepeatedCallNagNoResult
+}
+
 // IsAgentControlMessage reports messages the agent injects for recovery, sieve,
 // or format correction. Closed allowlist only — never match real user/task text
 // by open-ended keyword heuristics. When adding a new inject site, register it here.
@@ -550,6 +555,9 @@ func IsAgentControlMessage(m proxy.Message) bool {
 		prompts.AutomationXMLModeGuide,
 		prompts.EvaluatorReviewPrompt,
 		prompts.LengthContinuationPrompt:
+		return true
+	}
+	if isRepeatedCallNag(content) {
 		return true
 	}
 	if strings.HasPrefix(content, prompts.RetrySignal) || strings.HasPrefix(content, prompts.SieveLedgerHeader) ||
@@ -757,6 +765,47 @@ func readFileRepeatNag(history []proxy.Message) string {
 	return prompts.AutomationReadFileNagPrompt
 }
 
+// maxRepeatedResult bounds the earlier result a repeated-call nag restates, in bytes.
+const maxRepeatedResult = 900
+
+// repeatedCallNag is the nag for a call that repeats an earlier one (same tool, same arguments) whose result is still in the history: it restates that
+// result, cut. The nag for automations says the command "succeeded", which a refused call did not. Empty when no earlier result is found.
+func repeatedCallNag(history []proxy.Message, tc proxy.ToolCall) string {
+	for i := len(history) - 1; i >= 0; i-- {
+		m := history[i]
+		if m.Role != proxy.AssistantRole {
+			continue
+		}
+		for _, c := range m.ToolCalls {
+			if c.Function.Name != tc.Function.Name || c.Function.Arguments != tc.Function.Arguments {
+				continue
+			}
+			for _, r := range history[i+1:] {
+				if r.Role == proxy.ToolRole && r.ToolCallID == c.ID && r.Content != "" {
+					out := r.Content
+					if len(out) > maxRepeatedResult {
+						out = strings.ToValidUTF8(out[:maxRepeatedResult], "") + " ..."
+					}
+					return prompts.RepeatedCallNagPrefix + out + prompts.RepeatedCallNagSuffix
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// repeatedCallNagOrNoResult is the nag for a repeated call: the earlier result restated, or, when the sieve has cut it, wording that does not claim the
+// call succeeded. A repeated memory save keeps the detector's own nag (a save is idempotent, so "it succeeded" is true of it).
+func repeatedCallNagOrNoResult(history []proxy.Message, tc proxy.ToolCall, detectorNag string) string {
+	if restated := repeatedCallNag(history, tc); restated != "" {
+		return restated
+	}
+	if tc.Function.Name == models.ToolMemoryUpdate {
+		return detectorNag
+	}
+	return prompts.RepeatedCallNagNoResult
+}
+
 // done=true means return from run(); done=false means continue the loop.
 func (s *runSession) handleToolTurn(turnMsg proxy.Message, toolsList []proxy.Tool) (done bool, reply string, err error) {
 	if cutOffToolCall(turnMsg) {
@@ -782,6 +831,8 @@ func (s *runSession) handleToolTurn(turnMsg proxy.Message, toolsList []proxy.Too
 		nag := nagPrompt
 		if len(turnMsg.ToolCalls) > 0 && turnMsg.ToolCalls[0].Function.Name == models.ToolFileRead {
 			nag = readFileRepeatNag(s.history)
+		} else if len(turnMsg.ToolCalls) > 0 {
+			nag = repeatedCallNagOrNoResult(s.history, turnMsg.ToolCalls[0], nagPrompt)
 		}
 		s.history = append(s.history, turnMsg)
 		s.agent.notify(EventMessage, turnMsg)

@@ -176,6 +176,9 @@ func (s *StackTools) CallTool(ctx context.Context, name string, args map[string]
 		}
 		return nil, fmt.Errorf("tool call failed: %w", err)
 	}
+	if res.IsError && res.Corrective {
+		return res.Text, &models.CorrectiveRefusal{Text: res.Text}
+	}
 	if res.IsError {
 		return res.Text, fmt.Errorf("tool execution error: %s", res.Text)
 	}

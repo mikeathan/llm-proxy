@@ -6,7 +6,8 @@ import type { SourceTestAnswer } from '../../../types/panels'
 
 const server = (over: Partial<McpServer> = {}): McpServer => ({
   name: 'nodeherder', url: 'http://192.168.50.241/api/mcp', enabled: true, trust: 'allow', auth_kind: 'none', has_secret: false, status: 'ready',
-  tools: [{ name: 'guide' }, { name: 'list_integrations', description: 'List integrations.' }, { name: 'off', disabled: true }], disabled_tools: ['off'], ...over,
+  tools: [{ name: 'guide' }, { name: 'list_integrations', description: 'List integrations.' }, { name: 'off', disabled: true },
+    { name: 'query_device', params: [{ name: 'target_name', required: true, type: 'string', description: 'device name' }, { name: 'metrics', required: true, type: 'array' }, { name: 'aggregation', type: 'string' }] }], disabled_tools: ['off'], ...over,
 })
 
 const mountReads = (s: McpServer, extra: Record<string, unknown> = {}) =>
@@ -86,5 +87,26 @@ describe('McpServerReads', () => {
     const w = mountReads(server({ reads: [{ name: 'a', tool: 'list_integrations' }, { name: 'b', tool: 'list_integrations' }] }))
     await w.get('[data-test="mcp-read-a"] [data-test="mcp-read-remove"]').trigger('click')
     expect((w.emitted('save')?.[0]?.[0] as { name: string }[]).map((r) => r.name)).toEqual(['b'])
+  })
+
+  it('shows the arguments the chosen tool takes, and fills an empty argument box with the required ones', async () => {
+    const w = mountReads(server())
+    await w.get('[data-test="mcp-read-add"]').trigger('click')
+    await w.get('[data-test="mcp-read-tool"]').setValue('query_device')
+    const params = w.get('[data-test="mcp-read-params"]').text()
+    expect(params).toContain('target_name')
+    expect(params).toContain('required')
+    expect(params).toContain('device name')
+    expect(params).toContain('aggregation')
+    const box = w.get('[data-test="mcp-read-args"]').element as HTMLTextAreaElement
+    expect(JSON.parse(box.value)).toEqual({ target_name: '', metrics: [] })
+  })
+
+  it('does not overwrite arguments the owner already typed when the tool changes', async () => {
+    const w = mountReads(server())
+    await w.get('[data-test="mcp-read-add"]').trigger('click')
+    await typeInto(w, 'mcp-read-args', '{"keep": 1}')
+    await w.get('[data-test="mcp-read-tool"]').setValue('query_device')
+    expect((w.get('[data-test="mcp-read-args"]').element as HTMLTextAreaElement).value).toBe('{"keep": 1}')
   })
 })

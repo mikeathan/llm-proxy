@@ -525,3 +525,53 @@ func TestReadFileRepeatedGapNag_IsAControlMessageAndTellsTheModelWhatToDo(t *tes
 		t.Error("the helper detects the marker by its lead, which must be what the marker starts with")
 	}
 }
+
+// A call the model repeats unchanged after a result it did not use is told that result, not "it succeeded": the nag written for automations
+// ("You already ran this exact command and it succeeded") was sent after a refused propose_script_source, and the model drafted the same call
+// five times (conv_20261221164624).
+func TestRepeatedCallNag_RestatesTheResultOfTheEarlierIdenticalCall(t *testing.T) {
+	tc := proxy.ToolCall{ID: "c1", Function: proxy.FunctionCall{Name: "propose_script_source", Arguments: `{"a":1}`}}
+	refusal := "no script was started. Call leak: reads nothing. The start of its answer: {\"candidates\":[{\"name\":\"Attic Room Rain Sensor\"}]}"
+	history := []proxy.Message{
+		{Role: proxy.AssistantRole, ToolCalls: []proxy.ToolCall{tc}},
+		{Role: proxy.ToolRole, ToolCallID: "c1", Content: refusal},
+	}
+	got := repeatedCallNag(history, tc)
+	if !strings.HasPrefix(got, prompts.RepeatedCallNagPrefix) || !strings.Contains(got, "Attic Room Rain Sensor") {
+		t.Fatalf("the nag restates what the call answered: %q", got)
+	}
+	if strings.Contains(got, "succeeded") {
+		t.Errorf("a refused call is not said to have succeeded: %q", got)
+	}
+	if !IsAgentControlMessage(proxy.Message{Role: proxy.UserRole, Content: got}) {
+		t.Error("the nag is a control message, hidden like the others")
+	}
+	other := proxy.ToolCall{ID: "c2", Function: proxy.FunctionCall{Name: "propose_script_source", Arguments: `{"a":2}`}}
+	if got := repeatedCallNag(history, other); got != "" {
+		t.Errorf("a call that was not made before has no result to restate: %q", got)
+	}
+	long := append([]proxy.Message{}, history...)
+	long[1].Content = strings.Repeat("x", 5000)
+	if got := repeatedCallNag(long, tc); len(got) > 1500 {
+		t.Errorf("the restated result is bounded: %d", len(got))
+	}
+}
+
+// The repeated-call nag fits an unattended run as well as a chat (it never talks of an owner), and when the earlier result is gone it does not claim the
+// call succeeded; a repeated memory save keeps the detector's own nag.
+func TestRepeatedCallNag_FitsEveryChannelAndNeverClaimsSuccess(t *testing.T) {
+	tc := proxy.ToolCall{ID: "c1", Function: proxy.FunctionCall{Name: "propose_script_source", Arguments: `{"a":1}`}}
+	got := repeatedCallNagOrNoResult(nil, tc, prompts.AutomationDuplicateNagPrompt)
+	if got != prompts.RepeatedCallNagNoResult || strings.Contains(got, "succeeded") || !IsAgentControlMessage(proxy.Message{Role: proxy.UserRole, Content: got}) {
+		t.Errorf("no earlier result: %q", got)
+	}
+	for _, n := range []string{got, prompts.RepeatedCallNagSuffix} {
+		if strings.Contains(n, "owner") || strings.Contains(n, "ONLY a tool call") {
+			t.Errorf("wording for a chat only: %q", n)
+		}
+	}
+	mem := proxy.ToolCall{Function: proxy.FunctionCall{Name: models.ToolMemoryUpdate}}
+	if repeatedCallNagOrNoResult(nil, mem, prompts.AutomationDuplicateNagPrompt) != prompts.AutomationDuplicateNagPrompt {
+		t.Error("a repeated memory save keeps the detector's nag")
+	}
+}

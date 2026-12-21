@@ -437,3 +437,33 @@ func TestClassify_ReadsTheV1TransportErrors(t *testing.T) {
 		t.Error("a refused sign-in is not a reason to try the old transport")
 	}
 }
+
+// The screen is told what arguments a tool takes, so the owner who saves a read of it never has to know them: the names, which are required, the type
+// and the server's own description of each.
+func TestPool_AToolViewListsItsParameters(t *testing.T) {
+	f := startStreamable(t, nil)
+	p := newTestPool(t, testHTTP{})
+	p.Reconcile([]Server{entry("files", f.URL)}, true)
+	settled(t, p)
+	var echo ToolView
+	for _, tv := range byName(p.Views(), "files").Tools {
+		if tv.Name == "echo" {
+			echo = tv
+		}
+	}
+	want := ParamView{Name: "text", Required: true, Type: "string", Description: "what to echo"}
+	if len(echo.Params) != 1 || echo.Params[0] != want {
+		t.Fatalf("the tool's parameters: %+v", echo.Params)
+	}
+}
+
+func TestParamsOf_RequiredFirstBoundedAndCleaned(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","required":["b"],"properties":{"a":{"type":"string","description":"first"},"b":{"type":"array"},"c":{"type":["string","null"]}}}`)
+	got := paramsOf(schema)
+	if len(got) != 3 || got[0].Name != "b" || !got[0].Required || got[0].Type != "array" || got[1].Name != "a" || got[2].Type != "string" {
+		t.Fatalf("%+v", got)
+	}
+	if paramsOf(json.RawMessage(`not json`)) != nil || paramsOf(nil) != nil {
+		t.Error("a schema that cannot be read has no parameters")
+	}
+}
