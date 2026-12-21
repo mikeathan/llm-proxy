@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -59,7 +60,9 @@ func scriptPanel(sc savedScript, output json.RawMessage) (panels.Panel, string) 
 	case string, bool:
 		pieces = []panels.Piece{piece(panels.KindText, sc.Title, "")}
 	case []any:
-		pieces = listPieces(sc.Title, v, output, piece)
+		if pieces = separateRecordPieces(output, v, piece); pieces == nil {
+			pieces = listPieces(sc.Title, v, output, piece)
+		}
 	case map[string]any:
 		pieces = recordPieces(output, v, piece)
 	}
@@ -206,6 +209,39 @@ func plainKeys(raw json.RawMessage, record map[string]any) []string {
 		}
 	}
 	return keys
+}
+
+// separateRecordPieces draws a list of two or more records that share no key as one record of header and value pairs: a script that printed one record per
+// thing asked for (a sensor, a temperature, an alert) answered one thing, not rows of one kind, and a table of them is a diagonal of dashes. Each plain key
+// of each record is a piece read at its record's position ("[1].temperature"), in the order written, up to the piece limit. Nil when the list is not that
+// (records that share a key stay a table, see tableKeys).
+func separateRecordPieces(raw json.RawMessage, list []any, piece func(panels.Kind, string, string) panels.Piece) []panels.Piece {
+	var items []json.RawMessage
+	if len(list) < 2 || json.Unmarshal(raw, &items) != nil || len(items) != len(list) {
+		return nil
+	}
+	var pieces []panels.Piece
+	seen := map[string]bool{}
+	for i, item := range list {
+		rec, ok := item.(map[string]any)
+		if !ok {
+			return nil
+		}
+		keys := plainKeys(items[i], rec)
+		if len(keys) == 0 {
+			return nil
+		}
+		for _, k := range keys {
+			if seen[k] {
+				return nil
+			}
+			seen[k] = true
+			if len(pieces) < panels.MaxPieces {
+				pieces = append(pieces, plainPiece(piece, heading(k), "["+strconv.Itoa(i)+"]."+k, rec[k]))
+			}
+		}
+	}
+	return pieces
 }
 
 // tableKeys are the columns of a list of records: the plain keys of the first record, then those only a later record carries, in the order first written, up
