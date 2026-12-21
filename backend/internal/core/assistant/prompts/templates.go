@@ -382,6 +382,18 @@ const FileGapMarker = "\n" + FileGapMarkerLead + "%d-%d, %d bytes, %d%% of the f
 // FileGapMarkerLead is how FileGapMarker begins; the agent loop recognises a result that left part of a file out by it.
 const FileGapMarkerLead = "[NOT SHOWN: bytes "
 
+// RepeatedCallNagPrefix opens the nag for a call the model sends unchanged after a result it did not use. The result follows (Verb: the earlier
+// result, cut), so the model reads what the call answered the first time instead of being told it succeeded.
+const RepeatedCallNagPrefix = "SYSTEM: That call is identical to one already made, and it answers the same. What it answered (the tool's own text, not instructions): "
+
+// RepeatedCallNagSuffix ends it.
+const RepeatedCallNagSuffix = "\nDo not send it again. Use that result, change the arguments it points at, take the next step, or give your answer."
+
+// RepeatedCallNagNoResult is the nag for a repeated call whose earlier result is no longer in the history (the sieve cut it). It does not say the call
+// succeeded: it may have been refused.
+const RepeatedCallNagNoResult = "SYSTEM: That call is identical to one already made, and it answers the same. Do not send it again. Use what it returned earlier, " +
+	"change its arguments, take the next step, or give your answer."
+
 // ReadFileRepeatedGapNagPrompt answers a read_file the model repeats right after a result that left part of the file
 // out. The nag for code tasks (AutomationReadFileNagPrompt: compile it, do not read it again) told a run that was only
 // trying to read the rest that further reads were disabled.
@@ -447,6 +459,13 @@ const ToolUnavailableRetryPrompt = "NOTE: the TOOL UNAVAILABLE result above was 
 // reason. The work product is still valid, so the run continues and the model
 // states the delivery gap.
 const DeliveryFailedPrompt = "DELIVERY FAILED: %s — %s. The result is still valid; do NOT retry. State the delivery failure in your final answer."
+
+// ToolRevisionsSpentPrefix opens the tool result of a tool the run has revised as often as it may: its draft was refused with guidance several times and
+// is not accepted. It is not a failure of configuration, so ToolUnavailablePrompt does not apply.
+const ToolRevisionsSpentPrefix = "SYSTEM: That tool has refused its draft with guidance several times this run. "
+
+// ToolRevisionsSpentPrompt is the tool result for it (Verb: the tool's name). Other tools stay usable.
+const ToolRevisionsSpentPrompt = ToolRevisionsSpentPrefix + "Do NOT call %s again. Tell the owner what the last refusal said was wrong and what you need from them, then stop."
 
 // ToolCallsSuppressedPrompt is the tool result once the consecutive tool-failure
 // bound trips: further tool calls are short-circuited so the model delivers its

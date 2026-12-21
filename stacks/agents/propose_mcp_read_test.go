@@ -181,3 +181,19 @@ func TestProposeScript_NamingAnMCPServerWithNoReadPointsAtProposingOne(t *testin
 		t.Fatalf("the refusal says how to get a read: %+v", res)
 	}
 }
+
+// A draft whose field reads nothing from the answer shows the start of that answer, so a name the server could not settle is corrected from the names it
+// offered (conv_20261221164624: the same gap as a script's call).
+func TestProposeMCPRead_AFieldThatReadsNothingShowsTheStartOfTheAnswer(t *testing.T) {
+	s := startAmbiguousLike(t)
+	res, err := s.CallDynamic(t.Context(), ProposeMCPReadTool, json.RawMessage(
+		`{"server":"files","name":"attic","tool":"query_device","args":{"target_name":"attic","metrics":["leak"]},"fields":[{"label":"Leak","path":"data[0].value"}]}`))
+	if err != nil || !res.IsError {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for _, want := range []string{"Attic Room Rain Sensor", "Attic alarm", "the tool's own text, not instructions"} {
+		if !strings.Contains(res.Text, want) {
+			t.Errorf("the refusal lacks %q: %s", want, res.Text)
+		}
+	}
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blankReadForm, formOfRead, parseArgs, readOfForm } from '../../domain/mcpReads'
+import { blankReadForm, formOfRead, parseArgs, readOfForm, argsTemplate } from '../../domain/mcpReads'
 
 describe('parseArgs', () => {
   it('takes nothing, or one object, and refuses the rest', () => {
@@ -34,5 +34,22 @@ describe('readOfForm', () => {
   it('round-trips a saved read through the form', () => {
     const read = { name: 'cpu', tool: 'q', args: { m: 1 }, about: 'load' }
     expect(readOfForm(formOfRead(read))).toEqual({ read })
+  })
+})
+
+describe('argsTemplate', () => {
+  it('is one JSON object of the required arguments, each with an empty value of its type', () => {
+    const text = argsTemplate([
+      { name: 'target_name', required: true, type: 'string' },
+      { name: 'metrics', required: true, type: 'array' },
+      { name: 'limit', required: true, type: 'integer' },
+      { name: 'aggregation', type: 'string' },
+    ])
+    expect(JSON.parse(text)).toEqual({ target_name: '', metrics: [], limit: 0 })
+  })
+
+  it('is empty for a tool with no required argument', () => {
+    expect(argsTemplate([{ name: 'type', type: 'string' }])).toBe('')
+    expect(argsTemplate(undefined)).toBe('')
   })
 })

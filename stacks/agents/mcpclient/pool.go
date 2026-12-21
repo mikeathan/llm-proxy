@@ -23,6 +23,68 @@ type ToolView struct {
 	Disabled    bool   `json:"disabled,omitempty"`
 	// PanelRead says panels may read this tool of a server set to Ask without asking (Server.PanelTools).
 	PanelRead bool `json:"panel_read,omitempty"`
+	// Params are the arguments the tool takes, from its own schema: required ones first, then by name. The screen offers them when a read of the tool is
+	// saved, so the owner never has to know them.
+	Params []ParamView `json:"params,omitempty"`
+}
+
+// ParamView is one argument of a tool as its schema describes it, cleaned and cut.
+type ParamView struct {
+	Name        string `json:"name"`
+	Required    bool   `json:"required,omitempty"`
+	Type        string `json:"type,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// maxViewParams bounds the arguments shown for one tool.
+const maxViewParams = 24
+
+// paramsOf reads a tool's JSON schema for its arguments: the properties, required first and then by name. A schema that is not an object schema has none.
+func paramsOf(schema json.RawMessage) []ParamView {
+	var sc struct {
+		Required   []string `json:"required"`
+		Properties map[string]struct {
+			Type        json.RawMessage `json:"type"`
+			Description string          `json:"description"`
+		} `json:"properties"`
+	}
+	if len(schema) == 0 || json.Unmarshal(schema, &sc) != nil || len(sc.Properties) == 0 {
+		return nil
+	}
+	out := make([]ParamView, 0, len(sc.Properties))
+	for name, p := range sc.Properties {
+		out = append(out, ParamView{Name: Text(name, 60), Required: slices.Contains(sc.Required, name), Type: typeWord(p.Type), Description: Text(p.Description, 160)})
+	}
+	slices.SortFunc(out, func(a, b ParamView) int {
+		if a.Required != b.Required {
+			if a.Required {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	if len(out) > maxViewParams {
+		out = out[:maxViewParams]
+	}
+	return out
+}
+
+// typeWord is a schema's type as one word: the type itself, or the first of a list that is not null.
+func typeWord(raw json.RawMessage) string {
+	var one string
+	if json.Unmarshal(raw, &one) == nil {
+		return Text(one, 20)
+	}
+	var many []string
+	if json.Unmarshal(raw, &many) == nil {
+		for _, w := range many {
+			if w != "null" {
+				return Text(w, 20)
+			}
+		}
+	}
+	return ""
 }
 
 // View is one server as the screen shows it: what the owner set (never the sign-in value) and how the connection is doing.
@@ -226,12 +288,11 @@ func hasGuide(st State, srv Server) bool {
 }
 
 // guideFor answers a guide tool's name from the copy a ready server's connection holds.
-func (p *Pool) guideFor(name string) (stacksdk.ToolResult, bool) {
+func (p *Pool) guideFor(ctx context.Context, name string) (stacksdk.ToolResult, bool) {
 	for _, c := range p.sorted() {
 		st, srv := c.snapshot(), c.server()
 		if st.Status == StatusReady && GuideToolName(srv.Name) == name && hasGuide(st, srv) {
-			text, cut := bound(guideText(srv.Name, st.Guide), stacksdk.MaxDynamicResult)
-			return stacksdk.ToolResult{Text: text, Truncated: cut}, true
+			return guideResult(srv.Name, st.Guide, ctx)
 		}
 	}
 	return stacksdk.ToolResult{}, false
@@ -259,7 +320,7 @@ const maxErrorText = 300
 
 // Call runs one tool by the name Tools gave it.
 func (p *Pool) Call(ctx context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
-	if res, ok := p.guideFor(name); ok {
+	if res, ok := p.guideFor(ctx, name); ok {
 		return res, nil
 	}
 	c, tool, ok := p.find(name)
@@ -460,6 +521,7 @@ func (v *View) apply(st State, s Server) {
 	for _, t := range st.Tools {
 		v.Tools = append(v.Tools, ToolView{
 			Name: t.Name, Description: t.Description, Disabled: slices.Contains(s.DisabledTools, t.Name), PanelRead: slices.Contains(s.PanelTools, t.Name),
+			Params: paramsOf(t.Schema),
 		})
 	}
 }

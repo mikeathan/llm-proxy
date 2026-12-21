@@ -20,8 +20,18 @@ export const MCP_PROBLEMS = [
 ] as const
 export type McpProblem = (typeof MCP_PROBLEMS)[number]
 
+/** One argument of a tool, from the tool's own schema. */
+export interface McpToolParam {
+  name: string
+  required?: boolean
+  type?: string
+  description?: string
+}
+
 export interface McpTool {
   name: string
+  /** The arguments the tool takes: required first. */
+  params?: McpToolParam[]
   description?: string
   disabled?: boolean
   /** Panels may read this tool of a server set to Ask without asking (ADR-0099). */

@@ -1160,6 +1160,9 @@ type ToolResult struct {
 	Text      string `json:"text"`
 	IsError   bool   `json:"is_error,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
+	// Corrective is set with IsError when the refusal carries the answer the call was checked against (a draft's fields read nothing from what its tool
+	// really answered): the model is shown that answer to correct the draft, so the core does not count it with a tool's failures.
+	Corrective bool `json:"corrective,omitempty"`
 	// Card is a card the tool asks the chat to show the owner beside the answer; the model never sees it. An empty Kind is no card.
 	Card ToolCard `json:"card,omitzero"`
 }

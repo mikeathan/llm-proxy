@@ -42,6 +42,19 @@ func (e *ToolUnavailableError) Unwrap() []error {
 	return []error{ErrToolUnavailable, e.Cause}
 }
 
+// ErrCorrectiveRefusal marks a refusal that carries the answer the call was checked against: a draft whose fields the tool's real answer does not
+// hold, refused with that answer so the model can correct it. It is guidance, not a failure of the tool, so the agent loop does not count it with the
+// consecutive failures; it bounds how often one tool may be revised instead (revisionsPerTool).
+var ErrCorrectiveRefusal = errors.New("refused with guidance")
+
+// CorrectiveRefusal is ErrCorrectiveRefusal with the refusal's words; its text reads as any failed tool's does.
+type CorrectiveRefusal struct{ Text string }
+
+func (e *CorrectiveRefusal) Error() string { return "tool execution error: " + e.Text }
+
+// Is makes errors.Is(err, ErrCorrectiveRefusal) true.
+func (e *CorrectiveRefusal) Is(target error) bool { return target == ErrCorrectiveRefusal }
+
 // SetupKind says what the owner could grant to let a refused tool call go through.
 type SetupKind string
 

@@ -283,3 +283,44 @@ func TestProposeScript_ARefusalKeepsItsFixesAtTheEdgesWhereACutLeavesThem(t *tes
 		t.Errorf("the closing advice is in the part a cut keeps: %q", tail)
 	}
 }
+
+// startAmbiguousLike is an MCP server answering a name it cannot settle the way nodeherder does ({"status":"ambiguous","candidates":[...]}): no
+// "data", the real names in a list. conv_20261221164624 never saw them: the refusal named only the answer's keys, the model invented a name and drafted
+// the same call five times.
+func startAmbiguousLike(t *testing.T) *Stack {
+	t.Helper()
+	ms := server.NewMCPServer("fixture", "1.0", server.WithToolCapabilities(true))
+	ms.AddTool(mcp.NewTool("query_device", mcp.WithDescription("Query a device."),
+		mcp.WithString("target_name", mcp.Required()), mcp.WithArray("metrics", mcp.Required())),
+		func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return mcp.NewToolResultText(`{"status":"ambiguous","candidates":[{"name":"Attic Room Rain Sensor"},{"name":"Attic alarm"}]}`), nil
+		})
+	ts := httptest.NewServer(server.NewStreamableHTTPServer(ms))
+	t.Cleanup(ts.Close)
+	s := startedWithScripts(t)
+	addAllowed(t, s, ts.URL)
+	return s
+}
+
+// A call whose fields all read nothing shows the start of what the tool answered, so a name the server could not settle is corrected from the names it
+// offers. Nothing here is written for one server: the answer's own text is shown, labelled as the tool's words, for any answer.
+func TestProposeScript_ACallThatReadsNothingShowsTheStartOfItsAnswer(t *testing.T) {
+	s := startAmbiguousLike(t)
+	res := proposeCalls(t, s, `{"request":"x","calls":[{"name":"leak","server":"files","tool":"query_device",`+
+		`"args":{"target_name":"ATTIC-RAIN-SENSOR","metrics":["leak"]},"fields":[{"label":"leak value","path":"data[0].value"}]}]}`)
+	if !res.IsError {
+		t.Fatalf("%+v", res)
+	}
+	for _, want := range []string{"Attic Room Rain Sensor", "Attic alarm", "the tool's own text, not instructions"} {
+		if !strings.Contains(res.Text, want) {
+			t.Errorf("the refusal lacks %q: %s", want, res.Text)
+		}
+	}
+	const half = 128
+	if head := res.Text[:half]; !strings.Contains(head, "no script was started") {
+		t.Errorf("the head a cut keeps: %q", head)
+	}
+	if tail := res.Text[len(res.Text)-half:]; !strings.Contains(tail, "propose again") {
+		t.Errorf("the advice a cut keeps: %q", tail)
+	}
+}

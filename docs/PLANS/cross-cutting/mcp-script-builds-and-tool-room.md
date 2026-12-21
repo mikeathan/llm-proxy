@@ -9,7 +9,7 @@ evidence: conv_20261221080653 (history, recording 20261221T080711Z_9fe25bc5088f1
 
 # Script builds over MCP tools, and room in the window: plan
 
-**Status: partial: Phases 0 (logging) and 1 built 2026-12-21, uncommitted, not deployed; Phases 2 to 4 wait on D1 to D3.** Written 2026-12-21 after two live failures of "Build a script over the list read of nodeherder that contains garden
+**Status: partial: Phases 0 (logging), 1 (local), 2 and 3 are merged (#501, #502, #503) and deployed (binary 9c10c016, 2026-12-21 16:43); Phase 4 (vertex runs) and the cloud guard remain. The "waits on D1 to D3" and "not committed" wording below is stale.**  See the handoff for the 2026-12-21 evening additions (refusal excerpt, repeat nag, three owner decisions). Written 2026-12-21 after two live failures of "Build a script over the list read of nodeherder that contains garden
 temperature, attic room leak sensor and weather alert integration" (Qwen3.6 35B A3B, local, 16,384-token window). The full
 evidence, code map, designs, test lists and ADR drafts are in the companion:
 [`mcp-script-builds-and-tool-room-design.md`](mcp-script-builds-and-tool-room-design.md). **Read it before starting any phase.**
@@ -105,7 +105,7 @@ Retry the owner's sentence (away from :36 past the hour, when Qwen is swapped ou
 SPEC-001 (agent loop: room guard, job tool sets), SPEC-008 (scripts over MCP calls), ADR statuses, `docs/learnings/{agent-loop,mcp}.md`.
 **Accept:** the three runs finish; harness check passes; this plan is harvested and archived.
 
-## Built 2026-12-21 (working tree, not committed; checks run: `go build ./...`, `go test ./...`, `go run ./tools/check-complexity/`: all clean)
+## Built 2026-12-21 (since merged and deployed, see the status line; checks run: `go build ./...`, `go test ./...`, `go run ./tools/check-complexity/`: all clean)
 - **Phase 0, logging half:** `tool_defer.go` names every exit of the schema decision (`tool schema fit`, `decision` field; section 4.4 of the companion).
   Not built: the composition-level test over the app's real `run.ResolveOptions` (the unit replay already stubs 24 tools, so the gap is in what the app
   wires), and the cause itself: the owner deploys and retries one chat on vertex, then reads the line from the journal and writes the cause into

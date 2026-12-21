@@ -2,8 +2,11 @@ package mcpclient
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -32,6 +35,8 @@ type GuideDoc struct {
 	URI  string
 	Name string
 	Text string
+	// JSON says the text is data (a list the server also answers by a tool), not prose: it is listed after the prose when room is short.
+	JSON bool
 }
 
 // GuideToolName is the name the model sees for a server's guide.
@@ -88,7 +93,7 @@ func (c *conn) readGuide(ctx context.Context, cli *client.Client) ([]GuideDoc, e
 		}
 		text, _ = bound(text, room)
 		room -= len(text)
-		docs = append(docs, GuideDoc{URI: oneLine(r.URI, 300), Name: oneLine(r.Name, 120), Text: text})
+		docs = append(docs, GuideDoc{URI: oneLine(r.URI, 300), Name: oneLine(r.Name, 120), Text: text, JSON: strings.Contains(strings.ToLower(r.MIMEType), "json") || json.Valid([]byte(text))})
 	}
 	return docs, nil
 }
@@ -116,14 +121,110 @@ func (c *conn) readText(ctx context.Context, cli *client.Client, uri string) str
 	return clean(strings.Join(parts, "\n"))
 }
 
-// guideText is what the guide tool answers: the header, then each text under its name and address.
-func guideText(server string, docs []GuideDoc) string {
+// guideText is what the guide tool answers: the header, then each text under its name and address. With room (the characters the caller gives the answer,
+// as the JSON encoding of the text counts them; 0 for no bound) it keeps whole docs in order, prose before data, cuts the first doc that does not fit at its
+// start, and names the docs it left out, so a model that finds a name missing knows where it is and that it was left out.
+func guideText(server string, docs []GuideDoc, room int) string {
+	head := fmt.Sprintf(guideHeader, server)
+	ordered := slices.Clone(docs)
+	slices.SortStableFunc(ordered, func(a, b GuideDoc) int {
+		switch {
+		case a.JSON == b.JSON:
+			return 0
+		case a.JSON:
+			return 1
+		}
+		return -1
+	})
 	var b strings.Builder
-	fmt.Fprintf(&b, guideHeader, server)
-	for _, d := range docs {
-		fmt.Fprintf(&b, "\n\n--- %s (%s) ---\n%s", d.Name, d.URI, d.Text)
+	b.WriteString(head)
+	if room <= 0 {
+		for _, d := range ordered {
+			fmt.Fprintf(&b, "\n\n--- %s (%s) ---\n%s", d.Name, d.URI, d.Text)
+		}
+		return b.String()
+	}
+	left := room - encodedLen(head) - encodedLen(guideLeftOutNote(ordered)) - encodedLen("…")
+	var out []string
+	for i, d := range ordered {
+		intro := fmt.Sprintf("\n\n--- %s (%s) ---\n", d.Name, d.URI)
+		fit := left - encodedLen(intro)
+		if fit < minGuideDocChars {
+			out = append(out, uriList(ordered[i:])...)
+			break
+		}
+		text := prefixFitting(d.Text, fit)
+		b.WriteString(intro + text)
+		left -= encodedLen(intro) + encodedLen(text)
+		if len(text) < len(d.Text) {
+			out = append(out, uriList(ordered[i:i+1])...)
+			b.WriteString("…")
+			out = append(out, uriList(ordered[i+1:])...)
+			break
+		}
+	}
+	if len(out) > 0 {
+		b.WriteString(guideLeftOutNote(ordered[len(ordered)-len(out):]))
 	}
 	return b.String()
+}
+
+// minGuideDocChars is the least of a doc worth showing: below it the doc is named as left out instead of shown as a stub.
+const minGuideDocChars = 400
+
+// guideLeftOutNote names the docs the answer did not show, by address; the same text sizes the room kept for it.
+func guideLeftOutNote(docs []GuideDoc) string {
+	return "\n\n[not shown, left out for room: " + strings.Join(uriList(docs), ", ") + ". The server may answer the same by one of its tools, or read the guide again in a chat with more room.]"
+}
+
+func uriList(docs []GuideDoc) []string {
+	out := make([]string, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, d.URI)
+	}
+	return out
+}
+
+// encodedLen is the length of s as a JSON string, which is how a result's room is counted (a quote or a newline takes two).
+func encodedLen(s string) int {
+	enc, err := json.Marshal(s)
+	if err != nil {
+		return len(s)
+	}
+	return len(enc) - 2
+}
+
+// prefixFitting is the longest start of s, on a character boundary, whose encoding is at most room.
+func prefixFitting(s string, room int) string {
+	if encodedLen(s) <= room {
+		return s
+	}
+	lo, hi := 0, len(s)
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		for mid > 0 && !utf8.RuneStart(s[mid]) {
+			mid--
+		}
+		if mid <= lo {
+			break
+		}
+		if encodedLen(s[:mid]) <= room {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return s[:lo]
+}
+
+// guideResult answers a guide tool call: sized to the room the caller gives it (stacksdk.ResultChars), or to the dynamic result bound when it gives none.
+func guideResult(server string, docs []GuideDoc, ctx context.Context) (stacksdk.ToolResult, bool) {
+	room := stacksdk.ResultChars(ctx)
+	if room <= 0 || room > stacksdk.MaxDynamicResult {
+		room = stacksdk.MaxDynamicResult
+	}
+	text, cut := bound(guideText(server, docs, room-2), stacksdk.MaxDynamicResult) // -2: the core counts the quotes of the encoded result
+	return stacksdk.ToolResult{Text: text, Truncated: cut}, true
 }
 
 // withGuidePointer adds the pointer to a tool's description when it fits; a description too long for it is left as it is.

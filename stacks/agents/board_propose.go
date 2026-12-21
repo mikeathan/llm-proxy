@@ -199,7 +199,7 @@ func (s *Stack) boardDryRuns(ctx context.Context, flat []panels.Panel) string {
 		go func() {
 			defer wg.Done()
 			defer func() { <-gate }()
-			failed[i] = s.dryRun(ctx, flat[i])
+			failed[i], _ = s.dryRun(ctx, flat[i])
 		}()
 	}
 	wg.Wait()

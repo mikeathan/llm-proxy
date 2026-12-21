@@ -395,8 +395,8 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
 	}
-	if msg := s.dryRun(ctx, d.Panel); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Text: msg}
+	if msg, corrective := s.dryRun(ctx, d.Panel); msg != "" {
+		return stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg}
 	}
 	data, err := json.Marshal(d)
 	if err != nil {
@@ -429,14 +429,20 @@ func placeDraft(d *panelDraft, saved []panels.Panel) string {
 
 // dryRun resolves a draft once with the tools a panel may read. A piece that showed nothing goes back to the model with the start of what
 // its tool answered, labelled as the tool's own words.
-func (s *Stack) dryRun(ctx context.Context, p panels.Panel) string {
+func (s *Stack) dryRun(ctx context.Context, p panels.Panel) (msg string, corrective bool) {
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
 	failures := panels.Check(ctx, p, stackCaller{s: s}, s.now())
 	if len(failures) == 0 {
-		return ""
+		return "", false
 	}
-	return dryRunText(failures)
+	return dryRunText(failures), allAnswered(failures)
+}
+
+// allAnswered says whether every failed piece carries what its tool answered: only then is the refusal guidance the model can correct the draft from
+// (stacksdk.ToolResult.Corrective). A tool the server refused or could not be reached has no answer, and its failure is a plain one (ADR-0158).
+func allAnswered(failures []panels.Failure) bool {
+	return len(failures) > 0 && !slices.ContainsFunc(failures, func(f panels.Failure) bool { return f.Excerpt == "" })
 }
 
 // dryRunText is what the model reads of a draft that showed nothing. Each piece's fix (where its path stops, the names of the records, the paths that

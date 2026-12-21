@@ -5,9 +5,9 @@ import FormField from "../common/forms/FormField.vue"
 import SourceTestResult from "./SourceTestResult.vue"
 import { labelOf } from "../../domain/sources"
 import { unitOf } from "../../domain/answerExplorer"
-import { readOfForm } from "../../domain/mcpReads"
+import { argsTemplate, readOfForm } from "../../domain/mcpReads"
 import {
-  MCP_READ_ABOUT, MCP_READ_ARGS, MCP_READ_ARGS_BAD, MCP_READ_ARGS_HINT, MCP_READ_CANCEL, MCP_READ_FIELDS_LABEL, MCP_READ_FIELDS_NONE, MCP_READ_MAX_FIELDS, MCP_READ_NAME,
+  MCP_READ_ABOUT, MCP_READ_ARGS, MCP_READ_ARGS_BAD, MCP_READ_ARGS_HINT, MCP_READ_CANCEL, MCP_READ_FIELDS_LABEL, MCP_READ_FIELDS_NONE, MCP_READ_MAX_FIELDS, MCP_READ_NAME, MCP_READ_PARAMS, MCP_READ_PARAM_REQUIRED,
   MCP_READ_NAME_BAD, MCP_READ_SAVE, MCP_READ_TEST, MCP_READ_TOOL, MCP_READ_TOOL_BAD,
 } from "../../constants/mcp"
 import { SOURCE_UNIT_HINT } from "../../constants/panels"
@@ -21,7 +21,15 @@ const emit = defineEmits<{ (e: "update:modelValue", form: McpReadForm): void; (e
 
 const set = <K extends keyof McpReadForm>(key: K, value: McpReadForm[K]) => emit("update:modelValue", { ...props.modelValue, [key]: value })
 const name = computed({ get: () => props.modelValue.name, set: (v: string) => set("name", v) })
-const tool = computed({ get: () => props.modelValue.tool, set: (v: string) => set("tool", v) })
+// Choosing a tool shows the arguments it takes and, when the box is still empty, starts it with the required ones (never over what the owner typed).
+const tool = computed({
+  get: () => props.modelValue.tool,
+  set: (v: string) => {
+    const empty = props.modelValue.argsText.trim() === ""
+    emit("update:modelValue", { ...props.modelValue, tool: v, ...(empty ? { argsText: argsTemplate(props.tools.find((t) => t.name === v)?.params) } : {}) })
+  },
+})
+const params = computed(() => props.tools.find((t) => t.name === props.modelValue.tool)?.params ?? [])
 const argsText = computed({ get: () => props.modelValue.argsText, set: (v: string) => set("argsText", v) })
 const about = computed({ get: () => props.modelValue.about, set: (v: string) => set("about", v) })
 const offered = computed(() => props.tools.filter((t) => !t.disabled && t.name !== "guide"))
@@ -74,6 +82,9 @@ function setField(i: number, key: "label" | "unit", value: string) {
         </template>
       </FormField>
     </div>
+    <ul v-if="params.length" class="m-0 flex list-none flex-col gap-0.5 p-0 text-[length:var(--text-small)] text-muted" :aria-label="MCP_READ_PARAMS" data-test="mcp-read-params">
+      <li v-for="p in params" :key="p.name"><span class="font-mono text-primary">{{ p.name }}</span><span v-if="p.type"> ({{ p.type }}<template v-if="p.required">, {{ MCP_READ_PARAM_REQUIRED }}</template>)</span><template v-else-if="p.required"> ({{ MCP_READ_PARAM_REQUIRED }})</template><span v-if="p.description">: {{ p.description }}</span></li>
+    </ul>
     <FormField :label="MCP_READ_ARGS" :hint="MCP_READ_ARGS_HINT" :error="errors.args">
       <template #default="{ id, describedBy }"><textarea :id="id" v-model="argsText" rows="3" class="form-control font-mono text-[length:var(--text-small)]" placeholder='{"metric": "cpu"}' spellcheck="false" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="errors.args ? 'true' : undefined" data-test="mcp-read-args"></textarea></template>
     </FormField>
