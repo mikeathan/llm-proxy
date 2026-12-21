@@ -204,6 +204,8 @@ type build struct {
 	input  json.RawMessage
 	// hint is what the owner wrote about the read the data comes from, so the builder knows where a value lives.
 	hint string
+	// fields are the values the script is built to read, which a passing first dry run is checked against.
+	fields []Field
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
 	byOwner bool
 }
@@ -238,13 +240,23 @@ func (s *Service) Close() {
 
 // Start begins a build of a script for the request over the source's answer and returns its id at once.
 func (s *Service) Start(request string, input json.RawMessage) (string, error) {
-	return s.StartFor(request, "", input)
+	return s.StartWith(Request{Text: request, Input: input})
 }
 
-// StartFor is Start for data from a read the owner described: hint is that description, told to the builder with the shape.
-func (s *Service) StartFor(request, hint string, input json.RawMessage) (string, error) {
-	request = strings.TrimSpace(request)
-	if request == "" || utf8.RuneCountInString(request) > MaxRequestRunes || len(input) > scriptsource.MaxInputBytes || !json.Valid(input) {
+// Request is what a build is started with: the owner's request, a note about the data, the data, and the values the script is built to read (a script
+// over MCP calls declares them; its passing dry run is then checked against them).
+type Request struct {
+	Text   string
+	Hint   string
+	Input  json.RawMessage
+	Fields []Field
+}
+
+// StartWith begins a build and returns its id at once. ErrInvalid for a request, input or fields out of bounds; ErrBusy while another build runs.
+func (s *Service) StartWith(r Request) (string, error) {
+	request, hint, input := strings.TrimSpace(r.Text), r.Hint, r.Input
+	fields, ok := cleanFields(r.Fields)
+	if !ok || request == "" || utf8.RuneCountInString(request) > MaxRequestRunes || len(input) > scriptsource.MaxInputBytes || !json.Valid(input) {
 		return "", ErrInvalid
 	}
 	s.mu.Lock()
@@ -262,7 +274,7 @@ func (s *Service) StartFor(request, hint string, input json.RawMessage) (string,
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	now := s.cfg.Now()
-	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint)}
+	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
@@ -370,19 +382,17 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 	}
 	system, user := scriptsource.BuildPromptFor(request, hint, shape)
 	var detail string
+	// kept is a first script that worked but was set aside by the dependence check; it is the build if the second try fails.
+	var kept *View
 	for try := 1; ; try++ {
 		code, view, failure := s.writeAsked(ctx, request, system, user, paths, try)
 		if failure != "" {
-			if try > 1 && failure != FailureNoModel && failure != FailureModel {
-				// The repair wrote nothing usable: the build failed on the crash, which is what the owner needs to hear.
-				return View{Detail: detail}, FailureDryRun
-			}
-			view.Detail = detail
-			return view, failure
+			view, failure = wroteNothing(view, failure, detail, try)
+			return s.orKept(ctx, b, kept, view, failure)
 		}
 		s.setStage(b, StageTesting)
 		def := scriptsource.Def{ID: "build", Title: "build", Code: code, Paths: paths}
-		out, err := s.dryRun(ctx, def, input, try)
+		out, err := s.dryRun(ctx, def, input, b.fields, try)
 		if err == nil {
 			s.trace("script build dry run", "try", strconv.Itoa(try), "outcome", "ok", "code_start", head(code, traceCodeStart))
 			return View{Code: code, Result: out, Paths: paths}, ""
@@ -390,19 +400,46 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 		forModel, forOwner := problemOf(err, code)
 		s.trace("script build dry run", "try", strconv.Itoa(try), "outcome", forOwner, "code_start", head(code, traceCodeStart))
 		detail = forOwner
+		if unread := (*unreadError)(nil); errors.As(err, &unread) {
+			kept = &View{Code: code, Result: out, Paths: paths}
+		}
 		if try == maxTries || forModel == "" || ctx.Err() != nil {
-			return View{Detail: detail}, FailureDryRun
+			return s.orKept(ctx, b, kept, View{Detail: detail}, FailureDryRun)
 		}
 		s.setTry(b, try+1)
 		system, user = secondTryPrompt(err, request, hint, shape, code, forModel)
 	}
 }
 
+// wroteNothing is the outcome of a try whose reply held no script to run. After a repair that wrote nothing usable, the build failed on what went wrong
+// with the first script, which is what the owner needs to hear; a model that could not be reached is said as that.
+func wroteNothing(view View, failure Failure, detail string, try int) (View, Failure) {
+	if try > 1 && failure != FailureNoModel && failure != FailureModel {
+		return View{Detail: detail}, FailureDryRun
+	}
+	view.Detail = detail
+	return view, failure
+}
+
+// orKept is a failed try's outcome, unless a first script was set aside only by the dependence check: that one ran on the real data and printed an answer a
+// panel can draw, so it is the build, and the check never fails one, whatever stopped the second try (the lane, the time). Only the owner's own cancel, or
+// the service closing, discards it.
+func (s *Service) orKept(ctx context.Context, b *build, kept *View, view View, failure Failure) (View, Failure) {
+	if kept == nil || ctx.Err() != nil && s.stopFailure(ctx, b, ctx.Err()) == FailureCancelled {
+		return view, failure
+	}
+	return *kept, ""
+}
+
 // secondTryPrompt asks for the script again: told it crashed, or told that it ran and printed what a panel cannot draw.
 func secondTryPrompt(err error, request, hint, shape, code, problem string) (system, user string) {
 	var undrawable *undrawableError
-	if errors.As(err, &undrawable) {
+	var unread *unreadError
+	switch {
+	case errors.As(err, &undrawable):
 		return scriptsource.RedrawPromptFor(request, hint, shape, code, problem)
+	case errors.As(err, &unread):
+		return scriptsource.RereadPromptFor(request, hint, shape, code, problem)
 	}
 	return scriptsource.RepairPromptFor(request, hint, shape, code, problem)
 }
@@ -475,7 +512,8 @@ func (s *Service) writeScript(ctx context.Context, request, system, user string,
 
 // dryRun runs the script on the real data. An empty answer from a first script counts as a failure to write it again; from the last it is kept (nothing
 // matched can be the true answer, and the panel step says so in its own words). A non-empty answer a panel cannot draw fails the try, the last one too.
-func (s *Service) dryRun(ctx context.Context, def scriptsource.Def, input json.RawMessage, try int) (json.RawMessage, error) {
+// A first script whose answer does not depend on declared fields (unread) is written again too; the last one is kept, so that check never fails a build.
+func (s *Service) dryRun(ctx context.Context, def scriptsource.Def, input json.RawMessage, fields []Field, try int) (json.RawMessage, error) {
 	out, err := def.Apply(ctx, s.cfg.Runner, input)
 	if err != nil {
 		return out, err
@@ -489,6 +527,11 @@ func (s *Service) dryRun(ctx context.Context, def scriptsource.Def, input json.R
 	if s.cfg.Drawable != nil {
 		if why := cleanReason(s.cfg.Drawable(out)); why != "" {
 			return nil, &undrawableError{why: why}
+		}
+	}
+	if try < maxTries && len(fields) > 0 {
+		if labels := s.unread(ctx, def, input, out, fields); len(labels) > 0 {
+			return out, &unreadError{labels: labels} // the answer comes back with the error: it is the build if the second try fails
 		}
 	}
 	return out, nil
@@ -540,7 +583,13 @@ func emptyValue(v any) bool {
 func problemOf(err error, code string) (forModel, forOwner string) {
 	var failed *scriptsource.FailedError
 	var undrawable *undrawableError
+	var unread *unreadError
 	switch {
+	case errors.As(err, &unread):
+		names := strings.Join(unread.labels, ", ")
+		return "its answer stays the same when these values change, so it does not read them, and it prints another value of the same answer instead: " + names +
+				". If the request needs them, read each at the place the note above gives, not another key beside it",
+			"The script's answer did not change with " + names + ", so it was asked to read them where the calls put them."
 	case errors.Is(err, errEmptyResult):
 		return "it printed an empty result on the real data, which has entries: a key it reads is probably not where the shape puts it (look for a value nested inside a list or an object, and read it at that path)",
 			"The script found nothing in your data."

@@ -924,9 +924,28 @@ const MaxScriptRequestRunes = 600
 type ScriptBuildRequest struct {
 	Request string          `json:"request"`
 	Input   json.RawMessage `json:"input"`
-	// Hint is what the owner wrote about the read the answer comes from (its description and where it picks values); the core cleans and caps it.
+	// Hint is a note about the answer: what the owner wrote about the read it comes from (its description and where it picks values), or, for a script
+	// over MCP calls, where each value the request needs is in the joined answers. The core cleans and caps it.
 	Hint string `json:"hint,omitempty"`
+	// Fields are the values a script over MCP calls is built to read, with every place each is read in Input (added 2026-12-21 with the owner's yes).
+	// The core checks a passing dry run against them: an answer that stays the same when a field's value changes, while it repeats another value of
+	// the same call's answer, gets the build's one re-ask. They name places, never values. At most MaxScriptFields, each with at most
+	// MaxScriptFieldPlaces places; more is CodeInvalid.
+	Fields []ScriptField `json:"fields,omitempty"`
 }
+
+// ScriptField is one value a script is built to read: the label the model gave it and the RFC 6901 JSON Pointers of every place it is read in the
+// build's input (several for a path that fans out over a list).
+type ScriptField struct {
+	Label string   `json:"label"`
+	At    []string `json:"at"`
+}
+
+// Bounds on ScriptBuildRequest.Fields: four calls of eight fields, and the places one field's path may reach in a list.
+const (
+	MaxScriptFields      = 32
+	MaxScriptFieldPlaces = 64
+)
 
 // ScriptBuild is a build as the owner may see it. Code and Result are the builder's own words about the owner's data: show them as text only.
 type ScriptBuild struct {

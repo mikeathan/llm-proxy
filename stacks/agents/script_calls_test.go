@@ -3,14 +3,17 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
+	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/sdk"
 )
 
@@ -47,11 +50,18 @@ func TestProposeScript_OverDiscoveredCallsJoinsTheirAnswersUnderTheirNames(t *te
 	if err := json.Unmarshal(fs.started[0].Input, &in); err != nil || len(in) != 2 || in["first"] == nil || in["second"] == nil {
 		t.Fatalf("the input is one object of the answers by call name: %s %v", fs.started[0].Input, err)
 	}
-	if !strings.Contains(fs.started[0].Hint, "First = items[0].v") || !strings.Contains(fs.started[0].Hint, "second") {
-		t.Errorf("the builder is told where each call's values are: %q", fs.started[0].Hint)
+	// Each value is told from the top of the input, under its call's name, as Python subscripts: told only relative to its answer, a path that began
+	// with data read as the script's own data variable, and a builder printed a status beside the value it was asked for.
+	if h := fs.started[0].Hint; !strings.Contains(h, `First at ["first"]["items"][0]["v"]`) || !strings.Contains(h, `Second at ["second"]["items"][1]["v"]`) {
+		t.Errorf("the builder is told where each call's values are, from the top of the input: %q", h)
 	}
 	if strings.Contains(res.Text, `"k"`) {
 		t.Errorf("the model is told nothing of the data: %q", res.Text)
+	}
+	// The core checks the dry run against each field's places in the input (pointers under the call's name), never against values the stack sends.
+	want := []stacksdk.ScriptField{{Label: "First", At: []string{"/first/items/0/v"}}, {Label: "Second", At: []string{"/second/items/1/v"}}}
+	if got := fs.started[0].Fields; !reflect.DeepEqual(got, want) {
+		t.Errorf("fields = %+v, want %+v", got, want)
 	}
 }
 
@@ -322,5 +332,37 @@ func TestProposeScript_ACallThatReadsNothingShowsTheStartOfItsAnswer(t *testing.
 	}
 	if tail := res.Text[len(res.Text)-half:]; !strings.Contains(tail, "propose again") {
 		t.Errorf("the advice a cut keeps: %q", tail)
+	}
+}
+
+// The note of where values are is whole lines only: the most calls with the most fields fit the core's cap, and a note that would not fit says how many
+// values it left out instead of being cut in the middle of a path.
+func TestCallsHint_IsBoundedAndNeverCutsAPath(t *testing.T) {
+	var calls []scriptCall
+	for c := range maxScriptCalls {
+		call := scriptCall{Name: fmt.Sprintf("call-number-%d", c), Tool: "query_device"}
+		for f := range 8 {
+			call.Fields = append(call.Fields, mcpclient.ReadField{Label: fmt.Sprintf("value_%d", f), Path: fmt.Sprintf("data[%d].values[0].value", f)})
+		}
+		calls = append(calls, call)
+	}
+	h := callsHint(calls)
+	if len(h) > maxCallsHintBytes {
+		t.Fatalf("the note is %d bytes, over %d", len(h), maxCallsHintBytes)
+	}
+	if !strings.Contains(h, `value_0 at ["call-number-0"]["data"][0]["values"][0]["value"]`) {
+		t.Errorf("the first value is told whole: %q", h)
+	}
+	if !strings.Contains(h, "more values not listed") {
+		t.Errorf("a note that runs out of room says so: %q", h)
+	}
+	widest := strings.Repeat("a", 24)
+	if h := callsHint([]scriptCall{{Name: widest, Tool: "t", Fields: []mcpclient.ReadField{{Label: "L", Path: "v"}}}}); !strings.Contains(h, `L at ["`+widest+`"]["v"]`) {
+		t.Errorf("the longest call name is told as the input's own key: %q", h)
+	}
+	long := strings.Repeat("x", 190)
+	one := callsHint([]scriptCall{{Name: "a", Tool: "t", Fields: []mcpclient.ReadField{{Label: "L", Path: long}}}})
+	if !strings.HasSuffix(one, `L at ["a"]["`+long+`"].`) {
+		t.Errorf("one long path is told whole: %q", one)
 	}
 }

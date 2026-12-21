@@ -56,15 +56,30 @@ func RedrawPromptFor(request, hint, shape, code, problem string) (system, user s
 	return SystemPrompt, b.String()
 }
 
+// rereadIntro opens the user text of a second try after a script that ran but whose answer does not depend on values the request names.
+const rereadIntro = "Your previous script ran on the real data, but its answer does not depend on some of the values the request needs."
+
+// RereadPromptFor is RepairPromptFor for a script that ran and printed something, but not from values it was built to read: the problem names them by
+// their labels (never a value of the data), and the builder is told that and not that it crashed.
+func RereadPromptFor(request, hint, shape, code, problem string) (system, user string) {
+	_, first := BuildPromptFor(request, hint, shape)
+	var b strings.Builder
+	b.WriteString(first)
+	fmt.Fprintf(&b, "\n%s\n\nThe script:\n```python\n%s\n```\n\nWhat went wrong: %s\n\n", rereadIntro, strings.TrimRight(code, "\n"), problem)
+	b.WriteString("Write the whole script again so it reads those values, in one fenced code block, and nothing after it.")
+	return SystemPrompt, b.String()
+}
+
 // BuildPrompt returns the system and user messages for a request over data of the given shape. No value of the data is in either.
 func BuildPrompt(request, shape string) (system, user string) {
 	return BuildPromptFor(request, "", shape)
 }
 
-// MaxHintBytes is the longest description of a read a build is told.
-const MaxHintBytes = 700
+// MaxHintBytes is the longest note about the data a build is told: a read's description and picks, or where each value of a script over MCP calls is
+// (up to four calls of eight fields, about 2 KB; at 700 bytes such a note lost its last paths). The stack keeps its notes under it, in whole values.
+const MaxHintBytes = 2048
 
-// CleanHint makes the owner's own words about a read one plain line, cut on a character boundary: it is config the owner typed, never a value of the data.
+// CleanHint makes a note about the data one plain line, cut on a character boundary: config the owner typed or the stack wrote, never a value of the data.
 func CleanHint(h string) string {
 	h = strings.Join(strings.Fields(strings.Map(func(c rune) rune {
 		if c < 0x20 || c == 0x7f {
@@ -97,8 +112,9 @@ const onlyAsked = "Print only what the request asks for: no extra keys, totals, 
 // aboutUnits matches a request that speaks of a size or a duration.
 var aboutUnits = regexp.MustCompile(`(?i)\b(sizes?|bytes?|[kmgt]b|largest|biggest|smallest|duration|seconds?|minutes?|hours?|days?|how long|runtime|uptime|elapsed)\b`)
 
-// BuildPromptFor is BuildPrompt with what the owner wrote about the read the data comes from (its description and the places it picks values from),
-// which tells the builder where a value the request needs lives. The system text is the measured one, unchanged; no value of the data is sent.
+// BuildPromptFor is BuildPrompt with a note about the data: what the owner wrote about the read it comes from (its description and the places it picks
+// values from), or, for a script over MCP calls, where each value the request needs is. It tells the builder where a value lives. The system text is
+// the measured one, unchanged; no value of the data is sent.
 func BuildPromptFor(request, hint, shape string) (system, user string) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Request: %s\n\n%s %s\n\n", request, onlyAsked, drawRule)
@@ -106,7 +122,7 @@ func BuildPromptFor(request, hint, shape string) (system, user string) {
 		fmt.Fprintf(&b, "%s\n\n", unitRule)
 	}
 	if hint = CleanHint(hint); hint != "" {
-		fmt.Fprintf(&b, "The owner describes this data: %s\n\n", hint)
+		fmt.Fprintf(&b, "About this data: %s\n\n", hint)
 	}
 	fmt.Fprintf(&b, "Shape of the input document (\"?\" after a key means some objects lack it; \"a|b\" means either type):\n%s\n", shape)
 	return SystemPrompt, b.String()

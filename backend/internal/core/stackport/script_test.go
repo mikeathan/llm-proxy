@@ -221,3 +221,21 @@ func TestScriptBuildBoundsMatchTheBuilder(t *testing.T) {
 		t.Fatal("the SDK's and the builder's request bounds differ")
 	}
 }
+
+// A build's fields cross the port as they are and are held to the same bounds on both sides: past them a build is refused as invalid.
+func TestScriptBuildFieldsCrossThePortWithinTheSDKBounds(t *testing.T) {
+	if scriptbuild.MaxFields != stacksdk.MaxScriptFields || scriptbuild.MaxFieldPlaces != stacksdk.MaxScriptFieldPlaces {
+		t.Fatal("the core's field bounds and the SDK's differ")
+	}
+	s := builderWith(t, func(context.Context, string, string) (string, error) { return "```python\nprint(1)\n```", nil })
+	bad := stacksdk.ScriptBuildRequest{Request: "x", Input: json.RawMessage(`{"a":1}`), Fields: []stacksdk.ScriptField{{Label: "A", At: []string{"a"}}}}
+	if _, err := s.StartBuild(context.Background(), bad); stacksdk.CodeOf(err) != stacksdk.CodeInvalid {
+		t.Fatalf("a place that is not a pointer: %v", err)
+	}
+	good := stacksdk.ScriptBuildRequest{Request: "x", Input: json.RawMessage(`{"a":1}`), Fields: []stacksdk.ScriptField{{Label: "A", At: []string{"/a"}}}}
+	id, err := s.StartBuild(context.Background(), good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitBuild(t, s, id, "ready")
+}

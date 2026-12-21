@@ -542,7 +542,7 @@ func TestBuild_TellsTheBuilderWhatTheOwnerSaidAboutTheRead(t *testing.T) {
 		return "CANNOT: no such key", nil
 	}
 	svc := newService(ask, scriptrun.Result{}, &clock{t: time.Unix(1000, 0)})
-	id, err := svc.StartFor("rank by size", "Every movie with its size (MediaSources[].Size)", json.RawMessage(`{"Items":[{"Name":"a"}]}`))
+	id, err := svc.StartWith(Request{Text: "rank by size", Hint: "Every movie with its size (MediaSources[].Size)", Input: json.RawMessage(`{"Items":[{"Name":"a"}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

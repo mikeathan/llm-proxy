@@ -464,7 +464,7 @@ func TestProposeScript_TellsTheCoreWhatTheReadSaysItHolds(t *testing.T) {
 	if res, err := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(`{"source":"media","read":"sizes","request":"rank"}`)); err != nil || res.IsError {
 		t.Fatalf("%v %+v", err, res)
 	}
-	if h := fs.started[0].Hint; !strings.Contains(h, "Every item with its size") || !strings.Contains(h, "Size = items[*].v") {
+	if h := fs.started[0].Hint; !strings.Contains(h, "Every item with its size") || !strings.Contains(h, `Size at ["items"][every item]["v"]`) {
 		t.Errorf("hint = %q", h)
 	}
 }

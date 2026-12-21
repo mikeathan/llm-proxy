@@ -124,3 +124,56 @@ func TestParse_RefusesBadItemByName(t *testing.T) {
 		}
 	}
 }
+
+// A builder writes Python, so a path is also told as the subscripts that read it from the top of a document: a key never reads as a variable of the
+// script (a path that starts with data once read as the script's own data variable), and the two steps Python has no subscript for say what they do.
+func TestSubscripts(t *testing.T) {
+	cases := map[string]string{
+		"":                                     "",
+		"status":                               `["status"]`,
+		"data[0].values[0].value":              `["data"][0]["values"][0]["value"]`,
+		"items[*].v":                           `["items"][every item]["v"]`,
+		"data[expose=battery].values[0].value": `["data"][the item whose "expose" is "battery"]["values"][0]["value"]`,
+		"sensors[id=3].on":                     `["sensors"][the item whose "id" is 3 or "3"]["on"]`,
+		`a"b.c`:                                `["a\"b"]["c"]`,
+	}
+	for raw, want := range cases {
+		p, err := Parse(raw)
+		if err != nil {
+			t.Fatalf("%q: %v", raw, err)
+		}
+		if got := p.Subscripts(); got != want {
+			t.Errorf("%q: got %s, want %s", raw, got, want)
+		}
+	}
+}
+
+// Places names every value a path reads as an RFC 6901 pointer, so a check that changes those values needs no copy of this grammar.
+func TestPlaces(t *testing.T) {
+	doc := decode(t, nodeherder)
+	cases := map[string][]string{
+		"status":                       {"/status"},
+		"data[0].values[1].value":      {"/data/0/values/1/value"},
+		"data[expose=humidity].expose": {"/data/1/expose"},
+		"data[*].values[*].value":      {"/data/0/values/0/value", "/data/0/values/1/value", "/data/1/values/0/value"},
+		"data[9].expose":               nil,
+		"":                             {""},
+	}
+	for raw, want := range cases {
+		p, err := Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := p.Places(doc, 10); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %v, want %v", raw, got, want)
+		}
+	}
+	p, _ := Parse("data[*].values[*].value")
+	if got := p.Places(doc, 2); len(got) != 2 {
+		t.Errorf("the limit bounds a fan-out: %v", got)
+	}
+	k, _ := Parse("a/b.c~d")
+	if got := k.Places(decode(t, `{"a/b":{"c~d":1}}`), 10); !reflect.DeepEqual(got, []string{"/a~1b/c~0d"}) {
+		t.Errorf("a key is escaped as RFC 6901 says: %v", got)
+	}
+}

@@ -47,7 +47,8 @@ const added = computed(() => addedHere.value || !!props.card.added)
 const replacedHere = ref(false)
 const replaced = computed(() => replacedHere.value || !!props.card.replaced)
 // What a ready build may do with the owner's saved scripts: be added as a new one, or take the place of one over the same source (its id, switch and
-// name stay, so its panels keep reading it). The owner chooses; "Change it" on the Scripts page only preselects. A full list allows only a replace.
+// name stay, so any panel on it keeps reading it). The owner chooses; "Change it" on the Scripts page only preselects. A full list allows only a replace,
+// so it preselects one and the card says the list is full and which script the build would replace.
 const saved = ref<ScriptView[]>([])
 const limit = ref(0)
 const target = ref("")
@@ -58,17 +59,25 @@ const overCalls = computed(() => props.card.source_kind === "mcp-calls")
 const callLines = computed(() => (props.card.calls ?? []).map((c) => `${c.name}: ${c.server}.${c.tool}${c.args && Object.keys(c.args).length ? ` ${JSON.stringify(c.args)}` : ""} → ${c.fields.map((f) => f.label).join(", ")}`))
 const full = computed(() => limit.value > 0 && saved.value.length >= limit.value)
 const targetTitle = computed(() => saved.value.find((x) => x.id === target.value)?.title ?? "")
+const toolOf = (id: string) => saved.value.find((x) => x.id === id)?.tool ?? ""
 const placed = computed(() => placedHere.value || !!props.card.placed)
 // In this session the script saved but its panel did not: the one case where the card offers the panel step again.
 const savedNow = ref(false)
 const panelSaved = ref(false)
-// A saved script that no saved panel draws yet is found again after a reload (or in another browser), so the card keeps offering the panel step and does
-// not claim the script is "added" as if that were the end: a script only computes, and only a panel shows what it prints.
-const noPanelYet = ref(false)
-const panelPending = computed(() => (savedNow.value || noPanelYet.value) && !placed.value && !panelSaved.value)
+// What the saved panels say of the saved script: a panel draws it (true), none does (false), or not known (null: unread, or the panels could not be read,
+// so nothing is claimed). A script no panel draws is found again after a reload (or in another browser), and a replaced one may have had no panel all
+// along, so the card keeps offering the panel step and never claims the script is "added" or that "its panels" read it as if that were the end: a
+// script only computes, and only a panel shows what it prints.
+const drawn = ref<boolean | null>(null)
+const panelPending = computed(() => (savedNow.value || drawn.value === false) && !placed.value && !panelSaved.value)
+const replacedText = computed(() => {
+  if (placed.value) return "Replaced the script, and its panel is on your dashboard."
+  if (panelPending.value) return "Replaced the script. No panel shows it yet."
+  return drawn.value ? "Replaced the script. Its panels read the new one from now on." : "Replaced the script."
+})
 const label = computed(() => {
   if (added.value && removed.value) return "Script · removed"
-  if (replaced.value) return "Script replaced"
+  if (replaced.value) return panelPending.value ? "Script replaced · no panel yet" : "Script replaced"
   if (added.value) return placed.value ? "Script added · on your dashboard" : panelPending.value ? "Script saved · no panel yet" : "Script added"
   return { waiting: "Script · waiting for the model", building: "Script · building", ready: "Script · ready, not added yet", failed: "Script · not built", gone: "Script · build closed" }[state.value]
 })
@@ -162,6 +171,8 @@ async function poll() {
   if (!stopped && (running.value || problem.value)) timer = setTimeout(poll, POLL_MS)
 }
 
+// A build the core no longer holds was saved from this card or another tab if a saved script holds its request. Only a replace sets a target, so a saved
+// script under the target's id is this build replacing it.
 async function closeGone() {
   const saved = await savedFromThisBuild()
   if (!saved) {
@@ -170,17 +181,22 @@ async function closeGone() {
   }
   scriptId.value = saved.id
   addedHere.value = true
-  emit("added", saved.id)
+  if (target.value && saved.id === target.value) {
+    replacedHere.value = true
+    emit("replaced", saved.id)
+  } else {
+    emit("added", saved.id)
+  }
   settlePanel(saved.onDashboard)
 }
 
-// What the panels say of a saved script: drawn (placed), not drawn (the panel step is still to do), or unknown (nothing is claimed).
-function settlePanel(drawn: boolean | null) {
-  if (drawn === true) {
+// What the panels say of a saved script: drawn, not drawn (the panel step is still to do), or unknown (nothing is claimed). An added script that a panel
+// draws counts as placed. A replaced one does not: a replace puts nothing on Home, so its card keeps pointing to Panels.
+function settlePanel(answer: boolean | null) {
+  drawn.value = answer
+  if (answer === true && !replaced.value) {
     placedHere.value = true
     emit("placed")
-  } else if (drawn === false) {
-    noPanelYet.value = true
   }
 }
 
@@ -191,7 +207,7 @@ async function checkStillSaved() {
     const saved = await ScriptsService.list()
     const found = saved.scripts.find((s) => s.id === scriptId.value)
     removed.value = !found
-    if (found && !replaced.value && !placed.value) settlePanel(await panelDraws(found.tool))
+    if (found && !placed.value) settlePanel(await panelDraws(found.tool))
   } catch {
     removed.value = false
   }
@@ -231,6 +247,17 @@ async function addAgain() {
   }
 }
 
+// The panel step on its own, for a saved script no panel draws (added here, found again, or replaced): it never saves or replaces the script again.
+async function addPanel() {
+  saving.value = true
+  problem.value = ""
+  try {
+    await placePanel()
+  } finally {
+    saving.value = false
+  }
+}
+
 // The panel step: a panel is drafted by the core from what the script prints now, saved (the shared client asks for the passphrase) and put on Home.
 // A script that saved but whose panel did not keeps its id, so pressing again repeats only this step and never saves the script twice.
 async function placePanel() {
@@ -250,7 +277,8 @@ async function placePanel() {
   }
 }
 
-// A replace saves the build in place of the chosen script and does nothing else: its panels already exist, so none is drafted or put on Home.
+// A replace saves the build in place of the chosen script and drafts no panel: a panel already on the script reads the new code. The panels are then
+// read, because the script may have had none (a full list preselects a replace): then the card offers the panel step, as for a new script.
 async function replace(force = false) {
   saving.value = true
   problem.value = ""
@@ -265,6 +293,8 @@ async function replace(force = false) {
     addedHere.value = true
     scriptId.value = done.id
     emit("replaced", done.id)
+    const tool = done.tool || toolOf(done.id)
+    settlePanel(tool ? await panelDraws(tool) : null)
   } catch (e) {
     await replaceFailed(e)
   } finally {
@@ -285,14 +315,13 @@ async function replaceFailed(e: unknown) {
     problem.value = errorMessage(e, "The script was not replaced.")
     return
   }
+  // Reading the list again may preselect another script (a full list does), so what is checked is the script the owner chose.
+  const chosen = target.value
   await loadTargets()
-  if (candidates.value.some((x) => x.id === target.value)) {
+  if (candidates.value.some((x) => x.id === chosen)) {
     // The build is no longer kept: if the target now holds this very request, a press (or another tab) already replaced it.
+    target.value = chosen
     await closeGone()
-    if (addedHere.value && scriptId.value === target.value) {
-      replacedHere.value = true
-      emit("replaced", scriptId.value)
-    }
     return
   }
   target.value = ""
@@ -307,15 +336,13 @@ async function add() {
   saving.value = true
   problem.value = ""
   try {
-    if (!scriptId.value) {
-      const saved = overCalls.value
-        ? await ScriptsService.saveWithCalls({ build: props.card.build, title: title.value })
-        : await ScriptsService.save({ build: props.card.build, title: title.value, source: props.card.source, read: props.card.read })
-      addedHere.value = true
-      savedNow.value = true
-      scriptId.value = saved?.id ?? ""
-      emit("added", scriptId.value)
-    }
+    const saved = overCalls.value
+      ? await ScriptsService.saveWithCalls({ build: props.card.build, title: title.value })
+      : await ScriptsService.save({ build: props.card.build, title: title.value, source: props.card.source, read: props.card.read })
+    addedHere.value = true
+    savedNow.value = true
+    scriptId.value = saved?.id ?? ""
+    emit("added", scriptId.value)
     await placePanel()
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) await closeGone()
@@ -345,14 +372,14 @@ async function add() {
     </template>
 
     <template v-else-if="added">
-      <p v-if="replaced" class="m-0 text-secondary" data-test="script-draft-replaced">Replaced the script. Its panels read the new one from now on.</p>
+      <p v-if="replaced" class="m-0 text-secondary" data-test="script-draft-replaced">{{ replacedText }}</p>
       <p v-else-if="placed" class="sr-only" data-test="script-draft-added">Added to your scripts and shown on your dashboard.</p>
       <p v-else-if="panelPending" class="m-0 text-secondary" data-test="script-draft-added">The script is saved. Its panel is not on the dashboard yet.</p>
       <p v-else class="m-0 text-secondary" data-test="script-draft-added">Added to your scripts. A script only computes: a panel draws what it prints.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
       <ScriptCodeToggle :match="(s) => scriptId ? s.id === scriptId : s.source === card.source && s.read === card.read && s.request === card.request" />
       <div class="flex flex-wrap gap-2">
-        <BaseButton v-if="panelPending" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="script-draft-add" @click="add">{{ saving ? "Adding…" : "Add panel to dashboard" }}</BaseButton>
+        <BaseButton v-if="panelPending" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="script-draft-add" @click="addPanel">{{ saving ? "Adding…" : "Add panel to dashboard" }}</BaseButton>
         <BaseButton v-else-if="placed" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-open-dashboard" @click="router.push(toDashboard(HOME_BOARD_ID))">Open the dashboard</BaseButton>
         <BaseButton v-else variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" @click="emit('dismiss')">Close</BaseButton>
@@ -395,7 +422,8 @@ async function add() {
       <label v-if="!target" class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">Name
         <input v-model="title" maxlength="60" class="min-h-11 rounded-[var(--radius-sm)] border border-strong bg-surface px-2 sm:min-h-8 text-primary" data-test="script-draft-title" />
       </label>
-      <p v-if="target" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-replace-note">Swaps the code of “{{ targetTitle }}”. Its name, its switch and every panel on it stay.</p>
+      <p v-if="full && target" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="script-draft-full-replace">Your scripts are full ({{ saved.length }} of {{ limit }}), so this cannot be added as a new script: it replaces “{{ targetTitle }}”.<template v-if="candidates.length > 1"> To replace another one, choose it in the list.</template></p>
+      <p v-if="target" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-replace-note">Swaps the code of “{{ targetTitle }}”: its name and switch stay, and any panel on it reads the new script; if it has none, you can add one after.</p>
       <p v-else class="m-0 text-[length:var(--text-small)] text-muted">Saves the script and puts a panel for it on your Home dashboard.</p>
       <p v-if="blankPanels" class="m-0 text-state-error" role="alert" data-test="script-draft-blank">These panels would show nothing from the new script: {{ blankPanels }}. Replace anyway, or add it as a new script.</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>

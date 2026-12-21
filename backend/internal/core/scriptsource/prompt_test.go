@@ -64,7 +64,7 @@ func TestPromptsCarryTheReadsOwnWordsWhenThereAreAny(t *testing.T) {
 	if _, repair := RepairPromptFor("rank", hint, `{}`, "print(1)", "it crashed"); !strings.Contains(repair, "MediaSources[*].Size") {
 		t.Errorf("the second try keeps it: %q", repair)
 	}
-	if _, bare := BuildPromptFor("rank", "", `{}`); strings.Contains(bare, "The owner describes") {
+	if _, bare := BuildPromptFor("rank", "", `{}`); strings.Contains(bare, "About this data") {
 		t.Errorf("no hint, no heading: %q", bare)
 	}
 	if sys, _ := BuildPromptFor("rank", hint, `{}`); sys != SystemPrompt {
@@ -108,5 +108,18 @@ func TestRedrawPrompt_SaysTheScriptRanAndWhatWasWrongWithItsAnswer(t *testing.T)
 	system, user := RedrawPromptFor("rank", "", "{}", "print(1)\n", "it printed nothing drawable")
 	if system != SystemPrompt || !strings.Contains(user, redrawIntro) || !strings.Contains(user, "print(1)") || !strings.Contains(user, "it printed nothing drawable") || strings.Contains(user, "crashed") {
 		t.Errorf("%s", user)
+	}
+}
+
+// A script over MCP calls is told where each value the request needs is, from the top of the input (stacks/agents callsHint): four calls of eight fields
+// make a note of about 2 KB, so the cap holds one whole, and its heading claims no author (the note is the stack's, a read's description the owner's).
+func TestPromptsKeepANoteOfWhereEveryValueIsWhole(t *testing.T) {
+	note := strings.Repeat(`value at ["call"]["data"][0]["values"][0]["value"]; `, 37)
+	if len(note) < 1900 || len(note) > MaxHintBytes {
+		t.Fatalf("the fixture is %d bytes", len(note))
+	}
+	_, user := BuildPromptFor("list them", note, `{}`)
+	if !strings.Contains(user, "About this data: "+strings.TrimSpace(note)+"\n") {
+		t.Errorf("the whole note is in the user text, under a heading that names no author: %q", user)
 	}
 }
