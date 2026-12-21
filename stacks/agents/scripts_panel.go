@@ -23,14 +23,31 @@ const RouteScriptsPanel = "/admin/api/scripts/panel"
 // maxPieceLabel bounds a column heading or a piece title drawn from a key.
 const maxPieceLabel = 40
 
+// Why a script's answer cannot be drawn, in the core's own fixed words: kinds only, never a key or a value of the owner's data.
+const (
+	whyNotJSON      = "the script's answer is not JSON"
+	whyNull         = "the script printed null: it found nothing in your data"
+	whyEmpty        = "the script's answer is empty: it found nothing in your data"
+	whyAllEmpty     = "every entry of the script's answer is empty (null or nothing): the script found none of what it looks for in your data"
+	whyNothingFound = "the script's answer has nothing a panel can draw: a list of records or of plain values, a number, a text, a true/false, or a record of plain values (or of records of plain values)"
+)
+
+// ScriptAnswerProblem says why a script's answer cannot be drawn by a panel, or "" when it can. It is the one test the build and the panel step share, so
+// a script that would fail at the panel step is told to the builder while it can still be rewritten. The words are fixed ones: no key or value of the
+// owner's data is in them, so they may go to the builder model as they are.
+func ScriptAnswerProblem(output json.RawMessage) string {
+	_, why := scriptPanel(savedScript{ID: "check", Title: "check"}, output)
+	return why
+}
+
 // scriptPanel drafts the panel that shows what a script printed, from the shape of that one answer alone (no model, no guess): a list of records is a
-// table with a column per plain key, a list of plain values a list, a number a number, a text a text, and a record one piece per plain key. It answers
-// the reason when the answer has nothing a piece can draw. The answer is the script's own words about the owner's data: only its keys and kinds are read
-// here, and the keys go into paths and headings as text.
+// table with a column per plain key, a list of plain values a list, a number a number, a text or a true/false a text, and a record one piece per plain
+// key (a record under a key gives one piece per plain key of its own, read at "key.sub"). It answers the reason when the answer has nothing a piece can
+// draw. The answer is the script's own words about the owner's data: only its keys and kinds are read here, and the keys go into paths and headings as text.
 func scriptPanel(sc savedScript, output json.RawMessage) (panels.Panel, string) {
 	var got any
 	if err := json.Unmarshal(output, &got); err != nil {
-		return panels.Panel{}, "the script's answer is not JSON"
+		return panels.Panel{}, whyNotJSON
 	}
 	piece := func(kind panels.Kind, title, path string) panels.Piece {
 		return panels.Piece{Kind: kind, Title: cutRunes(title, maxPieceLabel), Tool: sc.toolName(), Path: path}
@@ -39,7 +56,7 @@ func scriptPanel(sc savedScript, output json.RawMessage) (panels.Panel, string) 
 	switch v := got.(type) {
 	case float64:
 		pieces = []panels.Piece{piece(panels.KindNumber, sc.Title, "")}
-	case string:
+	case string, bool:
 		pieces = []panels.Piece{piece(panels.KindText, sc.Title, "")}
 	case []any:
 		pieces = listPieces(sc.Title, v, output, piece)
@@ -47,9 +64,45 @@ func scriptPanel(sc savedScript, output json.RawMessage) (panels.Panel, string) 
 		pieces = recordPieces(output, v, piece)
 	}
 	if len(pieces) == 0 {
-		return panels.Panel{}, "the script's answer has nothing a panel can draw: a list of records or of plain values, a number, a text or a record of plain values"
+		return panels.Panel{}, undrawableWhy(got)
 	}
 	return panels.Panel{Title: cutRunes(sc.Title, maxPieceLabel+20), Pieces: pieces}, ""
+}
+
+// undrawableWhy words why an answer gave no piece, by what the answer is: nothing at all is a different thing to fix from the wrong shape.
+func undrawableWhy(got any) string {
+	switch {
+	case got == nil:
+		return whyNull
+	case emptyAnswer(got):
+		if isRecord(got) {
+			return whyAllEmpty
+		}
+		return whyEmpty
+	}
+	return whyNothingFound
+}
+
+func isRecord(v any) bool { _, ok := v.(map[string]any); return ok }
+
+// emptyAnswer is an answer that holds nothing: null, an empty text, list or record, or a record whose every value is itself empty.
+func emptyAnswer(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return x == ""
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		for _, e := range x {
+			if !emptyAnswer(e) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func listPieces(title string, list []any, raw json.RawMessage, piece func(panels.Kind, string, string) panels.Piece) []panels.Piece {
@@ -78,30 +131,47 @@ func recordPieces(raw json.RawMessage, record map[string]any, piece func(panels.
 	_ = json.Unmarshal(raw, &fields)
 	var pieces []panels.Piece
 	for _, k := range orderedKeys(raw) {
-		if len(pieces) == panels.MaxPieces {
+		if len(pieces) >= panels.MaxPieces {
 			break
 		}
-		if k == "" || len(k) > 100 || strings.ContainsAny(k, ".[]") || slices.ContainsFunc(pieces, func(p panels.Piece) bool { return p.Path == k }) {
+		if !pathKey(k) || slices.ContainsFunc(pieces, func(p panels.Piece) bool { return p.Path == k }) {
 			continue
 		}
 		switch v := record[k].(type) {
 		case string, float64, bool:
-			kind := panels.KindText
-			if _, isNumber := v.(float64); isNumber {
-				kind = panels.KindNumber
-			}
-			pc := piece(kind, heading(k), k)
-			if kind == panels.KindNumber {
-				pc.Unit = keyUnit(k)
-			}
-			pieces = append(pieces, pc)
+			pieces = append(pieces, plainPiece(piece, heading(k), k, v))
 		case []any:
 			// A list under a key is drawn as the list or table it is, read at that key: a script that wraps its rows in a record still gets its table.
 			for _, pc := range listPieces(heading(k), v, fields[k], piece) {
 				pc.Path = k
 				pieces = append(pieces, pc)
 			}
+		case map[string]any:
+			// A record under a key (one answer per thing asked for) gives a piece for each plain key of its own, read at "key.sub".
+			pieces = append(pieces, nestedPieces(k, fields[k], v, piece)...)
 		}
+	}
+	return pieces[:min(len(pieces), panels.MaxPieces)]
+}
+
+// pathKey says a key can be named by a path: not empty, not long, and none of the characters a path gives a meaning to.
+func pathKey(k string) bool { return k != "" && len(k) <= 100 && !strings.ContainsAny(k, ".[]") }
+
+// plainPiece is the piece for one text, number or true/false read at path.
+func plainPiece(piece func(panels.Kind, string, string) panels.Piece, title, path string, v any) panels.Piece {
+	if _, isNumber := v.(float64); isNumber {
+		pc := piece(panels.KindNumber, title, path)
+		pc.Unit = keyUnit(path[strings.LastIndex(path, ".")+1:])
+		return pc
+	}
+	return piece(panels.KindText, title, path)
+}
+
+// nestedPieces are the pieces of one record held under a key of the answer: its plain keys, in the order the script wrote them, headed "Key · sub".
+func nestedPieces(key string, raw json.RawMessage, record map[string]any, piece func(panels.Kind, string, string) panels.Piece) []panels.Piece {
+	var pieces []panels.Piece
+	for _, sub := range plainKeys(raw, record) {
+		pieces = append(pieces, plainPiece(piece, heading(key)+" · "+heading(sub), key+"."+sub, record[sub]))
 	}
 	return pieces
 }

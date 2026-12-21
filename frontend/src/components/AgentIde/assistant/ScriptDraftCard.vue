@@ -59,11 +59,14 @@ const placed = computed(() => placedHere.value || !!props.card.placed)
 // In this session the script saved but its panel did not: the one case where the card offers the panel step again.
 const savedNow = ref(false)
 const panelSaved = ref(false)
-const panelPending = computed(() => savedNow.value && !placed.value && !panelSaved.value)
+// A saved script that no saved panel draws yet is found again after a reload (or in another browser), so the card keeps offering the panel step and does
+// not claim the script is "added" as if that were the end: a script only computes, and only a panel shows what it prints.
+const noPanelYet = ref(false)
+const panelPending = computed(() => (savedNow.value || noPanelYet.value) && !placed.value && !panelSaved.value)
 const label = computed(() => {
   if (added.value && removed.value) return "Script · removed"
   if (replaced.value) return "Script replaced"
-  if (added.value) return placed.value ? "Script added · on your dashboard" : "Script added"
+  if (added.value) return placed.value ? "Script added · on your dashboard" : panelPending.value ? "Script saved · no panel yet" : "Script added"
   return { waiting: "Script · waiting for the model", building: "Script · building", ready: "Script · ready, not added yet", failed: "Script · not built", gone: "Script · build closed" }[state.value]
 })
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
@@ -120,14 +123,21 @@ function note(view: ScriptBuildView) {
   log.value.push({ at: Math.max(0, view.elapsed_seconds ?? 0), text })
 }
 
+// Whether a saved panel draws this script's tool: "on your dashboard" is said only then. Null when the panels could not be read, so nothing is claimed.
+async function panelDraws(tool: string): Promise<boolean | null> {
+  try {
+    return (await PanelsService.list()).panels.some((p) => p.pieces.some((piece) => piece.tool === tool))
+  } catch {
+    return null
+  }
+}
+
 // A build the core no longer holds may still have been added (from this chat or another browser): the saved scripts say so.
-async function savedFromThisBuild(): Promise<{ id: string; onDashboard: boolean } | null> {
+async function savedFromThisBuild(): Promise<{ id: string; onDashboard: boolean | null } | null> {
   try {
     const found = (await ScriptsService.list()).scripts.find((s) => s.source === props.card.source && s.read === props.card.read && s.request === props.card.request)
     if (!found) return null
-    // "On your dashboard" is said only when a saved panel draws this script's tool.
-    const onDashboard = await PanelsService.list().then((a) => a.panels.some((p) => p.pieces.some((piece) => piece.tool === found.tool))).catch(() => false)
-    return { id: found.id, onDashboard }
+    return { id: found.id, onDashboard: await panelDraws(found.tool) }
   } catch {
     return null
   }
@@ -158,9 +168,16 @@ async function closeGone() {
   scriptId.value = saved.id
   addedHere.value = true
   emit("added", saved.id)
-  if (saved.onDashboard) {
+  settlePanel(saved.onDashboard)
+}
+
+// What the panels say of a saved script: drawn (placed), not drawn (the panel step is still to do), or unknown (nothing is claimed).
+function settlePanel(drawn: boolean | null) {
+  if (drawn === true) {
     placedHere.value = true
     emit("placed")
+  } else if (drawn === false) {
+    noPanelYet.value = true
   }
 }
 
@@ -169,7 +186,9 @@ async function checkStillSaved() {
   if (!scriptId.value) return
   try {
     const saved = await ScriptsService.list()
-    removed.value = !saved.scripts.some((s) => s.id === scriptId.value)
+    const found = saved.scripts.find((s) => s.id === scriptId.value)
+    removed.value = !found
+    if (found && !replaced.value && !placed.value) settlePanel(await panelDraws(found.tool))
   } catch {
     removed.value = false
   }

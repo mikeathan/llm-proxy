@@ -424,6 +424,10 @@ func agentsStack() stacksdk.Stack { return agents.New() }
 // agentAlertIDs are the alert ids the Agents stack can publish; a test holds the core's table of words to them.
 func agentAlertIDs() []string { return agents.AlertIDs() }
 
+// scriptAnswerProblem is the Agents stack's own test of whether a panel can draw a script's answer, handed to the script build (stack_model.go) here because
+// only this file may import a stack.
+func scriptAnswerProblem(out json.RawMessage) string { return agents.ScriptAnswerProblem(out) }
+
 // newAgentsHost hosts the Agents stack over the core's own services, one adapter per port its manifest requires: the settings document (the
 // `agents` key, unchanged), the alert sink (which words each alert and sends it to the connectors), the service's log, the data folder
 // restricted to the one file the manifest lists, and the secrets scan (the folder walk stays in the core, so no file's bytes cross). The
