@@ -274,3 +274,30 @@ func TestScriptPanel_AListOfWordsUnderARecordKeyIsAListAndAnEmptyOneIsLeftOut(t 
 		t.Errorf("%q %+v", why, p.Pieces)
 	}
 }
+
+// A list whose records do not all carry the same keys (one record per thing asked for) must not lose the later records' keys: the table's columns are
+// the keys of every record, in the order first written, so each record's own values are drawn.
+func TestScriptPanel_ATableHasAColumnForEveryKeyAnyRecordCarries(t *testing.T) {
+	p, why := drawn(t, `[{"water_leak":false,"tamper":false},{"temperature":4.5},{"status":"ok","warnings":"none"}]`)
+	if why != "" || len(p.Pieces) != 1 {
+		t.Fatalf("%q %+v", why, p)
+	}
+	var got []string
+	for _, c := range p.Pieces[0].Columns {
+		got = append(got, c.Path)
+	}
+	if want := "water_leak,tamper,temperature,status,warnings"; strings.Join(got, ",") != want {
+		t.Errorf("columns %v, want %s", got, want)
+	}
+}
+
+// Mixed records carrying more keys between them than a table may hold keep the first ones written; the rest are left out, never an error.
+func TestScriptPanel_TheColumnsOfMixedRecordsStopAtThePieceLimit(t *testing.T) {
+	p, why := drawn(t, `[{"a":1,"b":2,"c":3,"d":4,"e":5},{"f":6,"g":7,"h":8,"i":9,"j":10}]`)
+	if why != "" || len(p.Pieces) != 1 {
+		t.Fatalf("%q %+v", why, p)
+	}
+	if n := len(p.Pieces[0].Columns); n != panels.MaxPieces || p.Pieces[0].Columns[n-1].Path != "h" {
+		t.Errorf("%d columns, last %+v", n, p.Pieces[0].Columns[n-1])
+	}
+}
