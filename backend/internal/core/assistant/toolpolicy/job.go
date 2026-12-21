@@ -1,5 +1,5 @@
 // job.go — the job of a run decides which tool schemas travel whole (ADR-0157). A run that is about building something (a script, a panel, a board)
-// is shown the build tools, the everyday core and the MCP server it names with their full schemas, and every other tool as a stub: still on the
+// is shown the build tools, the tools that read what it builds on and the MCP server it names with their full schemas, and every other tool as a stub: still on the
 // request and callable, validated against the full schema, but without the descriptions and types that fill a small window.
 package toolpolicy
 
@@ -39,6 +39,18 @@ var buildFamily = []string{
 	stacksdk.ProposeSourceTool, stacksdk.ProposeWatchTool, checkSetupTool, models.ToolCapabilities,
 }
 
+// jobCore is the everyday tools a job keeps whole beside the build family: reading what the build touches. The rest of the small-window core
+// (memory writes, file edits, searches) is a stub for a job run: a build does not use them, and the window needs the room (2026-12-21: the
+// 16k chat was 6-8k characters over with the whole core).
+var jobCore = []string{models.ToolFileRead, models.ToolDirectoryList}
+
+// consentGated are the tools whose description carries the rule that the owner asked or agreed ("only when the owner asks", "never both"):
+// a stub keeps one sentence and would drop it, so they are never stubbed, on any run.
+var consentGated = []string{models.ToolNotifyUser, models.ToolScheduleFollowUp, models.ToolProposeGoal, models.ToolScheduleReminder}
+
+// ConsentGated reports whether the tool's description holds a consent rule its schema must keep whole.
+func ConsentGated(name string) bool { return slices.Contains(consentGated, name) }
+
 // ParseJob is the job a client named, or "" for anything that is not one.
 func ParseJob(s string) Job {
 	switch j := Job(s); j {
@@ -76,7 +88,7 @@ func (j Job) Focus() string {
 // and when none was named every server's are, because the request may be about any of them. No job keeps every tool whole.
 func (j Job) Whole(name string, servers []string) bool {
 	switch {
-	case j == "" || KeptOnSmallWindow(name) || slices.Contains(buildFamily, name) || strings.HasPrefix(name, sourceToolPrefix):
+	case j == "" || ConsentGated(name) || slices.Contains(jobCore, name) || slices.Contains(buildFamily, name) || strings.HasPrefix(name, sourceToolPrefix):
 		return true
 	case strings.HasPrefix(name, mcpToolPrefix), strings.HasPrefix(name, mcpGuidePrefix):
 		return len(servers) == 0 || slices.Contains(servers, serverOf(name))

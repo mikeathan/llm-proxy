@@ -16,11 +16,28 @@ func fatTool(name string, props ...string) proxy.Tool {
 	for _, k := range props {
 		p[k] = map[string]any{"type": "string", "description": strings.Repeat("d", 300)}
 	}
+	// Built through the type production uses (manifest and dynamic loaders both produce models.OrderedProperties): a literal map here is how
+	// the 2026-12-21 stub bug shipped. plainFatTool keeps the plain-map shape covered.
 	return proxy.Tool{Type: "function", Function: proxy.FunctionSchema{
 		Name:        name,
 		Description: "Does the thing. " + strings.Repeat("More detail. ", 40),
-		Parameters:  map[string]any{"type": "object", "properties": p, "required": []any{props[0]}},
+		Parameters:  map[string]any{"type": "object", "properties": models.OrderedByRequired(p, props[:1]), "required": []any{props[0]}},
 	}}
+}
+
+// schemaProp is one property of a tool's schema, whether it is held as a plain map or as models.OrderedProperties.
+func schemaProp(t proxy.Tool, name string) map[string]any {
+	props, _ := models.SchemaProperties(t.Function.Parameters.(map[string]any))
+	m, _ := props[name].(map[string]any)
+	return m
+}
+
+func plainFatTool(name string, props ...string) proxy.Tool {
+	t := fatTool(name, props...)
+	params := t.Function.Parameters.(map[string]any)
+	props0, _ := models.SchemaProperties(params)
+	params["properties"] = props0
+	return t
 }
 
 func TestStubTool_KeepsNamesAndRequiredDropsTheRest(t *testing.T) {
@@ -30,7 +47,7 @@ func TestStubTool_KeepsNamesAndRequiredDropsTheRest(t *testing.T) {
 	if stub.Function.Name != full.Function.Name {
 		t.Fatalf("name changed: %q", stub.Function.Name)
 	}
-	if len(stub.Function.Description) >= len(full.Function.Description) || !strings.HasPrefix(stub.Function.Description, "Does the thing.") {
+	if len(stub.Function.Description) >= len(full.Function.Description) || stub.Function.Description != "Does the thing." {
 		t.Fatalf("description should be the first sentence only, got %q", stub.Function.Description)
 	}
 	b, _ := json.Marshal(stub.Function.Parameters)
@@ -51,7 +68,7 @@ func TestStubTool_KeepsNamesAndRequiredDropsTheRest(t *testing.T) {
 		}
 	}
 	// The full tool is not modified: validation reads it.
-	if _, ok := full.Function.Parameters.(map[string]any)["properties"].(map[string]any)["device_id"].(map[string]any)["description"]; !ok {
+	if _, ok := schemaProp(full, "device_id")["description"]; !ok {
 		t.Fatal("the full schema was mutated")
 	}
 }
@@ -159,7 +176,7 @@ func TestPrepareTurnRequest_SendsStubsAndKeepsTheFullList(t *testing.T) {
 	if toolSchemaChars(req.Tools) >= toolSchemaChars(tools) {
 		t.Fatalf("wire tools should be stubbed")
 	}
-	if _, ok := tools[1].Function.Parameters.(map[string]any)["properties"].(map[string]any)["x"].(map[string]any)["description"]; !ok {
+	if _, ok := schemaProp(tools[1], "x")["description"]; !ok {
 		t.Fatalf("the caller's list was mutated")
 	}
 }
@@ -201,7 +218,7 @@ func TestExecute_DeferredSchemasOnTheWireFullSchemasForValidation(t *testing.T) 
 		if tool.Function.Name != "mcp__a__one" {
 			continue
 		}
-		props := tool.Function.Parameters.(map[string]any)["properties"].(map[string]any)
+		props, _ := models.SchemaProperties(tool.Function.Parameters.(map[string]any))
 		if len(props) != 2 || len(props["needed"].(map[string]any)) != 1 {
 			t.Fatalf("the wire tool should be a names-only stub, got %v", props)
 		}
@@ -210,28 +227,57 @@ func TestExecute_DeferredSchemasOnTheWireFullSchemasForValidation(t *testing.T) 
 	t.Fatal("the deferred tool is missing from the request: every tool must stay on the wire")
 }
 
-func TestStubProperty_KeepsTheTypeAndNothingElse(t *testing.T) {
-	cases := map[string]any{"object": map[string]any{"type": "object", "properties": map[string]any{"a": 1}, "description": "x"}, "array": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}
-	for typ, in := range cases {
-		got := stubProperty(in)
-		if len(got) != 1 || got["type"] != typ {
-			t.Errorf("%s: got %v", typ, got)
-		}
+func TestStubProperty_KeepsTheTypeAndTheShapeButNotTheProse(t *testing.T) {
+	in := map[string]any{"type": "object", "description": "x", "properties": map[string]any{"a": map[string]any{"type": "string", "description": "long", "format": "uri"}}, "required": []any{"a"}}
+	got := stubProperty(in, nil, 0)
+	b, _ := json.Marshal(got)
+	if string(b) != `{"properties":{"a":{"type":"string"}},"required":["a"],"type":"object"}` {
+		t.Errorf("object: got %s", b)
 	}
-	if got := stubProperty(map[string]any{"description": "untyped"}); len(got) != 0 {
+	arr := stubProperty(map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{"kind": map[string]any{"type": "string", "enum": []any{"feed", "page"}}}}}, nil, 0)
+	b, _ = json.Marshal(arr)
+	if string(b) != `{"items":{"properties":{"kind":{"enum":["feed","page"],"type":"string"}},"type":"object"},"type":"array"}` {
+		t.Errorf("array of objects must keep its item shape, got %s", b)
+	}
+	if got := stubProperty(map[string]any{"description": "untyped"}, nil, 0); len(got) != 0 {
 		t.Errorf("an untyped property stays an empty schema, got %v", got)
 	}
 }
 
+func TestStubProperty_StopsAtTheDepthCap(t *testing.T) {
+	deep := map[string]any{"type": "string"}
+	for range 6 {
+		deep = map[string]any{"type": "array", "items": deep}
+	}
+	b, _ := json.Marshal(stubProperty(deep, nil, 0))
+	if strings.Count(string(b), `"items"`) != maxStubDepth {
+		t.Errorf("a stub keeps %d levels of items, got %s", maxStubDepth, b)
+	}
+}
+
+func TestStubProperty_ReadsARefAsItsDefinitionAndAnUnresolvedOneAsAnObject(t *testing.T) {
+	defs := map[string]any{"Device": map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}}}
+	if got := stubProperty(map[string]any{"$ref": "#/$defs/Device"}, defs, 0); got["type"] != "object" || got["properties"] == nil {
+		t.Errorf("$ref must read as the definition, got %v", got)
+	}
+	opt := map[string]any{"anyOf": []any{map[string]any{"$ref": "#/$defs/Device"}, map[string]any{"type": "null"}}}
+	if got := stubProperty(opt, defs, 0); got["type"] != "object" {
+		t.Errorf("an optional $ref reads as the definition, got %v", got)
+	}
+	if got := stubProperty(map[string]any{"$ref": "#/$defs/Missing"}, defs, 0); got["type"] != "object" {
+		t.Errorf("an unresolved $ref must not stub to an empty schema (the template would hand an object back as text), got %v", got)
+	}
+}
+
 func TestStubProperty_KeepsEnumAndReadsListAndAnyOfTypes(t *testing.T) {
-	enum := stubProperty(map[string]any{"type": "string", "enum": []any{"user", "workspace"}, "description": "x"})
+	enum := stubProperty(map[string]any{"type": "string", "enum": []any{"user", "workspace"}, "description": "x"}, nil, 0)
 	if got, _ := enum["enum"].([]any); len(got) != 2 || enum["type"] != "string" {
 		t.Fatalf("enum and type must stay, got %v", enum)
 	}
-	if got := stubProperty(map[string]any{"type": []any{"null", "integer"}}); got["type"] != "integer" {
+	if got := stubProperty(map[string]any{"type": []any{"null", "integer"}}, nil, 0); got["type"] != "integer" {
 		t.Fatalf("a type list reads as its first non-null member, got %v", got)
 	}
-	if got := stubProperty(map[string]any{"anyOf": []any{map[string]any{"type": "null"}, map[string]any{"type": "object"}}}); got["type"] != "object" {
+	if got := stubProperty(map[string]any{"anyOf": []any{map[string]any{"type": "null"}, map[string]any{"type": "object"}}}, nil, 0); got["type"] != "object" {
 		t.Fatalf("anyOf reads as its first non-null member, got %v", got)
 	}
 }
@@ -436,6 +482,8 @@ func jobAgent(workload models.WorkloadClass, job toolpolicy.Job, message string)
 		fatTool("mcp__other__thing", "x", "y"),
 		fatTool("network_scan", "range", "ports"),
 		fatTool("schedule_reminder", "when", "text"),
+		fatTool(models.ToolNewsroomFollow, "name", "sources"),
+		fatTool(models.ToolMemoryUpdate, "fact"),
 	}
 	native := true
 	a := NewAgent(&MockClient{}, &MockProvider{Tools: tools}, &MockEngine{}, AgentOptions{
@@ -454,10 +502,13 @@ func TestJob_StubsEverythingOutsideItsSetOnLocalAndCloudAlike(t *testing.T) {
 				t.Errorf("%s: %s must travel whole", workload, whole)
 			}
 		}
-		for _, stub := range []string{"network_scan", "schedule_reminder", "mcp__other__thing"} {
+		for _, stub := range []string{"network_scan", models.ToolNewsroomFollow, "mcp__other__thing", models.ToolMemoryUpdate} {
 			if !a.deferred[stub] {
 				t.Errorf("%s: %s is outside the job's set and must be a stub, deferred %v", workload, stub, a.deferred)
 			}
+		}
+		if a.deferred["schedule_reminder"] {
+			t.Errorf("%s: schedule_reminder carries a consent rule in its description and is never a stub", workload)
 		}
 		if len(a.wireTools(tools)) != len(tools) {
 			t.Errorf("%s: every tool stays on the wire", workload)
@@ -487,16 +538,29 @@ func TestJob_DoesNotApplyToAnAutomationOrTheXMLPath(t *testing.T) {
 	}
 }
 
-// The measured deferral still runs after the job's, over what is left whole, so a window the job's tools still do not fit in stubs more.
-func TestJob_MeasuredDeferralRunsOverWhatIsStillWhole(t *testing.T) {
+// The measured deferral still runs after the job's, over what is left whole, so a window the job's tools still do not fit in stubs more. It must
+// never take the job's own tools: stubbing propose_script_source or the named server's tools would remove the argument shape the run exists to
+// fill in (2026-12-21 review; before the stub fix nothing built-in or dynamic could be stubbed, so no test saw it).
+func TestJob_MeasuredDeferralLeavesTheJobsOwnToolsWhole(t *testing.T) {
 	a, tools := jobAgent(models.WorkloadLocal, toolpolicy.JobScript, "build a script over nodeherder")
 	a.config.ContextBudget = 3000
 	head := []proxy.Message{{Role: proxy.SystemRole, Content: strings.Repeat("s", 2000)}}
 	a.fitSchemasToWindow(head, tools)
-	if !a.deferred["network_scan"] || !a.deferred["propose_script_source"] && !a.deferred["mcp__nodeherder__query_device"] {
-		t.Fatalf("the job's stubs stay and the window stubs more of what is whole: %v", a.deferred)
+	if !a.deferred["network_scan"] {
+		t.Fatalf("the window stubs what is outside the job: %v", a.deferred)
 	}
-	if a.deferred[models.ToolFileRead] {
-		t.Fatal("the core stays whole")
+	for _, whole := range []string{"propose_script_source", "mcp__nodeherder__query_device", "mcp_guide__nodeherder", models.ToolFileRead, "schedule_reminder"} {
+		if a.deferred[whole] {
+			t.Errorf("%s must stay whole under window pressure: %v", whole, a.deferred)
+		}
+	}
+}
+
+func TestJob_LogsItsDecisionEvenWhenItStubsNothing(t *testing.T) {
+	a, tools := jobAgent(models.WorkloadLocal, toolpolicy.JobScript, "x")
+	a.deps.Logger = newCaptureLogger(1 << 14)
+	a.fitSchemasToWindow(nil, tools[:2]) // only whole tools: nothing to stub
+	if got := a.deps.Logger.(interface{ String() string }).String(); !strings.Contains(got, "decision job") {
+		t.Fatalf("a job run must log its decision so the journal tells a job that stubbed nothing from one that never arrived, got %q", got)
 	}
 }

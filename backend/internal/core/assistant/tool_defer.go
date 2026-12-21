@@ -12,6 +12,7 @@ import (
 
 	"llm-proxy/internal/core/assistant/toolpolicy"
 	"llm-proxy/internal/core/proxy"
+	"llm-proxy/models"
 )
 
 // stubDescriptionMax bounds the one line of description a stub keeps.
@@ -39,52 +40,128 @@ func (a *Agent) wireTools(tools []proxy.Tool) []proxy.Tool {
 	return out
 }
 
-// stubTool is a tool as a request names it when its schema is deferred: the same name, the first sentence of the
-// description, and the schema's property names, each with its type only, and the required list. The names must stay: the model server builds the
-// call grammar from them, so a tool with no properties could be called with no arguments at all (verified on the Qwen3-Coder
-// template, 2026-12-20). A tool without properties already is as small as it gets and is returned as it is.
+// stubTool is a tool as a request names it when its schema is deferred: the same name, the first sentence of the description, and the
+// schema's property names in the order the author wrote them (required arguments first), each with its type, its allowed values and, for a list
+// or an object, the shape of what it holds, and the required lists. The names must stay: the model server builds the call grammar from them, so
+// a tool with no properties could be called with no arguments at all (verified on the Qwen3-Coder template, 2026-12-20). What goes is the
+// descriptions, formats and bounds. A tool without properties keeps its schema and only its description is cut.
 func stubTool(t proxy.Tool) proxy.Tool {
 	params, ok := t.Function.Parameters.(map[string]any)
-	props, hasProps := params["properties"].(map[string]any)
-	if !ok || !hasProps || len(props) == 0 {
+	if !ok {
 		return t
 	}
-	names := make([]string, 0, len(props))
-	for name := range props {
-		names = append(names, name)
+	t.Function.Description = firstSentence(t.Function.Description, stubDescriptionMax)
+	// A built-in tool's properties are models.OrderedProperties, not a plain map (2026-12-21: asserting a map left every built-in whole).
+	props, hasProps := models.SchemaProperties(params)
+	if !hasProps || len(props) == 0 {
+		return t
 	}
-	slices.Sort(names) // a fixed order: the request prefix must be byte-identical every turn
-	stubProps := make(map[string]any, len(props))
-	for _, name := range names {
-		stubProps[name] = stubProperty(props[name])
-	}
-	schema := map[string]any{"type": "object", "properties": stubProps}
+	defs := schemaDefs(params)
+	schema := map[string]any{"type": "object", "properties": stubProperties(params["properties"], props, requiredFields(params), defs, 0)}
 	if required := requiredFields(params); len(required) > 0 {
 		schema["required"] = required
 	}
 	t.Function.Parameters = schema
-	t.Function.Description = firstSentence(t.Function.Description, stubDescriptionMax)
 	return t
 }
 
-// stubProperty is a property reduced to its type and its allowed values. The type must stay: with an empty schema the Qwen3-Coder template
-// hands every value back as a string, so an object or array argument arrives as text (measured on the live server, 2026-12-20: type
-// alone keeps objects, arrays, booleans and integers intact at 345 prompt tokens against 725 for the full schema). An enum stays too, or
-// the model invents values and nothing but the tool checks them. A type written as a list, or as anyOf/oneOf members (common in MCP
-// schemas), reads as its first member that is not null.
-func stubProperty(prop any) map[string]any {
+// stubProperties is a schema's properties with each value stubbed, in authored order when the source keeps one, else required first and then by name:
+// the order is fixed, so the request prefix is byte-identical every turn, and it is the order a model writes its call in.
+func stubProperties(source any, props map[string]any, required []string, defs map[string]any, depth int) models.OrderedProperties {
+	if ordered, ok := source.(models.OrderedProperties); ok {
+		return ordered.MapValues(func(_ string, v any) any { return stubProperty(v, defs, depth) })
+	}
+	out := make(map[string]any, len(props))
+	for name, v := range props {
+		out[name] = stubProperty(v, defs, depth)
+	}
+	return models.OrderedByRequired(out, required)
+}
+
+// maxStubDepth is how many levels of list items and object properties a stub keeps the shape of.
+const maxStubDepth = 3
+
+// stubProperty is a property reduced to its type, its allowed values and the shape of what it holds. The type must stay: with an empty schema
+// the Qwen3-Coder template hands every value back as a string, so an object or array argument arrives as text (measured on the live server,
+// 2026-12-20: type alone keeps objects, arrays, booleans and integers intact at 345 prompt tokens against 725 for the full schema). An enum stays
+// too, or the model invents values and nothing but the tool checks them. The item type of a list and the property names of an object stay (to
+// maxStubDepth), or the model cannot tell a call with the wrong item shape from a right one, and validation only reads the top level. A $ref
+// reads as the definition it points at, a type written as a list or as anyOf/oneOf members (common in MCP schemas) as its first member that is
+// not null.
+func stubProperty(prop any, defs map[string]any, depth int) map[string]any {
 	m, ok := prop.(map[string]any)
 	if !ok {
 		return map[string]any{}
 	}
+	m = flattenSchema(m, defs)
 	out := map[string]any{}
-	if typ := propertyType(m); typ != "" {
+	typ := propertyType(m)
+	if typ != "" {
 		out["type"] = typ
 	}
 	if enum, ok := m["enum"].([]any); ok && len(enum) > 0 {
 		out["enum"] = enum
 	}
+	if depth >= maxStubDepth {
+		return out
+	}
+	if items, ok := m["items"].(map[string]any); ok {
+		out["items"] = stubProperty(items, defs, depth+1)
+	}
+	if props, ok := models.SchemaProperties(m); ok && len(props) > 0 {
+		out["properties"] = stubProperties(m["properties"], props, requiredFields(m), defs, depth+1)
+		if required := requiredFields(m); len(required) > 0 {
+			out["required"] = required
+		}
+	}
 	return out
+}
+
+// schemaDefs is the definitions a schema's $ref can point at ($defs, or definitions in older drafts).
+func schemaDefs(params map[string]any) map[string]any {
+	for _, key := range []string{"$defs", "definitions"} {
+		if defs, ok := params[key].(map[string]any); ok {
+			return defs
+		}
+	}
+	return nil
+}
+
+// flattenSchema follows a $ref, and an anyOf/oneOf with no type of its own, to the schema that says what the value is. A $ref it cannot resolve
+// reads as an object: an empty stub would hand the value back as text.
+func flattenSchema(m map[string]any, defs map[string]any) map[string]any {
+	for range 4 {
+		if ref, ok := m["$ref"].(string); ok {
+			target, found := defs[ref[strings.LastIndex(ref, "/")+1:]].(map[string]any)
+			if !found {
+				return map[string]any{"type": "object"}
+			}
+			m = target
+			continue
+		}
+		if _, typed := m["type"]; typed {
+			return m
+		}
+		next := firstMember(m)
+		if next == nil {
+			return m
+		}
+		m = next
+	}
+	return m
+}
+
+// firstMember is the first anyOf/oneOf member that is not null, nil when there is none.
+func firstMember(m map[string]any) map[string]any {
+	for _, key := range []string{"anyOf", "oneOf"} {
+		members, _ := m[key].([]any)
+		for _, member := range members {
+			if mm, ok := member.(map[string]any); ok && mm["type"] != "null" {
+				return mm
+			}
+		}
+	}
+	return nil
 }
 
 func propertyType(m map[string]any) string {
@@ -112,7 +189,8 @@ func propertyType(m map[string]any) string {
 	return ""
 }
 
-// firstSentence is text up to its first sentence end, cut at max bytes on a rune boundary.
+// firstSentence is text up to its first sentence end. Text that runs past max bytes is cut at the last word that fits, with an ellipsis, so a stub
+// never ends in the middle of a word.
 func firstSentence(text string, max int) string {
 	text = strings.TrimSpace(text)
 	if i := strings.Index(text, ". "); i >= 0 {
@@ -125,7 +203,10 @@ func firstSentence(text string, max int) string {
 	for !utf8.ValidString(cut) {
 		cut = cut[:len(cut)-1]
 	}
-	return strings.TrimSpace(cut)
+	if i := strings.LastIndex(cut, " "); i > 0 {
+		cut = cut[:i]
+	}
+	return strings.TrimSpace(cut) + "…"
 }
 
 // fitSchemasToWindow decides, once per run, which tools are sent as stubs. The fixed part of the request (the head system message as
@@ -135,14 +216,14 @@ func firstSentence(text string, max int) string {
 // alone, never on the conversation, so every turn of the run, and the model server's prompt cache with it, sees the same tools.
 func (a *Agent) fitSchemasToWindow(head []proxy.Message, tools []proxy.Tool) {
 	a.deferred = a.jobDeferred(tools)
-	if len(a.deferred) > 0 {
+	if a.job != "" || len(a.deferred) > 0 { // a job that stubbed nothing says so: the 2026-12-21 journal could not tell that from a job that never arrived
 		a.logDeferral(deferral{decision: schemaFitJob, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools))})
 	}
 	if blocker := a.schemaFitBlocker(); blocker != "" {
 		a.logSchemaFit(schemaFitLog{decision: blocker, tools: len(tools)})
 		return
 	}
-	limit := a.requestLimit()
+	limit := a.stubLimit()
 	fixed := a.fixedRequestChars(head, tools)
 	room := a.conversationRoom(limit)
 	over := fixed + hotMemoryMinChars + room - limit
@@ -226,9 +307,10 @@ func (a *Agent) chooseDeferred(tools []proxy.Tool, over int) (map[string]bool, i
 		saving int
 	}
 	var candidates []candidate
+	servers := a.jobServers(tools)
 	for _, t := range tools {
 		name := t.Function.Name
-		if toolpolicy.KeptOnSmallWindow(name) || name == a.keepWhole || a.deferred[name] {
+		if toolpolicy.KeptOnSmallWindow(name) || toolpolicy.ConsentGated(name) || name == a.keepWhole || a.deferred[name] || a.jobKeeps(name, servers) {
 			continue
 		}
 		if saving := toolSchemaChars([]proxy.Tool{t}) - toolSchemaChars([]proxy.Tool{stubTool(t)}); saving > 0 {
@@ -301,17 +383,31 @@ func (a *Agent) SetJob(job toolpolicy.Job, message string) {
 	a.job, a.jobMessage = job, message
 }
 
+// jobServers is the MCP servers the job's message names, nil when the run has no job.
+func (a *Agent) jobServers(tools []proxy.Tool) []string {
+	if a.job == "" {
+		return nil
+	}
+	return toolpolicy.NamedServers(a.jobMessage, tools)
+}
+
+// jobKeeps is whether the run's job sends this tool whole: its set, the tool the job is about, and the named servers' tools. The window pass
+// must leave them too: stubbing the tool a /script run exists to call would take its argument shape from the model (2026-12-21 review).
+func (a *Agent) jobKeeps(name string, servers []string) bool {
+	return a.job != "" && (a.job.Whole(name, servers) || name == a.job.Focus())
+}
+
 // jobDeferred is the tools the run's job sends as stubs: every tool outside its set whose stub is smaller than its schema. A run with no job, a
 // chat that does not take native tools, an automation and a run already on the core list have none.
 func (a *Agent) jobDeferred(tools []proxy.Tool) map[string]bool {
 	if a.job == "" || a.config.Channel != ChannelAssistant || !a.config.UseNativeTools || a.smallWindow {
 		return nil
 	}
-	servers := toolpolicy.NamedServers(a.jobMessage, tools)
+	servers := a.jobServers(tools)
 	var deferred map[string]bool
 	for _, t := range tools {
 		name := t.Function.Name
-		if a.job.Whole(name, servers) || name == a.keepWhole || name == a.job.Focus() || toolSchemaChars([]proxy.Tool{t}) <= toolSchemaChars([]proxy.Tool{stubTool(t)}) {
+		if a.jobKeeps(name, servers) || name == a.keepWhole || toolSchemaChars([]proxy.Tool{t}) <= toolSchemaChars([]proxy.Tool{stubTool(t)}) {
 			continue
 		}
 		if deferred == nil {

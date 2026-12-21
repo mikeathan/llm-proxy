@@ -3,13 +3,15 @@ package assistant
 import (
 	"slices"
 	"strings"
+
+	"llm-proxy/models"
 )
 
 // argumentShape renders a tool's parameter schema as the call a model should send, for example
 // {tasks: [{agent, task, context?}]}: required fields first, optional ones marked "?", nested objects and lists shown
 // in place. A model that sent the wrong shape needs the right one in the error, not only the name of the missing field.
 func argumentShape(schema map[string]any) string {
-	props, _ := schema["properties"].(map[string]any)
+	props, _ := models.SchemaProperties(schema) // built-in tools hold models.OrderedProperties, not a plain map
 	if len(props) == 0 {
 		return ""
 	}

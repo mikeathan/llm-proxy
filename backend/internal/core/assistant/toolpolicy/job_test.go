@@ -46,11 +46,20 @@ func TestJobWhole_TheCoreAndTheBuildFamilyTravelWholeTheRestDoNot(t *testing.T) 
 	if !whole(JobScript, nil, "mcp__other__thing") {
 		t.Error("with no server named every server travels whole: the request may be about any of them")
 	}
-	if !whole(JobScript, nil, models.ToolFileRead) {
-		t.Error("the everyday core stays whole")
+	for _, name := range []string{models.ToolFileRead, models.ToolDirectoryList} {
+		if !whole(JobScript, nil, name) {
+			t.Errorf("%s reads what the build touches and stays whole", name)
+		}
 	}
-	if whole(JobScript, nil, models.ToolNewsroomFollow) && !KeptOnSmallWindow(models.ToolNewsroomFollow) {
-		t.Error("a tool outside the core and the family is a stub")
+	for _, name := range []string{models.ToolMemoryUpdate, models.ToolFileEditBlock, models.ToolNewsroomFollow} {
+		if whole(JobScript, nil, name) {
+			t.Errorf("%s is no part of a build and is a stub for a job run", name)
+		}
+	}
+	for _, name := range []string{models.ToolNotifyUser, models.ToolScheduleFollowUp, models.ToolProposeGoal, models.ToolScheduleReminder} {
+		if !whole(JobScript, nil, name) || !ConsentGated(name) {
+			t.Errorf("%s holds a consent rule in its description and is never a stub", name)
+		}
 	}
 	if Job("").Whole("schedule_reminder", nil) != true {
 		t.Error("no job leaves everything whole")
