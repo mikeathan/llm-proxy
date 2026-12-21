@@ -18,6 +18,7 @@ import (
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/assistant/reasoning"
 	"llm-proxy/internal/core/assistant/usage"
+	"llm-proxy/internal/core/llm/providers"
 	"llm-proxy/internal/core/orchestrator"
 	"llm-proxy/internal/core/proxy"
 )
@@ -279,8 +280,15 @@ func (a *Agent) retryStreamWithoutPrefill(
 
 func (a *Agent) handleEmptyStream(
 	ctx context.Context, history []proxy.Message,
-	tools []proxy.Tool, llmTools []proxy.Tool, toolChoice proxy.ToolChoice,
+	tools []proxy.Tool, llmTools []proxy.Tool, toolChoice proxy.ToolChoice, finishReason string,
 ) (proxy.Message, error) {
+	if finishReason == "length" && a.isLocalWorkload() && a.measureRequest(history, tools).over() {
+		// The turn ran out of room, not out of format: a retry would only send a bigger request (the XML manual) into the same
+		// window. It goes to the context-size recovery, as a rejected-too-large request does. Only a local limit is a window; a
+		// cloud budget is a cost allowance, so a cloud turn keeps the retry chain.
+		a.deps.Logger.Warn("turn cut by length before it wrote anything, on a request over its limit: treating it as a context overflow")
+		return proxy.Message{}, errTurnOutOfRoom
+	}
 	history = injectRetryContext(history)
 	if llmTools != nil {
 		// Native tools produced an empty response.  For native-only models
@@ -290,10 +298,13 @@ func (a *Agent) handleEmptyStream(
 		// the XML retry may still produce <tool_call> blocks.
 		if !a.config.UsePrefill {
 			a.deps.Logger.Info("empty response with native tools, returning stuck signal for nag recovery")
-			return proxy.Message{
-				Role:             proxy.AssistantRole,
-				ReasoningContent: "[stuck]",
-			}, nil
+			return stuckSignal(), nil
+		}
+		if !a.xmlRetryFits(history, tools) {
+			// The XML retry renders every tool's full manual into the prompt; on a window the schemas already crowd that request is
+			// rejected before the model reads it (conv_20261220212749: 69,837 characters, 17,551 tokens in a 16,384 window).
+			a.deps.Logger.Info("empty response with native tools; the XML retry would not fit the window, returning stuck signal for nag recovery")
+			return stuckSignal(), nil
 		}
 
 		a.deps.Logger.Info("empty response with native tools, retrying in XML mode")
@@ -314,12 +325,38 @@ func (a *Agent) handleEmptyStream(
 	if a.runS != nil && a.runS.finalize.finalizeAttempts >= 1 {
 		a.deps.Logger.Info("empty finalization turn — returning stuck signal for terminal recovery",
 			"finalizeAttempts", a.runS.finalize.finalizeAttempts)
-		return proxy.Message{
-			Role:             proxy.AssistantRole,
-			ReasoningContent: "[stuck]",
-		}, nil
+		return stuckSignal(), nil
 	}
 	return a.computeNextResponseNonStreaming(ctx, history, tools, toolChoice)
+}
+
+// errTurnOutOfRoom is a turn that ended on the length cap with neither text nor a call, on a request over its limit. It matches
+// failures.IsContextSizeError and carries no server counts, so the recovery uses the sieves, not a shrink sized from counts.
+var errTurnOutOfRoom = fmt.Errorf("%w: the turn ran out of room before it wrote an answer or a call (finish_reason length)", providers.ErrContextOverflow)
+
+// stuckSignal is the empty turn handed to the nag recovery (handleNoToolCalls reads it with isStuckPlaceholder).
+func stuckSignal() proxy.Message {
+	return proxy.Message{Role: proxy.AssistantRole, ReasoningContent: "[stuck]"}
+}
+
+// xmlRetryFits is whether the XML retry's request, the history with the full tool manual rendered into it, is within the request
+// limit. No limit known means it fits, as before, and so does any cloud run: its budget is a cost allowance, not a window.
+func (a *Agent) xmlRetryFits(history []proxy.Message, tools []proxy.Tool) bool {
+	if !a.isLocalWorkload() {
+		return true
+	}
+	saved := a.config.UseNativeTools
+	a.config.UseNativeTools = false
+	defer func() { a.config.UseNativeTools = saved }()
+	return !a.measureRequest(history, tools).over()
+}
+
+// xmlRetryOverflow ends an XML retry the server rejected as too large. That request is never sent again and the server's counts
+// describe it, not the native request the run goes on with, so the rejection must not reach the shrinker (it would size the
+// history from a 69k-character request and end the run as too large): the turn becomes the stuck signal for the nag recovery.
+func (a *Agent) xmlRetryOverflow(err error) (proxy.Message, error) {
+	a.deps.Logger.Warn("xml retry rejected as too large for the window; returning stuck signal for nag recovery", "error", err)
+	return stuckSignal(), nil
 }
 
 // isUserCanceled returns true when err signals that the user explicitly
@@ -480,7 +517,7 @@ func (a *Agent) computeNextResponse(ctx context.Context, history []proxy.Message
 			a.deps.Logger.Info("reasoning loop cut after tool use, returning stuck signal for nag recovery")
 			return fullMsg, nil
 		}
-		return a.handleEmptyStream(ctx, history, tools, llmTools, toolChoice)
+		return a.handleEmptyStream(ctx, history, tools, llmTools, toolChoice, fullMsg.FinishReason)
 	}
 
 	return fullMsg, nil
@@ -769,6 +806,10 @@ func (a *Agent) computeNextResponseStreamXML(ctx context.Context, history []prox
 		if isUserCanceled(err) {
 			return proxy.Message{}, err
 		}
+		if failures.IsContextSizeError(err) {
+			// The non-streaming fallback would send the same request and get the same rejection.
+			return a.xmlRetryOverflow(err)
+		}
 		a.deps.Logger.Warn("xml stream retry failed, falling back to non-streaming", "error", err)
 		return a.computeNextResponseNonStreaming(ctx, history, tools, toolChoice)
 	}
@@ -788,6 +829,9 @@ func (a *Agent) computeNextResponseStreamXML(ctx context.Context, history []prox
 		a.setPrefillDisabled(true)
 		msg, err := a.computeNextResponseNonStreaming(ctx, history, tools, toolChoice)
 		a.setPrefillDisabled(saved)
+		if failures.IsContextSizeError(err) {
+			return a.xmlRetryOverflow(err)
+		}
 		return msg, err
 	}
 

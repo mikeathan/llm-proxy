@@ -16,6 +16,12 @@ import (
 // stubDescriptionMax bounds the one line of description a stub keeps.
 const stubDescriptionMax = 140
 
+// minConversationRoomChars is the least room a run that may stub schemas keeps for the conversation beyond the fixed part of its
+// request: one tool result at its ceiling (resultCapCeiling). With only the 4% share (about 1.9k characters on a 16k window) the
+// sieve cut every result of conv_20261220212749 to about 300 characters, and the model, unable to read what it had fetched,
+// thought until the window ran out.
+const minConversationRoomChars = resultCapCeiling
+
 // wireTools is the tool list a request carries: tools as they are, or, when this run deferred schemas, the same tools with the
 // deferred ones as stubs. Only the request is affected: validation, the tool manual and the plan prompt read the full list.
 func (a *Agent) wireTools(tools []proxy.Tool) []proxy.Tool {
@@ -123,7 +129,7 @@ func firstSentence(text string, max int) string {
 
 // fitSchemasToWindow decides, once per run, which tools are sent as stubs. The fixed part of the request (the head system message as
 // the turn prepares it, the memory floor and the full tool schemas) is measured against the request limit; when it leaves less than the
-// conversation's share, tools outside the everyday core are stubbed, the largest saving first (ties by name), and only until the rest
+// conversation's room (conversationRoom), tools outside the everyday core are stubbed, the largest saving first (ties by name), and only until the rest
 // fits. Below the trigger nothing changes, so the request is the same as without this. The set depends on the tool list and the head
 // alone, never on the conversation, so every turn of the run, and the model server's prompt cache with it, sees the same tools.
 func (a *Agent) fitSchemasToWindow(head []proxy.Message, tools []proxy.Tool) {
@@ -132,8 +138,7 @@ func (a *Agent) fitSchemasToWindow(head []proxy.Message, tools []proxy.Tool) {
 		return
 	}
 	limit := a.requestLimit()
-	room := int(float64(limit) * hotMemoryConversationShare)
-	over := a.fixedRequestChars(head, tools) + hotMemoryMinChars + room - limit
+	over := a.fixedRequestChars(head, tools) + hotMemoryMinChars + a.conversationRoom(limit) - limit
 	if limit <= 0 || over <= 0 {
 		return
 	}
@@ -188,6 +193,19 @@ func (a *Agent) KeepSchemaWhole(name string) { a.keepWhole = name }
 // missing tool); the XML path renders the full manual into the prompt.
 func (a *Agent) defersSchemas() bool {
 	return a.isLocalWorkload() && a.config.Channel == ChannelAssistant && !a.smallWindow && a.config.UseNativeTools && a.config.ContextBudget > 0
+}
+
+// conversationRoom is what a local request keeps for the conversation beyond its fixed part (head system message, memory, tool
+// schemas): the share of the limit (ADR-0126), and on a run that may stub schemas on the smallest window that keeps every tool
+// (16,384 tokens) at least one tool result at its ceiling. The stubs and the memory cap both leave it, so memory does not take back
+// what the stubs freed. Every other run (cloud, automation, the XML path, the 8k core list, and any larger window, where the floor
+// would cut memory at the default token ratio) keeps the share alone, and its request is unchanged.
+func (a *Agent) conversationRoom(limit int) int {
+	room := int(float64(limit) * hotMemoryConversationShare)
+	if a.defersSchemas() && toolpolicy.AtSmallestFullWindow(a.config.WorkloadClass, a.config.ContextBudget, a.config.MaxTokens) {
+		room = max(room, minConversationRoomChars)
+	}
+	return room
 }
 
 // deferral is what a run's decision to defer is logged with.
