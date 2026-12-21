@@ -111,7 +111,7 @@ func listPieces(title string, list []any, raw json.RawMessage, piece func(panels
 	}
 	switch first := list[0].(type) {
 	case map[string]any:
-		keys := plainKeys(firstRecordRaw(raw), first)
+		keys := tableKeys(raw, list, first)
 		if len(keys) == 0 {
 			return nil
 		}
@@ -203,6 +203,28 @@ func plainKeys(raw json.RawMessage, record map[string]any) []string {
 		switch record[k].(type) {
 		case string, float64, bool:
 			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// tableKeys are the columns of a list of records: the plain keys of the first record, then those only a later record carries, in the order first written, up
+// to the piece limit. A script that prints one record per thing asked for (each with its own keys) would otherwise lose every key the first record lacks.
+func tableKeys(raw json.RawMessage, list []any, first map[string]any) []string {
+	keys := plainKeys(firstRecordRaw(raw), first)
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) != nil || len(items) != len(list) {
+		return keys
+	}
+	for i := 1; i < len(items) && len(keys) < panels.MaxPieces; i++ {
+		rec, ok := list[i].(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, k := range plainKeys(items[i], rec) {
+			if len(keys) < panels.MaxPieces && !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
 		}
 	}
 	return keys
