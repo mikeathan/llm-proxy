@@ -97,12 +97,17 @@ const (
 	msgBuildNotFound = "there is no such build, or it is no longer kept"
 )
 
-// StartBuild starts a background build and returns its id. The builder is told the request and the shape of the input, never a value of it.
+// StartBuild starts a background build and returns its id. The builder is told the request and the shape of the input, never a value of it. The fields,
+// places in the input, are held to their bounds by the build (CodeInvalid past them) and only decide whether its one re-ask is used.
 func (s Script) StartBuild(_ context.Context, req stacksdk.ScriptBuildRequest) (string, error) {
 	if s.builds == nil {
 		return "", stacksdk.Errorf(stacksdk.CodeUnavailable, msgBuildNone)
 	}
-	id, err := s.builds.StartFor(req.Request, req.Hint, req.Input)
+	fields := make([]scriptbuild.Field, 0, len(req.Fields))
+	for _, f := range req.Fields {
+		fields = append(fields, scriptbuild.Field{Label: f.Label, At: f.At})
+	}
+	id, err := s.builds.StartWith(scriptbuild.Request{Text: req.Request, Hint: req.Hint, Input: req.Input, Fields: fields})
 	switch {
 	case errors.Is(err, scriptbuild.ErrInvalid):
 		return "", stacksdk.Errorf(stacksdk.CodeInvalid, msgBuildBadAsk)

@@ -29,6 +29,21 @@ Source kind `mcp-calls`. Restoring a removed script with calls is refused on the
 - Existing scripts and `propose_mcp_read` are unchanged; an Allow MCP server with no read now offers the script tool.
 - A script may join at most four answers; a run calls them again and fails when a server leaves Allow.
 - Saving a script with calls costs a passphrase; restore of one needs a fresh propose.
+- Amended 2026-12-21 (`conv_20261221202410`): the builder is told each field from the top of the joined input, under its call's name, as Python
+  subscripts (`water_leak at ["rain-sensor"]["data"][0]["values"][0]["value"]`). Told relative to the call's answer, a leading `data` read as the
+  script's own variable, and the script printed the answer's `status`. A saved read's picks are told the same way.
+- Amended 2026-12-21, **the dry-run dependence check.** The owner approved one new `ScriptBuildRequest` field for it, `Fields`: the label and
+  RFC 6901 pointers of every place each call field is read in the input. That is places only, never values, at most 32 fields of 64 places. The
+  owner's answer to "Do you approve adding that field to the script builder's request so the check can be built?" was "yes when all done and
+  reviewed create pr"; the SDK's locking test records it. After a first dry run passes (`scriptbuild/depends.go`), a field is flagged only when
+  two things hold:
+  - the answer repeats a text or number of the same call's answer that is at no declared place; and
+  - re-running the script, jailed and under the build's context, with that field's values changed gives the same output every time. The changes
+    are a boolean flipped, a number pushed to ±(|v|+1)×1000, and a text changed or emptied. A run that fails counts as depending.
+
+  A flagged field spends the build's one re-ask, which names the fields by label and no value. The second script is kept, or the first one if the
+  second fails, so the check never fails a build, including a second try stopped by the lane or the time limit (only the owner's cancel or a shutdown discards it). At most 16 extra runs; a field the budget does not reach counts as read. Rejected: requiring the declared value
+  in the output, which rejects scripts that map booleans to words, round, or convert units.
 
 ## Alternatives considered
 - **Keep saved reads as the only path** — the owner's flow is discovery.

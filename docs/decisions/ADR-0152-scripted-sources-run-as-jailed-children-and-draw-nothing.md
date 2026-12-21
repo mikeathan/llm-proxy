@@ -49,6 +49,11 @@ the jail was never tried by a model; it did not stop UDP before 792c9a12.
    server checks that the script is still saved, the build is ready, and that no saved piece on the script would show nothing from the build's dry-run result (the panel
    code's own `Resolve`); otherwise `409` with code `panels_blank` and the panel names, which `force` overrides. A replace adds nothing, so it is allowed with the list full
    and `propose_script_source` still builds then. The ledger notes it as `changed`; Undo puts the old code back under the same id.
+   Amended 2026-12-21 (a replaced script may have no panel, `conv_20261221202410`): after a replace, and when a replaced card is shown again, the card
+   reads the saved panels. If one draws the script it says so and drafts nothing, as before. If none does, it offers the panel step ("Add panel to
+   dashboard", the same path as a new script), and if the panels cannot be read it claims nothing. A full list still preselects a script to replace, and
+   the card now says the list is full and which script the build replaces. Its note is true either way: any panel on the script reads the new one, and
+   the card offers to add one if none does.
 6. **A script that fails, exceeds a cap or returns an unmappable shape shows a named problem on its piece**; it never shows a stale value as
    current and never guesses a missing key.
 

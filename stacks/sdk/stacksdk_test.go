@@ -616,16 +616,21 @@ func TestScriptRequest_HasNoWayToChangeHowTheScriptRuns(t *testing.T) {
 }
 
 // The build side of the port takes the request, the source's answer and the owner's own description of the read it came from (Hint, added 2026-12-19 with
-// the owner's yes; the core cleans and caps it), and nothing that picks a model, a prompt, a limit or a language.
+// the owner's yes; the core cleans and caps it), and nothing that picks a model, a prompt, a limit or a language. Fields (added 2026-12-21 with the
+// owner's yes, "yes when all done and reviewed create pr", for the dry-run dependence check of ADR-0156's amendment) names places in the input, never a
+// value, and only decides whether the build's one re-ask is used.
 func TestScriptBuildRequest_HasNoWayToChooseHowItIsBuilt(t *testing.T) {
 	var got []string
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[ScriptBuildRequest]()) {
 		got = append(got, f.Name)
 	}
-	if want := []string{"Request", "Input", "Hint"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"Request", "Input", "Hint", "Fields"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ScriptBuildRequest fields = %v, want %v: a new field is a new way to steer the builder and needs the owner's yes", got, want)
 	}
 	if MaxScriptRequestRunes != 600 {
 		t.Fatal("the request bound changed: the core's builder holds the same number (ADR-0152)")
+	}
+	if MaxScriptFields != 32 || MaxScriptFieldPlaces != 64 {
+		t.Fatal("the field bounds changed: the core's builder holds the same numbers (stackport test)")
 	}
 }

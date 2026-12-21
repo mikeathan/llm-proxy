@@ -222,3 +222,81 @@ func walkAll(v any, rest []step) (any, bool) {
 	}
 	return out, true
 }
+
+// Subscripts writes the path as the Python subscripts that read it from the top of a document (["data"][0]["value"]), for a builder that writes Python:
+// a key is always quoted, so it never reads as a name of the script's own. [*] and [key=text] have no subscript, so they say what they read. A text a
+// number or true/false is written as could be either in the data (holds matches both), so it is told both ways.
+func (p Path) Subscripts() string {
+	var sb strings.Builder
+	for _, s := range p.steps {
+		switch s.kind {
+		case stepKey:
+			sb.WriteString("[" + strconv.Quote(s.key) + "]")
+		case stepIndex:
+			sb.WriteString("[" + strconv.Itoa(s.index) + "]")
+		case stepAll:
+			sb.WriteString("[every item]")
+		case stepMatch:
+			sb.WriteString("[the item whose " + strconv.Quote(s.key) + " is " + matchText(s.text) + "]")
+		}
+	}
+	return sb.String()
+}
+
+// matchText is the text a [key=text] step looks for, as a script compares it: quoted, and also bare when the data may hold it as a number or a boolean.
+func matchText(text string) string {
+	if _, err := strconv.ParseFloat(text, 64); err == nil || text == "true" || text == "false" {
+		return text + " or " + strconv.Quote(text)
+	}
+	return strconv.Quote(text)
+}
+
+// Places names, as RFC 6901 JSON Pointers relative to v, every value the path reads in v: one for a plain path, one for each item a [*] step reached, at
+// most limit. A path that reads nothing has none. It lets a check outside this package find and change those values without a copy of the grammar.
+func (p Path) Places(v any, limit int) []string {
+	var out []string
+	places(v, p.steps, "", limit, &out)
+	return out
+}
+
+func places(v any, steps []step, at string, limit int, out *[]string) {
+	if len(*out) >= limit {
+		return
+	}
+	if len(steps) == 0 {
+		*out = append(*out, at)
+		return
+	}
+	s := steps[0]
+	if s.kind == stepAll {
+		list, _ := v.([]any)
+		for i, item := range list {
+			places(item, steps[1:], at+"/"+strconv.Itoa(i), limit, out)
+		}
+		return
+	}
+	next, token, ok := oneAt(v, s)
+	if ok {
+		places(next, steps[1:], at+"/"+token, limit, out)
+	}
+}
+
+// oneAt is one for a step that names one value, with the pointer token of where it was found.
+func oneAt(v any, s step) (any, string, bool) {
+	switch s.kind {
+	case stepKey:
+		got, ok := one(v, s)
+		return got, strings.NewReplacer("~", "~0", "/", "~1").Replace(s.key), ok
+	case stepIndex:
+		got, ok := one(v, s)
+		return got, strconv.Itoa(s.index), ok
+	case stepMatch:
+		list, _ := v.([]any)
+		for i, item := range list {
+			if m, ok := item.(map[string]any); ok && holds(m[s.key], s.text) {
+				return item, strconv.Itoa(i), true
+			}
+		}
+	}
+	return nil, "", false
+}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -326,17 +327,83 @@ func answerKeys(body any) string {
 	return strings.Join(keys, ", ")
 }
 
-// callsHint is the builder's note of where each call's answer sits in its input and which values the request needs from it.
+// maxCallsHintBytes bounds the note callsHint writes, under the core's cap on a build's hint (scriptsource.MaxHintBytes, 2048), so the core never cuts
+// it in the middle of a path.
+const maxCallsHintBytes = 2000
+
+// callsHint is the builder's note of how the input is made and where each value the request needs is in it. A value is told from the top of the input,
+// under its call's name, as the Python subscripts that read it: told only relative to its answer ("in rain-sensor: water_leak = data[0].values[0].value"),
+// a builder read the path's data as its own data variable and printed the answer's status beside the value asked for (conv_20261221202410). Whole
+// values only: one that does not fit is counted, never cut.
 func callsHint(calls []scriptCall) string {
-	parts := make([]string, 0, len(calls))
+	names := make([]string, 0, len(calls))
+	var picks []string
 	for _, c := range calls {
-		picks := make([]string, 0, len(c.Fields))
+		names = append(names, fmt.Sprintf("%s (%s)", stacksdk.CleanText(c.Name, 40), stacksdk.CleanText(c.Tool, 60)))
 		for _, f := range c.Fields {
-			picks = append(picks, f.Label+" = "+f.Path)
+			// The raw name, quoted: it is the input's own key (callsAnswers joins by it), never a cleaned copy of it.
+			picks = append(picks, stacksdk.CleanText(f.Label, 40)+" at ["+strconv.Quote(c.Name)+"]"+subscripts(f.Path))
 		}
-		parts = append(parts, fmt.Sprintf("in %s (%s): %s", c.Name, c.Tool, strings.Join(picks, "; ")))
 	}
-	return "The input holds one answer per name. " + strings.Join(parts, ". ")
+	var b strings.Builder
+	b.WriteString("The input is one JSON object with a key for each call, holding that call's whole answer: " + strings.Join(names, ", ") +
+		". The request needs these values, each at the place shown, counted from the top of the input; read each value there, not another key of the same answer: ")
+	for i, p := range picks {
+		// Room for this value, its separator and how the note ends after it: a full stop, or the count of the values that follow if they do not fit.
+		end := "."
+		if after := len(picks) - i - 1; after > 0 {
+			end = notListed(after)
+		}
+		if i > 0 && b.Len()+len("; ")+len(p)+len(end) > maxCallsHintBytes {
+			b.WriteString(notListed(len(picks) - i))
+			return b.String()
+		}
+		if i > 0 {
+			b.WriteString("; ")
+		}
+		b.WriteString(p)
+	}
+	b.WriteString(".")
+	return b.String()
+}
+
+// notListed ends a note that ran out of room.
+func notListed(n int) string { return fmt.Sprintf("; and %d more values not listed.", n) }
+
+// subscripts is a field's path as Python subscripts; a path that does not parse (the save checks every path, so none should) is told as it was written.
+func subscripts(path string) string {
+	p, err := pick.Parse(path)
+	if err != nil {
+		return " " + stacksdk.CleanText(path, pick.MaxLen)
+	}
+	return p.Subscripts()
+}
+
+// callsFields is every place each call's fields read in the joined input, as pointers under the call's name, for the core's dry-run check of whether the
+// script reads them. Places only, never values: the core already holds the input. A field whose path reads nothing (dryCall refused those) is left out.
+func callsFields(calls []scriptCall, input json.RawMessage) []stacksdk.ScriptField {
+	var doc map[string]any
+	if json.Unmarshal(input, &doc) != nil {
+		return nil
+	}
+	var out []stacksdk.ScriptField
+	for _, c := range calls {
+		root := "/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(c.Name)
+		for _, f := range c.Fields {
+			p, err := pick.Parse(f.Path)
+			if err != nil || len(out) == stacksdk.MaxScriptFields {
+				continue
+			}
+			at := p.Places(doc[c.Name], stacksdk.MaxScriptFieldPlaces)
+			for i := range at {
+				at[i] = root + at[i]
+			}
+			if len(at) > 0 {
+				out = append(out, stacksdk.ScriptField{Label: stacksdk.CleanText(f.Label, 40), At: at})
+			}
+		}
+	}
+	return out
 }
 
 // proposeFromCalls is proposeScript for a script over calls: the calls are checked, made once for the build's shape, and held for the step-up save.
@@ -354,7 +421,7 @@ func (s *Stack) proposeFromCalls(ctx context.Context, t *toolsState, set setting
 	if refused != nil {
 		return *refused
 	}
-	id, err := t.host.Script.StartBuild(ctx, stacksdk.ScriptBuildRequest{Request: d.Request, Input: in, Hint: callsHint(d.Calls)})
+	id, err := t.host.Script.StartBuild(ctx, stacksdk.ScriptBuildRequest{Request: d.Request, Input: in, Hint: callsHint(d.Calls), Fields: callsFields(d.Calls, in)})
 	if err != nil {
 		var e *stacksdk.Error
 		if errors.As(err, &e) {

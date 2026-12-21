@@ -303,16 +303,17 @@ func (s *Stack) scriptReading(ctx context.Context, t *toolsState, set settings, 
 	return in, reading, ""
 }
 
-// readHint is the owner's own words about a read, for the builder: its description and where it picks each value from. It is saved config, never a
-// value of the answer, and the core cleans and caps it again.
+// readHint is the owner's own words about a read, for the builder: its description and where it picks each value from, as the Python subscripts that
+// read it from the top of the input (a path that starts with data otherwise reads as the script's own data variable; see callsHint). It is saved
+// config, never a value of the answer, and the core cleans and caps it again.
 func readHint(rd sources.Read) string {
 	hint := strings.TrimSpace(rd.About)
 	var picks []string
 	for _, f := range rd.Fields {
-		picks = append(picks, f.Label+" = "+f.Path)
+		picks = append(picks, f.Label+" at "+strings.TrimSpace(subscripts(f.Path)))
 	}
 	if len(picks) > 0 {
-		hint += ". The read picks: " + strings.Join(picks, "; ")
+		hint += ". The read picks, each at the place shown from the top of the input: " + strings.Join(picks, "; ")
 	}
 	return hint
 }
