@@ -82,6 +82,16 @@ func (p OrderedProperties) Map() map[string]any {
 	return out
 }
 
+// MapValues is the same properties, in the same order, with each value passed through f. A schema that is rewritten (a stub) keeps the
+// order its author chose.
+func (p OrderedProperties) MapValues(f func(name string, value any) any) OrderedProperties {
+	out := OrderedProperties{keys: append([]string(nil), p.keys...), values: make(map[string]any, len(p.values))}
+	for k, v := range p.values {
+		out.values[k] = f(k, v)
+	}
+	return out
+}
+
 // SchemaProperties returns a tool schema's properties as a map, whether the schema holds them as a plain map or as
 // OrderedProperties; false when it has none.
 func SchemaProperties(schema map[string]any) (map[string]any, bool) {

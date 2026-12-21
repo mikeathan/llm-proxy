@@ -16,12 +16,15 @@ required a solution that is "not a hack" and agnostic to local or cloud provider
 (cache, round trips).
 
 ## Decision
-We will give a run an optional **job** (`script`, `panel`, `create`), fixed for the whole run. The job's tools travel whole (the core, the
-build family, `source__` tools, and the MCP server the message names); every other tool is sent as a stub (names, types, enums, required
+We will give a run an optional **job** (`script`, `panel`, `create`), fixed for the whole run. The job's tools travel whole (`read_file` and `list_directory`, the
+build family, `source__` tools, and the MCP server the message names; the rest of the everyday core is a stub for a job run, 2026-12-21); every other tool is sent as a stub (names, types, enums, required
 list) that stays callable and is validated against the full schema. This applies to local and cloud alike, assistant channel and native
 tools only. The job comes from a slash command (`/script`, `/panel`, `/create`, ended by `/exit`) or a capabilities-menu pick of a drafting
 tool; there is no router call. For a typed message the UI only suggests the slash. The window measurement of ADR-0155 runs afterwards over
 what is still whole.
+
+**Never stubbed, on any run:** the consent-gated tools (`notify_user`, `schedule_followup`, `propose_goal`, `schedule_reminder`), whose description
+carries the rule that the owner asked or agreed; a stub keeps one sentence. The window pass also leaves the job's own tools whole.
 
 ## Consequences
 - Smaller requests on cloud too; a run with no job is unchanged.

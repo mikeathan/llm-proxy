@@ -67,6 +67,18 @@ func (a *Agent) requestLimit() int {
 	return int(math.Round(float64(budget) * ratios.CharsPerToken(a.config.ModelName) / orchestrator.LocalCharsPerToken))
 }
 
+// stubLimit is the request limit the decision to stub tool schemas measures against: the same as requestLimit, at the model's unlearned
+// (pessimistic) ratio. The learned ratio moves with every reply, so a decision on it can flip between two messages of one chat, change the
+// tools field and make the model server read the whole prompt again (44 s for 14k tokens on vertex). Decided on the fixed ratio the set depends
+// on the tool list, the head and the job alone. The sieve and the output room keep the learned ratio, where a real measurement is the point.
+func (a *Agent) stubLimit() int {
+	budget := a.config.ContextBudget
+	if budget <= 0 || !a.isLocalWorkload() {
+		return max(budget, 0)
+	}
+	return int(math.Round(float64(budget) * orchestrator.DefaultCharsPerToken / orchestrator.LocalCharsPerToken))
+}
+
 // measureRequest sizes the request a turn would send for history: the prepared messages plus, when the model takes its
 // tools natively, their schemas, which travel in the tools field and are rendered into the prompt by the server. A cloud
 // request is measured by its messages alone, the basis its allowance is stated on.
