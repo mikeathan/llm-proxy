@@ -7,6 +7,7 @@ package toolpolicy
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	stacksdk "llm-proxy-stacks/sdk"
 	"llm-proxy/internal/core/proxy"
@@ -180,13 +181,47 @@ func serverOf(name string) string {
 	return ""
 }
 
-// NamedServers is the MCP servers, among those the tools belong to, that the message names (case ignored), in the tools' order.
+// minTypoName is the shortest name that is still recognised with one letter wrong: in a shorter one, one letter makes another word.
+const minTypoName = 6
+
+// messageNames reports whether a message names a thing: it holds the name, or a word one letter off a long one ("nodeherde" for nodeherder, as the owner typed
+// it on 2026-12-21). A wrong match only sends a few tools whole; a missed one takes the argument shapes from the server the run is about.
+func messageNames(message, name string) bool {
+	if strings.Contains(message, name) {
+		return true
+	}
+	if len(name) < minTypoName {
+		return false
+	}
+	words := strings.FieldsFunc(message, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' })
+	return slices.ContainsFunc(words, func(w string) bool { return oneEditApart(w, name) })
+}
+
+// oneEditApart reports whether a becomes b by adding, dropping or changing one byte.
+func oneEditApart(a, b string) bool {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	if len(b)-len(a) > 1 {
+		return false
+	}
+	i := 0
+	for i < len(a) && a[i] == b[i] {
+		i++
+	}
+	if len(a) == len(b) {
+		return i == len(a) || a[i+1:] == b[i+1:]
+	}
+	return a[i:] == b[i+1:]
+}
+
+// NamedServers is the MCP servers, among those the tools belong to, that the message names (case ignored, one letter off allowed), in the tools' order.
 func NamedServers(message string, tools []proxy.Tool) []string {
 	low := strings.ToLower(message)
 	var out []string
 	for _, t := range tools {
 		server := serverOf(t.Function.Name)
-		if server != "" && !slices.Contains(out, server) && strings.Contains(low, strings.ToLower(server)) {
+		if server != "" && !slices.Contains(out, server) && messageNames(low, strings.ToLower(server)) {
 			out = append(out, server)
 		}
 	}
@@ -199,7 +234,7 @@ func NamedSources(message string, tools []proxy.Tool) []string {
 	var out []string
 	for _, t := range tools {
 		source, ok := strings.CutPrefix(t.Function.Name, sourceToolPrefix)
-		if ok && source != "" && !slices.Contains(out, source) && strings.Contains(low, strings.ToLower(source)) {
+		if ok && source != "" && !slices.Contains(out, source) && messageNames(low, strings.ToLower(source)) {
 			out = append(out, source)
 		}
 	}

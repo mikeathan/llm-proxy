@@ -9,6 +9,7 @@ import (
 
 	"llm-proxy/internal/core/scriptbuild"
 	"llm-proxy/internal/core/scriptsource"
+	"llm-proxy/models"
 )
 
 // Fixed sentences of the Script port. None carries the script's own output or error text, which is untrusted.
@@ -98,8 +99,9 @@ const (
 )
 
 // StartBuild starts a background build and returns its id. The builder is told the request and the shape of the input, never a value of it. The fields,
-// places in the input, are held to their bounds by the build (CodeInvalid past them) and only decide whether its one re-ask is used.
-func (s Script) StartBuild(_ context.Context, req stacksdk.ScriptBuildRequest) (string, error) {
+// places in the input, are held to their bounds by the build (CodeInvalid past them) and only decide whether its one re-ask is used. The
+// build is written by the model of the chat that asked (the run's context names it), so a local machine does not unload it to load another.
+func (s Script) StartBuild(ctx context.Context, req stacksdk.ScriptBuildRequest) (string, error) {
 	if s.builds == nil {
 		return "", stacksdk.Errorf(stacksdk.CodeUnavailable, msgBuildNone)
 	}
@@ -107,7 +109,7 @@ func (s Script) StartBuild(_ context.Context, req stacksdk.ScriptBuildRequest) (
 	for _, f := range req.Fields {
 		fields = append(fields, scriptbuild.Field{Label: f.Label, At: f.At})
 	}
-	id, err := s.builds.StartWith(scriptbuild.Request{Text: req.Request, Hint: req.Hint, Input: req.Input, Fields: fields})
+	id, err := s.builds.StartWith(scriptbuild.Request{Text: req.Request, Hint: req.Hint, Input: req.Input, Fields: fields, Model: models.GetModelOverride(ctx)})
 	switch {
 	case errors.Is(err, scriptbuild.ErrInvalid):
 		return "", stacksdk.Errorf(stacksdk.CodeInvalid, msgBuildBadAsk)

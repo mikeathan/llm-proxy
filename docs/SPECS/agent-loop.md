@@ -1,9 +1,9 @@
 ---
 id: SPEC-001
 title: Agent Loop
-version: "1.24"
+version: "1.27"
 status: stable
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 constitution_references: [II.4, II.5, II.6, II.7, II.8, II.10]
 related_specs: [SPEC-002, SPEC-004, SPEC-005]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.27 (2026-12-21)** — ADR-0155 amendment (`conv_20261221214235`): **the window rules apply where the window is known, on any provider.** `AgentOptions.WindowTokens` carries the window a cloud provider publishes; with it a cloud chat's tool schemas are fitted, its history allowance gives up what the tools take (`requestSize.held`), its output cap is lowered to the room (never refused on an estimate) and its characters-per-token ratio is learned. An unknown or roomy cloud window changes nothing. A size rejection that carries counts is answered in one step on every provider and its window adopted. When all stubs together do not fit, stubs are tightened (`tightStub`: 100 characters of description, no shape inside lists and objects), tools outside the job first. The journal's `not_local` decision is now `no_window`; the deferral line adds `tightened`. A named server or source may have one letter wrong. Eval: `TestToolRoomEval_*`.
 - **1.26 (2026-12-21)** — ADR-0155 and ADR-0157 amendments: **a job run fits its tools to the window in tiers, from one measured budget.** `toolpolicy.Job.TierOf` replaces `Job.Whole`: tier 0 (the job's focus tool, `check_setup`, `read_file`, `list_directory`, the named MCP server and source, the menu-picked tool) is never stubbed; tier 1 (the drafting tools the job follows with, `capabilities`, every server's tools when none is named) is whole while the window has room and yields largest saving first; tier 2 is a stub. Consent-gated tools are stubbed too, and their stub keeps the rule sentences of their own description (`toolpolicy.ConsentNote`; a description whose rule is not found keeps the tool whole). `stubLimit` reads `TokenRatios.StubRatio(chat, model)`: the measured ratio, stored across restarts, read down to 0.125 and frozen for the chat on its first read; a model never measured is judged at 3.0. When the shrink of a history leaves the newest tool result under `newestResultReserveChars` (4,000) the turn of a local chat that may stub schemas, whose model is measured, ends with `ErrPromptTooLarge` (`blindTurn`) before it is sent. A decision still over logs at Warn with `over_chars`.
 - **1.25 (2026-12-21)** — **A turn is never started without room for its answer, and a run may carry a job (ADR-0155, ADR-0157, proposed).** Local runs: the serving window is read back as `ContextBudget/4 + MaxTokens`; the prompt is estimated at the learned characters-per-token (nominal 4.0 when none is learned). Under 1,024 tokens of room the turn is refused with `ErrPromptTooLarge` and the run ends at once (never a sieve retry); under `MaxTokens` of room this request's `max_tokens` and think budget are lowered. Cloud runs are not guarded yet. `ReasoningBudgetExceeded` allows 1.25 × the learned characters per token. `Request.Job` (`script`, `panel`, `create`) is fixed for a run: `jobDeferred` sends every tool outside the job's set (`toolpolicy.Job.Whole`) as a stub, on local and cloud alike, before the measured window deferral. Every exit of the schema decision logs `tool schema fit` with a `decision` name. Slash commands `/script`, `/panel`, `/create`, `/exit` set and clear the job; a capabilities-menu pick of a drafting tool sets it too.
 - **1.24 (2026-12-20)** — **A run that may stub schemas keeps one tool result of room, and an empty turn cut by `length` is an overflow, not a format failure (ADR-0155).** The room the stubs and the memory cap leave for the conversation is `conversationRoom`: the 4% share, and on a run that may stub (local assistant chat, native tools, not the 8k core list) on the smallest full-tool window (16,384 tokens, `toolpolicy.AtSmallestFullWindow`) at least `resultCapCeiling` (12,000 characters); every other run and every larger window keeps the share and an unchanged request. A turn that ends on `length` with no text and no call, on a request still over its limit, returns `errTurnOutOfRoom` to the context-size recovery instead of the XML retry. The XML retry is not sent when its request (the full tool manual) is over the limit, and an XML retry the server rejects as too large becomes the stuck signal: it never falls back non-streaming and never reaches `shrinkToReportedWindow`, which would size the native history from the XML request's counts. When the head and the tools alone are over the limit the run ends with `ErrPromptTooLarge` (`fixedPartFillsLimit`), since no sieve can make room.
@@ -255,14 +256,15 @@ The agent loop (`assistant/agent.go`) executes multi-turn tool-augmented convers
   `Agent.fitToolsToWindow` when the run is built, never mid-run). Automations, runs with an allow list (helpers) and
   cloud runs are never trimmed. The admin model view carries `small_window` from the same rule.
   `TestFirstChatRequest_FitsAnEightKWindow` pins a General chat's first request under an 8k window's limit.
-- **Tool schemas that do not fit a local window are sent as stubs** (ADR-0155, proposed): on a local assistant chat with native tools, not on the
+- **Tool schemas that do not fit a known window are sent as stubs** (ADR-0155, proposed): on an assistant chat with native tools, on a local model or a
+  cloud model whose window its provider publishes, not on the
   small-window core list, whose head system message, memory floor and full tool schemas leave less than the conversation's room
   (`conversationRoom`: the 4% share `hotMemoryConversationShare`, raised on the 16,384-token window to one tool result at its ceiling,
   `resultCapCeiling`; the memory cap leaves the same room) of the request limit, every tool outside the core (`toolpolicy.KeptOnSmallWindow`) is sent with its first
   description sentence and its property names with their types only (`Agent.fitSchemasToWindow`, `tool_defer.go`), decided once per run so the
   request stays byte-identical every turn. All tools stay on the wire and callable. Only the wire list is stubbed (`wireTools`, used by
-  `prepareTurnRequest` and `measureRequest`); validation, the tool manual and the plan prompt read the full list. Below the trigger, on a cloud run,
-  an automation or the XML path nothing changes.
+  `prepareTurnRequest` and `measureRequest`); validation, the tool manual and the plan prompt read the full list. When every stub together does not
+  fit, stubs are tightened (`tightStub`). Below the trigger, on a cloud model whose window is not known, an automation or the XML path nothing changes.
 - **An empty turn cut by `length` on an over-limit request is an overflow** (1.24): `handleEmptyStream` returns `errTurnOutOfRoom` (a
   context-size error without server counts, so the sieves run) instead of retrying in XML mode. The XML retry is skipped (stuck signal for the nag
   recovery) when its request is over the limit (`xmlRetryFits`), and a size rejection of the XML retry becomes the stuck signal too

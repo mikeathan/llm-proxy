@@ -53,6 +53,7 @@ var contextOverflowMarkers = []string{
 	"n_ctx",
 	"prompt is too long",
 	"input token count",
+	"exceed context limit",
 	"reduce the length",
 	"ctx_size",
 }
@@ -69,6 +70,13 @@ func IsContextOverflowBody(body string) bool {
 	}
 	return false
 }
+
+// requestedOutput is the part of a "you requested N tokens" count that is the answer's allowance and not the prompt: OpenAI's "4096 in the completion",
+// OpenRouter's "4096 in the output". Left in, the prompt would read that much bigger than it was and the history be cut for nothing.
+var requestedOutput = regexp.MustCompile(`(?i)(\d+) in the (?:completion|output)`)
+
+// inputPlusOutput is Anthropic's wording when the prompt fits and the answer's allowance does not: "188240 + 21333 > 200000", prompt then output.
+var inputPlusOutput = regexp.MustCompile(`(?i)exceed context limit: (\d+) \+ (\d+) > (\d+)`)
 
 // contextOverflowCounts reads (prompt, window) from prose: the OpenAI / OpenRouter, Anthropic and
 // Gemini phrasings; each pattern says which of its two captures is which.
@@ -106,6 +114,16 @@ func ParseContextOverflowError(body string) *ContextOverflowError {
 			return &ContextOverflowError{PromptTokens: f.NPromptTokens, WindowTokens: f.NCtx}
 		}
 	}
+	return overflowFromProse(body)
+}
+
+// overflowFromProse reads the counts out of a rejection's sentence; the zero counts when it gives none.
+func overflowFromProse(body string) *ContextOverflowError {
+	if m := inputPlusOutput.FindStringSubmatch(body); m != nil {
+		prompt, _ := strconv.Atoi(m[1])
+		window, _ := strconv.Atoi(m[3])
+		return &ContextOverflowError{PromptTokens: prompt, WindowTokens: window}
+	}
 	for _, p := range contextOverflowCounts {
 		m := p.re.FindStringSubmatch(body)
 		if len(m) != 3 {
@@ -114,6 +132,11 @@ func ParseContextOverflowError(body string) *ContextOverflowError {
 		first, _ := strconv.Atoi(m[1])
 		second, _ := strconv.Atoi(m[2])
 		if p.windowFirst {
+			if out := requestedOutput.FindStringSubmatch(body); out != nil {
+				if n, _ := strconv.Atoi(out[1]); n < second {
+					second -= n
+				}
+			}
 			return &ContextOverflowError{PromptTokens: second, WindowTokens: first}
 		}
 		return &ContextOverflowError{PromptTokens: first, WindowTokens: second}

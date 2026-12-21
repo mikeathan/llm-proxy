@@ -1,0 +1,664 @@
+[
+  {
+    "name": "propose_panel",
+    "title": "Propose a panel",
+    "source": "panels",
+    "description": "Draft a dashboard panel from the owner's MCP tools, HTTP sources and the weather tool (no other tool; never look up the owner's place). First call each tool with the piece's arguments to see its answer. A piece names one tool, its fixed arguments (an HTTP source takes {\"read\": one of its reads}) and paths into the JSON answer: keys joined by dots, [n] for a position, [*] for every item. number, status and text read path (a number over a list shows how many it has); list, table and chart read a list at path and, in each item, label and value, columns, or x and value. The draft is run once; a piece that shows nothing comes back to fix. The owner previews and adds the card; nothing is saved. To change a saved panel, pass its id in replaces. A panel may also have up to 4 buttons (actions), each one MCP tool with fixed arguments and up to 2 inputs typed at the press; a button runs only when the owner presses it with the passphrase.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "title",
+        "pieces"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "the panel's title, at most 60 characters"
+        },
+        "replaces": {
+          "type": "string",
+          "description": "the id of a saved panel this draft replaces"
+        },
+        "every": {
+          "type": "integer",
+          "description": "seconds between refreshes, 30 to 86400; default 60"
+        },
+        "pieces": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "title",
+              "tool"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "number",
+                  "status",
+                  "text",
+                  "list",
+                  "table",
+                  "chart",
+                  "image"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string",
+                "description": "the name of an HTTP source tool, or of an MCP tool whose server is set to Allow (a panel never asks before a call)"
+              },
+              "args": {
+                "type": "object",
+                "description": "the arguments the tool is always called with"
+              },
+              "path": {
+                "type": "string",
+                "description": "where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"
+              },
+              "unit": {
+                "type": "string"
+              },
+              "good": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "status: the values that mean OK"
+              },
+              "label": {
+                "type": "string",
+                "description": "list: the path of each item's label"
+              },
+              "value": {
+                "type": "string",
+                "description": "list and chart: the path of each item's value"
+              },
+              "x": {
+                "type": "string",
+                "description": "chart: the path of each point's time or label"
+              },
+              "time": {
+                "type": "string",
+                "description": "the path of the reading's own time in the answer"
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "path"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 4,
+          "description": "buttons the owner may press",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "tool"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "description": "at most 30 characters, saying what the button does"
+              },
+              "tool": {
+                "type": "string",
+                "description": "an MCP tool (any trust: the owner confirms each press)"
+              },
+              "args": {
+                "type": "object",
+                "description": "the arguments it is always called with"
+              },
+              "inputs": {
+                "type": "array",
+                "maxItems": 2,
+                "description": "arguments the owner types when pressing; never fill them in",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "label",
+                    "kind"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "an argument of the tool"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "number"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "propose_board",
+    "title": "Propose a board",
+    "source": "panels",
+    "description": "Draft a dashboard board of several panels at once: sections (rows), each holding 1 to 3 panels side by side, at most 6 panels in all. Each panel is written as propose_panel writes one (same pieces, same checks, no buttons): call each tool first to see its answer. Every panel is run once; one that shows nothing comes back to fix. The owner adds the board; nothing is saved. For one panel use propose_panel.",
+    "schema": {
+      "properties": {
+        "sections": {
+          "items": {
+            "properties": {
+              "panels": {
+                "items": {
+                  "properties": {
+                    "every": {
+                      "type": "integer",
+                      "description": "seconds between refreshes, 30 to 86400; default 60"
+                    },
+                    "pieces": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "title",
+                          "tool"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "number",
+                              "status",
+                              "text",
+                              "list",
+                              "table",
+                              "chart",
+                              "image"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "tool": {
+                            "type": "string",
+                            "description": "the name of an HTTP source tool, or of an MCP tool whose server is set to Allow (a panel never asks before a call)"
+                          },
+                          "args": {
+                            "type": "object",
+                            "description": "the arguments the tool is always called with"
+                          },
+                          "path": {
+                            "type": "string",
+                            "description": "where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "good": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "status: the values that mean OK"
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "list: the path of each item's label"
+                          },
+                          "value": {
+                            "type": "string",
+                            "description": "list and chart: the path of each item's value"
+                          },
+                          "x": {
+                            "type": "string",
+                            "description": "chart: the path of each point's time or label"
+                          },
+                          "time": {
+                            "type": "string",
+                            "description": "the path of the reading's own time in the answer"
+                          },
+                          "columns": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "label",
+                                "path"
+                              ],
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "the panel's title, at most 60 characters"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "pieces"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              },
+              "title": {
+                "description": "the row's heading; may be left out",
+                "type": "string"
+              }
+            },
+            "required": [
+              "panels"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+        },
+        "title": {
+          "description": "the board's name, at most 40 characters",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "sections"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "check_setup",
+    "title": "Check setup",
+    "source": "setup",
+    "description": "Check the owner's saved setup: their HTTP sources, dashboard panels and MCP servers. With no arguments it lists each with a status (ok, ready, degraded, failing, needs_picks, too_big, values_missing, moved, error, off, not_read_yet). With kind (source, panel or server) and name it shows one item: what it reads, why it is not ok, and the tool that drafts the fix. Read-only; it makes no call. Call it when the owner says something does not work, shows an error, an old value or a cut-off answer, or asks what they have set up. A source that is moved answered before and now gets a 404: the service probably renamed its paths, so draft the read again from its API description. Then say in one line what is wrong and draft the exact fix (propose_source or propose_panel). Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. A question a saved read already answers gets its answer, not a draft. Saved now: mcp home; source media.",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "source",
+            "panel",
+            "server"
+          ],
+          "description": "which kind of item to show; omit to list everything"
+        },
+        "name": {
+          "type": "string",
+          "description": "the name of a source or server, or the id of a panel"
+        },
+        "fresh": {
+          "type": "boolean",
+          "description": "panel only: read it now instead of showing the kept reading"
+        }
+      }
+    }
+  },
+  {
+    "name": "propose_source",
+    "title": "Propose an HTTP source",
+    "source": "sources",
+    "description": "Draft an HTTP source for the owner to set up: a service with one base address and named reads, each a GET path under it and optionally the values to pick out of its JSON answer (paths: keys joined by dots, [n] for a position, [*] for every item). Never put a key or token anywhere: the owner types it in the form. To add a read to a saved source, give its name, address and only the new reads. For a list, pick only the values the answer needs (list[*].field, and a total if any); a time or size number gets the unit the service sends (ticks, ms, s, min, h, d, B, KB…TB), never your conversion. The owner tests and saves the card; this tool saves and reads nothing. Not for weather: it is built in (the weather tool); never look the place up. Draft when the owner asks for a source or a read, or no saved read can answer. Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. A question a saved read already answers gets its answer, not a draft.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "name",
+        "url",
+        "reads"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "lower-case letters, digits and hyphens, such as jellyfin"
+        },
+        "about": {
+          "type": "string",
+          "description": "one line saying what it answers"
+        },
+        "url": {
+          "type": "string",
+          "description": "the base address, such as http://192.168.50.10:8096, with no path to a read and no query"
+        },
+        "auth_kind": {
+          "type": "string",
+          "enum": [
+            "none",
+            "bearer",
+            "basic",
+            "header",
+            "query"
+          ]
+        },
+        "auth_header": {
+          "type": "string",
+          "description": "the header's name when auth_kind is header, such as Authorization, or the query parameter's name when auth_kind is query, such as X-Plex-Token (use query only when the service takes its key in the address and no header); basic signs in with a user name and password the owner types"
+        },
+        "reads": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "path"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "description": "starts with /, such as /Items/Counts"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST"
+                ],
+                "description": "GET unless the service takes its question only in a body (GraphQL, a search); then POST with a body"
+              },
+              "body": {
+                "type": "string",
+                "description": "the fixed JSON body of a POST read, such as {\"query\":\"{ series { title } }\"}; never a key"
+              },
+              "about": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "path"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": "string",
+                      "description": "what the service sends the number in: ticks, ms, s, min, h, d for a time; B, KB, MB, GB, TB for a size"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "propose_watch",
+    "title": "Propose a watch",
+    "source": "watches",
+    "description": "Draft a value watch: a message when one number crosses a line. The number is an HTTP source's picked value (source, read, field = its path) or this computer (source \"@core\", read \"machine\", field cpu_percent, memory_percent or disks.system.used_percent, disks.system.free_gb, disks.home.used_percent). op is above, below, changes or moves (moves: value is a percent since the look before). value is in the field's base unit: bytes for sizes, seconds for times, percent as shown. every is seconds, 300 or more (default 900). The number is read once and shown on a card; it is not saved: the owner starts it.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "label",
+        "source",
+        "read",
+        "field",
+        "op"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "what the owner calls it, at most 60 characters"
+        },
+        "source": {
+          "type": "string"
+        },
+        "read": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "above",
+            "below",
+            "changes",
+            "moves"
+          ]
+        },
+        "value": {
+          "type": "number",
+          "description": "the line; not for changes"
+        },
+        "every": {
+          "type": "integer",
+          "description": "seconds between looks"
+        }
+      }
+    }
+  },
+  {
+    "name": "propose_script_source",
+    "title": "Build a script",
+    "source": "scripts",
+    "description": "Build a script that computes from JSON answers (sum, percent change, join, convert units, rank, group) so a panel can show a number, status, text, list, table or chart. Give the request in plain words; never write code: the core builds it from the answers' shape and takes a few minutes; the owner adds it from a card. For an MCP server give calls: read its guide, try the calls you need, then pass each (name, server, tool, args) with the fields you read; no saved read is needed. For a saved HTTP source give source and read. A script sees only the answers now: never an earlier answer, a history or a 'last two readings'; no internet, files or secrets. Picking values needs no script: use propose_panel. Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. A question a saved read already answers gets its answer, not a draft.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "request"
+      ],
+      "properties": {
+        "request": {
+          "type": "string",
+          "description": "what the owner wants computed, in their words, at most 600 characters"
+        },
+        "title": {
+          "type": "string",
+          "description": "a short name for the card, 2 to 5 words, saying what it shows"
+        },
+        "calls": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "description": "MCP tool calls the script reads, each made once now; give calls or source, not both",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "server",
+              "tool",
+              "fields"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "short key of this call's answer in the script's input: lower-case letters, digits, hyphens"
+              },
+              "server": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              },
+              "args": {
+                "type": "object",
+                "description": "every value the tool requires, taken from its guide"
+              },
+              "fields": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "description": "the values of the answer the request needs",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "path"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string",
+                      "description": "where the value is in the answer, e.g. data[0].values[0].value; for a list of named records write [key=name] (items[name=cpu].value) rather than a position, as a server may reorder it"
+                    },
+                    "unit": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "source": {
+          "type": "string",
+          "description": "a saved HTTP source's name (when giving no calls)"
+        },
+        "read": {
+          "type": "string",
+          "description": "the source's read; may be left out when it has one"
+        }
+      }
+    }
+  },
+  {
+    "name": "propose_mcp_read",
+    "title": "Draft an MCP read",
+    "source": "scripts",
+    "description": "Draft a saved read of an MCP server's tool so a script can be built over it: one tool with its arguments fixed, which the owner saves on a card. Call the server's guide tool first and use its exact device names, metric names and other values: never guess them, and never ask the owner for them. The draft is called once now; if the server refuses it, you are told why, and you correct the arguments and draft again. Nothing is saved until the owner presses Save. After it is saved, build the script with propose_script_source. Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. A question a saved read already answers gets its answer, not a draft.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "server",
+        "name",
+        "tool"
+      ],
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "the MCP server's name; it must be set to Allow"
+        },
+        "name": {
+          "type": "string",
+          "description": "the read's name: lower-case letters, digits and hyphens, starting with a letter"
+        },
+        "tool": {
+          "type": "string",
+          "description": "the server's tool the read calls"
+        },
+        "args": {
+          "type": "object",
+          "description": "the arguments the tool is always called with; every value the tool requires"
+        },
+        "about": {
+          "type": "string",
+          "description": "what the read answers, in a short sentence"
+        },
+        "fields": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "optional values to pick from the answer once you have seen it",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "path"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "description": "where the value is in the answer, e.g. data[0].values[0].value; for a list of named records write [key=name] (items[name=cpu].value) rather than a position, as a server may reorder it"
+              },
+              "unit": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "source__media",
+    "title": "media",
+    "source": "sources",
+    "description": "the media server's library and sessions. Reads the owner's HTTP source \"media\" at http://192.0.2.10:8096, sending the owner's saved sign-in with every read. When the owner asks this service for something none of the reads below answers, say which read is missing and draft it with propose_source. Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. A question a saved read already answers gets its answer, not a draft. Never reach this address another way, such as with fetch_url or the terminal. Pass \"read\", one of: counts (how many of each thing); sessions (who is watching now).",
+    "schema": {
+      "properties": {
+        "read": {
+          "description": "which of the owner's saved reads",
+          "enum": [
+            "counts",
+            "sessions"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "read"
+      ],
+      "type": "object"
+    }
+  }
+]

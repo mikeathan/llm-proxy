@@ -9,7 +9,7 @@ evidence: conv_20261221080653 (history, recording 20261221T080711Z_9fe25bc5088f1
 
 # Script builds over MCP tools, and room in the window: plan
 
-**Status: partial: Phases 0 (logging), 1 (local), 2 and 3 are merged (#501, #502, #503) and deployed (binary 9c10c016, 2026-12-21 16:43); Phase 4 (vertex runs) and the cloud guard remain. The "waits on D1 to D3" and "not committed" wording below is stale.**  See the handoff for the 2026-12-21 evening additions (refusal excerpt, repeat nag, three owner decisions). Written 2026-12-21 after two live failures of "Build a script over the list read of nodeherder that contains garden
+**Status: partial: Phases 0 (logging), 1 (local), 2 and 3 are merged (#501, #502, #503) and deployed (binary 9c10c016, 2026-12-21 16:43); the cloud guard is built (not deployed); Phase 4 (vertex runs) remains. The "waits on D1 to D3" and "not committed" wording below is stale.**  See the handoff for the 2026-12-21 evening additions (refusal excerpt, repeat nag, three owner decisions). Written 2026-12-21 after two live failures of "Build a script over the list read of nodeherder that contains garden
 temperature, attic room leak sensor and weather alert integration" (Qwen3.6 35B A3B, local, 16,384-token window). The full
 evidence, code map, designs, test lists and ADR drafts are in the companion:
 [`mcp-script-builds-and-tool-room-design.md`](mcp-script-builds-and-tool-room-design.md). **Read it before starting any phase.**
@@ -112,7 +112,7 @@ SPEC-001 (agent loop: room guard, job tool sets), SPEC-008 (scripts over MCP cal
   `docs/learnings/agent-loop.md`.
 - **Phase 1, items 1 to 3 for local runs:** `turn_room.go` (refusal under 1,024 tokens of room, lowered `max_tokens` and think budget otherwise),
   `TokenRatios.Observed`, the corrected `ReasoningBudgetExceeded`. Tests: `turn_room_test.go`, `tool_defer_test.go`, `token_ratios_test.go`.
-  Not built: the cloud guard (needs the model's context length from metadata in the run's config); replay of the recorded 08:07 run.
+  Cloud guard: built 2026-12-21 evening (`AgentOptions.WindowTokens`, ADR-0155 amendment). Not built: replay of the recorded 08:07 run.
 
 - **Phase 2 (D1 option (a) confirmed by the owner 2026-12-21: the model finds the arguments; the owner never types parameter names):** `stacks/agents/script_calls.go`, `scripts.go`, route `POST /admin/api/scripts/with-calls` (step-up), `models.ScriptCallSetting`, capabilities `scriptable`, card in `ScriptDraftCard.vue`. ADR-0156 filed as proposed.
 - **Phase 3 (D2 by job, D3 slash command or menu pick, no router):** `toolpolicy/job.go`, `Agent.SetJob`/`jobDeferred`, `Request.Job`, `commands/jobs.go` (`/script`, `/panel`, `/create`, `/exit`), frontend job indicator, Exit button and a deterministic suggestion hint. ADR-0157 filed as proposed.

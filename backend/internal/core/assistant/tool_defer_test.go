@@ -442,7 +442,7 @@ func TestFitSchemasToWindow_LogsTheDecisionItReached(t *testing.T) {
 	}{
 		{"deferred", 49152, func(*Agent) {}},
 		{"fits", 400000, func(*Agent) {}},
-		{"not_local", 49152, func(a *Agent) { a.config.WorkloadClass = models.WorkloadCloud }},
+		{"no_window", 49152, func(a *Agent) { a.config.WorkloadClass = models.WorkloadCloud }},
 		{"not_chat", 49152, func(a *Agent) { a.config.Channel = ChannelAutomation }},
 		{"small_window", 49152, func(a *Agent) { a.smallWindow = true }},
 		{"not_native", 49152, func(a *Agent) { a.config.UseNativeTools = false }},

@@ -1,6 +1,7 @@
 package toolpolicy
 
 import (
+	"slices"
 	"testing"
 
 	"llm-proxy/internal/core/proxy"
@@ -117,5 +118,18 @@ func TestNamedServers_AreTheOnesTheMessageNamesCaseInsensitively(t *testing.T) {
 	}
 	if got := NamedServers("build me something", tools); len(got) != 0 {
 		t.Fatalf("no server named: %v", got)
+	}
+}
+
+// The owner typed "nodeherde" and the server's tools travelled as stubs: the run was about a server it could no longer read the arguments of.
+func TestNamedServers_AllowsOneWrongLetterInALongName(t *testing.T) {
+	tools := []proxy.Tool{toolNamed("mcp__nodeherder__query_device"), toolNamed("mcp__hue__lights")}
+	for message, want := range map[string][]string{
+		"list values from nodeherder": {"nodeherder"}, "a script over nodeherde, please": {"nodeherder"}, "from NodeHerdr": {"nodeherder"},
+		"from nodehrdr": nil, "a huge list": nil, "the hue lights": {"hue"}, "the sue lights": nil, "": nil,
+	} {
+		if got := NamedServers(message, tools); !slices.Equal(got, want) {
+			t.Errorf("%q names %v, want %v", message, got, want)
+		}
 	}
 }

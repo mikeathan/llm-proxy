@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"llm-proxy/internal/core/scriptsource"
+	"llm-proxy/models"
 )
 
 // Bounds of the service.
@@ -204,6 +205,8 @@ type build struct {
 	input  json.RawMessage
 	// hint is what the owner wrote about the read the data comes from, so the builder knows where a value lives.
 	hint string
+	// model is the model of the chat that asked for the build, "" when it named none.
+	model string
 	// fields are the values the script is built to read, which a passing first dry run is checked against.
 	fields []Field
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
@@ -250,6 +253,8 @@ type Request struct {
 	Hint   string
 	Input  json.RawMessage
 	Fields []Field
+	// Model is the model of the chat that asked, "" for the owner's chosen one. Ask and Admit read it from their context (models.GetModelOverride).
+	Model string
 }
 
 // StartWith begins a build and returns its id at once. ErrInvalid for a request, input or fields out of bounds; ErrBusy while another build runs.
@@ -274,7 +279,7 @@ func (s *Service) StartWith(r Request) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	now := s.cfg.Now()
-	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields}
+	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, model: r.Model}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
@@ -314,6 +319,7 @@ func (b *build) running() bool { return b.view.State == StateWaiting || b.view.S
 
 func (s *Service) work(ctx context.Context, b *build) (View, Failure) {
 	request, input := b.view.Request, b.input
+	ctx = models.WithModelOverride(ctx, b.model)
 	if s.cfg.Admit != nil {
 		runCtx, release, err := s.cfg.Admit(ctx)
 		if err != nil {
@@ -339,6 +345,7 @@ func (s *Service) work(ctx context.Context, b *build) (View, Failure) {
 	s.setStage(b, StageAsking)
 	ctx, stop := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer stop()
+	ctx = models.WithModelOverride(ctx, b.model) // again: the lane's context is its own and does not carry it
 	ctx = WithProgress(ctx, func(u Update) { s.progress(b, u) })
 	view, failure := s.compose(ctx, b, request, b.hint, input)
 	if failure != "" && failure != FailureNoModel && ctx.Err() != nil {

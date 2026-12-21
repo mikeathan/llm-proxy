@@ -47,5 +47,9 @@ consent-gated tools and a source nobody named. A stub of a consent-gated tool ke
 say when it fails (`toolpolicy.ConsentNote`, read from the tool's own description; a description whose rule is not found keeps the tool whole). The
 window pass exempts tier 0 only. Owner approval 2026-12-21: stub consent-gated tools with their rule kept (D2).
 
+## Amendment 2026-12-21: a server or source is named with one letter wrong too
+`NamedServers` and `NamedSources` accept a word one edit from a name of six letters or more ("nodeherde"). A wrong match only sends a few tools whole; a
+missed one took the argument shapes from the server the run was about.
+
 ## Links
 - `docs/PLANS/cross-cutting/mcp-script-builds-and-tool-room-design.md` §4.3; ADR-0107, ADR-0153, ADR-0155.

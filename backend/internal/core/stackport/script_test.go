@@ -14,6 +14,7 @@ import (
 	"llm-proxy/internal/core/scriptbuild"
 	"llm-proxy/internal/core/scriptsource"
 	"llm-proxy/internal/platform/scriptrun"
+	"llm-proxy/models"
 )
 
 type scriptFake struct {
@@ -166,6 +167,35 @@ func TestScriptBuildEndToEndThroughThePort(t *testing.T) {
 	}
 	if _, err := s.TakeBuild(context.Background(), id); stacksdk.CodeOf(err) != stacksdk.CodeNotFound {
 		t.Fatalf("a second take: %v", err)
+	}
+}
+
+// The build is asked of the chat's own model, whose name the run's context carries. The build outlives that context and the lane's own replaces it, so the
+// name must reach the call through both.
+func TestScriptBuildIsAskedOfTheChatsModel(t *testing.T) {
+	admitted, asked := make(chan string, 1), make(chan string, 1)
+	b := scriptbuild.New(scriptbuild.Config{
+		Admit: func(ctx context.Context) (context.Context, func(), error) {
+			admitted <- models.GetModelOverride(ctx)
+			return context.Background(), func() {}, nil
+		},
+		Ask: func(ctx context.Context, _, _ string) (string, error) {
+			asked <- models.GetModelOverride(ctx)
+			return "```python\nprint(1)\n```", nil
+		},
+		Runner: &scriptFake{res: scriptrun.Result{Stdout: []byte(`{"n":1}`)}},
+	})
+	t.Cleanup(b.Close)
+	s := NewScript(&scriptFake{}, 2).WithBuilder(b)
+	ctx, cancel := context.WithCancel(models.WithModelOverride(context.Background(), "chat-model"))
+	id, err := s.StartBuild(ctx, stacksdk.ScriptBuildRequest{Request: "count them", Input: json.RawMessage(`{"a":1}`)})
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitBuild(t, s, id, "ready")
+	if a, q := <-admitted, <-asked; a != "chat-model" || q != "chat-model" {
+		t.Errorf("admitted for %q and asked of %q, want the chat's model for both", a, q)
 	}
 }
 

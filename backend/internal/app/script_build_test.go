@@ -8,6 +8,8 @@ import (
 
 	"llm-proxy/internal/core/runlane"
 	"llm-proxy/internal/core/scriptbuild"
+	"llm-proxy/internal/testing/mocks"
+	"llm-proxy/models"
 )
 
 // With no model chosen (or no client at all) a build says so, in the build's own error, so the card can send the owner to the Models page.
@@ -15,6 +17,17 @@ func TestScriptBuildAskReportsNoModel(t *testing.T) {
 	s := &AppServices{}
 	if _, err := s.scriptBuildAsk(context.Background(), "system", "user"); !errors.Is(err, scriptbuild.ErrNoModel) {
 		t.Fatalf("err = %v, want ErrNoModel", err)
+	}
+}
+
+// conv_20261221214235: the chat ran on one local model and the build on the assistant's other one, so the first was unloaded for the build. The chat's
+// model builds, on this computer or in the cloud; a chat that named none, or one that has left the catalogue, falls to the owner's assistant model.
+func TestScriptBuildModel_IsTheChatsOwn(t *testing.T) {
+	s := &AppServices{Runtime: &mocks.MockManager{ListModelsFunc: func() []models.ModelConfig { return []models.ModelConfig{{Name: "chat-model"}} }}}
+	for name, want := range map[string]string{"chat-model": "chat-model", "": "", "gone": ""} {
+		if got := s.scriptBuildModel(models.WithModelOverride(context.Background(), name)); got != want {
+			t.Errorf("chat model %q: builds with %q, want %q", name, got, want)
+		}
 	}
 }
 

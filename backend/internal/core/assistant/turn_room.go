@@ -25,11 +25,14 @@ const (
 	reasoningCharsMargin = 1.25
 )
 
-// localWindowTokens is the serving window a local run was sized for, read back from its budget: the local budget math is
-// ContextBudget = (window − MaxTokens) × LocalCharsPerToken. 0 when the run is not local or has no budget, so no guard applies
-// (a cloud budget is a cost allowance, not a window).
-func (a *Agent) localWindowTokens() int {
-	if !a.isLocalWorkload() || a.config.ContextBudget <= 0 || a.config.MaxTokens <= 0 {
+// windowTokens is the window the run's model has. A local run's is the serving window it was sized for, read back from its budget: the
+// local budget math is ContextBudget = (window − MaxTokens) × LocalCharsPerToken. A cloud run's is the one its provider publishes (its
+// budget is a cost allowance, not a window). 0 when it is not known, so no guard applies.
+func (a *Agent) windowTokens() int {
+	if !a.isLocalWorkload() {
+		return a.config.WindowTokens
+	}
+	if a.config.ContextBudget <= 0 || a.config.MaxTokens <= 0 {
 		return 0
 	}
 	return int(float64(a.config.ContextBudget)/orchestrator.LocalCharsPerToken) + a.config.MaxTokens
@@ -50,14 +53,19 @@ func (a *Agent) estimatePromptTokens(chars int) int {
 
 // fitTurnOutput sets this turn's output cap from the room the prepared request leaves and returns ErrPromptTooLarge when the room
 // is under the minimum. The cap lives on the agent for the one turn (executeTurn clears it): the agent's own settings do not change.
+// Only a local run is refused: its window is what its server serves. A cloud window is what a catalogue says, so a request that looks too
+// big still goes, and the provider's own rejection, which carries its counts, is what the run recovers from (shrinkToReportedWindow).
 func (a *Agent) fitTurnOutput(size requestSize) error {
 	a.turnCap.Store(0)
-	window := a.localWindowTokens()
+	window := a.windowTokens()
 	if window <= 0 {
 		return nil
 	}
-	room := window - a.estimatePromptTokens(size.chars)
+	room := window - a.estimatePromptTokens(size.full)
 	if need := min(minTurnOutputTokens, a.config.MaxTokens); room < need {
+		if !a.isLocalWorkload() {
+			return nil
+		}
 		return fmt.Errorf("%w: this request needs about %d tokens of the model's %d-token window, leaving %d for the answer (at least %d are needed), and the system prompt and tools cannot be cut to make room",
 			models.ErrPromptTooLarge, window-room, window, max(room, 0), need)
 	}
@@ -96,7 +104,7 @@ func (a *Agent) requestReasoningBudget() int {
 // ratio and stubs what it needs to. A model never measured is not refused: its limit is the pessimistic default, so "does not fit" may be the
 // estimate, not the window.
 func (a *Agent) blindTurn() error {
-	if !a.sieveShort.Load() || !a.defersSchemas() || a.deps.Orchestrator == nil {
+	if !a.sieveShort.Load() || !a.isLocalWorkload() || !a.defersSchemas() || a.deps.Orchestrator == nil {
 		return nil
 	}
 	if _, measured := a.deps.Orchestrator.Ratios.Observed(a.config.ModelName); !measured {

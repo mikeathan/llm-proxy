@@ -163,3 +163,11 @@ A live build (`conv_20261221214235`) printed `[5.5, false, "none"]`: drawable, s
 
 Rejected: labelling the values of a bare list by matching them to the declared fields when the panel is drafted. A sorted or filtered list changes its
 order later, and the saved panel would then show a value under another's name.
+
+## Amendment 2026-12-21: the chat's model writes the script
+Replaces "Which model builds" above. `SelectModels` was chosen so no model is swapped, but a chat may run on another model than the assistant's: the build of
+`conv_20261221214235` unloaded the chat's model, loaded the other for 30 s, waited for 7,174 tokens of it, and left the next message to swap back.
+The build is now asked of the model of the chat that asked (the run's context names it, `scriptBuildModel`), and of the owner's assistant model when the
+chat named none or its model has left the catalogue. Both are the owner's choice; a cloud chat builds in the cloud, with no lane to wait for, and still sends
+only the request and the data's shape. Cost: a chat on a model the D0 eval never measured builds with it; the dry run and the one repair are the guard.
+A reply whose reasoning ends in a `</think>` with no opening tag is read after it, so a draft script in the reasoning is never the one that runs.

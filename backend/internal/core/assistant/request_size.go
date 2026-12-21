@@ -30,15 +30,17 @@ const newestResultReserveChars = 4000
 
 // requestSize is one prepared request measured against what the model may take, in characters.
 type requestSize struct {
-	chars   int // the whole request: its messages and, for a local native-tools request, the tool schemas
+	chars   int // what limit is stated on: the messages and, for a local native-tools request, the tool schemas
 	history int // the conversation's own messages, before the prompt is enriched
 	limit   int // what the request may carry; 0 means no limit is known
+	full    int // the whole request on any provider: its messages and its tool schemas
+	held    int // the part of a cloud history allowance that the model's published window has no room for; 0 on every other run
 }
 
-func (s requestSize) over() bool { return s.limit > 0 && s.chars > s.limit }
+func (s requestSize) over() bool { return s.limit > 0 && s.chars+s.held > s.limit }
 
-// overhead is what the request carries beyond the conversation: the system prompt's additions and the tool schemas.
-func (s requestSize) overhead() int { return max(s.chars-s.history, 0) }
+// overhead is what the limit must cover beyond the conversation: the system prompt's additions, the tool schemas and what a cloud window holds back.
+func (s requestSize) overhead() int { return max(s.chars-s.history, 0) + s.held }
 
 func (a *Agent) isLocalWorkload() bool { return a.config.WorkloadClass == models.WorkloadLocal }
 
@@ -66,11 +68,7 @@ func (a *Agent) requestLimit() int {
 	if budget <= 0 || !a.isLocalWorkload() {
 		return max(budget, 0)
 	}
-	var ratios *orchestrator.TokenRatios
-	if a.deps.Orchestrator != nil {
-		ratios = a.deps.Orchestrator.Ratios
-	}
-	return int(math.Round(float64(budget) * ratios.CharsPerToken(a.config.ModelName) / orchestrator.LocalCharsPerToken))
+	return int(math.Round(float64(budget) * a.tokenRatios().CharsPerToken(a.config.ModelName) / orchestrator.LocalCharsPerToken))
 }
 
 // stubLimit is the request limit the decision to stub tool schemas measures against: the same as requestLimit, at the ratio the model has measured
@@ -78,21 +76,48 @@ func (a *Agent) requestLimit() int {
 // with every reply, so a decision on it could flip between two messages of one chat, change the tools field and make the model server read the whole
 // prompt again (44 s for 14k tokens on vertex); frozen, the set depends on the tool list, the head, the job and the chat alone. A model never measured
 // is judged at the default, which errs towards pruning. The sieve and the output room keep the live ratio, where a real measurement is the point.
+//
+// It is what the window leaves after the output cap on every provider: a cloud model's budget is a cost allowance, so there it is read from the
+// published window, and is 0 when none is known.
 func (a *Agent) stubLimit() int {
-	budget := a.config.ContextBudget
-	if budget <= 0 || !a.isLocalWorkload() {
-		return max(budget, 0)
+	room := a.promptRoomTokens()
+	if room <= 0 {
+		return 0
 	}
-	var ratios *orchestrator.TokenRatios
-	if a.deps.Orchestrator != nil {
-		ratios = a.deps.Orchestrator.Ratios
+	return int(math.Round(room * a.tokenRatios().StubRatio(a.config.ConversationID, a.config.ModelName)))
+}
+
+// promptRoomTokens is the tokens a prompt may take: the window less the output cap. 0 when the run's window is not known.
+func (a *Agent) promptRoomTokens() float64 {
+	if a.isLocalWorkload() {
+		return float64(max(a.config.ContextBudget, 0)) / orchestrator.LocalCharsPerToken
 	}
-	return int(math.Round(float64(budget) * ratios.StubRatio(a.config.ConversationID, a.config.ModelName) / orchestrator.LocalCharsPerToken))
+	return float64(max(a.config.WindowTokens-a.config.MaxTokens, 0))
+}
+
+// tokenRatios is the store of measured ratios; nil (a valid store that knows nothing) without an orchestrator.
+func (a *Agent) tokenRatios() *orchestrator.TokenRatios {
+	if a.deps.Orchestrator == nil {
+		return nil
+	}
+	return a.deps.Orchestrator.Ratios
+}
+
+// heldByWindow is how much of a cloud run's history allowance its published window has no room for once the tools are counted. The allowance is stated on
+// the messages alone, so on a small window (16k, 32k) it could promise the history room the tool schemas already take. 0 on a local run, whose limit is
+// the window already, and when no window is known.
+func (a *Agent) heldByWindow(allowance, tools int) int {
+	room := a.promptRoomTokens()
+	if a.isLocalWorkload() || room <= 0 {
+		return 0
+	}
+	return max(allowance-int(room*a.tokenRatios().CharsPerToken(a.config.ModelName))+tools, 0)
 }
 
 // measureRequest sizes the request a turn would send for history: the prepared messages plus, when the model takes its
 // tools natively, their schemas, which travel in the tools field and are rendered into the prompt by the server. A cloud
-// request is measured by its messages alone, the basis its allowance is stated on.
+// request is measured by its messages alone, the basis its allowance is stated on; its whole size is in full, and what its
+// window cannot give of the allowance in held.
 func (a *Agent) measureRequest(history []proxy.Message, tools []proxy.Tool) requestSize {
 	if a.config.ContextBudget <= 0 {
 		return requestSize{}
@@ -103,9 +128,12 @@ func (a *Agent) measureRequest(history []proxy.Message, tools []proxy.Tool) requ
 	}
 	prepared, _ := a.prepareMessagesForTurn(history, tools, llmTools)
 	size := requestSize{chars: historyMessagesChars(prepared), history: historyMessagesChars(history), limit: a.requestLimit()}
+	schemas := toolSchemaChars(llmTools)
+	size.full = size.chars + schemas
 	if a.isLocalWorkload() {
-		size.chars += toolSchemaChars(llmTools)
+		size.chars = size.full
 	}
+	size.held = a.heldByWindow(size.limit, schemas)
 	return size
 }
 
@@ -135,7 +163,7 @@ func toolSchemaChars(tools []proxy.Tool) int {
 	return len(b)
 }
 
-// sendStream and sendChat are the one place a request leaves the agent: a local request's size is noted on the way out
+// sendStream and sendChat are the one place a request leaves the agent: the request's size is noted on the way out
 // so the server's count of it can be matched to it when it comes back.
 func (a *Agent) sendStream(ctx context.Context, req proxy.ChatRequest) (<-chan *proxy.ChatResponse, error) {
 	req.Messages = replayableMessages(req.Messages)
@@ -152,9 +180,7 @@ func (a *Agent) sendChat(ctx context.Context, req proxy.ChatRequest) (*proxy.Cha
 func (a *Agent) noteSent(req proxy.ChatRequest) {
 	a.sentNewChat.Store(startsChat(req.Messages))
 	a.sentAt.Store(time.Now().UnixNano())
-	if a.isLocalWorkload() {
-		a.sentChars.Store(int64(sentRequestChars(req)))
-	}
+	a.sentChars.Store(int64(sentRequestChars(req)))
 }
 
 // sentTime is when the last request left; the zero time when none did.
@@ -222,9 +248,9 @@ func (a *Agent) recordUsageTimed(ctx context.Context, reported *proxy.TokenUsage
 }
 
 // learnTokenRatio teaches the orchestrator how many characters of this model's requests cost one token, from the
-// server's own count of a request of sentChars characters. Only a local model is measured: its budget is a window.
+// server's own count of a request of sentChars characters. Only a model whose window is known is measured: nothing else reads the ratio.
 func (a *Agent) learnTokenRatio(sentChars int, usage *proxy.TokenUsage) {
-	if usage == nil || !a.isLocalWorkload() || a.deps.Orchestrator == nil {
+	if usage == nil || a.deps.Orchestrator == nil || (!a.isLocalWorkload() && a.config.WindowTokens <= 0) {
 		return
 	}
 	a.deps.Orchestrator.Ratios.Observe(a.config.ModelName, sentChars, usage.PromptTokens)
@@ -304,18 +330,21 @@ func cutText(s string, want, floor int) string {
 	return truncateLongContent(s, limit)
 }
 
-// shrinkToReportedWindow answers a local model's typed overflow rejection. The server said how many tokens the request
+// shrinkToReportedWindow answers a typed overflow rejection, from a local server or a cloud provider. The server said how many tokens the request
 // was and how many its window holds, and the agent knows how many characters it sent, so the target is exact: the sent
 // size scaled to the window less the output reserve, less what the request carries beyond the conversation. The
-// rejection also teaches the model's token ratio. handled is false when the rejection carries no counts or the model
-// is not local, and the caller then uses the fixed-tail sieves. When the part that cannot be cut already fills the
+// rejection also teaches the model's token ratio. handled is false when the rejection carries no counts, and the caller
+// then uses the fixed-tail sieves. When the part that cannot be cut already fills the
 // window the run ends with ErrPromptTooLarge: retrying could only be rejected again.
 func (s *runSession) shrinkToReportedWindow(cause error) (handled bool, err error) {
 	var overflow *providers.ContextOverflowError
 	a := s.agent
 	sent := int(a.sentChars.Load())
-	if !errors.As(cause, &overflow) || overflow.PromptTokens <= 0 || overflow.WindowTokens <= 0 || sent <= 0 || !a.isLocalWorkload() {
+	if !errors.As(cause, &overflow) || overflow.PromptTokens <= 0 || overflow.WindowTokens <= 0 || sent <= 0 {
 		return false, nil
+	}
+	if !a.isLocalWorkload() {
+		a.config.WindowTokens = overflow.WindowTokens // what the provider enforces beats what it published, and is a window where none was known
 	}
 	a.learnTokenRatio(sent, &proxy.TokenUsage{PromptTokens: overflow.PromptTokens})
 	reserve := min(a.config.MaxTokens, overflow.WindowTokens/2)
