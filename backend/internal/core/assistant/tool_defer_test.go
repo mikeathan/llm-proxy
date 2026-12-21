@@ -244,7 +244,7 @@ func TestFitSchemasToWindow_StubsOnlyAsMuchAsItTakes(t *testing.T) {
 	limit := a.requestLimit()
 	// A head that leaves the full list just over, and the list without the large tool's saving just inside.
 	over := 300
-	headChars := limit - toolSchemaChars(tools) - hotMemoryMinChars - int(float64(limit)*hotMemoryConversationShare) + over
+	headChars := limit - toolSchemaChars(tools) - hotMemoryMinChars - a.conversationRoom(limit) + over
 	head := []proxy.Message{{Role: proxy.SystemRole, Content: strings.Repeat("s", headChars)}}
 	a.fitSchemasToWindow(head, tools)
 	if !a.deferred["mcp__a__large"] {
@@ -269,5 +269,116 @@ func TestFitSchemasToWindow_KeepsTheHintedToolWhole(t *testing.T) {
 	a.fitSchemasToWindow(head, tools)
 	if a.deferred["mcp__a__hinted"] || !a.deferred["mcp__a__other"] {
 		t.Fatalf("the hinted tool stays whole and the others are stubbed, got %v", a.deferred)
+	}
+}
+
+// roomWorkspace is a chat shaped like the recorded 16k failure (conv_20261220212749): a head system message, core tools that stay
+// whole, and a larger set of non-core tools with long descriptions. Sizes are scaled to the default 3.0 characters a token.
+func roomWorkspace(budget int) (*Agent, []proxy.Tool, []proxy.Message) {
+	var extra []proxy.Tool
+	for _, name := range []string{"mcp__n__one", "mcp__n__two", "mcp__n__three", "mcp__n__four", "mcp__n__five", "mcp__n__six", "mcp__n__seven", "mcp__n__eight"} {
+		extra = append(extra, fatTool(name, "a", "b", "c", "d", "e"))
+	}
+	a, tools := deferAgent(budget, append([]proxy.Tool{fatTool(models.ToolTerminalExecute, "command", "cwd", "timeout")}, extra...)...)
+	head := []proxy.Message{{Role: proxy.SystemRole, Content: strings.Repeat("s", 7000)}}
+	return a, tools, head
+}
+
+// On a window the schemas crowd, the stubs leave the conversation room for one tool result at its ceiling, not 4% of the limit:
+// with 4% the sieve cut every result of the recorded run to about 300 characters and the model thought until the window ran out.
+func TestFitSchemasToWindow_LeavesRoomForOneToolResult(t *testing.T) {
+	a, tools, head := roomWorkspace(49152)
+	if a.requestLimit()-a.fixedRequestChars(head, tools)-hotMemoryMinChars >= resultCapCeiling {
+		t.Fatal("test setup: the full schemas must crowd the window")
+	}
+	a.fitSchemasToWindow(head, tools)
+	room := a.requestLimit() - a.fixedRequestChars(head, tools) - hotMemoryMinChars
+	if room < resultCapCeiling {
+		t.Fatalf("the conversation keeps %d characters, less than one result at its ceiling (%d); deferred %v", room, resultCapCeiling, a.deferred)
+	}
+	if a.deferred[models.ToolTerminalExecute] || a.deferred[models.ToolFileRead] {
+		t.Fatalf("core tools stay whole, deferred %v", a.deferred)
+	}
+}
+
+// Memory is sized after the stubs, from the list they leave: it must not take back the room the stubs made.
+func TestFirstRequest_MemoryLeavesTheRoomTheStubsMade(t *testing.T) {
+	ctx := context.Background()
+	a, tools, head := roomWorkspace(49152)
+	a.runS = newRunSession(a, ctx, append(head, proxy.Message{Role: proxy.UserRole, Content: "build the script"}))
+	a.deferToolSchemas(ctx)
+	memory := strings.Repeat("m", a.elasticMemoryCap(ctx))
+	withMemory := []proxy.Message{{Role: proxy.SystemRole, Content: head[0].Content + memory}}
+	if room := a.requestLimit() - a.fixedRequestChars(withMemory, tools); room < resultCapCeiling {
+		t.Fatalf("with memory at its cap (%d) the conversation keeps %d characters, less than %d", len(memory), room, resultCapCeiling)
+	}
+}
+
+// Golden: the same workspace on a 32k window, and every run that may not stub (cloud, automation, the XML path, the 8k core list),
+// keeps the request it had before: nothing deferred, the very tool list, and memory at the 4% conversation share.
+func TestConversationRoom_OtherWindowsAndRunsAreUnchanged(t *testing.T) {
+	big, tools, head := roomWorkspace(87384) // what a 32,768-token window derives
+	big.fitSchemasToWindow(head, tools)
+	if len(big.deferred) != 0 {
+		t.Fatalf("a 32k window must defer nothing, got %v", big.deferred)
+	}
+	if got := big.wireTools(tools); &got[0] != &tools[0] {
+		t.Fatal("a 32k window must send the very list")
+	}
+	limit := big.requestLimit()
+	plain := hotMemoryCharBudget(87384, models.WorkloadLocal)
+	if got := elasticMemoryChars(plain, limit, big.fixedRequestChars(head, tools), big.conversationRoom(limit)); got != plain {
+		t.Fatalf("a 32k window keeps the memory cap %d, got %d", plain, got)
+	}
+	share := func(limit int) int { return int(float64(limit) * hotMemoryConversationShare) }
+	cases := map[string]func(*Agent){
+		"cloud":      func(a *Agent) { a.config.WorkloadClass = models.WorkloadCloud },
+		"automation": func(a *Agent) { a.config.Channel = ChannelAutomation },
+		"xml tools":  func(a *Agent) { a.config.UseNativeTools = false },
+		"small":      func(a *Agent) { a.smallWindow = true },
+	}
+	for name, set := range cases {
+		a, _, _ := roomWorkspace(49152)
+		set(a)
+		if got, want := a.conversationRoom(36864), share(36864); got != want {
+			t.Errorf("%s: the conversation room must stay the share %d, got %d", name, want, got)
+		}
+	}
+}
+
+// Golden at the recorded sizes: a 32k window at the default ratio with ~45k characters of schemas and a 6.5k head keeps the 4% room,
+// so neither the stubs nor the memory cap move (the 12,000-character floor would have cut memory from its cap to about 2.5k).
+func TestConversationRoom_A32kWindowAtTheRecordedSizesIsUnchanged(t *testing.T) {
+	var extra []proxy.Tool
+	for i := range 20 {
+		extra = append(extra, fatTool("mcp__n__t"+string(rune('a'+i)), "a", "b", "c", "d", "e"))
+	}
+	a, tools := deferAgent(87384, extra...) // what a 32,768-token window derives
+	head := []proxy.Message{{Role: proxy.SystemRole, Content: strings.Repeat("s", 6500)}}
+	limit := a.requestLimit()
+	fixed := a.fixedRequestChars(head, tools)
+	if fixed < 40000 || limit-fixed < hotMemoryMinChars+minConversationRoomChars-5000 {
+		t.Fatalf("test setup: fixed %d of limit %d should be the recorded workspace's size", fixed, limit)
+	}
+	share := int(float64(limit) * hotMemoryConversationShare)
+	a.fitSchemasToWindow(head, tools)
+	if len(a.deferred) != 0 {
+		t.Fatalf("a 32k window must defer nothing, got %v", a.deferred)
+	}
+	plain := hotMemoryCharBudget(87384, models.WorkloadLocal)
+	if got, want := elasticMemoryChars(plain, limit, fixed, a.conversationRoom(limit)), elasticMemoryChars(plain, limit, fixed, share); got != want {
+		t.Fatalf("a 32k window's memory cap must stay %d, got %d", want, got)
+	}
+}
+
+// The floor follows the serving window, not one budget: a 16k window with a smaller output cap (max_tokens 3000 derives a budget of
+// 53,536) keeps one result of room too.
+func TestConversationRoom_A16kWindowWithAnotherOutputCapKeepsTheFloor(t *testing.T) {
+	native := true
+	a := NewAgent(&MockClient{}, &MockProvider{}, &MockEngine{}, AgentOptions{
+		WorkloadClass: models.WorkloadLocal, ContextBudget: (16384 - 3000) * 4, MaxResponseTokens: 3000, UseNativeTools: &native,
+	})
+	if got := a.conversationRoom(a.requestLimit()); got < minConversationRoomChars {
+		t.Fatalf("a 16k window keeps one result of room whatever its output cap, got %d", got)
 	}
 }

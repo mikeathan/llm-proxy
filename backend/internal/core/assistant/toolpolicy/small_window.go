@@ -39,6 +39,17 @@ func IsSmallWindow(workload models.WorkloadClass, contextBudget int) bool {
 	return workload == models.WorkloadLocal && contextBudget > 0 && contextBudget < smallWindowBudget
 }
 
+// AtSmallestFullWindow reports whether a local run serves from a window no larger than the smallest one that keeps every tool
+// (MinFullToolWindow): the window where the full tool set leaves the conversation the least room. The window is read back from the
+// budget and the output cap the local policy derives it into (ContextBudget = (window - max_tokens) x LocalCharsPerToken), so the
+// answer does not depend on the output cap the model is configured with.
+func AtSmallestFullWindow(workload models.WorkloadClass, contextBudget, maxTokens int) bool {
+	if workload != models.WorkloadLocal || contextBudget <= 0 {
+		return false
+	}
+	return int(float64(contextBudget)/orchestrator.LocalCharsPerToken)+max(maxTokens, 0) <= smallWindowTokens
+}
+
 // droppedOnSmallWindow are tools of a kept category that a small-window run still leaves out. draft_setup: its schema alone would
 // push the first request of an 8192-token window over its limit, and drafting a schedule is not an everyday-core job for a model
 // on that window. top_processes: reading the process table is not an everyday-core job either, and its description took the

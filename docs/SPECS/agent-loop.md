@@ -1,9 +1,9 @@
 ---
 id: SPEC-001
 title: Agent Loop
-version: "1.22"
+version: "1.24"
 status: stable
-last_updated: 2026-12-08
+last_updated: 2026-12-20
 constitution_references: [II.4, II.5, II.6, II.7, II.8, II.10]
 related_specs: [SPEC-002, SPEC-004, SPEC-005]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.24 (2026-12-20)** — **A run that may stub schemas keeps one tool result of room, and an empty turn cut by `length` is an overflow, not a format failure (ADR-0155).** The room the stubs and the memory cap leave for the conversation is `conversationRoom`: the 4% share, and on a run that may stub (local assistant chat, native tools, not the 8k core list) on the smallest full-tool window (16,384 tokens, `toolpolicy.AtSmallestFullWindow`) at least `resultCapCeiling` (12,000 characters); every other run and every larger window keeps the share and an unchanged request. A turn that ends on `length` with no text and no call, on a request still over its limit, returns `errTurnOutOfRoom` to the context-size recovery instead of the XML retry. The XML retry is not sent when its request (the full tool manual) is over the limit, and an XML retry the server rejects as too large becomes the stuck signal: it never falls back non-streaming and never reaches `shrinkToReportedWindow`, which would size the native history from the XML request's counts. When the head and the tools alone are over the limit the run ends with `ErrPromptTooLarge` (`fixedPartFillsLimit`), since no sieve can make room.
 - **1.23 (2026-12-20)** — **A cut-off tool call is dropped, every request is replayable, and tool schemas that do not fit a local window are sent as stubs (ADR-0155, proposed).** A turn that ends on `length` with unparseable call arguments is not run or kept: it goes to the shrink path (`cutOffToolCall`); `replayableMessages` makes every call's arguments valid JSON on the copy sent, because the model server re-parses replayed calls and answers HTTP 500. On a local assistant chat on the native path the tools outside the core are sent with the first description sentence and each property's type, enum and name when the fixed part leaves less than the conversation's share (`fitSchemasToWindow`, largest saving first, once per run); validation and the prompts read the full list.
 - **1.22 (2026-12-12)** — **The usage line reads reuse and first-byte time; a cloud provider's cache count is no longer dropped.** `TokenUsage` reads the cached count under every provider's name: `cached_tokens` (llama.cpp, our own), DeepSeek's `prompt_cache_hit_tokens` and `prompt_tokens_details.cached_tokens` (OpenAI-style); none of them is 0, which still means "not said". The per-call `llm call usage` line adds `uncached_tokens`, `reused_pct`, `new_chat` (the request has no assistant or tool message yet), `ttfb_ms` (request sent to first streamed token, 0 when not streamed) and `call_ms`; a provider that reports no tokens gets an `llm call timing` line. `TurnRun.first_byte_ms` keeps the turn's first call's first-byte wait. Cloud chats will therefore start showing `cached_tokens` above 0 if the provider sends it. Tests: `models/llm_messages_test.go`, `assistant/request_size_test.go`, `assistant/usage/usagetracker_test.go`. Operator queries: `docs/guides/prompt-cache-journal-checks.md`.
 - **1.21 (2026-12-11)** — **`Execute` returns the caller's history followed by what the run produced (ADR-0136).** The run keeps an append-only record next to its working history; the sieves and the shrink to a reported window (`reshape`) replace only the working copy, so the sieve's note, ledger and warning are sent to the model and never saved, a result cut for the request is saved whole, and a compaction no longer makes the chat service drop the turn (`updatedHistory shorter than llmHistory`) or save the wrong slice. Sub-section II.1 states it.
@@ -253,12 +254,19 @@ The agent loop (`assistant/agent.go`) executes multi-turn tool-augmented convers
   cloud runs are never trimmed. The admin model view carries `small_window` from the same rule.
   `TestFirstChatRequest_FitsAnEightKWindow` pins a General chat's first request under an 8k window's limit.
 - **Tool schemas that do not fit a local window are sent as stubs** (ADR-0155, proposed): on a local assistant chat with native tools, not on the
-  small-window core list, whose head system message, memory floor and full tool schemas leave less than the conversation's share
-  (`hotMemoryConversationShare`) of the request limit, every tool outside the core (`toolpolicy.KeptOnSmallWindow`) is sent with its first
+  small-window core list, whose head system message, memory floor and full tool schemas leave less than the conversation's room
+  (`conversationRoom`: the 4% share `hotMemoryConversationShare`, raised on the 16,384-token window to one tool result at its ceiling,
+  `resultCapCeiling`; the memory cap leaves the same room) of the request limit, every tool outside the core (`toolpolicy.KeptOnSmallWindow`) is sent with its first
   description sentence and its property names with their types only (`Agent.fitSchemasToWindow`, `tool_defer.go`), decided once per run so the
   request stays byte-identical every turn. All tools stay on the wire and callable. Only the wire list is stubbed (`wireTools`, used by
   `prepareTurnRequest` and `measureRequest`); validation, the tool manual and the plan prompt read the full list. Below the trigger, on a cloud run,
   an automation or the XML path nothing changes.
+- **An empty turn cut by `length` on an over-limit request is an overflow** (1.24): `handleEmptyStream` returns `errTurnOutOfRoom` (a
+  context-size error without server counts, so the sieves run) instead of retrying in XML mode. The XML retry is skipped (stuck signal for the nag
+  recovery) when its request is over the limit (`xmlRetryFits`), and a size rejection of the XML retry becomes the stuck signal too
+  (`xmlRetryOverflow`): never a non-streaming resend, never the shrinker. When the head system message and the tools alone are over the limit,
+  the recovery ends the run with `ErrPromptTooLarge` (`fixedPartFillsLimit`). An empty turn within the limit, one that ended for any other
+  reason, and every cloud run keep the retry chain.
 - **The budget covers the request, scaled for the model** (2026-10-18): see 1.7 above. Sizing lives in `request_size.go`
   (`measureRequest`, `requestLimit`, `shrinkHistory`, `shrinkToReportedWindow`); `sieve.go` keeps the message-dropping
   sieves and calls `shrinkHistory` last.
