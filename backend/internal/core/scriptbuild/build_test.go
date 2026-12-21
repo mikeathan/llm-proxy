@@ -656,3 +656,64 @@ func TestBuild_TwoRepliesWithNoScriptStopAfterTwoAsks(t *testing.T) {
 		t.Fatalf("failure = %q, asks = %d", v.Failure, asks)
 	}
 }
+
+// drawFake is a Drawable that refuses a record holding a record and gives a fixed sentence, as the panel step's own check does.
+func drawFake(out json.RawMessage) string {
+	if strings.Contains(string(out), `{"x":{`) {
+		return "nothing a panel can draw"
+	}
+	return ""
+}
+
+// A script that runs but prints what a panel cannot draw is written again once, told so (not told it crashed), and the second is what the owner gets.
+func TestBuild_AnAnswerNoPanelCanDrawIsRewrittenOnceWithTheReason(t *testing.T) {
+	var asks []string
+	ask := func(_ context.Context, _, u string) (string, error) {
+		asks = append(asks, u)
+		return "```python\nprint(1)\n```", nil
+	}
+	runner := &seqRunner{res: []scriptrun.Result{{Stdout: []byte(`{"x":{"y":{"z":1}}}`)}, {Stdout: []byte(`{"x":1}`)}}}
+	s := New(Config{Ask: ask, Runner: runner, Drawable: drawFake})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	v := waitFor(t, s, id, StateReady)
+	if len(asks) != 2 || v.Try != 2 || string(v.Result) != `{"x":1}` {
+		t.Fatalf("asks = %d, try = %d, result = %s", len(asks), v.Try, v.Result)
+	}
+	for _, want := range []string{"a panel cannot draw what it printed", "nothing a panel can draw", "never as null"} {
+		if !strings.Contains(asks[1], want) {
+			t.Errorf("the second try was not told %q:\n%s", want, asks[1])
+		}
+	}
+	if strings.Contains(asks[1], "crashed") {
+		t.Errorf("a script that ran was told it crashed:\n%s", asks[1])
+	}
+}
+
+// Two answers a panel cannot draw end the build, and the owner is told why in the check's own fixed words.
+func TestBuild_TwoAnswersNoPanelCanDrawFailTheBuildWithTheReason(t *testing.T) {
+	ask := func(context.Context, string, string) (string, error) { return "```python\nprint(1)\n```", nil }
+	s := New(Config{Ask: ask, Runner: runnerFake{res: scriptrun.Result{Stdout: []byte(`{"x":{"k":1}}`)}}, Drawable: drawFake})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	v := waitFor(t, s, id, StateFailed)
+	if v.Failure != FailureDryRun || !strings.Contains(v.Detail, "cannot be shown in a panel: nothing a panel can draw") {
+		t.Fatalf("failure = %q, detail = %q", v.Failure, v.Detail)
+	}
+	if strings.Contains(v.Detail, `"k"`) {
+		t.Errorf("a key of the answer reached the owner's words: %q", v.Detail)
+	}
+}
+
+// A record with a null for each thing it looked for is an empty answer: written again once, then kept as the true answer, never refused as undrawable.
+func TestBuild_ARecordOfNullsIsAnEmptyResultRepairedOnceThenKept(t *testing.T) {
+	asks := 0
+	ask := func(context.Context, string, string) (string, error) { asks++; return "```python\nprint(1)\n```", nil }
+	s := New(Config{Ask: ask, Runner: runnerFake{res: scriptrun.Result{Stdout: []byte(`{"a":null,"b":{},"c":[]}`)}}, Drawable: func(json.RawMessage) string { return "never asked" }})
+	defer s.Close()
+	id, _ := s.Start("rank", json.RawMessage(goodInput))
+	v := waitFor(t, s, id, StateReady)
+	if asks != 2 || v.Try != 2 {
+		t.Errorf("asks = %d, try = %d", asks, v.Try)
+	}
+}

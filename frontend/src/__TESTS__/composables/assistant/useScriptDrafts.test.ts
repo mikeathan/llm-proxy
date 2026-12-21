@@ -48,4 +48,11 @@ describe('useScriptDrafts', () => {
     await nextTick()
     expect(useScriptDrafts(ref('a'), storage).visible.value).toHaveLength(1)
   })
+  it('keeps the calls of a build over calls, and drops a call it cannot read', () => {
+    const { offer, cards } = useScriptDrafts(ref('a'), memoryStorage())
+    const call = { name: 'a', server: 's', tool: 't', fields: [{ label: 'L', path: 'p' }] }
+    offer('a', card(data({ build: 'b9', source_kind: 'mcp-calls', read: '', calls: [call, { name: 5 }] })))
+    expect(cards.value[0].source_kind).toBe('mcp-calls')
+    expect(cards.value[0].calls).toEqual([call])
+  })
 })

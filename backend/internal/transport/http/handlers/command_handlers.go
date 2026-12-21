@@ -38,6 +38,8 @@ type commandRunResponse struct {
 	// Turn is set by a turn command (/research, /agent): the chat sends Turn.Message with these run choices, for
 	// this message only, after showing Reply when there is one.
 	Turn *commands.TurnSpec `json:"turn,omitempty"`
+	// JobOff is set by /exit: the chat stops sending the job it was in.
+	JobOff bool `json:"job_off,omitempty"`
 	// Automation names the automation a command started (/run); its result is on the Automations page.
 	Automation string `json:"automation,omitempty"`
 }
@@ -74,7 +76,7 @@ func (h *CommandHandlers) Run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply, handled := h.registry.Execute(r.Context(), req.Message, h.env(req))
-	respondJSON(w, commandRunResponse{Handled: handled, Reply: reply.Text, Failed: reply.Failed, Turn: reply.Turn, Automation: reply.Automation})
+	respondJSON(w, commandRunResponse{Handled: handled, Reply: reply.Text, Failed: reply.Failed, Turn: reply.Turn, Automation: reply.Automation, JobOff: reply.JobOff})
 }
 
 // Preview handles POST /admin/api/commands/preview.

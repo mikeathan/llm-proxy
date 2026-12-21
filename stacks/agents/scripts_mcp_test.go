@@ -157,7 +157,7 @@ func TestProposeScript_AnMCPServerNotOnAllowOrWithoutReadsIsNotASource(t *testin
 	}
 }
 
-func TestScriptable_AnMCPServerWithASavedReadIsEnoughToOfferTheTool(t *testing.T) {
+func TestScriptable_AnAllowMCPServerIsEnoughToOfferTheTool(t *testing.T) {
 	s, _, _, url := startedWithMCPRead(t)
 	offered := func() bool {
 		tools, _ := s.ListTools(t.Context())
@@ -172,8 +172,12 @@ func TestScriptable_AnMCPServerWithASavedReadIsEnoughToOfferTheTool(t *testing.T
 		t.Fatal("only an MCP read is listed and the tool is offered")
 	}
 	putServer(t, s, url, `"trust":"allow","reads":[]`)
+	if !offered() {
+		t.Fatal("an Allow server is enough: a script takes the calls the model finds, no saved read is needed (ADR-0156)")
+	}
+	putServer(t, s, url, `"trust":"ask"`)
 	if offered() {
-		t.Fatal("with no read left there is nothing to build over")
+		t.Fatal("a server not on Allow is nothing to build over")
 	}
 }
 

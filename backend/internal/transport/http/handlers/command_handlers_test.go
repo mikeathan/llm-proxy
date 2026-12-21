@@ -143,3 +143,18 @@ func TestCommandHandlers_List(t *testing.T) {
 		t.Errorf("got %+v err=%v", got, err)
 	}
 }
+
+// /script answers with a turn that carries its job, and /exit tells the chat to stop sending it (ADR-0157).
+func TestCommandHandlers_RunAnswersAJobTurnAndExit(t *testing.T) {
+	h := NewCommandHandlers(commands.New(commands.Jobs()...), nil)
+	var turn commandRunResponse
+	_ = json.Unmarshal(postCommand(t, h.Run, `{"message":"/script sum the readings"}`).Body.Bytes(), &turn)
+	if !turn.Handled || turn.Turn == nil || turn.Turn.Job != "script" || turn.Turn.Message != "sum the readings" || turn.JobOff {
+		t.Errorf("/script: %+v", turn)
+	}
+	var exit commandRunResponse
+	_ = json.Unmarshal(postCommand(t, h.Run, `{"message":"/exit"}`).Body.Bytes(), &exit)
+	if !exit.Handled || !exit.JobOff || exit.Turn != nil {
+		t.Errorf("/exit: %+v", exit)
+	}
+}

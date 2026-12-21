@@ -27,7 +27,9 @@ type ExecuteRequest struct {
 	// runs the conversation's profile.
 	Agent string
 	// ToolHint is a tool the model's copy of the message is told to use (the capabilities menu line the owner picked); see toolHintFor.
-	ToolHint     string
+	ToolHint string
+	// Job is the job a slash command named for this message (Request.Job); jobFor combines it with the hinted tool.
+	Job          string
 	ExcludeTools []string
 	Log          logging.Logger
 	Provider     assistant.ToolProvider

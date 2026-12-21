@@ -43,6 +43,17 @@ type ScriptSetting struct {
 	Paths      any    `yaml:"paths,omitempty" json:"paths"`
 	// Off says the owner switched the script off: it runs nothing until switched on.
 	Off bool `yaml:"off,omitempty" json:"off,omitempty"`
+	// Calls are the MCP tool calls a script of kind "mcp-calls" reads, each with its arguments fixed when the owner saved the script (a step-up save).
+	Calls []ScriptCallSetting `yaml:"calls,omitempty" json:"calls,omitempty"`
+}
+
+// ScriptCallSetting is one MCP tool call a saved script makes to get its input. Args is generic JSON, kept as a plain value so the YAML file holds structure.
+type ScriptCallSetting struct {
+	Name   string                  `yaml:"name" json:"name"`
+	Server string                  `yaml:"server" json:"server"`
+	Tool   string                  `yaml:"tool" json:"tool"`
+	Args   any                     `yaml:"args,omitempty" json:"args,omitempty"`
+	Fields []SavedReadFieldSetting `yaml:"fields,omitempty" json:"fields,omitempty"`
 }
 
 // ValueWatchSetting is one value watch as the Agents stack keeps it: which read and picked value, the line and how often.

@@ -76,3 +76,18 @@ func TestTokenRatios(t *testing.T) {
 		wg.Wait()
 	})
 }
+
+func TestTokenRatios_ObservedTellsAMeasurementFromTheDefault(t *testing.T) {
+	var nilStore *TokenRatios
+	if _, ok := nilStore.Observed("m"); ok {
+		t.Fatal("a nil store has observed nothing")
+	}
+	r := NewTokenRatios()
+	if _, ok := r.Observed("m"); ok {
+		t.Fatal("a model with no observation must not read as observed")
+	}
+	r.Observe("m", 3600, 1000)
+	if v, ok := r.Observed("m"); !ok || v != 3.6 {
+		t.Fatalf("Observed = %v, %v; want 3.6, true", v, ok)
+	}
+}

@@ -11,6 +11,8 @@ export const ScriptsService = {
   cancel: (id: string): Promise<void> => post<void>(API_ENDPOINTS.scriptsBuildCancel, { id }),
   /** Saves a ready build as a new script, or (with `replaces`) in place of a saved one: the id stays, so its panels keep reading it. `force` replaces even when a panel would show nothing. */
   save: (input: { build: string; title: string; source: string; read: string; replaces?: string; force?: boolean }): Promise<ScriptView> => post<ScriptView>(API_ENDPOINTS.scripts, input),
+  /** Saves a ready build over MCP calls (ADR-0156). Its own route: the calls choose an MCP tool's arguments, so the shared client asks for the passphrase. The calls are never sent: the service holds them from the proposal. */
+  saveWithCalls: (input: { build: string; title: string; replaces?: string; force?: boolean }): Promise<ScriptView> => post<ScriptView>(API_ENDPOINTS.scriptsCalls, input),
   /** Switches a script off or on and renames it; its id (what a panel reads by) never changes. */
   update: (id: string, change: { off?: boolean; title?: string }): Promise<ScriptView> => post<ScriptView>(API_ENDPOINTS.scriptsUpdate, { id, ...change }),
   restore: (id: string): Promise<ScriptView> => post<ScriptView>(API_ENDPOINTS.scriptsRestore, { id }),

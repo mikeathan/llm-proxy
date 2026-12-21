@@ -5,7 +5,7 @@ import { HttpError } from '../../../../services/httpClient'
 import { clearScriptTarget, setScriptTarget } from '../../../../utils/assistant/scriptChange'
 import type { ScriptDraftCard as Card } from '../../../../types/agentHousekeeping'
 
-const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), restore: vi.fn(), panel: vi.fn() }))
+const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), saveWithCalls: vi.fn(), remove: vi.fn(), restore: vi.fn(), panel: vi.fn() }))
 vi.mock('../../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
 const panels = vi.hoisted(() => ({ add: vi.fn(), list: vi.fn() }))
 vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: panels }))
@@ -178,40 +178,50 @@ describe('ScriptDraftCard', () => {
     expect(w.get('[data-test="script-draft-label"]').text()).toContain('on your dashboard')
   })
 
-  it('shows a closed build whose script has no panel as added only, with a way to Panels', async () => {
+  it('shows a closed build whose script has no panel as saved without a panel, and offers the panel step again', async () => {
     scripts.build.mockRejectedValue(new HttpError('this build is no longer kept: ask again', '', 404))
     scripts.list.mockResolvedValue({ enabled: true, scripts: [closedScript], max: 12 })
     panels.list.mockResolvedValue({ enabled: true, panels: [{ id: 'x', title: 'X', pieces: [{ kind: 'number', title: 'X', tool: 'other' }] }], tools: [] })
+    scripts.panel.mockResolvedValue({ id: 'sum' })
+    panels.add.mockResolvedValue({ id: 'sum' })
+    place.mockResolvedValue(undefined)
     const w = await mountCard()
     expect(w.emitted('added')?.[0]).toEqual(['sum_of_values'])
     expect(w.emitted('placed')).toBeUndefined()
-    expect(w.get('[data-test="script-draft-label"]').text()).not.toContain('dashboard')
-    expect(w.get('[data-test="script-draft-added"]').text()).toContain('Added to your scripts')
-    expect(w.find('[data-test="script-draft-open-panels"]').exists()).toBe(true)
-  })
-
-  it('keeps the steps behind a button once the build is ready', async () => {
-    scripts.build.mockResolvedValueOnce({ id: 'b1', state: 'building', stage: 'thinking', request: 'x', elapsed_seconds: 5 }).mockResolvedValue(ready)
-    const w = await mountCard()
-    await vi.advanceTimersByTimeAsync(3000)
+    expect(w.get('[data-test="script-draft-label"]').text()).toContain('no panel yet')
+    expect(w.get('[data-test="script-draft-added"]').text()).toContain('not on the dashboard yet')
+    expect(w.find('[data-test="script-draft-open-panels"]').exists(), 'no "Open Panels" that leads to nothing').toBe(false)
+    await w.get('[data-test="script-draft-add"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-test="script-draft-log"]').exists()).toBe(false)
-    await w.get('[data-test="script-draft-log-toggle"]').trigger('click')
-    const lines = w.get('[data-test="script-draft-log"]').findAll('li').map((l) => l.text())
-    expect(lines).toHaveLength(2)
-    expect(lines[1]).toContain('Ready')
+    expect(scripts.save, 'the script is never saved twice').not.toHaveBeenCalled()
+    expect(scripts.panel).toHaveBeenCalledWith('sum_of_values')
+    expect(w.emitted('placed')).toHaveLength(1)
   })
 
-  it('shows a failed build as the core worded it, and a refused save without losing the card', async () => {
-    scripts.build.mockResolvedValue({ id: 'b1', state: 'failed', failure: 'dry_run', sentence: 'The script did not run on your data.', request: 'x', elapsed_seconds: 5 })
-    expect((await mountCard()).get('[data-test="script-draft-failed"]').text()).toBe('The script did not run on your data.')
-    scripts.build.mockResolvedValue(ready)
-    scripts.save.mockRejectedValue(new HttpError('at most 12 scripts can be saved: remove one first', '', 409))
+  it('says why the panel step failed, in the core words, and keeps offering it', async () => {
+    scripts.build.mockRejectedValue(new HttpError('this build is no longer kept: ask again', '', 404))
+    scripts.list.mockResolvedValue({ enabled: true, scripts: [closedScript], max: 12 })
+    panels.list.mockResolvedValue({ enabled: true, panels: [], tools: [] })
+    scripts.panel.mockRejectedValue(new HttpError("the script's answer is empty: it found nothing in your data", '', 422))
     const w = await mountCard()
     await w.get('[data-test="script-draft-add"]').trigger('click')
     await flushPromises()
-    expect(w.get('[data-test="script-draft-error"]').text()).toContain('at most 12')
+    expect(w.get('[data-test="script-draft-error"]').text()).toContain('found nothing in your data')
     expect(w.find('[data-test="script-draft-add"]').exists()).toBe(true)
+  })
+
+  it('after a reload, an added card whose script has no panel offers the panel step; one that is drawn says so', async () => {
+    scripts.list.mockResolvedValue({ enabled: true, scripts: [closedScript], max: 12 })
+    panels.list.mockResolvedValue({ enabled: true, panels: [], tools: [] })
+    const bare = await mountCard(card({ added: true, scriptId: 'sum_of_values' }))
+    expect(bare.get('[data-test="script-draft-label"]').text()).toContain('no panel yet')
+    expect(bare.find('[data-test="script-draft-add"]').exists()).toBe(true)
+    panels.list.mockResolvedValue({ enabled: true, panels: [{ id: 'sum', title: 'Sum', pieces: [{ kind: 'table', title: 'Sum', tool: 'script_sum_of_values' }] }], tools: [] })
+    const drawn = await mountCard(card({ added: true, scriptId: 'sum_of_values' }))
+    expect(drawn.get('[data-test="script-draft-label"]').text()).toContain('on your dashboard')
+    panels.list.mockRejectedValue(new Error('down'))
+    const unknown = await mountCard(card({ added: true, scriptId: 'sum_of_values' }))
+    expect(unknown.get('[data-test="script-draft-label"]').text(), 'nothing is claimed when the panels cannot be read').toBe('Script added')
   })
 
   it('says an added script was removed and adds it back as it was', async () => {
@@ -394,6 +404,33 @@ describe('ScriptDraftCard', () => {
       const none = await mountCard(card({ key: 'x|ws|b3' }))
       expect(none.get('[data-test="script-draft-full"]').text()).toContain('remove one')
       expect(none.get('[data-test="script-draft-add"]').attributes('disabled')).toBeDefined()
+    })
+  })
+  // ADR-0156: a build over MCP calls shows the exact calls and saves through the step-up route; the calls are never sent back from the browser.
+  describe('a build over MCP calls', () => {
+    const calls = [{ name: 'garden', server: 'nodeherder', tool: 'query_device', args: { target_name: 'Garden temperature' }, fields: [{ label: 'Garden', path: 'data[0].values[0].value' }] }]
+    const over = () => card({ source: 'nodeherder', read: '', source_kind: 'mcp-calls', calls })
+
+    it('lists each call with its arguments, so adding the script is an informed approval', async () => {
+      scripts.build.mockResolvedValue(ready)
+      scripts.list.mockResolvedValue({ enabled: true, scripts: [], max: 12 })
+      const w = await mountCard(over())
+      const text = w.get('[data-test="script-draft-calls"]').text()
+      expect(text).toContain('garden: nodeherder.query_device')
+      expect(text).toContain('Garden temperature')
+    })
+
+    it('saves through the calls route, with no source or read, and still puts the panel on Home', async () => {
+      scripts.build.mockResolvedValue(ready)
+      scripts.list.mockResolvedValue({ enabled: true, scripts: [], max: 12 })
+      scripts.saveWithCalls.mockResolvedValue({ id: 'garden_sum', tool: 'script_garden_sum' })
+      scripts.panel.mockResolvedValue({ id: 'p', title: 'P', pieces: [] })
+      panels.add.mockResolvedValue({ id: 'p' })
+      const w = await mountCard(over())
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      expect(scripts.saveWithCalls).toHaveBeenCalledWith({ build: 'b1', title: 'sum the values' })
+      expect(scripts.save).not.toHaveBeenCalled()
     })
   })
 })

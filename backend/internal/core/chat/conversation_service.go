@@ -122,6 +122,7 @@ func (s *conversationService) Execute(ctx context.Context, req ExecuteRequest) (
 	sceneOn := models.SceneRequested(ctx)
 	hinted := toolHintFor(log, req.ToolHint, func(name string) bool { return agent.Offers(execCtx, name) })
 	agent.KeepSchemaWhole(hinted)
+	agent.SetJob(jobFor(req.Job, hinted), message)
 	llmHistory = withToolHintNote(llmHistory, hinted)
 	llmHistory = withSceneNote(llmHistory, sceneOn)
 	llmHistory = withAnimationNote(llmHistory, sceneOn)

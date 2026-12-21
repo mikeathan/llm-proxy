@@ -43,6 +43,19 @@ func RepairPromptFor(request, hint, shape, code, problem string) (system, user s
 	return SystemPrompt, b.String()
 }
 
+// redrawIntro opens the user text of a second try after a script that ran but printed an answer a panel cannot draw.
+const redrawIntro = "Your previous script ran on the real data, but a panel cannot draw what it printed."
+
+// RedrawPromptFor is RepairPromptFor for a script that did not crash: the problem is the shape of its answer, so the builder is told that and not that it crashed.
+func RedrawPromptFor(request, hint, shape, code, problem string) (system, user string) {
+	_, first := BuildPromptFor(request, hint, shape)
+	var b strings.Builder
+	b.WriteString(first)
+	fmt.Fprintf(&b, "\n%s\n\nThe script:\n```python\n%s\n```\n\nWhat went wrong: %s\n\n", redrawIntro, strings.TrimRight(code, "\n"), problem)
+	b.WriteString("Write the whole script again so it prints an answer of that form, in one fenced code block, and nothing after it.")
+	return SystemPrompt, b.String()
+}
+
 // BuildPrompt returns the system and user messages for a request over data of the given shape. No value of the data is in either.
 func BuildPrompt(request, shape string) (system, user string) {
 	return BuildPromptFor(request, "", shape)
@@ -74,6 +87,10 @@ func CleanHint(h string) string {
 // builder it was taken as something to print, and a list of stacks came back with a file size and a date span nobody asked for. The system text is unchanged.
 const unitRule = "Print a size as a plain number of bytes in a key whose name ends in _bytes, and a duration as a plain number of seconds in a key whose name ends in _seconds. Never format either as text (no \"MB\", no rounding): the panel shows the unit."
 
+// drawRule is in every try: the answer is drawn by a panel, which shows a list of records, a list of plain values, a number, a text, or a record of plain
+// values (one level of records inside it is fine). A script that printed one record per thing asked for, with null where it found nothing, drew nothing.
+const drawRule = "The answer is shown by a panel: print a list of records, a list of plain values, a number, a text, or one record whose values are plain (text, number, true/false). Print a value you cannot find as the text \"not found\", never as null."
+
 // onlyAsked is in every try: the answer holds what the request names and nothing the builder thought of.
 const onlyAsked = "Print only what the request asks for: no extra keys, totals, sizes or timings."
 
@@ -84,7 +101,7 @@ var aboutUnits = regexp.MustCompile(`(?i)\b(sizes?|bytes?|[kmgt]b|largest|bigges
 // which tells the builder where a value the request needs lives. The system text is the measured one, unchanged; no value of the data is sent.
 func BuildPromptFor(request, hint, shape string) (system, user string) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Request: %s\n\n%s\n\n", request, onlyAsked)
+	fmt.Fprintf(&b, "Request: %s\n\n%s %s\n\n", request, onlyAsked, drawRule)
 	if aboutUnits.MatchString(request) {
 		fmt.Fprintf(&b, "%s\n\n", unitRule)
 	}

@@ -43,6 +43,8 @@ type Command struct {
 	Run      func(ctx context.Context, req Request) (string, error)
 	Turn     func(ctx context.Context, req Request) (TurnStart, error)
 	Start    func(ctx context.Context, req Request) (Started, error)
+	// ClearsJob marks the command that leaves the job a chat is in (/exit): its reply tells the channel to stop sending the job.
+	ClearsJob bool
 }
 
 // Started is what a command that starts an automation did: the line to show, and the automation whose result the
@@ -59,6 +61,8 @@ type TurnSpec struct {
 	Message    string `json:"message"`
 	Agent      string `json:"agent,omitempty"`
 	UseHelpers bool   `json:"use_helpers,omitempty"`
+	// Job is the job the message runs for (/script, /panel, /create): the run's tool set for it travels whole (ADR-0157).
+	Job string `json:"job,omitempty"`
 }
 
 // TurnStart is what a turn command decided: the turn, a note to show the person
@@ -161,6 +165,8 @@ type Reply struct {
 	Failed     bool
 	Turn       *TurnSpec
 	Automation string
+	// JobOff says the chat leaves its job (/exit).
+	JobOff bool
 }
 
 // Execute runs the message if it is a command and returns the reply to show;
@@ -188,7 +194,7 @@ func (r *Registry) Execute(ctx context.Context, message string, env Env) (reply 
 	if err != nil {
 		return refused(cmd, err), true
 	}
-	return Reply{Text: text}, true
+	return Reply{Text: text, JobOff: cmd.ClearsJob}, true
 }
 
 // refused is the reply of a command that would not run: why, and how to use it.
