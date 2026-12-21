@@ -275,10 +275,10 @@ func TestScriptPanel_AListOfWordsUnderARecordKeyIsAListAndAnEmptyOneIsLeftOut(t 
 	}
 }
 
-// A list whose records do not all carry the same keys (one record per thing asked for) must not lose the later records' keys: the table's columns are
-// the keys of every record, in the order first written, so each record's own values are drawn.
+// A list whose records share some keys is one table, with a column for every key any record carries, in the order first written, so each record's
+// own values are drawn.
 func TestScriptPanel_ATableHasAColumnForEveryKeyAnyRecordCarries(t *testing.T) {
-	p, why := drawn(t, `[{"water_leak":false,"tamper":false},{"temperature":4.5},{"status":"ok","warnings":"none"}]`)
+	p, why := drawn(t, `[{"name":"a","up":true},{"name":"b","temperature":4.5},{"name":"c","status":"ok"}]`)
 	if why != "" || len(p.Pieces) != 1 {
 		t.Fatalf("%q %+v", why, p)
 	}
@@ -286,18 +286,38 @@ func TestScriptPanel_ATableHasAColumnForEveryKeyAnyRecordCarries(t *testing.T) {
 	for _, c := range p.Pieces[0].Columns {
 		got = append(got, c.Path)
 	}
-	if want := "water_leak,tamper,temperature,status,warnings"; strings.Join(got, ",") != want {
+	if want := "name,up,temperature,status"; strings.Join(got, ",") != want {
 		t.Errorf("columns %v, want %s", got, want)
 	}
 }
 
-// Mixed records carrying more keys between them than a table may hold keep the first ones written; the rest are left out, never an error.
-func TestScriptPanel_TheColumnsOfMixedRecordsStopAtThePieceLimit(t *testing.T) {
-	p, why := drawn(t, `[{"a":1,"b":2,"c":3,"d":4,"e":5},{"f":6,"g":7,"h":8,"i":9,"j":10}]`)
-	if why != "" || len(p.Pieces) != 1 {
-		t.Fatalf("%q %+v", why, p)
+// Records that share no key are one answer per thing asked for, not rows of one kind: they are drawn as one record of header and value pairs, each
+// value read at its record's position ("[1].temperature"), not as a table of dashes.
+func TestScriptPanel_RecordsThatShareNoKeyAreOneRecordOfPairs(t *testing.T) {
+	p, why := drawn(t, `[{"water_leak":false,"tamper":false},{"temperature":4.5},{"status":"ok","warnings":"none"}]`)
+	if why != "" {
+		t.Fatalf("%q", why)
 	}
-	if n := len(p.Pieces[0].Columns); n != panels.MaxPieces || p.Pieces[0].Columns[n-1].Path != "h" {
-		t.Errorf("%d columns, last %+v", n, p.Pieces[0].Columns[n-1])
+	var got []string
+	for _, pc := range p.Pieces {
+		if pc.Kind == panels.KindTable {
+			t.Fatalf("a table: %+v", pc)
+		}
+		got = append(got, pc.Title+"="+pc.Path)
+	}
+	want := "Water leak=[0].water_leak,Tamper=[0].tamper,Temperature=[1].temperature,Status=[2].status,Warnings=[2].warnings"
+	if strings.Join(got, ",") != want {
+		t.Errorf("pieces %v, want %s", got, want)
+	}
+	if p.Pieces[2].Kind != panels.KindNumber {
+		t.Errorf("a number stays a number: %+v", p.Pieces[2])
+	}
+}
+
+// Records that share no key but carry more between them than a panel may hold keep the first ones written; the rest are left out, never an error.
+func TestScriptPanel_PairsFromSeparateRecordsStopAtThePieceLimit(t *testing.T) {
+	p, why := drawn(t, `[{"a":1,"b":2,"c":3,"d":4,"e":5},{"f":6,"g":7,"h":8,"i":9,"j":10}]`)
+	if why != "" || len(p.Pieces) != panels.MaxPieces || p.Pieces[len(p.Pieces)-1].Path != "[1].h" {
+		t.Errorf("%q %d pieces %+v", why, len(p.Pieces), p.Pieces)
 	}
 }

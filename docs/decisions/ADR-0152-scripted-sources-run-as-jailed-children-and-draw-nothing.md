@@ -139,3 +139,8 @@ and the panel step is the only code that knows what a panel can draw. Three chan
    ("nothing matched"), and the panel step says so in its own words (`whyAllEmpty`), not "nothing a panel can draw".
 3. The drafter draws one level of records inside a record, one piece per plain key at `key.sub`, and a true/false alone as a text. Null and anything deeper are left out.
 The user text of every build now says what a panel draws and to print "not found", never null (`drawRule`); the system prompt is unchanged.
+
+## Amendment 2026-12-21: records that share no key are drawn as pairs, not a table
+A script often prints one record per thing asked for, each with its own keys; as a table that is a diagonal of dashes. A list of two or more records
+with no plain key in common is now drafted as one piece per key, read at `[i].key` (`separateRecordPieces`, `stacks/agents/scripts_panel.go`). Any
+shared key keeps it a table.
