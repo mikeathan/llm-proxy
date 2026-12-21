@@ -1,0 +1,179 @@
+package agents
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"llm-proxy-stacks/sdk"
+)
+
+// callsBody is a proposal over two named calls of the fixture's tool, each picking a value the answer holds.
+const callsBody = `{"request":"sum the two values","calls":[` +
+	`{"name":"first","server":"files","tool":"records","fields":[{"label":"First","path":"items[0].v"}]},` +
+	`{"name":"second","server":"files","tool":"records","fields":[{"label":"Second","path":"items[1].v"}]}]}`
+
+func proposeCalls(t *testing.T, s *Stack, body string) stacksdk.ToolResult {
+	t.Helper()
+	res, err := s.CallDynamic(t.Context(), ProposeScriptTool, json.RawMessage(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// ADR-0156: a script over MCP takes the calls the model found, so no read is saved first. Each call is made once now, and the build
+// gets every answer under the call's name.
+func TestProposeScript_OverDiscoveredCallsJoinsTheirAnswersUnderTheirNames(t *testing.T) {
+	s, _, fs, _ := startedWithMCPRead(t)
+	res := proposeCalls(t, s, callsBody)
+	if res.IsError || res.Card.Kind != ScriptCardKind {
+		t.Fatalf("%+v", res)
+	}
+	var card scriptCard
+	if err := json.Unmarshal(res.Card.Data, &card); err != nil || card.SourceKind != SourceMCPCalls || len(card.Calls) != 2 || card.Calls[0].Name != "first" || card.Calls[0].Tool != "records" {
+		t.Fatalf("the card shows the exact calls the owner approves: %+v %v", card, err)
+	}
+	if len(fs.started) != 1 {
+		t.Fatalf("one build: %+v", fs.started)
+	}
+	var in map[string]json.RawMessage
+	if err := json.Unmarshal(fs.started[0].Input, &in); err != nil || len(in) != 2 || in["first"] == nil || in["second"] == nil {
+		t.Fatalf("the input is one object of the answers by call name: %s %v", fs.started[0].Input, err)
+	}
+	if !strings.Contains(fs.started[0].Hint, "First = items[0].v") || !strings.Contains(fs.started[0].Hint, "second") {
+		t.Errorf("the builder is told where each call's values are: %q", fs.started[0].Hint)
+	}
+	if strings.Contains(res.Text, `"k"`) {
+		t.Errorf("the model is told nothing of the data: %q", res.Text)
+	}
+}
+
+func TestProposeScript_NeedsOneOfASourceOrCalls(t *testing.T) {
+	s, _, fs, _ := startedWithMCPRead(t)
+	both := `{"source":"files","read":"recs","request":"x","calls":[{"name":"a","server":"files","tool":"records","fields":[{"label":"A","path":"items[0].v"}]}]}`
+	for name, body := range map[string]string{"both": both, "neither": `{"request":"x"}`} {
+		if res := proposeCalls(t, s, body); !res.IsError {
+			t.Errorf("%s: must be refused, got %+v", name, res)
+		}
+	}
+	if len(fs.started) != 0 {
+		t.Errorf("no build for a refused proposal: %+v", fs.started)
+	}
+}
+
+// A call the answer cannot satisfy is refused before any model minute is spent, with the answer's own keys so the model corrects the path.
+func TestProposeScript_CallWhoseFieldIsMissingIsRefusedBeforeTheBuild(t *testing.T) {
+	s, _, fs, _ := startedWithMCPRead(t)
+	res := proposeCalls(t, s, `{"request":"x","calls":[{"name":"a","server":"files","tool":"records","fields":[{"label":"Temp","path":"data[0].value"}]}]}`)
+	if !res.IsError || !strings.Contains(res.Text, "Temp") || !strings.Contains(res.Text, "items") {
+		t.Fatalf("the refusal names the field and the answer's keys: %+v", res)
+	}
+	if len(fs.started) != 0 {
+		t.Errorf("the build must not start: %+v", fs.started)
+	}
+}
+
+func TestProposeScript_CallsNeedAServerOnAllowAndAToolThatAnswers(t *testing.T) {
+	s, _, fs, url := startedWithMCPRead(t)
+	if res := proposeCalls(t, s, `{"request":"x","calls":[{"name":"a","server":"nope","tool":"records","fields":[{"label":"A","path":"items[0].v"}]}]}`); !res.IsError {
+		t.Errorf("an unlisted server is refused: %+v", res)
+	}
+	if res := proposeCalls(t, s, `{"request":"x","calls":[{"name":"a","server":"files","tool":"missing","fields":[{"label":"A","path":"items[0].v"}]}]}`); !res.IsError {
+		t.Errorf("a tool the server refuses passes its words back: %+v", res)
+	}
+	putServer(t, s, url, `"trust":"ask"`)
+	if res := proposeCalls(t, s, callsBody); !res.IsError {
+		t.Errorf("a server on Ask is refused: %+v", res)
+	}
+	if len(fs.started) != 0 {
+		t.Errorf("no build: %+v", fs.started)
+	}
+}
+
+func TestProposeScript_CallNamesAreUniqueAndBounded(t *testing.T) {
+	s, _, _, _ := startedWithMCPRead(t)
+	one := `{"name":"a","server":"files","tool":"records","fields":[{"label":"A","path":"items[0].v"}]}`
+	if res := proposeCalls(t, s, `{"request":"x","calls":[`+one+`,`+one+`]}`); !res.IsError {
+		t.Errorf("two calls with one name are refused: %+v", res)
+	}
+	var five []string
+	for _, n := range []string{"a", "b", "c", "d", "e"} {
+		five = append(five, strings.Replace(one, `"a"`, `"`+n+`"`, 1))
+	}
+	if res := proposeCalls(t, s, `{"request":"x","calls":[`+strings.Join(five, ",")+`]}`); !res.IsError {
+		t.Errorf("more than %d calls are refused: %+v", maxScriptCalls, res)
+	}
+}
+
+// Saving a script with calls chooses an MCP tool's arguments: it is step-up (ADR-0150), on its own route, and the ordinary save refuses it.
+func TestScriptsSave_AScriptWithCallsIsSavedOnlyThroughTheStepUpRoute(t *testing.T) {
+	m := New().Manifest()
+	var found bool
+	for _, r := range m.Routes {
+		if r.Method == http.MethodPost && r.Path == RouteScriptsCalls {
+			found = r.Access == stacksdk.AccessStepUp
+		}
+	}
+	if !found {
+		t.Fatal("POST " + RouteScriptsCalls + " must be a step-up route")
+	}
+	s, h, _, _ := startedWithMCPRead(t)
+	proposeCalls(t, s, callsBody)
+	if status, out := call(t, s, http.MethodPost, RouteScripts, `{"build":"b1","title":"Sum","source":"files","read":"recs"}`); status == http.StatusCreated {
+		t.Fatalf("the ordinary save must not take a build that carries calls: %v", out)
+	}
+	status, out := call(t, s, http.MethodPost, RouteScriptsCalls, `{"build":"b1","title":"Sum"}`)
+	if status != http.StatusCreated || out["source_kind"] != SourceMCPCalls {
+		t.Fatalf("%d %v", status, out)
+	}
+	if !strings.Contains(h.doc(), `"calls"`) || !strings.Contains(h.doc(), `"tool":"records"`) {
+		t.Errorf("the calls are stored with the script: %s", h.doc())
+	}
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsCalls, `{"build":"b1","title":"Again"}`); status == http.StatusCreated {
+		t.Error("a build is taken once")
+	}
+}
+
+func TestScriptsSave_CallsRouteRefusesABuildWithoutCalls(t *testing.T) {
+	s, _, _, _ := startedWithMCPRead(t)
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsCalls, `{"build":"b1","title":"Sum"}`); status == http.StatusCreated {
+		t.Fatal("a build the stack holds no calls for cannot be saved as a script with calls: the client never supplies the arguments")
+	}
+}
+
+// Running a saved script makes each call and gives the script one object; it is offered only while every call's server is on Allow.
+func TestScript_WithCallsRunsEachCallAndIsGoneWhenAServerLeavesAllow(t *testing.T) {
+	s, h, fs, url := startedWithMCPRead(t)
+	proposeCalls(t, s, callsBody)
+	if status, out := call(t, s, http.MethodPost, RouteScriptsCalls, `{"build":"b1","title":"Sum"}`); status != http.StatusCreated {
+		t.Fatalf("%d %v", status, out)
+	}
+	_ = h
+	res, err := stackCaller{s: s, card: true}.Call(t.Context(), "script_sum", nil)
+	if err != nil || res.IsError {
+		t.Fatalf("%v %+v", err, res)
+	}
+	var in map[string]json.RawMessage
+	if len(fs.ran) != 1 || json.Unmarshal(fs.ran[0].Input, &in) != nil || len(in) != 2 {
+		t.Fatalf("the script gets both answers by name: %+v", fs.ran)
+	}
+	putServer(t, s, url, `"trust":"ask"`)
+	if got := scriptTools(s.settingsNow(t.Context())); len(got) != 0 {
+		t.Errorf("a script with a call on a server off Allow is not offered: %+v", got)
+	}
+}
+
+// A removed script with calls is not brought back by the ordinary restore: that would run arguments again without the passphrase.
+func TestScriptsRestore_AScriptWithCallsIsNotRestoredWithoutThePassphrase(t *testing.T) {
+	s, _, _, _ := startedWithMCPRead(t)
+	proposeCalls(t, s, callsBody)
+	call(t, s, http.MethodPost, RouteScriptsCalls, `{"build":"b1","title":"Sum"}`)
+	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=sum", ""); status != http.StatusNoContent {
+		t.Fatalf("remove: %d", status)
+	}
+	if status, _ := call(t, s, http.MethodPost, RouteScriptsRestore, `{"id":"sum"}`); status == http.StatusCreated {
+		t.Fatal("restoring a script with calls must not be an ordinary write")
+	}
+}

@@ -46,6 +46,8 @@ type toolsState struct {
 	host    stacksdk.Host
 	// scriptRuns is the last outcome of each saved script's run, by id, for the Panels page; it is kept in memory only.
 	scriptRuns sync.Map
+	// held is the calls of the builds proposed with calls, until the owner saves them (ADR-0156).
+	held heldCalls
 }
 
 // startMCP builds the pool over the host's ports under ctx and connects the servers the owner listed, unless the module is off. A host without the

@@ -350,7 +350,7 @@ func TestStack_ManifestIsValidAndItsPortsArePinned(t *testing.T) {
 	if !m.DynamicTools {
 		t.Error("the Tools layer offers tools the core did not list at start")
 	}
-	if len(m.Routes) != 35 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
+	if len(m.Routes) != 36 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
 		t.Errorf("routes = %+v", m.Routes)
 	}
 	for _, rt := range m.Routes[1:] {
@@ -575,7 +575,7 @@ func stepUpWrite(rt stacksdk.RouteSpec) bool {
 		return rt.Method != http.MethodDelete
 	}
 	switch rt.Path {
-	case RouteMCPServers, RouteMCPTest, RoutePanelPreview, RoutePanelAction, RouteUndo:
+	case RouteMCPServers, RouteMCPTest, RoutePanelPreview, RoutePanelAction, RouteUndo, RouteScriptsCalls:
 		return true
 	}
 	return false

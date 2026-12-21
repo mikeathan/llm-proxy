@@ -188,15 +188,20 @@ func scriptSources(f Facts) []SourceChip {
 			break
 		}
 		if scriptable(sv) {
-			out = append(out, SourceChip{Name: sv.Name, Kind: sv.Kind, Say: fmt.Sprintf("Build a script over the %s read of %s that ", sv.ScriptReads[0].Name, sv.Name)})
+			say := fmt.Sprintf("Build a script over %s that ", sv.Name) // an MCP server with no saved read: the script takes the calls the assistant finds (ADR-0156)
+			if len(sv.ScriptReads) > 0 {
+				say = fmt.Sprintf("Build a script over the %s read of %s that ", sv.ScriptReads[0].Name, sv.Name)
+			}
+			out = append(out, SourceChip{Name: sv.Name, Kind: sv.Kind, Say: say})
 		}
 	}
 	return out
 }
 
-// scriptable says the stack reported a read of the service a script may be built over, and the service is ready and readable by panels.
+// scriptable says a script may be built over the service: it is ready and readable by panels, and the stack reported a read of it or it is an MCP
+// server (set to Allow, as Panel says), whose calls the assistant finds itself, so no saved read is needed (ADR-0156).
 func scriptable(sv Service) bool {
-	return sv.Status == ServiceReady && sv.Panel && len(sv.ScriptReads) > 0
+	return sv.Status == ServiceReady && sv.Panel && (len(sv.ScriptReads) > 0 || sv.Kind == ServiceMCP)
 }
 
 // sourceSayings are the sentences one source's reads suggest, best first, each idea once.
@@ -241,7 +246,9 @@ func scriptItem(f Facts) Item {
 	says := scriptSayings(f)
 	name := "my source"
 	for _, sv := range f.Services {
-		if scriptable(sv) {
+		// A server with no saved read is scriptable but gives no example: a fixed sentence naming it ("rank the largest items in nodeherder") sent the
+		// model to query the server itself, so only a source that reported reads is named.
+		if scriptable(sv) && len(sv.ScriptReads) > 0 {
 			name = sv.Name
 			break
 		}
@@ -264,27 +271,19 @@ func scriptItem(f Facts) Item {
 	return it
 }
 
-// scriptGaps says which MCP servers a script is not offered over yet and the step that changes it: ready servers panels may read (or that wait on
-// Allow) with no saved read, at most maxScriptGapNames named. Empty when there is none, so a line with nothing to set up says nothing.
+// scriptGaps says which MCP servers a script is not offered over yet and the step that changes it: ready servers waiting on Allow, at most
+// maxScriptGapNames named. Empty when there is none, so a line with nothing to set up says nothing. A server on Allow needs no saved read any more.
 func scriptGaps(f Facts) string {
-	var save, allow []string
+	var allow []string
 	for _, sv := range f.Services {
-		switch {
-		case sv.Kind != ServiceMCP || sv.Status != ServiceReady || len(sv.ScriptReads) > 0:
-		case sv.Ask:
+		if sv.Kind == ServiceMCP && sv.Status == ServiceReady && sv.Ask {
 			allow = append(allow, sv.Name)
-		case sv.Panel:
-			save = append(save, sv.Name)
 		}
 	}
-	var parts []string
-	if len(save) > 0 {
-		parts = append(parts, nameList(save)+" (MCP) needs a saved read to build over: ask the assistant to draft one and save it, or add one under Agents, Tools.")
+	if len(allow) == 0 {
+		return ""
 	}
-	if len(allow) > 0 {
-		parts = append(parts, nameList(allow)+" (MCP) is built over only when set to Allow and given a saved read: both are set under Agents, Tools.")
-	}
-	return strings.Join(parts, " ")
+	return nameList(allow) + " (MCP) is built over only when set to Allow: set it under Agents, Tools."
 }
 
 // maxScriptGapNames caps the servers one notice names; the rest are counted.

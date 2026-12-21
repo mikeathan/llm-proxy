@@ -5,7 +5,7 @@ import { HttpError } from '../../../../services/httpClient'
 import { clearScriptTarget, setScriptTarget } from '../../../../utils/assistant/scriptChange'
 import type { ScriptDraftCard as Card } from '../../../../types/agentHousekeeping'
 
-const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), restore: vi.fn(), panel: vi.fn() }))
+const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), saveWithCalls: vi.fn(), remove: vi.fn(), restore: vi.fn(), panel: vi.fn() }))
 vi.mock('../../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
 const panels = vi.hoisted(() => ({ add: vi.fn(), list: vi.fn() }))
 vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: panels }))
@@ -404,6 +404,33 @@ describe('ScriptDraftCard', () => {
       const none = await mountCard(card({ key: 'x|ws|b3' }))
       expect(none.get('[data-test="script-draft-full"]').text()).toContain('remove one')
       expect(none.get('[data-test="script-draft-add"]').attributes('disabled')).toBeDefined()
+    })
+  })
+  // ADR-0156: a build over MCP calls shows the exact calls and saves through the step-up route; the calls are never sent back from the browser.
+  describe('a build over MCP calls', () => {
+    const calls = [{ name: 'garden', server: 'nodeherder', tool: 'query_device', args: { target_name: 'Garden temperature' }, fields: [{ label: 'Garden', path: 'data[0].values[0].value' }] }]
+    const over = () => card({ source: 'nodeherder', read: '', source_kind: 'mcp-calls', calls })
+
+    it('lists each call with its arguments, so adding the script is an informed approval', async () => {
+      scripts.build.mockResolvedValue(ready)
+      scripts.list.mockResolvedValue({ enabled: true, scripts: [], max: 12 })
+      const w = await mountCard(over())
+      const text = w.get('[data-test="script-draft-calls"]').text()
+      expect(text).toContain('garden: nodeherder.query_device')
+      expect(text).toContain('Garden temperature')
+    })
+
+    it('saves through the calls route, with no source or read, and still puts the panel on Home', async () => {
+      scripts.build.mockResolvedValue(ready)
+      scripts.list.mockResolvedValue({ enabled: true, scripts: [], max: 12 })
+      scripts.saveWithCalls.mockResolvedValue({ id: 'garden_sum', tool: 'script_garden_sum' })
+      scripts.panel.mockResolvedValue({ id: 'p', title: 'P', pieces: [] })
+      panels.add.mockResolvedValue({ id: 'p' })
+      const w = await mountCard(over())
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      expect(scripts.saveWithCalls).toHaveBeenCalledWith({ build: 'b1', title: 'sum the values' })
+      expect(scripts.save).not.toHaveBeenCalled()
     })
   })
 })

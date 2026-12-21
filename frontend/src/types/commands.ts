@@ -11,6 +11,8 @@ export interface CommandTurn {
   message: string
   agent?: string
   use_helpers?: boolean
+  // The job the message runs for (/script, /panel, /create): the chat keeps it for follow-ups until /exit.
+  job?: string
 }
 
 export interface CommandRunResult {
@@ -21,6 +23,8 @@ export interface CommandRunResult {
   failed: boolean
   // Set by a turn command: the chat sends this turn instead of answering with the reply alone.
   turn?: CommandTurn
+  // True for /exit: the chat stops sending the job it was in.
+  jobOff?: boolean
 }
 
 export interface CommandPreview {

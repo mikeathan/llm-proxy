@@ -61,6 +61,8 @@ type savedScript struct {
 	Paths      json.RawMessage `json:"paths"`
 	// Off says the owner switched it off: it runs nothing, a panel on it shows that, and a new panel is not offered it.
 	Off bool `json:"off,omitempty"`
+	// Calls are the MCP tool calls of a script of kind mcp-calls (ADR-0156), their arguments fixed by the owner's step-up save.
+	Calls []scriptCall `json:"calls,omitempty"`
 }
 
 // SourceMCP is the source kind of a script over a saved read of an MCP server (ADR-0154).
@@ -70,6 +72,9 @@ func (sc savedScript) fromMCP() bool { return sc.SourceKind == SourceMCP }
 
 // only is the scriptSave.Only that keeps a save, restore or undo to the kind this script was made over.
 func (sc savedScript) only() string {
+	if sc.fromCalls() {
+		return SourceMCPCalls
+	}
 	if sc.fromMCP() {
 		return SourceMCP
 	}
@@ -77,7 +82,7 @@ func (sc savedScript) only() string {
 }
 
 func viewOfScript(sc savedScript) scriptView {
-	return scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, SourceKind: sc.SourceKind, Read: sc.Read, Code: sc.Code, Tool: sc.toolName(), Off: sc.Off}
+	return scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, SourceKind: sc.SourceKind, Read: sc.Read, Code: sc.Code, Tool: sc.toolName(), Off: sc.Off, Calls: sc.Calls}
 }
 
 func (sc savedScript) toolName() string { return ScriptToolPrefix + sc.ID }
@@ -89,16 +94,19 @@ const (
 	scriptIsOff   = "this script is switched off: switch it on in Panels"
 )
 
-const proposeScriptDescription = "Build a script that reshapes or computes from one saved source's JSON answer, an HTTP source's read or an MCP server's saved read (sum, percent change, join, convert units, " +
-	"rank, group) so a panel can show the result as a number, status, text, list, table or chart. Give the owner's request in plain words (source, read, request); never write code: " +
-	"the core builds it from the answer's shape, sees none of the values, and it takes a few minutes. The owner adds it from a card. " +
-	"A script sees only the one answer the read gives now: never an earlier answer, a history, or a 'last two readings' (it cannot compare with before), and it cannot reach the internet, files or secrets or take inputs. Ask only for what that one answer holds; picking values needs no script. " +
-	"An MCP server's reads lacking the values: " + ProposeMCPReadTool + " first. " + stacksdk.DraftFixRule
+const proposeScriptDescription = "Build a script that computes from JSON answers (sum, percent change, join, convert units, rank, group) so a panel can show a number, status, text, list, table or chart. " +
+	"Give the request in plain words; never write code: the core builds it from the answers' shape and takes a few minutes; the owner adds it from a card. " +
+	"For an MCP server give calls: read its guide, try the calls you need, then pass each (name, server, tool, args) with the fields you read; no saved read is needed. For a saved HTTP source give source and read. " +
+	"A script sees only the answers now: never an earlier answer, a history or a 'last two readings'; no internet, files or secrets. Picking values needs no script: use propose_panel. " + stacksdk.DraftFixRule
 
-const proposeScriptSchema = `{"type":"object","required":["source","request"],"properties":{` +
-	`"source":{"type":"string","description":"the saved source's name"},` +
-	`"read":{"type":"string","description":"the read's name; may be left out when an HTTP source has one read; an MCP server's read is always named. With several, name the one whose description says it holds the values the request needs (a generic read such as items usually lacks them); leave it out to be shown each read's description"},` +
-	`"request":{"type":"string","description":"what the owner wants computed, in their words, at most 600 characters"}}}`
+const proposeScriptSchema = `{"type":"object","required":["request"],"properties":{` +
+	`"request":{"type":"string","description":"what the owner wants computed, in their words, at most 600 characters"},` +
+	`"calls":{"type":"array","minItems":1,"maxItems":4,"description":"MCP tool calls the script reads, each made once now; give calls or source, not both","items":{"type":"object","required":["name","server","tool","fields"],"properties":{` +
+	`"name":{"type":"string","description":"short key of this call's answer in the script's input: lower-case letters, digits, hyphens"},` +
+	`"server":{"type":"string"},"tool":{"type":"string"},"args":{"type":"object","description":"every value the tool requires, taken from its guide"},` +
+	`"fields":{"type":"array","minItems":1,"maxItems":8,"description":"the values of the answer the request needs","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string","description":"where the value is in the answer, e.g. data[0].values[0].value"},"unit":{"type":"string"}}}}}}},` +
+	`"source":{"type":"string","description":"a saved HTTP source's name (when giving no calls)"},` +
+	`"read":{"type":"string","description":"the source's read; may be left out when it has one"}}}`
 
 func proposeScriptTool() stacksdk.DynamicTool {
 	return stacksdk.DynamicTool{
@@ -113,7 +121,7 @@ func scriptable(t *toolsState, set settings) bool {
 		return false
 	}
 	hasHTTP := !set.SourcesOff && slices.ContainsFunc(set.Sources, func(src sources.Source) bool { return src.Enabled && src.Validate() == nil })
-	return hasHTTP || len(mcpScriptServers(set)) > 0
+	return hasHTTP || len(mcpScriptServers(set)) > 0 || mcpReadable(t, set)
 }
 
 // scriptableNames is the sentence naming the sources a script can be built over, for a refusal.
@@ -156,6 +164,9 @@ func scriptTools(set settings) []stacksdk.DynamicTool {
 
 // scriptSourceOn says the source a saved script reads is still there to read: an enabled HTTP source, or a saved read of an enabled MCP server set to Allow.
 func scriptSourceOn(set settings, sc savedScript) bool {
+	if sc.fromCalls() {
+		return callsOn(set, sc.Calls)
+	}
 	if sc.fromMCP() {
 		_, ok := mcpReadNamed(set, sc.Source, sc.Read)
 		return ok
@@ -181,6 +192,9 @@ func (s *Stack) scriptInput(ctx context.Context, t *toolsState, set settings, so
 
 // savedScriptInput is the input of a saved script, from the kind of source it was built over.
 func (s *Stack) savedScriptInput(ctx context.Context, t *toolsState, set settings, sc savedScript) (json.RawMessage, string) {
+	if sc.fromCalls() {
+		return callsInput(ctx, t, set, sc.Calls)
+	}
 	if sc.fromMCP() {
 		return mcpReadInput(ctx, t, set, sc.Source, sc.Read)
 	}
@@ -411,12 +425,15 @@ type scriptCard struct {
 	// SourceKind is "mcp" for a script over an MCP server's saved read; empty for an HTTP source.
 	SourceKind string `json:"source_kind,omitempty"`
 	Read       string `json:"read"`
+	// Calls are the exact MCP calls a script of kind mcp-calls makes, shown on the card because saving approves them.
+	Calls []scriptCall `json:"calls,omitempty"`
 }
 
 type scriptDraft struct {
-	Source  string `json:"source"`
-	Read    string `json:"read"`
-	Request string `json:"request"`
+	Source  string       `json:"source"`
+	Read    string       `json:"read"`
+	Request string       `json:"request"`
+	Calls   []scriptCall `json:"calls"`
 }
 
 // proposeScript starts a build for the model's request and hands the chat a card to follow it. It reads the source once for its shape, which only the
@@ -428,6 +445,14 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 	}
 	if t.host.Script == nil {
 		return refuse("%s", scriptsOff)
+	}
+	switch {
+	case d.Source != "" && len(d.Calls) > 0:
+		return refuse("give either a saved source (source, read) or calls, not both")
+	case len(d.Calls) > 0:
+		return s.proposeFromCalls(ctx, t, set, d)
+	case d.Source == "":
+		return refuse("name a saved source and its read, or give calls: the MCP tool calls the script reads, each with the fields it needs")
 	}
 	kind, source, rd, in, refused := s.proposeTarget(ctx, t, set, d)
 	if refused != nil {
@@ -445,13 +470,18 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 	if err != nil {
 		return refuse("the draft could not be written")
 	}
+	return stacksdk.ToolResult{Text: buildStartedText(len(set.Scripts) >= MaxScripts), Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
+}
+
+// buildStartedText is what the model is told once a build has started; full says the owner's scripts are full.
+func buildStartedText(full bool) string {
 	text := "A script is still being built for that request. It takes a few minutes, may fail, and runs without internet, files or secrets. The owner follows it on the card and adds it there; " +
 		"nothing is saved yet, and you cannot see or change its code. Tell the owner only that it is being built and the card will show how it went; never say it is ready, done or saved. Do not write code yourself."
-	if len(set.Scripts) >= MaxScripts {
+	if full {
 		// The owner can still use the build, as a replacement of a saved script; the card says so.
 		text += " The owner's scripts are full, so the card will offer only to replace one of them."
 	}
-	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
+	return text
 }
 
 // proposeTarget finds what a proposal is over and reads its answer for the shape: the saved HTTP source of that name, else the saved reads of an MCP
@@ -541,6 +571,8 @@ type scriptView struct {
 	Off        bool   `json:"off,omitempty"`
 	// Gone says the source is not listed or not on now, so a panel on the script shows a problem.
 	Gone bool `json:"gone,omitempty"`
+	// Calls are the MCP calls of a script of kind mcp-calls, shown as text.
+	Calls []scriptCall `json:"calls,omitempty"`
 	// LastRun is when it last ran since the stack started; Problem is the core's sentence for a failed run, empty for a good one.
 	LastRun *time.Time `json:"last_run,omitempty"`
 	Problem string     `json:"problem,omitempty"`
@@ -548,27 +580,25 @@ type scriptView struct {
 
 type scriptRoute func(context.Context, *toolsState, stacksdk.Request) stacksdk.Response
 
+// scriptRoutes is the scripts routes by method and path.
+func (s *Stack) scriptRoutes() map[string]scriptRoute {
+	return map[string]scriptRoute{
+		http.MethodGet + " " + RouteScripts:             s.scriptsList,
+		http.MethodPost + " " + RouteScripts:            s.scriptsSave,
+		http.MethodPost + " " + RouteScriptsCalls:       s.scriptsSaveCalls,
+		http.MethodDelete + " " + RouteScripts:          s.scriptsRemove,
+		http.MethodGet + " " + RouteScriptsBuild:        s.scriptsBuild,
+		http.MethodPost + " " + RouteScriptsBuildCancel: s.scriptsCancel,
+		http.MethodPost + " " + RouteScriptsUpdate:      s.scriptsUpdate,
+		http.MethodPost + " " + RouteScriptsRestore:     s.scriptsRestore,
+		http.MethodPost + " " + RouteScriptsPanel:       s.scriptsPanel,
+	}
+}
+
 // handleScripts answers the scripts routes; found is false for any other request.
 func (s *Stack) handleScripts(ctx context.Context, req stacksdk.Request) (stacksdk.Response, bool) {
-	var fn scriptRoute
-	switch req.Method + " " + req.Path {
-	case http.MethodGet + " " + RouteScripts:
-		fn = s.scriptsList
-	case http.MethodPost + " " + RouteScripts:
-		fn = s.scriptsSave
-	case http.MethodDelete + " " + RouteScripts:
-		fn = s.scriptsRemove
-	case http.MethodGet + " " + RouteScriptsBuild:
-		fn = s.scriptsBuild
-	case http.MethodPost + " " + RouteScriptsBuildCancel:
-		fn = s.scriptsCancel
-	case http.MethodPost + " " + RouteScriptsUpdate:
-		fn = s.scriptsUpdate
-	case http.MethodPost + " " + RouteScriptsRestore:
-		fn = s.scriptsRestore
-	case http.MethodPost + " " + RouteScriptsPanel:
-		fn = s.scriptsPanel
-	default:
+	fn := s.scriptRoutes()[req.Method+" "+req.Path]
+	if fn == nil {
 		return stacksdk.Response{}, false
 	}
 	t := s.toolsNow()
@@ -640,6 +670,8 @@ type scriptSave struct {
 	// keep reading it. The owner picks it on the card; the model never names it. Force replaces even when a panel would show nothing from the new code.
 	Replaces string `json:"replaces,omitempty"`
 	Force    bool   `json:"force,omitempty"`
+	// calls are the calls of a build proposed with calls, taken from what the stack held (scriptsSaveCalls); never read from a request.
+	calls []scriptCall
 }
 
 // scriptsSave stores a ready build as a script. Everything is checked before the build is taken, because a taken build is gone.
@@ -648,6 +680,14 @@ func (s *Stack) scriptsSave(ctx context.Context, t *toolsState, req stacksdk.Req
 	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.Build == "" {
 		return failure(http.StatusBadRequest, "the request must be a JSON object with the build and a title")
 	}
+	if _, held := t.held.get(b.Build); held {
+		return callsRefusedHere()
+	}
+	return s.saveBuild(ctx, t, b)
+}
+
+// saveBuild stores a ready build as a new script or in place of one (b.Replaces), over the source b names or the calls it carries.
+func (s *Stack) saveBuild(ctx context.Context, t *toolsState, b scriptSave) stacksdk.Response {
 	if b.Replaces != "" {
 		return s.scriptsReplace(ctx, t, b)
 	}
@@ -669,7 +709,8 @@ func (s *Stack) scriptsSave(ctx context.Context, t *toolsState, req stacksdk.Req
 		}
 		return failure(http.StatusInternalServerError, "the script could not be taken")
 	}
-	sc := savedScript{ID: freeScriptID(title, set.Scripts), Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths}
+	t.held.drop(b.Build)
+	sc := savedScript{ID: freeScriptID(title, set.Scripts), Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Calls: b.calls}
 	if err := s.saveScripts(ctx, set, append(slices.Clone(set.Scripts), sc), set.RemovedScripts); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the script: ask for it again")
 	}
@@ -721,7 +762,8 @@ func (s *Stack) scriptsReplace(ctx context.Context, t *toolsState, b scriptSave)
 		title = given
 	}
 	next := slices.Clone(set.Scripts)
-	next[at] = savedScript{ID: old.ID, Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Off: old.Off}
+	t.held.drop(b.Build)
+	next[at] = savedScript{ID: old.ID, Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Off: old.Off, Calls: b.calls}
 	if err := s.saveScripts(ctx, set, next, set.RemovedScripts); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the script: ask for it again")
 	}
@@ -818,6 +860,9 @@ func (s *Stack) scriptsRestore(ctx context.Context, _ *toolsState, req stacksdk.
 		return failure(http.StatusNotFound, "that script is not on the shelf of removed ones")
 	}
 	sc := set.RemovedScripts[at]
+	if sc.fromCalls() {
+		return failure(http.StatusForbidden, "a script with calls needs the passphrase to come back: use Undo, or ask the assistant to build it again")
+	}
 	if _, refusal := checkScriptSave(set, scriptSave{Source: sc.Source, Read: sc.Read, Only: sc.only()}); refusal != nil {
 		return *refusal
 	}
@@ -893,7 +938,9 @@ func (s *Stack) persistScripts(ctx context.Context, list, shelf []savedScript) e
 	}
 	// A core whose settings shape lacks a field drops it without an error (that is how every saved script once vanished): read it back.
 	back := s.w.settings(ctx)
-	if !slices.EqualFunc(back.Scripts, list, func(a, b savedScript) bool { return a.ID == b.ID && a.SourceKind == b.SourceKind }) || len(back.RemovedScripts) != len(shelf) {
+	if !slices.EqualFunc(back.Scripts, list, func(a, b savedScript) bool {
+		return a.ID == b.ID && a.SourceKind == b.SourceKind && len(a.Calls) == len(b.Calls)
+	}) || len(back.RemovedScripts) != len(shelf) {
 		return errors.New("the settings did not keep the scripts")
 	}
 	return nil
@@ -937,7 +984,19 @@ func checkScriptSave(set settings, b scriptSave) (scriptTarget, *stacksdk.Respon
 	if len(set.Scripts) >= MaxScripts && b.Replaces == "" {
 		return refuse(http.StatusConflict, fmt.Sprintf("at most %d scripts can be saved: replace one or remove one first", MaxScripts))
 	}
-	// The same eligibility as a proposal (proposeTarget): an HTTP source that is on, valid and not switched off, else an MCP saved read.
+	if len(b.calls) > 0 {
+		return callsSaveTarget(set, b.calls)
+	}
+	return sourceSaveTarget(set, b)
+}
+
+// sourceSaveTarget is a save over a saved source: the same eligibility as a proposal (proposeTarget), an HTTP source that is on, valid and not
+// switched off, else an MCP saved read, or the refusal.
+func sourceSaveTarget(set settings, b scriptSave) (scriptTarget, *stacksdk.Response) {
+	refuse := func(status int, msg string) (scriptTarget, *stacksdk.Response) {
+		r := failure(status, msg)
+		return scriptTarget{}, &r
+	}
 	src, found := sourceNamed(set, b.Source)
 	httpAsked := found && src.Enabled && b.Only != SourceMCP
 	if httpAsked && !set.SourcesOff && src.Validate() == nil {
@@ -952,6 +1011,15 @@ func checkScriptSave(set settings, b scriptSave) (scriptTarget, *stacksdk.Respon
 		return refuse(http.StatusConflict, errSourcesOff.Message)
 	}
 	return refuse(http.StatusBadRequest, "no source with that name is on")
+}
+
+// callsSaveTarget is a save over MCP calls, or the refusal that a server they call is off or not on Allow.
+func callsSaveTarget(set settings, calls []scriptCall) (scriptTarget, *stacksdk.Response) {
+	if !callsOn(set, calls) {
+		r := failure(http.StatusConflict, "a server this script calls is off or not set to Allow")
+		return scriptTarget{}, &r
+	}
+	return scriptTarget{Kind: SourceMCPCalls, Source: callsServers(calls)}, nil
 }
 
 // httpSaveTarget is a save over an HTTP source's read, or the refusal that it has no read of that name.

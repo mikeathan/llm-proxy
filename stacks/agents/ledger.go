@@ -430,7 +430,7 @@ func (s *Stack) undoScript(ctx context.Context, c change) error {
 		if at >= 0 {
 			next[at] = before
 		} else {
-			if _, refusal := checkScriptSave(set, scriptSave{Source: before.Source, Read: before.Read, Only: before.only()}); refusal != nil {
+			if _, refusal := checkScriptSave(set, scriptSave{Source: before.Source, Read: before.Read, Only: before.only(), calls: before.Calls}); refusal != nil {
 				return errScriptCannotReturn
 			}
 			next = append(next, before)

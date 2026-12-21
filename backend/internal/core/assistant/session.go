@@ -664,6 +664,10 @@ func (s *runSession) checkForcedCompletion() (bool, string, error) {
 // handleTurnError processes executeTurn failures. cont=false means return to caller.
 // cont=true with nil err means continue the agent loop.
 func (s *runSession) handleTurnError(err error) (done bool, reply string, outErr error) {
+	// A turn refused before it was sent (fitTurnOutput): no sieve can make room, and its wording must not be read as a server overflow.
+	if errors.Is(err, models.ErrPromptTooLarge) {
+		return true, "", err
+	}
 	s.sieve.starvationCount++
 	if s.sieve.starvationCount >= DefaultStarvationLimit {
 		return true, "", fmt.Errorf("agent stalled: %w", err)
@@ -930,15 +934,15 @@ func (a *Agent) executeTurn(ctx context.Context, history *[]proxy.Message) (prox
 
 	// Finalization turn: run ONE turn with tools disabled so the model is
 	// forced to deliver a text report. Reset immediately so it fires once.
-	toolChoice := proxy.ToolChoice("")
-	if a.runS != nil && a.runS.finalize.textOnlyNextTurn {
-		toolsList = nil
-		toolChoice = proxy.ToolChoiceNone
-		a.runS.finalize.textOnlyNextTurn = false
-	}
+	toolsList, toolChoice := a.takeFinalizationTurn(toolsList)
 
 	if a.runS != nil {
 		a.runS.turnTools = toolsList
+	}
+	// The room the window leaves after this request: refuse a turn that cannot fit its answer, lower the cap of one that can barely.
+	defer a.turnCap.Store(0)
+	if err := a.fitTurnOutput(a.measureRequest(*history, toolsList)); err != nil {
+		return proxy.Message{}, nil, nil, err
 	}
 	msg, err := a.computeNextResponse(turnCtx, *history, toolsList, toolChoice)
 	if err != nil {
@@ -976,6 +980,16 @@ func (a *Agent) executeTurn(ctx context.Context, history *[]proxy.Message) (prox
 
 	parseErr = normalizeToolCalls(&turnMsg, toolsList, parseErr)
 	return turnMsg, parseErr, toolsList, nil
+}
+
+// takeFinalizationTurn is the turn's tools and tool choice: the list as given, or, when the run asked for its finalization turn,
+// no tools and ToolChoiceNone. It clears the request so the turn fires once.
+func (a *Agent) takeFinalizationTurn(tools []proxy.Tool) ([]proxy.Tool, proxy.ToolChoice) {
+	if a.runS == nil || !a.runS.finalize.textOnlyNextTurn {
+		return tools, ""
+	}
+	a.runS.finalize.textOnlyNextTurn = false
+	return nil, proxy.ToolChoiceNone
 }
 
 // injectGuardrailBlockedNag implements the guardrail-blocked tool loop guard: a

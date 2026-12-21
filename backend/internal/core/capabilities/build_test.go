@@ -322,14 +322,14 @@ func TestBuildArea_AServiceWithNoScriptReadsGivesNoScriptLine(t *testing.T) {
 		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true, Tools: []Part{{Name: "mcp__nodeherder__query"}}},
 	}}
 	for _, say := range says(item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").More) {
-		if strings.Contains(say, "disk read of a") || strings.Contains(say, "nodeherder") {
+		if strings.Contains(say, "disk read of a") {
 			t.Errorf("a service the stack did not mark scriptable gave a line: %q", say)
 		}
 	}
 }
 
 // The line names the sources a script can be built over, as chips the owner can tap: each says its kind and a sentence to finish, built from its
-// first read. A service the stack did not mark scriptable gives none.
+// first read. An HTTP service the stack did not mark scriptable gives none.
 func TestBuildArea_ScriptLineNamesTheSourcesWithTheirKind(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool] = true
@@ -339,8 +339,11 @@ func TestBuildArea_ScriptLineNamesTheSourcesWithTheirKind(t *testing.T) {
 		{Kind: ServiceMCP, Name: "nolist", Status: ServiceReady, Panel: true},
 	}}
 	chips := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script").Sources
-	if len(chips) != 2 || chips[0].Name != "pihole" || chips[0].Kind != ServiceHTTP || chips[1].Name != "nodeherder" || chips[1].Kind != ServiceMCP {
-		t.Fatalf("the two scriptable sources, in order, with their kind: %+v", chips)
+	if len(chips) != 3 || chips[0].Name != "pihole" || chips[0].Kind != ServiceHTTP || chips[1].Name != "nodeherder" || chips[1].Kind != ServiceMCP || chips[2].Name != "nolist" {
+		t.Fatalf("the scriptable sources, in order, with their kind (an MCP server needs no saved read, ADR-0156): %+v", chips)
+	}
+	if chips[2].Say != "Build a script over nolist that " {
+		t.Errorf("a server with no saved read gets a sentence over the server: %q", chips[2].Say)
 	}
 	if chips[1].Say != "Build a script over the devices read of nodeherder that " {
 		t.Errorf("a sentence to finish, from the first read: %q", chips[1].Say)
@@ -368,26 +371,25 @@ func TestBuildArea_ScriptLineMayOfferMoreThanFourWhenTheReadsSuggestThem(t *test
 	}
 }
 
-// An MCP server a panel may read but with no saved read gets one short notice on the line, so the owner learns why it is not offered and where to
-// fix it; a server on Ask is told to set Allow too. A server already scriptable, an HTTP source and a server that is off give none.
-func TestBuildArea_ScriptLineSaysWhichMCPServersNeedASavedRead(t *testing.T) {
+// An MCP server waiting on Allow gets one short notice on the line, so the owner learns why it is not offered and where to fix it. A server on Allow
+// needs no saved read (ADR-0156), an HTTP source and a server that is off give none.
+func TestBuildArea_ScriptLineSaysWhichMCPServersNeedAllow(t *testing.T) {
 	v := visibleAll()
 	v[stacksdk.ProposeScriptTool], v["source__pihole"] = true, true
 	f := Facts{Workspace: "ws", Visible: v, Services: []Service{
 		{Kind: ServiceHTTP, Name: "pihole", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "summary"}}},
 		{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true},
 		{Kind: ServiceMCP, Name: "cautious", Status: ServiceReady, Ask: true, Panel: true},
-		{Kind: ServiceMCP, Name: "ready", Status: ServiceReady, Panel: true, ScriptReads: []Part{{Name: "x"}}},
 		{Kind: ServiceMCP, Name: "gone", Status: ServiceOff},
 	}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
 	if it.Status != StatusReady || it.FixTo != FixToAgentTools {
 		t.Fatalf("still ready, with the place to go: %+v", it)
 	}
-	if !strings.Contains(it.Notice, "nodeherder") || !strings.Contains(it.Notice, "saved read") || !strings.Contains(it.Notice, "cautious") || !strings.Contains(it.Notice, "Allow") {
-		t.Errorf("names the servers and what each needs: %q", it.Notice)
+	if !strings.Contains(it.Notice, "cautious") || !strings.Contains(it.Notice, "Allow") || strings.Contains(it.Notice, "saved read") {
+		t.Errorf("names the server and what it needs: %q", it.Notice)
 	}
-	for _, not := range []string{"pihole", "ready", "gone"} {
+	for _, not := range []string{"pihole", "nodeherder", "gone"} {
 		if strings.Contains(it.Notice, not) {
 			t.Errorf("%s needs nothing: %q", not, it.Notice)
 		}
@@ -403,13 +405,13 @@ func TestBuildArea_ScriptLineHasNoNoticeWhenEveryServerIsScriptable(t *testing.T
 	}
 }
 
-// With only MCP servers and no saved read the script tool is hidden, so the line waits on the owner and its fix names the server and the step.
-func TestBuildArea_ScriptFixNamesAnMCPServerThatNeedsASavedRead(t *testing.T) {
+// With only an MCP server on Ask the script tool is hidden, so the line waits on the owner and its fix names the server and the step.
+func TestBuildArea_ScriptFixNamesAnMCPServerThatNeedsAllow(t *testing.T) {
 	v := visibleAll()
 	delete(v, stacksdk.ProposeScriptTool)
-	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Panel: true}}}
+	f := Facts{Workspace: "ws", Visible: v, Services: []Service{{Kind: ServiceMCP, Name: "nodeherder", Status: ServiceReady, Ask: true, Panel: true}}}
 	it := item(t, BuildPanel(f), AreaBuild, "Reshape or compute with a script")
-	if it.Status != StatusNeedsYou || !strings.Contains(it.Fix, "nodeherder") || !strings.Contains(it.Fix, "saved read") || it.FixTo != FixToAgentTools {
+	if it.Status != StatusNeedsYou || !strings.Contains(it.Fix, "nodeherder") || !strings.Contains(it.Fix, "Allow") || it.FixTo != FixToAgentTools {
 		t.Errorf("%+v", it)
 	}
 }

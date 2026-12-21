@@ -143,13 +143,13 @@ func applyReasoningEnabledOverride(spec reasoning.ReasoningSpec, enabled *bool, 
 
 // ReasoningBudgetExceeded returns true when accumulated reasoning content
 // (in characters) exceeds the token budget by a wide enough margin to indicate
-// the server is not enforcing the limit. The factor of 4 converts tokens to
-// approximate characters (~4 chars per token for typical text).
+// the server is not enforcing the limit. The factor converts tokens to approximate characters: 4 per token for typical
+// text, widened by reasoningCharsMargin because reasoning prose measured 4.3 (llama.cpp does enforce the budget).
 func ReasoningBudgetExceeded(reasoningChars int, budgetTokens int) bool {
 	if budgetTokens <= 0 {
 		return false
 	}
-	return reasoningChars > budgetTokens*4
+	return float64(reasoningChars) > float64(budgetTokens)*orchestrator.LocalCharsPerToken*reasoningCharsMargin
 }
 
 type ProviderTuningDefaults struct {
@@ -285,6 +285,8 @@ type Agent struct {
 	reasoningStepDown atomic.Bool
 	// sentChars is the size of the local request last sent (see request_size.go), for matching it to the server's count.
 	sentChars atomic.Int64
+	// turnCap is the output cap this turn's request carries when the window leaves less than MaxTokens (turn_room.go); 0 means MaxTokens.
+	turnCap atomic.Int64
 	// sentNewChat is whether that request began a chat (startsChat), for the usage line that guards cache reuse.
 	sentNewChat atomic.Bool
 	// sentAt is when that request left (unix nanoseconds), for the call's time to first byte and its duration.
@@ -293,6 +295,10 @@ type Agent struct {
 	smallWindow bool
 	// deferred names the tools this run sends as stubs: first description sentence, property names with types (fitSchemasToWindow); nil when the schemas fit.
 	deferred map[string]bool
+	// job is what this run is for, set before Execute (SetJob): its tool set travels whole and every other tool is a stub (ADR-0157). jobMessage is the
+	// message the owner typed, read for the MCP servers it names.
+	job        toolpolicy.Job
+	jobMessage string
 	// keepWhole is a tool sent with its whole schema even when others are stubbed (KeepSchemaWhole).
 	keepWhole string
 

@@ -418,6 +418,7 @@ func (h *WebhookHandler) agentRequest(in inbound, turn commands.TurnSpec) *chat.
 		Timezone:       h.agentTimezone(),
 		Agent:          turn.Agent,
 		UseHelpers:     turn.UseHelpers,
+		Job:            turn.Job,
 		// No hardcoded ExcludeTools here — the exposed tool schema is derived
 		// from guardrail policy (DisabledToolNames) at the agent narrow waist,
 		// so a statically-disabled tool (e.g. notify_user with Communication

@@ -105,7 +105,7 @@ func (a *Agent) buildChatRequest(
 	req := proxy.ChatRequest{
 		Messages:  prepared,
 		Tools:     llmTools,
-		MaxTokens: a.config.MaxTokens,
+		MaxTokens: a.requestMaxTokens(),
 	}
 	a.applyRequestConfig(&req)
 	// No GBNF grammar is attached to native-tools requests: llama.cpp rejects
@@ -146,7 +146,7 @@ func (a *Agent) applyRequestConfig(req *proxy.ChatRequest) {
 			a.deps.Logger.Error("reasoning spec invalid; omitting reasoning params", "error", err)
 		}
 	} else {
-		resolver := reasoning.NewReasoningResolver(a.config.WorkloadClass, a.config.ProviderType, a.config.ReasoningBudget)
+		resolver := reasoning.NewReasoningResolver(a.config.WorkloadClass, a.config.ProviderType, a.requestReasoningBudget())
 		resolver.Apply(req, a.config.ReasoningSpec)
 	}
 	if a.reasoningStepDown.Swap(false) {
