@@ -565,14 +565,14 @@ func TestFirstChatRequest_FitsAnEightKWindow(t *testing.T) {
 
 	// The ledger: every part of the first request, and what is left for memory.
 	t.Logf("%d tools: %d chars of schema; head system message with save guidance: %d; limit %d", len(offered), toolSchemaChars(offered), len(head), fixed.limit)
-	t.Logf("fixed parts %d; memory floor %d, cap %d; conversation room %d; memory it gets at 3.0 chars/token: %d", fixed.chars, hotMemoryMinChars, capChars, reserve, elasticMemoryChars(capChars, fixed.limit, fixed.chars))
+	t.Logf("fixed parts %d; memory floor %d, cap %d; conversation room %d; memory it gets at 3.0 chars/token: %d", fixed.chars, hotMemoryMinChars, capChars, reserve, elasticMemoryChars(capChars, fixed.limit, fixed.chars, reserve))
 	t.Logf("margin for the fixed parts with the floor and the conversation room: %d chars", fixed.limit-fixed.chars-hotMemoryMinChars-reserve)
 
 	if need := fixed.chars + hotMemoryMinChars + reserve; need > fixed.limit {
 		t.Errorf("the fixed parts (%d) with the memory floor (%d) and the room for the conversation (%d) are %d characters, over the %d an 8192-token window allows",
 			fixed.chars, hotMemoryMinChars, reserve, need, fixed.limit)
 	}
-	memory := strings.Repeat("m", elasticMemoryChars(capChars, fixed.limit, fixed.chars))
+	memory := strings.Repeat("m", elasticMemoryChars(capChars, fixed.limit, fixed.chars, reserve))
 	full := agent.measureRequest([]proxy.Message{{Role: proxy.SystemRole, Content: head + "\n\n" + memory}, {Role: proxy.UserRole, Content: "what can you do?"}}, offered)
 	if full.over() {
 		t.Errorf("the first request is %d characters with memory at its elastic size, over the %d allowed", full.chars, full.limit)
@@ -620,7 +620,7 @@ func TestElasticMemoryChars(t *testing.T) {
 		{"no known limit keeps the cap", 2000, 0, 14700, 2000},
 	}
 	for _, tc := range cases {
-		if got := elasticMemoryChars(tc.capChars, tc.limit, tc.fx); got != tc.want {
+		if got := elasticMemoryChars(tc.capChars, tc.limit, tc.fx, int(float64(tc.limit)*hotMemoryConversationShare)); got != tc.want {
 			t.Errorf("%s: elasticMemoryChars(%d, %d, %d) = %d, want %d", tc.name, tc.capChars, tc.limit, tc.fx, got, tc.want)
 		}
 	}
