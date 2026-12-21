@@ -31,6 +31,7 @@ export class AssistantService {
         ...(payload.use_helpers ? { use_helpers: true } : {}),
         ...(payload.use_scene ? { use_scene: true } : {}),
         ...(payload.tool_hint ? { tool_hint: payload.tool_hint } : {}),
+        ...(payload.job ? { job: payload.job } : {}),
       }),
     })
 

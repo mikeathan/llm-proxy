@@ -148,6 +148,10 @@ type Config struct {
 	// Admit is optional; nil admits at once.
 	Admit  Admit
 	Runner scriptsource.Runner
+	// Drawable, when set, says why a panel could not draw a script's answer ("" when it can). A script is built to be shown by a panel, so an answer that
+	// cannot be drawn is a failed try, told to the builder while the script can still be rewritten, not found out at the panel step. Its words are the
+	// owner's and the builder's to read, so they are fixed ones that hold no key or value of the data.
+	Drawable func(json.RawMessage) string
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 	// Trace, when set, is told what each reply and each dry run came to, as fixed words and numbers plus the first characters of the reply (the builder is
@@ -378,7 +382,7 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 		}
 		s.setStage(b, StageTesting)
 		def := scriptsource.Def{ID: "build", Title: "build", Code: code, Paths: paths}
-		out, err := dryRun(ctx, s.cfg.Runner, def, input, try)
+		out, err := s.dryRun(ctx, def, input, try)
 		if err == nil {
 			s.trace("script build dry run", "try", strconv.Itoa(try), "outcome", "ok", "code_start", head(code, traceCodeStart))
 			return View{Code: code, Result: out, Paths: paths}, ""
@@ -390,8 +394,17 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 			return View{Detail: detail}, FailureDryRun
 		}
 		s.setTry(b, try+1)
-		system, user = scriptsource.RepairPromptFor(request, hint, shape, code, forModel)
+		system, user = secondTryPrompt(err, request, hint, shape, code, forModel)
 	}
+}
+
+// secondTryPrompt asks for the script again: told it crashed, or told that it ran and printed what a panel cannot draw.
+func secondTryPrompt(err error, request, hint, shape, code, problem string) (system, user string) {
+	var undrawable *undrawableError
+	if errors.As(err, &undrawable) {
+		return scriptsource.RedrawPromptFor(request, hint, shape, code, problem)
+	}
+	return scriptsource.RepairPromptFor(request, hint, shape, code, problem)
 }
 
 // writeAsked is writeScript, and once more when the first reply held no script at all: that is a form problem, not a crash, so the builder is asked
@@ -460,24 +473,49 @@ func (s *Service) writeScript(ctx context.Context, request, system, user string,
 	return parsed.Code, View{}, "", false
 }
 
-// dryRun runs the script on the real data. An empty answer from a first script counts as a failure to write it again; from the last it is kept.
-func dryRun(ctx context.Context, r scriptsource.Runner, def scriptsource.Def, input json.RawMessage, try int) (json.RawMessage, error) {
-	out, err := def.Apply(ctx, r, input)
-	if err == nil && emptyResult(out) && try < maxTries {
-		return nil, errEmptyResult // the data has entries and the answer has none: probably a key read at the wrong level
+// dryRun runs the script on the real data. An empty answer from a first script counts as a failure to write it again; from the last it is kept (nothing
+// matched can be the true answer, and the panel step says so in its own words). A non-empty answer a panel cannot draw fails the try, the last one too.
+func (s *Service) dryRun(ctx context.Context, def scriptsource.Def, input json.RawMessage, try int) (json.RawMessage, error) {
+	out, err := def.Apply(ctx, s.cfg.Runner, input)
+	if err != nil {
+		return out, err
 	}
-	return out, err
+	if emptyResult(out) {
+		if try < maxTries {
+			return nil, errEmptyResult // the data has entries and the answer has none: probably a key read at the wrong level
+		}
+		return out, nil
+	}
+	if s.cfg.Drawable != nil {
+		if why := cleanReason(s.cfg.Drawable(out)); why != "" {
+			return nil, &undrawableError{why: why}
+		}
+	}
+	return out, nil
 }
+
+// undrawableError is a script that ran and printed an answer no panel can draw; why is the fixed sentence of the check that said so.
+type undrawableError struct{ why string }
+
+func (e *undrawableError) Error() string { return "the script's answer cannot be drawn: " + e.why }
+
+// drawShape is what the builder is told to print instead, after an answer that could not be drawn.
+const drawShape = "Print one of: a list of records whose values are plain (text, number, true/false), a list of plain values, a number, a text, or one record whose values are plain or are records of plain values. Print a value you cannot find as the text \"not found\", never as null, and print nothing nested deeper."
 
 // errEmptyResult is a script that ran and printed an empty answer; it is the builder's second try that decides whether nothing is the true answer.
 var errEmptyResult = errors.New("the script printed an empty result")
 
-// emptyResult says the script's answer holds nothing: an empty list or object, null, an empty string or zero entries of any of those.
+// emptyResult says the script's answer holds nothing: an empty list or object, null, an empty string, zero entries of any of those, or a record whose every
+// value is itself empty (one null for each thing it looked for and found none of).
 func emptyResult(out json.RawMessage) bool {
 	var v any
 	if json.Unmarshal(out, &v) != nil {
 		return false
 	}
+	return emptyValue(v)
+}
+
+func emptyValue(v any) bool {
 	switch x := v.(type) {
 	case nil:
 		return true
@@ -486,7 +524,12 @@ func emptyResult(out json.RawMessage) bool {
 	case []any:
 		return len(x) == 0
 	case map[string]any:
-		return len(x) == 0
+		for _, e := range x {
+			if !emptyValue(e) {
+				return false
+			}
+		}
+		return true
 	}
 	return false
 }
@@ -496,10 +539,13 @@ func emptyResult(out json.RawMessage) bool {
 // never get in.
 func problemOf(err error, code string) (forModel, forOwner string) {
 	var failed *scriptsource.FailedError
+	var undrawable *undrawableError
 	switch {
 	case errors.Is(err, errEmptyResult):
 		return "it printed an empty result on the real data, which has entries: a key it reads is probably not where the shape puts it (look for a value nested inside a list or an object, and read it at that path)",
 			"The script found nothing in your data."
+	case errors.As(err, &undrawable):
+		return "it printed an answer a panel cannot draw (" + undrawable.why + "). " + drawShape, "The script ran, but what it printed cannot be shown in a panel: " + undrawable.why + "."
 	case errors.As(err, &failed):
 		what := failed.Describe(code)
 		if what == "" {

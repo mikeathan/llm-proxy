@@ -134,16 +134,28 @@ export interface ScriptBuildView {
 
 export type ScriptBuildStage = 'waiting' | 'asking' | 'loading' | 'thinking' | 'writing' | 'testing' | 'fixing'
 
+/** One MCP tool call of a script over calls (ADR-0156): its name is the key of its answer in the script's input; saving the script approves these arguments. */
+export interface ScriptCall {
+  name: string
+  server: string
+  tool: string
+  args?: Record<string, unknown>
+  fields: { label: string; path: string; unit?: string }[]
+}
+
+/** What a script reads: "mcp" a saved read of an MCP server, "mcp-calls" the MCP calls the assistant found; absent for an HTTP source. */
+export type ScriptSourceKind = 'mcp' | 'mcp-calls'
+
 /** A script the owner saved, as the Panels page lists it. */
 export interface ScriptView {
   id: string
   title: string
   request: string
   source: string
-  /** "mcp" for a script over an MCP server's saved read; absent for an HTTP source. */
-  source_kind?: 'mcp'
+  source_kind?: ScriptSourceKind
   read: string
   code: string
+  calls?: ScriptCall[]
   tool: string
   /** The owner switched it off: it runs nothing until switched on. */
   off?: boolean
@@ -166,9 +178,10 @@ export interface ScriptDraftCard {
   build: string
   request: string
   source: string
-  /** "mcp" when the build is over an MCP server's saved read; absent for an HTTP source. */
-  source_kind?: 'mcp'
+  source_kind?: ScriptSourceKind
   read: string
+  /** The exact MCP calls of a build over calls: pressing Add approves them, with the passphrase. */
+  calls?: ScriptCall[]
   added?: boolean
   /** The script's panel was put on Home from this card, so the card says so and offers nothing more. */
   placed?: boolean

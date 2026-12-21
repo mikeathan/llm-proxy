@@ -88,3 +88,20 @@ func TestOrderedByRequired_PutsRequiredFirstThenTheRestAlphabetically(t *testing
 		t.Errorf("with nothing required the order is alphabetical: %v", keys)
 	}
 }
+
+func TestOrderedProperties_MapValuesKeepsTheOrderAndLeavesTheSourceAlone(t *testing.T) {
+	src, err := ParseOrderedProperties([]byte(`{"path":{"type":"string","description":"d"},"offset":{"type":"integer"},"limit":{"type":"integer"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := src.MapValues(func(_ string, v any) any { return map[string]any{"type": v.(map[string]any)["type"]} })
+	if keys := got.Keys(); len(keys) != 3 || keys[0] != "path" || keys[1] != "offset" || keys[2] != "limit" {
+		t.Fatalf("order lost: %v", keys)
+	}
+	if b, _ := json.Marshal(got); string(b) != `{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}}` {
+		t.Fatalf("got %s", b)
+	}
+	if _, has := src.Map()["path"].(map[string]any)["description"]; !has {
+		t.Fatal("the source was changed")
+	}
+}

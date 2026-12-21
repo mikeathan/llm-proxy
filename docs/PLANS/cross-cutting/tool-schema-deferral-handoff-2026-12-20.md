@@ -9,7 +9,23 @@ evidence: Journal and live llama-server on vertex 2026-12-20 (conv_2026122017261
 
 # Tool schema deferral and the cut-off tool call: handoff
 
-**Status: partial.** Branch `main`, working tree only: **nothing is committed or pushed** (git is the owner's). Merge order: one change.
+**Status: partial.** First pass merged as #495 (3a6ac146). **Second pass** (conversation room, empty `length` turn, XML retry guard): branch
+`fix/empty-length-turn-and-16k-conversation-room`, pushed with a PR (merge order: one change on top of 3a6ac146). **Next, in order:** (1) owner reviews
+and approves ADR-0155 (still `proposed`) and merges; (2) owner deploys: `./scripts/build.sh`, match `ls -l /usr/local/bin/llm-proxy`,
+`sudo install -m 0755 backend/llm-proxy /usr/local/bin/llm-proxy`, `sudo systemctl restart llm-proxy`; (3) retry "build a script over the nodeherder list
+read" on the 16k Qwen (not near :36 past the hour, when Qwen is swapped out); the first chat after restart logs `still_over: true` with ~23 stubs (ratio
+unlearned), judge from the second (~11 stubs, `tool schemas do not fit the window` in the journal); (4) run the eval gate. First file to open:
+`backend/internal/core/assistant/tool_defer.go` (`conversationRoom`).
+
+**2026-12-21:** both passes deployed (v0.208.57); the stubs never engaged live (no deferral line, all 46 schemas sent, conv_20261221080653). What is left here continues in [`mcp-script-builds-and-tool-room.md`](mcp-script-builds-and-tool-room.md) Phase 0 and Phase 3.
+
+## Second pass (2026-12-20, conv_20261220212749)
+The "failed again" run was on a binary started 17:23:04, before #495 (21:25:45): it had no stubs. Built: `conversationRoom` (`tool_defer.go`,
+used by `fitSchemasToWindow` and `elasticMemoryCap`; gated by `toolpolicy.AtSmallestFullWindow`), `errTurnOutOfRoom` / `xmlRetryFits` /
+`xmlRetryOverflow` (`stream.go`), `fixedPartFillsLimit` (`session.go`). Tests:
+`overflow_turn_test.go`, three new tests in `tool_defer_test.go`. Numbers and the dynamic-loading decision: ADR-0155 "Second pass".
+Checks run: `go build ./...`, `go test ./...`, `go run ./tools/check-complexity/`, `./scripts/check-agent-harness.sh`. **Not run:** `-race`
+(no concurrency changed), the live retry, the eval gate.
 
 ## Built (backend/internal/core/assistant, chat)
 - **Crash fix:** a `length` turn with unparseable tool arguments is dropped and answered with the shrink path (`cutOffToolCall`, `session.go`); every request is made replayable where it leaves the agent (`replayableMessages`, `request_size.go`), which also repairs stored conversations. Tests: `replayable_args_test.go`.
@@ -25,8 +41,8 @@ A substitute for the repo eval, run against vertex's own llama-server (Qwen3.6, 
 A reviewer's findings, fixed: a cut-off turn that carries a salvageable write now keeps the old salvage path; repeated cut-offs end the run with a message (`sieveState.cutOffs`); the deferral log is Info; a replayed call's arguments must be a JSON object.
 
 ## Left, in order
-1. Owner: approve ADR-0155 (it amends ADR-0107 and the small-window rule), commit, deploy. The first run after deploy logs `tool schemas do not fit the window` with `schema_chars_full`, `schema_chars_sent`, `deferred_tools` and `still_over` (journalctl -u llm-proxy): that line is the missing per-tool measurement.
-2. Owner: retry "build a script over the list read of nodeherder ..." on vertex. The scratch measure says the built-in core (~28k chars) stays whole, so a 16k window stays tight; if the line says `still_over: true`, the next lever is the core (a larger `--ctx-size`, or stubbing part of the core), not more of this.
+1. Owner: review and commit the second pass, then build, install and restart the service so the running binary has both passes (the 21:27 run did not have #495). The first run after deploy logs `tool schemas do not fit the window` with `schema_chars_full`, `schema_chars_sent`, `deferred_tools` and `still_over` (journalctl -u llm-proxy): that line is the missing per-tool measurement; expect about 11 tools deferred on the nodeherder workspace.
+2. Owner: retry "build a script over the list read of nodeherder ..." on vertex, away from :36 past the hour (the service swaps Qwen for LFM2.5 then). **The first chat after the restart logs `still_over: true` with about 23 tools stubbed: expected, the token ratio is learned in memory only and starts at a conservative 3.0.** Judge from the second chat: about 11 stubbed, first request ~9.5k tokens (estimate). Only a `still_over: true` on a later chat means the next lever is the core (a larger `--ctx-size`, or stubbing part of the core).
 3. Agent: a scratch server whose workspace has nodeherder (and sources) connected, so the trigger fires; run the eval gate; an empty scratch workspace compares identical requests and proves nothing.
 
 ## Traps

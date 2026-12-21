@@ -192,8 +192,8 @@ async function saveRename(s: ScriptView) {
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span class="font-medium text-primary break-words">{{ s.title }}</span>
           <span v-if="s.off" class="rounded-[var(--radius-sm)] bg-surface-sunken px-1.5 text-[length:var(--text-micro)] text-secondary" data-test="saved-script-off">Switched off</span>
-          <span class="font-mono text-[length:var(--text-micro)] text-muted">{{ s.tool }} · {{ s.source }} · {{ s.read }}<template v-if="s.source_kind === 'mcp'"> (MCP)</template></span>
-          <span v-if="s.gone" class="text-state-error" data-test="saved-script-gone">{{ s.source_kind === 'mcp' ? 'Its server is off, not set to Allow, or its read is gone.' : 'Its source is gone or switched off.' }}</span>
+          <span class="font-mono text-[length:var(--text-micro)] text-muted">{{ s.tool }} · {{ s.source }} · {{ s.read }}<template v-if="s.source_kind === 'mcp'"> (MCP)</template><template v-if="s.source_kind === 'mcp-calls'"> (MCP calls)</template></span>
+          <span v-if="s.gone" class="text-state-error" data-test="saved-script-gone">{{ s.source_kind === 'mcp-calls' ? 'A server it calls is off or not set to Allow.' : s.source_kind === 'mcp' ? 'Its server is off, not set to Allow, or its read is gone.' : 'Its source is gone or switched off.' }}</span>
           <span v-else-if="s.problem" class="text-state-error" data-test="saved-script-problem">{{ s.problem }}</span>
           <span v-else-if="s.last_run" class="text-muted" data-test="saved-script-ok">Last run worked</span>
           <span v-else class="text-muted">Not run yet</span>

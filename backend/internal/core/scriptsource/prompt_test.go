@@ -96,3 +96,17 @@ func TestPromptsAskForOnlyWhatTheRequestNames(t *testing.T) {
 		t.Errorf("the prompt does not say to print only what was asked:\n%s", user)
 	}
 }
+
+func TestBuildPrompt_TellsTheBuilderWhatAPanelCanDraw(t *testing.T) {
+	_, user := BuildPromptFor("rank the items", "", "{}")
+	if !strings.Contains(user, drawRule) {
+		t.Errorf("the user text must say what a panel draws:\n%s", user)
+	}
+}
+
+func TestRedrawPrompt_SaysTheScriptRanAndWhatWasWrongWithItsAnswer(t *testing.T) {
+	system, user := RedrawPromptFor("rank", "", "{}", "print(1)\n", "it printed nothing drawable")
+	if system != SystemPrompt || !strings.Contains(user, redrawIntro) || !strings.Contains(user, "print(1)") || !strings.Contains(user, "it printed nothing drawable") || strings.Contains(user, "crashed") {
+		t.Errorf("%s", user)
+	}
+}

@@ -165,7 +165,9 @@ const scriptBuildOutput = 12000
 // Shutdown can stop a build that is still thinking.
 func (s *AppServices) newScriptBuilds() *scriptbuild.Service {
 	s.scriptBuilds = scriptbuild.New(scriptbuild.Config{Ask: s.scriptBuildAsk, Admit: s.scriptBuildAdmit, Runner: scriptrun.New(),
-		Trace: func(msg string, fields ...string) { logging.Info(msg, stringsToAny(fields)...) }})
+		// The build asks the panel step's own test, so a script whose answer no panel can draw is rewritten while it can be, not found out at "Add to dashboard".
+		Drawable: scriptAnswerProblem,
+		Trace:    func(msg string, fields ...string) { logging.Info(msg, stringsToAny(fields)...) }})
 	return s.scriptBuilds
 }
 

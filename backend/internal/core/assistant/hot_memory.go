@@ -62,14 +62,14 @@ func hotMemoryCharBudget(contextBudget int, workload models.WorkloadClass) int {
 }
 
 // elasticMemoryChars is the cap on the memory block when the request limit is known: the share's cap, cut so that the fixed
-// parts of the request (system prompt, tool schemas, save guidance, measured without any memory) plus the conversation share
-// still fit the limit, but never below the floor. A window that fits everything keeps the cap, so only a small window gives
-// memory up when the prompt or the tools grow; the fixed parts alone are the test's concern (TestFirstChatRequest_FitsAnEightKWindow).
-func elasticMemoryChars(capChars, limit, fixed int) int {
+// parts of the request (system prompt, tool schemas, save guidance, measured without any memory) plus the conversation's room
+// (conversationRoom) still fit the limit, but never below the floor. A window that fits everything keeps the cap, so only a small
+// window gives memory up when the prompt or the tools grow; the fixed parts alone are the test's concern (TestFirstChatRequest_FitsAnEightKWindow).
+func elasticMemoryChars(capChars, limit, fixed, conversation int) int {
 	if limit <= 0 {
 		return capChars
 	}
-	room := limit - fixed - int(float64(limit)*hotMemoryConversationShare)
+	room := limit - fixed - conversation
 	return min(capChars, max(room, hotMemoryMinChars))
 }
 
@@ -89,7 +89,8 @@ func (a *Agent) elasticMemoryCap(ctx context.Context) int {
 	if err != nil {
 		return capChars
 	}
-	return elasticMemoryChars(capChars, a.requestLimit(), a.fixedRequestChars(head, tools))
+	limit := a.requestLimit()
+	return elasticMemoryChars(capChars, limit, a.fixedRequestChars(head, tools), a.conversationRoom(limit))
 }
 
 // fixedRequestChars is the part of a local request the conversation never changes, as it is sent: the head system message as the

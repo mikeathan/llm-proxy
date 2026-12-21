@@ -32,6 +32,13 @@ describe('AssistantService.sendMessage', () => {
     expect(bodyOf()).not.toHaveProperty('use_scene')
   })
 
+  it('sends job only when a slash command put the chat in one', async () => {
+    await AssistantService.sendMessage({ workspace_id: 'ws', message: 'sum it', job: 'script' })
+    expect(bodyOf()).toMatchObject({ job: 'script' })
+    await AssistantService.sendMessage({ workspace_id: 'ws', message: 'hello' })
+    expect(bodyOf()).not.toHaveProperty('job')
+  })
+
   it('sends tool_hint only when a menu line named a tool', async () => {
     await AssistantService.sendMessage({ workspace_id: 'ws', message: 'Build a script that', tool_hint: 'propose_script_source' })
     expect(bodyOf()).toMatchObject({ tool_hint: 'propose_script_source' })

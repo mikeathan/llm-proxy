@@ -126,3 +126,16 @@ assistant, and the owner no longer previews it first (the script's own result is
 saved script with the same source, read and request and shows it as added; otherwise it says plainly that the build is no longer kept, without error
 styling. The running card shows its stage and, from the second step on, a step log drawn from the polled stage (counts only: the model's text is still
 never exposed). It is drawn inside the conversation's scroll area, after the last answer (`ChatMessages` slot `after-turns`), not as a bar above the input.
+
+## Amendment 2026-12-21: the build asks the panel step's own test, and a record of records is drawn
+A live build (`conv_20261221071936`, "garden temperature, attic leak sensor, weather alert") printed one record with a nested record (or null) under each key. It
+passed the dry run, was saved, and then "Add to dashboard" failed with "nothing a panel can draw": the build only checked that the answer was JSON and not empty,
+and the panel step is the only code that knows what a panel can draw. Three changes, one rule: **a script that cannot be shown is not a ready build.**
+1. `agents.ScriptAnswerProblem` (`stacks/agents/scripts_panel.go`) is the one test, and the panel step and the build share it. The build gets it as
+   `scriptbuild.Config.Drawable` (wired in `internal/app/stacks.go`, the only file that may import a stack). An answer it refuses fails the try; the builder is
+   told (`RedrawPromptFor`: the script ran, a panel cannot draw what it printed, and the shapes that work) and the second refusal fails the build with the reason.
+   The reasons are fixed sentences that hold no key or value of the data, so they may go to the model and the owner as they are.
+2. A record whose every value is empty (a null for each thing the script looked for) is an empty result: written again once, then kept as the true answer
+   ("nothing matched"), and the panel step says so in its own words (`whyAllEmpty`), not "nothing a panel can draw".
+3. The drafter draws one level of records inside a record, one piece per plain key at `key.sub`, and a true/false alone as a text. Null and anything deeper are left out.
+The user text of every build now says what a panel draws and to print "not found", never null (`drawRule`); the system prompt is unchanged.

@@ -136,6 +136,7 @@ export const API_ENDPOINTS = {
   agentKeep: `${API_BASE}/agents/keep`,
   agentWatches: `${API_BASE}/agents/watches`,
   scripts: `${API_BASE}/scripts`,
+  scriptsCalls: `${API_BASE}/scripts/with-calls`,
   scriptsBuild: `${API_BASE}/scripts/build`,
   scriptsBuildCancel: `${API_BASE}/scripts/build/cancel`,
   scriptsUpdate: `${API_BASE}/scripts/update`,

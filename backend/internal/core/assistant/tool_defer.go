@@ -5,16 +5,24 @@ package assistant
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"llm-proxy/internal/core/assistant/toolpolicy"
 	"llm-proxy/internal/core/proxy"
+	"llm-proxy/models"
 )
 
 // stubDescriptionMax bounds the one line of description a stub keeps.
 const stubDescriptionMax = 140
+
+// minConversationRoomChars is the least room a run that may stub schemas keeps for the conversation beyond the fixed part of its
+// request: one tool result at its ceiling (resultCapCeiling). With only the 4% share (about 1.9k characters on a 16k window) the
+// sieve cut every result of conv_20261220212749 to about 300 characters, and the model, unable to read what it had fetched,
+// thought until the window ran out.
+const minConversationRoomChars = resultCapCeiling
 
 // wireTools is the tool list a request carries: tools as they are, or, when this run deferred schemas, the same tools with the
 // deferred ones as stubs. Only the request is affected: validation, the tool manual and the plan prompt read the full list.
@@ -32,52 +40,128 @@ func (a *Agent) wireTools(tools []proxy.Tool) []proxy.Tool {
 	return out
 }
 
-// stubTool is a tool as a request names it when its schema is deferred: the same name, the first sentence of the
-// description, and the schema's property names, each with its type only, and the required list. The names must stay: the model server builds the
-// call grammar from them, so a tool with no properties could be called with no arguments at all (verified on the Qwen3-Coder
-// template, 2026-12-20). A tool without properties already is as small as it gets and is returned as it is.
+// stubTool is a tool as a request names it when its schema is deferred: the same name, the first sentence of the description, and the
+// schema's property names in the order the author wrote them (required arguments first), each with its type, its allowed values and, for a list
+// or an object, the shape of what it holds, and the required lists. The names must stay: the model server builds the call grammar from them, so
+// a tool with no properties could be called with no arguments at all (verified on the Qwen3-Coder template, 2026-12-20). What goes is the
+// descriptions, formats and bounds. A tool without properties keeps its schema and only its description is cut.
 func stubTool(t proxy.Tool) proxy.Tool {
 	params, ok := t.Function.Parameters.(map[string]any)
-	props, hasProps := params["properties"].(map[string]any)
-	if !ok || !hasProps || len(props) == 0 {
+	if !ok {
 		return t
 	}
-	names := make([]string, 0, len(props))
-	for name := range props {
-		names = append(names, name)
+	t.Function.Description = firstSentence(t.Function.Description, stubDescriptionMax)
+	// A built-in tool's properties are models.OrderedProperties, not a plain map (2026-12-21: asserting a map left every built-in whole).
+	props, hasProps := models.SchemaProperties(params)
+	if !hasProps || len(props) == 0 {
+		return t
 	}
-	slices.Sort(names) // a fixed order: the request prefix must be byte-identical every turn
-	stubProps := make(map[string]any, len(props))
-	for _, name := range names {
-		stubProps[name] = stubProperty(props[name])
-	}
-	schema := map[string]any{"type": "object", "properties": stubProps}
+	defs := schemaDefs(params)
+	schema := map[string]any{"type": "object", "properties": stubProperties(params["properties"], props, requiredFields(params), defs, 0)}
 	if required := requiredFields(params); len(required) > 0 {
 		schema["required"] = required
 	}
 	t.Function.Parameters = schema
-	t.Function.Description = firstSentence(t.Function.Description, stubDescriptionMax)
 	return t
 }
 
-// stubProperty is a property reduced to its type and its allowed values. The type must stay: with an empty schema the Qwen3-Coder template
-// hands every value back as a string, so an object or array argument arrives as text (measured on the live server, 2026-12-20: type
-// alone keeps objects, arrays, booleans and integers intact at 345 prompt tokens against 725 for the full schema). An enum stays too, or
-// the model invents values and nothing but the tool checks them. A type written as a list, or as anyOf/oneOf members (common in MCP
-// schemas), reads as its first member that is not null.
-func stubProperty(prop any) map[string]any {
+// stubProperties is a schema's properties with each value stubbed, in authored order when the source keeps one, else required first and then by name:
+// the order is fixed, so the request prefix is byte-identical every turn, and it is the order a model writes its call in.
+func stubProperties(source any, props map[string]any, required []string, defs map[string]any, depth int) models.OrderedProperties {
+	if ordered, ok := source.(models.OrderedProperties); ok {
+		return ordered.MapValues(func(_ string, v any) any { return stubProperty(v, defs, depth) })
+	}
+	out := make(map[string]any, len(props))
+	for name, v := range props {
+		out[name] = stubProperty(v, defs, depth)
+	}
+	return models.OrderedByRequired(out, required)
+}
+
+// maxStubDepth is how many levels of list items and object properties a stub keeps the shape of.
+const maxStubDepth = 3
+
+// stubProperty is a property reduced to its type, its allowed values and the shape of what it holds. The type must stay: with an empty schema
+// the Qwen3-Coder template hands every value back as a string, so an object or array argument arrives as text (measured on the live server,
+// 2026-12-20: type alone keeps objects, arrays, booleans and integers intact at 345 prompt tokens against 725 for the full schema). An enum stays
+// too, or the model invents values and nothing but the tool checks them. The item type of a list and the property names of an object stay (to
+// maxStubDepth), or the model cannot tell a call with the wrong item shape from a right one, and validation only reads the top level. A $ref
+// reads as the definition it points at, a type written as a list or as anyOf/oneOf members (common in MCP schemas) as its first member that is
+// not null.
+func stubProperty(prop any, defs map[string]any, depth int) map[string]any {
 	m, ok := prop.(map[string]any)
 	if !ok {
 		return map[string]any{}
 	}
+	m = flattenSchema(m, defs)
 	out := map[string]any{}
-	if typ := propertyType(m); typ != "" {
+	typ := propertyType(m)
+	if typ != "" {
 		out["type"] = typ
 	}
 	if enum, ok := m["enum"].([]any); ok && len(enum) > 0 {
 		out["enum"] = enum
 	}
+	if depth >= maxStubDepth {
+		return out
+	}
+	if items, ok := m["items"].(map[string]any); ok {
+		out["items"] = stubProperty(items, defs, depth+1)
+	}
+	if props, ok := models.SchemaProperties(m); ok && len(props) > 0 {
+		out["properties"] = stubProperties(m["properties"], props, requiredFields(m), defs, depth+1)
+		if required := requiredFields(m); len(required) > 0 {
+			out["required"] = required
+		}
+	}
 	return out
+}
+
+// schemaDefs is the definitions a schema's $ref can point at ($defs, or definitions in older drafts).
+func schemaDefs(params map[string]any) map[string]any {
+	for _, key := range []string{"$defs", "definitions"} {
+		if defs, ok := params[key].(map[string]any); ok {
+			return defs
+		}
+	}
+	return nil
+}
+
+// flattenSchema follows a $ref, and an anyOf/oneOf with no type of its own, to the schema that says what the value is. A $ref it cannot resolve
+// reads as an object: an empty stub would hand the value back as text.
+func flattenSchema(m map[string]any, defs map[string]any) map[string]any {
+	for range 4 {
+		if ref, ok := m["$ref"].(string); ok {
+			target, found := defs[ref[strings.LastIndex(ref, "/")+1:]].(map[string]any)
+			if !found {
+				return map[string]any{"type": "object"}
+			}
+			m = target
+			continue
+		}
+		if _, typed := m["type"]; typed {
+			return m
+		}
+		next := firstMember(m)
+		if next == nil {
+			return m
+		}
+		m = next
+	}
+	return m
+}
+
+// firstMember is the first anyOf/oneOf member that is not null, nil when there is none.
+func firstMember(m map[string]any) map[string]any {
+	for _, key := range []string{"anyOf", "oneOf"} {
+		members, _ := m[key].([]any)
+		for _, member := range members {
+			if mm, ok := member.(map[string]any); ok && mm["type"] != "null" {
+				return mm
+			}
+		}
+	}
+	return nil
 }
 
 func propertyType(m map[string]any) string {
@@ -105,7 +189,8 @@ func propertyType(m map[string]any) string {
 	return ""
 }
 
-// firstSentence is text up to its first sentence end, cut at max bytes on a rune boundary.
+// firstSentence is text up to its first sentence end. Text that runs past max bytes is cut at the last word that fits, with an ellipsis, so a stub
+// never ends in the middle of a word.
 func firstSentence(text string, max int) string {
 	text = strings.TrimSpace(text)
 	if i := strings.Index(text, ". "); i >= 0 {
@@ -118,31 +203,100 @@ func firstSentence(text string, max int) string {
 	for !utf8.ValidString(cut) {
 		cut = cut[:len(cut)-1]
 	}
-	return strings.TrimSpace(cut)
+	if i := strings.LastIndex(cut, " "); i > 0 {
+		cut = cut[:i]
+	}
+	return strings.TrimSpace(cut) + "…"
 }
 
 // fitSchemasToWindow decides, once per run, which tools are sent as stubs. The fixed part of the request (the head system message as
 // the turn prepares it, the memory floor and the full tool schemas) is measured against the request limit; when it leaves less than the
-// conversation's share, tools outside the everyday core are stubbed, the largest saving first (ties by name), and only until the rest
+// conversation's room (conversationRoom), tools outside the everyday core are stubbed, the largest saving first (ties by name), and only until the rest
 // fits. Below the trigger nothing changes, so the request is the same as without this. The set depends on the tool list and the head
 // alone, never on the conversation, so every turn of the run, and the model server's prompt cache with it, sees the same tools.
 func (a *Agent) fitSchemasToWindow(head []proxy.Message, tools []proxy.Tool) {
-	a.deferred = nil
-	if !a.defersSchemas() {
+	a.deferred = a.jobDeferred(tools)
+	if a.job != "" || len(a.deferred) > 0 { // a job that stubbed nothing says so: the 2026-12-21 journal could not tell that from a job that never arrived
+		a.logDeferral(deferral{decision: schemaFitJob, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools))})
+	}
+	if blocker := a.schemaFitBlocker(); blocker != "" {
+		a.logSchemaFit(schemaFitLog{decision: blocker, tools: len(tools)})
 		return
 	}
-	limit := a.requestLimit()
-	room := int(float64(limit) * hotMemoryConversationShare)
-	over := a.fixedRequestChars(head, tools) + hotMemoryMinChars + room - limit
+	limit := a.stubLimit()
+	fixed := a.fixedRequestChars(head, tools)
+	room := a.conversationRoom(limit)
+	over := fixed + hotMemoryMinChars + room - limit
 	if limit <= 0 || over <= 0 {
+		decision := schemaFitFits
+		if limit <= 0 {
+			decision = schemaFitNoBudget
+		}
+		a.logSchemaFit(schemaFitLog{decision: decision, limit: limit, fixed: fixed, room: room, tools: len(tools)})
 		return
 	}
 	deferred, left := a.chooseDeferred(tools, over)
 	if len(deferred) == 0 {
+		a.logSchemaFit(schemaFitLog{decision: schemaFitNothingToStub, limit: limit, fixed: fixed, room: room, tools: len(tools)})
 		return
 	}
-	a.deferred = deferred
-	a.logDeferral(deferral{limit: limit, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools)), stillOver: left > 0})
+	if a.deferred == nil {
+		a.deferred = deferred
+	} else {
+		maps.Copy(a.deferred, deferred)
+	}
+	a.logDeferral(deferral{decision: schemaFitDeferred, limit: limit, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools)), stillOver: left > 0})
+}
+
+// schemaFit is the decision fitSchemasToWindow reached for a run, logged by name so the journal says why a run did or did not stub
+// its tool schemas. The 2026-12-21 chat on a 16k window sent all 46 schemas whole and the journal held no line saying why.
+type schemaFit string
+
+const (
+	schemaFitDeferred      schemaFit = "deferred"        // some tools go as stubs (logged by logDeferral)
+	schemaFitJob           schemaFit = "job"             // the run's job keeps its own tools whole and stubs the rest (ADR-0157)
+	schemaFitFits          schemaFit = "fits"            // the fixed part leaves the conversation its room
+	schemaFitNotLocal      schemaFit = "not_local"       // a cloud budget is a cost allowance, not a window
+	schemaFitNotChat       schemaFit = "not_chat"        // an automation is never trimmed
+	schemaFitSmallWindow   schemaFit = "small_window"    // already on the 8k core list
+	schemaFitNotNative     schemaFit = "not_native"      // the XML path renders the manual into the prompt
+	schemaFitNoBudget      schemaFit = "no_budget"       // no context budget, or no request limit from it
+	schemaFitNothingToStub schemaFit = "nothing_to_stub" // over the limit, but every tool is core or already as small as a stub
+	schemaFitListError     schemaFit = "list_error"      // the tool list could not be read
+	schemaFitNoRun         schemaFit = "no_run"          // no run in progress to read the head from
+)
+
+// schemaFitBlocker is why this run may not stub schemas, or "" when it may (see defersSchemas for the reasons).
+func (a *Agent) schemaFitBlocker() schemaFit {
+	switch {
+	case !a.isLocalWorkload():
+		return schemaFitNotLocal
+	case a.config.Channel != ChannelAssistant:
+		return schemaFitNotChat
+	case a.smallWindow:
+		return schemaFitSmallWindow
+	case !a.config.UseNativeTools:
+		return schemaFitNotNative
+	case a.config.ContextBudget <= 0:
+		return schemaFitNoBudget
+	}
+	return ""
+}
+
+// schemaFitLog is what the per-run decision line carries: the sizes the decision was made on.
+type schemaFitLog struct {
+	decision           schemaFit
+	limit, fixed, room int
+	tools              int
+}
+
+// logSchemaFit writes the one line per run that names the decision (Info: the per-run measurement ADR-0155 asked for).
+func (a *Agent) logSchemaFit(l schemaFitLog) {
+	if a.deps.Logger == nil {
+		return
+	}
+	a.deps.Logger.Info("tool schema fit", "decision", string(l.decision), "model", a.config.ModelName, "limit_chars", l.limit,
+		"fixed_chars", l.fixed, "room_chars", l.room, "tools", l.tools)
 }
 
 // chooseDeferred picks, from the tools outside the core, those to stub to save at least over characters: the largest saving first,
@@ -153,9 +307,10 @@ func (a *Agent) chooseDeferred(tools []proxy.Tool, over int) (map[string]bool, i
 		saving int
 	}
 	var candidates []candidate
+	servers := a.jobServers(tools)
 	for _, t := range tools {
 		name := t.Function.Name
-		if toolpolicy.KeptOnSmallWindow(name) || name == a.keepWhole {
+		if toolpolicy.KeptOnSmallWindow(name) || toolpolicy.ConsentGated(name) || name == a.keepWhole || a.deferred[name] || a.jobKeeps(name, servers) {
 			continue
 		}
 		if saving := toolSchemaChars([]proxy.Tool{t}) - toolSchemaChars([]proxy.Tool{stubTool(t)}); saving > 0 {
@@ -186,12 +341,24 @@ func (a *Agent) KeepSchemaWhole(name string) { a.keepWhole = name }
 // defersSchemas is whether this run is one that may send stubs: a local assistant chat that takes its tools natively and is not already
 // on the small-window core list. Cloud budgets are cost allowances, not windows; an automation is never trimmed (nobody is there to see a
 // missing tool); the XML path renders the full manual into the prompt.
-func (a *Agent) defersSchemas() bool {
-	return a.isLocalWorkload() && a.config.Channel == ChannelAssistant && !a.smallWindow && a.config.UseNativeTools && a.config.ContextBudget > 0
+func (a *Agent) defersSchemas() bool { return a.schemaFitBlocker() == "" }
+
+// conversationRoom is what a local request keeps for the conversation beyond its fixed part (head system message, memory, tool
+// schemas): the share of the limit (ADR-0126), and on a run that may stub schemas on the smallest window that keeps every tool
+// (16,384 tokens) at least one tool result at its ceiling. The stubs and the memory cap both leave it, so memory does not take back
+// what the stubs freed. Every other run (cloud, automation, the XML path, the 8k core list, and any larger window, where the floor
+// would cut memory at the default token ratio) keeps the share alone, and its request is unchanged.
+func (a *Agent) conversationRoom(limit int) int {
+	room := int(float64(limit) * hotMemoryConversationShare)
+	if a.defersSchemas() && toolpolicy.AtSmallestFullWindow(a.config.WorkloadClass, a.config.ContextBudget, a.config.MaxTokens) {
+		room = max(room, minConversationRoomChars)
+	}
+	return room
 }
 
 // deferral is what a run's decision to defer is logged with.
 type deferral struct {
+	decision                schemaFit
 	limit, head, full, sent int
 	stillOver               bool
 }
@@ -206,14 +373,60 @@ func (a *Agent) logDeferral(d deferral) {
 	}
 	slices.Sort(names)
 	a.deps.Logger.Info("tool schemas do not fit the window: tools outside the core are sent as stubs",
-		"limit_chars", d.limit, "head_chars", d.head, "schema_chars_full", d.full, "schema_chars_sent", d.sent,
+		"decision", string(d.decision), "limit_chars", d.limit, "head_chars", d.head, "schema_chars_full", d.full, "schema_chars_sent", d.sent,
 		"deferred", len(names), "still_over", d.stillOver, "deferred_tools", names)
+}
+
+// SetJob gives the run its job and the message the owner typed, before Execute. The job's set of tools travels whole and the others as stubs, on any
+// provider (ADR-0157); a message that names an MCP server adds that server's tools and guide to the set.
+func (a *Agent) SetJob(job toolpolicy.Job, message string) {
+	a.job, a.jobMessage = job, message
+}
+
+// jobServers is the MCP servers the job's message names, nil when the run has no job.
+func (a *Agent) jobServers(tools []proxy.Tool) []string {
+	if a.job == "" {
+		return nil
+	}
+	return toolpolicy.NamedServers(a.jobMessage, tools)
+}
+
+// jobKeeps is whether the run's job sends this tool whole: its set, the tool the job is about, and the named servers' tools. The window pass
+// must leave them too: stubbing the tool a /script run exists to call would take its argument shape from the model (2026-12-21 review).
+func (a *Agent) jobKeeps(name string, servers []string) bool {
+	return a.job != "" && (a.job.Whole(name, servers) || name == a.job.Focus())
+}
+
+// jobDeferred is the tools the run's job sends as stubs: every tool outside its set whose stub is smaller than its schema. A run with no job, a
+// chat that does not take native tools, an automation and a run already on the core list have none.
+func (a *Agent) jobDeferred(tools []proxy.Tool) map[string]bool {
+	if a.job == "" || a.config.Channel != ChannelAssistant || !a.config.UseNativeTools || a.smallWindow {
+		return nil
+	}
+	servers := a.jobServers(tools)
+	var deferred map[string]bool
+	for _, t := range tools {
+		name := t.Function.Name
+		if a.jobKeeps(name, servers) || name == a.keepWhole || toolSchemaChars([]proxy.Tool{t}) <= toolSchemaChars([]proxy.Tool{stubTool(t)}) {
+			continue
+		}
+		if deferred == nil {
+			deferred = map[string]bool{}
+		}
+		deferred[name] = true
+	}
+	return deferred
 }
 
 // deferToolSchemas runs fitSchemasToWindow for the run being started: the head system message and the tool list the run is offered.
 func (a *Agent) deferToolSchemas(ctx context.Context) {
 	tools, err := a.deps.Provider.ListTools(ctx)
-	if err != nil || a.runS == nil {
+	if err != nil {
+		a.logSchemaFit(schemaFitLog{decision: schemaFitListError})
+		return
+	}
+	if a.runS == nil {
+		a.logSchemaFit(schemaFitLog{decision: schemaFitNoRun, tools: len(tools)})
 		return
 	}
 	var head []proxy.Message

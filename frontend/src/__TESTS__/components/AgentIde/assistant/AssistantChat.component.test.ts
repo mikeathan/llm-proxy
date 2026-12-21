@@ -524,6 +524,31 @@ describe('AssistantChat', () => {
       expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('')
     })
 
+    // ADR-0157: /script puts the chat in a job; its follow-ups carry the job until /exit; the chat says it is on.
+    it('keeps the job of a /script turn for the follow-ups until /exit', async () => {
+      commandService.run.mockResolvedValueOnce({ handled: true, reply: '', failed: false, turn: { message: 'sum the readings', job: 'script' } })
+      const { w } = mountChat()
+      await send(w, '/script sum the readings')
+      expect(a.sendMessage).toHaveBeenLastCalledWith('ws', 'sum the readings', { model: '', profile: '', job: 'script' })
+      expect(w.get('[data-test="job-mode"]').text()).toContain('Script mode')
+      await send(w, 'make it a percent') // plain text never reaches the command service
+      expect(a.sendMessage).toHaveBeenLastCalledWith('ws', 'make it a percent', { model: '', profile: '', job: 'script' })
+      commandService.run.mockResolvedValueOnce({ handled: true, reply: 'Back to the full tool list.', failed: false, jobOff: true })
+      await send(w, '/exit')
+      expect(w.find('[data-test="job-mode"]').exists()).toBe(false)
+      await send(w, 'what is the disk use')
+      expect(a.sendMessage).toHaveBeenLastCalledWith('ws', 'what is the disk use', { model: '', profile: '' })
+    })
+
+    it('offers /script for a typed request to build one, and one press puts it in front of the text', async () => {
+      const { w } = mountChat()
+      await w.get('textarea').setValue('Build a script over the list read of nodeherder that sums the readings')
+      expect(w.get('[data-test="job-suggestion"]').text()).toContain('/script')
+      await w.get('[data-test="job-suggestion-use"]').trigger('click')
+      expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('/script Build a script over the list read of nodeherder that sums the readings')
+      expect(w.find('[data-test="job-suggestion"]').exists(), 'a command is not suggested again').toBe(false)
+    })
+
     it('shows a turn command\'s note and still sends its turn', async () => {
       commandService.run.mockResolvedValue({ handled: true, reply: 'Helpers are off (no Helper model is chosen), so Research answers on its own.', failed: false, turn: { message: 'q', agent: 'research' } })
       const { w } = mountChat()
