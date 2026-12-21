@@ -113,6 +113,17 @@ failure (a small eval: it can only show a large drop). **Not run:** the items be
   `TestEmptyLengthTurn_FixedPartOverTheLimitEndsAsPromptTooLarge`, `TestConversationRoom_A16kWindowWithAnotherOutputCapKeepsTheFloor`.
 - Open: the retry of "build a script over the list read of nodeherder ..." on a binary with both passes deployed.
 
+## Amendment 2026-12-21: one measured budget, and the newest result is not a fragment (conv_20261221124521)
+- **The stub decision reads the measured ratio.** It was fixed at the unlearned 3.0 for every chat (#502, to keep the prompt cache stable), where this ADR
+  assumed that only for the first chat after a restart; the model measures 3.67 here, so the tools were judged against 36,864 characters instead of ~45,000.
+  `orchestrator.TokenRatios` now keeps what a model measured across restarts (the ledger's `entity_metadata`), and `StubRatio(chat, model)` reads it down to a
+  step of 0.125 and **freezes it for the chat on its first read**, so the set cannot flip between two messages of a chat. A model never measured stays at 3.0.
+- **The newest tool result keeps 4,000 characters** (`newestResultReserveChars`) when the history is made to fit; older results, the head and everything else
+  still give to the 256-character floor. When even that does not fit and the chat may stub schemas and its model is measured, `blindTurn` refuses the turn with
+  `ErrPromptTooLarge` and says to start the job in a fresh chat, instead of sending fragments of every answer. A model never measured is not refused.
+- A decision that leaves the conversation short of its room logs at Warn with `over_chars`; the job line names the job and logs the limit it measured against.
+- Owner approval 2026-12-21: persist and snapshot the ratio (D1), refuse visibly (D3).
+
 ## Open decisions for the owner
 None left from the first draft (nothing is dropped; the conversation share is `hotMemoryConversationShare`). Owner approval is still
 needed to build, because this amends ADR-0107 and the agent-loop SPEC.

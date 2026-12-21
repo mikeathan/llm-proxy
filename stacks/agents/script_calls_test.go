@@ -1,10 +1,15 @@
 package agents
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
 
 	"llm-proxy-stacks/sdk"
 )
@@ -175,5 +180,106 @@ func TestScriptsRestore_AScriptWithCallsIsNotRestoredWithoutThePassphrase(t *tes
 	}
 	if status, _ := call(t, s, http.MethodPost, RouteScriptsRestore, `{"id":"sum"}`); status == http.StatusCreated {
 		t.Fatal("restoring a script with calls must not be an ordinary write")
+	}
+}
+
+// A refusal the model reads must show the arguments the call was made with, so a call that left "args" out is seen as that rather than blamed on a
+// device name (conv_20261221124521: nodeherder said "target_name is required", the model blamed the names it had already used successfully).
+func TestProposeScript_ARefusedCallShowsTheArgsItWasMadeWith(t *testing.T) {
+	s, _, fs, _ := startedWithMCPRead(t)
+	res := proposeCalls(t, s, `{"request":"x","calls":[{"name":"a","server":"files","tool":"missing","fields":[{"label":"A","path":"items[0].v"}]}]}`)
+	if !res.IsError || !strings.Contains(res.Text, "args {}") || !strings.Contains(res.Text, "every value the tool requires goes in args") {
+		t.Fatalf("the refusal hides the arguments the call was made with: %+v", res)
+	}
+	if len(fs.started) != 0 {
+		t.Errorf("no build: %+v", fs.started)
+	}
+}
+
+// startNodeherderLike is an MCP server answering in the shapes nodeherder used in conv_20261221124521: records named by "expose" in the order the
+// server likes (the first one silent), and an integration whose fields sit under data.integration.
+func startNodeherderLike(t *testing.T) *Stack {
+	t.Helper()
+	ms := server.NewMCPServer("fixture", "1.0", server.WithToolCapabilities(true))
+	ms.AddTool(mcp.NewTool("query_device", mcp.WithDescription("Query a device."),
+		mcp.WithString("target_name", mcp.Required()), mcp.WithArray("metrics", mcp.Required())),
+		func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return mcp.NewToolResultText(`{"status":"success","data":[` +
+				`{"expose":"battery_low","values":[]},` +
+				`{"expose":"battery","values":[{"value":87,"unit":"%"}]},` +
+				`{"expose":"tamper","values":[{"value":false}]}]}`), nil
+		})
+	ms.AddTool(mcp.NewTool("query_integration", mcp.WithDescription("Query an integration."), mcp.WithString("target_name", mcp.Required())),
+		func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return mcp.NewToolResultText(`{"status":"success","data":{"integration":{"status":"ready","type":"alerts","data":[` +
+				`{"resource_id":"r1"},{"resource_id":"r2"}]}}}`), nil
+		})
+	ts := httptest.NewServer(server.NewStreamableHTTPServer(ms))
+	t.Cleanup(ts.Close)
+	s := startedWithScripts(t)
+	addAllowed(t, s, ts.URL)
+	return s
+}
+
+const atticArgs = `"args":{"target_name":"attic","metrics":["battery","tamper"],"aggregation":"last"}`
+
+func TestProposeScript_APathThatReadsNothingIsRefusedWithTheRealPathsOfTheAnswer(t *testing.T) {
+	s := startNodeherderLike(t)
+	// The paths the model wrote in the conversation: positions, in the order it asked for the metrics, and the integration's fields one level up.
+	res := proposeCalls(t, s, `{"request":"x","calls":[{"name":"attic","server":"files","tool":"query_device",`+atticArgs+`,"fields":[`+
+		`{"label":"battery","path":"data[0].values[0].value"},{"label":"tamper","path":"data[1].values[0].value"}]}]}`)
+	if !res.IsError {
+		t.Fatalf("positions that read nothing or another record are refused: %+v", res)
+	}
+	for _, want := range []string{"data[expose=battery].values[0].value", "data[expose=tamper].values[0].value", `"battery"`} {
+		if !strings.Contains(res.Text, want) {
+			t.Errorf("the refusal lacks %q: %s", want, res.Text)
+		}
+	}
+	res = proposeCalls(t, s, `{"request":"x","calls":[{"name":"w","server":"files","tool":"query_integration","args":{"target_name":"Weather alerts"},"fields":[`+
+		`{"label":"type","path":"data.type"},{"label":"resources","path":"data.data[*].resource_id"}]}]}`)
+	for _, want := range []string{"integration", "data.integration.type", "data.integration.data[*].resource_id"} {
+		if !res.IsError || !strings.Contains(res.Text, want) {
+			t.Errorf("the refusal lacks %q: %+v", want, res)
+		}
+	}
+}
+
+func TestProposeScript_ARecordWithNoReadingIsSaidToBeEmptyNotRedirected(t *testing.T) {
+	s := startNodeherderLike(t)
+	res := proposeCalls(t, s, `{"request":"x","calls":[{"name":"attic","server":"files","tool":"query_device",`+atticArgs+`,"fields":[`+
+		`{"label":"battery_low","path":"data[expose=battery_low].values[0].value"}]}]}`)
+	if !res.IsError || !strings.Contains(res.Text, "empty") || strings.Contains(res.Text, "data[expose=battery].values") {
+		t.Fatalf("an empty record says so and is not swapped for another: %+v", res)
+	}
+}
+
+func TestProposeScript_PathsByRecordNameAreAccepted(t *testing.T) {
+	s := startNodeherderLike(t)
+	res := proposeCalls(t, s, `{"request":"x","calls":[{"name":"attic","server":"files","tool":"query_device",`+atticArgs+`,"fields":[`+
+		`{"label":"battery","path":"data[expose=battery].values[0].value","unit":"%"},{"label":"tamper","path":"data[expose=tamper].values[0].value"}]},`+
+		`{"name":"w","server":"files","tool":"query_integration","args":{"target_name":"Weather alerts"},"fields":[`+
+		`{"label":"type","path":"data.integration.type"},{"label":"resources","path":"data.integration.data[*].resource_id"}]}]}`)
+	if res.IsError || res.Card.Kind != ScriptCardKind {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// The model reads a refusal after the window's sieve may have cut it to its first and last 128 characters (shrinkHistory's floor): the paths to use come
+// first, and the advice about an empty list closes it.
+func TestProposeScript_ARefusalKeepsItsFixesAtTheEdgesWhereACutLeavesThem(t *testing.T) {
+	s := startNodeherderLike(t)
+	res := proposeCalls(t, s, `{"request":"x","calls":[{"name":"attic","server":"files","tool":"query_device",`+atticArgs+`,"fields":[`+
+		`{"label":"battery","path":"data[0].values[0].value"},{"label":"tamper","path":"data[1].values[0].value"}]}]}`)
+	const half = 128
+	if len(res.Text) < 2*half {
+		t.Fatalf("the refusal is too short to be a fair test: %q", res.Text)
+	}
+	head, tail := res.Text[:half], res.Text[len(res.Text)-half:]
+	if !strings.Contains(head, "data[expose=battery].values[0].value") {
+		t.Errorf("the first fix is in the part a cut keeps: %q", head)
+	}
+	if !strings.Contains(tail, "empty") || !strings.Contains(tail, "propose again") {
+		t.Errorf("the closing advice is in the part a cut keeps: %q", tail)
 	}
 }

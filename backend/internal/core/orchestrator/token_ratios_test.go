@@ -91,3 +91,67 @@ func TestTokenRatios_ObservedTellsAMeasurementFromTheDefault(t *testing.T) {
 		t.Fatalf("Observed = %v, %v; want 3.6, true", v, ok)
 	}
 }
+
+// ADR-0155 amendment (docs/PLANS/cross-cutting/job-run-tool-room-fit.md): the decision to stub tool schemas reads a ratio that is measured, kept across
+// restarts, and frozen for a chat, so a 16k window is not judged at the pessimistic default on every chat.
+func TestTokenRatios_StubRatioIsMeasuredQuantizedAndFrozenPerChat(t *testing.T) {
+	r := NewTokenRatios()
+	if got := r.StubRatio("chat-1", "m"); got != DefaultCharsPerToken {
+		t.Fatalf("a model never measured is judged at the default: %v", got)
+	}
+	r.Observe("m", 3670, 1000)
+	if got := r.StubRatio("chat-2", "m"); got != 3.625 {
+		t.Errorf("3.67 is read down to a step of 0.125, so two chats a hair apart share one stub set: %v", got)
+	}
+	r.Observe("m", 4400, 1000) // the learned value moves: 4.035
+	if got := r.StubRatio("chat-2", "m"); got != 3.625 {
+		t.Errorf("a chat keeps the ratio it first read: %v", got)
+	}
+	if got := r.StubRatio("chat-3", "m"); got != 4.0 {
+		t.Errorf("a new chat reads the learned value: %v", got)
+	}
+	if got := r.StubRatio("chat-1", "m"); got != DefaultCharsPerToken {
+		t.Errorf("chat-1 froze the default before the model was measured and keeps it: %v", got)
+	}
+	var nilRatios *TokenRatios
+	if got := nilRatios.StubRatio("c", "m"); got != DefaultCharsPerToken {
+		t.Errorf("a nil store is the default: %v", got)
+	}
+}
+
+func TestTokenRatios_TheFrozenChatsAreBounded(t *testing.T) {
+	r := NewTokenRatios()
+	r.Observe("m", 3500, 1000)
+	for i := 0; i < maxFrozenChats+50; i++ {
+		r.StubRatio(fmt.Sprintf("chat-%d", i), "m")
+	}
+	r.mu.Lock()
+	n := len(r.frozen)
+	r.mu.Unlock()
+	if n > maxFrozenChats {
+		t.Fatalf("%d frozen chats, bound %d", n, maxFrozenChats)
+	}
+	if got := r.StubRatio("", "m"); got != 3.5 {
+		t.Errorf("a call with no chat id is not frozen and reads the current value: %v", got)
+	}
+}
+
+func TestTokenRatios_RestoreKeepsOnlyPlausibleValuesAndChangesAreReported(t *testing.T) {
+	r := NewTokenRatios()
+	r.Restore(map[string]float64{"good": 3.6, "tiny": 0.2, "huge": 99, "nan": math.NaN(), "inf": math.Inf(1), "": 3.0})
+	if v, ok := r.Observed("good"); !ok || v != 3.6 {
+		t.Errorf("a stored ratio is the starting point: %v %v", v, ok)
+	}
+	for _, bad := range []string{"tiny", "huge", "nan", "inf", ""} {
+		if _, ok := r.Observed(bad); ok {
+			t.Errorf("%q must not be restored", bad)
+		}
+	}
+	var gotModel string
+	var gotRatio float64
+	r.OnChange(func(model string, ratio float64) { gotModel, gotRatio = model, ratio })
+	r.Observe("good", 4000, 1000)
+	if gotModel != "good" || !near(gotRatio, 3.8) {
+		t.Errorf("a change is reported with the blended value: %q %v", gotModel, gotRatio)
+	}
+}

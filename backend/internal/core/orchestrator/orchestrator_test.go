@@ -175,3 +175,24 @@ func TestOrchestrator_CodeBlockFlow(t *testing.T) {
 		t.Fatalf("post-prose: expected %d, got %d", postProseExpected, postProseResult.TokensUsed)
 	}
 }
+
+// A restart keeps what a model measured: the ratio is stored with the ledger and read back by New, so the first chat after a deploy is not judged at the
+// pessimistic default (2026-12-21: every restart cost one blind chat).
+func TestNewOrchestrator_TheLearnedRatioSurvivesARestart(t *testing.T) {
+	p := openTestDB(t)
+	first, err := NewOrchestrator(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.Ratios.Observe("Qwen3.6 35B A3B", 36700, 10000)
+	second, err := NewOrchestrator(p) // the same database, a new process
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := second.Ratios.Observed("Qwen3.6 35B A3B"); !ok || !near(v, 3.67) {
+		t.Fatalf("the ratio did not survive: %v %v", v, ok)
+	}
+	if _, ok := second.Ratios.Observed("never measured"); ok {
+		t.Error("a model never measured has no ratio")
+	}
+}

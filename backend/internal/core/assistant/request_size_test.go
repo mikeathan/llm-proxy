@@ -157,14 +157,26 @@ func TestShrinkHistory(t *testing.T) {
 			t.Errorf("fits=%v; the newest result was cut to %d while the head could give", fits, len(got[3].Content))
 		}
 	})
-	t.Run("the newest is cut only when everything older is at its floor", func(t *testing.T) {
+	t.Run("the newest is cut only when everything older is at its floor, and then not below its reserve", func(t *testing.T) {
 		h := append(slicesClone(head), msg(proxy.ToolRole, 3000), msg(proxy.ToolRole, 9000))
-		got, fits := shrinkHistory(h, 3000)
-		if !fits || total(got) > 3000 {
+		got, fits := shrinkHistory(h, 5000)
+		if !fits || total(got) > 5000 {
 			t.Fatalf("fits=%v total=%d", fits, total(got))
 		}
-		if len(got[len(got)-1].Content) >= 9000 {
-			t.Error("the newest must be cut when nothing else can give")
+		if n := len(got[len(got)-1].Content); n >= 9000 || n < newestResultReserveChars {
+			t.Errorf("the newest result must be cut when nothing else can give, to no less than %d: %d", newestResultReserveChars, n)
+		}
+		// A target the reserve cannot meet is reported, not met by cutting the result the model is about to read to a fragment.
+		got, fits = shrinkHistory(h, 3000)
+		if fits || len(got[len(got)-1].Content) < newestResultReserveChars {
+			t.Errorf("fits=%v, newest cut to %d: it must keep its reserve and say the history does not fit", fits, len(got[len(got)-1].Content))
+		}
+	})
+	t.Run("a newest message that is not a tool result is cut to the floor as before", func(t *testing.T) {
+		h := append(slicesClone(head), msg(proxy.ToolRole, 3000), msg(proxy.AssistantRole, 9000))
+		got, fits := shrinkHistory(h, 3000)
+		if !fits || len(got[len(got)-1].Content) >= newestResultReserveChars {
+			t.Errorf("fits=%v newest=%d: only a tool result keeps a reserve", fits, len(got[len(got)-1].Content))
 		}
 	})
 	t.Run("the question being worked on is not cut while it is in the head", func(t *testing.T) {

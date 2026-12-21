@@ -175,3 +175,19 @@ func TestPanels_ACardReadsTheAnswerAndADraftCheckDoesNot(t *testing.T) {
 		t.Fatalf("the draft check showed the model what the read did not pick: %q", msg)
 	}
 }
+
+// A draft's failure goes back to the model ahead of the start of the answer: the window's sieve may cut a message to its first and last 128
+// characters, and the excerpt (up to 600) would otherwise carry the fix away with the middle.
+func TestDryRunText_TheFixComesBeforeTheExcerpt(t *testing.T) {
+	msg := dryRunText([]panels.Failure{{Piece: 1, Title: "Battery", Problem: "nothing at data[0].values[0].value", Excerpt: "THE-ANSWER",
+		Stops: "data[0].values is an empty list", Names: "the items of data are named by \"expose\": a, b", Paths: []string{"data[expose=battery].values[0].value"}}})
+	fix, excerpt := strings.Index(msg, "data[expose=battery]"), strings.Index(msg, "THE-ANSWER")
+	if fix < 0 || excerpt < 0 || fix > excerpt {
+		t.Fatalf("the fix must come before the excerpt: %q", msg)
+	}
+	for _, want := range []string{"empty list", "named by"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the message lacks %q: %q", want, msg)
+		}
+	}
+}

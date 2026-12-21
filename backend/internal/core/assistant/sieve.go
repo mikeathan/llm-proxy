@@ -40,12 +40,14 @@ type physicalSieve struct {
 	ledger        *proxy.Message // progress ledger inserted after the note; nil when nothing has run
 	warn          bool           // the one-time "wrap up now" warning is still owed this run; it is sent only once the run has made progress (ledger != nil)
 	warned        bool           // set when the warning was actually appended
+	short         bool           // set when the history could not be made to fit, even with every message at its floor and the newest result at its reserve
 }
 
 func (p *physicalSieve) Name() string { return "physical" }
 
 func (p *physicalSieve) Sieve(history []proxy.Message) []proxy.Message {
-	out, _ := shrinkHistory(p.prune(history), max(p.contextBudget-p.overhead, 0))
+	out, fits := shrinkHistory(p.prune(history), max(p.contextBudget-p.overhead, 0))
+	p.short = !fits
 	return out
 }
 
@@ -283,6 +285,7 @@ func (a *Agent) applyPhysicalSieve(history []proxy.Message, overhead int) []prox
 	warn := a.runS == nil || !a.runS.sieve.contextWarned
 	s := &physicalSieve{logger: a.deps.Logger, contextBudget: a.requestLimit(), overhead: overhead, ledger: a.sieveLedger(), warn: warn}
 	pruned := s.Sieve(history)
+	a.sieveShort.Store(s.short)
 	if s.warned && a.runS != nil {
 		a.runS.sieve.contextWarned = true
 	}

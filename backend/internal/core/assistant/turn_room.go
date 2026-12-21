@@ -89,3 +89,19 @@ func (a *Agent) requestReasoningBudget() int {
 	}
 	return budget
 }
+
+// blindTurn is ErrPromptTooLarge when the sieve could not make the conversation fit even with every message at its floor and the newest tool result at
+// its reserve, on a chat that may stub schemas whose model has been measured. Sending that request would give the model fragments of every answer it
+// asked for, and it drafts from what it guesses (conv_20261221124521); saying so lets the owner start the job in a fresh chat, which reads the measured
+// ratio and stubs what it needs to. A model never measured is not refused: its limit is the pessimistic default, so "does not fit" may be the
+// estimate, not the window.
+func (a *Agent) blindTurn() error {
+	if !a.sieveShort.Load() || !a.defersSchemas() || a.deps.Orchestrator == nil {
+		return nil
+	}
+	if _, measured := a.deps.Orchestrator.Ratios.Observed(a.config.ModelName); !measured {
+		return nil
+	}
+	return fmt.Errorf("%w: this chat's window cannot keep the answer of the tool it just ran readable: the tools and the system prompt leave under %d characters for the conversation. Start it again in a fresh chat (it reads what this model has measured and sends fewer full tool descriptions), or turn off the MCP servers and sources it does not need",
+		models.ErrPromptTooLarge, newestResultReserveChars)
+}

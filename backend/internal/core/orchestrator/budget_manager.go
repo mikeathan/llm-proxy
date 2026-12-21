@@ -174,13 +174,16 @@ func New(store *ledger.Store) *Orchestrator {
 	interceptor := NewStreamInterceptor(budget, normalizer)
 	slots := NewSlotManager(store)
 
+	ratios := NewTokenRatios()
+	keepRatios(store, ratios)
+
 	return &Orchestrator{
 		Budget:      budget,
 		Store:       store,
 		Interceptor: interceptor,
 		Normalizer:  normalizer,
 		Slots:       slots,
-		Ratios:      NewTokenRatios(),
+		Ratios:      ratios,
 	}
 }
 

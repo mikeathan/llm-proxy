@@ -92,7 +92,7 @@ func TestProposeMCPRead_AWorkingDraftIsACardAndSavesNothing(t *testing.T) {
 func TestProposeMCPRead_AWrongCallIsRefusedWithTheServersOwnWords(t *testing.T) {
 	s, _ := startedWithDevices(t)
 	for _, c := range []struct{ name, body, want string }{
-		{"a missing required argument", `{"server":"files","name":"garden","tool":"query_device"}`, "target_name is required"},
+		{"a missing required argument", `{"server":"files","name":"garden","tool":"query_device"}`, "requires target_name in args"},
 		{"a device the server does not know", `{"server":"files","name":"garden","tool":"query_device","args":{"target_name":"Cellar"}}`, "device not found: Cellar"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -136,3 +136,38 @@ func TestPool_CallReadSharesOneCallBetweenTwoAskersOfTheSameRead(t *testing.T) {
 		t.Fatalf("a later ask is a new call: %q %d", why, n.Load())
 	}
 }
+
+// A model that drafts a script may leave out the arguments a tool requires (a small model reads "args" as optional). The pool knows each tool's
+// schema, so the refusal names the missing keys and the tool is never called; every caller of CallRead gets it.
+func TestPool_CallReadNamesTheRequiredArgumentsAMissingOneLeavesOut(t *testing.T) {
+	f := startStreamable(t, nil)
+	var calls atomic.Int32
+	f.mcp.AddTool(mcp.NewTool("query_device", mcp.WithDescription("Query device metrics."),
+		mcp.WithString("target_name", mcp.Required(), mcp.Description("Natural language name for the device")),
+		mcp.WithArray("metrics", mcp.Required()), mcp.WithString("aggregation")),
+		func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			calls.Add(1)
+			return mcp.NewToolResultText(`{"data":[]}`), nil
+		})
+	p := newTestPool(t, testHTTP{})
+	allow := entry("hub", f.URL)
+	allow.Trust = TrustAllow
+	p.Reconcile([]Server{allow}, true)
+	settled(t, p)
+
+	for _, args := range []json.RawMessage{nil, json.RawMessage(`{}`), json.RawMessage(`{"aggregation":"last"}`), json.RawMessage(`{"target_name":null,"metrics":["a"]}`)} {
+		got, why := p.CallRead(t.Context(), "hub", "query_device", args)
+		if got != nil || !strings.Contains(why, "target_name") || !strings.Contains(why, "query_device") {
+			t.Fatalf("args %s: want a refusal naming target_name and the tool, got %s / %q", args, got, why)
+		}
+	}
+	if _, why := p.CallRead(t.Context(), "hub", "query_device", json.RawMessage(`{"aggregation":"last"}`)); !strings.Contains(why, "metrics") {
+		t.Fatalf("both missing keys must be named: %q", why)
+	}
+	if n := calls.Load(); n != 0 {
+		t.Fatalf("the tool was called %d times with arguments it requires", n)
+	}
+	if got, why := p.CallRead(t.Context(), "hub", "query_device", json.RawMessage(`{"target_name":"x","metrics":["a"]}`)); why != "" || got == nil {
+		t.Fatalf("complete arguments must go through: %s / %q", got, why)
+	}
+}
