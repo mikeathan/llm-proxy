@@ -2,7 +2,7 @@
 import { computed, ref } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import PanelChart from "./PanelChart.vue"
-import { cellText, clampedText, displayOrder, isLongText, readableTime, listBars, meterFraction, nextSort, numericColumns, readingNumber, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
+import { cellText, clampedText, displayOrder, isLongText, readableTime, listBars, meterFraction, nextSort, numericColumns, plainWord, readingNumber, repeatsHeading, readingTime, sortedRows, statColumns, textTime } from "../../domain/panels"
 import { useCardSize } from "../../composables/dashboard/useCardSize"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
 import { PIECE_KEPT_AGE, PIECE_KEPT_NOTHING, PIECE_NOT_A_PICTURE, PIECE_SHOW_ALL, PIECE_SHOW_LESS, PIECE_TEXT_CLAMP, pieceRemoveLabel, TABLE_ROWS_SHOWN, TABLE_SHOW_ALL, TABLE_SHOW_FEWER } from "../../constants/panels"
@@ -12,10 +12,13 @@ import type { PieceView, TableSort } from "../../types/panels"
 // What a panel shows: each piece as plain text, numbers and a line. Everything here came from a tool or an address the owner saved, so it is
 // drawn as text only (never as HTML), and a piece that could not be read says why in its own place while the others still show.
 // `removable` draws one small control on each piece (the dashboard card while its board is being edited); the card decides what pressing it does.
-const props = defineProps<{ pieces: readonly PieceView[]; removable?: boolean }>()
+// `heading` is the title already drawn above the pieces: a single piece that only repeats it keeps its title for a screen reader alone.
+const props = defineProps<{ pieces: readonly PieceView[]; removable?: boolean; heading?: string }>()
 const emit = defineEmits<{ (e: "remove", index: number): void }>()
 // A card may add something under a piece (the dashboard card's Watch this); the preview in a chat draft adds nothing.
 defineSlots<{ "piece-extra"?(props: { piece: PieceView; index: number }): unknown }>()
+
+const untitled = computed(() => !props.removable && repeatsHeading(props.pieces, props.heading))
 
 // The readings come first, in even rows, then what needs room (charts, lists, tables, long text). Each piece keeps its own index (its watch and sort), whatever its place here.
 const ordered = computed(() => displayOrder(props.pieces).map((i) => ({ p: props.pieces[i]!, i })))
@@ -52,7 +55,7 @@ const shaped = computed(() =>
 // Long text stops at a few lines until the owner asks for all of it; the open ones are not saved, and a refresh keeps them.
 const openText = ref<Record<number, boolean>>({})
 const toggleText = (i: number) => { openText.value = { ...openText.value, [i]: !openText.value[i] } }
-const shownText = (p: PieceView, i: number) => (openText.value[i] ? { text: p.value ?? "", clipped: true } : clampedText(p.value ?? "", PIECE_TEXT_CLAMP))
+const shownText = (p: PieceView, i: number) => (openText.value[i] ? { text: p.value ?? "", clipped: true } : clampedText(plainWord(p.value ?? ""), PIECE_TEXT_CLAMP))
 // A text value that is exactly an ISO time reads as how long ago, the full time on hover; any other text is shown as it is.
 const timeText = (p: PieceView) => {
   const iso = p.value ? textTime(p.value) : null
@@ -60,7 +63,7 @@ const timeText = (p: PieceView) => {
 }
 
 // A cell, label or value that is an ISO time reads as one; anything else is shown as it came. The title carries the full time.
-const shown = (s: string | undefined) => { const t = s ? readableTime(s) : null; return t ? { text: t.text, title: t.title } : { text: s ?? "", title: undefined } }
+const shown = (s: string | undefined) => { const t = s ? readableTime(s) : null; return t ? { text: t.text, title: t.title } : { text: plainWord(s ?? ""), title: undefined } }
 
 // The reading's own time, when the piece names one: "as of 5 min ago", the full time on hover; a time that cannot be read is shown as given.
 const asOf = (at: string) => {
@@ -84,7 +87,7 @@ const keptNote = (p: PieceView) =>
       :data-kind="p.kind"
       data-test="panel-piece"
     >
-      <p :class="['m-0 truncate font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted', removable ? 'pr-8' : '']">{{ p.title }}</p>
+      <p :class="[untitled ? 'sr-only' : 'm-0 truncate font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted', removable ? 'pr-8' : '']" :title="p.title" data-test="piece-title">{{ p.title }}</p>
       <!-- Hidden where there is a pointer until the piece is hovered or focused, full on a touch screen. -->
       <BaseButton
         v-if="removable"

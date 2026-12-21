@@ -7,7 +7,7 @@ import type { ScriptDraftCard as Card } from '../../../../types/agentHousekeepin
 
 const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), saveWithCalls: vi.fn(), remove: vi.fn(), restore: vi.fn(), panel: vi.fn() }))
 vi.mock('../../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
-const panels = vi.hoisted(() => ({ add: vi.fn(), list: vi.fn() }))
+const panels = vi.hoisted(() => ({ add: vi.fn(), change: vi.fn(), list: vi.fn() }))
 vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: panels }))
 const place = vi.hoisted(() => vi.fn())
 vi.mock('../../../../composables/panels/usePanelDraftActions', () => ({ placeOnHome: place }))
@@ -109,6 +109,26 @@ describe('ScriptDraftCard', () => {
     const code = w.get('[data-test="script-draft-code"]')
     expect(code.text()).toBe('print("<b>hi</b>")')
     expect(code.find('b').exists()).toBe(false)
+  })
+
+  it('draws a ready build as its panel will look, with the JSON kept behind the script button', async () => {
+    scripts.build.mockResolvedValue({ ...ready, preview: [{ kind: 'number', title: 'Garden temperature', number: 5.6, unit: '°C' }, { kind: 'text', title: 'Water leak', value: 'false' }] })
+    const w = await mountCard(card({ title: 'Home sensors', request: 'list the garden temperature and the leak sensor' }))
+    expect(w.get('[data-test="script-draft-request"]').text()).toBe('Home sensors')
+    expect(w.get('[data-test="script-draft-words"]').text()).toBe('list the garden temperature and the leak sensor')
+    const text = w.get('[data-test="script-draft-preview"]').text()
+    expect(text).toContain('Garden temperature')
+    expect(text).toContain('5.6°C')
+    expect(text).toContain('No')
+    expect(w.find('[data-test="script-draft-result"]').exists()).toBe(false)
+    await w.get('[data-test="script-draft-toggle"]').trigger('click')
+    expect(w.get('[data-test="script-draft-result"]').text()).toContain('"total": 3')
+  })
+
+  it('names a card that came without a title in whole words', async () => {
+    scripts.build.mockResolvedValue(ready)
+    const w = await mountCard(card({ request: 'List garden temperature, attic rain sensor status, and weather alert status' }))
+    expect((w.get('[data-test="script-draft-title"]').element as HTMLInputElement).value).toBe('List garden temperature, attic rain sensor')
   })
 
   it('adds the script and puts its panel on Home with one press, and then says so', async () => {
@@ -319,13 +339,70 @@ describe('ScriptDraftCard', () => {
 
     const drawing = (tool: string) => panels.list.mockResolvedValue({ enabled: true, panels: [{ id: 'p', title: 'P', pieces: [{ kind: 'number', title: 'P', tool }] }], tools: [] })
 
-    it('replaces in place and draws no panel when a panel already draws the script, then says so and keeps the id', async () => {
+    // The live case: a full list put a new request in place of an old script, and its panel kept the old request as its title and its old pieces.
+    it('another request takes the new name and draws the panel that showed only the old script again, in its place', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([{ ...saved('a'), panels: ['Old title'] }])
+      panels.list.mockResolvedValue({ enabled: true, panels: [{ id: 'p', title: 'Old title', every: 900, pieces: [{ kind: 'list', title: 'Old', tool: 'script_a' }] }], tools: [] })
+      const pieces = [{ kind: 'number', title: 'Garden temperature', tool: 'script_a', path: 'garden_temperature', unit: '°C' }]
+      scripts.saveWithCalls.mockReset()
+      scripts.save.mockResolvedValue({ id: 'a', tool: 'script_a' })
+      scripts.panel.mockResolvedValue({ id: 'home-sensors', title: 'Home sensors', every: 60, pieces })
+      panels.change.mockResolvedValue({})
+      const w = await mountCard(card({ title: 'Home sensors' }))
+      await w.get('[data-test="script-draft-target"]').setValue('a')
+      expect(w.get('[data-test="script-draft-replace-note"]').text()).toContain('Its panel is drawn again')
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      expect(scripts.save).toHaveBeenCalledWith({ build: 'b1', title: 'Home sensors', source: 'router', read: 'summary', replaces: 'a', force: true })
+      expect(panels.change).toHaveBeenCalledWith({ id: 'p', title: 'Home sensors', every: 900, pieces })
+      expect(w.get('[data-test="script-draft-replaced"]').text()).toBe('Replaced the script and drew its panel again.')
+    })
+
+    it('a panel that also shows something else is left as it is, and the server is asked before it goes blank', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a')])
+      panels.list.mockResolvedValue({ enabled: true, panels: [{ id: 'p', title: 'Mixed', pieces: [{ kind: 'list', title: 'A', tool: 'script_a' }, { kind: 'number', title: 'W', tool: 'weather' }] }], tools: [] })
+      scripts.save.mockResolvedValue({ id: 'a', tool: 'script_a' })
+      const w = await mountCard()
+      await w.get('[data-test="script-draft-target"]').setValue('a')
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      expect(scripts.save).toHaveBeenCalledWith({ build: 'b1', title: 'sum the values', source: 'router', read: 'summary', replaces: 'a' })
+      expect(panels.change).not.toHaveBeenCalled()
+    })
+
+    it('says so when the script was replaced but its panel could not be drawn again', async () => {
       scripts.build.mockResolvedValue(ready)
       withSaved([saved('a')])
       drawing('script_a')
       scripts.save.mockResolvedValue({ id: 'a', tool: 'script_a' })
+      scripts.panel.mockRejectedValue(new HttpError('the script could not run just now', '', 503))
       const w = await mountCard()
       await w.get('[data-test="script-draft-target"]').setValue('a')
+      await w.get('[data-test="script-draft-add"]').trigger('click')
+      await flushPromises()
+      expect(w.get('[data-test="script-draft-error"]').text()).toContain('its panel could not be drawn again')
+      expect(w.emitted('replaced')?.[0]).toEqual(['a'])
+    })
+
+    it('a full list offers a script no panel shows before one that is on a panel', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([{ ...saved('a'), panels: ['Garden'] }, saved('b')], 2)
+      const w = await mountCard()
+      expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('b')
+      expect(w.get('[data-test="script-draft-target"]').findAll('option').map((o) => o.text())).toEqual(['Add as a new script', 'Replace “T b”', 'Replace “T a” (shown by Garden)'])
+      await w.get('[data-test="script-draft-see-all"]').trigger('click')
+      expect(push).toHaveBeenCalledTimes(1)
+    })
+
+    it('"Change it" replaces in place and draws no panel when a panel already draws the script, then says so and keeps the id and name', async () => {
+      scripts.build.mockResolvedValue(ready)
+      withSaved([saved('a')])
+      drawing('script_a')
+      scripts.save.mockResolvedValue({ id: 'a', tool: 'script_a' })
+      setScriptTarget({ id: 'a', title: 'T a', source: 'router' }, Date.now())
+      const w = await mountCard(card({ offeredAt: Date.now() + 1 }))
       await w.get('[data-test="script-draft-add"]').trigger('click')
       await flushPromises()
       expect(scripts.save).toHaveBeenCalledWith({ build: 'b1', title: '', source: 'router', read: 'summary', replaces: 'a' })
@@ -412,6 +489,7 @@ describe('ScriptDraftCard', () => {
     it('names the panels that would go blank and replaces anyway only on a second press', async () => {
       scripts.build.mockResolvedValue(ready)
       withSaved([saved('a')])
+      panels.list.mockResolvedValue({ enabled: true, panels: [{ id: 'p', title: 'Total panel', pieces: [{ kind: 'number', title: 'A', tool: 'script_a' }, { kind: 'number', title: 'W', tool: 'weather' }] }], tools: [] })
       scripts.save.mockRejectedValueOnce(new HttpError('panels on this script would show nothing from the new one: Total panel', '', 409, 'panels_blank', 'Total panel')).mockResolvedValue({ id: 'a' })
       const w = await mountCard()
       await w.get('[data-test="script-draft-target"]').setValue('a')
@@ -422,7 +500,7 @@ describe('ScriptDraftCard', () => {
       panels.list.mockResolvedValue({ enabled: true, panels: [], tools: [] })
       await w.get('[data-test="script-draft-force"]').trigger('click')
       await flushPromises()
-      expect(scripts.save).toHaveBeenLastCalledWith({ build: 'b1', title: '', source: 'router', read: 'summary', replaces: 'a', force: true })
+      expect(scripts.save).toHaveBeenLastCalledWith({ build: 'b1', title: 'sum the values', source: 'router', read: 'summary', replaces: 'a', force: true })
       expect(w.emitted('replaced')?.[0]).toEqual(['a'])
       expect(w.get('[data-test="script-draft-add"]').text(), 'a forced replace checks the panels too').toBe('Add panel to dashboard')
     })
@@ -483,12 +561,13 @@ describe('ScriptDraftCard', () => {
     it('a full list allows only a replace, and a full list with nothing to replace says to remove one', async () => {
       scripts.build.mockResolvedValue(ready)
       withSaved([saved('a'), saved('b')], 2)
+      panels.list.mockResolvedValue({ enabled: true, panels: [], tools: [] })
       const w = await mountCard()
       expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('a')
       expect(w.get('[data-test="script-draft-target"]').findAll('option')[0]!.attributes('disabled')).toBeDefined()
       const full = w.get('[data-test="script-draft-full-replace"]').text()
-      expect(full).toBe('Your scripts are full (2 of 2), so this cannot be added as a new script: it replaces “T a”. To replace another one, choose it in the list.')
-      expect(w.get('[data-test="script-draft-replace-note"]').text(), 'true whether or not the script has a panel').toBe('Swaps the code of “T a”: its name and switch stay, and any panel on it reads the new script; if it has none, you can add one after.')
+      expect(full).toBe('Your scripts are full (2 of 2), so this cannot be added as a new script: it replaces “T a”. To replace another one, choose it in the list. Every script you add is kept until you remove it; 2 of yours are on no panel.')
+      expect(w.get('[data-test="script-draft-replace-note"]').text(), 'true whether or not the script has a panel').toBe('“T a” becomes this script, under the name above. No panel shows it; you can add one after.')
       withSaved([saved('a', 'plex'), saved('b', 'plex')], 2)
       const none = await mountCard(card({ key: 'x|ws|b3' }))
       expect(none.get('[data-test="script-draft-full"]').text()).toContain('remove one')

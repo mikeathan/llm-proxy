@@ -30,7 +30,7 @@ const (
 	maxScriptCalls = 4
 	// maxCallsInput bounds the answers joined into a script's input, the same 1 MiB one answer may be.
 	maxCallsInput = 1 << 20
-	// maxHeldBuilds bounds the builds whose calls the stack remembers until the owner saves or forgets them.
+	// maxHeldBuilds bounds the proposals the stack remembers until the owner saves or forgets them.
 	maxHeldBuilds = 16
 	// maxFaultsText bounds the words about the fields of one call in a refusal, and maxSuggestedPaths the paths offered for one field.
 	maxFaultsText     = 1500
@@ -53,40 +53,47 @@ type scriptCall struct {
 
 func (sc savedScript) fromCalls() bool { return sc.SourceKind == SourceMCPCalls }
 
-// heldCalls remembers the calls of the builds proposed with calls, by build id, so a save takes them from the stack and never from the client.
-type heldCalls struct {
-	mu    sync.Mutex
-	calls map[string][]scriptCall
-	order []string
+// heldBuild is what the stack remembers of a proposal while its build waits for the owner: the calls a save approves (none for a build over a saved
+// read) and the declared values its preview reads units from.
+type heldBuild struct {
+	calls    []scriptCall
+	declared []declaredValue
 }
 
-func (h *heldCalls) put(build string, calls []scriptCall) {
+// heldBuilds remembers proposals by build id, so a save takes the calls from the stack and never from the client.
+type heldBuilds struct {
+	mu     sync.Mutex
+	builds map[string]heldBuild
+	order  []string
+}
+
+func (h *heldBuilds) put(build string, held heldBuild) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.calls == nil {
-		h.calls = map[string][]scriptCall{}
+	if h.builds == nil {
+		h.builds = map[string]heldBuild{}
 	}
-	if _, ok := h.calls[build]; !ok {
+	if _, ok := h.builds[build]; !ok {
 		h.order = append(h.order, build)
 	}
-	h.calls[build] = calls
+	h.builds[build] = held
 	for len(h.order) > maxHeldBuilds {
-		delete(h.calls, h.order[0])
+		delete(h.builds, h.order[0])
 		h.order = h.order[1:]
 	}
 }
 
-func (h *heldCalls) get(build string) ([]scriptCall, bool) {
+func (h *heldBuilds) get(build string) (heldBuild, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	calls, ok := h.calls[build]
-	return calls, ok
+	held, ok := h.builds[build]
+	return held, ok
 }
 
-func (h *heldCalls) drop(build string) {
+func (h *heldBuilds) drop(build string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	delete(h.calls, build)
+	delete(h.builds, build)
 	h.order = slices.DeleteFunc(h.order, func(id string) bool { return id == build })
 }
 
@@ -429,12 +436,12 @@ func (s *Stack) proposeFromCalls(ctx context.Context, t *toolsState, set setting
 		}
 		return refuse("the build could not be started")
 	}
-	t.held.put(id, d.Calls)
-	data, err := json.Marshal(scriptCard{Build: id, Request: stacksdk.CleanText(d.Request, stacksdk.MaxScriptRequestRunes), Source: callsServers(d.Calls), SourceKind: SourceMCPCalls, Calls: d.Calls})
+	t.held.put(id, heldBuild{calls: d.Calls, declared: declaredInCalls(d.Calls, in)})
+	data, err := json.Marshal(scriptCard{Build: id, Title: d.name(), Request: stacksdk.CleanText(d.Request, stacksdk.MaxScriptRequestRunes), Source: callsServers(d.Calls), SourceKind: SourceMCPCalls, Calls: d.Calls})
 	if err != nil {
 		return refuse("the draft could not be written")
 	}
-	return stacksdk.ToolResult{Text: buildStartedText(len(set.Scripts) >= MaxScripts), Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
+	return stacksdk.ToolResult{Text: buildStartedText(set), Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
 }
 
 // callsInput is the input of a saved script with calls: each call is made and the answers joined by name. A call that fails fails the run with its words.
@@ -466,11 +473,11 @@ func (s *Stack) scriptsSaveCalls(ctx context.Context, t *toolsState, req stacksd
 	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.Build == "" {
 		return failure(http.StatusBadRequest, "the request must be a JSON object with the build and a title")
 	}
-	calls, held := t.held.get(b.Build)
-	if !held {
+	held, _ := t.held.get(b.Build)
+	if len(held.calls) == 0 {
 		return failure(http.StatusNotFound, noBuild)
 	}
-	b.calls = calls
+	b.calls = held.calls
 	return s.saveBuild(ctx, t, b)
 }
 

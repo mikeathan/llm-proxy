@@ -317,12 +317,40 @@ func heading(key string) string {
 	return cutRunes(string(unicode.ToUpper(r))+words[size:], maxPieceLabel)
 }
 
+// danglingWords are the small words a shortened title may not end with.
+var danglingWords = map[string]bool{"a": true, "an": true, "and": true, "as": true, "at": true, "by": true, "for": true, "from": true, "in": true, "of": true, "on": true, "or": true, "the": true, "to": true, "with": true}
+
+// cutRunes shortens a text to at most n characters in whole words, without the opened bracket, punctuation or small word the cut would leave at its
+// end. A text whose first word alone is longer is cut in the word.
 func cutRunes(s string, n int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if utf8.RuneCountInString(s) <= n {
 		return s
 	}
-	return string([]rune(s)[:n])
+	r := []rune(s)
+	if short := wholeWords(r, n); short != "" {
+		return short
+	}
+	return string(r[:n]) // nothing but symbols: cut as it is, since a title may not be empty
+}
+
+// wholeWords is cutRunes for a text longer than n; empty when no word is left.
+func wholeWords(r []rune, n int) string {
+	short := string(r[:n])
+	if at := strings.LastIndexByte(short, ' '); r[n] != ' ' && at > 0 {
+		short = short[:at]
+	}
+	if at := strings.LastIndexByte(short, '('); at > 0 && !strings.Contains(short[at:], ")") {
+		short = short[:at]
+	}
+	for {
+		short = strings.TrimRightFunc(short, func(c rune) bool { return c != ')' && !unicode.IsLetter(c) && !unicode.IsDigit(c) })
+		at := strings.LastIndexByte(short, ' ')
+		if at < 0 || !danglingWords[strings.ToLower(short[at+1:])] {
+			return short
+		}
+		short = short[:at]
+	}
 }
 
 // scriptsPanel runs a saved script once on its source's current answer and drafts a panel over what it printed. A busy host is a retry; a script
@@ -341,7 +369,7 @@ func (s *Stack) scriptsPanel(ctx context.Context, t *toolsState, req stacksdk.Re
 		return failure(http.StatusNotFound, "no saved script has that id")
 	}
 	sc := set.Scripts[i]
-	res, err := s.callScript(ctx, t, set, sc)
+	res, in, err := s.runScript(ctx, t, set, sc)
 	var transient panels.TransientError
 	switch {
 	case errors.As(err, &transient):
@@ -355,6 +383,7 @@ func (s *Stack) scriptsPanel(ctx context.Context, t *toolsState, req stacksdk.Re
 	if why != "" {
 		return failure(http.StatusUnprocessableEntity, why)
 	}
+	panel = withDeclaredUnits(panel, json.RawMessage(res.Text), declaredBy(set, sc, in))
 	d := panelDraft{Panel: panel.Normalize()}
 	if msg := placeDraft(&d, set.Panels); msg != "" {
 		return failure(http.StatusInternalServerError, msg)

@@ -135,6 +135,23 @@ describe('PanelPieces', () => {
     expect(w.emitted('remove')).toEqual([[1]])
   })
 
+  it('does not draw a single piece\'s title when it only repeats the heading above, and still says it to a screen reader', () => {
+    const pieces: PieceView[] = [{ kind: 'number', title: 'Rank the 5 largest items by size and sho', number: 1 }]
+    const title = (props: Record<string, unknown>) => mount(PanelPieces, { props: { pieces, ...props } }).get('[data-test="piece-title"]').classes()
+    expect(title({ heading: 'Rank the 5 largest items by size and show them as a list' })).toContain('sr-only')
+    expect(title({ heading: 'Storage' })).not.toContain('sr-only')
+    expect(title({})).not.toContain('sr-only')
+    expect(title({ heading: pieces[0]!.title, removable: true }), 'the remove control needs its row').not.toContain('sr-only')
+    expect(title({ heading: pieces[0]!.title, pieces: [...pieces, ...pieces] }), 'two pieces are told apart by title').not.toContain('sr-only')
+  })
+
+  it('reads a true or false as Yes or No, in a text, a list and a table', () => {
+    const w = mount(PanelPieces, { props: { pieces: [{ kind: 'text', title: 'Leak', value: 'false' }, { kind: 'list', title: 'L', items: [{ label: 'Door', value: 'true' }] }, { kind: 'table', title: 'T', columns: ['On'], rows: [['true']] }] } })
+    expect(w.text()).not.toMatch(/true|false/)
+    expect(w.text()).toContain('No')
+    expect(w.text()).toContain('Yes')
+  })
+
   it('draws a picture part from its data address, fitted to the card, and never from any other address', () => {
     const data = 'data:image/png;base64,iVBORw0KGgo='
     const w = mount(PanelPieces, { props: { pieces: [{ kind: 'image', title: 'Door', image: data }, { kind: 'image', title: 'Bad', image: 'https://evil.example/x.png' }] } })

@@ -321,3 +321,18 @@ func TestScriptPanel_PairsFromSeparateRecordsStopAtThePieceLimit(t *testing.T) {
 		t.Errorf("%q %d pieces %+v", why, len(p.Pieces), p.Pieces)
 	}
 }
+
+func TestCutRunes_ShortensInWholeWordsAndLeavesNoLooseEnd(t *testing.T) {
+	for in, want := range map[string]string{
+		"Garden and attic": "Garden and attic",
+		"List all info from: attic room rain sensor (water_leak, battery)":                   "List all info from: attic room rain sensor",
+		"List garden temperature, attic rain sensor status, and weather alert status":        "List garden temperature, attic rain sensor",
+		"Rank the top five played movies by count and of the year":                           "Rank the top five played movies by count",
+		"Pneumonoultramicroscopicsilicovolcanoconiosispneumonoultramicroscopic":              "Pneumonoultramicroscopicsilicovolcanoconiosispne",
+		"----------------------------------------------------------------------------------": strings.Repeat("-", 48),
+	} {
+		if got := cutRunes(in, 48); got != want {
+			t.Errorf("%q\n got %q\nwant %q", in, got, want)
+		}
+	}
+}

@@ -70,6 +70,19 @@ func RereadPromptFor(request, hint, shape, code, problem string) (system, user s
 	return SystemPrompt, b.String()
 }
 
+// renameIntro opens the user text of a second try after a script that ran but printed different things as bare values.
+const renameIntro = "Your previous script ran on the real data, but nobody can tell what the values it printed are."
+
+// RenamePromptFor is RepairPromptFor for a script that ran and printed the right values without their names.
+func RenamePromptFor(request, hint, shape, code, problem string) (system, user string) {
+	_, first := BuildPromptFor(request, hint, shape)
+	var b strings.Builder
+	b.WriteString(first)
+	fmt.Fprintf(&b, "\n%s\n\nThe script:\n```python\n%s\n```\n\nWhat went wrong: %s\n\n", renameIntro, strings.TrimRight(code, "\n"), problem)
+	b.WriteString("Write the whole script again so it prints the same values with their names, in one fenced code block, and nothing after it.")
+	return SystemPrompt, b.String()
+}
+
 // BuildPrompt returns the system and user messages for a request over data of the given shape. No value of the data is in either.
 func BuildPrompt(request, shape string) (system, user string) {
 	return BuildPromptFor(request, "", shape)
@@ -104,7 +117,8 @@ const unitRule = "Print a size as a plain number of bytes in a key whose name en
 
 // drawRule is in every try: the answer is drawn by a panel, which shows a list of records, a list of plain values, a number, a text, or a record of plain
 // values (one level of records inside it is fine). A script that printed one record per thing asked for, with null where it found nothing, drew nothing.
-const drawRule = "The answer is shown by a panel: print a list of records, a list of plain values, a number, a text, or one record whose values are plain (text, number, true/false). Print a value you cannot find as the text \"not found\", never as null."
+const drawRule = "The answer is shown by a panel: print a list of records, a list of plain values, a number, a text, or one record whose values are plain (text, number, true/false). Print a value you cannot find as the text \"not found\", never as null. " +
+	"An answer that holds several different things is one record, never a list of bare values: each value is under a key that says in words what it is (lower case, words joined by _), because the panel heads the value with that key."
 
 // onlyAsked is in every try: the answer holds what the request names and nothing the builder thought of.
 const onlyAsked = "Print only what the request asks for: no extra keys, totals, sizes or timings."

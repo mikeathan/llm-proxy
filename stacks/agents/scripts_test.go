@@ -726,3 +726,29 @@ func TestProposeScript_StillBuildsWhenTheListIsFullAndSaysTheCardWillOnlyReplace
 		t.Errorf("%v %+v", err, res)
 	}
 }
+
+// Every script ever added is kept, on a panel or not. The list says which panels read each, and a build started on a full list says how many are on none.
+func TestScriptsList_SaysWhichPanelsReadEachScript(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	full := make([]savedScript, MaxScripts)
+	for i := range full {
+		full[i] = savedScript{ID: fmt.Sprintf("s%d", i), Title: "S", Request: "r", Source: "router", Read: "summary", Code: "print(1)", Paths: json.RawMessage(`[]`)}
+	}
+	if err := s.persistScripts(t.Context(), full, nil); err != nil {
+		t.Fatal(err)
+	}
+	if status, out := call(t, s, http.MethodPost, RoutePanels, `{"id":"tot","title":"Total panel","pieces":[{"kind":"number","title":"T","tool":"script_s1","path":"total"}]}`); status != http.StatusCreated {
+		t.Fatalf("%d %v", status, out)
+	}
+	_, out := call(t, s, http.MethodGet, RouteScripts, "")
+	list := out["scripts"].([]any)
+	if got := fmt.Sprint(list[1].(map[string]any)["panels"]); got != "[Total panel]" {
+		t.Errorf("read by a panel: %s", got)
+	}
+	if got := list[0].(map[string]any)["panels"]; got != nil {
+		t.Errorf("read by none: %v", got)
+	}
+	if text := buildStartedText(s.settingsNow(t.Context())); !strings.Contains(text, "12 saved scripts") || !strings.Contains(text, "11 of them on no panel") {
+		t.Errorf("%s", text)
+	}
+}
