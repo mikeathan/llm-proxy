@@ -25,6 +25,7 @@ func buildCommands(s *AppServices, disp *automation.Dispatcher) *commands.Regist
 	}
 	if s.toolProvider != nil {
 		cmds = append(cmds, commands.Can(canDescriber(s)))
+		cmds = append(cmds, commands.Jobs()...) // /script, /panel, /create and /exit: the job tools live with the tool provider (ADR-0157)
 	}
 	if s.attention != nil {
 		cmds = append(cmds, commands.Mute(s.attention), commands.Unmute(s.attention))

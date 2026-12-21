@@ -9,6 +9,7 @@ import (
 	"llm-proxy/internal/core/assistant"
 	"llm-proxy/internal/core/assistant/profile"
 	"llm-proxy/internal/core/assistant/prompts"
+	"llm-proxy/internal/core/assistant/toolpolicy"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
@@ -434,4 +435,13 @@ func withLocalTime(history []proxy.Message, now time.Time, zone string) []proxy.
 	copy(out, history)
 	out[last].Content += "\n\n" + prompts.TurnTimeNote(now, zone)
 	return out
+}
+
+// jobFor is the job of a message: the one the client named, else the one the capabilities-menu tool it picked starts, else none. Neither adds a tool;
+// they decide which of the tools the run is shown travel whole (ADR-0157).
+func jobFor(requested, hinted string) toolpolicy.Job {
+	if job := toolpolicy.ParseJob(requested); job != "" {
+		return job
+	}
+	return toolpolicy.JobOfTool(hinted)
 }

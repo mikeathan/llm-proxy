@@ -23,4 +23,7 @@ type Request struct {
 	// ToolHint is the tool of the capabilities-menu line the owner picked and sent unedited. The model's copy of the message is told to use
 	// it, only when this chat is offered it; the stored message is unchanged.
 	ToolHint string `json:"tool_hint,omitempty"`
+	// Job is what this message is for, from a slash command (/script, /panel, /create) the owner is in: the run's tool set travels whole for that job and
+	// the other tools as stubs (ADR-0157). An unknown value is ignored; a capabilities-menu pick of a drafting tool gives its job when none is sent.
+	Job string `json:"job,omitempty"`
 }

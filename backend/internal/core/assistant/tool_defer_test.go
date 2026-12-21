@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"llm-proxy/internal/core/assistant/toolpolicy"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/models"
 )
@@ -380,5 +381,122 @@ func TestConversationRoom_A16kWindowWithAnotherOutputCapKeepsTheFloor(t *testing
 	})
 	if got := a.conversationRoom(a.requestLimit()); got < minConversationRoomChars {
 		t.Fatalf("a 16k window keeps one result of room whatever its output cap, got %d", got)
+	}
+}
+
+// Every early exit of the schema decision names itself in the journal (Phase 0 of mcp-script-builds-and-tool-room): the 2026-12-21
+// chat on a 16k window sent all 46 schemas whole and nothing said why.
+func TestFitSchemasToWindow_LogsTheDecisionItReached(t *testing.T) {
+	mcp := []proxy.Tool{fatTool("mcp__a__one", "x"), fatTool("mcp__a__two", "y")}
+	head := []proxy.Message{{Role: proxy.SystemRole, Content: strings.Repeat("s", 36000)}}
+	cases := []struct {
+		decision string
+		budget   int
+		set      func(*Agent)
+	}{
+		{"deferred", 49152, func(*Agent) {}},
+		{"fits", 400000, func(*Agent) {}},
+		{"not_local", 49152, func(a *Agent) { a.config.WorkloadClass = models.WorkloadCloud }},
+		{"not_chat", 49152, func(a *Agent) { a.config.Channel = ChannelAutomation }},
+		{"small_window", 49152, func(a *Agent) { a.smallWindow = true }},
+		{"not_native", 49152, func(a *Agent) { a.config.UseNativeTools = false }},
+		{"no_budget", 49152, func(a *Agent) { a.config.ContextBudget = 0 }},
+	}
+	for _, tc := range cases {
+		a, tools := deferAgent(tc.budget, mcp...)
+		logger := newCaptureLogger(1 << 14)
+		a.deps.Logger = logger
+		tc.set(a)
+		a.fitSchemasToWindow(head, tools)
+		if got := logger.String(); !strings.Contains(got, "decision "+tc.decision+" ") {
+			t.Errorf("%s: the journal must name the decision, got %q", tc.decision, got)
+		}
+	}
+}
+
+func TestDeferToolSchemas_LogsAListErrorAndAMissingRun(t *testing.T) {
+	a, _ := deferAgent(49152)
+	logger := newCaptureLogger(1 << 14)
+	a.deps.Logger = logger
+	a.deps.Provider = &MockProvider{Tools: []proxy.Tool{fatTool(models.ToolFileRead, "path")}}
+	a.deferToolSchemas(context.Background()) // no run in progress
+	if got := logger.String(); !strings.Contains(got, "no_run") {
+		t.Fatalf("a call outside a run must log no_run, got %q", got)
+	}
+}
+
+// ADR-0157: a run with a job sends the tools outside the job's set as stubs on any provider and any window, fixed for the run; the job's own tools
+// stay whole, and with no job the request is the list as it is.
+func jobAgent(workload models.WorkloadClass, job toolpolicy.Job, message string) (*Agent, []proxy.Tool) {
+	tools := []proxy.Tool{
+		fatTool(models.ToolFileRead, "path"),
+		fatTool("propose_script_source", "request", "calls"),
+		fatTool("mcp__nodeherder__query_device", "target_name"),
+		fatTool("mcp_guide__nodeherder", "topic"),
+		fatTool("mcp__other__thing", "x", "y"),
+		fatTool("network_scan", "range", "ports"),
+		fatTool("schedule_reminder", "when", "text"),
+	}
+	native := true
+	a := NewAgent(&MockClient{}, &MockProvider{Tools: tools}, &MockEngine{}, AgentOptions{
+		WorkloadClass: workload, ContextBudget: 400000, MaxResponseTokens: 4096, UseNativeTools: &native,
+	})
+	a.SetJob(job, message)
+	return a, tools
+}
+
+func TestJob_StubsEverythingOutsideItsSetOnLocalAndCloudAlike(t *testing.T) {
+	for _, workload := range []models.WorkloadClass{models.WorkloadLocal, models.WorkloadCloud} {
+		a, tools := jobAgent(workload, toolpolicy.JobScript, "build a script over nodeherder")
+		a.fitSchemasToWindow(nil, tools)
+		for _, whole := range []string{models.ToolFileRead, "propose_script_source", "mcp__nodeherder__query_device", "mcp_guide__nodeherder"} {
+			if a.deferred[whole] {
+				t.Errorf("%s: %s must travel whole", workload, whole)
+			}
+		}
+		for _, stub := range []string{"network_scan", "schedule_reminder", "mcp__other__thing"} {
+			if !a.deferred[stub] {
+				t.Errorf("%s: %s is outside the job's set and must be a stub, deferred %v", workload, stub, a.deferred)
+			}
+		}
+		if len(a.wireTools(tools)) != len(tools) {
+			t.Errorf("%s: every tool stays on the wire", workload)
+		}
+	}
+}
+
+func TestJob_NoJobLeavesTheRequestAlone(t *testing.T) {
+	a, tools := jobAgent(models.WorkloadLocal, "", "build a script")
+	a.fitSchemasToWindow(nil, tools)
+	if len(a.deferred) != 0 {
+		t.Fatalf("no job, no stubs on a window that fits: %v", a.deferred)
+	}
+}
+
+func TestJob_DoesNotApplyToAnAutomationOrTheXMLPath(t *testing.T) {
+	for name, set := range map[string]func(*Agent){
+		"automation": func(a *Agent) { a.config.Channel = ChannelAutomation },
+		"xml":        func(a *Agent) { a.config.UseNativeTools = false },
+	} {
+		a, tools := jobAgent(models.WorkloadLocal, toolpolicy.JobScript, "x")
+		set(a)
+		a.fitSchemasToWindow(nil, tools)
+		if len(a.deferred) != 0 {
+			t.Errorf("%s: a job trims a chat that takes native tools only: %v", name, a.deferred)
+		}
+	}
+}
+
+// The measured deferral still runs after the job's, over what is left whole, so a window the job's tools still do not fit in stubs more.
+func TestJob_MeasuredDeferralRunsOverWhatIsStillWhole(t *testing.T) {
+	a, tools := jobAgent(models.WorkloadLocal, toolpolicy.JobScript, "build a script over nodeherder")
+	a.config.ContextBudget = 3000
+	head := []proxy.Message{{Role: proxy.SystemRole, Content: strings.Repeat("s", 2000)}}
+	a.fitSchemasToWindow(head, tools)
+	if !a.deferred["network_scan"] || !a.deferred["propose_script_source"] && !a.deferred["mcp__nodeherder__query_device"] {
+		t.Fatalf("the job's stubs stay and the window stubs more of what is whole: %v", a.deferred)
+	}
+	if a.deferred[models.ToolFileRead] {
+		t.Fatal("the core stays whole")
 	}
 }

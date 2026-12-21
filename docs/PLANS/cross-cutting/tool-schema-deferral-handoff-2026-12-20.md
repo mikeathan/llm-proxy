@@ -17,6 +17,8 @@ read" on the 16k Qwen (not near :36 past the hour, when Qwen is swapped out); th
 unlearned), judge from the second (~11 stubs, `tool schemas do not fit the window` in the journal); (4) run the eval gate. First file to open:
 `backend/internal/core/assistant/tool_defer.go` (`conversationRoom`).
 
+**2026-12-21:** both passes deployed (v0.208.57); the stubs never engaged live (no deferral line, all 46 schemas sent, conv_20261221080653). What is left here continues in [`mcp-script-builds-and-tool-room.md`](mcp-script-builds-and-tool-room.md) Phase 0 and Phase 3.
+
 ## Second pass (2026-12-20, conv_20261220212749)
 The "failed again" run was on a binary started 17:23:04, before #495 (21:25:45): it had no stubs. Built: `conversationRoom` (`tool_defer.go`,
 used by `fitSchemasToWindow` and `elasticMemoryCap`; gated by `toolpolicy.AtSmallestFullWindow`), `errTurnOutOfRoom` / `xmlRetryFits` /

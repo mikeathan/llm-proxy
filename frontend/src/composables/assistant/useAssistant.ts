@@ -477,6 +477,7 @@ export function useAssistant() {
         use_helpers: choice.useHelpers || undefined,
         use_scene: choice.useScene || undefined,
         tool_hint: choice.toolHint || undefined,
+        job: choice.job || undefined,
       })
 
       if (!currentSessionId.value && response.conversation_id) {

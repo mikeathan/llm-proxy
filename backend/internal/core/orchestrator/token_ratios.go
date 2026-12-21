@@ -46,6 +46,18 @@ func (r *TokenRatios) CharsPerToken(model string) float64 {
 	return DefaultCharsPerToken
 }
 
+// Observed is the model's learned ratio and whether one exists: a caller that must not act on the pessimistic default (a refusal
+// to start a run) needs to tell a measurement from an assumption.
+func (r *TokenRatios) Observed(model string) (float64, bool) {
+	if r == nil {
+		return 0, false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	v, ok := r.ratios[model]
+	return v, ok
+}
+
 // Observe records that a request of chars characters cost promptTokens tokens. Observations without both counts are
 // ignored and the result is kept inside a plausible range.
 func (r *TokenRatios) Observe(model string, chars, promptTokens int) {

@@ -588,3 +588,15 @@ func TestToolHintFor(t *testing.T) {
 		t.Errorf("no hint became %q", got)
 	}
 }
+
+// ADR-0157: a slash command names the job; a menu pick of a drafting tool names it when no command did; neither adds a tool.
+func TestJobFor_CommandOutranksTheMenuPickAndUnknownIsNone(t *testing.T) {
+	for _, tc := range []struct{ requested, hinted, want string }{
+		{"script", "", "script"}, {"panel", "propose_script_source", "panel"}, {"", "propose_script_source", "script"},
+		{"", "propose_panel", "panel"}, {"", "propose_board", "create"}, {"", "read_file", ""}, {"nonsense", "", ""}, {"", "", ""},
+	} {
+		if got := string(jobFor(tc.requested, tc.hinted)); got != tc.want {
+			t.Errorf("jobFor(%q, %q) = %q, want %q", tc.requested, tc.hinted, got, tc.want)
+		}
+	}
+}

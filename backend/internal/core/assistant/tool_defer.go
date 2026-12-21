@@ -5,6 +5,7 @@ package assistant
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -133,21 +134,88 @@ func firstSentence(text string, max int) string {
 // fits. Below the trigger nothing changes, so the request is the same as without this. The set depends on the tool list and the head
 // alone, never on the conversation, so every turn of the run, and the model server's prompt cache with it, sees the same tools.
 func (a *Agent) fitSchemasToWindow(head []proxy.Message, tools []proxy.Tool) {
-	a.deferred = nil
-	if !a.defersSchemas() {
+	a.deferred = a.jobDeferred(tools)
+	if len(a.deferred) > 0 {
+		a.logDeferral(deferral{decision: schemaFitJob, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools))})
+	}
+	if blocker := a.schemaFitBlocker(); blocker != "" {
+		a.logSchemaFit(schemaFitLog{decision: blocker, tools: len(tools)})
 		return
 	}
 	limit := a.requestLimit()
-	over := a.fixedRequestChars(head, tools) + hotMemoryMinChars + a.conversationRoom(limit) - limit
+	fixed := a.fixedRequestChars(head, tools)
+	room := a.conversationRoom(limit)
+	over := fixed + hotMemoryMinChars + room - limit
 	if limit <= 0 || over <= 0 {
+		decision := schemaFitFits
+		if limit <= 0 {
+			decision = schemaFitNoBudget
+		}
+		a.logSchemaFit(schemaFitLog{decision: decision, limit: limit, fixed: fixed, room: room, tools: len(tools)})
 		return
 	}
 	deferred, left := a.chooseDeferred(tools, over)
 	if len(deferred) == 0 {
+		a.logSchemaFit(schemaFitLog{decision: schemaFitNothingToStub, limit: limit, fixed: fixed, room: room, tools: len(tools)})
 		return
 	}
-	a.deferred = deferred
-	a.logDeferral(deferral{limit: limit, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools)), stillOver: left > 0})
+	if a.deferred == nil {
+		a.deferred = deferred
+	} else {
+		maps.Copy(a.deferred, deferred)
+	}
+	a.logDeferral(deferral{decision: schemaFitDeferred, limit: limit, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools)), stillOver: left > 0})
+}
+
+// schemaFit is the decision fitSchemasToWindow reached for a run, logged by name so the journal says why a run did or did not stub
+// its tool schemas. The 2026-12-21 chat on a 16k window sent all 46 schemas whole and the journal held no line saying why.
+type schemaFit string
+
+const (
+	schemaFitDeferred      schemaFit = "deferred"        // some tools go as stubs (logged by logDeferral)
+	schemaFitJob           schemaFit = "job"             // the run's job keeps its own tools whole and stubs the rest (ADR-0157)
+	schemaFitFits          schemaFit = "fits"            // the fixed part leaves the conversation its room
+	schemaFitNotLocal      schemaFit = "not_local"       // a cloud budget is a cost allowance, not a window
+	schemaFitNotChat       schemaFit = "not_chat"        // an automation is never trimmed
+	schemaFitSmallWindow   schemaFit = "small_window"    // already on the 8k core list
+	schemaFitNotNative     schemaFit = "not_native"      // the XML path renders the manual into the prompt
+	schemaFitNoBudget      schemaFit = "no_budget"       // no context budget, or no request limit from it
+	schemaFitNothingToStub schemaFit = "nothing_to_stub" // over the limit, but every tool is core or already as small as a stub
+	schemaFitListError     schemaFit = "list_error"      // the tool list could not be read
+	schemaFitNoRun         schemaFit = "no_run"          // no run in progress to read the head from
+)
+
+// schemaFitBlocker is why this run may not stub schemas, or "" when it may (see defersSchemas for the reasons).
+func (a *Agent) schemaFitBlocker() schemaFit {
+	switch {
+	case !a.isLocalWorkload():
+		return schemaFitNotLocal
+	case a.config.Channel != ChannelAssistant:
+		return schemaFitNotChat
+	case a.smallWindow:
+		return schemaFitSmallWindow
+	case !a.config.UseNativeTools:
+		return schemaFitNotNative
+	case a.config.ContextBudget <= 0:
+		return schemaFitNoBudget
+	}
+	return ""
+}
+
+// schemaFitLog is what the per-run decision line carries: the sizes the decision was made on.
+type schemaFitLog struct {
+	decision           schemaFit
+	limit, fixed, room int
+	tools              int
+}
+
+// logSchemaFit writes the one line per run that names the decision (Info: the per-run measurement ADR-0155 asked for).
+func (a *Agent) logSchemaFit(l schemaFitLog) {
+	if a.deps.Logger == nil {
+		return
+	}
+	a.deps.Logger.Info("tool schema fit", "decision", string(l.decision), "model", a.config.ModelName, "limit_chars", l.limit,
+		"fixed_chars", l.fixed, "room_chars", l.room, "tools", l.tools)
 }
 
 // chooseDeferred picks, from the tools outside the core, those to stub to save at least over characters: the largest saving first,
@@ -160,7 +228,7 @@ func (a *Agent) chooseDeferred(tools []proxy.Tool, over int) (map[string]bool, i
 	var candidates []candidate
 	for _, t := range tools {
 		name := t.Function.Name
-		if toolpolicy.KeptOnSmallWindow(name) || name == a.keepWhole {
+		if toolpolicy.KeptOnSmallWindow(name) || name == a.keepWhole || a.deferred[name] {
 			continue
 		}
 		if saving := toolSchemaChars([]proxy.Tool{t}) - toolSchemaChars([]proxy.Tool{stubTool(t)}); saving > 0 {
@@ -191,9 +259,7 @@ func (a *Agent) KeepSchemaWhole(name string) { a.keepWhole = name }
 // defersSchemas is whether this run is one that may send stubs: a local assistant chat that takes its tools natively and is not already
 // on the small-window core list. Cloud budgets are cost allowances, not windows; an automation is never trimmed (nobody is there to see a
 // missing tool); the XML path renders the full manual into the prompt.
-func (a *Agent) defersSchemas() bool {
-	return a.isLocalWorkload() && a.config.Channel == ChannelAssistant && !a.smallWindow && a.config.UseNativeTools && a.config.ContextBudget > 0
-}
+func (a *Agent) defersSchemas() bool { return a.schemaFitBlocker() == "" }
 
 // conversationRoom is what a local request keeps for the conversation beyond its fixed part (head system message, memory, tool
 // schemas): the share of the limit (ADR-0126), and on a run that may stub schemas on the smallest window that keeps every tool
@@ -210,6 +276,7 @@ func (a *Agent) conversationRoom(limit int) int {
 
 // deferral is what a run's decision to defer is logged with.
 type deferral struct {
+	decision                schemaFit
 	limit, head, full, sent int
 	stillOver               bool
 }
@@ -224,14 +291,46 @@ func (a *Agent) logDeferral(d deferral) {
 	}
 	slices.Sort(names)
 	a.deps.Logger.Info("tool schemas do not fit the window: tools outside the core are sent as stubs",
-		"limit_chars", d.limit, "head_chars", d.head, "schema_chars_full", d.full, "schema_chars_sent", d.sent,
+		"decision", string(d.decision), "limit_chars", d.limit, "head_chars", d.head, "schema_chars_full", d.full, "schema_chars_sent", d.sent,
 		"deferred", len(names), "still_over", d.stillOver, "deferred_tools", names)
+}
+
+// SetJob gives the run its job and the message the owner typed, before Execute. The job's set of tools travels whole and the others as stubs, on any
+// provider (ADR-0157); a message that names an MCP server adds that server's tools and guide to the set.
+func (a *Agent) SetJob(job toolpolicy.Job, message string) {
+	a.job, a.jobMessage = job, message
+}
+
+// jobDeferred is the tools the run's job sends as stubs: every tool outside its set whose stub is smaller than its schema. A run with no job, a
+// chat that does not take native tools, an automation and a run already on the core list have none.
+func (a *Agent) jobDeferred(tools []proxy.Tool) map[string]bool {
+	if a.job == "" || a.config.Channel != ChannelAssistant || !a.config.UseNativeTools || a.smallWindow {
+		return nil
+	}
+	servers := toolpolicy.NamedServers(a.jobMessage, tools)
+	var deferred map[string]bool
+	for _, t := range tools {
+		name := t.Function.Name
+		if a.job.Whole(name, servers) || name == a.keepWhole || name == a.job.Focus() || toolSchemaChars([]proxy.Tool{t}) <= toolSchemaChars([]proxy.Tool{stubTool(t)}) {
+			continue
+		}
+		if deferred == nil {
+			deferred = map[string]bool{}
+		}
+		deferred[name] = true
+	}
+	return deferred
 }
 
 // deferToolSchemas runs fitSchemasToWindow for the run being started: the head system message and the tool list the run is offered.
 func (a *Agent) deferToolSchemas(ctx context.Context) {
 	tools, err := a.deps.Provider.ListTools(ctx)
-	if err != nil || a.runS == nil {
+	if err != nil {
+		a.logSchemaFit(schemaFitLog{decision: schemaFitListError})
+		return
+	}
+	if a.runS == nil {
+		a.logSchemaFit(schemaFitLog{decision: schemaFitNoRun, tools: len(tools)})
 		return
 	}
 	var head []proxy.Message

@@ -53,6 +53,9 @@ const limit = ref(0)
 const target = ref("")
 const blankPanels = ref("")
 const candidates = computed(() => saved.value.filter((x) => x.source === props.card.source && x.source_kind === props.card.source_kind))
+// A build over MCP calls (ADR-0156) saves through its own route, with the passphrase: saving approves these exact calls.
+const overCalls = computed(() => props.card.source_kind === "mcp-calls")
+const callLines = computed(() => (props.card.calls ?? []).map((c) => `${c.name}: ${c.server}.${c.tool}${c.args && Object.keys(c.args).length ? ` ${JSON.stringify(c.args)}` : ""} → ${c.fields.map((f) => f.label).join(", ")}`))
 const full = computed(() => limit.value > 0 && saved.value.length >= limit.value)
 const targetTitle = computed(() => saved.value.find((x) => x.id === target.value)?.title ?? "")
 const placed = computed(() => placedHere.value || !!props.card.placed)
@@ -253,7 +256,10 @@ async function replace(force = false) {
   problem.value = ""
   blankPanels.value = ""
   try {
-    const done = await ScriptsService.save({ build: props.card.build, title: "", source: props.card.source, read: props.card.read, replaces: target.value, ...(force ? { force: true } : {}) })
+    const change = { replaces: target.value, ...(force ? { force: true } : {}) }
+    const done = overCalls.value
+      ? await ScriptsService.saveWithCalls({ build: props.card.build, title: "", ...change })
+      : await ScriptsService.save({ build: props.card.build, title: "", source: props.card.source, read: props.card.read, ...change })
     clearScriptTarget()
     replacedHere.value = true
     addedHere.value = true
@@ -302,7 +308,9 @@ async function add() {
   problem.value = ""
   try {
     if (!scriptId.value) {
-      const saved = await ScriptsService.save({ build: props.card.build, title: title.value, source: props.card.source, read: props.card.read })
+      const saved = overCalls.value
+        ? await ScriptsService.saveWithCalls({ build: props.card.build, title: title.value })
+        : await ScriptsService.save({ build: props.card.build, title: title.value, source: props.card.source, read: props.card.read })
       addedHere.value = true
       savedNow.value = true
       scriptId.value = saved?.id ?? ""
@@ -322,7 +330,10 @@ async function add() {
   <section class="script-draft" :class="{ 'is-added': added, 'is-failed': state === 'failed', 'is-gone': state === 'gone' && !added }" role="group" :aria-label="label" data-test="script-draft-card">
     <p class="m-0 font-mono text-[length:var(--text-micro)] font-medium uppercase tracking-[var(--tracking-micro)]" :class="added ? 'text-state-success' : state === 'gone' ? 'text-muted' : 'text-state-running'" data-test="script-draft-label">{{ label }}</p>
     <p class="m-0 text-[length:var(--text-body)] font-semibold text-primary break-words" data-test="script-draft-request">{{ card.request }}</p>
-    <p class="m-0 break-all font-mono text-[length:var(--text-micro)] text-muted">{{ card.source }} · {{ card.read }}</p>
+    <p class="m-0 break-all font-mono text-[length:var(--text-micro)] text-muted">{{ card.source }}<template v-if="card.read"> · {{ card.read }}</template></p>
+    <ul v-if="callLines.length" class="m-0 list-none p-0" data-test="script-draft-calls" aria-label="The MCP calls this script makes; adding it approves them">
+      <li v-for="line in callLines" :key="line" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ line }}</li>
+    </ul>
 
     <template v-if="added && removed">
       <p class="m-0 text-secondary" data-test="script-draft-removed">Removed from your scripts. You can add it back as it was.</p>

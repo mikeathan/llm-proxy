@@ -18,6 +18,7 @@ import { AssistantService } from "../../../services/assistant/assistantService";
 import { MemoryService } from "../../../services/memory/memoryService";
 import type { MemoryRef } from "../../../types/assistant";
 import { CommandService } from "../../../services/commands/commandService";
+import { suggestJob } from "../../../utils/assistant/jobSuggestion";
 import type { CommandTurn } from "../../../types/commands";
 import { groupTurns } from "../../../utils/message/turnGrouper";
 import { useResponsiveLayout } from "../../../composables/ui/useResponsiveLayout";
@@ -242,12 +243,25 @@ async function scrollToLatest() {
 // bleed the new run's live reasoning into it), send, then scroll to the new
 // output after the DOM updates. A turn command's turn brings its own agent and
 // helpers, for this message only; the model and the conversation's profile stay.
+// The job this chat is in (ADR-0157): a /script, /panel or /create turn starts it, every later message of the chat carries it until /exit, a new chat or
+// another conversation. It decides which tool schemas the backend sends whole; it adds no tool and changes no permission.
+const activeJob = ref<string | null>(null);
+const JOB_LABELS: Record<string, string> = { script: "Script", panel: "Panel", create: "Create" };
+// A typed request to build something is offered the command that gives the chat the building tools in full; one press puts it in front of the text.
+const suggestedJob = computed(() => (activeJob.value ? null : suggestJob(inputMessage.value)));
+const useSuggestedJob = () => {
+  if (suggestedJob.value) inputMessage.value = `/${suggestedJob.value} ${inputMessage.value.trim()}`;
+};
+watch(currentSessionId, (now, before) => {
+  if (now === null || (before !== null && now !== before)) activeJob.value = null; // null -> id is the chat's own first message, which keeps its job
+});
 async function launchRun(text: string, turn?: CommandTurn, modelOverride?: string, toolHint?: string) {
+  if (turn?.job) activeJob.value = turn.job;
   collapseAllInsets();
   startedHere.value = modelOverride ?? model.value;
   const helpers = turn ? turn.use_helpers === true : helpersToSend.value;
   await sendMessage(props.workspaceId, text, {
-    model: modelOverride ?? model.value, profile: profileToSend.value, ...(turn?.agent ? { agent: turn.agent } : {}), ...(helpers && { useHelpers: true }), ...(sceneOn.value && { useScene: true }), ...(toolHint && { toolHint }),
+    model: modelOverride ?? model.value, profile: profileToSend.value, ...(turn?.agent ? { agent: turn.agent } : {}), ...(helpers && { useHelpers: true }), ...(sceneOn.value && { useScene: true }), ...(toolHint && { toolHint }), ...(activeJob.value && { job: activeJob.value }),
   });
   await scrollToLatest();
 }
@@ -342,6 +356,7 @@ const confirmDelete = (title: string, message: string) =>
       if (result.reply) toast.warn(result.reply);
       return { kind: "turn", turn: result.turn };
     }
+    if (result.jobOff) activeJob.value = null;
     toast.success(result.reply);
     return { kind: "done" };
   };
@@ -686,6 +701,15 @@ const handleDeleteGroup = async (ids: string[]) => {
         />
       </div>
 
+      <p v-if="suggestedJob" class="m-0 flex items-center gap-2 px-3 py-1 text-[length:var(--text-small)] text-secondary" data-test="job-suggestion">
+        <span>Building something? Starting with /{{ suggestedJob }} gives the assistant the building tools in full and leaves more room.</span>
+        <button type="button" class="ml-auto underline" data-test="job-suggestion-use" @click="useSuggestedJob">Use /{{ suggestedJob }}</button>
+      </p>
+      <p v-if="activeJob" class="job-mode m-0 flex items-center gap-2 px-3 py-1 text-[length:var(--text-small)] text-secondary" data-test="job-mode" role="status">
+        <span class="font-medium text-primary">{{ JOB_LABELS[activeJob] ?? activeJob }} mode</span>
+        <span>The assistant sees the building tools in full.</span>
+        <button type="button" class="ml-auto underline" data-test="job-mode-exit" @click="activeJob = null">Exit</button>
+      </p>
       <ChatInput
         ref="chatInputRef"
         :compact="isMobile"

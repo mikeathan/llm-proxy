@@ -44,6 +44,11 @@ describe('CommandService', () => {
     expect(await CommandService.run('/research compare Go and Rust')).toEqual({ handled: true, reply: '', failed: false, turn })
   })
 
+  it('reports /exit as leaving the job', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ handled: true, reply: 'Back to the full tool list.', job_off: true }) }))
+    expect(await CommandService.run('/exit')).toEqual({ handled: true, reply: 'Back to the full tool list.', failed: false, jobOff: true })
+  })
+
   it('treats plain text as not handled', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ handled: false }) }))
     expect(await CommandService.run('hello')).toEqual({ handled: false, reply: '', failed: false })

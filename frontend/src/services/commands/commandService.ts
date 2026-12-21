@@ -23,8 +23,8 @@ export class CommandService {
   }
 
   static async run(message: string, workspaceId?: string): Promise<CommandRunResult> {
-    const body = await post<{ handled: boolean; reply?: string; failed?: boolean; turn?: CommandTurn }>('run', message, workspaceId)
-    return { handled: body.handled, reply: body.reply ?? '', failed: body.failed ?? false, ...(body.turn && { turn: body.turn }) }
+    const body = await post<{ handled: boolean; reply?: string; failed?: boolean; turn?: CommandTurn; job_off?: boolean }>('run', message, workspaceId)
+    return { handled: body.handled, reply: body.reply ?? '', failed: body.failed ?? false, ...(body.turn && { turn: body.turn }), ...(body.job_off && { jobOff: true }) }
   }
 
   static preview(message: string, signal?: AbortSignal, workspaceId?: string): Promise<CommandPreview> {

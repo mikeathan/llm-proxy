@@ -1,0 +1,315 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+
+	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/sources"
+	"llm-proxy-stacks/sdk"
+)
+
+const (
+	// SourceMCPCalls is the source kind of a script that reads MCP tool calls the model found, not a saved read (ADR-0156). Its calls are stored
+	// with it, their arguments fixed by the owner's step-up save.
+	SourceMCPCalls = "mcp-calls"
+	// RouteScriptsCalls saves a ready build whose script has calls. It is its own step-up route: the arguments of an MCP tool are chosen here
+	// (ADR-0150), and the client never sends them: the stack holds the calls of a build from the proposal.
+	RouteScriptsCalls = "/admin/api/scripts/with-calls"
+	// maxScriptCalls bounds the calls of one script: each is made on every run.
+	maxScriptCalls = 4
+	// maxCallsInput bounds the answers joined into a script's input, the same 1 MiB one answer may be.
+	maxCallsInput = 1 << 20
+	// maxHeldBuilds bounds the builds whose calls the stack remembers until the owner saves or forgets them.
+	maxHeldBuilds = 16
+	// maxAnswerKeys is how many top-level keys of a call's answer a refusal shows, so the model can correct a path.
+	maxAnswerKeys = 8
+)
+
+// scriptCall is one MCP tool call a script reads: a name (the key of its answer in the script's input), the server and tool, the arguments fixed for
+// it, and the values the request needs from the answer.
+type scriptCall struct {
+	Name   string                `json:"name"`
+	Server string                `json:"server"`
+	Tool   string                `json:"tool"`
+	Args   json.RawMessage       `json:"args,omitempty"`
+	Fields []mcpclient.ReadField `json:"fields"`
+}
+
+func (sc savedScript) fromCalls() bool { return sc.SourceKind == SourceMCPCalls }
+
+// heldCalls remembers the calls of the builds proposed with calls, by build id, so a save takes them from the stack and never from the client.
+type heldCalls struct {
+	mu    sync.Mutex
+	calls map[string][]scriptCall
+	order []string
+}
+
+func (h *heldCalls) put(build string, calls []scriptCall) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.calls == nil {
+		h.calls = map[string][]scriptCall{}
+	}
+	if _, ok := h.calls[build]; !ok {
+		h.order = append(h.order, build)
+	}
+	h.calls[build] = calls
+	for len(h.order) > maxHeldBuilds {
+		delete(h.calls, h.order[0])
+		h.order = h.order[1:]
+	}
+}
+
+func (h *heldCalls) get(build string) ([]scriptCall, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	calls, ok := h.calls[build]
+	return calls, ok
+}
+
+func (h *heldCalls) drop(build string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.calls, build)
+	h.order = slices.DeleteFunc(h.order, func(id string) bool { return id == build })
+}
+
+// callsServers is the servers the calls read, sorted, as one text for a script's Source.
+func callsServers(calls []scriptCall) string {
+	var names []string
+	for _, c := range calls {
+		if !slices.Contains(names, c.Server) {
+			names = append(names, c.Server)
+		}
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
+// serverOnAllow says the named MCP server is listed, enabled and set to Allow: the only kind a script may call.
+func serverOnAllow(set settings, server string) bool {
+	if set.MCPOff {
+		return false
+	}
+	return slices.ContainsFunc(set.MCPServers, func(sv mcpclient.Server) bool {
+		sv = sv.Normalize()
+		return sv.Name == server && sv.Enabled && sv.Trust == mcpclient.TrustAllow
+	})
+}
+
+// callsOn says every call of a saved script still has a server it may use.
+func callsOn(set settings, calls []scriptCall) bool {
+	return len(calls) > 0 && !slices.ContainsFunc(calls, func(c scriptCall) bool { return !serverOnAllow(set, c.Server) })
+}
+
+// checkCalls holds a proposal's calls to their bounds before any is made: how many, unique names, a server on Allow, and the bounds a saved read has
+// (name, arguments, fields), checked by the same code.
+func checkCalls(set settings, calls []scriptCall) *stacksdk.ToolResult {
+	if len(calls) > maxScriptCalls {
+		res := refuse("a script takes at most %d calls", maxScriptCalls)
+		return &res
+	}
+	seen := map[string]bool{}
+	for _, c := range calls {
+		if seen[c.Name] {
+			res := refuse("two calls are named %q: each call needs its own name", stacksdk.CleanText(c.Name, 40))
+			return &res
+		}
+		seen[c.Name] = true
+		if len(c.Fields) == 0 {
+			res := refuse("the call %q names no fields: say which values of its answer the request needs, so the answer can be checked before a build is spent", stacksdk.CleanText(c.Name, 40))
+			return &res
+		}
+		if refused := checkCallServer(set, c); refused != nil {
+			return refused
+		}
+	}
+	return nil
+}
+
+// checkCallServer is the refusal of a call whose server is not listed or not on Allow, or whose name, arguments or fields break a saved read's bounds.
+func checkCallServer(set settings, c scriptCall) *stacksdk.ToolResult {
+	i := slices.IndexFunc(set.MCPServers, func(sv mcpclient.Server) bool { return sv.Name == c.Server })
+	if set.MCPOff || i < 0 {
+		res := refuse("no MCP server named %q is listed", stacksdk.CleanText(c.Server, 40))
+		return &res
+	}
+	sv := set.MCPServers[i].Normalize()
+	if !sv.Enabled || sv.Trust != mcpclient.TrustAllow {
+		res := refuse("%s is not set to Allow, so a script cannot call it: the owner sets it to Allow under Agents, Tools", stacksdk.CleanText(c.Server, 40))
+		return &res
+	}
+	sv.Reads = []mcpclient.SavedRead{{Name: c.Name, Tool: c.Tool, Args: c.Args, Fields: c.Fields}}
+	if err := sv.ValidateReads(); err != nil {
+		res := refuse("the call %q: %s", stacksdk.CleanText(c.Name, 40), stacksdk.CleanText(err.Error(), 200))
+		return &res
+	}
+	return nil
+}
+
+// callsAnswers makes each call once and returns the answers joined as one JSON object by call name, or the refusal worded for the model: the server's
+// own words for a call it refuses, and for an answer lacking a value the request needs, the field and the answer's top-level keys.
+func (s *Stack) callsAnswers(ctx context.Context, t *toolsState, calls []scriptCall) (json.RawMessage, *stacksdk.ToolResult) {
+	answers := make(map[string]json.RawMessage, len(calls))
+	total := 0
+	for _, c := range calls {
+		s.use.touch(kindServer, c.Server, s.now())
+		got, why := t.pool.CallRead(ctx, c.Server, c.Tool, c.Args)
+		if why != "" {
+			res := refuse("the call %q was refused: %s. Read the server's guide tool for the exact values, correct the arguments and propose again.", stacksdk.CleanText(c.Name, 40), stacksdk.CleanText(why, 400))
+			return nil, &res
+		}
+		if refused := dryCall(c, got, s); refused != nil {
+			return nil, refused
+		}
+		if total += len(got); total > maxCallsInput {
+			res := refuse("the answers of the calls together are over the %d bytes a script may be given: ask for less in each call", maxCallsInput)
+			return nil, &res
+		}
+		answers[c.Name] = got
+	}
+	in, err := json.Marshal(answers)
+	if err != nil {
+		res := refuse("the answers could not be joined")
+		return nil, &res
+	}
+	return in, nil
+}
+
+// dryCall refuses an answer that cannot hold the values the call names, with the answer's own keys so the model can correct the path.
+func dryCall(c scriptCall, answer json.RawMessage, s *Stack) *stacksdk.ToolResult {
+	var body any
+	if err := json.Unmarshal(answer, &body); err != nil {
+		res := refuse("the call %q answered something that is not JSON", stacksdk.CleanText(c.Name, 40))
+		return &res
+	}
+	rd := sources.Read{Name: c.Name}
+	for _, f := range c.Fields {
+		rd.Fields = append(rd.Fields, sources.Field{Label: f.Label, Path: f.Path, Unit: f.Unit})
+	}
+	// A field the answer does not hold is a fault whether or not another one is filled: Dry alone would let a call whose every field is missing through,
+	// which is the answer a tool gives to a device name it did not find.
+	var parts []string
+	for i, v := range sources.ReadingOf(c.Server, rd, body, s.now()).Values {
+		if v.Missing {
+			parts = append(parts, fmt.Sprintf("%s (%s)", stacksdk.CleanText(rd.Fields[i].Label, 40), stacksdk.CleanText(rd.Fields[i].Path, 80)))
+		}
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	res := refuse("no script was started: the answer of the call %q has no value at %s. Its answer's top-level keys are: %s. Correct the path or the arguments (a device name that is ambiguous or unknown answers a list of candidates, not a value) and propose again.",
+		stacksdk.CleanText(c.Name, 40), strings.Join(parts, ", "), answerKeys(body))
+	return &res
+}
+
+// answerKeys is the top-level keys of an answer, for a refusal; an answer that is not an object says what it is.
+func answerKeys(body any) string {
+	m, ok := body.(map[string]any)
+	if !ok {
+		return "(not an object)"
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, stacksdk.CleanText(k, 40))
+	}
+	sort.Strings(keys)
+	if len(keys) > maxAnswerKeys {
+		keys = keys[:maxAnswerKeys]
+	}
+	return strings.Join(keys, ", ")
+}
+
+// callsHint is the builder's note of where each call's answer sits in its input and which values the request needs from it.
+func callsHint(calls []scriptCall) string {
+	parts := make([]string, 0, len(calls))
+	for _, c := range calls {
+		picks := make([]string, 0, len(c.Fields))
+		for _, f := range c.Fields {
+			picks = append(picks, f.Label+" = "+f.Path)
+		}
+		parts = append(parts, fmt.Sprintf("in %s (%s): %s", c.Name, c.Tool, strings.Join(picks, "; ")))
+	}
+	return "The input holds one answer per name. " + strings.Join(parts, ". ")
+}
+
+// proposeFromCalls is proposeScript for a script over calls: the calls are checked, made once for the build's shape, and held for the step-up save.
+func (s *Stack) proposeFromCalls(ctx context.Context, t *toolsState, set settings, d scriptDraft) stacksdk.ToolResult {
+	if t.pool == nil || set.MCPOff || set.SourcesOff {
+		return refuse("MCP servers are not available now")
+	}
+	if refused := checkCalls(set, d.Calls); refused != nil {
+		return *refused
+	}
+	if full := listFullFor(set, callsServers(d.Calls), SourceMCPCalls); full != nil {
+		return *full
+	}
+	in, refused := s.callsAnswers(ctx, t, d.Calls)
+	if refused != nil {
+		return *refused
+	}
+	id, err := t.host.Script.StartBuild(ctx, stacksdk.ScriptBuildRequest{Request: d.Request, Input: in, Hint: callsHint(d.Calls)})
+	if err != nil {
+		var e *stacksdk.Error
+		if errors.As(err, &e) {
+			return refuse("%s", e.Message)
+		}
+		return refuse("the build could not be started")
+	}
+	t.held.put(id, d.Calls)
+	data, err := json.Marshal(scriptCard{Build: id, Request: stacksdk.CleanText(d.Request, stacksdk.MaxScriptRequestRunes), Source: callsServers(d.Calls), SourceKind: SourceMCPCalls, Calls: d.Calls})
+	if err != nil {
+		return refuse("the draft could not be written")
+	}
+	return stacksdk.ToolResult{Text: buildStartedText(len(set.Scripts) >= MaxScripts), Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
+}
+
+// callsInput is the input of a saved script with calls: each call is made and the answers joined by name. A call that fails fails the run with its words.
+func callsInput(ctx context.Context, t *toolsState, set settings, calls []scriptCall) (json.RawMessage, string) {
+	if t == nil || t.pool == nil {
+		return nil, "MCP servers are not available now"
+	}
+	if !callsOn(set, calls) {
+		return nil, "a server this script calls is off or not set to Allow"
+	}
+	answers := make(map[string]json.RawMessage, len(calls))
+	for _, c := range calls {
+		got, why := t.pool.CallRead(ctx, c.Server, c.Tool, c.Args)
+		if why != "" {
+			return nil, "the call " + stacksdk.CleanText(c.Name, 40) + " failed: " + stacksdk.CleanText(why, 200)
+		}
+		answers[c.Name] = got
+	}
+	in, err := json.Marshal(answers)
+	if err != nil {
+		return nil, "the answers could not be joined"
+	}
+	return in, ""
+}
+
+// scriptsSaveCalls is the step-up save of a build proposed with calls: the calls come from what the stack held at the proposal, never from the request.
+func (s *Stack) scriptsSaveCalls(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
+	var b scriptSave
+	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.Build == "" {
+		return failure(http.StatusBadRequest, "the request must be a JSON object with the build and a title")
+	}
+	calls, held := t.held.get(b.Build)
+	if !held {
+		return failure(http.StatusNotFound, noBuild)
+	}
+	b.calls = calls
+	return s.saveBuild(ctx, t, b)
+}
+
+// callsRefusedHere is the answer of the ordinary save to a build that carries calls.
+func callsRefusedHere() stacksdk.Response {
+	return failure(http.StatusForbidden, "this script's calls need the passphrase: save it from its card")
+}

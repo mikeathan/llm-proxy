@@ -130,6 +130,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodGet, Path: RouteScripts},
 			{Method: http.MethodGet, Path: RouteScriptsBuild},
 			{Method: http.MethodPost, Path: RouteScripts},
+			{Method: http.MethodPost, Path: RouteScriptsCalls, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodDelete, Path: RouteScripts},
 			{Method: http.MethodPost, Path: RouteScriptsBuildCancel},
 			{Method: http.MethodPost, Path: RouteScriptsUpdate},
