@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"sync"
 
 	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/pick"
 	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
 )
@@ -29,6 +31,9 @@ const (
 	maxCallsInput = 1 << 20
 	// maxHeldBuilds bounds the builds whose calls the stack remembers until the owner saves or forgets them.
 	maxHeldBuilds = 16
+	// maxFaultsText bounds the words about the fields of one call in a refusal, and maxSuggestedPaths the paths offered for one field.
+	maxFaultsText     = 1500
+	maxSuggestedPaths = 2
 	// maxAnswerKeys is how many top-level keys of a call's answer a refusal shows, so the model can correct a path.
 	maxAnswerKeys = 8
 )
@@ -164,7 +169,8 @@ func (s *Stack) callsAnswers(ctx context.Context, t *toolsState, calls []scriptC
 		s.use.touch(kindServer, c.Server, s.now())
 		got, why := t.pool.CallRead(ctx, c.Server, c.Tool, c.Args)
 		if why != "" {
-			res := refuse("the call %q was refused: %s. Read the server's guide tool for the exact values, correct the arguments and propose again.", stacksdk.CleanText(c.Name, 40), stacksdk.CleanText(why, 400))
+			res := refuse("the call %q was refused: %s. It was made with args %s: every value the tool requires goes in args (the server's guide names them, and the calls you already made show working ones), so correct the args and propose again.",
+				stacksdk.CleanText(c.Name, 40), stacksdk.CleanText(why, 400), argsShown(c.Args))
 			return nil, &res
 		}
 		if refused := dryCall(c, got, s); refused != nil {
@@ -184,7 +190,17 @@ func (s *Stack) callsAnswers(ctx context.Context, t *toolsState, calls []scriptC
 	return in, nil
 }
 
-// dryCall refuses an answer that cannot hold the values the call names, with the answer's own keys so the model can correct the path.
+// argsShown is a call's arguments as one short text for a refusal; none at all reads as an empty object, which is what the tool was given.
+func argsShown(args json.RawMessage) string {
+	if len(bytes.TrimSpace(args)) == 0 {
+		return "{}"
+	}
+	return stacksdk.CleanText(string(args), 200)
+}
+
+// dryCall refuses an answer that cannot give what the call's fields name, with what the answer itself shows so the model can correct the path: where the
+// path stops and what is there, the paths that do read a value, the names of the records of a list. It also refuses a position that reads a different
+// record from the one its label names, which no empty value would reveal.
 func dryCall(c scriptCall, answer json.RawMessage, s *Stack) *stacksdk.ToolResult {
 	var body any
 	if err := json.Unmarshal(answer, &body); err != nil {
@@ -197,18 +213,79 @@ func dryCall(c scriptCall, answer json.RawMessage, s *Stack) *stacksdk.ToolResul
 	}
 	// A field the answer does not hold is a fault whether or not another one is filled: Dry alone would let a call whose every field is missing through,
 	// which is the answer a tool gives to a device name it did not find.
-	var parts []string
+	var fixes, details []string
 	for i, v := range sources.ReadingOf(c.Server, rd, body, s.now()).Values {
-		if v.Missing {
-			parts = append(parts, fmt.Sprintf("%s (%s)", stacksdk.CleanText(rd.Fields[i].Label, 40), stacksdk.CleanText(rd.Fields[i].Path, 80)))
+		f := fieldFault(body, rd.Fields[i], v.Missing)
+		if f.why == "" {
+			continue
+		}
+		details = append(details, fmt.Sprintf("(%d) %s", len(details)+1, f.why))
+		if f.fix != "" {
+			fixes = append(fixes, f.fix)
 		}
 	}
-	if len(parts) == 0 {
+	if len(details) == 0 {
 		return nil
 	}
-	res := refuse("no script was started: the answer of the call %q has no value at %s. Its answer's top-level keys are: %s. Correct the path or the arguments (a device name that is ambiguous or unknown answers a list of candidates, not a value) and propose again.",
-		stacksdk.CleanText(c.Name, 40), strings.Join(parts, ", "), answerKeys(body))
+	res := refuse("%s%s %s", refusalHead(fixes), stacksdk.CleanText(" Call "+c.Name+": "+strings.Join(details, " "), maxFaultsText), refusalAdvice)
 	return &res
+}
+
+// refusalAdvice closes a refusal. The window's sieve may cut a message the model reads down to its first and last 128 characters (shrinkHistory's
+// floor), so what the model must do with a refusal is said at both ends: the paths to use first, this advice last, and the long account between.
+const refusalAdvice = "An empty list means no reading for the range asked: widen it in args, or leave the field out. Then propose again."
+
+// refusalHead opens a refusal with the paths to use, as many as fit the first 128 characters.
+func refusalHead(fixes []string) string {
+	head := "no script was started."
+	if len(fixes) == 0 {
+		return head + " Some fields read nothing."
+	}
+	head += " Use "
+	for i, f := range fixes {
+		if i > 0 && len(head)+len(f) > 112 {
+			break
+		}
+		if i > 0 {
+			head += "; "
+		}
+		head += f
+	}
+	return head + "."
+}
+
+// fault is one field's trouble: why in words, and fix, the short "label=path" of the path to use when the answer shows one.
+type fault struct{ why, fix string }
+
+// fieldFault is the trouble with one field whose path reads nothing, or reads the wrong record; the zero fault when the field is fine.
+func fieldFault(body any, f sources.Field, missing bool) fault {
+	label := stacksdk.CleanText(f.Label, 40)
+	head := fmt.Sprintf("%s (%s)", label, stacksdk.CleanText(f.Path, 80))
+	if !missing {
+		got, fix := pick.Misplaced(body, f.Path, f.Label)
+		if got == "" {
+			return fault{}
+		}
+		fix = stacksdk.CleanText(fix, 120)
+		return fault{why: fmt.Sprintf("%s reads the record %q, not %q, so use %s.", head, stacksdk.CleanText(got, 40), label, fix), fix: label + "=" + fix}
+	}
+	h := pick.Hints(body, f.Path, f.Label, maxSuggestedPaths)
+	parts := []string{head + " reads nothing"}
+	for _, text := range []string{h.Stops, h.Names} {
+		if text != "" {
+			parts = append(parts, stacksdk.CleanText(text, 200))
+		}
+	}
+	out := fault{}
+	if len(h.Paths) > 0 {
+		out.fix = label + "=" + stacksdk.CleanText(h.Paths[0], 120)
+		parts = append(parts, "use "+stacksdk.CleanText(strings.Join(h.Paths, " or "), 240))
+	}
+	if len(parts) == 1 {
+		parts = append(parts, "the answer's top-level keys are: "+answerKeys(body))
+	}
+	out.why = strings.Join(parts, ", ") + "."
+	return out
 }
 
 // answerKeys is the top-level keys of an answer, for a refusal; an answer that is not an object says what it is.

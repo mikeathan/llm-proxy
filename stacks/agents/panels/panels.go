@@ -467,9 +467,14 @@ type Failure struct {
 	Title   string `json:"title"`
 	Problem string `json:"problem"`
 	Excerpt string `json:"excerpt,omitempty"`
-	// Paths are plain values of the answer, those ending like the wrong path first, when the path found nothing: the tool's own keys, so the
-	// model can fix the path and not guess a shape (the first panel draft of a Nodeherder humidity reading dropped "data[0]").
+	// Paths are plain values of the answer, when the path found nothing: the tool's own keys, so the model can fix the path and not guess a shape
+	// (the first panel draft of a Nodeherder humidity reading dropped "data[0]"). A record of a list is named by its key (data[expose=battery]),
+	// not by its position, and a record that holds nothing is never swapped for another's value (pick.Hints).
 	Paths []string `json:"paths,omitempty"`
+	// Stops is where the path stops resolving and what is there (an object's keys, an empty list); Names lists the records of the list the path
+	// enters when none is called like the piece. Both are the tool's own words, built from its answer.
+	Stops string `json:"stops,omitempty"`
+	Names string `json:"names,omitempty"`
 }
 
 // maxSuggestedPaths bounds the paths a failure offers for a path that found nothing.
@@ -491,7 +496,8 @@ func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
 		if answers[i].body != nil {
 			f.Excerpt = cut(display(answers[i].body), maxExcerptRunes)
 			if pv.gap {
-				f.Paths = pick.Similar(answers[i].body, p.Pieces[i].Path, maxSuggestedPaths)
+				h := pick.Hints(answers[i].body, p.Pieces[i].Path, p.Pieces[i].Title, maxSuggestedPaths)
+				f.Paths, f.Stops, f.Names = h.Paths, cut(h.Stops, maxExcerptRunes), cut(h.Names, maxExcerptRunes)
 			}
 		}
 		out = append(out, f)

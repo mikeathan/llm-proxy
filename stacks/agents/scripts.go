@@ -104,7 +104,7 @@ const proposeScriptSchema = `{"type":"object","required":["request"],"properties
 	`"calls":{"type":"array","minItems":1,"maxItems":4,"description":"MCP tool calls the script reads, each made once now; give calls or source, not both","items":{"type":"object","required":["name","server","tool","fields"],"properties":{` +
 	`"name":{"type":"string","description":"short key of this call's answer in the script's input: lower-case letters, digits, hyphens"},` +
 	`"server":{"type":"string"},"tool":{"type":"string"},"args":{"type":"object","description":"every value the tool requires, taken from its guide"},` +
-	`"fields":{"type":"array","minItems":1,"maxItems":8,"description":"the values of the answer the request needs","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string","description":"where the value is in the answer, e.g. data[0].values[0].value"},"unit":{"type":"string"}}}}}}},` +
+	`"fields":{"type":"array","minItems":1,"maxItems":8,"description":"the values of the answer the request needs","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string","description":"where the value is in the answer, e.g. data[0].values[0].value; for a list of named records write [key=name] (items[name=cpu].value) rather than a position, as a server may reorder it"},"unit":{"type":"string"}}}}}}},` +
 	`"source":{"type":"string","description":"a saved HTTP source's name (when giving no calls)"},` +
 	`"read":{"type":"string","description":"the source's read; may be left out when it has one"}}}`
 

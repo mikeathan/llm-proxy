@@ -31,7 +31,7 @@ const proposeMCPReadSchema = `{"type":"object","required":["server","name","tool
 	`"tool":{"type":"string","description":"the server's tool the read calls"},` +
 	`"args":{"type":"object","description":"the arguments the tool is always called with; every value the tool requires"},` +
 	`"about":{"type":"string","description":"what the read answers, in a short sentence"},` +
-	`"fields":{"type":"array","maxItems":8,"description":"optional values to pick from the answer once you have seen it","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string","description":"where the value is in the answer, e.g. data[0].values[0].value"},"unit":{"type":"string"}}}}}}`
+	`"fields":{"type":"array","maxItems":8,"description":"optional values to pick from the answer once you have seen it","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string","description":"where the value is in the answer, e.g. data[0].values[0].value; for a list of named records write [key=name] (items[name=cpu].value) rather than a position, as a server may reorder it"},"unit":{"type":"string"}}}}}}`
 
 func proposeMCPReadTool() stacksdk.DynamicTool {
 	return stacksdk.DynamicTool{

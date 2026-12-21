@@ -422,3 +422,25 @@ func TestView_Health(t *testing.T) {
 		}
 	}
 }
+
+// Records named by "expose", the first one silent: the shape that made a panel draft read data[0] (nothing) for a metric that sits at data[1].
+const namedRecords = `{"status":"success","data":[{"expose":"battery_low","values":[]},{"expose":"battery","values":[{"value":87,"unit":"%"}]}]}`
+
+func TestCheck_ARecordIsOfferedByItsNameAndASilentOneIsSaidToBeEmpty(t *testing.T) {
+	call := &fakeCaller{answers: map[string]stacksdk.ToolResult{tool: {Text: namedRecords}}}
+	piece := func(title string) Panel {
+		return Panel{Title: "Attic", Pieces: []Piece{{Kind: KindNumber, Title: title, Tool: tool, Path: "data[0].values[0].value"}}}.Normalize()
+	}
+	got := Check(t.Context(), piece("battery"), call, time.Now())
+	if len(got) != 1 || len(got[0].Paths) == 0 || got[0].Paths[0] != "data[expose=battery].values[0].value" {
+		t.Fatalf("a record is offered by its name, not its position: %+v", got)
+	}
+	got = Check(t.Context(), piece("battery_low"), call, time.Now())
+	if len(got) != 1 || len(got[0].Paths) != 0 || !strings.Contains(got[0].Stops, "empty") {
+		t.Fatalf("a silent record is said to be empty and not swapped for another: %+v", got)
+	}
+	got = Check(t.Context(), piece("Battery level"), call, time.Now())
+	if len(got) != 1 || !strings.Contains(got[0].Names, "battery_low") {
+		t.Fatalf("a title that names no record gets the names: %+v", got)
+	}
+}

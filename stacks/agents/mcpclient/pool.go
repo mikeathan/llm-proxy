@@ -296,6 +296,9 @@ func (p *Pool) CallRead(ctx context.Context, server, tool string, args json.RawM
 			return nil, "the arguments must be one JSON object"
 		}
 	}
+	if why := missingRequired(c.snapshot().Tools, tool, arguments); why != "" {
+		return nil, why
+	}
 	key := server + "\x00" + tool + "\x00" + compactArgs(arguments)
 	return p.reads.do(ctx, key, func() (json.RawMessage, string) {
 		res, err := c.call(ctx, tool, arguments)
@@ -308,6 +311,37 @@ func (p *Pool) CallRead(ctx context.Context, server, tool string, args json.RawM
 		}
 		return RawJSON(res)
 	})
+}
+
+// missingRequired is the refusal of a call that leaves out an argument its tool's schema requires, or "" when none is missing (or the tool states no
+// requirement). A model drafting a script may read "args" as optional; the server's own "target_name is required" then sends it looking for the wrong
+// fault, so the words name the keys, and each one's description, before any call is made.
+func missingRequired(tools []ToolInfo, tool string, args map[string]any) string {
+	i := slices.IndexFunc(tools, func(t ToolInfo) bool { return t.Name == tool })
+	if i < 0 {
+		return ""
+	}
+	var sc struct {
+		Required   []string                                `json:"required"`
+		Properties map[string]struct{ Description string } `json:"properties"`
+	}
+	if json.Unmarshal(tools[i].Schema, &sc) != nil {
+		return ""
+	}
+	var missing []string
+	for _, k := range sc.Required {
+		if v, ok := args[k]; !ok || v == nil {
+			word := Text(k, 40)
+			if d := Text(sc.Properties[k].Description, 80); d != "" {
+				word += " (" + d + ")"
+			}
+			missing = append(missing, word)
+		}
+	}
+	if len(missing) == 0 {
+		return ""
+	}
+	return Text(tool, 60) + " requires " + strings.Join(missing, ", ") + " in args, and the call gave " + Text(compactArgs(args), 120) + ": put every required value in args"
 }
 
 // compactArgs is the arguments as one canonical text (encoding/json writes a map's keys in order), so spacing and key order never make two asks differ.
