@@ -43,7 +43,7 @@ func TestScriptPanel_EachShapeGetsTheFittingPiece(t *testing.T) {
 		{"a list of numbers", `[1,2]`, panels.KindList, 1},
 		{"a number", `42`, panels.KindNumber, 1},
 		{"a text", `"hello"`, panels.KindText, 1},
-		{"a record of scalars", `{"total":3,"name":"x","nested":{"a":1}}`, panels.KindNumber, 2},
+		{"a record of scalars", `{"total":3,"name":"x","nested":{"a":1}}`, panels.KindNumber, 3},
 	}
 	for _, c := range cases {
 		p, why := drawn(t, c.output)
@@ -64,10 +64,87 @@ func TestScriptPanel_ARecordGetsOnePiecePerScalarKeyAndAtMostTheLimit(t *testing
 }
 
 func TestScriptPanel_AnAnswerWithNothingToDrawSaysWhy(t *testing.T) {
-	for _, output := range []string{`[]`, `{}`, `null`, `true`, `{"a":{"b":1}}`, `[[1],[2]]`, `[{"a":{"b":1}}]`, `not json`, ``, `[{"a.b":1,"c[0]":2}]`} {
+	for _, output := range []string{`[]`, `{}`, `null`, `{"a":{"b":[1]}}`, `[[1],[2]]`, `[{"a":{"b":1}}]`, `not json`, ``, `[{"a.b":1,"c[0]":2}]`} {
 		if _, why := drawn(t, output); why == "" {
 			t.Errorf("%q should not make a panel", output)
 		}
+	}
+}
+
+func TestScriptPanel_TheReasonNamesWhatIsWrongWithTheAnswerAndHoldsNoKeyOrValue(t *testing.T) {
+	cases := []struct{ output, want string }{
+		{`null`, whyNull},
+		{`[]`, whyEmpty},
+		{`{}`, whyAllEmpty},
+		{`{"garden_secret_key":null,"b":{},"c":[]}`, whyAllEmpty},
+		{`[[1],[2]]`, whyNothingFound},
+		{`{"a":{"b":[1]}}`, whyNothingFound},
+		{`not json`, whyNotJSON},
+	}
+	for _, c := range cases {
+		_, why := drawn(t, c.output)
+		if why != c.want {
+			t.Errorf("%q: got %q, want %q", c.output, why, c.want)
+		}
+		if strings.Contains(why, "garden_secret_key") {
+			t.Errorf("a key of the owner's data is in the reason: %q", why)
+		}
+		if got := ScriptAnswerProblem(json.RawMessage(c.output)); got != why {
+			t.Errorf("the build and the panel step must agree: %q vs %q", got, why)
+		}
+	}
+	if ScriptAnswerProblem(json.RawMessage(`[1,2]`)) != "" {
+		t.Error("a drawable answer has no problem")
+	}
+}
+
+func TestScriptPanel_ARecordOfRecordsGetsAPiecePerPlainKeyOfEachAtItsDottedPath(t *testing.T) {
+	p, why := drawn(t, `{"garden_temperature":{"status":"ok","level_bytes":5},"attic_leak":null,"weather":{"enabled":true,"nested":{"x":1}}}`)
+	if why != "" {
+		t.Fatal(why)
+	}
+	var got []string
+	for _, pc := range p.Pieces {
+		got = append(got, pc.Title+"="+pc.Path+":"+string(pc.Kind)+":"+pc.Unit)
+	}
+	want := "Garden temperature · Status=garden_temperature.status:text:,Garden temperature · Level=garden_temperature.level_bytes:number:bytes,Weather · Enabled=weather.enabled:text:"
+	if strings.Join(got, ",") != want {
+		t.Errorf("got  %v\nwant %s (a null entry and a record inside a record are left out)", got, want)
+	}
+}
+
+func TestScriptPanel_ATrueOrFalseAloneIsAText(t *testing.T) {
+	if p, why := drawn(t, `true`); why != "" || p.Pieces[0].Kind != panels.KindText {
+		t.Errorf("%q %+v", why, p.Pieces)
+	}
+}
+
+func TestScriptPanel_ARecordOfRecordsKeepsToThePieceLimit(t *testing.T) {
+	p, _ := drawn(t, `{"a":{"x":1,"y":2,"z":3,"w":4,"v":5},"b":{"x":1,"y":2,"z":3,"w":4,"v":5}}`)
+	if len(p.Pieces) != panels.MaxPieces {
+		t.Errorf("%d pieces, the limit is %d", len(p.Pieces), panels.MaxPieces)
+	}
+}
+
+func TestScriptsPanel_ARecordOfRecordsMakesAPanelThatResolvesAtTheDottedPaths(t *testing.T) {
+	s, status, out := panelFor(t, `{"garden_temperature":{"status":"ok","enabled":true},"attic_leak":null}`)
+	if status != http.StatusOK {
+		t.Fatalf("%d %v", status, out)
+	}
+	body, _ := json.Marshal(out)
+	var d panelDraft
+	if err := json.Unmarshal(body, &d); err != nil || len(d.Pieces) != 2 {
+		t.Fatalf("%v %+v", err, d)
+	}
+	if failures := panels.Check(t.Context(), d.Panel, stackCaller{s: s}, s.now()); len(failures) != 0 {
+		t.Fatalf("the panel must resolve on the script's answer: %+v", failures)
+	}
+}
+
+func TestScriptsPanel_AnAnswerOfOnlyNullsSaysTheScriptFoundNothing(t *testing.T) {
+	_, status, out := panelFor(t, `{"garden_temperature":null,"attic_leak":null}`)
+	if status != http.StatusUnprocessableEntity || out["error"] != whyAllEmpty {
+		t.Errorf("%d %v", status, out)
 	}
 }
 
