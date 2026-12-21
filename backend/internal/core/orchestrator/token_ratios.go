@@ -1,6 +1,9 @@
 package orchestrator
 
-import "sync"
+import (
+	"math"
+	"sync"
+)
 
 const (
 	// DefaultCharsPerToken is what a model with no observation yet is assumed to cost. It sits below the measured
@@ -18,6 +21,13 @@ const (
 	// maxTrackedModels bounds the store: a model name is a registry entry, so this is never reached in practice, and a
 	// name past it is simply not learned.
 	maxTrackedModels = 256
+
+	// stubRatioStep is the step the ratio of a stub decision is read down to, so a learned value that moves a hair between two chats does not give them
+	// different stub sets (a different tools field makes the model server read the whole prompt again: 44 s for 14k tokens on vertex).
+	stubRatioStep = 0.125
+
+	// maxFrozenChats bounds the chats that keep the ratio they first read; the oldest is forgotten first and simply reads the current value again.
+	maxFrozenChats = 256
 )
 
 // TokenRatios learns, per model, how many characters of a request cost one prompt token. The server's own count of a
@@ -27,10 +37,71 @@ const (
 type TokenRatios struct {
 	mu     sync.Mutex
 	ratios map[string]float64
+	// save is told each change so it outlives the process; nil keeps the ratios in memory only.
+	save func(model string, ratio float64)
+	// frozen is the ratio a chat's stub decision first read for a model (key chat, a NUL, model), oldest first in frozenOrder.
+	frozen      map[string]float64
+	frozenOrder []string
 }
 
 func NewTokenRatios() *TokenRatios {
-	return &TokenRatios{ratios: make(map[string]float64)}
+	return &TokenRatios{ratios: make(map[string]float64), frozen: make(map[string]float64)}
+}
+
+// Restore seeds the ratios from what an earlier process stored. A value outside the plausible range, not a number, or for an empty model name is
+// dropped: a corrupt store falls back to the default and never to a wrong window.
+func (r *TokenRatios) Restore(stored map[string]float64) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for model, v := range stored {
+		if model == "" || math.IsNaN(v) || math.IsInf(v, 0) || v < minCharsPerToken || v > maxCharsPerToken || len(r.ratios) >= maxTrackedModels {
+			continue
+		}
+		r.ratios[model] = v
+	}
+}
+
+// OnChange sets the function told each time a model's ratio changes (called outside the lock, with the new value).
+func (r *TokenRatios) OnChange(save func(model string, ratio float64)) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.save = save
+	r.mu.Unlock()
+}
+
+// StubRatio is the ratio the decision to stub tool schemas reads for a chat: the learned one (the default before any observation) read down to a
+// step, and kept for the chat once read, so the set of stubs cannot flip between two messages of one chat even though the learned value moves with
+// every reply. A call with no chat id is not frozen.
+func (r *TokenRatios) StubRatio(chat, model string) float64 {
+	if r == nil {
+		return DefaultCharsPerToken
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if chat != "" {
+		if v, ok := r.frozen[chat+"\x00"+model]; ok {
+			return v
+		}
+	}
+	v := DefaultCharsPerToken
+	if learned, ok := r.ratios[model]; ok {
+		v = max(math.Floor(learned/stubRatioStep)*stubRatioStep, minCharsPerToken)
+	}
+	if chat != "" {
+		key := chat + "\x00" + model
+		if len(r.frozenOrder) >= maxFrozenChats {
+			delete(r.frozen, r.frozenOrder[0])
+			r.frozenOrder = r.frozenOrder[1:]
+		}
+		r.frozen[key] = v
+		r.frozenOrder = append(r.frozenOrder, key)
+	}
+	return v
 }
 
 // CharsPerToken is the model's learned ratio, or the default before any observation.
@@ -66,12 +137,19 @@ func (r *TokenRatios) Observe(model string, chars, promptTokens int) {
 	}
 	observed := min(max(float64(chars)/float64(promptTokens), minCharsPerToken), maxCharsPerToken)
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	prev, tracked := r.ratios[model]
 	switch {
 	case tracked:
 		r.ratios[model] = prev*(1-ratioBlend) + observed*ratioBlend
 	case len(r.ratios) < maxTrackedModels:
 		r.ratios[model] = observed
+	default:
+		r.mu.Unlock()
+		return
+	}
+	value, save := r.ratios[model], r.save
+	r.mu.Unlock()
+	if save != nil {
+		save(model, value)
 	}
 }

@@ -23,8 +23,7 @@ tools only. The job comes from a slash command (`/script`, `/panel`, `/create`, 
 tool; there is no router call. For a typed message the UI only suggests the slash. The window measurement of ADR-0155 runs afterwards over
 what is still whole.
 
-**Never stubbed, on any run:** the consent-gated tools (`notify_user`, `schedule_followup`, `propose_goal`, `schedule_reminder`), whose description
-carries the rule that the owner asked or agreed; a stub keeps one sentence. The window pass also leaves the job's own tools whole.
+**Superseded 2026-12-21 (see the amendment below):** a run's consent-gated tools are no longer never stubbed, and the job's set is no longer one flat list the window pass may not touch.
 
 ## Consequences
 - Smaller requests on cloud too; a run with no job is unchanged.
@@ -36,6 +35,17 @@ carries the rule that the owner asked or agreed; a stub keeps one sentence. The 
 - **Job tools only** — unreachable tools.
 - **Local-only measurement** — not agnostic; its cause is still unexplained.
 - **A `/build` command** — means "agent mode" in CLI agents.
+
+## Amendment 2026-12-21: tiers, sized against the room (conv_20261221124521)
+A `/script` run on the 16,384-token window sent 23 tools whole (28.5k characters) because the window pass skipped the job's whole set, so the history target
+was ~0 and every tool result was cut to 256 characters (`docs/PLANS/cross-cutting/job-run-tool-room-fit.md`). The job's set is now three tiers
+(`toolpolicy.Job.TierOf`): **tier 0, never stubbed**: the job's focus tool, `check_setup`, `read_file`, `list_directory`, the MCP server's tools and guide and
+the source the message names, and the tool the owner picked from the capabilities menu; **tier 1, whole while the window has room, stubbed largest saving first
+when it has not**: the drafting tools the job usually follows with (script: `propose_panel`, `propose_mcp_read`; panel: `propose_script_source`,
+`propose_mcp_read`; create: the family), `capabilities`, and every MCP server's tools when none is named; **tier 2, stubs**: everything else, including the
+consent-gated tools and a source nobody named. A stub of a consent-gated tool keeps the sentences of its description that say when it may be used and what to
+say when it fails (`toolpolicy.ConsentNote`, read from the tool's own description; a description whose rule is not found keeps the tool whole). The
+window pass exempts tier 0 only. Owner approval 2026-12-21: stub consent-gated tools with their rule kept (D2).
 
 ## Links
 - `docs/PLANS/cross-cutting/mcp-script-builds-and-tool-room-design.md` §4.3; ADR-0107, ADR-0153, ADR-0155.

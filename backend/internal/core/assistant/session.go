@@ -928,8 +928,12 @@ func (a *Agent) executeTurn(ctx context.Context, history *[]proxy.Message) (prox
 	// server 400'd "context too long").
 	size := a.measureRequest(*history, toolsList)
 	a.noteRequestSize(size)
+	a.sieveShort.Store(false)
 	if size.over() {
 		a.sieveForRequest(history, size.overhead())
+		if err := a.blindTurn(); err != nil {
+			return proxy.Message{}, nil, nil, err
+		}
 	}
 
 	// Finalization turn: run ONE turn with tools disabled so the model is

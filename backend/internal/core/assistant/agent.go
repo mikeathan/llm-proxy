@@ -287,6 +287,9 @@ type Agent struct {
 	sentChars atomic.Int64
 	// turnCap is the output cap this turn's request carries when the window leaves less than MaxTokens (turn_room.go); 0 means MaxTokens.
 	turnCap atomic.Int64
+	// sieveShort is whether the physical sieve of this turn could not make the history fit; executeTurn clears it before the sieve and reads it after
+	// (blindTurn).
+	sieveShort atomic.Bool
 	// sentNewChat is whether that request began a chat (startsChat), for the usage line that guards cache reuse.
 	sentNewChat atomic.Bool
 	// sentAt is when that request left (unix nanoseconds), for the call's time to first byte and its duration.

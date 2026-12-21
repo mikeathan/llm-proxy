@@ -507,8 +507,10 @@ func TestJob_StubsEverythingOutsideItsSetOnLocalAndCloudAlike(t *testing.T) {
 				t.Errorf("%s: %s is outside the job's set and must be a stub, deferred %v", workload, stub, a.deferred)
 			}
 		}
+		// schedule_reminder carries a consent rule: here its description has no rule to keep (a test double), so it stays whole; with a real
+		// description it is a stub that keeps the rule (tool_defer_manifest_test.go).
 		if a.deferred["schedule_reminder"] {
-			t.Errorf("%s: schedule_reminder carries a consent rule in its description and is never a stub", workload)
+			t.Errorf("%s: a consent-gated tool whose rule cannot be found must stay whole", workload)
 		}
 		if len(a.wireTools(tools)) != len(tools) {
 			t.Errorf("%s: every tool stays on the wire", workload)
@@ -538,8 +540,8 @@ func TestJob_DoesNotApplyToAnAutomationOrTheXMLPath(t *testing.T) {
 	}
 }
 
-// The measured deferral still runs after the job's, over what is left whole, so a window the job's tools still do not fit in stubs more. It must
-// never take the job's own tools: stubbing propose_script_source or the named server's tools would remove the argument shape the run exists to
+// The measured deferral still runs after the job's, over what is left whole, so a window the job's tools still do not fit in stubs more (tier 1
+// first). It must never take tier 0: stubbing propose_script_source or the named server's tools would remove the argument shape the run exists to
 // fill in (2026-12-21 review; before the stub fix nothing built-in or dynamic could be stubbed, so no test saw it).
 func TestJob_MeasuredDeferralLeavesTheJobsOwnToolsWhole(t *testing.T) {
 	a, tools := jobAgent(models.WorkloadLocal, toolpolicy.JobScript, "build a script over nodeherder")
@@ -549,9 +551,9 @@ func TestJob_MeasuredDeferralLeavesTheJobsOwnToolsWhole(t *testing.T) {
 	if !a.deferred["network_scan"] {
 		t.Fatalf("the window stubs what is outside the job: %v", a.deferred)
 	}
-	for _, whole := range []string{"propose_script_source", "mcp__nodeherder__query_device", "mcp_guide__nodeherder", models.ToolFileRead, "schedule_reminder"} {
+	for _, whole := range []string{"propose_script_source", "mcp__nodeherder__query_device", "mcp_guide__nodeherder", models.ToolFileRead} {
 		if a.deferred[whole] {
-			t.Errorf("%s must stay whole under window pressure: %v", whole, a.deferred)
+			t.Errorf("%s is tier 0 and must stay whole under window pressure: %v", whole, a.deferred)
 		}
 	}
 }

@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"encoding/json"
+	"llm-proxy/internal/core/assistant/toolpolicy"
 	"llm-proxy/internal/core/orchestrator"
 	"maps"
 	"slices"
@@ -116,41 +117,72 @@ func TestFirstSentence_CutsAtAWordNotInsideOne(t *testing.T) {
 	}
 }
 
-// A consent rule lives in the description a stub would cut, so the window pass never stubs these however much room it needs.
-func TestFitSchemasToWindow_NeverStubsAConsentGatedTool(t *testing.T) {
+// A consent rule lives in the sentences a plain stub would cut, so the stub of a consent-gated tool carries them (toolpolicy.ConsentNote), taken from
+// the tool's own description. This reads the real manifests: a reworded description whose rule is no longer found fails here, and the tool then stays
+// whole rather than lose its rule.
+func TestFitSchemasToWindow_AConsentGatedToolIsStubbedAndKeepsItsRule(t *testing.T) {
 	a, _ := deferAgent(49152)
-	tools := []proxy.Tool{manifestTool(t, "read_file"), manifestTool(t, "notify_user"), manifestTool(t, "schedule_followup"), manifestTool(t, "propose_goal"), manifestTool(t, "schedule_reminder"), manifestTool(t, "network_scan")}
+	names := []string{"notify_user", "schedule_followup", "propose_goal", "schedule_reminder"}
+	tools := []proxy.Tool{manifestTool(t, "read_file"), manifestTool(t, "network_scan")}
+	for _, name := range names {
+		tools = append(tools, manifestTool(t, name))
+	}
 	a.deps.Provider = &MockProvider{Tools: tools}
 	a.fitSchemasToWindow([]proxy.Message{{Role: proxy.SystemRole, Content: strings.Repeat("s", 36000)}}, tools)
-	if !a.deferred["network_scan"] {
-		t.Fatalf("test setup: the window should force stubs, got %v", a.deferred)
+	wire := map[string]proxy.Tool{}
+	for _, tl := range a.wireTools(tools) {
+		wire[tl.Function.Name] = tl
 	}
-	for _, name := range []string{"notify_user", "schedule_followup", "propose_goal", "schedule_reminder"} {
-		if a.deferred[name] {
-			t.Errorf("%s carries a consent rule and must stay whole", name)
+	for _, name := range names {
+		full := manifestTool(t, name)
+		note, ok := toolpolicy.ConsentNote(name, full.Function.Description)
+		if !ok {
+			t.Fatalf("%s: the rule sentences are no longer found in its description %q: reword the markers in toolpolicy/job.go with it", name, full.Function.Description)
+		}
+		if !a.deferred[name] {
+			t.Errorf("%s: the window needed room and the tool is consent-gated but stubbable: %v", name, a.deferred)
+			continue
+		}
+		if got := wire[name].Function.Description; !strings.Contains(got, note) {
+			t.Errorf("%s: the stub lost its rule.\n stub: %q\n rule: %q", name, got, note)
+		}
+		if toolSchemaChars([]proxy.Tool{wire[name]}) >= toolSchemaChars([]proxy.Tool{full}) {
+			t.Errorf("%s: the stub is no smaller than the full schema", name)
 		}
 	}
 }
 
-// The set of stubs must not move with the learned ratio: a flip between two messages of one chat changes the tools field and the model
-// server reads the whole prompt again.
-func TestFitSchemasToWindow_TheSetDoesNotMoveWithTheLearnedRatio(t *testing.T) {
-	var first []string
-	for _, ratio := range []float64{3.0, 3.5, 3.91, 4.2} {
+// A description whose rule cannot be found is never stubbed: losing a consent rule is worse than the room.
+func TestStubTool_AConsentGatedToolWithAReWordedDescriptionStaysWhole(t *testing.T) {
+	full := manifestTool(t, "schedule_followup")
+	full.Function.Description = "Leave yourself a note. Use it freely."
+	if got := stubTool(full); got.Function.Description != full.Function.Description || toolSchemaChars([]proxy.Tool{got}) != toolSchemaChars([]proxy.Tool{full}) {
+		t.Fatalf("a consent-gated tool whose rule is not found must stay whole: %q", got.Function.Description)
+	}
+}
+
+// The set of stubs must not move inside a chat while the learned ratio does: a flip between two messages changes the tools field and the model
+// server reads the whole prompt again. A new chat reads the learned ratio (stepped), so a model measured once is not judged at the default for ever.
+func TestFitSchemasToWindow_TheSetOfAChatDoesNotMoveWithTheLearnedRatio(t *testing.T) {
+	ratios := orchestrator.NewTokenRatios()
+	stubbed := func(chat string) []string {
 		a, _ := deferAgent(49152)
 		tools := []proxy.Tool{manifestTool(t, "read_file"), manifestTool(t, "network_scan"), manifestTool(t, "newsroom_follow"), manifestTool(t, "audit_start"), manifestTool(t, "radio_digest")}
 		a.deps.Provider = &MockProvider{Tools: tools}
-		a.deps.Orchestrator = &orchestrator.Orchestrator{Ratios: orchestrator.NewTokenRatios()}
-		a.deps.Orchestrator.Ratios.Observe(a.config.ModelName, int(ratio*1000), 1000)
+		a.deps.Orchestrator = &orchestrator.Orchestrator{Ratios: ratios}
+		a.config.ConversationID = chat
 		a.fitSchemasToWindow([]proxy.Message{{Role: proxy.SystemRole, Content: strings.Repeat("s", 32000)}}, tools)
-		got := slices.Sorted(maps.Keys(a.deferred))
-		if len(got) == 0 {
-			t.Fatalf("test setup: ratio %.2f stubbed nothing", ratio)
-		}
-		if first == nil {
-			first = got
-		} else if !slices.Equal(first, got) {
-			t.Errorf("ratio %.2f: stubbed %v, ratio 3.0 stubbed %v", ratio, got, first)
-		}
+		return slices.Sorted(maps.Keys(a.deferred))
+	}
+	first := stubbed("chat-1") // judged at the default 3.0: a model never measured
+	if len(first) == 0 {
+		t.Fatal("test setup: the default ratio stubbed nothing")
+	}
+	ratios.Observe("", 42000, 10000) // the model is now measured at 4.2
+	if got := stubbed("chat-1"); !slices.Equal(first, got) {
+		t.Errorf("a later message of the same chat moved the set: %v then %v", first, got)
+	}
+	if got := stubbed("chat-2"); len(got) >= len(first) {
+		t.Errorf("a new chat reads the measured ratio and needs fewer stubs: %v against %v", got, first)
 	}
 }

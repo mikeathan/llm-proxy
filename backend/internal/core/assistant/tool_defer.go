@@ -50,7 +50,15 @@ func stubTool(t proxy.Tool) proxy.Tool {
 	if !ok {
 		return t
 	}
-	t.Function.Description = firstSentence(t.Function.Description, stubDescriptionMax)
+	if toolpolicy.ConsentGated(t.Function.Name) {
+		note, ok := toolpolicy.ConsentNote(t.Function.Name, t.Function.Description)
+		if !ok {
+			return t // the rule cannot be found in a reworded description: the tool stays whole rather than lose it
+		}
+		t.Function.Description = joinSentences(firstSentence(t.Function.Description, stubDescriptionMax), note)
+	} else {
+		t.Function.Description = firstSentence(t.Function.Description, stubDescriptionMax)
+	}
 	// A built-in tool's properties are models.OrderedProperties, not a plain map (2026-12-21: asserting a map left every built-in whole).
 	props, hasProps := models.SchemaProperties(params)
 	if !hasProps || len(props) == 0 {
@@ -189,6 +197,14 @@ func propertyType(m map[string]any) string {
 	return ""
 }
 
+// joinSentences is a stub's first sentence followed by the consent note, once: the note may start with that sentence.
+func joinSentences(first, note string) string {
+	if strings.HasPrefix(note, strings.TrimSuffix(first, "…")) {
+		return note
+	}
+	return first + " " + note
+}
+
 // firstSentence is text up to its first sentence end. Text that runs past max bytes is cut at the last word that fits, with an ellipsis, so a stub
 // never ends in the middle of a word.
 func firstSentence(text string, max int) string {
@@ -217,7 +233,7 @@ func firstSentence(text string, max int) string {
 func (a *Agent) fitSchemasToWindow(head []proxy.Message, tools []proxy.Tool) {
 	a.deferred = a.jobDeferred(tools)
 	if a.job != "" || len(a.deferred) > 0 { // a job that stubbed nothing says so: the 2026-12-21 journal could not tell that from a job that never arrived
-		a.logDeferral(deferral{decision: schemaFitJob, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools))})
+		a.logDeferral(deferral{decision: schemaFitJob, limit: a.stubLimit(), head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools))})
 	}
 	if blocker := a.schemaFitBlocker(); blocker != "" {
 		a.logSchemaFit(schemaFitLog{decision: blocker, tools: len(tools)})
@@ -237,7 +253,7 @@ func (a *Agent) fitSchemasToWindow(head []proxy.Message, tools []proxy.Tool) {
 	}
 	deferred, left := a.chooseDeferred(tools, over)
 	if len(deferred) == 0 {
-		a.logSchemaFit(schemaFitLog{decision: schemaFitNothingToStub, limit: limit, fixed: fixed, room: room, tools: len(tools)})
+		a.logSchemaFit(schemaFitLog{decision: schemaFitNothingToStub, limit: limit, fixed: fixed, room: room, tools: len(tools), over: over})
 		return
 	}
 	if a.deferred == nil {
@@ -245,7 +261,7 @@ func (a *Agent) fitSchemasToWindow(head []proxy.Message, tools []proxy.Tool) {
 	} else {
 		maps.Copy(a.deferred, deferred)
 	}
-	a.logDeferral(deferral{decision: schemaFitDeferred, limit: limit, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools)), stillOver: left > 0})
+	a.logDeferral(deferral{decision: schemaFitDeferred, limit: limit, head: historyMessagesChars(head), full: toolSchemaChars(tools), sent: toolSchemaChars(a.wireTools(tools)), stillOver: left > 0, over: left})
 }
 
 // schemaFit is the decision fitSchemasToWindow reached for a run, logged by name so the journal says why a run did or did not stub
@@ -283,20 +299,26 @@ func (a *Agent) schemaFitBlocker() schemaFit {
 	return ""
 }
 
-// schemaFitLog is what the per-run decision line carries: the sizes the decision was made on.
+// schemaFitLog is what the per-run decision line carries: the sizes the decision was made on, and, when the tools could not be fitted, by how much.
 type schemaFitLog struct {
 	decision           schemaFit
 	limit, fixed, room int
 	tools              int
+	over               int
 }
 
-// logSchemaFit writes the one line per run that names the decision (Info: the per-run measurement ADR-0155 asked for).
+// logSchemaFit writes the one line per run that names the decision (Info: the per-run measurement ADR-0155 asked for). A decision that leaves the
+// conversation short of its room says so at Warn with the amount (2026-12-21: it was an Info line with no number, so a run that read blind looked fine).
 func (a *Agent) logSchemaFit(l schemaFitLog) {
 	if a.deps.Logger == nil {
 		return
 	}
-	a.deps.Logger.Info("tool schema fit", "decision", string(l.decision), "model", a.config.ModelName, "limit_chars", l.limit,
-		"fixed_chars", l.fixed, "room_chars", l.room, "tools", l.tools)
+	args := []any{"decision", string(l.decision), "model", a.config.ModelName, "limit_chars", l.limit, "fixed_chars", l.fixed, "room_chars", l.room, "tools", l.tools}
+	if l.over > 0 {
+		a.deps.Logger.Warn("tool schema fit: the window cannot be fitted, the conversation is left short of its room (still over)", append(args, "over_chars", l.over)...)
+		return
+	}
+	a.deps.Logger.Info("tool schema fit", args...)
 }
 
 // chooseDeferred picks, from the tools outside the core, those to stub to save at least over characters: the largest saving first,
@@ -307,10 +329,10 @@ func (a *Agent) chooseDeferred(tools []proxy.Tool, over int) (map[string]bool, i
 		saving int
 	}
 	var candidates []candidate
-	servers := a.jobServers(tools)
+	named := a.jobNamed(tools)
 	for _, t := range tools {
 		name := t.Function.Name
-		if toolpolicy.KeptOnSmallWindow(name) || toolpolicy.ConsentGated(name) || name == a.keepWhole || a.deferred[name] || a.jobKeeps(name, servers) {
+		if toolpolicy.KeptOnSmallWindow(name) || a.deferred[name] || a.tierOf(name, named) == toolpolicy.TierKept {
 			continue
 		}
 		if saving := toolSchemaChars([]proxy.Tool{t}) - toolSchemaChars([]proxy.Tool{stubTool(t)}); saving > 0 {
@@ -361,6 +383,7 @@ type deferral struct {
 	decision                schemaFit
 	limit, head, full, sent int
 	stillOver               bool
+	over                    int // by how much the tools still leave the conversation short of its room, when stillOver
 }
 
 func (a *Agent) logDeferral(d deferral) {
@@ -372,9 +395,14 @@ func (a *Agent) logDeferral(d deferral) {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	a.deps.Logger.Info("tool schemas do not fit the window: tools outside the core are sent as stubs",
-		"decision", string(d.decision), "limit_chars", d.limit, "head_chars", d.head, "schema_chars_full", d.full, "schema_chars_sent", d.sent,
-		"deferred", len(names), "still_over", d.stillOver, "deferred_tools", names)
+	msg := "tool schemas do not fit the window: tools outside the core are sent as stubs"
+	log := a.deps.Logger.Info
+	if d.stillOver {
+		msg = "tool schemas do not fit the window and are still over after every tool that may be stubbed is (still over)"
+		log = a.deps.Logger.Warn
+	}
+	log(msg, "decision", string(d.decision), "job", string(a.job), "limit_chars", d.limit, "head_chars", d.head, "schema_chars_full", d.full, "schema_chars_sent", d.sent,
+		"deferred", len(names), "still_over", d.stillOver, "over_chars", d.over, "deferred_tools", names)
 }
 
 // SetJob gives the run its job and the message the owner typed, before Execute. The job's set of tools travels whole and the others as stubs, on any
@@ -383,31 +411,41 @@ func (a *Agent) SetJob(job toolpolicy.Job, message string) {
 	a.job, a.jobMessage = job, message
 }
 
-// jobServers is the MCP servers the job's message names, nil when the run has no job.
-func (a *Agent) jobServers(tools []proxy.Tool) []string {
+// jobNames is what the job's message named: the MCP servers and the saved sources whose tools the run is about.
+type jobNames struct{ servers, sources []string }
+
+// jobNamed is the servers and sources the job's message names; the zero value when the run has no job.
+func (a *Agent) jobNamed(tools []proxy.Tool) jobNames {
 	if a.job == "" {
-		return nil
+		return jobNames{}
 	}
-	return toolpolicy.NamedServers(a.jobMessage, tools)
+	return jobNames{servers: toolpolicy.NamedServers(a.jobMessage, tools), sources: toolpolicy.NamedSources(a.jobMessage, tools)}
 }
 
-// jobKeeps is whether the run's job sends this tool whole: its set, the tool the job is about, and the named servers' tools. The window pass
-// must leave them too: stubbing the tool a /script run exists to call would take its argument shape from the model (2026-12-21 review).
-func (a *Agent) jobKeeps(name string, servers []string) bool {
-	return a.job != "" && (a.job.Whole(name, servers) || name == a.job.Focus())
+// tierOf is how firmly this run keeps a tool's full schema: the job's tier (docs/PLANS/cross-cutting/job-run-tool-room-fit.md), the tool the owner
+// picked from the capabilities menu always, and for a run with no job every tool yields to the window, which is what it did before jobs.
+func (a *Agent) tierOf(name string, n jobNames) toolpolicy.Tier {
+	switch {
+	case name == a.keepWhole:
+		return toolpolicy.TierKept
+	case a.job == "":
+		return toolpolicy.TierYields
+	}
+	return a.job.TierOf(name, n.servers, n.sources)
 }
 
-// jobDeferred is the tools the run's job sends as stubs: every tool outside its set whose stub is smaller than its schema. A run with no job, a
-// chat that does not take native tools, an automation and a run already on the core list have none.
+// jobDeferred is the tools the run's job sends as stubs: every tool outside its tiers 0 and 1 whose stub is smaller than its schema. Tier 1 stays
+// whole here and yields to the window pass only when the window has not room. A run with no job, a chat that does not take native tools, an
+// automation and a run already on the core list have none.
 func (a *Agent) jobDeferred(tools []proxy.Tool) map[string]bool {
 	if a.job == "" || a.config.Channel != ChannelAssistant || !a.config.UseNativeTools || a.smallWindow {
 		return nil
 	}
-	servers := a.jobServers(tools)
+	named := a.jobNamed(tools)
 	var deferred map[string]bool
 	for _, t := range tools {
 		name := t.Function.Name
-		if a.jobKeeps(name, servers) || name == a.keepWhole || toolSchemaChars([]proxy.Tool{t}) <= toolSchemaChars([]proxy.Tool{stubTool(t)}) {
+		if a.tierOf(name, named) != toolpolicy.TierRest || toolSchemaChars([]proxy.Tool{t}) <= toolSchemaChars([]proxy.Tool{stubTool(t)}) {
 			continue
 		}
 		if deferred == nil {

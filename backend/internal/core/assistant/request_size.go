@@ -22,6 +22,12 @@ import (
 // shrinkFloorChars is the least a message is cut to when a history is made to fit, so every kept result stays readable.
 const shrinkFloorChars = 256
 
+// newestResultReserveChars is the least the newest tool result keeps when a history is made to fit: the result the model is about to read, which a
+// floor of 256 left as two fragments (conv_20261221124521: the refusal it had to act on was cut to its first and last 128 characters). Older
+// results, the head and every other message still give down to the floor. A history that cannot fit with this reserve is reported as not fitting
+// (shrinkHistory's second result), and a chat that may stub schemas then refuses the turn (blindTurn) instead of going on blind.
+const newestResultReserveChars = 4000
+
 // requestSize is one prepared request measured against what the model may take, in characters.
 type requestSize struct {
 	chars   int // the whole request: its messages and, for a local native-tools request, the tool schemas
@@ -67,16 +73,21 @@ func (a *Agent) requestLimit() int {
 	return int(math.Round(float64(budget) * ratios.CharsPerToken(a.config.ModelName) / orchestrator.LocalCharsPerToken))
 }
 
-// stubLimit is the request limit the decision to stub tool schemas measures against: the same as requestLimit, at the model's unlearned
-// (pessimistic) ratio. The learned ratio moves with every reply, so a decision on it can flip between two messages of one chat, change the
-// tools field and make the model server read the whole prompt again (44 s for 14k tokens on vertex). Decided on the fixed ratio the set depends
-// on the tool list, the head and the job alone. The sieve and the output room keep the learned ratio, where a real measurement is the point.
+// stubLimit is the request limit the decision to stub tool schemas measures against: the same as requestLimit, at the ratio the model has measured
+// (kept across restarts), read down to a step and frozen for the chat on its first read (orchestrator.TokenRatios.StubRatio). The learned ratio moves
+// with every reply, so a decision on it could flip between two messages of one chat, change the tools field and make the model server read the whole
+// prompt again (44 s for 14k tokens on vertex); frozen, the set depends on the tool list, the head, the job and the chat alone. A model never measured
+// is judged at the default, which errs towards pruning. The sieve and the output room keep the live ratio, where a real measurement is the point.
 func (a *Agent) stubLimit() int {
 	budget := a.config.ContextBudget
 	if budget <= 0 || !a.isLocalWorkload() {
 		return max(budget, 0)
 	}
-	return int(math.Round(float64(budget) * orchestrator.DefaultCharsPerToken / orchestrator.LocalCharsPerToken))
+	var ratios *orchestrator.TokenRatios
+	if a.deps.Orchestrator != nil {
+		ratios = a.deps.Orchestrator.Ratios
+	}
+	return int(math.Round(float64(budget) * ratios.StubRatio(a.config.ConversationID, a.config.ModelName) / orchestrator.LocalCharsPerToken))
 }
 
 // measureRequest sizes the request a turn would send for history: the prepared messages plus, when the model takes its
@@ -237,7 +248,11 @@ func shrinkHistory(history []proxy.Message, target int) ([]proxy.Message, bool) 
 			break
 		}
 		if out[i].Role != proxy.SystemRole && !isSieveMessage(out[i]) {
-			total -= cutMessage(&out[i], total-target)
+			floor := shrinkFloorChars
+			if i == len(out)-1 && out[i].Role == proxy.ToolRole {
+				floor = newestResultReserveChars
+			}
+			total -= cutMessage(&out[i], total-target, floor)
 		}
 	}
 	return out, total <= target
@@ -268,21 +283,21 @@ func cutOrder(n, task int) []int {
 	return order
 }
 
-// cutMessage removes about want characters from a message's content, then its reasoning, never below the floor, and
-// returns how many it removed.
-func cutMessage(m *proxy.Message, want int) int {
+// cutMessage removes about want characters from a message's content, then its reasoning, never below the floor (the reserve, for the newest tool
+// result), and returns how many it removed.
+func cutMessage(m *proxy.Message, want, floor int) int {
 	before := messageChars(*m)
-	m.Content = cutText(m.Content, want)
+	m.Content = cutText(m.Content, want, floor)
 	if removed := before - messageChars(*m); removed < want {
-		m.ReasoningContent = cutText(m.ReasoningContent, want-removed)
+		m.ReasoningContent = cutText(m.ReasoningContent, want-removed, shrinkFloorChars)
 	}
 	return before - messageChars(*m)
 }
 
 // cutText shortens s by about want characters, counting the marker that replaces the middle, and leaves it alone when
 // that would take it below the floor or gain nothing.
-func cutText(s string, want int) string {
-	limit := max(len(s)-want-len(sieveTruncationMarker), shrinkFloorChars)
+func cutText(s string, want, floor int) string {
+	limit := max(len(s)-want-len(sieveTruncationMarker), floor)
 	if limit+len(sieveTruncationMarker) >= len(s) {
 		return s
 	}

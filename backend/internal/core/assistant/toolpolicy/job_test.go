@@ -28,41 +28,84 @@ func TestJobOfTool_AMenuPickNamesItsJob(t *testing.T) {
 	}
 }
 
-func TestJobWhole_TheCoreAndTheBuildFamilyTravelWholeTheRestDoNot(t *testing.T) {
-	all := []string{"propose_script_source", "propose_panel", "propose_board", "propose_mcp_read", "propose_source", "propose_watch", "check_setup",
-		models.ToolCapabilities, "source__hollyar", "mcp__nodeherder__query_device", "mcp_guide__nodeherder", "mcp__other__thing", "mcp_guide__other"}
-	whole := func(job Job, servers []string, name string) bool { return job.Whole(name, servers) }
-	for _, name := range all[:9] {
-		if !whole(JobScript, []string{"nodeherder"}, name) {
-			t.Errorf("%s belongs to the build family", name)
+// Tiers (docs/PLANS/cross-cutting/job-run-tool-room-fit.md): tier 0 is never stubbed, tier 1 travels whole while the window has room and is stubbed
+// largest saving first when it has not, tier 2 is stubbed for a job run. The categories are the job's; which servers and sources count as named
+// comes from the message.
+func TestJobTier_WhatANeverStubsWhatYieldsAndWhatIsAStub(t *testing.T) {
+	tier := func(job Job, name string, servers, sources []string) Tier { return job.TierOf(name, servers, sources) }
+	named := []string{"nodeherder"}
+	for _, name := range []string{"propose_script_source", "check_setup", "mcp__nodeherder__query_device", "mcp_guide__nodeherder", models.ToolFileRead, models.ToolDirectoryList} {
+		if got := tier(JobScript, name, named, nil); got != TierKept {
+			t.Errorf("script: %s is tier %d, want 0 (never stubbed)", name, got)
 		}
 	}
-	if !whole(JobScript, []string{"nodeherder"}, "mcp__nodeherder__query_device") || !whole(JobScript, []string{"nodeherder"}, "mcp_guide__nodeherder") {
-		t.Error("the named server's tools and guide travel whole")
+	if got := tier(JobScript, "source__jellyfin", named, []string{"jellyfin"}); got != TierKept {
+		t.Errorf("a source the message names is tier %d, want 0", got)
 	}
-	if whole(JobScript, []string{"nodeherder"}, "mcp__other__thing") || whole(JobScript, []string{"nodeherder"}, "mcp_guide__other") {
-		t.Error("a server the message did not name is a stub")
-	}
-	if !whole(JobScript, nil, "mcp__other__thing") {
-		t.Error("with no server named every server travels whole: the request may be about any of them")
-	}
-	for _, name := range []string{models.ToolFileRead, models.ToolDirectoryList} {
-		if !whole(JobScript, nil, name) {
-			t.Errorf("%s reads what the build touches and stays whole", name)
+	for job, names := range map[Job][]string{
+		JobScript: {"propose_panel", "propose_mcp_read", models.ToolCapabilities},
+		JobPanel:  {"propose_script_source", "propose_mcp_read", models.ToolCapabilities},
+		JobCreate: {"propose_board", "propose_source", "propose_watch", "propose_panel", "propose_script_source", "propose_mcp_read", models.ToolCapabilities},
+	} {
+		for _, name := range names {
+			if got := tier(job, name, named, nil); got != TierYields {
+				t.Errorf("%s: %s is tier %d, want 1 (whole while the window has room)", job, name, got)
+			}
 		}
 	}
-	for _, name := range []string{models.ToolMemoryUpdate, models.ToolFileEditBlock, models.ToolNewsroomFollow} {
-		if whole(JobScript, nil, name) {
-			t.Errorf("%s is no part of a build and is a stub for a job run", name)
+	if got := tier(JobPanel, "propose_panel", nil, nil); got != TierKept {
+		t.Errorf("the panel job's own tool is tier %d, want 0", got)
+	}
+	// Outside every tier: stubs, including the tools that carry a consent rule (their stub keeps the rule) and a server or source nobody named.
+	for _, name := range []string{"propose_board", "propose_source", "propose_watch", "source__hollyar", "mcp__other__thing", "mcp_guide__other",
+		models.ToolMemoryUpdate, models.ToolFileEditBlock, models.ToolNewsroomFollow, models.ToolNotifyUser, models.ToolScheduleFollowUp, models.ToolProposeGoal, models.ToolScheduleReminder} {
+		if got := tier(JobScript, name, named, nil); got != TierRest {
+			t.Errorf("script: %s is tier %d, want 2 (a stub)", name, got)
 		}
 	}
-	for _, name := range []string{models.ToolNotifyUser, models.ToolScheduleFollowUp, models.ToolProposeGoal, models.ToolScheduleReminder} {
-		if !whole(JobScript, nil, name) || !ConsentGated(name) {
-			t.Errorf("%s holds a consent rule in its description and is never a stub", name)
+	if got := tier(JobScript, "mcp__other__thing", nil, nil); got != TierYields {
+		t.Errorf("with no server named every server's tools are tier %d, want 1: the request may be about any of them", got)
+	}
+	if got := Job("").TierOf("schedule_reminder", nil, nil); got != TierKept {
+		t.Errorf("no job leaves everything whole, got tier %d", got)
+	}
+}
+
+// A stub keeps the sentence of a consent-gated tool that says when it may be used and what to do when it fails; the sentence is read from the
+// tool's own description, so a reworded description moves it. These are the descriptions as the recording of conv_20261221124521 sent them.
+func TestConsentNote_IsTheRuleSentenceOfTheDescription(t *testing.T) {
+	cases := map[string]struct{ desc, want string }{
+		models.ToolScheduleFollowUp: {"Leave yourself a note. Use it only when the owner agrees or asks you to come back to something, never to do work now and never for a plain reminder (use schedule_reminder for that). The task must say everything. If this tool returns an error, nothing was saved: tell the owner.",
+			"Use it only when the owner agrees or asks you to come back to something, never to do work now and never for a plain reminder (use schedule_reminder for that). If this tool returns an error, nothing was saved: tell the owner."},
+		models.ToolProposeGoal: {"Suggest a standing goal. Use it only when the owner states a lasting outcome, never for one task now (do it). Nothing starts. If this tool returns an error, nothing was saved: tell the owner.",
+			"Use it only when the owner states a lasting outcome, never for one task now (do it). If this tool returns an error, nothing was saved: tell the owner."},
+		models.ToolNotifyUser: {"Send a notification. Do NOT use this to deliver task results — those belong in your assistant response, not in a notification. If 'connector' is specified, sends only there. IMPORTANT: If this tool returns an error, the message was NOT delivered — report the failure to the user, do not say it succeeded.",
+			"Do NOT use this to deliver task results — those belong in your assistant response, not in a notification. If this tool returns an error, the message was NOT delivered — report the failure to the user, do not say it succeeded."},
+		models.ToolScheduleReminder: {"Schedule a reminder. Use it when the user says 'remind me …'. Read the day off the context. If this tool returns an error, the reminder was NOT saved: tell the user.",
+			"Use it when the user says 'remind me …'. If this tool returns an error, the reminder was NOT saved: tell the user."},
+	}
+	for name, c := range cases {
+		got, ok := ConsentNote(name, c.desc)
+		if !ok || got != c.want {
+			t.Errorf("%s: got %q (%v), want %q", name, got, ok, c.want)
 		}
 	}
-	if Job("").Whole("schedule_reminder", nil) != true {
-		t.Error("no job leaves everything whole")
+	if _, ok := ConsentNote(models.ToolScheduleFollowUp, "A description reworded so that the rule is nowhere to be found."); ok {
+		t.Error("a description without the marker has no note: the caller then keeps the description whole")
+	}
+	if _, ok := ConsentNote("network_scan", "Use it only when the owner agrees."); ok {
+		t.Error("a tool that is not consent-gated has no note")
+	}
+}
+
+func TestNamedSources_AreTheOnesTheMessageNamesCaseInsensitively(t *testing.T) {
+	tools := []proxy.Tool{toolNamed("source__jellyfin"), toolNamed("source__hollyar"), toolNamed("mcp__nodeherder__x")}
+	got := NamedSources("show me the Jellyfin counts", tools)
+	if len(got) != 1 || got[0] != "jellyfin" {
+		t.Fatalf("got %v", got)
+	}
+	if got := NamedSources("build me something", tools); len(got) != 0 {
+		t.Fatalf("got %v", got)
 	}
 }
 
