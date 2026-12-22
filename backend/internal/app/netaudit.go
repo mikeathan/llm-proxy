@@ -711,7 +711,7 @@ func (s *AppServices) wireNetaudit(dataMgr *storage.DataManager) {
 	scope := netaudit.NewScope(store, net.DefaultResolver, nil)
 	// The vulnerability data, device names and router check reach the network through the guarded client, so the global
 	// network guardrails and the blocked-domain list apply to them like to any agent fetch.
-	guard := func() models.NetworkGuardrailsConfig { return dataMgr.Settings().Get().Guardrails.Network }
+	guard := func() models.NetworkGuardrailsConfig { return networkPolicy(dataMgr) }
 	netTools := tools.NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return guard() }, s.logger)
 
 	scan := s.newScanning(store, scope, netTools)

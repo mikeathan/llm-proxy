@@ -100,7 +100,6 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
   1. Owner: accept or change ADR-0159 (saving a widget is an ordinary write; `Kind` and `Previous` on the SDK's build request; `frame-src 'self'`).
   2. After a deploy, "Build a widget: a calculator" and "a rotating 3D globe" with the usual model; write what came out in `docs/learnings/admin-ui.md`. First file if the code is weak: `backend/internal/core/widgetsource/widgetsource.go`.
   3. Owner decision: may a widget read data (a value from a panel, by message)? That needs its own ADR. Maps wait for it too: tiles come from the network.
-  4. A separate bug found on the way: `GET /admin/api/stacks` panics when `settings.yml` has no `guardrails:` section (`backend/internal/app/netaudit.go`, the `guard` closure in `wireNetaudit`).
 
 ## Traps
 

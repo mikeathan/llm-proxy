@@ -64,6 +64,26 @@ func TestRoutesExist(t *testing.T) {
 // testHost is a Host the admin interface accepts (an IP literal).
 const testHost = "127.0.0.1:4001"
 
+// A new install's settings.yml has no guardrails section, and the network modules' readiness reads it.
+func TestStacks_AnswerWithNoGuardrailsSaved(t *testing.T) {
+	utils.SetRequiredEnv(t)
+	dataMgr := minimalTestDataManager(t)
+	if dataMgr.Settings().Get().Guardrails != nil {
+		t.Fatal("this test needs settings with no guardrails section")
+	}
+	a := app.New(context.Background(), dataMgr, &mocks.MockLogger{}, &buildinfo.Info{}, false, false)
+	cookie := signInThroughTheCLI(t, a, dataMgr)
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/api/stacks", nil)
+	req.Host = testHost
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	a.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"network"`) {
+		t.Errorf("stacks = %d %.200s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestMethodEnforcement(t *testing.T) {
 	utils.SetRequiredEnv(t)
 

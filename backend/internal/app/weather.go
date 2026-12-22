@@ -44,7 +44,7 @@ func (o weatherOpener) Open(ctx context.Context, r weather.Request) (*http.Respo
 // read, so a change in Settings takes effect on the next one; it runs no loop of its own.
 func (s *AppServices) wireWeather(dataMgr *storage.DataManager) {
 	guard := func(context.Context) models.NetworkGuardrailsConfig {
-		return dataMgr.Settings().Get().Guardrails.Network
+		return networkPolicy(dataMgr)
 	}
 	s.weather = weather.NewService(weather.Source{
 		Opener: weatherOpener{net: tools.NewNetworkTools(guard, s.logger)},
