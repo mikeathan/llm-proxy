@@ -100,6 +100,60 @@ SELECTIONS_FILE="$dir/missing"
 if load_selections; then echo 'FAIL: missing selections must not load'; exit 1; fi
 rm -rf "$dir"
 
+# --- progress and update -------------------------------------------------------------------------------------
+# Without a terminal each stage is one plain line, the command's own output stays in the log, and its status comes back.
+log="$(mktemp)"
+out="$(progress_run "$log" 'echo noise; echo "@@progress 10 First"; sleep 0.5; echo "@@progress 60 Second"; echo more noise >&2')"
+[[ "$out" == $'   10%  First\n   60%  Second' ]] || { echo "FAIL: progress lines ($out)"; exit 1; }
+grep -q 'more noise' "$log" || { echo 'FAIL: output not in the log'; exit 1; }
+rc=0; progress_run "$log" 'exit 7' >/dev/null || rc=$?
+[[ $rc == 7 ]] || { echo "FAIL: status of the command lost ($rc)"; exit 1; }
+rm -f "$log"
+# The bar moves within a stage and never says it is finished by itself.
+(( $(progress_percent 10 0) == 10 && $(progress_percent 10 30) > 20 && $(progress_percent 92 9999) == 99 )) || { echo 'FAIL: progress percent'; exit 1; }
+[[ "$(PROGRESS_ACCENT='' PROGRESS_DIM='' PROGRESS_NC='' progress_bar 50)" == '━━━━━━━━━━━━━━··············' ]] || { echo 'FAIL: progress bar'; exit 1; }
+# The build script names its stages only when asked.
+[[ -z "$(BUILD_PROGRESS=0 progress_mark 5 x)" && "$(BUILD_PROGRESS=1 progress_mark 5 'x y')" == '@@progress 5 x y' ]] || { echo 'FAIL: progress marks'; exit 1; }
+# A failed build says why and where the rest is.
+out="$( (repair_root_owned() { :; }; build_command() { echo 'echo the reason; exit 3'; }; build_step) 2>&1 || true)"
+[[ "$out" == *'the reason'* && "$out" == *'build failed'* ]] || { echo "FAIL: failed build not explained ($out)"; exit 1; }
+rm -f "$(sed -n 's/.*the full log is \(\/[^ ]*\).*/\1/p' <<<"$out")"
+# "update" is a full build with the last settings and no questions.
+out="$(bash -c 'source ./setup.sh update && printf "%s/%s/%s/%s/%s" "$MODE" "$UPDATE" "$DO_BUILD" "$UNATTENDED" "$INTERACTIVE"')"
+[[ "$out" == "install/1/1/1/0" ]] || { echo "FAIL: update parsing ($out)"; exit 1; }
+
+# --- saving downloaded models ---------------------------------------------------------------------------------
+# The drop-in goes into a root-owned unit folder: one absolute path, quoted, with systemd's % escaped.
+[[ "$(render_model_dropin '/data/my models/100%')" == *$'[Service]\nReadWritePaths="-/data/my models/100%%"' ]] \
+  || { echo 'FAIL: model folder drop-in'; exit 1; }
+for bad in '' / relative/dir '/data/a"b' '/data/a\b' $'/data/a\nExecStart=/bin/sh'; do
+  if render_model_dropin "$bad" >/dev/null; then echo "FAIL: drop-in accepted '$bad'"; exit 1; fi
+done
+# Asking: Enter keeps the last answer, and the first time that is no.
+UI_BACKEND=ansi; INTERACTIVE=1
+[[ "$(ask_model_write /data '' <<< '')" == read ]] || { echo 'FAIL: write access is not opt-in'; exit 1; }
+[[ "$(ask_model_write /data write <<< '')" == write ]] || { echo 'FAIL: write choice not kept'; exit 1; }
+# Applying, as this user on a scratch folder; systemctl is stubbed. A read choice takes the write access back.
+if command -v setfacl >/dev/null 2>&1; then
+  dir="$(mktemp -d)"; me="$(id -un)"; mkdir -p "$dir/unit" "$dir/models/sub"; touch "$dir/models/sub/a.gguf"
+  if setfacl -m "u:nobody:r" "$dir/models" 2>/dev/null; then
+    MODEL_DROPIN="$dir/unit/llm-proxy.service.d/model-folder.conf"; reloads=0
+    systemctl() { [[ "$1" == daemon-reload ]] && reloads=$((reloads + 1)); }
+    acl() { getfacl -cp "$1" 2>/dev/null; }
+    apply_model_access nobody "$dir/models" write >/dev/null
+    grep -qxF "ReadWritePaths=\"-$(realpath "$dir/models")\"" "$MODEL_DROPIN" || { echo 'FAIL: drop-in not written'; exit 1; }
+    [[ "$(acl "$dir/models/sub")" == *"user:nobody:rwx"* ]] || { echo 'FAIL: no write access to the folder'; exit 1; }
+    [[ "$(acl "$dir/models")" == *"default:user:${me}:rwx"* ]] || { echo 'FAIL: the owner loses access to downloads'; exit 1; }
+    [[ "$(acl "$dir/models/sub/a.gguf")" == *"user:nobody:r--"* ]] || { echo 'FAIL: existing models became writable'; exit 1; }
+    apply_model_access nobody "$dir/models" read >/dev/null
+    [[ ! -e "$(dirname "$MODEL_DROPIN")" && "$reloads" == 2 ]] || { echo 'FAIL: drop-in not removed'; exit 1; }
+    [[ "$(acl "$dir/models")" == *"user:nobody:r-x"* && "$(acl "$dir/models")" != *"default:user:nobody"* ]] \
+      || { echo 'FAIL: write access not taken back'; exit 1; }
+    unset -f systemctl
+  fi
+  rm -rf "$dir"
+fi
+
 # --- admin-page names (tunnel / reverse proxy) --------------------------------------------------------------
 # Values are written into a root-owned unit with sed, so only plain names and addresses are accepted, and the list
 # is normalized to comma-separated lower case.

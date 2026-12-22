@@ -8,13 +8,15 @@
 # plain-ANSI TUI otherwise. Zero required deps.
 #
 # Subcommands (TUI menu shown when run bare):
+#   ./setup.sh update     rebuild and restart with the settings of the last
+#                         install; asks nothing
 #   ./setup.sh install    install flow (build binary + register systemd)
 #   ./setup.sh register   register systemd only (binary already built)
 #   ./setup.sh build      build binary only
 #   ./setup.sh uninstall  remove service (asks about data)
 #   ./setup.sh purge      uninstall + erase EVERYTHING (typed confirmation)
-#   ./setup.sh access     grant service-user read access to external model/
-#                         binary paths (ACLs; explicit opt-in)
+#   ./setup.sh access     let the service read external model/binary paths,
+#                         and save downloaded models when you say so
 #   ./setup.sh service    start/stop/restart/status + view service logs
 #
 # Flags (for CI / unattended runs; skip the TUI entirely):
@@ -52,13 +54,15 @@ SVC_USER="llm-proxy"
 SVC_ROOT="/var/lib/llm-proxy"
 INSTALL_BIN="/usr/local/bin/${BIN_NAME}"
 UNIT_FILE="/etc/systemd/system/${BIN_NAME}.service"
+# Written only when the owner lets the service save models into a folder outside the data root (allow_model_downloads).
+MODEL_DROPIN="${UNIT_FILE}.d/model-folder.conf"
 # Selections made in an interactive run, replayed by --unattended. Root-owned and
 # outside the data root: the service user owns SVC_ROOT, and a file it could
 # rewrite must never steer what root does (ACL grants, build, start).
 SELECTIONS_DIR="/etc/${BIN_NAME}"
 SELECTIONS_FILE="${SELECTIONS_DIR}/setup.conf"
 
-FORCE=0; DO_BUILD=0; ASSUME_YES=0; PURGE=0; UNATTENDED=0; MODE=""
+FORCE=0; DO_BUILD=0; ASSUME_YES=0; PURGE=0; UNATTENDED=0; UPDATE=0; MODE=""
 
 HELPER=0; NO_HELPER=0
 # Names the admin pages are served under behind a tunnel or reverse proxy, and the proxy addresses the service believes
@@ -74,6 +78,7 @@ while [[ $# -gt 0 ]]; do
   case "$arg" in
     install)     MODE="install" ;;
     register)    MODE="install" ;;
+    update)      MODE="install"; UPDATE=1; DO_BUILD=1; UNATTENDED=1; ASSUME_YES=1 ;;
     uninstall)   MODE="uninstall" ;;
     purge)       MODE="purge" ;;
     build)       MODE="build" ;;
@@ -140,6 +145,8 @@ fi
 source "$PRJ_ROOT/scripts/lib/ui.sh"
 # shellcheck source=scripts/lib/toolchain.sh
 source "$PRJ_ROOT/scripts/lib/toolchain.sh"
+# shellcheck source=scripts/lib/progress.sh
+source "$PRJ_ROOT/scripts/lib/progress.sh"
 BOLD=; TEXT=; GREEN=; YELLOW=; RED=; DIM=; NC=
 UI_BRAND=; UI_SELECTED=
 if [[ -t 2 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
@@ -159,6 +166,7 @@ if [[ -t 2 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
   fi
 fi
 ACCENT=$UI_BRAND
+PROGRESS_ACCENT=$UI_BRAND; PROGRESS_DIM=$DIM; PROGRESS_NC=$NC
 UI_MARK='◖◗'
 UI_IDENTITY="$UI_MARK llm-proxy / HOST SETUP"
 
@@ -194,6 +202,7 @@ fi
 setup_icon() {
   case "$1" in
     install|start) printf '⊕' ;;
+    update) printf '↻' ;;
     register|status) printf '≡' ;;
     build|logs|follow) printf '>_' ;;
     service|restart) printf '⚙' ;;
@@ -317,11 +326,7 @@ ui_textbox() { # $1 = file, $2 = title
 }
 
 ui_pause() { # non-blocking status line (progress feedback during work)
-  if [[ $UI_BACKEND == ansi ]]; then
-    info "$1"
-  else
-    echo ">>> $1"
-  fi
+  info "$1"
 }
 
 # =============================================================================
@@ -479,6 +484,7 @@ print_settings() { # $1 = where the unit values came from
   info "build binary:    $([[ $DO_BUILD == 1 ]] && echo yes || echo "no (pass --build to include new changes)")"
   info "start service:   $([[ ${START_NOW:-1} == 1 ]] && echo yes || echo no)"
   info "model directory: ${model:-(none saved — run ./setup.sh once to record)}"
+  info "save models:     $([[ "$(selection MODEL_DIR_ACCESS)" == write ]] && echo "yes, into the model directory" || echo no)"
   info "llama-server:    ${llama:-(none saved — run ./setup.sh once to record)}"
   info "admin names:     ${ALLOWED_HOSTS:-(none)}"
   info "trusted proxies: ${TRUSTED_PROXIES:-(none)}"
@@ -594,8 +600,9 @@ choose_service_user() {
 # user read model dirs / binaries that live outside the data root.
 #
 # The unit keeps ProtectHome=read-only (no widening of the sandbox: read-only
-# everywhere, writable only under the data root), so the only blocker is
-# classic Unix permissions. We grant the service user ACLs:
+# everywhere, writable only under the data root), so for reading the only blocker is
+# classic Unix permissions. Saving downloaded models needs more, and is a choice
+# of its own: see allow_model_downloads. We grant the service user ACLs:
 #   - rX (read files, read+traverse dirs) recursively on the target path
 #   - x (traverse only) on every parent up to / — reachability WITHOUT
 #     listing rights, so /home/<user> stays private
@@ -623,41 +630,125 @@ grant_read_access() { # $1 = service user, $2 = path
   success "${user} can now read $path (parents traverse-only)"
 }
 
+# The systemd drop-in that makes one folder writable for the service. Prints nothing and fails on a path that cannot be written into a
+# root-owned unit safely. The "-" keeps the service starting when the folder is away (an unplugged disk).
+render_model_dropin() { # $1 = absolute path
+  local dir="$1"
+  [[ "$dir" == /* && "$dir" != / && "$dir" != *[\"\\]* && "$dir" != *[[:cntrl:]]* ]] || return 1
+  printf '# Written by setup.sh: the service may save downloaded models here.\n[Service]\nReadWritePaths="-%s"\n' "${dir//%/%%}"
+}
+
+# Let the service save models into the model folder (Models > Find models). Two things stand in the way, so both are changed: the
+# folder's permissions, and the unit's read-only view of everything outside the data root. Files already there stay read-only for the
+# service. The folder's owner keeps full access to what the service saves.
+allow_model_downloads() { # $1 = service user, $2 = path
+  local user="$1" dir owner rendered
+  if [[ ! -d "$2" ]]; then
+    warn "not a folder: $2 — downloads stay off"
+    return
+  fi
+  if ! command -v setfacl >/dev/null 2>&1; then
+    warn "setfacl not available — install the 'acl' package and re-run; downloads stay off"
+    return
+  fi
+  dir="$(realpath "$2")"
+  if ! rendered="$(render_model_dropin "$dir")"; then
+    warn "the path has a character systemd cannot take: $dir — downloads stay off"
+    return
+  fi
+  owner="$(stat -c '%u' "$dir")"
+  find "$dir" -type d -exec setfacl -m "u:${user}:rwx,d:u:${user}:rwX,d:u:${owner}:rwX" {} +
+  install -d -m 0755 "$(dirname "$MODEL_DROPIN")"
+  printf '%s\n' "$rendered" > "$MODEL_DROPIN"
+  chmod 0644 "$MODEL_DROPIN"
+  systemctl daemon-reload
+  success "${user} can now save downloaded models in $dir"
+}
+
+# Take the unit's write access back. The folder's own permissions go back to read-only with the next grant_read_access.
+remove_model_dropin() {
+  [[ -f "$MODEL_DROPIN" ]] || return 0
+  rm -f "$MODEL_DROPIN"
+  rmdir "$(dirname "$MODEL_DROPIN")" 2>/dev/null || true # kept when it holds the owner's own drop-ins
+  systemctl daemon-reload
+  success "the service can no longer save files in the model folder"
+}
+
+# Apply what was chosen for the model folder: read it, and with "write" also save downloads into it. An account that owns the folder needs
+# no grant to read it, but the unit still keeps it from writing.
+apply_model_access() { # $1 = service user, $2 = path (may be blank), $3 = read|write
+  if [[ -n "$2" && "$3" != write ]] && [[ -f "$MODEL_DROPIN" ]] && [[ -d "$2" ]] && command -v setfacl >/dev/null 2>&1; then
+    find "$(realpath "$2")" -type d -exec setfacl -x "d:u:$1" {} + 2>/dev/null || true
+  fi
+  if [[ -z "$2" || "$3" != write ]]; then
+    remove_model_dropin
+  fi
+  [[ -n "$2" ]] || return 0
+  grant_read_access "$1" "$2"
+  if [[ "$3" == write ]]; then
+    allow_model_downloads "$1" "$2"
+  fi
+}
+
+# Ask whether the service may save models into the folder; the last answer comes first, and the first time that is no.
+ask_model_write() { # $1 = path, $2 = last answer
+  local -a no=(read "No — only read the models in it") yes=(write "Yes — also save models downloaded in Find models")
+  if [[ "$2" == write ]]; then
+    ui_menu "Let the service save models in $1?" "${yes[@]}" "${no[@]}"
+  else
+    ui_menu "Let the service save models in $1?" "${no[@]}" "${yes[@]}"
+  fi
+}
+
 # -----------------------------------------------------------------------------
 # ACCESS — grant the service user read access to external paths (models,
 # llama-server binary). Explicit opt-in, never part of install.
 # -----------------------------------------------------------------------------
 access_flow() {
-  # Unattended: take the user from the installed unit so the grants go to the
-  # account the service actually runs as.
+  # Take the user from the installed unit so the grants go to the account the
+  # service actually runs as.
+  resolve_unit_settings || true
   if [[ $UNATTENDED == 1 ]]; then
-    resolve_unit_settings || true
     load_selections || true
   fi
   offer_access_grants
-  info "restart the service afterwards: sudo systemctl restart ${BIN_NAME}.service"
+  # A new writable folder reaches the service only when it starts again.
+  if [[ $INTERACTIVE == 1 ]] && systemctl is-active --quiet "${BIN_NAME}.service" \
+    && ui_confirm "Restart the service now, so that this takes effect? A running chat or job stops."; then
+    systemctl restart "${BIN_NAME}.service" || fail "the service did not start again — see: journalctl -u ${BIN_NAME}.service"
+    success "service restarted"
+  else
+    info "restart the service afterwards: sudo systemctl restart ${BIN_NAME}.service"
+  fi
 }
 
 # Prompt for model dir + llama-server binary paths and grant the service user
-# read access via ACLs. Used by install (dedicated/custom user chosen) and by
+# read access via ACLs, and write access to the model dir when chosen. Used by install (dedicated/custom user chosen) and by
 # the explicit `access` mode. Saves answers in $SELECTIONS_FILE (root-owned,
 # 0600) so later runs prefill them. Interactive runs prompt; unattended runs re-apply
 # the saved paths.
 offer_access_grants() {
   # Defaults from a previous run, so re-runs don't retype paths.
-  local MODEL_DIR_PATH LLAMA_BIN_PATH
+  local MODEL_DIR_PATH LLAMA_BIN_PATH MODEL_DIR_ACCESS
   MODEL_DIR_PATH="$(selection MODEL_DIR_PATH)"
+  MODEL_DIR_ACCESS="$(selection MODEL_DIR_ACCESS)"
   LLAMA_BIN_PATH="$(selection LLAMA_BIN_PATH)"
   if [[ $INTERACTIVE == 1 ]]; then
     step "External model & runtime paths"
     MODEL_DIR_PATH="$(ui_input "Model directory the service should read (blank to skip):" "${MODEL_DIR_PATH:-}")"
+    if [[ -n "$MODEL_DIR_PATH" ]]; then
+      MODEL_DIR_ACCESS="$(ask_model_write "$MODEL_DIR_PATH" "$MODEL_DIR_ACCESS")"
+    fi
     LLAMA_BIN_PATH="$(ui_input "llama-server binary path (blank to skip):" "${LLAMA_BIN_PATH:-}")"
     save_selection MODEL_DIR_PATH "$MODEL_DIR_PATH"
+    save_selection MODEL_DIR_ACCESS "${MODEL_DIR_ACCESS:-read}"
     save_selection LLAMA_BIN_PATH "$LLAMA_BIN_PATH"
     success "saved for next run: $SELECTIONS_FILE"
+    apply_model_access "$SVC_USER" "$MODEL_DIR_PATH" "${MODEL_DIR_ACCESS:-read}"
     [[ -z "$MODEL_DIR_PATH" && -z "$LLAMA_BIN_PATH" ]] && { info "nothing to do"; return; }
-    [[ -n "$MODEL_DIR_PATH" ]] && grant_read_access "$SVC_USER" "$MODEL_DIR_PATH"
-    [[ -n "$LLAMA_BIN_PATH" ]] && grant_read_access "$SVC_USER" "$LLAMA_BIN_PATH"
+    if [[ -n "$LLAMA_BIN_PATH" ]]; then
+      grant_read_access "$SVC_USER" "$LLAMA_BIN_PATH"
+    fi
   elif [[ $UNATTENDED == 1 ]]; then
     step "External model & runtime paths"
     if [[ -z "$MODEL_DIR_PATH" && -z "$LLAMA_BIN_PATH" ]]; then
@@ -665,9 +756,7 @@ offer_access_grants() {
       return 0
     fi
     info "reusing saved paths from ${SELECTIONS_FILE}"
-    if [[ -n "$MODEL_DIR_PATH" ]]; then
-      grant_read_access "$SVC_USER" "$MODEL_DIR_PATH"
-    fi
+    apply_model_access "$SVC_USER" "$MODEL_DIR_PATH" "${MODEL_DIR_ACCESS:-read}"
     if [[ -n "$LLAMA_BIN_PATH" ]]; then
       grant_read_access "$SVC_USER" "$LLAMA_BIN_PATH"
     fi
@@ -736,16 +825,11 @@ service_flow() {
 
 # -----------------------------------------------------------------------------
 # BUILD — scripts/build.sh is the single build implementation (setup.sh and
-# launch.sh call it; it also runs standalone). Here we run it inside the active
-# UI: dialog (and any backend with a streaming widget) shows the output live in
-# a programbox; whiptail has no such widget, so its output is captured and
-# shown in a textbox on failure. Without a terminal (redirected output, CI) the
-# output streams directly.
+# launch.sh call it; it also runs standalone). Its output goes to a log; the
+# screen shows one progress line, drawn from the stages the script names
+# (scripts/lib/progress.sh). The log is shown only when the build fails.
 # -----------------------------------------------------------------------------
-
-BUILD_BOX_TITLE="Building ${BIN_NAME}"
-BUILD_BOX_PROMPT="Compiling frontend assets + backend binary — this can take a few minutes..."
-BUILD_LOG=""
+BUILD_TAIL=25
 
 # Self-heal repo ownership before a user-run build: earlier root-run builds
 # leave root-owned files (frontend_dist etc.) that break the build with EACCES.
@@ -784,74 +868,25 @@ build_command() {
   fi
 }
 
-# build_stream_widget — the option this backend uses to stream a command's
-# output, or nothing when it has none. whiptail (newt) has neither --programbox
-# nor --progressbox on most builds; dialog has --programbox. The help text is
-# captured first (not piped into grep) so an early grep exit cannot SIGPIPE the
-# UI binary and, under pipefail, fake a "no widget" answer.
-build_stream_widget() {
-  local help opt
-  help="$("$UI_BACKEND" --help 2>&1 || true)"
-  for opt in --programbox --progressbox; do
-    if grep -q -- "$opt" <<<"$help"; then
-      printf '%s\n' "$opt"
-      return 0
-    fi
-  done
-  return 1
-}
-
-# build_stream_box — live output in the backend's streaming widget. Leaves the
-# full output in BUILD_LOG and returns the build's status (nonzero when the box
-# itself failed, even if the build succeeded).
-build_stream_box() { # $1 = widget option
-  BUILD_LOG="$(mktemp)"
-  local cmd; cmd="$(build_command NO_COLOR=1)"
-  if eval "$cmd" 2>&1 | tee "$BUILD_LOG" | \
-      "$UI_BACKEND" --title "$BUILD_BOX_TITLE" "$1" "$BUILD_BOX_PROMPT" 24 76; then
-    return 0
-  fi
-  # PIPESTATUS[0] is the build; a 0 there means the box, not the build, failed.
-  local rc="${PIPESTATUS[0]}"
-  [[ "$rc" == 0 ]] && rc=1
-  return "$rc"
-}
-
-# build_capture_box — fallback when the backend has no streaming widget: run
-# with the output captured and let build_step show it (textbox on failure).
-build_capture_box() {
-  BUILD_LOG="$(mktemp)"
-  local cmd; cmd="$(build_command NO_COLOR=1)"
-  eval "$cmd" >"$BUILD_LOG" 2>&1
-}
-
-# build_step — build through scripts/build.sh, keeping output inside the UI.
+# build_step — build through scripts/build.sh behind a progress bar.
 build_step() {
   repair_root_owned
-  ui_pause "building (scripts/build.sh) — this can take a few minutes..."
-
-  # Stream directly when there is no TUI to draw in: the ANSI fallback, a
-  # non-interactive run, or output redirected to a file/pipe (CI).
-  if [[ $UI_BACKEND == ansi || $INTERACTIVE == 0 || ! -t 1 ]]; then
-    eval "$(build_command)" || fail "build failed (scripts/build.sh)"
-    success "build complete"
-    return 0
-  fi
-
-  local rc=0 widget
-  widget="$(build_stream_widget || true)"
-  if [[ -n "$widget" ]]; then
-    build_stream_box "$widget" || rc=$?
-  else
-    build_capture_box || rc=$?
-  fi
+  local log began=$SECONDS rc=0
+  log="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-build.XXXXXX")"
+  progress_run "$log" "$(build_command "NO_COLOR=1 BUILD_PROGRESS=1")" || rc=$?
   if (( rc != 0 )); then
-    ui_textbox "$BUILD_LOG" "Build failed"
-    rm -f "$BUILD_LOG"
-    fail "build failed"
+    grep -v "^$PROGRESS_MARK " "$log" | tail -n "$BUILD_TAIL" | sed 's/^/    /' >&2 || true
+    fail "build failed — the full log is $log"
   fi
-  rm -f "$BUILD_LOG"
-  success "build complete"
+  rm -f "$log"
+  success "built $(built_version) in $((SECONDS - began))s"
+}
+
+# built_version — what the new binary calls itself; plain words when it does not say.
+built_version() {
+  local v
+  v="$(git -C "$PRJ_ROOT" -c safe.directory="$PRJ_ROOT" describe --tags --match 'v[0-9]*' 2>/dev/null || true)"
+  printf '%s' "${v:-the service}"
 }
 
 # -----------------------------------------------------------------------------
@@ -914,6 +949,7 @@ helper_tip() {
 # -----------------------------------------------------------------------------
 install_flow() {
   START_NOW=1
+  [[ $UPDATE == 0 || -f "$UNIT_FILE" ]] || fail "there is no installed service to update — run: sudo ./setup.sh install"
   if [[ $UNATTENDED == 1 ]]; then
     local origin="defaults (no previous install found)"
     if resolve_unit_settings; then
@@ -924,9 +960,13 @@ install_flow() {
     [[ "$SVC_ROOT" == "/" || -z "$SVC_ROOT" ]] && fail "data root must be a real directory (not / or empty): '${SVC_ROOT}'"
     [[ -n "$INSTALL_BIN" ]] || fail "binary install path cannot be empty"
     load_selections || true
+    # An update always ends with the new version running, whatever the first install chose.
+    [[ $UPDATE == 0 ]] || { DO_BUILD=1; START_NOW=1; }
     print_settings "$origin"
   elif [[ $INTERACTIVE == 1 ]]; then
     step "Configuration"
+    # What is installed now is what the questions start from.
+    resolve_unit_settings || true
     SVC_ROOT="$(ui_input "Data root:" "$SVC_ROOT")"
     INSTALL_BIN="$(ui_input "Binary install path:" "$INSTALL_BIN")"
     # Refuse values that would corrupt the unit or the filesystem.
@@ -990,6 +1030,7 @@ install_flow() {
   else
     step "External model & runtime paths"
     success "service runs as you — model dirs and binaries are readable, no grants needed"
+    info "to download models from the admin page, allow saving into the model folder: sudo ./setup.sh access"
   fi
 
   step "Data root (${SVC_ROOT})"
@@ -1116,6 +1157,12 @@ install_flow() {
   printf '# generated by setup.sh — refreshed on every install\nLLM_PROXY_HOME=%q\n' "$SVC_ROOT" > "$PRJ_ROOT/.launch.env"
   success "dev launcher env refreshed: .launch.env (LLM_PROXY_HOME=$SVC_ROOT)"
 
+  if [[ $UPDATE == 1 ]]; then
+    printf '\n'
+    success "${BIN_NAME} is up to date and running ($(built_version))"
+    info "logs: journalctl -u ${BIN_NAME}.service -f"
+    return 0
+  fi
   ui_msgbox "Install complete.
 UI:    http://127.0.0.1:4001 (a new install listens on this machine only)${ALLOWED_HOSTS:+
 Name:  https://${ALLOWED_HOSTS%%,*}/admin/ (through your tunnel or proxy)}
@@ -1169,6 +1216,7 @@ uninstall_flow() {
   fi
 
   step "Remove unit file"
+  remove_model_dropin
   if [[ -f "$UNIT" ]]; then
     rm -f "$UNIT"
     systemctl daemon-reload
@@ -1306,11 +1354,7 @@ product lives there, it is gone forever.\n\nContinue only if you are certain."
 STEP=0
 step() {
   STEP=$((STEP+1))
-  if [[ $UI_BACKEND == ansi ]]; then
-    printf '\n%s▌%s %s[%d]%s %s%s%s\n' "$ACCENT" "$NC" "$DIM" "$STEP" "$NC" "$BOLD$TEXT" "$1" "$NC"
-  else
-    echo -e "\n>>> [ $STEP ] $1"
-  fi
+  printf '\n%s▌%s %s%s%s\n' "$ACCENT" "$NC" "$BOLD$TEXT" "$1" "$NC"
 }
 
 print_header() {
@@ -1333,15 +1377,19 @@ main() {
     service)   service_flow ;;
     access)    access_flow ;;
     *)
-      case "$(ui_menu "What would you like to do?" \
+      # On a computer that has the service, updating it is what people come back for.
+      local -a first=()
+      [[ -f "$UNIT_FILE" ]] && first=(update "Update — rebuild and restart, keeping every setting")
+      case "$(ui_menu "What would you like to do?" "${first[@]}" \
         install           "Install — build binary + register systemd service" \
         register          "Register systemd only (binary already built)" \
         build             "Build binary only" \
         service           "Service — start / stop / restart / status / logs" \
-        access            "Access — grant service read access to model/binary paths" \
+        access            "Access — model folder: read models, save downloads" \
         uninstall         "Uninstall — remove service (asks about data)" \
         purge             "Full purge — uninstall + erase EVERYTHING" \
         quit              "Quit")" in
+        update)            UPDATE=1; DO_BUILD=1; UNATTENDED=1; INTERACTIVE=0; install_flow ;;
         install)           DO_BUILD=1; install_flow ;;
         register)          install_flow ;;
         build)             build_step ;;

@@ -11,6 +11,7 @@ set -euo pipefail
 # text — matching the two modes:
 #   ./scripts/build.sh                     # pretty standalone build
 #   BUILD_INLINE=1 NO_COLOR=1 ./scripts/build.sh   # lean, plain, for a TUI box
+# BUILD_PROGRESS=1 adds the marker lines setup.sh draws its progress bar from (lib/progress.sh).
 
 PRJ_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN_NAME="llm-proxy"
@@ -21,6 +22,8 @@ START_SECONDS=$SECONDS
 source "$PRJ_ROOT/scripts/lib/ui.sh"
 # shellcheck source=lib/toolchain.sh
 source "$PRJ_ROOT/scripts/lib/toolchain.sh"
+# shellcheck source=lib/progress.sh
+source "$PRJ_ROOT/scripts/lib/progress.sh"
 
 cd "$PRJ_ROOT"
 
@@ -46,6 +49,7 @@ fi
 
 # --- Versioning (from git tags) ----------------------------------------------
 ui_info "Retrieving version from Git tags..."
+progress_mark 2 "Reading the version"
 # Release tags are pushed by GitHub Actions a few seconds after a merge, so a
 # deploy that pulls straight away can miss the new tag: fetch tags first. Best
 # effort and non-interactive — an offline build keeps the tags it already has.
@@ -62,6 +66,7 @@ if [[ "${BUILD_SKIP_TAG_FETCH:-0}" != 1 ]]; then
   if [[ "$(git rev-parse HEAD 2>/dev/null)" == "$(git rev-parse -q --verify refs/remotes/origin/main 2>/dev/null)" ]] \
     && ! git describe --tags --exact-match --match 'v[0-9]*' >/dev/null 2>&1; then
     ui_info "Waiting for this merge's release tag..."
+    progress_mark 4 "Waiting for this version's release tag"
     for _ in 1 2 3 4 5 6; do
       sleep 5
       fetch_tags || break
@@ -80,7 +85,8 @@ ui_ok "Version ${VERSION} (commit ${COMMIT})"
 
 # --- Frontend build ----------------------------------------------------------
 ui_info "Building frontend assets..."
-if (cd frontend && npm install && npm run build); then
+if (cd frontend && progress_mark 8 "Fetching the interface's packages" && npm install \
+  && progress_mark 18 "Building the interface" && npm run build); then
   ui_ok "Frontend generated successfully."
 else
   ui_die "Frontend build failed!"
@@ -88,6 +94,7 @@ fi
 
 # --- Backend compilation -----------------------------------------------------
 ui_info "Compiling backend binary..."
+progress_mark 58 "Compiling the service"
 
 # Locate go even when PATH comes from a non-bash login environment (e.g. the
 # user's go lives in their zsh .zshrc, invisible to `bash -l`).
@@ -111,6 +118,7 @@ fi
 # The privileged helper (ADR-0034) is a separate binary of the same module, built with every build so an installed helper never lags the
 # service it answers. It is installed only by the operator (setup.sh --helper, scripts/install-helper.sh); building it changes nothing.
 HELPER_NAME="llm-proxy-helper"
+progress_mark 92 "Compiling the helper"
 if go build -o "./${HELPER_NAME}" "./cmd/${HELPER_NAME}"; then
   ui_ok "Helper binary created at backend/${HELPER_NAME}"
 else
