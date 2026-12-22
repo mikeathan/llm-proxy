@@ -281,21 +281,30 @@ try{${rtc('P')}}catch{}
   }
 
   // A middle press, or the browser's menu, opens a link in a tab whose address the widget wrote. The browser refuses its first load, not a reload of it.
-  test('a press that would open a link in a tab does nothing, whatever the widget does with the event', async ({ page }) => {
-    await openGauge(page, `<a id="go" href="${base}/x" target="_blank">Press</a><input id="field"><pre id="r"></pre><script>const r={};
-for(const t of ['auxclick','click','contextmenu']){window.addEventListener(t,(e)=>{r[t+(e.ctrlKey?'+ctrl':'')+(e.target.id==='field'?' field':'')]=e.defaultPrevented;document.getElementById('r').textContent=JSON.stringify(r);e.stopImmediatePropagation()},true)}</script>`)
+  // The guards share the page with the widget, which may replace what they would call.
+  const tampering: Record<string, string> = {
+    'nothing': '',
+    'preventDefault': `Event.prototype.preventDefault=()=>{};`,
+    'what a press says of itself': `for(const k of ['ctrlKey','metaKey','shiftKey','altKey'])Object.defineProperty(MouseEvent.prototype,k,{get:()=>false});Element.prototype.closest=()=>document.createElement('input');Reflect.apply=()=>{};`,
+    'the string and pattern methods': `for(const f of [()=>{String.prototype.replace=function(){return ''+this}},()=>{RegExp.prototype.exec=()=>null},()=>{RegExp.prototype[Symbol.replace]=(s)=>s},()=>{RegExp.prototype.test=()=>false}])try{f()}catch{};`,
+    'the document, by opening it again': `try{document.open();document.write('<p>x</p>');document.close()}catch{};`,
+  }
+  for (const [what, first] of Object.entries(tampering)) test(`a press that would open a link in a tab does nothing, with ${what} replaced`, async ({ page }) => {
+    await openGauge(page, `<a id="go" href="${base}/x" target="_blank">Press</a><input id="field"><pre id="r"></pre><script>const r={},said=Object.getOwnPropertyDescriptor(Event.prototype,'defaultPrevented').get,held=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'ctrlKey').get;${first}
+for(const t of ['auxclick','click','contextmenu','dragstart']){window.addEventListener(t,(e)=>{r[t+(held.call(e)?'+ctrl':'')+(e.target.id==='field'?' field':'')]=said.call(e);document.getElementById('r').textContent=JSON.stringify(r);e.stopImmediatePropagation()},true)}</script>`)
     const frame = inFrame(page)
     await frame.locator('#go').click({ button: 'middle' })
     await frame.locator('#go').click({ modifiers: ['Control'] })
     await frame.locator('#go').click({ button: 'right' })
+    await frame.locator('#go').evaluate((el) => el.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })))
     await frame.locator('#field').click({ button: 'right' })
     await expect(frame.locator('#r')).toContainText('field')
-    expect(JSON.parse((await frame.locator('#r').textContent())!)).toEqual({ 'auxclick': true, 'click+ctrl': true, 'contextmenu': true, 'auxclick field': true, 'contextmenu field': false })
+    expect(JSON.parse((await frame.locator('#r').textContent())!)).toEqual({ 'auxclick': true, 'click+ctrl': true, 'contextmenu': true, 'dragstart': true, 'auxclick field': true, 'contextmenu field': false })
   })
 
-  test('a widget cannot fill a page of its own inside itself, however it writes one', async ({ page }) => {
+  for (const [what, first] of Object.entries(tampering)) test(`a widget cannot fill a page of its own inside itself, with ${what} replaced`, async ({ page }) => {
     await openGauge(page, `<iframe srcdoc="<p>nested</p>"></iframe><div id="at"></div><p id="done">no</p><script>
-const at=document.getElementById('at'),inner='<p>nested</p>',tag='<iframe srcdoc="'+inner+'"></iframe>',add=(n)=>at.append(n),t=(f)=>{try{f()}catch{}};
+${first}const at=document.getElementById('at'),inner='<p>nested</p>',tag='<iframe srcdoc="'+inner+'"></iframe>',add=(n)=>at.append(n),t=(f)=>{try{f()}catch{}};
 t(()=>{const f=document.createElement('iframe');f.srcdoc=inner;add(f)});t(()=>{const f=document.createElement('iframe');f.setAttribute('srcdoc',inner);add(f)});
 t(()=>{const f=document.createElement('iframe');f.setAttributeNS(null,'srcdoc',inner);add(f)});t(()=>{const a=document.createAttribute('srcdoc');a.value=inner;const f=document.createElement('iframe');f.setAttributeNode(a);add(f)});
 t(()=>{const f=document.createElement('iframe');f.setAttribute('srcdoc','');f.getAttributeNode('srcdoc').value=inner;add(f)});t(()=>{const f=document.createElement('iframe');f.setAttribute('srcdoc','');f.getAttributeNode('srcdoc').textContent=inner;add(f)});

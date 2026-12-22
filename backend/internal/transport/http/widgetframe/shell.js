@@ -18,15 +18,42 @@
     })
   }
 
-  // A middle press opens a link in a tab of its own, sandbox or not, and so does the browser's menu for one: a tab whose address a widget wrote, which may
-  // hold a reading. Neither does anything here. These run first (on the window, before the widget has a script) and ask about the press and not about the
-  // link, which a widget can keep out of sight in a closed shadow tree. The menu stays on a field, for pasting.
-  const refuse = (e) => e.preventDefault()
+  // The widget runs in this same page, so whatever the guards here look up later it could have replaced: what they use is taken now, and called through
+  // apply. The filter above calls string and pattern methods, which look up others in turn, so those two are frozen. Opening the document again would take
+  // every listener off the window, so that is gone too.
+  const apply = Reflect.apply
+  const getter = (of, name) => Object.getOwnPropertyDescriptor(of.prototype, name).get
+  const prevent = Event.prototype.preventDefault
+  const closest = Element.prototype.closest
+  const target = getter(Event, 'target')
+  const ctrl = getter(MouseEvent, 'ctrlKey')
+  const meta = getter(MouseEvent, 'metaKey')
+  const shift = getter(MouseEvent, 'shiftKey')
+  const alt = getter(MouseEvent, 'altKey')
+  Object.freeze(String.prototype)
+  Object.freeze(RegExp.prototype)
+  for (const name of ['open', 'write', 'writeln']) {
+    Object.defineProperty(Document.prototype, name, { value: undefined, writable: false, configurable: false })
+  }
+
+  // A middle press opens a link in a tab of its own, sandbox or not, and so does the browser's menu for one, or a link dragged out of the frame: a tab whose
+  // address a widget wrote, which may hold a reading. None does anything here. These run first (on the window, before the widget has a script) and ask about
+  // the press and not about the link, which a widget can keep out of sight in a closed shadow tree. The menu stays on a field, for pasting.
+  const refuse = (e) => { apply(prevent, e, []) }
   window.addEventListener('auxclick', refuse, true)
-  window.addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) refuse(e) }, true)
+  window.addEventListener('dragstart', refuse, true)
+  window.addEventListener('click', (e) => {
+    if (apply(ctrl, e, []) || apply(meta, e, []) || apply(shift, e, []) || apply(alt, e, [])) refuse(e)
+  }, true)
   window.addEventListener('contextmenu', (e) => {
-    const field = e.target instanceof Element && e.target.closest('input, textarea')
-    if (!field || field.closest('a, area')) refuse(e)
+    let field = null
+    try {
+      field = apply(closest, apply(target, e, []), ['input, textarea'])
+      if (field && apply(closest, field, ['a, area'])) field = null
+    } catch {
+      field = null
+    }
+    if (!field) refuse(e)
   }, true)
 
   const page = window.parent

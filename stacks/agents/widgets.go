@@ -466,7 +466,7 @@ func withReadings(p panels.Panel, b widgetBody, id string) panels.Panel {
 		p.Manual = false
 	}
 	p.Widget, p.Pieces = id, b.Readings
-	if b.Every != 0 {
+	if b.Every != 0 && len(b.Readings) > 0 { // checked with the readings; without any there is nothing to repeat
 		p.Every = b.Every
 	}
 	return p.Normalize()

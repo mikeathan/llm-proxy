@@ -29,8 +29,9 @@ be hostile. A Content-Security-Policy stops its requests but not the lookup of a
    (`services/agents/widgetProbe.ts`): an empty page with the header makes one request and one navigation, and so does the same page without it. Only "both refused with it, both made without"
    lets a value in. A blocked, signed-out or slow page is not proof, and gives nothing. Elsewhere the widget runs, each reading is `missing`, and the card says why.
 6. **No press opens a tab, and no page is nested.** Found while testing this: a middle press on a widget's link opened a tab with the value in its address; the browser refused the first load, and
-   a reload looked the host up. The shell refuses such presses before the widget has a script, and a Trusted Types policy, which every string passes before it is markup, lets no nested page
-   through, where those listeners would not reach.
+   a reload looked the host up. The shell refuses such presses, those with a modifier key and native dragging before the widget has a script, and a Trusted Types policy, which every string passes before it is markup, lets no nested page
+   through, where those listeners would not reach. The widget shares the page with these guards, so they take what they call before it runs, the string and pattern methods the policy
+   uses are frozen, and a widget cannot open its document again, which would drop every listener.
 
 This amends ADR-0159, Decision 2 (no data in) and 5 (every widget save is an ordinary write). The rest of it stands.
 
@@ -46,7 +47,8 @@ This amends ADR-0159, Decision 2 (no data in) and 5 (every widget save is an ord
 - The probe costs two small page loads (about 25 ms) once a page load, and only when a widget with readings is on screen.
 - **What is left:** a widget can show a value on the screen, wrongly or in a misleading way, and its owner can copy an address out of it by hand. What the owner types goes no further than the values do.
 - An owner who changes a source's read changes what the widget is given under the same name, as for any panel.
-- Removing the header, the Trusted Types directives or the probe's control page undoes this decision. So does a message that lets a widget name a call.
+- `document.write` and native dragging do not work in a widget; the builder is told.
+- Removing the header, the Trusted Types directives or the probe's control page undoes this decision, as does a guard in the shell that looks something up when it runs. So does a message that lets a widget name a call.
 
 ## Links
 - `stacks/agents/widgets.go` (`aimReadings`, `storeWidget`), `stacks/agents/panels/panels.go` (`validateWidget`), `backend/internal/core/widgetsource/widgetsource.go`, `backend/internal/transport/http/widgetframe.go`,

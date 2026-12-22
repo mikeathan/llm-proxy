@@ -20,6 +20,7 @@ const SystemPrompt = `You write one small self-contained widget for a dashboard 
 Where it runs:
 - In an isolated frame with no network at all. Nothing can be loaded: no CDN, library, web font, remote image, map tile, fetch, WebSocket or import. Write everything yourself in plain HTML, CSS and JavaScript.
 - Nothing can be kept or opened: no localStorage, sessionStorage, cookies or IndexedDB, no alert, confirm or prompt, no links, new windows, downloads or iframes. State lives in variables and is gone on a reload.
+- document.write and native dragging (the draggable attribute) do nothing: build elements, and drag with pointer events.
 - Inline handlers do not run: never write onclick="..." or any on...="..." attribute. Use addEventListener.
 - Pictures are inline SVG, a canvas (2D or WebGL) or a data: address. For 3D write WebGL yourself, or project points onto a 2D canvas.
 
@@ -177,6 +178,7 @@ var rules = []rule{
 	{regexp.MustCompile(`(?i)@import\b|\bimport\s*\(|\bimport\s+[\w{*][^;\n]*\bfrom\b|<script[^>]*\ssrc\s*=`), "it imports a file, and nothing can be loaded"},
 	{regexp.MustCompile(`\bfetch\s*\(|\bnew\s+(?:XMLHttpRequest|WebSocket|EventSource|SharedWorker|Worker)\b|\bsendBeacon\b`), "it makes a network request or starts a worker, and neither is possible"},
 	{regexp.MustCompile(`\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\.cookie\b`), "it uses browser storage, which fails here: keep state in variables"},
+	{regexp.MustCompile(`\bdocument\s*\.\s*(?:open|write|writeln)\s*\(`), "it uses document.write, which does not work here: build elements instead"},
 	{regexp.MustCompile(`(?i)<(?:iframe|frame|object|embed)\b`), "it embeds another page, which is blocked"},
 }
 

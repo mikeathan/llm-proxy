@@ -68,7 +68,10 @@ func TestProposeWidget_StartsABuildFromTheRequestAloneAndSavesNothing(t *testing
 
 func TestWidgetSave_MakesAPanelWhoseCodeIsReadByItsId(t *testing.T) {
 	s, _, fs := startedWithWidget(t)
-	p := saveWidget(t, s, `{"build":"b1","title":"Calculator"}`)
+	p := saveWidget(t, s, `{"build":"b1","title":"Calculator","every":1}`)
+	if p["every"] != float64(60) {
+		t.Errorf("a period nobody checked was saved: %v", p)
+	}
 	if p["id"] != "calculator" || p["widget"] != widgetID(calcCode) || p["manual"] != true || len(p["pieces"].([]any)) != 0 {
 		t.Fatalf("panel = %v", p)
 	}

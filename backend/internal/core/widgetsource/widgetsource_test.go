@@ -25,6 +25,7 @@ func TestProblem(t *testing.T) {
 		"a module import":          {"<script>import { a } from './a.js'\n</script>", "imports"},
 		"a fetch":                  {`<script>fetch('/x')</script>`, "network"},
 		"storage":                  {`<script>localStorage.setItem('a',1)</script>`, "storage"},
+		"document.write":           {`<script>document.write("<b>1</b>")</script>`, "build elements"},
 		"a frame":                  {`<iframe srcdoc="x"></iframe>`, "another page"},
 	}
 	for name, c := range cases {
