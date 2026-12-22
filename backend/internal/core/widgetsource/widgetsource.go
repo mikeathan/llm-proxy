@@ -6,7 +6,6 @@ package widgetsource
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
 )
 
@@ -155,7 +154,7 @@ func (a Ask) Prompt() (system, user string) {
 	return SystemPrompt, b.String()
 }
 
-// Repair asks for the widget again after a check found a problem with it. The code a change started from is left out: the last reply holds the whole widget
+// Repair asks for the widget again after a check found a problem with it (Doubt.Quoted, so it is told the lines). The code a change started from is left out: the last reply holds the whole widget
 // with the change in it, and the three together would not fit a small window.
 func (a Ask) Repair(code, problem string) (system, user string) {
 	first := fmt.Sprintf("The widget: %s\n", a.Request)
@@ -165,47 +164,4 @@ func (a Ask) Repair(code, problem string) (system, user string) {
 	first += readingsText(a.Readings)
 	return SystemPrompt, fmt.Sprintf("%s\nYour last reply will not work: %s.\n\nYour last reply:\n```html\n%s\n```\n\nWrite the whole widget again without that, in one fenced code block marked html, and nothing after it.",
 		first, problem, strings.TrimRight(code, "\n"))
-}
-
-// ignoresReadings is the problem of a widget that was given readings and never looks at them.
-const ignoresReadings = `it never uses its readings: listen for the "readings" event on window`
-
-// Problem says why this widget would not work as written, for the builder's second try, or "" when nothing was found.
-func (a Ask) Problem(code string) string {
-	found := Problem(code)
-	if len(a.Readings) == 0 || strings.Contains(code, "readings") {
-		return found
-	}
-	if found == "" {
-		return ignoresReadings
-	}
-	return found + "; and " + ignoresReadings
-}
-
-type rule struct {
-	pattern *regexp.Regexp
-	problem string
-}
-
-// rules are the things that cannot work in the frame and that a model writes anyway. They are read as text, so a string in the script can trip one; that
-// costs a second ask and never a refusal.
-var rules = []rule{
-	{regexp.MustCompile(`(?i)<[a-z][^<>]*\son[a-z]+\s*=\s*["']`), "it uses an inline on...= handler, which does not run: use addEventListener"},
-	{regexp.MustCompile(`(?i)(?:\b(?:src|href|action|poster)\s*=\s*["']?\s*|url\(\s*["']?\s*)(?:https?:)?//`), "it loads or links to an address on the internet, and there is no network"},
-	{regexp.MustCompile(`(?i)@import\b|\bimport\s*\(|\bimport\s+[\w{*][^;\n]*\bfrom\b|<script[^>]*\ssrc\s*=`), "it imports a file, and nothing can be loaded"},
-	{regexp.MustCompile(`\bfetch\s*\(|\bnew\s+(?:XMLHttpRequest|WebSocket|EventSource|SharedWorker|Worker)\b|\bsendBeacon\b`), "it makes a network request or starts a worker, and neither is possible"},
-	{regexp.MustCompile(`\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\.cookie\b`), "it uses browser storage, which fails here: keep state in variables, or in widgetMemory if you were told of it"},
-	{regexp.MustCompile(`\bdocument\s*\.\s*(?:open|write|writeln)\s*\(`), "it uses document.write, which does not work here: build elements instead"},
-	{regexp.MustCompile(`(?i)<(?:iframe|frame|object|embed)\b`), "it embeds another page, which is blocked"},
-}
-
-// Problem says why a widget would not work as written, for the builder's second try, or "" when nothing was found.
-func Problem(code string) string {
-	var found []string
-	for _, r := range rules {
-		if r.pattern.MatchString(code) {
-			found = append(found, r.problem)
-		}
-	}
-	return strings.Join(found, "; and ")
 }

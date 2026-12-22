@@ -67,6 +67,25 @@ func TestWidget_AReplyThatWouldNotWorkIsAskedAgainOnce(t *testing.T) {
 	}
 }
 
+// Build d2778ecf94c113a492f49b67 lost 90 seconds and carried a warning over a comment.
+func TestWidget_ACommentCostsNoSecondTry(t *testing.T) {
+	code := "<script>\n// Since we can't use localStorage, we just update the internal state\nlet a = 1\n</script>"
+	var sent []string
+	s, id := startWidget(t, replies(&sent, fenced(code)), Request{Text: "a globe"})
+	if v := waitFor(t, s, id, StateReady); v.Detail != "" || len(sent) != 1 {
+		t.Errorf("view = %+v after %d asks", v, len(sent))
+	}
+}
+
+func TestWidget_TheSecondTryIsShownTheLine(t *testing.T) {
+	var sent []string
+	s, id := startWidget(t, replies(&sent, fenced("<script>\nlocalStorage.a = 1\n</script>"), fenced(goodWidget)), Request{Text: "a list"})
+	waitFor(t, s, id, StateReady)
+	if len(sent) != 2 || !strings.Contains(sent[1], "line 2: localStorage.a = 1") {
+		t.Errorf("asks = %q", sent)
+	}
+}
+
 func TestWidget_Failures(t *testing.T) {
 	cases := map[string]struct {
 		replies []string

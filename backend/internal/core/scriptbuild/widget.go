@@ -31,36 +31,36 @@ func (s *Service) composeWidget(ctx context.Context, b *build) (View, Failure) {
 		}
 		parsed := scriptsource.ParseMarkupReply(text)
 		problem := widgetProblem(ask, parsed)
-		s.trace("widget build reply", "try", strconv.Itoa(try), "kind", string(parsed.Kind), "reply_bytes", strconv.Itoa(len(text)), "problem", problem, "head", head(text, traceHead))
+		s.trace("widget build reply", "try", strconv.Itoa(try), "kind", string(parsed.Kind), "reply_bytes", strconv.Itoa(len(text)), "problem", problem.Words, "head", head(text, traceHead))
 		switch {
 		case parsed.Kind == scriptsource.ReplyCannot:
 			return keptWidget(ctx, kept, View{Reason: cleanReason(parsed.Reason)}, FailureCannot)
-		case parsed.Kind == scriptsource.ReplyCode && problem == "":
+		case parsed.Kind == scriptsource.ReplyCode && problem.Words == "":
 			return View{Code: parsed.Code}, ""
-		case parsed.Kind == scriptsource.ReplyCode && problem != widgetTooLarge:
-			kept = View{Code: parsed.Code, Detail: widgetMayFail + problem + "."}
+		case parsed.Kind == scriptsource.ReplyCode && problem.Words != widgetTooLarge:
+			kept = View{Code: parsed.Code, Detail: widgetMayFail + problem.Words + "."}
 		}
 		if try == maxTries || ctx.Err() != nil {
 			return keptWidget(ctx, kept, View{}, FailureNoScript)
 		}
 		s.setTry(b, try+1)
 		if parsed.Kind == scriptsource.ReplyCode {
-			system, user = ask.Repair(parsed.Code, problem)
+			system, user = ask.Repair(parsed.Code, problem.Quoted)
 		} else {
 			user += "\n\n" + reaskWidgetForm
 		}
 	}
 }
 
-// widgetProblem is what the static check has against a reply's widget; "" for none, and for a reply that holds no widget.
-func widgetProblem(ask widgetsource.Ask, parsed scriptsource.Parsed) string {
+// widgetProblem is what the static check has against a reply's widget; empty for none, and for a reply that holds no widget.
+func widgetProblem(ask widgetsource.Ask, parsed scriptsource.Parsed) widgetsource.Doubt {
 	switch {
 	case parsed.Kind != scriptsource.ReplyCode:
-		return ""
+		return widgetsource.Doubt{}
 	case len(parsed.Code) > widgetsource.MaxCodeBytes:
-		return widgetTooLarge
+		return widgetsource.Doubt{Words: widgetTooLarge, Quoted: widgetTooLarge}
 	}
-	return ask.Problem(parsed.Code)
+	return ask.Check(parsed.Code)
 }
 
 func askFailure(err error) Failure {
