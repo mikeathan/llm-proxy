@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -82,6 +83,27 @@ func TestWidgetSave_MakesAPanelWhoseCodeIsReadByItsId(t *testing.T) {
 	}
 	if _, out := call(t, s, http.MethodGet, RoutePanels, ""); strings.Contains(jsonText(out), "button") {
 		t.Errorf("the panels list carries no code: %v", out)
+	}
+}
+
+// The screens walk every panel's pieces, and a null there ends the page: a settings file may leave them out.
+func TestPanelsList_AWidgetSavedWithoutPiecesListsNone(t *testing.T) {
+	s, h, _ := startedWithWidget(t)
+	saveWidget(t, s, `{"build":"b1","title":"Calculator"}`)
+	h.mu.Lock()
+	changed := false
+	for k, raw := range h.settings {
+		next := bytes.ReplaceAll(raw, []byte(`"pieces":[]`), []byte(`"pieces":null`))
+		changed = changed || !bytes.Equal(next, raw)
+		h.settings[k] = next
+	}
+	h.mu.Unlock()
+	if !changed {
+		t.Fatal("the saved panel has no empty pieces to leave out")
+	}
+	_, out := call(t, s, http.MethodGet, RoutePanels, "")
+	if pieces, ok := out["panels"].([]any)[0].(map[string]any)["pieces"].([]any); !ok || len(pieces) != 0 {
+		t.Errorf("panels = %v, want pieces []", out["panels"])
 	}
 }
 

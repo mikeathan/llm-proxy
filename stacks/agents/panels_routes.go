@@ -188,9 +188,12 @@ func (s *Stack) panelsList(ctx context.Context, t *toolsState, _ stacksdk.Reques
 			choices = append(choices, toolChoice{Name: tl.Name, Title: tl.Title, Source: tl.Source, Description: tl.Description, Schema: tl.Schema})
 		}
 	}
-	list := set.Panels
-	if list == nil {
-		list = []panels.Panel{}
+	// The screens walk every panel's pieces, so a panel saved without any (a widget, or a hand-edited settings file) says [] and not null.
+	list := append([]panels.Panel{}, set.Panels...)
+	for i := range list {
+		if list[i].Pieces == nil {
+			list[i].Pieces = []panels.Piece{}
+		}
 	}
 	return ok(map[string]any{"enabled": !set.PanelsOff, "panels": list, "tools": choices})
 }
