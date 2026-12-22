@@ -117,7 +117,7 @@ const submit = () => {
               <input :id="id" v-model.number="modelForm.port" type="number" class="form-control font-mono tabular-nums" />
             </template>
           </FormField>
-          <FormField label="Custom arguments" hint="Added to the default arguments for this model.">
+          <FormField label="Custom arguments" hint="Used instead of the default arguments, so include everything this model needs.">
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="modelForm.args" :aria-describedby="describedBy" type="text" class="form-control font-mono" placeholder="--ctx-size 8192 --gpu-layers 32" spellcheck="false" />
             </template>
@@ -181,7 +181,7 @@ const submit = () => {
               <input :id="id" v-model.number="editingModel.port" type="number" class="form-control font-mono tabular-nums" />
             </template>
           </FormField>
-          <FormField label="Custom arguments" hint="Added to the default arguments for this model.">
+          <FormField label="Custom arguments" hint="Used instead of the default arguments, so include everything this model needs.">
             <template #default="{ id, describedBy }">
               <input :id="id" v-model="editingArgsStr" :aria-describedby="describedBy" type="text" class="form-control font-mono" placeholder="--ctx-size 8192 --gpu-layers 32" spellcheck="false" />
             </template>
