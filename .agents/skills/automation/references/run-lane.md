@@ -41,9 +41,9 @@ progress.
 ### Pitfall: never hold a lane slot without a deferred release
 
 An interactive claim's returned ctx derives from the **caller's** ctx (never the lane
-root) — otherwise `/assistant/cancel` stops reaching the run. Every path between a
-successful claim and the chat turn (`chat.Service.Run`) must `defer release()`; a granted slot without a
-release stalls the whole lane. The preempted job's goroutine is joined before its slot
+root) — otherwise `/assistant/cancel` stops reaching the run. `chat.Service` makes the claim: `Run` defers the
+release, and `Lease` hands it to its caller, who must call it when the work is done. A granted slot without a release
+stalls the whole lane. The preempted job's goroutine is joined before its slot
 is handed to the claimant, so the chat never overlaps the unwinding automation.
 
 ### Model residency gate (external /v1 callers)

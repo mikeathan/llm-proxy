@@ -36,7 +36,7 @@ Inbound messages are handled by `WebhookHandler` (`POST /api/v1/webhooks/{connec
 **Routing:**
 - The connector must have `workspace_id` in `cfg.Settings`.
 - Messages are appended to the latest session for that workspace.
-- The message triggers an agent run (`RunWithCancel` → `runAgentReply`); the run's `session_*` lifecycle events are published to the workspace EventBus on the assistant channel. There is no `inbound_message` event type.
+- The message triggers an agent run (`runAgentReply` → `chat.Service.Run`); the run's `session_*` lifecycle events are published to the workspace EventBus on the assistant channel. There is no `inbound_message` event type.
 
 ---
 

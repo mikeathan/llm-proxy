@@ -7,7 +7,7 @@ Reference for the [`lifecycle-events`](../SKILL.md) skill, loaded on demand. You
 When a Telegram (or other connector) webhook triggers the agent, the flow is:
 
 1. Webhook receives message → `handleAgentMessage` persists it to disk, then returns immediately (200 OK to Telegram)
-2. Agent runs in a background goroutine via `RunWithCancel` (same helper used by the HTTP chat handler)
+2. Agent runs in a background goroutine via `chat.Service.Run` (the same call the HTTP chat handler makes)
 3. Lifecycle events (`session_started`, `session_progress`, `session_completed`) are published to the workspace EventBus
 4. Frontend SSE receives them → sidebar shows `running: true`, auto-selects the new session
 5. When the agent finishes, `replyToChat` sends the reply via the connector's `Send()` method (the canonical reply path)
