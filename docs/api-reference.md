@@ -67,6 +67,8 @@ webhook path are not affected.
   widget runs in, may be framed by the UI and has a closed policy of its own (`sandbox allow-scripts; default-src 'none'`, and `Connection-Allowlist: ()`; ADR-0159).
   `GET /admin/api/widgets/probe` is an empty page the UI may frame, with that last header, or without it for `?open`: the UI tries both before it gives a widget a reading (ADR-0160).
   `POST /admin/api/widgets/allow` `{id, widget}` takes the passphrase and stores nothing: the owner lets that widget have its readings in a browser that failed the check.
+  `POST /admin/api/widgets/change` `{build, change | error: {name, line}, readings}` starts a new build from a draft that is not saved, and answers its id.
+  `GET /admin/api/panels/data?id=…&pick=1,0` reads a panel with an option of each of its lists, by place; a value is never taken (ADR-0162).
 - The workspace live stream no longer sends `Access-Control-Allow-Origin: *`; `POST /admin/api/runtime/processes/{pid}/stop`
   only stops a model server the Models page lists (`403` otherwise).
 

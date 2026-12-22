@@ -76,7 +76,7 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
   `frontend/e2e/scripts-change.visual.spec.ts` (layout asserts, no baseline images; run with `SCREENSHOTS=1` to get the pictures). The Scripts row keeps three buttons and a ⋯ menu
   (Switch off/on, Rename, Remove). "Change it" stages its message through `stageDraft` (the workspace view is kept alive, so the chat watches it); the card takes the
   preselection only if it was offered after the choice, and only the first such card.
-- **(4) Widgets: the owner asked for (b) on 2026-12-22 and it is built, with no data in the frame (ADR-0159).** (a), typed inputs for a script's panel, is still open. The plan as it was: The owner asked (2026-12-20) for a script's result to sit in a card "with inputs or any
+- **(4) Widgets: the owner asked for (b) on 2026-12-22 and it is built, with no data in the frame (ADR-0159).** (a), typed inputs for a script's panel, was built later that day as lists to pick from, with no typed value (ADR-0162). The plan as it was: The owner asked (2026-12-20) for a script's result to sit in a card "with inputs or any
   components for rendering depending on the request". Rung 4 is "not approved" in `feature-builder-plugins.md` until the owner picks.
   - **(a) Typed inputs and components, no model-written browser code (recommended).**
     1. ADR-0097 amendment: new piece kinds (gauge, progress, bar/line, key-value grid, badge) and an `inputs` list on a panel (select, number, toggle, text, date range) that a
@@ -91,7 +91,7 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
     `postMessage` only (the admin CSP's `script-src 'self'` blocks a `srcdoc` frame), an I.5 review and its own ADR. Riskiest; hold until (a) has run for a while.
   - **Also open, smaller:** "Recently removed" shows a script's id, not its title; the movies read's units look swapped; deploy and the root sandbox checks (items 0 to 2 above).
 
-## Added 2026-12-22: the Scripts tab, widgets and the capability panel (branch `feature/scripts-page-and-widgets`, pushed, one pull request: #509, not merged)
+## Added 2026-12-22: the Scripts tab, widgets and the capability panel (branch `feature/scripts-page-and-widgets`, merged as #509 and deployed 2026-12-22)
 
 - **Built:** scripts newest first with select, select all, remove several and one Undo; widgets (ADR-0159). Unit, `-race` (`stacks/agents`, `scriptbuild`, `stackport`, `transport/http`), complexity, harness and browser specs were run.
   The frame was also run once from the real binary, signed in, on a throwaway data folder, with a widget put there by hand.
@@ -99,12 +99,24 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
   (ADR-0101 amendment, `capabilities/ideas.go`, `CapabilitySheet.vue`). The full visual suite has one failure, `activity.visual.spec.ts` on mobile, which also fails on a clean `main`.
 - **Not run:** a widget built by a real model (how good the code is on the local models is unmeasured); Safari; 3D (WebGL) in Firefox; the browser specs in Firefox (there the real binary was run by script: the check, allowing a widget, its readings, Stop, and presses on links); `scripts/check-sandbox-under-unit.sh` (needs root; the script runner itself did not change).
 - **Left, in order:**
-  1. Owner: merge #509. ADR-0159 and ADR-0160 were accepted on 2026-12-22.
+  1. Done: #509 is merged and deployed. ADR-0159 and ADR-0160 were accepted on 2026-12-22.
   2. After a deploy, "Build a widget: a calculator" and "a rotating 3D globe" with the usual model; write what came out in `docs/learnings/admin-ui.md`. First file if the code is weak: `backend/internal/core/widgetsource/widgetsource.go`.
   3. Widgets with readings are built (ADR-0160, same branch). After the deploy, try the "Live gauge" idea (this computer's memory and CPU use) with the usual model; in Firefox press
      *Allow my readings in this browser* on its card once it is saved. This computer's reading has no temperature: that needs a connected source. Weak
      code: `readingsText` in `backend/internal/core/widgetsource/widgetsource.go`. Wrong calls: `propose_widget`'s `readings` in `stacks/agents/widgets.go`.
   4. Not planned: buttons inside a widget; maps (pictures would have to come from the server).
+
+## Added 2026-12-22, later: drafts that can be changed, lists, and model swaps (branch `feature/widget-drafts-inputs-and-model-swaps`, one pull request)
+
+- **Built, one commit each:** a widget run told how to read live values; background model calls that stand back while the owner uses a local model (ADR-0071 amendment); a widget too large
+  for the window refused at once; a draft changed or fixed from its card; sample values; full screen; a widget that remembers (ADR-0161); lists to pick from on panels and on scripts over MCP
+  calls (ADR-0162), which is item (4)(a) above in a bounded form: options approved at the save, no typed value.
+- **Not run:** a real model against any of the new wording (`widgetsource`, `propose_panel`, `propose_script_source`); Safari; `sudo scripts/check-sandbox-under-unit.sh` (needs root; the runner did not change).
+- **Left, in order:**
+  1. Owner: review and merge; accept or refuse ADR-0161 and ADR-0162. ADR-0152, 0153 and 0155 to 0158 are still `proposed` too.
+  2. After a deploy, with the usual model: "a live gauge of this computer's memory"; change that draft once; "humidity with a list to pick the room". Write what came out in `docs/learnings/`.
+  3. A widget over about 20 KB cannot be changed on a 16k window: it is refused in words. Changing part of a widget would need the model to answer with edits, which is not designed.
+  4. While a background Newsroom call waits for its turn, *check now* queues behind it (`stacks/newsroom`, `withOwnerWaiting`).
 
 ## Traps
 
