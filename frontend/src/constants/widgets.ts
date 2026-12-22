@@ -50,6 +50,8 @@ export const WIDGET_DRAFT_READS = 'Once added, these calls are made on their own
 export const WIDGET_SAMPLE = 'These are sample values made up by this page, not yours.'
 export const WIDGET_SAMPLE_NEXT = 'Other sample values'
 export const WIDGET_SAMPLE_SHOW = 'Show sample values'
+export const WIDGET_FULL = 'Full screen'
+export const WIDGET_FULL_LEAVE = 'Leave full screen'
 export const WIDGET_TRY_READINGS = 'Try it with my readings'
 export const WIDGET_TRY_READINGS_AGAIN = 'Read them again'
 export const widgetReadingProblem = (title: string, problem: string) => `${title}: ${problem}`

@@ -2,11 +2,12 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { API_ENDPOINTS } from "../../constants/api"
-import { WIDGET_LEFT, WIDGET_LOADING, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD, widgetProblem } from "../../constants/widgets"
+import { WIDGET_FULL, WIDGET_FULL_LEAVE, WIDGET_LEFT, WIDGET_LOADING, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_CHIP, WIDGET_UNCHECKED, WIDGET_WITHHELD, widgetProblem } from "../../constants/widgets"
 import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
 import { frameVerdict } from "../../services/agents/widgetProbe"
 import type { PieceView } from "../../types/panels"
 import type { FrameVerdict, WidgetFault } from "../../types/widgets"
+import { useFullScreen } from "../../composables/ui/useFullScreen"
 import { useTheme } from "../../composables/ui/useTheme"
 
 // Runs one widget (ADR-0159). The code was written by a model, so it never touches this page: it runs in the server's frame page, whose headers give it no
@@ -34,6 +35,10 @@ let told = false
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const shown = computed(() => height.value > 0)
+const root = ref<HTMLElement | null>(null)
+const stage = ref<HTMLElement | null>(null)
+const { possible, full, width, scale, enter, leave } = useFullScreen(root, stage, height)
+const boxStyle = computed(() => (full.value ? { width: `${width.value * scale.value}px`, height: `${height.value * scale.value}px` } : {}))
 const frameStyle = computed(() => ({
   height: `${shown.value ? height.value : WIDGET_START_HEIGHT}px`,
   ...(full.value ? { width: `${width.value}px`, transform: `scale(${scale.value})`, transformOrigin: "0 0" } : {}),
@@ -100,7 +105,7 @@ function again() {
 watch(() => props.code, again)
 watch([() => props.readings, () => props.sample], () => { give(); void check() }, { immediate: true })
 watch([verdict, gives], give)
-watch(current, () => { if (told && frame.value) send({ type: "widget-theme", theme: theme() }) }, { flush: "post" })
+watch([current, full], () => { if (told && frame.value) send({ type: "widget-theme", theme: theme() }) }, { flush: "post" })
 onMounted(() => {
   window.addEventListener("message", onMessage)
   start()
@@ -116,17 +121,26 @@ defineExpose({ restart: again })
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-2" data-test="widget-frame">
+  <div ref="root" :class="['flex min-w-0 flex-col gap-2', full ? 'bg-canvas p-3' : '']" data-test="widget-frame">
+    <div v-if="full" class="flex items-center gap-2">
+      <span class="min-w-0 flex-1 truncate text-[length:var(--text-small)] text-muted">{{ title }} · {{ WIDGET_CHIP }}</span>
+      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="widget-full-leave" @click="leave">{{ WIDGET_FULL_LEAVE }}</BaseButton>
+    </div>
     <div v-if="stopped" class="flex flex-wrap items-center gap-2" role="alert" data-test="widget-stopped">
       <span class="text-state-error">{{ stopped }}</span>
       <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="widget-start-again" @click="again">{{ WIDGET_START_AGAIN }}</BaseButton>
     </div>
     <template v-else-if="run">
       <p v-if="!shown" class="m-0 text-[length:var(--text-small)] text-muted" role="status">{{ WIDGET_LOADING }}</p>
-      <iframe
-        :key="run" ref="frame" :src="API_ENDPOINTS.widgetFrame" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="title"
-        :class="['block w-full border-0', shown ? '' : 'invisible']" :style="{ height: `${shown ? height : WIDGET_START_HEIGHT}px` }" @load="onLoad"
-      />
+      <div ref="stage" :class="full ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden' : ''">
+        <div :class="full ? 'flex-none overflow-hidden' : ''" :style="boxStyle">
+          <iframe
+            :key="run" ref="frame" :src="API_ENDPOINTS.widgetFrame" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="title"
+            :class="['block w-full max-w-none border-0', shown ? '' : 'invisible']" :style="frameStyle" @load="onLoad"
+          />
+        </div>
+      </div>
+      <BaseButton v-if="possible && shown && !full" variant="ghost" size="sm" class-name="self-end max-sm:!h-11" data-test="widget-full" @click="enter">{{ WIDGET_FULL }}</BaseButton>
     </template>
     <p v-if="withheld && !stopped" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-withheld">{{ withheld }}</p>
     <slot v-if="readings?.length && verdict === 'open' && !sample && !stopped" name="open" />

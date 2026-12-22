@@ -63,6 +63,11 @@ only the id of the build whose code the server has. The card follows the new bui
 still choose the line, which is a few bits, only when the owner presses the button, and only to the owner's own model.
 Rejected: sending the change through the chat (a second model call to repeat the owner's words, and the chat model does not know the draft); sending the error text.
 
+## Amendment 2026-12-22 (third): full screen
+Any running widget can fill the screen (`useFullScreen`). It is the page's own element that is shown, with the widget's name and the way out above it, and the frame is not moved, so the widget goes on where it was.
+The frame gets no permission of its own: a widget cannot ask for the whole screen. It is laid out at most 520 pixels wide and drawn larger, because widgets are written for a card; a canvas is therefore a little soft.
+A browser with no such view (an iPhone) shows no button.
+
 ## Links
 - `backend/internal/transport/http/widgetframe.go`, `backend/internal/core/scriptbuild/widget.go`, `stacks/agents/widgets.go`, `frontend/src/components/panels/WidgetFrame.vue`.
 - Attacks, each with a control run that shows the listener hears it unprotected: `frontend/e2e/widgets.visual.spec.ts`. Findings: `docs/learnings/admin-ui.md`.

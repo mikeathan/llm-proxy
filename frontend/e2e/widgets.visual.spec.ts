@@ -199,6 +199,26 @@ test('a draft with readings is shown with sample values, and says so, in a brows
   await lookAt(page, info, 'widget-draft-sample', true)
 })
 
+test('a widget fills the screen and comes back without starting again', async ({ page }, info) => {
+  await openCard(page, CALCULATOR)
+  const frame = inFrame(page)
+  const outer = page.locator('[data-test="widget-frame"] iframe')
+  await frame.getByRole('button', { name: '7', exact: true }).click()
+  const before = (await outer.boundingBox())!
+  await page.locator('[data-test="widget-full"]').click()
+  await expect(page.locator('[data-test="widget-full-leave"]')).toBeVisible()
+  await expect(frame.locator('#out')).toHaveText('7')
+  await expect.poll(async () => (await outer.boundingBox())!.height).toBeGreaterThan(before.height)
+  await lookAt(page, info, 'widget-full', false)
+  // The frame is drawn larger, which a locator's own click does not reckon with: the press goes where the key is seen.
+  const [at, key] = [(await outer.boundingBox())!, await frame.getByRole('button', { name: '8', exact: true }).evaluate((el) => { const r = el.getBoundingClientRect(); return { x: (r.x + r.width / 2) / innerWidth, y: (r.y + r.height / 2) / innerHeight } })]
+  await page.mouse.click(at.x + key.x * at.width, at.y + key.y * at.height)
+  await page.locator('[data-test="widget-full-leave"]').click()
+  await expect(page.locator('[data-test="widget-full"]')).toBeVisible()
+  await expect(frame.locator('#out')).toHaveText('78')
+  expect((await outer.boundingBox())!.width).toBe(before.width)
+})
+
 // The page keeps a visited screen and moves cards in the document; a browser loads a frame again when it is moved, which is not the widget leaving.
 test('a widget runs again after its chat is left and opened again', async ({ page }) => {
   await openCard(page, CALCULATOR)
