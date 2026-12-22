@@ -76,6 +76,32 @@ func TestProposeWidget_DrawsThisComputerWithNothingConnected(t *testing.T) {
 	}
 }
 
+// conv_20261222175755: the request named the memory and the CPU, no readings were passed, and a gauge with nothing to show was built.
+func TestProposeWidget_AsksForTheReadingsOfARequestAboutThisComputer(t *testing.T) {
+	host, fs := newMCPHost().host(), &fakeScript{}
+	host.Script, host.Machine = fs, &fakeMachine{view: diskView(84)}
+	s := New()
+	if err := s.Start(t.Context(), host); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Stop(context.Background()) })
+	res, _ := proposeWidgetWith(t, s, `{"title":"CPU & Memory Gauge","request":"Show a round gauge with two needles: CPU usage and memory usage"}`)
+	if !res.IsError || !res.Corrective || len(fs.started) != 0 || !strings.Contains(res.Text, "memory_percent") {
+		t.Fatalf("%+v, %d builds", res, len(fs.started))
+	}
+	if res, _ := proposeWidgetWith(t, s, `{"title":"Drawing","request":"a drawing of a CPU","readings":[]}`); res.IsError || len(fs.started) != 1 {
+		t.Errorf("a model that says it wants none is taken at its word: %+v", res)
+	}
+	for request, want := range map[string]bool{
+		"a gauge of memory and CPU use": true, "show how much RAM is used": true, "a bar of the disk space left": true, "how full is the disk, percent free": true,
+		"a memory card game": false, "a disk throwing game": false, "a calculator": false, "a program that helps me use my time": false,
+	} {
+		if asksForMachine(request) != want {
+			t.Errorf("%q: want %v", request, want)
+		}
+	}
+}
+
 func TestProposeWidget_RefusesReadingsAPanelCouldNotHave(t *testing.T) {
 	s, _, fs := startedWithScript(t)
 	for name, c := range map[string]struct{ reading, want string }{

@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -304,6 +305,18 @@ func (s *Stack) aimWidget(set settings, replaces string, card *widgetCard, req *
 	return ""
 }
 
+// machineWords are the ways a request names this computer's own numbers. "Memory" and "disk" need a word of use beside them: a memory game reads nothing.
+var machineWords = regexp.MustCompile(`(?i)\b(?:cpu|processor)\b|\b(?:memory|ram|disks?)\W+(?:\w+\W+){0,3}?(?:use|used|usage|load|percent|free|full|space)\b`)
+
+// asksForMachine says whether a request is about this computer's own numbers.
+func asksForMachine(request string) bool { return machineWords.MatchString(request) }
+
+// machineReadingsMissing goes back to a model that asked for this computer's numbers and passed none: the widget would have been built with nothing to show
+// (conv_20261222175755). It holds a draft that works, and the way to say that none are wanted.
+const machineReadingsMissing = `nothing was built: the request is about this computer's numbers, and without readings the widget gets none. Call it again with the ones it needs, for example ` +
+	`"readings":[{"kind":"number","title":"CPU","tool":"machine","path":"cpu_percent","unit":"%"},{"kind":"number","title":"Memory","tool":"machine","path":"memory_percent","unit":"%"}], ` +
+	`or with "readings":[] when it is to show no live value`
+
 // aimReadings settles which readings the widget is given and tells the builder their names and shapes, never a value. New ones are held to what a drafted
 // panel's pieces are, in the same order: a source kept for panels only is refused before anything is read, and each is read once to see that it shows
 // something. The saved ones of a widget being changed were approved already and only have to be readable still.
@@ -316,6 +329,9 @@ func (s *Stack) aimReadings(ctx context.Context, t *toolsState, set settings, d 
 	}
 	if len(card.Readings) == 0 {
 		card.Readings, card.Every = nil, 0
+		if d.Readings == nil && asksForMachine(d.Request) && readable(panelData(t, set), set.MCPServers)[coreMachineTool] {
+			return &stacksdk.ToolResult{IsError: true, Corrective: true, Text: machineReadingsMissing}
+		}
 		return nil
 	}
 	p := panels.Panel{Title: card.Title, Every: card.Every, Pieces: card.Readings, Widget: widgetID("")}.Normalize()

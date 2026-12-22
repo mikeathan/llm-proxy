@@ -9,7 +9,7 @@ import (
 // The three job commands start the owner's message with a job: the run's build tools travel whole and the rest as stubs (ADR-0157).
 func TestJobCommands_StartATurnWithTheirJob(t *testing.T) {
 	r := New(Jobs()...)
-	for name, job := range map[string]string{"script": "script", "panel": "panel", "create": "create"} {
+	for name, job := range map[string]string{"script": "script", "panel": "panel", "widget": "widget", "create": "create"} {
 		reply, handled := r.Execute(context.Background(), "/"+name+" show the garden temperature", Env{})
 		if !handled || reply.Failed || reply.Turn == nil || reply.Turn.Job != job || reply.Turn.Message != "show the garden temperature" {
 			t.Errorf("/%s: handled=%v reply=%+v", name, handled, reply)

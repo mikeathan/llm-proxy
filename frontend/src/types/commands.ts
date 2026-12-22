@@ -11,7 +11,7 @@ export interface CommandTurn {
   message: string
   agent?: string
   use_helpers?: boolean
-  // The job the message runs for (/script, /panel, /create): the chat keeps it for follow-ups until /exit.
+  // The job the message runs for (/script, /panel, /widget, /create): the chat keeps it for follow-ups until /exit.
   job?: string
 }
 

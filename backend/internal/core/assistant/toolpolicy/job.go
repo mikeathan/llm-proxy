@@ -22,6 +22,8 @@ const (
 	JobScript Job = "script"
 	// JobPanel is a run that builds a panel of values (/panel).
 	JobPanel Job = "panel"
+	// JobWidget is a run that builds a widget (/widget): a calculator, a gauge, a game.
+	JobWidget Job = "widget"
 	// JobCreate is a run that builds any of the owner's saved things: a board, a source, a watch, a read (/create).
 	JobCreate Job = "create"
 )
@@ -50,6 +52,8 @@ func followsJob(j Job) []string {
 		return []string{stacksdk.ProposePanelTool, stacksdk.ProposeMCPReadTool}
 	case JobPanel:
 		return []string{stacksdk.ProposeScriptTool, stacksdk.ProposeMCPReadTool}
+	case JobWidget:
+		return []string{stacksdk.ProposePanelTool}
 	case JobCreate:
 		return buildFamily
 	}
@@ -103,7 +107,7 @@ func ConsentNote(name, description string) (string, bool) {
 // ParseJob is the job a client named, or "" for anything that is not one.
 func ParseJob(s string) Job {
 	switch j := Job(s); j {
-	case JobScript, JobPanel, JobCreate:
+	case JobScript, JobPanel, JobWidget, JobCreate:
 		return j
 	}
 	return ""
@@ -116,7 +120,9 @@ func JobOfTool(tool string) Job {
 		return JobScript
 	case stacksdk.ProposePanelTool:
 		return JobPanel
-	case stacksdk.ProposeBoardTool, stacksdk.ProposeMCPReadTool, stacksdk.ProposeSourceTool, stacksdk.ProposeWatchTool, stacksdk.ProposeWidgetTool:
+	case stacksdk.ProposeWidgetTool:
+		return JobWidget
+	case stacksdk.ProposeBoardTool, stacksdk.ProposeMCPReadTool, stacksdk.ProposeSourceTool, stacksdk.ProposeWatchTool:
 		return JobCreate
 	}
 	return ""
@@ -129,6 +135,8 @@ func (j Job) Focus() string {
 		return stacksdk.ProposeScriptTool
 	case JobPanel:
 		return stacksdk.ProposePanelTool
+	case JobWidget:
+		return stacksdk.ProposeWidgetTool
 	}
 	return ""
 }

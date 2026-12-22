@@ -10,8 +10,8 @@ import (
 
 func toolNamed(name string) proxy.Tool { return proxy.Tool{Function: proxy.FunctionSchema{Name: name}} }
 
-func TestParseJob_KnowsTheThreeJobsAndNothingElse(t *testing.T) {
-	for in, want := range map[string]Job{"script": JobScript, "panel": JobPanel, "create": JobCreate, "": "", "Script": "", "build": "", "x y": ""} {
+func TestParseJob_KnowsTheJobsAndNothingElse(t *testing.T) {
+	for in, want := range map[string]Job{"script": JobScript, "panel": JobPanel, "create": JobCreate, "widget": JobWidget, "": "", "Script": "", "build": "", "x y": ""} {
 		if got := ParseJob(in); got != want {
 			t.Errorf("ParseJob(%q) = %q, want %q", in, got, want)
 		}
@@ -20,7 +20,7 @@ func TestParseJob_KnowsTheThreeJobsAndNothingElse(t *testing.T) {
 
 func TestJobOfTool_AMenuPickNamesItsJob(t *testing.T) {
 	for tool, want := range map[string]Job{
-		"propose_script_source": JobScript, "propose_panel": JobPanel, "propose_board": JobCreate, "propose_widget": JobCreate,
+		"propose_script_source": JobScript, "propose_panel": JobPanel, "propose_board": JobCreate, "propose_widget": JobWidget,
 		"propose_source": JobCreate, "propose_watch": JobCreate, "propose_mcp_read": JobCreate, "read_file": "", "": "",
 	} {
 		if got := JobOfTool(tool); got != want {
@@ -56,6 +56,10 @@ func TestJobTier_WhatANeverStubsWhatYieldsAndWhatIsAStub(t *testing.T) {
 	}
 	if got := tier(JobPanel, "propose_panel", nil, nil); got != TierKept {
 		t.Errorf("the panel job's own tool is tier %d, want 0", got)
+	}
+	// A widget asked for in a panel's job lost its description's last lines, where the live values are explained (conv_20261222175755).
+	if got := tier(JobWidget, "propose_widget", nil, nil); got != TierKept {
+		t.Errorf("the widget job's own tool is tier %d, want 0", got)
 	}
 	// Outside every tier: stubs, including the tools that carry a consent rule (their stub keeps the rule) and a server or source nobody named.
 	for _, name := range []string{"propose_board", "propose_source", "propose_watch", "source__hollyar", "mcp__other__thing", "mcp_guide__other",
