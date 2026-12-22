@@ -95,11 +95,13 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
 
 - **Built:** scripts newest first with select, select all, remove several and one Undo; widgets (ADR-0159). Unit, `-race` (`stacks/agents`, `scriptbuild`, `stackport`, `transport/http`), complexity, harness and browser specs were run.
   The frame was also run once from the real binary, signed in, on a throwaway data folder, with a widget put there by hand.
-- **Not run:** a widget built by a real model (how good the code is on the local models is unmeasured); Firefox and Safari; `scripts/check-sandbox-under-unit.sh` (needs root; the script runner itself did not change).
+- **Not run:** a widget built by a real model (how good the code is on the local models is unmeasured); Safari, and the browser specs in Firefox (only the lookup test ran there); `scripts/check-sandbox-under-unit.sh` (needs root; the script runner itself did not change).
 - **Left, in order:**
   1. Owner: accept or change ADR-0159 (saving a widget is an ordinary write; `Kind` and `Previous` on the SDK's build request; `frame-src 'self'`).
   2. After a deploy, "Build a widget: a calculator" and "a rotating 3D globe" with the usual model; write what came out in `docs/learnings/admin-ui.md`. First file if the code is weak: `backend/internal/core/widgetsource/widgetsource.go`.
-  3. Owner decision: may a widget read data (a value from a panel, by message)? That needs its own ADR. Maps wait for it too: tiles come from the network.
+  3. Owner decision: may a widget be given data? Proposed 2026-12-22, its own ADR: a widget panel lists exact readings, saved with the passphrase like a panel's pieces; the server reads
+     them through the panel gate and the page pushes only the finished values into the frame; the builder sees names and types; the widget can ask for nothing and press nothing. The leak
+     test is done (`docs/learnings/admin-ui.md`): safe where `Connection-Allowlist` is enforced (Chromium), so Firefox and Safari would show such a widget without its data. Maps are separate.
 
 ## Traps
 

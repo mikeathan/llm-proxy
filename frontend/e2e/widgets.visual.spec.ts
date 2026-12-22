@@ -166,6 +166,8 @@ test.describe('nothing gets out', () => {
 
   test.beforeAll(async () => {
     http = createServer((req, res) => { hits.push(`${req.method} ${req.url}`); res.setHeader('Access-Control-Allow-Origin', '*'); res.end('ok') })
+    // A connection with no request in it counts too: the host it names was looked up, and a host name can carry a value.
+    http.on('connection', () => hits.push('tcp'))
     udp = createSocket('udp4')
     udp.on('message', () => hits.push('udp'))
     await Promise.all([new Promise<void>((done) => http.listen(0, '127.0.0.1', done)), new Promise<void>((done) => udp.bind(0, '127.0.0.1', done))])
@@ -218,6 +220,7 @@ try{${rtc('P')}}catch{}
       await openCard(page, code())
       await expect(page.locator('[data-test="widget-stopped"]')).toContainText('tried to leave its page')
       await expect(page.locator('[data-test="widget-frame"] iframe')).toHaveCount(0)
+      await page.waitForTimeout(500)
       expect(hits).toEqual([])
     })
   }

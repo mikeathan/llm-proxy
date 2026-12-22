@@ -45,6 +45,9 @@ func WidgetFrameHandler(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", widgetFrameCSP)
 	h.Set("X-Frame-Options", "SAMEORIGIN")
+	// The policy above refuses a request, but not the lookup and the bare connection a browser makes ahead of one (a navigation it then refuses, a
+	// preconnect link), and a host name can carry a value. An empty list refuses those too, where the browser knows the header (Chromium).
+	h.Set("Connection-Allowlist", "()")
 	h.Set("X-DNS-Prefetch-Control", "off")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(widgetFramePage)

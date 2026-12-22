@@ -43,6 +43,9 @@ func TestWidgetFrame_Policy(t *testing.T) {
 	if h.Get("X-Frame-Options") != "SAMEORIGIN" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("X-DNS-Prefetch-Control") != "off" {
 		t.Errorf("headers = %v", h)
 	}
+	if got := h.Get("Connection-Allowlist"); got != "()" {
+		t.Errorf("Connection-Allowlist = %q, want the empty list: without it a refused navigation or a preconnect still looks up the host it names", got)
+	}
 	// The browser hashes what is between the tags: the page must hold exactly the script that was pinned, once.
 	if got := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindAllStringSubmatch(body, -1); len(got) != 1 || widgetPolicy(got[0][1]) != csp {
 		t.Errorf("the page's script is not the pinned one (%d scripts)", len(got))

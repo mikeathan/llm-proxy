@@ -22,7 +22,8 @@ We will let the assistant ask for a **widget**: one piece of HTML, CSS and JavaS
 1. **The frame.** Every widget runs in one static page, `GET /admin/api/widgets/frame`, in an iframe with `sandbox="allow-scripts"`. The page's own policy says `sandbox
    allow-scripts; default-src 'none'`: no origin, so no cookie, storage or admin API; no request of any kind. The only inline script is the shell, pinned by hash; it takes
    `RTCPeerConnection` away first (Chromium ignores `webrtc 'block'`), then runs the widget through `eval`, so nothing a widget writes runs earlier than that or in a nested
-   frame. The admin page's policy gains `frame-src 'self'`, which refuses a widget that sends its frame to another server; a frame that loads again is started
+   frame. The admin page's policy gains `frame-src 'self'`, which refuses a widget that sends its frame to another server, and the frame's `Connection-Allowlist: ()`
+   refuses the lookup and connection a browser would make ahead of that; a frame that loads again is started
    once more (a browser reloads a frame that is moved in the document) and taken away when it does so again at once.
 2. **No data in.** The page sends the frame its code and its colours, nothing else. A widget reads no source, tool, panel or name of the owner's, and has no bridge to ask
    for one. What it may say back is that it is ready, its height and an error text, each bounded.
@@ -44,11 +45,12 @@ This amends ADR-0124's rejection (that was for drawings in a chat answer, which 
 
 ## Consequences
 - The Script port's build request gains `Kind` and `Previous` (`stacks/sdk`, additive; the pinned-fields test says a new field needs the owner's yes).
-- **What is left:** a refused navigation still opens a bare TCP connection in Chromium (no request, so no address or data beyond the host asked for), and host lookups may
-  leave the computer. With no data in the frame there is nothing of the owner's to carry, except what they type into the widget.
+- **What is left:** in Firefox a `preconnect` link still looks up the host it names, and a host name can carry a value. Chromium did the same by six routes until the frame
+  sent `Connection-Allowlist: ()`; with it, none of 15 attacks caused a lookup (Chromium 153 and Chrome 158, from the browser's own net log). With no data in the frame there
+  is nothing of the owner's to carry, except what they type into the widget. A later data bridge must not serve a browser that does not enforce that header.
 - A widget can look like anything inside its card, so the card says what it is. It can use a lot of processor; Chromium runs the frame apart, so the page stays usable.
 - Input is gone when the owner leaves the page or moves the card: a browser reloads a moved frame. No pictures from the internet.
-- Checked in Chromium only. Firefox and Safari enforce the same standard directives, but the peer-connection and process claims are not tested there.
+- The full browser specs run in Chrome. In Firefox 161 the same attacks were run once by hand for lookups; Safari is not tested.
 - Adding `connect-src`, `allow-same-origin`, `allow-popups` or a message that carries data undoes this decision.
 
 ## Links
