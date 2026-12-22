@@ -11,6 +11,7 @@ import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import PanelBuilder from "./PanelBuilder.vue"
 import PanelSourceList from "./PanelSourceList.vue"
 import PanelSummaryCard from "./PanelSummaryCard.vue"
+import WidgetDraftList from "./WidgetDraftList.vue"
 import RemovedItems from "./RemovedItems.vue"
 import { useAgentsRefresh } from "../../composables/agents/useAgentsRefresh"
 import { usePanelsPage } from "../../composables/agents/usePanelsPage"
@@ -18,6 +19,8 @@ import {
   PANELS_ALL, PANELS_EMPTY, PANELS_FILTER, PANELS_LAYOUT, PANELS_LAYOUTS, PANELS_NEW, PANELS_NONE_MATCH, PANELS_OFF_BODY, PANELS_OFF_TITLE, PANELS_SEARCH,
   PANELS_START, PANELS_TITLE, PANELS_YOURS, SOURCE_CATEGORIES, panelsCount,
 } from "../../constants/panels"
+import { useAskPanel } from "../../composables/ui/useAskPanel"
+import { WIDGET_BUILD, WIDGET_BUILD_PROMPT, WIDGETS_CHIP_LABEL } from "../../constants/widgets"
 import { toAgents, toPanelBuilder } from "../../router/routes"
 import type { ChoiceOption } from "../../types/ui"
 
@@ -39,22 +42,26 @@ watch(refresh.tick, () => { if (!building.value && page.changedElsewhere()) void
 
 const chipOptions = computed<ChoiceOption[]>(() => [
   { value: "all", label: PANELS_ALL },
+  ...(page.hasWidgets.value ? [{ value: "widgets", label: WIDGETS_CHIP_LABEL }] : []),
   ...SOURCE_CATEGORIES.filter((c) => page.chips.value.includes(c.id)).map((c) => ({ value: c.id, label: c.label })),
 ])
 const layoutOptions: ChoiceOption[] = [...PANELS_LAYOUTS]
 function setFilter(value: string) {
-  page.filter.value = value === "all" ? "all" : page.chips.value.find((c) => c === value) ?? "all"
+  page.filter.value = value === "all" || value === "widgets" ? value : page.chips.value.find((c) => c === value) ?? "all"
 }
 const setLayout = (value: string) => { page.layout.value = value === "cards" ? "cards" : "list" }
+const { ask } = useAskPanel()
+const buildWidget = () => ask(WIDGET_BUILD_PROMPT)
 const anything = computed(() => page.panels.value.length + page.rows.value.length > 0)
 </script>
 
 <template>
   <PanelBuilder v-if="building" :key="building" :panel-id="building" :source="query('source') || undefined" :read="query('read') || undefined" />
   <section v-else class="flex flex-col gap-4" data-test="agent-panels" aria-labelledby="panels-heading">
-    <!-- The sub-tab already says Panels: the heading is for screen readers, and the row holds only New panel. -->
+    <!-- The sub-tab already says Panels: the heading is for screen readers, and the row holds what makes one: New panel, and a widget, which the assistant builds. -->
     <header class="flex flex-wrap items-start justify-end gap-3">
       <h2 id="panels-heading" class="sr-only">{{ PANELS_TITLE }}</h2>
+      <BaseButton variant="secondary" size="sm" icon="plus" class-name="max-sm:!h-11" data-test="panels-build-widget" @click="buildWidget">{{ WIDGET_BUILD }}</BaseButton>
       <BaseButton variant="primary" size="sm" icon="plus" class-name="max-sm:!h-11" data-test="panels-new" @click="router.push(toPanelBuilder())">{{ PANELS_NEW }}</BaseButton>
     </header>
     <Callout v-if="page.answer.value && !page.answer.value.enabled" tone="warning" :title="PANELS_OFF_TITLE" data-test="panels-off">
@@ -72,6 +79,8 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
         <SearchInput v-model="page.query.value" :label="PANELS_SEARCH" class="w-full sm:ml-auto sm:w-64" data-test="panels-search" />
       </div>
 
+      <WidgetDraftList />
+
       <section class="flex flex-col gap-2" aria-labelledby="panels-yours">
         <div class="flex min-h-8 items-center gap-3">
           <h3 id="panels-yours" class="m-0 flex-1 text-[length:var(--text-small)] font-medium text-secondary">{{ panelsCount(PANELS_YOURS, page.shownPanels.value.length) }}</h3>
@@ -81,13 +90,13 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
         <p v-else-if="!page.shownPanels.value.length" class="m-0 text-muted" data-test="panels-none-match">{{ PANELS_NONE_MATCH }}</p>
         <div v-else-if="page.layout.value === 'list'" class="flex flex-col divide-y divide-hairline rounded-[var(--radius-md)] border border-hairline" data-test="panels-list">
           <PanelSummaryCard
-            v-for="p in page.shownPanels.value" :key="p.id" compact :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
+            v-for="p in page.shownPanels.value" :key="p.id" compact :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id" :rename="(title) => page.rename(p, title)"
             @put-on-home="page.putOnHome(p)" @refresh="page.refreshNow(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
           />
         </div>
         <div v-else class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3" data-test="panels-cards">
           <PanelSummaryCard
-            v-for="p in page.shownPanels.value" :key="p.id" :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id"
+            v-for="p in page.shownPanels.value" :key="p.id" :panel="p" :view="page.views.value[p.id] ?? null" :at-home="page.isOnHome(p)" :busy="page.busy.value === p.id" :rename="(title) => page.rename(p, title)"
             @put-on-home="page.putOnHome(p)" @refresh="page.refreshNow(p)" @duplicate="page.duplicate(p)" @remove="page.remove(p)"
           />
         </div>

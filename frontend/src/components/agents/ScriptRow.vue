@@ -15,7 +15,8 @@ import type { PanelDraftCard as PanelDraft } from "../../types/panels"
 import type { OverflowMenuItem } from "../../types/ui"
 
 // One saved script, drawn as the Panels page draws a panel's row: a dot for how it stands (words only when it needs a look), its name, which opens the rest
-// under the row, what it reads, which panels show it, Change, and a menu. Open, it says what it was asked, how its last run went and shows its code as text.
+// under the row, what it reads, which panels show it, Change, and a menu (neither while
+// rows are being ticked). Open, it says what it was asked, how its last run went and shows its code as text.
 // Change asks here for what should change and follows that build here; the code is never edited by hand.
 const props = defineProps<{
   script: ScriptView; busy: boolean; drafting: boolean; problem?: string; draft?: PanelDraft; change?: ScriptDraftCard
@@ -95,10 +96,12 @@ async function sendChange() {
           <span :class="['h-2 w-2 flex-none rounded-full', DOT[standing]]" :title="SCRIPT_STANDING_WORDS[standing]" aria-hidden="true" />
           <span :class="['min-w-0 text-[length:var(--text-body)] font-semibold text-primary', open ? 'break-words' : 'truncate']" :title="script.title" data-test="saved-script-title">{{ script.title }}</span>
           <span class="sr-only">, {{ SCRIPT_STANDING_WORDS[standing] }}</span>
-          <span v-if="TONE[standing]" :class="['flex-none rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[length:var(--text-micro)]', TONE[standing]]" :data-test="standing === 'off' ? 'saved-script-off' : 'saved-script-standing'">{{ SCRIPT_STANDING_WORDS[standing] }}</span>
+          <span v-if="TONE[standing]" :class="['flex-none max-sm:hidden rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[length:var(--text-micro)]', TONE[standing]]" :data-test="standing === 'off' ? 'saved-script-off' : 'saved-script-standing'">{{ SCRIPT_STANDING_WORDS[standing] }}</span>
         </button>
       </span>
       <span class="order-3 flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1 max-sm:pl-6 sm:contents">
+        <!-- On a phone how it stands is said here, so that the name keeps its line. -->
+        <span v-if="TONE[standing]" :class="['flex-none rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[length:var(--text-micro)] sm:hidden', TONE[standing]]" aria-hidden="true">{{ SCRIPT_STANDING_WORDS[standing] }}</span>
         <span class="flex min-w-0 items-center sm:order-2">
           <span class="min-w-0 truncate rounded-[var(--radius-sm)] bg-surface-hover px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-secondary" :title="scriptReads(script)" data-test="saved-script-reads">{{ scriptReads(script) }}</span>
         </span>
@@ -107,7 +110,7 @@ async function sendChange() {
           <span class="flex-none" :title="script.saved_at ? formatAbsoluteTime(script.saved_at) : undefined" data-test="saved-script-when">· {{ script.saved_at ? `Built ${formatRelativeTime(script.saved_at)}` : SCRIPTS_NO_DATE }}</span>
         </span>
       </span>
-      <span class="order-2 ml-auto flex flex-none items-center gap-1 sm:order-3">
+      <span v-if="!selecting" class="order-2 ml-auto flex flex-none items-center gap-1 sm:order-3">
         <BaseButton variant="ghost" size="sm" :class-name="TOUCH" :aria-expanded="asking" :disabled="!!script.gone || !!change" data-test="saved-script-change" @click="askChange">{{ SCRIPT_CHANGE }}</BaseButton>
         <OverflowMenu :label="`More for ${script.title}`" :items="menu" data-test="saved-script-menu" @select="pick" />
       </span>

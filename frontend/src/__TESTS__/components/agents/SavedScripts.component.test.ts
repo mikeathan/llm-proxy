@@ -229,7 +229,7 @@ describe('SavedScripts', () => {
   })
 
   it('a kept change that is damaged in the browser is left out', async () => {
-    localStorage.setItem('agents.scripts.changes', JSON.stringify({ version: 1, data: { sum: { build: 7 } } }))
+    localStorage.setItem('admin-ui:agents.scripts.changes', JSON.stringify({ version: 1, data: { sum: { build: 7, request: 'x', replaces: 'sum' } } }))
     scripts.list.mockResolvedValue(answer([row()]))
     expect((await mountList()).find('[data-test="script-draft-card"]').exists()).toBe(false)
   })

@@ -56,7 +56,7 @@ const has = (text: string, query: string) => text.toLowerCase().includes(query)
 
 /** Whether a panel shows under a chip and a search: by its category, then by its title or what it reads. */
 export function matchesPanel(panel: PanelDef, sources: readonly HttpSource[], filter: PanelsFilter, query: string): boolean {
-  if (filter !== 'all' && !categoriesOfPanel(panel, sources).includes(filter)) return false
+  if (filter === 'widgets' ? !panel.widget : filter !== 'all' && !categoriesOfPanel(panel, sources).includes(filter)) return false
   const q = query.trim().toLowerCase()
   return !q || has(panel.title, q) || originsOf(panel).some((o) => has(o.label, q))
 }

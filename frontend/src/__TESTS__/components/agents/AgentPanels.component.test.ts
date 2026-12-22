@@ -26,8 +26,12 @@ vi.mock('../../../services/agents/panelsService', () => ({
     data: vi.fn(async (id: string) => views[id]),
     add: vi.fn(async (p: PanelDef) => ({ ...p, id: 'copy' })),
     remove: vi.fn(async () => undefined),
+    change: vi.fn(async (p: PanelDef) => p),
   },
 }))
+const ask = vi.hoisted(() => vi.fn())
+vi.mock('../../../composables/ui/useAskPanel', () => ({ useAskPanel: () => ({ ask }) }))
+vi.mock('../../../services/agents/widgetsService', () => ({ WidgetsService: { drafts: vi.fn(async () => ({ drafts: [], max: 12 })), discardDraft: vi.fn(), code: vi.fn() } }))
 const jellyfin: HttpSource = {
   name: 'jellyfin', url: 'https://j', host: 'j', enabled: true, auth_kind: 'header', has_secret: true, tool: 'source__jellyfin', category: 'media',
   reads: [{ name: 'movies', path: '/m' }, { name: 'series', path: '/s' }, { name: 'episodes', path: '/e' }],
@@ -187,5 +191,29 @@ describe('AgentPanels', () => {
     await flushPromises()
     expect(router.currentRoute.value.query).toMatchObject({ section: 'panels', panel: 'new' })
     expect(w.get('[data-test="builder-stub"]').text()).toBe('new')
+  })
+
+  it('has a Widgets chip only when there is one, which shows the widgets and no source', async () => {
+    vi.mocked(PanelsService.list).mockResolvedValueOnce({ enabled: true, tools: [], panels: [...panels, { id: 'calc', title: 'Calculator', pieces: [], widget: 'ab12' }] })
+    const { w } = await mountPage()
+    const chip = w.get('[data-test="panels-chips"]').findAll('button').find((b) => b.text() === 'Widgets')!
+    await chip.trigger('click')
+    expect(w.findAll('[data-test="panel-row"]').map((r) => r.attributes('aria-label'))).toEqual(['Calculator'])
+  })
+
+  it('renames a panel and keeps everything else of it', async () => {
+    const { w } = await mountPage()
+    await w.findAll('[data-test="panel-menu"]')[0]!.trigger('click')
+    await w.get('[data-test="panel-rename"]').trigger('click')
+    await w.get('[data-test="panel-title-input"]').setValue('My day')
+    await w.get('[data-test="panel-rename-form"]').trigger('submit')
+    await flushPromises()
+    expect(PanelsService.change).toHaveBeenCalledExactlyOnceWith({ ...panels[0], title: 'My day' })
+  })
+
+  it('Build a widget begins the sentence in the assistant beside the page', async () => {
+    const { w } = await mountPage()
+    await w.get('[data-test="panels-build-widget"]').trigger('click')
+    expect(ask).toHaveBeenCalledExactlyOnceWith('Build a widget that ')
   })
 })

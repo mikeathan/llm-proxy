@@ -1,7 +1,7 @@
 import { API_ENDPOINTS } from '../../constants/api'
 import type { PanelDef, PanelPiece } from '../../types/panels'
-import type { WidgetCode, WidgetFault } from '../../types/widgets'
-import { get, post } from '../httpClient'
+import type { WidgetCode, WidgetDraft, WidgetFault } from '../../types/widgets'
+import { del, get, post } from '../httpClient'
 
 interface WidgetSave { build: string; title: string; replaces?: string }
 
@@ -19,6 +19,10 @@ export const WidgetsService = {
     }
     return answer
   },
+  /** The widgets that are built, or being built, and not added yet, newest first. */
+  drafts: (): Promise<{ drafts: WidgetDraft[]; max: number }> => get(API_ENDPOINTS.widgetDrafts),
+  /** Forgets a draft with every version of it, and stops its build if it runs. */
+  discardDraft: (build: string): Promise<void> => del<void>(`${API_ENDPOINTS.widgetDrafts}?id=${encodeURIComponent(build)}`),
   /** Starts a new build from a finished one that is not saved: the owner's words, or the place it failed at. The code is the server's own. */
   change: (input: { build: string; readings?: PanelPiece[] } & ({ change: string } | { error: WidgetFault })): Promise<{ build: string }> => post(API_ENDPOINTS.widgetChange, input),
   /** Saves a ready build as a new widget panel, or in place of a saved widget (its id, so its card, stays). */

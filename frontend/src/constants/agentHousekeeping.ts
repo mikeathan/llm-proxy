@@ -4,6 +4,8 @@ export const TRUST_TITLE = 'Worth a look before saving'
 
 export const REMOVED_TITLE = 'Recently removed'
 export const REMOVED_RESTORE = 'Restore'
+export const REMOVED_DELETE = 'Delete for good'
+export const removedDeleteQuestion = (name: string) => ({ title: `Delete “${name}” for good?`, message: 'It can no longer be restored after this.', confirmText: REMOVED_DELETE })
 /** The removed list shows the newest few until the owner asks for all. */
 export const REMOVED_SHOWN = 5
 export const removedCount = (n: number) => `${REMOVED_TITLE} · ${n}`

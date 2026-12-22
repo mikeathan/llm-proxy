@@ -9,6 +9,6 @@ defineProps<{ code: string; testId?: string }>()
 <template>
   <div class="relative min-w-0">
     <pre class="m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] bg-surface-hover p-2 pr-10 font-mono text-[length:var(--text-small)] text-primary" :data-test="testId ?? 'script-code-text'">{{ code }}</pre>
-    <CopyButton :text="code" title="Copy the script" class="absolute right-1 top-1" />
+    <CopyButton :text="code" title="Copy the code" class="absolute right-1 top-1" />
   </div>
 </template>

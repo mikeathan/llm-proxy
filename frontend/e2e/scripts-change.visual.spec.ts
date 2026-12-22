@@ -9,12 +9,14 @@ const script = (id: string, title: string, over: Record<string, unknown> = {}) =
 const SCRIPTS = { enabled: true, max: 12, scripts: [script('largest', 'Largest items', { saved_at: '2026-12-21T09:00:00Z' }), script('old_total', 'A script with a rather long title that has to wrap on a phone', { off: true, saved_at: '2026-12-20T09:00:00Z' }), script('plex', 'Plex plays', { source: 'plex', gone: true })] }
 const NO_PANELS = { enabled: true, panels: [], tools: [] }
 
+const SHOWN = { ...SCRIPTS, scripts: SCRIPTS.scripts.map((s, i) => (i ? s : { ...s, panels: ['Largest files', 'Storage'] })) }
+
 test('the Scripts rows hold every action inside the screen, each a touch target on a phone', async ({ page }, info) => {
-  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': { enabled: true, sources: [] }, '/panels': NO_PANELS, '/scripts': SCRIPTS } })
+  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': { enabled: true, sources: [] }, '/panels': NO_PANELS, '/scripts': SHOWN } })
   await page.goto('agents/tools?section=scripts')
   const rows = page.locator('[data-test="saved-script-row"]')
   await expect(rows).toHaveCount(3)
-  await expect(rows.nth(1).locator('[data-test="saved-script-off"]')).toHaveText('Switched off')
+  await expect(rows.nth(1).locator('[data-test="saved-script-off"]')).toHaveText('switched off')
   await rows.nth(1).locator('[data-test="saved-script-menu"]').click()
   await expect(page.locator('[data-test="saved-script-toggle"]')).toHaveText('Switch on')
   await expect(page.locator('[data-test="saved-script-rename"]')).toBeVisible()
@@ -24,6 +26,7 @@ test('the Scripts rows hold every action inside the screen, each a touch target 
   await expect(rows.nth(2).locator('[data-test="saved-script-change"]')).toBeDisabled()
   await expectNoSidewaysScroll(page)
   const width = page.viewportSize()!.width
+  await lookAt(page, info, 'scripts-list', true)
   for (const button of await rows.locator('button').all()) {
     const box = (await button.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
@@ -35,12 +38,31 @@ test('the Scripts rows hold every action inside the screen, each a touch target 
   await expect(rows.first().locator('[data-test="saved-script-title-input"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'scripts-rows', true)
+  await page.locator('[data-test="saved-scripts-select"]').click()
   await page.locator('[data-test="saved-scripts-all"]').check()
   const removeAll = page.locator('[data-test="saved-scripts-remove-selected"]')
   await expect(removeAll).toHaveText('Remove 3')
   if (info.project.name === 'mobile') await expectTapArea(removeAll)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'scripts-selected', true)
+})
+
+test('a script is changed from its row: the words, then the build and its result, in the row', async ({ page }, info) => {
+  await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': { enabled: true, sources: [] }, '/panels': NO_PANELS, '/scripts': SCRIPTS, '/scripts/build': { ...READY, expires_in_seconds: 1500 } } })
+  await page.route('**/admin/api/scripts/change', (route) => route.fulfill({ status: 200, json: { ...CARD, title: 'Largest items', replaces: 'largest' } }))
+  await page.goto('agents/tools?section=scripts')
+  const row = page.locator('[data-test="saved-script-row"]').first()
+  await row.locator('[data-test="saved-script-show"]').click()
+  await row.locator('[data-test="saved-script-change"]').click()
+  await row.locator('[data-test="saved-script-change-words"]').fill('show the 10 largest')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'scripts-change-form', true)
+  await row.locator('[data-test="saved-script-change-build"]').click()
+  const card = row.locator('[data-test="script-draft-card"]')
+  await expect(card.locator('[data-test="script-draft-add"]')).toHaveText('Replace the script')
+  await expect(card.locator('[data-test="draft-not-saved"]')).toContainText('25 min')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'scripts-change-ready', true)
 })
 
 const WORKSPACE = 'workspace-1'

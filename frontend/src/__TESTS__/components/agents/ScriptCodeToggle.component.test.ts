@@ -18,8 +18,8 @@ describe('ScriptCodeToggle', () => {
     expect(texts).toHaveLength(1)
     expect(texts[0]!.text()).toBe('print(1)')
     // The code view, and only it, carries the copy icon.
-    expect(w.find('[data-test="script-code-toggle"]').find('[aria-label="Copy the script"]').exists()).toBe(false)
-    expect(w.findAll('[aria-label="Copy the script"]')).toHaveLength(1)
+    expect(w.find('[data-test="script-code-toggle"]').find('[aria-label="Copy the code"]').exists()).toBe(false)
+    expect(w.findAll('[aria-label="Copy the code"]')).toHaveLength(1)
   })
 
   it('draws nothing when no saved script matches or the list cannot be read', async () => {

@@ -37,6 +37,12 @@ export const WIDGET_CHANGE = 'Change'
 export const WIDGET_TRY = 'Try it'
 export const WIDGET_HIDE = 'Close it'
 export const WIDGET_CHIP = 'widget'
+export const WIDGETS_CHIP_LABEL = 'Widgets'
+export const WIDGET_BUILD = 'Build a widget'
+/** The start of the sentence Build a widget puts in the assistant's box; the owner finishes it. */
+export const WIDGET_BUILD_PROMPT = 'Build a widget that '
+export const WIDGET_CODE_SHOW = 'Show the code'
+export const WIDGET_CODE_HIDE = 'Hide the code'
 export const WIDGET_NOTE = 'Runs in a closed frame: no internet and none of your data.'
 export const WIDGET_NOTE_READS = 'Runs in a closed frame: no internet, and only the readings listed for it. It cannot ask for others.'
 /** How long the browser check waits for one of its pages. */

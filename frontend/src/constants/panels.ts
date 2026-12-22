@@ -142,7 +142,7 @@ export const SOURCE_REMOVE_MESSAGE = 'Chats and panels can no longer read it. A 
 export const SOURCE_TOOL_PREFIX = 'source__'
 
 export const PANELS_TITLE = 'Panels'
-export const PANELS_EMPTY = 'No panels yet. Press New panel, or start from a source below.'
+export const PANELS_EMPTY = 'No panels yet. Press New panel, have a widget built, or start from a source below.'
 export const PANELS_OFF_TITLE = 'Panels are switched off'
 export const PANELS_OFF_BODY = 'Saved panels are kept, but their cards show nothing until the module is on.'
 export const panelRemoveTitle = (title: string) => `Remove the panel ${title}?`
@@ -323,6 +323,8 @@ export const PANEL_ON_HOME = 'On Home'
 export const PANEL_PUT_ON_HOME = 'Put on Home'
 export const PANEL_EDIT = 'Edit'
 export const PANEL_DUPLICATE = 'Duplicate'
+export const PANEL_RENAME = 'Rename'
+export const panelRenamed = (title: string) => `Renamed to ${title}`
 export const PANEL_DETAILS = 'Details'
 /** The row menu's fresh read; the server allows one at most every 30 s per panel. */
 export const PANEL_REFRESH_NOW_MENU = 'Refresh now'
@@ -377,3 +379,5 @@ export const BUILDER_REFRESH_CHOICES = [
 ] as const
 export const builderFloorNote = (source: string, seconds: number) => `${source} is read at most ${panelEvery(seconds)}, so a faster refresh shows the same reading.`
 export const CATALOGUE_NEW_PANEL = 'Make a new panel'
+export const CATALOGUE_SEARCH = 'Find a card'
+export const CATALOGUE_NONE_MATCH = 'No card matches.'
