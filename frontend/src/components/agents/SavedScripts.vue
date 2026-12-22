@@ -45,7 +45,7 @@ watch(page.refreshed, () => void page.load())
         <div v-if="chips.length > 1" class="-mx-1 min-w-0 max-w-full overflow-x-auto px-1 sm:flex-1">
           <SegmentedControl :model-value="page.active.value" :options="chips" :label="SCRIPTS_FILTER" variant="quiet" touch class="w-max whitespace-nowrap" data-test="saved-scripts-chips" @update:model-value="page.filter.value = $event as ScriptsFilter" />
         </div>
-        <SearchInput v-model="page.query.value" :label="SCRIPTS_SEARCH" class="w-full sm:ml-auto sm:w-64" data-test="saved-scripts-search" />
+        <SearchInput v-model="page.query.value" :label="SCRIPTS_SEARCH" touch class="w-full sm:ml-auto sm:w-64" data-test="saved-scripts-search" />
       </div>
       <div v-if="page.selecting.value" class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-md)] bg-surface-raised px-3 py-1" role="toolbar" aria-label="Selected scripts" data-test="saved-scripts-toolbar">
         <label class="flex cursor-pointer items-center gap-2 text-[length:var(--text-small)] text-primary max-sm:min-h-11">

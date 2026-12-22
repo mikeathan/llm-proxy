@@ -76,7 +76,7 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
         <div v-if="chipOptions.length > 2" class="-mx-1 min-w-0 max-w-full overflow-x-auto px-1 sm:flex-1">
           <SegmentedControl :model-value="page.active.value" :options="chipOptions" :label="PANELS_FILTER" variant="quiet" touch class="w-max whitespace-nowrap" data-test="panels-chips" @update:model-value="setFilter" />
         </div>
-        <SearchInput v-model="page.query.value" :label="PANELS_SEARCH" class="w-full sm:ml-auto sm:w-64" data-test="panels-search" />
+        <SearchInput v-model="page.query.value" :label="PANELS_SEARCH" touch class="w-full sm:ml-auto sm:w-64" data-test="panels-search" />
       </div>
 
       <WidgetDraftList />

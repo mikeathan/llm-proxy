@@ -103,7 +103,8 @@ test('a ready build offers a new script or replacing one over the same source, a
   await expect(card.locator('[data-test="script-draft-title"]'), 'another request takes its own name').toHaveValue(CARD.request)
   await expectNoSidewaysScroll(page)
   await card.locator('[data-test="script-draft-add"]').scrollIntoViewIfNeeded()
-  if (info.project.name === 'mobile') await expectTapArea(card.locator('[data-test="script-draft-add"]'))
+  // The chat scrolls to its end once it has connected, which moves the card for a moment.
+  if (info.project.name === 'mobile') await expect(() => expectTapArea(card.locator('[data-test="script-draft-add"]'))).toPass({ timeout: 10_000 })
   await lookAt(page, info, 'script-card-replace', true)
 })
 

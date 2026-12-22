@@ -49,7 +49,7 @@ const VIEWS: ChoiceOption[] = [
 const STATUS_OPTIONS: ChoiceOption[] = [
   { value: "", label: "Any status" },
   { value: "completed", label: "Completed" },
-  { value: "warning", label: "Completed with warnings" },
+  { value: "warning", label: "Warnings" },
   { value: "failed", label: "Failed" },
 ]
 const LEVEL_OPTIONS: ChoiceOption[] = LOG_LEVELS.map((lvl) => ({ value: lvl, label: lvl }))
