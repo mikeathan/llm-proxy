@@ -47,7 +47,7 @@ Inbound messages are handled by `WebhookHandler` (`POST /api/v1/webhooks/{connec
 | I.1 — No `http.DefaultClient` | Constructor accepts injected `*http.Client` |
 | IV.1 — Context propagation | `context.Context` as first arg, `NewRequestWithContext` |
 | II.13 — No prompt changes | Tool manifest unchanged (globally named `notify_user`) |
-| No telemetry | Connector data is user-configured, no auto-reporting |
+| Connector convention: no telemetry | Connector data is user-configured, no auto-reporting |
 
 ---
 

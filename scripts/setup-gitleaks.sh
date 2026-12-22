@@ -27,7 +27,7 @@ elif ui_have brew; then
 else
   ui_err "Homebrew not found. Install gitleaks manually:"
   ui_detail "https://github.com/gitleaks/gitleaks#installing"
-  ui_detail "apt: gitleaks  |  go: go install github.com/gitleaks/gitleaks/v8/cmd/gitleaks@latest"
+  ui_detail "apt: gitleaks  |  go: go install github.com/zricethezav/gitleaks/v8@latest"
   exit 1
 fi
 

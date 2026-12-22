@@ -2,14 +2,14 @@
 name: llamacpp-setup
 description: "Local llama.cpp server setup: arguments, GPU tuning, systemd, and performance data. Use when configuring or tuning a local model server."
 metadata:
-  last_reviewed: "2026-07-11"
+  last_reviewed: "2026-12-22"
 ---
 
 # llama.cpp Server — Setup, Args & Tuning
 
 **Skip:** cloud providers (`provider-integration`); proxy code changes.
 
-**Source docs:** `docs/services/llm-proxy.service`, `docs/audits/gpu-performance-audit.md`, `docs/PLANS/gpu-performance.md`
+**Source docs:** `docs/services/llm-proxy.service`. For GPU cost of the metrics and UI (not model tuning): `docs/audits/gpu-performance-audit.md`
 
 ---
 
@@ -55,6 +55,8 @@ vulkaninfo --summary
 
 ## Performance on AMD Radeon 780M (Gemma 4 4B)
 
+Recorded figures for one host; measure on yours before relying on them.
+
 | Metric | Value |
 |--------|-------|
 | Prompt processing (cold) | ~500-650 tokens/s |
@@ -65,9 +67,9 @@ vulkaninfo --summary
 
 ## Provider vs Model Args
 
-- **Model launch args** (the `Custom Arguments` field in the UI) — passed to llama.cpp CLI. Only applies to locally launched models.
-- **Provider params** (temperature, max_tokens, reasoning_budget) — sent in the API request body to the LLM server. These override the server's defaults.
-- When connecting to a remote llama.cpp server via OpenAI-compatible API, only the API request params reach the server. The Custom Arguments field is meaningless for remote models.
+- **Model launch args** (the `Custom arguments` field in the UI) — passed to the llama.cpp CLI. A model with its own args uses them *instead of* the provider's default args, so include everything it needs. Only applies to locally launched models.
+- **Provider params** (temperature, max_tokens, and the reasoning budget, sent to local servers as `thinking_budget_tokens`) — sent in the API request body to the LLM server. These override the server's defaults.
+- When connecting to a remote llama.cpp server via OpenAI-compatible API, only the API request params reach the server. The Custom arguments field is meaningless for remote models.
 
 ## systemd Service
 
@@ -121,5 +123,5 @@ kills show up separately: `journalctl -k | grep -iE "oom|killed process"`.
 ## Important Gotchas
 
 - The server's `--temp` is ignored when our code sends `temperature` in the API request. Server-level penalty flags (`--repeat-penalty`, etc.) still apply because our `ChatRequest` has no fields for them.
-- `--ctx-size 8192` → our `context_budget` ≈ **21848 chars** (derived as `(ctx − max_tokens) × 4` chars/token — the real tokenizer ratio; the old `× 2` ≈ 10924 under-provisioned the sieve ~2×). If you increase ctx-size, the budget auto-derives from the serving context — no manual adjustment needed.
+- `--ctx-size 8192` → `context_budget` ≈ **21848 chars**: `(ctx − max_tokens) × 4`. The output reserve is `ctx/3`, capped at 4096 for windows of 16384 or less. The 4 chars/token is nominal and overstates dense tool output; the assistant corrects it from the server's own token counts. A larger ctx-size raises the budget with no manual change.
 - The GGUF file's built-in chat template is used. If it's outdated, llama.cpp warns `detected an outdated gemma4 chat template, applying compatibility workarounds`. Update the GGUF if possible.
