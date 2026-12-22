@@ -124,6 +124,23 @@ failure (a small eval: it can only show a large drop). **Not run:** the items be
 - A decision that leaves the conversation short of its room logs at Warn with `over_chars`; the job line names the job and logs the limit it measured against.
 - Owner approval 2026-12-21: persist and snapshot the ratio (D1), refuse visibly (D3).
 
+## Amendment 2026-12-21 (evening): a known window, not a local one, and a last step when the stubs do not fit (conv_20261221214235)
+The live `/script` run on the 16k model was still 2,040 characters short with all 35 stubs, and none of this applied to a cloud model.
+- **The rule is "the window is known", not "the model is local".** `AgentOptions.WindowTokens` is the window a cloud provider publishes
+  (`orchestrator.ContextWindow`; 0 when only a tier guess exists). With it a cloud chat's schemas are fitted (`stubLimit`), its history allowance gives up
+  what the tools take (`requestSize.held`), its output cap is lowered to the room, and its token ratio is measured. A cloud window that is unknown or roomy
+  sends the request it sent before (`TestCloudWindow_*`). A cloud turn is never refused on an estimate: a published window is a catalogue's word, so the
+  provider's own rejection decides.
+- **A rejection with counts is answered in one step on any provider** (`shrinkToReportedWindow`), and the window it names is used from then on. The counts
+  leave out the answer's allowance that OpenAI and OpenRouter add to "requested", and Anthropic's `input + max_tokens > window` wording is read.
+- **Tight stubs.** When every stub together does not fit, stubs give up the shape inside lists and objects and keep 100 characters of description
+  (`tightStub`), tools outside the job first, only as many as needed. Names, top-level types, enums, required lists and consent rules stay. The recorded
+  run then has 12,590 characters of room instead of about 9,960.
+- **The eval.** `tool_room_eval_test.go` runs seven kinds of model (local and cloud, 16k to 128k, measured or not) over the real manifests and the real
+  drafting tools (`stacks/agents/testdata/prompt-tools.json`, kept current by a test), and holds the room left, that no tool or argument is lost, that the
+  job's own tools are whole, and that the bytes do not change between turns. Character budgets fail a tool that grows. Reverting any of four past fixes
+  fails it.
+
 ## Open decisions for the owner
 None left from the first draft (nothing is dropped; the conversation share is `hotMemoryConversationShare`). Owner approval is still
 needed to build, because this amends ADR-0107 and the agent-loop SPEC.

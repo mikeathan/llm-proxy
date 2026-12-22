@@ -1,19 +1,28 @@
 ---
 status: partial
 date: 2026-12-21
+last_reviewed: 2026-12-21
+related_specs: [SPEC-001, SPEC-008]
+related_plans: [mcp-script-builds-and-tool-room, job-run-tool-room-fit]
 ---
 
-# Handoff: script builds over MCP and the tool room (2026-12-21)
+# Handoff: script builds over MCP and the tool room (2026-12-21, evening)
 
-- **Branch / state:** `main` working tree, nothing committed or pushed. Include the rebuilt `backend/internal/transport/http/frontend_dist/index.html` with the frontend changes.
-- **Built:** Phases 0 (logging), 1 (local), 2, 3. See the plan's "Built" section. Checks run: backend build/test/complexity, stacks module tests, `vue-tsc`, `npm test`, `npm run build`, `npm run test:visual`. Not run: `-race`; any live run.
+- **Branch / state:** `script-answers-named-and-tool-room`, from `main` 794ea3f1, committed, not pushed, not deployed.
+- **Built on it:** a script names its values and its card shows the panel (ADR-0152); the chat's own model builds; tight stubs, the cloud window and one-step
+  overflow recovery on every provider (ADR-0155); one wrong letter in a server's name (ADR-0157); the tool-room eval and the tool size budgets.
+- **Checks run:** backend build, tests, complexity; stacks/agents tests; harness check; frontend tests, build and the scripts visual spec (first commit). **Not run:**
+  any live run of this code.
 - **Left, in order:**
-  1. Owner deploys and retries one vertex chat; read the `tool schema fit` journal line; write the cause into `docs/learnings/agent-loop.md`; fix with a regression test.
-  2. Phase 4 runs on vertex (away from :36 past the hour): the owner's sentence, a menu-picked script line, a cloud chat. Saving a script with calls needs the owner's passphrase.
-  3. Phase 1 cloud guard (needs model context length from metadata); composition-level test over the app's real `run.ResolveOptions`; replay of the 08:07 run.
-  4. D1 confirmed by the owner (inline calls found by the model, step-up save); accept ADR-0156 and ADR-0157 after the vertex runs. Check the model gets a real server's arguments right.
-  5. `e2e/activity.visual.spec.ts` (mobile) fails on a relative-time/layout diff; check on a clean checkout before touching snapshots.
-  6. **Added 2026-12-21 evening, `conv_20261221164624` (ledger entry in `docs/learnings/mcp.md`).** Built, uncommitted, checks run (`go test ./...` in `backend/` and `stacks/agents/`, complexity, harness): `answerExcerpt` in refusals of script calls and `propose_mcp_read`; `repeatedCallNag`. Not run: `-race`, any live run. Also built: `Corrective` refusals (ADR-0158, proposed; SPEC paragraph updated) so a draft refused with the answer does not trip the 3-failure bound. Decisions waiting on the owner: (a) accept ADR-0158; the run is still limited by the 16,384-token serving window (sieve fired at 22.8k characters), fixed only by the tool-room phases; (b) the guide is cut to 3,000 characters with the ~6 KB integrations JSON first: put prose before JSON, or let the guide size itself (`utils.go:45`), measure first; (c) saved MCP reads without knowing the arguments: a harness-side resolve step (probe with the owner's words, show the server's own offered names and metrics in the read form and in `propose_mcp_read`), then script drafts steered to a saved read; amends ADR-0154/0156, needs an ADR first. First thing to check: what `candidates` holds in a real answer (press Test on a read with a wrong name; the token cannot).
-  7. **Also built (uncommitted, with tests; frontend rebuilt, `frontend_dist/index.html` changed):** the read form lists a tool's arguments and fills required ones (`params` on `ToolView`, `McpReadEditor.vue`); `Corrective` only when every panel piece has an answer. Checks run: `go test ./...` in `backend/` and `stacks/agents/`, complexity, harness, `npm test` (4,928), `npm run build`, `npm run test:visual` (680 passed, the known mobile Activity snapshot fails). Left: the guide cut (measure first: no recording holds a whole guide); ADR-0158 accepted together with 0156/0157 after a vertex `/script` run; commit and PR (git is the owner's).
-- **Traps:** see the plan's section 6 and the 2026-12-21 learnings entries.
-- **Open first:** `docs/PLANS/cross-cutting/mcp-script-builds-and-tool-room.md`.
+  1. Owner deploys. Run the same `/script` sentence on the 16k model. Expect in the journal: `decision deferred … still_over false … tightened` above 0, and
+     `script build asks the model` naming the chat's model with no model load between the chat and the build.
+  2. The saved script of `conv_20261221214235` still prints bare values: "Change it" on its card, or ask again.
+  3. One cloud chat with `/script`: the build must not wait for the local lane.
+  4. Accept or change ADR-0152, 0155, 0156, 0157, 0158 (all still proposed).
+  5. The system message names every tool a second time (about 950 characters) and repeats rules. Shorten it only with `scripts/prompt-eval.py` before and after.
+  6. The MCP guide is cut to 3,000 characters with its ~6 KB JSON first (`utils.go`): put prose before JSON, or let the guide size itself; measure first.
+  7. A composition-level test over the app's real `run.ResolveOptions`; a replay of the 08:07 run.
+  8. `e2e/activity.visual.spec.ts` (mobile) fails on a clean `main` too: relative times or layout, not this work.
+- **Traps:** the size eval reads `stacks/agents/testdata/prompt-tools.json`; after changing a drafting tool run
+  `UPDATE_GOLDEN=1 go test -run TestPromptTools .` in `stacks/agents`. A cloud window counts only when it is published, not when it is the provider tier's guess.
+- **Open first:** `backend/internal/core/assistant/tool_room_eval_test.go`, `docs/PLANS/cross-cutting/mcp-script-builds-and-tool-room.md`.

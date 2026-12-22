@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue"
+import { computed, onMounted, ref, watch } from "vue"
 import { useRouter } from "vue-router"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import ScriptCodeBlock from "./ScriptCodeBlock.vue"
@@ -26,6 +26,9 @@ import type { PanelDef, PanelDraftCard as PanelDraft } from "../../types/panels"
 // code is never edited here: "Change it" opens the assistant with the request filled in and the build tool named, and the build card it leads to offers to
 // replace this script (same id, so its panels keep reading it) instead of adding a new one.
 const scripts = ref<ScriptView[]>([])
+const limit = ref(0)
+// Every script added is kept until it is removed, whether or not a panel shows it, so the list says how many there are and which are on none.
+const unused = computed(() => scripts.value.filter((s) => !s.panels?.length).length)
 const open = ref("")
 const confirming = ref("")
 const busy = ref(false)
@@ -44,7 +47,9 @@ const refresh = useAgentsRefresh()
 
 async function load() {
   try {
-    scripts.value = (await ScriptsService.list()).scripts ?? []
+    const answer = await ScriptsService.list()
+    scripts.value = answer.scripts ?? []
+    limit.value = answer.max ?? 0
   } catch {
     scripts.value = []
   }
@@ -186,9 +191,10 @@ async function saveRename(s: ScriptView) {
 <template>
   <div class="flex flex-col gap-2">
   <section v-if="scripts.length" class="flex flex-col gap-1 rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="saved-scripts" aria-label="Scripts">
-    <p class="m-0 text-[length:var(--text-small)] font-medium text-secondary">Scripts · a panel reads each by its name</p>
-    <ul class="m-0 flex list-none flex-col gap-2 p-0">
-      <li v-for="s in scripts" :key="s.id" class="flex flex-col gap-1 text-[length:var(--text-small)]" data-test="saved-script-row">
+    <p class="m-0 text-[length:var(--text-small)] font-medium text-secondary" data-test="saved-scripts-count">Scripts · {{ scripts.length }}<template v-if="limit"> of {{ limit }}</template> saved<template v-if="unused"> · {{ unused }} on no panel</template></p>
+    <p class="m-0 text-[length:var(--text-small)] text-muted">A script you add stays here until you remove it, also when no panel shows it.</p>
+    <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
+      <li v-for="s in scripts" :key="s.id" class="flex flex-col gap-1 py-3 text-[length:var(--text-small)] last:pb-0" data-test="saved-script-row">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span class="font-medium text-primary break-words">{{ s.title }}</span>
           <span v-if="s.off" class="rounded-[var(--radius-sm)] bg-surface-sunken px-1.5 text-[length:var(--text-micro)] text-secondary" data-test="saved-script-off">Switched off</span>
@@ -198,14 +204,15 @@ async function saveRename(s: ScriptView) {
           <span v-else-if="s.last_run" class="text-muted" data-test="saved-script-ok">Last run worked</span>
           <span v-else class="text-muted">Not run yet</span>
         </div>
-        <p class="m-0 text-muted break-words">{{ s.request }}</p>
+        <p v-if="s.request !== s.title" class="m-0 text-muted break-words">{{ s.request }}</p>
+        <p class="m-0 text-[length:var(--text-small)] text-secondary break-words" data-test="saved-script-panels">{{ s.panels?.length ? `Shown by ${s.panels.join(", ")}` : "On no panel" }}</p>
         <form v-if="renaming === s.id" class="flex flex-wrap items-center gap-2" data-test="saved-script-rename-form" @submit.prevent="saveRename(s)">
           <input v-model="draftTitle" type="text" maxlength="60" class="form-control min-h-11 min-w-0 flex-1 sm:min-h-9" :aria-label="`New title for ${s.title}`" data-test="saved-script-title-input" />
           <BaseButton type="submit" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="busy" data-test="saved-script-title-save">Save</BaseButton>
           <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="busy" @click="renaming = ''">Cancel</BaseButton>
         </form>
         <div class="flex flex-wrap items-center gap-2">
-          <BaseButton variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="drafting === s.id || !!s.gone || !!s.off" data-test="saved-script-panel" @click="showPanel(s)">{{ drafting === s.id ? "Drafting…" : "Show it in a panel" }}</BaseButton>
+          <BaseButton :variant="s.panels?.length ? 'secondary' : 'primary'" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="drafting === s.id || !!s.gone || !!s.off" data-test="saved-script-panel" @click="showPanel(s)">{{ drafting === s.id ? "Drafting…" : "Show it in a panel" }}</BaseButton>
           <BaseButton variant="secondary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="!!s.gone || !!changing" data-test="saved-script-change" @click="changeIt(s)">Change it</BaseButton>
           <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="saved-script-show" :aria-expanded="open === s.id" @click="open = open === s.id ? '' : s.id">{{ open === s.id ? "Hide the script" : "Show the script" }}</BaseButton>
           <OverflowMenu :label="`More for ${s.title}`" :items="menuOf(s)" data-test="saved-script-menu" @select="pickMenu(s, $event)" />

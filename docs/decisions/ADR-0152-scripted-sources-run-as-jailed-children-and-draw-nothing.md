@@ -149,3 +149,25 @@ The user text of every build now says what a panel draws and to print "not found
 A script often prints one record per thing asked for, each with its own keys; as a table that is a diagonal of dashes. A list of two or more records
 with no plain key in common is now drafted as one piece per key, read at `[i].key` (`separateRecordPieces`, `stacks/agents/scripts_panel.go`). Any
 shared key keeps it a table.
+
+## Amendment 2026-12-21: a script names its values, and a card shows the panel, not JSON
+A live build (`conv_20261221214235`) printed `[5.5, false, "none"]`: drawable, saved, and unreadable as three bare lines under a title cut mid-word.
+1. A first script that prints different things as a list of bare values (mixed kinds, or values of two or more declared fields) gets the build's one
+   re-ask (`backend/internal/core/scriptbuild/names.go`). The check never fails a build: the first script is kept if the second one fails.
+2. A number printed as it was read, rounded or not, under a key that holds its field's label takes the unit its field declared
+   (`stacks/agents/script_declared.go`). A converted, summed or counted number gets none: no unit is better than a wrong one.
+3. `GET /admin/api/scripts/build` answers `preview` for a ready build, drawn from the dry run's result by the panel's own code.
+4. `propose_script_source` takes an optional `title`. Without one the name is the start of the request in whole words.
+5. A build put in place of a script made for another request takes the new name, and the panels that showed only the old script are drawn again
+   (the step-up panel save, same id). "Change it" keeps the name and the panels. A panel that also shows something else is never redrawn.
+
+Rejected: labelling the values of a bare list by matching them to the declared fields when the panel is drafted. A sorted or filtered list changes its
+order later, and the saved panel would then show a value under another's name.
+
+## Amendment 2026-12-21: the chat's model writes the script
+Replaces "Which model builds" above. `SelectModels` was chosen so no model is swapped, but a chat may run on another model than the assistant's: the build of
+`conv_20261221214235` unloaded the chat's model, loaded the other for 30 s, waited for 7,174 tokens of it, and left the next message to swap back.
+The build is now asked of the model of the chat that asked (the run's context names it, `scriptBuildModel`), and of the owner's assistant model when the
+chat named none or its model has left the catalogue. Both are the owner's choice; a cloud chat builds in the cloud, with no lane to wait for, and still sends
+only the request and the data's shape. Cost: a chat on a model the D0 eval never measured builds with it; the dry run and the one repair are the guard.
+A reply whose reasoning ends in a `</think>` with no opening tag is read after it, so a draft script in the reasoning is never the one that runs.

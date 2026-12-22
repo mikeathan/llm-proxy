@@ -58,6 +58,8 @@ type oneShotLimits struct {
 	timeout   time.Duration
 	minOutput int
 	json      bool
+	// model is the model to ask, "" for the one the owner chose for the assistant.
+	model string
 	// progress, when set, is told when a local model is being loaded and then how much of the answer has been written (counts only).
 	progress scriptbuild.Progress
 }
@@ -69,7 +71,10 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 		return stackport.ModelAnswer{}, stackport.ErrNoModel
 	}
 	// SelectModels already gives the fallback when no primary is set, and never an arbitrary catalogue entry.
-	model, _ := s.SelectModels()
+	model := lim.model
+	if model == "" {
+		model, _ = s.SelectModels()
+	}
 	if model == "" {
 		return stackport.ModelAnswer{}, stackport.ErrNoModel
 	}
@@ -161,7 +166,7 @@ var _ stacksdk.Model = (*stackport.Model)(nil)
 // D0 runs that were cut off at 8000 tokens wrote no script at all (docs/audits/2026-12-18-scripted-source-eval-d0-qwen36-results.md).
 const scriptBuildOutput = 12000
 
-// newScriptBuilds makes the service that builds scripted sources (ADR-0152) over the owner's chosen model and the jailed runner, and keeps it so
+// newScriptBuilds makes the service that builds scripted sources (ADR-0152) over the chat's model and the jailed runner, and keeps it so
 // Shutdown can stop a build that is still thinking.
 func (s *AppServices) newScriptBuilds() *scriptbuild.Service {
 	s.scriptBuilds = scriptbuild.New(scriptbuild.Config{Ask: s.scriptBuildAsk, Admit: s.scriptBuildAdmit, Runner: scriptrun.New(),
@@ -171,10 +176,28 @@ func (s *AppServices) newScriptBuilds() *scriptbuild.Service {
 	return s.scriptBuilds
 }
 
-// scriptBuildAsk is one question to the owner's chosen model for a script: no tools, memory or history, outside the run lane, a long call time and a
+// scriptBuildModel is the model that writes a script: the one of the chat that asked for it, when it is still in the catalogue, else the one the owner chose
+// for the assistant. Both are the owner's choice. A chat on another local model than the assistant's had it unloaded for the build and loaded again for the
+// next message, 30 s each way (conv_20261221214235), and a chat on a cloud model needs nothing on this computer.
+func (s *AppServices) scriptBuildModel(ctx context.Context) string {
+	if model := models.GetModelOverride(ctx); model != "" {
+		if _, known := s.ModelConfig(model); known {
+			return model
+		}
+	}
+	if s.AppCtx == nil {
+		return ""
+	}
+	model, _ := s.SelectModels()
+	return model
+}
+
+// scriptBuildAsk is one question to the script builder's model (scriptBuildModel) for a script: no tools, memory or history, outside the run lane, a long call time and a
 // token budget above the model's own cap. A cut-off reply is refused, so half a script is never kept.
 func (s *AppServices) scriptBuildAsk(ctx context.Context, system, user string) (string, error) {
-	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{timeout: scriptbuild.BuildTimeout, minOutput: scriptBuildOutput, progress: scriptbuild.ProgressFrom(ctx)})
+	model := s.scriptBuildModel(ctx)
+	logging.Info("script build asks the model", "model", model, "chat_model", models.GetModelOverride(ctx))
+	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{model: model, timeout: scriptbuild.BuildTimeout, minOutput: scriptBuildOutput, progress: scriptbuild.ProgressFrom(ctx)})
 	if errors.Is(err, stackport.ErrNoModel) {
 		return "", scriptbuild.ErrNoModel
 	}
@@ -185,7 +208,7 @@ func (s *AppServices) scriptBuildAsk(ctx context.Context, system, user string) (
 // work that yields to the owner's chat: it is a preemptible job of the local lane, so it waits while a chat or a job runs, never starts under one, and
 // is stopped (and says so) when a chat needs the model. A model that is not on this computer needs no lane.
 func (s *AppServices) scriptBuildAdmit(ctx context.Context) (context.Context, func(), error) {
-	model, _ := s.SelectModels()
+	model := s.scriptBuildModel(ctx)
 	if model == "" || !s.modelIsLocal(model) || s.runLane == nil {
 		return ctx, func() {}, nil
 	}

@@ -74,7 +74,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
       </span>
     </div>
     <div v-if="previewing" class="min-h-12 rounded-[var(--radius-md)] bg-surface-raised p-3" :aria-busy="!view" data-test="panel-row-preview">
-      <PanelPieces v-if="view" :pieces="view.pieces" />
+      <PanelPieces v-if="view" :pieces="view.pieces" :heading="panel.title" />
     </div>
     <ScriptCodeToggle v-if="previewing" :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" class="px-3" />
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
@@ -89,7 +89,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
       <span v-if="atHome" :class="[BADGE, 'bg-surface-hover text-secondary']" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
     </header>
     <div class="min-h-12" :aria-busy="!view">
-      <PanelPieces v-if="view" :pieces="view.pieces" />
+      <PanelPieces v-if="view" :pieces="view.pieces" :heading="panel.title" />
     </div>
     <ScriptCodeToggle :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" />
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">

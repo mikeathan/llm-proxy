@@ -216,11 +216,18 @@ func TestLearnTokenRatio(t *testing.T) {
 			t.Errorf("ratio = %v, want 2.8", got)
 		}
 	})
-	t.Run("a cloud run does not, because its budget is not a window", func(t *testing.T) {
+	t.Run("a cloud run whose window is not known does not: nothing reads its ratio", func(t *testing.T) {
 		o := &orchestrator.Orchestrator{Ratios: orchestrator.NewTokenRatios()}
 		sizedAgent(AgentOptions{WorkloadClass: models.WorkloadCloud, ModelName: "m", Orchestrator: o}).learnTokenRatio(2800, usage)
 		if got := o.Ratios.CharsPerToken("m"); got != orchestrator.DefaultCharsPerToken {
 			t.Errorf("ratio = %v, want the default", got)
+		}
+	})
+	t.Run("a cloud run whose window is known does", func(t *testing.T) {
+		o := &orchestrator.Orchestrator{Ratios: orchestrator.NewTokenRatios()}
+		sizedAgent(AgentOptions{WorkloadClass: models.WorkloadCloud, ModelName: "m", Orchestrator: o, WindowTokens: 32000}).learnTokenRatio(2800, usage)
+		if got := o.Ratios.CharsPerToken("m"); got != 2.8 {
+			t.Errorf("ratio = %v, want 2.8", got)
 		}
 	})
 	t.Run("no orchestrator and no usage are safe", func(t *testing.T) {
@@ -251,6 +258,13 @@ func bulkyHistory(results, size int) []proxy.Message {
 // A rejected request names how many tokens it was and the window the server enforces, so the recovery cuts the history
 // to fit that window in one step instead of keeping a fixed number of messages and trying again.
 func TestAgent_ContextOverflowRecoversInOneStep(t *testing.T) {
+	// A cloud provider that rejects with counts is answered the same way, whether or not its window was known before (0: it was not).
+	t.Run("local", func(t *testing.T) { overflowRecoversInOneStep(t, models.WorkloadLocal) })
+	t.Run("cloud", func(t *testing.T) { overflowRecoversInOneStep(t, models.WorkloadCloud) })
+}
+
+func overflowRecoversInOneStep(t *testing.T, workload models.WorkloadClass) {
+	t.Helper()
 	const prompt, window, maxTokens = 30000, 16384, 2000
 	var sent []int
 	client := &MockClient{
@@ -264,7 +278,7 @@ func TestAgent_ContextOverflowRecoversInOneStep(t *testing.T) {
 	}
 	o := &orchestrator.Orchestrator{Ratios: orchestrator.NewTokenRatios()}
 	agent := NewAgent(client, &MockProvider{}, &MockEngine{}, AgentOptions{
-		MaxSteps: 5, ModelName: "m", WorkloadClass: models.WorkloadLocal, ContextBudget: 1_000_000, MaxResponseTokens: maxTokens, Orchestrator: o,
+		MaxSteps: 5, ModelName: "m", WorkloadClass: workload, ContextBudget: 1_000_000, MaxResponseTokens: maxTokens, Orchestrator: o,
 	})
 	reply, _, err := agent.Execute(context.Background(), bulkyHistory(10, 6000))
 	if err != nil || !strings.Contains(reply, "done") {
@@ -523,7 +537,6 @@ func TestNewAgent_ASmallLocalWindowOffersTheCoreTools(t *testing.T) {
 		}
 	})
 }
-
 
 // manifestTools is every built-in tool as a run is shown it: the description and schema its manifest gives.
 func manifestTools(t *testing.T) []proxy.Tool {

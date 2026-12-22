@@ -604,7 +604,7 @@ func previousConversationMessage(history []proxy.Message) *proxy.Message {
 func (s *runSession) run() (string, []proxy.Message, error) {
 	s.agent.runS = s
 	// Only clear the back-pointer when run() exits (not panics).
-	defer func() { s.agent.runS = nil; s.agent.deferred = nil }()
+	defer func() { s.agent.runS = nil; s.agent.deferred, s.agent.tight = nil, nil }()
 
 	// Decide which tool schemas this run sends whole, before memory is sized: memory takes what the fixed part leaves.
 	s.agent.deferToolSchemas(s.ctx)

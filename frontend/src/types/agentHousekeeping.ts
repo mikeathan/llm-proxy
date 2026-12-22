@@ -1,4 +1,5 @@
 import type { McpSavedRead } from './mcp'
+import type { PieceView } from './panels'
 /** The Agents · Tools extras (ADR-0110): the trust check's findings, the change ledger, idle items and value watches. */
 
 /** One thing the trust check found, in fixed words: a warning is worth reading before saving, a note is for information. */
@@ -130,6 +131,8 @@ export interface ScriptBuildView {
   elapsed_seconds: number
   code?: string
   result?: unknown
+  /** A ready build's result as its panel would draw it, drawn by the server with the panel's own code. */
+  preview?: PieceView[]
 }
 
 export type ScriptBuildStage = 'waiting' | 'asking' | 'loading' | 'thinking' | 'writing' | 'testing' | 'fixing'
@@ -162,6 +165,8 @@ export interface ScriptView {
   gone?: boolean
   last_run?: string
   problem?: string
+  /** The titles of the saved panels that read it; none when the script is kept but nothing shows it. */
+  panels?: string[]
 }
 
 export interface ScriptsAnswer {
@@ -176,6 +181,8 @@ export interface ScriptDraftCard {
   conversationId: string
   workspace_id: string
   build: string
+  /** The short name the assistant gave it, offered as the script's name; absent on a card from before it had one. */
+  title?: string
   request: string
   source: string
   source_kind?: ScriptSourceKind

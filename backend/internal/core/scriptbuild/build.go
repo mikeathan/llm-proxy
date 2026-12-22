@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"llm-proxy/internal/core/scriptsource"
+	"llm-proxy/models"
 )
 
 // Bounds of the service.
@@ -204,6 +205,8 @@ type build struct {
 	input  json.RawMessage
 	// hint is what the owner wrote about the read the data comes from, so the builder knows where a value lives.
 	hint string
+	// model is the model of the chat that asked for the build, "" when it named none.
+	model string
 	// fields are the values the script is built to read, which a passing first dry run is checked against.
 	fields []Field
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
@@ -250,6 +253,8 @@ type Request struct {
 	Hint   string
 	Input  json.RawMessage
 	Fields []Field
+	// Model is the model of the chat that asked, "" for the owner's chosen one. Ask and Admit read it from their context (models.GetModelOverride).
+	Model string
 }
 
 // StartWith begins a build and returns its id at once. ErrInvalid for a request, input or fields out of bounds; ErrBusy while another build runs.
@@ -274,7 +279,7 @@ func (s *Service) StartWith(r Request) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	now := s.cfg.Now()
-	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields}
+	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, model: r.Model}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
@@ -314,6 +319,7 @@ func (b *build) running() bool { return b.view.State == StateWaiting || b.view.S
 
 func (s *Service) work(ctx context.Context, b *build) (View, Failure) {
 	request, input := b.view.Request, b.input
+	ctx = models.WithModelOverride(ctx, b.model)
 	if s.cfg.Admit != nil {
 		runCtx, release, err := s.cfg.Admit(ctx)
 		if err != nil {
@@ -339,6 +345,7 @@ func (s *Service) work(ctx context.Context, b *build) (View, Failure) {
 	s.setStage(b, StageAsking)
 	ctx, stop := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer stop()
+	ctx = models.WithModelOverride(ctx, b.model) // again: the lane's context is its own and does not carry it
 	ctx = WithProgress(ctx, func(u Update) { s.progress(b, u) })
 	view, failure := s.compose(ctx, b, request, b.hint, input)
 	if failure != "" && failure != FailureNoModel && ctx.Err() != nil {
@@ -382,7 +389,7 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 	}
 	system, user := scriptsource.BuildPromptFor(request, hint, shape)
 	var detail string
-	// kept is a first script that worked but was set aside by the dependence check; it is the build if the second try fails.
+	// kept is a first script that worked but was set aside by the dependence or the names check; it is the build if the second try fails.
 	var kept *View
 	for try := 1; ; try++ {
 		code, view, failure := s.writeAsked(ctx, request, system, user, paths, try)
@@ -400,7 +407,7 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 		forModel, forOwner := problemOf(err, code)
 		s.trace("script build dry run", "try", strconv.Itoa(try), "outcome", forOwner, "code_start", head(code, traceCodeStart))
 		detail = forOwner
-		if unread := (*unreadError)(nil); errors.As(err, &unread) {
+		if keptIfLast(err) {
 			kept = &View{Code: code, Result: out, Paths: paths}
 		}
 		if try == maxTries || forModel == "" || ctx.Err() != nil {
@@ -421,7 +428,14 @@ func wroteNothing(view View, failure Failure, detail string, try int) (View, Fai
 	return view, failure
 }
 
-// orKept is a failed try's outcome, unless a first script was set aside only by the dependence check: that one ran on the real data and printed an answer a
+// keptIfLast says a script was set aside by a check that never fails a build (it skipped a declared value, or did not name its values).
+func keptIfLast(err error) bool {
+	var unread *unreadError
+	var unnamed *unnamedError
+	return errors.As(err, &unread) || errors.As(err, &unnamed)
+}
+
+// orKept is a failed try's outcome, unless a first script was set aside only by such a check: that one ran on the real data and printed an answer a
 // panel can draw, so it is the build, and the check never fails one, whatever stopped the second try (the lane, the time). Only the owner's own cancel, or
 // the service closing, discards it.
 func (s *Service) orKept(ctx context.Context, b *build, kept *View, view View, failure Failure) (View, Failure) {
@@ -435,7 +449,10 @@ func (s *Service) orKept(ctx context.Context, b *build, kept *View, view View, f
 func secondTryPrompt(err error, request, hint, shape, code, problem string) (system, user string) {
 	var undrawable *undrawableError
 	var unread *unreadError
+	var unnamed *unnamedError
 	switch {
+	case errors.As(err, &unnamed):
+		return scriptsource.RenamePromptFor(request, hint, shape, code, problem)
 	case errors.As(err, &undrawable):
 		return scriptsource.RedrawPromptFor(request, hint, shape, code, problem)
 	case errors.As(err, &unread):
@@ -512,7 +529,8 @@ func (s *Service) writeScript(ctx context.Context, request, system, user string,
 
 // dryRun runs the script on the real data. An empty answer from a first script counts as a failure to write it again; from the last it is kept (nothing
 // matched can be the true answer, and the panel step says so in its own words). A non-empty answer a panel cannot draw fails the try, the last one too.
-// A first script whose answer does not depend on declared fields (unread) is written again too; the last one is kept, so that check never fails a build.
+// A first script whose answer does not depend on declared fields (unread), or that prints different things as bare values (unnamedValues), is written
+// again too; the last one is kept, so neither check ever fails a build.
 func (s *Service) dryRun(ctx context.Context, def scriptsource.Def, input json.RawMessage, fields []Field, try int) (json.RawMessage, error) {
 	out, err := def.Apply(ctx, s.cfg.Runner, input)
 	if err != nil {
@@ -534,6 +552,9 @@ func (s *Service) dryRun(ctx context.Context, def scriptsource.Def, input json.R
 			return out, &unreadError{labels: labels} // the answer comes back with the error: it is the build if the second try fails
 		}
 	}
+	if try < maxTries && unnamedValues(input, out, fields) {
+		return out, &unnamedError{}
+	}
 	return out, nil
 }
 
@@ -544,6 +565,9 @@ func (e *undrawableError) Error() string { return "the script's answer cannot be
 
 // drawShape is what the builder is told to print instead, after an answer that could not be drawn.
 const drawShape = "Print one of: a list of records whose values are plain (text, number, true/false), a list of plain values, a number, a text, or one record whose values are plain or are records of plain values. Print a value you cannot find as the text \"not found\", never as null, and print nothing nested deeper."
+
+// nameShape is what the builder is told to print instead of a list of bare values.
+const nameShape = "Print one record with a key for each value, the key saying in words what the value is."
 
 // errEmptyResult is a script that ran and printed an empty answer; it is the builder's second try that decides whether nothing is the true answer.
 var errEmptyResult = errors.New("the script printed an empty result")
@@ -584,7 +608,11 @@ func problemOf(err error, code string) (forModel, forOwner string) {
 	var failed *scriptsource.FailedError
 	var undrawable *undrawableError
 	var unread *unreadError
+	var unnamed *unnamedError
 	switch {
+	case errors.As(err, &unnamed):
+		return "it printed several different things as a list of bare values, without saying what each one is. " + nameShape,
+			"The script printed its values without their names, so it was asked to name them."
 	case errors.As(err, &unread):
 		names := strings.Join(unread.labels, ", ")
 		return "its answer stays the same when these values change, so it does not read them, and it prints another value of the same answer instead: " + names +

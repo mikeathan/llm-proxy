@@ -366,3 +366,40 @@ func TestCallsHint_IsBoundedAndNeverCutsAPath(t *testing.T) {
 		t.Errorf("one long path is told whole: %q", one)
 	}
 }
+
+// The card offers a name a person can read: the model's own short one, else the start of the request in whole words.
+func TestProposeScript_TheCardOffersAShortName(t *testing.T) {
+	s, _, _, _ := startedWithMCPRead(t)
+	for body, want := range map[string]string{
+		strings.Replace(callsBody, `{"request"`, `{"title":"Two  values","request"`, 1): "Two values",
+		callsBody: "sum the two values",
+	} {
+		var card scriptCard
+		if err := json.Unmarshal(proposeCalls(t, s, body).Card.Data, &card); err != nil || card.Title != want {
+			t.Errorf("title %q, want %q (%v)", card.Title, want, err)
+		}
+	}
+}
+
+// A ready build is drawn on its card by the code that draws its panel, units included, so the owner sees the panel and not JSON.
+func TestScriptsBuild_AReadyBuildCarriesItsPanelAsAPreview(t *testing.T) {
+	s, _, fs, _ := startedWithMCPRead(t)
+	res := proposeCalls(t, s, strings.Replace(callsBody, `"path":"items[0].v"`, `"path":"items[0].v","unit":"°C"`, 1))
+	var card scriptCard
+	if err := json.Unmarshal(res.Card.Data, &card); err != nil {
+		t.Fatal(err)
+	}
+	var in map[string]struct{ Items []struct{ V float64 } }
+	if err := json.Unmarshal(fs.started[0].Input, &in); err != nil {
+		t.Fatal(err)
+	}
+	readyBuild(fs, "print(2)", fmt.Sprintf(`{"first":%v,"ok":true}`, in["first"].Items[0].V))
+	status, out := call(t, s, http.MethodGet, RouteScriptsBuild+"?id="+card.Build, "")
+	preview, _ := out["preview"].([]any)
+	if status != http.StatusOK || out["state"] != "ready" || len(preview) != 2 {
+		t.Fatalf("%d %v", status, out)
+	}
+	if first := preview[0].(map[string]any); first["title"] != "First" || first["unit"] != "°C" {
+		t.Errorf("%v", first)
+	}
+}

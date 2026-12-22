@@ -46,6 +46,13 @@ describe('SavedScripts', () => {
     expect(w.get('[data-test="saved-script-gone"]').text()).toContain('source')
   })
 
+  it('says how many scripts are kept, and which panels show each', async () => {
+    scripts.list.mockResolvedValue(answer([row({ panels: ['Garden', 'Home'] }), row({ id: 'b' })]))
+    const w = await mountList()
+    expect(w.get('[data-test="saved-scripts-count"]').text()).toBe('Scripts · 2 of 12 saved · 1 on no panel')
+    expect(w.findAll('[data-test="saved-script-panels"]').map((x) => x.text())).toEqual(['Shown by Garden, Home', 'On no panel'])
+  })
+
   it('shows the script as escaped text only when asked', async () => {
     scripts.list.mockResolvedValue(answer([row()]))
     const w = await mountList()

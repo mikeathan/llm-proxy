@@ -202,8 +202,11 @@ func ReasoningCapabilityFor(providerType string) reasoning.ReasoningCapability {
 
 // AgentConfig holds immutable per-agent data from user/model config.
 type AgentConfig struct {
-	MaxSteps        int
-	ContextBudget   int
+	MaxSteps      int
+	ContextBudget int
+	// WindowTokens is the window the model's provider publishes, 0 when it is not known. Only a cloud run reads it: a local run's window is read back
+	// from its budget (windowTokens).
+	WindowTokens    int
 	MaxTokens       int
 	ReasoningSpec   reasoning.ReasoningSpec
 	ReasoningBudget int // local think-token budget (ModeThinkTokens); 0 for effort/object/enabled modes
@@ -283,7 +286,7 @@ type Agent struct {
 	// reasoning (reasoning.StepDown: a local model answers without thinking, an effort model drops one level, an
 	// on/off model is left alone) so it cannot loop in its thinking again. One-shot, consumed by applyRequestConfig.
 	reasoningStepDown atomic.Bool
-	// sentChars is the size of the local request last sent (see request_size.go), for matching it to the server's count.
+	// sentChars is the size of the request last sent (see request_size.go), for matching it to the server's count.
 	sentChars atomic.Int64
 	// turnCap is the output cap this turn's request carries when the window leaves less than MaxTokens (turn_room.go); 0 means MaxTokens.
 	turnCap atomic.Int64
@@ -298,6 +301,8 @@ type Agent struct {
 	smallWindow bool
 	// deferred names the tools this run sends as stubs: first description sentence, property names with types (fitSchemasToWindow); nil when the schemas fit.
 	deferred map[string]bool
+	// tight names those of the deferred tools whose stub is cut further (tightStub), because the plain stubs alone did not fit the window.
+	tight map[string]bool
 	// job is what this run is for, set before Execute (SetJob): its tool set travels whole and every other tool is a stub (ADR-0157). jobMessage is the
 	// message the owner typed, read for the MCP servers it names.
 	job        toolpolicy.Job
@@ -344,6 +349,7 @@ type AgentOptions struct {
 	AdaptiveResultCap        bool
 	MaxSteps                 int
 	ContextBudget            int
+	WindowTokens             int // see AgentConfig
 	MaxResponseTokens        int
 	ReasoningBudget          int // configured think-token budget (local mode); 0 => tier default
 	ReasoningEnabled         *bool
@@ -625,6 +631,9 @@ func (o *AgentOptions) applyGenerationConfig(cfg models.ModelConfig) {
 	if cfg.ContextBudget > 0 {
 		o.ContextBudget = cfg.ContextBudget
 	}
+	if window, known := orchestrator.ContextWindow(cfg); known {
+		o.WindowTokens = window
+	}
 	if cfg.MaxTokens > 0 {
 		o.MaxResponseTokens = cfg.MaxTokens
 	}
@@ -718,6 +727,7 @@ func NewAgent(client proxy.Client, provider ToolProvider, engine Engine, opts Ag
 			AdaptiveResultCap:        opts.AdaptiveResultCap,
 			MaxSteps:                 opts.MaxSteps,
 			ContextBudget:            opts.ContextBudget,
+			WindowTokens:             opts.WindowTokens,
 			MaxTokens:                opts.MaxResponseTokens,
 			ReasoningSpec:            applyReasoningEnabledOverride(resolveReasoningSpec(opts.ProviderType, opts.WorkloadClass, opts.ReasoningBudget, opts.MaxResponseTokens), opts.ReasoningEnabled, opts.WorkloadClass),
 			ReasoningBudget:          opts.ReasoningBudget,

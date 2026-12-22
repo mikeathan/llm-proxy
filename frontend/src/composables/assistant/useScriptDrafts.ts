@@ -9,14 +9,14 @@ export const SCRIPT_DRAFT_KIND = 'script_draft'
 const MAX_CARDS = 20
 const MAX_DISMISSED = 100
 
-interface Offered { build: string; request: string; source: string; read: string; source_kind?: ScriptSourceKind; calls?: ScriptCall[] }
+interface Offered { build: string; title?: string; request: string; source: string; read: string; source_kind?: ScriptSourceKind; calls?: ScriptCall[] }
 
 /** A started build as the tool described it; anything else is null, so a card never draws a shape it does not know. */
 function parseOffered(data: unknown): Offered | null {
   if (!isRecord(data) || !isText(data.build) || !data.build || !isText(data.request) || !isText(data.source) || !isText(data.read)) return null
   const calls = parseCalls(data.calls)
   const kind = data.source_kind === 'mcp' || data.source_kind === 'mcp-calls' ? data.source_kind : undefined
-  return { build: data.build, request: data.request, source: data.source, read: data.read, ...(kind ? { source_kind: kind } : {}), ...(calls.length ? { calls } : {}) }
+  return { build: data.build, ...(isText(data.title) && data.title ? { title: data.title } : {}), request: data.request, source: data.source, read: data.read, ...(kind ? { source_kind: kind } : {}), ...(calls.length ? { calls } : {}) }
 }
 
 /** The calls of a build over calls, kept only when every part is text: a card never draws a call it cannot read. */

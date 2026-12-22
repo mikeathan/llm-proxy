@@ -155,7 +155,7 @@ async function deletePanel() {
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
     <template v-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
-      <PanelPieces :pieces="view.pieces" :removable="arrange && !!def" @remove="removePiece">
+      <PanelPieces :pieces="view.pieces" :heading="view.title" :removable="arrange && !!def" @remove="removePiece">
         <template #piece-extra="{ piece, index }"><PieceWatch v-if="def && !piece.problem" placement="face" :piece="def.pieces[index]" :view="piece" /></template>
       </PanelPieces>
       <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />

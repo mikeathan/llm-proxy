@@ -62,7 +62,7 @@ const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status",
           </li>
         </ul>
       </template>
-      <PanelPieces v-if="preview" :pieces="preview.pieces" />
+      <PanelPieces v-if="preview" :pieces="preview.pieces" :heading="card.panel.title" />
       <p v-if="message" class="m-0 text-state-error" role="alert" data-test="panel-draft-error">{{ message }}</p>
       <div class="flex flex-wrap gap-2">
         <BaseButton variant="primary" size="sm" class-name="min-h-11" :disabled="busy" data-test="panel-draft-add" @click="add">{{ replacing ? "Replace" : "Add to Home" }}</BaseButton>

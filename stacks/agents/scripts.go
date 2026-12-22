@@ -45,6 +45,8 @@ const (
 	MaxRemovedScripts = 12
 	// maxScriptTitle is the longest title, in characters.
 	maxScriptTitle = 60
+	// maxOfferedTitle is the longest name a card offers, in characters: it heads a dashboard card, so it is shorter than a name may be.
+	maxOfferedTitle = 48
 )
 
 // savedScript is a script as kept in the settings. Code and Paths are the builder's own words about the owner's data: they are shown as text only and
@@ -101,6 +103,7 @@ const proposeScriptDescription = "Build a script that computes from JSON answers
 
 const proposeScriptSchema = `{"type":"object","required":["request"],"properties":{` +
 	`"request":{"type":"string","description":"what the owner wants computed, in their words, at most 600 characters"},` +
+	`"title":{"type":"string","description":"a short name for the card, 2 to 5 words, saying what it shows"},` +
 	`"calls":{"type":"array","minItems":1,"maxItems":4,"description":"MCP tool calls the script reads, each made once now; give calls or source, not both","items":{"type":"object","required":["name","server","tool","fields"],"properties":{` +
 	`"name":{"type":"string","description":"short key of this call's answer in the script's input: lower-case letters, digits, hyphens"},` +
 	`"server":{"type":"string"},"tool":{"type":"string"},"args":{"type":"object","description":"every value the tool requires, taken from its guide"},` +
@@ -387,25 +390,31 @@ func scriptProblem(err error) (msg string, transient bool) {
 // callScript runs a saved script on its source's answer. A busy host is transient (a panel keeps its last good reading); every other failure is the
 // core's fixed sentence, noted for the Panels page.
 func (s *Stack) callScript(ctx context.Context, t *toolsState, set settings, sc savedScript) (stacksdk.ToolResult, error) {
+	res, _, err := s.runScript(ctx, t, set, sc)
+	return res, err
+}
+
+// runScript is callScript that also returns the input the script was given, for the panel step to read declared units from.
+func (s *Stack) runScript(ctx context.Context, t *toolsState, set settings, sc savedScript) (stacksdk.ToolResult, json.RawMessage, error) {
 	if t.host.Script == nil {
-		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeUnavailable, scriptsOff)
+		return stacksdk.ToolResult{}, nil, stacksdk.Errorf(stacksdk.CodeUnavailable, scriptsOff)
 	}
 	in, why := s.savedScriptInput(ctx, t, set, sc)
 	if why != "" {
 		s.noteScript(t, sc.ID, why)
-		return stacksdk.ToolResult{IsError: true, Text: why}, nil
+		return stacksdk.ToolResult{IsError: true, Text: why}, nil, nil
 	}
 	res, err := t.host.Script.Run(ctx, stacksdk.ScriptRequest{Code: sc.Code, Paths: sc.Paths, Input: in})
 	if err != nil {
 		msg, transient := scriptProblem(err)
 		if transient {
-			return stacksdk.ToolResult{}, panels.TransientError{Message: msg}
+			return stacksdk.ToolResult{}, nil, panels.TransientError{Message: msg}
 		}
 		s.noteScript(t, sc.ID, msg)
-		return stacksdk.ToolResult{IsError: true, Text: msg}, nil
+		return stacksdk.ToolResult{IsError: true, Text: msg}, nil, nil
 	}
 	s.noteScript(t, sc.ID, "")
-	return stacksdk.ToolResult{Text: string(res.Output)}, nil
+	return stacksdk.ToolResult{Text: string(res.Output)}, in, nil
 }
 
 // noteScript keeps the last outcome of a script's run in memory: empty is ok. It is shown on the Panels page and written nowhere.
@@ -420,7 +429,9 @@ type scriptRun struct {
 
 // scriptCard is what a started build's card carries: the build to follow (the core keeps it; a reload finds it again by id) and what it was asked.
 type scriptCard struct {
-	Build   string `json:"build"`
+	Build string `json:"build"`
+	// Title is the name the card offers to save it under: the model's short one, or the start of the request in whole words.
+	Title   string `json:"title,omitempty"`
 	Request string `json:"request"`
 	Source  string `json:"source"`
 	// SourceKind is "mcp" for a script over an MCP server's saved read; empty for an HTTP source.
@@ -431,6 +442,7 @@ type scriptCard struct {
 }
 
 type scriptDraft struct {
+	Title   string       `json:"title"`
 	Source  string       `json:"source"`
 	Read    string       `json:"read"`
 	Request string       `json:"request"`
@@ -467,20 +479,36 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 		}
 		return refuse("the build could not be started")
 	}
-	data, err := json.Marshal(scriptCard{Build: id, Request: stacksdk.CleanText(d.Request, stacksdk.MaxScriptRequestRunes), Source: source, SourceKind: kind, Read: rd.Name})
+	t.held.put(id, heldBuild{declared: declaredInRead(rd, in)})
+	data, err := json.Marshal(scriptCard{Build: id, Title: d.name(), Request: stacksdk.CleanText(d.Request, stacksdk.MaxScriptRequestRunes), Source: source, SourceKind: kind, Read: rd.Name})
 	if err != nil {
 		return refuse("the draft could not be written")
 	}
-	return stacksdk.ToolResult{Text: buildStartedText(len(set.Scripts) >= MaxScripts), Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
+	return stacksdk.ToolResult{Text: buildStartedText(set), Card: stacksdk.ToolCard{Kind: ScriptCardKind, Data: data}}
 }
 
-// buildStartedText is what the model is told once a build has started; full says the owner's scripts are full.
-func buildStartedText(full bool) string {
+// name is what the card offers to call the script.
+func (d scriptDraft) name() string {
+	if t := cutRunes(stacksdk.CleanText(d.Title, stacksdk.MaxScriptRequestRunes), maxOfferedTitle); t != "" {
+		return t
+	}
+	return cutRunes(stacksdk.CleanText(d.Request, stacksdk.MaxScriptRequestRunes), maxOfferedTitle)
+}
+
+// buildStartedText is what the model is told once a build has started, and, when the owner's scripts are full, what that means: the owner may not know
+// that every script ever added is still kept, on a panel or not.
+func buildStartedText(set settings) string {
 	text := "A script is still being built for that request. It takes a few minutes, may fail, and runs without internet, files or secrets. The owner follows it on the card and adds it there; " +
 		"nothing is saved yet, and you cannot see or change its code. Tell the owner only that it is being built and the card will show how it went; never say it is ready, done or saved. Do not write code yourself."
-	if full {
+	if len(set.Scripts) >= MaxScripts {
 		// The owner can still use the build, as a replacement of a saved script; the card says so.
-		text += " The owner's scripts are full, so the card will offer only to replace one of them."
+		unused := 0
+		for _, sc := range set.Scripts {
+			if len(panelsReading(set.Panels, sc.toolName())) == 0 {
+				unused++
+			}
+		}
+		text += fmt.Sprintf(" The owner has %d saved scripts, the most that are kept (%d of them on no panel; all are listed under Agents, Tools, Panels), so the card will offer only to replace one of them.", len(set.Scripts), unused)
 	}
 	return text
 }
@@ -574,9 +602,22 @@ type scriptView struct {
 	Gone bool `json:"gone,omitempty"`
 	// Calls are the MCP calls of a script of kind mcp-calls, shown as text.
 	Calls []scriptCall `json:"calls,omitempty"`
+	// Panels are the titles of the saved panels that read it; none means the script is kept but nothing shows it. Filled by the list only.
+	Panels []string `json:"panels,omitempty"`
 	// LastRun is when it last ran since the stack started; Problem is the core's sentence for a failed run, empty for a good one.
 	LastRun *time.Time `json:"last_run,omitempty"`
 	Problem string     `json:"problem,omitempty"`
+}
+
+// panelsReading names the saved panels with a piece on the tool.
+func panelsReading(list []panels.Panel, tool string) []string {
+	var names []string
+	for _, p := range list {
+		if slices.ContainsFunc(p.Pieces, func(pc panels.Piece) bool { return pc.Tool == tool }) {
+			names = append(names, p.Title)
+		}
+	}
+	return names
 }
 
 type scriptRoute func(context.Context, *toolsState, stacksdk.Request) stacksdk.Response
@@ -618,6 +659,7 @@ func (s *Stack) scriptsList(ctx context.Context, t *toolsState, _ stacksdk.Reque
 	for _, sc := range set.Scripts {
 		v := viewOfScript(sc)
 		v.Gone = !scriptSourceOn(set, sc)
+		v.Panels = panelsReading(set.Panels, sc.toolName())
 		if r, ran := t.scriptRuns.Load(sc.ID); ran {
 			run := r.(scriptRun)
 			v.LastRun, v.Problem = &run.At, run.Problem
@@ -640,7 +682,28 @@ func (s *Stack) scriptsBuild(ctx context.Context, t *toolsState, req stacksdk.Re
 		}
 		return failure(http.StatusInternalServerError, "the build could not be read")
 	}
-	return ok(b)
+	return ok(scriptBuildView{ScriptBuild: b, Preview: s.buildPreview(ctx, t, b)})
+}
+
+// scriptBuildView is a build as the card reads it. Preview is a ready build's own dry-run result as its panel would draw it, so the owner sees what
+// "Add to dashboard" gives and not the JSON behind it.
+type scriptBuildView struct {
+	stacksdk.ScriptBuild
+	Preview []panels.PieceView `json:"preview,omitempty"`
+}
+
+// buildPreview draws a ready build's result with the code that drafts and draws its panel; nothing is run or read again.
+func (s *Stack) buildPreview(ctx context.Context, t *toolsState, b stacksdk.ScriptBuild) []panels.PieceView {
+	if b.State != "ready" {
+		return nil
+	}
+	draft, why := scriptPanel(savedScript{ID: "preview", Title: "Result"}, b.Result)
+	if why != "" {
+		return nil
+	}
+	held, _ := t.held.get(b.ID)
+	draft = withDeclaredUnits(draft, b.Result, held.declared)
+	return panels.Resolve(ctx, draft, fixedAnswer{text: string(b.Result)}, s.now()).Pieces
 }
 
 func (s *Stack) scriptsCancel(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
@@ -681,7 +744,7 @@ func (s *Stack) scriptsSave(ctx context.Context, t *toolsState, req stacksdk.Req
 	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.Build == "" {
 		return failure(http.StatusBadRequest, "the request must be a JSON object with the build and a title")
 	}
-	if _, held := t.held.get(b.Build); held {
+	if held, _ := t.held.get(b.Build); len(held.calls) > 0 {
 		return callsRefusedHere()
 	}
 	return s.saveBuild(ctx, t, b)

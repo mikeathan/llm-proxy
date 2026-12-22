@@ -280,6 +280,13 @@ export function statColumns(count: number): number {
   return count <= 6 ? STAT_COLUMNS_OF_FIVE_OR_SIX : MAX_STAT_COLUMNS
 }
 
+/** A true or false on its own reads as Yes or No; any other text is as it came. */
+export const plainWord = (value: string): string => (value === 'true' ? 'Yes' : value === 'false' ? 'No' : value)
+
+/** Whether a panel's only piece has a title that says no more than the heading above it (the same words, or their start), so it is not drawn twice. */
+export const repeatsHeading = (pieces: readonly Pick<PieceView, 'title'>[], heading: string | undefined): boolean =>
+  pieces.length === 1 && !!heading && heading.trim().toLowerCase().startsWith(pieces[0]!.title.trim().toLowerCase())
+
 /** A table cell as drawn: a dash when empty; a number with a long decimal to two places; whole numbers and text as they came (a year is not "2,024"). */
 export function cellText(cell: string, key: number | null | undefined): string {
   if (cell === '') return '—'

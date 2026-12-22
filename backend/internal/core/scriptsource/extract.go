@@ -33,7 +33,7 @@ func ParseReply(text string) Parsed {
 		}
 		return Parsed{Kind: ReplyMalformed} // a fenced document, not a script: no Python script opens with a brace or a bracket
 	}
-	for _, line := range strings.Split(thinkBlock.ReplaceAllString(text, ""), "\n") {
+	for _, line := range strings.Split(answerOf(text), "\n") {
 		line = strings.TrimSpace(line)
 		if reason, ok := strings.CutPrefix(line, CannotPrefix); ok {
 			return Parsed{Kind: ReplyCannot, Reason: strings.TrimSpace(reason)}
@@ -44,6 +44,18 @@ func ParseReply(text string) Parsed {
 
 // thinkBlock is reasoning a server left in the answer's text: nothing in it is the reply.
 var thinkBlock = regexp.MustCompile(`(?s)<think>.*?(?:</think>|$)`)
+
+// answerOf is a reply without its reasoning: the marked blocks out, and, when a close is left with no open (a chat template that opens the thinking itself
+// sends only the end of it), everything up to that close. A draft script in the reasoning would otherwise be the first python block, and be run.
+func answerOf(text string) string {
+	text = thinkBlock.ReplaceAllString(text, "")
+	if i := strings.LastIndex(text, thinkClose); i >= 0 {
+		return text[i+len(thinkClose):]
+	}
+	return text
+}
+
+const thinkClose = "</think>"
 
 // block is one fenced block of a reply: the first word after its opening fence, lower-cased, and the lines it holds.
 type block struct {
@@ -84,7 +96,7 @@ func fencedBlocks(text string) []block {
 func scriptBlock(text string) (string, bool) {
 	var bare string
 	var haveBare bool
-	for _, b := range fencedBlocks(thinkBlock.ReplaceAllString(text, "")) {
+	for _, b := range fencedBlocks(answerOf(text)) {
 		switch b.lang {
 		case "python", "py", "python3":
 			return b.body, true
@@ -107,7 +119,7 @@ func LooksLikeJSON(code string) bool {
 // question a failed build asks next. Reasoning in <think> is left out, as ParseReply leaves it.
 func FenceLanguages(text string) string {
 	var langs []string
-	for _, b := range fencedBlocks(thinkBlock.ReplaceAllString(text, "")) {
+	for _, b := range fencedBlocks(answerOf(text)) {
 		if b.lang == "" {
 			langs = append(langs, "bare")
 		} else {

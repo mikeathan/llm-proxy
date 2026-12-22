@@ -41,12 +41,12 @@ const WORKSPACE = 'workspace-1'
 const CONV = 'conv_script'
 const CARD = { build: 'b1', request: 'the 5 largest items by size in the storage read', source: 'hollyar', read: 'storage' }
 const READY = { id: 'b1', state: 'ready', request: CARD.request, elapsed_seconds: 95, code: 'print(1)', result: [{ name: 'a.mkv', size_bytes: 903300000 }] }
-const liveBody = () => [
+const liveBody = (offered: unknown) => [
   'event: ping\ndata: {}\n\n',
-  `event: agent_update\ndata: ${JSON.stringify({ id: 'ev-script-1', type: 'tool_card', channel: 'assistant', conversation_id: CONV, payload: { kind: 'script_draft', data: CARD, workspace_id: WORKSPACE } })}\n\n`,
+  `event: agent_update\ndata: ${JSON.stringify({ id: 'ev-script-1', type: 'tool_card', channel: 'assistant', conversation_id: CONV, payload: { kind: 'script_draft', data: offered, workspace_id: WORKSPACE } })}\n\n`,
 ].join('')
 
-async function openCard(page: Page, scripts = SCRIPTS) {
+async function openCard(page: Page, scripts: unknown = SCRIPTS, offered: unknown = CARD, build: unknown = READY) {
   await mockAdminApi(page, { answers: {
     '/dispatcher/workspaces': [{ id: WORKSPACE }],
     [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'Change my script', updated_at: '2026-12-20T09:00:00Z', source: 'manual', running: true }],
@@ -54,10 +54,11 @@ async function openCard(page: Page, scripts = SCRIPTS) {
       history: [{ role: 'user', content: 'Change my largest items script' }, { role: 'assistant', content: 'It is being built:' }] },
     '/active-runs': { holders: [], queued: [], lanes: [] },
     [`/dispatcher/workspaces/${WORKSPACE}/tree`]: { entries: [], truncated: false },
-    '/scripts/build': READY,
+    '/scripts/build': build,
+    '/panels': NO_PANELS,
     '/scripts': scripts,
   } })
-  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody() }))
+  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: liveBody(offered) }))
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
 }
 
@@ -71,8 +72,9 @@ test('a ready build offers a new script or replacing one over the same source, a
   await card.locator('[data-test="script-draft-target"]').selectOption('largest')
   await expect(card.locator('[data-test="script-draft-replace-note"]')).toContainText('Largest items')
   await expect(card.locator('[data-test="script-draft-add"]')).toHaveText('Replace the script')
-  await expect(card.locator('[data-test="script-draft-title"]')).toHaveCount(0)
+  await expect(card.locator('[data-test="script-draft-title"]'), 'another request takes its own name').toHaveValue(CARD.request)
   await expectNoSidewaysScroll(page)
+  await card.locator('[data-test="script-draft-add"]').scrollIntoViewIfNeeded()
   if (info.project.name === 'mobile') await expectTapArea(card.locator('[data-test="script-draft-add"]'))
   await lookAt(page, info, 'script-card-replace', true)
 })
@@ -94,4 +96,30 @@ test('a replace that would blank a panel names it and offers Replace anyway', as
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.getAttribute('data-test'), [at.x + at.width / 2, at.y + at.height / 2])).toBe('script-draft-force')
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'script-card-blank', true)
+})
+
+const HOME_CARD = {
+  build: 'b1', title: 'Home sensors', request: 'List garden temperature, attic rain sensor status, and weather alert status', source: 'hub', source_kind: 'mcp-calls', read: '',
+  calls: [
+    { name: 'garden-temp', server: 'hub', tool: 'query_device', args: { target_name: 'Garden temperature', metrics: ['temperature'], aggregation: 'last' }, fields: [{ label: 'temperature', path: 'data[0].value', unit: '°C' }] },
+    { name: 'rain-sensor', server: 'hub', tool: 'query_device', args: { target_name: 'Attic rain sensor', metrics: ['water_leak'], aggregation: 'last' }, fields: [{ label: 'water_leak', path: 'data[0].value' }] },
+  ],
+}
+const HOME_READY = {
+  id: 'b1', state: 'ready', request: HOME_CARD.request, elapsed_seconds: 95, code: 'print(1)', result: { garden_temperature: 5.6, water_leak: false, weather_alert_status: 'none' },
+  preview: [{ kind: 'number', title: 'Garden temperature', number: 5.6, unit: '°C' }, { kind: 'text', title: 'Water leak', value: 'false' }, { kind: 'text', title: 'Weather alert status', value: 'none' }],
+}
+
+test('a ready build is drawn as its panel will look, and a full list says every script is kept', async ({ page }, info) => {
+  const over = { source: 'hub', source_kind: 'mcp-calls', read: '' }
+  await openCard(page, { enabled: true, max: 2, scripts: [script('garden', 'Garden now', { ...over, panels: ['Garden'] }), script('old', 'Old sensors', over)] }, HOME_CARD, HOME_READY)
+  const card = page.locator('[data-test="script-draft-card"]')
+  await expect(card.locator('[data-test="script-draft-preview"]')).toContainText('Garden temperature')
+  await expect(card.locator('[data-test="script-draft-preview"]')).toContainText('No')
+  await expect(card.locator('[data-test="script-draft-target"]'), 'the one no panel shows is offered first').toHaveValue('old')
+  await expect(card.locator('[data-test="script-draft-full-replace"]')).toContainText('1 of yours are on no panel')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'script-card-preview', true)
+  await card.locator('[data-test="script-draft-add"]').scrollIntoViewIfNeeded()
+  await lookAt(page, info, 'script-card-preview-end', true)
 })

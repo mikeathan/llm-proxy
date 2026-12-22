@@ -18,6 +18,7 @@ func TestParseReply(t *testing.T) {
 		{"text block then python", "```text\nnote\n```\nand then\n```python\nprint(7)\n```", Parsed{Kind: ReplyCode, Code: "print(7)\n"}},
 		{"thinking is not the reply", "<think>\n```python\nprint(8)\n```\n</think>\nCANNOT: no size", Parsed{Kind: ReplyCannot, Reason: "no size"}},
 		{"unclosed think is dropped", "<think>```python\nprint(9)\n```", Parsed{Kind: ReplyMalformed}},
+		{"thinking the template opened itself", "Let me try:\n```python\nprint(\"draft\")\n```\nNo.\n</think>\n```python\nprint(11)\n```", Parsed{Kind: ReplyCode, Code: "print(11)\n"}},
 		{"a fence never closed is half a script", "```python\nprint(10)", Parsed{Kind: ReplyMalformed}},
 		{"a python block holding a document is no script", "```python\n{\"a\": number}\n```", Parsed{Kind: ReplyMalformed}},
 		{"cannot line", "CANNOT: the shape has no shipping time", Parsed{Kind: ReplyCannot, Reason: "the shape has no shipping time"}},

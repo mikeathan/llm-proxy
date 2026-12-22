@@ -9,7 +9,7 @@ evidence: conv_20261221124521 (recording 20261221T124551Z_09a40793f2f23a11, rows
 
 # A job run still reads blind on a 16k window: why ADR-0155 and ADR-0157 did not hold, and the fix
 
-**Status: partial. Built and merged (#502, #503), deployed in binary 9c10c016 (2026-12-21 16:43); the stub limit follows the learned ratio (journal `limit_chars` 39,936 at 16:46, 36,864 at 16:17). Left: judge the next `/script` chat's `decision deferred` line.** The owner approved the recommended decisions on
+**Status: partial. Built and merged (#502, #503), deployed in binary 9c10c016 (2026-12-21 16:43); the stub limit follows the learned ratio (journal `limit_chars` 39,936 at 16:46, 36,864 at 16:17). Judged on `conv_20261221214235`: still over by 2,040 of 39,936; tight stubs (ADR-0155 amendment, 2026-12-21 evening) close it in the eval. Left: read the same line after the next deploy.** The owner approved the recommended decisions on
 2026-12-21: D1 persist and snapshot the ratio, D2 stub consent-gated tools keeping their rule, D3 refuse visibly. ADR-0155 and ADR-0157 carry the amendments.
 
 **Built:** `orchestrator.TokenRatios` (`Restore`, `OnChange`, `StubRatio`; `token_ratios_store.go` keeps it in the ledger); `toolpolicy.Job.TierOf`,
