@@ -25,7 +25,7 @@ const panel = { id: 'calculator', title: 'Calculator', widget: 'ab', pieces: [] 
 const missing = () => new HttpError('no such build', '', 404)
 
 async function mountCard(c: Card = card()) {
-  const w = mount(WidgetDraftCard, { props: { card: c }, global: { stubs: { Icon: true, WidgetFrame: { name: 'WidgetFrame', props: ['code', 'readings'], emits: ['fault'], template: '<i data-test="frame" :data-readings="JSON.stringify(readings)">{{ code }}</i>' } } } })
+  const w = mount(WidgetDraftCard, { props: { card: c }, global: { stubs: { Icon: true, WidgetFrame: { name: 'WidgetFrame', props: ['code', 'readings', 'sample'], emits: ['fault'], template: '<i data-test="frame" :data-readings="JSON.stringify(readings)">{{ code }}</i>' } } } })
   await flushPromises()
   return w
 }
@@ -128,9 +128,13 @@ describe('WidgetDraftCard', () => {
     expect(calls).toContain('"read":"summary"')
     expect(panels.preview).not.toHaveBeenCalled()
     expect(w.get('[data-test="frame"]').attributes('data-readings')).not.toContain('"number":7')
+    expect(w.get('[data-test="widget-draft-sample"]').text()).toContain('sample values')
+    expect(w.getComponent({ name: 'WidgetFrame' }).props('sample')).toBe(true)
     await w.get('[data-test="widget-draft-read"]').trigger('click')
     await flushPromises()
     expect(w.get('[data-test="frame"]').attributes('data-readings')).toContain('"number":7')
+    expect(w.getComponent({ name: 'WidgetFrame' }).props('sample')).toBe(false)
+    expect(w.find('[data-test="widget-draft-sample"]').exists()).toBe(false)
     await w.get('[data-test="widget-draft-add"]').trigger('click')
     await flushPromises()
     expect(widgets.saveWithReadings).toHaveBeenCalledWith({ build: 'b1', title: 'Calculator', readings, every: 120 })

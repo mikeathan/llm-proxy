@@ -41,7 +41,7 @@ async function serveFrame(page: Page, open = false, ruleKept = true) {
   })
 }
 
-async function openCard(page: Page, code: string, open = false) {
+async function openCard(page: Page, code: string, open = false, more: object = {}, ruleKept = true) {
   await mockAdminApi(page, { answers: {
     '/dispatcher/workspaces': [{ id: WORKSPACE }],
     [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'A calculator', updated_at: '2026-12-20T09:00:00Z', source: 'manual', running: true }],
@@ -52,8 +52,8 @@ async function openCard(page: Page, code: string, open = false) {
     '/scripts/build': { id: 'b1', kind: 'widget', state: 'ready', request: CARD.request, elapsed_seconds: 40, code },
     '/panels': NO_PANELS,
   } })
-  await serveFrame(page, open)
-  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: live(CARD) }))
+  await serveFrame(page, open, ruleKept)
+  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: live({ ...CARD, ...more }) }))
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
   await expect(page.locator('[data-test="widget-draft-card"]')).toBeVisible()
 }
@@ -186,6 +186,17 @@ test('the owner may allow the readings in such a browser, and stop it again', as
   await expect(inFrame(page).locator('#host')).toHaveText(SECRET)
   await page.locator('[data-test="widget-allow-stop"]').click()
   await expect(inFrame(page).locator('#out')).toHaveText('no reading')
+})
+
+test('a draft with readings is shown with sample values, and says so, in a browser that is given no reading too', async ({ page }, info) => {
+  await openCard(page, GAUGE_CODE, false, { title: 'Gauge', readings: [{ ...GAUGE.pieces[0], unit: '%' }, GAUGE.pieces[1]] }, false)
+  await expect(inFrame(page).locator('#out')).toHaveText('42 %')
+  await expect(page.locator('[data-test="widget-draft-sample"]')).toBeVisible()
+  await expect(page.locator('[data-test="widget-withheld"]')).toHaveCount(0)
+  await page.locator('[data-test="widget-draft-sample-show"]').click()
+  await expect(inFrame(page).locator('#out')).toHaveText('87 %')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'widget-draft-sample', true)
 })
 
 // The page keeps a visited screen and moves cards in the document; a browser loads a frame again when it is moved, which is not the widget leaving.

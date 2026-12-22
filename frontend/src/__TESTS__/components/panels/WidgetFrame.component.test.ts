@@ -166,4 +166,21 @@ describe('WidgetFrame with readings', () => {
     expect(verdict).not.toHaveBeenCalled()
     expect(given(post)).toEqual([])
   })
+
+  it('sends made-up values without checking the browser, and none of the owner\'s after them until it was checked', async () => {
+    let answer!: (v: string) => void
+    verdict.mockReturnValue(new Promise((done) => { answer = done }))
+    w = mount(WidgetFrame, { props: { code: '<p>one</p>', title: 'Gauge', sample: true, readings: [{ kind: 'number', title: 'CPU', number: 1 }] }, attachTo: document.body })
+    await nextTick()
+    const { post, win } = standIn()
+    await say(win, { type: 'widget-ready' })
+    expect(given(post).slice(-1)[0]).toMatchObject({ CPU: { number: 1 } })
+    expect(verdict).not.toHaveBeenCalled()
+    const before = given(post).length
+    await w.setProps({ sample: false, readings: secret })
+    expect(given(post)).toHaveLength(before)
+    answer('open')
+    await flushPromises()
+    expect(given(post).slice(-1)[0]).toEqual({ CPU: { missing: true } })
+  })
 })

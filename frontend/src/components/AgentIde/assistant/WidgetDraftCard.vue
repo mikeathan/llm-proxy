@@ -11,9 +11,10 @@ import { useAgentsRefresh } from "../../../composables/agents/useAgentsRefresh"
 import { usePanelCards } from "../../../composables/panels/usePanelCards"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
-import { WIDGET_BACK, WIDGET_DRAFT_READS, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_TRY_READINGS, WIDGET_TRY_READINGS_AGAIN, widgetChanged } from "../../../constants/widgets"
+import { WIDGET_BACK, WIDGET_DRAFT_READS, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_SAMPLE, WIDGET_SAMPLE_NEXT, WIDGET_SAMPLE_SHOW, WIDGET_TRY_READINGS, WIDGET_TRY_READINGS_AGAIN, widgetChanged } from "../../../constants/widgets"
 import { panelEvery } from "../../../constants/panels"
 import { readingsFor } from "../../../domain/widgets"
+import { sampleReadings } from "../../../domain/widgetSamples"
 import { PanelsService } from "../../../services/agents/panelsService"
 import PieceCalls from "../../panels/PieceCalls.vue"
 import { toAgentsTools, toDashboard } from "../../../router/routes"
@@ -53,12 +54,23 @@ const elapsed = computed(() => {
 const calls = computed(() => props.card.readings ?? [])
 const read = ref<PieceView[]>([])
 const reading = ref(false)
-const readings = computed(() => (calls.value.length ? readingsFor(calls.value, read.value) : undefined))
+// Until the owner asks for their own values the widget is shown with made-up ones, which the card says; they are also all a browser that is given none can show.
+const sample = ref(true)
+const sampleStep = ref(0)
+const readings = computed(() => {
+  if (!calls.value.length) return undefined
+  return sample.value ? sampleReadings(calls.value, sampleStep.value) : readingsFor(calls.value, read.value)
+})
+function showSample() {
+  if (sample.value) sampleStep.value++
+  sample.value = true
+}
 async function readNow() {
   reading.value = true
   saveProblem.value = ""
   try {
     read.value = (await PanelsService.preview({ id: "", title: props.card.title, every: props.card.every, pieces: calls.value })).pieces
+    sample.value = false
   } catch (e) {
     saveProblem.value = errorMessage(e, "The readings could not be read.")
   } finally {
@@ -108,11 +120,15 @@ async function add() {
       <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="widget-draft-quiet">Nothing has changed for {{ build?.idle_seconds }} s. The model may be stuck: you can stop it and ask again.</p>
     </template>
     <template v-else-if="state === 'ready' && build?.code">
-      <div class="rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="widget-draft-preview"><WidgetFrame :code="build.code" :title="card.title" :readings="readings" @fault="fault = $event" /></div>
+      <p v-if="calls.length && sample" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-draft-sample">{{ WIDGET_SAMPLE }}</p>
+      <div class="rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="widget-draft-preview"><WidgetFrame :code="build.code" :title="card.title" :readings="readings" :sample="sample" @fault="fault = $event" /></div>
       <WidgetDraftChange :build="card.build" :readings="calls" :fault="fault" :disabled="saving" @started="(build, change) => emit('changed', build, change)" />
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ calls.length ? WIDGET_NOTE_READS : WIDGET_NOTE }}</p>
       <template v-if="calls.length">
-        <BaseButton variant="secondary" size="sm" class-name="min-h-11 self-start sm:min-h-0" :disabled="reading || saving" data-test="widget-draft-read" @click="readNow">{{ read.length ? WIDGET_TRY_READINGS_AGAIN : WIDGET_TRY_READINGS }}</BaseButton>
+        <div class="flex flex-wrap gap-2">
+          <BaseButton variant="secondary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="reading || saving" data-test="widget-draft-read" @click="readNow">{{ sample ? WIDGET_TRY_READINGS : WIDGET_TRY_READINGS_AGAIN }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="widget-draft-sample-show" @click="showSample">{{ sample ? WIDGET_SAMPLE_NEXT : WIDGET_SAMPLE_SHOW }}</BaseButton>
+        </div>
         <p class="m-0 text-[length:var(--text-small)] text-secondary">{{ WIDGET_DRAFT_READS }}</p>
         <PieceCalls :pieces="calls" data-test="widget-draft-readings" />
         <p class="m-0 text-[length:var(--text-small)] text-muted">{{ panelEvery(card.every ?? 60, false) }}</p>
