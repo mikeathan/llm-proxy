@@ -11,8 +11,10 @@ afterEach(() => vi.unstubAllGlobals())
 describe('ModelHubService', () => {
   it('searches with the words, the order and the limit escaped into the address', async () => {
     const f = answer({ models: [{ id: 'a/b' }] })
-    expect(await ModelHubService.search('qwen & co', 'trending', 24)).toEqual([{ id: 'a/b' }])
+    expect(await ModelHubService.search({ q: 'qwen & co', sort: 'trending', limit: 24, open: false })).toEqual([{ id: 'a/b' }])
     expect(f.mock.calls[0]![0]).toBe('/admin/api/modelhub/search?q=qwen+%26+co&sort=trending&limit=24')
+    await ModelHubService.search({ q: '', sort: 'downloads', limit: 24, open: true })
+    expect(f.mock.calls[1]![0]).toContain('&open=true')
   })
   it('acts on all downloads, deletes a file and connects an account', async () => {
     const f = answer({ downloads: [] })

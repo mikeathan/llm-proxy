@@ -2,7 +2,7 @@ import { onScopeDispose, ref } from 'vue'
 import { ModelHubService } from '../../services/modelHubService'
 import { asSentence } from '../../domain/modelHub'
 import { errorMessage } from '../../utils/errors'
-import type { HubModel, HubModelDetails, ModelHubOverview, ModelHubSort } from '../../types/modelHub'
+import type { HubModel, HubModelDetails, ModelHubOverview, ModelHubSearch, ModelHubSort } from '../../types/modelHub'
 
 const PAGE = 24
 const MOST = 96
@@ -19,14 +19,14 @@ export function useModelHub() {
   const detailsError = ref('')
   let searchTurn = 0
   let detailsTurn = 0
-  let asked = { q: '', sort: 'downloads' as ModelHubSort, limit: PAGE }
+  let asked: ModelHubSearch = { q: '', sort: 'downloads', limit: PAGE, open: false }
 
   async function ask() {
     const turn = ++searchTurn
     searching.value = true
     searchError.value = ''
     try {
-      const found = await ModelHubService.search(asked.q, asked.sort, asked.limit)
+      const found = await ModelHubService.search({ ...asked })
       if (turn !== searchTurn) return
       results.value = found
       canShowMore.value = found.length >= asked.limit && asked.limit < MOST
@@ -38,8 +38,9 @@ export function useModelHub() {
     }
   }
 
-  function search(q: string, sort: ModelHubSort) {
-    asked = { q, sort, limit: PAGE }
+  /** open leaves out the models that ask for an account and accepted terms. */
+  function search(q: string, sort: ModelHubSort, open = false) {
+    asked = { q, sort, limit: PAGE, open }
     return ask()
   }
 

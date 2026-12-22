@@ -27,12 +27,12 @@ describe('useModelHub', () => {
     expect(h.searching.value).toBe(false)
   })
   it('offers more while a full page came, up to the most the server gives', async () => {
-    vi.mocked(ModelHubService.search).mockImplementation((_q, _s, limit) => Promise.resolve(some(limit)))
+    vi.mocked(ModelHubService.search).mockImplementation(({ limit }) => Promise.resolve(some(limit)))
     const h = hub()
     await h.search('', 'downloads')
     expect(h.canShowMore.value).toBe(true)
     for (let i = 0; i < 3; i++) await h.showMore()
-    expect(ModelHubService.search).toHaveBeenLastCalledWith('', 'downloads', 96)
+    expect(ModelHubService.search).toHaveBeenLastCalledWith({ q: '', sort: 'downloads', limit: 96, open: false })
     expect(h.canShowMore.value).toBe(false)
   })
   it('says why a search failed and tries the same one again', async () => {

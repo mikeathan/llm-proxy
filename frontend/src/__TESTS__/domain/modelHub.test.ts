@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asSentence, isHere, nameOf, downloadOf, downloadPercent, downloadWords, fitTag, folderProblem, memoryWords, modelFacts, otherTask } from '../../domain/modelHub'
+import { asSentence, copiesOf, isHere, nameOf, downloadOf, downloadPercent, downloadWords, fitTag, folderProblem, memoryWords, modelFacts, otherTask } from '../../domain/modelHub'
 import type { ModelDownload } from '../../types/modelHub'
 
 const GB = 1024 ** 3
@@ -61,6 +61,11 @@ describe('model hub words', () => {
   it('leaves the format off a name', () => {
     expect(nameOf('unsloth/Qwen3-8B-GGUF')).toBe('Qwen3-8B')
     expect(nameOf('a/gguf-tools')).toBe('gguf-tools')
+  })
+  it('leaves the packing off a name to look for copies', () => {
+    expect(copiesOf('google/gemma-4-12b-it-qat-q4_0-gguf')).toBe('gemma-4-12b-it')
+    expect(copiesOf('a/Llama-3.2-3B-Instruct-Q4_K_M-GGUF')).toBe('Llama-3.2-3B-Instruct')
+    expect(copiesOf('a/Qwen3-8B')).toBe('Qwen3-8B')
   })
   it('makes a sentence of a refusal', () => {
     expect(asSentence('the folder is full')).toBe('The folder is full.')

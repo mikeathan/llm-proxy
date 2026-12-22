@@ -5,6 +5,7 @@ import BaseButton from "../../common/buttons/BaseButton.vue";
 import EmptyState from "../../common/feedback/EmptyState.vue";
 import ErrorState from "../../common/feedback/ErrorState.vue";
 import LoadingState from "../../common/feedback/LoadingState.vue";
+import BaseToggle from "../../common/buttons/BaseToggle.vue";
 import SearchInput from "../../common/forms/SearchInput.vue";
 import SegmentedControl from "../../common/forms/SegmentedControl.vue";
 import Panel from "../../common/layout/Panel.vue";
@@ -18,7 +19,7 @@ import { useModelDownloads } from "../../../composables/models/useModelDownloads
 import { useModels } from "../../../composables/models/useModels";
 import { useModelHub } from "../../../composables/models/useModelHub";
 import { useToast } from "../../../composables/useToast";
-import { isHere, nameOf } from "../../../domain/modelHub";
+import { copiesOf, isHere, nameOf } from "../../../domain/modelHub";
 import { toFindModels } from "../../../router/routes";
 import { MODEL_HUB_SORTS } from "../../../types/modelHub";
 import type { DownloadedModelFile, ModelHubSort } from "../../../types/modelHub";
@@ -52,6 +53,7 @@ const paths = computed(() => [...addedPaths.value, ...availableModels.value.map(
 const asText = (v: unknown) => (typeof v === "string" ? v : "");
 const text = ref(asText(route.query.q));
 const sort = ref<ModelHubSort>("downloads");
+const openOnly = ref(false);
 const openId = computed(() => asText(route.query.model) || null);
 const heading = computed(() => (asText(route.query.q) ? "Results" : sort.value === "updated" ? "Recently updated models" : sort.value === "trending" ? "Trending models" : "Most used models"));
 
@@ -64,13 +66,13 @@ const runSearch = () => {
   stopTimer();
   const q = text.value.trim();
   if (q !== asText(route.query.q)) void router.replace(toFindModels({ q, model: openId.value ?? undefined }));
-  void hub.search(q, sort.value);
+  void hub.search(q, sort.value, openOnly.value);
 };
 watch(text, () => {
   stopTimer();
   timer = setTimeout(runSearch, SEARCH_DEBOUNCE_MS);
 });
-watch(sort, runSearch);
+watch([sort, openOnly], runSearch);
 watch(openId, (id) => (id ? void hub.open(id) : hub.close()), { immediate: true });
 onMounted(() => {
   void hub.loadOverview();
@@ -81,6 +83,13 @@ onUnmounted(stopTimer);
 const query = () => asText(route.query.q) || undefined;
 const openModel = (id: string) => void router.push(toFindModels({ q: query(), model: id }));
 const closeModel = () => void router.replace(toFindModels({ q: query() }));
+
+// Models with terms cannot be had without an account; other publishers' copies of the same model often can.
+async function findCopies(id: string) {
+  await router.replace(toFindModels({ q: query() }));
+  text.value = copiesOf(id); // both are watched, so changing them searches
+  openOnly.value = true;
+}
 
 // The editor takes the place of this panel, so that one closes with the other.
 async function add(id: string) {
@@ -109,6 +118,7 @@ async function download(choice: string) {
     <form class="flex flex-wrap items-center gap-3" role="search" @submit.prevent="runSearch">
       <SearchInput v-model="text" label="Search models on Hugging Face" placeholder="Search by name, or paste a Hugging Face link" class="w-full sm:w-96" touch />
       <SegmentedControl :model-value="sort" :options="sortOptions" label="Order" variant="compact" @update:model-value="sort = $event as ModelHubSort" />
+      <BaseToggle v-model="openOnly" label="No account needed" class="max-sm:min-h-11" />
       <BaseButton
         variant="ghost"
         size="sm"
@@ -132,7 +142,7 @@ async function download(choice: string) {
       </ul>
       <div v-if="canShowMore" class="px-4 py-3"><BaseButton variant="secondary" :disabled="searching" @click="hub.showMore">Show more</BaseButton></div>
     </Panel>
-    <p class="m-0 text-[length:var(--text-small)] text-muted">What you search for is sent to huggingface.co. Each file is checked against the publisher's checksum before it is saved as a model.</p>
+    <p class="m-0 text-[length:var(--text-small)] text-muted">Most models need no Hugging Face account; the ones marked “Asks for terms” do. What you search for is sent to huggingface.co. Each file is checked against the publisher's checksum before it is saved as a model.</p>
 
     <HubModelPanel
       :id="openId"
@@ -147,6 +157,7 @@ async function download(choice: string) {
       @retry="openId && hub.open(openId)"
       @recheck="hub.loadOverview"
       @download="download"
+      @find-copies="openId && findCopies(openId)"
     />
   </div>
 </template>

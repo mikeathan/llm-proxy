@@ -5,6 +5,14 @@ import type { AvailableModel } from './model'
 export const MODEL_HUB_SORTS = ['downloads', 'trending', 'updated'] as const
 export type ModelHubSort = (typeof MODEL_HUB_SORTS)[number]
 
+/** What Find models asks for. open leaves out the models that need an account. */
+export interface ModelHubSearch {
+  q: string
+  sort: ModelHubSort
+  limit: number
+  open: boolean
+}
+
 /** How much of the original a file keeps, judged by its size per parameter; '' when it cannot be worked out. */
 export type ModelQuality = 'low' | 'fair' | 'good' | 'high' | 'full'
 /** Whether it runs on this computer: from the graphics memory, partly from the main memory, or not at all. */

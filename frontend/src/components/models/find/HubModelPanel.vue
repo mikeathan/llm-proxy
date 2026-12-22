@@ -27,10 +27,11 @@ const props = defineProps<{
   busyIds: ReadonlySet<string>;
   addedPaths: ReadonlySet<string>;
 }>();
-const emit = defineEmits<{ (e: "close"): void; (e: "retry"): void; (e: "recheck"): void; (e: "download", choice: string): void; (e: "add", download: string): void }>();
+const emit = defineEmits<{ (e: "close"): void; (e: "retry"): void; (e: "recheck"): void; (e: "find-copies"): void; (e: "download", choice: string): void; (e: "add", download: string): void }>();
 
 // A list this short is shown whole; a longer one starts with the suggested file and what is on this computer already.
 const SHORT_LIST = 5;
+const FIND_COPIES = "Find copies that need no account";
 const helpersOpen = ref(false);
 const othersOpen = ref(false);
 const models = computed(() => props.details?.choices.filter((c) => !c.helper) ?? []);
@@ -71,11 +72,14 @@ watch(() => props.id, () => { helpersOpen.value = othersOpen.value = false; });
         <Callout v-if="details.access === 'terms'" tone="warning" title="Accept this model's terms first">
           Open its page on Hugging Face with your account and accept the terms there. Some publishers approve each request themselves, which can take a while. Another publisher's copy of the same model often has no terms.
           <template #actions>
+            <BaseButton variant="secondary" size="sm" icon="search" class-name="max-sm:!h-11" @click="emit('find-copies')">{{ FIND_COPIES }}</BaseButton>
             <BaseButton variant="secondary" size="sm" icon="refresh" class-name="max-sm:!h-11" @click="emit('retry')">Check again</BaseButton>
           </template>
         </Callout>
         <section v-else-if="details.access !== 'open'" aria-label="Connect your account" class="flex flex-col gap-2">
           <MicroLabel>Connect your Hugging Face account to download this model</MicroLabel>
+          <p class="m-0 text-[length:var(--text-small)] text-muted">Its publisher gives it only to people with an account who accepted its terms. Another publisher's copy often needs neither.</p>
+          <BaseButton variant="secondary" size="sm" icon="search" class-name="self-start max-sm:!h-11" @click="emit('find-copies')">{{ FIND_COPIES }}</BaseButton>
           <HubAccountForm @changed="emit('retry')" />
         </section>
         <ModelFolderNotice v-else :overview="overview" @recheck="emit('recheck')" />

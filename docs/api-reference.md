@@ -152,7 +152,7 @@ Returns full admin state: active model, available models, guardrails config, pro
 | GET | `/admin/api/registry` | Full registry (models, providers, MCP servers) |
 | PUT | `/admin/api/registry` | Update registry |
 | GET | `/admin/api/modelhub` | Model folder (`state`: `ready`, `unset`, `missing`, `read_only`, `denied`; free space), this computer's memory, the service's account |
-| GET | `/admin/api/modelhub/search?q=&sort=&limit=` | GGUF models on Hugging Face; `sort` is `downloads`, `trending` or `updated`; `limit` up to 96 |
+| GET | `/admin/api/modelhub/search?q=&sort=&limit=&open=` | GGUF models on Hugging Face; `sort` is `downloads`, `trending` or `updated`; `limit` up to 96; `open=true` leaves out the models that need an account |
 | GET | `/admin/api/modelhub/model?id=owner/name` | One model, its files, and `access`: `open`, `sign_in`, `terms` or `token` |
 | GET, DELETE | `/admin/api/modelhub/downloads` | The downloads and their progress; DELETE takes the finished ones off the list (files stay) |
 | POST | `/admin/api/modelhub/downloads` | `{repo, choice}`: queue a download (202) |

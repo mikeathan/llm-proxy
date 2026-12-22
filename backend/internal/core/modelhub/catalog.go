@@ -129,15 +129,26 @@ var repoFields = []string{"gguf", "downloads", "likes", "gated", "lastModified",
 
 func expand(fields ...string) url.Values { return url.Values{"expand[]": fields} }
 
-// Search lists GGUF repositories. An empty query lists the whole hub in the order asked for; a pasted link finds the model it points at.
-func (c *Catalog) Search(ctx context.Context, query string, sort Sort, limit int) ([]Repo, error) {
+// Query is what to look for. The zero value lists the whole hub, the most downloaded first.
+type Query struct {
+	// Words are a name or a pasted link to a model.
+	Words string
+	Sort  Sort
+	Limit int
+	// Open leaves out the models whose publisher asks for an account and accepted terms.
+	Open bool
+}
+
+// Search lists GGUF repositories. No words lists the whole hub in the order asked for; a pasted link finds the model it points at.
+func (c *Catalog) Search(ctx context.Context, ask Query) ([]Repo, error) {
+	sort, limit := ask.Sort, ask.Limit
 	if !sort.Valid() {
 		sort = SortDownloads
 	}
 	if limit <= 0 {
 		limit = defaultResults
 	}
-	query = strings.TrimSpace(query)
+	query := strings.TrimSpace(ask.Words)
 	if len(query) > maxQueryLen {
 		query = strings.ToValidUTF8(query[:maxQueryLen], "")
 	}
@@ -150,6 +161,9 @@ func (c *Catalog) Search(ctx context.Context, query string, sort Sort, limit int
 	q.Set("limit", strconv.Itoa(min(limit, maxResults)))
 	if query != "" {
 		q.Set("search", query)
+	}
+	if ask.Open {
+		q.Set("gated", "false")
 	}
 	var wire []wireRepo
 	if _, err := c.get(ctx, c.base+"/api/models?"+q.Encode(), &wire); err != nil {

@@ -66,7 +66,7 @@ func TestCatalog_Search(t *testing.T) {
 			"tags":["gguf","license:apache-2.0"],"gguf":{"total":8190735360,"architecture":"qwen3","context_length":40960,"chat_template":"long"}},
 			{"id":"meta/llama","gated":"manual"},{"id":"no-owner"}]`)
 	})
-	repos, err := c.Search(context.Background(), "https://huggingface.co/unsloth/Qwen3-8B-GGUF", SortTrending, 1000)
+	repos, err := c.Search(context.Background(), Query{Words: "https://huggingface.co/unsloth/Qwen3-8B-GGUF", Sort: SortTrending, Limit: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +77,12 @@ func TestCatalog_Search(t *testing.T) {
 	}
 	if len(repos) != 2 || repos[0].Parameters != 8190735360 || repos[0].License != "apache-2.0" || repos[0].Gated || !repos[1].Gated {
 		t.Errorf("repos = %+v", repos)
+	}
+	if strings.Contains(got, "gated=false") {
+		t.Errorf("asked %q: models with terms are listed unless the owner leaves them out", got)
+	}
+	if _, err := c.Search(context.Background(), Query{Open: true}); err != nil || !strings.Contains(got, "gated=false") {
+		t.Errorf("asked %q (%v), want only models that need no account", got, err)
 	}
 }
 

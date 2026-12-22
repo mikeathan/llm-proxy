@@ -14,7 +14,7 @@ import (
 
 // ModelCatalog searches the model hub. *modelhub.Catalog satisfies it.
 type ModelCatalog interface {
-	Search(ctx context.Context, query string, sort modelhub.Sort, limit int) ([]modelhub.Repo, error)
+	Search(ctx context.Context, ask modelhub.Query) ([]modelhub.Repo, error)
 }
 
 // ModelDownloads is the part of the download manager the handlers use. *modelhub.Downloads satisfies it.
@@ -71,11 +71,12 @@ func (h *ModelHubHandlers) Overview(w http.ResponseWriter, _ *http.Request) {
 	respondJSON(w, modelHubOverview{Folder: h.deps.Folder(), Memory: h.deps.Memory(), Account: h.deps.Account})
 }
 
-// Search lists models: `?q=` words, a name or a pasted link (empty for all), `&sort=downloads|trending|updated`, `&limit=`.
+// Search lists models: `?q=` words, a name or a pasted link (empty for all), `&sort=downloads|trending|updated`, `&limit=`,
+// `&open=true` for only those that need no account.
 func (h *ModelHubHandlers) Search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit")) // not a number is the default
-	repos, err := h.deps.Catalog.Search(r.Context(), q.Get("q"), modelhub.Sort(q.Get("sort")), limit)
+	repos, err := h.deps.Catalog.Search(r.Context(), modelhub.Query{Words: q.Get("q"), Sort: modelhub.Sort(q.Get("sort")), Limit: limit, Open: q.Get("open") == "true"})
 	if err != nil {
 		refuseModelHub(w, err)
 		return

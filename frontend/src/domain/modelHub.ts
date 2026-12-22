@@ -34,6 +34,11 @@ export const ownerOf = (id: string): string => id.slice(0, id.indexOf('/'))
 /** The model's name without the "-GGUF" most repositories end in: every model listed here is one. */
 export const nameOf = (id: string): string => id.slice(id.indexOf('/') + 1).replace(/[-_.]gguf$/i, '')
 
+// What a publisher adds to a model's name for one way of packing it: "-qat", "-q4_0", "-Q4_K_M", "-bf16".
+const PACKING = /(?:[-_.](?:gguf|qat|i?q\d\w*|b?f(?:16|32)))+$/i
+/** What to search for to find other publishers' copies of the same model. */
+export const copiesOf = (id: string): string => id.slice(id.indexOf('/') + 1).replace(PACKING, '')
+
 /** The size and window of a model in a few words: "8.2B parameters · 41.0K context". */
 export const modelFacts = (m: Pick<HubModel, 'parameters' | 'context_length'>): string =>
   [m.parameters ? `${formatParameters(m.parameters)} parameters` : '', m.context_length ? `${formatTokenCount(m.context_length)} context` : ''].filter(Boolean).join(' · ')
