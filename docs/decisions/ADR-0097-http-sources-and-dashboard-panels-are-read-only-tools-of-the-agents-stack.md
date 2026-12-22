@@ -58,5 +58,8 @@ A card now draws a reading according to its shape and unit: grouped numbers, a t
 
 The owner adds the board from the card: each panel is saved (the same save a single panel uses), then one layout save adds the board. Panels go first, because a panel with no card is harmless and a card with no panel is not. **There is no rollback across the two stores**: a failure says how many panels are saved, and pressing Add again skips the ones already saved (same id, title and pieces, so it also works after a reload; the server refuses a taken id and never renames). The draft's dry runs go three at a time under one 90 s deadline and one refusal lists every panel that failed, and a board that would pass the 24 saveable panels is refused when drafted. The board limit (20) is checked before anything is saved. The layout save replaces the whole layout with no version check, as every layout write does today; a second tab editing in the gap is overwritten (recorded in `docs/learnings/automation.md`). **Rejected:** one server operation across both stores, which needs a new SDK port and a core write path for a rarely hit failure; and a board that references panels by id, because a draft's panels are not saved yet. Comes into force when the owner merges.
 
+## Amendment 2026-12-22 (proposed): lists to pick from
+A panel may carry `choices`, lists whose values are all approved at the save: ADR-0162.
+
 ## Links
 - Plan: [sources-and-panels.md](../PLANS/cross-cutting/sources-and-panels.md) · SPEC-008 2.1 · SPEC-003 2.101 · ADR-0069 (MCP in the Agents stack) · ADR-0098 (sources are services with reads).

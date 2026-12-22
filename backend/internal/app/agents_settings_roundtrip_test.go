@@ -73,6 +73,7 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 			}},
 			Actions: []panels.Action{{Label: "Restart", Tool: "mcp__nh__restart", Args: json.RawMessage(`{"target":"plug"}`),
 				Inputs: []panels.Input{{Name: "delay", Label: "Delay", Kind: panels.InputNumber}}}},
+			Choices: []panels.Choice{{Name: "b", Label: "Room", Options: []panels.Option{{Label: "x", Value: json.RawMessage(`["x"]`)}, {Label: "y", Value: json.RawMessage(`["y","z"]`)}}}},
 		}, {ID: "calc", Title: "Calculator", Manual: true, Pieces: []panels.Piece{}, Widget: "0123456789abcdef0123456789abcdef"}},
 	}
 	in, err := json.Marshal(doc)

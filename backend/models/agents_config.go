@@ -173,6 +173,21 @@ type PanelSetting struct {
 	Widget string `yaml:"widget,omitempty" json:"widget,omitempty"`
 	// Actions are the panel's buttons (ADR-0099).
 	Actions []PanelActionSetting `yaml:"actions,omitempty" json:"actions,omitempty"`
+	// Choices are the lists the owner picks from on the card (ADR-0162).
+	Choices []PanelChoiceSetting `yaml:"choices,omitempty" json:"choices,omitempty"`
+}
+
+// PanelChoiceSetting is one list of a panel or a script: the argument it sets, its words, and the values the owner approved for it.
+type PanelChoiceSetting struct {
+	Name    string               `yaml:"name" json:"name"`
+	Label   string               `yaml:"label" json:"label"`
+	Options []PanelOptionSetting `yaml:"options" json:"options"`
+}
+
+// PanelOptionSetting is one entry of a list. Value is any JSON, kept as a plain value so the YAML file holds structure.
+type PanelOptionSetting struct {
+	Label string `yaml:"label" json:"label"`
+	Value any    `yaml:"value" json:"value"`
 }
 
 // PanelActionSetting is one button of a panel: its label, the MCP tool it calls, the arguments it always calls it with, and the values the

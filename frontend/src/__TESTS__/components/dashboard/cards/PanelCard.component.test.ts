@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import PanelCard from '../../../../components/dashboard/cards/PanelCard.vue'
+import { usePanelPicks } from '../../../../composables/panels/usePanelPicks'
 import { usePanelCards } from '../../../../composables/panels/usePanelCards'
 import { ref } from 'vue'
 import { DASHBOARD_CARD_ARRANGE, DASHBOARD_CARD_SIZE, DASHBOARD_PANEL_ACTIONS } from '../../../../constants/dashboard'
@@ -62,6 +63,58 @@ describe('PanelCard', () => {
     expect(w.get('[data-test="panel-card-settings"]').attributes('aria-label')).toBe('Settings')
     await w.get('[data-test="panel-card-refresh"]').trigger('click')
     expect(service.data).toHaveBeenLastCalledWith('tv', true)
+  })
+
+  describe('a panel with a list to pick from', () => {
+    const rooms = (at: number, number: number) => view({ pieces: [{ kind: 'number', title: 'Power', number }], choices: [{ label: 'Room', options: ['Bath', 'Hall', 'Attic'], at }] })
+    const select = (w: ReturnType<typeof mountCard>['w']) => w.get('[data-test="panel-choice"]')
+    const choose = async (w: ReturnType<typeof mountCard>['w'], at: number) => {
+      ;(select(w).element as HTMLSelectElement).selectedIndex = at
+      await select(w).trigger('change')
+    }
+    beforeEach(() => usePanelPicks().keep('tv', []))
+
+    it('reads the panel with the option picked, and remembers it for the next visit', async () => {
+      service.data.mockImplementation(async (_id: string, _fresh: boolean, picks: number[] = []) => rooms(picks[0] ?? 0, 100 + (picks[0] ?? 0)))
+      const { w } = mountCard()
+      await flushPromises()
+      expect(service.data).toHaveBeenLastCalledWith('tv', false)
+      await choose(w, 1)
+      await flushPromises()
+      expect(service.data).toHaveBeenLastCalledWith('tv', false, [1])
+      expect(w.text()).toContain('101')
+      w.unmount()
+      mountCard()
+      await flushPromises()
+      expect(service.data).toHaveBeenLastCalledWith('tv', false, [1])
+    })
+
+    it('shows the last option picked whatever order the answers come in', async () => {
+      service.data.mockResolvedValue(rooms(0, 100))
+      const { w } = mountCard()
+      await flushPromises()
+      const answers: Record<number, (v: PanelView) => void> = {}
+      service.data.mockImplementation((_id: string, _fresh: boolean, picks: number[]) => new Promise((r) => { answers[picks[0]!] = r }))
+      await choose(w, 1)
+      await choose(w, 2)
+      answers[2]!(rooms(2, 102))
+      await flushPromises()
+      answers[1]!(rooms(1, 101))
+      await flushPromises()
+      expect(w.text()).toContain('102')
+      expect((select(w).element as HTMLSelectElement).selectedIndex).toBe(2)
+    })
+
+    it('goes back to the option it shows when the picked one could not be read', async () => {
+      service.data.mockResolvedValue(rooms(0, 100))
+      const { w } = mountCard()
+      await flushPromises()
+      service.data.mockRejectedValue(new Error('no'))
+      await choose(w, 1)
+      await flushPromises()
+      expect((select(w).element as HTMLSelectElement).selectedIndex).toBe(0)
+      expect(usePanelPicks().picksOf('tv')).toEqual([])
+    })
   })
 
   it('asks for a fresh read on Refresh', async () => {

@@ -7,6 +7,7 @@ import { useToast } from '../useToast'
 import { autoTitleOf, blankPanel, columnPiece, DEFAULT_PANEL_EVERY, pieceOf, readCounts, sourceOfTool } from '../../domain/panelBuilder'
 import { BUILDER_IS_WIDGET } from '../../constants/widgets'
 import { BUILDER_MAX_PIECES, BUILDER_NOT_FOUND, BUILDER_REFRESH_CHOICES, panelEvery, BUILDER_READ_FAILED, BUILDER_SAVE_FAILED, BUILDER_TITLE_NEEDED, builderSaved, SOURCE_TOOL_PREFIX } from '../../constants/panels'
+import { withoutUnusedChoices } from '../../domain/panelChoices'
 import { errorMessage } from '../../utils/errors'
 import type { AnswerColumnPick, HttpSource, PanelDef, PanelPiece, PanelView, SourceTestAnswer } from '../../types/panels'
 
@@ -124,9 +125,9 @@ export function usePanelBuilder(panelId: string, start?: { source: string; read?
     const title = draft.value.title.trim()
     if (!title || title === autoTitle) {
       autoTitle = autoTitleOf(pieces)
-      draft.value = { ...draft.value, pieces, title: autoTitle }
+      draft.value = withoutUnusedChoices({ ...draft.value, pieces, title: autoTitle })
     } else {
-      draft.value = { ...draft.value, pieces }
+      draft.value = withoutUnusedChoices({ ...draft.value, pieces })
     }
   }
   const addPiece = (piece: PanelPiece) => {

@@ -112,6 +112,47 @@
             }
           }
         },
+        "choices": {
+          "type": "array",
+          "maxItems": 2,
+          "description": "lists the owner picks from on the card (which device, which period); each sets one argument of the pieces whose args hold its first option",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "label",
+              "options"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "the argument it sets"
+              },
+              "label": {
+                "type": "string"
+              },
+              "options": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "what the argument is then; the label when left out"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "actions": {
           "type": "array",
           "maxItems": 4,

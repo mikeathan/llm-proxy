@@ -17,7 +17,8 @@ const promptToolsGolden = "testdata/prompt-tools.json"
 // promptToolBudgets is the most each drafting tool may cost a request, whole, in characters of its definition: the sizes of 2026-12-21 with a little
 // headroom. Every chat pays for these on every turn, so a longer description is a choice: raise the number in the same change and say why.
 var promptToolBudgets = map[string]int{
-	ProposePanelTool: 3600, ProposeBoardTool: 2600, ProposeSourceTool: 2900, ProposeWatchTool: 1300,
+	ProposePanelTool: 4000, // 3600 until a panel could have choices (ADR-0162)
+	ProposeBoardTool: 2600, ProposeSourceTool: 2900, ProposeWatchTool: 1300,
 	ProposeScriptTool: 2400, ProposeMCPReadTool: 1800, CheckSetupTool: 1600, ProposeWidgetTool: 1750, // 1000 until a widget could be given readings (ADR-0160): two more arguments, and this computer's paths, which the chat has no other way to learn
 }
 

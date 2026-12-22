@@ -165,6 +165,9 @@ func panelProblem(p panels.Panel, data []stacksdk.DynamicTool, servers []mcpclie
 	if err := p.Validate(func(n string) bool { return names[n] }); err != nil {
 		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
 	}
+	if err := p.CheckChoices(func(n string) json.RawMessage { return schemaOf(data, n) }); err != nil {
+		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
+	}
 	acts := actable(data)
 	if err := p.CheckActionTools(func(n string) bool { return acts[n] }); err != nil {
 		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")

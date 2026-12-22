@@ -354,6 +354,25 @@ export interface PanelPressAnswer {
   text: string
 }
 
+/** A list the owner picks from on the card (ADR-0162): the argument it sets and the values it may take, all approved when the panel was saved. */
+export interface PanelChoice {
+  name: string
+  label: string
+  options: PanelOption[]
+}
+
+export interface PanelOption {
+  label: string
+  value: unknown
+}
+
+/** A list as the card draws it: its words, and which option the readings shown were read with. */
+export interface PanelChoiceView {
+  label: string
+  options: string[]
+  at: number
+}
+
 /** A saved panel. `manual` reads it only when its card is shown and when the owner presses Refresh. */
 export interface PanelDef {
   id: string
@@ -364,6 +383,8 @@ export interface PanelDef {
   actions?: PanelAction[]
   /** The id of the code this panel runs instead of drawing pieces (ADR-0159): a widget. Its pieces are the readings it is given (ADR-0160), and it has no buttons. */
   widget?: string
+  /** The lists the owner picks from on the card. A piece that follows one holds its first option. */
+  choices?: PanelChoice[]
 }
 
 export interface PanelToolChoice {
@@ -428,6 +449,8 @@ export interface PanelView {
   actions?: PanelAction[]
   /** The id of the code to run instead of pieces (a widget). */
   widget?: string
+  /** The panel's lists, each with the option these readings were read with. */
+  choices?: PanelChoiceView[]
 }
 
 /** A card a stack's tool asked the chat to show (the tool_card event). */

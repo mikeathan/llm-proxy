@@ -7,6 +7,7 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import IdleNote from "./IdleNote.vue"
 import ScriptCodeToggle from "./ScriptCodeToggle.vue"
 import PanelSummaryActions from "./PanelSummaryActions.vue"
+import ChoiceValues from "../panels/ChoiceValues.vue"
 import { argsText } from "../../domain/panels"
 import { originsOf, panelHealth } from "../../domain/panelBuilder"
 import { PANEL_HEALTH_WORDS, PANEL_ON_HOME, PANEL_PREVIEW, panelEvery, panelUpdated } from "../../constants/panels"
@@ -92,6 +93,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
       <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
+    <ChoiceValues v-if="details && panel.choices?.length" :choices="panel.choices" />
     <IdleNote kind="panel" :name="panel.id" />
   </article>
   <article v-else class="flex min-w-0 flex-col gap-3 rounded-[var(--radius-md)] bg-surface-raised p-4" :data-health="health" data-test="panel-card" :aria-label="panel.title">
@@ -112,6 +114,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
       <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
+    <ChoiceValues v-if="details && panel.choices?.length" :choices="panel.choices" />
     <IdleNote kind="panel" :name="panel.id" />
     <footer class="flex flex-wrap items-center gap-2 border-t border-hairline pt-2">
       <span v-for="o in origins" :key="o.label" :class="CHIP" data-test="panel-origin">{{ o.label }}</span>

@@ -4,10 +4,11 @@ import { useRouter } from "vue-router"
 import BaseButton from "../../common/buttons/BaseButton.vue"
 import PanelPieces from "../../panels/PanelPieces.vue"
 import PieceCalls from "../../panels/PieceCalls.vue"
+import ChoiceValues from "../../panels/ChoiceValues.vue"
 import { usePanelDraftActions } from "../../../composables/panels/usePanelDraftActions"
 import { argsText } from "../../../domain/panels"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
-import { PANEL_DRAFT_ACTIONS, panelDraftAsks } from "../../../constants/panels"
+import { PANEL_DRAFT_ACTIONS, PANEL_DRAFT_CHOICES, panelDraftAsks } from "../../../constants/panels"
 import { toDashboard } from "../../../router/routes"
 import type { PanelDraftCard } from "../../../types/panels"
 
@@ -43,6 +44,10 @@ const busy = computed(() => state.value === "adding" || state.value === "preview
     <template v-else>
       <p class="m-0 text-secondary">Once added, it makes these calls on its own while on screen. Nothing is saved until you add it; the assistant cannot add it for you.</p>
       <PieceCalls :pieces="card.panel.pieces" data-test="panel-draft-pieces" />
+      <template v-if="card.panel.choices?.length">
+        <p class="m-0 text-secondary">{{ PANEL_DRAFT_CHOICES }}</p>
+        <ChoiceValues :choices="card.panel.choices" />
+      </template>
       <template v-if="card.panel.actions?.length">
         <p class="m-0 text-secondary">{{ PANEL_DRAFT_ACTIONS }}</p>
         <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-small)]" data-test="panel-draft-actions">

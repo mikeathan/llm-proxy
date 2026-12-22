@@ -322,11 +322,15 @@ func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id
 		if p.Widget != "" { // its pieces are the readings its code is given; how the code draws them is not known here
 			fix = "propose_widget with replaces=\"" + p.ID + "\" and only the change; readings left out keeps these"
 		}
-		return map[string]any{
+		detail := map[string]any{
 			"kind": kindPanel, "id": p.ID, "title": p.Title, "every": p.Every, "status": status, "pieces": pieces,
 			"fix_with": fix,
 			"note":     ownWords,
 		}
+		if len(p.Choices) > 0 { // named, or a changed panel would lose its lists
+			detail["choices"] = p.Choices
+		}
+		return detail
 	}
 	return nil
 }

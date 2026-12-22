@@ -163,6 +163,9 @@ func (s *Stack) boardPanels(d *boardDraft, t *toolsState, set settings) ([]panel
 			if len(p.Actions) > 0 {
 				return nil, fmt.Sprintf("Panel %d: a board's panels have no buttons; draft that panel alone with propose_panel", n)
 			}
+			if len(p.Choices) > 0 {
+				return nil, fmt.Sprintf("Panel %d: a board's panels have no choices; draft that panel alone with propose_panel", n)
+			}
 			if p.Widget != "" {
 				return nil, fmt.Sprintf("Panel %d: %s", n, useProposeWidget)
 			}
