@@ -101,6 +101,23 @@ let n=0;document.getElementById('f').addEventListener('submit',(e)=>{e.preventDe
   await expect(frame.locator('#n')).toHaveText('2')
 })
 
+// The place an error is read from is each browser's own text (a stack), so it is run for real: at the start, in a handler, and in a promise.
+for (const [when, code] of Object.entries({
+  'while it starts': '<script>\nlet a = 1\nmissing.call(a)\n</script>',
+  'in a handler': '<button>Go</button><script>\ndocument.querySelector("button").addEventListener("click", () => {\n  missing.call(1)\n})\n</script>',
+  'in a promise': '<script>\nPromise.resolve().then(() => {\n  missing.call(1)\n})\n</script>',
+})) {
+  test(`a draft that fails ${when} can be sent back with the line it failed at, and not its words`, async ({ page }) => {
+    await openCard(page, code)
+    const sent: unknown[] = []
+    await page.route('**/admin/api/widgets/change', (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 200, json: { build: 'b2' } }) })
+    if (when === 'in a handler') await inFrame(page).getByRole('button', { name: 'Go' }).click()
+    await page.locator('[data-test="widget-draft-fix"]').click()
+    await expect(page.locator('[data-test="widget-draft-back"]')).toBeVisible()
+    expect(sent).toEqual([{ build: 'b1', error: { name: 'ReferenceError', line: 3 } }])
+  })
+}
+
 test('a widget that never stops does not freeze the page, and is taken away', async ({ page }) => {
   await openCard(page, '<script>for(;;){}</script>')
   await expect(page.locator('[data-test="widget-stopped"]')).toBeVisible({ timeout: 20_000 })

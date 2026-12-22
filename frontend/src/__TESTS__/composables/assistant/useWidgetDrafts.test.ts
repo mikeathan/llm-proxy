@@ -52,4 +52,17 @@ describe('useWidgetDrafts', () => {
     again.offer('a', card(data()))
     expect(again.cards.value).toHaveLength(0)
   })
+
+  it('goes on with the build of a change, can go back to the one before, and a replayed event brings neither back twice', () => {
+    const { offer, rebuild, goBack, cards } = useWidgetDrafts(ref('a'), memoryStorage())
+    offer('a', card(data({ replaces: 'calc', replaces_title: 'My calculator' })))
+    rebuild('a|ws|b1', 'b2', 'make it red')
+    offer('a', card(data()))
+    expect(cards.value).toHaveLength(1)
+    expect(cards.value[0]).toMatchObject({ key: 'a|ws|b2', build: 'b2', before: 'b1', change: 'make it red', replaces: 'calc' })
+    goBack('a|ws|b2')
+    expect(cards.value).toHaveLength(1)
+    expect(cards.value[0]).toMatchObject({ key: 'a|ws|b1', build: 'b1', replaces: 'calc' })
+    expect(cards.value[0]).not.toHaveProperty('before')
+  })
 })

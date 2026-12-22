@@ -8,6 +8,19 @@ export const WIDGET_RELOAD_MS = 5_000
 /** How long a widget may take to show itself before the card says it did not start. */
 export const WIDGET_START_MS = 10_000
 export const WIDGET_ERROR_MAX = 200
+/** No widget has this many lines: a line number above it is not one. */
+export const WIDGET_LINES_MAX = 50_000
+/** As much as the server takes of what the owner writes about a change. */
+export const WIDGET_CHANGE_MAX = 600
+export const WIDGET_CHANGE_IT = 'Change it'
+export const WIDGET_CHANGE_LABEL = 'What should change?'
+export const WIDGET_CHANGE_HINT = 'The model writes the whole widget again, which takes a few minutes. This version is kept until you leave it.'
+export const WIDGET_CHANGE_BUILD = 'Build it again'
+export const WIDGET_FIX = 'Fix it'
+export const WIDGET_FIXING = 'fix the problem it reported'
+export const WIDGET_BACK = 'Go back to the one before'
+export const WIDGET_CHANGE_FAILED = 'The change was not started.'
+export const widgetChanged = (what: string) => `Change: ${what}`
 
 export const WIDGET_LOADING = 'Starting the widget'
 export const WIDGET_LEFT = 'This widget tried to leave its page, so it was stopped.'

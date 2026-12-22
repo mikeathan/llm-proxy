@@ -33,7 +33,7 @@ function parseOffered(data: unknown): Offered | null {
 function parseCards(data: unknown): WidgetDraftCard[] | null {
   if (!Array.isArray(data)) return null
   return data.filter((c): c is WidgetDraftCard =>
-    isRecord(c) && isText(c.key) && isText(c.conversationId) && isText(c.workspace_id) && parseOffered(c) !== null && (c.added === undefined || typeof c.added === 'boolean'))
+    isRecord(c) && isText(c.key) && isText(c.conversationId) && isText(c.workspace_id) && parseOffered(c) !== null && (c.added === undefined || typeof c.added === 'boolean') && optText(c.change) && optText(c.before))
 }
 
 const parseKeys = (data: unknown): string[] | null => (Array.isArray(data) ? data.filter(isText) : null)
@@ -62,6 +62,27 @@ export function useWidgetDrafts(currentConversationId: Readonly<Ref<string | nul
     if (card) card.added = true
   }
 
+  // The card goes on with another build. The build it leaves is noted as handled, or the chat's own event for it, replayed, would bring its card back.
+  function follow(key: string, build: string, rest: Pick<WidgetDraftCard, 'change' | 'before'>): void {
+    const card = cards.value.find((c) => c.key === key)
+    if (!card) return
+    dismissed.value = lastOf([...dismissed.value, key], MAX_DISMISSED)
+    const { change: _change, before: _before, ...kept } = card
+    const next: WidgetDraftCard = { ...kept, ...rest, build, key: `${card.conversationId}|${card.workspace_id}|${build}` }
+    cards.value = cards.value.map((c) => (c === card ? next : c))
+  }
+
+  /** The owner asked for a change of the draft: the card follows the new build and keeps the one it came from. */
+  function rebuild(key: string, build: string, change: string): void {
+    follow(key, build, { change, before: cards.value.find((c) => c.key === key)?.build })
+  }
+
+  /** Back to the build the last change was made from. */
+  function goBack(key: string): void {
+    const before = cards.value.find((c) => c.key === key)?.before
+    if (before) follow(key, before, {})
+  }
+
   const visible = computed(() => cards.value.filter((c) => c.conversationId === currentConversationId.value))
-  return { cards, offer, dismiss, markAdded, visible }
+  return { cards, offer, dismiss, markAdded, rebuild, goBack, visible }
 }

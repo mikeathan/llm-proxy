@@ -271,7 +271,7 @@ func (s *Stack) proposeWidget(ctx context.Context, t *toolsState, set settings, 
 		return refuse("the draft could not be written")
 	}
 	return stacksdk.ToolResult{
-		Text: "The widget is being built. It takes a few minutes and may fail. The owner follows it on the card, tries it there and adds it; nothing is saved yet and you cannot see its code. " +
+		Text: "The widget is being built. It takes a few minutes and may fail. The owner follows it on the card, tries it there, changes it there if they want, and adds it; nothing is saved yet and you cannot see its code. " +
 			"Tell the owner only that it is being built; never say it is ready, and do not write code yourself.",
 		Card: stacksdk.ToolCard{Kind: WidgetCardKind, Data: data},
 	}
@@ -389,6 +389,8 @@ func (s *Stack) handleWidgets(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.widgetReadingsSave
 	case http.MethodPost + " " + RouteWidgetAllow:
 		fn = s.widgetAllow
+	case http.MethodPost + " " + RouteWidgetChange:
+		fn = s.widgetChange
 	default:
 		return stacksdk.Response{}, false
 	}

@@ -6,7 +6,7 @@ import { WIDGET_LEFT, WIDGET_LOADING, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_ST
 import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
 import { frameVerdict } from "../../services/agents/widgetProbe"
 import type { PieceView } from "../../types/panels"
-import type { FrameVerdict } from "../../types/widgets"
+import type { FrameVerdict, WidgetFault } from "../../types/widgets"
 import { useTheme } from "../../composables/ui/useTheme"
 
 // Runs one widget (ADR-0159). The code was written by a model, so it never touches this page: it runs in the server's frame page, whose headers give it no
@@ -18,6 +18,7 @@ import { useTheme } from "../../composables/ui/useTheme"
 // only once this browser was seen to keep the frame closed (widgetProbe). Until that is known nothing is sent; if it is not so, every reading is missing, unless
 // the owner allowed this widget its readings in this browser (`allowed`, WidgetAllow). A browser that could not be checked is never taken for an allowed one.
 const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean }>()
+const emit = defineEmits<{ fault: [WidgetFault | null] }>()
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const run = ref(0)
@@ -59,6 +60,7 @@ function onMessage(e: MessageEvent) {
     clearTimeout(timer)
   } else if (said?.type === "error" && !problem.value) {
     problem.value = said.text
+    emit("fault", said.at)
   }
 }
 
@@ -81,6 +83,7 @@ function start() {
   told = false
   height.value = 0
   problem.value = stopped.value = ""
+  emit("fault", null)
   run.value++
   waitForIt()
 }

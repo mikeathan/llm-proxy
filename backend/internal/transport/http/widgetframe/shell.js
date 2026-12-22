@@ -58,9 +58,23 @@
 
   const page = window.parent
   const tell = (message) => page.postMessage(message, '*')
-  const problem = (text) => tell({ type: 'widget-error', text: String(text).slice(0, 200) })
-  window.addEventListener('error', (e) => problem(e.message || 'the widget failed'))
-  window.addEventListener('unhandledrejection', (e) => problem((e.reason && e.reason.message) || e.reason || 'the widget failed'))
+  // The widget's code is run under this name, so that the place it failed at can be read from the error: the page may ask for it to be fixed there.
+  const SOURCE = 'widget-code'
+  const AT = /widget-code:(\d+)/
+  function problem(text, error) {
+    const said = { type: 'widget-error', text: String(text).slice(0, 200), name: '', line: 0 }
+    try {
+      if (error && typeof error === 'object') {
+        said.name = String(error.name).slice(0, 40)
+        said.line = Number((AT.exec(String(error.stack)) || [])[1]) || 0
+      }
+    } catch {
+      // an error that cannot be read is told without its place
+    }
+    tell(said)
+  }
+  window.addEventListener('error', (e) => problem(e.message || 'the widget failed', e.error))
+  window.addEventListener('unhandledrejection', (e) => problem((e.reason && e.reason.message) || e.reason || 'the widget failed', e.reason))
 
   const COLOURS = ['bg', 'panel', 'text', 'muted', 'line', 'accent', 'on-accent', 'good', 'bad']
   function paint(theme) {
@@ -108,9 +122,9 @@
     window.addEventListener('click', holdLinks)
     new ResizeObserver(measure).observe(document.body)
     try {
-      (0, eval)(code.join('\n;\n'))
+      (0, eval)(code.join('\n;\n') + '\n//# sourceURL=' + SOURCE)
     } catch (e) {
-      problem((e && e.message) || e)
+      problem((e && e.message) || e, e)
     }
     // The page was loaded long before the widget came, so a script that waits for it hears it now.
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }))

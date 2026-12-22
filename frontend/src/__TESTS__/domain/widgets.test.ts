@@ -8,13 +8,19 @@ describe('parseFrameMessage', () => {
   it('reads the three messages a frame may send', () => {
     expect(parseFrameMessage({ type: 'widget-ready' })).toEqual({ type: 'ready' })
     expect(parseFrameMessage({ type: 'widget-height', height: 120.2 })).toEqual({ type: 'height', height: 121 })
-    expect(parseFrameMessage({ type: 'widget-error', text: ' a\n b ' })).toEqual({ type: 'error', text: 'a b' })
+    expect(parseFrameMessage({ type: 'widget-error', text: ' a\n b ' })).toEqual({ type: 'error', text: 'a b', at: { name: 'Error', line: 0 } })
   })
 
   it('holds the height and the text to their bounds', () => {
     expect(parseFrameMessage({ type: 'widget-height', height: 1e9 })).toEqual({ type: 'height', height: WIDGET_MAX_HEIGHT })
     expect(parseFrameMessage({ type: 'widget-height', height: -5 })).toEqual({ type: 'height', height: WIDGET_MIN_HEIGHT })
-    expect(parseFrameMessage({ type: 'widget-error', text: 'x'.repeat(5000) })).toEqual({ type: 'error', text: 'x'.repeat(WIDGET_ERROR_MAX) })
+    expect(parseFrameMessage({ type: 'widget-error', text: 'x'.repeat(5000) })).toMatchObject({ type: 'error', text: 'x'.repeat(WIDGET_ERROR_MAX) })
+  })
+
+  it('takes only a kind of error the browser has and a line number, so no value can ride along to the builder', () => {
+    const at = (name: unknown, line: unknown) => { const m = parseFrameMessage({ type: 'widget-error', text: 'x', name, line }); return m?.type === 'error' ? m.at : null }
+    expect(at('TypeError', 12)).toEqual({ name: 'TypeError', line: 12 })
+    for (const [name, line] of [['CPU is 42', 1.5], [{}, '12'], [undefined, -3], ['toString', 1e9]]) expect(at(name, line)).toEqual({ name: 'Error', line: 0 })
   })
 
   it('ignores everything else', () => {

@@ -4,13 +4,14 @@ import { useRouter } from "vue-router"
 import BaseButton from "../../common/buttons/BaseButton.vue"
 import Icon from "../../icons/Icon.vue"
 import ScriptCodeBlock from "../../agents/ScriptCodeBlock.vue"
+import WidgetDraftChange from "./WidgetDraftChange.vue"
 import WidgetFrame from "../../panels/WidgetFrame.vue"
 import { useBuildWatch } from "../../../composables/agents/useBuildWatch"
 import { useAgentsRefresh } from "../../../composables/agents/useAgentsRefresh"
 import { usePanelCards } from "../../../composables/panels/usePanelCards"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
-import { WIDGET_DRAFT_READS, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_TRY_READINGS, WIDGET_TRY_READINGS_AGAIN } from "../../../constants/widgets"
+import { WIDGET_BACK, WIDGET_DRAFT_READS, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_TRY_READINGS, WIDGET_TRY_READINGS_AGAIN, widgetChanged } from "../../../constants/widgets"
 import { panelEvery } from "../../../constants/panels"
 import { readingsFor } from "../../../domain/widgets"
 import { PanelsService } from "../../../services/agents/panelsService"
@@ -20,13 +21,13 @@ import { WidgetsService } from "../../../services/agents/widgetsService"
 import { HttpError } from "../../../services/httpClient"
 import { errorMessage } from "../../../utils/errors"
 import type { PieceView } from "../../../types/panels"
-import type { WidgetDraftCard } from "../../../types/widgets"
+import type { WidgetDraftCard, WidgetFault } from "../../../types/widgets"
 
 // A widget the assistant asked the core to build (ADR-0159). The card follows the build, then runs the widget as Home would, so the owner tries the real
 // thing before adding it. The assistant never sees the code and cannot press Add; Add names the build, and the server takes the code from it.
 // A widget with readings (ADR-0160) lists the exact calls; trying it with them, and adding it, each ask for the passphrase. Until then it runs with none.
 const props = defineProps<{ card: WidgetDraftCard }>()
-const emit = defineEmits<{ dismiss: []; added: [] }>()
+const emit = defineEmits<{ dismiss: []; added: []; changed: [build: string, change: string]; back: [] }>()
 
 const router = useRouter()
 const { load: readPanels } = usePanelCards()
@@ -37,6 +38,7 @@ const title = ref(props.card.title)
 const saving = ref(false)
 const saveProblem = ref("")
 const showCode = ref(false)
+const fault = ref<WidgetFault | null>(null)
 const problem = computed(() => saveProblem.value || readProblem.value)
 
 const label = computed(() => {
@@ -96,6 +98,7 @@ async function add() {
     <p class="m-0 font-mono text-[length:var(--text-micro)] font-medium uppercase tracking-[var(--tracking-micro)]" :class="added ? 'text-state-success' : state === 'gone' ? 'text-muted' : 'text-state-running'" data-test="widget-draft-label">{{ label }}</p>
     <p class="m-0 break-words text-[length:var(--text-body)] font-semibold text-primary">{{ card.title }}</p>
     <p class="m-0 break-words text-[length:var(--text-small)] text-secondary">{{ card.request }}</p>
+    <p v-if="card.change" class="m-0 break-words text-[length:var(--text-small)] text-secondary" data-test="widget-draft-changed">{{ widgetChanged(card.change) }}</p>
 
     <template v-if="added">
       <p class="m-0 text-secondary" data-test="widget-draft-added">{{ card.replaces ? "The new version is in its place on your boards." : "It is on your dashboard." }}</p>
@@ -105,7 +108,8 @@ async function add() {
       <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="widget-draft-quiet">Nothing has changed for {{ build?.idle_seconds }} s. The model may be stuck: you can stop it and ask again.</p>
     </template>
     <template v-else-if="state === 'ready' && build?.code">
-      <div class="rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="widget-draft-preview"><WidgetFrame :code="build.code" :title="card.title" :readings="readings" /></div>
+      <div class="rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="widget-draft-preview"><WidgetFrame :code="build.code" :title="card.title" :readings="readings" @fault="fault = $event" /></div>
+      <WidgetDraftChange :build="card.build" :readings="calls" :fault="fault" :disabled="saving" @started="(build, change) => emit('changed', build, change)" />
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ calls.length ? WIDGET_NOTE_READS : WIDGET_NOTE }}</p>
       <template v-if="calls.length">
         <BaseButton variant="secondary" size="sm" class-name="min-h-11 self-start sm:min-h-0" :disabled="reading || saving" data-test="widget-draft-read" @click="readNow">{{ read.length ? WIDGET_TRY_READINGS_AGAIN : WIDGET_TRY_READINGS }}</BaseButton>
@@ -132,6 +136,7 @@ async function add() {
       <BaseButton v-else-if="running" variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="widget-draft-cancel" @click="cancel">Stop</BaseButton>
       <BaseButton v-else-if="state === 'ready'" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving || !title.trim()" data-test="widget-draft-add" @click="add">{{ saving ? "Saving…" : card.replaces ? `Replace “${card.replaces_title}”` : "Add to dashboard" }}</BaseButton>
       <BaseButton v-else-if="state === 'gone'" variant="secondary" size="sm" class-name="min-h-11 sm:min-h-0" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
+      <BaseButton v-if="card.before && !added && !running && state !== 'gone'" variant="secondary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="widget-draft-back" @click="emit('back')">{{ WIDGET_BACK }}</BaseButton>
       <BaseButton v-if="added || !running" variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="widget-draft-dismiss" @click="emit('dismiss')">{{ state === "ready" && !added ? "Not now" : "Close" }}</BaseButton>
     </div>
   </section>

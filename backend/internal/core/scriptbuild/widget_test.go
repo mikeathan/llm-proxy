@@ -10,6 +10,7 @@ import (
 
 	"llm-proxy/internal/core/widgetsource"
 	"llm-proxy/internal/platform/scriptrun"
+	"llm-proxy/models"
 )
 
 const goodWidget = "<button id=\"go\">Go</button><script>document.getElementById('go').addEventListener('click',()=>{})</script>"
@@ -158,5 +159,24 @@ func TestWidget_TheSecondTryOfAChangeLeavesTheOldCodeOut(t *testing.T) {
 	waitFor(t, s, id, StateReady)
 	if len(sent) != 2 || !strings.Contains(sent[0], old) || strings.Contains(sent[1], old) || !strings.Contains(sent[1], bad) || !strings.Contains(sent[1], "make it red") {
 		t.Errorf("asks = %q", sent)
+	}
+}
+
+// A draft is changed from its card, with no chat to name a model: the one that wrote it writes the change too, so no other local model is loaded for it.
+func TestWidget_AChangeOfADraftIsWrittenByTheModelThatWroteIt(t *testing.T) {
+	var used []string
+	ask := func(ctx context.Context, _, _ string) (string, error) {
+		used = append(used, models.GetModelOverride(ctx))
+		return fenced(goodWidget), nil
+	}
+	s, id := startWidget(t, ask, Request{Text: "a button", Model: "chat-model"})
+	first := waitFor(t, s, id, StateReady)
+	second, err := s.StartWith(Request{Kind: KindWidget, Text: "make it red", Previous: first.Code})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, s, second, StateReady)
+	if len(used) != 2 || used[1] != "chat-model" {
+		t.Errorf("models = %q, want the same twice", used)
 	}
 }

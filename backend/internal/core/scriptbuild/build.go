@@ -329,6 +329,9 @@ func (s *Service) StartWith(r Request) (string, error) {
 			return "", ErrBusy
 		}
 	}
+	if r.Model == "" {
+		r.Model = s.modelOfLocked(r.Previous)
+	}
 	s.makeRoomLocked()
 	id, err := newID()
 	if err != nil {
@@ -341,6 +344,17 @@ func (s *Service) StartWith(r Request) (string, error) {
 	s.wg.Add(1)
 	go s.run(ctx, b)
 	return id, nil
+}
+
+// modelOfLocked is the model of the chat whose build wrote this code, "" when none that is kept did: a draft changed from its card, with no chat to name a
+// model, is written by the model that wrote it, which is most likely the one that is loaded.
+func (s *Service) modelOfLocked(code string) string {
+	for _, b := range s.builds {
+		if code != "" && b.view.Code == code {
+			return b.model
+		}
+	}
+	return ""
 }
 
 // fits says whether what a build of this kind works on is within its bounds: a script's data, a widget's older code.
