@@ -243,7 +243,8 @@ ui_menu() { # $1 title, then tag/desc pairs
 # TAG (odd positions) to stdout — same contract as whiptail/dialog backends.
 ansi_menu() {
   local title="$1"; shift
-  local items=("$@") n=$(( ${#items[@]} / 2 )) sel=1 i key seq
+  local items=("$@") n sel=1 i key seq
+  n=$(( ${#items[@]} / 2 ))
   if [[ $INTERACTIVE == 0 ]]; then echo "${items[0]}"; return; fi
   local esc_t=1; (( BASH_VERSINFO[0] > 3 )) && esc_t=0.1
   while true; do
@@ -848,7 +849,8 @@ repair_root_owned() {
 # reads). A captured build passes "NO_COLOR=1" so the log is plain text.
 build_command() {
   local prefix="${1:-}${1:+ }" go_bin user_home
-  local script="cd $(printf '%q' "$PRJ_ROOT") && ${prefix}BUILD_INLINE=1 ./scripts/build.sh"
+  local script
+  script="cd $(printf '%q' "$PRJ_ROOT") && ${prefix}BUILD_INLINE=1 ./scripts/build.sh"
   if [[ -z "${SUDO_USER:-}" ]]; then
     printf '%sBUILD_INLINE=1 bash %q' "$prefix" "$PRJ_ROOT/scripts/build.sh"
     return

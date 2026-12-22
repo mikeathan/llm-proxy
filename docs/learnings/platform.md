@@ -107,8 +107,12 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-22 (CI time): every Go job used `setup-go`'s cache, whose key is only the hash of `go.sum`: the first job to finish saved it, and that
   was one that compiles almost nothing, so each run compiled everything again (`Cache is not found` or a 20 MB hit in the logs). A cache saved
   by a pull request is also invisible to the next one. Now `go-cache.yml` saves from `main` and pull requests only restore. Baseline run
-  51183416711 (cold): 4 min 25 s, the race job 256 s of it.
+  51183416711 (cold): 4 min 25 s, the race job 256 s of it. With the cache (run 51193793699): race 76 s and 73 s in two parts, coverage tests 62 s
+  (was 151), build and vet 25 s (was 116). The interface tests were then the longest (131 s and 194 s in two runs of the same code), so they run in
+  three parts too; the merged coverage counts the same covered lines, and 0.4 points less because more uncovered lines are in the total.
 - 2026-12-22 (spawn lists): a new `exec` site is pinned in **three** tests: `internal/archtest` (`spawnSites`), `internal/platform/process`, and
   `internal/platform/network` (`execAllowlist`). Running the first two after adding one left the third red until the next whole run.
 - 2026-12-22 (installer): the unit is `Type=notify`, and the service says READY only after its database and a page answered
   (`internal/boot/watchdog.go`), so a successful `systemctl restart` already means "it answers"; polling a port would prove less.
+- 2026-12-22 (build time): lint, type check and bundling one after another took 35 s on the dev machine (6.7, 15.4, 12.9) and 24 s with the checks
+  beside the bundler; commit 8463386a says 16 s, which is the bundler alone.
