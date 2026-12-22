@@ -128,7 +128,7 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
   bell; a search and *Build a widget* in *Add card*. As built: SPEC-003 2.146, SPEC-008 2.44. Checks run are in the pull request.
 - **Not run:** a real model against `ChangePromptFor` (`backend/internal/core/scriptsource/prompt.go`) or the quoted line of a refused widget; the examples of `/widget` one by one; Safari.
 - **Left, in order:**
-  1. Owner: review and merge; accept or refuse ADR-0163, and ADR-0152, 0153, 0155 to 0158, 0161 and 0162.
+  1. Owner: review and merge; accept or refuse ADR-0152, 0153, 0155 to 0158, 0161 and 0162. ADR-0163 was accepted on 2026-12-22, on condition that kept widgets can be managed and deleted (they can, on the Panels page).
   2. After a deploy, with the usual model: change a saved script from its row, and one draft widget from the Panels page. Write what came out in `docs/learnings/mcp.md`.
 
 ## Traps

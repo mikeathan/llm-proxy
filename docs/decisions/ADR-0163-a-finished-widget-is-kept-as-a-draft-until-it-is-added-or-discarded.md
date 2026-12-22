@@ -1,7 +1,7 @@
 ---
 id: ADR-0163
 title: A finished widget is kept as a draft until it is added or discarded
-status: proposed
+status: accepted
 date: 2026-12-22
 subsystems: [admin-ui, mcp]
 supersedes:
