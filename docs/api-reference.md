@@ -62,8 +62,9 @@ webhook path are not affected.
 - **Cross-site:** a request to `/admin/api/` that the browser marks `Sec-Fetch-Site: cross-site` or `same-site` gets `403`,
   whatever its method; writes with a foreign `Origin` and no Fetch-Metadata also get `403`. Scripts and `curl` send neither
   header and pass.
-- **Headers:** `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'; img-src 'self' data: blob:; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: no-referrer` on the UI and the API; `Cache-Control: no-store` on API answers.
+- **Headers:** `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'; img-src 'self' data: blob:; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'self'`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer` on the UI and the API; `Cache-Control: no-store` on API answers. One page differs: `GET /admin/api/widgets/frame`, the page every
+  widget runs in, may be framed by the UI and has a closed policy of its own (`sandbox allow-scripts; default-src 'none'`, ADR-0159).
 - The workspace live stream no longer sends `Access-Control-Allow-Origin: *`; `POST /admin/api/runtime/processes/{pid}/stop`
   only stops a model server the Models page lists (`403` otherwise).
 

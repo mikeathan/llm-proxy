@@ -1,0 +1,55 @@
+---
+id: ADR-0159
+title: A widget is code a model wrote, run in a closed frame that is given no data
+status: proposed
+date: 2026-12-22
+subsystems: [admin-ui, mcp]
+supersedes:
+superseded_by:
+---
+
+# ADR-0159: A widget is code a model wrote, run in a closed frame that is given no data
+
+## Context
+A panel draws fixed kinds of piece from tool answers, so "add a calculator" has no answer. The owner asked (2026-12-22) for panels whose content the assistant
+builds from instructions: controls, drawings, canvas, later perhaps 3D and maps, "secure so it dont get exploited". That is rung 4 of the Feature Builder
+(`docs/PLANS/cross-cutting/feature-builder-plugins.md`), which ADR-0152 left "not approved" and ADR-0124 rejected for drawing. The admin API can run code as the
+service user (I.5), so a widget that reached the page, its session or the network would be a way into the computer.
+
+## Decision
+We will let the assistant ask for a **widget**: one piece of HTML, CSS and JavaScript, written by the core's builder and run in the owner's browser.
+
+1. **The frame.** Every widget runs in one static page, `GET /admin/api/widgets/frame`, in an iframe with `sandbox="allow-scripts"`. The page's own policy says `sandbox
+   allow-scripts; default-src 'none'`: no origin, so no cookie, storage or admin API; no request of any kind. The only inline script is the shell, pinned by hash; it takes
+   `RTCPeerConnection` away first (Chromium ignores `webrtc 'block'`), then runs the widget through `eval`, so nothing a widget writes runs earlier than that or in a nested
+   frame. The admin page's policy gains `frame-src 'self'`, which refuses a widget that sends its frame to another server; a frame that loads twice is taken away.
+2. **No data in.** The page sends the frame its code and its colours, nothing else. A widget reads no source, tool, panel or name of the owner's, and has no bridge to ask
+   for one. What it may say back is that it is ready, its height and an error text, each bounded.
+3. **Who writes it.** `propose_widget` takes a title and a request. The build runs in the core like a script's (ADR-0152): the builder sees the request (and, for a change, the
+   old code), the chat model never sees or sends code, and **no route takes code**: a save names a finished build. The owner tries the widget on the card before adding it.
+4. **What it is.** A widget is a panel with `widget` (the id of its code, from the SHA-256 of the code) and no pieces, so boards, rename, duplicate, remove and Undo are the
+   panel's own. The code (at most 48 KiB) is in `agent-widgets.json`, dropped when neither a panel nor the change ledger names it.
+5. **Saving is an ordinary signed-in write** (ADR-0150: the passphrase guards what can call an MCP tool or choose its arguments; a widget can do neither).
+6. **It starts late.** On a board, when its card first comes on screen; on the Panels page, only when the owner opens it, which is also where one that misbehaves is removed.
+
+This amends ADR-0124's rejection (that was for drawings in a chat answer, which stay images) and ADR-0152's "not decided here".
+
+## Alternatives considered
+- **`srcdoc` or a `blob:` frame** — it inherits the admin page's policy, which would have to allow inline script or `eval`.
+- **A second origin or port** — the strongest separation, but it needs another listener, name and certificate on every install; the sandbox gives an opaque origin already.
+- **A fixed library of components the model fills in** — safest, but each new kind of thing is a release; "a calculator" today and "a metronome" tomorrow are both code.
+- **A data bridge now** — then a widget could show the owner's readings, and anything that got out would carry them. Later, by its own ADR.
+- **three.js or a map library in the frame** — hundreds of kilobytes in every widget, and map tiles need the network. A widget may draw with canvas, SVG or WebGL by hand.
+
+## Consequences
+- The Script port's build request gains `Kind` and `Previous` (`stacks/sdk`, additive; the pinned-fields test says a new field needs the owner's yes).
+- **What is left:** a refused navigation still opens a bare TCP connection in Chromium (no request, so no address or data beyond the host asked for), and host lookups may
+  leave the computer. With no data in the frame there is nothing of the owner's to carry, except what they type into the widget.
+- A widget can look like anything inside its card, so the card says what it is. It can use a lot of processor; Chromium runs the frame apart, so the page stays usable.
+- Input is gone when the page reloads. No pictures from the internet.
+- Checked in Chromium only. Firefox and Safari enforce the same standard directives, but the peer-connection and process claims are not tested there.
+- Adding `connect-src`, `allow-same-origin`, `allow-popups` or a message that carries data undoes this decision.
+
+## Links
+- `backend/internal/transport/http/widgetframe.go`, `backend/internal/core/scriptbuild/widget.go`, `stacks/agents/widgets.go`, `frontend/src/components/panels/WidgetFrame.vue`.
+- Attacks, each with a control run that shows the listener hears it unprotected: `frontend/e2e/widgets.visual.spec.ts`. Findings: `docs/learnings/admin-ui.md`.

@@ -340,7 +340,7 @@ func TestStack_ManifestIsValidAndItsPortsArePinned(t *testing.T) {
 	if err := m.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if m.Settings.Key != "agents" || len(m.Storage) != 4 || m.Storage[0] != "agent-watch.json" || m.Storage[1] != LedgerFile || m.Storage[2] != UsageFile || m.Storage[3] != ValuesFile {
+	if m.Settings.Key != "agents" || len(m.Storage) != 5 || m.Storage[4] != WidgetsFile || m.Storage[0] != "agent-watch.json" || m.Storage[1] != LedgerFile || m.Storage[2] != UsageFile || m.Storage[3] != ValuesFile {
 		t.Errorf("the settings key and the file are unchanged from before the stack: %q %v", m.Settings.Key, m.Storage)
 	}
 	want := []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify, stacksdk.PortWeather, stacksdk.PortMachine, stacksdk.PortScript}
@@ -350,7 +350,7 @@ func TestStack_ManifestIsValidAndItsPortsArePinned(t *testing.T) {
 	if !m.DynamicTools {
 		t.Error("the Tools layer offers tools the core did not list at start")
 	}
-	if len(m.Routes) != 36 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
+	if len(m.Routes) != 38 || m.Routes[0].Path != "/admin/api/agent-watch" || m.Routes[0].Method != http.MethodGet {
 		t.Errorf("routes = %+v", m.Routes)
 	}
 	for _, rt := range m.Routes[1:] {

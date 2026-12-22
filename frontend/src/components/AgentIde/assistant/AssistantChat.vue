@@ -41,6 +41,7 @@ import PanelDraftCard from "./PanelDraftCard.vue";
 import WatchDraftCard from "./WatchDraftCard.vue";
 import BoardDraftCard from "./BoardDraftCard.vue";
 import ScriptDraftCard from "./ScriptDraftCard.vue";
+import WidgetDraftCard from "./WidgetDraftCard.vue";
 import McpReadDraftCard from "./McpReadDraftCard.vue";
 import SourceDraftCard from "./SourceDraftCard.vue";
 import { isBuilding } from "../../../utils/assistant/buildingSessions";
@@ -88,7 +89,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, widgetDraftCards, dismissWidgetDraft, markWidgetDraftAdded, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -666,6 +667,9 @@ const handleDeleteGroup = async (ids: string[]) => {
           </div>
           <div v-if="scriptDraftCards.length" class="flex flex-col gap-2" data-test="script-draft-cards">
             <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key, $event)" @placed="markScriptDraftPlaced(card.key)" @replaced="markScriptDraftReplaced(card.key, $event)" />
+          </div>
+          <div v-if="widgetDraftCards.length" class="flex flex-col gap-2" data-test="widget-draft-cards">
+            <WidgetDraftCard v-for="card in widgetDraftCards" :key="card.key" :card="card" @dismiss="dismissWidgetDraft(card.key)" @added="markWidgetDraftAdded(card.key)" />
           </div>
         </template>
       </ChatMessages>

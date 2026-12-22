@@ -54,9 +54,13 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 	return offerBuilders(out, t, set), nil
 }
 
-// offerBuilders adds the draft tools that need a number to watch or a source to build on: propose_watch and propose_script_source, each only while
-// there is room for it.
+// offerBuilders adds propose_widget, and the draft tools that need a number to watch or a source to build on: propose_watch and propose_script_source,
+// each only while there is room for it.
 func offerBuilders(out []stacksdk.DynamicTool, t *toolsState, set settings) []stacksdk.DynamicTool {
+	// A widget needs nothing connected: only the builder, which is where the scripts are built.
+	if !set.PanelsOff && t.host.Script != nil && len(out) < stacksdk.MaxDynamicTools {
+		out = append(out, proposeWidgetTool(set.Panels))
+	}
 	if watchable(t, set) && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposeWatchTool())
 	}
@@ -332,18 +336,21 @@ var _ panels.Caller = stackCaller{}
 
 // isDraftTool reports whether name is one of the tools that drafts something for the owner and saves nothing, other than propose_source.
 func isDraftTool(name string) bool {
-	return name == ProposePanelTool || name == ProposeBoardTool || name == ProposeWatchTool || name == ProposeMCPReadTool
+	return name == ProposePanelTool || name == ProposeBoardTool || name == ProposeWatchTool || name == ProposeMCPReadTool || name == ProposeWidgetTool
 }
 
-// callDraft runs propose_panel, propose_board or propose_watch. A draft tool of a module that is off is refused in words.
+// callDraft runs propose_panel, propose_board, propose_widget or propose_watch. A draft tool of a module that is off is refused in words.
 func (s *Stack) callDraft(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
 	switch name {
-	case ProposePanelTool, ProposeBoardTool:
+	case ProposePanelTool, ProposeBoardTool, ProposeWidgetTool:
 		if set.PanelsOff {
 			return stacksdk.ToolResult{}, errPanelsOff
 		}
-		if name == ProposeBoardTool {
+		switch name {
+		case ProposeBoardTool:
 			return s.proposeBoard(ctx, t, set, args), nil
+		case ProposeWidgetTool:
+			return s.proposeWidget(ctx, t, set, args), nil
 		}
 		return s.proposePanel(ctx, t, set, args), nil
 	case ProposeMCPReadTool:

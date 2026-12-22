@@ -104,6 +104,9 @@ func sourceStatus(t *toolsState, src sources.Source, off bool) string {
 }
 
 func panelStatus(t *toolsState, p panels.Panel) string {
+	if p.Widget != "" {
+		return statusReady // it reads nothing, so there is no reading to judge
+	}
 	view, ok := t.views.peek(p)
 	if !ok {
 		return statusNotYet
@@ -286,6 +289,11 @@ func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id
 	for _, p := range set.Panels {
 		if p.ID != id {
 			continue
+		}
+		if p.Widget != "" {
+			return map[string]any{"kind": kindPanel, "id": p.ID, "title": p.Title, "status": statusReady,
+				"what":     "a widget: it runs in the owner's browser and reads nothing, so how it behaves is not known here",
+				"fix_with": "propose_widget with replaces=\"" + p.ID + "\" and only the change"}
 		}
 		view, kept := t.views.peek(p)
 		if fresh {

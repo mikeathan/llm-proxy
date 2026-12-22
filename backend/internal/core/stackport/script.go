@@ -94,7 +94,7 @@ func scriptError(err error) error {
 const (
 	msgBuildNone     = "scripted sources cannot be built here"
 	msgBuildBadAsk   = "the request is empty or too long, or the data cannot be built from"
-	msgBuildBusy     = "a script is already being built; wait for it or cancel it"
+	msgBuildBusy     = "something is already being built; wait for it or cancel it"
 	msgBuildNotFound = "there is no such build, or it is no longer kept"
 )
 
@@ -109,7 +109,7 @@ func (s Script) StartBuild(ctx context.Context, req stacksdk.ScriptBuildRequest)
 	for _, f := range req.Fields {
 		fields = append(fields, scriptbuild.Field{Label: f.Label, At: f.At})
 	}
-	id, err := s.builds.StartWith(scriptbuild.Request{Text: req.Request, Hint: req.Hint, Input: req.Input, Fields: fields, Model: models.GetModelOverride(ctx)})
+	id, err := s.builds.StartWith(scriptbuild.Request{Kind: scriptbuild.Kind(req.Kind), Previous: req.Previous, Text: req.Request, Hint: req.Hint, Input: req.Input, Fields: fields, Model: models.GetModelOverride(ctx)})
 	switch {
 	case errors.Is(err, scriptbuild.ErrInvalid):
 		return "", stacksdk.Errorf(stacksdk.CodeInvalid, msgBuildBadAsk)
@@ -131,7 +131,7 @@ func (s Script) Build(_ context.Context, id string) (stacksdk.ScriptBuild, error
 		return stacksdk.ScriptBuild{}, stacksdk.Errorf(stacksdk.CodeNotFound, msgBuildNotFound)
 	}
 	return stacksdk.ScriptBuild{
-		ID: v.ID, State: string(v.State), Failure: string(v.Failure), Sentence: v.Sentence, Reason: v.Reason, Fields: v.Fields, Detail: v.Detail, Request: v.Request,
+		ID: v.ID, Kind: string(v.Kind), State: string(v.State), Failure: string(v.Failure), Sentence: v.Sentence, Reason: v.Reason, Fields: v.Fields, Detail: v.Detail, Request: v.Request,
 		Stage: string(v.Stage), Chars: v.Chars, IdleSeconds: v.IdleSeconds, Try: v.Try, ElapsedSeconds: v.ElapsedSeconds, Code: v.Code, Result: v.Result,
 	}, nil
 }
@@ -152,6 +152,9 @@ func (s Script) TakeBuild(_ context.Context, id string) (stacksdk.ScriptDraft, e
 	t, ok := s.builds.Take(id)
 	if !ok {
 		return stacksdk.ScriptDraft{}, stacksdk.Errorf(stacksdk.CodeNotFound, msgBuildNotFound)
+	}
+	if t.Kind == scriptbuild.KindWidget {
+		return stacksdk.ScriptDraft{Kind: string(t.Kind), Request: t.Request, Code: t.Code}, nil
 	}
 	paths, err := json.Marshal(t.Paths)
 	if err != nil {

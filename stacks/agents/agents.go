@@ -38,9 +38,10 @@ type Stack struct {
 	w       *watch
 	now     func() time.Time
 	started bool
-	led     *ledger    // the change ledger (ADR-0110)
-	use     *usageBook // when each item was last used (ADR-0110)
-	vals    *valueBook // the value watches' state (ADR-0110)
+	led     *ledger      // the change ledger (ADR-0110)
+	use     *usageBook   // when each item was last used (ADR-0110)
+	vals    *valueBook   // the value watches' state (ADR-0110)
+	widgets *widgetStore // the code of the widgets (ADR-0159)
 	// lastFlush is when the loop last wrote the usage file; only the loop reads it.
 	lastFlush time.Time
 	cancel    context.CancelFunc
@@ -49,7 +50,7 @@ type Stack struct {
 
 // New returns the stack. Its queue exists from here, so what the core pushes before Start is kept for the loop.
 func New() *Stack {
-	s := &Stack{now: time.Now, led: &ledger{}, use: &usageBook{}, vals: &valueBook{}}
+	s := &Stack{now: time.Now, led: &ledger{}, use: &usageBook{}, vals: &valueBook{}, widgets: &widgetStore{}}
 	s.w = newWatch(func() time.Time { return s.now() })
 	return s
 }
@@ -76,10 +77,10 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 					Never:   "Nothing is read until you save a source. A key goes in a header, sealed, never in the address, and the model cannot change the request.",
 					ShowsUp: "As tools the assistant can read without asking, in panels, and as a message to your connectors when a watched number crosses your line.",
 				}},
-			{ID: PanelsModuleID, Title: "Panels", Purpose: "Dashboard cards made from your MCP tools and HTTP sources.", Layer: "panels", Sends: stacksdk.SendsInternet, StepUp: true,
+			{ID: PanelsModuleID, Title: "Panels", Purpose: "Dashboard cards made from your MCP tools and HTTP sources, and widgets built for you.", Layer: "panels", Sends: stacksdk.SendsInternet, StepUp: true,
 				About: stacksdk.About{
 					Watches: "The tools each saved panel names, called with the arguments you saved, while the panel is on screen.",
-					Never:   "A panel only reads: it calls nothing you did not save with the passphrase, and shows what it gets as text.",
+					Never:   "A panel only reads: it calls nothing you did not save with the passphrase, and shows what it gets as text. A widget runs in a closed frame with no network and none of your data.",
 					ShowsUp: "As cards on the dashboard, and as a draft card when the assistant proposes one.",
 				}},
 			{ID: ActivityModuleID, Title: "Agent activity", Purpose: "Refused tool calls, approvals and new destinations.", Layer: "watch", Sends: stacksdk.SendsMessage, StepUp: true,
@@ -99,7 +100,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 		// Step-up (the passphrase, shortly before) guards what can call an MCP tool or choose its arguments: an MCP server write (its trust can let
 		// unattended runs call its tools), saving or previewing a panel (a piece calls a tool with arguments fixed at save, and the data read then
 		// runs it), a panel button press (ADR-0099) and Undo (it can bring back a panel). Saving, testing, removing or finding the reads of a source,
-		// removing a panel, value watches and Keep are ordinary signed-in writes (ADR-0150): a stored key still goes only to the host and sign-in it
+		// removing a panel, saving a widget (it calls nothing, ADR-0159), value watches and Keep are ordinary signed-in writes (ADR-0150): a stored key still goes only to the host and sign-in it
 		// was given for (keptOrNewSecret), whoever saves the change.
 		Routes: []stacksdk.RouteSpec{
 			{Method: http.MethodGet, Path: RoutePath},
@@ -121,6 +122,8 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodDelete, Path: RoutePanels},
 			{Method: http.MethodPost, Path: RoutePanelPreview, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RoutePanelAction, Access: stacksdk.AccessStepUp},
+			{Method: http.MethodGet, Path: RouteWidgets},
+			{Method: http.MethodPost, Path: RouteWidgets},
 			{Method: http.MethodGet, Path: RouteChanges},
 			{Method: http.MethodPost, Path: RouteUndo, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodGet, Path: RouteValueWatches},
@@ -140,12 +143,13 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPost, Path: RouteKeep},
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
-		Storage:  []string{File, LedgerFile, UsageFile, ValuesFile},
+		Storage:  []string{File, LedgerFile, UsageFile, ValuesFile, WidgetsFile},
 		StorageTitles: map[string]string{
-			File:       "Automation activity record",
-			LedgerFile: "Saved changes to sources, panels and scripts",
-			UsageFile:  "When each source, panel and server was last used",
-			ValuesFile: "Value watches' last readings",
+			File:        "Automation activity record",
+			LedgerFile:  "Saved changes to sources, panels and scripts",
+			UsageFile:   "When each source, panel and server was last used",
+			ValuesFile:  "Value watches' last readings",
+			WidgetsFile: "Code of your dashboard widgets",
 		},
 		Observes: []string{stacksdk.ObservedRefused, stacksdk.ObservedApproval, stacksdk.ObservedFetch},
 		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify, stacksdk.PortWeather, stacksdk.PortMachine, stacksdk.PortScript},
@@ -172,6 +176,7 @@ func (s *Stack) startWatch(ctx context.Context, h stacksdk.Host) (context.Contex
 	s.led.dir, s.led.log = h.DataDir, h.Log
 	s.use.dir, s.use.log = h.DataDir, h.Log
 	s.vals.dir, s.vals.log = h.DataDir, h.Log
+	s.widgets.dir, s.widgets.log = h.DataDir, h.Log
 	s.w.tick = s.tick
 	s.started = true
 	run, cancel := context.WithCancel(ctx)
@@ -241,7 +246,7 @@ func (s *Stack) Findings(context.Context) ([]stacksdk.StackFinding, error) { ret
 // Handle answers the one route: the newest entries first, and what each automation's destinations look like. A record that cannot be read is
 // an error, never an empty record.
 func (s *Stack) Handle(ctx context.Context, req stacksdk.Request) (stacksdk.Response, error) {
-	for _, handle := range []func(context.Context, stacksdk.Request) (stacksdk.Response, bool){s.handleMCP, s.handleSources, s.handlePanels, s.handleChanges, s.handleKeep, s.handleValueWatches, s.handleScripts} {
+	for _, handle := range []func(context.Context, stacksdk.Request) (stacksdk.Response, bool){s.handleMCP, s.handleSources, s.handlePanels, s.handleWidgets, s.handleChanges, s.handleKeep, s.handleValueWatches, s.handleScripts} {
 		if resp, found := handle(ctx, req); found {
 			return resp, nil
 		}

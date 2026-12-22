@@ -16,7 +16,8 @@ const WIDE_KINDS: readonly PieceKind[] = ['list', 'table', 'chart']
  * The width a panel's card starts at, from what it shows, so a single reading is not lost in a half-row card. Its buttons count as one
  * more reading. The owner's own width (Edit) is never changed by this: it only picks the width a card is placed at.
  */
-export function panelCardCols(panel: Pick<PanelDef, 'pieces' | 'actions'>): DashboardCols {
+export function panelCardCols(panel: Pick<PanelDef, 'pieces' | 'actions' | 'widget'>): DashboardCols {
+  if (panel.widget) return PANEL_CARD_COLS.wide
   const wide = panel.pieces.filter((p) => WIDE_KINDS.includes(p.kind))
   if (wide.some((p) => p.kind === 'table' && (p.columns?.length ?? 0) > PANEL_NARROW_TABLE_COLUMNS)) return PANEL_CARD_COLS.wideTable
   if (wide.length) return PANEL_CARD_COLS.wide

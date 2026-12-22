@@ -13,6 +13,7 @@ import (
 
 	"llm-proxy/internal/core/scriptbuild"
 	"llm-proxy/internal/core/scriptsource"
+	"llm-proxy/internal/core/widgetsource"
 	"llm-proxy/internal/platform/scriptrun"
 	"llm-proxy/models"
 )
@@ -122,7 +123,7 @@ func TestScriptRunRefusesPastTheConcurrencyLimit(t *testing.T) {
 
 // The SDK's bounds and the runner's are one set of numbers; a change on one side must show here.
 func TestScriptBoundsMatchTheRunner(t *testing.T) {
-	if stacksdk.MaxScriptInputBytes != scriptrun.MaxInputBytes || stacksdk.MaxScriptCodeBytes != scriptsource.MaxCodeBytes {
+	if stacksdk.MaxWidgetCodeBytes != widgetsource.MaxCodeBytes || stacksdk.BuildWidget != string(scriptbuild.KindWidget) || stacksdk.MaxScriptInputBytes != scriptrun.MaxInputBytes || stacksdk.MaxScriptCodeBytes != scriptsource.MaxCodeBytes {
 		t.Fatal("the Script port's bounds and the runner's differ")
 	}
 }
@@ -196,6 +197,29 @@ func TestScriptBuildIsAskedOfTheChatsModel(t *testing.T) {
 	waitBuild(t, s, id, "ready")
 	if a, q := <-admitted, <-asked; a != "chat-model" || q != "chat-model" {
 		t.Errorf("admitted for %q and asked of %q, want the chat's model for both", a, q)
+	}
+}
+
+// A widget's build goes through the same port from the request alone, and says what it is at every step, so a stack cannot save it as a script.
+func TestWidgetBuildEndToEndThroughThePort(t *testing.T) {
+	var asked string
+	s := builderWith(t, func(_ context.Context, _, user string) (string, error) {
+		asked = user
+		return "```html\n<b>2</b>\n```", nil
+	})
+	id, err := s.StartBuild(context.Background(), stacksdk.ScriptBuildRequest{Kind: stacksdk.BuildWidget, Request: "make it two", Previous: "<b>1</b>"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := waitBuild(t, s, id, "ready")
+	if v.Kind != stacksdk.BuildWidget || v.Code != "<b>2</b>\n" || v.Result != nil || !strings.Contains(asked, "<b>1</b>") {
+		t.Fatalf("build = %+v, asked %q", v, asked)
+	}
+	if d, err := s.TakeBuild(context.Background(), id); err != nil || d.Kind != stacksdk.BuildWidget || d.Code != v.Code || d.Paths != nil {
+		t.Fatalf("draft = %+v err=%v", d, err)
+	}
+	if _, err := s.StartBuild(context.Background(), stacksdk.ScriptBuildRequest{Kind: "page", Request: "x"}); stacksdk.CodeOf(err) != stacksdk.CodeInvalid {
+		t.Errorf("an unknown kind: %v", err)
 	}
 }
 

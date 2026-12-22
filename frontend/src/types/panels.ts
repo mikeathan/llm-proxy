@@ -362,6 +362,8 @@ export interface PanelDef {
   manual?: boolean
   pieces: PanelPiece[]
   actions?: PanelAction[]
+  /** The id of the code this panel runs instead of drawing pieces (ADR-0159): a widget, with no pieces and no buttons. */
+  widget?: string
 }
 
 export interface PanelToolChoice {
@@ -422,6 +424,8 @@ export interface PanelView {
   pieces: PieceView[]
   /** The panel's buttons with their exact calls, for the confirmation. */
   actions?: PanelAction[]
+  /** The id of the code to run instead of pieces (a widget). */
+  widget?: string
 }
 
 /** A card a stack's tool asked the chat to show (the tool_card event). */

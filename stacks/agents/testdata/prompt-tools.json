@@ -640,6 +640,33 @@
     }
   },
   {
+    "name": "propose_widget",
+    "title": "Build a widget",
+    "source": "panels",
+    "description": "Build an interactive widget for the owner's dashboard: a calculator, converter, timer, game, drawing, diagram or 3D scene. Give the request in plain words; never write code: the core builds it in a few minutes and the owner tries it and adds it from a card. A widget has no internet and no live or saved data: to show values from a source use propose_panel.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "title",
+        "request"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "the card's title, 1 to 5 words"
+        },
+        "request": {
+          "type": "string",
+          "description": "what it does and how it looks, with every detail the owner gave, at most 600 characters"
+        },
+        "replaces": {
+          "type": "string",
+          "description": "the id of a saved widget to change; then request says only what changes"
+        }
+      }
+    }
+  },
+  {
     "name": "source__media",
     "title": "media",
     "source": "sources",

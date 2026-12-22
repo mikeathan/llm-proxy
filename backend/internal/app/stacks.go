@@ -227,7 +227,7 @@ func agentModules(d stackDeps) []stack.Module {
 			Switch: mcpSwitch{store: d.Agents, host: d.AgentsHost}},
 		{ID: agents.SourcesModuleID, Title: "HTTP sources", Purpose: "Let agents and panels read addresses you save, such as a Pi-hole or Home Assistant API.", Stack: stack.Agents, Layer: "tools", Sends: stack.SendsInternet, StepUp: true,
 			Switch: agentPart{d.Agents, func(c *models.AgentsConfig) *bool { return &c.SourcesOff }}},
-		{ID: agents.PanelsModuleID, Title: "Panels", Purpose: "Dashboard cards made from your MCP tools and HTTP sources.", Stack: stack.Agents, Layer: "panels", Sends: stack.SendsInternet, StepUp: true,
+		{ID: agents.PanelsModuleID, Title: "Panels", Purpose: "Dashboard cards made from your MCP tools and HTTP sources, and widgets built for you.", Stack: stack.Agents, Layer: "panels", Sends: stack.SendsInternet, StepUp: true,
 			Switch: agentPart{d.Agents, func(c *models.AgentsConfig) *bool { return &c.PanelsOff }}},
 		{ID: "agent_activity", Title: "Agent activity", Purpose: "Refused tool calls, approvals and new destinations.", Stack: stack.Agents, Layer: "watch", Sends: stack.SendsMessage, StepUp: true,
 			Switch: agentActivitySwitch(d.Agents)},

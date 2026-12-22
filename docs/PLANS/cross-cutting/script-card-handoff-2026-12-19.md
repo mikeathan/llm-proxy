@@ -76,7 +76,7 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
   `frontend/e2e/scripts-change.visual.spec.ts` (layout asserts, no baseline images; run with `SCREENSHOTS=1` to get the pictures). The Scripts row keeps three buttons and a ⋯ menu
   (Switch off/on, Rename, Remove). "Change it" stages its message through `stageDraft` (the workspace view is kept alive, so the chat watches it); the card takes the
   preselection only if it was offered after the choice, and only the first such card.
-- **Next (4): widgets, a plan, not started. Owner decision first: (a) or (b).** The owner asked (2026-12-20) for a script's result to sit in a card "with inputs or any
+- **(4) Widgets: the owner asked for (b) on 2026-12-22 and it is built, with no data in the frame (ADR-0159).** (a), typed inputs for a script's panel, is still open. The plan as it was: The owner asked (2026-12-20) for a script's result to sit in a card "with inputs or any
   components for rendering depending on the request". Rung 4 is "not approved" in `feature-builder-plugins.md` until the owner picks.
   - **(a) Typed inputs and components, no model-written browser code (recommended).**
     1. ADR-0097 amendment: new piece kinds (gauge, progress, bar/line, key-value grid, badge) and an `inputs` list on a panel (select, number, toggle, text, date range) that a

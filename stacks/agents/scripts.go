@@ -699,7 +699,7 @@ type scriptBuildView struct {
 
 // buildPreview draws a ready build's result with the code that drafts and draws its panel; nothing is run or read again.
 func (s *Stack) buildPreview(ctx context.Context, t *toolsState, b stacksdk.ScriptBuild) []panels.PieceView {
-	if b.State != "ready" {
+	if b.State != "ready" || b.Kind != stacksdk.BuildScript {
 		return nil
 	}
 	draft, why := scriptPanel(savedScript{ID: "preview", Title: "Result"}, b.Result)
@@ -755,8 +755,12 @@ func (s *Stack) scriptsSave(ctx context.Context, t *toolsState, req stacksdk.Req
 	return s.saveBuild(ctx, t, b)
 }
 
-// saveBuild stores a ready build as a new script or in place of one (b.Replaces), over the source b names or the calls it carries.
+// saveBuild stores a ready build as a new script or in place of one (b.Replaces), over the source b names or the calls it carries. A widget's build is
+// refused here, before it is taken: its code is never run as a script.
 func (s *Stack) saveBuild(ctx context.Context, t *toolsState, b scriptSave) stacksdk.Response {
+	if v, err := t.host.Script.Build(ctx, b.Build); err == nil && v.Kind != stacksdk.BuildScript {
+		return failure(http.StatusBadRequest, "that build is not a script")
+	}
 	if b.Replaces != "" {
 		return s.scriptsReplace(ctx, t, b)
 	}
@@ -888,7 +892,7 @@ func (s *Stack) scriptsRemove(ctx context.Context, t *toolsState, req stacksdk.R
 	defer s.mcpMu.Unlock()
 	set := s.w.settings(ctx)
 	kept, shelf := make([]savedScript, 0, len(set.Scripts)), set.RemovedScripts
-	out := removedScripts{Scripts: []string{}, Panels: []string{}}
+	out := removedScripts{Scripts: []string{}}
 	tools := map[string]bool{}
 	for _, sc := range set.Scripts {
 		if !slices.Contains(ids, sc.ID) {
@@ -916,12 +920,19 @@ func (s *Stack) scriptsRemove(ctx context.Context, t *toolsState, req stacksdk.R
 			return failure(http.StatusInternalServerError, "the script was removed but its panels were not: remove them from Panels")
 		}
 	}
-	for _, p := range set.Panels {
-		if !slices.ContainsFunc(keptPanels, func(k panels.Panel) bool { return k.ID == p.ID }) {
-			out.Panels = append(out.Panels, p.ID)
+	out.Panels = panelsGone(set.Panels, keptPanels)
+	return ok(out)
+}
+
+// panelsGone are the ids of the panels in before that kept does not hold.
+func panelsGone(before, kept []panels.Panel) []string {
+	gone := []string{}
+	for _, p := range before {
+		if !slices.ContainsFunc(kept, func(k panels.Panel) bool { return k.ID == p.ID }) {
+			gone = append(gone, p.ID)
 		}
 	}
-	return ok(out)
+	return gone
 }
 
 // withoutPanelsOnlyReading drops the panels whose every piece reads one of the tools; a panel with a piece of another tool stays.

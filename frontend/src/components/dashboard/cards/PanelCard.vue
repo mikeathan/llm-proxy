@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, ref, toRef } from "vue"
 import PanelPieces from "../../panels/PanelPieces.vue"
+import WidgetBody from "../../panels/WidgetBody.vue"
+import WidgetCardFoot from "./WidgetCardFoot.vue"
 import PanelActions from "../../panels/PanelActions.vue"
 import LoadingState from "../../common/feedback/LoadingState.vue"
 import BaseButton from "../../common/buttons/BaseButton.vue"
@@ -21,6 +23,7 @@ import { useConfirm } from "../../../composables/ui/useConfirm"
 import {
   LAST_PIECE_CONFIRM, PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT, PANEL_SETTINGS_SAVED, PIECE_REMOVE_FAILED, panelDeleted, pieceRemoved,
 } from "../../../constants/panels"
+import { widgetChangePrompt } from "../../../constants/widgets"
 import type { PanelRefresh } from "../../../types/panels"
 
 // Dashboard card · a panel the owner saved (from the chat or the Agents page). It only reads: each piece is a tool or an HTTP source called
@@ -120,6 +123,9 @@ function fix() {
   ask(fixPanelPrompt(def.value))
   open.value = false
 }
+// A widget panel (ADR-0159) runs its code instead of drawing pieces; changing it is a sentence to the assistant that the owner finishes.
+const widget = ref<InstanceType<typeof WidgetBody> | null>(null)
+const changeWidget = () => ask(widgetChangePrompt(view.value?.title ?? "", props.panelId))
 async function deletePanel() {
   const title = def.value?.title ?? view.value?.title ?? props.panelId
   busy.value = true
@@ -153,7 +159,11 @@ async function deletePanel() {
       <div><BaseButton v-if="actions" variant="ghost" size="sm" data-test="panel-card-drop" @click="actions.removeEverywhere(panelCardId(panelId))">Take the card off</BaseButton></div>
     </template>
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
-    <template v-if="view">
+    <template v-if="view?.widget && state !== 'removed'">
+      <WidgetBody ref="widget" :widget="view.widget" :title="view.title" />
+      <WidgetCardFoot :narrow="narrow" :busy="busy" :can-change="!!lastWorkspace" @restart="widget?.restart()" @change="changeWidget" @delete="deletePanel" />
+    </template>
+    <template v-else-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
       <PanelPieces :pieces="view.pieces" :heading="view.title" :removable="arrange && !!def" @remove="removePiece">
         <template #piece-extra="{ piece, index }"><PieceWatch v-if="def && !piece.problem" placement="face" :piece="def.pieces[index]" :view="piece" /></template>

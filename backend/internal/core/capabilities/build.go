@@ -32,7 +32,7 @@ var automationExamples = []buildExample{
 }
 
 func buildArea(f Facts) Area {
-	items := []Item{automationItem(f), panelItem(f), boardItem(f), watchItem(f), scriptItem(f), sourceItem(f)}
+	items := []Item{automationItem(f), panelItem(f), boardItem(f), widgetItem(f), watchItem(f), scriptItem(f), sourceItem(f)}
 	return Area{ID: AreaBuild, Title: "Build with the assistant", Summary: "drafts you check before anything is saved", Items: items}
 }
 
@@ -84,6 +84,20 @@ func boardItem(f Facts) Item {
 	}
 	it.Status, it.Try = StatusReady, "Make a board with "
 	it.More = []Hint{{Say: "Make a board for my home network with its numbers in two columns"}}
+	return it
+}
+
+// widgetItem is "Make a widget": something to use on the dashboard, a calculator or a game, built by the core and tried on its card (propose_widget,
+// ADR-0159).
+func widgetItem(f Facts) Item {
+	it := Item{Label: "Make a widget", Tool: stacksdk.ProposeWidgetTool}
+	if !f.Visible[stacksdk.ProposeWidgetTool] {
+		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Switch panels on under Agents, Tools, Panels. The assistant model builds widgets, so one must be set under Models.", FixToAgentTools
+		return it
+	}
+	it.Status, it.Try, it.Note = StatusReady, "Build a widget: ", "Runs in a closed frame: no internet and none of your data. Takes a few minutes; try it on its card before you add it."
+	it.More = []Hint{{Say: "Build a widget: a calculator with a history of the last sums"}, {Say: "Build a widget: a unit converter for length, weight and temperature"},
+		{Say: "Build a widget: a focus timer with work and break rounds"}, {Say: "Build a widget: a rotating 3D globe drawn on a canvas"}}
 	return it
 }
 

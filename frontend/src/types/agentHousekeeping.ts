@@ -114,6 +114,8 @@ export type ScriptBuildState = 'waiting' | 'building' | 'ready' | 'failed'
 /** A script build as the core describes it. `code` and `result` are the builder's own words about the owner's data: shown as text only. */
 export interface ScriptBuildView {
   id: string
+  /** `widget` for a widget's build (ADR-0159); a script's build has none. */
+  kind?: string
   state: ScriptBuildState
   failure?: string
   sentence?: string

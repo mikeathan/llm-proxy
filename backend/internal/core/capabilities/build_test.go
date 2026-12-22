@@ -415,3 +415,14 @@ func TestBuildArea_ScriptFixNamesAnMCPServerThatNeedsAllow(t *testing.T) {
 		t.Errorf("%+v", it)
 	}
 }
+
+// "Make a widget" needs nothing connected, so it is ready whenever the chat is shown propose_widget, and says up front what a widget cannot have.
+func TestBuildArea_Widget(t *testing.T) {
+	it := widgetItem(Facts{Visible: map[string]bool{stacksdk.ProposeWidgetTool: true}})
+	if it.Status != StatusReady || it.Try == "" || len(it.More) == 0 || !strings.Contains(it.Note, "none of your data") {
+		t.Errorf("%+v", it)
+	}
+	if it := widgetItem(Facts{}); it.Status != StatusNeedsYou || it.Fix == "" || it.Try != "" {
+		t.Errorf("%+v", it)
+	}
+}

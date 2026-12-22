@@ -35,7 +35,8 @@ var sameOriginSites = map[string]bool{"": true, "same-origin": true, "none": tru
 //     because some GETs have side effects. A request with no such header is a script and passes (sign-in is what stops it).
 //   - Writes also pass net/http's CrossOriginProtection, which compares Origin with Host for browsers that send no
 //     Fetch-Metadata.
-//   - The shell and the API refuse to be framed and to be sniffed; API answers are not cached.
+//   - The shell and the API refuse to be framed and to be sniffed; API answers are not cached. The widget frame alone may be framed, by the UI
+//     (WidgetFrameHandler replaces the two headers).
 func Guard(next http.Handler, cfg GuardConfig) http.Handler {
 	cross := http.NewCrossOriginProtection()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +76,9 @@ const unknownHostMessage = "this name is not allowed to reach the admin interfac
 // a secret in its address. The markdown renderer already shows such an image as a link; this is the second layer.
 // Scripts run only from this server's own files (the UI has no inline script, eval, WebAssembly or worker), so an injected
 // <script> or event handler does not run; no plugin, no <base> that re-points the UI's files, no form posted elsewhere.
-const adminCSP = "frame-ancestors 'none'; img-src 'self' data: blob:; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
+// The one page the UI frames is the widget frame (widgetframe.go): frame-src keeps a widget from sending its frame to another server, which is how a page
+// that may load nothing could still carry something out in an address.
+const adminCSP = "frame-ancestors 'none'; img-src 'self' data: blob:; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'self'"
 
 func setBrowserHeaders(h http.Header, api bool) {
 	h.Set("X-Frame-Options", "DENY")

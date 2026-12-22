@@ -169,6 +169,8 @@ type PanelSetting struct {
 	Every  int                 `yaml:"every,omitempty" json:"every,omitempty"`
 	Manual bool                `yaml:"manual,omitempty" json:"manual,omitempty"`
 	Pieces []PanelPieceSetting `yaml:"pieces" json:"pieces"`
+	// Widget is the id of the code the panel runs instead of drawing pieces (ADR-0159); the code is in the stack's own file.
+	Widget string `yaml:"widget,omitempty" json:"widget,omitempty"`
 	// Actions are the panel's buttons (ADR-0099).
 	Actions []PanelActionSetting `yaml:"actions,omitempty" json:"actions,omitempty"`
 }

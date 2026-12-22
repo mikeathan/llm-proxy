@@ -1,0 +1,35 @@
+/* The widget frame's own style: the colours come from the page around it (widget-show), these are what a frame with none looks like. The builder is told
+   the names of these colours and classes (core/widgetsource); a test holds the two together. */
+:root {
+  --bg: transparent;
+  --panel: rgb(43 41 38);
+  --text: rgb(242 237 227);
+  --muted: rgb(178 172 162);
+  --line: rgb(82 80 77);
+  --accent: rgb(255 106 61);
+  --on-accent: rgb(12 11 10);
+  --good: rgb(47 212 163);
+  --bad: rgb(255 112 124);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--bg); }
+body { display: flow-root; margin: 0; padding: 2px; color: var(--text); font: 14px/1.45 system-ui, sans-serif; overflow-wrap: anywhere; }
+h1, h2, h3, p { margin: 0 0 0.5em; }
+h1, h2, h3 { font-size: 1.05em; font-weight: 600; }
+img, svg, canvas, video { max-width: 100%; }
+button, input, select, textarea { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); font: inherit; }
+button { cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:disabled { cursor: default; opacity: 0.5; }
+button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+input[type='checkbox'], input[type='radio'], input[type='range'], input[type='color'] { min-height: 0; padding: 0; accent-color: var(--accent); }
+input[type='range'] { width: 100%; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.card { padding: 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.big { font-size: 2em; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

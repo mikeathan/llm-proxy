@@ -21,7 +21,7 @@ function componentFor(id: string): Component {
 }
 
 /** The catalogue entry of one panel's card: an Agents card, as wide as what it shows (panelCardCols), whose arrow opens where panels are listed. */
-export function panelCardDef(panel: Pick<PanelDef, 'id' | 'title' | 'pieces' | 'actions'>): DashboardCardDef {
+export function panelCardDef(panel: Pick<PanelDef, 'id' | 'title' | 'pieces' | 'actions' | 'widget'>): DashboardCardDef {
   return {
     id: panelCardId(panel.id), source: 'agents', title: panel.title, component: componentFor(panel.id), cols: panelCardCols(panel), rows: 1,
     control: () => toAgentsTools('panels'),

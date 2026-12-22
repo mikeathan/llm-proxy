@@ -5,6 +5,7 @@ import { placeOnHome } from '../panels/usePanelDraftActions'
 import { useAgentsRefresh } from './useAgentsRefresh'
 import { useToast } from '../useToast'
 import { autoTitleOf, blankPanel, columnPiece, DEFAULT_PANEL_EVERY, pieceOf, readCounts, sourceOfTool } from '../../domain/panelBuilder'
+import { BUILDER_IS_WIDGET } from '../../constants/widgets'
 import { BUILDER_MAX_PIECES, BUILDER_NOT_FOUND, BUILDER_REFRESH_CHOICES, panelEvery, BUILDER_READ_FAILED, BUILDER_SAVE_FAILED, BUILDER_TITLE_NEEDED, builderSaved, SOURCE_TOOL_PREFIX } from '../../constants/panels'
 import { errorMessage } from '../../utils/errors'
 import type { AnswerColumnPick, HttpSource, PanelDef, PanelPiece, PanelView, SourceTestAnswer } from '../../types/panels'
@@ -59,6 +60,7 @@ export function usePanelBuilder(panelId: string, start?: { source: string; read?
       if (!isNew) {
         const found = panels?.panels.find((p) => p.id === panelId)
         if (!found) throw new Error(BUILDER_NOT_FOUND)
+        if (found.widget) throw new Error(BUILDER_IS_WIDGET)
         draft.value = structuredClone(found)
       }
       baseline.value = JSON.stringify(draft.value)

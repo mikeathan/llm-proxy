@@ -135,6 +135,9 @@ export const API_ENDPOINTS = {
   agentUndo: `${API_BASE}/agents/changes/undo`,
   agentKeep: `${API_BASE}/agents/keep`,
   agentWatches: `${API_BASE}/agents/watches`,
+  widgets: `${API_BASE}/widgets`,
+  /** The one page every widget runs in (ADR-0159); its headers are what closes it. */
+  widgetFrame: `${API_BASE}/widgets/frame`,
   scripts: `${API_BASE}/scripts`,
   scriptsCalls: `${API_BASE}/scripts/with-calls`,
   scriptsBuild: `${API_BASE}/scripts/build`,

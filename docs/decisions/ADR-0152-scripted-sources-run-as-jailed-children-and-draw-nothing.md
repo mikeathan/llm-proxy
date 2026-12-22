@@ -43,6 +43,9 @@ the jail was never tried by a model; it did not stop UDP before 792c9a12.
    A script can be **switched off** (`off`, `POST /admin/api/scripts/update`, also a rename; the id a panel reads by never changes): it runs nothing, is not offered to a new
    panel, and a panel already on it shows "this script is switched off". Its code still changes only by a new build. An entry holds two copies of the script (32 KiB cap, `maxChangeBytes`):
    a script near the 16 KiB code cap is noted but its change has no Undo. An undone save puts the script on the shelf, so its code is not lost with the entry.
+   Amended 2026-12-22 (many scripts): a script keeps `saved_at`, when its code was saved, and the list is newest first. `DELETE /admin/api/scripts` takes the id repeated and
+   removes them in one save, all or none, with the panels that showed only them; one Undo brings them back. Scripts have their own tab beside Panels, because a panel is what is
+   shown and a script is what feeds it.
    Amended 2026-12-20 (change a script): a ready build can **replace** a saved script (`POST /admin/api/scripts` with `replaces`, not step-up for the same reason). The owner
    chooses the target on the build card ("Change it" on the Scripts page only preselects it); the model never names a script, so no tool argument can overwrite one. The id,
    the switch and (unless renamed) the title stay, so panels keep reading it; request, code, shape, source and read come from the build. Before the build is taken the
@@ -104,7 +107,7 @@ The chat model must not write the code: it has seen the source's values and any 
   cancelled, a chat needed the model); the model's own words are never shown as a reason.
 
 ## Not decided here
-Interactive widgets (rung 4: HTML or JS in the browser) stay not approved. The runner never runs JavaScript in this ADR; a second language is a
+Interactive widgets (rung 4: HTML or JS in the browser) stay not approved (since decided by ADR-0159, 2026-12-22). The runner never runs JavaScript in this ADR; a second language is a
 separate decision.
 
 ## Consequences

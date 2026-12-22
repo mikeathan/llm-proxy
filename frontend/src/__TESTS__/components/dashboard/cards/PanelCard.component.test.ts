@@ -285,4 +285,25 @@ describe('PanelCard buttons', () => {
       expect(toast.error).toHaveBeenCalled()
     })
   })
+
+  it('runs a widget instead of pieces, with Start again and no refresh, and its settings change or delete it', async () => {
+    usePanelCards().panels.value = [{ id: 'tv', title: 'Calculator', every: 60, manual: true, pieces: [], widget: 'ab12' }]
+    service.data.mockResolvedValue(view({ title: 'Calculator', pieces: [], widget: 'ab12' }))
+    useLastWorkspace().remember('ws')
+    const restart = vi.fn()
+    const w = mount(PanelCard, {
+      props: { panelId: 'tv' },
+      global: { stubs: { Icon: true, WidgetBody: { props: ['widget'], template: '<i data-test="body">{{ widget }}</i>', methods: { restart } } }, provide: { [DASHBOARD_PANEL_ACTIONS as symbol]: { removeEverywhere: vi.fn(), reloadPanels: vi.fn(async () => {}) } } },
+    })
+    await flushPromises()
+    expect(w.get('[data-test="body"]').text()).toBe('ab12')
+    expect(w.find('[data-test="panel-card-refresh"]').exists()).toBe(false)
+    await w.get('[data-test="widget-card-restart"]').trigger('click')
+    expect(restart).toHaveBeenCalled()
+    await w.get('[data-test="widget-card-settings"]').trigger('click')
+    expect(w.find('[data-test="widget-card-delete"]').exists()).toBe(true)
+    await w.get('[data-test="widget-card-change"]').trigger('click')
+    expect(useAskPanel().pending.value).toContain('panel id tv')
+    useLastWorkspace().forget('ws')
+  })
 })

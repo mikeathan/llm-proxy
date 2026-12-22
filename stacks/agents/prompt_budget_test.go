@@ -18,7 +18,7 @@ const promptToolsGolden = "testdata/prompt-tools.json"
 // headroom. Every chat pays for these on every turn, so a longer description is a choice: raise the number in the same change and say why.
 var promptToolBudgets = map[string]int{
 	ProposePanelTool: 3600, ProposeBoardTool: 2600, ProposeSourceTool: 2900, ProposeWatchTool: 1300,
-	ProposeScriptTool: 2400, ProposeMCPReadTool: 1800, CheckSetupTool: 1600,
+	ProposeScriptTool: 2400, ProposeMCPReadTool: 1800, CheckSetupTool: 1600, ProposeWidgetTool: 1000,
 }
 
 // promptTools are the drafting tools and one HTTP source with invented reads.
@@ -28,7 +28,7 @@ func promptTools() []stacksdk.DynamicTool {
 	}}
 	items := []setupItem{{Kind: "mcp", Name: "home"}, {Kind: "source", Name: "media"}}
 	return []stacksdk.DynamicTool{
-		proposePanelTool(nil, nil), proposeBoardTool(), checkSetupTool(items), proposeSourceTool(), proposeWatchTool(), proposeScriptTool(), proposeMCPReadTool(), src.Tool(),
+		proposePanelTool(nil, nil), proposeBoardTool(), checkSetupTool(items), proposeSourceTool(), proposeWatchTool(), proposeScriptTool(), proposeMCPReadTool(), proposeWidgetTool(nil), src.Tool(),
 	}
 }
 

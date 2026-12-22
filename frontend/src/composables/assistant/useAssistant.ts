@@ -7,6 +7,7 @@ import { usePanelDrafts } from './usePanelDrafts'
 import { useWatchDrafts } from './useWatchDrafts'
 import { useBoardDrafts } from './useBoardDrafts'
 import { useScriptDrafts } from './useScriptDrafts'
+import { useWidgetDrafts } from './useWidgetDrafts'
 import { useMcpReadDrafts } from './useMcpReadDrafts'
 import { useSourceDrafts } from './useSourceDrafts'
 import type { ToolCardPayload } from '../../types/panels'
@@ -127,6 +128,7 @@ export function useAssistant() {
   const watchDrafts = useWatchDrafts(currentSessionId)
   const boardDrafts = useBoardDrafts(currentSessionId)
   const scriptDrafts = useScriptDrafts(currentSessionId)
+  const widgetDrafts = useWidgetDrafts(currentSessionId)
   const mcpReadDrafts = useMcpReadDrafts(currentSessionId)
   // What to do next after a capability chat, as chips under the last answer (see useNextSteps).
   const nextSteps = useNextSteps(currentSessionId)
@@ -138,6 +140,7 @@ export function useAssistant() {
     watchDrafts.offer(conversationId, payload)
     boardDrafts.offer(conversationId, payload)
     scriptDrafts.offer(conversationId, payload)
+    widgetDrafts.offer(conversationId, payload)
     mcpReadDrafts.offer(conversationId, payload)
   }
 
@@ -672,6 +675,9 @@ export function useAssistant() {
     boardDraftCards: boardDrafts.visible,
     dismissBoardDraft: boardDrafts.dismiss,
     markBoardDraftAdded: boardDrafts.markAdded,
+    widgetDraftCards: widgetDrafts.visible,
+    dismissWidgetDraft: widgetDrafts.dismiss,
+    markWidgetDraftAdded: widgetDrafts.markAdded,
     scriptDraftCards: scriptDrafts.visible,
     dismissScriptDraft: scriptDrafts.dismiss,
     markScriptDraftAdded: scriptDrafts.markAdded,
