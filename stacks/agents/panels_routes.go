@@ -521,6 +521,9 @@ func (s *Stack) dryRun(ctx context.Context, p panels.Panel) (msg string, correct
 	if len(failed) == 0 {
 		return "", false
 	}
+	if ctx.Err() != nil {
+		return optionsTimeUp, false
+	}
 	// The names of all of them, then the whole account of the first: the others usually fail for the same reason.
 	names := make([]string, 0, len(failed))
 	for _, f := range failed {

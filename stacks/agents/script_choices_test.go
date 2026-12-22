@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
+	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/sdk"
 )
@@ -21,7 +23,13 @@ func startedWithRooms(t *testing.T) (*Stack, *mcpHost, *fakeScript) {
 	t.Helper()
 	ms := server.NewMCPServer("fixture", "1.0", server.WithToolCapabilities(true))
 	ms.AddTool(mcp.NewTool("query", mcp.WithDescription("Query."), mcp.WithString("room", mcp.Required())),
-		func(_ context.Context, r mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		func(ctx context.Context, r mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			if r.GetString("room", "") == "slow-1" {
+				select {
+				case <-ctx.Done():
+				case <-time.After(2 * time.Second):
+				}
+			}
 			if v, ok := map[string]int{"bath-1": 61, "kitchen-1": 47, "garden-1": 80}[r.GetString("room", "")]; ok {
 				return mcp.NewToolResultText(fmt.Sprintf(`{"v":%d}`, v)), nil
 			}
@@ -96,6 +104,26 @@ func TestScriptChoices_ADraftIsRefusedInWordsTheModelCanActOn(t *testing.T) {
 	}
 	if len(fs.started) != 0 {
 		t.Errorf("no build is spent: %d", len(fs.started))
+	}
+}
+
+// A server too slow for every option to be tried is not a wrong value: the model would "correct" one that is right.
+func TestChoices_RunningOutOfTimeBlamesNoOption(t *testing.T) {
+	s, _, _ := startedWithRooms(t)
+	list := []panels.Choice{{Name: "room", Label: "Room", Options: []panels.Option{{Label: "Bathroom", Value: json.RawMessage(`"bath-1"`)}, {Label: "Slow", Value: json.RawMessage(`"slow-1"`)}}}}
+	args := json.RawMessage(`{"room":"bath-1"}`)
+	short := func() context.Context {
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		t.Cleanup(cancel)
+		return ctx
+	}
+	refused := s.tryCallOptions(short(), s.toolsNow(), list, []scriptCall{{Name: "room", Server: "files", Tool: "query", Args: args, Fields: []mcpclient.ReadField{{Label: "Humidity", Path: "v"}}}})
+	if refused == nil || !strings.Contains(refused.Text, "ran out") || strings.Contains(refused.Text, "correct") {
+		t.Errorf("script: %+v", refused)
+	}
+	p := panels.Panel{Title: "Room", Choices: list, Pieces: []panels.Piece{{Kind: panels.KindNumber, Title: "Humidity", Tool: "mcp__files__query", Path: "v", Args: args}}}
+	if msg, corrective := s.dryRun(short(), p); !strings.Contains(msg, "ran out") || strings.Contains(msg, "Correct") || corrective {
+		t.Errorf("panel: %q %v", msg, corrective)
 	}
 }
 

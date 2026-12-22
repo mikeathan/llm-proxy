@@ -31,7 +31,7 @@ evidence: Branch claude/script-card-kept-with-chat; checks listed below were run
   builder's **user** text now carries the read's description and where it picks values (`ScriptBuildRequest.Hint`, `BuildPromptFor`; system text
   unchanged, so the D0 numbers still describe it); an empty result is written again once (the `sizes` build had printed `[]` and shown ready); the card shows "Step n of 4", no character counts.
 
-- **Fourth pass** (owner, 2026-12-19: build `63a8faf3…` failed with the input's shape as the "script"; a removed script left its panel card on the dashboard). **Uncommitted on `main`, nothing pushed.** Reply parsing is line by line and `ParseReply` rejects a block that opens like JSON; a reply with no script is asked for again once (first try only); `Config.Trace` logs each reply and dry run (ADR-0152 amendment); removing a script removes the panels that read only it (`stacks/agents/scripts.go`), and the Dashboard drops cards of panels that are gone (`DashboardView.vue`). Cause of the `63a8faf3…` failure is **inferred**: the reply was never kept.
+- **Fourth pass** (owner, 2026-12-19: build `63a8faf3…` failed with the input's shape as the "script"; a removed script left its panel card on the dashboard). **Merged as #485.** Reply parsing is line by line and `ParseReply` rejects a block that opens like JSON; a reply with no script is asked for again once (first try only); `Config.Trace` logs each reply and dry run (ADR-0152 amendment); removing a script removes the panels that read only it (`stacks/agents/scripts.go`), and the Dashboard drops cards of panels that are gone (`DashboardView.vue`). Cause of the `63a8faf3…` failure is **inferred**: the reply was never kept.
 
 - **Fifth pass** (owner, 2026-12-20, branch `claude/script-card-units-and-steps`): the session list says **Building** while a script build runs
   (`utils/assistant/buildingSessions.ts`, marked by the card; the turn's own "Running" ends when the build starts, and a mark expires after 11 minutes, so
@@ -63,13 +63,13 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
 6. **After deploy:** rebuild the hollyar "5 largest" script and check the size column shows e.g. `903.3 MB`, not `884528.00 B`; check a build with thinking
    off numbers its steps 1, 2, 3; leave the chat while a build runs and see the Building tag on its conversation.
 
-## Added 2026-12-20: off / rename / Undo for scripts, and the widgets question (uncommitted on `main`)
+## Added 2026-12-20: off / rename / Undo for scripts, and the widgets question (merged as #490)
 
-- **Built, nothing committed or pushed:** `POST /admin/api/scripts/update` (switch a script off or on, rename; the id never changes), `savedScript.Off` and the core's
+- **Built:** `POST /admin/api/scripts/update` (switch a script off or on, rename; the id never changes), `savedScript.Off` and the core's
   `ScriptSetting.Off` (round-trip test updated), script entries in the change ledger (`ledgerScripts`, kind `script`; save, remove, restore, switch, rename) with Undo
   (`undoScript`; an undone save goes on the shelf), `SavedScripts.vue` (Switch off/on, Rename, Recently removed). A panel on an off script shows "this script is switched off".
   Checks run: stacks `go test ./...`, backend `go build`, `go test ./...`, `check-complexity`, frontend `npm test`, `npm run build`, harness check. **Not run:** `npm run test:visual`, a live run.
-- **Replace in place (built the same day, uncommitted):** `scriptsReplace` (`stacks/agents/scripts.go`), the card's "What to do with it" choice
+- **Replace in place (built the same day, also in #490):** `scriptsReplace` (`stacks/agents/scripts.go`), the card's "What to do with it" choice
   (`ScriptDraftCard.vue`), "Change it" on the Scripts page (stages a message and the build tool with `stageDraft`, preselects with `utils/assistant/scriptChange.ts`),
   ADR-0152 amendment. Tests: stacks `scripts_test.go` (`TestScriptsReplace_*`), `ScriptDraftCard`/`SavedScripts` component tests. **Not run live.** `npm run test:visual`:
   678 passed, 1 failed (`activity.visual.spec.ts` mobile), the one this file already lists as failing on a clean `main`; not re-checked on a clean tree here. New spec
@@ -108,9 +108,13 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
 
 ## Added 2026-12-22, later: drafts that can be changed, lists, and model swaps (branch `feature/widget-drafts-inputs-and-model-swaps`, one pull request)
 
-- **Built, one commit each:** a widget run told how to read live values; background model calls that stand back while the owner uses a local model (ADR-0071 amendment); a widget too large
+- **Built, one commit each:** a widget run told how to read live values, with its own command `/widget` (ADR-0157 amendment); background model calls that stand back while the owner uses a local model (ADR-0071 amendment); a widget too large
   for the window refused at once; a draft changed or fixed from its card; sample values; full screen; a widget that remembers (ADR-0161); lists to pick from on panels and on scripts over MCP
   calls (ADR-0162), which is item (4)(a) above in a bounded form: options approved at the save, no typed value.
+- **Checks run on the branch, 2026-12-22:** backend `go build`, `go test ./...`, `check-complexity`; `go test ./...` of all seven stack modules; `-race` on `internal/app`, `chat`, `scriptbuild`,
+  `stackport`, `agents`, `newsroom` and `sdk`; frontend `npm test` and `npm run build`; harness check: all pass. `npm run test:visual`: 774 passed, 42 skipped, 2 failed:
+  `activity.visual.spec.ts` on mobile, which fails on a clean `main` too, and the finger drag in `dashboard-sections.visual.spec.ts`, once, while the race tests ran beside it (16 of 16 alone).
+- **Known limit:** every option of a draft is tried within 45 seconds, a script's one after another, so a slow server allows fewer options; the refusal says so and blames no option.
 - **Not run:** a real model against any of the new wording (`widgetsource`, `propose_panel`, `propose_script_source`); Safari; `sudo scripts/check-sandbox-under-unit.sh` (needs root; the runner did not change).
 - **Left, in order:**
   1. Owner: review and merge; accept or refuse ADR-0161 and ADR-0162. ADR-0152, 0153 and 0155 to 0158 are still `proposed` too.

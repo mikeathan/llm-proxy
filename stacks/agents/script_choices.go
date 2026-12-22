@@ -29,6 +29,9 @@ func checkCallChoices(choices []panels.Choice, calls []scriptCall) *stacksdk.Too
 	return nil
 }
 
+// optionsTimeUp is the refusal of a draft whose options could not all be tried in time. It blames no option: the one that was being tried may be right.
+const optionsTimeUp = "the time to try every option ran out before all of them answered: offer fewer options, or fewer calls that follow the list, and propose again"
+
 // tryCallOptions makes the calls each option after the first changes, once, and refuses the build when one cannot give the values the request needs: the
 // owner would otherwise find a device that does not exist by picking it, minutes later.
 func (s *Stack) tryCallOptions(ctx context.Context, t *toolsState, choices []panels.Choice, calls []scriptCall) *stacksdk.ToolResult {
@@ -40,6 +43,10 @@ func (s *Stack) tryCallOptions(ctx context.Context, t *toolsState, choices []pan
 			at := make([]int, len(choices))
 			at[i] = n
 			if _, refused := s.callsAnswers(ctx, t, pickedCalls(choices, changed, at)); refused != nil {
+				if ctx.Err() != nil {
+					res := refuse(optionsTimeUp)
+					return &res
+				}
 				refused.Text += fmt.Sprintf(" This was with %s = %q: correct that option's value or leave it out.", stacksdk.CleanText(c.Label, 40), stacksdk.CleanText(c.Options[n].Label, 40))
 				return refused
 			}
