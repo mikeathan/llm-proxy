@@ -246,6 +246,24 @@ func TestModel_PassesTheJSONWishToAsk(t *testing.T) {
 	}
 }
 
+// The core holds a stack's background call while the owner uses a local model, but not one the owner is waiting on, so Ask learns which it is.
+func TestModel_PassesOnThatTheOwnerWaits(t *testing.T) {
+	r := newModelRig()
+	var waits []bool
+	r.reply = func(ctx context.Context, _, _ string) (ModelAnswer, error) {
+		waits = append(waits, OwnerWaits(ctx))
+		return ModelAnswer{Text: "ok"}, nil
+	}
+	for _, ownerWaits := range []bool{true, false} {
+		if _, err := r.m.Complete(context.Background(), stacksdk.ModelRequest{User: "q", OwnerWaits: ownerWaits}); err != nil {
+			t.Fatalf("Complete: %v", err)
+		}
+	}
+	if len(waits) != 2 || !waits[0] || waits[1] {
+		t.Errorf("Ask saw the owner waiting = %v, want [true false]", waits)
+	}
+}
+
 // A failed call is logged with the class of the model that failed, not "cloud" by default: on vertex every LFM2.5 timeout read model_class cloud
 // because the failed answer was empty.
 func TestModel_ALocalModelsFailureIsLoggedAsLocal(t *testing.T) {

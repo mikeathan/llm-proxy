@@ -407,6 +407,13 @@ func (s *Stack) running() (*watches.Store, *watches.Runner, error) {
 	return s.store, s.runner, nil
 }
 
+type ownerWaitsKey struct{}
+
+// withOwnerWaiting marks the work of a request the owner made and is waiting on, so its model calls say so (stacksdk.ModelRequest.OwnerWaits).
+func withOwnerWaiting(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ownerWaitsKey{}, true)
+}
+
 // modelAdapter gives the SDK's model port the shape the analyst asks for.
 type modelAdapter struct {
 	m    stacksdk.Model
@@ -414,7 +421,8 @@ type modelAdapter struct {
 }
 
 func (a modelAdapter) Complete(ctx context.Context, system, user string) (string, error) {
-	resp, err := a.m.Complete(ctx, stacksdk.ModelRequest{System: system, User: user, JSON: a.json})
+	ownerWaits, _ := ctx.Value(ownerWaitsKey{}).(bool)
+	resp, err := a.m.Complete(ctx, stacksdk.ModelRequest{System: system, User: user, JSON: a.json, OwnerWaits: ownerWaits})
 	return resp.Text, err
 }
 
@@ -597,7 +605,7 @@ func (s *Stack) handleWatch(ctx context.Context, store *watches.Store, runner *w
 		if err != nil {
 			return stacksdk.Response{}, fail(err)
 		}
-		return jsonResponse(http.StatusOK, runner.Run(ctx, t))
+		return jsonResponse(http.StatusOK, runner.Run(withOwnerWaiting(ctx), t))
 	}
 	return stacksdk.Response{}, stacksdk.Errorf(stacksdk.CodeNotFound, "no route "+req.Method+" "+req.Path)
 }

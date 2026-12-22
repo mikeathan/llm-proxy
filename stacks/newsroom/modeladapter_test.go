@@ -29,3 +29,17 @@ func TestModelAdapter_AsksForJSONOnlyWhenBuiltToAsk(t *testing.T) {
 		t.Errorf("requests = %+v, want JSON set on the first only", inner.got)
 	}
 }
+
+// A check or an edition the owner asked for says that they are waiting, so the core does not hold it back as it does the stack's own background work.
+func TestModelAdapter_SaysWhenTheOwnerIsWaiting(t *testing.T) {
+	inner := &recordingModel{}
+	a := modelAdapter{m: inner}
+	for _, ctx := range []context.Context{context.Background(), withOwnerWaiting(context.Background())} {
+		if _, err := a.Complete(ctx, "sys", "user"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if inner.got[0].OwnerWaits || !inner.got[1].OwnerWaits {
+		t.Errorf("requests = %+v, want OwnerWaits on the second only", inner.got)
+	}
+}

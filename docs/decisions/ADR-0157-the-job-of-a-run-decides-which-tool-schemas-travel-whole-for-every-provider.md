@@ -51,5 +51,9 @@ window pass exempts tier 0 only. Owner approval 2026-12-21: stub consent-gated t
 `NamedServers` and `NamedSources` accept a word one edit from a name of six letters or more ("nodeherde"). A wrong match only sends a few tools whole; a
 missed one took the argument shapes from the server the run was about.
 
+## Amendment 2026-12-22: a `widget` job
+`propose_widget` followed the `panel` job, where it was a stub, and a run about live numbers lost the sentences on `readings`. It now has its own job, `widget` (`/widget`, or the menu pick), with `propose_widget`
+as the focus tool and `propose_panel` as the tool that usually follows.
+
 ## Links
 - `docs/PLANS/cross-cutting/mcp-script-builds-and-tool-room-design.md` §4.3; ADR-0107, ADR-0153, ADR-0155.

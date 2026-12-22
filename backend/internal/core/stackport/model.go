@@ -54,6 +54,20 @@ func WantsJSONAnswer(ctx context.Context) bool {
 	return wanted
 }
 
+type ownerWaitsKey struct{}
+
+// WithOwnerWaiting marks a model call whose answer the owner asked for and is waiting to see (stacksdk.ModelRequest.OwnerWaits); Ask reads it with
+// OwnerWaits.
+func WithOwnerWaiting(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ownerWaitsKey{}, true)
+}
+
+// OwnerWaits reports whether the call was marked by WithOwnerWaiting.
+func OwnerWaits(ctx context.Context) bool {
+	waits, _ := ctx.Value(ownerWaitsKey{}).(bool)
+	return waits
+}
+
 // ModelAnswer is what the core's own completion gives back: the text, and whether the model that wrote it runs on this computer.
 type ModelAnswer struct {
 	Text  string
@@ -172,6 +186,9 @@ func (m *Model) Complete(ctx context.Context, req stacksdk.ModelRequest) (stacks
 	start := time.Now()
 	if req.JSON {
 		ctx = WithJSONAnswer(ctx)
+	}
+	if req.OwnerWaits {
+		ctx = WithOwnerWaiting(ctx)
 	}
 	ans, err := m.Ask(ctx, req.System, req.User)
 	return m.finish(req, ans, err, time.Since(start))

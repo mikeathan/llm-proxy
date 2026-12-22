@@ -29,10 +29,15 @@ const stackModelTemperature = 0.2
 // stackModelPort builds the Model port a stack with the given id is handed: the owner's configured model answers one tool-free question, while the
 // module's switch is on, up to the daily limit the owner set (limit; nil means the default). Only a stack whose manifest requires PortModel is given it (checkPorts).
 func (s *AppServices) stackModelPort(stackID string, enabled func() bool, limit func() int) *stackport.Model {
+	turn := s.newBackgroundTurn()
 	return &stackport.Model{
-		Stack: stackID, Enabled: enabled, Limit: limit, Ask: s.stackModelAsk,
-		// The call's own time (stackport.ModelTimeout) starts after a cold local model has loaded, so the outer bound allows for that wait too.
-		Timeout: models.ModelStartWaitTimeout + stackport.ModelTimeout,
+		Stack: stackID, Enabled: enabled, Limit: limit,
+		Ask: func(ctx context.Context, system, user string) (stackport.ModelAnswer, error) {
+			return s.stackModelAsk(ctx, turn, system, user)
+		},
+		// The call's own time (stackport.ModelTimeout) starts after it has waited its turn and a cold local model has loaded, so the outer bound allows
+		// for those waits too.
+		Timeout: backgroundPatience + backgroundPoll + models.ModelStartWaitTimeout + stackport.ModelTimeout,
 		Log:     func(msg string, fields ...string) { logging.Info(msg, stringsToAny(fields)...) },
 	}
 }
@@ -47,8 +52,16 @@ func stringsToAny(fields []string) []any {
 
 // stackModelAsk is the one-shot completion behind the port: the model the owner chose for the assistant (primary, else fallback), waited for if it is a
 // local model still loading, asked once with no tools, no memory and no history, and not admitted through the run lane (it is background work and must
-// not take a chat's place). It never falls back to a model the owner did not choose.
-func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (stackport.ModelAnswer, error) {
+// not take a chat's place). When the model is on this computer it first waits its turn (backgroundTurn), so it neither shares a chat's context window nor
+// unloads the model of a chat between two messages. It never falls back to a model the owner did not choose.
+func (s *AppServices) stackModelAsk(ctx context.Context, turn *backgroundTurn, system, user string) (stackport.ModelAnswer, error) {
+	if s.AppCtx != nil {
+		if model, _ := s.SelectModels(); s.modelIsLocal(model) {
+			if err := turn.wait(ctx, stackport.OwnerWaits(ctx)); err != nil {
+				return stackport.ModelAnswer{Local: true}, err
+			}
+		}
+	}
 	return s.oneShotAsk(ctx, system, user, oneShotLimits{timeout: stackport.ModelTimeout, json: stackport.WantsJSONAnswer(ctx)})
 }
 

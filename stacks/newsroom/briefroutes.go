@@ -232,7 +232,7 @@ func (s *Stack) write(ctx context.Context, id int64, parts briefParts) {
 	_, err := parts.collector.CollectStale(ctx, id, progress)
 	if err == nil {
 		var is brief.Issue
-		is, err = parts.publisher.MakeNow(ctx, id, progress)
+		is, err = parts.publisher.MakeNow(withOwnerWaiting(ctx), id, progress)
 		issueID = is.ID
 	}
 	problem := ""

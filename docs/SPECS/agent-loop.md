@@ -1,9 +1,9 @@
 ---
 id: SPEC-001
 title: Agent Loop
-version: "1.27"
+version: "1.28"
 status: stable
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 constitution_references: [II.4, II.5, II.6, II.7, II.8, II.10]
 related_specs: [SPEC-002, SPEC-004, SPEC-005]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.28 (2026-12-22)** — ADR-0157 amendment: a run may carry the job `widget` (`/widget`): `propose_widget` travels whole and `propose_panel` follows it. A capability picked from the menu keeps naming its tool when the message goes out through a slash command.
 - **1.27 (2026-12-21)** — ADR-0155 amendment (`conv_20261221214235`): **the window rules apply where the window is known, on any provider.** `AgentOptions.WindowTokens` carries the window a cloud provider publishes; with it a cloud chat's tool schemas are fitted, its history allowance gives up what the tools take (`requestSize.held`), its output cap is lowered to the room (never refused on an estimate) and its characters-per-token ratio is learned. An unknown or roomy cloud window changes nothing. A size rejection that carries counts is answered in one step on every provider and its window adopted. When all stubs together do not fit, stubs are tightened (`tightStub`: 100 characters of description, no shape inside lists and objects), tools outside the job first. The journal's `not_local` decision is now `no_window`; the deferral line adds `tightened`. A named server or source may have one letter wrong. Eval: `TestToolRoomEval_*`.
 - **1.26 (2026-12-21)** — ADR-0155 and ADR-0157 amendments: **a job run fits its tools to the window in tiers, from one measured budget.** `toolpolicy.Job.TierOf` replaces `Job.Whole`: tier 0 (the job's focus tool, `check_setup`, `read_file`, `list_directory`, the named MCP server and source, the menu-picked tool) is never stubbed; tier 1 (the drafting tools the job follows with, `capabilities`, every server's tools when none is named) is whole while the window has room and yields largest saving first; tier 2 is a stub. Consent-gated tools are stubbed too, and their stub keeps the rule sentences of their own description (`toolpolicy.ConsentNote`; a description whose rule is not found keeps the tool whole). `stubLimit` reads `TokenRatios.StubRatio(chat, model)`: the measured ratio, stored across restarts, read down to 0.125 and frozen for the chat on its first read; a model never measured is judged at 3.0. When the shrink of a history leaves the newest tool result under `newestResultReserveChars` (4,000) the turn of a local chat that may stub schemas, whose model is measured, ends with `ErrPromptTooLarge` (`blindTurn`) before it is sent. A decision still over logs at Warn with `over_chars`.
 - **1.25 (2026-12-21)** — **A turn is never started without room for its answer, and a run may carry a job (ADR-0155, ADR-0157, proposed).** Local runs: the serving window is read back as `ContextBudget/4 + MaxTokens`; the prompt is estimated at the learned characters-per-token (nominal 4.0 when none is learned). Under 1,024 tokens of room the turn is refused with `ErrPromptTooLarge` and the run ends at once (never a sieve retry); under `MaxTokens` of room this request's `max_tokens` and think budget are lowered. Cloud runs are not guarded yet. `ReasoningBudgetExceeded` allows 1.25 × the learned characters per token. `Request.Job` (`script`, `panel`, `create`) is fixed for a run: `jobDeferred` sends every tool outside the job's set (`toolpolicy.Job.Whole`) as a stub, on local and cloud alike, before the measured window deferral. Every exit of the schema decision logs `tool schema fit` with a `decision` name. Slash commands `/script`, `/panel`, `/create`, `/exit` set and clear the job; a capabilities-menu pick of a drafting tool sets it too.
