@@ -104,6 +104,10 @@ per clone).
 
 The same checks run in CI on every PR (jobs `secrets` and `agent-harness`).
 
+**Go build cache in CI.** `go-cache.yml` compiles on `main` what `ci.yml` compiles and saves it; pull requests restore it through
+`.github/actions/go` and save nothing. A new Go job uses that action with the `kind` whose flags it shares (`plain`, `race`, `stacks`); a
+job with other flags needs a new kind in both files. Tests run with `-count=1`, so a restored cache never stands in for a test run.
+
 ### Vulnerability scans
 
 `.github/workflows/security.yml` runs on every PR, weekly and on demand (ADR-0131). **grype** checks every lockfile against

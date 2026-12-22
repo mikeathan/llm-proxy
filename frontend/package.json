@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run lint && vue-tsc -b && vite build",
+    "build": "npm run check && npm run bundle",
+    "check": "npm run lint && vue-tsc -b",
+    "bundle": "vite build",
     "lint": "eslint . && node scripts/check-palette.mjs && node scripts/check-contrast.cjs",
     "test": "vitest run",
     "test:visual": "playwright test",

@@ -47,6 +47,44 @@ if find . -user root -print -quit 2>/dev/null | grep -q .; then
   fi
 fi
 
+# --- What a build needs --------------------------------------------------------
+# Asked before anything is built, and all at once: a missing program used to show only after a minute of building.
+MIN_FREE_MB=1500
+MIN_FREE_MB_AGAIN=500 # the interface's packages are already there
+
+node_is_supported() { # what the interface's bundler (vite) runs on; $1 = version such as 22.12.0
+  local major minor
+  IFS=. read -r major minor _ <<<"$1"
+  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
+  (( (major == 20 && minor >= 19) || (major == 22 && minor >= 12) || major > 22 ))
+}
+
+check_build_needs() {
+  local -a missing=()
+  local go_bin node_version need=$MIN_FREE_MB free
+  # Go can be installed where only another shell's configuration looks (a zsh .zshrc is invisible to `bash -l`).
+  if ! ui_have go && go_bin="$(find_go_bin)"; then
+    PATH="$(dirname "$go_bin"):$PATH"; export PATH
+  fi
+  ui_have go || missing+=("Go is not installed, or not where this script looks: https://go.dev/dl")
+  if ! ui_have node || ! ui_have npm; then
+    missing+=("Node.js with npm is not installed: https://nodejs.org (version 22.12 or newer)")
+  else
+    node_version="$(node -p process.versions.node 2>/dev/null || true)"
+    node_is_supported "$node_version" || missing+=("Node.js ${node_version:-of an unknown version} is too old for the interface: 20.19, or 22.12 or newer")
+  fi
+  [[ ! -d frontend/node_modules ]] || need=$MIN_FREE_MB_AGAIN
+  free="$(free_mb "$PRJ_ROOT")"
+  [[ -z "$free" ]] || (( free >= need )) || missing+=("Only ${free} MB is free in $PRJ_ROOT; a build needs about ${need} MB")
+  (( ${#missing[@]} )) || return 0
+  ui_err "This computer is not ready for a build:"
+  local line
+  for line in "${missing[@]}"; do ui_detail "- $line" >&2; done
+  exit 1
+}
+progress_mark 1 "Checking what a build needs"
+check_build_needs
+
 # --- Versioning (from git tags) ----------------------------------------------
 ui_info "Retrieving version from Git tags..."
 progress_mark 2 "Reading the version"
@@ -85,30 +123,37 @@ ui_ok "Version ${VERSION} (commit ${COMMIT})"
 
 # --- Frontend build ----------------------------------------------------------
 ui_info "Building frontend assets..."
-if (cd frontend && progress_mark 8 "Fetching the interface's packages" && npm install \
-  && progress_mark 18 "Building the interface" && npm run build); then
-  ui_ok "Frontend generated successfully."
-else
-  ui_die "Frontend build failed!"
+progress_mark 8 "Fetching the interface's packages"
+(cd frontend && npm install --no-audit --no-fund) || ui_die "The interface's packages could not be fetched."
+
+# `npm run build` checks and then bundles; neither needs the other, so here they run side by side. The checks' output waits
+# in a file, so that the two do not mix and a failure is the last thing in the log.
+progress_mark 18 "Building the interface"
+CHECK_LOG="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-check.XXXXXX")"
+check_pid=""
+trap '[[ -z "$check_pid" ]] || kill "$check_pid" 2>/dev/null; rm -f "$CHECK_LOG"' EXIT
+(cd frontend && npm run check) >"$CHECK_LOG" 2>&1 &
+check_pid=$!
+bundle_rc=0; check_rc=0
+(cd frontend && npm run bundle) || bundle_rc=$?
+wait "$check_pid" || check_rc=$?
+check_pid=""
+if (( check_rc != 0 )); then
+  cat "$CHECK_LOG"
+  ui_die "The interface did not pass its checks (lint, types)."
 fi
+(( bundle_rc == 0 )) || ui_die "The interface could not be bundled."
+ui_ok "Interface built and checked."
 
 # --- Backend compilation -----------------------------------------------------
 ui_info "Compiling backend binary..."
 progress_mark 58 "Compiling the service"
 
-# Locate go even when PATH comes from a non-bash login environment (e.g. the
-# user's go lives in their zsh .zshrc, invisible to `bash -l`).
-if ! ui_have go; then
-  go_bin="$(find_go_bin || true)"
-  [[ -n "$go_bin" ]] && export PATH="$(dirname "$go_bin"):$PATH"
-fi
-ui_have go || ui_die "go not found on PATH or in common install locations (/usr/local/go/bin, ~/go/bin, snap)."
-
 cd backend
 
 LDFLAGS="-X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildDate=${BUILD_DATE}"
-go mod tidy
 
+# Built from go.mod as it is committed (CI checks that it is tidy), so a deploy changes no tracked file.
 if go build -ldflags "$LDFLAGS" -o "./${BIN_NAME}" .; then
   ui_ok "Backend binary created at backend/${BIN_NAME}"
 else

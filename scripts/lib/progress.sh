@@ -28,6 +28,9 @@ progress_percent() {
   printf '%d' "$at"
 }
 
+# progress_stage <log file> — the last stage a command named; nothing when it named none.
+progress_stage() { sed -n "s/^$PROGRESS_MARK [0-9]* //p" "$1" 2>/dev/null | tail -n 1; }
+
 progress_bar() { # $1 = percent
   local full=$(( $1 * PROGRESS_WIDTH / 100 )) i done="" left=""
   for ((i = 0; i < PROGRESS_WIDTH; i++)); do

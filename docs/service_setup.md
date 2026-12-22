@@ -11,13 +11,15 @@ icons. ANSI terminals with truecolour support use the web palette; dialog and
 whiptail approximate it using their sixteen colour slots. No icon font is
 required. `NO_COLOR` disables the custom palette.
 
-UI checks (no root privileges or service changes):
-`bash scripts/test-setup-ui.sh`.
+Checks of the installer (no root privileges or service changes):
+`bash scripts/test-setup-ui.sh`. CI runs them too, and also installs, updates, breaks an update and uninstalls for real on
+a virtual machine that is thrown away (`scripts/test-install-on-host.sh`, which refuses to run anywhere else).
 
 ## Subcommands
 
 | Command | Purpose |
 |---|---|
+| `update` | Rebuild, install and restart with the previous settings; asks nothing |
 | `install` | Build binary + register systemd service (full flow) |
 | `register` | Register systemd only (binary already built) |
 | `build` | Build the binary only (delegates to `scripts/build.sh`) |
@@ -47,6 +49,12 @@ sudo ./setup.sh access --unattended        # re-apply saved model/binary grants
 
 `update` is what the menu offers first on a computer that has the service. A build shows one progress line; its full output is kept in a log
 only when it fails, and the message names the file. Without a terminal (CI, a redirected run) each stage is one plain line.
+
+**What an update can and cannot break.** What the build needs (Go, Node 20.19 or 22.12 and newer, free space) is checked first. Until the
+new version is ready to be put in place, a failure changes neither the installed binary nor the running service. The service then restarts,
+and the installer waits until it says that it answers. If it does not, or it stops within a few seconds, the last lines of its log are
+shown, the previous binary and unit are put back and started, and the command ends with an error. That needs a service that was running
+before. Settings and data are not rolled back: the previous version runs on the data as the new one left it.
 
 `--build` on the command line forces a rebuild even if the saved choice was not to
 build. On a host with no unit file or no saved choices the defaults apply and the

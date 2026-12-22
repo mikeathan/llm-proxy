@@ -125,6 +125,92 @@ out="$(bash -c 'source ./setup.sh update && printf "%s/%s/%s/%s/%s" "$MODE" "$UP
 if out="$(UPDATE=1; UNIT_FILE=/nonexistent/llm-proxy.service; install_flow 2>&1)"; then echo 'FAIL: update without an installed service'; exit 1; fi
 [[ "$out" == *"no installed service to update"* ]] || { echo "FAIL: update must say nothing is installed ($out)"; exit 1; }
 
+# --- replacing a running version -----------------------------------------------------------------------------------
+# A whole update in a scratch folder, as this user. Every command that would change the host is a stand-in; the service is a
+# file: a binary that says "good" starts, one that says "slow death" starts and then dies, any other does not start.
+[[ "$(free_mb /nonexistent/folder/deep)" =~ ^[0-9]+$ ]] || { echo 'FAIL: free space of a folder to be'; exit 1; }
+run_update() { # $1 = installed binary, $2 = built binary ("" = the build fails), [$3 = 0: the service was not running]
+  dir="$(mktemp -d)"
+  mkdir -p "$dir/bin" "$dir/backend" "$dir/data" "$dir/docs/services"
+  printf '%s' "$1" > "$dir/bin/llm-proxy"
+  cp docs/services/llm-proxy.service "$dir/docs/services/"
+  printf 'workspaces_dir: workspaces\n' > "$dir/data/settings.yml"
+  printf 'User=%s\nEnvironment=LLM_PROXY_HOME=%s/data\nExecStart=%s/bin/llm-proxy\n# the old unit\n' "$(id -un)" "$dir" "$dir" > "$dir/unit"
+  [[ "${3:-1}" == 0 ]] || echo 100 > "$dir/pid"
+  out="$(
+    source ./setup.sh update
+    PRJ_ROOT="$dir"; UNIT_FILE="$dir/unit"; MODEL_DROPIN="$dir/unit.d/x.conf"; SELECTIONS_DIR="$dir/etc"; SELECTIONS_FILE="$dir/etc/setup.conf"
+    SETTLE_SECONDS=0; SUDO_USER="$(id -un)"; built="$2"; cd "$dir"
+    check_env() { :; }
+    helper_installed() { return 1; }
+    getent() { return 1; }
+    journalctl() { echo 'panic: the reason'; }
+    build_command() { if [[ -n "$built" ]]; then printf 'printf %%s %q > %q; chmod +x %q' "$built" "$dir/backend/llm-proxy" "$dir/backend/llm-proxy"; else echo 'echo "@@progress 58 Compiling the service"; exit 1'; fi; }
+    systemctl() {
+      echo "$*" >> "$dir/calls"
+      case "$1" in
+        is-active) [[ -f "$dir/pid" ]] ;;
+        show) [[ ! -f "$dir/pid" ]] || cat "$dir/pid"
+              ! grep -q 'slow death' "$dir/bin/llm-proxy" || rm -f "$dir/pid" ;;
+        stop) rm -f "$dir/pid" ;;
+        restart) rm -f "$dir/pid"
+                 grep -qE 'good|slow death' "$dir/bin/llm-proxy" && echo "$RANDOM" > "$dir/pid" ;;
+        *) return 0 ;;
+      esac
+    }
+    main 2>&1
+  )" && rc=0 || rc=$?
+}
+expect() { # $1 = what, $2 = status, $3 = binary now installed, $4 = words the output must have
+  [[ $rc == "$2" && "$(cat "$dir/bin/llm-proxy")" == "$3" && "$out" == *"$4"* ]] \
+    || { echo "FAIL: $1 (status $rc, installed '$(cat "$dir/bin/llm-proxy")')"; echo "$out"; exit 1; }
+  [[ "$(ls "$dir/bin")" == llm-proxy ]] || { echo "FAIL: $1 leaves files behind: $(ls "$dir/bin")"; exit 1; }
+  rm -f "$(sed -n 's/.*the full log is \(\/[^ ]*\).*/\1/p' <<<"$out")"
+}
+run_update 'good v1' 'good v2'
+expect 'an update' 0 'good v2' 'the service is running and answers'
+! grep -q 'the old unit' "$dir/unit" || { echo 'FAIL: the unit was not updated'; exit 1; }
+rm -rf "$dir"
+# The new version does not start, or dies right after: the one that worked runs again, with its own unit, and the run fails.
+for bad in 'broken v2' 'slow death v2'; do
+  run_update 'good v1' "$bad"
+  expect "going back from '$bad'" 1 'good v1' 'the previous one is running again'
+  [[ "$out" == *'panic: the reason'* && -f "$dir/pid" ]] || { echo "FAIL: '$bad': no reason shown, or nothing runs"; exit 1; }
+  grep -q 'the old unit' "$dir/unit" || { echo "FAIL: '$bad': the old unit was not put back"; exit 1; }
+  rm -rf "$dir"
+done
+run_update 'broken v1' 'broken v2'
+expect 'neither version starts' 1 'broken v1' 'the service is NOT running'
+rm -rf "$dir"
+# A service that was not running has nothing proven to go back to.
+run_update 'unknown v1' 'broken v2' 0
+expect 'a first start that fails' 1 'broken v2' 'the service is not running'
+rm -rf "$dir"
+# A failed build says where it stopped, and touches neither the service nor what is installed.
+run_update 'good v1' ''
+expect 'a failed build' 1 'good v1' 'build failed at "Compiling the service"'
+[[ ! -e "$dir/calls" && "$(cat "$dir/pid")" == 100 ]] || { echo 'FAIL: a failed build touched the service'; exit 1; }
+rm -rf "$dir"
+# No room: refused before anything is replaced.
+if out="$(free_mb() { echo 1; }; SRC_BIN=setup.sh; INSTALL_BIN=/usr/local/bin/llm-proxy; check_install_space 2>&1)"; then echo 'FAIL: a full disk accepted'; exit 1; fi
+[[ "$out" == *'only 1 MB is free'* ]] || { echo "FAIL: a full disk not explained ($out)"; exit 1; }
+# A command nobody expected to fail names itself and its step; a question that is cancelled is not reported as a fault.
+fault() { bash -c 'source ./setup.sh build; check_env() { :; }; build_step() { step "Testing"; '"$1"'; echo went on; }; main' 2>&1 || true; }
+out="$(fault 'ls /nonexistent-folder')"
+[[ "$out" == *'ls /nonexistent-folder'* && "$out" == *'stopped at "Testing"'* && "$out" != *'went on'* ]] || { echo "FAIL: a fault without a message ($out)"; exit 1; }
+out="$(fault 'ui_input() { return 1; }; local x; x="$(ui_input Path /tmp)"')"
+[[ "$out" == *'cancelled at "Testing"'* && "$out" != *'failed (status'* ]] || { echo "FAIL: a cancelled question ($out)"; exit 1; }
+# What a build needs is asked first and all at once.
+node_ok() { bash -c 'eval "$(sed -n "/^node_is_supported()/,/^}/p" scripts/build.sh)"; node_is_supported "$1"' _ "$1"; }
+for v in 20.19.0 22.12.0 24.1.0 26.0.0; do node_ok "$v" || { echo "FAIL: Node $v refused"; exit 1; }; done
+for v in 18.20.1 20.18.9 21.7.0 22.11.0 '' x; do if node_ok "$v"; then echo "FAIL: Node '$v' accepted"; exit 1; fi; done
+dir="$(mktemp -d)"
+for tool in bash dirname find grep df awk mktemp rm; do ln -s "$(command -v "$tool")" "$dir/$tool"; done
+printf '#!/bin/sh\necho 18.0.0\n' > "$dir/node"; printf '#!/bin/sh\n' > "$dir/npm"; chmod +x "$dir/node" "$dir/npm"
+if out="$(PATH="$dir" HOME="$dir" BUILD_INLINE=1 bash scripts/build.sh 2>&1)"; then echo 'FAIL: a build without its tools'; exit 1; fi
+[[ "$out" == *'not ready for a build'* && "$out" == *'Node.js 18.0.0 is too old'* ]] || { echo "FAIL: missing tools not named ($out)"; exit 1; }
+rm -rf "$dir"
+
 # --- saving downloaded models ---------------------------------------------------------------------------------
 # The drop-in goes into a root-owned unit folder: one absolute path, quoted, with systemd's % escaped.
 [[ "$(render_model_dropin '/data/my models/100%')" == *$'[Service]\nReadWritePaths="-/data/my models/100%%"' ]] \

@@ -249,7 +249,7 @@ ansi_menu() {
   while true; do
     printf '%s┌─ %s%s / %s%s\n' "$DIM" "$TEXT" "$UI_IDENTITY" "$title" "$NC" >&2
     for ((i=0; i<n; i++)); do
-      local tag="${items[$((i*2))]}" desc="${items[$((i*2+1))]}"
+      local desc="${items[$((i*2+1))]}"
       if (( i+1 == sel )); then
         printf '%s│ %s%s%s▌ %s%s\n' "$DIM" "$UI_SELECTED" "$ACCENT" "$BOLD" "$desc" "$NC" >&2
       else
@@ -875,8 +875,10 @@ build_step() {
   log="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-build.XXXXXX")"
   progress_run "$log" "$(build_command "NO_COLOR=1 BUILD_PROGRESS=1")" || rc=$?
   if (( rc != 0 )); then
+    local stage; stage="$(progress_stage "$log")"
     grep -v "^$PROGRESS_MARK " "$log" | tail -n "$BUILD_TAIL" | sed 's/^/    /' >&2 || true
-    fail "build failed — the full log is $log"
+    [[ ! -f "$INSTALL_BIN" ]] || warn "nothing was installed: the version that was there stays as it is" >&2
+    fail "build failed${stage:+ at \"$stage\"} — the full log is $log"
   fi
   rm -f "$log"
   success "built $(built_version) in $((SECONDS - began))s"
@@ -945,6 +947,88 @@ helper_tip() {
 }
 
 # -----------------------------------------------------------------------------
+# REPLACING A RUNNING VERSION — the binary and the unit that worked are kept until the new ones do. When the service was
+# running and the new version does not start, they are put back and started again.
+# -----------------------------------------------------------------------------
+WAS_ACTIVE=0       # the service was running before this install
+PREVIOUS_BIN=""    # copy of the binary this install replaced
+PREVIOUS_UNIT=""   # text of the unit this install replaced
+SETTLE_SECONDS=3   # how long a started service must stay up to count as started
+START_LOG_LINES=20
+
+check_install_space() {
+  local free need
+  need=$(( $(wc -c < "$SRC_BIN") * 2 / 1024 / 1024 + 20 )) # the new binary beside the one it replaces
+  free="$(free_mb "$(dirname "$INSTALL_BIN")")"
+  [[ -z "$free" ]] || (( free >= need )) || fail "only ${free} MB is free for ${INSTALL_BIN}; about ${need} MB is needed. Nothing was changed."
+}
+
+# The new file is written beside the old one and then takes its name, so there is never half a binary under it.
+install_binary() {
+  if [[ -f "$INSTALL_BIN" && $FORCE != 1 ]] && cmp -s "$SRC_BIN" "$INSTALL_BIN"; then
+    success "already installed and identical: $INSTALL_BIN (skipping)"
+    return 0
+  fi
+  if [[ $WAS_ACTIVE == 1 && -f "$INSTALL_BIN" ]]; then
+    cp -p "$INSTALL_BIN" "${INSTALL_BIN}.previous" || fail "could not keep a copy of the installed version. Nothing was replaced."
+    PREVIOUS_BIN="${INSTALL_BIN}.previous"
+  fi
+  if ! { install -m 0755 "$SRC_BIN" "${INSTALL_BIN}.new" && mv -f "${INSTALL_BIN}.new" "$INSTALL_BIN"; }; then
+    rm -f "${INSTALL_BIN}.new"
+    fail "could not write ${INSTALL_BIN}. The version that was there is still in place."
+  fi
+  success "installed $INSTALL_BIN"
+}
+
+# bring_up — start the service and make sure it stays. The unit is Type=notify: systemctl returns when the service has said that it
+# answers (its database and a page), or fails.
+bring_up() {
+  local unit="${BIN_NAME}.service" pid
+  # Clears what a crash loop left behind, or the start is refused as "repeated too quickly".
+  systemctl reset-failed "$unit" 2>/dev/null || true
+  systemctl restart "$unit" || return 1
+  pid="$(systemctl show -p MainPID --value "$unit" 2>/dev/null || true)"
+  sleep "$SETTLE_SECONDS"
+  systemctl is-active --quiet "$unit" && [[ "$(systemctl show -p MainPID --value "$unit" 2>/dev/null || true)" == "$pid" ]]
+}
+
+start_service() {
+  local unit="${BIN_NAME}.service"
+  systemctl enable "$unit" >/dev/null 2>&1 || warn "the service will not start with the computer — see: systemctl enable $unit"
+  info "starting, and waiting until it answers"
+  if bring_up; then
+    success "the service is running and answers — PID $(systemctl show -p MainPID --value "$unit")"
+    return 0
+  fi
+  warn "the service did not start. The last lines of its log:" >&2
+  journalctl -u "$unit" -n "$START_LOG_LINES" --no-pager 2>/dev/null | sed 's/^/    /' >&2 || true
+  [[ $WAS_ACTIVE == 1 && ( -n "$PREVIOUS_BIN" || -n "$PREVIOUS_UNIT" ) ]] \
+    || fail "the service is not running. The whole log: journalctl -u $unit"
+  info "putting the previous version back" >&2
+  if restore_previous; then
+    fail "the new version did not start, so the previous one is running again. The whole log: journalctl -u $unit"
+  fi
+  fail "neither the new version nor the previous one started: the service is NOT running. The whole log: journalctl -u $unit"
+}
+
+restore_previous() {
+  systemctl stop "${BIN_NAME}.service" 2>/dev/null || true # it may still be trying to start
+  if [[ -n "$PREVIOUS_BIN" ]]; then
+    mv -f "$PREVIOUS_BIN" "$INSTALL_BIN" || return 1
+  fi
+  if [[ -n "$PREVIOUS_UNIT" ]]; then
+    printf '%s\n' "$PREVIOUS_UNIT" > "$UNIT_FILE" || return 1
+    systemctl daemon-reload || return 1
+  fi
+  bring_up
+}
+
+forget_previous() {
+  [[ -z "$PREVIOUS_BIN" ]] || rm -f "$PREVIOUS_BIN"
+  PREVIOUS_BIN=""; PREVIOUS_UNIT=""
+}
+
+# -----------------------------------------------------------------------------
 # INSTALL
 # -----------------------------------------------------------------------------
 install_flow() {
@@ -989,12 +1073,10 @@ install_flow() {
   fi
   SRC_BIN="$PRJ_ROOT/backend/${BIN_NAME}"
   [[ -x "$SRC_BIN" ]] || fail "$SRC_BIN not found — build it first (scripts/build.sh) or pick 'Install (with build)'."
-  if [[ -f "$INSTALL_BIN" ]] && [[ $FORCE != 1 ]] && cmp -s "$SRC_BIN" "$INSTALL_BIN" 2>/dev/null; then
-    success "already installed and identical: $INSTALL_BIN (skipping)"
-  else
-    install -m 0755 "$SRC_BIN" "$INSTALL_BIN"
-    success "installed $INSTALL_BIN"
-  fi
+  # Put in place further down, just before the service restarts: whatever stops this run until then leaves the installed
+  # version alone.
+  check_install_space
+  success "ready: $SRC_BIN"
 
   step "Service user (${SVC_USER})"
   if id "$SVC_USER" &>/dev/null; then
@@ -1037,7 +1119,8 @@ install_flow() {
   if [[ -d "$SVC_ROOT" ]]; then
     # Fix ownership if the dir predates this install or was created by root —
     # the service runs as SVC_USER and must be able to write here.
-    local owner="$(stat -c '%U' "$SVC_ROOT" 2>/dev/null || stat -f '%Su' "$SVC_ROOT" 2>/dev/null || echo "?")"
+    local owner
+    owner="$(stat -c '%U' "$SVC_ROOT" 2>/dev/null || stat -f '%Su' "$SVC_ROOT" 2>/dev/null || echo "?")"
     if [[ "$owner" != "$SVC_USER" ]]; then
       chown -R "$SVC_USER":"$SVC_USER" "$SVC_ROOT"
       success "exists — ownership corrected to ${SVC_USER} (was: ${owner})"
@@ -1106,43 +1189,32 @@ install_flow() {
   # "code=dumped, status=31/SYS" (SIGSYS). Keep them in the template; editing
   # the template and re-running this flow reinstalls the unit (the cmp below
   # detects the change).
-  local RENDERED="/tmp/${BIN_NAME}.rendered.service"
+  WAS_ACTIVE=0
+  ! systemctl is-active --quiet "$BIN_NAME.service" || WAS_ACTIVE=1
+  local RENDERED
+  RENDERED="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-unit.XXXXXX")"
   render_unit "docs/services/${BIN_NAME}.service" > "$RENDERED"
   if [[ -f "$UNIT" ]] && [[ $FORCE != 1 ]] && cmp -s "$RENDERED" "$UNIT" 2>/dev/null; then
     rm -f "$RENDERED"
     success "already installed and identical (skipping)"
   else
-    install -m 0644 "$RENDERED" "$UNIT" && rm -f "$RENDERED"
+    [[ ! -f "$UNIT" ]] || PREVIOUS_UNIT="$(cat "$UNIT")"
+    install -m 0644 "$RENDERED" "$UNIT"
+    rm -f "$RENDERED"
     systemctl daemon-reload
     success "installed (User=$SVC_USER, root=$SVC_ROOT) + daemon-reloaded"
   fi
 
+  step "Install binary"
+  install_binary
+
   if [[ $START_NOW == 1 ]]; then
     step "Enable & start"
-    # Clear failed-state / start-limit residue (e.g. a long crash-loop under
-    # the previous unit) so restart is not refused with "start request
-    # repeated too quickly".
-    systemctl reset-failed "$BIN_NAME.service" 2>/dev/null || true
-    systemctl enable "$BIN_NAME.service" &>/dev/null
-    if ! systemctl restart "$BIN_NAME.service"; then
-      warn "restart failed — recent logs:"
-      journalctl -u "$BIN_NAME.service" -n 10 --no-pager | sed 's/^/    /' >&2
-      fail "service failed to start — see: journalctl -u ${BIN_NAME}.service -f"
-    fi
-    success "service enabled and (re)started"
-
-    step "Verify"
-    sleep 2
-    if systemctl is-active --quiet "$BIN_NAME.service"; then
-      success "service is active — PID $(systemctl show -p MainPID --value "$BIN_NAME.service")"
-    else
-      warn "service is NOT active — recent logs:"
-      journalctl -u "$BIN_NAME.service" -n 10 --no-pager | sed 's/^/    /' >&2
-      fail "check: journalctl -u ${BIN_NAME}.service -f"
-    fi
+    start_service
   else
     info "start skipped — enable later with: sudo systemctl enable --now ${BIN_NAME}"
   fi
+  forget_previous
 
   if command -v systemctl >/dev/null 2>&1 && command -v systemd-analyze >/dev/null 2>&1; then
     SCORE="$(systemd-analyze security "$BIN_NAME.service" 2>/dev/null | tail -1 || true)"
@@ -1352,8 +1424,9 @@ product lives there, it is gone forever.\n\nContinue only if you are certain."
 # FLOW CONTROL
 # =============================================================================
 STEP=0
+STEP_TITLE=""
 step() {
-  STEP=$((STEP+1))
+  STEP=$((STEP+1)); STEP_TITLE="$1"
   printf '\n%s▌%s %s%s%s\n' "$ACCENT" "$NC" "$BOLD$TEXT" "$1" "$NC"
 }
 
@@ -1365,7 +1438,20 @@ print_header() {
   printf '%s└──────────────────────────────────────────────┘%s\n\n' "$DIM" "$NC"
 }
 
+# A command that fails where no message was written for it would end the run without a word (set -e).
+unexpected_failure() { # $1 = status, $2 = line, $3 = command
+  (( BASH_SUBSHELL == 0 )) || return 0 # the command that started the subshell reports it
+  # Esc or Cancel in a question makes the question fail; that is an answer, not a fault.
+  if [[ "$3" =~ \$\((ui_menu|ui_input|choose_service_user|ask_model_write) ]]; then
+    fail "cancelled${STEP_TITLE:+ at \"$STEP_TITLE\"}. Nothing after that was changed."
+  fi
+  warn "setup.sh line $2 failed (status $1): $3" >&2
+  fail "stopped${STEP_TITLE:+ at \"$STEP_TITLE\"}. It is safe to run this again: finished steps are skipped."
+}
+
 main() {
+  set -E
+  trap 'unexpected_failure "$?" "$LINENO" "$BASH_COMMAND"' ERR
   print_header
   check_env
 

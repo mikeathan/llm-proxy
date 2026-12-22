@@ -74,6 +74,20 @@ jobs:
       - name: Test the package splitter
         run: ./scripts/shard.sh --self-test
 
+  # The runner is a virtual machine with systemd that is thrown away, so the installer runs here for real, as root. It also
+  # shows that the service starts inside its unit's sandbox, which no other test does.
+  install:
+    name: Install, update and uninstall
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with:
+          kind: plain
+      - name: Run the installer on this machine
+        run: ./scripts/test-install-on-host.sh
+
   # The static gates run beside the test job, not before it: they used to run in
   # the same job, so the ~1m15s of build + vet came off the front of every run's
   # wall time even though the tests do not depend on them.

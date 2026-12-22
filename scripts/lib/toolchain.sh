@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/lib/toolchain.sh — locating the Go toolchain across environments.
+# scripts/lib/toolchain.sh — locating the Go toolchain across environments, and the free space a build and an install need.
 #
 # Sourced, never executed. Bash 3.2+.
 #
@@ -11,6 +11,14 @@
 # two callers cannot drift apart.
 
 # shellcheck shell=bash
+
+# free_mb <path> — megabytes free where the path is, or will be: the nearest folder that exists is asked. Prints nothing
+# when df does not say.
+free_mb() {
+  local dir="$1"
+  while [[ ! -e "$dir" && "$dir" == */* && "$dir" != / ]]; do dir="$(dirname "$dir")"; done
+  df -Pk "$dir" 2>/dev/null | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print int($4 / 1024) }' || true
+}
 
 # find_go_bin [home] — print the path to a go binary found in common install
 # locations, or return 1 when none is found. $1 overrides HOME so callers can

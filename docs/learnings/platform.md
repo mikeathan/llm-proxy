@@ -104,3 +104,11 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-22 (saved keys): **a store that "degrades to empty" on a read error destroys data at the next write.** `updateEncrypted` treated ciphertext it could not open as an empty store and wrote it back; a test even required it. Reads may degrade, writes must refuse (`ErrSecretsUnreadable`, `backend/internal/platform/storage/secrets_store.go`), and the way out is explicit (ADR-0165).
 - 2026-12-22 (saved keys): Go's `cipher.AEAD.Open` **panics** on a nonce of the wrong length, so a damaged `secrets.json` could stop the program; `secretcrypto.DecryptAES` checks it first.
 - 2026-12-22 (child processes): a nil `exec.Cmd.Env` hands the child everything, `LLM_MASTER_KEY` included; model servers and GPU tools got it. Use `process.InheritedEnv()` wherever a child inherits. The start line also logged the values of a model server's own variables; it now logs their names.
+- 2026-12-22 (CI time): every Go job used `setup-go`'s cache, whose key is only the hash of `go.sum`: the first job to finish saved it, and that
+  was one that compiles almost nothing, so each run compiled everything again (`Cache is not found` or a 20 MB hit in the logs). A cache saved
+  by a pull request is also invisible to the next one. Now `go-cache.yml` saves from `main` and pull requests only restore. Baseline run
+  51183416711 (cold): 4 min 25 s, the race job 256 s of it.
+- 2026-12-22 (spawn lists): a new `exec` site is pinned in **three** tests: `internal/archtest` (`spawnSites`), `internal/platform/process`, and
+  `internal/platform/network` (`execAllowlist`). Running the first two after adding one left the third red until the next whole run.
+- 2026-12-22 (installer): the unit is `Type=notify`, and the service says READY only after its database and a page answered
+  (`internal/boot/watchdog.go`), so a successful `systemctl restart` already means "it answers"; polling a port would prove less.
