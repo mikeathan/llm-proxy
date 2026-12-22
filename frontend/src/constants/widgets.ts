@@ -10,6 +10,12 @@ export const WIDGET_START_MS = 10_000
 export const WIDGET_ERROR_MAX = 200
 /** No widget has this many lines: a line number above it is not one. */
 export const WIDGET_LINES_MAX = 50_000
+/** The most a widget may keep between visits, as text; the frame's own script holds the same number. */
+export const WIDGET_MEMORY_MAX = 4096
+/** How many widgets this browser keeps something for; the one that saved longest ago goes first. */
+export const WIDGET_MEMORY_KEPT = 50
+export const WIDGET_MEMORY_MS = 500
+export const WIDGET_FORGET = 'Forget what it saved'
 /** As much as the server takes of what the owner writes about a change. */
 export const WIDGET_CHANGE_MAX = 600
 export const WIDGET_CHANGE_IT = 'Change it'
@@ -55,7 +61,7 @@ export const WIDGET_FULL_LEAVE = 'Leave full screen'
 export const WIDGET_TRY_READINGS = 'Try it with my readings'
 export const WIDGET_TRY_READINGS_AGAIN = 'Read them again'
 export const widgetReadingProblem = (title: string, problem: string) => `${title}: ${problem}`
-export const WIDGET_SETTINGS_HINT = 'What you type in a widget is gone when you leave the page. Deleting it takes its card off every board.'
+export const WIDGET_SETTINGS_HINT = 'A widget may keep a little of what you do in it, in this browser only; the rest is gone when you leave the page. Deleting it takes its card off every board.'
 export const widgetProblem = (text: string) => `The widget reported a problem: ${text}`
 /** The start of the sentence the Change button puts in the assistant's box; the owner finishes it. */
 export const widgetChangePrompt = (title: string, id: string) => `Change my "${title}" widget (panel id ${id}): `

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseFrameMessage, readingsFor, widgetReadings } from '../../domain/widgets'
 import { reactive } from 'vue'
 import type { PieceView } from '../../types/panels'
-import { WIDGET_ERROR_MAX, WIDGET_MAX_HEIGHT, WIDGET_MIN_HEIGHT } from '../../constants/widgets'
+import { WIDGET_ERROR_MAX, WIDGET_MAX_HEIGHT, WIDGET_MEMORY_MAX, WIDGET_MIN_HEIGHT } from '../../constants/widgets'
 
 describe('parseFrameMessage', () => {
   it('reads the three messages a frame may send', () => {
@@ -15,6 +15,11 @@ describe('parseFrameMessage', () => {
     expect(parseFrameMessage({ type: 'widget-height', height: 1e9 })).toEqual({ type: 'height', height: WIDGET_MAX_HEIGHT })
     expect(parseFrameMessage({ type: 'widget-height', height: -5 })).toEqual({ type: 'height', height: WIDGET_MIN_HEIGHT })
     expect(parseFrameMessage({ type: 'widget-error', text: 'x'.repeat(5000) })).toMatchObject({ type: 'error', text: 'x'.repeat(WIDGET_ERROR_MAX) })
+  })
+
+  it('takes what a widget wants kept only as short JSON text', () => {
+    expect(parseFrameMessage({ type: 'widget-memory', text: '{"a":[1]}' })).toEqual({ type: 'memory', text: '{"a":[1]}' })
+    for (const text of ['{', '', 5, { a: 1 }, JSON.stringify('x'.repeat(WIDGET_MEMORY_MAX))]) expect(parseFrameMessage({ type: 'widget-memory', text })).toBeNull()
   })
 
   it('takes only a kind of error the browser has and a line number, so no value can ride along to the builder', () => {

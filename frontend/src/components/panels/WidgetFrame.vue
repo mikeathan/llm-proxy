@@ -18,9 +18,10 @@ import { useTheme } from "../../composables/ui/useTheme"
 // What a widget is given of the owner's is the readings it was saved with (ADR-0160), and this is the one place that sends them: after the code, one way, and
 // only once this browser was seen to keep the frame closed (widgetProbe). Until that is known nothing is sent; if it is not so, every reading is missing, unless
 // the owner allowed this widget its readings in this browser (`allowed`, WidgetAllow). A browser that could not be checked is never taken for an allowed one.
+// `memory` is what this widget asked to be kept the last time (ADR-0161), as it wrote it; what it asks now goes out as an event. A widget with readings has neither.
 // With `sample` the readings are ones this page made up (domain/widgetSamples): there is nothing to keep in, so any browser shows them.
-const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean }>()
-const emit = defineEmits<{ fault: [WidgetFault | null] }>()
+const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; memory?: string }>()
+const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null] }>()
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const run = ref(0)
@@ -63,11 +64,13 @@ function onMessage(e: MessageEvent) {
   const said = parseFrameMessage(e.data)
   if (said?.type === "ready" && !told) {
     told = true
-    send({ type: "widget-show", code: props.code, theme: theme() })
+    send({ type: "widget-show", code: props.code, theme: theme(), ...(props.memory && !props.readings?.length ? { memory: props.memory } : {}) })
     give()
   } else if (said?.type === "height") {
     height.value = said.height
     clearTimeout(timer)
+  } else if (said?.type === "memory" && !props.readings?.length) {
+    emit("memory", said.text)
   } else if (said?.type === "error" && !problem.value) {
     problem.value = said.text
     emit("fault", said.at)

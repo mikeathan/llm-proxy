@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useWidgetMemory } from "../../../composables/panels/useWidgetMemory"
 import { computed, inject, ref, toRef, watch } from "vue"
 import PanelPieces from "../../panels/PanelPieces.vue"
 import WidgetBody from "../../panels/WidgetBody.vue"
@@ -128,6 +129,11 @@ function fix() {
 // The list comes first for which code: the assistant's card reads it again after a change, and the view of a widget is read only when the card is shown.
 const widget = ref<InstanceType<typeof WidgetBody> | null>(null)
 const widgetId = computed(() => def.value?.widget ?? view.value?.widget ?? "")
+const { forget: forgetMemory } = useWidgetMemory()
+function forgetSaved() {
+  forgetMemory(props.panelId)
+  widget.value?.restart()
+}
 const changeWidget = () => ask(widgetChangePrompt(view.value?.title ?? "", props.panelId))
 // One with readings (ADR-0160) keeps the panel's own foot: when it was read, Refresh, how often. It gets exactly the readings it is saved with, so a change
 // of either its code or its readings is read again at once.
@@ -168,8 +174,8 @@ async function deletePanel() {
     </template>
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
     <template v-if="view?.widget && !readings.length && state !== 'removed'">
-      <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" />
-      <WidgetCardFoot :narrow="narrow" :busy="busy" :can-change="!!lastWorkspace" @restart="widget?.restart()" @change="changeWidget" @delete="deletePanel" />
+      <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" :keep-as="panelId" />
+      <WidgetCardFoot :narrow="narrow" :busy="busy" :can-change="!!lastWorkspace" @restart="widget?.restart()" @forget="forgetSaved" @change="changeWidget" @delete="deletePanel" />
     </template>
     <template v-else-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>

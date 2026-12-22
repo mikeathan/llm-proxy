@@ -85,7 +85,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
       </span>
     </div>
     <div v-if="previewing" class="min-h-12 rounded-[var(--radius-md)] bg-surface-raised p-3" :aria-busy="!view && reads" data-test="panel-row-preview">
-      <WidgetBody v-if="panel.widget" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" />
+      <WidgetBody v-if="panel.widget" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" :keep-as="given ? undefined : panel.id" />
       <PanelPieces v-else-if="view" :pieces="view.pieces" :heading="panel.title" />
     </div>
     <ScriptCodeToggle v-if="previewing && reads" :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" class="px-3" />
@@ -103,7 +103,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
     <div v-if="panel.widget" class="flex min-h-12 flex-col items-start gap-2">
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ reads ? WIDGET_NOTE_READS : WIDGET_NOTE }}</p>
       <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :aria-expanded="previewing" data-test="panel-try-widget" @click="previewing = !previewing">{{ previewing ? WIDGET_HIDE : WIDGET_TRY }}</BaseButton>
-      <WidgetBody v-if="previewing" class="w-full" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" />
+      <WidgetBody v-if="previewing" class="w-full" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" :keep-as="given ? undefined : panel.id" />
     </div>
     <div v-else class="min-h-12" :aria-busy="!view">
       <PanelPieces v-if="view" :pieces="view.pieces" :heading="panel.title" />

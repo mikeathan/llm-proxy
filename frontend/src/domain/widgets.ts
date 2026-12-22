@@ -1,4 +1,4 @@
-import { WIDGET_ERROR_MAX, WIDGET_LINES_MAX, WIDGET_MAX_HEIGHT, WIDGET_MIN_HEIGHT } from '../constants/widgets'
+import { WIDGET_ERROR_MAX, WIDGET_LINES_MAX, WIDGET_MAX_HEIGHT, WIDGET_MEMORY_MAX, WIDGET_MIN_HEIGHT } from '../constants/widgets'
 import type { PieceView, PanelPiece } from '../types/panels'
 import type { WidgetFault, WidgetFrameMessage, WidgetReading, WidgetReadings, WidgetTheme } from '../types/widgets'
 import { formatNumber } from './panels'
@@ -13,7 +13,16 @@ function faultOf(name: unknown, line: unknown): WidgetFault {
   }
 }
 
-/** Reads a message from the widget frame. It comes from code the owner did not write, so only three shapes pass, each held to its bounds. */
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Reads a message from the widget frame. It comes from code the owner did not write, so only four shapes pass, each held to its bounds. */
 export function parseFrameMessage(data: unknown): WidgetFrameMessage | null {
   if (typeof data !== 'object' || data === null) return null
   const { type, height, text, name, line } = data as Record<string, unknown>
@@ -21,6 +30,7 @@ export function parseFrameMessage(data: unknown): WidgetFrameMessage | null {
   if (type === 'widget-height' && typeof height === 'number' && Number.isFinite(height)) {
     return { type: 'height', height: Math.min(Math.max(Math.ceil(height), WIDGET_MIN_HEIGHT), WIDGET_MAX_HEIGHT) }
   }
+  if (type === 'widget-memory' && typeof text === 'string' && text.length <= WIDGET_MEMORY_MAX && isJson(text)) return { type: 'memory', text }
   if (type === 'widget-error' && typeof text === 'string') return { type: 'error', text: text.replace(/\s+/g, ' ').trim().slice(0, WIDGET_ERROR_MAX), at: faultOf(name, line) }
   return null
 }

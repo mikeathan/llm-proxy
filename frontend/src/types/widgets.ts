@@ -12,8 +12,8 @@ export interface WidgetTheme {
   [colour: string]: string
 }
 
-/** What the widget frame may say to the page: it is there, how tall it is, or that something in it failed. Anything else is ignored. */
-export type WidgetFrameMessage = { type: 'ready' } | { type: 'height'; height: number } | { type: 'error'; text: string; at: WidgetFault }
+/** What the widget frame may say to the page: it is there, how tall it is, something it wants kept for its next start, or that something in it failed. Anything else is ignored. */
+export type WidgetFrameMessage = { type: 'ready' } | { type: 'height'; height: number } | { type: 'memory'; text: string } | { type: 'error'; text: string; at: WidgetFault }
 
 /** Where a widget failed, as the server is told when the owner asks for a fix: a kind of error the browser has, and the line of the widget's script (0 when not known). Never the error's words. */
 export interface WidgetFault {

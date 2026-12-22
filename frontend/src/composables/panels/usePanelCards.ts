@@ -2,6 +2,7 @@ import { h, defineComponent, markRaw, ref, type Component } from 'vue'
 import PanelCard from '../../components/dashboard/cards/PanelCard.vue'
 import { PanelsService } from '../../services/agents/panelsService'
 import { panelCardCols, panelCardId } from '../../domain/panels'
+import { useWidgetMemory } from './useWidgetMemory'
 import { toAgentsTools } from '../../router/routes'
 import type { DashboardCardDef } from '../../types/dashboard'
 import type { PanelDef } from '../../types/panels'
@@ -38,7 +39,10 @@ export function usePanelCards() {
   /** True when the list was read: only then does a panel missing from it mean it is gone. */
   async function load(): Promise<boolean> {
     try {
-      panels.value = (await PanelsService.list()).panels ?? []
+      const answer = await PanelsService.list()
+      panels.value = answer.panels ?? []
+      // With panels switched off the list says nothing about which widgets there are.
+      if (answer.enabled) useWidgetMemory().tidy(panels.value.map((p) => p.id))
       return true
     } catch {
       // The placed cards still show; the catalogue just has no panels to offer.

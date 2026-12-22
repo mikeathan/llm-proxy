@@ -112,6 +112,25 @@
     if (link && !(link.getAttribute('href') || '').startsWith('#')) e.preventDefault()
   }
 
+  // What a widget with no readings may keep between visits (ADR-0161): the page gives back the last text it was sent, and is sent a new one at each save. The
+  // page decides whether it keeps any. An older version of the widget may have written what comes back, so one that cannot be read is nothing.
+  const MEMORY_MAX = 4096
+  function remember(text) {
+    let value = null
+    try {
+      if (typeof text === 'string') value = JSON.parse(text)
+    } catch {
+      value = null
+    }
+    const save = (next) => {
+      const said = JSON.stringify(next)
+      if (typeof said !== 'string' || said.length > MEMORY_MAX) return false
+      tell({ type: 'widget-memory', text: said })
+      return true
+    }
+    Object.defineProperty(window, 'widgetMemory', { value: Object.freeze({ value, save }), writable: true, configurable: true })
+  }
+
   function show(html) {
     document.body.innerHTML = html
     const code = []
@@ -141,6 +160,7 @@
     if (e.data.type !== 'widget-show' || shown || typeof e.data.code !== 'string') return
     shown = true
     paint(e.data.theme)
+    remember(e.data.memory)
     show(e.data.code)
   })
   tell({ type: 'widget-ready' })

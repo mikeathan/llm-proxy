@@ -11,6 +11,7 @@ superseded_by:
 # ADR-0159: A widget is code a model wrote, run in a closed frame that is given no data
 
 > Amended by ADR-0160 (2026-12-22): a widget may be given readings the owner approved with the passphrase. Without them, this record is how it works.
+> Amended by ADR-0161 (2026-12-22): a widget with no readings may keep a little text in the owner's browser.
 
 ## Context
 A panel draws fixed kinds of piece from tool answers, so "add a calculator" has no answer. The owner asked (2026-12-22) for panels whose content the assistant

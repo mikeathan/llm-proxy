@@ -41,6 +41,17 @@ async function serveFrame(page: Page, open = false, ruleKept = true) {
   })
 }
 
+/** The chat shows a row while it connects and scrolls to its end, which moves the card for a moment: a press meanwhile lands beside what it was meant for. */
+async function settled(card: Locator) {
+  let last = ''
+  await expect.poll(async () => {
+    const now = JSON.stringify(await card.boundingBox())
+    const same = now === last
+    last = now
+    return same
+  }, { intervals: [400] }).toBe(true)
+}
+
 async function openCard(page: Page, code: string, open = false, more: object = {}, ruleKept = true) {
   await mockAdminApi(page, { answers: {
     '/dispatcher/workspaces': [{ id: WORKSPACE }],
@@ -56,6 +67,7 @@ async function openCard(page: Page, code: string, open = false, more: object = {
   await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: live({ ...CARD, ...more }) }))
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
   await expect(page.locator('[data-test="widget-draft-card"]')).toBeVisible()
+  await settled(page.locator('[data-test="widget-draft-card"]'))
 }
 const inFrame = (page: Page) => page.frameLocator('[data-test="widget-frame"] iframe')
 
@@ -217,6 +229,29 @@ test('a widget fills the screen and comes back without starting again', async ({
   await expect(page.locator('[data-test="widget-full"]')).toBeVisible()
   await expect(frame.locator('#out')).toHaveText('78')
   expect((await outer.boundingBox())!.width).toBe(before.width)
+})
+
+const COUNTER = `<button id="b">Add</button><b id="n"></b><script>
+let n = (widgetMemory.value && widgetMemory.value.n) || 0
+const draw = () => { document.getElementById('n').textContent = String(n) }
+document.getElementById('b').addEventListener('click', () => { n++; draw(); widgetMemory.save({ n }) })
+if (widgetMemory.save('x'.repeat(5000)) !== false) n = 'too long was taken'
+draw()</script>`
+test('a saved widget remembers across a reload, until the owner has it forget', async ({ page }) => {
+  await mockAdminApi(page, { answers: { '/dashboard': { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'a', name: '', columns: [12] }], cards: [{ id: 'panel-calculator', cols: 6, rows: 1, section: 'a', column: 0 }] }] },
+    '/panels': { enabled: true, panels: [PANEL], tools: [] }, '/widgets': { id: WIDGET_ID, code: COUNTER }, '/panels/data': { ...PANEL, fetched_at: '2026-12-22T09:00:00Z' } } })
+  await serveFrame(page)
+  await page.goto('')
+  const count = inFrame(page).locator('#n')
+  await expect(count).toHaveText('0')
+  await inFrame(page).getByRole('button', { name: 'Add' }).click()
+  await inFrame(page).getByRole('button', { name: 'Add' }).click()
+  await expect(count).toHaveText('2')
+  await page.reload()
+  await expect(count).toHaveText('2')
+  await page.locator('[data-test="widget-card-settings"]').click()
+  await page.locator('[data-test="widget-card-forget"]').click()
+  await expect(count).toHaveText('0')
 })
 
 // The page keeps a visited screen and moves cards in the document; a browser loads a frame again when it is moved, which is not the widget leaving.

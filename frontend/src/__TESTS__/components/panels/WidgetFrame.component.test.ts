@@ -47,6 +47,15 @@ describe('WidgetFrame', () => {
     expect(post.mock.calls[0][0]).toMatchObject({ type: 'widget-show', code: '<p>one</p>' })
   })
 
+  it('gives a widget back what it saved, and passes on what it saves', async () => {
+    await w.setProps({ memory: '{"a":1}' })
+    const { post, win } = standIn()
+    await say(win, { type: 'widget-ready' })
+    expect(post.mock.calls[0][0]).toMatchObject({ type: 'widget-show', memory: '{"a":1}' })
+    await say(win, { type: 'widget-memory', text: '{"a":2}' })
+    expect(w.emitted('memory')).toEqual([['{"a":2}']])
+  })
+
   it('listens to its own frame only', async () => {
     const { post } = standIn()
     await say(window, { type: 'widget-ready' })
@@ -182,5 +191,16 @@ describe('WidgetFrame with readings', () => {
     answer('open')
     await flushPromises()
     expect(given(post).slice(-1)[0]).toEqual({ CPU: { missing: true } })
+  })
+
+  it('neither gives a widget with readings anything it saved, nor takes anything from it', async () => {
+    verdict.mockResolvedValue('closed')
+    w = mount(WidgetFrame, { props: { code: '<p>one</p>', title: 'Gauge', readings: secret, memory: '[1]' }, attachTo: document.body })
+    await nextTick()
+    const { post, win } = standIn()
+    await say(win, { type: 'widget-ready' })
+    await say(win, { type: 'widget-memory', text: '[2]' })
+    expect(post.mock.calls[0][0]).not.toHaveProperty('memory')
+    expect(w.emitted('memory')).toBeUndefined()
   })
 })

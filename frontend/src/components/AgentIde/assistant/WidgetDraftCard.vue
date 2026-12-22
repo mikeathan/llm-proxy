@@ -9,6 +9,7 @@ import WidgetFrame from "../../panels/WidgetFrame.vue"
 import { useBuildWatch } from "../../../composables/agents/useBuildWatch"
 import { useAgentsRefresh } from "../../../composables/agents/useAgentsRefresh"
 import { usePanelCards } from "../../../composables/panels/usePanelCards"
+import { useWidgetMemory } from "../../../composables/panels/useWidgetMemory"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
 import { WIDGET_BACK, WIDGET_DRAFT_READS, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_SAMPLE, WIDGET_SAMPLE_NEXT, WIDGET_SAMPLE_SHOW, WIDGET_TRY_READINGS, WIDGET_TRY_READINGS_AGAIN, widgetChanged } from "../../../constants/widgets"
@@ -33,6 +34,7 @@ const emit = defineEmits<{ dismiss: []; added: []; changed: [build: string, chan
 const router = useRouter()
 const { load: readPanels } = usePanelCards()
 const { bump } = useAgentsRefresh()
+const { forget: forgetMemory } = useWidgetMemory()
 const added = ref(!!props.card.added)
 const { build, state, running, stage, quiet, problem: readProblem, poll, cancel } = useBuildWatch(props.card.build, props.card.conversationId, () => added.value)
 const title = ref(props.card.title)
@@ -91,6 +93,7 @@ async function add() {
     added.value = true
     emit("added")
     if (!props.card.replaces) {
+      forgetMemory(panel.id) // an older widget may have had this id
       await placeOnHome(panel).catch(() => { saveProblem.value = "The widget is saved, but its card could not be put on Home. Add it from the dashboard: Edit, then Add card." })
     }
     // A board or the Panels page may be open beside this chat, with the older code running.
