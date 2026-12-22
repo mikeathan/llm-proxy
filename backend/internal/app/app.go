@@ -162,6 +162,10 @@ func New(ctx context.Context, dataMgr *storage.DataManager, logger logging.Logge
 	if svc.netaudit != nil && svc.netaudit.Vulns != nil {
 		svc.netaudit.Vulns.Attach(ctx)
 	}
+	// A model download, when the owner starts one, ends with the application and goes on at its next start (II.2/II.14).
+	if svc.modelHub != nil {
+		svc.modelHub.downloads.Attach(ctx)
+	}
 	// The presence check: one loop, tethered to the app context, doing nothing while the operator has it switched off.
 	svc.StartNetauditPresence(ctx)
 	// The attention policy's digest loop: tethered to the app context, idle while no message is held.

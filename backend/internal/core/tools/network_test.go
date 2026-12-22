@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
@@ -566,5 +567,75 @@ func TestScrubSecrets_NamesTheAddressWithoutItsKey(t *testing.T) {
 	status := &StatusError{Code: 401, Status: "401 Unauthorized"}
 	if got := scrubSecrets(status, target, public, secret, nil); got != error(status) {
 		t.Error("a status error passes through unchanged, so a caller can still act on the code")
+	}
+}
+
+// A large download goes on from where it stopped: OpenFrom asks for the rest and accepts a 206, which every other guarded GET still
+// refuses, and it meets the same guard as they do.
+func TestNetworkTools_OpenFrom(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusPartialContent)
+		fmt.Fprint(w, r.Header.Get("Range"))
+	}))
+	defer srv.Close()
+	pu, err := url.Parse(srv.URL) // the server is the egress proxy double: it answers every proxied request itself
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := models.NetworkGuardrailsConfig{Enabled: true, AllowInternetAccess: true}
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return cfg }, logging.NewNopLogger())
+	n.SetProxy(pu)
+
+	resp, err := n.OpenFrom(context.Background(), "http://1.2.3.4/model", 1000, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if got, _ := io.ReadAll(resp.Body); string(got) != "bytes=1000-" {
+		t.Errorf("asked for %q, want bytes=1000-", got)
+	}
+	var status *StatusError
+	if _, err := n.Open(context.Background(), "http://1.2.3.4/model"); !errors.As(err, &status) {
+		t.Errorf("Open on a 206 = %v, want a StatusError", err)
+	}
+	cfg.BlockedDomains = []string{"1.2.3.4"}
+	if _, err := n.OpenFrom(context.Background(), "http://1.2.3.4/model", 0, nil); !errors.Is(err, ErrGuardRefused) {
+		t.Errorf("a blocked host = %v, want ErrGuardRefused", err)
+	}
+}
+
+// A download with a token starts at a host that needs it and is sent on to another that must not see it.
+func TestNetworkTools_ACredentialDoesNotFollowARedirectToAnotherHost(t *testing.T) {
+	seen := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen[r.Host] = r.Header.Get("Authorization") + r.Header.Get("Range")
+		if r.Host == "1.2.3.4" {
+			http.Redirect(w, r, "http://5.6.7.8/file?signature=secret-signature", http.StatusFound)
+			return
+		}
+		if r.URL.Path == "/broken" {
+			http.Redirect(w, r, "ftp://9.9.9.9/x?signature=secret-signature", http.StatusFound)
+			return
+		}
+		w.WriteHeader(http.StatusPartialContent)
+	}))
+	defer srv.Close()
+	pu, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := models.NetworkGuardrailsConfig{Enabled: true, AllowInternetAccess: true}
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return cfg }, logging.NewNopLogger())
+	n.SetProxy(pu)
+	resp, err := n.OpenFrom(context.Background(), "http://1.2.3.4/model", 7, map[string]string{"Authorization": "Bearer t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if seen["1.2.3.4"] != "Bearer tbytes=7-" || seen["5.6.7.8"] != "bytes=7-" {
+		t.Errorf("sent %v, want the token at the first host only and the range at both", seen)
+	}
+	if _, err := n.Open(context.Background(), "http://5.6.7.8/broken"); err == nil || strings.Contains(err.Error(), "secret-signature") {
+		t.Errorf("a failed redirect = %v, want an error without the signed address", err)
 	}
 }
