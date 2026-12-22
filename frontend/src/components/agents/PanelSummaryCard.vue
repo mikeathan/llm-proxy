@@ -2,6 +2,8 @@
 import { computed, ref } from "vue"
 import Icon from "../icons/Icon.vue"
 import PanelPieces from "../panels/PanelPieces.vue"
+import WidgetBody from "../panels/WidgetBody.vue"
+import BaseButton from "../common/buttons/BaseButton.vue"
 import IdleNote from "./IdleNote.vue"
 import ScriptCodeToggle from "./ScriptCodeToggle.vue"
 import PanelSummaryActions from "./PanelSummaryActions.vue"
@@ -9,6 +11,9 @@ import { argsText } from "../../domain/panels"
 import { originsOf, panelHealth } from "../../domain/panelBuilder"
 import { PANEL_HEALTH_WORDS, PANEL_ON_HOME, PANEL_PREVIEW, panelEvery, panelUpdated } from "../../constants/panels"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
+import { WIDGET_HIDE, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_TRY, widgetChangePrompt } from "../../constants/widgets"
+import { readingsFor } from "../../domain/widgets"
+import { useAskPanel } from "../../composables/ui/useAskPanel"
 import type { PanelDef, PanelHealth, PanelView } from "../../types/panels"
 
 // One saved panel on the Panels page, drawn as Home draws it (PanelPieces) from one reading, with how it stands (reading, ok, an older reading
@@ -35,9 +40,15 @@ const DOT: Record<PanelHealth, string> = { loading: "bg-surface-active", ok: "bg
 const needsLook = computed(() => health.value === "kept" || health.value === "failing")
 const origins = computed(() => originsOf(props.panel))
 const details = ref(false)
+// A widget (ADR-0159) runs here only while the owner has it open, never with the page: this is where one that misbehaves on Home is removed.
 const previewing = ref(false)
+// One that is given readings (ADR-0160) is read, refreshed and listed as any panel is; only what draws them differs.
+const reads = computed(() => !props.panel.widget || props.panel.pieces.length > 0)
+const given = computed(() => (props.panel.pieces.length ? readingsFor(props.panel.pieces, props.view?.pieces ?? []) : undefined))
+const { ask } = useAskPanel()
+const change = () => ask(widgetChangePrompt(props.panel.title, props.panel.id))
 // When the reading was made, as "updated 5 minutes ago" (the exact time in its tooltip); nothing while it is on its way.
-const fetchedAt = computed(() => props.view?.fetched_at ?? "")
+const fetchedAt = computed(() => (reads.value ? props.view?.fetched_at ?? "" : ""))
 function select(id: "refresh" | "duplicate" | "details" | "remove") {
   if (id === "refresh") emit("refresh")
   else if (id === "duplicate") emit("duplicate")
@@ -64,19 +75,20 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
           <span v-for="o in origins" :key="o.label" :class="[CHIP, 'max-w-full truncate']" :title="o.label" data-test="panel-origin">{{ o.label }}</span>
         </span>
         <span class="flex min-w-0 flex-wrap items-center gap-1 sm:order-2">
-          <span class="text-[length:var(--text-micro)] text-faint" data-test="panel-every">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
+          <span v-if="reads" class="text-[length:var(--text-micro)] text-faint" data-test="panel-every">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
           <span v-if="fetchedAt" class="text-[length:var(--text-micro)] text-faint" :title="formatAbsoluteTime(fetchedAt)" data-test="panel-updated">· {{ panelUpdated(formatRelativeTime(fetchedAt)) }}</span>
           <span v-if="atHome" :class="[BADGE, 'ml-1 bg-surface-hover text-secondary']" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
         </span>
       </span>
       <span class="order-2 ml-auto flex flex-none items-center gap-1 sm:order-3">
-        <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" home-in-menu @put-on-home="emit('put-on-home')" @select="select" />
+        <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" home-in-menu :widget="!!panel.widget" :reads="reads" @change="change" @put-on-home="emit('put-on-home')" @select="select" />
       </span>
     </div>
-    <div v-if="previewing" class="min-h-12 rounded-[var(--radius-md)] bg-surface-raised p-3" :aria-busy="!view" data-test="panel-row-preview">
-      <PanelPieces v-if="view" :pieces="view.pieces" :heading="panel.title" />
+    <div v-if="previewing" class="min-h-12 rounded-[var(--radius-md)] bg-surface-raised p-3" :aria-busy="!view && reads" data-test="panel-row-preview">
+      <WidgetBody v-if="panel.widget" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" />
+      <PanelPieces v-else-if="view" :pieces="view.pieces" :heading="panel.title" />
     </div>
-    <ScriptCodeToggle v-if="previewing" :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" class="px-3" />
+    <ScriptCodeToggle v-if="previewing && reads" :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" class="px-3" />
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
       <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
@@ -88,20 +100,25 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
       <span :class="[BADGE, TONE[health]]" data-test="panel-health">{{ PANEL_HEALTH_WORDS[health] }}</span>
       <span v-if="atHome" :class="[BADGE, 'bg-surface-hover text-secondary']" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
     </header>
-    <div class="min-h-12" :aria-busy="!view">
+    <div v-if="panel.widget" class="flex min-h-12 flex-col items-start gap-2">
+      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ reads ? WIDGET_NOTE_READS : WIDGET_NOTE }}</p>
+      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :aria-expanded="previewing" data-test="panel-try-widget" @click="previewing = !previewing">{{ previewing ? WIDGET_HIDE : WIDGET_TRY }}</BaseButton>
+      <WidgetBody v-if="previewing" class="w-full" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" />
+    </div>
+    <div v-else class="min-h-12" :aria-busy="!view">
       <PanelPieces v-if="view" :pieces="view.pieces" :heading="panel.title" />
     </div>
-    <ScriptCodeToggle :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" />
+    <ScriptCodeToggle v-if="reads" :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" />
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
       <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
     <IdleNote kind="panel" :name="panel.id" />
     <footer class="flex flex-wrap items-center gap-2 border-t border-hairline pt-2">
       <span v-for="o in origins" :key="o.label" :class="CHIP" data-test="panel-origin">{{ o.label }}</span>
-      <span class="text-[length:var(--text-micro)] text-faint">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
+      <span v-if="reads" class="text-[length:var(--text-micro)] text-faint">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
       <span v-if="fetchedAt" class="text-[length:var(--text-micro)] text-faint" :title="formatAbsoluteTime(fetchedAt)" data-test="panel-updated">· {{ panelUpdated(formatRelativeTime(fetchedAt)) }}</span>
       <span class="flex-1" />
-      <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" @put-on-home="emit('put-on-home')" @select="select" />
+      <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" :widget="!!panel.widget" :reads="reads" @change="change" @put-on-home="emit('put-on-home')" @select="select" />
     </footer>
   </article>
 </template>

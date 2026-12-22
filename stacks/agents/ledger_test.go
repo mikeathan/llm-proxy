@@ -1,9 +1,12 @@
 package agents
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+
+	"llm-proxy-stacks/agents/panels"
 )
 
 func changeNames(t *testing.T, s *Stack) []map[string]any {
@@ -118,14 +121,19 @@ func TestLedger_PanelsUndoToo(t *testing.T) {
 }
 
 func TestLedger_IsBounded(t *testing.T) {
-	ts, _ := jsonServer(t, "{}")
 	s, _ := startedStack(t)
-	for i := 0; i < maxChanges+5; i++ {
-		name := "s" + string(rune('a'+i%26)) + string(rune('a'+i/26))
-		call(t, s, http.MethodPost, RouteSources, `{"name":"`+name+`","url":"`+ts.URL+`","reads":[`+summaryRead+`]}`)
+	for i := range maxChanges + 5 {
+		s.led.append([]change{newChange(ledgerSources, fmt.Sprintf("s%d", i), actionAdded, nil, "x", s.now())})
 	}
 	if n := len(changeNames(t, s)); n != maxChanges {
 		t.Errorf("the ledger keeps the newest %d: %d", maxChanges, n)
+	}
+}
+
+// One press can remove every script and every panel that showed only them: the ledger must still hold each entry, or that press loses its own Undo.
+func TestLedger_HoldsTheLargestSingleRemoval(t *testing.T) {
+	if largest := MaxScripts + panels.MaxPanels; maxChanges < largest {
+		t.Errorf("the ledger keeps %d changes, fewer than the %d one removal can make", maxChanges, largest)
 	}
 }
 

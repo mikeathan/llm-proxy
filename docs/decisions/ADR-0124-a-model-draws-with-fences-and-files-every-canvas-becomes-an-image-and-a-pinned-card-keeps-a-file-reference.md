@@ -38,7 +38,7 @@ outside `renderMarkdown`). The first-request budget for an 8K window had about 1
 
 ## Alternatives considered
 - **A `render_canvas` tool** — a manifest line breaks the 8K size test, and the model can already write a fence.
-- **Model-written three.js in a sandboxed iframe** — the largest attack surface for little gain over declarative scenes.
+- **Model-written three.js in a sandboxed iframe** — the largest attack surface for little gain over declarative scenes. (ADR-0159 later runs model code in a closed frame, for widgets only; a drawing in a chat stays an image.)
 - **Canvas source inside the dashboard layout** — every move or resize would save up to 130 kB, and any code path that rebuilt a placement would drop it.
 - **Live three.js per scene** — browsers allow about 16 WebGL contexts and chat history plus cards exceeds that.
 

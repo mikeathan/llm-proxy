@@ -640,6 +640,50 @@
     }
   },
   {
+    "name": "propose_widget",
+    "title": "Build a widget",
+    "source": "panels",
+    "description": "Build an interactive widget for the owner's dashboard: a calculator, converter, timer, game, drawing, diagram or 3D scene. Give the request in plain words; never write code: the core builds it in a few minutes and the owner tries it and adds it from a card. A widget has no internet. To draw the owner's live values (a gauge, a dial, a diagram), list them in readings; it gets those and no others. For plain numbers, lists and charts use propose_panel. This computer: tool \"machine\", number paths cpu_percent, memory_percent, disks.system.used_percent, disks.home.used_percent (only if home is its own disk); no call first.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "title",
+        "request"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "the card's title, 1 to 5 words"
+        },
+        "request": {
+          "type": "string",
+          "description": "what it does and how it looks, with every detail the owner gave, at most 600 characters"
+        },
+        "readings": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "title",
+              "tool"
+            ]
+          },
+          "description": "values it is given: pieces as in propose_panel (kind, title, tool, args, path, ...), each with its own title. First call each tool to see its answer. With replaces: leave out to keep the saved ones, [] for none"
+        },
+        "every": {
+          "type": "integer",
+          "description": "seconds between readings, 30 to 86400; default 60"
+        },
+        "replaces": {
+          "type": "string",
+          "description": "the id of a saved widget to change; then request says only what changes"
+        }
+      }
+    }
+  },
+  {
     "name": "source__media",
     "title": "media",
     "source": "sources",

@@ -55,6 +55,20 @@ export interface CapabilityArea {
   items: CapabilityItem[]
 }
 
+/** One example to start from: a short title on a sentence a ready line offers, and the draft tool behind that line. */
+export interface CapabilityIdea {
+  title: string
+  say: string
+  tool?: string
+}
+
+/** The examples for one purpose; the first one is what a new chat shows. */
+export interface CapabilityIdeaGroup {
+  id: string
+  title: string
+  ideas: CapabilityIdea[]
+}
+
 /** What the assistant can do in one workspace, grouped into areas (GET /admin/api/capabilities). */
 export interface CapabilityPanel {
   areas: CapabilityArea[]
@@ -63,6 +77,8 @@ export interface CapabilityPanel {
   off: number
   /** What is worth a look now: a failed run, new findings, new devices (ADR-0101). */
   look?: CapabilityLookItem[]
+  /** Examples to start from, by what they are for. */
+  ideas?: CapabilityIdeaGroup[]
   /** What was asked of the assistant to set up that it could not, most often first (the request log in plain words). */
   asked?: CapabilityAsked[]
 }

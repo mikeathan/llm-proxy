@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from '../../constants/api'
-import type { ScriptBuildView, ScriptsAnswer, ScriptView } from '../../types/agentHousekeeping'
+import type { ScriptBuildView, ScriptsAnswer, ScriptsRemoved, ScriptView } from '../../types/agentHousekeeping'
 import type { PanelDef } from '../../types/panels'
 import { del, get, post } from '../httpClient'
 
@@ -18,5 +18,6 @@ export const ScriptsService = {
   restore: (id: string): Promise<ScriptView> => post<ScriptView>(API_ENDPOINTS.scriptsRestore, { id }),
   /** Runs the saved script once and drafts a panel over what it printed; nothing is saved (the owner adds the draft with the passphrase). */
   panel: (id: string): Promise<PanelDef> => post<PanelDef>(API_ENDPOINTS.scriptsPanel, { id }),
-  remove: (id: string): Promise<void> => del<void>(`${API_ENDPOINTS.scripts}?id=${encodeURIComponent(id)}`),
+  /** Removes the scripts in one save, and the panels that showed only them; the answer says what went, so all of it can be undone. */
+  remove: (ids: readonly string[]): Promise<ScriptsRemoved> => del<ScriptsRemoved>(`${API_ENDPOINTS.scripts}?${ids.map((id) => `id=${encodeURIComponent(id)}`).join('&')}`),
 }

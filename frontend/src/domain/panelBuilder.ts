@@ -1,4 +1,5 @@
 import { SOURCE_CATEGORIES, SOURCE_TOOL_PREFIX, panelAutoTitle } from '../constants/panels'
+import { WIDGET_CHIP } from '../constants/widgets'
 import { unitOf } from './answerExplorer'
 import { categoryOf, labelOf } from './sources'
 import type { AnswerColumnPick, HttpSource, PanelDef, PanelHealth, PanelPiece, PanelSourceRow, PanelsFilter, PanelView, PieceOrigin, SourceCategory } from '../types/panels'
@@ -41,6 +42,7 @@ export function categoriesOfPanel(panel: PanelDef, sources: readonly HttpSource[
     const source = sources.find((s) => s.name === sourceOfTool(p.tool))
     found.add(source ? categoryOf(source) : 'other')
   }
+  if (panel.widget) found.add('other')
   return CATEGORY_ORDER.filter((c) => found.has(c))
 }
 
@@ -98,6 +100,7 @@ export const sourceOfTool = (tool: string): string => (tool.startsWith(SOURCE_TO
 /** The source reads and tools a panel reads, once each, in the order of its pieces. */
 export function originsOf(panel: PanelDef): PieceOrigin[] {
   const out: PieceOrigin[] = []
+  if (panel.widget) out.push({ tool: '', label: WIDGET_CHIP })
   for (const p of panel.pieces) {
     const label = originLabel(p)
     if (!out.some((o) => o.label === label)) out.push({ tool: p.tool, label })

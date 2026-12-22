@@ -188,9 +188,12 @@ func (s *Stack) panelsList(ctx context.Context, t *toolsState, _ stacksdk.Reques
 			choices = append(choices, toolChoice{Name: tl.Name, Title: tl.Title, Source: tl.Source, Description: tl.Description, Schema: tl.Schema})
 		}
 	}
-	list := set.Panels
-	if list == nil {
-		list = []panels.Panel{}
+	// The screens walk every panel's pieces, so a panel saved without any (a widget, or a hand-edited settings file) says [] and not null.
+	list := append([]panels.Panel{}, set.Panels...)
+	for i := range list {
+		if list[i].Pieces == nil {
+			list[i].Pieces = []panels.Piece{}
+		}
 	}
 	return ok(map[string]any{"enabled": !set.PanelsOff, "panels": list, "tools": choices})
 }
@@ -223,7 +226,10 @@ func (s *Stack) decodePanel(ctx context.Context, t *toolsState, req stacksdk.Req
 	}
 	p = p.Normalize()
 	set := s.w.settings(ctx)
-	return p, panelProblem(p, panelData(t, set), set.MCPServers)
+	if msg := panelProblem(p, panelData(t, set), set.MCPServers); msg != "" {
+		return p, msg
+	}
+	return p, s.widgetProblem(p)
 }
 
 func (s *Stack) panelsAdd(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
@@ -305,6 +311,7 @@ func (s *Stack) savePanels(ctx context.Context, t *toolsState, list []panels.Pan
 		return err
 	}
 	s.recordPanels(before, list)
+	s.sweepWidgets(list)
 	return nil
 }
 
@@ -382,6 +389,9 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	}
 	d.Replaces = strings.TrimSpace(d.Replaces)
 	d.ID = ""
+	if d.Widget != "" {
+		return stacksdk.ToolResult{IsError: true, Text: useProposeWidget}
+	}
 	d.Panel = d.Normalize()
 	if msg := placeDraft(&d, set.Panels); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
@@ -409,6 +419,9 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: PanelCardKind, Data: data}}
 }
 
+// useProposeWidget refuses a drafted panel that names a widget's code: only a finished build makes one.
+const useProposeWidget = "a panel is made of pieces; build a widget with propose_widget"
+
 // placeDraft gives a draft its id: the saved panel's it replaces, or a free one.
 func placeDraft(d *panelDraft, saved []panels.Panel) string {
 	if d.Replaces == "" {
@@ -422,6 +435,9 @@ func placeDraft(d *panelDraft, saved []panels.Panel) string {
 			ids = append(ids, p.ID)
 		}
 		return fmt.Sprintf("no saved panel has the id %q; the saved ids are: %s", stacksdk.CleanText(d.Replaces, 40), strings.Join(ids, ", "))
+	}
+	if saved[at].Widget != "" {
+		return fmt.Sprintf("%q is a widget: change it with propose_widget and replaces, or draft a new panel beside it", saved[at].Title)
 	}
 	d.ID, d.ReplacesTitle = saved[at].ID, saved[at].Title
 	return ""

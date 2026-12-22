@@ -1,4 +1,4 @@
-// Package scriptbuild builds a scripted source in the background (ADR-0152): the request and the shape of a source's answer go to the builder model,
+// Package scriptbuild writes code with the builder model in the background: a widget (widget.go, ADR-0159) or a scripted source (ADR-0152): the request and the shape of a source's answer go to the builder model,
 // never a value of it; the script it writes is dry-run on today's answer in the jail; the result waits, by id, to be read and saved by the owner. A build
 // takes one to four minutes on a local model, longer than a chat tool call may wait, so it runs on its own and the chat only starts and reads it.
 package scriptbuild
@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"llm-proxy/internal/core/scriptsource"
+	"llm-proxy/internal/core/widgetsource"
 	"llm-proxy/models"
 )
 
@@ -84,6 +85,30 @@ var sentences = map[Failure]string{
 	FailureTimeout:   "The model took too long. Try again, or choose a faster model under Models.",
 	FailureCancelled: "The build was cancelled.",
 	FailurePreempted: "A chat needed the model, so the build was stopped. Ask again when you are done chatting.",
+}
+
+// Kind is what a build writes.
+type Kind string
+
+const (
+	// KindScript is a jailed transform over a source's answer (ADR-0152), the zero value.
+	KindScript Kind = ""
+	// KindWidget is a widget for a dashboard card (ADR-0159): markup with its own style and script, written from the request alone.
+	KindWidget Kind = "widget"
+)
+
+// widgetSentences are the sentences that differ for a widget.
+var widgetSentences = map[Failure]string{
+	FailureCannot:   "A widget cannot do this: it has no internet, and only the readings listed for it. Ask for something it can work out from those or by itself.",
+	FailureNoScript: "The model did not write a usable widget. Try again, or say it another way.",
+	FailureNoModel:  "No model is chosen to write widgets. Choose one under Models.",
+}
+
+func sentenceOf(k Kind, f Failure) string {
+	if k == KindWidget && widgetSentences[f] != "" {
+		return widgetSentences[f]
+	}
+	return sentences[f]
 }
 
 // Stage is what a running build is doing now, for the owner to see that it is alive. Each has one fixed sentence in the card.
@@ -165,6 +190,7 @@ type Config struct {
 // View is what the owner (and the card) may read of a build. Code and Result are the model's own words about the owner's data: show them as text only.
 type View struct {
 	ID       string  `json:"id"`
+	Kind     Kind    `json:"kind,omitempty"`
 	State    State   `json:"state"`
 	Failure  Failure `json:"failure,omitempty"`
 	Sentence string  `json:"sentence,omitempty"`
@@ -190,6 +216,7 @@ type View struct {
 
 // Taken is a ready build handed to a save.
 type Taken struct {
+	Kind    Kind
 	Request string
 	Code    string
 	Paths   scriptsource.Paths
@@ -209,6 +236,10 @@ type build struct {
 	model string
 	// fields are the values the script is built to read, which a passing first dry run is checked against.
 	fields []Field
+	// previous is the code of the widget being changed, "" for a new one and for a script.
+	previous string
+	// readings are the values a widget will be given, by name and shape.
+	readings []widgetsource.Reading
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
 	byOwner bool
 }
@@ -249,10 +280,16 @@ func (s *Service) Start(request string, input json.RawMessage) (string, error) {
 // Request is what a build is started with: the owner's request, a note about the data, the data, and the values the script is built to read (a script
 // over MCP calls declares them; its passing dry run is then checked against them).
 type Request struct {
-	Text   string
-	Hint   string
-	Input  json.RawMessage
-	Fields []Field
+	// Kind is what to write. A widget takes only Text, Previous, Readings and Model.
+	Kind Kind
+	// Previous is the code of the widget to change, "" for a new one.
+	Previous string
+	// Readings are the values a widget will be given (ADR-0160): names and shapes, never a value.
+	Readings []widgetsource.Reading
+	Text     string
+	Hint     string
+	Input    json.RawMessage
+	Fields   []Field
 	// Model is the model of the chat that asked, "" for the owner's chosen one. Ask and Admit read it from their context (models.GetModelOverride).
 	Model string
 }
@@ -261,7 +298,7 @@ type Request struct {
 func (s *Service) StartWith(r Request) (string, error) {
 	request, hint, input := strings.TrimSpace(r.Text), r.Hint, r.Input
 	fields, ok := cleanFields(r.Fields)
-	if !ok || request == "" || utf8.RuneCountInString(request) > MaxRequestRunes || len(input) > scriptsource.MaxInputBytes || !json.Valid(input) {
+	if !ok || request == "" || utf8.RuneCountInString(request) > MaxRequestRunes || !r.fits() {
 		return "", ErrInvalid
 	}
 	s.mu.Lock()
@@ -279,11 +316,22 @@ func (s *Service) StartWith(r Request) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	now := s.cfg.Now()
-	b := &build{view: View{ID: id, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, model: r.Model}
+	b := &build{view: View{ID: id, Kind: r.Kind, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, previous: r.Previous, readings: r.Readings, model: r.Model}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
 	return id, nil
+}
+
+// fits says whether what a build of this kind works on is within its bounds: a script's data, a widget's older code.
+func (r Request) fits() bool {
+	switch r.Kind {
+	case KindScript:
+		return r.Previous == "" && len(r.Readings) == 0 && len(r.Input) <= scriptsource.MaxInputBytes && json.Valid(r.Input)
+	case KindWidget:
+		return len(r.Input) == 0 && len(r.Fields) == 0 && len(r.Previous) <= widgetsource.MaxCodeBytes && len(r.Readings) <= widgetsource.MaxReadings
+	}
+	return false
 }
 
 func newID() (string, error) {
@@ -301,12 +349,12 @@ func (s *Service) run(ctx context.Context, b *build) {
 	view, failure := s.work(ctx, b)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	view.ID, view.Request, view.Try = b.view.ID, b.view.Request, b.view.Try
+	view.ID, view.Kind, view.Request, view.Try = b.view.ID, b.view.Kind, b.view.Request, b.view.Try
 	if failure != "" {
 		if ctx.Err() != nil && failure != FailureNoModel && failure != FailurePreempted && failure != FailureTimeout {
 			failure = FailureCancelled // the build's own context ended: the owner cancelled it, or the service is closing
 		}
-		view.State, view.Failure, view.Sentence = StateFailed, failure, sentences[failure]
+		view.State, view.Failure, view.Sentence = StateFailed, failure, sentenceOf(view.Kind, failure)
 	} else {
 		view.State = StateReady
 	}
@@ -347,7 +395,13 @@ func (s *Service) work(ctx context.Context, b *build) (View, Failure) {
 	defer stop()
 	ctx = models.WithModelOverride(ctx, b.model) // again: the lane's context is its own and does not carry it
 	ctx = WithProgress(ctx, func(u Update) { s.progress(b, u) })
-	view, failure := s.compose(ctx, b, request, b.hint, input)
+	var view View
+	var failure Failure
+	if b.view.Kind == KindWidget {
+		view, failure = s.composeWidget(ctx, b)
+	} else {
+		view, failure = s.compose(ctx, b, request, b.hint, input)
+	}
 	if failure != "" && failure != FailureNoModel && ctx.Err() != nil {
 		failure = s.stopFailure(ctx, b, ctx.Err()) // stopped from outside or out of time, whatever step it was in
 	}
@@ -767,7 +821,7 @@ func (s *Service) Take(id string) (Taken, bool) {
 		return Taken{}, false
 	}
 	delete(s.builds, id)
-	return Taken{Request: b.view.Request, Code: b.view.Code, Paths: b.view.Paths}, true
+	return Taken{Kind: b.view.Kind, Request: b.view.Request, Code: b.view.Code, Paths: b.view.Paths}, true
 }
 
 // Len is how many builds are remembered.

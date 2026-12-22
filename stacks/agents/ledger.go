@@ -25,8 +25,9 @@ const (
 	RouteChanges = "/admin/api/agents/changes"
 	RouteUndo    = "/admin/api/agents/changes/undo"
 
-	// maxChanges bounds the ledger: the oldest entry goes first.
-	maxChanges = 20
+	// maxChanges bounds the ledger: the oldest entry goes first. One press can remove every script and every panel that showed only them, and each is
+	// its own entry, so it holds at least that many: a removal must never push its own Undo out.
+	maxChanges = MaxScripts + panels.MaxPanels + 4
 	// maxChangeBytes bounds one entry's two copies; a larger item is noted as changed but cannot be undone.
 	maxChangeBytes = 32 * 1024
 

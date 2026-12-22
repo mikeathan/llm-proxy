@@ -129,7 +129,7 @@ var moduleAbout = map[string]stack.About{
 	},
 	"panels": {
 		Watches: "The tools each saved panel names, called with the arguments you saved, while the panel is on screen.",
-		Never:   "A panel only reads: it calls nothing you did not save with the passphrase, and shows what it gets as text.",
+		Never:   "A panel only reads: it calls nothing you did not save with the passphrase, and shows what it gets as text. A widget runs in a closed frame with no network, and is given only the readings you saved it with.",
 		ShowsUp: "As cards on the dashboard, and as a draft card when the assistant proposes one.",
 	},
 	"agent_activity": {

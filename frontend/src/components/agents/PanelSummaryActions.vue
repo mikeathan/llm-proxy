@@ -3,20 +3,21 @@ import { computed } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import OverflowMenu from "../common/buttons/OverflowMenu.vue"
 import { PANEL_DETAILS, PANEL_DUPLICATE, PANEL_EDIT, PANEL_PUT_ON_HOME, PANEL_REFRESH_NOW_MENU, PANEL_REMOVE } from "../../constants/panels"
+import { WIDGET_CHANGE } from "../../constants/widgets"
 import { toPanelBuilder } from "../../router/routes"
 import type { OverflowMenuItem } from "../../types/ui"
 
 // The actions of one saved panel on the Panels page, the same in its row and its card: Put on Home (when it is not there), Edit (the builder),
 // and a menu of Refresh now (a fresh read), Duplicate, Details and Remove. A row (`homeInMenu`) keeps Put on Home in the menu too, so a list of many panels does not
-// repeat the same button on every line.
-const props = defineProps<{ panelId: string; title: string; atHome: boolean; busy: boolean; homeInMenu?: boolean }>()
-const emit = defineEmits<{ "put-on-home": []; select: [id: "refresh" | "duplicate" | "details" | "remove"] }>()
+// repeat the same button on every line. A widget is not edited in the builder, and one with no readings has no calls to list or reading to refresh: Change asks the assistant for a new version.
+const props = defineProps<{ panelId: string; title: string; atHome: boolean; busy: boolean; homeInMenu?: boolean; widget?: boolean; reads?: boolean }>()
+const emit = defineEmits<{ "put-on-home": []; change: []; select: [id: "refresh" | "duplicate" | "details" | "remove"] }>()
 
 const menu = computed<OverflowMenuItem[]>(() => [
   ...(props.homeInMenu && !props.atHome ? [{ id: "home", label: PANEL_PUT_ON_HOME, disabled: props.busy, dataTest: "panel-put-on-home" }] : []),
-  { id: "refresh", label: PANEL_REFRESH_NOW_MENU, disabled: props.busy, dataTest: "panel-refresh-now" },
+  ...(props.widget && !props.reads ? [] : [{ id: "refresh", label: PANEL_REFRESH_NOW_MENU, disabled: props.busy, dataTest: "panel-refresh-now" }]),
   { id: "duplicate", label: PANEL_DUPLICATE },
-  { id: "details", label: PANEL_DETAILS },
+  ...(props.widget && !props.reads ? [] : [{ id: "details", label: PANEL_DETAILS }]),
   { id: "remove", label: PANEL_REMOVE, danger: true, separated: true },
 ])
 const ITEM_IDS = ["refresh", "duplicate", "details", "remove"] as const
@@ -29,6 +30,7 @@ function select(id: string) {
 
 <template>
   <BaseButton v-if="!atHome && !homeInMenu" variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="panel-put-on-home" @click="emit('put-on-home')">{{ PANEL_PUT_ON_HOME }}</BaseButton>
-  <RouterLink :to="toPanelBuilder(panelId)" class="inline-flex min-h-8 items-center rounded-[var(--radius-sm)] px-2 text-[length:var(--text-small)] text-accent-info-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11" data-test="panel-edit">{{ PANEL_EDIT }}</RouterLink>
+  <BaseButton v-if="widget" variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="panel-change-widget" @click="emit('change')">{{ WIDGET_CHANGE }}</BaseButton>
+  <RouterLink v-else :to="toPanelBuilder(panelId)" class="inline-flex min-h-8 items-center rounded-[var(--radius-sm)] px-2 text-[length:var(--text-small)] text-accent-info-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11" data-test="panel-edit">{{ PANEL_EDIT }}</RouterLink>
   <OverflowMenu :label="`More for ${title}`" :items="menu" data-test="panel-menu" @select="select" />
 </template>

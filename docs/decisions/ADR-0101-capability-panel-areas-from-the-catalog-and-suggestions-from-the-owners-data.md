@@ -55,3 +55,13 @@ is described in the plan [feature-builder-discoverability.md](../PLANS/cross-cut
 
 ## Amendment 2026-12-12
 Built and merged long ago, so accepted. Two additions that keep the rule "minimal until asked": the **sheet** (never the home, whose 1280x720 fit has broken three times) gets a second quiet line, "N need you · Show", the same pattern as "worth a look", listing the lines that wait on the owner with their fix links; and an `asked` entry whose refused tool has a place to be turned on carries `fix_to`. The panel still grants nothing: every fix is a link to the screen where the owner decides.
+
+## Amendment 2026-12-22
+The owner asked for examples of what there is to play with, and found the panel "too crowded": every area was a closed line, and an example was two presses away behind a name. This replaces Decision 7.
+
+- **It opens on ideas.** The panel carries `ideas`: six groups by purpose (make something, dashboard, be told, have it done, check, look up), each idea a short title on a sentence that a *ready* line already offers
+  (`capabilities/ideas.go`). So an idea is never something this install cannot do, there is one copy of each sentence, and a group with nothing is left out.
+- **The home shows six ideas** (the first of each group, then the second), as plain text with no boxes, and "See everything I can do". A phone's home keeps its one button.
+- **The sheet shows one section at a time:** Ideas, each area, and *To set up* (the lines that wait on the owner, and what was asked for and refused). The sections are a list at the side on a desktop and one scrolling row on a phone.
+  Search goes over the ideas and every area at once, each word in any order.
+- Still no cards, chips or pills, which the owner rejected on 2026-12-03.

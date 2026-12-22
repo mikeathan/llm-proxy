@@ -1,17 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 
-// Scripts: the rows on Agents · Tools · Panels (switch off, rename, change, remove) and the build card's choice between adding a new script and
+// Scripts: the rows on Agents · Tools · Scripts (select, switch off, rename, change, remove) and the build card's choice between adding a new script and
 // replacing a saved one. Nothing scrolls sideways at either width; on a phone each control is a 44 px target. The data is invented; the shape is the server's.
 const script = (id: string, title: string, over: Record<string, unknown> = {}) => ({
   id, title, request: 'the 5 largest items by size in the storage read, as a table with name and size', source: 'hollyar', read: 'storage', code: 'print(1)', tool: `script_${id}`, last_run: '2026-12-20T09:00:00Z', ...over,
 })
-const SCRIPTS = { enabled: true, max: 12, scripts: [script('largest', 'Largest items'), script('old_total', 'A script with a rather long title that has to wrap on a phone', { off: true }), script('plex', 'Plex plays', { source: 'plex', gone: true })] }
+const SCRIPTS = { enabled: true, max: 12, scripts: [script('largest', 'Largest items', { saved_at: '2026-12-21T09:00:00Z' }), script('old_total', 'A script with a rather long title that has to wrap on a phone', { off: true, saved_at: '2026-12-20T09:00:00Z' }), script('plex', 'Plex plays', { source: 'plex', gone: true })] }
 const NO_PANELS = { enabled: true, panels: [], tools: [] }
 
 test('the Scripts rows hold every action inside the screen, each a touch target on a phone', async ({ page }, info) => {
   await mockAdminApi(page, { answers: { '/mcp/servers': { enabled: true, servers: [] }, '/sources': { enabled: true, sources: [] }, '/panels': NO_PANELS, '/scripts': SCRIPTS } })
-  await page.goto('agents/tools?section=panels')
+  await page.goto('agents/tools?section=scripts')
   const rows = page.locator('[data-test="saved-script-row"]')
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(1).locator('[data-test="saved-script-off"]')).toHaveText('Switched off')
@@ -35,6 +35,12 @@ test('the Scripts rows hold every action inside the screen, each a touch target 
   await expect(rows.first().locator('[data-test="saved-script-title-input"]')).toBeVisible()
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'scripts-rows', true)
+  await page.locator('[data-test="saved-scripts-all"]').check()
+  const removeAll = page.locator('[data-test="saved-scripts-remove-selected"]')
+  await expect(removeAll).toHaveText('Remove 3')
+  if (info.project.name === 'mobile') await expectTapArea(removeAll)
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'scripts-selected', true)
 })
 
 const WORKSPACE = 'workspace-1'

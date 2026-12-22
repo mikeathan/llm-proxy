@@ -333,7 +333,6 @@ const runKey = (run: AutomationRun) => run.id;
           :thinking="thinking"
           :live-reasoning="liveReasoning"
           :paused="paused"
-          :workspace-id="automation.workspace"
           :turns-collapsed="insetCollapsed"
           :expanded-segments="expandedSegments"
           :is-inset-collapsed="isInsetCollapsed"

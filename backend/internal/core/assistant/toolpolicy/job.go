@@ -39,7 +39,7 @@ const (
 // the job's focus.
 var buildFamily = []string{
 	stacksdk.ProposePanelTool, stacksdk.ProposeBoardTool, stacksdk.ProposeScriptTool, stacksdk.ProposeMCPReadTool,
-	stacksdk.ProposeSourceTool, stacksdk.ProposeWatchTool,
+	stacksdk.ProposeSourceTool, stacksdk.ProposeWatchTool, stacksdk.ProposeWidgetTool,
 }
 
 // followsJob is the drafting tools a job usually follows with, beside the capabilities menu: tier 1. The create job is about any of the owner's
@@ -116,7 +116,7 @@ func JobOfTool(tool string) Job {
 		return JobScript
 	case stacksdk.ProposePanelTool:
 		return JobPanel
-	case stacksdk.ProposeBoardTool, stacksdk.ProposeMCPReadTool, stacksdk.ProposeSourceTool, stacksdk.ProposeWatchTool:
+	case stacksdk.ProposeBoardTool, stacksdk.ProposeMCPReadTool, stacksdk.ProposeSourceTool, stacksdk.ProposeWatchTool, stacksdk.ProposeWidgetTool:
 		return JobCreate
 	}
 	return ""

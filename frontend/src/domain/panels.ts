@@ -16,7 +16,8 @@ const WIDE_KINDS: readonly PieceKind[] = ['list', 'table', 'chart']
  * The width a panel's card starts at, from what it shows, so a single reading is not lost in a half-row card. Its buttons count as one
  * more reading. The owner's own width (Edit) is never changed by this: it only picks the width a card is placed at.
  */
-export function panelCardCols(panel: Pick<PanelDef, 'pieces' | 'actions'>): DashboardCols {
+export function panelCardCols(panel: Pick<PanelDef, 'pieces' | 'actions' | 'widget'>): DashboardCols {
+  if (panel.widget) return PANEL_CARD_COLS.wide
   const wide = panel.pieces.filter((p) => WIDE_KINDS.includes(p.kind))
   if (wide.some((p) => p.kind === 'table' && (p.columns?.length ?? 0) > PANEL_NARROW_TABLE_COLUMNS)) return PANEL_CARD_COLS.wideTable
   if (wide.length) return PANEL_CARD_COLS.wide
@@ -26,12 +27,13 @@ export function panelCardCols(panel: Pick<PanelDef, 'pieces' | 'actions'>): Dash
   return readings <= PANEL_FEW_READINGS ? PANEL_CARD_COLS.few : PANEL_CARD_COLS.many
 }
 
-const KINDS: readonly PieceKind[] = ['number', 'status', 'text', 'list', 'table', 'chart']
+const KINDS: readonly PieceKind[] = ['number', 'status', 'text', 'list', 'table', 'chart', 'image']
 const isText = (v: unknown): v is string => typeof v === 'string'
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const optText = (v: unknown) => v === undefined || isText(v)
 
-function isPiece(p: unknown): p is PanelPiece {
+/** A piece as a stored or offered card carries it. */
+export function isPiece(p: unknown): p is PanelPiece {
   return isRecord(p) && KINDS.includes(p.kind as PieceKind) && isText(p.title) && isText(p.tool)
     && (p.args === undefined || isRecord(p.args))
     && optText(p.path) && optText(p.unit) && optText(p.label) && optText(p.value) && optText(p.x) && optText(p.time)

@@ -43,7 +43,7 @@ const (
 	MaxPanels     = 24
 	MaxPieces     = 8
 	MaxIDLen      = 34 // the card id is "panel-" + id, at most the dashboard's 40
-	maxTitleLen   = 60
+	MaxTitleLen   = 60
 	maxArgsBytes  = 4096
 	maxColumns    = 8
 	maxGood       = 8
@@ -66,6 +66,11 @@ const (
 var ErrInvalid = errors.New("the panel is not valid")
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// WidgetIDLen is the length of a widget's id: the start of the SHA-256 of its code, in hex.
+const WidgetIDLen = 32
+
+var widgetIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // Column is one column of a table: its heading, where its cell is in a row, and its unit.
 type Column struct {
@@ -112,6 +117,9 @@ type Panel struct {
 	Manual  bool     `json:"manual,omitempty"`
 	Pieces  []Piece  `json:"pieces"`
 	Actions []Action `json:"actions,omitempty"`
+	// Widget is the id of the code this panel runs instead of drawing pieces (ADR-0159). Its pieces, if any, are the readings the page hands that code
+	// (ADR-0160), each by its title. It has no buttons.
+	Widget string `json:"widget,omitempty"`
 }
 
 func invalid(format string, a ...any) error {
@@ -163,6 +171,10 @@ func (p Panel) Normalize() Panel {
 		pieces[i] = pc
 	}
 	p.Pieces = pieces
+	p.Widget = strings.TrimSpace(p.Widget)
+	if p.Widget != "" && len(p.Pieces) == 0 {
+		p.Manual = true // there is nothing to read again
+	}
 	if len(p.Actions) > 0 {
 		actions := make([]Action, len(p.Actions))
 		for i, a := range p.Actions {
@@ -186,11 +198,14 @@ func (p Panel) Validate(offered func(tool string) bool) error {
 	if len(p.ID) > MaxIDLen || !idPattern.MatchString(p.ID) {
 		return invalid("the id must be lower-case letters, digits and hyphens, at most %d characters", MaxIDLen)
 	}
-	if n := utf8.RuneCountInString(p.Title); n == 0 || n > maxTitleLen {
-		return invalid("the title must be 1 to %d characters", maxTitleLen)
+	if n := utf8.RuneCountInString(p.Title); n == 0 || n > MaxTitleLen {
+		return invalid("the title must be 1 to %d characters", MaxTitleLen)
 	}
 	if p.Every < MinEvery || p.Every > MaxEvery {
 		return invalid("the refresh period must be from %d seconds to a day", MinEvery)
+	}
+	if p.Widget != "" {
+		return p.validateWidget(offered)
 	}
 	if len(p.Pieces) == 0 || len(p.Pieces) > MaxPieces {
 		return invalid("a panel has 1 to %d pieces", MaxPieces)
@@ -201,6 +216,31 @@ func (p Panel) Validate(offered func(tool string) bool) error {
 		}
 	}
 	return p.validateActions()
+}
+
+// validateWidget holds a widget to its code and, when it is given readings, each of them to what a piece must be. The code finds a reading by its title, so
+// no two may share one.
+func (p Panel) validateWidget(offered func(tool string) bool) error {
+	if !widgetIDPattern.MatchString(p.Widget) {
+		return invalid("that is not a widget's id")
+	}
+	if len(p.Actions) > 0 {
+		return invalid("a widget has no buttons of its own")
+	}
+	if len(p.Pieces) > MaxPieces {
+		return invalid("a widget is given at most %d readings", MaxPieces)
+	}
+	titles := map[string]bool{}
+	for i, pc := range p.Pieces {
+		if err := pc.validate(offered); err != nil {
+			return fmt.Errorf("%w (reading %d)", err, i+1)
+		}
+		if titles[pc.Title] {
+			return invalid("two readings are called %q: give each its own title", cut(pc.Title, MaxTitleLen))
+		}
+		titles[pc.Title] = true
+	}
+	return nil
 }
 
 // validateActions holds the buttons to their shape; CheckActionTools says whether each one's tool may act.
@@ -251,8 +291,8 @@ func validArgs(args json.RawMessage) error {
 }
 
 func (pc Piece) validate(offered func(string) bool) error {
-	if n := utf8.RuneCountInString(pc.Title); n == 0 || n > maxTitleLen {
-		return invalid("a piece needs a title of 1 to %d characters", maxTitleLen)
+	if n := utf8.RuneCountInString(pc.Title); n == 0 || n > MaxTitleLen {
+		return invalid("a piece needs a title of 1 to %d characters", MaxTitleLen)
 	}
 	if pc.Tool == "" || !offered(pc.Tool) {
 		return invalid("%q is not a tool a panel can read; it must be a tool of an MCP server or an HTTP source that is offered now", cut(pc.Tool, 80))
@@ -310,8 +350,8 @@ func (pc Piece) tablePaths(paths []string) ([]string, error) {
 		return nil, invalid("a table has 1 to %d columns", maxColumns)
 	}
 	for _, c := range pc.Columns {
-		if c.Label == "" || utf8.RuneCountInString(c.Label) > maxTitleLen {
-			return nil, invalid("a column needs a heading of 1 to %d characters", maxTitleLen)
+		if c.Label == "" || utf8.RuneCountInString(c.Label) > MaxTitleLen {
+			return nil, invalid("a column needs a heading of 1 to %d characters", MaxTitleLen)
 		}
 		paths = append(paths, c.Path)
 	}
@@ -337,10 +377,12 @@ type Point struct {
 
 // PieceView is what the screen draws for one piece. Every value is plain text or a number: nothing from a tool reaches the page as markup.
 type PieceView struct {
-	Kind    Kind       `json:"kind"`
-	Title   string     `json:"title"`
-	Value   string     `json:"value,omitempty"`
-	Number  *float64   `json:"number,omitempty"`
+	Kind   Kind     `json:"kind"`
+	Title  string   `json:"title"`
+	Value  string   `json:"value,omitempty"`
+	Number *float64 `json:"number,omitempty"`
+	// Raw is the number behind a Value written as a duration or a size, in the service's own unit: a widget draws a bar from it, a card shows Value.
+	Raw     *float64   `json:"raw,omitempty"`
 	Unit    string     `json:"unit,omitempty"`
 	OK      *bool      `json:"ok,omitempty"`
 	Items   []Item     `json:"items,omitempty"`
@@ -377,6 +419,8 @@ type View struct {
 	Pieces    []PieceView `json:"pieces"`
 	// Actions are the panel's buttons with their exact calls, so the card's confirmation shows what a press runs.
 	Actions []Action `json:"actions,omitempty"`
+	// Widget is the id of the code to run instead of drawing the pieces, which are then the readings it is given.
+	Widget string `json:"widget,omitempty"`
 }
 
 // KeepReadings returns the view with each piece whose answer had nothing at its path replaced by the same piece's last good reading from prev, noting why it
@@ -447,7 +491,7 @@ func Resolve(ctx context.Context, p Panel, call Caller, now time.Time) View {
 func resolve(ctx context.Context, p Panel, call Caller, now time.Time) (View, []answer) {
 	answers := map[string]answer{}
 	each := make([]answer, 0, len(p.Pieces))
-	view := View{ID: p.ID, Title: p.Title, Every: p.Every, Manual: p.Manual, FetchedAt: now, Pieces: make([]PieceView, 0, len(p.Pieces)), Actions: p.Actions}
+	view := View{ID: p.ID, Title: p.Title, Every: p.Every, Manual: p.Manual, FetchedAt: now, Pieces: make([]PieceView, 0, len(p.Pieces)), Actions: p.Actions, Widget: p.Widget}
 	for _, pc := range p.Pieces {
 		key := pc.Tool + "\x00" + string(pc.Args)
 		a, ok := answers[key]
@@ -618,7 +662,7 @@ func drawNumber(v *PieceView, got any, unit string) {
 	}
 	if n, ok := number(got); ok {
 		if text, known := units.Format(n, unit); known {
-			v.Value, v.Unit = text, ""
+			v.Value, v.Unit, v.Raw = text, "", &n
 			return
 		}
 		v.Number = &n

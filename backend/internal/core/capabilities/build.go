@@ -27,12 +27,13 @@ type buildExample struct {
 }
 
 var automationExamples = []buildExample{
-	{models.ToolNetworkScan, "Scan my network every night at 2"},
-	{models.ToolNetworkFindings, "Every morning at 8, tell me what the last network audit found"},
+	{models.ToolNetworkScan, sayAutoScan},
+	{models.ToolNetworkFindings, sayAutoFindings},
+	{models.ToolWeather, sayAutoWeather},
 }
 
 func buildArea(f Facts) Area {
-	items := []Item{automationItem(f), panelItem(f), boardItem(f), watchItem(f), scriptItem(f), sourceItem(f)}
+	items := []Item{automationItem(f), panelItem(f), boardItem(f), widgetItem(f), watchItem(f), scriptItem(f), sourceItem(f)}
 	return Area{ID: AreaBuild, Title: "Build with the assistant", Summary: "drafts you check before anything is saved", Items: items}
 }
 
@@ -69,7 +70,7 @@ func panelItem(f Facts) Item {
 			break
 		}
 		if sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
-			it.More = append(it.More, Hint{Say: "Make a dashboard panel from " + sv.Name})
+			it.More = append(it.More, Hint{Say: sayPanelFrom + sv.Name})
 		}
 	}
 	return it
@@ -83,7 +84,20 @@ func boardItem(f Facts) Item {
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Make a board with "
-	it.More = []Hint{{Say: "Make a board for my home network with its numbers in two columns"}}
+	it.More = []Hint{{Say: sayBoardNetwork}}
+	return it
+}
+
+// widgetItem is "Make a widget": something to use on the dashboard, a calculator or a game, built by the core and tried on its card (propose_widget,
+// ADR-0159).
+func widgetItem(f Facts) Item {
+	it := Item{Label: "Make a widget", Tool: stacksdk.ProposeWidgetTool}
+	if !f.Visible[stacksdk.ProposeWidgetTool] {
+		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Switch panels on under Agents, Tools, Panels. The assistant model builds widgets, so one must be set under Models.", FixToAgentTools
+		return it
+	}
+	it.Status, it.Try, it.Note = StatusReady, "Build a widget: ", "Runs in a closed frame: no internet, and only the readings you approve. Takes a few minutes; try it on its card before you add it."
+	it.More = []Hint{{Say: sayWidgetGauge}, {Say: sayWidgetCalc}, {Say: sayWidgetTimer}, {Say: sayWidgetSnake}, {Say: sayWidgetBill}, {Say: sayWidgetConvert}, {Say: sayWidgetGlobe}}
 	return it
 }
 
@@ -95,7 +109,7 @@ func watchItem(f Facts) Item {
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Tell me when "
-	it.More = []Hint{{Say: "Tell me when the disk is over 80%"}, {Say: "Tell me when memory is over 90%"}}
+	it.More = []Hint{{Say: sayWatchDisk}, {Say: sayWatchMemory}}
 	return it
 }
 
@@ -242,7 +256,7 @@ func scriptItem(f Facts) Item {
 		}
 		return it
 	}
-	it.Status, it.Try = StatusReady, "Build a script that "
+	it.Status, it.Try = StatusReady, sayScriptThat
 	says := scriptSayings(f)
 	name := "my source"
 	for _, sv := range f.Services {

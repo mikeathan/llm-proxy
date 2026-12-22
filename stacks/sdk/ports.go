@@ -920,10 +920,24 @@ type Script interface {
 // MaxScriptRequestRunes is the longest request a build takes.
 const MaxScriptRequestRunes = 600
 
+// What a build writes (ScriptBuildRequest.Kind): a script over a source's answer, or a widget for a dashboard card (ADR-0159), which is written from the
+// request alone and runs only in the core's widget frame in the owner's browser. The core never runs it.
+const (
+	BuildScript = ""
+	BuildWidget = "widget"
+)
+
+// MaxWidgetCodeBytes bounds a widget: its markup, style and script together.
+const MaxWidgetCodeBytes = 48 << 10
+
 // ScriptBuildRequest is what a stack may ask of a build: what the owner wants, in their words, and the source's answer to shape it on.
 type ScriptBuildRequest struct {
-	Request string          `json:"request"`
-	Input   json.RawMessage `json:"input"`
+	// Kind is BuildScript or BuildWidget. A widget takes only Request, Previous and Readings; Input, Hint and Fields with it are CodeInvalid.
+	Kind string `json:"kind,omitempty"`
+	// Previous is the code of the widget the request changes, empty for a new one.
+	Previous string          `json:"previous,omitempty"`
+	Request  string          `json:"request"`
+	Input    json.RawMessage `json:"input"`
 	// Hint is a note about the answer: what the owner wrote about the read it comes from (its description and where it picks values), or, for a script
 	// over MCP calls, where each value the request needs is in the joined answers. The core cleans and caps it.
 	Hint string `json:"hint,omitempty"`
@@ -932,7 +946,21 @@ type ScriptBuildRequest struct {
 	// the same call's answer, gets the build's one re-ask. They name places, never values. At most MaxScriptFields, each with at most
 	// MaxScriptFieldPlaces places; more is CodeInvalid.
 	Fields []ScriptField `json:"fields,omitempty"`
+	// Readings are the values a widget will be given (ADR-0160, added 2026-12-22 with the owner's yes): what each is called and its shape, so the builder
+	// can draw it, never a value. At most MaxWidgetReadings; more, or any with a script, is CodeInvalid.
+	Readings []WidgetReading `json:"readings,omitempty"`
 }
+
+// WidgetReading is one value a widget is given, as its builder is told of it: a panel piece's title and kind, its unit, and a table's headings.
+type WidgetReading struct {
+	Name    string   `json:"name"`
+	Kind    string   `json:"kind"`
+	Unit    string   `json:"unit,omitempty"`
+	Columns []string `json:"columns,omitempty"`
+}
+
+// MaxWidgetReadings bounds ScriptBuildRequest.Readings: as many as a panel has pieces.
+const MaxWidgetReadings = 8
 
 // ScriptField is one value a script is built to read: the label the model gave it and the RFC 6901 JSON Pointers of every place it is read in the
 // build's input (several for a path that fans out over a list).
@@ -950,6 +978,7 @@ const (
 // ScriptBuild is a build as the owner may see it. Code and Result are the builder's own words about the owner's data: show them as text only.
 type ScriptBuild struct {
 	ID             string          `json:"id"`
+	Kind           string          `json:"kind,omitempty"`
 	State          string          `json:"state"` // "waiting" (queued for the model), "building", "ready" or "failed"
 	Failure        string          `json:"failure,omitempty"`
 	Sentence       string          `json:"sentence,omitempty"`
@@ -966,8 +995,9 @@ type ScriptBuild struct {
 	Result         json.RawMessage `json:"result,omitempty"`
 }
 
-// ScriptDraft is a ready build taken for saving: the three things a saved script holds.
+// ScriptDraft is a ready build taken for saving: the three things a saved script holds. A widget has no Paths.
 type ScriptDraft struct {
+	Kind    string          `json:"kind,omitempty"`
 	Request string          `json:"request"`
 	Code    string          `json:"code"`
 	Paths   json.RawMessage `json:"paths"`
@@ -1152,6 +1182,8 @@ const (
 	// ProposeMCPReadTool drafts a saved read of an MCP server set to Allow: one tool with its arguments fixed, which the owner saves with a step-up
 	// (ADR-0154 amended), so a script can be built over it. It saves nothing.
 	ProposeMCPReadTool = "propose_mcp_read"
+	// ProposeWidgetTool starts the build of a widget for a dashboard card (ADR-0159); it takes the owner's words and never code.
+	ProposeWidgetTool = "propose_widget"
 )
 
 // DraftFixRule is the one rule for when the model drafts a fix with a draft tool (ADR-0106): when what the owner saved cannot answer, it drafts in the

@@ -20,7 +20,7 @@ func TestParseJob_KnowsTheThreeJobsAndNothingElse(t *testing.T) {
 
 func TestJobOfTool_AMenuPickNamesItsJob(t *testing.T) {
 	for tool, want := range map[string]Job{
-		"propose_script_source": JobScript, "propose_panel": JobPanel, "propose_board": JobCreate,
+		"propose_script_source": JobScript, "propose_panel": JobPanel, "propose_board": JobCreate, "propose_widget": JobCreate,
 		"propose_source": JobCreate, "propose_watch": JobCreate, "propose_mcp_read": JobCreate, "read_file": "", "": "",
 	} {
 		if got := JobOfTool(tool); got != want {
@@ -46,7 +46,7 @@ func TestJobTier_WhatANeverStubsWhatYieldsAndWhatIsAStub(t *testing.T) {
 	for job, names := range map[Job][]string{
 		JobScript: {"propose_panel", "propose_mcp_read", models.ToolCapabilities},
 		JobPanel:  {"propose_script_source", "propose_mcp_read", models.ToolCapabilities},
-		JobCreate: {"propose_board", "propose_source", "propose_watch", "propose_panel", "propose_script_source", "propose_mcp_read", models.ToolCapabilities},
+		JobCreate: {"propose_board", "propose_source", "propose_watch", "propose_panel", "propose_script_source", "propose_mcp_read", "propose_widget", models.ToolCapabilities},
 	} {
 		for _, name := range names {
 			if got := tier(job, name, named, nil); got != TierYields {

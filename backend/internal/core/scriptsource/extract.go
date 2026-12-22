@@ -128,3 +128,34 @@ func FenceLanguages(text string) string {
 	}
 	return strings.Join(langs, ",")
 }
+
+// ParseMarkupReply is ParseReply for a builder that writes a widget (ADR-0159): the first block marked html, else the first unmarked one that opens like
+// markup, else a whole reply that is markup with no fence around it.
+func ParseMarkupReply(text string) Parsed {
+	if code := markupBlock(answerOf(text)); code != "" {
+		return Parsed{Kind: ReplyCode, Code: code}
+	}
+	if parsed := ParseReply(text); parsed.Kind == ReplyCannot {
+		return parsed
+	}
+	return Parsed{Kind: ReplyMalformed}
+}
+
+func markupBlock(answer string) string {
+	var bare string
+	for _, b := range fencedBlocks(answer) {
+		switch {
+		case b.lang == "html" && strings.TrimSpace(b.body) != "":
+			return b.body
+		case b.lang == "" && bare == "" && opensLikeMarkup(b.body):
+			bare = b.body
+		}
+	}
+	whole := strings.TrimSpace(answer)
+	if bare == "" && !strings.Contains(whole, "```") && opensLikeMarkup(whole) && strings.HasSuffix(whole, ">") {
+		return whole + "\n"
+	}
+	return bare
+}
+
+func opensLikeMarkup(s string) bool { return strings.HasPrefix(strings.TrimSpace(s), "<") }

@@ -3,6 +3,7 @@ import { computed, toRef, watch } from "vue"
 import { useRouter } from "vue-router"
 import BaseButton from "../../common/buttons/BaseButton.vue"
 import PanelPieces from "../../panels/PanelPieces.vue"
+import PieceCalls from "../../panels/PieceCalls.vue"
 import { usePanelDraftActions } from "../../../composables/panels/usePanelDraftActions"
 import { argsText } from "../../../domain/panels"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
@@ -22,7 +23,6 @@ const added = computed(() => state.value === "added" || !!props.card.added)
 watch(added, (now) => { if (now) emit("added") })
 const label = computed(() => (added.value ? (replacing.value ? "Replaced" : "Added") : replacing.value ? "Changed panel · not saved yet" : "Panel draft · not saved yet"))
 const busy = computed(() => state.value === "adding" || state.value === "previewing")
-const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status", text: "Text", list: "List", table: "Table", chart: "Line chart" }
 </script>
 
 <template>
@@ -42,14 +42,7 @@ const KIND_WORDS: Record<string, string> = { number: "Number", status: "Status",
 
     <template v-else>
       <p class="m-0 text-secondary">Once added, it makes these calls on its own while on screen. Nothing is saved until you add it; the assistant cannot add it for you.</p>
-      <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-small)]" data-test="panel-draft-pieces">
-        <li v-for="(p, i) in card.panel.pieces" :key="i" class="flex flex-wrap gap-x-2">
-          <span class="text-primary break-words">{{ p.title }}</span>
-          <span class="text-muted">{{ KIND_WORDS[p.kind] ?? p.kind }} from</span>
-          <span class="font-mono text-secondary break-all">{{ p.tool }}</span>
-          <span v-if="argsText(p.args)" class="w-full font-mono text-muted break-all" data-test="panel-draft-args">with {{ argsText(p.args) }}</span>
-        </li>
-      </ul>
+      <PieceCalls :pieces="card.panel.pieces" data-test="panel-draft-pieces" />
       <template v-if="card.panel.actions?.length">
         <p class="m-0 text-secondary">{{ PANEL_DRAFT_ACTIONS }}</p>
         <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-small)]" data-test="panel-draft-actions">

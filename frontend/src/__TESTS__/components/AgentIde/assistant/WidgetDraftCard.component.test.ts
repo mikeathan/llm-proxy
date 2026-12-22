@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import WidgetDraftCard from '../../../../components/AgentIde/assistant/WidgetDraftCard.vue'
+import { HttpError } from '../../../../services/httpClient'
+import { useAgentsRefresh } from '../../../../composables/agents/useAgentsRefresh'
+import { isBuilding } from '../../../../utils/assistant/buildingSessions'
+import type { WidgetDraftCard as Card } from '../../../../types/widgets'
+
+const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn() }))
+vi.mock('../../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
+const widgets = vi.hoisted(() => ({ code: vi.fn(), save: vi.fn(), saveWithReadings: vi.fn() }))
+vi.mock('../../../../services/agents/widgetsService', () => ({ WidgetsService: widgets }))
+const panels = vi.hoisted(() => ({ preview: vi.fn() }))
+vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: panels }))
+const place = vi.hoisted(() => vi.fn())
+vi.mock('../../../../composables/panels/usePanelDraftActions', () => ({ placeOnHome: place }))
+const readPanels = vi.hoisted(() => vi.fn())
+vi.mock('../../../../composables/panels/usePanelCards', () => ({ usePanelCards: () => ({ load: readPanels }) }))
+const push = vi.hoisted(() => vi.fn())
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+
+const card = (over: Partial<Card> = {}): Card => ({ key: 'a|ws|b1', conversationId: 'a', workspace_id: 'ws', build: 'b1', title: 'Calculator', request: 'a calculator', ...over })
+const ready = { id: 'b1', kind: 'widget', state: 'ready', request: 'a calculator', elapsed_seconds: 60, code: '<script>1</script>' }
+const panel = { id: 'calculator', title: 'Calculator', widget: 'ab', pieces: [] }
+const missing = () => new HttpError('no such build', '', 404)
+
+async function mountCard(c: Card = card()) {
+  const w = mount(WidgetDraftCard, { props: { card: c }, global: { stubs: { Icon: true, WidgetFrame: { props: ['code', 'readings'], template: '<i data-test="frame" :data-readings="JSON.stringify(readings)">{{ code }}</i>' } } } })
+  await flushPromises()
+  return w
+}
+
+describe('WidgetDraftCard', () => {
+  beforeEach(() => { vi.resetAllMocks(); place.mockResolvedValue(undefined); vi.useFakeTimers() })
+  afterEach(() => vi.useRealTimers())
+
+  it('follows the build, marks its chat as building, and stops asking when it is ready', async () => {
+    scripts.build.mockResolvedValueOnce({ id: 'b1', state: 'building', stage: 'writing', request: 'x', elapsed_seconds: 65 }).mockResolvedValue(ready)
+    const w = await mountCard()
+    expect(w.get('[data-test="widget-draft-progress"]').text()).toContain('The model is writing it · 1:05')
+    expect(isBuilding('a')).toBe(true)
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(w.get('[data-test="frame"]').text()).toBe('<script>1</script>')
+    expect(isBuilding('a')).toBe(false)
+    const asked = scripts.build.mock.calls.length
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(scripts.build).toHaveBeenCalledTimes(asked)
+  })
+
+  it('leaves no timer behind when it goes away', async () => {
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'building', request: 'x', elapsed_seconds: 1 })
+    const w = await mountCard()
+    w.unmount()
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(scripts.build).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds the widget by its build, never its code, and puts it on Home', async () => {
+    scripts.build.mockResolvedValue(ready)
+    widgets.save.mockResolvedValue(panel)
+    const w = await mountCard()
+    await w.get('[data-test="widget-draft-title"]').setValue(' Sums ')
+    await w.get('[data-test="widget-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(widgets.save).toHaveBeenCalledWith({ build: 'b1', title: 'Sums' })
+    expect(place).toHaveBeenCalledWith(panel)
+    expect(w.emitted('added')).toHaveLength(1)
+    expect(w.find('[data-test="widget-draft-open"]').exists()).toBe(true)
+  })
+
+  it('replaces a saved widget in its place, without a second card, and has open boards and lists read it again', async () => {
+    const before = useAgentsRefresh().tick.value
+    scripts.build.mockResolvedValue(ready)
+    widgets.save.mockResolvedValue(panel)
+    const w = await mountCard(card({ replaces: 'calculator', replaces_title: 'My calculator' }))
+    expect(w.get('[data-test="widget-draft-add"]').text()).toBe('Replace “My calculator”')
+    await w.get('[data-test="widget-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(widgets.save).toHaveBeenCalledWith({ build: 'b1', title: 'Calculator', replaces: 'calculator' })
+    expect(place).not.toHaveBeenCalled()
+    expect(readPanels).toHaveBeenCalledTimes(1)
+    expect(useAgentsRefresh().tick.value).toBe(before + 1)
+  })
+
+  it('says why a widget was not saved and keeps the button', async () => {
+    scripts.build.mockResolvedValue(ready)
+    widgets.save.mockRejectedValue(new Error('there are already 40 panels'))
+    const w = await mountCard()
+    await w.get('[data-test="widget-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="widget-draft-error"]').text()).toContain('already 40 panels')
+    expect(w.emitted('added')).toBeUndefined()
+    expect(w.find('[data-test="widget-draft-add"]').exists()).toBe(true)
+  })
+
+  it('says a saved widget that could not be placed is still saved', async () => {
+    scripts.build.mockResolvedValue(ready)
+    widgets.save.mockResolvedValue(panel)
+    place.mockRejectedValue(new Error('x'))
+    const w = await mountCard()
+    await w.get('[data-test="widget-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(w.emitted('added')).toHaveLength(1)
+    expect(w.get('[data-test="widget-draft-error"]').text()).toContain('The widget is saved')
+  })
+
+  it('shows a failure as text, a build that is gone, and an added card without asking the server', async () => {
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'failed', sentence: 'It could not be built.', reason: '<b>no</b>', request: 'x', elapsed_seconds: 5 })
+    const failed = await mountCard()
+    expect(failed.text()).toContain('It could not be built.')
+    expect(failed.text()).toContain('<b>no</b>')
+    scripts.build.mockRejectedValue(missing())
+    expect((await mountCard()).find('[data-test="widget-draft-gone"]').exists()).toBe(true)
+    scripts.build.mockClear()
+    expect((await mountCard(card({ added: true }))).find('[data-test="widget-draft-added"]').exists()).toBe(true)
+    expect(scripts.build).not.toHaveBeenCalled()
+  })
+
+  const readings = [{ kind: 'number' as const, title: 'Total', tool: 'source__router', args: { read: 'summary' }, path: 'values[0].value' }]
+  it('lists the exact calls of its readings, tries them only when asked, and saves them with the passphrase', async () => {
+    scripts.build.mockResolvedValue(ready)
+    widgets.saveWithReadings.mockResolvedValue(panel)
+    panels.preview.mockResolvedValue({ pieces: [{ kind: 'number', title: 'Total', number: 7 }] })
+    const w = await mountCard(card({ readings, every: 120 }))
+    const calls = w.get('[data-test="widget-draft-readings"]').text()
+    expect(calls).toContain('source__router')
+    expect(calls).toContain('"read":"summary"')
+    expect(panels.preview).not.toHaveBeenCalled()
+    expect(w.get('[data-test="frame"]').attributes('data-readings')).not.toContain('"number":7')
+    await w.get('[data-test="widget-draft-read"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="frame"]').attributes('data-readings')).toContain('"number":7')
+    await w.get('[data-test="widget-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(widgets.saveWithReadings).toHaveBeenCalledWith({ build: 'b1', title: 'Calculator', readings, every: 120 })
+    expect(widgets.save).not.toHaveBeenCalled()
+  })
+
+  it('takes the readings away from a widget with the passphrase too', async () => {
+    scripts.build.mockResolvedValue(ready)
+    widgets.saveWithReadings.mockResolvedValue(panel)
+    const w = await mountCard(card({ replaces: 'gauge', replaces_title: 'Gauge', replaces_reads: true }))
+    await w.get('[data-test="widget-draft-add"]').trigger('click')
+    await flushPromises()
+    expect(widgets.saveWithReadings).toHaveBeenCalledWith({ build: 'b1', title: 'Calculator', replaces: 'gauge', readings: [] })
+  })
+})

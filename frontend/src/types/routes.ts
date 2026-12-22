@@ -97,8 +97,8 @@ export const MODELS_PROVIDERS_SEGMENT = 'providers'
 export const AGENTS_TABS = ['tools', 'modules'] as const
 export type AgentsTab = (typeof AGENTS_TABS)[number]
 
-/** The parts of Agents · Tools, one at a time: the MCP servers, the HTTP sources and the dashboard panels made from them. */
-export const AGENTS_TOOLS_SECTIONS = ['servers', 'sources', 'panels'] as const
+/** The parts of Agents · Tools, one at a time: the MCP servers, the HTTP sources, the scripts that compute over both, and the dashboard panels. */
+export const AGENTS_TOOLS_SECTIONS = ['servers', 'sources', 'scripts', 'panels'] as const
 export type AgentsToolsSection = (typeof AGENTS_TOOLS_SECTIONS)[number]
 
 // The tabs of the Radio page, addressable at /radio/:tab. Listening is the page without a tab.

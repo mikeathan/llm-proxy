@@ -28,7 +28,7 @@ const (
 	ScriptToolPrefix = "script_"
 	// ScriptCardKind is the kind of the chat card a started build becomes.
 	ScriptCardKind = "script_draft"
-	// RouteScripts lists (GET), saves a ready build (POST) and removes (DELETE, the id in the query) a script.
+	// RouteScripts lists (GET), saves a ready build (POST) and removes (DELETE, the id in the query, repeated for several) scripts.
 	RouteScripts = "/admin/api/scripts"
 	// RouteScriptsBuild reads a build by the id in the query; RouteScriptsBuildCancel stops it (the id in the body).
 	RouteScriptsBuild       = "/admin/api/scripts/build"
@@ -65,6 +65,9 @@ type savedScript struct {
 	Off bool `json:"off,omitempty"`
 	// Calls are the MCP tool calls of a script of kind mcp-calls (ADR-0156), their arguments fixed by the owner's step-up save.
 	Calls []scriptCall `json:"calls,omitempty"`
+	// SavedAt is when this code was saved (a new script, or a build put in place of one), RFC 3339 in UTC; empty for a script saved before dates were
+	// kept. It is text, not a time, so a script without one reads and compares exactly as the change ledger kept it.
+	SavedAt string `json:"saved_at,omitempty"`
 }
 
 // SourceMCP is the source kind of a script over a saved read of an MCP server (ADR-0154).
@@ -84,7 +87,7 @@ func (sc savedScript) only() string {
 }
 
 func viewOfScript(sc savedScript) scriptView {
-	return scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, SourceKind: sc.SourceKind, Read: sc.Read, Code: sc.Code, Tool: sc.toolName(), Off: sc.Off, Calls: sc.Calls}
+	return scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, SourceKind: sc.SourceKind, Read: sc.Read, Code: sc.Code, Tool: sc.toolName(), Off: sc.Off, Calls: sc.Calls, SavedAt: sc.SavedAt}
 }
 
 func (sc savedScript) toolName() string { return ScriptToolPrefix + sc.ID }
@@ -93,7 +96,7 @@ const (
 	rebuildAdvice = " Ask the assistant to rebuild this script."
 	scriptsOff    = "scripts are not available on this computer"
 	noBuild       = "this build is no longer kept: ask again"
-	scriptIsOff   = "this script is switched off: switch it on in Panels"
+	scriptIsOff   = "this script is switched off: switch it on under Agents, Tools, Scripts"
 )
 
 const proposeScriptDescription = "Build a script that computes from JSON answers (sum, percent change, join, convert units, rank, group) so a panel can show a number, status, text, list, table or chart. " +
@@ -508,7 +511,7 @@ func buildStartedText(set settings) string {
 				unused++
 			}
 		}
-		text += fmt.Sprintf(" The owner has %d saved scripts, the most that are kept (%d of them on no panel; all are listed under Agents, Tools, Panels), so the card will offer only to replace one of them.", len(set.Scripts), unused)
+		text += fmt.Sprintf(" The owner has %d saved scripts, the most that are kept (%d of them on no panel; all are listed under Agents, Tools, Scripts), so the card will offer only to replace one of them.", len(set.Scripts), unused)
 	}
 	return text
 }
@@ -607,6 +610,8 @@ type scriptView struct {
 	// LastRun is when it last ran since the stack started; Problem is the core's sentence for a failed run, empty for a good one.
 	LastRun *time.Time `json:"last_run,omitempty"`
 	Problem string     `json:"problem,omitempty"`
+	// SavedAt is when the code was saved, for the newest-first order of the page; empty for a script saved before dates were kept.
+	SavedAt string `json:"saved_at,omitempty"`
 }
 
 // panelsReading names the saved panels with a piece on the tool.
@@ -694,7 +699,7 @@ type scriptBuildView struct {
 
 // buildPreview draws a ready build's result with the code that drafts and draws its panel; nothing is run or read again.
 func (s *Stack) buildPreview(ctx context.Context, t *toolsState, b stacksdk.ScriptBuild) []panels.PieceView {
-	if b.State != "ready" {
+	if b.State != "ready" || b.Kind != stacksdk.BuildScript {
 		return nil
 	}
 	draft, why := scriptPanel(savedScript{ID: "preview", Title: "Result"}, b.Result)
@@ -750,8 +755,12 @@ func (s *Stack) scriptsSave(ctx context.Context, t *toolsState, req stacksdk.Req
 	return s.saveBuild(ctx, t, b)
 }
 
-// saveBuild stores a ready build as a new script or in place of one (b.Replaces), over the source b names or the calls it carries.
+// saveBuild stores a ready build as a new script or in place of one (b.Replaces), over the source b names or the calls it carries. A widget's build is
+// refused here, before it is taken: its code is never run as a script.
 func (s *Stack) saveBuild(ctx context.Context, t *toolsState, b scriptSave) stacksdk.Response {
+	if v, err := t.host.Script.Build(ctx, b.Build); err == nil && v.Kind != stacksdk.BuildScript {
+		return failure(http.StatusBadRequest, "that build is not a script")
+	}
 	if b.Replaces != "" {
 		return s.scriptsReplace(ctx, t, b)
 	}
@@ -774,7 +783,7 @@ func (s *Stack) saveBuild(ctx context.Context, t *toolsState, b scriptSave) stac
 		return failure(http.StatusInternalServerError, "the script could not be taken")
 	}
 	t.held.drop(b.Build)
-	sc := savedScript{ID: freeScriptID(title, set.Scripts), Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Calls: b.calls}
+	sc := savedScript{ID: freeScriptID(title, set.Scripts), Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Calls: b.calls, SavedAt: s.savedNow()}
 	if err := s.saveScripts(ctx, set, append(slices.Clone(set.Scripts), sc), set.RemovedScripts); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the script: ask for it again")
 	}
@@ -827,7 +836,7 @@ func (s *Stack) scriptsReplace(ctx context.Context, t *toolsState, b scriptSave)
 	}
 	next := slices.Clone(set.Scripts)
 	t.held.drop(b.Build)
-	next[at] = savedScript{ID: old.ID, Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Off: old.Off, Calls: b.calls}
+	next[at] = savedScript{ID: old.ID, Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Off: old.Off, Calls: b.calls, SavedAt: s.savedNow()}
 	if err := s.saveScripts(ctx, set, next, set.RemovedScripts); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the script: ask for it again")
 	}
@@ -861,39 +870,75 @@ func (f fixedAnswer) Call(context.Context, string, json.RawMessage) (stacksdk.To
 	return stacksdk.ToolResult{Text: f.text}, nil
 }
 
+// savedNow is the save date of a script's code.
+func (s *Stack) savedNow() string { return s.now().UTC().Format(time.RFC3339) }
+
+// removedScripts is the answer of a removal: the scripts that went, and the panels that showed nothing else and went with them, so the screen can
+// offer to bring all of it back.
+type removedScripts struct {
+	Scripts []string `json:"scripts"`
+	Panels  []string `json:"panels"`
+}
+
+// scriptsRemove removes the scripts named (the id repeated in the query), in one save. Every id must be saved: a list that names one that is gone is
+// out of date, so nothing is removed and the owner looks again.
 func (s *Stack) scriptsRemove(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
 	query, err := url.ParseQuery(req.Query)
-	id := query.Get("id")
-	if err != nil || id == "" {
+	ids := query["id"]
+	if err != nil || len(ids) == 0 || slices.Contains(ids, "") {
 		return failure(http.StatusBadRequest, "the id of the script to remove is required")
 	}
 	s.mcpMu.Lock()
 	defer s.mcpMu.Unlock()
 	set := s.w.settings(ctx)
-	list := set.Scripts
-	at := slices.IndexFunc(list, func(sc savedScript) bool { return sc.ID == id })
-	if at < 0 {
+	kept, shelf := make([]savedScript, 0, len(set.Scripts)), set.RemovedScripts
+	out := removedScripts{Scripts: []string{}}
+	tools := map[string]bool{}
+	for _, sc := range set.Scripts {
+		if !slices.Contains(ids, sc.ID) {
+			kept = append(kept, sc)
+			continue
+		}
+		shelf = shelve(shelf, sc)
+		tools[sc.toolName()] = true
+		out.Scripts = append(out.Scripts, sc.ID)
+	}
+	if slices.ContainsFunc(ids, func(id string) bool { return !slices.Contains(out.Scripts, id) }) {
 		return failure(http.StatusNotFound, "no script with that id")
 	}
-	if err := s.saveScripts(ctx, set, slices.Delete(slices.Clone(list), at, at+1), shelve(set.RemovedScripts, list[at])); err != nil {
+	if err := s.saveScripts(ctx, set, kept, shelf); err != nil {
 		return failure(http.StatusInternalServerError, "failed to remove the script")
 	}
-	t.scriptRuns.Delete(id)
-	// A panel that read only this script would stay on the dashboard with no data: it goes with the script (kept in the change ledger, so it can
+	for _, id := range out.Scripts {
+		t.scriptRuns.Delete(id)
+	}
+	// A panel that read only these scripts would stay on the dashboard with no data: it goes with them (kept in the change ledger, so it can
 	// be undone). A panel that reads something else keeps that and shows this piece's own problem.
-	tool := list[at].toolName()
-	if kept := withoutPanelsOnlyReading(set.Panels, tool); len(kept) != len(set.Panels) {
-		if err := s.savePanels(ctx, t, kept); err != nil {
+	keptPanels := withoutPanelsOnlyReading(set.Panels, tools)
+	if len(keptPanels) != len(set.Panels) {
+		if err := s.savePanels(ctx, t, keptPanels); err != nil {
 			return failure(http.StatusInternalServerError, "the script was removed but its panels were not: remove them from Panels")
 		}
 	}
-	return stacksdk.Response{Status: http.StatusNoContent}
+	out.Panels = panelsGone(set.Panels, keptPanels)
+	return ok(out)
 }
 
-// withoutPanelsOnlyReading drops the panels whose every piece reads the tool; a panel with a piece of another tool stays.
-func withoutPanelsOnlyReading(list []panels.Panel, tool string) []panels.Panel {
+// panelsGone are the ids of the panels in before that kept does not hold.
+func panelsGone(before, kept []panels.Panel) []string {
+	gone := []string{}
+	for _, p := range before {
+		if !slices.ContainsFunc(kept, func(k panels.Panel) bool { return k.ID == p.ID }) {
+			gone = append(gone, p.ID)
+		}
+	}
+	return gone
+}
+
+// withoutPanelsOnlyReading drops the panels whose every piece reads one of the tools; a panel with a piece of another tool stays.
+func withoutPanelsOnlyReading(list []panels.Panel, tools map[string]bool) []panels.Panel {
 	return slices.DeleteFunc(slices.Clone(list), func(p panels.Panel) bool {
-		return len(p.Pieces) > 0 && !slices.ContainsFunc(p.Pieces, func(pc panels.Piece) bool { return pc.Tool != tool })
+		return len(p.Pieces) > 0 && !slices.ContainsFunc(p.Pieces, func(pc panels.Piece) bool { return !tools[pc.Tool] })
 	})
 }
 

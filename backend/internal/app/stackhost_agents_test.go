@@ -68,8 +68,8 @@ func TestAgentsStack_TheCoreHasWordsForEveryAlertTheStackPublishes(t *testing.T)
 // A file a stack lists in its manifest is the stack's, and two stacks never claim one.
 func TestAgentsStack_NoCoreStoreUsesTheFileItClaimsAndNoOtherStackDoes(t *testing.T) {
 	files := agentsStack().Manifest().Storage
-	if len(files) != 4 || files[0] != "agent-watch.json" || files[1] != "agent-ledger.json" || files[2] != "agent-usage.json" || files[3] != "agent-values.json" {
-		t.Fatalf("the stack claims %v; the record keeps the name it always had, then the change ledger, the usage file and the value watches' state (ADR-0110)", files)
+	if len(files) != 5 || files[4] != "agent-widgets.json" || files[0] != "agent-watch.json" || files[1] != "agent-ledger.json" || files[2] != "agent-usage.json" || files[3] != "agent-values.json" {
+		t.Fatalf("the stack claims %v; the record keeps the name it always had, then the change ledger, the usage file, the value watches' state (ADR-0110) and the widgets' code (ADR-0159)", files)
 	}
 	if _, err := claimedFiles(networkStack().Manifest(), agentsStack().Manifest()); err != nil {
 		t.Error(err)
@@ -103,9 +103,9 @@ func TestAgentsStack_ItsRoutesAreRegisteredAndOnlyTheServerWritesNeedThePassphra
 	}
 	steps := stackStepUpRoutes([]stacksdk.Stack{agentsStack()})
 	for _, rt := range agentsStack().Manifest().Routes {
-		// ADR-0150: an MCP server write, saving or previewing a panel, a panel button press, Undo and the save of a script with MCP calls (ADR-0156); a source, removing a panel, a value watch
+		// ADR-0150: an MCP server write, saving or previewing a panel, a panel button press, Undo the save of a script with MCP calls (ADR-0156) and of a widget with readings (ADR-0160); a source, removing a panel, saving any other widget (ADR-0159), a value watch
 		// and Keep are ordinary writes.
-		wantStep := rt.Method != http.MethodGet && (slices.Contains([]string{"/admin/api/mcp/servers", "/admin/api/mcp/test", "/admin/api/panels/preview", "/admin/api/panels/action", "/admin/api/agents/changes/undo", "/admin/api/scripts/with-calls"}, rt.Path) ||
+		wantStep := rt.Method != http.MethodGet && (slices.Contains([]string{"/admin/api/mcp/servers", "/admin/api/mcp/test", "/admin/api/panels/preview", "/admin/api/panels/action", "/admin/api/agents/changes/undo", "/admin/api/scripts/with-calls", "/admin/api/widgets/readings", "/admin/api/widgets/allow"}, rt.Path) ||
 			(rt.Path == "/admin/api/panels" && rt.Method != http.MethodDelete))
 		if rt.Path == "/admin/api/agent-watch" && wantStep {
 			t.Errorf("reading the record needs no passphrase")
