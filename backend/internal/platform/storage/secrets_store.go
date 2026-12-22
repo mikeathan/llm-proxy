@@ -22,6 +22,7 @@ type SecretStore struct {
 	// pays the cost after a Load or Update invalidates the cache.
 	mu        sync.RWMutex
 	decrypted *models.SecretData
+	readErr   error // why decrypted is empty; nil when the file was read
 }
 
 func NewSecretStore(store *Store[models.EncryptedSecretData], masterKey []byte) *SecretStore {
@@ -37,16 +38,24 @@ func NewSecretStore(store *Store[models.EncryptedSecretData], masterKey []byte) 
 // invalidate drops the cached decrypted view. Safe for concurrent callers.
 func (b *SecretStore) invalidate() {
 	b.mu.Lock()
-	b.decrypted = nil
+	b.decrypted, b.readErr = nil, nil
 	b.mu.Unlock()
 }
 
+// getDecrypted returns the readable view. A file that cannot be read gives an empty one: callers then see "no key", and
+// Status and every write say why.
 func (b *SecretStore) getDecrypted() models.SecretData {
+	data, _ := b.view()
+	return data
+}
+
+// view returns the cached decrypted data and why the file could not be read, decrypting it when the cache is empty.
+func (b *SecretStore) view() (models.SecretData, error) {
 	b.mu.RLock()
 	if b.decrypted != nil {
-		cached := *b.decrypted
+		cached, err := *b.decrypted, b.readErr
 		b.mu.RUnlock()
-		return cached
+		return cached, err
 	}
 	b.mu.RUnlock()
 
@@ -54,87 +63,78 @@ func (b *SecretStore) getDecrypted() models.SecretData {
 	defer b.mu.Unlock()
 	// Double-check after acquiring the write lock.
 	if b.decrypted != nil {
-		return *b.decrypted
+		return *b.decrypted, b.readErr
 	}
 
 	edata := b.store.Get()
-	if edata.Ciphertext == "" {
-		data := models.SecretData{Version: edata.Version, ProviderKeys: make(map[string][]models.SecretEntry)}
-		b.decrypted = &data
-		return data
+	groups, err := b.open(edata)
+	if err != nil {
+		logging.Error("the saved keys cannot be read; they are left as they are", "error", err)
 	}
-
 	if edata.Version > models.SecretVersionCurrent {
-		logging.Warn("secrets.json version is newer than supported; decrypting best-effort",
+		logging.Warn("secrets.json was written by a newer version; it is read but not changed",
 			"version", edata.Version, "supported", models.SecretVersionCurrent)
 	}
-
-	plaintext, err := secretcrypto.DecryptAES(b.masterKey, edata.Ciphertext, edata.Nonce)
-	if err != nil {
-		logging.Warn("failed to decrypt secrets json", "error", err)
-		data := models.SecretData{Version: edata.Version, ProviderKeys: make(map[string][]models.SecretEntry)}
-		b.decrypted = &data
-		return data
-	}
-
-	var data models.SecretData
-	if err := json.Unmarshal(plaintext, &data.ProviderKeys); err != nil {
-		logging.Warn("failed to unmarshal decrypted secrets", "error", err)
-		data = models.SecretData{Version: edata.Version, ProviderKeys: make(map[string][]models.SecretEntry)}
-		b.decrypted = &data
-		return data
-	}
-	data.Version = edata.Version
-	if data.ProviderKeys == nil {
-		data.ProviderKeys = make(map[string][]models.SecretEntry)
-	}
-	b.decrypted = &data
-	return data
+	b.decrypted = &models.SecretData{Version: edata.Version, ProviderKeys: groups}
+	b.readErr = err
+	return *b.decrypted, err
 }
 
-func (b *SecretStore) updateEncrypted(fn func(data *models.SecretData)) error {
-	b.invalidate()
+// open decrypts the file's content. The map is never nil, so a caller that only reads may ignore the error.
+func (b *SecretStore) open(edata models.EncryptedSecretData) (map[string][]models.SecretEntry, error) {
+	groups := make(map[string][]models.SecretEntry)
+	if edata.Ciphertext == "" && edata.Nonce == "" {
+		return groups, nil // a store that has never held a key
+	}
+	plaintext, err := secretcrypto.DecryptAES(b.masterKey, edata.Ciphertext, edata.Nonce)
+	if err != nil {
+		return groups, fmt.Errorf("%w (%v)", models.ErrSecretsUnreadable, err)
+	}
+	var stored map[string][]models.SecretEntry
+	if err := json.Unmarshal(plaintext, &stored); err != nil {
+		// The JSON error can quote the plaintext, so it is not repeated.
+		return groups, fmt.Errorf("%w (its content is not a list of keys)", models.ErrSecretsUnreadable)
+	}
+	if stored != nil {
+		groups = stored
+	}
+	return groups, nil
+}
 
+// updateEncrypted changes the stored keys. It refuses, and changes nothing, when it cannot read what is there or a newer
+// version wrote it: writing would replace every saved key with only the new one. Restoring the right master key or
+// StartAgain are the ways out.
+func (b *SecretStore) updateEncrypted(fn func(data *models.SecretData) error) error {
 	return b.store.Update(func(edata *models.EncryptedSecretData) error {
-		var data models.SecretData
-		// Decrypt existing credentials. A ciphertext that cannot be decrypted
-		// (e.g. the master key was rotated, or the file is corrupt) is treated as
-		// empty rather than aborting the write — we are about to overwrite it
-		// anyway. This mirrors getDecrypted's graceful handling and keeps the
-		// secrets UI usable after a key change / factory reset.
-		if edata.Ciphertext != "" {
-			plaintext, err := secretcrypto.DecryptAES(b.masterKey, edata.Ciphertext, edata.Nonce)
-			if err != nil {
-				logging.Warn("existing secrets ciphertext undecryptable; starting from empty store",
-					"error", err)
-			} else if err := json.Unmarshal(plaintext, &data.ProviderKeys); err != nil {
-				logging.Warn("existing secrets ciphertext unmarshalable; starting from empty store",
-					"error", err)
-			}
+		if edata.Version > models.SecretVersionCurrent {
+			return models.ErrSecretsNewer
 		}
-		if data.ProviderKeys == nil {
-			data.ProviderKeys = make(map[string][]models.SecretEntry)
-		}
-
-		// Apply callback
-		fn(&data)
-
-		// Encrypt back
-		plaintext, err := json.Marshal(data.ProviderKeys)
+		groups, err := b.open(*edata)
 		if err != nil {
-			return fmt.Errorf("failed to marshal updated secrets: %w", err)
+			return err
 		}
-
-		cipher, nonce, err := secretcrypto.EncryptAES(b.masterKey, plaintext)
-		if err != nil {
-			return fmt.Errorf("failed to encrypt updated secrets: %w", err)
+		data := models.SecretData{Version: edata.Version, ProviderKeys: groups}
+		if err := fn(&data); err != nil {
+			return err
 		}
-
-		edata.Version = models.SecretVersionCurrent
-		edata.Ciphertext = cipher
-		edata.Nonce = nonce
-		return nil
+		return b.seal(edata, data.ProviderKeys)
 	})
+}
+
+// seal encrypts groups into edata.
+func (b *SecretStore) seal(edata *models.EncryptedSecretData, groups map[string][]models.SecretEntry) error {
+	plaintext, err := json.Marshal(groups)
+	if err != nil {
+		return fmt.Errorf("failed to marshal updated secrets: %w", err)
+	}
+	cipher, nonce, err := secretcrypto.EncryptAES(b.masterKey, plaintext)
+	if err != nil {
+		return fmt.Errorf("failed to encrypt updated secrets: %w", err)
+	}
+	edata.Version = models.SecretVersionCurrent
+	edata.Ciphertext = cipher
+	edata.Nonce = nonce
+	return nil
 }
 
 func (b *SecretStore) GetProviderKeys(provider string) []models.APIKeyItem {
@@ -155,53 +155,36 @@ func (b *SecretStore) GetProviderKeys(provider string) []models.APIKeyItem {
 	return res
 }
 
+// SetProviderKeys replaces a provider's keys. A masked key stands for the stored key with the same id; one that matches
+// no stored key is refused, because storing the mask would leave a key that can never work. The base URL is stored as
+// sent, so an empty one clears it.
 func (b *SecretStore) SetProviderKeys(provider string, keys []models.APIKeyItem) error {
-	return b.updateEncrypted(func(data *models.SecretData) {
-		// Build lookup from existing keys for this provider
-		type existingInfo struct {
-			key     string
-			baseURL string
+	return b.updateEncrypted(func(data *models.SecretData) error {
+		stored := make(map[string]string)
+		for _, e := range data.ProviderKeys[provider] {
+			stored[e.ID] = e.Key
 		}
-		existingByID := make(map[string]existingInfo)
-		if providerKeys, ok := data.ProviderKeys[provider]; ok {
-			for _, e := range providerKeys {
-				existingByID[e.ID] = existingInfo{key: e.Key, baseURL: e.BaseURL}
-			}
-		}
-
-		newEntries := make([]models.SecretEntry, len(keys))
+		entries := make([]models.SecretEntry, len(keys))
 		for i, k := range keys {
-			keyVal := k.Key
-			baseURL := k.BaseURL
-			if IsMasked(keyVal) {
-				if existing, ok := existingByID[k.ID]; ok {
-					keyVal = existing.key
-				} else {
-					logging.Warn("could not resolve masked key",
-						"id", k.ID, "provider", provider)
+			if IsMasked(k.Key) {
+				real, ok := stored[k.ID]
+				if !ok {
+					return fmt.Errorf("%w: enter the full key for %q", models.ErrMaskedKeyUnknown, k.Name)
 				}
+				k.Key = real
 			}
-			if baseURL == "" {
-				if existing, ok := existingByID[k.ID]; ok {
-					baseURL = existing.baseURL
-				}
-			}
-			newEntries[i] = models.SecretEntry{
-				ID:      k.ID,
-				Name:    k.Name,
-				Key:     keyVal,
-				BaseURL: baseURL,
-			}
+			entries[i] = models.SecretEntry{ID: k.ID, Name: k.Name, Key: k.Key, BaseURL: k.BaseURL}
 		}
-		data.ProviderKeys[provider] = newEntries
+		data.ProviderKeys[provider] = entries
+		return nil
 	})
 }
 
 func (b *SecretStore) DeleteProviderKey(provider, keyID string) error {
-	return b.updateEncrypted(func(data *models.SecretData) {
+	return b.updateEncrypted(func(data *models.SecretData) error {
 		entries, ok := data.ProviderKeys[provider]
 		if !ok {
-			return
+			return nil
 		}
 		filtered := entries[:0]
 		for _, e := range entries {
@@ -210,6 +193,7 @@ func (b *SecretStore) DeleteProviderKey(provider, keyID string) error {
 			}
 		}
 		data.ProviderKeys[provider] = filtered
+		return nil
 	})
 }
 
@@ -252,16 +236,13 @@ func (b *SecretStore) SetSecret(category, provider, value string) error {
 		return fmt.Errorf("refusing to store a masked value as the %s:%s secret: re-enter the full key", category, provider)
 	}
 	key := category + ":" + provider
-	return b.updateEncrypted(func(data *models.SecretData) {
-		if data.ProviderKeys == nil {
-			data.ProviderKeys = make(map[string][]models.SecretEntry)
-		}
+	return b.updateEncrypted(func(data *models.SecretData) error {
 		// Try to update existing
 		for p, entries := range data.ProviderKeys {
 			for i, e := range entries {
 				if e.ID == key {
 					data.ProviderKeys[p][i].Key = value
-					return
+					return nil
 				}
 			}
 		}
@@ -271,6 +252,7 @@ func (b *SecretStore) SetSecret(category, provider, value string) error {
 			Name: key,
 			Key:  value,
 		})
+		return nil
 	})
 }
 
@@ -280,7 +262,7 @@ func (b *SecretStore) SetSecret(category, provider, value string) error {
 // entries that would otherwise mask a later "not configured" state.
 func (b *SecretStore) DeleteSecret(category, provider string) error {
 	key := category + ":" + provider
-	return b.updateEncrypted(func(data *models.SecretData) {
+	return b.updateEncrypted(func(data *models.SecretData) error {
 		for group, entries := range data.ProviderKeys {
 			kept := entries[:0]
 			for _, e := range entries {
@@ -294,6 +276,7 @@ func (b *SecretStore) DeleteSecret(category, provider string) error {
 			}
 			data.ProviderKeys[group] = kept
 		}
+		return nil
 	})
 }
 

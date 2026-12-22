@@ -45,6 +45,12 @@ function state(overrides: Partial<AdminState['config']> = {}, models: string[] =
 }
 
 describe('computeModelBanner', () => {
+  it('puts unreadable saved keys before any model warning', () => {
+    const banner = computeModelBanner({ ...state(), secrets_state: 'unreadable' })
+    expect(banner).toMatchObject({ severity: 'critical', action: { label: 'Fix saved keys' } })
+    expect(computeModelBanner({ ...state({ primary_model: 'a' }, ['a']), secrets_state: 'ok' })).toBeNull()
+  })
+
   it('returns critical when neither primary nor fallback set', () => {
     const b = computeModelBanner(state({}, ['alpha']))
     expect(b?.severity).toBe('critical')

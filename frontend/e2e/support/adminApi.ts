@@ -27,11 +27,14 @@ const STACKS = { stacks: ['network', 'agents', 'radio', 'reminders'].map((id) =>
 // Signed in, so no spec sees the login page or the "sign-in is not set up" banner unless it asks for them.
 const SIGNED_IN = { set_up: true, setup_open: false, authenticated: true, elevated: false, encrypted: true }
 
+const SAVED_KEYS = { state: 'ok', key_source: 'file', stored: [], set_aside: [] }
+
 const DEFAULT_ANSWERS: Record<string, unknown> = {
   '/stacks': STACKS,
   '/mcp/servers': { enabled: true, servers: [] },
   '/netaudit/readiness': READY,
   '/auth/status': SIGNED_IN,
+  '/secrets/status': SAVED_KEYS,
   '/netaudit/devices': DEVICES,
   '/netaudit/presence': PRESENCE,
   '/netaudit/ipv6-discovery': IPV6_DISCOVERY,

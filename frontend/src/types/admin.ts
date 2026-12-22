@@ -1,4 +1,5 @@
 // Global configuration types
+import type { SavedKeysState } from './savedKeys'
 import type { LoopStrategy, Model, AvailableModel, ActiveModel } from './model'
 
 export type ProviderType = 'local' | 'gemini' | 'openai' | 'openrouter' | 'nvidia' | 'opencode-go'
@@ -484,6 +485,8 @@ export interface AdminState {
 	config: GlobalConfig
 	// Why the last local model start failed (the server's own error line), empty once a launch is under way again.
 	model_error?: string
+	// Whether the saved keys can be read (absent from an older server).
+	secrets_state?: SavedKeysState
 }
 
 // Host sandboxing (backend models.HostSandboxingConfig, host-settings GET/PUT).

@@ -124,6 +124,9 @@ func (m *DataManager) FactoryReset() (ResetResult, error) {
 		return res, fmt.Errorf("reload after reset: %w", err)
 	}
 	m.rebuildSecretStore(key)
+	if err := removeSetAside(m.paths.ConfigDir); err != nil {
+		res.Warnings = append(res.Warnings, "An older copy of the saved keys could not be deleted: "+err.Error())
+	}
 
 	logging.Info("factory reset complete",
 		"key_regenerated", res.KeyRegenerated,

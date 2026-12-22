@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -15,6 +16,33 @@ type SecretsHandlers struct {
 
 func NewSecretsHandlers(admin AdminService) *SecretsHandlers {
 	return &SecretsHandlers{admin: admin}
+}
+
+// writeSecretsError answers a refused or failed write. The refusals a person can act on (the saved keys cannot be read,
+// a hidden key that matches none) carry their own sentence; anything else says what failed.
+func writeSecretsError(w http.ResponseWriter, what string, err error) {
+	switch {
+	case errors.Is(err, models.ErrSecretsUnreadable), errors.Is(err, models.ErrSecretsNewer), errors.Is(err, models.ErrSecretsReadable):
+		writeJSONError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, models.ErrMaskedKeyUnknown):
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+	default:
+		writeJSONError(w, http.StatusInternalServerError, what+": "+err.Error())
+	}
+}
+
+// StatusHandler says whether the saved keys can be read and names what is stored, never a value.
+func (h *SecretsHandlers) StatusHandler(w http.ResponseWriter, _ *http.Request) {
+	respondJSON(w, h.admin.Secrets().Status())
+}
+
+// StartAgainHandler sets an unreadable store aside and starts an empty one; the answer is the new status.
+func (h *SecretsHandlers) StartAgainHandler(w http.ResponseWriter, _ *http.Request) {
+	if _, err := h.admin.Secrets().StartAgain(); err != nil {
+		writeSecretsError(w, "failed to start again", err)
+		return
+	}
+	respondJSON(w, h.admin.Secrets().Status())
 }
 
 // AdminProviderKeysHandler returns the masked set of API keys for a provider.
@@ -51,7 +79,7 @@ func (h *SecretsHandlers) AdminProviderKeysPutHandler(w http.ResponseWriter, r *
 	}
 
 	if err := h.admin.Secrets().SetProviderKeys(provider, keys); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "failed to save keys: "+err.Error())
+		writeSecretsError(w, "failed to save keys", err)
 		return
 	}
 
@@ -119,7 +147,7 @@ func (h *SecretsHandlers) AdminProviderKeyDeleteHandler(w http.ResponseWriter, r
 	keyID := r.URL.Query().Get("key_id")
 	if keyID == "" {
 		if err := h.admin.DeleteProviderWithCleanup(provider); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			writeSecretsError(w, "failed to remove the provider", err)
 			return
 		}
 
@@ -142,7 +170,7 @@ func (h *SecretsHandlers) AdminProviderKeyDeleteHandler(w http.ResponseWriter, r
 			writeJSONError(w, http.StatusNotFound, "key not found")
 			return
 		}
-		writeJSONError(w, http.StatusInternalServerError, "failed to delete key: "+err.Error())
+		writeSecretsError(w, "failed to delete key", err)
 		return
 	}
 
@@ -188,7 +216,7 @@ func (h *SecretsHandlers) AdminToolSecretPutHandler(w http.ResponseWriter, r *ht
 	}
 
 	if err := h.admin.Secrets().SetSecret(category, provider, req.Secret); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "failed to save secret: "+err.Error())
+		writeSecretsError(w, "failed to save secret", err)
 		return
 	}
 
@@ -207,7 +235,7 @@ func (h *SecretsHandlers) AdminToolSecretDeleteHandler(w http.ResponseWriter, r 
 	}
 
 	if err := h.admin.Secrets().DeleteSecret(category, provider); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "failed to delete secret: "+err.Error())
+		writeSecretsError(w, "failed to delete secret", err)
 		return
 	}
 

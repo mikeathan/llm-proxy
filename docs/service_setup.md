@@ -285,6 +285,10 @@ Credentials are already at rest as encrypted `secrets.json` under the data root
 (`workspaces_dir: workspaces`), owned by the service user, so agent children
 cannot read the operator's home by construction.
 
+**Keep a copy of `master.key` away from this computer.** Without it the saved keys cannot be opened, and a backup leaves both
+out. If `secrets.json` and `master.key` do not belong together, the service starts, changes nothing, and Settings → Security →
+Saved keys says how to go on (ADR-0165).
+
 ## Linux service — resource limits (cgroup v2)
 
 `docs/services/llm-proxy.service` now sets `MemoryMax=8G` / `MemoryHigh=6G` and

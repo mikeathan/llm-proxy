@@ -505,3 +505,30 @@ func TestPaths_Accessors(t *testing.T) {
 		t.Error("MetadataDir should live under DataDir")
 	}
 }
+
+// Losing master.key alone must stop the start with a way out, on the first start and on every later one: a silently made
+// new key would leave every saved credential unreadable.
+func TestSeedDefaults_AMissingKeyWithItsHashIsNotReplaced(t *testing.T) {
+	dir := t.TempDir()
+	p := Paths{ConfigDir: dir, DataDir: dir}
+	if err := p.SeedDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(p.MasterKeyFile()); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := p.SeedDefaults(); err == nil || !strings.Contains(err.Error(), "put the master key back") {
+			t.Fatalf("err = %v", err)
+		}
+		if _, err := os.Stat(p.MasterKeyFile()); !os.IsNotExist(err) {
+			t.Fatal("a new master key was made")
+		}
+	}
+	if err := os.Remove(p.MasterKeyHashFile()); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SeedDefaults(); err != nil {
+		t.Errorf("deleting the hash must allow a new key: %v", err)
+	}
+}

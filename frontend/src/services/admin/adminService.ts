@@ -13,6 +13,7 @@ import type {
   WeatherReading,
   WeatherTestResult,
 } from '../../types/admin'
+import type { SavedKeysStatus } from '../../types/savedKeys'
 import type { BackupSummary, PendingRestore, StorageReport } from '../../types/storage'
 import type { DownloadedFile } from '../../types/api'
 import type { Model, ProviderManifest, ProviderModelInfo } from '../../types/model'
@@ -52,6 +53,13 @@ export const AdminApiService = {
   
   fetchProviderModels: (provider: string, apiKeyName?: string): Promise<ProviderModelInfo[]> =>
     get<ProviderModelInfo[]>(`${API_ENDPOINTS.providerModels}?${new URLSearchParams({ provider, ...(apiKeyName ? { api_key_name: apiKeyName } : {}) })}`),
+
+  savedKeysStatus: (): Promise<SavedKeysStatus> =>
+    get<SavedKeysStatus>(API_ENDPOINTS.secretsStatus),
+
+  // Sets an unreadable store aside and starts an empty one; the answer is the new status.
+  startSavedKeysAgain: (): Promise<SavedKeysStatus> =>
+    post<SavedKeysStatus>(API_ENDPOINTS.secretsStartAgain),
 
   fetchProviderManifests: (): Promise<ProviderManifest[]> =>
     get<ProviderManifest[]>(API_ENDPOINTS.providerManifests),

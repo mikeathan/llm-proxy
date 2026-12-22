@@ -27,9 +27,11 @@ const (
 	// System root files
 	SystemConfigFilename = "config.json"
 	SecretsFilename      = "secrets.json"
-	RegistryFilename     = "registry.json"
-	SettingsFilename     = "settings.yml"
-	ProcessLogFilename   = "process.log"
+	// SecretsSetAsidePrefix starts the name of a secrets file that could not be read and was kept when a new one was started.
+	SecretsSetAsidePrefix = "secrets.json.unreadable"
+	RegistryFilename      = "registry.json"
+	SettingsFilename      = "settings.yml"
+	ProcessLogFilename    = "process.log"
 
 	// MasterKeyFilename decrypts secrets.json; the hash file beside it checks the key's integrity. No agent surface may name, read or list either
 	// (core/tools internalBlockedPaths), so the key stays unreachable even when an allowed root is widened to cover the data root.

@@ -322,6 +322,12 @@ func (p Paths) seedMasterKey() error {
 	hashFile := p.MasterKeyHashFile()
 
 	if _, err := os.Stat(keyFile); os.IsNotExist(err) {
+		// The hash outlives a lost key. Making a new key here would lock the owner out of every saved credential without
+		// a word, so say what is missing instead.
+		if _, err := os.Lstat(hashFile); err == nil {
+			return fmt.Errorf("%s is missing but %s is there: put the master key back from your copy, or, if it is lost, delete %s to start with a new key (the saved keys must then be entered again)",
+				keyFile, masterKeyHashFilename, hashFile)
+		}
 		key := make([]byte, 32)
 		if _, err := rand.Read(key); err != nil {
 			return fmt.Errorf("generate master key: %w", err)

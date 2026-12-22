@@ -457,6 +457,8 @@ func (stubSearchSecrets) GetResolvedProviderKeyInfo(string, string) (*models.Res
 	return nil, nil
 }
 func (stubSearchSecrets) ResolveMaskedKey(string, string) (string, error) { return "", nil }
+func (stubSearchSecrets) Status() models.SecretsStatus                    { return models.SecretsStatus{} }
+func (stubSearchSecrets) StartAgain() (string, error)                     { return "", nil }
 
 func TestConfigCache_EvictsOnMaxSize(t *testing.T) {
 	cache := core.NewTTLCache[string, *workspaceConfigEntry](100, time.Hour, nil)

@@ -335,42 +335,6 @@ func TestSecretStore_ReloadRoundTripWithVersion(t *testing.T) {
 	}
 }
 
-// TestSecretStore_SaveToleratesUndecryptableExisting proves that a save
-// succeeds even when the on-disk secrets.json was encrypted under a different
-// (rotated) master key — the stale ciphertext is discarded instead of
-// aborting the write. This is the scenario hit after a key change / factory
-// reset, where updateEncrypted must mirror getDecrypted's graceful handling.
-func TestSecretStore_SaveToleratesUndecryptableExisting(t *testing.T) {
-	ss, encStore, dir := newTestSecretStore(t)
-
-	// Seed an on-disk secrets.json encrypted with a DIFFERENT key.
-	otherKey := []byte("a_different_32_byte_key_for_test")
-	plaintext, err := json.Marshal(map[string][]models.SecretEntry{"stale": {{ID: "old", Key: "deadbeef"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cipher, nonce, err := secretcrypto.EncryptAES(otherKey, plaintext)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := writeExclusiveSecrets(t, dir, cipher, nonce); err != nil {
-		t.Fatal(err)
-	}
-	if err := encStore.Load(); err != nil {
-		t.Fatal(err)
-	}
-
-	// Saving new keys must NOT fail with a decrypt error.
-	if err := ss.SetProviderKeys("openai", []models.APIKeyItem{{ID: "k1", Name: "a", Key: "sk-new"}}); err != nil {
-		t.Fatalf("SetProviderKeys with undecryptable existing failed: %v", err)
-	}
-
-	got := ss.GetProviderKeys("openai")
-	if len(got) != 1 || got[0].Key != "sk-new" {
-		t.Errorf("expected new key only, got %+v", got)
-	}
-}
-
 func writeExclusiveSecrets(t *testing.T, dir string, cipher, nonce string) error {
 	t.Helper()
 	payload, err := json.MarshalIndent(models.EncryptedSecretData{

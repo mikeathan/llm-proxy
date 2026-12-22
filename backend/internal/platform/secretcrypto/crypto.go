@@ -61,6 +61,11 @@ func DecryptAES(key []byte, ciphertextB64 string, nonceB64 string) ([]byte, erro
 		return nil, err
 	}
 
+	// Open panics on a nonce of another length, and this one comes from a file that may be damaged.
+	if len(nonce) != aesgcm.NonceSize() {
+		return nil, fmt.Errorf("nonce is %d bytes, want %d", len(nonce), aesgcm.NonceSize())
+	}
+
 	plaintext, err := aesgcm.Open(nil, nonce, ciphertext, nil)
 	if err != nil {
 		return nil, fmt.Errorf("decryption failed: %w", err)

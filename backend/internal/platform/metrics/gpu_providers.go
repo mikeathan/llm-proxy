@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"llm-proxy/internal/platform/process"
 	"llm-proxy/models"
 	"os"
 	"os/exec"
@@ -168,6 +169,7 @@ func tryMacos() (GPUProvider, string) {
 
 func defaultCommandRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = process.InheritedEnv()
 	return cmd.CombinedOutput()
 }
 

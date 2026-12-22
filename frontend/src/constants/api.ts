@@ -163,6 +163,8 @@ export const API_ENDPOINTS = {
   testConnection: `${API_BASE}/providers/test`,
   secretsKeys: `${API_BASE}/secrets/keys`,
   secretsTools: `${API_BASE}/secrets/tools`,
+  secretsStatus: `${API_BASE}/secrets/status`,
+  secretsStartAgain: `${API_BASE}/secrets/start-again`,
   weatherSearch: `${API_BASE}/weather/search`,
   weatherTest: `${API_BASE}/weather/test`,
   weather: `${API_BASE}/weather`,

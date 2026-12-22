@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -196,6 +198,18 @@ func (r portReclaimer) reclaim(port int, binary string) error {
 	return nil
 }
 
+// modelServerEnv is what the model server inherits plus the owner's own variables. base is the command's environment when
+// it already has one.
+func modelServerEnv(base []string, extra map[string]string) []string {
+	if base == nil {
+		base = process.InheritedEnv()
+	}
+	for k, v := range extra {
+		base = append(base, k+"="+v)
+	}
+	return base
+}
+
 func (p *LocalProvider) StartModel(ctx context.Context) error {
 	logBuf := logging.NewBufferLogger(logBufferSize)
 	tokens := metrics.NewTokenTracker()
@@ -212,7 +226,7 @@ func (p *LocalProvider) StartModel(ctx context.Context) error {
 		"model", p.cfg.Name,
 		"binary", p.llamaBinary,
 		"args", args,
-		"env", p.cfg.Environment)
+		"env_names", slices.Sorted(maps.Keys(p.cfg.Environment))) // names only: a value can be a credential
 
 	if err := newPortReclaimer().reclaim(p.cfg.Port, p.llamaBinary); err != nil {
 		cancel()
@@ -229,13 +243,7 @@ func (p *LocalProvider) StartModel(ctx context.Context) error {
 	cmd.Stdout = io.MultiWriter(logBuf, os.Stdout, tokens)
 	cmd.Stderr = io.MultiWriter(logBuf, os.Stdout, tokens)
 
-	if len(p.cfg.Environment) > 0 {
-		cmd.Env = os.Environ()
-		for k, v := range p.cfg.Environment {
-			logging.Debug("Injecting env var", "model", p.cfg.Name, "key", k)
-			cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%s", k, v))
-		}
-	}
+	cmd.Env = modelServerEnv(cmd.Env, p.cfg.Environment)
 
 	if err := cmd.Start(); err != nil {
 		cancel()

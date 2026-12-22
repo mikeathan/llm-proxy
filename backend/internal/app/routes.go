@@ -398,6 +398,10 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Get("/admin/api/templates", hs.Admin.ListTemplatesHandler, jsonMethodNotAllowed)
 	router.Get("/admin/api/templates/", hs.Admin.GetTemplateHandler, jsonMethodNotAllowed)
 
+	// Secrets — whether they can be read, and the way out when they cannot
+	router.Get("/admin/api/secrets/status", hs.Secrets.StatusHandler, jsonMethodNotAllowed)
+	router.Post("/admin/api/secrets/start-again", hs.Secrets.StartAgainHandler, jsonMethodNotAllowed)
+
 	// Secrets — provider API keys
 	router.Get("/admin/api/secrets/keys", hs.Secrets.AdminProviderKeysHandler, jsonMethodNotAllowed)
 	router.Put("/admin/api/secrets/keys", hs.Secrets.AdminProviderKeysPutHandler, jsonMethodNotAllowed)

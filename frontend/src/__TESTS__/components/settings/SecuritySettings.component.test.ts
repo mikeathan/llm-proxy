@@ -16,7 +16,7 @@ vi.mock('../../../services/admin/adminService', () => ({
 }))
 const confirm = vi.fn()
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
-const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() }
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 
 import SecuritySettings from '../../../components/settings/SecuritySettings.vue'
@@ -39,7 +39,7 @@ async function mountSecurity(host = settings(), section: SettingsTab = 'limits')
   const w = mount(SecuritySettings, {
     props: { section },
     attrs: { onDirtyChange: onDirty },
-    global: { stubs: { TerminalMonitor: true, Icon: true } },
+    global: { stubs: { TerminalMonitor: true, SavedKeysCard: true, Icon: true } },
   })
   await flushPromises()
   // Switch order on the page: master, workspace file confinement, agent network, Unix sockets.

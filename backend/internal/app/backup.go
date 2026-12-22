@@ -22,7 +22,7 @@ var backupSkippedKinds = []string{"runs", "logs", "downloads", "legacy", "grants
 
 // backupSkippedFiles are the single files it leaves out: keys, sign-in, and markers of this running server.
 var backupSkippedFiles = []string{
-	models.SecretsFilename, models.MasterKeyFilename, models.MasterKeyHashFilename,
+	models.SecretsFilename, models.SecretsSetAsidePrefix + "*", models.MasterKeyFilename, models.MasterKeyHashFilename,
 	authFileName, serverMarkerFile, "lockdown.json",
 }
 
