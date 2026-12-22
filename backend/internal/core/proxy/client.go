@@ -346,6 +346,10 @@ func reqMaxTokens(body []byte) int {
 	return probe.MaxTokens
 }
 
+// retrySleep is how a call waits before it tries again. It is a variable only so that the package's tests can count the
+// waits instead of sitting through them.
+var retrySleep = sleepCtx
+
 // backoffForRetry returns the wait before retry attempt N (N >= 1) using
 // exponential growth (800ms, 1.6s, 3.2s) with ±20% jitter to avoid thundering
 // herds.
@@ -592,14 +596,7 @@ func (r *upstreamRetry) backoff(ctx context.Context) error {
 	if r.attempt == 0 {
 		return nil
 	}
-	timer := time.NewTimer(backoffForRetry(r.attempt))
-	select {
-	case <-ctx.Done():
-		timer.Stop()
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return retrySleep(ctx, backoffForRetry(r.attempt))
 }
 
 // transportFailed records a failed round trip and spends an attempt.
@@ -698,7 +695,7 @@ func (r *upstreamRetry) waitModelStarting(ctx context.Context, status int) error
 		logging.Debug("upstream model still starting",
 			"model", c.model, "url", r.url, "kind", r.kind)
 	}
-	return sleepCtx(ctx, models.ModelStartPollInterval)
+	return retrySleep(ctx, models.ModelStartPollInterval)
 }
 
 // waitModelBusy reports a model another run holds, once per call, and waits as long as the proxy asks before the
@@ -717,7 +714,7 @@ func (r *upstreamRetry) waitModelBusy(ctx context.Context, resp *http.Response, 
 			ElapsedMs: time.Since(r.start).Milliseconds(),
 		})
 	}
-	return sleepCtx(ctx, modelBusyRetryDelay(resp.Header))
+	return retrySleep(ctx, modelBusyRetryDelay(resp.Header))
 }
 
 // statusRetry records a retryable status and spends an attempt.
