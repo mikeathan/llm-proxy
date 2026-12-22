@@ -472,7 +472,7 @@ async function add() {
         <input v-model="title" maxlength="60" class="min-h-11 rounded-[var(--radius-sm)] border border-strong bg-surface px-2 sm:min-h-8 text-primary" data-test="script-draft-title" />
       </label>
       <p v-if="full && target" class="m-0 text-[length:var(--text-small)] text-secondary" data-test="script-draft-full-replace">Your scripts are full ({{ saved.length }} of {{ limit }}), so this cannot be added as a new script: it replaces “{{ targetTitle }}”.<template v-if="candidates.length > 1"> To replace another one, choose it in the list.</template> Every script you add is kept until you remove it; {{ unused }} of yours are on no panel.</p>
-      <BaseButton v-if="full" variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0 self-start" data-test="script-draft-see-all" @click="router.push(toAgentsTools('panels'))">See all your scripts</BaseButton>
+      <BaseButton v-if="full" variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0 self-start" data-test="script-draft-see-all" @click="router.push(toAgentsTools('scripts'))">See all your scripts</BaseButton>
       <p v-if="target && !isChange" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-replace-note">“{{ targetTitle }}” becomes this script, under the name above.<template v-if="ownPanels.length"> Its panel is drawn again to show the new result.</template><template v-else-if="!readers.length"> No panel shows it; you can add one after.</template></p>
       <p v-else-if="target" class="m-0 text-[length:var(--text-small)] text-muted" data-test="script-draft-replace-note">Swaps the code of “{{ targetTitle }}”: its name and switch stay, and any panel on it reads the new script; if it has none, you can add one after.</p>
       <p v-else class="m-0 text-[length:var(--text-small)] text-muted">Saves the script and puts a panel for it on your Home dashboard.</p>
@@ -486,9 +486,9 @@ async function add() {
     </template>
 
     <template v-else-if="state === 'gone'">
-      <p class="m-0 text-secondary" data-test="script-draft-gone">This build has finished and is no longer kept. If you added the script, it is under Panels, Scripts; otherwise ask the assistant again.</p>
+      <p class="m-0 text-secondary" data-test="script-draft-gone">This build has finished and is no longer kept. If you added the script, it is under Agents, Tools, Scripts; otherwise ask the assistant again.</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="secondary" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-open-panels" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
+        <BaseButton variant="secondary" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-open-scripts" @click="router.push(toAgentsTools('scripts'))">Open Scripts</BaseButton>
         <BaseButton variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="script-draft-dismiss" @click="emit('dismiss')">Close</BaseButton>
       </div>
     </template>

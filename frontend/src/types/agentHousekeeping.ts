@@ -167,6 +167,14 @@ export interface ScriptView {
   problem?: string
   /** The titles of the saved panels that read it; none when the script is kept but nothing shows it. */
   panels?: string[]
+  /** When this code was saved (a new script, or a build put in its place); absent for a script saved before dates were kept. */
+  saved_at?: string
+}
+
+/** What a removal took: the scripts, and the panels that showed nothing else. */
+export interface ScriptsRemoved {
+  scripts: string[]
+  panels: string[]
 }
 
 export interface ScriptsAnswer {
@@ -220,3 +228,6 @@ export interface McpReadDraftCard {
   read: McpSavedRead
   saved?: boolean
 }
+
+/** One item a press changed, as the change ledger names it. */
+export type ChangedItem = Pick<ChangeEntry, 'kind' | 'name'>

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { useConfirm } from '../../../composables/ui/useConfirm'
 import { useAgentsRefresh } from '../../../composables/agents/useAgentsRefresh'
 import SavedScripts from '../../../components/agents/SavedScripts.vue'
 import { useLastWorkspace } from '../../../composables/ui/useLastWorkspace'
@@ -13,24 +14,75 @@ vi.mock('../../../services/agents/panelsService', () => ({ PanelsService: panels
 const push = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), undoable: vi.fn() }))
-vi.mock('../../../services/agents/housekeepingService', () => ({ ChangesService: { list: vi.fn().mockResolvedValue({ changes: [] }), undo: vi.fn() } }))
+const changes = vi.hoisted(() => ({ list: vi.fn(), undo: vi.fn() }))
+vi.mock('../../../services/agents/housekeepingService', () => ({ ChangesService: changes }))
 vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 
 const row = (over: Record<string, unknown> = {}) => ({ id: 'sum', title: 'Sum', request: 'sum the values', source: 'router', read: 'summary', code: 'print("<b>x</b>")', tool: 'script_sum', ...over })
 const answer = (list: unknown[]) => ({ enabled: true, scripts: list, max: 12 })
 
 describe('SavedScripts', () => {
-  beforeEach(() => { vi.clearAllMocks(); panelsApi.list.mockResolvedValue({ enabled: true, panels: [], tools: [] }) })
+  beforeEach(() => { vi.clearAllMocks(); changes.list.mockResolvedValue({ changes: [] }); panelsApi.list.mockResolvedValue({ enabled: true, panels: [], tools: [] }) })
 
-  it('draws nothing when there is no script, or when the stack cannot say', async () => {
+  it('says how a script comes to be when there is none, and never calls a failed read an empty list', async () => {
     scripts.list.mockResolvedValue(answer([]))
-    expect((await mountList()).find('[data-test="saved-scripts"]').exists()).toBe(false)
+    expect((await mountList()).get('[data-test="saved-scripts-empty"]').text()).toContain('Ask the assistant')
     scripts.list.mockRejectedValue(new Error('down'))
-    expect((await mountList()).find('[data-test="saved-scripts"]').exists()).toBe(false)
+    const w = await mountList()
+    expect(w.find('[data-test="saved-scripts-empty"]').exists()).toBe(false)
+    expect(w.get('[data-test="saved-scripts-failed"]').text()).toContain('down')
+  })
+
+  it('lists the newest code first, and the undated ones last, the later added before the earlier', async () => {
+    scripts.list.mockResolvedValue(answer([row({ id: 'a', title: 'Old A' }), row({ id: 'b', title: 'Old B' }), row({ id: 'c', title: 'First', saved_at: '2026-12-20T09:00:00Z' }), row({ id: 'd', title: 'Second', saved_at: '2026-12-21T09:00:00Z' })]))
+    const w = await mountList()
+    expect(w.findAll('[data-test="saved-script-row"]').map((r) => r.get('.font-medium').text())).toEqual(['Second', 'First', 'Old B', 'Old A'])
+    expect(w.findAll('[data-test="saved-script-when"]').map((x) => x.text().startsWith('Built'))).toEqual([true, true, true, true])
+    expect(w.findAll('[data-test="saved-script-when"]')[3]!.text()).toBe('Built earlier')
+  })
+
+  it('removes the ticked scripts in one call after one question, and offers one Undo for all that went', async () => {
+    const at = '2026-12-22T09:00:00Z'
+    const gone = (kind: string, name: string) => ({ at, kind, name, action: 'removed', undoable: true })
+    changes.list.mockResolvedValue({ changes: [gone('script', 'a'), gone('script', 'b'), gone('panel', 'garden')] })
+    changes.undo.mockResolvedValue({ undone: 'back' })
+    scripts.list.mockResolvedValue(answer([row({ id: 'a', panels: ['Garden'] }), row({ id: 'b' }), row({ id: 'c' })]))
+    scripts.remove.mockResolvedValue({ scripts: ['a', 'b'], panels: ['garden'] })
+    const w = await mountList()
+    expect(w.find('[data-test="saved-scripts-remove-selected"]').exists()).toBe(false)
+    const ticks = w.findAll('[data-test="saved-script-tick"]')
+    await ticks[1]!.setValue(true)
+    await ticks[2]!.setValue(true)
+    expect((w.get('[data-test="saved-scripts-all"]').element as HTMLInputElement).indeterminate).toBe(true)
+    await w.get('[data-test="saved-scripts-remove-selected"]').trigger('click')
+    const { isOpen, options, handleConfirm } = useConfirm()
+    expect(isOpen.value).toBe(true)
+    expect(options.value.message).toContain('Garden')
+    expect(scripts.remove).not.toHaveBeenCalled()
+    handleConfirm()
+    await flushPromises()
+    expect(scripts.remove).toHaveBeenCalledExactlyOnceWith(['b', 'a'])
+    expect(toast.undoable).toHaveBeenCalledOnce()
+    ;(toast.undoable.mock.calls[0]![1] as () => void)()
+    await flushPromises()
+    expect(changes.undo.mock.calls.map((c) => c[0].name)).toEqual(['a', 'b', 'garden'])
+  })
+
+  it('selects all and none, and Cancel removes nothing', async () => {
+    scripts.list.mockResolvedValue(answer([row({ id: 'a' }), row({ id: 'b' })]))
+    const w = await mountList()
+    await w.get('[data-test="saved-scripts-all"]').setValue(true)
+    expect(w.get('[data-test="saved-scripts-remove-selected"]').text()).toBe('Remove 2')
+    await w.get('[data-test="saved-scripts-remove-selected"]').trigger('click')
+    useConfirm().handleCancel()
+    await flushPromises()
+    expect(scripts.remove).not.toHaveBeenCalled()
+    await w.get('[data-test="saved-scripts-all"]').setValue(false)
+    expect(w.find('[data-test="saved-scripts-remove-selected"]').exists()).toBe(false)
   })
 
   it('marks a script over an MCP read, and says in its own words why a gone one is gone', async () => {
-    scripts.list.mockResolvedValue(answer([row({ id: 'm', source: 'nodeherder', read: 'devices', source_kind: 'mcp', gone: true }), row({ id: 'h' })]))
+    scripts.list.mockResolvedValue(answer([row({ id: 'm', source: 'nodeherder', read: 'devices', source_kind: 'mcp', gone: true, saved_at: '2026-12-21T09:00:00Z' }), row({ id: 'h' })]))
     const w = await mountList()
     const rows = w.findAll('[data-test="saved-script-row"]')
     expect(rows[0]!.text()).toContain('nodeherder · devices (MCP)')
@@ -47,7 +99,7 @@ describe('SavedScripts', () => {
   })
 
   it('says how many scripts are kept, and which panels show each', async () => {
-    scripts.list.mockResolvedValue(answer([row({ panels: ['Garden', 'Home'] }), row({ id: 'b' })]))
+    scripts.list.mockResolvedValue(answer([row({ panels: ['Garden', 'Home'], saved_at: '2026-12-21T09:00:00Z' }), row({ id: 'b' })]))
     const w = await mountList()
     expect(w.get('[data-test="saved-scripts-count"]').text()).toBe('Scripts · 2 of 12 saved · 1 on no panel')
     expect(w.findAll('[data-test="saved-script-panels"]').map((x) => x.text())).toEqual(['Shown by Garden, Home', 'On no panel'])
@@ -85,7 +137,7 @@ describe('SavedScripts', () => {
 
   it('removes only after a second press, then reads the list again', async () => {
     scripts.list.mockResolvedValueOnce(answer([row()])).mockResolvedValue(answer([]))
-    scripts.remove.mockResolvedValue(undefined)
+    scripts.remove.mockResolvedValue({ scripts: ['sum'], panels: [] })
     const w = await mountList()
     await choose(w, 'saved-script-remove')
     expect(scripts.remove).not.toHaveBeenCalled()
@@ -93,7 +145,7 @@ describe('SavedScripts', () => {
     const before = useAgentsRefresh().tick.value
     await w.get('[data-test="saved-script-confirm"]').trigger('click')
     await flushPromises()
-    expect(scripts.remove).toHaveBeenCalledWith('sum')
+    expect(scripts.remove).toHaveBeenCalledWith(['sum'])
     expect(w.find('[data-test="saved-scripts"]').exists()).toBe(false)
     // The Panels list and Recent changes read themselves again off the same signal, so a removed panel is not left listed.
     expect(useAgentsRefresh().tick.value).toBeGreaterThan(before)

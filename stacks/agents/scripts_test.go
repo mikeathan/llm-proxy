@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/agents/sources"
@@ -294,7 +296,7 @@ func TestScriptsRemove_DeletesAndForgets(t *testing.T) {
 	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=script_zzz", ""); status != http.StatusNotFound {
 		t.Errorf("unknown id: %d", status)
 	}
-	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=sum_of_values", ""); status != http.StatusNoContent {
+	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=sum_of_values", ""); status != http.StatusOK {
 		t.Fatalf("delete: %d", status)
 	}
 	if _, list := call(t, s, http.MethodGet, RouteScripts, ""); len(list["scripts"].([]any)) != 0 {
@@ -314,7 +316,7 @@ func TestScriptsRemove_TakesDownThePanelsThatOnlyReadThatScript(t *testing.T) {
 			t.Fatalf("panel: %d %v", status, out)
 		}
 	}
-	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=sum_of_values", ""); status != http.StatusNoContent {
+	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=sum_of_values", ""); status != http.StatusOK {
 		t.Fatalf("delete: %d", status)
 	}
 	var ids []string
@@ -750,5 +752,80 @@ func TestScriptsList_SaysWhichPanelsReadEachScript(t *testing.T) {
 	}
 	if text := buildStartedText(s.settingsNow(t.Context())); !strings.Contains(text, "12 saved scripts") || !strings.Contains(text, "11 of them on no panel") {
 		t.Errorf("%s", text)
+	}
+}
+
+func savedAtOf(t *testing.T, s *Stack, id string) string {
+	t.Helper()
+	for _, sc := range s.settingsNow(t.Context()).Scripts {
+		if sc.ID == id {
+			return sc.SavedAt
+		}
+	}
+	t.Fatalf("no script %q", id)
+	return ""
+}
+
+func TestScripts_ASaveAndAReplaceDateTheCodeAndNothingElseDoes(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	at := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return at }
+	saveScript(t, s)
+	if got := savedAtOf(t, s, "sum_of_values"); got != "2026-12-22T09:00:00Z" {
+		t.Fatalf("saved at %q", got)
+	}
+	_, list := call(t, s, http.MethodGet, RouteScripts, "")
+	if got := list["scripts"].([]any)[0].(map[string]any)["saved_at"]; got != "2026-12-22T09:00:00Z" {
+		t.Errorf("the page is told when: %v", got)
+	}
+	at = at.Add(time.Hour)
+	call(t, s, http.MethodPost, RouteScriptsUpdate, `{"id":"sum_of_values","title":"Other name","off":true}`)
+	if got := savedAtOf(t, s, "sum_of_values"); got != "2026-12-22T09:00:00Z" {
+		t.Errorf("a rename and a switch are not new code: %q", got)
+	}
+	fs.mu.Lock()
+	fs.taken, fs.view = nil, &stacksdk.ScriptBuild{ID: "b1", State: "ready", Result: json.RawMessage(`{"total":3}`)}
+	fs.mu.Unlock()
+	if status, out := call(t, s, http.MethodPost, RouteScripts, `{"build":"b1","source":"router","read":"summary","replaces":"sum_of_values"}`); status != http.StatusOK {
+		t.Fatalf("replace: %d %v", status, out)
+	}
+	if got := savedAtOf(t, s, "sum_of_values"); got != "2026-12-22T10:00:00Z" {
+		t.Errorf("a replace is new code: %q", got)
+	}
+}
+
+func TestScriptsRemove_TakesSeveralInOneSaveAndSaysWhatWent(t *testing.T) {
+	s, h, _ := startedWithScript(t)
+	one := func(id string) string {
+		return `{"id":"` + id + `","title":"` + id + `","request":"r","source":"router","read":"summary","code":"print(1)","paths":["items[*].v"]}`
+	}
+	h.set("scripts", "["+one("a")+","+one("b")+","+one("c")+"]")
+	// This panel reads two of the scripts and nothing else: it goes only when both do.
+	both := `{"id":"both","title":"Both","pieces":[{"kind":"number","title":"A","tool":"script_a","path":"total"},{"kind":"number","title":"B","tool":"script_b","path":"total"}]}`
+	if status, out := call(t, s, http.MethodPost, RoutePanels, both); status != http.StatusCreated {
+		t.Fatalf("panel: %d %v", status, out)
+	}
+	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=a&id=gone", ""); status != http.StatusNotFound {
+		t.Errorf("a list naming one that is gone: %d", status)
+	}
+	if n := len(s.settingsNow(t.Context()).Scripts); n != 3 {
+		t.Fatalf("a refused removal removes nothing: %d left", n)
+	}
+	status, out := call(t, s, http.MethodDelete, RouteScripts+"?id=a&id=b", "")
+	if status != http.StatusOK || fmt.Sprint(out["scripts"], out["panels"]) != "[a b] [both]" {
+		t.Fatalf("remove: %d %v", status, out)
+	}
+	set := s.settingsNow(t.Context())
+	if len(set.Scripts) != 1 || set.Scripts[0].ID != "c" || len(set.RemovedScripts) != 2 || len(set.Panels) != 0 {
+		t.Errorf("left %v, shelf %d, panels %d", set.Scripts, len(set.RemovedScripts), len(set.Panels))
+	}
+	var noted []string
+	for _, c := range changeNames(t, s) {
+		if c["action"] == actionRemoved && c["undoable"] == true {
+			noted = append(noted, c["name"].(string))
+		}
+	}
+	if slices.Sort(noted); fmt.Sprint(noted) != "[a b both]" {
+		t.Errorf("each has its own entry to undo: %v", noted)
 	}
 }

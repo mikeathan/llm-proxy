@@ -45,6 +45,8 @@ type ScriptSetting struct {
 	Off bool `yaml:"off,omitempty" json:"off,omitempty"`
 	// Calls are the MCP tool calls a script of kind "mcp-calls" reads, each with its arguments fixed when the owner saved the script (a step-up save).
 	Calls []ScriptCallSetting `yaml:"calls,omitempty" json:"calls,omitempty"`
+	// SavedAt is when this code was saved (RFC 3339, UTC); empty for a script saved before dates were kept.
+	SavedAt string `yaml:"saved_at,omitempty" json:"saved_at,omitempty"`
 }
 
 // ScriptCallSetting is one MCP tool call a saved script makes to get its input. Args is generic JSON, kept as a plain value so the YAML file holds structure.

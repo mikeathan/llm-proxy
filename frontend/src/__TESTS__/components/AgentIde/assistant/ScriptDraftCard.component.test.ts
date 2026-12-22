@@ -181,7 +181,7 @@ describe('ScriptDraftCard', () => {
     expect(w.find('[role="alert"]').exists()).toBe(false)
     expect(w.classes()).not.toContain('is-failed')
     expect(w.find('[data-test="script-draft-add"]').exists()).toBe(false)
-    await w.get('[data-test="script-draft-open-panels"]').trigger('click')
+    await w.get('[data-test="script-draft-open-scripts"]').trigger('click')
     expect(push).toHaveBeenCalled()
   })
 

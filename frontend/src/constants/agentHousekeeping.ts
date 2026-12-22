@@ -9,6 +9,7 @@ export const REMOVED_SHOWN = 5
 export const removedCount = (n: number) => `${REMOVED_TITLE} · ${n}`
 export const removedShowAll = (n: number) => `Show all ${n}`
 export const REMOVED_SHOW_FEWER = 'Show fewer'
+export const ALL_BACK = 'Everything is back as it was.'
 export const removedRestored = (kind: string, name: string) => `The ${kind} ${name} is back.`
 
 export const IDLE_KEEP = 'Keep'

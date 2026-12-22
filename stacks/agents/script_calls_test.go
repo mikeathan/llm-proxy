@@ -185,7 +185,7 @@ func TestScriptsRestore_AScriptWithCallsIsNotRestoredWithoutThePassphrase(t *tes
 	s, _, _, _ := startedWithMCPRead(t)
 	proposeCalls(t, s, callsBody)
 	call(t, s, http.MethodPost, RouteScriptsCalls, `{"build":"b1","title":"Sum"}`)
-	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=sum", ""); status != http.StatusNoContent {
+	if status, _ := call(t, s, http.MethodDelete, RouteScripts+"?id=sum", ""); status != http.StatusOK {
 		t.Fatalf("remove: %d", status)
 	}
 	if status, _ := call(t, s, http.MethodPost, RouteScriptsRestore, `{"id":"sum"}`); status == http.StatusCreated {

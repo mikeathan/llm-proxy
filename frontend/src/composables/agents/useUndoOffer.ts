@@ -1,7 +1,8 @@
 import { useAgentChanges } from './useAgentChanges'
 import { useAgentsRefresh } from './useAgentsRefresh'
 import { useToast } from '../useToast'
-import type { ChangeEntry } from '../../types/agentHousekeeping'
+import { ALL_BACK } from '../../constants/agentHousekeeping'
+import type { ChangedItem, ChangeEntry } from '../../types/agentHousekeeping'
 
 /**
  * The one way a screen makes a change to a source or panel undoable (ADR-0110): `around` runs the change, and when it really changed the item
@@ -38,5 +39,34 @@ export function useUndoOffer() {
     return true
   }
 
-  return { around, revert }
+  /**
+   * `around` for one press that changes several items at once: `change` answers what it changed (null when it failed), in the order to bring it back.
+   * The notice carries one Undo for all of it, offered only when every one of them can still be undone; it stops at the first the server refuses,
+   * and what is left stays under Recently removed.
+   */
+  async function aroundMany(change: () => Promise<ChangedItem[] | null>, message: string): Promise<boolean> {
+    const items = await change()
+    if (!items) return false
+    await store.load()
+    const entries = items.map((i) => store.changes.value.find((c) => c.kind === i.kind && c.name === i.name))
+    const undoable = entries.filter((c): c is ChangeEntry => !!c?.undoable)
+    if (undoable.length && undoable.length === items.length) toast.undoable(message, () => void revertAll(undoable))
+    else toast.success(message)
+    return true
+  }
+
+  async function revertAll(entries: readonly ChangeEntry[]): Promise<void> {
+    let back = 0
+    for (const entry of entries) {
+      if (!(await store.undo(entry))) {
+        toast.error(store.error.value)
+        break
+      }
+      back++
+    }
+    if (back === entries.length) toast.success(ALL_BACK)
+    if (back) refresh.bump()
+  }
+
+  return { around, aroundMany, revert }
 }
