@@ -27,12 +27,13 @@ export function panelCardCols(panel: Pick<PanelDef, 'pieces' | 'actions' | 'widg
   return readings <= PANEL_FEW_READINGS ? PANEL_CARD_COLS.few : PANEL_CARD_COLS.many
 }
 
-const KINDS: readonly PieceKind[] = ['number', 'status', 'text', 'list', 'table', 'chart']
+const KINDS: readonly PieceKind[] = ['number', 'status', 'text', 'list', 'table', 'chart', 'image']
 const isText = (v: unknown): v is string => typeof v === 'string'
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const optText = (v: unknown) => v === undefined || isText(v)
 
-function isPiece(p: unknown): p is PanelPiece {
+/** A piece as a stored or offered card carries it. */
+export function isPiece(p: unknown): p is PanelPiece {
   return isRecord(p) && KINDS.includes(p.kind as PieceKind) && isText(p.title) && isText(p.tool)
     && (p.args === undefined || isRecord(p.args))
     && optText(p.path) && optText(p.unit) && optText(p.label) && optText(p.value) && optText(p.x) && optText(p.time)

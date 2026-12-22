@@ -1,3 +1,5 @@
+import type { PanelPiece } from './panels'
+
 /** A widget's code as the server keeps it, named by its content: the same id is always the same code. */
 export interface WidgetCode {
   id: string
@@ -13,6 +15,25 @@ export interface WidgetTheme {
 /** What the widget frame may say to the page: it is there, how tall it is, or that something in it failed. Anything else is ignored. */
 export type WidgetFrameMessage = { type: 'ready' } | { type: 'height'; height: number } | { type: 'error'; text: string }
 
+/** One reading as a widget gets it (ADR-0160): only what is drawn, by its kind. The builder is told these shapes (core/widgetsource). */
+export type WidgetReading =
+  | { missing: true }
+  | (WidgetReadingValue & { old?: true })
+type WidgetReadingValue =
+  | { text: string; number: number | null; unit: string }
+  | { text: string; ok: boolean }
+  | { text: string }
+  | { items: { label: string; value: string }[] }
+  | { columns: string[]; rows: string[][]; numbers: (number | null)[][] | null }
+  | { points: { x: string | number; y: number }[] }
+  | { image: string }
+
+/** A widget's readings by their names. */
+export type WidgetReadings = Record<string, WidgetReading>
+
+/** Whether this browser keeps a widget's frame closed: it does, it does not, or it could not be told. */
+export type FrameVerdict = 'closed' | 'open' | 'unknown'
+
 /** A widget build the assistant started, as the chat keeps it. */
 export interface WidgetDraftCard {
   key: string
@@ -24,5 +45,10 @@ export interface WidgetDraftCard {
   /** The saved widget it takes the place of, by its panel id, and that widget's title. */
   replaces?: string
   replaces_title?: string
+  /** The widget it takes the place of has readings, so its save needs the passphrase whatever the new one has. */
+  replaces_reads?: boolean
+  /** The exact calls the widget would be given the answers of, and how often they are made. */
+  readings?: PanelPiece[]
+  every?: number
   added?: boolean
 }

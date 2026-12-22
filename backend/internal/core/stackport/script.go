@@ -9,6 +9,7 @@ import (
 
 	"llm-proxy/internal/core/scriptbuild"
 	"llm-proxy/internal/core/scriptsource"
+	"llm-proxy/internal/core/widgetsource"
 	"llm-proxy/models"
 )
 
@@ -109,7 +110,11 @@ func (s Script) StartBuild(ctx context.Context, req stacksdk.ScriptBuildRequest)
 	for _, f := range req.Fields {
 		fields = append(fields, scriptbuild.Field{Label: f.Label, At: f.At})
 	}
-	id, err := s.builds.StartWith(scriptbuild.Request{Kind: scriptbuild.Kind(req.Kind), Previous: req.Previous, Text: req.Request, Hint: req.Hint, Input: req.Input, Fields: fields, Model: models.GetModelOverride(ctx)})
+	var readings []widgetsource.Reading
+	for _, r := range req.Readings {
+		readings = append(readings, widgetsource.Reading(r))
+	}
+	id, err := s.builds.StartWith(scriptbuild.Request{Readings: readings, Kind: scriptbuild.Kind(req.Kind), Previous: req.Previous, Text: req.Request, Hint: req.Hint, Input: req.Input, Fields: fields, Model: models.GetModelOverride(ctx)})
 	switch {
 	case errors.Is(err, scriptbuild.ErrInvalid):
 		return "", stacksdk.Errorf(stacksdk.CodeInvalid, msgBuildBadAsk)

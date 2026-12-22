@@ -309,4 +309,25 @@ describe('PanelCard buttons', () => {
     expect(useAskPanel().pending.value).toContain('panel id tv')
     useLastWorkspace().forget('ws')
   })
+
+  it('gives a widget exactly its saved readings, with the panel foot, and reads again when it is changed', async () => {
+    const piece = (title: string) => ({ kind: 'number' as const, title, tool: 'source__pc' })
+    const saved = { id: 'gauge', title: 'Gauge', every: 60, pieces: [piece('CPU')], widget: 'ab12' }
+    usePanelCards().panels.value = [saved]
+    service.data.mockResolvedValue(view({ title: 'Gauge', manual: false, pieces: [{ kind: 'number', title: 'CPU', number: 52 }, { kind: 'number', title: 'Old', number: 1 }], widget: 'ab12' }))
+    const w = mount(PanelCard, {
+      props: { panelId: 'gauge' },
+      global: { stubs: { Icon: true, PieceWatch: true, WidgetBody: { props: ['widget', 'readings'], template: '<i data-test="body">{{ readings.map((r) => r.title + "=" + r.number).join() }}</i>' } } },
+    })
+    await flushPromises()
+    expect(w.get('[data-test="body"]').text()).toBe('CPU=52')
+    expect(w.find('[data-test="panel-card-refresh"]').exists()).toBe(true)
+    expect(w.find('[data-test="widget-card-footer"]').exists()).toBe(false)
+    const asked = service.data.mock.calls.length
+    service.data.mockResolvedValue(view({ title: 'Gauge', manual: false, pieces: [{ kind: 'number', title: 'GPU', problem: 'it did not answer' }], widget: 'cd34' }))
+    usePanelCards().panels.value = [{ ...saved, pieces: [piece('GPU')], widget: 'cd34' }]
+    await flushPromises()
+    expect(service.data.mock.calls.length).toBe(asked + 1)
+    expect(w.get('[data-test="widget-reading-problem"]').text()).toBe('GPU: it did not answer')
+  })
 })

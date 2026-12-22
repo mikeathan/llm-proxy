@@ -123,7 +123,7 @@ func TestScriptRunRefusesPastTheConcurrencyLimit(t *testing.T) {
 
 // The SDK's bounds and the runner's are one set of numbers; a change on one side must show here.
 func TestScriptBoundsMatchTheRunner(t *testing.T) {
-	if stacksdk.MaxWidgetCodeBytes != widgetsource.MaxCodeBytes || stacksdk.BuildWidget != string(scriptbuild.KindWidget) || stacksdk.MaxScriptInputBytes != scriptrun.MaxInputBytes || stacksdk.MaxScriptCodeBytes != scriptsource.MaxCodeBytes {
+	if stacksdk.MaxWidgetReadings != widgetsource.MaxReadings || stacksdk.MaxWidgetCodeBytes != widgetsource.MaxCodeBytes || stacksdk.BuildWidget != string(scriptbuild.KindWidget) || stacksdk.MaxScriptInputBytes != scriptrun.MaxInputBytes || stacksdk.MaxScriptCodeBytes != scriptsource.MaxCodeBytes {
 		t.Fatal("the Script port's bounds and the runner's differ")
 	}
 }
@@ -205,14 +205,14 @@ func TestWidgetBuildEndToEndThroughThePort(t *testing.T) {
 	var asked string
 	s := builderWith(t, func(_ context.Context, _, user string) (string, error) {
 		asked = user
-		return "```html\n<b>2</b>\n```", nil
+		return "```html\n<b>readings</b>\n```", nil
 	})
-	id, err := s.StartBuild(context.Background(), stacksdk.ScriptBuildRequest{Kind: stacksdk.BuildWidget, Request: "make it two", Previous: "<b>1</b>"})
+	id, err := s.StartBuild(context.Background(), stacksdk.ScriptBuildRequest{Kind: stacksdk.BuildWidget, Request: "make it two", Previous: "<b>1</b>", Readings: []stacksdk.WidgetReading{{Name: "CPU", Kind: "number", Unit: "%"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	v := waitBuild(t, s, id, "ready")
-	if v.Kind != stacksdk.BuildWidget || v.Code != "<b>2</b>\n" || v.Result != nil || !strings.Contains(asked, "<b>1</b>") {
+	if v.Kind != stacksdk.BuildWidget || v.Code != "<b>readings</b>\n" || v.Result != nil || !strings.Contains(asked, "<b>1</b>") || !strings.Contains(asked, `"CPU": number`) {
 		t.Fatalf("build = %+v, asked %q", v, asked)
 	}
 	if d, err := s.TakeBuild(context.Background(), id); err != nil || d.Kind != stacksdk.BuildWidget || d.Code != v.Code || d.Paths != nil {

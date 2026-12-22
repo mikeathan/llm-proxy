@@ -10,6 +10,8 @@ superseded_by:
 
 # ADR-0159: A widget is code a model wrote, run in a closed frame that is given no data
 
+> Amended by ADR-0160 (2026-12-22): a widget may be given readings the owner approved with the passphrase. Without them, this record is how it works.
+
 ## Context
 A panel draws fixed kinds of piece from tool answers, so "add a calculator" has no answer. The owner asked (2026-12-22) for panels whose content the assistant
 builds from instructions: controls, drawings, canvas, later perhaps 3D and maps, "secure so it dont get exploited". That is rung 4 of the Feature Builder
@@ -47,11 +49,11 @@ This amends ADR-0124's rejection (that was for drawings in a chat answer, which 
 - The Script port's build request gains `Kind` and `Previous` (`stacks/sdk`, additive; the pinned-fields test says a new field needs the owner's yes).
 - **What is left:** in Firefox a `preconnect` link still looks up the host it names, and a host name can carry a value. Chromium did the same by six routes until the frame
   sent `Connection-Allowlist: ()`; with it, none of 15 attacks caused a lookup (Chromium 153 and Chrome 158, from the browser's own net log). With no data in the frame there
-  is nothing of the owner's to carry, except what they type into the widget. A later data bridge must not serve a browser that does not enforce that header.
+  is nothing of the owner's to carry, except what they type into the widget. ADR-0160 gives a widget readings only in a browser seen to enforce that header.
 - A widget can look like anything inside its card, so the card says what it is. It can use a lot of processor; Chromium runs the frame apart, so the page stays usable.
 - Input is gone when the owner leaves the page or moves the card: a browser reloads a moved frame. No pictures from the internet.
 - The full browser specs run in Chrome. In Firefox 161 the same attacks were run once by hand for lookups; Safari is not tested.
-- Adding `connect-src`, `allow-same-origin`, `allow-popups` or a message that carries data undoes this decision.
+- Adding `connect-src`, `allow-same-origin`, `allow-popups` or any message that carries data other than ADR-0160's undoes this decision.
 
 ## Links
 - `backend/internal/transport/http/widgetframe.go`, `backend/internal/core/scriptbuild/widget.go`, `stacks/agents/widgets.go`, `frontend/src/components/panels/WidgetFrame.vue`.

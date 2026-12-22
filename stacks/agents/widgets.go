@@ -27,6 +27,9 @@ const (
 	// RouteWidgets reads one widget's code (GET, its id in the query) and saves a ready build as a widget panel (POST, an ordinary signed-in write as a
 	// script's save is: a widget calls no tool, ADR-0150). The build itself is followed and cancelled at the scripts' build routes.
 	RouteWidgets = "/admin/api/widgets"
+	// RouteWidgetReadings saves a ready build together with the readings its widget is given (ADR-0160). It is a step-up route, as a panel's save is: each
+	// reading is a call made from then on without asking, and the code that gets the answers is approved in the same press.
+	RouteWidgetReadings = "/admin/api/widgets/readings"
 	// ProposeWidgetTool starts the build of a widget.
 	ProposeWidgetTool = stacksdk.ProposeWidgetTool
 	// WidgetCardKind is the kind of the chat card a started widget build becomes.
@@ -34,6 +37,8 @@ const (
 
 	noWidget  = "this widget's code is no longer kept: remove the panel and ask for the widget again"
 	notWidget = "that build is not a widget"
+	// readingsNeedPassphrase refuses the ordinary save anything to do with readings: new ones, or new code for a widget that has some.
+	readingsNeedPassphrase = "a widget with readings is saved with the passphrase"
 )
 
 // widgetID names code by its content, so the same widget on two panels is kept once and a saved panel can never come to run other code.
@@ -167,23 +172,38 @@ func (s *Stack) widgetProblem(p panels.Panel) string {
 }
 
 // proposeWidgetDescription is short on purpose: every chat with panels on pays for it.
+//
+// widgetReads and widgetReadsNothing end it: which one depends on whether anything of the owner's can be read.
 const proposeWidgetDescription = "Build an interactive widget for the owner's dashboard: a calculator, converter, timer, game, drawing, diagram or 3D scene. " +
 	"Give the request in plain words; never write code: the core builds it in a few minutes and the owner tries it and adds it from a card. " +
-	"A widget has no internet and no live or saved data: to show values from a source use propose_panel."
+	"A widget has no internet. "
+
+const (
+	widgetReadsNothing = "It has no live or saved data."
+	widgetReads        = "To draw the owner's live values (a gauge, a dial, a diagram), list them in readings; it gets those and no others. For plain numbers, lists and charts use propose_panel."
+)
+
+const widgetReadingsSchema = `"readings":{"type":"array","maxItems":8,"items":{"type":"object","required":["kind","title","tool"]},"description":"values it is given: pieces as in propose_panel (kind, title, tool, args, path, ...), each with its own title. ` +
+	`First call each tool to see its answer. With replaces: leave out to keep the saved ones, [] for none"},"every":{"type":"integer","description":"seconds between readings, 30 to 86400; default 60"},`
 
 const proposeWidgetSchema = `{"type":"object","required":["title","request"],"properties":{` +
 	`"title":{"type":"string","description":"the card's title, 1 to 5 words"},` +
 	`"request":{"type":"string","description":"what it does and how it looks, with every detail the owner gave, at most 600 characters"},` +
 	`"replaces":{"type":"string","description":"the id of a saved widget to change; then request says only what changes"}}}`
 
-func proposeWidgetTool(saved []panels.Panel) stacksdk.DynamicTool {
-	desc := proposeWidgetDescription
+// proposeWidgetTool is the tool; reads says whether there is anything a widget could be given.
+func proposeWidgetTool(saved []panels.Panel, reads bool) stacksdk.DynamicTool {
+	desc, schema := proposeWidgetDescription+widgetReadsNothing, proposeWidgetSchema
+	if reads {
+		desc = proposeWidgetDescription + widgetReads
+		schema = strings.Replace(schema, `"replaces":`, widgetReadingsSchema+`"replaces":`, 1)
+	}
 	if mine := slices.DeleteFunc(slices.Clone(saved), func(p panels.Panel) bool { return p.Widget == "" }); len(mine) > 0 {
 		desc += savedList(mine, stacksdk.MaxDynamicToolDescription-len(desc))
 	}
 	return stacksdk.DynamicTool{
 		Name: ProposeWidgetTool, Title: "Build a widget", Source: "panels",
-		Description: stacksdk.CleanText(desc, stacksdk.MaxDynamicToolDescription), Schema: json.RawMessage(proposeWidgetSchema),
+		Description: stacksdk.CleanText(desc, stacksdk.MaxDynamicToolDescription), Schema: json.RawMessage(schema),
 	}
 }
 
@@ -194,6 +214,11 @@ type widgetCard struct {
 	Request       string `json:"request"`
 	Replaces      string `json:"replaces,omitempty"`
 	ReplacesTitle string `json:"replaces_title,omitempty"`
+	// ReplacesReads says that the widget it takes the place of has readings, so its save needs the passphrase even when the new one has none.
+	ReplacesReads bool `json:"replaces_reads,omitempty"`
+	// Readings are the exact calls the widget would be given the answers of; the card lists them and the save sends them back.
+	Readings []panels.Piece `json:"readings,omitempty"`
+	Every    int            `json:"every,omitempty"`
 }
 
 // widgetDraft is what propose_widget reads.
@@ -201,6 +226,9 @@ type widgetDraft struct {
 	Title    string `json:"title"`
 	Request  string `json:"request"`
 	Replaces string `json:"replaces"`
+	// Readings is nil when the model left them out: a change then keeps the saved ones.
+	Readings *[]panels.Piece `json:"readings"`
+	Every    int             `json:"every"`
 }
 
 // proposeWidget starts a build for the model's request and hands the chat a card to follow it. Nothing is saved.
@@ -216,6 +244,9 @@ func (s *Stack) proposeWidget(ctx context.Context, t *toolsState, set settings, 
 	req := stacksdk.ScriptBuildRequest{Kind: stacksdk.BuildWidget, Request: d.Request}
 	if why := s.aimWidget(set, strings.TrimSpace(d.Replaces), &card, &req); why != "" {
 		return refuse("%s", why)
+	}
+	if refusal := s.aimReadings(ctx, t, set, d, &card, &req); refusal != nil {
+		return *refusal
 	}
 	id, err := t.host.Script.StartBuild(ctx, req)
 	if err != nil {
@@ -256,11 +287,55 @@ func (s *Stack) aimWidget(set settings, replaces string, card *widgetCard, req *
 	if err != nil || !kept {
 		return noWidget
 	}
-	req.Previous, card.Replaces, card.ReplacesTitle = code, replaces, set.Panels[at].Title
+	old := set.Panels[at]
+	req.Previous, card.Replaces, card.ReplacesTitle, card.ReplacesReads = code, replaces, old.Title, len(old.Pieces) > 0
+	card.Readings, card.Every = old.Pieces, old.Every
 	if card.Title == "" {
 		card.Title = card.ReplacesTitle
 	}
 	return ""
+}
+
+// aimReadings settles which readings the widget is given and tells the builder their names and shapes, never a value. New ones are held to what a drafted
+// panel's pieces are, in the same order: a source kept for panels only is refused before anything is read, and each is read once to see that it shows
+// something. The saved ones of a widget being changed were approved already and only have to be readable still.
+func (s *Stack) aimReadings(ctx context.Context, t *toolsState, set settings, d widgetDraft, card *widgetCard, req *stacksdk.ScriptBuildRequest) *stacksdk.ToolResult {
+	if d.Readings != nil {
+		card.Readings = *d.Readings
+	}
+	if d.Every != 0 {
+		card.Every = d.Every
+	}
+	if len(card.Readings) == 0 {
+		card.Readings, card.Every = nil, 0
+		return nil
+	}
+	p := panels.Panel{Title: card.Title, Every: card.Every, Pieces: card.Readings, Widget: widgetID("")}.Normalize()
+	fail := func(msg string, corrective bool) *stacksdk.ToolResult {
+		return &stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg}
+	}
+	if d.Readings != nil {
+		if msg := panelsOnlyRefusal(p, set); msg != "" {
+			return fail(msg, false)
+		}
+	}
+	if msg := panelProblem(p, panelData(t, set), set.MCPServers); msg != "" {
+		return fail(msg, false)
+	}
+	if d.Readings != nil {
+		if msg, corrective := s.dryRun(ctx, p); msg != "" {
+			return fail(msg, corrective)
+		}
+	}
+	card.Readings, card.Every = p.Pieces, p.Every
+	for _, pc := range p.Pieces {
+		r := stacksdk.WidgetReading{Name: pc.Title, Kind: string(pc.Kind), Unit: pc.Unit}
+		for _, c := range pc.Columns {
+			r.Columns = append(r.Columns, c.Label)
+		}
+		req.Readings = append(req.Readings, r)
+	}
+	return nil
 }
 
 // handleWidgets answers the widget routes; found is false for any other request.
@@ -271,6 +346,8 @@ func (s *Stack) handleWidgets(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.widgetCode
 	case http.MethodPost + " " + RouteWidgets:
 		fn = s.widgetSave
+	case http.MethodPost + " " + RouteWidgetReadings:
+		fn = s.widgetReadingsSave
 	default:
 		return stacksdk.Response{}, false
 	}
@@ -305,15 +382,51 @@ type widgetBody struct {
 	Build    string `json:"build"`
 	Title    string `json:"title"`
 	Replaces string `json:"replaces,omitempty"`
+	// Readings are the calls whose answers the widget is given, and Every how often they are read (RouteWidgetReadings only).
+	Readings []panels.Piece `json:"readings,omitempty"`
+	Every    int            `json:"every,omitempty"`
 }
 
-// widgetSave makes a ready build a panel, or puts its code in a saved widget. The build is forgotten only once the panel is saved, so a save that fails can
-// be pressed again.
-func (s *Stack) widgetSave(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
+func readWidgetBody(req stacksdk.Request) (widgetBody, bool) {
 	var b widgetBody
-	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.Build == "" {
-		return failure(http.StatusBadRequest, "the request must be a JSON object with the build and a title")
+	return b, len(req.Body) <= maxBody && json.Unmarshal(req.Body, &b) == nil && b.Build != ""
+}
+
+const badWidgetBody = "the request must be a JSON object with the build and a title"
+
+// widgetSave is the ordinary save: a widget with no readings, over nothing or over one that has none. New code for a widget that has readings would be given
+// what was approved for the old, so that is refused here.
+func (s *Stack) widgetSave(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
+	b, good := readWidgetBody(req)
+	if !good {
+		return failure(http.StatusBadRequest, badWidgetBody)
 	}
+	if len(b.Readings) > 0 {
+		return failure(http.StatusForbidden, readingsNeedPassphrase)
+	}
+	return s.storeWidget(ctx, t, b, false)
+}
+
+// widgetReadingsSave is the save with the passphrase: the readings are checked as a panel's pieces are.
+func (s *Stack) widgetReadingsSave(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
+	b, good := readWidgetBody(req)
+	if !good {
+		return failure(http.StatusBadRequest, badWidgetBody)
+	}
+	if len(b.Readings) > 0 {
+		p := panels.Panel{Title: "widget", Every: b.Every, Pieces: b.Readings, Widget: widgetID("")}.Normalize()
+		set := s.w.settings(ctx)
+		if msg := panelProblem(p, panelData(t, set), set.MCPServers); msg != "" {
+			return failure(http.StatusBadRequest, msg)
+		}
+		b.Readings, b.Every = p.Pieces, p.Every
+	}
+	return s.storeWidget(ctx, t, b, true)
+}
+
+// storeWidget makes a ready build a panel, or puts its code in a saved widget. The build is forgotten only once the panel is saved, so a save that fails can
+// be pressed again.
+func (s *Stack) storeWidget(ctx context.Context, t *toolsState, b widgetBody, approved bool) stacksdk.Response {
 	if t.host.Script == nil {
 		return failure(http.StatusServiceUnavailable, "widgets cannot be built on this computer")
 	}
@@ -327,11 +440,14 @@ func (s *Stack) widgetSave(ctx context.Context, t *toolsState, req stacksdk.Requ
 	if refusal != nil {
 		return *refusal
 	}
+	if !approved && len(list[at].Pieces) > 0 {
+		return failure(http.StatusForbidden, readingsNeedPassphrase)
+	}
 	id, err := s.widgets.put(build.Code)
 	if err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the widget")
 	}
-	list[at].Widget = id
+	list[at] = withReadings(list[at], b, id)
 	if err := s.savePanels(ctx, t, list); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the widget")
 	}
@@ -341,6 +457,19 @@ func (s *Stack) widgetSave(ctx context.Context, t *toolsState, req stacksdk.Requ
 		resp.Status = http.StatusCreated
 	}
 	return resp
+}
+
+// withReadings is the panel with its code and exactly the readings of this save. One that is given its first readings starts to refresh by itself; one that
+// had some keeps the way the owner set it to refresh.
+func withReadings(p panels.Panel, b widgetBody, id string) panels.Panel {
+	if len(p.Pieces) == 0 {
+		p.Manual = false
+	}
+	p.Widget, p.Pieces = id, b.Readings
+	if b.Every != 0 {
+		p.Every = b.Every
+	}
+	return p.Normalize()
 }
 
 // readyWidget is the build a save names, when it is a widget and is done.

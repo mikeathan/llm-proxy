@@ -108,11 +108,25 @@ func TestStartWith_HoldsEachKindToItsOwnInputs(t *testing.T) {
 		"a widget over data":      {Kind: KindWidget, Text: "x", Input: json.RawMessage(`{}`)},
 		"a widget, too much code": {Kind: KindWidget, Text: "x", Previous: strings.Repeat("a", widgetsource.MaxCodeBytes+1)},
 		"a widget, no request":    {Kind: KindWidget},
+		"a widget, 9 readings":    {Kind: KindWidget, Text: "x", Readings: make([]widgetsource.Reading, widgetsource.MaxReadings+1)},
+		"a script with readings":  {Text: "x", Input: json.RawMessage(`{}`), Readings: make([]widgetsource.Reading, 1)},
 		"a script with old code":  {Text: "x", Input: json.RawMessage(`{}`), Previous: "x"},
 		"an unknown kind":         {Kind: "page", Text: "x"},
 	} {
 		if _, err := s.StartWith(r); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+}
+
+func TestWidget_OneThatIgnoresItsReadingsIsAskedAgain(t *testing.T) {
+	var sent []string
+	reads := "<script>addEventListener('readings',(e)=>{})</script>"
+	s, id := startWidget(t, replies(&sent, fenced(goodWidget), fenced(reads)), Request{Text: "a gauge", Readings: []widgetsource.Reading{{Name: "CPU", Kind: "number"}}})
+	if v := waitFor(t, s, id, StateReady); v.Code != reads+"\n" || v.Try != 2 {
+		t.Fatalf("view = %+v", v)
+	}
+	if !strings.Contains(sent[0], `"CPU": number`) || !strings.Contains(sent[1], "never uses its readings") {
+		t.Errorf("asks = %q", sent)
 	}
 }

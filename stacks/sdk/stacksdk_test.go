@@ -625,8 +625,11 @@ func TestScriptBuildRequest_HasNoWayToChooseHowItIsBuilt(t *testing.T) {
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[ScriptBuildRequest]()) {
 		got = append(got, f.Name)
 	}
-	if want := []string{"Kind", "Previous", "Request", "Input", "Hint", "Fields"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"Kind", "Previous", "Request", "Input", "Hint", "Fields", "Readings"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ScriptBuildRequest fields = %v, want %v: a new field is a new way to steer the builder and needs the owner's yes", got, want)
+	}
+	if MaxWidgetReadings != 8 {
+		t.Fatal("the readings bound changed: the core's builder holds the same number (ADR-0160)")
 	}
 	if MaxWidgetCodeBytes != 48<<10 {
 		t.Fatal("the widget bound changed: the core's check holds the same number (ADR-0159)")

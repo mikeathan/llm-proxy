@@ -932,7 +932,7 @@ const MaxWidgetCodeBytes = 48 << 10
 
 // ScriptBuildRequest is what a stack may ask of a build: what the owner wants, in their words, and the source's answer to shape it on.
 type ScriptBuildRequest struct {
-	// Kind is BuildScript or BuildWidget. A widget takes only Request and Previous; Input, Hint and Fields with it are CodeInvalid.
+	// Kind is BuildScript or BuildWidget. A widget takes only Request, Previous and Readings; Input, Hint and Fields with it are CodeInvalid.
 	Kind string `json:"kind,omitempty"`
 	// Previous is the code of the widget the request changes, empty for a new one.
 	Previous string          `json:"previous,omitempty"`
@@ -946,7 +946,21 @@ type ScriptBuildRequest struct {
 	// the same call's answer, gets the build's one re-ask. They name places, never values. At most MaxScriptFields, each with at most
 	// MaxScriptFieldPlaces places; more is CodeInvalid.
 	Fields []ScriptField `json:"fields,omitempty"`
+	// Readings are the values a widget will be given (ADR-0160, added 2026-12-22 with the owner's yes): what each is called and its shape, so the builder
+	// can draw it, never a value. At most MaxWidgetReadings; more, or any with a script, is CodeInvalid.
+	Readings []WidgetReading `json:"readings,omitempty"`
 }
+
+// WidgetReading is one value a widget is given, as its builder is told of it: a panel piece's title and kind, its unit, and a table's headings.
+type WidgetReading struct {
+	Name    string   `json:"name"`
+	Kind    string   `json:"kind"`
+	Unit    string   `json:"unit,omitempty"`
+	Columns []string `json:"columns,omitempty"`
+}
+
+// MaxWidgetReadings bounds ScriptBuildRequest.Readings: as many as a panel has pieces.
+const MaxWidgetReadings = 8
 
 // ScriptField is one value a script is built to read: the label the model gave it and the RFC 6901 JSON Pointers of every place it is read in the
 // build's input (several for a path that fans out over a list).

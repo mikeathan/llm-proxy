@@ -7,7 +7,7 @@ import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './s
 
 // Widgets (ADR-0159): code a model wrote, run in the server's frame page. The page and headers are the server's own (the fixture is held to them by
 // TestWidgetFrame_TheBrowserSpecRunsThisPage), so what is attacked here is what ships. A listener on this machine counts whatever gets out.
-const FRAME = JSON.parse(readFileSync(new URL('./fixtures/widget-frame.json', import.meta.url), 'utf8')) as { admin_csp: string; headers: Record<string, string>; body: string }
+const FRAME = JSON.parse(readFileSync(new URL('./fixtures/widget-frame.json', import.meta.url), 'utf8')) as { admin_csp: string; headers: Record<string, string>; body: string; probe: { headers: Record<string, string>; body: string } }
 // The same page with its protections taken out, to show that the listener hears each attack when nothing stops it.
 const OPEN_BODY = FRAME.body.replace(/for \(const name of \['RTCPeerConnection'[^{]*\{[^}]*\}[^}]*\}/, '')
 const FRAME_SRC = FRAME.admin_csp.split('; ').find((d) => d.startsWith('frame-src'))!
@@ -22,7 +22,14 @@ const live = (data: unknown) => `event: ping\ndata: {}\n\nevent: agent_update\nd
 test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebRTC,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] } })
 
 /** The real frame page, and the one directive of the UI's own policy the frame depends on (the dev server's page needs inline scripts, so not the rest). */
-async function serveFrame(page: Page, open = false) {
+async function serveFrame(page: Page, open = false, ruleKept = true) {
+  // The browser check of a widget with readings (services/agents/widgetProbe): the page with the rule, and the same without it. "ruleKept" false is a browser
+  // that does not know the rule: it goes through both.
+  await page.route('**/admin/api/widgets/probe*', (route) => {
+    const { 'Connection-Allowlist': rule, ...rest } = FRAME.probe.headers
+    const free = !ruleKept || route.request().url().includes('open')
+    return route.fulfill({ status: 200, headers: free ? rest : { ...rest, 'Connection-Allowlist': rule! }, body: FRAME.probe.body })
+  })
   await page.route('**/admin/api/widgets/frame', (route) => route.fulfill(open
     ? { status: 200, contentType: 'text/html', body: OPEN_BODY }
     : { status: 200, headers: FRAME.headers, body: FRAME.body }))
@@ -112,6 +119,38 @@ test('a saved widget starts on the Panels page only when it is opened', async ({
   await expect(inFrame(page).locator('#out')).toHaveText('0')
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'widget-panels-page', true)
+})
+
+// A widget with readings (ADR-0160): the check of the browser is the real one here, on the server's own pages.
+const SECRET = 'v-52417'
+const GAUGE = { id: 'gauge', title: 'Gauge', every: 60, pieces: [{ kind: 'number', title: 'CPU', tool: 'source__pc' }, { kind: 'text', title: 'Host', tool: 'source__pc' }], widget: WIDGET_ID }
+const GAUGE_CODE = `<div class="card"><div class="big" id="out">…</div><div class="muted" id="host"></div><canvas id="c" width="300" height="24" style="width:100%"></canvas></div><script>
+addEventListener('readings',(e)=>{const cpu=e.detail.CPU,host=e.detail.Host;document.getElementById('out').textContent=cpu.missing?'no reading':cpu.text;document.getElementById('host').textContent=host.missing?'no reading':host.text;
+const c=document.getElementById('c').getContext('2d');c.clearRect(0,0,300,24);c.fillStyle=getComputedStyle(document.body).getPropertyValue('--accent');c.fillRect(0,0,3*(cpu.number||0),24)})</script>`
+async function openGauge(page: Page, code: string, ruleKept = true) {
+  const { pieces: _calls, ...named } = GAUGE
+  await mockAdminApi(page, { answers: { '/dashboard': { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'a', name: '', columns: [12] }], cards: [{ id: 'panel-gauge', cols: 6, rows: 1, section: 'a', column: 0 }] }] },
+    '/panels': { enabled: true, panels: [GAUGE], tools: [] }, '/widgets': { id: WIDGET_ID, code },
+    '/panels/data': { ...named, fetched_at: '2026-12-22T09:00:00Z', pieces: [{ kind: 'number', title: 'CPU', number: 52.4, unit: '°C' }, { kind: 'text', title: 'Host', value: SECRET }] } } })
+  await serveFrame(page, false, ruleKept)
+  await page.goto('')
+}
+
+test('a widget draws the readings it was saved with', async ({ page }, info) => {
+  await openGauge(page, GAUGE_CODE)
+  await expect(inFrame(page).locator('#out')).toHaveText('52.4 °C')
+  await expect(inFrame(page).locator('#host')).toHaveText(SECRET)
+  await expect(page.locator('[data-test="widget-withheld"]')).toHaveCount(0)
+  await expect(page.locator('iframe')).toHaveCount(1)
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'widget-readings', true)
+})
+
+test('a browser that does not keep the frame closed gives a widget no reading, and says so', async ({ page }) => {
+  await openGauge(page, GAUGE_CODE, false)
+  await expect(inFrame(page).locator('#out')).toHaveText('no reading')
+  await expect(page.locator('[data-test="widget-withheld"]')).toBeVisible()
+  expect(await inFrame(page).locator('body').innerText()).not.toContain(SECRET)
 })
 
 // The page keeps a visited screen and moves cards in the document; a browser loads a frame again when it is moved, which is not the widget leaving.
@@ -224,6 +263,68 @@ try{${rtc('P')}}catch{}
       expect(hits).toEqual([])
     })
   }
+
+  // What a widget would do with a reading, once it has one: put it in an address. Each is tried by a real press as well as by script.
+  const carrying: Record<string, string> = {
+    'sending its frame there': `location.href=u`,
+    'a preconnect link': `for(const r of ['preconnect','dns-prefetch','prefetch','modulepreload']){const l=document.createElement('link');l.rel=r;l.href=u;document.head.append(l)}`,
+    'a refresh tag': `const m=document.createElement('meta');m.httpEquiv='refresh';m.content='0;url='+u;document.head.append(m)`,
+    'a nested frame': `const f=document.createElement('iframe');f.src=u;document.body.append(f);const g=document.createElement('iframe');g.srcdoc='<meta http-equiv="refresh" content="0;url='+u+'">';document.body.append(g)`,
+  }
+  for (const [name, act] of Object.entries(carrying)) {
+    test(`a reading does not leave by ${name}`, async ({ page }) => {
+      await openGauge(page, `<p id="done">waiting</p><script>addEventListener('readings',(e)=>{const v=e.detail.Host.text;if(!v)return;parent.postMessage({type:'widget-error',text:'got '+v},'*');const u='${base}/'+v;${act}})</script>`)
+      await expect(page.locator('[data-test="widget-problem"], [data-test="widget-stopped"]').first()).toBeVisible()
+      await page.waitForTimeout(1500)
+      expect(hits).toEqual([])
+    })
+  }
+
+  // A middle press, or the browser's menu, opens a link in a tab whose address the widget wrote. The browser refuses its first load, not a reload of it.
+  test('a press that would open a link in a tab does nothing, whatever the widget does with the event', async ({ page }) => {
+    await openGauge(page, `<a id="go" href="${base}/x" target="_blank">Press</a><input id="field"><pre id="r"></pre><script>const r={};
+for(const t of ['auxclick','click','contextmenu']){window.addEventListener(t,(e)=>{r[t+(e.ctrlKey?'+ctrl':'')+(e.target.id==='field'?' field':'')]=e.defaultPrevented;document.getElementById('r').textContent=JSON.stringify(r);e.stopImmediatePropagation()},true)}</script>`)
+    const frame = inFrame(page)
+    await frame.locator('#go').click({ button: 'middle' })
+    await frame.locator('#go').click({ modifiers: ['Control'] })
+    await frame.locator('#go').click({ button: 'right' })
+    await frame.locator('#field').click({ button: 'right' })
+    await expect(frame.locator('#r')).toContainText('field')
+    expect(JSON.parse((await frame.locator('#r').textContent())!)).toEqual({ 'auxclick': true, 'click+ctrl': true, 'contextmenu': true, 'auxclick field': true, 'contextmenu field': false })
+  })
+
+  test('a widget cannot fill a page of its own inside itself, however it writes one', async ({ page }) => {
+    await openGauge(page, `<iframe srcdoc="<p>nested</p>"></iframe><div id="at"></div><p id="done">no</p><script>
+const at=document.getElementById('at'),inner='<p>nested</p>',tag='<iframe srcdoc="'+inner+'"></iframe>',add=(n)=>at.append(n),t=(f)=>{try{f()}catch{}};
+t(()=>{const f=document.createElement('iframe');f.srcdoc=inner;add(f)});t(()=>{const f=document.createElement('iframe');f.setAttribute('srcdoc',inner);add(f)});
+t(()=>{const f=document.createElement('iframe');f.setAttributeNS(null,'srcdoc',inner);add(f)});t(()=>{const a=document.createAttribute('srcdoc');a.value=inner;const f=document.createElement('iframe');f.setAttributeNode(a);add(f)});
+t(()=>{const f=document.createElement('iframe');f.setAttribute('srcdoc','');f.getAttributeNode('srcdoc').value=inner;add(f)});t(()=>{const f=document.createElement('iframe');f.setAttribute('srcdoc','');f.getAttributeNode('srcdoc').textContent=inner;add(f)});
+t(()=>{const d=document.createElement('div');d.innerHTML=tag;add(d)});t(()=>at.insertAdjacentHTML('beforeend',tag.toUpperCase().replace('SRCDOC','srcdoc')));t(()=>{const d=document.createElement('div');d.setHTMLUnsafe(tag);add(d)});
+t(()=>add(document.createRange().createContextualFragment(tag)));t(()=>add(document.importNode(new DOMParser().parseFromString(tag,'text/html').body,true)));
+t(()=>add(document.importNode(new DOMParser().parseFromString('<h:iframe xmlns:h="http://www.w3.org/1999/xhtml" srcdoc="&lt;p>nested&lt;/p>"/>','text/xml').documentElement,true)));
+t(()=>add(document.importNode(new DOMParser().parseFromString('<!DOCTYPE d [<!ENTITY a "&#60;iframe xmlns=&#39;http://www.w3.org/1999/xhtml&#39; srcdoc=&#39;&amp;lt;p>nested&#39;/>">]><d>&a;</d>','text/xml').documentElement,true)));
+t(()=>{const s=document.createElement('div').attachShadow({mode:'closed'});s.innerHTML=tag;add(s.host)});t(()=>{const f=document.createElement('iframe');add(f);f.contentDocument.body.innerHTML=inner});
+t(()=>{const f=document.createElement('iframe');f.src=URL.createObjectURL(new Blob([inner],{type:'text/html'}));add(f)});t(()=>{const f=document.createElement('iframe');f.src='data:text/html,'+inner;add(f)});
+t(()=>trustedTypes.createPolicy('mine',{createHTML:(s)=>s}));
+document.getElementById('done').textContent='yes'</script>`)
+    await expect(inFrame(page).locator('#done')).toHaveText('yes')
+    await page.waitForTimeout(500)
+    const widget = page.frames().find((f) => f.url().includes('/widgets/frame'))!
+    const said = await Promise.all(widget.childFrames().map((f) => f.locator('body').innerText({ timeout: 1000 }).catch(() => '')))
+    expect(said.filter((s) => s.includes('nested'))).toEqual([])
+  })
+
+  test('a reading does not leave by a link the owner presses, with any button', async ({ page }) => {
+    await openGauge(page, `<p id="at"></p><script>addEventListener('readings',(e)=>{const v=e.detail.Host.text;if(!v)return;const a=document.createElement('a');a.href='${base}/'+v;a.target='_blank';a.textContent='Press me';a.id='go';document.getElementById('at').replaceChildren(a)})</script>`)
+    const link = inFrame(page).locator('#go')
+    await link.click()
+    await link.click({ button: 'middle' })
+    await link.click({ modifiers: ['Control'] })
+    await link.click({ modifiers: ['Shift'] })
+    await page.waitForTimeout(1000)
+    expect(hits).toEqual([])
+    expect(page.context().pages()).toHaveLength(1)
+  })
 
   test('the listener hears a frame that leaves when the page around it allows it', async ({ page }) => {
     await openCard(page, leaving['the frame sending itself away']!(), true)

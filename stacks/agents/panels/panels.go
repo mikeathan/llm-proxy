@@ -117,7 +117,8 @@ type Panel struct {
 	Manual  bool     `json:"manual,omitempty"`
 	Pieces  []Piece  `json:"pieces"`
 	Actions []Action `json:"actions,omitempty"`
-	// Widget is the id of the code this panel runs instead of drawing pieces (ADR-0159). Such a panel has no pieces and no buttons and reads nothing.
+	// Widget is the id of the code this panel runs instead of drawing pieces (ADR-0159). Its pieces, if any, are the readings the page hands that code
+	// (ADR-0160), each by its title. It has no buttons.
 	Widget string `json:"widget,omitempty"`
 }
 
@@ -171,7 +172,7 @@ func (p Panel) Normalize() Panel {
 	}
 	p.Pieces = pieces
 	p.Widget = strings.TrimSpace(p.Widget)
-	if p.Widget != "" {
+	if p.Widget != "" && len(p.Pieces) == 0 {
 		p.Manual = true // there is nothing to read again
 	}
 	if len(p.Actions) > 0 {
@@ -204,7 +205,7 @@ func (p Panel) Validate(offered func(tool string) bool) error {
 		return invalid("the refresh period must be from %d seconds to a day", MinEvery)
 	}
 	if p.Widget != "" {
-		return p.validateWidget()
+		return p.validateWidget(offered)
 	}
 	if len(p.Pieces) == 0 || len(p.Pieces) > MaxPieces {
 		return invalid("a panel has 1 to %d pieces", MaxPieces)
@@ -217,12 +218,27 @@ func (p Panel) Validate(offered func(tool string) bool) error {
 	return p.validateActions()
 }
 
-func (p Panel) validateWidget() error {
+// validateWidget holds a widget to its code and, when it is given readings, each of them to what a piece must be. The code finds a reading by its title, so
+// no two may share one.
+func (p Panel) validateWidget(offered func(tool string) bool) error {
 	if !widgetIDPattern.MatchString(p.Widget) {
 		return invalid("that is not a widget's id")
 	}
-	if len(p.Pieces) > 0 || len(p.Actions) > 0 {
-		return invalid("a widget has no pieces and no buttons of its own")
+	if len(p.Actions) > 0 {
+		return invalid("a widget has no buttons of its own")
+	}
+	if len(p.Pieces) > MaxPieces {
+		return invalid("a widget is given at most %d readings", MaxPieces)
+	}
+	titles := map[string]bool{}
+	for i, pc := range p.Pieces {
+		if err := pc.validate(offered); err != nil {
+			return fmt.Errorf("%w (reading %d)", err, i+1)
+		}
+		if titles[pc.Title] {
+			return invalid("two readings are called %q: give each its own title", cut(pc.Title, MaxTitleLen))
+		}
+		titles[pc.Title] = true
 	}
 	return nil
 }
@@ -361,10 +377,12 @@ type Point struct {
 
 // PieceView is what the screen draws for one piece. Every value is plain text or a number: nothing from a tool reaches the page as markup.
 type PieceView struct {
-	Kind    Kind       `json:"kind"`
-	Title   string     `json:"title"`
-	Value   string     `json:"value,omitempty"`
-	Number  *float64   `json:"number,omitempty"`
+	Kind   Kind     `json:"kind"`
+	Title  string   `json:"title"`
+	Value  string   `json:"value,omitempty"`
+	Number *float64 `json:"number,omitempty"`
+	// Raw is the number behind a Value written as a duration or a size, in the service's own unit: a widget draws a bar from it, a card shows Value.
+	Raw     *float64   `json:"raw,omitempty"`
 	Unit    string     `json:"unit,omitempty"`
 	OK      *bool      `json:"ok,omitempty"`
 	Items   []Item     `json:"items,omitempty"`
@@ -401,7 +419,7 @@ type View struct {
 	Pieces    []PieceView `json:"pieces"`
 	// Actions are the panel's buttons with their exact calls, so the card's confirmation shows what a press runs.
 	Actions []Action `json:"actions,omitempty"`
-	// Widget is the id of the code to run instead of pieces.
+	// Widget is the id of the code to run instead of drawing the pieces, which are then the readings it is given.
 	Widget string `json:"widget,omitempty"`
 }
 
@@ -644,7 +662,7 @@ func drawNumber(v *PieceView, got any, unit string) {
 	}
 	if n, ok := number(got); ok {
 		if text, known := units.Format(n, unit); known {
-			v.Value, v.Unit = text, ""
+			v.Value, v.Unit, v.Raw = text, "", &n
 			return
 		}
 		v.Number = &n

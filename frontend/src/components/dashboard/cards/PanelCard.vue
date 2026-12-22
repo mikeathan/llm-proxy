@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, toRef } from "vue"
+import { computed, inject, ref, toRef, watch } from "vue"
 import PanelPieces from "../../panels/PanelPieces.vue"
 import WidgetBody from "../../panels/WidgetBody.vue"
 import WidgetCardFoot from "./WidgetCardFoot.vue"
@@ -23,7 +23,8 @@ import { useConfirm } from "../../../composables/ui/useConfirm"
 import {
   LAST_PIECE_CONFIRM, PANEL_DELETE, PANEL_FIX, PANEL_FIX_HINT, PANEL_REFRESH_CHOICES, PANEL_REFRESH_LABEL, PANEL_REFRESH_NOW, PANEL_SAVE_SETTINGS, PANEL_SETTINGS, PANEL_SETTINGS_HINT, PANEL_SETTINGS_SAVED, PIECE_REMOVE_FAILED, panelDeleted, pieceRemoved,
 } from "../../../constants/panels"
-import { widgetChangePrompt } from "../../../constants/widgets"
+import { WIDGET_CHANGE, WIDGET_NOTE_READS, WIDGET_SETTINGS_HINT, WIDGET_START_AGAIN, widgetChangePrompt, widgetReadingProblem } from "../../../constants/widgets"
+import { readingsFor } from "../../../domain/widgets"
 import type { PanelRefresh } from "../../../types/panels"
 
 // Dashboard card · a panel the owner saved (from the chat or the Agents page). It only reads: each piece is a tool or an HTTP source called
@@ -32,7 +33,7 @@ import type { PanelRefresh } from "../../../types/panels"
 // passphrase, like every panel change. A narrow card (a single reading) keeps its footer to one line: when it was read, and Refresh and
 // Settings as named icons.
 const props = defineProps<{ panelId: string }>()
-const { view, state, problem, refreshing, refresh } = usePanelView(toRef(props, "panelId"))
+const { view, state, problem, refreshing, load, refresh } = usePanelView(toRef(props, "panelId"))
 const { panels, load: loadPanels } = usePanelCards()
 const actions = inject(DASHBOARD_PANEL_ACTIONS, null)
 const undo = useUndoOffer()
@@ -128,6 +129,11 @@ function fix() {
 const widget = ref<InstanceType<typeof WidgetBody> | null>(null)
 const widgetId = computed(() => def.value?.widget ?? view.value?.widget ?? "")
 const changeWidget = () => ask(widgetChangePrompt(view.value?.title ?? "", props.panelId))
+// One with readings (ADR-0160) keeps the panel's own foot: when it was read, Refresh, how often. It gets exactly the readings it is saved with, so a change
+// of either its code or its readings is read again at once.
+const readings = computed(() => (def.value ? readingsFor(def.value.pieces, view.value?.pieces ?? []) : view.value?.pieces ?? []))
+const unread = computed(() => (view.value?.widget ? view.value.pieces.filter((p) => p.problem) : []))
+watch(() => (def.value?.widget ? JSON.stringify([def.value.widget, def.value.pieces]) : ""), (now, before) => { if (now && before) void load() })
 async function deletePanel() {
   const title = def.value?.title ?? view.value?.title ?? props.panelId
   busy.value = true
@@ -161,13 +167,17 @@ async function deletePanel() {
       <div><BaseButton v-if="actions" variant="ghost" size="sm" data-test="panel-card-drop" @click="actions.removeEverywhere(panelCardId(panelId))">Take the card off</BaseButton></div>
     </template>
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
-    <template v-if="view?.widget && state !== 'removed'">
+    <template v-if="view?.widget && !readings.length && state !== 'removed'">
       <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" />
       <WidgetCardFoot :narrow="narrow" :busy="busy" :can-change="!!lastWorkspace" @restart="widget?.restart()" @change="changeWidget" @delete="deletePanel" />
     </template>
     <template v-else-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
-      <PanelPieces :pieces="view.pieces" :heading="view.title" :removable="arrange && !!def" @remove="removePiece">
+      <template v-if="view.widget">
+        <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" :readings="readings" />
+        <p v-for="p in unread" :key="p.title" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="widget-reading-problem">{{ widgetReadingProblem(p.title, p.problem ?? "") }}</p>
+      </template>
+      <PanelPieces v-else :pieces="view.pieces" :heading="view.title" :removable="arrange && !!def" @remove="removePiece">
         <template #piece-extra="{ piece, index }"><PieceWatch v-if="def && !piece.problem" placement="face" :piece="def.pieces[index]" :view="piece" /></template>
       </PanelPieces>
       <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />
@@ -188,10 +198,15 @@ async function deletePanel() {
           </select>
         </label>
         <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ PANEL_SETTINGS_HINT }}</p>
+        <p v-if="view.widget" class="m-0 text-[length:var(--text-micro)] text-faint">{{ WIDGET_NOTE_READS }} {{ WIDGET_SETTINGS_HINT }}</p>
         <p v-if="canFix" class="m-0 text-[length:var(--text-micro)] text-faint" data-test="panel-card-fix-hint">{{ PANEL_FIX_HINT }}</p>
         <div class="flex flex-wrap gap-2">
           <BaseButton type="submit" variant="primary" size="sm" :loading="busy" data-test="panel-card-save">{{ PANEL_SAVE_SETTINGS }}</BaseButton>
           <BaseButton v-if="canFix" variant="secondary" size="sm" :disabled="busy" data-test="panel-card-fix" @click="fix">{{ PANEL_FIX }}</BaseButton>
+          <template v-if="view.widget">
+            <BaseButton v-if="lastWorkspace" variant="secondary" size="sm" :disabled="busy" data-test="widget-card-change" @click="open = false; changeWidget()">{{ WIDGET_CHANGE }}</BaseButton>
+            <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="widget-card-restart" @click="widget?.restart()">{{ WIDGET_START_AGAIN }}</BaseButton>
+          </template>
           <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="panel-card-delete" @click="deletePanel">{{ PANEL_DELETE }}</BaseButton>
         </div>
       </form>

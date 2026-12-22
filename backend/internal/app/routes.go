@@ -317,6 +317,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Post("/admin/api/connectors/{name}/webhook", hs.Admin.AdminConnectorWebhookHandler, jsonMethodNotAllowed)
 	router.Post("/admin/api/connectors/{name}/test", hs.ConnectorTest.ServeHTTP, jsonMethodNotAllowed)
 	router.Get(api.WidgetFramePath, api.WidgetFrameHandler, jsonMethodNotAllowed)
+	router.Get(api.WidgetProbePath, api.WidgetProbeHandler, jsonMethodNotAllowed)
 	router.Get("/admin/", hs.Admin.AdminPageHandler, textMethodNotAllowed)
 
 	// System — version, config, host, terminal, restart

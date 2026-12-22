@@ -136,6 +136,10 @@ export const API_ENDPOINTS = {
   agentKeep: `${API_BASE}/agents/keep`,
   agentWatches: `${API_BASE}/agents/watches`,
   widgets: `${API_BASE}/widgets`,
+  /** Saves a widget with the readings it is given, or over one that has some (ADR-0160): with the passphrase. */
+  widgetReadings: `${API_BASE}/widgets/readings`,
+  /** An empty page under the widget frame's connection rule, or without it (?open), to see whether this browser keeps to it. */
+  widgetProbe: `${API_BASE}/widgets/probe`,
   /** The one page every widget runs in (ADR-0159); its headers are what closes it. */
   widgetFrame: `${API_BASE}/widgets/frame`,
   scripts: `${API_BASE}/scripts`,

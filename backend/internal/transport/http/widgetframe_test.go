@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -26,7 +28,7 @@ func TestWidgetFrame_Policy(t *testing.T) {
 		t.Fatalf("status %d, type %q", code, h.Get("Content-Type"))
 	}
 	csp := h.Get("Content-Security-Policy")
-	for _, d := range []string{"sandbox allow-scripts;", "default-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors 'self'"} {
+	for _, d := range []string{"sandbox allow-scripts;", "default-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors 'self'", "trusted-types default;", "require-trusted-types-for 'script'"} {
 		if !strings.Contains(csp, d) {
 			t.Errorf("policy lacks %s: %s", d, csp)
 		}
@@ -78,6 +80,29 @@ func TestWidgetFrame_IsOnlyServedToAFrameOfTheUI(t *testing.T) {
 	}
 }
 
+// The UI gives a widget readings only when this page, sent with the frame's own rule, is held to it and the same page without the rule is not (ADR-0160).
+func TestWidgetProbe_IsThePageWithTheFramesRuleAndTheSameWithoutIt(t *testing.T) {
+	probe := func(query string) *httptest.ResponseRecorder {
+		return do(Guard(http.HandlerFunc(WidgetProbeHandler), GuardConfig{}), http.MethodGet, WidgetProbePath+query, nil)
+	}
+	closed, open := probe(""), probe("?open")
+	_, frame, _ := widgetFrame(nil)
+	if got := closed.Header().Get(headerConnectionAllowlist); got == "" || got != frame.Get(headerConnectionAllowlist) {
+		t.Errorf("the probe is held to %q, the frame to %q", got, frame.Get(headerConnectionAllowlist))
+	}
+	if _, has := open.Header()[headerConnectionAllowlist]; has {
+		t.Error("the control carries the rule, so it would never show what an unprotected page does")
+	}
+	open.Header().Set(headerConnectionAllowlist, noConnections)
+	if !reflect.DeepEqual(closed.Header(), open.Header()) || closed.Body.String() != open.Body.String() || closed.Code != http.StatusOK {
+		t.Errorf("the two differ in more than the rule: %v, %v", closed.Header(), open.Header())
+	}
+	csp := closed.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'self'") || strings.Contains(csp, "script-src") || strings.Contains(closed.Body.String(), "script") {
+		t.Errorf("the probe runs nothing of its own: %q", csp)
+	}
+}
+
 // Without frame-src the frame could send itself to another server with data in the address; the page around it is what refuses that.
 func TestGuard_FramesOnlyThisServer(t *testing.T) {
 	if csp := do(guarded(), http.MethodGet, "/admin/", nil).Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self'") {
@@ -91,15 +116,19 @@ const widgetFrameFixture = "../../../../frontend/e2e/fixtures/widget-frame.json"
 // is not in the fixture would leave that spec testing an old frame.
 func TestWidgetFrame_TheBrowserSpecRunsThisPage(t *testing.T) {
 	_, h, body := widgetFrame(nil)
-	headers := map[string]string{}
-	for name := range h {
-		headers[name] = h.Get(name)
+	flat := func(h http.Header) map[string]string {
+		out := map[string]string{}
+		for name := range h {
+			out[name] = h.Get(name)
+		}
+		return out
 	}
+	probe := do(Guard(http.HandlerFunc(WidgetProbeHandler), GuardConfig{}), http.MethodGet, WidgetProbePath, nil)
 	var want bytes.Buffer
 	enc := json.NewEncoder(&want)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(map[string]any{"admin_csp": adminCSP, "headers": headers, "body": body}); err != nil {
+	if err := enc.Encode(map[string]any{"admin_csp": adminCSP, "headers": flat(h), "body": body, "probe": map[string]any{"headers": flat(probe.Header()), "body": probe.Body.String()}}); err != nil {
 		t.Fatal(err)
 	}
 	if os.Getenv("UPDATE_GOLDEN") != "" {

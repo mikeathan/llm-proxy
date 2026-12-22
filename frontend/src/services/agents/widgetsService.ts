@@ -1,7 +1,9 @@
 import { API_ENDPOINTS } from '../../constants/api'
-import type { PanelDef } from '../../types/panels'
+import type { PanelDef, PanelPiece } from '../../types/panels'
 import type { WidgetCode } from '../../types/widgets'
 import { get, post } from '../httpClient'
+
+interface WidgetSave { build: string; title: string; replaces?: string }
 
 // Code by its id. An id names its content, so a code once read never changes; the few a page shows are kept while it is open.
 const read = new Map<string, Promise<WidgetCode>>()
@@ -18,5 +20,7 @@ export const WidgetsService = {
     return answer
   },
   /** Saves a ready build as a new widget panel, or in place of a saved widget (its id, so its card, stays). */
-  save: (input: { build: string; title: string; replaces?: string }): Promise<PanelDef> => post<PanelDef>(API_ENDPOINTS.widgets, input),
+  save: (input: WidgetSave): Promise<PanelDef> => post<PanelDef>(API_ENDPOINTS.widgets, input),
+  /** The same with the readings the widget is given, or over a widget that has some: it asks for the passphrase. */
+  saveWithReadings: (input: WidgetSave & { readings: PanelPiece[]; every?: number }): Promise<PanelDef> => post<PanelDef>(API_ENDPOINTS.widgetReadings, input),
 }

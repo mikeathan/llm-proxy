@@ -1,6 +1,7 @@
 import { computed, type Ref } from 'vue'
 import { isRecord, isText, lastOf, useOfferState } from './useOfferState'
-import type { ToolCardPayload } from '../../types/panels'
+import { isPiece } from '../../domain/panels'
+import type { PanelPiece, ToolCardPayload } from '../../types/panels'
 import type { WidgetDraftCard } from '../../types/widgets'
 
 /** The card kind the Agents stack's propose_widget tool sends; the chat draws no other kind here. */
@@ -9,16 +10,23 @@ export const WIDGET_DRAFT_KIND = 'widget_draft'
 const MAX_CARDS = 20
 const MAX_DISMISSED = 100
 
-type Offered = Pick<WidgetDraftCard, 'build' | 'title' | 'request' | 'replaces' | 'replaces_title'>
+type Offered = Pick<WidgetDraftCard, 'build' | 'title' | 'request' | 'replaces' | 'replaces_title' | 'replaces_reads' | 'readings' | 'every'>
 
 const optText = (v: unknown) => v === undefined || isText(v)
+
+/** The calls a widget would be given the answers of: a list the card can show whole, or none. */
+const optReadings = (v: unknown): v is PanelPiece[] | undefined => v === undefined || (Array.isArray(v) && v.every(isPiece))
 
 /** A started build as the tool described it; anything else is null, so a card never draws a shape it does not know. */
 function parseOffered(data: unknown): Offered | null {
   if (!isRecord(data) || !isText(data.build) || !data.build || !isText(data.title) || !isText(data.request) || !optText(data.replaces) || !optText(data.replaces_title)) return null
+  // A reading this page cannot show is one the owner could not approve, so the whole card is refused rather than shown without it.
+  if (!optReadings(data.readings) || (data.every !== undefined && typeof data.every !== 'number')) return null
   return {
     build: data.build, title: data.title, request: data.request,
     ...(data.replaces ? { replaces: data.replaces as string, replaces_title: (data.replaces_title as string | undefined) || (data.replaces as string) } : {}),
+    ...(data.replaces && data.replaces_reads === true ? { replaces_reads: true } : {}),
+    ...(data.readings?.length ? { readings: data.readings, ...(data.every ? { every: data.every as number } : {}) } : {}),
   }
 }
 

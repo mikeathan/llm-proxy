@@ -99,7 +99,7 @@ const (
 
 // widgetSentences are the sentences that differ for a widget.
 var widgetSentences = map[Failure]string{
-	FailureCannot:   "A widget cannot do this: it has no internet and no live or saved data. Ask for something it can work out by itself.",
+	FailureCannot:   "A widget cannot do this: it has no internet, and only the readings listed for it. Ask for something it can work out from those or by itself.",
 	FailureNoScript: "The model did not write a usable widget. Try again, or say it another way.",
 	FailureNoModel:  "No model is chosen to write widgets. Choose one under Models.",
 }
@@ -238,6 +238,8 @@ type build struct {
 	fields []Field
 	// previous is the code of the widget being changed, "" for a new one and for a script.
 	previous string
+	// readings are the values a widget will be given, by name and shape.
+	readings []widgetsource.Reading
 	// byOwner is set when the owner cancelled the build, to tell that from a lane taking the model back.
 	byOwner bool
 }
@@ -278,10 +280,12 @@ func (s *Service) Start(request string, input json.RawMessage) (string, error) {
 // Request is what a build is started with: the owner's request, a note about the data, the data, and the values the script is built to read (a script
 // over MCP calls declares them; its passing dry run is then checked against them).
 type Request struct {
-	// Kind is what to write. A widget takes only Text, Previous and Model.
+	// Kind is what to write. A widget takes only Text, Previous, Readings and Model.
 	Kind Kind
 	// Previous is the code of the widget to change, "" for a new one.
 	Previous string
+	// Readings are the values a widget will be given (ADR-0160): names and shapes, never a value.
+	Readings []widgetsource.Reading
 	Text     string
 	Hint     string
 	Input    json.RawMessage
@@ -312,7 +316,7 @@ func (s *Service) StartWith(r Request) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	now := s.cfg.Now()
-	b := &build{view: View{ID: id, Kind: r.Kind, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, previous: r.Previous, model: r.Model}
+	b := &build{view: View{ID: id, Kind: r.Kind, State: StateWaiting, Stage: StageWaiting, Request: request, Try: 1}, started: now, active: now, cancel: cancel, input: append(json.RawMessage(nil), input...), hint: scriptsource.CleanHint(hint), fields: fields, previous: r.Previous, readings: r.Readings, model: r.Model}
 	s.builds[id] = b
 	s.wg.Add(1)
 	go s.run(ctx, b)
@@ -323,9 +327,9 @@ func (s *Service) StartWith(r Request) (string, error) {
 func (r Request) fits() bool {
 	switch r.Kind {
 	case KindScript:
-		return r.Previous == "" && len(r.Input) <= scriptsource.MaxInputBytes && json.Valid(r.Input)
+		return r.Previous == "" && len(r.Readings) == 0 && len(r.Input) <= scriptsource.MaxInputBytes && json.Valid(r.Input)
 	case KindWidget:
-		return len(r.Input) == 0 && len(r.Fields) == 0 && len(r.Previous) <= widgetsource.MaxCodeBytes
+		return len(r.Input) == 0 && len(r.Fields) == 0 && len(r.Previous) <= widgetsource.MaxCodeBytes && len(r.Readings) <= widgetsource.MaxReadings
 	}
 	return false
 }

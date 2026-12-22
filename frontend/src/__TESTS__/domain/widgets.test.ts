@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { parseFrameMessage } from '../../domain/widgets'
+import { parseFrameMessage, readingsFor, widgetReadings } from '../../domain/widgets'
+import { reactive } from 'vue'
+import type { PieceView } from '../../types/panels'
 import { WIDGET_ERROR_MAX, WIDGET_MAX_HEIGHT, WIDGET_MIN_HEIGHT } from '../../constants/widgets'
 
 describe('parseFrameMessage', () => {
@@ -19,5 +21,44 @@ describe('parseFrameMessage', () => {
     for (const bad of [null, 'widget-ready', 5, {}, { type: 'widget-show' }, { type: 'widget-height', height: '9' }, { type: 'widget-height', height: NaN }, { type: 'widget-height', height: Infinity }, { type: 'widget-error', text: {} }]) {
       expect(parseFrameMessage(bad)).toBeNull()
     }
+  })
+})
+
+describe('widgetReadings', () => {
+  const pieces: PieceView[] = [
+    { kind: 'number', title: 'CPU', number: 52.126, unit: '°C' },
+    { kind: 'number', title: 'Disc', value: '4.7 GB', raw: 5046586572 },
+    { kind: 'status', title: 'Door', value: 'closed', ok: true, kept: 'nothing at "x"' },
+    { kind: 'table', title: 'Discs', columns: ['Disc', 'Free'], rows: [['a', '1 GB']], keys: [[null, 1e9]] },
+    { kind: 'chart', title: 'Day', points: [{ x: '09:00', y: 3 }] },
+    { kind: 'number', title: 'GPU', problem: 'the tool answered with an error: token abc' },
+  ]
+
+  it('gives finished values by name, and nothing of where they came from or why one is missing', () => {
+    const got = widgetReadings(pieces)
+    expect(got).toEqual({
+      CPU: { text: '52.13 °C', number: 52.126, unit: '°C' },
+      Disc: { text: '4.7 GB', number: 5046586572, unit: '' },
+      Door: { text: 'closed', ok: true, old: true },
+      Discs: { columns: ['Disc', 'Free'], rows: [['a', '1 GB']], numbers: [[null, 1e9]] },
+      Day: { points: [{ x: '09:00', y: 3 }] },
+      GPU: { missing: true },
+    })
+    expect(JSON.stringify(got)).not.toContain('token')
+  })
+
+  it('is plain data, so a reactive view can be posted to a frame', () => {
+    expect(() => structuredClone(widgetReadings(reactive(pieces)))).not.toThrow()
+  })
+
+  it('holds every reading back, keeping its name', () => {
+    expect(widgetReadings(pieces, true)).toEqual(Object.fromEntries(pieces.map((p) => [p.title, { missing: true }])))
+  })
+})
+
+describe('readingsFor', () => {
+  it('gives the saved readings and no other: one no longer saved is left out, one not read yet is missing', () => {
+    const got = readingsFor([{ kind: 'number', title: 'New', tool: 't' }, { kind: 'number', title: 'CPU', tool: 't' }], [{ kind: 'number', title: 'CPU', number: 1 }, { kind: 'text', title: 'Old', value: 'private' }])
+    expect(widgetReadings(got)).toEqual({ New: { missing: true }, CPU: { text: '1', number: 1, unit: '' } })
   })
 })

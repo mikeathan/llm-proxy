@@ -29,4 +29,13 @@ describe('PanelSummaryCard of a widget', () => {
     await w.get('[data-test="panel-change-widget"]').trigger('click')
     expect(useAskPanel().pending.value).toContain('panel id calc')
   })
+
+  it('one with readings is refreshed and its calls listed, still changed through the assistant', async () => {
+    const w = mountCard(true)
+    await w.setProps({ panel: { ...panel, manual: false, pieces: [{ kind: 'number', title: 'CPU', tool: 'source__pc' }] } })
+    expect(w.findAll('li').map((li) => li.text())).toEqual(['refresh', 'duplicate', 'details', 'remove'])
+    expect(w.find('[data-test="panel-every"]').exists()).toBe(true)
+    expect(w.find('[data-test="panel-edit"]').exists()).toBe(false)
+    expect(w.find('[data-test="panel-change-widget"]').exists()).toBe(true)
+  })
 })

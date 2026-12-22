@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import WidgetFrame from '../../../components/panels/WidgetFrame.vue'
-import { WIDGET_LEFT, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_MS } from '../../../constants/widgets'
+import { WIDGET_LEFT, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD } from '../../../constants/widgets'
+
+const verdict = vi.hoisted(() => vi.fn())
+vi.mock('../../../services/agents/widgetProbe', () => ({ frameVerdict: verdict }))
 
 let w: VueWrapper
 const frame = () => w.get('iframe').element as HTMLIFrameElement
@@ -88,5 +92,59 @@ describe('WidgetFrame', () => {
     await w.setProps({ code: '<p>two</p>' })
     await vi.advanceTimersByTimeAsync(WIDGET_START_MS)
     expect(w.get('[data-test="widget-stopped"]').text()).toContain(WIDGET_SILENT)
+  })
+})
+
+describe('WidgetFrame with readings', () => {
+  const secret = [{ kind: 'number' as const, title: 'CPU', number: 52 }]
+  const given = (post: ReturnType<typeof vi.fn>) => post.mock.calls.map((c) => c[0]).filter((m) => m.type === 'widget-readings').map((m) => m.readings)
+  async function mountWith(readings?: typeof secret) {
+    w = mount(WidgetFrame, { props: { code: '<p>one</p>', title: 'Gauge', readings }, attachTo: document.body })
+    await nextTick()
+    const stand = standIn()
+    await say(stand.win, { type: 'widget-ready' })
+    return stand
+  }
+  beforeEach(() => verdict.mockReset())
+  afterEach(() => w.unmount())
+
+  it('sends nothing until the browser was seen to keep the frame closed, then the readings after the code, and each new one', async () => {
+    let answer!: (v: string) => void
+    verdict.mockReturnValue(new Promise((done) => { answer = done }))
+    const { post } = await mountWith(secret)
+    expect(post.mock.calls.map((c) => c[0].type)).toEqual(['widget-show'])
+    answer('closed')
+    await flushPromises()
+    expect(given(post)).toEqual([{ CPU: { text: '52', number: 52, unit: '' } }])
+    await w.setProps({ readings: [{ ...secret[0]!, number: 53 }] })
+    expect(given(post).slice(-1)[0]).toMatchObject({ CPU: { number: 53 } })
+    expect(w.find('[data-test="widget-withheld"]').exists()).toBe(false)
+  })
+
+  it.each([['open', WIDGET_WITHHELD], ['unknown', WIDGET_UNCHECKED]])('never sends a value when the answer is %s, and says why', async (answer, why) => {
+    verdict.mockResolvedValue(answer)
+    const { post } = await mountWith(secret)
+    await flushPromises()
+    await w.setProps({ readings: [{ ...secret[0]!, number: 54 }] })
+    await flushPromises()
+    expect(given(post).length).toBeGreaterThan(0)
+    for (const r of given(post)) expect(r).toEqual({ CPU: { missing: true } })
+    expect(w.get('[data-test="widget-withheld"]').text()).toBe(why)
+  })
+
+  it('asks again at the next reading when the browser could not be told, and gives them then', async () => {
+    verdict.mockResolvedValueOnce('unknown').mockResolvedValue('closed')
+    const { post } = await mountWith(secret)
+    await flushPromises()
+    await w.setProps({ readings: [...secret] })
+    await flushPromises()
+    expect(given(post).slice(-1)[0]).toMatchObject({ CPU: { number: 52 } })
+  })
+
+  it('checks nothing and sends nothing for a widget with none', async () => {
+    const { post } = await mountWith()
+    await flushPromises()
+    expect(verdict).not.toHaveBeenCalled()
+    expect(given(post)).toEqual([])
   })
 })

@@ -1,5 +1,7 @@
 import { WIDGET_ERROR_MAX, WIDGET_MAX_HEIGHT, WIDGET_MIN_HEIGHT } from '../constants/widgets'
-import type { WidgetFrameMessage, WidgetTheme } from '../types/widgets'
+import type { PieceView, PanelPiece } from '../types/panels'
+import type { WidgetFrameMessage, WidgetReading, WidgetReadings, WidgetTheme } from '../types/widgets'
+import { formatNumber } from './panels'
 
 /** Reads a message from the widget frame. It comes from code the owner did not write, so only three shapes pass, each held to its bounds. */
 export function parseFrameMessage(data: unknown): WidgetFrameMessage | null {
@@ -37,4 +39,35 @@ export function widgetTheme(at: Element, scheme: WidgetTheme['scheme']): WidgetT
     }
   }
   return theme
+}
+
+const numberText = (p: PieceView) => p.value ?? (p.number === undefined ? '' : [formatNumber(p.number), p.unit].filter(Boolean).join(' '))
+
+// What a widget is given of a piece, by its kind: the finished values and nothing about where they came from (no tool, argument, path or error text). Each
+// entry is what its builder was told to expect (core/widgetsource); a test there reads these lines.
+function valueOf(p: PieceView): WidgetReading {
+  switch (p.kind) {
+    case 'number': return { text: numberText(p), number: p.number ?? p.raw ?? null, unit: p.unit ?? '' }
+    case 'status': return { text: p.value ?? '', ok: p.ok ?? false }
+    case 'text': return { text: p.value ?? '' }
+    case 'list': return { items: (p.items ?? []).map((i) => ({ label: i.label, value: i.value ?? '' })) }
+    case 'table': return { columns: p.columns ?? [], rows: p.rows ?? [], numbers: p.keys ?? null }
+    case 'chart': return { points: (p.points ?? []).map((at) => ({ x: at.x, y: at.y })) }
+    case 'image': return { image: p.image ?? '' }
+    default: return { missing: true }
+  }
+}
+
+/** The readings a widget is sent, by name, as plain data. With `held` every one is missing: the widget still runs and says it has none. */
+export function widgetReadings(pieces: readonly PieceView[], held = false): WidgetReadings {
+  const entry = (p: PieceView): WidgetReading => (held || p.problem ? { missing: true } : { ...valueOf(p), ...(p.kept ? { old: true as const } : {}) })
+  return JSON.parse(JSON.stringify(Object.fromEntries(pieces.map((p) => [p.title, entry(p)])))) as WidgetReadings
+}
+
+/**
+ * What was read for exactly the readings a widget is saved with. While a changed widget waits for its first read, the older view may hold other pieces: one
+ * that is not in the saved list is left out, and one not read yet is missing.
+ */
+export function readingsFor(saved: readonly PanelPiece[], read: readonly PieceView[]): PieceView[] {
+  return saved.map((s) => read.find((p) => p.title === s.title && p.kind === s.kind) ?? { kind: s.kind, title: s.title, problem: 'not read yet' })
 }

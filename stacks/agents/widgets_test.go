@@ -156,7 +156,9 @@ func TestPanelsRoutes_NeverBringNewWidgetCode(t *testing.T) {
 	for name, body := range map[string]string{
 		"an id nobody saved": `{"title":"X","widget":"` + strings.Repeat("a", 32) + `"}`,
 		"code for an id":     `{"title":"X","widget":"<script>1</script>"}`,
-		"pieces as well":     `{"title":"X","widget":"` + id + `","pieces":[{"kind":"number","title":"n","tool":"source__router","args":{"read":"summary"},"path":"x"}]}`,
+		"buttons as well":    `{"title":"X","widget":"` + id + `","actions":[{"label":"Go","tool":"source__router"}]}`,
+		"two of one name":    `{"title":"X","widget":"` + id + `","pieces":[` + totalReading + `,` + totalReading + `]}`,
+		"a tool not offered": `{"title":"X","widget":"` + id + `","pieces":[{"kind":"number","title":"n","tool":"nobody__x"}]}`,
 	} {
 		if status, out := call(t, s, http.MethodPost, RoutePanels, body); status != http.StatusBadRequest {
 			t.Errorf("%s: %d %v", name, status, out)

@@ -362,7 +362,7 @@ export interface PanelDef {
   manual?: boolean
   pieces: PanelPiece[]
   actions?: PanelAction[]
-  /** The id of the code this panel runs instead of drawing pieces (ADR-0159): a widget, with no pieces and no buttons. */
+  /** The id of the code this panel runs instead of drawing pieces (ADR-0159): a widget. Its pieces are the readings it is given (ADR-0160), and it has no buttons. */
   widget?: string
 }
 
@@ -395,6 +395,8 @@ export interface PieceView {
   title: string
   value?: string
   number?: number
+  /** The number behind a value written as a time or a size, in the service's own unit. */
+  raw?: number
   unit?: string
   ok?: boolean
   items?: PanelItem[]

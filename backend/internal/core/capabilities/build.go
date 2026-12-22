@@ -95,7 +95,7 @@ func widgetItem(f Facts) Item {
 		it.Status, it.Fix, it.FixTo = StatusNeedsYou, "Switch panels on under Agents, Tools, Panels. The assistant model builds widgets, so one must be set under Models.", FixToAgentTools
 		return it
 	}
-	it.Status, it.Try, it.Note = StatusReady, "Build a widget: ", "Runs in a closed frame: no internet and none of your data. Takes a few minutes; try it on its card before you add it."
+	it.Status, it.Try, it.Note = StatusReady, "Build a widget: ", "Runs in a closed frame: no internet, and only the readings you approve. Takes a few minutes; try it on its card before you add it."
 	it.More = []Hint{{Say: "Build a widget: a calculator with a history of the last sums"}, {Say: "Build a widget: a unit converter for length, weight and temperature"},
 		{Say: "Build a widget: a focus timer with work and break rounds"}, {Say: "Build a widget: a rotating 3D globe drawn on a canvas"}}
 	return it

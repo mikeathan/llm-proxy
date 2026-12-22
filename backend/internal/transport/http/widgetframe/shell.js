@@ -3,9 +3,31 @@
   // The only script this frame's policy lets run by itself: it is pinned by hash, so markup a widget writes cannot start one of its own except through
   // eval here, after the lines below. A peer connection is the one way out no Content-Security-Policy closes (Chromium ignores webrtc 'block'), so it is
   // taken away first. A frame a widget nests gets an origin of its own and this same policy, so it cannot hand the constructor back.
-  for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection']) {
+  for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'XSLTProcessor']) {
     Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false })
   }
+
+  // A widget holds no page of its own: what is pressed in a nested page is out of reach of the listeners below. The policy lets no address into a frame, so
+  // the only way to fill one is text, and every string that becomes markup passes here first (Trusted Types; the policy names this one and no other). XSLT,
+  // which builds elements without a string, was taken away above.
+  const NESTED = /<(\/?)([^\s<>\/:]*:)?(?=(?:iframe|frame|frameset|fencedframe|object|embed)\b)/gi
+  if (window.trustedTypes) {
+    window.trustedTypes.createPolicy('default', {
+      createHTML: (html, _type, sink) => (/srcdoc/i.test(sink || '') ? '' : html.replace(/<!ENTITY/gi, '<!--').replace(NESTED, '<$1$2x-')),
+      createScript: (code) => code,
+    })
+  }
+
+  // A middle press opens a link in a tab of its own, sandbox or not, and so does the browser's menu for one: a tab whose address a widget wrote, which may
+  // hold a reading. Neither does anything here. These run first (on the window, before the widget has a script) and ask about the press and not about the
+  // link, which a widget can keep out of sight in a closed shadow tree. The menu stays on a field, for pasting.
+  const refuse = (e) => e.preventDefault()
+  window.addEventListener('auxclick', refuse, true)
+  window.addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) refuse(e) }, true)
+  window.addEventListener('contextmenu', (e) => {
+    const field = e.target instanceof Element && e.target.closest('input, textarea')
+    if (!field || field.closest('a, area')) refuse(e)
+  }, true)
 
   const page = window.parent
   const tell = (message) => page.postMessage(message, '*')
@@ -73,6 +95,8 @@
   window.addEventListener('message', (e) => {
     if (e.source !== page || !e.data) return
     if (e.data.type === 'widget-theme') return paint(e.data.theme)
+    // The readings this widget was saved with (ADR-0160), pushed by the page after the code; there is nothing here that asks for one.
+    if (e.data.type === 'widget-readings' && shown) return void window.dispatchEvent(new CustomEvent('readings', { detail: e.data.readings }))
     if (e.data.type !== 'widget-show' || shown || typeof e.data.code !== 'string') return
     shown = true
     paint(e.data.theme)

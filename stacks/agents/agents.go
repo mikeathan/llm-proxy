@@ -80,7 +80,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{ID: PanelsModuleID, Title: "Panels", Purpose: "Dashboard cards made from your MCP tools and HTTP sources, and widgets built for you.", Layer: "panels", Sends: stacksdk.SendsInternet, StepUp: true,
 				About: stacksdk.About{
 					Watches: "The tools each saved panel names, called with the arguments you saved, while the panel is on screen.",
-					Never:   "A panel only reads: it calls nothing you did not save with the passphrase, and shows what it gets as text. A widget runs in a closed frame with no network and none of your data.",
+					Never:   "A panel only reads: it calls nothing you did not save with the passphrase, and shows what it gets as text. A widget runs in a closed frame with no network, and is given only the readings you saved it with.",
 					ShowsUp: "As cards on the dashboard, and as a draft card when the assistant proposes one.",
 				}},
 			{ID: ActivityModuleID, Title: "Agent activity", Purpose: "Refused tool calls, approvals and new destinations.", Layer: "watch", Sends: stacksdk.SendsMessage, StepUp: true,
@@ -100,7 +100,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 		// Step-up (the passphrase, shortly before) guards what can call an MCP tool or choose its arguments: an MCP server write (its trust can let
 		// unattended runs call its tools), saving or previewing a panel (a piece calls a tool with arguments fixed at save, and the data read then
 		// runs it), a panel button press (ADR-0099) and Undo (it can bring back a panel). Saving, testing, removing or finding the reads of a source,
-		// removing a panel, saving a widget (it calls nothing, ADR-0159), value watches and Keep are ordinary signed-in writes (ADR-0150): a stored key still goes only to the host and sign-in it
+		// removing a panel, saving a widget with no readings (it calls nothing, ADR-0159; one with readings is step-up, ADR-0160), value watches and Keep are ordinary signed-in writes (ADR-0150): a stored key still goes only to the host and sign-in it
 		// was given for (keptOrNewSecret), whoever saves the change.
 		Routes: []stacksdk.RouteSpec{
 			{Method: http.MethodGet, Path: RoutePath},
@@ -124,6 +124,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPost, Path: RoutePanelAction, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodGet, Path: RouteWidgets},
 			{Method: http.MethodPost, Path: RouteWidgets},
+			{Method: http.MethodPost, Path: RouteWidgetReadings, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodGet, Path: RouteChanges},
 			{Method: http.MethodPost, Path: RouteUndo, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodGet, Path: RouteValueWatches},

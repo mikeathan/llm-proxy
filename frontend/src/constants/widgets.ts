@@ -19,6 +19,15 @@ export const WIDGET_TRY = 'Try it'
 export const WIDGET_HIDE = 'Close it'
 export const WIDGET_CHIP = 'widget'
 export const WIDGET_NOTE = 'Runs in a closed frame: no internet and none of your data.'
+export const WIDGET_NOTE_READS = 'Runs in a closed frame: no internet, and only the readings listed for it. It cannot ask for others.'
+/** How long the browser check waits for one of its pages. */
+export const WIDGET_PROBE_MS = 3_000
+export const WIDGET_WITHHELD = 'This browser cannot keep a widget fully closed, so it was not given your readings. Open this page in an up-to-date Chrome or Edge.'
+export const WIDGET_UNCHECKED = 'This browser could not be checked, so the widget was not given your readings. Refresh to try again.'
+export const WIDGET_DRAFT_READS = 'Once added, these calls are made on their own while it is on screen, and the widget is given what they answer and nothing else:'
+export const WIDGET_TRY_READINGS = 'Try it with my readings'
+export const WIDGET_TRY_READINGS_AGAIN = 'Read them again'
+export const widgetReadingProblem = (title: string, problem: string) => `${title}: ${problem}`
 export const WIDGET_SETTINGS_HINT = 'What you type in a widget is gone when you leave the page. Deleting it takes its card off every board.'
 export const widgetProblem = (text: string) => `The widget reported a problem: ${text}`
 /** The start of the sentence the Change button puts in the assistant's box; the owner finishes it. */

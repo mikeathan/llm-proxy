@@ -97,11 +97,11 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
   The frame was also run once from the real binary, signed in, on a throwaway data folder, with a widget put there by hand.
 - **Not run:** a widget built by a real model (how good the code is on the local models is unmeasured); Safari, and the browser specs in Firefox (only the lookup test ran there); `scripts/check-sandbox-under-unit.sh` (needs root; the script runner itself did not change).
 - **Left, in order:**
-  1. Owner: accept or change ADR-0159 (saving a widget is an ordinary write; `Kind` and `Previous` on the SDK's build request; `frame-src 'self'`).
+  1. Owner: accept or change ADR-0159 (saving a widget without readings is an ordinary write; `Kind` and `Previous` on the SDK's build request; `frame-src 'self'`).
   2. After a deploy, "Build a widget: a calculator" and "a rotating 3D globe" with the usual model; write what came out in `docs/learnings/admin-ui.md`. First file if the code is weak: `backend/internal/core/widgetsource/widgetsource.go`.
-  3. Owner decision: may a widget be given data? Proposed 2026-12-22, its own ADR: a widget panel lists exact readings, saved with the passphrase like a panel's pieces; the server reads
-     them through the panel gate and the page pushes only the finished values into the frame; the builder sees names and types; the widget can ask for nothing and press nothing. The leak
-     test is done (`docs/learnings/admin-ui.md`): safe where `Connection-Allowlist` is enforced (Chromium), so Firefox and Safari would show such a widget without its data. Maps are separate.
+  3. Widgets with readings are built (ADR-0160, same branch): owner, accept or change it. Then try "Build a widget: a gauge of my CPU temperature" with the usual model, in Chrome. Weak
+     code: `readingsText` in `backend/internal/core/widgetsource/widgetsource.go`. Wrong calls: `propose_widget`'s `readings` in `stacks/agents/widgets.go`.
+  4. Not planned: buttons inside a widget; maps (pictures would have to come from the server).
 
 ## Traps
 

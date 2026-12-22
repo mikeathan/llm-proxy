@@ -104,7 +104,7 @@ func sourceStatus(t *toolsState, src sources.Source, off bool) string {
 }
 
 func panelStatus(t *toolsState, p panels.Panel) string {
-	if p.Widget != "" {
+	if p.Widget != "" && len(p.Pieces) == 0 {
 		return statusReady // it reads nothing, so there is no reading to judge
 	}
 	view, ok := t.views.peek(p)
@@ -290,7 +290,7 @@ func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id
 		if p.ID != id {
 			continue
 		}
-		if p.Widget != "" {
+		if p.Widget != "" && len(p.Pieces) == 0 {
 			return map[string]any{"kind": kindPanel, "id": p.ID, "title": p.Title, "status": statusReady,
 				"what":     "a widget: it runs in the owner's browser and reads nothing, so how it behaves is not known here",
 				"fix_with": "propose_widget with replaces=\"" + p.ID + "\" and only the change"}
@@ -318,9 +318,13 @@ func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id
 		if kept {
 			status = view.Health()
 		}
+		fix := "propose_panel with replaces=\"" + p.ID + "\": send the whole panel again with the change"
+		if p.Widget != "" { // its pieces are the readings its code is given; how the code draws them is not known here
+			fix = "propose_widget with replaces=\"" + p.ID + "\" and only the change; readings left out keeps these"
+		}
 		return map[string]any{
 			"kind": kindPanel, "id": p.ID, "title": p.Title, "every": p.Every, "status": status, "pieces": pieces,
-			"fix_with": "propose_panel with replaces=\"" + p.ID + "\": send the whole panel again with the change",
+			"fix_with": fix,
 			"note":     ownWords,
 		}
 	}

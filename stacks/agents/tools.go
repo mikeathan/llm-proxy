@@ -59,7 +59,7 @@ func (s *Stack) ListTools(ctx context.Context) ([]stacksdk.DynamicTool, error) {
 func offerBuilders(out []stacksdk.DynamicTool, t *toolsState, set settings) []stacksdk.DynamicTool {
 	// A widget needs nothing connected: only the builder, which is where the scripts are built.
 	if !set.PanelsOff && t.host.Script != nil && len(out) < stacksdk.MaxDynamicTools {
-		out = append(out, proposeWidgetTool(set.Panels))
+		out = append(out, proposeWidgetTool(set.Panels, len(readable(dataTools(t, set), set.MCPServers)) > 0))
 	}
 	if watchable(t, set) && len(out) < stacksdk.MaxDynamicTools {
 		out = append(out, proposeWatchTool())

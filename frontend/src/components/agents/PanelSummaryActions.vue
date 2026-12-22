@@ -9,15 +9,15 @@ import type { OverflowMenuItem } from "../../types/ui"
 
 // The actions of one saved panel on the Panels page, the same in its row and its card: Put on Home (when it is not there), Edit (the builder),
 // and a menu of Refresh now (a fresh read), Duplicate, Details and Remove. A row (`homeInMenu`) keeps Put on Home in the menu too, so a list of many panels does not
-// repeat the same button on every line. A widget has no pieces to edit, calls to list or reading to refresh: Change asks the assistant for a new version.
-const props = defineProps<{ panelId: string; title: string; atHome: boolean; busy: boolean; homeInMenu?: boolean; widget?: boolean }>()
+// repeat the same button on every line. A widget is not edited in the builder, and one with no readings has no calls to list or reading to refresh: Change asks the assistant for a new version.
+const props = defineProps<{ panelId: string; title: string; atHome: boolean; busy: boolean; homeInMenu?: boolean; widget?: boolean; reads?: boolean }>()
 const emit = defineEmits<{ "put-on-home": []; change: []; select: [id: "refresh" | "duplicate" | "details" | "remove"] }>()
 
 const menu = computed<OverflowMenuItem[]>(() => [
   ...(props.homeInMenu && !props.atHome ? [{ id: "home", label: PANEL_PUT_ON_HOME, disabled: props.busy, dataTest: "panel-put-on-home" }] : []),
-  ...(props.widget ? [] : [{ id: "refresh", label: PANEL_REFRESH_NOW_MENU, disabled: props.busy, dataTest: "panel-refresh-now" }]),
+  ...(props.widget && !props.reads ? [] : [{ id: "refresh", label: PANEL_REFRESH_NOW_MENU, disabled: props.busy, dataTest: "panel-refresh-now" }]),
   { id: "duplicate", label: PANEL_DUPLICATE },
-  ...(props.widget ? [] : [{ id: "details", label: PANEL_DETAILS }]),
+  ...(props.widget && !props.reads ? [] : [{ id: "details", label: PANEL_DETAILS }]),
   { id: "remove", label: PANEL_REMOVE, danger: true, separated: true },
 ])
 const ITEM_IDS = ["refresh", "duplicate", "details", "remove"] as const

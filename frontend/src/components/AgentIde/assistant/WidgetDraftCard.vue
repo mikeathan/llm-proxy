@@ -10,15 +10,21 @@ import { useAgentsRefresh } from "../../../composables/agents/useAgentsRefresh"
 import { usePanelCards } from "../../../composables/panels/usePanelCards"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
-import { WIDGET_NOTE } from "../../../constants/widgets"
+import { WIDGET_DRAFT_READS, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_TRY_READINGS, WIDGET_TRY_READINGS_AGAIN } from "../../../constants/widgets"
+import { panelEvery } from "../../../constants/panels"
+import { readingsFor } from "../../../domain/widgets"
+import { PanelsService } from "../../../services/agents/panelsService"
+import PieceCalls from "../../panels/PieceCalls.vue"
 import { toAgentsTools, toDashboard } from "../../../router/routes"
 import { WidgetsService } from "../../../services/agents/widgetsService"
 import { HttpError } from "../../../services/httpClient"
 import { errorMessage } from "../../../utils/errors"
+import type { PieceView } from "../../../types/panels"
 import type { WidgetDraftCard } from "../../../types/widgets"
 
 // A widget the assistant asked the core to build (ADR-0159). The card follows the build, then runs the widget as Home would, so the owner tries the real
 // thing before adding it. The assistant never sees the code and cannot press Add; Add names the build, and the server takes the code from it.
+// A widget with readings (ADR-0160) lists the exact calls; trying it with them, and adding it, each ask for the passphrase. Until then it runs with none.
 const props = defineProps<{ card: WidgetDraftCard }>()
 const emit = defineEmits<{ dismiss: []; added: [] }>()
 
@@ -42,11 +48,32 @@ const elapsed = computed(() => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 })
 
+const calls = computed(() => props.card.readings ?? [])
+const read = ref<PieceView[]>([])
+const reading = ref(false)
+const readings = computed(() => (calls.value.length ? readingsFor(calls.value, read.value) : undefined))
+async function readNow() {
+  reading.value = true
+  saveProblem.value = ""
+  try {
+    read.value = (await PanelsService.preview({ id: "", title: props.card.title, every: props.card.every, pieces: calls.value })).pieces
+  } catch (e) {
+    saveProblem.value = errorMessage(e, "The readings could not be read.")
+  } finally {
+    reading.value = false
+  }
+}
+function save() {
+  const input = { build: props.card.build, title: title.value.trim(), ...(props.card.replaces ? { replaces: props.card.replaces } : {}) }
+  if (!calls.value.length && !props.card.replaces_reads) return WidgetsService.save(input)
+  return WidgetsService.saveWithReadings({ ...input, readings: calls.value, ...(props.card.every ? { every: props.card.every } : {}) })
+}
+
 async function add() {
   saving.value = true
   saveProblem.value = ""
   try {
-    const panel = await WidgetsService.save({ build: props.card.build, title: title.value.trim(), ...(props.card.replaces ? { replaces: props.card.replaces } : {}) })
+    const panel = await save()
     added.value = true
     emit("added")
     if (!props.card.replaces) {
@@ -78,8 +105,14 @@ async function add() {
       <p v-if="quiet" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="widget-draft-quiet">Nothing has changed for {{ build?.idle_seconds }} s. The model may be stuck: you can stop it and ask again.</p>
     </template>
     <template v-else-if="state === 'ready' && build?.code">
-      <div class="rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="widget-draft-preview"><WidgetFrame :code="build.code" :title="card.title" /></div>
-      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ WIDGET_NOTE }}</p>
+      <div class="rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="widget-draft-preview"><WidgetFrame :code="build.code" :title="card.title" :readings="readings" /></div>
+      <p class="m-0 text-[length:var(--text-small)] text-muted">{{ calls.length ? WIDGET_NOTE_READS : WIDGET_NOTE }}</p>
+      <template v-if="calls.length">
+        <BaseButton variant="secondary" size="sm" class-name="min-h-11 self-start sm:min-h-0" :disabled="reading || saving" data-test="widget-draft-read" @click="readNow">{{ read.length ? WIDGET_TRY_READINGS_AGAIN : WIDGET_TRY_READINGS }}</BaseButton>
+        <p class="m-0 text-[length:var(--text-small)] text-secondary">{{ WIDGET_DRAFT_READS }}</p>
+        <PieceCalls :pieces="calls" data-test="widget-draft-readings" />
+        <p class="m-0 text-[length:var(--text-small)] text-muted">{{ panelEvery(card.every ?? 60, false) }}</p>
+      </template>
       <p v-if="build.detail" class="m-0 break-words text-[length:var(--text-small)] text-state-running" data-test="widget-draft-detail">{{ build.detail }}</p>
       <BaseButton variant="ghost" size="sm" class-name="min-h-11 self-start sm:min-h-0" :aria-expanded="showCode" data-test="widget-draft-code-toggle" @click="showCode = !showCode">{{ showCode ? "Hide the code" : "Show the code" }}</BaseButton>
       <ScriptCodeBlock v-if="showCode" :code="build.code" test-id="widget-draft-code" />

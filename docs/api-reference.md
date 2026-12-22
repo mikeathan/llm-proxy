@@ -65,6 +65,7 @@ webhook path are not affected.
 - **Headers:** `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'; img-src 'self' data: blob:; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'self'`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer` on the UI and the API; `Cache-Control: no-store` on API answers. One page differs: `GET /admin/api/widgets/frame`, the page every
   widget runs in, may be framed by the UI and has a closed policy of its own (`sandbox allow-scripts; default-src 'none'`, and `Connection-Allowlist: ()`; ADR-0159).
+  `GET /admin/api/widgets/probe` is an empty page the UI may frame, with that last header, or without it for `?open`: the UI tries both before it gives a widget a reading (ADR-0160).
 - The workspace live stream no longer sends `Access-Control-Allow-Origin: *`; `POST /admin/api/runtime/processes/{pid}/stop`
   only stops a model server the Models page lists (`403` otherwise).
 

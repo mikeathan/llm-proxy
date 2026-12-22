@@ -20,8 +20,8 @@ const (
 // composeWidget writes a widget: the builder call, a static check, and one more try told what the check found or that the reply held no widget. Nothing is
 // run here: the owner's own browser runs it, in the widget frame, when they look at the card.
 func (s *Service) composeWidget(ctx context.Context, b *build) (View, Failure) {
-	request, previous := b.view.Request, b.previous
-	system, user := widgetsource.BuildPrompt(request, previous)
+	ask := widgetsource.Ask{Request: b.view.Request, Previous: b.previous, Readings: b.readings}
+	system, user := ask.Prompt()
 	var kept View
 	for try := 1; ; try++ {
 		text, err := s.cfg.Ask(ctx, system, user)
@@ -29,7 +29,7 @@ func (s *Service) composeWidget(ctx context.Context, b *build) (View, Failure) {
 			return keptWidget(ctx, kept, View{}, askFailure(err))
 		}
 		parsed := scriptsource.ParseMarkupReply(text)
-		problem := widgetProblem(parsed)
+		problem := widgetProblem(ask, parsed)
 		s.trace("widget build reply", "try", strconv.Itoa(try), "kind", string(parsed.Kind), "reply_bytes", strconv.Itoa(len(text)), "problem", problem, "head", head(text, traceHead))
 		switch {
 		case parsed.Kind == scriptsource.ReplyCannot:
@@ -44,7 +44,7 @@ func (s *Service) composeWidget(ctx context.Context, b *build) (View, Failure) {
 		}
 		s.setTry(b, try+1)
 		if parsed.Kind == scriptsource.ReplyCode {
-			system, user = widgetsource.RepairPrompt(request, previous, parsed.Code, problem)
+			system, user = ask.Repair(parsed.Code, problem)
 		} else {
 			user += "\n\n" + reaskWidgetForm
 		}
@@ -52,14 +52,14 @@ func (s *Service) composeWidget(ctx context.Context, b *build) (View, Failure) {
 }
 
 // widgetProblem is what the static check has against a reply's widget; "" for none, and for a reply that holds no widget.
-func widgetProblem(parsed scriptsource.Parsed) string {
+func widgetProblem(ask widgetsource.Ask, parsed scriptsource.Parsed) string {
 	switch {
 	case parsed.Kind != scriptsource.ReplyCode:
 		return ""
 	case len(parsed.Code) > widgetsource.MaxCodeBytes:
 		return widgetTooLarge
 	}
-	return widgetsource.Problem(parsed.Code)
+	return ask.Problem(parsed.Code)
 }
 
 func askFailure(err error) Failure {

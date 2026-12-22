@@ -188,7 +188,7 @@ func TestPanels_OnlyWhatChoosesAToolCallIsStepUp(t *testing.T) {
 	want := map[string]bool{
 		"POST " + RouteSources: false, "PUT " + RouteSources: false, "DELETE " + RouteSources: false, "POST " + RouteSourcesTest: false,
 		"POST " + RoutePanels: true, "PUT " + RoutePanels: true, "DELETE " + RoutePanels: false, "POST " + RoutePanelPreview: true,
-		"POST " + RoutePanelAction: true, "POST " + RouteSourcesDiscover: false,
+		"POST " + RoutePanelAction: true, "POST " + RouteWidgets: false, "POST " + RouteWidgetReadings: true, "POST " + RouteSourcesDiscover: false,
 		"GET " + RouteSources: false, "GET " + RoutePanels: false, "GET " + RoutePanelData: false,
 	}
 	for _, r := range m.Routes {

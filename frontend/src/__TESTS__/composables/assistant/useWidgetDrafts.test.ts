@@ -31,6 +31,15 @@ describe('useWidgetDrafts', () => {
     expect(cards.value[0]).not.toHaveProperty('code')
   })
 
+  it('keeps the exact calls of its readings, and refuses the whole card when one cannot be shown', () => {
+    const { offer, cards } = useWidgetDrafts(ref('a'), memoryStorage())
+    const readings = [{ kind: 'image', title: 'Camera', tool: 'source__cam', args: { read: 'still' } }]
+    offer('a', card(data({ readings, every: 120, replaces: 'cam', replaces_reads: true })))
+    expect(cards.value[0]).toMatchObject({ readings, every: 120, replaces_reads: true })
+    for (const bad of ['x', [{ kind: 'number', title: 'No tool' }], [...readings, { kind: 'script', title: 'x', tool: 'y' }]]) offer('a', card(data({ build: 'b9', readings: bad })))
+    expect(cards.value).toHaveLength(1)
+  })
+
   it('Not now stays said for that build, and an added card stays added across a reload', async () => {
     const storage = memoryStorage()
     const first = useWidgetDrafts(ref('a'), storage)

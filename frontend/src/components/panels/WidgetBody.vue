@@ -6,10 +6,11 @@ import { DASHBOARD_CARD_VISIBLE } from "../../constants/dashboard"
 import { WIDGET_LOADING, WIDGET_UNREADABLE } from "../../constants/widgets"
 import { WidgetsService } from "../../services/agents/widgetsService"
 import { errorMessage } from "../../utils/errors"
+import type { PieceView } from "../../types/panels"
 
 // A saved widget, by the id of its code. On a dashboard it starts when its card is first on screen, so a board of widgets does not start them all at once;
 // from then on it stays, because leaving it would lose what the owner typed in it.
-const props = defineProps<{ widget: string; title: string }>()
+const props = defineProps<{ widget: string; title: string; readings?: PieceView[] }>()
 const visible = inject(DASHBOARD_CARD_VISIBLE, ref(true))
 const started = ref(visible.value)
 const code = ref("")
@@ -34,6 +35,6 @@ defineExpose({ restart: () => frame.value?.restart() })
 
 <template>
   <p v-if="problem" class="m-0 break-words text-state-error" role="alert" data-test="widget-unreadable">{{ problem }}</p>
-  <WidgetFrame v-else-if="code" ref="frame" :code="code" :title="title" />
+  <WidgetFrame v-else-if="code" ref="frame" :code="code" :title="title" :readings="readings" />
   <LoadingState v-else :label="WIDGET_LOADING" :rows="2" />
 </template>

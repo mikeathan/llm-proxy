@@ -2,22 +2,28 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
 import { API_ENDPOINTS } from "../../constants/api"
-import { WIDGET_LEFT, WIDGET_LOADING, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, widgetProblem } from "../../constants/widgets"
-import { parseFrameMessage, widgetTheme } from "../../domain/widgets"
+import { WIDGET_LEFT, WIDGET_LOADING, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_HEIGHT, WIDGET_START_AGAIN, WIDGET_START_MS, WIDGET_UNCHECKED, WIDGET_WITHHELD, widgetProblem } from "../../constants/widgets"
+import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
+import { frameVerdict } from "../../services/agents/widgetProbe"
+import type { PieceView } from "../../types/panels"
+import type { FrameVerdict } from "../../types/widgets"
 import { useTheme } from "../../composables/ui/useTheme"
 
 // Runs one widget (ADR-0159). The code was written by a model, so it never touches this page: it runs in the server's frame page, whose headers give it no
 // origin, no network and no storage, and `sandbox` here says the same again (scripts and nothing else; never add allow-same-origin). The frame is told the
 // code and the colours; it can say that it is ready, how tall it is, and that something failed, and nothing it says is used for more than that. A frame
 // that loads a second time was moved in the document (a card dragged, a kept page shown again: the browser loads it afresh) or has gone somewhere else. The
-// first time it is started again; again at once, it is taken away. The headers are what keep a widget in, not this. No reading, name or setting of the owner's is ever sent to it.
-const props = defineProps<{ code: string; title: string }>()
+// first time it is started again; again at once, it is taken away. The headers are what keep a widget in, not this.
+// What a widget is given of the owner's is the readings it was saved with (ADR-0160), and this is the one place that sends them: after the code, one way, and
+// only once this browser was seen to keep the frame closed (widgetProbe). Until that is known nothing is sent; if it is not so, every reading is missing.
+const props = defineProps<{ code: string; title: string; readings?: PieceView[] }>()
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const run = ref(0)
 const height = ref(0)
 const problem = ref("")
 const stopped = ref("")
+const verdict = ref<FrameVerdict | null>(null)
 const { current } = useTheme()
 let loads = 0
 let restarted = -Infinity
@@ -30,6 +36,13 @@ function send(message: object) {
   // The frame has no origin to name, so "*" is the only target; the window is the frame's own.
   frame.value?.contentWindow?.postMessage(message, "*")
 }
+const withheld = computed(() => (!props.readings?.length || !verdict.value || verdict.value === "closed" ? "" : verdict.value === "open" ? WIDGET_WITHHELD : WIDGET_UNCHECKED))
+function give() {
+  if (told && verdict.value && props.readings?.length) send({ type: "widget-readings", readings: widgetReadings(props.readings, verdict.value !== "closed") })
+}
+async function check() {
+  if (props.readings?.length && (!verdict.value || verdict.value === "unknown")) verdict.value = await frameVerdict()
+}
 const theme = () => widgetTheme(frame.value!, current.value.scheme)
 
 function onMessage(e: MessageEvent) {
@@ -38,6 +51,7 @@ function onMessage(e: MessageEvent) {
   if (said?.type === "ready" && !told) {
     told = true
     send({ type: "widget-show", code: props.code, theme: theme() })
+    give()
   } else if (said?.type === "height") {
     height.value = said.height
     clearTimeout(timer)
@@ -74,6 +88,8 @@ function again() {
 }
 
 watch(() => props.code, again)
+watch(() => props.readings, () => { give(); void check() }, { immediate: true })
+watch(verdict, give)
 watch(current, () => { if (told && frame.value) send({ type: "widget-theme", theme: theme() }) }, { flush: "post" })
 onMounted(() => {
   window.addEventListener("message", onMessage)
@@ -102,6 +118,7 @@ defineExpose({ restart: again })
         :class="['block w-full border-0', shown ? '' : 'invisible']" :style="{ height: `${shown ? height : WIDGET_START_HEIGHT}px` }" @load="onLoad"
       />
     </template>
+    <p v-if="withheld && !stopped" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-withheld">{{ withheld }}</p>
     <p v-if="problem && !stopped" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="widget-problem">{{ widgetProblem(problem) }}</p>
   </div>
 </template>

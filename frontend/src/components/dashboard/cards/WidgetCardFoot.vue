@@ -4,7 +4,7 @@ import BaseButton from "../../common/buttons/BaseButton.vue"
 import { PANEL_DELETE, PANEL_SETTINGS } from "../../../constants/panels"
 import { WIDGET_CHANGE, WIDGET_NOTE, WIDGET_SETTINGS_HINT, WIDGET_START_AGAIN } from "../../../constants/widgets"
 
-// The foot of a widget's dashboard card. A widget reads nothing, so there is no reading time or refresh: only Start again, and its settings (change it
+// The foot of the dashboard card of a widget with no readings (one that has some keeps the panel's own foot). It reads nothing, so there is no reading time or refresh: only Start again, and its settings (change it
 // through the assistant, delete it).
 defineProps<{ narrow: boolean; busy: boolean; canChange: boolean }>()
 const emit = defineEmits<{ restart: []; change: []; delete: [] }>()
