@@ -1,26 +1,6 @@
-# Session Lifecycle Events — Known Issues Fixed and the Webhook Flow
+# Session Lifecycle Events — Webhook Flow
 
-Reference for the [`lifecycle-events`](../SKILL.md) skill, loaded on demand. You are debugging a lifecycle regression or webhook-started sessions.
-
-## Known Issues Fixed
-
-### Duplicate user messages in sessions
-
-**Root cause:** `handleAgentMessage` appended the user message to `session.History`, then `handleAssistant` appended it a second time (line 217-222). The session file ended up with `[user, user, assistant]` → two user bubbles in the chat.
-
-**Fix:** Removed the append from `handleAgentMessage`. `handleAssistant` is the single source of truth for appending the user message to the session. Both HTTP chat and webhook flows use the same append path.
-
-### Running flag lost on page refresh
-
-**Root cause:** In `fetchSessions`, the `runningIds` set was captured at function entry (before the API call). SSE events (delivered during the call via `connectSSE`) updated `sessions.value` with `running: true`, but the stale `runningIds` didn't reflect this. When the API call returned, `sessions.value` was reassigned using the stale capture, overwriting the `running: true` flag.
-
-**Fix:** Moved `runningIds` capture to after the API call, right before the reassignment. Any SSE events that arrived during the request are now reflected.
-
-### No result visible after agent completes
-
-**Root cause:** The `AssistantChat.vue` watch on `loading` collapses all work sections when `loading` goes from `true` to `false`. For webhook-originated sessions, `loading` never changes (no `sendMessage` call), so the work section stays in its default state. After the agent completes, the last turn's work remains collapsed, hiding the result text.
-
-**Fix:** Added a watcher on the current session's `running` flag. When it transitions from `true` to `false`, the last turn's work section is expanded.
+Reference for the [`lifecycle-events`](../SKILL.md) skill, loaded on demand. You are working on webhook-started sessions.
 
 ## Webhook Flow
 

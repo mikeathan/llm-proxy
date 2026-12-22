@@ -32,7 +32,7 @@ SSE: useLiveConsole  → EventSource → /admin/api/dispatcher/workspaces/{ws}/l
 
 **Critical invariant:** `useAssistant` is a **module-level singleton**. State is shared across all components that import it. Never create a local instance.
 
-**Renderer unification:** assistant chat and automation runs share ONE renderer — `ChatMessages.vue` — and ONE event→message consumer, `useMessageBuilder` (`utils/message/messageBuilder.ts`). `useLiveConsole` feeds the builder directly; the old `automationEventsToMessages` bridge and the `LiveConsole`/`TerminalOutput` terminal stack were deleted (the bridge concatenated cumulative re-emits into a cascade) — do NOT reintroduce either. In `automation` mode `ChatMessages` hides the welcome card and `UserMessage` bubble and passes a static `phase`. New automation event types are handled in the builder, not in a forked mapping.
+**Renderer unification:** assistant chat and automation runs share ONE renderer — `ChatMessages.vue` — and ONE event→message consumer, `useMessageBuilder` (`utils/message/messageBuilder.ts`). `useLiveConsole` feeds the builder directly; do not add a second event→message bridge or a terminal-style renderer beside them (concatenating cumulative re-emits produces a cascade). In `automation` mode `ChatMessages` hides the welcome card and `UserMessage` bubble and passes a static `phase`. New automation event types are handled in the builder, not in a forked mapping.
 
 ---
 
@@ -51,9 +51,9 @@ The conversation list has three placements, chosen by `AssistantChat`:
 
 ## The ask panel and the one-chat rule
 
-`AssistantChat variant="panel"` is the chat in the shell's ask panel (`components/layout/AskPanel.vue`) beside any page. Only **one** `AssistantChat` may be mounted: the panel never opens on the Assistant route, and the Workspaces view closes its chat when deactivated (kept-alive otherwise). Details and the test that guards it: `docs/architecture.md` pitfall 49. The panel resumes `openConversationId` (a read-only export of `useAssistant.ts` that creates no connection).
+`AssistantChat variant="panel"` is the chat in the shell's ask panel (`components/layout/AskPanel.vue`) beside any page. Only **one** `AssistantChat` may be mounted: the panel never opens on the Assistant route, and the Workspaces view closes its chat when deactivated (kept-alive otherwise). Details and the test that guards it: `docs/architecture/pitfalls.md` #49. The panel resumes `openConversationId` (a read-only export of `useAssistant.ts` that creates no connection).
 
-### List contents (retro redesign, 2026-09-30)
+### List contents
 
 `ChatSessionList` groups via `utils/assistant/sessionSections.ts` (pure): Pinned ·
 Today · Yesterday · This week · Older, then webhook conversations in a foldable
@@ -104,7 +104,7 @@ The event plumbing (observer → EventBus → `/live` SSE → dedup), the event-
 
 ## Tool message rendering
 
-Tool/reasoning segments render inside `ChatBubble.vue` via `ToolCallSegment.vue` (`components/AgentIde/assistant/`); guardrail approval is `components/common/chat/GuardrailBanner.vue`. There is no separate `ToolCallBlock`/`ToolResultBlock`/`LifecycleMessage` component — the event-type → rendering map is in [`event-streaming-patterns`](../event-streaming-patterns/SKILL.md).
+Tool/reasoning segments render inside `ChatBubble.vue` via `ToolCallSegment.vue` (`components/AgentIde/assistant/`); guardrail approval is `components/common/chat/GuardrailBanner.vue`. The event-type → rendering map is in [`event-streaming-patterns`](../event-streaming-patterns/SKILL.md).
 
 ---
 

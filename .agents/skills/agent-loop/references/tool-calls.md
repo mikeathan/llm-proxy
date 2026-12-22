@@ -11,9 +11,7 @@ llama.cpp. llama.cpp — the only server that accepted GBNF — rejects a custom
 grammar combined with native `tools` in one request (HTTP 400 "Cannot use
 custom grammar constraints with tools."), and every local llama.cpp is reached
 over the OpenAI-compatible wire. Attaching the grammar made each tool-using
-turn fail before generation (2026-09-05: assistant execution failed on the
-locally-managed llama.cpp path while the same model via an OpenAI-style
-registration worked). Native tool-call arguments are already constrained by the
+turn fail before generation. Native tool-call arguments are already constrained by the
 server's own tool template, and llm-proxy validates results post-hoc
 (`handleContentToolCalls` + `ValidateToolCall`), so no grammar is attached on
 any path today:
@@ -83,25 +81,14 @@ The model sees `UserRole` messages with `"Tool result"` text prefixes instead.
 | Value | Behaviour |
 |-------|-----------|
 | `nil` (unset) | Use `provider.UseNativeTools()` — `LocalToolRegistry` returns `false`, `StackTools` (and its test double `MockDynamicTools`) return `true` |
-| `&true` | Force native mode — `tool_choice: "required"` in automation, `NormalizeHistory` keeps ToolRole |
+| `&true` | Force native mode — tool definitions are sent natively, `NormalizeHistory` keeps ToolRole |
 | `&false` | Force XML mode — `tool_choice` not set, `NormalizeHistory` converts ToolRole → UserRole |
 
 **Important:** `&false` is NOT the same as `nil`. Setting `UseNativeTools: &false`
 silently overrides the provider's `UseNativeTools()` return value. This changed the
 tool role format in the assistant handler and broke the agnostic flow test.
 
-### `appendToolResult` Double-JSON-Marshaling
+### `appendToolResult` marshals the result
 
-In `processToolCalls`, the tool result is marshaled to JSON TWICE:
-1. In the caller (`processToolCalls` lines 159-170) to create `finalResult`
-2. In `appendToolResult` (line 443) via `json.Marshal(result)`
-
-This is wasteful and can produce different output if `result` is a pointer type
-modified between the two calls. When adding new tool execution paths, prefer
-passing pre-serialized strings to `appendToolResult`: `string(json.Marshal(result))`.
-
-```go
-// Correct — single marshal in caller:
-raw, _ := json.Marshal(result)
-a.appendToolResult(history, tc, string(raw))
-```
+`appendToolResult` (`tool_exec.go`) does the only `json.Marshal` of a tool result, then caps it and appends progress
+notes. Pass it the result value itself: a pre-marshaled string is encoded a second time.

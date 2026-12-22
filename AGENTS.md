@@ -44,7 +44,7 @@ only when the conflict cannot be resolved safely.
 
 - Start from `docs/INDEX.md` — a router to each doc catalog. Do NOT recursively scan `docs/` with ls/find.
 - Load only what the task needs. Every loaded file costs context — prefer `file:line` pointers and
-  targeted reads over opening whole docs. When unsure whether a large doc is needed, ask first.
+  targeted reads over opening whole docs. When unsure whether a large doc is needed, search it first.
 - Load the matching rule file and the affected subsystem's hub, SPEC and skill only — never all of them.
 - Keep large output out of the context: for test logs, build output, big diffs or data files, filter with a command or
   a small script (`tail`, `grep` for failures, a count) and read only the result. Read a whole log or file only when

@@ -18,8 +18,8 @@ Test time compounds. Every test must earn its place.
 ### Do
 - **Add cases to existing table-driven tests** before creating new test files
 - **One `func Test(t *testing.T)` with N `t.Run("case", ...)`** — not N test functions
-- **Share setup in helpers** (`newTestStore`, `newTestAgent`) — reuse, don't recreate
-- **Pure unit tests preferred** — mock I/O, no DB, clean in-memory state
+- **Share setup in helpers** (`newTestSession`, `newTestMemoryStore`) — reuse, don't recreate
+- **Pure unit tests for a package's own logic** — mock I/O, no DB, clean in-memory state
 - **Target <3s** for the package you're working in during Red/Green cycles.
 
 ### Don't
@@ -38,9 +38,9 @@ Test time compounds. Every test must earn its place.
 | Feature spanning packages | Integration/behavior | Agent loop with MockClient |
 | New subsystem | Integration + smoke | `testing-guide` skill patterns |
 
-Prefer integration tests over unit tests when the agent handles the feature —
-one acceptance criteria = one test cycle. Let the agent write unit tests for
-internal helpers during the refactor step.
+For a feature that crosses packages, prefer one integration test per acceptance criterion over many unit tests
+(Constitution IV.5: real tool providers where possible, mock the LLM client). Add unit tests for internal helpers
+during the refactor step.
 
 ## TDD Flow
 
@@ -49,20 +49,19 @@ internal helpers during the refactor step.
 - Table-driven: `func TestFoo(t *testing.T)` with `t.Run` cases for each scenario
 - Check existing test files — add a `t.Run` case before creating a new file
 - **Run and see it fail**: `go test ./pkg/... -run TestFoo -count=1`
-  - This prevents the agent from over-implementing before confirming a real gap
+  - This confirms a real gap before you implement anything
 - The test _is_ the spec — make the test name describe the behavior clearly
 
 ### 2. Green — Minimal code to pass
 
 - Only code the test needs. No "future-proofing." No dead code (Constitution IV.4).
 - Run: `go test ./pkg/...` — must pass
-- **Hardest step for agents** — coach it if it adds more than the test covers
+- Stop when the test passes: add nothing it does not cover
 
 ### 3. Refactor — Clean up while green
 
 - Extract helpers, simplify, improve names
 - Keep tests passing: `go test ./pkg/...` after each meaningful change
-- Ask the agent: "Clean up the logic but keep all tests green"
 - Add unit tests for internal helpers if needed
 
 ### 4. Verify — Full suite once (not per-edit)

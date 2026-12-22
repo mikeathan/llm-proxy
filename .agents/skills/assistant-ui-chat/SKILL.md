@@ -27,9 +27,9 @@ Open only the one your task needs:
 | [`references/animation-and-scroll.md`](references/animation-and-scroll.md) | You are adding animation or changing scroll behavior (check GPU cost first). |
 | [`references/webhook-sessions.md`](references/webhook-sessions.md) | You are changing how connector/webhook sessions show in the chat UI. |
 
-## Layout (document + step timeline, 2026-10-01)
+## Layout (document + step timeline)
 
-Each turn renders in a `.turn-group` that uses the width of the page (`ChatMessages.vue`; the 52rem reading column went in v0.145.0 at the owner's request):
+Each turn renders in a `.turn-group` that uses the width of the page (`ChatMessages.vue`; no fixed reading column, at the owner's request):
 
 1. **User message** — right-aligned pill (`UserMessage.vue`) with hover actions (send again, copy).
 2. **Assistant turn** (`ChatBubble.vue`) — no box; reads like a document:
@@ -38,7 +38,7 @@ Each turn renders in a `.turn-group` that uses the width of the page (`ChatMessa
      `Failed after 1s`, and a failed turn shows a failure card (`describeRunFailure`: sentence, hint, Try again, Open
      Models, Details). Wording: `activityLabel()` in
      `constants/labels.ts`. The duration shows **only when measured**: live by the turn's timer, after a
-     reload from its stored run record (`turn.run.duration_ms`); sessions from before 2026-10-01
+     reload from its stored run record (`turn.run.duration_ms`); sessions without a stored record
      have none and show no duration — never an estimate. A turn that answered without any
      work has no activity line.
    - the **step timeline** (`<ol class="timeline">`): reasoning (`Thought`, compact markdown) and tool
@@ -79,13 +79,13 @@ Each turn renders in a `.turn-group` that uses the width of the page (`ChatMessa
 - **Tool_call events must arrive BEFORE the message event** — backend must send `processToolCalls` before `notify(EventMessage)`.
 - **`ensureAssistant()` must be called in every handler that touches segments** — `handleToolCall()`, `handleToolResult()`. Missing it causes orphaned segments.
 - **Handler first, then refs** — in `handleEvent`, call the handler BEFORE toggling `streaming`/`thinking` to prevent work section flickering.
-- **Do NOT reset pause timer on non-stream events** — `tool_call`/`tool_result`/`message` should NOT call `resetPauseTimer()`. Only `tool_stream` resets the timer.
+- **Do NOT reset pause timer on non-stream events** — `tool_call`/`tool_result`/`message` should NOT call `resetPauseTimer()`. Only `tool_stream` and `reasoning` reset the timer.
 - **Do NOT call `forceUpdate()` during pure text streaming** — `scheduleFlush()` (100ms) updates only `liveReasoning.value`; committed turns stay frozen (memoized-list pattern). `forceUpdate()` is reserved for segment mutations.
 - **Throttle auto-scroll (~250ms) and never deep-watch `turns`** — per-flush pane scrolling + `deep: true` history traversal are the GPU/CPU hot path during streaming.
-- **Use `visibility: hidden` for the thinking-gap on the live turn**, not `v-show`: its space is reserved so the answer does not jump while the run streams. Finished turns do not render the row at all (`v-if="live"`), so history has no empty gap under each answer.
+- **Use `visibility: hidden` for the "Thinking" row on the live turn**, not `v-show`: its space is reserved so the answer does not jump while the run streams. Finished turns do not render the row at all (`v-if="live"`), so history has no empty gap under each answer.
 - **Start the pause timer at agent startup** — call `builder.resetPauseTimer()` after `sse.connect()`.
 - **SSE must be connected before HTTP POST** — wait for "ping" event before sending the agent request.
-- **Do NOT use `watch(messages, scrollToBottom)`** — it causes flickering. Only scroll on new segments.
+- **Do NOT use `watch(messages, scrollToBottom)`** — it causes flickering. `ChatMessages.vue` follows new content on a throttle, and only while the reader is near the bottom.
 - **The final answer is the content-only message** — completion is signaled by the model producing text with no further tool calls. The report content is the final assistant message, not a separate tool call.
-- **`finalAnswer` must be set for single-message turns** — `groupTurns()` in `turnGrouper.ts` only sets `turn.finalAnswer` when `assistantMsgs.length > 1`. For webhook runs or direct responses (`=== 1`), set `turn.finalAnswer = only.content` explicitly to avoid an empty Result section.
+- **`finalAnswer` must be set for single-message turns** — `groupTurns()` in `turnGrouper.ts` handles a turn with one assistant message (webhook runs, direct responses) in its own branch, which sets `turn.finalAnswer = only.content`. Keep it, or the Result section is empty.
 - **Webhook sessions need a synthetic user message** — `sendMessage()` is bypassed, so no user-role message reaches `messages.value`. In `applySessionUpdate()`, push the `session_started.snippet` as `{ role: 'user', content: snippet }` so `groupTurns()` can create a turn.

@@ -25,17 +25,10 @@ The agent completes a task by producing a content-only assistant message (no fur
 
 The `message` event is sent after `processToolCalls` returns and must NOT push a tool-call segment — the tool calls are already represented by their own `tool_call`/`tool_result` events.
 
-## Thinking-Gap Dots Indicator
+## Thinking Label
 
-The thinking-gap shows animated dots during inactivity pauses (no events for 200ms+). It is the ONLY thinking indicator.
-
-- **During streaming**: events every 10-50ms → timer keeps resetting → dots hidden → correct (text is visible)
-- **Between stream chunks during a pause**: events stop → 200ms → dots appear → correct
-- **Between tool call and result**: no tool_stream events → 200ms → dots appear → correct
-- **During final answer**: last tool_stream → 200ms → dots appear and stay through tool_call/tool_result/message → correct
-- **Initial startup**: `builder.resetPauseTimer()` starts timer → 200ms → dots appear → correct
-
-The dots NEVER appear while text is streaming. The user needs to see the text, not be distracted by animation.
+The live turn shows a "Thinking" label during inactivity pauses (no stream events for 200ms+) and never while text is
+streaming. Timer rules and template: [`sse-timing-and-inactivity.md`](sse-timing-and-inactivity.md).
 
 ## Turn Grouper (`turnGrouper.ts`)
 
@@ -47,9 +40,9 @@ The backend injects control messages as `role: "user"` (nags, format/retry feedb
 
 ### Single-message turn edge case
 
-When `assistantMsgs.length === 1` (e.g., for webhook-triggered runs or direct text responses), `turn.finalAnswer` must be set explicitly from the single message's content. The `> 1` branch sets `finalAnswer = last.content` automatically, but the `=== 1` branch historically left it empty — causing the "Result" section to be hidden.
+When `assistantMsgs.length === 1` (e.g., for webhook-triggered runs or direct text responses), `turn.finalAnswer` must be set explicitly from the single message's content. The `> 1` branch builds it from the answer parts (`answerParts.join('')`); leaving it empty in the `=== 1` branch hides the "Result" section.
 
-**Rule:** When exactly one assistant message exists, set `turn.finalAnswer = only.content` in the same block where `agentOutput` and `segments` are set. The `finalAnswer` content is still filtered by `buildSegmentsFromHistory()` (tool-call content is moved to reasoning segments, so only actual report text ends up in `finalAnswer`).
+**Rule:** When exactly one assistant message exists, set `turn.finalAnswer = only.content` in the same block where `segments` is set. The `finalAnswer` content is still filtered by `buildSegmentsFromHistory()` (tool-call content is moved to reasoning segments, so only actual report text ends up in `finalAnswer`).
 
 ### `buildSegmentsFromHistory()` content-routing logic
 

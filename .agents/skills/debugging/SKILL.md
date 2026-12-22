@@ -56,9 +56,9 @@ Write the hypothesis as a sentence ("X returns Y because Z is not set"). Instrum
 - Copy the failure into a focused `t.Run` case and iterate there.
 - For agent runs, read the recorded evidence (below) instead of re-running blind.
 
-**Agent-run / automation evidence** lives under the run dir (`{root}/runs/<ws>/<task>/<model>/<ts>_<uuid>/`):
+**Agent-run / automation evidence** lives under the run dir (`{root}/runs/<ws>/<model>/<task>/<ts>_<uuid>/`):
 `run-meta.json` (duration, LLM/tool counts, error), `events.jsonl` (lifecycle: `stuck_detected`, `fallback_*`, `session_*`), `recording.jsonl` (full request/response pairs), `final-report.md`.
-Replay offline without a live model: `go test -tags recordreplay ./internal/core/assistant/ -run TestAgent_Execute_AgainstRecordings -v`.
+Replay offline without a live model: `go test -tags recordreplay ./internal/core/assistant/ -run TestAgent_Execute_AgainstRecordings -v`. It skips unless a `testdata/recordings/` folder at the backend root holds `.jsonl` files, so confirm it ran.
 Server/model logs: `GET /admin/api/logs`, `{root}/logs/`, `journalctl -u llm-proxy` (Linux). Record new evidence with `go run main.go --record`.
 
 Delete temporary instrumentation before finishing.

@@ -44,10 +44,10 @@ Inbound messages are handled by `WebhookHandler` (`POST /api/v1/webhooks/{connec
 
 | Rule | Check |
 |------|-------|
-| §5 — No `http.DefaultClient` | Constructor accepts injected `*http.Client` |
-| §5 — Context propagation | `context.Context` as first arg, `NewRequestWithContext` |
-| §4 — No prompt changes | Tool manifest unchanged (globally named `notify_user`) |
-| §3 — No telemetry | Connector data is user-configured, no auto-reporting |
+| I.1 — No `http.DefaultClient` | Constructor accepts injected `*http.Client` |
+| IV.1 — Context propagation | `context.Context` as first arg, `NewRequestWithContext` |
+| II.13 — No prompt changes | Tool manifest unchanged (globally named `notify_user`) |
+| No telemetry | Connector data is user-configured, no auto-reporting |
 
 ---
 

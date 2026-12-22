@@ -45,8 +45,8 @@ executor.go Execute()
   │     │     │     ├── computeNextResponse() — streaming Chat request
   │     │     │     │     ├── processStream() — accumulates chunks, detects stuck
   │     │     │     │     └── handleEmptyStream() — XML fallback on empty
-  │     │     │     ├── rd.check() — repetition/spiral detector
-  │     │     │     ├── rd.checkAlternating() — tool oscillation detector
+  │     │     │     ├── rd.Check() — repetition/spiral detector
+  │     │     │     ├── rd.CheckAlternating() — tool oscillation detector
   │     │     │     └── execute tools → append to history → loop
   │     │     │           ├── executeSingleToolStep() — guardrail check + single tool exec
   │     │     │           │     └── timeout: ToolTimeout / FilesystemToolTimeout / GuardrailTimeout
@@ -61,7 +61,7 @@ executor.go Execute()
 
 ## Context Budget & Physical Sieve
 
-- `context_budget` in chars (default 8000, overridable per-model via settings.yml)
+- `context_budget` in chars (default 8000; a cloud model can override it in `settings.yml`, a local model derives it from the serving context)
 - When total chars exceeds budget, `applyPhysicalSieve()` fires:
   1. Keep locked head (system message + first user message; never a tool call, `keptHead`) and, in a later turn of a conversation, the current question between it and the note (`keptQuestion`)
   2. Insert sieve marker: `[System Note: History distilled...]`, then the progress ledger message (`ledger.go`; facts only, one per prune, bounded to a share of `ContextBudget`). Each prune REPLACES earlier sieve messages (`withoutSieveMessages`); the "deliver final answer NOW" warning is sent once per run
@@ -108,4 +108,3 @@ When native tools stream returns empty:
 - Do NOT change `streamReasoningBudgetDivisor` from 3. Divisor 4 caused recompilation loops.
 - The `budgetWarned` flag prevents log spam — warning fires once per stream, not 200+ times.
 - Empty stream fallback must use XML streaming, NOT Chat directly (the Chat path was the old buggy behaviour).
-- **Citation forcing** — A 2-line prompt rule in `templates.go` can force the model to articulate memory before acting: "When you use information from a `<memory>` or `<relevant_memories>` block, begin your thought with 'Based on retrieved memory:' before acting." This makes cache hits salient in the output and self-correcting on misses.

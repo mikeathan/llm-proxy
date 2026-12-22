@@ -87,7 +87,7 @@ verify: <exact command>  → expected: <PASS / specific output>
 
 - Run the full relevant gate (`AGENTS.md` → Workflow / Pre-Completion Review) and report it gate-by-gate.
 - Update docs per `documentation-stewardship` (SPEC, plan + Remaining Work, `docs/INDEX.md`, `docs/architecture/pitfalls.md`, an ADR for a settled choice, a learnings line, `CONSTITUTION.md` if an invariant changed).
-- Mark the plan `partial`/`complete`; when complete, harvest it and `git mv` it to `docs/PLANS/ARCHIVE/` (`documentation-stewardship`).
+- Mark the plan `partial`/`complete`; when complete, harvest it and move it to `docs/PLANS/ARCHIVE/` (`git mv` needs approval: `AGENTS.md` → Boundaries) (`documentation-stewardship`).
 
 ## Resumability and failure handling
 

@@ -24,7 +24,7 @@ templates. Gotchas:
   hand-write one. Its runtime rules live in `automation/heartbeat.go`: `admitRun` skips a tick whose
   `heartbeat.md` has no checks (`models.HeartbeatBody`) before touching the lane, `prepareRun` sends
   `prompts.HeartbeatTask` (checks + reply rules), and outcomes go to `meta/<ws>/heartbeat-status.json`.
-  The starter file is comments only. `cron_schedule` no longer exists.
+  The starter file is comments only.
 - `skip_if_busy` is a `runlane.Job` flag (set in `admitRun` only for non-manual fires) via
   `Dispatcher.skipIfBusy`: the heartbeat derives it from its model's lane (local → on), others use
   their own flag. `Submit`
@@ -38,7 +38,7 @@ templates. Gotchas:
 ## Run Output Structure
 
 ```
-backend/data/runs/workspace-<id>/<task-name>/<model>/<timestamp>_<uuid>/
+backend/data/runs/workspace-<id>/<model>/<task-name>/<timestamp>_<uuid>/
 ├── run-meta.json      # Duration, LLM calls, tool calls, result
 ├── recording.jsonl    # Full request/response pairs (for replay)
 ├── events.jsonl       # SSE events (lifecycle, stuck, fallback)
@@ -51,7 +51,7 @@ backend/data/runs/workspace-<id>/<task-name>/<model>/<timestamp>_<uuid>/
 |-------|--------|---------|
 | `max_tokens` | Model config + metadata | 2730 |
 | `reasoning_budget` | Model config or max_tokens/3 | 910 |
-| `temperature` | Model config (default 0.1) | 0.1 |
+| `temperature` | Model config; sent only when above 0 | unset |
 | `max_steps` | Model config (default 25) | 35 |
 | `context_budget` | Model config (default 8000, `(ctx−max_tokens)×4` chars/token for local) | 21848 |
 | `timeout_minutes` | Model config (default 30) | 0 (use default) |

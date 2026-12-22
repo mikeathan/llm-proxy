@@ -4,32 +4,14 @@ Reference for the [`event-streaming-patterns`](../SKILL.md) skill, loaded on dem
 
 ## Heartbeat Goroutine Cleanup
 
-`computeNextResponseNonStreaming` spawns a heartbeat goroutine that ticks every
-`nonStreamHeartbeatInterval` to emit `fallback_waiting` events. The goroutine
-must exit cleanly when the stream ends:
+Stream heartbeats use `core.Heartbeat` (`internal/core/heartbeat.go`); don't hand-roll a ticker goroutine.
+`computeNextResponseNonStreaming` emits `fallback_waiting` on each tick:
 
 ```go
-heartbeatDone := make(chan struct{})
-
-go func() {
-    defer close(heartbeatDone)
-    for {
-        select {
-        case <-ctx.Done():
-            return
-        case <-streamDone:
-            return
-        case <-time.After(interval):
-            notifyLifecycle("fallback_waiting", elapsed)
-        }
-    }
-}()
-
-// When computeNextResponseNonStreaming returns:
-close(streamDone)
-<-heartbeatDone  // wait for goroutine to exit
+hb := core.NewHeartbeat()
+hb.Start(ctx, nonStreamHeartbeatInterval)
+defer hb.Stop()
+// then select on hb.C beside ctx.Done() and the result channel (see waitWithHeartbeat)
 ```
 
-The `streamDone` channel ensures the goroutine exits when `processStream` returns
-for ANY reason (stuck detection, stream EOF, errors), not just context cancellation.
-Always pair `select { case <-ctx.Done(): case <-streamDone: }` in new goroutines.
+The goroutine exits on `ctx.Done()` or `Stop()`. Ticks are dropped, not queued, while the owner is busy.

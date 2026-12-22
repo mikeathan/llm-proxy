@@ -49,7 +49,7 @@ Model calls tool → GuardrailEngine blocks → GuardrailDecisionCallback invoke
   ├── `guardrail_blocked` event published (SSE)
   ├── Frontend shows GuardrailBanner → user clicks Allow/Deny
   │     └── POST /admin/api/conversation/guardrail-decision {decision_id, allow, persist}
-  │           └── DecisionStore.Resolve() → wakes callback
+  │           └── ResolveGuardrailDecision() → wakes callback
   ├── Callback returns {Allow, Persist} to resolveGuardrail (consumed via
   │     executeSingleToolStep, shared by processToolCalls and executePlan)
   └── Callback blocks up to GuardrailApprovalTimeout (default 5m, per-model

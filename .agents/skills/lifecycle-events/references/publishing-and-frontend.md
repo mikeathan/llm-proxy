@@ -4,30 +4,14 @@ Reference for the [`lifecycle-events`](../SKILL.md) skill, loaded on demand. You
 
 ## Publishing Helper
 
-```go
-// publishSessionLifecycle publishes a lifecycle event to the workspace event bus
-// so the frontend can update the conversation sidebar in real time.
-func (h *AssistantMessageHandler) publishSessionLifecycle(workspaceID, conversationID, snippet, phase string) {
-    if workspaceID == "" || conversationID == "" {
-        return
-    }
-    h.svc.Events().Publish(workspaceID, assistant.AgentEvent{
-        ID:        fmt.Sprintf("sse_%d", time.Now().UnixNano()),
-        Type:      assistant.EventLifecycle,
-        Payload: map[string]any{
-            "phase":           phase,
-            "conversation_id": conversationID,
-            "workspace_id":    workspaceID,
-            "snippet":         snippet,
-        },
-        Timestamp: time.Now(),
-    })
-}
-```
+`chat.PublishSessionLifecycle(events, workspaceID, conversationID, snippet, phase)` in
+`backend/internal/core/chat/conversation_helpers.go` publishes a lifecycle event to the workspace event bus, on the
+assistant channel, so the frontend can update the conversation sidebar. It does nothing when `workspaceID` or
+`conversationID` is empty.
 
 ## Frontend Handling
 
-In `useAssistantSSE.ts`, the lifecycle handler checks if the event is a session lifecycle event (phase starts with `session_`) and routes it to the `onSessionUpdate` callback instead of the live events list.
+In `useAssistantSSE.ts`, every `lifecycle` event is passed to the `onSessionUpdate` callback, and still goes to `onEvent` and the live events list like other events.
 
 The callback in `useAssistant.ts` updates `sessions.value`:
 - `session_started` — adds a new entry with `running: true` or updates existing entry

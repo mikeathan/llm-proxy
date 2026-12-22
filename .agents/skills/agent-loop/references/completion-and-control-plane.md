@@ -4,7 +4,7 @@ Reference for the [`agent-loop`](../SKILL.md) skill, loaded on demand. A run fin
 
 ## Natural Completion vs Control Plane
 
-Completion (Hermes-aligned, Phase 2b): a content-only assistant message with
+Completion: a content-only assistant message with
 at least one tool result anywhere in the run's history → done. The model signals
 completion by writing plain text without further tool calls. Reasoning-only
 interleaves (empty content, large `ReasoningContent`) do not block completion.
@@ -35,8 +35,7 @@ is saved (`lastContentWithTools`). If the next turn is empty, the saved text is 
 as the final answer. This handles the common pattern where a model delivers its
 report while calling `memory_update`. Text beside a substantive tool (`write_file`,
 terminal, reads) is mid-task narration and is not saved, and such a turn clears any
-text saved earlier (`noteContentWithTools`). Until 2026-10-08 the housekeeping switch
-matched no tool, so this path never fired in production.
+text saved earlier (`noteContentWithTools`).
 A natural-completion turn that is at least `signOffRatio` (2x) shorter than the saved text is a sign-off, so
 `keepReportOverSignOff` keeps the saved report (a playbook's "save to memory before you answer" puts the report beside
 the `memory_update` call; the next turn is a one-line "done"). A comparable or longer final answer wins.

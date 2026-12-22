@@ -49,7 +49,7 @@ vulkaninfo --summary
 **Key points:**
 - `--repeat-penalty 1.0` (default) disables repetition prevention — must set to 1.12+
 - `--frequency-penalty` and `--presence-penalty` add extra guardrails against loops
-- `--temp` is overridden by our API calls (automation sends 0.1 or model override) — server value is only the default
+- `--temp` applies unless the model config sets a temperature above 0, which the API call then sends
 - `--ctx-size 8192` is small for Gemma 4 (native is 131072) — increase if you have the VRAM
 - `--flash-attn on` enables flash attention for memory efficiency
 

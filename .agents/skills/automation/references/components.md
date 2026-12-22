@@ -18,9 +18,8 @@ Reference for the [`automation`](../SKILL.md) skill, loaded on demand. You need 
 - Cron jobs register their **real schedule** (`triggerToCron`), so pre-executor failures no longer
   retry every minute and a new automation does not fire immediately
 - Re-`Register`ing an automation **atomically replaces** its cron entry (`replaceJob`: remove-then-add
-  under `d.mu`). A trigger switch or schedule edit must never leave the old entry scheduled — that
-  previously made a cron automation switched to `manual` keep firing at its old time (and leaked a
-  second entry on every schedule change). `scheduleAutomation` removes the entry for a manual trigger;
+  under `d.mu`). A trigger switch or schedule edit must never leave the old entry scheduled, or a cron
+  automation switched to `manual` keeps firing at its old time and every schedule change leaks an entry. `scheduleAutomation` removes the entry for a manual trigger;
   `Unregister` shares `removeJob`
 - If an automation still fires after being changed, the orphan lives in the running process —
   **restart the service** to clear it (scheduling state is in-memory only)

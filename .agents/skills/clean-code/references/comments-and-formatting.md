@@ -7,17 +7,17 @@ Reference for the [`clean-code`](../SKILL.md) skill, loaded on demand. You are w
 Comments compensate for our failure to express intent in code. Use them only when
 the code cannot say it.
 
-**Good comments** — legal/licence headers, warnings of consequences, TODO with a
-clear removal condition, clarification of an external/quirky dependency, legal
+**Good comments** — legal/licence headers, warnings of consequences, clarification of an external/quirky dependency, legal
 copy. Prefer making the *why* discoverable over prose.
 
-**Bad comments — delete or fix:**
+**Bad comments — don't write them.** For one already in the code, correct it if it is wrong and otherwise leave it
+(`AGENTS.md` → Boundaries):
 - **Redundant**: restates the code. Well-named code already says this.
-- **Misleading / stale**: worse than none — it lies. Update or delete.
+- **Misleading / stale**: worse than none — it lies. Correct it.
 - **Mandated**: a comment box that must be filled even when empty of value.
 - **Noise / journal**: changelog- or author-blame comments; version control does
   this better.
-- **Commented-out code**: delete it. History has it; dead text rots and is
+- **Commented-out code**: version control keeps history; dead text rots and is
   misread. (Rare exception: a one-line, clearly-dated toggle with rationale.)
 - **Position/closing-brace markers, bylines, HTML markup** in source.
 - **Nonlocal information**: comments about something that lives elsewhere.

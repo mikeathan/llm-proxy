@@ -39,13 +39,13 @@ Open only the one your task needs:
 
 - **Code is read far more than written.** The cost of code is the cost of
   maintaining it for years, not typing it once. Optimize for comprehension.
-- **Leave it cleaner than you found it** (Boy Scout rule): a rename, a removed
-  dead branch, an extracted function. Every touch is an opportunity; no cleanup
-  is too small.
+- **Leave the code you touch cleaner than you found it**: a rename, a removed
+  dead branch, an extracted function. Keep to what the task touches
+  (`AGENTS.md` → Workflow) and flag the rest.
 - **You are an author.** A function, module, or commit message is prose for the
   next engineer. Write for them, not the compiler.
 - **Mess compounds.** A small shortcut becomes a "broken window" that invites
-  more shortcuts. Fix or flag it immediately.
+  more shortcuts. Fix it where the task touches it; otherwise flag it.
 - **Clarity beats cleverness.** If it needs a comment to be understood, rewrite
   it. If a reviewer has to trace three files to trust it, restructure it.
 - **Honesty over appearance.** Do not claim a check passed, an edge is handled,

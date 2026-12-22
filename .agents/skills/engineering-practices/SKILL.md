@@ -22,7 +22,7 @@ metadata:
 
 ### Comments
 - No comments unless the WHY is non-obvious. Well-named identifiers document the WHAT.
-- Never remove existing comments unless they are stale (referencing removed code, outdated behavior, or incorrect logic).
+- Never remove an existing comment; if it is wrong, correct it.
 - Keep comments short. A multi-line comment is fine when the WHY needs it; no docstring-style blocks that restate the code.
 
 ### Error Handling
@@ -88,7 +88,7 @@ site instead, and keep a wrapper only when it derives arguments (e.g. choosing w
 - Handlers in `internal/transport/http/` — thin, parse → call → write. No business logic.
 - Services in `internal/platform/` — reusable infrastructure.
 - Implementation in `internal/core/` — business logic with minimal imports from `internal/platform/`.
-- No `init()` functions — explicit construction via `New*` or `Initialize*`.
+- No `init()` functions — explicit construction via `New*` or `Initialize*`. The one exception: a connector registers its factory in its package's `init()` (`tools/notifiers/`).
 - Split concerns across files within a package (e.g., `types.go`, `store.go`, `search.go`, `tags.go`, `fts.go` for a memory package).
 - **Package size cap (soft, ~15 `.go` files incl. tests).** When a cohesive tool/feature family would push a package past it, extract that family into a subpackage instead of growing one flat package.
 - **Multi-implementation families split by precedent.** The parent package owns the contract + facade + factory seam; the subpackage owns the concrete implementations and the explicit registration table. Existing pairs: `tools/communication.go` + `tools/notifiers/`, `tools/search.go` + `tools/searchproviders/` (search deliberately has no `init()` — the table is explicit). The subpackage may import the parent for the contract; the parent must never import the subpackage (import cycle).
