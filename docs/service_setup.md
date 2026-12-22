@@ -38,11 +38,15 @@ from `/etc/llm-proxy/setup.conf`. It prints the resolved configuration, re-appli
 the saved ACL grants, and applies the install:
 
 ```bash
+sudo ./setup.sh update                     # rebuild, install and restart with the previous settings
 sudo ./setup.sh --install --unattended     # register the service (previous settings)
 sudo ./setup.sh --install --build --unattended  # rebuild first, then register
 sudo ./setup.sh --uninstall --unattended   # keeps data, binary and service user
 sudo ./setup.sh access --unattended        # re-apply saved model/binary grants
 ```
+
+`update` is what the menu offers first on a computer that has the service. A build shows one progress line; its full output is kept in a log
+only when it fails, and the message names the file. Without a terminal (CI, a redirected run) each stage is one plain line.
 
 `--build` on the command line forces a rebuild even if the saved choice was not to
 build. On a host with no unit file or no saved choices the defaults apply and the
@@ -64,6 +68,11 @@ The installer asks **who runs the service**, with an explanatory screen:
   `/etc/llm-proxy/setup.conf` (root-owned, 0600, plain `KEY=value` lines that are
   read, never executed) to prefill future runs and to replay under `--unattended`; also available
   standalone as `./setup.sh access`.
+  - **Saving downloaded models** (Models → Find models) is a separate question, answered no by default. Yes gives the service write access to
+    the folder's directories (existing model files stay read-only for it), keeps your own account's access to what it saves, and adds the drop-in
+    `llm-proxy.service.d/model-folder.conf` with one `ReadWritePaths`. The service must restart once. The answer is saved and replayed by
+    `--unattended`; answering no later, or uninstalling, removes the drop-in. A service that runs as you needs this too: the unit, not the
+    folder's permissions, is what stops it.
 - **Your own account** (the invoking user) — zero grants ever needed; model
   dirs and binaries anywhere in your home just work. The trade-off, spelled
   out on the installer screen: the proxy and every agent session it spawns run

@@ -151,6 +151,16 @@ Returns full admin state: active model, available models, guardrails config, pro
 | DELETE | `/admin/api/models/all?provider={provider}` | Delete all models for provider |
 | GET | `/admin/api/registry` | Full registry (models, providers, MCP servers) |
 | PUT | `/admin/api/registry` | Update registry |
+| GET | `/admin/api/modelhub` | Model folder (`state`: `ready`, `unset`, `missing`, `read_only`, `denied`; free space), this computer's memory, the service's account |
+| GET | `/admin/api/modelhub/search?q=&sort=&limit=` | GGUF models on Hugging Face; `sort` is `downloads`, `trending` or `updated`; `limit` up to 96 |
+| GET | `/admin/api/modelhub/model?id=owner/name` | One model, its files, and `access`: `open`, `sign_in`, `terms` or `token` |
+| GET, DELETE | `/admin/api/modelhub/downloads` | The downloads and their progress; DELETE takes the finished ones off the list (files stay) |
+| POST | `/admin/api/modelhub/downloads` | `{repo, choice}`: queue a download (202) |
+| POST | `/admin/api/modelhub/downloads/pause`, `/resume` | Every download at once |
+| POST | `/admin/api/modelhub/downloads/{id}/pause`, `/resume` | One download; what has arrived is kept |
+| DELETE | `/admin/api/modelhub/downloads/{id}` | Take it off the list; the partial files of an unfinished one are deleted |
+| GET, DELETE | `/admin/api/modelhub/downloads/{id}/file` | The finished file as a file to add; DELETE deletes it (409 while a model uses it) |
+| GET, PUT, DELETE | `/admin/api/modelhub/account` | The connected Hugging Face account; PUT `{token}` tries it and keeps it. PUT and DELETE need the passphrase; the token is never returned |
 
 ### Profiles
 
