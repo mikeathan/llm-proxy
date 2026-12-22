@@ -136,7 +136,7 @@ short, searchable entry with `file:line` pointers, verbatim values and an eviden
   - Staged files are expected (the harness stages on file writes). Never claim a git state you did not
     just verify with `git status` / `git diff --cached`.
 - **Comments:** never remove comments unless factually incorrect — then correct the error, do not delete.
-- **Secrets / telemetry / network:** governed by `CONSTITUTION.md` — comply.
+- **Secrets / network:** governed by `CONSTITUTION.md` — comply.
 - **Heavy deps / CI changes:** ask before adding or modifying.
 - **Agent instructions stay neutral:** no tool, vendor or model names in this file, `.agents/`, or the docs
   routers; the only harness-specific adapter is the pointer file named in
