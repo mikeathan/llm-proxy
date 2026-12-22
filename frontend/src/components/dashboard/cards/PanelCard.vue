@@ -174,7 +174,7 @@ async function deletePanel() {
     <template v-else-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
       <template v-if="view.widget">
-        <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" :readings="readings" />
+        <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" :readings="readings" :panel="def" />
         <p v-for="p in unread" :key="p.title" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="widget-reading-problem">{{ widgetReadingProblem(p.title, p.problem ?? "") }}</p>
       </template>
       <PanelPieces v-else :pieces="view.pieces" :heading="view.title" :removable="arrange && !!def" @remove="removePiece">

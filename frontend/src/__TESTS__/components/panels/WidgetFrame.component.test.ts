@@ -132,6 +132,25 @@ describe('WidgetFrame with readings', () => {
     expect(w.get('[data-test="widget-withheld"]').text()).toBe(why)
   })
 
+  it('gives the values in an open browser only once the owner allowed it there, and takes them back when that ends', async () => {
+    verdict.mockResolvedValue('open')
+    const { post } = await mountWith(secret)
+    await flushPromises()
+    await w.setProps({ allowed: true })
+    expect(given(post).slice(-1)[0]).toMatchObject({ CPU: { number: secret[0]!.number } })
+    expect(w.find('[data-test="widget-withheld"]').exists()).toBe(false)
+    await w.setProps({ allowed: false })
+    expect(given(post).slice(-1)[0]).toEqual({ CPU: { missing: true } })
+  })
+
+  it('does not take the owner\'s word for a browser that could not be checked', async () => {
+    verdict.mockResolvedValue('unknown')
+    const { post } = await mountWith(secret)
+    await w.setProps({ allowed: true })
+    await flushPromises()
+    for (const r of given(post)) expect(r).toEqual({ CPU: { missing: true } })
+  })
+
   it('asks again at the next reading when the browser could not be told, and gives them then', async () => {
     verdict.mockResolvedValueOnce('unknown').mockResolvedValue('closed')
     const { post } = await mountWith(secret)

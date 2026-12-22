@@ -153,6 +153,24 @@ test('a browser that does not keep the frame closed gives a widget no reading, a
   expect(await inFrame(page).locator('body').innerText()).not.toContain(SECRET)
 })
 
+test('the owner may allow the readings in such a browser, and stop it again', async ({ page }, info) => {
+  await openGauge(page, GAUGE_CODE, false)
+  const asked: unknown[] = []
+  await page.route('**/admin/api/widgets/allow', (route) => { asked.push(route.request().postDataJSON()); return route.fulfill({ status: 200, json: { id: 'gauge' } }) })
+  await page.locator('[data-test="widget-allow-open"]').click()
+  await expect(page.locator('[data-test="widget-allow-readings"]')).toContainText('source__pc')
+  await expect(inFrame(page).locator('#out')).toHaveText('no reading')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'widget-allow', true)
+  await page.locator('[data-test="widget-allow-confirm"]').click()
+  await expect(inFrame(page).locator('#host')).toHaveText(SECRET)
+  expect(asked).toEqual([{ id: 'gauge', widget: WIDGET_ID }])
+  await page.reload()
+  await expect(inFrame(page).locator('#host')).toHaveText(SECRET)
+  await page.locator('[data-test="widget-allow-stop"]').click()
+  await expect(inFrame(page).locator('#out')).toHaveText('no reading')
+})
+
 // The page keeps a visited screen and moves cards in the document; a browser loads a frame again when it is moved, which is not the widget leaving.
 test('a widget runs again after its chat is left and opened again', async ({ page }) => {
   await openCard(page, CALCULATOR)

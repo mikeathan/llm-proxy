@@ -23,4 +23,6 @@ export const WidgetsService = {
   save: (input: WidgetSave): Promise<PanelDef> => post<PanelDef>(API_ENDPOINTS.widgets, input),
   /** The same with the readings the widget is given, or over a widget that has some: it asks for the passphrase. */
   saveWithReadings: (input: WidgetSave & { readings: PanelPiece[]; every?: number }): Promise<PanelDef> => post<PanelDef>(API_ENDPOINTS.widgetReadings, input),
+  /** Confirms with the passphrase that this code may have its readings in a browser that cannot keep its frame closed; the server keeps nothing. */
+  allow: (panel: PanelDef): Promise<unknown> => post(API_ENDPOINTS.widgetAllow, { id: panel.id, widget: panel.widget }),
 }

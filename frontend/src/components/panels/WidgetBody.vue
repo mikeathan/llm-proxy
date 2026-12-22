@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { inject, ref, watch } from "vue"
+import { computed, inject, ref, watch } from "vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
+import WidgetAllow from "./WidgetAllow.vue"
 import WidgetFrame from "./WidgetFrame.vue"
 import { DASHBOARD_CARD_VISIBLE } from "../../constants/dashboard"
 import { WIDGET_LOADING, WIDGET_UNREADABLE } from "../../constants/widgets"
 import { WidgetsService } from "../../services/agents/widgetsService"
 import { errorMessage } from "../../utils/errors"
-import type { PieceView } from "../../types/panels"
+import { useWidgetAllowance } from "../../composables/panels/useWidgetAllowance"
+import type { PanelDef, PieceView } from "../../types/panels"
 
 // A saved widget, by the id of its code. On a dashboard it starts when its card is first on screen, so a board of widgets does not start them all at once;
-// from then on it stays, because leaving it would lose what the owner typed in it.
-const props = defineProps<{ widget: string; title: string; readings?: PieceView[] }>()
+// from then on it stays, because leaving it would lose what the owner typed in it. With `panel`, the saved panel it is, the owner may allow it its readings where the browser cannot keep it closed.
+const props = defineProps<{ widget: string; title: string; readings?: PieceView[]; panel?: PanelDef | null }>()
+const { isAllowed } = useWidgetAllowance()
+const allowed = computed(() => !!props.panel && props.panel.widget === props.widget && isAllowed(props.panel))
 const visible = inject(DASHBOARD_CARD_VISIBLE, ref(true))
 const started = ref(visible.value)
 const code = ref("")
@@ -35,6 +39,8 @@ defineExpose({ restart: () => frame.value?.restart() })
 
 <template>
   <p v-if="problem" class="m-0 break-words text-state-error" role="alert" data-test="widget-unreadable">{{ problem }}</p>
-  <WidgetFrame v-else-if="code" ref="frame" :code="code" :title="title" :readings="readings" />
+  <WidgetFrame v-else-if="code" ref="frame" :code="code" :title="title" :readings="readings" :allowed="allowed">
+    <template v-if="panel" #open><WidgetAllow :panel="panel" /></template>
+  </WidgetFrame>
   <LoadingState v-else :label="WIDGET_LOADING" :rows="2" />
 </template>

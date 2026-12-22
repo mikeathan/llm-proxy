@@ -105,7 +105,7 @@ func TestAgentsStack_ItsRoutesAreRegisteredAndOnlyTheServerWritesNeedThePassphra
 	for _, rt := range agentsStack().Manifest().Routes {
 		// ADR-0150: an MCP server write, saving or previewing a panel, a panel button press, Undo the save of a script with MCP calls (ADR-0156) and of a widget with readings (ADR-0160); a source, removing a panel, saving any other widget (ADR-0159), a value watch
 		// and Keep are ordinary writes.
-		wantStep := rt.Method != http.MethodGet && (slices.Contains([]string{"/admin/api/mcp/servers", "/admin/api/mcp/test", "/admin/api/panels/preview", "/admin/api/panels/action", "/admin/api/agents/changes/undo", "/admin/api/scripts/with-calls", "/admin/api/widgets/readings"}, rt.Path) ||
+		wantStep := rt.Method != http.MethodGet && (slices.Contains([]string{"/admin/api/mcp/servers", "/admin/api/mcp/test", "/admin/api/panels/preview", "/admin/api/panels/action", "/admin/api/agents/changes/undo", "/admin/api/scripts/with-calls", "/admin/api/widgets/readings", "/admin/api/widgets/allow"}, rt.Path) ||
 			(rt.Path == "/admin/api/panels" && rt.Method != http.MethodDelete))
 		if rt.Path == "/admin/api/agent-watch" && wantStep {
 			t.Errorf("reading the record needs no passphrase")

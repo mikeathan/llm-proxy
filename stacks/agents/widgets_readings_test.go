@@ -1,8 +1,10 @@
 package agents
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -151,10 +153,67 @@ func TestCheckSetup_AWidgetWithReadingsStandsAsTheyDo(t *testing.T) {
 }
 
 func TestProposeWidgetTool_OffersReadingsOnlyWhenSomethingCanBeRead(t *testing.T) {
-	for reads, want := range map[bool]bool{true: true, false: false} {
-		tool := proposeWidgetTool(nil, reads)
-		if got := strings.Contains(string(tool.Schema), `"readings"`); got != want || !json.Valid(tool.Schema) {
-			t.Errorf("reads %v: schema %s", reads, tool.Schema)
+	for name, want := range map[string]bool{"source__router": true, coreMachineTool: true, "": false} {
+		names := map[string]bool{}
+		if name != "" {
+			names[name] = true
 		}
+		tool := proposeWidgetTool(nil, names)
+		if got := strings.Contains(string(tool.Schema), `"readings"`); got != want || !json.Valid(tool.Schema) {
+			t.Errorf("reads %q: schema %s", name, tool.Schema)
+		}
+		// The chat has no tool that shows this computer's numbers by those names, so the description has to give them.
+		if got := strings.Contains(tool.Description, "memory_percent"); got != (name == coreMachineTool) {
+			t.Errorf("reads %q: %s", name, tool.Description)
+		}
+	}
+}
+
+// The owner may let a widget have its readings in a browser that cannot keep its frame closed. The passphrase is for that code: not for a widget that has
+// changed since the owner read what it is given, and not for one that is given nothing.
+func TestWidgetAllow_IsForTheCodeTheOwnerSaw(t *testing.T) {
+	s, _, fs := startedWithWidget(t)
+	p := saveWithReadings(t, s, `{"build":"b1","title":"Gauge","readings":[`+totalReading+`]}`)
+	seen := `{"id":"gauge","widget":"` + p["widget"].(string) + `"}`
+	if status, out := call(t, s, http.MethodPost, RouteWidgetAllow, seen); status != http.StatusOK {
+		t.Fatalf("allow: %d %v", status, out)
+	}
+	fs.ready(calcCode2)
+	saveWithReadings(t, s, `{"build":"b1","replaces":"gauge","readings":[`+totalReading+`]}`)
+	fs.ready(calcCode)
+	plain := saveWidget(t, s, `{"build":"b1","title":"Plain"}`)
+	for name, c := range map[string]struct {
+		body string
+		want int
+	}{
+		"code that was replaced":  {seen, http.StatusConflict},
+		"a widget with no data":   {`{"id":"plain","widget":"` + plain["widget"].(string) + `"}`, http.StatusConflict},
+		"a panel that is gone":    {`{"id":"nobody","widget":"x"}`, http.StatusNotFound},
+		"a request with no names": {`{}`, http.StatusBadRequest},
+	} {
+		if status, _ := call(t, s, http.MethodPost, RouteWidgetAllow, c.body); status != c.want {
+			t.Errorf("%s: %d, want %d", name, status, c.want)
+		}
+	}
+}
+
+// A new install has no service connected, and this computer's own use can still be drawn: the tool says how, and the draft is read once like any other.
+func TestProposeWidget_ThisComputerNeedsNothingConnected(t *testing.T) {
+	host, fs := newMCPHost().host(), &fakeScript{}
+	host.Script, host.Machine = fs, &fakeMachine{view: diskView(84)}
+	s := New()
+	if err := s.Start(t.Context(), host); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Stop(context.Background()) })
+	tools, err := s.ListTools(t.Context())
+	at := slices.IndexFunc(tools, func(tl stacksdk.DynamicTool) bool { return tl.Name == ProposeWidgetTool })
+	if err != nil || at < 0 || !strings.Contains(string(tools[at].Schema), `"readings"`) || !strings.Contains(tools[at].Description, "disks.system.used_percent") {
+		t.Fatalf("%v %+v", err, tools)
+	}
+	res, card := proposeWidgetWith(t, s, `{"title":"Memory","request":"a gauge","readings":[{"kind":"number","title":"Memory","tool":"machine","path":"memory_percent","unit":"%"},`+
+		`{"kind":"number","title":"Disk","tool":"machine","path":"disks.system.used_percent","unit":"%"}]}`)
+	if res.IsError || len(card.Readings) != 2 || len(fs.started) != 1 || len(fs.started[0].Readings) != 2 {
+		t.Errorf("%+v %+v", res, card)
 	}
 }

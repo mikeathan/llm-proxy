@@ -30,6 +30,9 @@ const (
 	// RouteWidgetReadings saves a ready build together with the readings its widget is given (ADR-0160). It is a step-up route, as a panel's save is: each
 	// reading is a call made from then on without asking, and the code that gets the answers is approved in the same press.
 	RouteWidgetReadings = "/admin/api/widgets/readings"
+	// RouteWidgetAllow confirms, with the passphrase, that a widget may have its readings in a browser that cannot keep its frame closed (ADR-0160). It
+	// changes nothing here: the browser that asked keeps the answer, for this code and these readings only.
+	RouteWidgetAllow = "/admin/api/widgets/allow"
 	// ProposeWidgetTool starts the build of a widget.
 	ProposeWidgetTool = stacksdk.ProposeWidgetTool
 	// WidgetCardKind is the kind of the chat card a started widget build becomes.
@@ -181,6 +184,8 @@ const proposeWidgetDescription = "Build an interactive widget for the owner's da
 const (
 	widgetReadsNothing = "It has no live or saved data."
 	widgetReads        = "To draw the owner's live values (a gauge, a dial, a diagram), list them in readings; it gets those and no others. For plain numbers, lists and charts use propose_panel."
+	// widgetReadsMachine names the one read the chat has no tool of its own for, so the model cannot learn its paths by calling it (ADR-0118).
+	widgetReadsMachine = ` This computer: tool "machine", number paths cpu_percent, memory_percent, disks.system.used_percent, disks.home.used_percent; no call first.`
 )
 
 const widgetReadingsSchema = `"readings":{"type":"array","maxItems":8,"items":{"type":"object","required":["kind","title","tool"]},"description":"values it is given: pieces as in propose_panel (kind, title, tool, args, path, ...), each with its own title. ` +
@@ -191,11 +196,14 @@ const proposeWidgetSchema = `{"type":"object","required":["title","request"],"pr
 	`"request":{"type":"string","description":"what it does and how it looks, with every detail the owner gave, at most 600 characters"},` +
 	`"replaces":{"type":"string","description":"the id of a saved widget to change; then request says only what changes"}}}`
 
-// proposeWidgetTool is the tool; reads says whether there is anything a widget could be given.
-func proposeWidgetTool(saved []panels.Panel, reads bool) stacksdk.DynamicTool {
+// proposeWidgetTool is the tool; readable is the names a widget could be given the answers of: with none, it takes no readings.
+func proposeWidgetTool(saved []panels.Panel, readable map[string]bool) stacksdk.DynamicTool {
 	desc, schema := proposeWidgetDescription+widgetReadsNothing, proposeWidgetSchema
-	if reads {
+	if len(readable) > 0 {
 		desc = proposeWidgetDescription + widgetReads
+		if readable[coreMachineTool] {
+			desc += widgetReadsMachine
+		}
 		schema = strings.Replace(schema, `"replaces":`, widgetReadingsSchema+`"replaces":`, 1)
 	}
 	if mine := slices.DeleteFunc(slices.Clone(saved), func(p panels.Panel) bool { return p.Widget == "" }); len(mine) > 0 {
@@ -348,6 +356,8 @@ func (s *Stack) handleWidgets(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.widgetSave
 	case http.MethodPost + " " + RouteWidgetReadings:
 		fn = s.widgetReadingsSave
+	case http.MethodPost + " " + RouteWidgetAllow:
+		fn = s.widgetAllow
 	default:
 		return stacksdk.Response{}, false
 	}
@@ -422,6 +432,27 @@ func (s *Stack) widgetReadingsSave(ctx context.Context, t *toolsState, req stack
 		b.Readings, b.Every = p.Pieces, p.Every
 	}
 	return s.storeWidget(ctx, t, b, true)
+}
+
+// widgetAllow answers whether the widget the owner is looking at is still the saved one and has readings. That the passphrase was given is the route's own
+// check; naming the code keeps a yes from reaching code that took its place meanwhile.
+func (s *Stack) widgetAllow(ctx context.Context, _ *toolsState, req stacksdk.Request) stacksdk.Response {
+	var b struct {
+		ID     string `json:"id"`
+		Widget string `json:"widget"`
+	}
+	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &b) != nil || b.ID == "" || b.Widget == "" {
+		return failure(http.StatusBadRequest, "the request must be a JSON object with the panel's id and its widget")
+	}
+	list := s.w.settings(ctx).Panels
+	at := slices.IndexFunc(list, func(p panels.Panel) bool { return p.ID == b.ID })
+	switch {
+	case at < 0:
+		return failure(http.StatusNotFound, "that widget is gone")
+	case list[at].Widget != b.Widget || len(list[at].Pieces) == 0:
+		return failure(http.StatusConflict, "this widget has changed: refresh the page and look at it again")
+	}
+	return ok(map[string]string{"id": b.ID, "widget": b.Widget})
 }
 
 // storeWidget makes a ready build a panel, or puts its code in a saved widget. The build is forgotten only once the panel is saved, so a save that fails can

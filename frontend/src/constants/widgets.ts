@@ -23,6 +23,15 @@ export const WIDGET_NOTE_READS = 'Runs in a closed frame: no internet, and only 
 /** How long the browser check waits for one of its pages. */
 export const WIDGET_PROBE_MS = 3_000
 export const WIDGET_WITHHELD = 'This browser cannot keep a widget fully closed, so it was not given your readings. Open this page in an up-to-date Chrome or Edge.'
+export const WIDGET_ALLOW = 'Allow my readings in this browser'
+export const WIDGET_ALLOW_RISK = 'A widget is code a model wrote. In this browser, one made to do harm could pass what it is given to someone else, hidden in a web address the browser looks up. Allow it only for readings you would not mind others seeing. It would be given:'
+export const WIDGET_ALLOW_SCOPE = 'This counts for this widget in this browser only, and ends when the widget or its readings change.'
+export const WIDGET_ALLOW_CONFIRM = 'Allow'
+export const WIDGET_ALLOW_FAILED = 'The readings were not allowed.'
+export const WIDGET_ALLOWED = 'You allowed this widget your readings, though this browser cannot keep it fully closed.'
+export const WIDGET_ALLOW_STOP = 'Stop'
+/** How many widgets a browser remembers as allowed; the oldest is forgotten first. */
+export const WIDGET_ALLOW_KEPT = 50
 export const WIDGET_UNCHECKED = 'This browser could not be checked, so the widget was not given your readings. Refresh to try again.'
 export const WIDGET_DRAFT_READS = 'Once added, these calls are made on their own while it is on screen, and the widget is given what they answer and nothing else:'
 export const WIDGET_TRY_READINGS = 'Try it with my readings'

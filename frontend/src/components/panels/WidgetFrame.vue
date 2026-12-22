@@ -15,8 +15,9 @@ import { useTheme } from "../../composables/ui/useTheme"
 // that loads a second time was moved in the document (a card dragged, a kept page shown again: the browser loads it afresh) or has gone somewhere else. The
 // first time it is started again; again at once, it is taken away. The headers are what keep a widget in, not this.
 // What a widget is given of the owner's is the readings it was saved with (ADR-0160), and this is the one place that sends them: after the code, one way, and
-// only once this browser was seen to keep the frame closed (widgetProbe). Until that is known nothing is sent; if it is not so, every reading is missing.
-const props = defineProps<{ code: string; title: string; readings?: PieceView[] }>()
+// only once this browser was seen to keep the frame closed (widgetProbe). Until that is known nothing is sent; if it is not so, every reading is missing, unless
+// the owner allowed this widget its readings in this browser (`allowed`, WidgetAllow). A browser that could not be checked is never taken for an allowed one.
+const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean }>()
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const run = ref(0)
@@ -36,9 +37,10 @@ function send(message: object) {
   // The frame has no origin to name, so "*" is the only target; the window is the frame's own.
   frame.value?.contentWindow?.postMessage(message, "*")
 }
-const withheld = computed(() => (!props.readings?.length || !verdict.value || verdict.value === "closed" ? "" : verdict.value === "open" ? WIDGET_WITHHELD : WIDGET_UNCHECKED))
+const gives = computed(() => verdict.value === "closed" || (verdict.value === "open" && !!props.allowed))
+const withheld = computed(() => (!props.readings?.length || !verdict.value || gives.value ? "" : verdict.value === "open" ? WIDGET_WITHHELD : WIDGET_UNCHECKED))
 function give() {
-  if (told && verdict.value && props.readings?.length) send({ type: "widget-readings", readings: widgetReadings(props.readings, verdict.value !== "closed") })
+  if (told && verdict.value && props.readings?.length) send({ type: "widget-readings", readings: widgetReadings(props.readings, !gives.value) })
 }
 async function check() {
   if (props.readings?.length && (!verdict.value || verdict.value === "unknown")) verdict.value = await frameVerdict()
@@ -89,7 +91,7 @@ function again() {
 
 watch(() => props.code, again)
 watch(() => props.readings, () => { give(); void check() }, { immediate: true })
-watch(verdict, give)
+watch([verdict, gives], give)
 watch(current, () => { if (told && frame.value) send({ type: "widget-theme", theme: theme() }) }, { flush: "post" })
 onMounted(() => {
   window.addEventListener("message", onMessage)
@@ -119,6 +121,7 @@ defineExpose({ restart: again })
       />
     </template>
     <p v-if="withheld && !stopped" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-withheld">{{ withheld }}</p>
+    <slot v-if="readings?.length && verdict === 'open' && !stopped" name="open" />
     <p v-if="problem && !stopped" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="widget-problem">{{ widgetProblem(problem) }}</p>
   </div>
 </template>
