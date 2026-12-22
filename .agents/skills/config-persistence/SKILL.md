@@ -11,7 +11,7 @@ metadata:
 
 ## Establish ownership
 
-Read Constitution III and `docs/data-layout.md`; follow the affected contract through `docs/SPECS/README.md`. Trace one existing sibling field from shared model through request validation, persistence, load/defaults, runtime application, response mapping, and frontend when exposed. Use `docs/architecture.md` → File Change Checklist for the affected change type.
+Read Constitution III and `docs/data-layout.md`; follow the affected contract through `docs/SPECS/README.md`. Trace one existing sibling field from shared model through request validation, persistence, load/defaults, runtime application, response mapping, and frontend when exposed. Use `docs/architecture/checklists.md` for the affected change type.
 
 - `settings.yml`: system/user configuration and model tuning overrides. `backend/internal/platform/storage/app_config_store.go` exposes System/Settings projections of **one shared AppConfig store**, not independent documents.
 - `registry.json`: model/provider catalogue and dynamic infrastructure definitions; do not store agent tuning overrides here.

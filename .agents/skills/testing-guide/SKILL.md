@@ -33,7 +33,7 @@ Open only the one your task needs:
 | **Agent integration** | Agent loop behaviour | `go test ./internal/core/assistant/` |
 | **Frontend unit / component** | Composables, utils, domain, theme (`*.test.ts`); anything mounting a `.vue` or routing (`*.component.test.ts`) | `cd frontend && npm test` |
 | **Frontend visual** | `/design` reference screenshots at 1440 / 390 px | `cd frontend && npm run test:visual` |
-| **Record-replay** | LLM interaction without live model | `go test -tags recordreplay ./internal/core/assistant/ -run TestAgent_Execute_AgainstRecordings -v` |
+| **Record-replay** | LLM interaction without live model | `go test -tags recordreplay ./internal/core/assistant/ -run TestAgent_Execute_AgainstRecordings -v` (skips unless a `testdata/recordings/` folder at the backend root holds `.jsonl` files: [record-replay](references/record-replay.md)) |
 
 ## Automation Task Templates
 
@@ -51,7 +51,6 @@ Template files live in `backend/data/templates/` and are copied to the workspace
 | `ts-logic-interface-test.md` | TypeScript type system, interfaces, generics |
 | `network_audit.md` | Network audit: scan, compare with the last scan, assess (declares the Security auditor, local-network access, journal off, a 02:00 schedule) |
 | `network_audit_weekly.md` | The same audit read over a week (`**Window:** week`, a Sunday 03:00 schedule); the assessment reads a week of scans, history and activity |
-| `radio_watch_report.md` | A daily 07:00 report from the Radio digest under the `radio-reporter` profile (local model only, `netfindings` tools only, no memory): one `radio_digest` call; it must say when there has been too little listening or no watch is running, and never name a device or address |
 | `workspace_health_audit.md` | Workspace storage & health audit |
 | `web_discovery_fast.md` | Fast AI/LLM news discovery — token-efficient search digest |
 | `llm_ai_release_brief.md` | LLM & AI release news brief |
@@ -63,7 +62,7 @@ Template files live in `backend/data/templates/` and are copied to the workspace
 go run main.go --record
 
 # The automation dispatcher runs the smoke test on schedule or via the UI.
-# Results go to: backend/data/runs/workspace-1/smoke-test/<model>/<timestamp>/
+# Results go to: backend/data/runs/workspace-1/<model>/smoke-test/<timestamp>_<uuid>/
 ```
 
 ## Analysing a Run
@@ -94,8 +93,8 @@ the owner-run checks that need a real network (lying resolver, failed-login burs
 
 ## Common Pitfalls
 
-- **Workspace pollution** — Previous runs leave files behind. Clean workspace before tests: `rm -rf workspace-1/{dev-test,smoke-test-dir,node_modules,*.txt,*.json,*.ts,*.js}`
-- **Temperature too low** — 0.1 is default. For Gemma 4, raise to 0.3-0.4 if looping. Set via model settings.yml override.
+- **Workspace pollution** — Previous runs leave files behind. Before a test, list the workspace and remove only what an earlier run created.
+- **Temperature** — none is sent unless the model config sets one above 0, so the server's `--temp` applies. For Gemma 4, set 0.3-0.4 (model settings.yml override) if looping.
 - **llama.cpp args** — Must include `--repeat-penalty 1.12 --repeat-last-n 256 --frequency-penalty 0.5 --presence-penalty 0.5` to prevent token-level repetition.
 - **Cache cold starts** — First request after server start is slow (~6-7s prompt eval). Subsequent requests use prompt cache (~0.3-0.6s).
 - **Recording files accumulate** — `--record` writes every interaction. Clean old recordings periodically.

@@ -22,7 +22,7 @@ Open only the one your task needs:
 | [`references/failures-and-retries.md`](references/failures-and-retries.md) | You are changing retry notices or how a run fails part-way. |
 | [`references/refresh-and-resume.md`](references/refresh-and-resume.md) | A page refresh shows the wrong state for a running session. |
 | [`references/publishing-and-frontend.md`](references/publishing-and-frontend.md) | You are emitting a lifecycle event or handling one in the frontend. |
-| [`references/known-issues-and-webhooks.md`](references/known-issues-and-webhooks.md) | You are debugging a lifecycle regression or webhook-started sessions. |
+| [`references/webhooks.md`](references/webhooks.md) | You are working on webhook-started sessions. |
 
 ## Overview
 

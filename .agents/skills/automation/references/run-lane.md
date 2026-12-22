@@ -34,18 +34,16 @@ the per-workspace route deliberately does not carry it):
   (`assistant_running` / `automation_running` / `assistant_conversation_id` /
   `assistant_queued`); polled by `useRunningActivity`.
 
-Two pitfalls this replaced: `laneWaitingLabel` used to pick a holder with **no
-`workspace_id` filter** (naming another workspace's run as the blocker), and the
-header indicator used to keep showing the last lists after a failed poll —
-reading as live progress. Filter holders by `workspace_id`, and surface poll
-failure ("run state unavailable") instead of presenting stale counts.
+Two rules for the header indicator: filter lane holders by `workspace_id` (or another workspace's run is named as the
+blocker), and surface a poll failure ("run state unavailable") instead of keeping the last lists, which read as live
+progress.
 
 ### Pitfall: never hold a lane slot without a deferred release
 
 An interactive claim's returned ctx derives from the **caller's** ctx (never the lane
-root) — otherwise `/assistant/cancel` stops reaching the run. Every path between a
-successful claim and `handleAssistant` must `defer release()`; a granted slot without a
-release stalls the whole lane. The preempted job's goroutine is joined before its slot
+root) — otherwise `/assistant/cancel` stops reaching the run. `chat.Service` makes the claim: `Run` defers the
+release, and `Lease` hands it to its caller, who must call it when the work is done. A granted slot without a release
+stalls the whole lane. The preempted job's goroutine is joined before its slot
 is handed to the claimant, so the chat never overlaps the unwinding automation.
 
 ### Model residency gate (external /v1 callers)

@@ -36,7 +36,7 @@ FTS5 indexes `title, content, tags` with BM25 relevance ranking.
 
 ## Three-Tier Architecture
 
-The flat `memory_type`/`target`/`tags` model has been replaced by three clean parameters:
+The model describes a memory with three parameters:
 
 | Parameter | Values | What the model asks itself |
 |-----------|--------|--------------------------|
@@ -61,7 +61,7 @@ The flat `memory_type`/`target`/`tags` model has been replaced by three clean pa
 SELECT content FROM memories m
 WHERE (m.workspace_id = 'global' AND EXISTS (SELECT 1 FROM json_each(m.tags) WHERE value = 'hot'))
    OR (m.workspace_id = ? AND EXISTS (SELECT 1 FROM json_each(m.tags) WHERE value = 'hot'))
-ORDER BY m.updated_at DESC
+ORDER BY m.priority DESC, m.updated_at DESC
 ```
 
 **Strategy pattern** for route resolution (in `memory_tools.go`):
@@ -111,7 +111,7 @@ func (s Scope) Validate() error { ... }
 
 ## Known Issues
 
-1. **Instruction Hierarchy** — 4B model ignores injected memory when explicit task instructions ("run X") conflict with general guidance ("check memory first"). Proven across 8+ attempts. NOT solved by any current plan.
+1. **Instruction Hierarchy** — A small local model ignores injected memory when explicit task instructions ("run X") conflict with general guidance ("check memory first").
 2. **Tag-only search can miss older entries** — `updated_at DESC` with default limit 5. Fix: use `query + tags` combined search (BM25 relevance).
 
 ## Deduplication

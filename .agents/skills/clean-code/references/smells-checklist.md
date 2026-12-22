@@ -29,18 +29,18 @@ automatic violation.
 ### Comments (C)
 | # | Smell | Fix |
 |---|-------|-----|
-| C1 | Inappropriate/irrelevant info | Delete |
-| C2 | Obsolete comment | Update or delete |
-| C3 | Redundant comment | Delete; let code speak |
-| C4 | Poorly written comment | Rewrite or delete |
-| C5 | Commented-out code | Delete (VCS remembers) |
+| C1 | Inappropriate/irrelevant info | Don't add it |
+| C2 | Obsolete comment | Correct it |
+| C3 | Redundant comment | Don't add it; let code speak |
+| C4 | Poorly written comment | Rewrite it |
+| C5 | Commented-out code | Don't add it (VCS remembers) |
 
 ### Tests (T)
 | # | Smell | Fix |
 |---|-------|-----|
 | T1 | Insufficient tests | Cover boundaries + error paths |
 | T2 | No coverage visibility | Use a coverage tool |
-| T3 | Skipping trivial tests | Don't; trivial tests still catch regressions |
+| T3 | Tests of trivial wiring (constructors, field assigns) | Don't write them (`tdd-guide`) |
 | T4 | Ignored/disabled test | Resolve the ambiguity or delete |
 | T5 | Untested boundaries | Test empty/one/many/edge |
 | T6 | Untested area around a past bug | Exhaustively test there |

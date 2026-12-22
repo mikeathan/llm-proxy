@@ -22,7 +22,7 @@ const (
 
 ### Step 2 — Interface Implementation
 
-Add a new struct in `backend/internal/core/tools/communication.go`:
+Add a new file `backend/internal/core/tools/notifiers/<platform>.go`:
 
 ```go
 type SlackNotifier struct {
@@ -43,7 +43,7 @@ func (s *SlackNotifier) Send(ctx context.Context, message string) error {
 ```
 
 **Critical rules:**
-- Constructor must accept `*http.Client` — never use `http.DefaultClient` (CONSTITUTION §5).
+- Constructor must accept `*http.Client` — never use `http.DefaultClient` (CONSTITUTION I.1).
 - `Name()` returns a human-readable platform name for error attribution.
 - `Send()` must be context-aware (use `http.NewRequestWithContext`).
 - Read response body on error for diagnostic detail (io.LimitReader to 1KB).
@@ -87,20 +87,14 @@ func init() {
 
 ### Step 4 — Frontend Settings Option
 
-Add a new `<option>` to `CommunicationSettings.vue`:
-
-```vue
-<select v-model="form.type" class="form-input">
-  <option value="telegram">Telegram</option>
-  <option value="slack">Slack</option>
-</select>
-```
-
-Add the platform-specific settings fields to the `add-form` section. For each new field, add it to the `ConnectorForm` interface and the `settings` object in `addConnector()`.
+In `frontend/src/components/settings/CommunicationSettings.vue`, add a type constant and an entry in `CONNECTOR_TYPES`.
+For each platform-specific field, add it to the `ConnectorForm` interface (`frontend/src/types/admin.ts`) and
+`EMPTY_FORM`, and build the `settings` object in a per-type function that `applyForm()` calls, like
+`telegramSettings` and `emailSettings`.
 
 ### Step 5 — Tests
 
-Add tests in `backend/internal/core/tools/communication_test.go`:
+Add tests in `backend/internal/core/tools/notifiers/<platform>_test.go`:
 
 ```go
 func TestSlackNotifier_Send_Success(t *testing.T) {

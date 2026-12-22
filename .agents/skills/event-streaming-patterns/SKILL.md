@@ -31,7 +31,7 @@ Events flow through two channels:
 ```
 Agent.notify() → Observer(AgentEvent)
                     ├── h.svc.Events().Publish() → SSE endpoint → Frontend
-                    └── collectingObserver (optional) → HTTP response events[]
+                    └── collected events (chat `buildObserver`) → partial-history checkpoint
 ```
 
 The same SSE endpoint (`/admin/api/dispatcher/workspaces/{id}/live`) serves both
@@ -80,7 +80,6 @@ content-free, never fabricated model output), `stuck_detected`, `fallback_*`,
 | `internal/transport/http/handlers/dispatcher_handlers.go` | SSE endpoint, event publish |
 | `frontend/src/composables/assistant/useAssistantSSE.ts` | Assistant SSE composable |
 | `frontend/src/composables/automation/useLiveConsole.ts` | Automation SSE composable |
-| `frontend/src/constants/icons.ts` | `getPhaseMessage()` — lifecycle → emoji mapping |
 | `frontend/src/components/common/chat/GuardrailBanner.vue` | Guardrail approval UI |
 | `frontend/src/components/AgentIde/assistant/ChatBubble.vue` | Assistant bubble: reasoning + tool segments |
 | `frontend/src/components/AgentIde/assistant/ToolCallSegment.vue` | Tool call/result segment rendering |

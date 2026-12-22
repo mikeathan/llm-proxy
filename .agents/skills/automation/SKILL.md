@@ -75,8 +75,6 @@ when it is opened from the playbook, and each stays editable. Do not add a secon
 - The workspace is NOT cleaned between runs. Leftover files from previous runs pollute the agent's context and cause confusion.
 - `notify_user` is NOT a valid tool for automation. The guardrail blocks it. Write the final report directly as natural-language output.
 - A trailing comma in a tools manifest (`system.json`) can silently drop a tool entry — validate manifests after edits.
-- The spiral detector kills runs that repeat the same tool call with varying args 12+ times. This prevents infinite search loops.
+- The spiral detector kills runs that call one tool 12+ times in a row while recycling 4 or fewer distinct argument values. A streak of varied arguments is legitimate batching and passes.
 - Memory can accumulate across runs in orchestrator.db. To fully reset, delete the db file.
-- For memory-tags tests, the persona count for `tags:["persona"]` should be 4 (fact 6 is appended into the same topic).
-- **State object concept (not implemented)** — A `[DONE]/[ACTIVE]/[PENDING]` progress block pinned at index [1] in the prompt was proposed but never built. The idea: the model calls a `complete_step` tool, Go updates the block, and the block survives the sieve as ground truth. If reviving this, use an explicit `complete_step` tool (not fragile signature matching) and pin the block at index [1] as a system message to survive truncation.
 

@@ -59,11 +59,9 @@ case 'tool_call':
   return
 ```
 
-### Live reasoning text: use a separate ref, not `turn.agentOutput`
+### Live reasoning text: use a separate ref
 
 During streaming, the model's text is accumulated in `reasoningBuffer`. The template shows it via `liveReasoning` — a separate `Ref<string>` set to the current buffer. When `commitReasoning()` runs (on tool_call), it pushes a reasoning segment AND clears `liveReasoning.value = ''`. This prevents duplicate text display (the committed segment shows the same text).
-
-The `turn.agentOutput` field was removed — it was never consumed by any Vue template.
 
 ### Force update pattern
 

@@ -174,7 +174,7 @@ description: Staff-level Go backend and agentic workflow engineering guide optim
     counts boolean/mode flags and `nil`-able sentinels too; those are the first candidates
     for an options struct. Precedents in this repo: `shell.WorkspacePolicy`,
     `assistant.AgentOptions`, `sandbox.WorkspaceView`, `egress.HostListPolicy`,
-    `assistant.AgentStackDeps`. Enforced in code review; prefer the struct up front because
+    `toolregistry.AgentStackDeps`. Enforced in code review; prefer the struct up front because
     no linter reliably catches signature bloat.
 -   **One home for shared utilities — never re-derive the same conversion or
     constant in two packages.** If two call sites need the same arithmetic, name it

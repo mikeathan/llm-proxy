@@ -20,27 +20,20 @@ export function useLiveConsole(workspaceId, isExecuting, historyEvents, automati
 ```
 
 - Always connected when the automation console is mounted
-- Displays `displayEvents` — live events during run, history events after run
-- Guardrail decisions submitted via `ApiService.submitGuardrailDecision()`
+- Feeds history events and then live events through the shared message builder
+- Guardrail decisions are POSTed to `/admin/api/conversation/guardrail-decision`
 
 ### Assistant: `useAssistantSSE`
 
 ```typescript
-export function useAssistantSSE(workspaceId) {
-    const streamingContent = ref('')      // tool_stream → live text
-    const liveEvents = ref<AgentEvent[]>([])  // all other event types
-    const pendingDecision = ref<GuardrailBlockedPayload | null>(null)
-
-    connect()   // connect before POST
-    disconnect() // disconnect after HTTP response
-    reset()      // clear all state for new message
+export function useAssistantSSE(workspaceId, onEvent?, onSessionUpdate?) {
+    // returns: liveEvents, isConnected, pendingDecision, connect, disconnect, reset
 }
 ```
 
-- Connected only during message execution (not persistent like automation)
-- `streamingContent` replaces the loading spinner with live text
-- `liveEvents` accumulates tool_call, tool_result, lifecycle events
-- Disconnected as soon as the HTTP response arrives
+- Connected when a workspace is opened or a message is sent (connect before the POST)
+- The POST answers `202 Accepted` at once, so the connection stays open; the run ends on `session_completed`
+- Disconnected on send failure, cancel, or when the owning component unmounts
 
 ## SSE Event Deduplication Strategy
 
@@ -53,13 +46,10 @@ SSE reconnects may replay events. The frontend handles this via:
    `useAssistantSSE`, automation `useLiveConsole`) share the single
    `createEventIdDeduper()` implementation in
    `frontend/src/utils/events/eventIdDedup.ts` — **never hand-roll a second
-   dedup** (the automation variant previously drifted to a
-   `liveEvents.some()` array scan, O(n) per event → O(n²) over a long run).
+   dedup** (a `liveEvents.some()` array scan is O(n) per event, O(n²) over a long run).
    An event without an id always passes and gets one assigned.
 2. **`handledDecisionIds` Set** — Persists across SSE reconnects so guardrail
    decision prompts aren't re-shown.
-3. **HTTP response fill** — Events from the HTTP response fill gaps between
-   SSE disconnect and final response. Frontend skips events already seen via SSE.
 
 ```typescript
 const eventIds = createEventIdDeduper()
