@@ -100,6 +100,7 @@ func NewNetworkTools(provider func(ctx context.Context) models.NetworkGuardrails
 			if len(via) >= maxRedirects {
 				return fmt.Errorf("too many redirects")
 			}
+			keepCredentialAtHost(req, via[0])
 			// Each redirect target gets the same pre-check as the original URL.
 			// Without a proxy the dial guard would also catch it, but with the
 			// egress proxy on, the transport only dials the proxy, so this is the
@@ -109,6 +110,15 @@ func NewNetworkTools(provider func(ctx context.Context) models.NetworkGuardrails
 	}
 
 	return n
+}
+
+// keepCredentialAtHost takes the Authorization header off a redirect that leaves the first request's host or its encryption. net/http
+// does so for an unrelated host only: a subdomain would still get it.
+func keepCredentialAtHost(req, first *http.Request) {
+	sameHost := strings.EqualFold(req.URL.Hostname(), first.URL.Hostname())
+	if !sameHost || (first.URL.Scheme == "https" && req.URL.Scheme != "https") {
+		req.Header.Del("Authorization")
+	}
 }
 
 // FetchURL downloads the content of a remote URL.
@@ -146,7 +156,7 @@ func (n *NetworkTools) OpenAccepting(ctx context.Context, targetURL, accept stri
 }
 
 // OpenWith is OpenAccepting for a service that needs request headers of its own (an API key). The guard path is the same; a redirect to
-// another host does not get an Authorization header (net/http drops it, and a test holds it to that);
+// another host does not get an Authorization header (keepCredentialAtHost);
 // the caller must never put a header it would not want a log to hold, and the failure log names the URL only.
 func (n *NetworkTools) OpenWith(ctx context.Context, targetURL, accept string, headers map[string]string) (*http.Response, error) {
 	return n.open(ctx, guardedGet{url: targetURL, logURL: targetURL, accept: accept, headers: headers, client: n.httpClient})

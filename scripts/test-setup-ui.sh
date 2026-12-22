@@ -121,6 +121,9 @@ rm -f "$(sed -n 's/.*the full log is \(\/[^ ]*\).*/\1/p' <<<"$out")"
 # "update" is a full build with the last settings and no questions.
 out="$(bash -c 'source ./setup.sh update && printf "%s/%s/%s/%s/%s" "$MODE" "$UPDATE" "$DO_BUILD" "$UNATTENDED" "$INTERACTIVE"')"
 [[ "$out" == "install/1/1/1/0" ]] || { echo "FAIL: update parsing ($out)"; exit 1; }
+# With no service installed it refuses, and never installs one with settings nobody chose.
+if out="$(UPDATE=1; UNIT_FILE=/nonexistent/llm-proxy.service; install_flow 2>&1)"; then echo 'FAIL: update without an installed service'; exit 1; fi
+[[ "$out" == *"no installed service to update"* ]] || { echo "FAIL: update must say nothing is installed ($out)"; exit 1; }
 
 # --- saving downloaded models ---------------------------------------------------------------------------------
 # The drop-in goes into a root-owned unit folder: one absolute path, quoted, with systemd's % escaped.

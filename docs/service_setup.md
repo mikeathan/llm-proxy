@@ -69,7 +69,7 @@ The installer asks **who runs the service**, with an explanatory screen:
   read, never executed) to prefill future runs and to replay under `--unattended`; also available
   standalone as `./setup.sh access`.
   - **Saving downloaded models** (Models → Find models) is a separate question, answered no by default. Yes gives the service write access to
-    the folder's directories (existing model files stay read-only for it), keeps your own account's access to what it saves, and adds the drop-in
+    the folder's directories (it cannot change the model files already there, but such access also allows deleting or renaming them), keeps your own account's access to what it saves, and adds the drop-in
     `llm-proxy.service.d/model-folder.conf` with one `ReadWritePaths`. The service must restart once. The answer is saved and replayed by
     `--unattended`; answering no later, or uninstalling, removes the drop-in. A service that runs as you needs this too: the unit, not the
     folder's permissions, is what stops it.

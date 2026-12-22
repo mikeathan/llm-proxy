@@ -639,8 +639,8 @@ render_model_dropin() { # $1 = absolute path
 }
 
 # Let the service save models into the model folder (Models > Find models). Two things stand in the way, so both are changed: the
-# folder's permissions, and the unit's read-only view of everything outside the data root. Files already there stay read-only for the
-# service. The folder's owner keeps full access to what the service saves.
+# folder's permissions, and the unit's read-only view of everything outside the data root. The service cannot change files that are
+# already there, but whoever may write to a folder may also delete or rename what is in it. The folder's owner keeps full access to what the service saves.
 allow_model_downloads() { # $1 = service user, $2 = path
   local user="$1" dir owner rendered
   if [[ ! -d "$2" ]]; then

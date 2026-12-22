@@ -21,14 +21,14 @@ resume, clearing and an account for models that have terms. The service runs und
 3. **A download the owner started goes on after a restart; one they paused does not.** What has arrived is read back and checked before it is continued.
 4. **The publisher's label (Q4_K_M) is shown, never stored as metadata** (Constitution III.1). Quality is judged by bits per parameter, and the fit by this computer's memory.
 5. **An account is one "Read" token**, tried first, kept in the encrypted secrets store, never answered back. Saving and removing it needs the passphrase, as every stored secret does. It is sent to
-   `huggingface.co` only: the redirect to the download servers does not carry it. The hub's own `auth-check` says whether a model with terms is open to the account.
+   `huggingface.co` only: a redirect to any other host, a subdomain included, does not carry it. The hub's own `auth-check` says whether a model with terms is open to the account.
 6. **Only a file this list brought can be deleted here**, at the size it came, and not while a model uses it.
-7. **Writing to the model folder is a choice in `setup.sh`** (`access`), off by default: an ACL on the folder's directories and a systemd drop-in with one `ReadWritePaths`. Existing model files stay
-   read-only for the service.
+7. **Writing to the model folder is a choice in `setup.sh`** (`access`), off by default: an ACL on the folder's directories and a systemd drop-in with one `ReadWritePaths`. The service
+   cannot change the model files already there, but write access to a folder also allows deleting or renaming what is in it.
 
 ## Consequences
 - What is searched for is told to Hugging Face; the page says so. Nothing is asked before the page is opened.
-- A process that takes over the service could write into the model folder once the owner allows it.
+- A process that takes over the service could write into the model folder, and delete or rename the models in it, once the owner allows it.
 - `model-downloads.json` is one more file in the data root.
 
 ## Alternatives considered

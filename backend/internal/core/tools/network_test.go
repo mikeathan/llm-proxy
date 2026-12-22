@@ -604,6 +604,28 @@ func TestNetworkTools_OpenFrom(t *testing.T) {
 	}
 }
 
+// net/http keeps the header for a subdomain of the first host, and for the same host over plain http; neither may have it.
+func TestNetworkTools_ACredentialStaysAtTheExactHost(t *testing.T) {
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return models.NetworkGuardrailsConfig{} }, logging.NewNopLogger())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // only the header is looked at: no name is resolved
+	for target, kept := range map[string]bool{
+		"https://hub.example/moved":     true,
+		"https://HUB.example:443/moved": true,
+		"https://cdn.hub.example/file":  false,
+		"https://other.example/file":    false,
+		"http://hub.example/file":       false,
+	} {
+		first, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://hub.example/file", nil)
+		next, _ := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+		next.Header.Set("Authorization", "Bearer t")
+		_ = n.httpClient.CheckRedirect(next, []*http.Request{first})
+		if got := next.Header.Get("Authorization") != ""; got != kept {
+			t.Errorf("%s: token sent = %v, want %v", target, got, kept)
+		}
+	}
+}
+
 // A download with a token starts at a host that needs it and is sent on to another that must not see it.
 func TestNetworkTools_ACredentialDoesNotFollowARedirectToAnotherHost(t *testing.T) {
 	seen := map[string]string{}
