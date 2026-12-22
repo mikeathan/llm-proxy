@@ -138,6 +138,8 @@ export const API_ENDPOINTS = {
   widgets: `${API_BASE}/widgets`,
   /** Saves a widget with the readings it is given, or over one that has some (ADR-0160): with the passphrase. */
   widgetChange: `${API_BASE}/widgets/change`,
+  /** The widgets that are built and not added yet (ADR-0163). */
+  widgetDrafts: `${API_BASE}/widgets/drafts`,
   widgetReadings: `${API_BASE}/widgets/readings`,
   widgetAllow: `${API_BASE}/widgets/allow`,
   /** An empty page under the widget frame's connection rule, or without it (?open), to see whether this browser keeps to it. */
@@ -151,6 +153,8 @@ export const API_ENDPOINTS = {
   scriptsUpdate: `${API_BASE}/scripts/update`,
   scriptsRestore: `${API_BASE}/scripts/restore`,
   scriptsPanel: `${API_BASE}/scripts/panel`,
+  /** Builds a saved script again from its own code, with what the owner wants changed. */
+  scriptsChange: `${API_BASE}/scripts/change`,
   providerModels: `${API_BASE}/providers/models`,
   providerManifests: `${API_BASE}/providers/manifests`,
   testConnection: `${API_BASE}/providers/test`,

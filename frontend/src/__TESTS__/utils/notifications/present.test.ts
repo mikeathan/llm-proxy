@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { describeNotification, summarizeBatch } from '../../../utils/notifications/present'
 import { toAutomation, toNetworkCard, toReminders, toSettings } from '../../../router/routes'
-import type { NetworkAlertItem, ReminderAlertItem, ReminderEventKind, RunEndItem } from '../../../types/notifications'
+import type { BuildEndItem, NetworkAlertItem, ReminderAlertItem, ReminderEventKind, RunEndItem } from '../../../types/notifications'
 
 const reminder = (event: ReminderEventKind, message = 'call bank'): ReminderAlertItem =>
   ({ id: `reminder-1-${event}`, kind: 'reminder', message, event, channel: 'in-app', target: toReminders(), destination: 'reminders' })
@@ -95,5 +95,16 @@ describe('describeNotification for a network alert', () => {
     const row = describeNotification(network())
     expect(row.detail).toBeUndefined()
     expect(row.fix).toBeUndefined()
+  })
+})
+
+describe('a build that ended', () => {
+  const build = (over: Partial<BuildEndItem> = {}): BuildEndItem => ({ id: 'build|b1', kind: 'build', builds: 'widget', title: 'Globe', outcome: 'ready', target: toSettings('communication'), destination: 'agents', ...over })
+  it('says that it is ready and not added, or that it could not be built', () => {
+    expect(summarizeBatch([build()])).toBe('Your widget Globe is ready to look at. It is not added yet.')
+    expect(summarizeBatch([build({ builds: 'script', outcome: 'failed' })])).toBe('The script Globe could not be built.')
+    expect(summarizeBatch([build(), build()])).toBe('2 builds ended')
+    expect(describeNotification(build())).toEqual({ label: 'ready', tone: 'success', text: 'widget · Globe' })
+    expect(describeNotification(build({ outcome: 'failed' })).tone).toBe('error')
   })
 })

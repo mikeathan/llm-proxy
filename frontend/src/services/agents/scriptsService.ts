@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from '../../constants/api'
-import type { ScriptBuildView, ScriptsAnswer, ScriptsRemoved, ScriptView } from '../../types/agentHousekeeping'
+import type { ScriptBuildView, ScriptDraftCard, ScriptsAnswer, ScriptsRemoved, ScriptView } from '../../types/agentHousekeeping'
 import type { PanelDef } from '../../types/panels'
 import { del, get, post } from '../httpClient'
 
@@ -16,6 +16,8 @@ export const ScriptsService = {
   /** Switches a script off or on and renames it; its id (what a panel reads by) never changes. */
   update: (id: string, change: { off?: boolean; title?: string }): Promise<ScriptView> => post<ScriptView>(API_ENDPOINTS.scriptsUpdate, { id, ...change }),
   restore: (id: string): Promise<ScriptView> => post<ScriptView>(API_ENDPOINTS.scriptsRestore, { id }),
+  /** Starts a build that changes a saved script: the server sends its code and reads its data again. Nothing is replaced until the owner presses that on the card this answers. */
+  change: (id: string, change: string): Promise<Omit<ScriptDraftCard, 'key' | 'conversationId' | 'workspace_id'>> => post(API_ENDPOINTS.scriptsChange, { id, change }),
   /** Runs the saved script once and drafts a panel over what it printed; nothing is saved (the owner adds the draft with the passphrase). */
   panel: (id: string): Promise<PanelDef> => post<PanelDef>(API_ENDPOINTS.scriptsPanel, { id }),
   /** Removes the scripts in one save, and the panels that showed only them; the answer says what went, so all of it can be undone. */

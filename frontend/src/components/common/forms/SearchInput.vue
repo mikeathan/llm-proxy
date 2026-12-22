@@ -15,7 +15,7 @@ defineEmits<{ (e: "update:modelValue", value: string): void }>()
       :value="modelValue"
       :aria-label="label"
       :placeholder="placeholder ?? label"
-      class="h-8 w-full min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas pl-8 pr-2.5 font-mono text-[length:var(--text-small)] text-primary placeholder:text-faint focus-visible:outline-none focus-visible:ring-2"
+      class="h-8 max-sm:h-11 w-full min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas pl-8 pr-2.5 font-mono text-[length:var(--text-small)] text-primary placeholder:text-faint focus-visible:outline-none focus-visible:ring-2"
       @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     />
   </span>

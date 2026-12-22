@@ -1,5 +1,5 @@
 import { toSettings } from '../../router/routes'
-import type { NetworkAlertItem, NetworkAlertKind, NotificationItem, NotificationRow, NotificationTone, ReminderAlertItem, ReminderEventKind, RunEndItem } from '../../types/notifications'
+import type { BuildEndItem, NetworkAlertItem, NetworkAlertKind, NotificationItem, NotificationRow, NotificationTone, ReminderAlertItem, ReminderEventKind, RunEndItem } from '../../types/notifications'
 
 // How the bell speaks about what it lists: the toast that announces a batch, and one row's label, tone and text. Pure, so
 // the wording is tested without a component. The outcome is always spelled out; colour only reinforces it.
@@ -101,12 +101,22 @@ function summarizeNetwork(items: NetworkAlertItem[]): string {
 
 const isReminder = (item: NotificationItem): item is ReminderAlertItem => item.kind === 'reminder'
 const isNetwork = (item: NotificationItem): item is NetworkAlertItem => item.kind === 'network'
-const isRun = (item: NotificationItem): item is RunEndItem => !isReminder(item) && !isNetwork(item)
+const isBuild = (item: NotificationItem): item is BuildEndItem => item.kind === 'build'
+const isRun = (item: NotificationItem): item is RunEndItem => item.kind === 'automation' || item.kind === 'assistant'
 
-/** The line for one notification (a batch of runs, reminders or network alerts): what a toast announces and a bell entry heads with. */
+function summarizeBuilds(items: BuildEndItem[]): string {
+  if (items.length > 1) return `${items.length} builds ended`
+  const [item] = items as [BuildEndItem]
+  const what = item.builds === 'widget' ? 'widget' : 'script'
+  return item.outcome === 'ready' ? `Your ${what} ${item.title} is ready to look at. It is not added yet.` : `The ${what} ${item.title} could not be built.`
+}
+
+/** The line for one notification (a batch of runs, reminders, network alerts or builds): what a toast announces and a bell entry heads with. */
 export function summarizeBatch(items: NotificationItem[]): string {
   const runs = items.filter(isRun)
   if (runs.length) return summarizeRuns(runs)
+  const builds = items.filter(isBuild)
+  if (builds.length) return summarizeBuilds(builds)
   const network = items.filter(isNetwork)
   return network.length ? summarizeNetwork(network) : summarizeReminders(items.filter(isReminder))
 }
@@ -125,6 +135,7 @@ function describeNetwork(item: NetworkAlertItem): NotificationRow {
 
 export function describeNotification(item: NotificationItem): NotificationRow {
   if (item.kind === 'network') return describeNetwork(item)
+  if (item.kind === 'build') return { label: item.outcome, tone: item.outcome === 'ready' ? 'success' : 'error', text: `${item.builds} · ${item.title}` }
   if (item.kind === 'reminder') return { label: REMINDER_LABEL[item.event], tone: REMINDER_TONE[item.event], text: item.message }
   return {
     label: item.outcome,

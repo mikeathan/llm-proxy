@@ -188,8 +188,11 @@ func settledDraft(ctx context.Context, t *toolsState, k keptDraft) (now keptDraf
 func (s *Stack) build(ctx context.Context, t *toolsState, id string) (stacksdk.ScriptBuild, error) {
 	b, err := t.host.Script.Build(ctx, id)
 	if stacksdk.CodeOf(err) != stacksdk.CodeNotFound {
-		if err == nil && b.Kind == stacksdk.BuildWidget && b.State != stateBuilding {
+		if err == nil && b.Kind == stacksdk.BuildWidget && b.State == stateReady {
 			s.captureDrafts(ctx, t)
+			if k, ok := s.draft(id); ok && k.Code != "" {
+				b.ExpiresInSeconds = 0 // the draft outlives the core's build
+			}
 		}
 		return b, err
 	}

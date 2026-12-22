@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ScriptDraftCard from '../../../../components/AgentIde/assistant/ScriptDraftCard.vue'
 import { HttpError } from '../../../../services/httpClient'
-import { clearScriptTarget, setScriptTarget } from '../../../../utils/assistant/scriptChange'
 import type { ScriptDraftCard as Card } from '../../../../types/agentHousekeeping'
 
 const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), saveWithCalls: vi.fn(), remove: vi.fn(), restore: vi.fn(), panel: vi.fn() }))
@@ -24,7 +23,7 @@ async function mountCard(c: Card = card()) {
 }
 
 describe('ScriptDraftCard', () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); clearScriptTarget() })
+  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers() })
   afterEach(() => vi.useRealTimers())
 
   it('follows a running build by id, says how long it has run and can stop it', async () => {
@@ -293,47 +292,23 @@ describe('ScriptDraftCard', () => {
       expect(w.get('[data-test="script-draft-add"]').text()).toBe('Add to dashboard')
     })
 
-    it('preselects the script "Change it" named, and only for a build over its source', async () => {
+    it('preselects the script the build is a change of, and only when it reads the same source', async () => {
       scripts.build.mockResolvedValue(ready)
       withSaved([saved('a'), saved('c')])
-      setScriptTarget({ id: 'c', title: 'T c', source: 'router' }, Date.now())
-      const w = await mountCard(card({ offeredAt: Date.now() + 1 }))
+      const w = await mountCard(card({ replaces: 'c' }))
       expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('c')
       expect(w.get('[data-test="script-draft-add"]').text()).toBe('Replace the script')
       expect(w.find('[data-test="script-draft-title"]').exists(), 'a replace keeps its name').toBe(false)
       expect(w.get('[data-test="script-draft-replace-note"]').text()).toContain('any panel on it reads the new script')
       expect(w.find('[data-test="script-draft-full-replace"]').exists(), 'a list with room says nothing of being full').toBe(false)
-      const other = await mountCard(card({ source: 'plex', key: 'x|ws|b2', offeredAt: Date.now() + 1 }))
+      const other = await mountCard(card({ source: 'plex', key: 'x|ws|b2', replaces: 'c' }))
       expect(other.find('[data-test="script-draft-target"]').exists()).toBe(false)
-    })
-
-    it('gives the choice only to a card offered after it, only once, and not after it expired', async () => {
-      scripts.build.mockResolvedValue(ready)
-      withSaved([saved('a')])
-      setScriptTarget({ id: 'a', title: 'T a', source: 'router' }, Date.now())
-      const older = await mountCard(card({ key: 'old|ws|b0', offeredAt: Date.now() - 60_000 }))
-      expect((older.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value, 'an older ready card in the chat never takes it').toBe('')
-      const first = await mountCard(card({ key: 'new|ws|b1', offeredAt: Date.now() + 1 }))
-      expect((first.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('a')
-      const second = await mountCard(card({ key: 'next|ws|b2', offeredAt: Date.now() + 2 }))
-      expect((second.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value, 'the first card claimed it').toBe('')
-      const again = await mountCard(card({ key: 'new|ws|b1', offeredAt: Date.now() + 1 }))
-      expect((again.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value, 'the same card still has it after a reload').toBe('a')
-    })
-
-    it('does not use a choice made more than half an hour ago', async () => {
-      scripts.build.mockResolvedValue(ready)
-      withSaved([saved('a')])
-      setScriptTarget({ id: 'a', title: 'T a', source: 'router' }, Date.now() - 31 * 60_000)
-      const w = await mountCard(card({ offeredAt: Date.now() }))
-      expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('')
     })
 
     it('ignores a preselected script that is no longer saved', async () => {
       scripts.build.mockResolvedValue(ready)
       withSaved([saved('a')])
-      setScriptTarget({ id: 'gone', title: 'Gone', source: 'router' }, Date.now())
-      const w = await mountCard(card({ offeredAt: Date.now() + 1 }))
+      const w = await mountCard(card({ replaces: 'gone' }))
       expect((w.get('[data-test="script-draft-target"]').element as HTMLSelectElement).value).toBe('')
     })
 
@@ -397,13 +372,12 @@ describe('ScriptDraftCard', () => {
       expect(push).toHaveBeenCalledTimes(1)
     })
 
-    it('"Change it" replaces in place and draws no panel when a panel already draws the script, then says so and keeps the id and name', async () => {
+    it('a change of a saved script replaces in place and draws no panel when a panel already draws the script, then says so and keeps the id and name', async () => {
       scripts.build.mockResolvedValue(ready)
       withSaved([saved('a')])
       drawing('script_a')
       scripts.save.mockResolvedValue({ id: 'a', tool: 'script_a' })
-      setScriptTarget({ id: 'a', title: 'T a', source: 'router' }, Date.now())
-      const w = await mountCard(card({ offeredAt: Date.now() + 1 }))
+      const w = await mountCard(card({ replaces: 'a' }))
       await w.get('[data-test="script-draft-add"]').trigger('click')
       await flushPromises()
       expect(scripts.save).toHaveBeenCalledWith({ build: 'b1', title: '', source: 'router', read: 'summary', replaces: 'a' })

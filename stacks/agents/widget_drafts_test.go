@@ -31,7 +31,12 @@ func TestWidgetDraft_OutlivesTheBuildUntilItIsAdded(t *testing.T) {
 		t.Fatalf("drafts = %v", got)
 	}
 	fs.ready(calcCode)
-	s.tick(t.Context())
+	fs.mu.Lock()
+	fs.view.ExpiresInSeconds = 900
+	fs.mu.Unlock()
+	if _, out := call(t, s, http.MethodGet, RouteScriptsBuild+"?id=b1", ""); out["expires_in_seconds"] != nil {
+		t.Errorf("a kept draft does not run out: %v", out)
+	}
 	fs.forgets()
 	got := draftsOf(t, s)
 	if len(got) != 1 || got[0].(map[string]any)["state"] != "ready" || got[0].(map[string]any)["title"] != "Globe" || got[0].(map[string]any)["code"] != nil {
@@ -62,6 +67,18 @@ func TestWidgetDraft_IsReadBackAfterARestart(t *testing.T) {
 	t.Cleanup(func() { _ = next.Stop(context.Background()) })
 	if got := draftsOf(t, next); len(got) != 1 {
 		t.Errorf("drafts after a restart = %v", got)
+	}
+}
+
+// Nobody has to look at it: the stack's own minute keeps what finished.
+func TestWidgetDraft_IsKeptByTheMinuteTick(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	proposeWidgetWith(t, s, `{"title":"Globe","request":"a globe"}`)
+	fs.ready(calcCode)
+	s.tick(t.Context())
+	fs.forgets()
+	if got := draftsOf(t, s); len(got) != 1 || got[0].(map[string]any)["state"] != "ready" {
+		t.Errorf("drafts = %v", got)
 	}
 }
 
