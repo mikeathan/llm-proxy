@@ -1,5 +1,6 @@
 import { API_ENDPOINTS } from '../../constants/api'
 import { PRODUCT_NAME } from '../../config/brand'
+import type { EngineInfo } from '../../types/llama'
 import type {
   AdminState,
   APIKeyItem,
@@ -35,6 +36,10 @@ export const AdminApiService = {
 
   stopModel: (): Promise<void> =>
     post<void>(API_ENDPOINTS.stop),
+
+  /** What the configured llama-server is and which arguments it takes. */
+  fetchEngine: (): Promise<EngineInfo> =>
+    get<EngineInfo>(API_ENDPOINTS.engine),
 
   addModel: (payload: Partial<Model>): Promise<Model> =>
     post<Model>(API_ENDPOINTS.models, payload),

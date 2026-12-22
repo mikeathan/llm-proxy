@@ -100,6 +100,9 @@ func registryEntryOf(cfg models.ModelConfig) models.ModelRegistryEntry {
 	if cfg.Provider == "local" {
 		entry.Path = cfg.Path
 	}
+	if cfg.ArgsFromDefaults {
+		entry.Args = nil // the engine's, not the model's own
+	}
 	return entry
 }
 

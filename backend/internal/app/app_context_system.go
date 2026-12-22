@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 
+	"llm-proxy/internal/core/llm/providers"
 	"llm-proxy/internal/platform/env"
 	"llm-proxy/internal/platform/isolation"
 	"llm-proxy/models"
@@ -174,6 +175,9 @@ func validateSystemUpdate(req models.SystemUpdatePayload) error {
 		}
 	}
 	if err := req.Attention.Validate(); err != nil {
+		return err
+	}
+	if err := providers.CheckLaunchArgs(slices.Concat(req.DefaultArgs, req.Providers[models.ProviderLocal].DefaultArgs)); err != nil {
 		return err
 	}
 	return req.Reminders.Validate()

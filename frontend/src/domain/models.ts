@@ -8,6 +8,9 @@ const LOCAL = "local";
 
 export const isLocalModel = (m: Model): boolean => m.provider === LOCAL;
 
+/** The window a model answers with: what a local one is started with when that is known, else what it was trained for. */
+export const modelContext = (m: Model): number => m.serving_context || m.metadata?.context_length || 0;
+
 /** A model's state as a tag: a local model is loading, running or idle; a cloud model is called on demand. */
 export function modelStatus(m: Model): { state: StatusState; label: string } {
   if (m.active && !m.ready) return { state: "running", label: "Loading" };

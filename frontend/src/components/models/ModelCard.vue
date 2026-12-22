@@ -2,13 +2,13 @@
 import { computed } from "vue";
 import BaseButton from "../common/buttons/BaseButton.vue";
 import StatusTag from "../common/display/StatusTag.vue";
-import { isLocalModel, modelStatus } from "../../domain/models";
+import { isLocalModel, modelContext, modelStatus } from "../../domain/models";
 import { formatTokenCount } from "../../utils/format/units";
 import { formatElapsedSeconds, formatRelativeTime, isRecorded } from "../../utils/format/time";
 import type { ActiveModel, Model } from "../../types/model";
 
 // One model as a card on the Models page: its state, what it is, and for the running model how long it has run and when it last
-// answered. Start / Stop for a local model (one runs at a time), Edit opens the side panel.
+// answered. Start / Stop for a local model (one runs at a time: the page asks before it stops the running one), Edit opens the side panel.
 
 const props = defineProps<{
   model: Model;
@@ -16,8 +16,6 @@ const props = defineProps<{
   role: string | null;
   /** The loaded local model, when it is this one. */
   active?: ActiveModel;
-  /** Whether Start is possible (no other local model is loaded). */
-  canStart: boolean;
 }>();
 const emit = defineEmits<{ (e: "start"): void; (e: "stop"): void; (e: "edit"): void }>();
 
@@ -31,7 +29,7 @@ const meta = computed(() => {
   if (!local.value) return [props.providerLabel, m.provider_config?.api_key_name ? `key ${m.provider_config.api_key_name}` : ""].filter(Boolean);
   return [
     m.metadata?.quantization ?? "",
-    m.metadata?.context_length ? `${formatTokenCount(m.metadata.context_length)} context` : "",
+    modelContext(m) ? `${formatTokenCount(modelContext(m))} context` : "",
     m.port ? `:${m.port}` : "",
   ].filter(Boolean);
 });
@@ -61,7 +59,7 @@ const live = computed(() => {
     <div class="mt-auto flex flex-wrap gap-2 pt-1">
       <template v-if="local">
         <BaseButton v-if="model.active" variant="secondary" size="sm" icon="stop" @click="emit('stop')">Stop<span class="sr-only">{{ " " + model.name }}</span></BaseButton>
-        <BaseButton v-else variant="secondary" size="sm" icon="play" :disabled="!canStart" @click="emit('start')">Start<span class="sr-only">{{ " " + model.name }}</span></BaseButton>
+        <BaseButton v-else variant="secondary" size="sm" icon="play" @click="emit('start')">Start<span class="sr-only">{{ " " + model.name }}</span></BaseButton>
       </template>
       <BaseButton variant="ghost" size="sm" icon="edit" @click="emit('edit')">Edit<span class="sr-only">{{ " " + model.name }}</span></BaseButton>
     </div>

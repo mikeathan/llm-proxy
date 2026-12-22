@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"llm-proxy/internal/core/assistant"
@@ -27,10 +28,38 @@ type ModelHandlers struct {
 	// App.Shutdown tethering). Tests override it to run inline for determinism.
 	// A nil value defaults to background execution.
 	ProbeLauncher func(fn func())
+	// inspect describes the llama-server at a path; tests replace it.
+	inspect func(ctx context.Context, binary string) (providers.LlamaServerInfo, error)
 }
 
 func NewModelHandlers(runtime RuntimeService, admin AdminService) *ModelHandlers {
-	return &ModelHandlers{runtime: runtime, admin: admin, ProbeLauncher: func(fn func()) { go fn() }}
+	return &ModelHandlers{
+		runtime: runtime, admin: admin,
+		ProbeLauncher: func(fn func()) { go fn() },
+		inspect:       providers.NewLlamaInspector().Inspect,
+	}
+}
+
+// engineView is GET /admin/api/engine: the configured llama-server's version and options, or why it gave none.
+type engineView struct {
+	Binary string `json:"binary"`
+	providers.LlamaServerInfo
+	Error string `json:"error,omitempty"`
+}
+
+// EngineHandler describes the configured llama-server. It only ever runs the saved program, which takes the passphrase
+// to change; a program that does not answer is a state the page shows, not a failed request.
+func (h *ModelHandlers) EngineHandler(w http.ResponseWriter, r *http.Request) {
+	view := engineView{Binary: h.admin.GetSettings().Local.LlamaServerBinary}
+	info, err := h.inspect(r.Context(), view.Binary)
+	if err != nil {
+		view.Error = err.Error()
+	}
+	view.LlamaServerInfo = info
+	if view.Options == nil {
+		view.Options = []providers.LlamaOption{}
+	}
+	respondJSON(w, view)
 }
 
 func (h *ModelHandlers) AdminAddModelHandler(w http.ResponseWriter, r *http.Request) {
@@ -602,6 +631,7 @@ func modelConfigFromRequest(req modelFormRequest, filename, path string, args []
 		Filename:         filename,
 		Path:             path,
 		Args:             args,
+		ArgsFromDefaults: req.Provider == models.ProviderLocal && len(req.Args) == 0,
 		Port:             req.Port,
 		Environment:      env,
 		ProviderConfig:   &req.ProviderConfig,
@@ -779,12 +809,9 @@ func (h *ModelHandlers) handleAddModel(w http.ResponseWriter, r *http.Request) {
 		req.Port = nextAvailablePort(h.runtime.ListModels(), activePort)
 	}
 
-	var runtimeArgs []string
-	if len(req.Args) == 0 {
-		settings := h.admin.GetSettings()
-		runtimeArgs = append([]string(nil), settings.Local.DefaultArgs...)
-	} else {
-		runtimeArgs = append([]string(nil), req.Args...)
+	runtimeArgs, ok := h.launchArgs(w, &req)
+	if !ok {
+		return
 	}
 
 	// Capture the submitted budget values BEFORE enrichment zeroes derived
@@ -811,6 +838,22 @@ func (h *ModelHandlers) handleAddModel(w http.ResponseWriter, r *http.Request) {
 
 	runtimeCfg.MaxSteps = explicit.MaxSteps // the model is registered; this copy only feeds the override write
 	h.persistAndWriteOverrides(w, req, filename, h.admin.PersistModel, "saved model but failed to persist config: ", runtimeCfg, submittedMaxTokens, submittedCtxBudget)
+}
+
+// launchArgs returns the arguments the model runs with: its own, or for a local model with none the engine's defaults. It
+// answers 400 itself when a local model's own hold something the app sets.
+func (h *ModelHandlers) launchArgs(w http.ResponseWriter, req *modelFormRequest) ([]string, bool) {
+	if req.Provider != models.ProviderLocal {
+		return slices.Clone(req.Args), true
+	}
+	if err := providers.CheckLaunchArgs(req.Args); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return nil, false
+	}
+	if len(req.Args) == 0 {
+		return slices.Clone(h.admin.GetSettings().Local.DefaultArgs), true
+	}
+	return slices.Clone(req.Args), true
 }
 
 // launchAvailabilityProbe schedules the warn-only availability probe without
@@ -903,11 +946,13 @@ func (h *ModelHandlers) handleUpdateModel(w http.ResponseWriter, r *http.Request
 		req.Metadata = existing.Metadata
 	}
 
-	var runtimeArgs []string
-	if len(req.Args) == 0 {
-		runtimeArgs = existing.Args
-	} else {
-		runtimeArgs = append([]string(nil), req.Args...)
+	// A request that leaves the arguments out keeps the model's own; an empty list goes back to the engine's defaults.
+	if req.Args == nil && !existing.ArgsFromDefaults {
+		req.Args = existing.Args
+	}
+	runtimeArgs, ok := h.launchArgs(w, &req)
+	if !ok {
+		return
 	}
 
 	// Capture submitted budget values before enrichment zeroes derived fields

@@ -108,24 +108,6 @@ func BuildLaunchArgs(cfg models.ModelConfig, host string) []string {
 	return append(args, sanitized...)
 }
 
-func SanitizeArgs(args []string) []string {
-	out := make([]string, 0, len(args))
-	skipNext := false
-	for i := 0; i < len(args); i++ {
-		if skipNext {
-			skipNext = false
-			continue
-		}
-		arg := args[i]
-		if arg == "--n-batch" {
-			skipNext = true
-			continue
-		}
-		out = append(out, arg)
-	}
-	return out
-}
-
 func ValidateModelPath(path string) error {
 	if path == "" {
 		return fmt.Errorf("model path is empty; cannot start local model")

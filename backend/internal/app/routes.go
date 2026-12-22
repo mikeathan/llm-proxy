@@ -371,6 +371,7 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Post("/admin/api/providers/test", hs.Model.AdminTestProviderConnectionHandler, jsonMethodNotAllowed)
 
 	// Model registry — CRUD + registry view
+	router.Get("/admin/api/engine", hs.Model.EngineHandler, jsonMethodNotAllowed)
 	router.Post("/admin/api/models", hs.Model.AdminAddModelHandler, jsonMethodNotAllowed)
 	router.Put("/admin/api/models", hs.Model.AdminUpdateModelHandler, jsonMethodNotAllowed)
 	router.Delete("/admin/api/models", hs.Model.AdminDeleteModelHandler, jsonMethodNotAllowed)

@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import Panel from "../common/layout/Panel.vue";
+import Callout from "../common/feedback/Callout.vue";
 import FormField from "../common/forms/FormField.vue";
-import { argsToString, stringToArgs, envMapToString, stringToEnvMap } from "../../utils/config";
+import LlamaArgsEditor from "./LlamaArgsEditor.vue";
+import { useEngineInfo } from "../../composables/models/useEngineInfo";
+import { envMapToString, stringToEnvMap } from "../../utils/config";
 import { useConfigDraftFields } from "../../composables/settings/useConfigDraftFields";
 import type { GlobalConfig, ProviderItem } from "../../types/admin";
 import type { ChoiceOption } from "../../types/ui";
@@ -55,10 +58,15 @@ const localField = <K extends keyof ProviderItem>(key: K) =>
 const modelDir = localField("model_dir");
 const llamaBinary = localField("llama_server_binary");
 
-const defaultArgsStr = computed({
-  get: () => argsToString(localProvider.value.default_args),
-  set: (val: string) => replaceLocal({ default_args: stringToArgs(val) }),
+const defaultArgs = computed({
+  get: () => localProvider.value.default_args ?? [],
+  set: (default_args: string[]) => replaceLocal({ default_args }),
 });
+
+// What the saved llama-server is; a path being typed is only looked at once it is saved.
+const { engine, refresh: refreshEngine } = useEngineInfo();
+onMounted(refreshEngine);
+const engineIsSaved = computed(() => !!engine.value && engine.value.binary === (llamaBinary.value ?? ""));
 
 // Environment is parsed only when the field loses focus, so typing a line
 // is never reformatted under the cursor.
@@ -100,15 +108,19 @@ const showSysfsPath = computed(() => gpuProvider.value === GPU_SYSFS);
           </template>
         </FormField>
       </div>
+      <p v-if="engineIsSaved && engine?.version" class="m-0 mt-3 break-words text-[length:var(--text-small)] text-muted" data-test="engine-version">llama-server {{ engine.version }}</p>
+      <Callout v-else-if="engineIsSaved && engine?.error" tone="warning" title="llama-server cannot be used as it is set" class="mt-3 break-words" data-test="engine-error">{{ engine.error }}</Callout>
+    </Panel>
+
+    <Panel title="Default arguments">
+      <div class="flex flex-col gap-4">
+        <p class="m-0 text-[length:var(--text-small)] text-muted">Every local model without arguments of its own is started with these. Leave a field empty to let llama-server decide.</p>
+        <LlamaArgsEditor v-model="defaultArgs" :engine="engineIsSaved ? engine : null" />
+      </div>
     </Panel>
 
     <Panel title="Every local model">
       <div class="form-grid">
-        <FormField label="Default arguments" hint="Space-separated, passed to every local model.">
-          <template #default="{ id, describedBy }">
-            <textarea :id="id" v-model="defaultArgsStr" :aria-describedby="describedBy" rows="2" class="form-control font-mono" placeholder="--ctx-size 4096" spellcheck="false"></textarea>
-          </template>
-        </FormField>
         <FormField label="Environment variables" hint="One KEY=VALUE per line, set for every local model.">
           <template #default="{ id, describedBy }">
             <textarea

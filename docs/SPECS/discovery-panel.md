@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.147"
+version: "2.148"
 status: stable
 last_updated: 2026-12-22
 constitution_references: []
@@ -13,6 +13,13 @@ supersedes:
 
 ## Changelog
 
+- **2.148 (2026-12-22)** — **Models: llama-server's arguments are fields, and a refused save keeps the form.** (a) *Arguments* (`LlamaArgsEditor.vue`, rules in `domain/llamaArgs.ts`), in a local model's editor and
+  as the Engine tab's Default arguments: the common ones as fields with the installed version's choices and defaults, any other as a row, a search over every option it takes, and all of them as text. The list of
+  strings is the only copy: order, spelling and unknown arguments stay. What stops llama-server or does not do what it says (a dropped flag, `--flag=value`, a repeated one, quote marks saved with a value, one
+  the app sets) is named with a button that puts it right; nothing changes unasked. A model uses the engine's defaults until the switch above it is turned off. The Engine tab says which llama-server is set, or
+  why it cannot run. (b) *Saving*: a refused save leaves the editor open with the reason; a model's name is read-only, because the server finds it by name. (c) *Start* while another local model runs asks to
+  switch instead of being disabled, and the page follows the loading. (d) Cards and the list show the window a model is started with, not the one it was trained for. (e) *Keys*: a provider with no key
+  leads to adding one, a model list that cannot be read says why, and a saved key's field is empty until a new one is pasted.
 - **2.147 (2026-12-22)** — **Find models: search Hugging Face and download into the model folder (ADR-0164).** (a) *A tab of its own*, `/models/find`, with the search in `?q=` and the open model in
   `?model=owner/name`, so Back closes it. Search by words, a name or a pasted link; order by most used, trending or updated. A result says when the model is on this computer. (b) *One model* opens in a side
   panel: its files with quality in words, size, whether each fits this computer, and one suggested; parts such as `--mmproj` files are listed apart and never offered as models. (c) *Downloads*

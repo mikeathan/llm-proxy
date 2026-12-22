@@ -121,12 +121,16 @@ func NewAdminHandlers(
 }
 
 type adminModelView struct {
-	Name             string                 `json:"name"`
-	Provider         string                 `json:"provider"`
-	WorkloadClass    models.WorkloadClass   `json:"workload_class,omitempty"`
-	Filename         string                 `json:"filename"`
-	ResolvedPath     string                 `json:"resolved_path"`
-	Args             []string               `json:"args"`
+	Name          string               `json:"name"`
+	Provider      string               `json:"provider"`
+	WorkloadClass models.WorkloadClass `json:"workload_class,omitempty"`
+	Filename      string               `json:"filename"`
+	ResolvedPath  string               `json:"resolved_path"`
+	Args          []string             `json:"args"`
+	// DefaultArgs says Args are the engine's default arguments: the model has none of its own.
+	DefaultArgs bool `json:"default_args,omitempty"`
+	// ServingContext is the window a local model runs with; its metadata holds the one it was trained for.
+	ServingContext   int                    `json:"serving_context,omitempty"`
 	Port             int                    `json:"port"`
 	Endpoint         string                 `json:"endpoint"`
 	Active           bool                   `json:"active"`

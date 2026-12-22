@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"llm-proxy/internal/buildinfo"
+	"llm-proxy/internal/core/llm/providers"
 	"llm-proxy/internal/platform/logging"
 	api "llm-proxy/internal/transport/http"
 	"llm-proxy/models"
@@ -166,7 +167,10 @@ func (h *SystemHandlers) stepUpOK(w http.ResponseWriter, r *http.Request, req mo
 // reminders block is the caller's mistake (400); anything else is a server error (500).
 func writeSystemUpdateError(w http.ResponseWriter, err error) {
 	var notFound *models.ModelNotFoundError
+	var launchArg *providers.LaunchArgError
 	switch {
+	case errors.As(err, &launchArg):
+		writeJSONError(w, http.StatusBadRequest, launchArg.Error())
 	case errors.As(err, &notFound):
 		writeJSONError(w, http.StatusBadRequest, notFound.Error())
 	case models.IsSearchConfigError(err) || models.IsWeatherConfigError(err) || models.IsSchedulerConfigError(err) || models.IsAgentConfigError(err) || models.IsRemindersConfigError(err) || models.IsCommunicationConfigError(err):

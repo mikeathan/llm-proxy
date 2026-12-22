@@ -3,11 +3,13 @@ import { computed, onMounted, onUnmounted, ref } from "vue"
 import { useRoute } from "vue-router"
 import { useModels } from "../composables/models/useModels"
 import { useConfig } from "../composables/models/useConfig"
+import { useEngineInfo } from "../composables/models/useEngineInfo"
 import { useProviders } from "../composables/models/useProviders"
 import { useProviderKeys } from "../composables/settings/useProviderKeys"
 import { useConfirm } from "../composables/ui/useConfirm"
 import { useResponsiveLayout } from "../composables/ui/useResponsiveLayout"
 import { useToast } from "../composables/useToast"
+import { usePolling } from "../composables/ui/usePolling"
 import { useUnsavedChangesGuard } from "../composables/ui/useUnsavedChangesGuard"
 import { toModels, toModelsProvider } from "../router/routes"
 import { railEntries } from "../domain/models"
@@ -55,6 +57,16 @@ const REMOVE_ALL_PROMPT = (label: string) => ({
   confirmText: "Remove all",
   cancelText: "Cancel",
 } as const)
+
+const SWITCH_PROMPT = (from: string, to: string) => ({
+  title: `Switch to ${to}?`,
+  message: `One local model runs at a time, so ${from} is stopped. An answer it is writing now is cut off.`,
+  type: "warning",
+  confirmText: "Switch",
+  cancelText: "Cancel",
+} as const)
+/** How often the page looks whether a model that is loading is ready. */
+const LOADING_POLL_MS = 3000
 
 const REMOVE_KEYS_PROMPT = (label: string) => ({
   title: `Remove all keys of ${label}?`,
@@ -117,6 +129,17 @@ const headAddDisabled = computed(() => !!cloudProvider.value && headKeys.value.l
 const addFromHead = () =>
   cloudProvider.value ? addModel(cloudProvider.value, headKeys.value.length === 1 ? headKeys.value[0]?.name : undefined) : addModel()
 
+// Start: the server stops the running local model for the owner's own Start, so the page asks first.
+async function start(name: string) {
+  const running = localModels.value.find((m) => m.active)?.name
+  if (running && running !== name && !(await confirm(SWITCH_PROMPT(running, name)))) return
+  await startModel(name)
+}
+// A model that is loading turns ready, or fails with a reason, without a reload of the page.
+usePolling(() => {
+  if (state.value?.active && !state.value.active.ready) void refresh()
+}, LOADING_POLL_MS)
+
 async function removeProviderModels(provider: ProviderType) {
   if (!(await confirm(REMOVE_ALL_PROMPT(providerLabel(provider))))) return
   await removeAllModels(provider)
@@ -134,7 +157,7 @@ async function save() {
   try {
     await updateConfig()
     toast.success("Model settings saved")
-    await refresh()
+    await Promise.all([refresh(), useEngineInfo().refresh()])
   } catch (e) {
     saveError.value = `Could not save the model settings: ${errorMessage(e)}. Your changes are still here — try again.`
   }
@@ -223,7 +246,7 @@ onUnmounted(discardChanges)
               :active="state.active"
               :provider-label="providerLabel"
               @edit="editor = { kind: 'edit', model: $event }"
-              @start="startModel"
+              @start="start"
               @stop="stopModel"
             />
           </template>
@@ -245,7 +268,7 @@ onUnmounted(discardChanges)
               :provider-label="providerLabel"
               hide-scope
               @edit="editor = { kind: 'edit', model: $event }"
-              @start="startModel"
+              @start="start"
               @stop="stopModel"
             />
             <ModelDownloads :models="models" @add="editor = { kind: 'file', file: $event }" />

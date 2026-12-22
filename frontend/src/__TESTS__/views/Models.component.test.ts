@@ -21,6 +21,7 @@ vi.mock('../../services/admin/adminService', () => ({
     deleteAllProviderKeys: vi.fn(),
     testConnection: vi.fn(),
     fetchProcesses: vi.fn(),
+    fetchEngine: vi.fn(async () => ({ binary: '', version: '', options: [] })),
   },
 }))
 
@@ -176,11 +177,19 @@ describe('Models page', () => {
     expect(cardNames(w)).toEqual(['qwen'])
   })
 
-  it('stops the running local model, and blocks starting another while one runs', async () => {
+  it('stops the running local model, and asks before another takes its place', async () => {
     const { w } = await mountModels()
     await button(w, 'Stop llama').trigger('click')
     expect(models.stopModel).toHaveBeenCalledTimes(1)
-    expect(button(w, 'Start qwen').attributes('disabled')).toBeDefined()
+    confirm.mockResolvedValueOnce(false)
+    await button(w, 'Start qwen').trigger('click')
+    await flushPromises()
+    expect(confirm.mock.lastCall![0]).toMatchObject({ title: 'Switch to qwen?', message: expect.stringContaining('llama is stopped') })
+    expect(models.startModel).not.toHaveBeenCalled()
+    confirm.mockResolvedValueOnce(true)
+    await button(w, 'Start qwen').trigger('click')
+    await flushPromises()
+    expect(models.startModel).toHaveBeenCalledWith('qwen')
   })
 
   it('starts a local model when none runs', async () => {
@@ -210,7 +219,7 @@ describe('Models page', () => {
     expect(() => fieldByLabel(w, /model filename/i)).not.toThrow()
     await where.setValue('openai')
     await flushPromises()
-    expect(() => fieldByLabel(w, /api key/i)).not.toThrow()
+    expect(w.get('[data-test="needs-key"]').text()).toContain('Add a key')
   })
 
   it('offers adding a model or connecting a provider when there are none', async () => {

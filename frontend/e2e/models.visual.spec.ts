@@ -25,7 +25,7 @@ const MODELS = [
   CLOUD_FILLED,
   cloud('nemotron-3.5-super-vl:free', 'openrouter', 'personal'),
 ]
-const CONFIG = { ...structuredClone(DEFAULT_CONFIG), primary_model: 'Qwen3.6 35B A3B', fallback_model: 'deepseek-v4.1-flash', model_host: '127.0.0.1' }
+const CONFIG = { ...structuredClone(DEFAULT_CONFIG), primary_model: 'Qwen3.6 35B A3B', fallback_model: 'deepseek-v4.1-flash', model_host: '127.0.0.1', providers: { ...structuredClone(DEFAULT_CONFIG).providers, local: { type: 'local' as const, model_dir: '/models', llama_server_binary: '/opt/llama.cpp/llama-server', default_args: ['--ctx-size', '16384', '--jinja'], environment: {} } } }
 const STATE = {
   config: CONFIG,
   models: MODELS,
@@ -35,9 +35,28 @@ const STATE = {
 }
 const KEYS: Record<string, unknown[]> = { nvidia: [{ id: 'a', name: 'team', key: '••••4f1a' }], openrouter: [{ id: 'b', name: 'personal', key: '••••9c07' }] }
 
+// The answer of a real llama-server, cut down to what these pages show.
+const ENGINE = {
+  binary: '/opt/llama.cpp/llama-server', version: '1.1.1-dev (build 12984)',
+  options: [
+    { flags: ['-c', '--ctx-size'], value: 'N', default: '0, 0 = loaded from model', help: 'size of the prompt context (default: 0, 0 = loaded from model)', section: 'common' },
+    { flags: ['-ngl', '--gpu-layers', '--n-gpu-layers'], value: 'N', default: 'auto', help: 'max. number of layers to store in VRAM', section: 'common' },
+    { flags: ['-np', '--parallel'], value: 'N', default: '-1, -1 = auto', help: 'number of server slots', section: 'example-specific' },
+    { flags: ['-fa', '--flash-attn'], value: '[on|off|auto]', choices: ['on', 'off', 'auto'], default: 'auto', help: 'set Flash Attention use', section: 'common' },
+    { flags: ['-ctk', '--cache-type-k'], value: 'TYPE', choices: ['f32', 'f16', 'q8_0', 'q4_0'], default: 'f16', help: 'KV cache data type for K', section: 'common' },
+    { flags: ['-ctv', '--cache-type-v'], value: 'TYPE', choices: ['f32', 'f16', 'q8_0', 'q4_0'], default: 'f16', help: 'KV cache data type for V', section: 'common' },
+    { flags: ['-lm', '--load-mode'], value: 'MODE', choices: ['auto', 'none', 'mmap', 'mlock', 'mmap+mlock', 'dio'], default: 'auto', help: 'model loading mode', section: 'common' },
+    { flags: ['-t', '--threads'], value: 'N', default: '-1', help: 'number of CPU threads to use during generation', section: 'common' },
+    { flags: ['-b', '--batch-size'], value: 'N', default: '2048', help: 'logical maximum batch size', section: 'common' },
+    { flags: ['--jinja', '--no-jinja'], default: 'enabled', help: 'whether to use jinja template engine for chat', section: 'example-specific' },
+    { flags: ['--chat-template-kwargs'], value: 'STRING', help: 'sets additional params for the json template parser, must be a valid json object string', section: 'example-specific' },
+    { flags: ['--slot-save-path'], value: 'PATH', default: 'disabled', help: 'path to save slot kv cache', section: 'example-specific' },
+  ],
+}
+
 async function open(page: Page, path: string, answers: Record<string, unknown> = {}) {
   await page.clock.setFixedTime(NOW)
-  await mockAdminApi(page, { config: CONFIG, answers: { '/state': STATE, '/runtime/processes': { processes: [] }, '/providers/manifests': [], '/modelhub/downloads': { downloads: [] }, ...answers } })
+  await mockAdminApi(page, { config: CONFIG, answers: { '/state': STATE, '/runtime/processes': { processes: [] }, '/providers/manifests': [], '/modelhub/downloads': { downloads: [] }, '/admin/api/engine': ENGINE, ...answers } })
   await page.route('**/admin/api/secrets/keys**', (route) => route.fulfill({ json: KEYS[new URL(route.request().url()).searchParams.get('provider') ?? ''] ?? [] }))
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto(path)
@@ -182,6 +201,27 @@ test('Find models: a folder the service cannot write to says how to allow it', a
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'models-find-denied')
   await expect(page).toHaveScreenshot('models-find-denied.png')
+})
+
+// Two of the owner's models could not start: their arguments were dropped by a newer llama-server.
+test('The arguments of a local model: fields, the rest as rows, and what the installed version refuses', async ({ page }, info) => {
+  await open(page, 'models', { '/state': { ...STATE, models: [MODELS[0], local('Ornith-1.5-35B', 'Ornith-1.5-35B-Q4_K_M.gguf', 8084, 262144, { args: ['--ctx-size', '16384', '--no-mmap', '--jinja', '--chat-template-kwargs', '{"reasoning_effort":"low"}'] })] } })
+  await page.getByRole('button', { name: 'Edit Ornith-1.5-35B' }).click()
+  const section = page.getByRole('region', { name: 'llama-server arguments' })
+  await section.scrollIntoViewIfNeeded()
+  await expect(section).toContainText('does not know --no-mmap')
+  await expectNoSidewaysScroll(page)
+  await section.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  await lookAt(page, info, 'models-args')
+  await expect(page).toHaveScreenshot('models-args.png')
+  await section.getByRole('button', { name: 'Use --load-mode none' }).click()
+  await expect(section.getByLabel('Load mode')).toHaveValue('none')
+  await section.getByRole('searchbox', { name: 'Add another argument' }).fill('slot kv')
+  await section.getByRole('button', { name: /--slot-save-path/ }).click()
+  await section.getByLabel('Value of --slot-save-path').fill('/tmp/slots')
+  const sent = page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname.endsWith('/admin/api/models'))
+  await page.getByRole('button', { name: 'Save model' }).click()
+  expect((await sent).postDataJSON().args).toEqual(['--ctx-size', '16384', '--load-mode', 'none', '--jinja', '--chat-template-kwargs', '{"reasoning_effort":"low"}', '--slot-save-path', '/tmp/slots'])
 })
 
 // The page is read first: Save and Discard show only once something changed (audit 2026-12-09, U2: one quiet save model).

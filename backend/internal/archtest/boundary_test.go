@@ -473,6 +473,8 @@ var spawnSites = []spawnSite{
 		reason: "the runner replaces itself with the real program after it has applied the filter"},
 	{file: "internal/platform/metrics/gpu_providers.go", fn: "defaultCommandRunner", what: "exec.CommandContext",
 		reason: "fixed GPU query commands the service starts for itself; no agent input"},
+	{file: "internal/core/llm/providers/llama_options.go", fn: "runForText", what: "exec.CommandContext",
+		reason: "asks the owner's configured llama-server (changing it takes the passphrase) for --version and --help; no agent input"},
 	{file: "internal/platform/process/process_darwin.go", fn: "listByBinary", what: "exec.Command",
 		reason: "fixed ps command on macOS, where the helper does not exist"},
 	{file: "internal/testing/utils/types.go", fn: "", what: "exec.Command",

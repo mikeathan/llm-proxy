@@ -45,8 +45,10 @@ func configModelFromConfig(cfg *models.Config, model models.ModelConfig) models.
 	return out
 }
 
-func normalizeModelConfig(baseDir string, cfg models.ModelConfig) models.ModelConfig {
-	return providers.NormalizeModelConfig(baseDir, cfg)
+// normalizeModelConfig fills in what a saved model leaves out, from the local engine's settings. The default arguments
+// come first: they can set the serving window.
+func normalizeModelConfig(local models.ProviderItem, cfg models.ModelConfig) models.ModelConfig {
+	return providers.NormalizeModelConfig(local.ModelDir, providers.WithDefaultArgs(cfg, local.DefaultArgs))
 }
 
 func (m *LLMRuntimeManager) enrichModelLocked(cfg models.ModelConfig) models.ModelConfig {

@@ -145,8 +145,9 @@ Returns full admin state: active model, available models, guardrails config, pro
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/admin/api/models` | Add model |
-| PUT | `/admin/api/models` | Update model |
+| GET | `/admin/api/engine` | The configured llama-server: `binary`, `version`, `options` (`flags`, `value`, `choices`, `default`, `help`, `section`), and `error` when it cannot be run |
+| POST | `/admin/api/models` | Add model. A local model without `args` runs with the engine's default ones |
+| PUT | `/admin/api/models` | Update the model of that `name`. Without `args` it keeps its own; `[]` goes back to the engine's defaults. `-m`, `--model`, `--host` and `--port` in `args` are a `400` |
 | DELETE | `/admin/api/models?name={name}` | Delete model |
 | DELETE | `/admin/api/models/all?provider={provider}` | Delete all models for provider |
 | GET | `/admin/api/registry` | Full registry (models, providers, MCP servers) |

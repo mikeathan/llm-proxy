@@ -30,6 +30,7 @@ const SIGNED_IN = { set_up: true, setup_open: false, authenticated: true, elevat
 const SAVED_KEYS = { state: 'ok', key_source: 'file', stored: [], set_aside: [] }
 
 const DEFAULT_ANSWERS: Record<string, unknown> = {
+  '/admin/api/engine': { binary: '', version: '', options: [] },
   '/stacks': STACKS,
   '/mcp/servers': { enabled: true, servers: [] },
   '/netaudit/readiness': READY,

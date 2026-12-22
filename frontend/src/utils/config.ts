@@ -1,20 +1,4 @@
 /**
- * Converts an args array to a single space-separated string for display in a text input.
- * @example argsToString(['--ctx-size', '4096']) → "--ctx-size 4096"
- */
-export function argsToString(args: string[] | undefined | null): string {
-  return (args ?? []).join(' ')
-}
-
-/**
- * Parses a space-separated args string back into an array, filtering empty tokens.
- * @example stringToArgs('--ctx-size 4096 ') → ['--ctx-size', '4096']
- */
-export function stringToArgs(str: string): string[] {
-  return str.split(' ').filter(a => a.trim() !== '')
-}
-
-/**
  * Serializes a KEY=VALUE environment map to a newline-separated string for textarea display.
  * @example envMapToString({ FOO: 'bar' }) → "FOO=bar"
  */

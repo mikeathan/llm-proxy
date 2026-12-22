@@ -11,6 +11,7 @@ export const API_ENDPOINTS = {
   appLogs: `${API_BASE}/app-logs/tail`,
   logLevel: `${API_BASE}/log-level`,
   models: `${API_BASE}/models`,
+  engine: `${API_BASE}/engine`,
   modelHub: `${API_BASE}/modelhub`,
   modelHubDownloads: `${API_BASE}/modelhub/downloads`,
   modelHubAccount: `${API_BASE}/modelhub/account`,

@@ -8,7 +8,7 @@ import SegmentedControl from "../common/forms/SegmentedControl.vue";
 import EmptyState from "../common/feedback/EmptyState.vue";
 import ModelCard from "./ModelCard.vue";
 import { usePersistedState } from "../../composables/ui/usePersistedState";
-import { filterModels, isLocalModel, modelStatus, orderModels, routingRole } from "../../domain/models";
+import { filterModels, isLocalModel, modelContext, modelStatus, orderModels, routingRole } from "../../domain/models";
 import { formatTokenCount } from "../../utils/format/units";
 import { MODEL_SCOPES, MODEL_VIEWS } from "../../types/model";
 import type { GlobalConfig, ProviderType } from "../../types/admin";
@@ -49,8 +49,6 @@ const counts = computed<Record<ModelScope, number>>(() => {
 const scopeOptions = computed<ChoiceOption[]>(() => MODEL_SCOPES.map((s) => ({ value: s, label: `${SCOPE_LABELS[s]} ${counts.value[s]}` })));
 const viewOptions: ChoiceOption[] = MODEL_VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v] }));
 const shown = computed(() => orderModels(filterModels(props.models, scope.value, filter.value)));
-// One local model runs at a time: Start waits until the running one is stopped.
-const localActive = computed(() => props.models.some((m) => isLocalModel(m) && m.active));
 const role = (m: Model) => routingRole(m, props.config);
 const activeOf = (m: Model) => (props.active?.name === m.name ? props.active : undefined);
 
@@ -58,7 +56,7 @@ const modelKey = (m: Model) => `${m.provider}/${m.name}`;
 const COLUMNS: DataTableColumn<Model>[] = [
   { key: "name", label: "Model" },
   { key: "where", label: "Where", value: (m) => props.providerLabel(m.provider) },
-  { key: "context", label: "Context", numeric: true, value: (m) => (m.metadata?.context_length ? formatTokenCount(m.metadata.context_length) : NO_VALUE) },
+  { key: "context", label: "Context", numeric: true, value: (m) => (modelContext(m) ? formatTokenCount(modelContext(m)) : NO_VALUE) },
   { key: "port", label: "Port", numeric: true, value: (m) => (m.port ? `:${m.port}` : NO_VALUE) },
   { key: "status", label: "State" },
   { key: "actions", label: "Actions" },
@@ -85,7 +83,6 @@ const COLUMNS: DataTableColumn<Model>[] = [
           :provider-label="providerLabel(m.provider)"
           :role="role(m)"
           :active="activeOf(m)"
-          :can-start="!localActive"
           @start="emit('start', m.name)"
           @stop="emit('stop')"
           @edit="emit('edit', m)"
@@ -105,7 +102,7 @@ const COLUMNS: DataTableColumn<Model>[] = [
             <span class="inline-flex items-center gap-1">
               <template v-if="isLocalModel(row)">
                 <BaseButton v-if="row.active" variant="ghost" size="sm" icon="stop" icon-only :label="`Stop ${row.name}`" @click="emit('stop')" />
-                <BaseButton v-else variant="ghost" size="sm" icon="play" icon-only :label="`Start ${row.name}`" :disabled="localActive" @click="emit('start', row.name)" />
+                <BaseButton v-else variant="ghost" size="sm" icon="play" icon-only :label="`Start ${row.name}`" @click="emit('start', row.name)" />
               </template>
               <BaseButton variant="ghost" size="sm" icon="edit" icon-only :label="`Edit ${row.name}`" @click="emit('edit', row)" />
             </span>
