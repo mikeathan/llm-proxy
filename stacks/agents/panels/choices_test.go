@@ -57,6 +57,17 @@ func TestPick_ChangesOnlyThePiecesOnTheFirstOption(t *testing.T) {
 	}
 }
 
+func TestOption_AWordAloneIsItsLabelAndItsValue(t *testing.T) {
+	var c Choice
+	if err := json.Unmarshal([]byte(`{"name":"device","label":"Device","options":["bath",{"label":"Kitchen","value":["k"]}]}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	got := NormalChoices([]Choice{c})[0].Options
+	if got[0].Label != "bath" || string(got[0].Value) != `"bath"` || got[1].Label != "Kitchen" || string(got[1].Value) != `["k"]` {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestResolve_SaysWhichOptionWasRead(t *testing.T) {
 	view := Resolve(context.Background(), devicePanel().Normalize().Pick([]int{1}), &echo{}, time.Now())
 	if len(view.Choices) != 1 || view.Choices[0].At != 1 || strings.Join(view.Choices[0].Options, ",") != "bath,Kitchen" {

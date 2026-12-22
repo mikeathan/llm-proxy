@@ -378,7 +378,7 @@ func (s *Stack) callScripted(ctx context.Context, t *toolsState, set settings, n
 		return s.proposeScript(ctx, t, set, args), true, nil
 	}
 	if sc, ok := scriptNamed(set, name); ok && !set.SourcesOff {
-		res, err = s.callScript(ctx, t, set, sc)
+		res, err = s.callScript(ctx, t, set, sc, args)
 		return res, true, err
 	}
 	return stacksdk.ToolResult{}, false, nil

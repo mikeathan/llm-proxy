@@ -45,6 +45,8 @@ type ScriptSetting struct {
 	Off bool `yaml:"off,omitempty" json:"off,omitempty"`
 	// Calls are the MCP tool calls a script of kind "mcp-calls" reads, each with its arguments fixed when the owner saved the script (a step-up save).
 	Calls []ScriptCallSetting `yaml:"calls,omitempty" json:"calls,omitempty"`
+	// Choices are the lists a panel on the script may offer, their values approved with the calls (ADR-0162).
+	Choices []PanelChoiceSetting `yaml:"choices,omitempty" json:"choices,omitempty"`
 	// SavedAt is when this code was saved (RFC 3339, UTC); empty for a script saved before dates were kept.
 	SavedAt string `yaml:"saved_at,omitempty" json:"saved_at,omitempty"`
 }

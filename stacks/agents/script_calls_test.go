@@ -346,7 +346,7 @@ func TestCallsHint_IsBoundedAndNeverCutsAPath(t *testing.T) {
 		}
 		calls = append(calls, call)
 	}
-	h := callsHint(calls)
+	h := callsHint(calls, nil)
 	if len(h) > maxCallsHintBytes {
 		t.Fatalf("the note is %d bytes, over %d", len(h), maxCallsHintBytes)
 	}
@@ -357,11 +357,11 @@ func TestCallsHint_IsBoundedAndNeverCutsAPath(t *testing.T) {
 		t.Errorf("a note that runs out of room says so: %q", h)
 	}
 	widest := strings.Repeat("a", 24)
-	if h := callsHint([]scriptCall{{Name: widest, Tool: "t", Fields: []mcpclient.ReadField{{Label: "L", Path: "v"}}}}); !strings.Contains(h, `L at ["`+widest+`"]["v"]`) {
+	if h := callsHint([]scriptCall{{Name: widest, Tool: "t", Fields: []mcpclient.ReadField{{Label: "L", Path: "v"}}}}, nil); !strings.Contains(h, `L at ["`+widest+`"]["v"]`) {
 		t.Errorf("the longest call name is told as the input's own key: %q", h)
 	}
 	long := strings.Repeat("x", 190)
-	one := callsHint([]scriptCall{{Name: "a", Tool: "t", Fields: []mcpclient.ReadField{{Label: "L", Path: long}}}})
+	one := callsHint([]scriptCall{{Name: "a", Tool: "t", Fields: []mcpclient.ReadField{{Label: "L", Path: long}}}}, nil)
 	if !strings.HasSuffix(one, `L at ["a"]["`+long+`"].`) {
 		t.Errorf("one long path is told whole: %q", one)
 	}

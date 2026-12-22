@@ -1,6 +1,7 @@
 import { computed, type Ref } from 'vue'
 import { isRecord, isText, lastOf, useOfferState } from './useOfferState'
-import type { ToolCardPayload } from '../../types/panels'
+import { isChoices } from '../../domain/panelChoices'
+import type { PanelChoice, ToolCardPayload } from '../../types/panels'
 import type { ScriptCall, ScriptDraftCard, ScriptSourceKind } from '../../types/agentHousekeeping'
 
 /** The card kind the Agents stack's propose_script_source tool sends; the chat draws no other kind here. */
@@ -9,14 +10,16 @@ export const SCRIPT_DRAFT_KIND = 'script_draft'
 const MAX_CARDS = 20
 const MAX_DISMISSED = 100
 
-interface Offered { build: string; title?: string; request: string; source: string; read: string; source_kind?: ScriptSourceKind; calls?: ScriptCall[] }
+interface Offered { build: string; title?: string; request: string; source: string; read: string; source_kind?: ScriptSourceKind; calls?: ScriptCall[]; choices?: PanelChoice[] }
 
 /** A started build as the tool described it; anything else is null, so a card never draws a shape it does not know. */
 function parseOffered(data: unknown): Offered | null {
   if (!isRecord(data) || !isText(data.build) || !data.build || !isText(data.request) || !isText(data.source) || !isText(data.read)) return null
+  // Adding the script approves every value of its lists: a card that could not show one is not shown.
+  if (data.choices !== undefined && !isChoices(data.choices)) return null
   const calls = parseCalls(data.calls)
   const kind = data.source_kind === 'mcp' || data.source_kind === 'mcp-calls' ? data.source_kind : undefined
-  return { build: data.build, ...(isText(data.title) && data.title ? { title: data.title } : {}), request: data.request, source: data.source, read: data.read, ...(kind ? { source_kind: kind } : {}), ...(calls.length ? { calls } : {}) }
+  return { build: data.build, ...(isText(data.title) && data.title ? { title: data.title } : {}), request: data.request, source: data.source, read: data.read, ...(kind ? { source_kind: kind } : {}), ...(calls.length ? { calls } : {}), ...(data.choices?.length ? { choices: data.choices } : {}) }
 }
 
 /** The calls of a build over calls, kept only when every part is text: a card never draws a call it cannot read. */

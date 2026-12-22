@@ -40,6 +40,15 @@ type Option struct {
 	Value json.RawMessage `json:"value,omitempty"`
 }
 
+// UnmarshalJSON takes an option written as a word alone, which is both its label and its value: a model drafts a plain list that way.
+func (o *Option) UnmarshalJSON(raw []byte) error {
+	if json.Unmarshal(raw, &o.Label) == nil {
+		return nil
+	}
+	type plain Option
+	return json.Unmarshal(raw, (*plain)(o))
+}
+
 // ChoiceView is a list as the card draws it: its words, its options' words, and which one the readings shown were read with.
 type ChoiceView struct {
 	Label   string   `json:"label"`

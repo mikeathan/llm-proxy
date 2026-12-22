@@ -1,3 +1,4 @@
+import type { PanelChoice } from './panels'
 import type { McpSavedRead } from './mcp'
 import type { PieceView } from './panels'
 /** The Agents · Tools extras (ADR-0110): the trust check's findings, the change ledger, idle items and value watches. */
@@ -161,6 +162,8 @@ export interface ScriptView {
   read: string
   code: string
   calls?: ScriptCall[]
+  /** The lists a panel on it offers, with the values the script puts in its calls (ADR-0162). */
+  choices?: PanelChoice[]
   tool: string
   /** The owner switched it off: it runs nothing until switched on. */
   off?: boolean
@@ -199,6 +202,8 @@ export interface ScriptDraftCard {
   read: string
   /** The exact MCP calls of a build over calls: pressing Add approves them, with the passphrase. */
   calls?: ScriptCall[]
+  /** The lists that change those calls; pressing Add approves every value in them too. */
+  choices?: PanelChoice[]
   added?: boolean
   /** The script's panel was put on Home from this card, so the card says so and offers nothing more. */
   placed?: boolean

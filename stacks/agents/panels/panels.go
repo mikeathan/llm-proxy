@@ -212,6 +212,16 @@ func (p Panel) Validate(offered func(tool string) bool) error {
 	if p.Widget != "" {
 		return p.validateWidget(offered)
 	}
+	if err := p.validatePieces(offered); err != nil {
+		return err
+	}
+	if err := p.validateChoices(); err != nil {
+		return err
+	}
+	return p.validateActions()
+}
+
+func (p Panel) validatePieces(offered func(tool string) bool) error {
 	if len(p.Pieces) == 0 || len(p.Pieces) > MaxPieces {
 		return invalid("a panel has 1 to %d pieces", MaxPieces)
 	}
@@ -220,10 +230,7 @@ func (p Panel) Validate(offered func(tool string) bool) error {
 			return fmt.Errorf("%w (piece %d)", err, i+1)
 		}
 	}
-	if err := p.validateChoices(); err != nil {
-		return err
-	}
-	return p.validateActions()
+	return nil
 }
 
 // validateWidget holds a widget to its code and, when it is given readings, each of them to what a piece must be. The code finds a reading by its title, so

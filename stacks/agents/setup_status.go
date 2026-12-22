@@ -283,6 +283,14 @@ const (
 // panelsOnlyShown is what check_setup says instead of a value read from a source kept for panels only.
 const panelsOnlyShown = "kept for dashboard panels only: its value is shown on the owner's screen, never in a chat"
 
+// withChoices adds a panel's lists to its detail: the fix sends the whole panel again, and one that did not name them would lose them.
+func withChoices(p panels.Panel, detail map[string]any) map[string]any {
+	if len(p.Choices) > 0 {
+		detail["choices"] = p.Choices
+	}
+	return detail
+}
+
 // panelDetail shows a panel's pieces with what each shows. It uses the kept view; fresh reads the panel now (one panel, through the screens'
 // shared refresh).
 func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id string, fresh bool) any {
@@ -322,15 +330,11 @@ func (s *Stack) panelDetail(ctx context.Context, t *toolsState, set settings, id
 		if p.Widget != "" { // its pieces are the readings its code is given; how the code draws them is not known here
 			fix = "propose_widget with replaces=\"" + p.ID + "\" and only the change; readings left out keeps these"
 		}
-		detail := map[string]any{
+		return withChoices(p, map[string]any{
 			"kind": kindPanel, "id": p.ID, "title": p.Title, "every": p.Every, "status": status, "pieces": pieces,
 			"fix_with": fix,
 			"note":     ownWords,
-		}
-		if len(p.Choices) > 0 { // named, or a changed panel would lose its lists
-			detail["choices"] = p.Choices
-		}
-		return detail
+		})
 	}
 	return nil
 }

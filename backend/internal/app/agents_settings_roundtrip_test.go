@@ -62,7 +62,8 @@ func TestAgentsSettings_SourcesAndPanelsRoundTripThroughTheCore(t *testing.T) {
 			Reads: []sources.Read{{Name: "state", Path: "/c/{auth:user_id}/r?from={epoch:-1h}"}},
 		}},
 		"scripts": []scriptSide{{ID: "top_five", Title: "Top five", Request: "Rank the 5 most played", Source: "jellyfin", Read: "playcounts",
-			Code: "return input.items.slice(0, 5)", Paths: json.RawMessage(`{"items":["Name","UserData.PlayCount"]}`), Off: true, SavedAt: "2026-12-22T09:00:00Z"},
+			Code: "return input.items.slice(0, 5)", Paths: json.RawMessage(`{"items":["Name","UserData.PlayCount"]}`), Off: true, SavedAt: "2026-12-22T09:00:00Z",
+			Choices: []panels.Choice{{Name: "room", Label: "Room", Options: []panels.Option{{Label: "a", Value: json.RawMessage(`"a-1"`)}, {Label: "b", Value: json.RawMessage(`7`)}}}}},
 			{ID: "devs", Title: "Devices", Request: "r", Source: "nh", SourceKind: "mcp", Read: "devices", Code: "return input", Paths: json.RawMessage(`{"a":1}`)}},
 		"removed_scripts": []scriptSide{{ID: "old", Title: "Old", Request: "r", Source: "plex", Read: "series", Code: "return input", Paths: json.RawMessage(`{"a":1}`)}},
 		"panels": []panels.Panel{{
@@ -141,6 +142,7 @@ type scriptSide struct {
 	Paths      json.RawMessage `json:"paths"`
 	Off        bool            `json:"off,omitempty"`
 	SavedAt    string          `json:"saved_at,omitempty"`
+	Choices    []panels.Choice `json:"choices,omitempty"`
 }
 
 // assertEveryFieldSet fails for each field of T that no item of the list sets.
