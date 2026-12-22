@@ -280,7 +280,7 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - name: Sandbox probes and isolation conformance (Effective must match this host)
-        run: go test ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
+        run: go test -count=1 ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
 
   # The macOS runner pool is small: its queue, not its 40 s of work, was the
   # reason 6 of the last 30 runs took 11 to 22 minutes (median 4). macOS has no
@@ -329,7 +329,7 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - name: Sandbox probes and isolation conformance (Effective must match this host)
-        run: go test ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
+        run: go test -count=1 ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
 
   # Vitest puts every test file in exactly one part. Each part writes a report file, and the `frontend` job puts them together
   # for one coverage number, so that job passes only when every part has.

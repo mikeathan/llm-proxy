@@ -306,8 +306,8 @@ ui_msgbox() { # $1 text
   # the swap the widget renders into a command-substitution pipe (invisible)
   # and the script appears to hang. 20x70 so longer texts fit comfortably.
   case "$UI_BACKEND" in
-    whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" --msgbox "$1" 20 70 3>&1 1>&2 2>&3 ;;
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" --msgbox "$1" 20 70 3>&1 1>&2 2>&3; clear ;;
+    whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" --msgbox "$1" 20 70 3>&1 1>&2 2>&3 || true ;; # Esc closes it too
+    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" --msgbox "$1" 20 70 3>&1 1>&2 2>&3 || true; clear ;;
   esac
 }
 
@@ -317,8 +317,8 @@ ui_msgbox() { # $1 text
 ui_textbox() { # $1 = file, $2 = title
   local file="$1" title="${2:-llm-proxy}"
   case "$UI_BACKEND" in
-    whiptail) whiptail --backtitle "$UI_IDENTITY" --title "$title" --textbox "$file" 24 76 3>&1 1>&2 2>&3 ;;
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "$title" --textbox "$file" 24 76 3>&1 1>&2 2>&3; clear ;;
+    whiptail) whiptail --backtitle "$UI_IDENTITY" --title "$title" --textbox "$file" 24 76 3>&1 1>&2 2>&3 || true ;;
+    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "$title" --textbox "$file" 24 76 3>&1 1>&2 2>&3 || true; clear ;;
     ansi)
       cat "$file"
       read -r -p "  (Enter to continue)" _ || true
@@ -972,12 +972,12 @@ install_binary() {
     return 0
   fi
   if [[ $WAS_ACTIVE == 1 && -f "$INSTALL_BIN" ]]; then
-    cp -p "$INSTALL_BIN" "${INSTALL_BIN}.previous" || fail "could not keep a copy of the installed version. Nothing was replaced."
+    cp -p "$INSTALL_BIN" "${INSTALL_BIN}.previous" || fail "could not keep a copy of the installed program, so it was not replaced and the service was not restarted."
     PREVIOUS_BIN="${INSTALL_BIN}.previous"
   fi
   if ! { install -m 0755 "$SRC_BIN" "${INSTALL_BIN}.new" && mv -f "${INSTALL_BIN}.new" "$INSTALL_BIN"; }; then
     rm -f "${INSTALL_BIN}.new"
-    fail "could not write ${INSTALL_BIN}. The version that was there is still in place."
+    fail "could not write ${INSTALL_BIN}. The program that was there is still in place, and the service was not restarted."
   fi
   success "installed $INSTALL_BIN"
 }

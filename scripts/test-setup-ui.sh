@@ -200,6 +200,11 @@ out="$(fault 'ls /nonexistent-folder')"
 [[ "$out" == *'ls /nonexistent-folder'* && "$out" == *'stopped at "Testing"'* && "$out" != *'went on'* ]] || { echo "FAIL: a fault without a message ($out)"; exit 1; }
 out="$(fault 'ui_input() { return 1; }; local x; x="$(ui_input Path /tmp)"')"
 [[ "$out" == *'cancelled at "Testing"'* && "$out" != *'failed (status'* ]] || { echo "FAIL: a cancelled question ($out)"; exit 1; }
+# Closing a message with Esc (the widget's status 255) is not a fault either: "Install complete" must not end as a failure.
+for widget in whiptail dialog; do
+  out="$(fault "$widget() { return 255; }; clear() { :; }; UI_BACKEND=$widget; INTERACTIVE=1; ui_msgbox Done; ui_textbox /dev/null Logs")"
+  [[ "$out" == *'went on'* && "$out" != *'stopped at'* ]] || { echo "FAIL: Esc on a $widget message ($out)"; exit 1; }
+done
 # What a build needs is asked first and all at once.
 node_ok() { bash -c 'eval "$(sed -n "/^node_is_supported()/,/^}/p" scripts/build.sh)"; node_is_supported "$1"' _ "$1"; }
 for v in 20.19.0 22.12.0 24.1.0 26.0.0; do node_ok "$v" || { echo "FAIL: Node $v refused"; exit 1; }; done
