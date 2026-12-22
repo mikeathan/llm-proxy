@@ -1,7 +1,7 @@
 ---
 id: SPEC-008
 title: MCP Integration
-version: "2.43"
+version: "2.44"
 status: stable
 last_updated: 2026-12-22
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.44 (2026-12-22)** — ADR-0163: **widget drafts, a script changed from its own code, and deleting for good.** `GET /admin/api/widgets/drafts` lists the widgets built or being built and not added (at most 12, `agent-widget-drafts.json`); `DELETE …/drafts?id=` discards one with its versions and stops its build. `POST /admin/api/scripts/change` `{id, change}` (400 characters) builds a saved script again from its code over a fresh answer of what it reads, keeping its keys; 409 when that is switched off or cannot be read. `DELETE /admin/api/agents/changes?kind=&name=` drops every ledger entry of a removed item (404 when not kept, 409 when saved again). A build says how long it is kept (`expires_in_seconds`). The check of a widget's code (`widgetsource/check.go`) no longer reads comments as code, and quotes the line to the builder.
 - **2.43 (2026-12-22)** — ADR-0162: **lists to pick from on a panel or a script.** `Panel.choices` (at most 2: `name`, `label`, 2 to 10 `options` of `label` and `value`), approved whole at the step-up save; `GET /admin/api/panels/data` takes `pick=1,0`, places in the lists and never values, and answers `choices` with the option read (`at`). A draft is tried with every option. `propose_script_source` takes `choices` with `calls`, held in the stack and saved by `POST /admin/api/scripts/with-calls`; the script's tool then takes an option's words. ADR-0159 amendments: `POST /admin/api/widgets/change` `{build, change | error: {name, line}, readings}` (an ordinary write) starts a new build from a draft that is not saved; the error is a name from a fixed list and a line number, and the builder is given that line of the widget's own code, never the error's words. A widget too large to be written again in the model's window is refused before any model call, with the size that fits. A request for this computer's live numbers names its reads to the model.
 - **2.42 (2026-12-22)** — ADR-0160 amended before acceptance. `POST /admin/api/widgets/allow` `{id, widget}` (passphrase; stores nothing) confirms that the owner lets one saved widget have its readings in a browser that does not keep its frame closed: 400 without both names, 404 when the panel is gone, 409 when its code is another or it has no readings. `propose_widget` offers `readings` whenever something can be read, this computer's own numbers (`machine`) included, and names their paths; its budget is 1750 characters.
 - **2.41 (2026-12-22)** — ADR-0160: **a widget may be given readings.** `propose_widget` takes optional `readings` (pieces as in `propose_panel`) and `every`, offered only when something can be read; the card carries them, and `replaces_reads`. `POST /admin/api/widgets/readings` (passphrase) saves a build with them, or over a widget that has some; the ordinary save refuses both (403). `ScriptBuildRequest.Readings` tells the builder names, kinds, units and headings. A number piece written as a time or a size also carries `raw`.
