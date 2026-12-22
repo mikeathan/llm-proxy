@@ -1,6 +1,10 @@
 /** How tall a widget's frame may be: the height comes from code the owner did not write, so it is held between these. */
 export const WIDGET_MIN_HEIGHT = 40
 export const WIDGET_MAX_HEIGHT = 800
+/** How tall the frame is while a widget starts, and stays for one that takes its height from the frame. */
+export const WIDGET_START_HEIGHT = 320
+/** A frame that loads again is started again once; again within this time, it is the widget leaving its page. */
+export const WIDGET_RELOAD_MS = 5_000
 /** How long a widget may take to show itself before the card says it did not start. */
 export const WIDGET_START_MS = 10_000
 export const WIDGET_ERROR_MAX = 200
@@ -15,7 +19,7 @@ export const WIDGET_TRY = 'Try it'
 export const WIDGET_HIDE = 'Close it'
 export const WIDGET_CHIP = 'widget'
 export const WIDGET_NOTE = 'Runs in a closed frame: no internet and none of your data.'
-export const WIDGET_SETTINGS_HINT = 'What you type in a widget is gone when the page reloads. Deleting it takes its card off every board.'
+export const WIDGET_SETTINGS_HINT = 'What you type in a widget is gone when you leave the page. Deleting it takes its card off every board.'
 export const widgetProblem = (text: string) => `The widget reported a problem: ${text}`
 /** The start of the sentence the Change button puts in the assistant's box; the owner finishes it. */
 export const widgetChangePrompt = (title: string, id: string) => `Change my "${title}" widget (panel id ${id}): `

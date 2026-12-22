@@ -114,6 +114,49 @@ test('a saved widget starts on the Panels page only when it is opened', async ({
   await lookAt(page, info, 'widget-panels-page', true)
 })
 
+// The page keeps a visited screen and moves cards in the document; a browser loads a frame again when it is moved, which is not the widget leaving.
+test('a widget runs again after its chat is left and opened again', async ({ page }) => {
+  await openCard(page, CALCULATOR)
+  await expect(inFrame(page).locator('#out')).toHaveText('0')
+  await page.evaluate(() => { history.pushState({}, '', '/admin/dashboard'); dispatchEvent(new PopStateEvent('popstate', { state: {} })) })
+  await expect(page.locator('[data-test="widget-draft-card"]')).toHaveCount(0)
+  await page.goBack()
+  await expect(inFrame(page).locator('#out')).toHaveText('0')
+  await expect(page.locator('[data-test="widget-stopped"]')).toHaveCount(0)
+})
+
+test('a widget runs again after its card is moved on the board', async ({ page }) => {
+  const other = { id: 'note', title: 'Note', every: 60, manual: true, pieces: [{ kind: 'text', title: 'x', value: 'hello' }] }
+  const card = (id: string) => ({ id, cols: 12, rows: 1, section: 'a', column: 0 })
+  await mockAdminApi(page, { answers: { '/dashboard': { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'a', name: '', columns: [12] }], cards: [card('panel-calculator'), card('panel-note')] }] },
+    '/panels': { enabled: true, panels: [PANEL, other], tools: [] }, '/widgets': { id: WIDGET_ID, code: CALCULATOR } } })
+  await page.route('**/panels/data?id=*', (route) => route.fulfill({ json: { ...(route.request().url().includes('calculator') ? PANEL : other), fetched_at: '2026-12-22T09:00:00Z' } }))
+  await serveFrame(page)
+  await page.goto('')
+  await expect(inFrame(page).locator('#out')).toHaveText('0')
+  // The board draws its cards by key, so a new order moves the nodes: the same thing by hand, whichever of the two the framework chooses to move.
+  await page.locator('[data-test="card-panel-calculator"]').evaluate((el) => { el.parentElement!.append(el) })
+  await expect(inFrame(page).locator('#out')).toHaveText('0')
+  await expect(page.locator('[data-test="widget-stopped"]')).toHaveCount(0)
+})
+
+const heights: Record<string, [string, number, number]> = {
+  'a picture fixed to the frame': ['<canvas id="done" style="position:fixed;inset:0;width:100%;height:100%"></canvas>', 200, 500],
+  'one as tall as the frame': ['<div id="done" style="height:100vh;background:var(--panel)"></div>', 200, 500],
+  'a small one': ['<p id="done" style="margin:0">hi</p>', 1, 60],
+}
+for (const [name, [code, least, most]] of Object.entries(heights)) {
+  test(`the frame takes a sensible height for ${name}`, async ({ page }) => {
+    await openCard(page, code)
+    const frame = page.locator('[data-test="widget-frame"] iframe')
+    await expect(frame).toBeVisible()
+    await page.waitForTimeout(1000)
+    const height = (await frame.boundingBox())!.height
+    expect(height).toBeGreaterThanOrEqual(least)
+    expect(height).toBeLessThanOrEqual(most)
+  })
+}
+
 test.describe('nothing gets out', () => {
   let http: Server
   let udp: Socket

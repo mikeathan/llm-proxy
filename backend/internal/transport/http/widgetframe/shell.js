@@ -20,10 +20,18 @@
     document.documentElement.style.colorScheme = theme.scheme === 'light' ? 'light' : 'dark'
   }
 
+  // The page makes the frame as tall as it is told. A widget with no height of its own (all of it fixed to the frame) is given one, and one that takes its
+  // height from the frame is not followed when it grows by what the frame grew, or the two would push each other to the limit.
+  const FILL = 320
+  const PADDING = 4 // the body's own, in shell.css
   let sent = 0
+  let inner = 0
   function measure() {
-    const height = Math.ceil(document.body.getBoundingClientRect().height)
-    if (height !== sent) tell({ type: 'widget-height', height: (sent = height) })
+    const own = Math.ceil(document.body.getBoundingClientRect().height)
+    const height = own > PADDING ? own : FILL
+    const grewWithFrame = sent > 0 && window.innerHeight !== inner && height - sent === window.innerHeight - inner
+    inner = window.innerHeight
+    if (height !== sent && !grewWithFrame) tell({ type: 'widget-height', height: (sent = height) })
   }
 
   // A sandboxed frame without allow-forms drops a submit before its handlers hear of it, so a form's own button is turned into the event they wait for.

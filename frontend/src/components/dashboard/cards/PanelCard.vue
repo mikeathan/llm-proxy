@@ -124,7 +124,9 @@ function fix() {
   open.value = false
 }
 // A widget panel (ADR-0159) runs its code instead of drawing pieces; changing it is a sentence to the assistant that the owner finishes.
+// The list comes first for which code: the assistant's card reads it again after a change, and the view of a widget is read only when the card is shown.
 const widget = ref<InstanceType<typeof WidgetBody> | null>(null)
+const widgetId = computed(() => def.value?.widget ?? view.value?.widget ?? "")
 const changeWidget = () => ask(widgetChangePrompt(view.value?.title ?? "", props.panelId))
 async function deletePanel() {
   const title = def.value?.title ?? view.value?.title ?? props.panelId
@@ -160,7 +162,7 @@ async function deletePanel() {
     </template>
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
     <template v-if="view?.widget && state !== 'removed'">
-      <WidgetBody ref="widget" :widget="view.widget" :title="view.title" />
+      <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" />
       <WidgetCardFoot :narrow="narrow" :busy="busy" :can-change="!!lastWorkspace" @restart="widget?.restart()" @change="changeWidget" @delete="deletePanel" />
     </template>
     <template v-else-if="view">

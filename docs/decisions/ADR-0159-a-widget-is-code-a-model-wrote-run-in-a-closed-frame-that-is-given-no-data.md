@@ -22,7 +22,8 @@ We will let the assistant ask for a **widget**: one piece of HTML, CSS and JavaS
 1. **The frame.** Every widget runs in one static page, `GET /admin/api/widgets/frame`, in an iframe with `sandbox="allow-scripts"`. The page's own policy says `sandbox
    allow-scripts; default-src 'none'`: no origin, so no cookie, storage or admin API; no request of any kind. The only inline script is the shell, pinned by hash; it takes
    `RTCPeerConnection` away first (Chromium ignores `webrtc 'block'`), then runs the widget through `eval`, so nothing a widget writes runs earlier than that or in a nested
-   frame. The admin page's policy gains `frame-src 'self'`, which refuses a widget that sends its frame to another server; a frame that loads twice is taken away.
+   frame. The admin page's policy gains `frame-src 'self'`, which refuses a widget that sends its frame to another server; a frame that loads again is started
+   once more (a browser reloads a frame that is moved in the document) and taken away when it does so again at once.
 2. **No data in.** The page sends the frame its code and its colours, nothing else. A widget reads no source, tool, panel or name of the owner's, and has no bridge to ask
    for one. What it may say back is that it is ready, its height and an error text, each bounded.
 3. **Who writes it.** `propose_widget` takes a title and a request. The build runs in the core like a script's (ADR-0152): the builder sees the request (and, for a change, the
@@ -46,7 +47,7 @@ This amends ADR-0124's rejection (that was for drawings in a chat answer, which 
 - **What is left:** a refused navigation still opens a bare TCP connection in Chromium (no request, so no address or data beyond the host asked for), and host lookups may
   leave the computer. With no data in the frame there is nothing of the owner's to carry, except what they type into the widget.
 - A widget can look like anything inside its card, so the card says what it is. It can use a lot of processor; Chromium runs the frame apart, so the page stays usable.
-- Input is gone when the page reloads. No pictures from the internet.
+- Input is gone when the owner leaves the page or moves the card: a browser reloads a moved frame. No pictures from the internet.
 - Checked in Chromium only. Firefox and Safari enforce the same standard directives, but the peer-connection and process claims are not tested there.
 - Adding `connect-src`, `allow-same-origin`, `allow-popups` or a message that carries data undoes this decision.
 

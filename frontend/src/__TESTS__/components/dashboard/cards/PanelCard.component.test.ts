@@ -300,6 +300,9 @@ describe('PanelCard buttons', () => {
     expect(w.find('[data-test="panel-card-refresh"]').exists()).toBe(false)
     await w.get('[data-test="widget-card-restart"]').trigger('click')
     expect(restart).toHaveBeenCalled()
+    usePanelCards().panels.value = [{ id: 'tv', title: 'Calculator', every: 60, manual: true, pieces: [], widget: 'cd34' }]
+    await flushPromises()
+    expect(w.get('[data-test="body"]').text(), 'a changed widget runs its new code in the card that is open').toBe('cd34')
     await w.get('[data-test="widget-card-settings"]').trigger('click')
     expect(w.find('[data-test="widget-card-delete"]').exists()).toBe(true)
     await w.get('[data-test="widget-card-change"]').trigger('click')

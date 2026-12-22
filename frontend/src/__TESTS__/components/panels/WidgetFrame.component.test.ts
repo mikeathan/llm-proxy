@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import WidgetFrame from '../../../components/panels/WidgetFrame.vue'
-import { WIDGET_LEFT, WIDGET_SILENT, WIDGET_START_MS } from '../../../constants/widgets'
+import { WIDGET_LEFT, WIDGET_RELOAD_MS, WIDGET_SILENT, WIDGET_START_MS } from '../../../constants/widgets'
 
 let w: VueWrapper
 const frame = () => w.get('iframe').element as HTMLIFrameElement
@@ -25,9 +25,8 @@ async function mountFrame() {
 }
 
 describe('WidgetFrame', () => {
-  // The test page loads no frames and says so on the console each time.
-  beforeEach(async () => { vi.spyOn(console, 'error').mockImplementation(() => {}); vi.useFakeTimers(); await mountFrame() })
-  afterEach(() => { w.unmount(); vi.useRealTimers(); vi.restoreAllMocks() })
+  beforeEach(async () => { vi.useFakeTimers(); await mountFrame() })
+  afterEach(() => { w.unmount(); vi.useRealTimers() })
 
   it('runs the code in the server frame page with scripts and nothing else allowed', () => {
     expect(frame().getAttribute('sandbox')).toBe('allow-scripts')
@@ -61,10 +60,20 @@ describe('WidgetFrame', () => {
     expect(w.find('[data-test="widget-problem"] b').exists()).toBe(false)
   })
 
-  it('takes the frame away when it loads a second page, and can start again', async () => {
-    await w.get('iframe').trigger('load')
-    expect(w.find('iframe').exists()).toBe(true)
-    await w.get('iframe').trigger('load')
+  const load = () => w.get('iframe').trigger('load')
+  it('starts a frame again that was loaded a second time, as a moved one is, each time it is moved', async () => {
+    for (let i = 0; i < 3; i++) {
+      await load()
+      const first = frame()
+      await load()
+      expect(frame(), 'a new frame').not.toBe(first)
+      await vi.advanceTimersByTimeAsync(WIDGET_RELOAD_MS)
+    }
+    expect(w.find('[data-test="widget-stopped"]').exists()).toBe(false)
+  })
+
+  it('takes the frame away when it loads something else again at once, and can start again', async () => {
+    for (let i = 0; i < 4; i++) await load()
     expect(w.find('iframe').exists()).toBe(false)
     expect(w.get('[data-test="widget-stopped"]').text()).toContain(WIDGET_LEFT)
     await w.get('[data-test="widget-start-again"]').trigger('click')

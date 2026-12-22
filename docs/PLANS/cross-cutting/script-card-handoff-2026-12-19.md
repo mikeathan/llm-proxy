@@ -1,7 +1,7 @@
 ---
 status: partial
 date: 2026-12-19
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 related_specs: [SPEC-008]
 related_plans: []
 evidence: Branch claude/script-card-kept-with-chat; checks listed below were run 2026-12-19. Live findings are in docs/learnings/platform.md (2026-12-19 entries).
@@ -90,6 +90,17 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
   - **(b) Rung 4, model-written HTML/JS in a sandboxed frame.** Only if the owner wants arbitrary layouts. A separate route with `sandbox allow-scripts`, no same-origin, data by
     `postMessage` only (the admin CSP's `script-src 'self'` blocks a `srcdoc` frame), an I.5 review and its own ADR. Riskiest; hold until (a) has run for a while.
   - **Also open, smaller:** "Recently removed" shows a script's id, not its title; the movies read's units look swapped; deploy and the root sandbox checks (items 0 to 2 above).
+
+## Added 2026-12-22: the Scripts tab and widgets (branch `feature/scripts-page-and-widgets`, one pull request)
+
+- **Built:** scripts newest first with select, select all, remove several and one Undo; widgets (ADR-0159). Unit, `-race` (`stacks/agents`, `scriptbuild`, `stackport`, `transport/http`), complexity, harness and browser specs were run.
+  The frame was also run once from the real binary, signed in, on a throwaway data folder, with a widget put there by hand.
+- **Not run:** a widget built by a real model (how good the code is on the local models is unmeasured); Firefox and Safari; `scripts/check-sandbox-under-unit.sh` (needs root; the script runner itself did not change).
+- **Left, in order:**
+  1. Owner: accept or change ADR-0159 (saving a widget is an ordinary write; `Kind` and `Previous` on the SDK's build request; `frame-src 'self'`).
+  2. After a deploy, "Build a widget: a calculator" and "a rotating 3D globe" with the usual model; write what came out in `docs/learnings/admin-ui.md`. First file if the code is weak: `backend/internal/core/widgetsource/widgetsource.go`.
+  3. Owner decision: may a widget read data (a value from a panel, by message)? That needs its own ADR. Maps wait for it too: tiles come from the network.
+  4. A separate bug found on the way: `GET /admin/api/stacks` panics when `settings.yml` has no `guardrails:` section (`backend/internal/app/netaudit.go`, the `guard` closure in `wireNetaudit`).
 
 ## Traps
 

@@ -23,7 +23,7 @@ Where it runs:
 - Pictures are inline SVG, a canvas (2D or WebGL) or a data: address. For 3D write WebGL yourself, or project points onto a 2D canvas.
 
 How it looks:
-- The card is 280 to 900 pixels wide and grows with the content up to 800 pixels tall. Fit any width; do not use 100vh. Do not draw a title: the card has one.
+- The card is 280 to 900 pixels wide and grows with the content up to 800 pixels tall. Fit any width; do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title: the card has one.
 - The page already styles buttons, inputs, selects, tables and headings in the dashboard's theme. Use its colours, never your own background for the whole page: var(--bg) var(--panel) var(--text) var(--muted) var(--line) var(--accent) var(--on-accent) var(--good) var(--bad).
 - Ready classes: row (a line that wraps), grid (equal columns that fit the width), card (a box), big (a large figure), muted (quiet text), primary (the main button).
 

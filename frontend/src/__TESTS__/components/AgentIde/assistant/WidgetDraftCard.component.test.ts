@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import WidgetDraftCard from '../../../../components/AgentIde/assistant/WidgetDraftCard.vue'
 import { HttpError } from '../../../../services/httpClient'
+import { useAgentsRefresh } from '../../../../composables/agents/useAgentsRefresh'
 import { isBuilding } from '../../../../utils/assistant/buildingSessions'
 import type { WidgetDraftCard as Card } from '../../../../types/widgets'
 
@@ -11,6 +12,8 @@ const widgets = vi.hoisted(() => ({ code: vi.fn(), save: vi.fn() }))
 vi.mock('../../../../services/agents/widgetsService', () => ({ WidgetsService: widgets }))
 const place = vi.hoisted(() => vi.fn())
 vi.mock('../../../../composables/panels/usePanelDraftActions', () => ({ placeOnHome: place }))
+const readPanels = vi.hoisted(() => vi.fn())
+vi.mock('../../../../composables/panels/usePanelCards', () => ({ usePanelCards: () => ({ load: readPanels }) }))
 const push = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 
@@ -64,7 +67,8 @@ describe('WidgetDraftCard', () => {
     expect(w.find('[data-test="widget-draft-open"]').exists()).toBe(true)
   })
 
-  it('replaces a saved widget in its place, without a second card', async () => {
+  it('replaces a saved widget in its place, without a second card, and has open boards and lists read it again', async () => {
+    const before = useAgentsRefresh().tick.value
     scripts.build.mockResolvedValue(ready)
     widgets.save.mockResolvedValue(panel)
     const w = await mountCard(card({ replaces: 'calculator', replaces_title: 'My calculator' }))
@@ -73,6 +77,8 @@ describe('WidgetDraftCard', () => {
     await flushPromises()
     expect(widgets.save).toHaveBeenCalledWith({ build: 'b1', title: 'Calculator', replaces: 'calculator' })
     expect(place).not.toHaveBeenCalled()
+    expect(readPanels).toHaveBeenCalledTimes(1)
+    expect(useAgentsRefresh().tick.value).toBe(before + 1)
   })
 
   it('says why a widget was not saved and keeps the button', async () => {

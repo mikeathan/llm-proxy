@@ -6,6 +6,8 @@ import Icon from "../../icons/Icon.vue"
 import ScriptCodeBlock from "../../agents/ScriptCodeBlock.vue"
 import WidgetFrame from "../../panels/WidgetFrame.vue"
 import { useBuildWatch } from "../../../composables/agents/useBuildWatch"
+import { useAgentsRefresh } from "../../../composables/agents/useAgentsRefresh"
+import { usePanelCards } from "../../../composables/panels/usePanelCards"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
 import { WIDGET_NOTE } from "../../../constants/widgets"
@@ -21,6 +23,8 @@ const props = defineProps<{ card: WidgetDraftCard }>()
 const emit = defineEmits<{ dismiss: []; added: [] }>()
 
 const router = useRouter()
+const { load: readPanels } = usePanelCards()
+const { bump } = useAgentsRefresh()
 const added = ref(!!props.card.added)
 const { build, state, running, stage, quiet, problem: readProblem, poll, cancel } = useBuildWatch(props.card.build, props.card.conversationId, () => added.value)
 const title = ref(props.card.title)
@@ -48,6 +52,9 @@ async function add() {
     if (!props.card.replaces) {
       await placeOnHome(panel).catch(() => { saveProblem.value = "The widget is saved, but its card could not be put on Home. Add it from the dashboard: Edit, then Add card." })
     }
+    // A board or the Panels page may be open beside this chat, with the older code running.
+    await readPanels()
+    bump()
   } catch (e) {
     saveProblem.value = errorMessage(e, "The widget was not saved.")
     if (e instanceof HttpError && e.status === 404) await poll() // the build may be gone: the card then says so
