@@ -1,4 +1,4 @@
-import type { ScriptView } from '../types/agentHousekeeping'
+import type { ScriptsFilter, ScriptStanding, ScriptView } from '../types/agentHousekeeping'
 
 // What the Scripts page decides about the owner's saved scripts, as plain functions.
 
@@ -24,3 +24,34 @@ export function removeScriptsQuestion(list: readonly ScriptView[]): { title: str
 /** What the notice says once they are gone. */
 export const removedWords = (list: readonly ScriptView[]): string =>
   `Removed ${list.length === 1 ? `the script ${list[0]!.title}` : `${list.length} scripts`}, and the panels that showed only ${list.length === 1 ? 'it' : 'them'}.`
+
+/** How a script stands, the reason it cannot run before how its last run went. */
+export function scriptStanding(s: ScriptView): ScriptStanding {
+  if (s.off) return 'off'
+  if (s.gone) return 'gone'
+  if (s.problem) return 'failing'
+  return s.last_run ? 'ok' : 'idle'
+}
+
+/** Why a script has nothing to read, by the kind of thing it reads. */
+export function goneWords(s: ScriptView): string {
+  if (s.source_kind === 'mcp-calls') return 'A server it calls is off or not set to Allow.'
+  return s.source_kind === 'mcp' ? 'Its server is off, not set to Allow, or its read is gone.' : 'Its source is gone or switched off.'
+}
+
+/** What a script reads, as its row says it. */
+export function scriptReads(s: ScriptView): string {
+  const kind = s.source_kind === 'mcp' ? ' (MCP)' : s.source_kind === 'mcp-calls' ? ' (MCP calls)' : ''
+  return `${[s.source, s.read].filter(Boolean).join(' · ')}${kind}`
+}
+
+export function inScriptsFilter(s: ScriptView, filter: ScriptsFilter): boolean {
+  const standing = scriptStanding(s)
+  return filter === 'all' || (filter === 'unused' ? !s.panels?.length : filter === 'off' ? standing === 'off' : standing === 'failing' || standing === 'gone')
+}
+
+/** Whether a script holds what the owner typed, in its name, its request, what it reads or a panel that shows it. */
+export function matchesScript(s: ScriptView, query: string): boolean {
+  const q = query.trim().toLowerCase()
+  return !q || [s.title, s.request, scriptReads(s), ...(s.panels ?? [])].some((x) => x.toLowerCase().includes(q))
+}

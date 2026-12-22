@@ -7,6 +7,7 @@ import { useTheme } from './composables/ui/useTheme'
 import { startRunNotifications } from './composables/assistant/useRunNotifications'
 import { startAuth } from './composables/auth/startAuth'
 import { startReminderAlerts } from './composables/reminders/useReminderAlerts'
+import { startBuildFollow } from './composables/agents/buildFollow'
 import { startNetworkAlerts } from './composables/netaudit/useNetworkAlerts'
 import { documentTitle } from './utils/documentTitle'
 
@@ -28,6 +29,8 @@ const runNotifications = startRunNotifications(router)
 startReminderAlerts(runNotifications)
 // Network alerts (a decoy touched, a new device, the weekly summary) join it, whether or not a connector exists.
 startNetworkAlerts(runNotifications)
+// A script or widget build that ends after its card was left joins it too.
+startBuildFollow(runNotifications)
 
 // Page title + unread run count, e.g. "(2) Activity · <app>" (D20, D25).
 const pageTitle = ref<string | undefined>()

@@ -31,7 +31,7 @@ function parseCalls(data: unknown): ScriptCall[] {
 function parseCards(data: unknown): ScriptDraftCard[] | null {
   if (!Array.isArray(data)) return null
   return data.filter((c): c is ScriptDraftCard =>
-    isRecord(c) && isText(c.key) && isText(c.conversationId) && isText(c.workspace_id) && parseOffered(c) !== null && (c.added === undefined || typeof c.added === 'boolean') && (c.placed === undefined || typeof c.placed === 'boolean') && (c.replaced === undefined || typeof c.replaced === 'boolean') && (c.offeredAt === undefined || typeof c.offeredAt === 'number') && (c.scriptId === undefined || isText(c.scriptId)))
+    isRecord(c) && isText(c.key) && isText(c.conversationId) && isText(c.workspace_id) && parseOffered(c) !== null && (c.added === undefined || typeof c.added === 'boolean') && (c.placed === undefined || typeof c.placed === 'boolean') && (c.replaced === undefined || typeof c.replaced === 'boolean') && (c.scriptId === undefined || isText(c.scriptId)))
 }
 
 const parseKeys = (data: unknown): string[] | null => (Array.isArray(data) ? data.filter(isText) : null)
@@ -50,7 +50,7 @@ export function useScriptDrafts(currentConversationId: Readonly<Ref<string | nul
     if (!parsed) return
     const key = `${conversationId}|${payload.workspace_id}|${parsed.build}`
     if (dismissed.value.includes(key) || cards.value.some((c) => c.key === key)) return
-    cards.value = lastOf([...cards.value, { key, conversationId, workspace_id: payload.workspace_id, offeredAt: Date.now(), ...parsed }], MAX_CARDS)
+    cards.value = lastOf([...cards.value, { key, conversationId, workspace_id: payload.workspace_id, ...parsed }], MAX_CARDS)
   }
 
   function dismiss(key: string): void {

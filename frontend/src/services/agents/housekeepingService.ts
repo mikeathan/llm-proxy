@@ -8,6 +8,8 @@ export const ChangesService = {
   list: (): Promise<ChangesAnswer> => get<ChangesAnswer>(API_ENDPOINTS.agentChanges),
   /** Reverses one change (named by its time, kind and name), when it is the latest of its item and the item is still as it left it. */
   undo: (change: Pick<ChangeEntry, 'at' | 'kind' | 'name'>): Promise<UndoAnswer> => post<UndoAnswer>(API_ENDPOINTS.agentUndo, { at: change.at, kind: change.kind, name: change.name }),
+  /** Deletes a removed item for good: nothing can restore it. */
+  forget: (kind: ChangeEntry['kind'], name: string): Promise<void> => del<void>(`${API_ENDPOINTS.agentChanges}?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`),
 }
 
 export const IdleService = {

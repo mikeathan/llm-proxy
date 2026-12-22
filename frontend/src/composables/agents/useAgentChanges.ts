@@ -32,9 +32,22 @@ async function undo(change: ChangeEntry): Promise<UndoAnswer | null> {
   }
 }
 
+/** Deletes a removed item for good; false (with the reason in `error`) when the server refuses. */
+async function forget(change: ChangeEntry): Promise<boolean> {
+  error.value = ''
+  try {
+    await ChangesService.forget(change.kind, change.name)
+    await load()
+    return true
+  } catch (e) {
+    error.value = errorMessage(e, 'It was not deleted.')
+    return false
+  }
+}
+
 /** The items of one kind that were removed and can still be brought back, newest first. */
 const removedOf = (kind: ChangeEntry['kind']) => computed(() => changes.value.filter((c) => c.kind === kind && c.action === 'removed' && c.undoable))
 
 export function useAgentChanges() {
-  return { changes, error, load, latestAt, undo, removedOf }
+  return { changes, error, load, latestAt, undo, forget, removedOf }
 }

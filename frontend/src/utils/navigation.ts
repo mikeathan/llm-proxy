@@ -114,7 +114,7 @@ export function groupNavigation(items: readonly NavItem[]): NavEntry[] {
 // Which entry an unread item badges: an assistant run the Assistant, anything else the
 // destination that owns it (a reminder, Reminders) (Workspaces' own destination is the Workspace entry).
 export function badgeTarget(item: Pick<NotificationItem, 'kind' | 'destination'>): NavId {
-  if (item.kind === 'assistant') return 'assistant'
+  if (item.kind === 'assistant' || (item.kind === 'build' && item.destination === 'workspaces')) return 'assistant'
   return item.destination === 'workspaces' ? 'workspace' : item.destination
 }
 

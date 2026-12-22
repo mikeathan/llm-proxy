@@ -102,6 +102,7 @@ describe('WidgetDraftCard', () => {
     await w.get('[data-test="widget-draft-add"]').trigger('click')
     await flushPromises()
     expect(w.emitted('added')).toHaveLength(1)
+    expect(w.emitted('settled')?.[0]?.[0]).toContain('The widget is saved')
     expect(w.get('[data-test="widget-draft-error"]').text()).toContain('The widget is saved')
   })
 

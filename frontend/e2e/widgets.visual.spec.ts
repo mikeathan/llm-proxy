@@ -137,6 +137,38 @@ test('a widget that never stops does not freeze the page, and is taken away', as
 })
 
 const WIDGET_ID = 'ab'.repeat(16)
+test('a widget that was never added is found on the Panels page, tried and discarded there', async ({ page }, info) => {
+  const draft = (build: string, title: string, over = {}) => ({ build, title, request: 'a globe that turns', at: '2026-12-22T09:00:00Z', state: 'ready', ...over })
+  const removed = { at: '2026-12-22T09:00:00Z', kind: 'panel', name: 'an old panel with quite a long name to cut', action: 'removed', undoable: true }
+  let drafts = [draft('b1', 'A spinning globe with a title long enough to be cut on a phone'), draft('b2', 'Clock', { state: 'building' })]
+  await mockAdminApi(page, { answers: { '/panels': { enabled: true, panels: [PANEL], tools: [] }, '/scripts/build': { id: 'b1', kind: 'widget', state: 'ready', request: 'x', code: CALCULATOR }, '/sources': { enabled: true, sources: [] }, '/scripts': { enabled: true, max: 12, scripts: [] }, '/agents/changes': { changes: [removed] } } })
+  await page.route('**/admin/api/widgets/drafts*', (route) => {
+    if (route.request().method() !== 'DELETE') return route.fulfill({ status: 200, json: { drafts, max: 12 } })
+    drafts = drafts.filter((d) => !route.request().url().endsWith(d.build))
+    return route.fulfill({ status: 204 })
+  })
+  await serveFrame(page)
+  await page.goto('agents/tools?section=panels')
+  const rows = page.locator('[data-test="widget-draft-row"]')
+  await expect(rows).toHaveCount(2)
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await page.locator('[data-test="removed-items"] summary').click()
+  if (info.project.name === 'mobile') for (const name of ['widget-draft-row-discard', 'panels-build-widget', 'removed-delete']) {
+    const control = page.locator(`[data-test="${name}"]`).first()
+    await control.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await expectTapArea(control)
+  }
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'panels-drafts', true)
+  await rows.first().locator('[data-test="widget-draft-row-open"]').click()
+  await expect(inFrame(page).locator('#out')).toHaveText('0')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'panels-draft-open', true)
+  await rows.first().locator('[data-test="widget-draft-row-discard"]').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click()
+  await expect(rows).toHaveCount(1)
+})
+
 const PANEL = { id: 'calculator', title: 'Calculator', every: 60, manual: true, pieces: [], widget: WIDGET_ID }
 test('a saved widget starts on the Panels page only when it is opened', async ({ page }, info) => {
   await mockAdminApi(page, { answers: { '/panels': { enabled: true, panels: [PANEL], tools: [] }, '/panels/data': { ...PANEL, fetched_at: '2026-12-22T09:00:00Z' }, '/widgets': { id: WIDGET_ID, code: CALCULATOR }, '/sources': { enabled: true, sources: [] }, '/scripts': { enabled: true, max: 12, scripts: [] } } })

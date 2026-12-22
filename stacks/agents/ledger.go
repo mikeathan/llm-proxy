@@ -20,7 +20,7 @@ import (
 const (
 	// LedgerFile is the ledger's file in the data folder.
 	LedgerFile = "agent-ledger.json"
-	// RouteChanges lists the latest changes (GET, an ordinary signed-in read) and, at RouteUndo, undoes the one named by its time (POST, step-up):
+	// RouteChanges lists the latest changes (GET, an ordinary signed-in read), deletes a removed item for good (DELETE, ledger_forget.go) and, at RouteUndo, undoes the one named by its time (POST, step-up):
 	// only the latest change of an item can be undone, so an Undo button pressed late never reverses a change someone else made since.
 	RouteChanges = "/admin/api/agents/changes"
 	RouteUndo    = "/admin/api/agents/changes/undo"
@@ -210,11 +210,16 @@ func kindOf(key string) string {
 	return "source"
 }
 
-// handleChanges answers the two ledger routes; found is false for any other request.
+// handleChanges answers the ledger routes; found is false for any other request.
 func (s *Stack) handleChanges(ctx context.Context, req stacksdk.Request) (stacksdk.Response, bool) {
 	switch req.Method + " " + req.Path {
 	case http.MethodGet + " " + RouteChanges:
 		return s.changesList(), true
+	case http.MethodDelete + " " + RouteChanges:
+		if s.toolsNow() == nil {
+			return failure(http.StatusServiceUnavailable, "the agents stack is not running"), true
+		}
+		return s.forgetRemoved(ctx, req), true
 	case http.MethodPost + " " + RouteUndo:
 		t := s.toolsNow()
 		if t == nil {

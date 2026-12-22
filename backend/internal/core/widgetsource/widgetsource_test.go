@@ -27,9 +27,21 @@ func TestProblem(t *testing.T) {
 		"storage":                  {`<script>localStorage.setItem('a',1)</script>`, "storage"},
 		"document.write":           {`<script>document.write("<b>1</b>")</script>`, "build elements"},
 		"a frame":                  {`<iframe srcdoc="x"></iframe>`, "another page"},
+		// The widget that was doubted for a comment (build d2778ecf94c113a492f49b67, 2026-12-22): it says it does not use storage.
+		"a line comment":           {"<script>\n// Since we can't use localStorage, we just update the internal state\nlet a = 1\n</script>", ""},
+		"a block comment":          {"<script>/* no fetch(x)\n and no document.write( */ let a = 1</script>", ""},
+		"a style comment":          {"<style>/* @import nothing, url(//x) */ b{}</style>", ""},
+		"a markup comment":         {`<!-- <iframe> would be blocked --><b>1</b>`, ""},
+		"after a comment":          {"<script>// it's kept\nlocalStorage.a = 1</script>", "storage"},
+		"an address in a string":   {`<script>const i = new Image(); i.src = "https://x.example/a.png"; localStorage.a</script>`, "storage"},
+		"a string is no comment":   {`<script>const u = "https://x.example"; fetch(u)</script>`, "network"},
+		"a pattern is no comment":  {`<script>const r = /https?:\/\//; fetch(r)</script>`, "network"},
+		"a template is no comment": {"<script>const u = `a\n//b`; fetch(u)</script>", "network"},
+		"slashes in the markup":    {`<p>a // b</p><img src="//x.example/a.png">`, "internet"},
+		"a script that ends":       {`<script>// done</script><iframe></iframe>`, "another page"},
 	}
 	for name, c := range cases {
-		got := Problem(c.code)
+		got := Ask{}.Check(c.code).Words
 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
 			t.Errorf("%s: problem = %q, want %q in it", name, got, c.want)
 		}
@@ -88,17 +100,50 @@ func TestPrompt_NamesTheReadingsAndTheirShapes(t *testing.T) {
 
 func TestAskProblem_AWidgetThatIgnoresItsReadings(t *testing.T) {
 	given := Ask{Request: "x", Readings: []Reading{{Name: "a", Kind: "number"}}}
-	if got := given.Problem("<b>1</b>"); got != ignoresReadings {
+	if got := given.Check("<b>1</b>").Words; got != ignoresReadings {
 		t.Errorf("problem = %q", got)
 	}
-	if got := given.Problem(`<b onclick="x()">1</b>`); !strings.Contains(got, "addEventListener") || !strings.Contains(got, ignoresReadings) {
+	if got := given.Check(`<b onclick="x()">1</b>`).Words; !strings.Contains(got, "addEventListener") || !strings.Contains(got, ignoresReadings) {
 		t.Errorf("both problems are told: %q", got)
 	}
-	if got := given.Problem(`<script>addEventListener('readings',(e)=>{})</script>`); got != "" {
+	if got := given.Check(`<script>addEventListener('readings',(e)=>{})</script>`).Words; got != "" {
 		t.Errorf("problem = %q", got)
 	}
-	if got := (Ask{Request: "x"}).Problem("<b>1</b>"); got != "" {
+	if got := (Ask{Request: "x"}).Check("<b>1</b>").Words; got != "" {
 		t.Errorf("a widget with none: %q", got)
+	}
+}
+
+// A comment about the readings is not a listener for them.
+func TestAskCheck_ACommentAboutReadingsIsNotAListener(t *testing.T) {
+	given := Ask{Request: "x", Readings: []Reading{{Name: "a", Kind: "number"}}}
+	if got := given.Check("<script>// the readings come here\n</script>").Words; got != ignoresReadings {
+		t.Errorf("problem = %q", got)
+	}
+}
+
+// The builder is shown the line it has to change; the owner and the log are told only which one.
+func TestAskCheck_QuotesTheLineForTheBuilderOnly(t *testing.T) {
+	got := Ask{}.Check("<script>\n// no localStorage here\nconst a = localStorage.getItem('a')\n</script>")
+	if !strings.Contains(got.Quoted, "line 3: const a = localStorage.getItem('a')") || !strings.Contains(got.Words, "(line 3)") || strings.Contains(got.Words, "getItem") {
+		t.Errorf("doubt = %+v", got)
+	}
+	long := Ask{}.Check("<script>" + strings.Repeat("é", 5000) + ";localStorage.a=1;" + strings.Repeat("b", 5000) + "</script>")
+	if !strings.Contains(long.Quoted, "localStorage") || len(long.Quoted) > 700 {
+		t.Errorf("a long line is cut around the place: %d bytes", len(long.Quoted))
+	}
+}
+
+// Blanking keeps every byte and line where it was, whatever the code is cut off in.
+func TestBlankComments_KeepsPlaces(t *testing.T) {
+	for _, code := range []string{"<!-- a\nb", "<script>/* a\n", "<script>'", "<script>`${", "<script>\\", "<style>/*x*/a{}</style>/*y*/", "<script", "<script>// é\nx</script>"} {
+		got := blankComments(code)
+		if len(got) != len(code) || strings.Count(got, "\n") != strings.Count(code, "\n") {
+			t.Errorf("%q became %q", code, got)
+		}
+	}
+	if got := blankComments("<style>/*x*/a{}</style>/*y*/"); got != "<style>     a{}</style>/*y*/" {
+		t.Errorf("markup has no such comment: %q", got)
 	}
 }
 

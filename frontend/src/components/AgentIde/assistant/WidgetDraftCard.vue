@@ -5,6 +5,7 @@ import BaseButton from "../../common/buttons/BaseButton.vue"
 import Icon from "../../icons/Icon.vue"
 import ScriptCodeBlock from "../../agents/ScriptCodeBlock.vue"
 import WidgetDraftChange from "./WidgetDraftChange.vue"
+import DraftNotSaved from "./DraftNotSaved.vue"
 import WidgetFrame from "../../panels/WidgetFrame.vue"
 import { useBuildWatch } from "../../../composables/agents/useBuildWatch"
 import { useAgentsRefresh } from "../../../composables/agents/useAgentsRefresh"
@@ -13,6 +14,7 @@ import { useWidgetMemory } from "../../../composables/panels/useWidgetMemory"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
 import { WIDGET_BACK, WIDGET_DRAFT_READS, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_SAMPLE, WIDGET_SAMPLE_NEXT, WIDGET_SAMPLE_SHOW, WIDGET_TRY_READINGS, WIDGET_TRY_READINGS_AGAIN, widgetChanged } from "../../../constants/widgets"
+import { WIDGET_DRAFT_KEPT, buildKeptFor } from "../../../constants/drafts"
 import { panelEvery } from "../../../constants/panels"
 import { readingsFor } from "../../../domain/widgets"
 import { sampleReadings } from "../../../domain/widgetSamples"
@@ -28,15 +30,19 @@ import type { WidgetDraftCard, WidgetFault } from "../../../types/widgets"
 // A widget the assistant asked the core to build (ADR-0159). The card follows the build, then runs the widget as Home would, so the owner tries the real
 // thing before adding it. The assistant never sees the code and cannot press Add; Add names the build, and the server takes the code from it.
 // A widget with readings (ADR-0160) lists the exact calls; trying it with them, and adding it, each ask for the passphrase. Until then it runs with none.
+// `added` says it is saved; `settled` follows once it is on Home, with what went wrong with that or nothing.
 const props = defineProps<{ card: WidgetDraftCard }>()
-const emit = defineEmits<{ dismiss: []; added: []; changed: [build: string, change: string]; back: [] }>()
+const emit = defineEmits<{ dismiss: []; added: []; changed: [build: string, change: string]; back: []; settled: [problem: string] }>()
 
 const router = useRouter()
 const { load: readPanels } = usePanelCards()
 const { bump } = useAgentsRefresh()
 const { forget: forgetMemory } = useWidgetMemory()
 const added = ref(!!props.card.added)
-const { build, state, running, stage, quiet, problem: readProblem, poll, cancel } = useBuildWatch(props.card.build, props.card.conversationId, () => added.value)
+const { build, state, running, stage, quiet, problem: readProblem, minutesLeft, poll, cancel } = useBuildWatch(
+  { id: props.card.build, conversationId: props.card.conversationId, workspace: props.card.workspace_id, title: props.card.title, builds: "widget" },
+  { idle: () => added.value },
+)
 const title = ref(props.card.title)
 const saving = ref(false)
 const saveProblem = ref("")
@@ -98,6 +104,7 @@ async function add() {
     }
     // A board or the Panels page may be open beside this chat, with the older code running.
     await readPanels()
+    emit("settled", saveProblem.value)
     bump()
   } catch (e) {
     saveProblem.value = errorMessage(e, "The widget was not saved.")
@@ -150,6 +157,7 @@ async function add() {
     </template>
 
     <p v-if="problem" class="m-0 break-words text-state-error" role="alert" data-test="widget-draft-error">{{ problem }}</p>
+    <DraftNotSaved v-if="state === 'ready' && !added" :kept="minutesLeft ? buildKeptFor(minutesLeft) : WIDGET_DRAFT_KEPT" />
     <div class="flex flex-wrap gap-2">
       <BaseButton v-if="added" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" data-test="widget-draft-open" @click="router.push(toDashboard(HOME_BOARD_ID))">Open the dashboard</BaseButton>
       <BaseButton v-else-if="running" variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="widget-draft-cancel" @click="cancel">Stop</BaseButton>

@@ -237,6 +237,37 @@ func TestOldBuildsAreForgotten(t *testing.T) {
 	}
 }
 
+func TestAFinishedBuildSaysHowLongItIsKept(t *testing.T) {
+	c := &clock{t: time.Unix(1000, 0)}
+	s := newService(answer("CANNOT: x"), scriptrun.Result{}, c)
+	defer s.Close()
+	id, _ := s.Start("x", json.RawMessage(goodInput))
+	waitFor(t, s, id, StateFailed)
+	c.add(10 * time.Minute)
+	if v, _ := s.Get(id); v.ExpiresInSeconds != 20*60 {
+		t.Errorf("expires in %d s, want 1200", v.ExpiresInSeconds)
+	}
+}
+
+// A saved script is changed from its own code: the builder sees it with the keys to keep, and the system text stays the measured one.
+func TestBuild_AChangeOfAScriptIsToldItsCode(t *testing.T) {
+	var system, user string
+	ask := func(_ context.Context, s, u string) (string, error) {
+		system, user = s, u
+		return "CANNOT: x", nil
+	}
+	svc := newService(ask, scriptrun.Result{}, &clock{t: time.Unix(1000, 0)})
+	defer svc.Close()
+	id, err := svc.StartWith(Request{Text: "sum. Change: in GB", Previous: "print('old')", Input: json.RawMessage(goodInput)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, svc, id, StateFailed)
+	if !strings.Contains(user, "print('old')") || !strings.Contains(user, "Keep every key") || !strings.Contains(user, "Change: in GB") || system != scriptsource.SystemPrompt {
+		t.Errorf("user = %q", user)
+	}
+}
+
 func TestStoredBuildsAreBounded(t *testing.T) {
 	c := &clock{t: time.Unix(1000, 0)}
 	s := newService(answer("CANNOT: x"), scriptrun.Result{}, c)

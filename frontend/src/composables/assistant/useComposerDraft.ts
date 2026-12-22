@@ -12,7 +12,7 @@ export function stashDraft(workspaceId: string, text: string): void {
   else drafts.delete(workspaceId)
 }
 
-// A message put in a workspace's box from another page ("Change it" on a saved script), with the draft tool its sentence asks for. The workspace
+// A message put in a workspace's box from another page (the card of a drafted MCP read), with the draft tool its sentence asks for. The workspace
 // view is kept alive, so a chat that is already mounted must hear about it: the chat watches this, takes the message once and adds it to its box
 // after what is already there. Nothing is sent from here.
 const staged = ref<Record<string, { text: string; tool?: string }>>({})

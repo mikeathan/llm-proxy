@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from "vue"
+import { computed, nextTick, ref, watch } from "vue"
 import Icon from "../icons/Icon.vue"
 import PanelPieces from "../panels/PanelPieces.vue"
 import WidgetBody from "../panels/WidgetBody.vue"
 import BaseButton from "../common/buttons/BaseButton.vue"
+import ScriptCodeBlock from "./ScriptCodeBlock.vue"
 import IdleNote from "./IdleNote.vue"
 import ScriptCodeToggle from "./ScriptCodeToggle.vue"
 import PanelSummaryActions from "./PanelSummaryActions.vue"
@@ -12,20 +13,22 @@ import { argsText } from "../../domain/panels"
 import { originsOf, panelHealth } from "../../domain/panelBuilder"
 import { PANEL_HEALTH_WORDS, PANEL_ON_HOME, PANEL_PREVIEW, panelEvery, panelUpdated } from "../../constants/panels"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
-import { WIDGET_HIDE, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_TRY, widgetChangePrompt } from "../../constants/widgets"
+import { WIDGET_HIDE, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_TRY, WIDGET_UNREADABLE, widgetChangePrompt } from "../../constants/widgets"
 import { readingsFor } from "../../domain/widgets"
+import { WidgetsService } from "../../services/agents/widgetsService"
+import { errorMessage } from "../../utils/errors"
 import { useAskPanel } from "../../composables/ui/useAskPanel"
-import type { PanelDef, PanelHealth, PanelView } from "../../types/panels"
+import type { PanelMenuAction, PanelDef, PanelHealth, PanelView } from "../../types/panels"
 
 // One saved panel on the Panels page, drawn as Home draws it (PanelPieces) from one reading, with how it stands (reading, ok, an older reading
 // kept, failing), what it reads, how often, whether it is on Home, and its actions: Edit opens the builder; Duplicate, Details (its exact calls)
-// and Remove are in the menu. `view` is null while its reading is on its way.
+// Rename (done in place), a widget's code and Remove are in the menu. `view` is null while its reading is on its way.
 // `compact` draws it as one row of a list instead (plan panels-page-tidy, T3), quiet so many panels read at a glance: a dot for how it stands
 // (words only when it needs a look), the title, which opens its reading under the row, what it reads, how often, Edit and the menu (Put on
 // Home is in the menu). On a phone what it reads and how often wrap under the title and actions. From `sm` up the row is a grid with fixed
 // column shares (title | what it reads | how often | actions), so every row of the list starts each column at the same place; a flex row
 // sized by content let each row's middle text start somewhere else.
-const props = defineProps<{ panel: PanelDef; view: PanelView | null; atHome: boolean; busy: boolean; compact?: boolean }>()
+const props = defineProps<{ panel: PanelDef; view: PanelView | null; atHome: boolean; busy: boolean; compact?: boolean; rename: (title: string) => Promise<boolean> }>()
 const emit = defineEmits<{ "put-on-home": []; refresh: []; duplicate: []; remove: [] }>()
 
 const health = computed<PanelHealth>(() => panelHealth(props.view))
@@ -50,9 +53,39 @@ const { ask } = useAskPanel()
 const change = () => ask(widgetChangePrompt(props.panel.title, props.panel.id))
 // When the reading was made, as "updated 5 minutes ago" (the exact time in its tooltip); nothing while it is on its way.
 const fetchedAt = computed(() => (reads.value ? props.view?.fetched_at ?? "" : ""))
-function select(id: "refresh" | "duplicate" | "details" | "remove") {
+const renaming = ref(false)
+const title = ref("")
+const titleBox = ref<HTMLInputElement | null>(null)
+async function startRename() {
+  title.value = props.panel.title
+  renaming.value = true
+  await nextTick()
+  titleBox.value?.focus()
+}
+async function saveRename() {
+  const next = title.value.trim()
+  if (!next || next === props.panel.title || (await props.rename(next))) renaming.value = false
+}
+// The widget's code as text, read when it is asked for; a change of the widget gives it another id, so the code is asked for again then.
+const code = ref("")
+const codeProblem = ref("")
+async function toggleCode() {
+  if (code.value || codeProblem.value) {
+    code.value = codeProblem.value = ""
+    return
+  }
+  try {
+    code.value = (await WidgetsService.code(props.panel.widget ?? "")).code
+  } catch (e) {
+    codeProblem.value = errorMessage(e, WIDGET_UNREADABLE)
+  }
+}
+watch(() => props.panel.widget, () => { code.value = codeProblem.value = "" })
+function select(id: PanelMenuAction) {
   if (id === "refresh") emit("refresh")
+  else if (id === "rename") void startRename()
   else if (id === "duplicate") emit("duplicate")
+  else if (id === "code") void toggleCode()
   else if (id === "remove") emit("remove")
   else details.value = !details.value
 }
@@ -69,9 +102,11 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
         <span :class="['h-2 w-2 flex-none rounded-full', DOT[health]]" :title="PANEL_HEALTH_WORDS[health]" aria-hidden="true" />
         <span class="min-w-0 truncate text-[length:var(--text-body)] font-semibold text-primary">{{ panel.title }}</span>
         <span class="sr-only">{{ PANEL_PREVIEW }}, {{ PANEL_HEALTH_WORDS[health] }}</span>
-        <span v-if="needsLook" :class="[BADGE, TONE[health], 'flex-none']" data-test="panel-health">{{ PANEL_HEALTH_WORDS[health] }}</span>
+        <span v-if="needsLook" :class="[BADGE, TONE[health], 'flex-none max-sm:hidden']" data-test="panel-health">{{ PANEL_HEALTH_WORDS[health] }}</span>
       </button>
       <span class="order-3 flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1 max-sm:pl-6 sm:contents">
+        <!-- On a phone how it stands is said here, so that the title keeps its line. -->
+        <span v-if="needsLook" :class="[BADGE, TONE[health], 'flex-none sm:hidden']" aria-hidden="true">{{ PANEL_HEALTH_WORDS[health] }}</span>
         <span class="flex min-w-0 flex-wrap items-center gap-1 sm:order-2">
           <span v-for="o in origins" :key="o.label" :class="[CHIP, 'max-w-full truncate']" :title="o.label" data-test="panel-origin">{{ o.label }}</span>
         </span>
@@ -82,9 +117,16 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
         </span>
       </span>
       <span class="order-2 ml-auto flex flex-none items-center gap-1 sm:order-3">
-        <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" home-in-menu :widget="!!panel.widget" :reads="reads" @change="change" @put-on-home="emit('put-on-home')" @select="select" />
+        <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" home-in-menu :widget="!!panel.widget" :reads="reads" :code-shown="!!code || !!codeProblem" @change="change" @put-on-home="emit('put-on-home')" @select="select" />
       </span>
     </div>
+    <form v-if="renaming" class="flex flex-wrap items-center gap-2" data-test="panel-rename-form" @submit.prevent="saveRename" @keydown.esc="renaming = false">
+      <input ref="titleBox" v-model="title" type="text" maxlength="60" class="form-control min-h-11 min-w-0 flex-1 sm:min-h-9" :aria-label="`New title for ${panel.title}`" data-test="panel-title-input" />
+      <BaseButton type="submit" variant="primary" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="panel-title-save">Save</BaseButton>
+      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" @click="renaming = false">Cancel</BaseButton>
+    </form>
+    <p v-if="codeProblem" class="m-0 text-state-error" role="alert">{{ codeProblem }}</p>
+    <ScriptCodeBlock v-else-if="code" :code="code" test-id="panel-widget-code-text" />
     <div v-if="previewing" class="min-h-12 rounded-[var(--radius-md)] bg-surface-raised p-3" :aria-busy="!view && reads" data-test="panel-row-preview">
       <WidgetBody v-if="panel.widget" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" :keep-as="given ? undefined : panel.id" />
       <PanelPieces v-else-if="view" :pieces="view.pieces" :heading="panel.title" />
@@ -102,6 +144,13 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
       <span :class="[BADGE, TONE[health]]" data-test="panel-health">{{ PANEL_HEALTH_WORDS[health] }}</span>
       <span v-if="atHome" :class="[BADGE, 'bg-surface-hover text-secondary']" data-test="panel-on-home">{{ PANEL_ON_HOME }}</span>
     </header>
+    <form v-if="renaming" class="flex flex-wrap items-center gap-2" data-test="panel-rename-form" @submit.prevent="saveRename" @keydown.esc="renaming = false">
+      <input ref="titleBox" v-model="title" type="text" maxlength="60" class="form-control min-h-11 min-w-0 flex-1 sm:min-h-9" :aria-label="`New title for ${panel.title}`" data-test="panel-title-input" />
+      <BaseButton type="submit" variant="primary" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="panel-title-save">Save</BaseButton>
+      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" @click="renaming = false">Cancel</BaseButton>
+    </form>
+    <p v-if="codeProblem" class="m-0 text-state-error" role="alert">{{ codeProblem }}</p>
+    <ScriptCodeBlock v-else-if="code" :code="code" test-id="panel-widget-code-text" />
     <div v-if="panel.widget" class="flex min-h-12 flex-col items-start gap-2">
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ reads ? WIDGET_NOTE_READS : WIDGET_NOTE }}</p>
       <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :aria-expanded="previewing" data-test="panel-try-widget" @click="previewing = !previewing">{{ previewing ? WIDGET_HIDE : WIDGET_TRY }}</BaseButton>
@@ -121,7 +170,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
       <span v-if="reads" class="text-[length:var(--text-micro)] text-faint">{{ panelEvery(panel.every ?? 60, panel.manual) }}</span>
       <span v-if="fetchedAt" class="text-[length:var(--text-micro)] text-faint" :title="formatAbsoluteTime(fetchedAt)" data-test="panel-updated">· {{ panelUpdated(formatRelativeTime(fetchedAt)) }}</span>
       <span class="flex-1" />
-      <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" :widget="!!panel.widget" :reads="reads" @change="change" @put-on-home="emit('put-on-home')" @select="select" />
+      <PanelSummaryActions :panel-id="panel.id" :title="panel.title" :at-home="atHome" :busy="busy" :widget="!!panel.widget" :reads="reads" :code-shown="!!code || !!codeProblem" @change="change" @put-on-home="emit('put-on-home')" @select="select" />
     </footer>
   </article>
 </template>

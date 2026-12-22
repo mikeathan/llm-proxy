@@ -13,7 +13,7 @@ import { panelCardId } from '../../domain/panels'
 import { reconcile } from '../../domain/dashboard'
 import { KNOWN_CARD_IDS } from '../../components/dashboard/cardRegistry'
 import { HOME_BOARD_ID } from '../../constants/dashboard'
-import { panelCopyTitle, panelDuplicated, panelRefreshed } from '../../constants/panels'
+import { panelCopyTitle, panelDuplicated, panelRenamed, panelRefreshed } from '../../constants/panels'
 import { errorMessage } from '../../utils/errors'
 import type { HttpSource, PanelDef, PanelsAnswer, PanelsFilter, PanelsLayout, PanelTemplate, PanelView } from '../../types/panels'
 
@@ -78,8 +78,9 @@ export function usePanelsPage() {
   const panels = computed(() => answer.value?.panels ?? [])
   const rows = computed(() => sourceRowsOf(sources.value))
   const chips = computed(() => chipsOf(rows.value, panels.value, sources.value))
+  const hasWidgets = computed(() => panels.value.some((p) => p.widget))
   // A chip that is gone (its last panel removed) reads as All.
-  const active = computed<PanelsFilter>(() => (filter.value !== 'all' && chips.value.includes(filter.value) ? filter.value : 'all'))
+  const active = computed<PanelsFilter>(() => (filter.value === 'widgets' ? hasWidgets.value : filter.value !== 'all' && chips.value.includes(filter.value)) ? filter.value : 'all')
   const shownPanels = computed(() => panels.value.filter((p) => matchesPanel(p, sources.value, active.value, query.value)))
   const shownRows = computed(() => rows.value.filter((r) => matchesSourceRow(r, active.value, query.value)))
   const isOnHome = (p: PanelDef) => onHome.value.has(panelCardId(p.id))
@@ -113,12 +114,22 @@ export function usePanelsPage() {
     }
   }
 
+  /** Saves a panel under another name (it asks for the passphrase, as every save of a panel does); its card stays where it is. */
+  async function rename(p: PanelDef, title: string): Promise<boolean> {
+    return changing(p, () => PanelsService.change({ ...p, title }), panelRenamed(title))
+  }
+
   async function remove(p: PanelDef): Promise<void> {
+    await changing(p, () => PanelsService.remove(p.id), `${p.title} is removed`)
+  }
+
+  /** One change of a saved panel, which its notice can undo. */
+  async function changing(p: PanelDef, work: () => Promise<unknown>, done: string): Promise<boolean> {
     busy.value = p.id
     try {
-      await undo.around('panel', p.id, async () => {
+      return await undo.around('panel', p.id, async () => {
         try {
-          await PanelsService.remove(p.id)
+          await work()
           await load()
           refresh.bump(self)
           return true
@@ -126,7 +137,7 @@ export function usePanelsPage() {
           toast.error(errorMessage(e, 'That did not work.'))
           return false
         }
-      }, `${p.title} is removed`)
+      }, done)
     } finally {
       busy.value = ''
     }
@@ -136,5 +147,5 @@ export function usePanelsPage() {
     if (await templates.add(template)) await load()
   }
 
-  return { answer, panels, sources, views, rows, chips, filter, active, query, layout, shownPanels, shownRows, loading, error, busy, offerBusy: templates.busy, load, changedElsewhere, isOnHome, putOnHome, refreshNow, duplicate, remove, addOffer }
+  return { answer, panels, sources, views, rows, chips, filter, active, hasWidgets, query, layout, shownPanels, shownRows, loading, error, busy, offerBusy: templates.busy, load, changedElsewhere, isOnHome, putOnHome, refreshNow, duplicate, rename, remove, addOffer }
 }

@@ -132,6 +132,8 @@ export interface ScriptBuildView {
   /** 1, or 2 once the first script crashed and the model was asked again. */
   try?: number
   elapsed_seconds: number
+  /** How long a finished build is still kept at the most; newer builds can push it out sooner. Absent for a widget draft the server keeps. */
+  expires_in_seconds?: number
   code?: string
   result?: unknown
   /** A ready build's result as its panel would draw it, drawn by the server with the panel's own code. */
@@ -176,6 +178,12 @@ export interface ScriptView {
   saved_at?: string
 }
 
+/** How a saved script stands: its last run, or why it does not run. */
+export type ScriptStanding = 'ok' | 'idle' | 'off' | 'failing' | 'gone'
+
+/** What the Scripts page shows: all of them, those that fail or have nothing to read, those no panel shows, or those switched off. */
+export type ScriptsFilter = 'all' | 'look' | 'unused' | 'off'
+
 /** What a removal took: the scripts, and the panels that showed nothing else. */
 export interface ScriptsRemoved {
   scripts: string[]
@@ -186,6 +194,15 @@ export interface ScriptsAnswer {
   enabled: boolean
   scripts: ScriptView[]
   max: number
+}
+
+/** A build as whoever follows it knows it: whose chat asked for it (both empty for one started on a page) and what to call it. */
+export interface FollowedBuild {
+  id: string
+  conversationId: string
+  workspace: string
+  title: string
+  builds: 'widget' | 'script'
 }
 
 /** A script build the assistant started, as the chat keeps it: which build to follow and what it was asked, whose chat it is, and whether it was added. */
@@ -200,6 +217,8 @@ export interface ScriptDraftCard {
   source: string
   source_kind?: ScriptSourceKind
   read: string
+  /** The saved script this build changes, when the owner started it from that script. */
+  replaces?: string
   /** The exact MCP calls of a build over calls: pressing Add approves them, with the passphrase. */
   calls?: ScriptCall[]
   /** The lists that change those calls; pressing Add approves every value in them too. */
@@ -209,22 +228,10 @@ export interface ScriptDraftCard {
   placed?: boolean
   /** The id the script was saved under, so the card can tell when it was removed and add it back. */
   scriptId?: string
-  /** When the card was offered (ms), so a "Change it" choice made earlier never reaches an older card. */
-  offeredAt?: number
   /** The build replaced a saved script (its id kept) instead of adding a new one, so the card says so after a reload. */
   replaced?: boolean
 }
 
-/** The saved script the owner chose "Change it" on: the build card it leads to preselects replacing it. */
-export interface ScriptTarget {
-  id: string
-  title: string
-  source: string
-  /** When the owner chose it: only a card offered after this can take it. */
-  at: number
-  /** The key of the card that took it; no other card does. */
-  claimedBy?: string
-}
 
 /** An MCP read the assistant drafted, as the chat keeps it: the server and the exact call (tool and arguments) the owner would approve by saving, whose chat it belongs to, and whether it was saved. */
 export interface McpReadDraftCard {

@@ -297,7 +297,7 @@ export interface PanelSourceRow {
 }
 
 /** What the Panels page's chips show: everything, or one category of source. */
-export type PanelsFilter = SourceCategory | 'all'
+export type PanelsFilter = SourceCategory | 'all' | 'widgets'
 
 /** How the Panels page draws the saved panels: compact rows, or each as Home draws it. */
 export type PanelsLayout = 'list' | 'cards'
@@ -603,3 +603,6 @@ export interface BoardDraftCard {
   board: BoardDraft
   added?: boolean
 }
+
+/** What the menu of a saved panel can do, besides putting it on Home. */
+export type PanelMenuAction = 'refresh' | 'rename' | 'duplicate' | 'details' | 'code' | 'remove'

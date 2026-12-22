@@ -2,7 +2,7 @@ import { computed, ref, watch, type Ref } from "vue"
 import type { Router } from "vue-router"
 import type { GlobalRunTick, LaneHolder } from "../../types/assistant"
 import type { AutomationRun } from "../../types/dispatcher"
-import type { NetworkAlertItem, NotificationItem, ReminderAlertItem, RunEndItem, RunEndOutcome, RunNotification } from "../../types/notifications"
+import type { BuildEndItem, NetworkAlertItem, NotificationItem, ReminderAlertItem, RunEndItem, RunEndOutcome, RunNotification } from "../../types/notifications"
 import { summarizeBatch } from "../../utils/notifications/present"
 import { ROUTE_NAMES } from "../../types/routes"
 import { endedRuns, runIdentity } from "../../utils/runs/runTransitions"
@@ -148,6 +148,11 @@ export function createRunNotifications(deps: Deps) {
     show(items)
   }
 
+  /** Script and widget builds that ended while no card showed them. */
+  function publishBuilds(items: BuildEndItem[]) {
+    show(items)
+  }
+
   async function processTick(tick: GlobalRunTick) {
     if (tick.status !== "ok") return
     if (baseline === null) {
@@ -191,7 +196,7 @@ export function createRunNotifications(deps: Deps) {
     notifications.value = []
   }
 
-  return { notifications, unreadCount, publishReminders, publishNetworkAlerts, dismiss, dismissItem, clearShown, clear, stop, settled: () => queue }
+  return { notifications, unreadCount, publishReminders, publishNetworkAlerts, publishBuilds, dismiss, dismissItem, clearShown, clear, stop, settled: () => queue }
 }
 
 type RunNotifications = ReturnType<typeof createRunNotifications>
@@ -202,6 +207,8 @@ function routeShows(router: Router, item: NotificationItem): boolean {
   const route = router.currentRoute.value
   // A network alert is never suppressed: the Network cards do not refresh on their own, so the row is the only notice.
   if (item.kind === "network") return false
+  // A build's card is in its chat, or on the page of Agents, Tools it was started from.
+  if (item.kind === "build") return item.conversationId ? route.name === ROUTE_NAMES.workspaceAssistant && route.params.conversationId === item.conversationId : route.query.section === item.target.query?.section
   if (item.kind === "reminder") return route.name === ROUTE_NAMES.reminders
   if (item.kind === "automation") return route.name === ROUTE_NAMES.automation && route.params.id === item.automationId
   return route.name === ROUTE_NAMES.workspaceAssistant && route.params.ws === item.workspace

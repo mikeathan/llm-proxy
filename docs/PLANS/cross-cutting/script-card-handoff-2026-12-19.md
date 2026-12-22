@@ -122,6 +122,15 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
   3. A widget over about 20 KB cannot be changed on a 16k window: it is refused in words. Changing part of a widget would need the model to answer with edits, which is not designed.
   4. While a background Newsroom call waits for its turn, *check now* queues behind it (`stacks/newsroom`, `withOwnerWaiting`).
 
+## Added 2026-12-22, evening: drafts that are kept, and the Scripts and Panels pages (branch `claude/builder-management-ui`, one pull request)
+
+- **Built:** the widget check reads no comments; widget drafts (ADR-0163); a script changed from its own code; delete for good; the Scripts and Panels pages as compact rows; one build tracker with a notice in the
+  bell; a search and *Build a widget* in *Add card*. As built: SPEC-003 2.146, SPEC-008 2.44. Checks run are in the pull request.
+- **Not run:** a real model against `ChangePromptFor` (`backend/internal/core/scriptsource/prompt.go`) or the quoted line of a refused widget; the examples of `/widget` one by one; Safari.
+- **Left, in order:**
+  1. Owner: review and merge; accept or refuse ADR-0152, 0153, 0155 to 0158, 0161 and 0162. ADR-0163 was accepted on 2026-12-22, on condition that kept widgets can be managed and deleted (they can, on the Panels page).
+  2. After a deploy, with the usual model: change a saved script from its row, and one draft widget from the Panels page. Write what came out in `docs/learnings/mcp.md`.
+
 ## Traps
 
 - The build is forgotten once saved and after 30 minutes; only the shelf keeps a removed script's code.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { computed, onMounted, ref, watch } from "vue"
 import { useRouter } from "vue-router"
 import BaseButton from "../../common/buttons/BaseButton.vue"
 import Icon from "../../icons/Icon.vue"
@@ -8,12 +8,14 @@ import { PanelsService } from "../../../services/agents/panelsService"
 import PanelPieces from "../../panels/PanelPieces.vue"
 import ChoiceValues from "../../panels/ChoiceValues.vue"
 import { SCRIPT_DRAFT_CHOICES } from "../../../constants/panels"
+import DraftNotSaved from "./DraftNotSaved.vue"
 import ScriptCodeBlock from "../../agents/ScriptCodeBlock.vue"
 import ScriptCodeToggle from "../../agents/ScriptCodeToggle.vue"
+import { useBuildWatch } from "../../../composables/agents/useBuildWatch"
+import { buildKeptFor } from "../../../constants/drafts"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HttpError } from "../../../services/httpClient"
-import { markBuilding } from "../../../utils/assistant/buildingSessions"
-import { clearScriptTarget, nameFromRequest, scriptTargetFor } from "../../../utils/assistant/scriptChange"
+import { nameFromRequest } from "../../../utils/assistant/scriptChange"
 import { errorMessage } from "../../../utils/errors"
 import { toAgentsTools, toDashboard } from "../../../router/routes"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
@@ -27,11 +29,7 @@ import type { PanelDef } from "../../../types/panels"
 const props = defineProps<{ card: ScriptDraftCard }>()
 const emit = defineEmits<{ dismiss: []; added: [scriptId: string]; placed: []; replaced: [scriptId: string] }>()
 
-const POLL_MS = 3000
 const router = useRouter()
-const build = ref<ScriptBuildView | null>(null)
-const problem = ref("")
-const gone = ref(false)
 const offeredName = props.card.title || nameFromRequest(props.card.request)
 const title = ref(offeredName)
 const saving = ref(false)
@@ -44,18 +42,19 @@ const open = ref(true)
 const showLog = ref(false)
 const log = ref<{ at: number; text: string }[]>([])
 let lastStep = ""
-let timer: ReturnType<typeof setTimeout> | undefined
-let stopped = false
 
-const state = computed(() => (gone.value ? "gone" : (build.value?.state ?? "waiting")))
 const added = computed(() => addedHere.value || !!props.card.added)
+const { build, state, running, quiet, problem, gone, minutesLeft, cancel } = useBuildWatch(
+  { id: props.card.build, conversationId: props.card.conversationId, workspace: props.card.workspace_id, title: offeredName, builds: "script" },
+  { idle: () => added.value, onView: note, onGone: closeGone },
+)
 const replacedHere = ref(false)
 const replaced = computed(() => replacedHere.value || !!props.card.replaced)
 // What a ready build may do with the owner's saved scripts: be added as a new one, or take the place of one over the same source (its id, switch and
-// name stay, so any panel on it keeps reading it). The owner chooses; "Change it" on the Scripts page only preselects. A full list allows only a replace,
+// name stay, so any panel on it keeps reading it). The owner chooses; a build started from a script on the Scripts page (`replaces`) preselects that one. A full list allows only a replace,
 // so it preselects one (one no panel shows, when there is one) and the card says the list is full and which script the build would replace.
 // A script replaced by another request's is a new thing in an old place: it takes the new name, and a panel that showed only it is drawn again, so
-// neither keeps the old title or the old pieces. "Change it" keeps both, because it is the same script.
+// neither keeps the old title or the old pieces. A change of the script itself keeps both, because it is the same script.
 const saved = ref<ScriptView[]>([])
 const limit = ref(0)
 const target = ref("")
@@ -108,7 +107,6 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 const elapsed = computed(() => clock(Math.max(0, build.value?.elapsed_seconds ?? 0)))
 // What the build is doing now, as the Nth step it has reached. The steps a build takes differ (a model that does not think has no thinking step), so
 // a step is numbered by the order it was reached in, and no total is promised. Sending and loading are one step, and so are testing and rewriting.
-const STUCK_AFTER_SECONDS = 90
 const STEP_GROUP: Record<string, string> = { asking: "start", loading: "start", thinking: "think", writing: "write", testing: "test", fixing: "test" }
 const STEP_TEXT: Record<string, string> = {
   asking: "Sent to the model",
@@ -126,10 +124,8 @@ const stage = computed(() => {
   const at = seenSteps.value.indexOf(group)
   return `Step ${(at < 0 ? seenSteps.value.length + 1 : at + 1)} · ${STEP_TEXT[name]}`
 })
-const quiet = computed(() => state.value === "building" && (build.value?.idle_seconds ?? 0) >= STUCK_AFTER_SECONDS)
 const resultText = computed(() => (build.value?.result === undefined ? "" : JSON.stringify(build.value.result, null, 2)))
-const running = computed(() => state.value === "waiting" || state.value === "building")
-// When the build is ready the saved scripts are read once, to offer what it can replace; a preselected target (from "Change it") is used only if it is still there.
+// When the build is ready the saved scripts are read once, to offer what it can replace; a preselected target is used only if it is still there.
 async function loadTargets() {
   try {
     const answer = await ScriptsService.list()
@@ -139,14 +135,11 @@ async function loadTargets() {
     saved.value = []
   }
   savedPanels.value = candidates.value.length ? ((await readPanels()) ?? []) : []
-  const wanted = scriptTargetFor(props.card.source, props.card.offeredAt, props.card.key)
-  if (wanted && candidates.value.some((x) => x.id === wanted.id)) target.value = changing.value = wanted.id
+  const wanted = props.card.replaces
+  if (wanted && candidates.value.some((x) => x.id === wanted)) target.value = changing.value = wanted
   else if (full.value && candidates.value.length) target.value = candidates.value[0]!.id
 }
 watch(state, (now) => { if (now === "ready" && !added.value) void loadTargets() }, { immediate: true })
-
-// The session list says "Building" for this conversation for as long as the build runs (it outlives the turn that started it).
-watch(() => running.value && !added.value, (on) => markBuilding(props.card.conversationId, on), { immediate: true })
 
 // One line in the log for each change of step (and for each second try), stamped with how long the build had run.
 function note(view: ScriptBuildView) {
@@ -181,22 +174,6 @@ async function savedFromThisBuild(): Promise<{ id: string; onDashboard: boolean 
   } catch {
     return null
   }
-}
-
-async function poll() {
-  if (stopped || added.value) return
-  try {
-    build.value = await ScriptsService.build(props.card.build)
-    problem.value = ""
-    note(build.value)
-  } catch (e) {
-    if (e instanceof HttpError && e.status === 404) {
-      await closeGone()
-      return
-    }
-    problem.value = errorMessage(e, "The build could not be read just now.")
-  }
-  if (!stopped && (running.value || problem.value)) timer = setTimeout(poll, POLL_MS)
 }
 
 // A build the core no longer holds was saved from this card or another tab if a saved script holds its request. Only a replace sets a target, so a saved
@@ -243,22 +220,7 @@ async function checkStillSaved() {
 
 onMounted(() => {
   if (added.value) void checkStillSaved()
-  else void poll()
 })
-onBeforeUnmount(() => {
-  stopped = true
-  clearTimeout(timer)
-})
-
-async function cancel() {
-  try {
-    await ScriptsService.cancel(props.card.build)
-    clearTimeout(timer)
-    await poll()
-  } catch (e) {
-    problem.value = errorMessage(e, "The build was not stopped.")
-  }
-}
 
 async function addAgain() {
   saving.value = true
@@ -332,7 +294,6 @@ async function replace(force = false) {
     const done = overCalls.value
       ? await ScriptsService.saveWithCalls({ build: props.card.build, title: name, ...change })
       : await ScriptsService.save({ build: props.card.build, title: name, source: props.card.source, read: props.card.read, ...change })
-    clearScriptTarget()
     replacedHere.value = true
     addedHere.value = true
     scriptId.value = done.id
@@ -484,6 +445,7 @@ async function add() {
       <p v-else class="m-0 text-[length:var(--text-small)] text-muted">Saves the script and puts a panel for it on your Home dashboard.</p>
       <p v-if="blankPanels" class="m-0 text-state-error" role="alert" data-test="script-draft-blank">These panels would show nothing from the new script: {{ blankPanels }}. {{ ownPanels.length ? "Replace it and draw its panel again" : "Replace anyway" }}{{ full ? "." : ", or add it as a new script." }}</p>
       <p v-if="problem" class="m-0 text-state-error" role="alert" data-test="script-draft-error">{{ problem }}</p>
+      <DraftNotSaved :kept="minutesLeft ? buildKeptFor(minutesLeft) : ''" />
       <div class="flex flex-wrap gap-2">
         <BaseButton v-if="blankPanels" variant="danger" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="script-draft-force" @click="replace(true)">{{ ownPanels.length ? "Replace and draw the panel again" : "Replace anyway" }}</BaseButton>
         <BaseButton variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving || (!isChange && !title.trim()) || (!target && full)" data-test="script-draft-add" @click="add">{{ saving ? (target ? "Replacing…" : "Adding…") : target ? "Replace the script" : "Add to dashboard" }}</BaseButton>

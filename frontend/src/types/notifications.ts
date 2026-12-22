@@ -96,6 +96,19 @@ export interface NetworkAlertItem {
   destination: Destination
 }
 
+/** A script or widget build that ended while no card showed it. */
+export interface BuildEndItem {
+  id: string
+  kind: 'build'
+  builds: 'widget' | 'script'
+  title: string
+  outcome: 'ready' | 'failed'
+  /** The chat that asked for it; absent for one started on a page. */
+  conversationId?: string
+  target: RouteLocationNamedRaw
+  destination: Destination
+}
+
 export type NotificationTone = 'success' | 'warning' | 'error' | 'muted'
 
 /** One bell entry in words (utils/notifications/present.ts). */
@@ -110,8 +123,8 @@ export interface NotificationRow {
   fix?: { label: string; target: RouteLocationNamedRaw }
 }
 
-/** Everything the bell lists: a run that ended, a reminder that fired, or a Network alert. */
-export type NotificationItem = RunEndItem | ReminderAlertItem | NetworkAlertItem
+/** Everything the bell lists: a run that ended, a reminder that fired, a Network alert, or a build that ended. */
+export type NotificationItem = RunEndItem | ReminderAlertItem | NetworkAlertItem | BuildEndItem
 
 /** Items that arrived in the same poll tick, shown as one notification. */
 export interface RunNotification {

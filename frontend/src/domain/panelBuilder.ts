@@ -35,14 +35,13 @@ export function sourceRowsOf(sources: readonly HttpSource[]): PanelSourceRow[] {
     .sort((a, b) => byCategory(a.category, b.category) || a.name.localeCompare(b.name))
 }
 
-/** The categories of the sources a panel reads, in the fixed order; a piece of a tool that is not a source is Other. */
+/** The categories of the sources a panel reads, in the fixed order; a piece of a tool that is not a source is Other. A widget with no readings has none: it has its own chip. */
 export function categoriesOfPanel(panel: PanelDef, sources: readonly HttpSource[]): SourceCategory[] {
   const found = new Set<SourceCategory>()
   for (const p of panel.pieces) {
     const source = sources.find((s) => s.name === sourceOfTool(p.tool))
     found.add(source ? categoryOf(source) : 'other')
   }
-  if (panel.widget) found.add('other')
   return CATEGORY_ORDER.filter((c) => found.has(c))
 }
 
@@ -56,7 +55,7 @@ const has = (text: string, query: string) => text.toLowerCase().includes(query)
 
 /** Whether a panel shows under a chip and a search: by its category, then by its title or what it reads. */
 export function matchesPanel(panel: PanelDef, sources: readonly HttpSource[], filter: PanelsFilter, query: string): boolean {
-  if (filter !== 'all' && !categoriesOfPanel(panel, sources).includes(filter)) return false
+  if (filter === 'widgets' ? !panel.widget : filter !== 'all' && !categoriesOfPanel(panel, sources).includes(filter)) return false
   const q = query.trim().toLowerCase()
   return !q || has(panel.title, q) || originsOf(panel).some((o) => has(o.label, q))
 }

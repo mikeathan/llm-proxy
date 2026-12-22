@@ -452,6 +452,8 @@ type scriptCard struct {
 	// put in them, approved with them.
 	Calls   []scriptCall    `json:"calls,omitempty"`
 	Choices []panels.Choice `json:"choices,omitempty"`
+	// Replaces is the id of the saved script this build changes, set only when the owner started it from that script (scripts_change.go).
+	Replaces string `json:"replaces,omitempty"`
 }
 
 type scriptDraft struct {
@@ -653,6 +655,7 @@ func (s *Stack) scriptRoutes() map[string]scriptRoute {
 		http.MethodPost + " " + RouteScriptsUpdate:      s.scriptsUpdate,
 		http.MethodPost + " " + RouteScriptsRestore:     s.scriptsRestore,
 		http.MethodPost + " " + RouteScriptsPanel:       s.scriptsPanel,
+		http.MethodPost + " " + RouteScriptsChange:      s.scriptsChange,
 	}
 }
 
@@ -694,7 +697,7 @@ func (s *Stack) scriptsBuild(ctx context.Context, t *toolsState, req stacksdk.Re
 	if err != nil || id == "" {
 		return failure(http.StatusBadRequest, "the id of the build is required")
 	}
-	b, err := t.host.Script.Build(ctx, id)
+	b, err := s.build(ctx, t, id)
 	if err != nil {
 		if stacksdk.CodeOf(err) == stacksdk.CodeNotFound {
 			return failure(http.StatusNotFound, noBuild)

@@ -20,14 +20,16 @@ import (
 
 // fakeScript is the core's Script port with the build and the run decided by the test.
 type fakeScript struct {
-	mu       sync.Mutex
-	started  []stacksdk.ScriptBuildRequest
-	ran      []stacksdk.ScriptRequest
-	taken    []string
-	runErr   error
-	output   string
-	buildErr error
-	draft    stacksdk.ScriptDraft
+	mu      sync.Mutex
+	started []stacksdk.ScriptBuildRequest
+	ran     []stacksdk.ScriptRequest
+	taken   []string
+	// cancelled is every build that was asked to stop.
+	cancelled []string
+	runErr    error
+	output    string
+	buildErr  error
+	draft     stacksdk.ScriptDraft
 	// view, when set, is what Build answers for "b1"; otherwise the build is still running.
 	view *stacksdk.ScriptBuild
 	// viewErr, when set, is what Build answers instead.
@@ -70,6 +72,9 @@ func (f *fakeScript) Build(_ context.Context, id string) (stacksdk.ScriptBuild, 
 }
 
 func (f *fakeScript) CancelBuild(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cancelled = append(f.cancelled, id)
 	if id != "b1" {
 		return stacksdk.Errorf(stacksdk.CodeNotFound, "no build")
 	}
