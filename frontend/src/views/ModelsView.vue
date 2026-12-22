@@ -33,17 +33,20 @@ import ProviderPane from "../components/models/ProviderPane.vue"
 import ModelEngineSettings from "../components/models/ModelEngineSettings.vue"
 import ModelRoutingSettings from "../components/models/ModelRoutingSettings.vue"
 import ModelDiscoveredFiles from "../components/models/ModelDiscoveredFiles.vue"
+import FindModels from "../components/models/find/FindModels.vue"
+import ModelDownloads from "../components/models/find/ModelDownloads.vue"
 
 // Models: the one place for everything about models (Constitution III.8 as amended 2026-11-26; ADR-0090, ADR-0091).
 // The Models tab is a rail of providers beside a pane: All models (cards or a list, edited in a side panel), This computer (the local models and the
 // files found on disk), or one cloud provider (its keys and, under each key, its models). On a phone the rail is a screen of its own that a
 // Providers row opens. Then the local engine and routing. What is read about them (the running model, calls, speed) is on the dashboard's
 // LLM and host tab, as for a stack (ADR-0089).
+// Find models searches Hugging Face and downloads into the model folder.
 // Keys and models save at once through their own APIs; the Engine, Routing and Vertex AI fields edit the shared configuration draft,
 // saved with the row under them.
 
 type PageTab = "models" | ModelsTab
-const TAB_LABELS: Record<PageTab, string> = { models: "Models", engine: "Engine", routing: "Routing" }
+const TAB_LABELS: Record<PageTab, string> = { models: "Models", find: "Find models", engine: "Engine", routing: "Routing" }
 const LOCAL: ProviderType = "local"
 const REMOVE_ALL_PROMPT = (label: string) => ({
   title: `Remove all ${label} models?`,
@@ -63,7 +66,7 @@ const REMOVE_KEYS_PROMPT = (label: string) => ({
 
 const route = useRoute()
 const { isMobile } = useResponsiveLayout()
-// The tab segment is Engine, Routing, or "providers" (part of the Models tab, followed by one provider).
+// The tab segment is Find models, Engine, Routing, or "providers" (part of the Models tab, followed by one provider).
 const tab = computed<PageTab>(() => {
   const t = route.params.tab
   return typeof t === "string" && (MODELS_TABS as readonly string[]).includes(t) ? (t as ModelsTab) : "models"
@@ -160,7 +163,7 @@ onUnmounted(discardChanges)
   <div class="flex flex-col gap-4">
     <PageHeader title="Models">
       <template #actions>
-        <BaseButton variant="primary" icon="plus" :disabled="headAddDisabled" @click="addFromHead">Add a model</BaseButton>
+        <BaseButton v-if="tab !== 'find'" variant="primary" icon="plus" :disabled="headAddDisabled" @click="addFromHead">Add a model</BaseButton>
       </template>
     </PageHeader>
     <StackTabs label="Models" :tabs="tabs" :active="tab" />
@@ -204,10 +207,11 @@ onUnmounted(discardChanges)
           </RouterLink>
 
           <template v-if="selected === 'all'">
-            <EmptyState v-if="!models.length" title="No models yet" body="Add a GGUF file from the model directory, or connect a provider and add one of its models.">
+            <EmptyState v-if="!models.length" title="No models yet" body="Download a model, add a GGUF file you already have, or connect a provider and add one of its models.">
               <template #action>
                 <div class="flex flex-wrap gap-2">
                   <BaseButton variant="primary" icon="plus" @click="addModel()">Add a local model</BaseButton>
+                  <RouterLink :to="toModels('find')" class="inline-flex min-h-8 items-center text-accent-info-text hover:underline">Find one to download</RouterLink>
                   <RouterLink :to="toModelsProvider()" class="inline-flex min-h-8 items-center text-accent-info-text hover:underline">Connect a provider</RouterLink>
                 </div>
               </template>
@@ -225,8 +229,13 @@ onUnmounted(discardChanges)
           </template>
 
           <section v-else-if="selected === LOCAL" data-test="provider-pane" class="flex min-w-0 flex-col gap-4">
-            <EmptyState v-if="!localModels.length" title="No local model yet" body="Add a GGUF file found in the model directory below, or add one by its file name.">
-              <template #action><BaseButton variant="primary" icon="plus" @click="addModel()">Add a local model</BaseButton></template>
+            <EmptyState v-if="!localModels.length" title="No local model yet" body="Find one to download, or add a GGUF file from the model directory below.">
+              <template #action>
+                <div class="flex flex-wrap gap-2">
+                  <BaseButton variant="primary" icon="plus" @click="addModel()">Add a local model</BaseButton>
+                  <RouterLink :to="toModels('find')" class="inline-flex min-h-8 items-center text-accent-info-text hover:underline">Find one to download</RouterLink>
+                </div>
+              </template>
             </EmptyState>
             <ModelsCatalog
               v-else
@@ -239,9 +248,10 @@ onUnmounted(discardChanges)
               @start="startModel"
               @stop="stopModel"
             />
+            <ModelDownloads :models="models" @add="editor = { kind: 'file', file: $event }" />
             <ModelDiscoveredFiles :files="availableModels" :models="models" @add="editor = { kind: 'file', file: $event }" @rescan="refresh" />
             <p class="m-0 text-[length:var(--text-small)] text-muted">
-              The model folder, the llama-server and its arguments are on the
+              <RouterLink :to="toModels('find')" class="text-accent-info-text hover:underline">Find models</RouterLink> downloads new ones into the model folder. The folder, the llama-server and its arguments are on the
               <RouterLink :to="toModels('engine')" class="text-accent-info-text hover:underline">Engine tab</RouterLink>.
             </p>
           </section>
@@ -272,6 +282,8 @@ onUnmounted(discardChanges)
           <SettingsActions v-if="showSave && !configLoading && !configError" :dirty="isDirty" :saving="isSaving" :error="saveError" save-label="Save model settings" @save="save" @discard="discard" />
         </div>
       </div>
+
+      <FindModels v-else-if="tab === 'find'" :models="models" @add="editor = { kind: 'file', file: $event }" />
 
       <ErrorState v-else-if="configError && !configLoading" title="Could not load the model settings" :cause="configError" next="Check that the server is running and settings.yml is readable, then retry.">
         <template #action><BaseButton variant="secondary" icon="refresh" @click="fetchConfig">Retry</BaseButton></template>

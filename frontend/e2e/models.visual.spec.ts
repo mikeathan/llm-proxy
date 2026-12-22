@@ -35,9 +35,9 @@ const STATE = {
 }
 const KEYS: Record<string, unknown[]> = { nvidia: [{ id: 'a', name: 'team', key: '••••4f1a' }], openrouter: [{ id: 'b', name: 'personal', key: '••••9c07' }] }
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, answers: Record<string, unknown> = {}) {
   await page.clock.setFixedTime(NOW)
-  await mockAdminApi(page, { config: CONFIG, answers: { '/state': STATE, '/runtime/processes': { processes: [] }, '/providers/manifests': [] } })
+  await mockAdminApi(page, { config: CONFIG, answers: { '/state': STATE, '/runtime/processes': { processes: [] }, '/providers/manifests': [], '/modelhub/downloads': { downloads: [] }, ...answers } })
   await page.route('**/admin/api/secrets/keys**', (route) => route.fulfill({ json: KEYS[new URL(route.request().url()).searchParams.get('provider') ?? ''] ?? [] }))
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto(path)
@@ -113,6 +113,75 @@ test('This computer: the local models and the files not added yet', async ({ pag
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'models-this-computer', true)
   await expect(page).toHaveScreenshot('models-this-computer.png', { fullPage: true })
+})
+
+// Find models: Hugging Face's answers are samples here; no test asks the real site.
+const HUB_MODEL = { id: 'unsloth/Qwen3-8B-GGUF', downloads: 184_200, likes: 512, updated_at: '2026-11-20T09:00:00Z', parameters: 8_190_735_360, architecture: 'qwen3', context_length: 40960, task: 'text-generation', license: 'apache-2.0', url: 'https://huggingface.co/unsloth/Qwen3-8B-GGUF' }
+const hubFile = (label: string, gb: number, extra: Record<string, unknown>) => ({ id: `Qwen3-8B-${label}.gguf`, label, files: [{ path: `Qwen3-8B-${label}.gguf`, size_bytes: gb * 1e9 }], size_bytes: gb * 1e9, ...extra })
+const hubDownload = (extra: Record<string, unknown>) => ({ id: 'd1', repo: HUB_MODEL.id, label: 'Q4_K_M', state: 'running', path: `/srv/models/${HUB_MODEL.id}/Qwen3-8B-Q4_K_M.gguf`, size_bytes: 5.03e9, held_bytes: 2.1e9, bytes_per_second: 41e6, added_at: '2026-11-26T08:59:00Z', ...extra })
+const hubAnswers = (folder: Record<string, unknown>, downloads: unknown[]) => ({
+  '/modelhub': { folder: { path: '/srv/models', state: 'ready', free_bytes: 412e9, ...folder }, memory: { gpu_bytes: 17e9, shared_bytes: 44e9 }, account: 'llm-proxy' },
+  '/modelhub/account': { connected: false },
+  '/modelhub/search': { models: [
+    HUB_MODEL,
+    { ...HUB_MODEL, id: 'bartowski/Meta-Llama-3.1-70B-Instruct-GGUF', downloads: 96_400, parameters: 70_553_706_560, context_length: 131072, updated_at: '2026-08-02T09:00:00Z' },
+    { ...HUB_MODEL, id: 'google/gemma-4-12b-it-qat-q4_0-gguf', downloads: 71_000, parameters: 12_187_325_040, context_length: 131072, gated: true, updated_at: '2026-11-25T09:00:00Z' },
+    { ...HUB_MODEL, id: 'city96/FLUX.1-dev-gguf', downloads: 52_300, parameters: undefined, context_length: undefined, task: 'text-to-image', updated_at: '2026-03-11T09:00:00Z' },
+  ] },
+  '/modelhub/model': { ...HUB_MODEL, revision: 'abc', access: 'open', choices: [
+    hubFile('Q2_K', 3.28, { quality: 'low', fit: 'gpu' }),
+    hubFile('Q3_K_M', 4.12, { quality: 'fair', fit: 'gpu' }),
+    hubFile('Q4_K_M', 5.03, { quality: 'good', fit: 'gpu', recommended: true }),
+    hubFile('Q8_0', 8.71, { quality: 'high', fit: 'gpu', downloaded: true }),
+    hubFile('BF16', 16.4, { quality: 'full', fit: 'shared' }),
+    hubFile('F32', 52.8, { quality: 'full', fit: 'too_big' }),
+    hubFile('mmproj-F16', 1.2, { helper: true }),
+  ] },
+  '/modelhub/downloads': { downloads },
+})
+
+test('Find models: search results, with downloads on their way', async ({ page }, info) => {
+  await open(page, 'models/find', hubAnswers({}, [
+    hubDownload({}),
+    hubDownload({ id: 'd2', label: 'Q8_0', state: 'done', held_bytes: 8.71e9, size_bytes: 8.71e9, path: `/srv/models/${HUB_MODEL.id}/Qwen3-8B-Q8_0.gguf` }),
+    hubDownload({ id: 'd3', repo: 'bartowski/Meta-Llama-3.1-70B-Instruct-GGUF', state: 'failed', reason: 'Hugging Face stopped answering. Resume goes on from here.', held_bytes: 11e9, size_bytes: 42.5e9, bytes_per_second: undefined }),
+  ]))
+  await expect(page.locator('[data-test="hub-results"] li')).toHaveCount(4)
+  await expect(page.locator('[data-test="model-downloads"] li')).toHaveCount(3)
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'models-find', true)
+  await expect(page).toHaveScreenshot('models-find.png', { fullPage: true })
+})
+
+test('Find models: one model, its files and the suggested one', async ({ page }, info) => {
+  await open(page, 'models/find', hubAnswers({}, []))
+  await page.locator(`[data-model="${HUB_MODEL.id}"]`).click()
+  const panel = page.getByRole('dialog', { name: 'Qwen3-8B' })
+  await expect(panel.locator('[data-choice="Qwen3-8B-Q4_K_M.gguf"]')).toContainText('Suggested')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'models-find-model')
+  await expect(page).toHaveScreenshot('models-find-model.png')
+  await page.goBack()
+  await expect(panel).toBeHidden()
+})
+
+test('Find models: a model that needs an account asks for a token in place', async ({ page }, info) => {
+  const answers = hubAnswers({}, [])
+  await open(page, `models/find?model=${encodeURIComponent('google/gemma-4-12b-it-qat-q4_0-gguf')}`, {
+    ...answers, '/modelhub/model': { ...answers['/modelhub/model'], id: 'google/gemma-4-12b-it-qat-q4_0-gguf', gated: true, access: 'sign_in' },
+  })
+  await expect(page.locator('[data-test="hub-account"]')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'models-find-account')
+  await expect(page).toHaveScreenshot('models-find-account.png')
+})
+
+test('Find models: a folder the service cannot write to says how to allow it', async ({ page }, info) => {
+  await open(page, 'models/find', hubAnswers({ state: 'denied' }, []))
+  await expect(page.locator('[data-test="folder-problem"]')).toContainText('sudo ./setup.sh access')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'models-find-denied')
+  await expect(page).toHaveScreenshot('models-find-denied.png')
 })
 
 // The page is read first: Save and Discard show only once something changed (audit 2026-12-09, U2: one quiet save model).

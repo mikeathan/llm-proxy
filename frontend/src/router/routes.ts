@@ -140,6 +140,12 @@ export const toReminders = (tab?: RemindersTab, goal?: string): RouteLocationNam
 /** The Models page: every model and provider (the page without a tab), Engine or Routing. */
 export const toModels = (tab?: ModelsTab): RouteLocationNamedRaw => ({ name: ROUTE_NAMES.models, params: tab ? { tab } : {} })
 
+/** Find models with the words searched for and the open model ("owner/name") in the query; empty ones are omitted. */
+export const toFindModels = (query: { q?: string; model?: string } = {}): RouteLocationNamedRaw => ({
+  ...toModels('find'),
+  query: Object.fromEntries(Object.entries(query).filter(([, v]) => v)),
+})
+
 /** The Models page on one provider ("local" is This computer); without one, the list of providers (a screen of its own on a phone). */
 export const toModelsProvider = (provider?: string): RouteLocationNamedRaw => ({
   name: ROUTE_NAMES.models,

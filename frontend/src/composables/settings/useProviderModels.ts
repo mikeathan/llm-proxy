@@ -268,7 +268,8 @@ export function useProviderModels(
   function addDiscoveredModel(m: AvailableModel) {
     if (alreadyConfiguredFilenames.value.has(m.filename)) return
     isAddingNew.value = true
-    const name = m.metadata?.name || m.name
+    // Two sizes of one model carry the same name inside, so the second gets a name of its own.
+    const name = uniqueModelName(m.metadata?.name || m.name, 'local', props.models)
     modelForm.value = createEmptyModelForm('local', props.models, agentDefaults.value)
     modelForm.value.name = name
     modelForm.value.filename = m.filename

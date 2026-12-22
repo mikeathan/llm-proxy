@@ -88,7 +88,7 @@ export type NetworkSettingsGroup = (typeof NETWORK_SETTINGS_GROUPS)[number]
 // The tabs of the Models page, addressable at /models/:tab. The models and their providers are the page without a tab; a provider is at
 // /models/providers/:provider (ADR-0091). Everything about models is set up here (Constitution III.8 as amended 2026-11-26); what is read
 // about them (the running model, calls, speed) is on the dashboard.
-export const MODELS_TABS = ['engine', 'routing'] as const
+export const MODELS_TABS = ['find', 'engine', 'routing'] as const
 export type ModelsTab = (typeof MODELS_TABS)[number]
 /** The address segment of the provider list and, after it, one provider; it is part of the Models tab, not a tab of its own. */
 export const MODELS_PROVIDERS_SEGMENT = 'providers'
