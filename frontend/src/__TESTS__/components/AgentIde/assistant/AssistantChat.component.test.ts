@@ -299,7 +299,7 @@ describe('AssistantChat', () => {
     expect(a.sendMessage).toHaveBeenLastCalledWith('ws', sentence, { model: '', profile: '' })
   })
 
-  // "Change it" on a saved script leaves a message for the workspace's chat. The workspace view is kept alive, so the chat is usually already mounted.
+  // The card of a drafted MCP read leaves a message for the workspace's chat. The workspace view is kept alive, so the chat is usually already mounted.
   it('puts a message left by another page in the box of a chat that is already open, after what is typed, and sends it with its tool', async () => {
     const { w } = mountChat()
     await flushPromises()

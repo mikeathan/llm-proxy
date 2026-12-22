@@ -393,7 +393,7 @@ const confirmDelete = (title: string, message: string) =>
     pickedTool = null;
     return picked && sent.includes(picked.text) ? picked.tool : undefined;
   };
-  // A message another page left for this chat ("Change it" on a saved script) goes in the box like a picked capability line: after any draft already
+  // A message another page left for this chat (the card of a drafted MCP read) goes in the box like a picked capability line: after any draft already
   // there, with its tool named for the one send, and never sent by itself. The chat may already be mounted (the workspace view is kept alive).
   watch(() => stagedDrafts.value[props.workspaceId], () => {
     const staged = takeStaged(props.workspaceId);
