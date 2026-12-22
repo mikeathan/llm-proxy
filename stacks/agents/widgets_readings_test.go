@@ -53,6 +53,29 @@ func TestProposeWidget_TellsTheBuilderNamesAndShapesNeverAValue(t *testing.T) {
 	}
 }
 
+// The first example the capability panel shows is a gauge of this computer's memory and CPU use, and it needs nothing connected.
+func TestProposeWidget_DrawsThisComputerWithNothingConnected(t *testing.T) {
+	host, fs := newMCPHost().host(), &fakeScript{}
+	host.Script, host.Machine = fs, &fakeMachine{view: diskView(84)}
+	s := New()
+	if err := s.Start(t.Context(), host); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Stop(context.Background()) })
+	reading := func(title, path string) string {
+		return `{"kind":"number","title":"` + title + `","tool":"machine","path":"` + path + `","unit":"%"}`
+	}
+	gauge := reading("Memory", "memory_percent") + "," + reading("CPU", "cpu_percent")
+	res, card := proposeWidgetWith(t, s, `{"title":"Live gauge","request":"a round gauge","readings":[`+gauge+`]}`)
+	if res.IsError || len(card.Readings) != 2 || len(fs.started) != 1 || len(fs.started[0].Readings) != 2 {
+		t.Fatalf("%+v %+v", res, card)
+	}
+	// This computer's home is on the system disk, so there is no second disk to draw: the model is told, and nothing is built.
+	if res, _ := proposeWidgetWith(t, s, `{"title":"Disks","request":"a bar","readings":[`+reading("Home", "disks.home.used_percent")+`]}`); !res.IsError || !res.Corrective || len(fs.started) != 1 {
+		t.Errorf("a disk that is not there: %+v", res)
+	}
+}
+
 func TestProposeWidget_RefusesReadingsAPanelCouldNotHave(t *testing.T) {
 	s, _, fs := startedWithScript(t)
 	for name, c := range map[string]struct{ reading, want string }{

@@ -185,7 +185,7 @@ const (
 	widgetReadsNothing = "It has no live or saved data."
 	widgetReads        = "To draw the owner's live values (a gauge, a dial, a diagram), list them in readings; it gets those and no others. For plain numbers, lists and charts use propose_panel."
 	// widgetReadsMachine names the one read the chat has no tool of its own for, so the model cannot learn its paths by calling it (ADR-0118).
-	widgetReadsMachine = ` This computer: tool "machine", number paths cpu_percent, memory_percent, disks.system.used_percent, disks.home.used_percent; no call first.`
+	widgetReadsMachine = ` This computer: tool "machine", number paths cpu_percent, memory_percent, disks.system.used_percent, disks.home.used_percent (only if home is its own disk); no call first.`
 )
 
 const widgetReadingsSchema = `"readings":{"type":"array","maxItems":8,"items":{"type":"object","required":["kind","title","tool"]},"description":"values it is given: pieces as in propose_panel (kind, title, tool, args, path, ...), each with its own title. ` +

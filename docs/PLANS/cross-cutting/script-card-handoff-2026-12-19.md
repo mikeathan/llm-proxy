@@ -91,10 +91,12 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
     `postMessage` only (the admin CSP's `script-src 'self'` blocks a `srcdoc` frame), an I.5 review and its own ADR. Riskiest; hold until (a) has run for a while.
   - **Also open, smaller:** "Recently removed" shows a script's id, not its title; the movies read's units look swapped; deploy and the root sandbox checks (items 0 to 2 above).
 
-## Added 2026-12-22: the Scripts tab and widgets (branch `feature/scripts-page-and-widgets`, one pull request)
+## Added 2026-12-22: the Scripts tab, widgets and the capability panel (branch `feature/scripts-page-and-widgets`, pushed, one pull request: #509, not merged)
 
 - **Built:** scripts newest first with select, select all, remove several and one Undo; widgets (ADR-0159). Unit, `-race` (`stacks/agents`, `scriptbuild`, `stackport`, `transport/http`), complexity, harness and browser specs were run.
   The frame was also run once from the real binary, signed in, on a throwaway data folder, with a widget put there by hand.
+  Also built: widgets with readings (ADR-0160), the owner's choice to allow one widget its readings in Firefox (`WidgetAllow.vue`, `POST /admin/api/widgets/allow`), and the capability panel that opens on examples
+  (ADR-0101 amendment, `capabilities/ideas.go`, `CapabilitySheet.vue`). The full visual suite has one failure, `activity.visual.spec.ts` on mobile, which also fails on a clean `main`.
 - **Not run:** a widget built by a real model (how good the code is on the local models is unmeasured); Safari; 3D (WebGL) in Firefox; the browser specs in Firefox (there the real binary was run by script: the check, allowing a widget, its readings, Stop, and presses on links); `scripts/check-sandbox-under-unit.sh` (needs root; the script runner itself did not change).
 - **Left, in order:**
   1. Owner: accept or change ADR-0159 (saving a widget without readings is an ordinary write; `Kind` and `Previous` on the SDK's build request; `frame-src 'self'`).

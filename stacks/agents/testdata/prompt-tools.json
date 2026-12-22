@@ -643,7 +643,7 @@
     "name": "propose_widget",
     "title": "Build a widget",
     "source": "panels",
-    "description": "Build an interactive widget for the owner's dashboard: a calculator, converter, timer, game, drawing, diagram or 3D scene. Give the request in plain words; never write code: the core builds it in a few minutes and the owner tries it and adds it from a card. A widget has no internet. To draw the owner's live values (a gauge, a dial, a diagram), list them in readings; it gets those and no others. For plain numbers, lists and charts use propose_panel. This computer: tool \"machine\", number paths cpu_percent, memory_percent, disks.system.used_percent, disks.home.used_percent; no call first.",
+    "description": "Build an interactive widget for the owner's dashboard: a calculator, converter, timer, game, drawing, diagram or 3D scene. Give the request in plain words; never write code: the core builds it in a few minutes and the owner tries it and adds it from a card. A widget has no internet. To draw the owner's live values (a gauge, a dial, a diagram), list them in readings; it gets those and no others. For plain numbers, lists and charts use propose_panel. This computer: tool \"machine\", number paths cpu_percent, memory_percent, disks.system.used_percent, disks.home.used_percent (only if home is its own disk); no call first.",
     "schema": {
       "type": "object",
       "required": [
