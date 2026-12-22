@@ -83,6 +83,15 @@ func RenamePromptFor(request, hint, shape, code, problem string) (system, user s
 	return SystemPrompt, b.String()
 }
 
+// ChangePromptFor is BuildPromptFor for a saved script the owner wants changed: the builder is shown the script as it is, so what was right stays right,
+// and is told to keep its keys, since saved panels read its answer by them.
+func ChangePromptFor(request, hint, shape, previous string) (system, user string) {
+	_, first := BuildPromptFor(request, hint, shape)
+	return SystemPrompt, fmt.Sprintf("%s\nThis is the script now. It already does what the request said before the change:\n```python\n%s\n```\n\n"+
+		"Change only what the change asks. Keep every key it prints, spelled as it is, unless the change says otherwise. Write the whole script, in one fenced code block, and nothing after it.",
+		first, strings.TrimRight(previous, "\n"))
+}
+
 // BuildPrompt returns the system and user messages for a request over data of the given shape. No value of the data is in either.
 func BuildPrompt(request, shape string) (system, user string) {
 	return BuildPromptFor(request, "", shape)

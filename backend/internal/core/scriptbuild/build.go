@@ -224,14 +224,16 @@ type View struct {
 	Request string `json:"request"`
 	// Stage, Chars, IdleSeconds and Try say what a running build is doing: its stage, how many characters the model has written in it (thinking, then
 	// answer), how long since anything changed, and which script it is on (1, or 2 after a crash on the real data).
-	Stage          Stage              `json:"stage,omitempty"`
-	Chars          int                `json:"chars,omitempty"`
-	IdleSeconds    int                `json:"idle_seconds,omitempty"`
-	Try            int                `json:"try,omitempty"`
-	ElapsedSeconds int                `json:"elapsed_seconds"`
-	Code           string             `json:"code,omitempty"`
-	Result         json.RawMessage    `json:"result,omitempty"`
-	Paths          scriptsource.Paths `json:"paths,omitempty"`
+	Stage          Stage `json:"stage,omitempty"`
+	Chars          int   `json:"chars,omitempty"`
+	IdleSeconds    int   `json:"idle_seconds,omitempty"`
+	Try            int   `json:"try,omitempty"`
+	ElapsedSeconds int   `json:"elapsed_seconds"`
+	// ExpiresInSeconds is how long a finished build is still kept at the most; newer builds can push it out sooner.
+	ExpiresInSeconds int                `json:"expires_in_seconds,omitempty"`
+	Code             string             `json:"code,omitempty"`
+	Result           json.RawMessage    `json:"result,omitempty"`
+	Paths            scriptsource.Paths `json:"paths,omitempty"`
 }
 
 // Taken is a ready build handed to a save.
@@ -256,7 +258,7 @@ type build struct {
 	model string
 	// fields are the values the script is built to read, which a passing first dry run is checked against.
 	fields []Field
-	// previous is the code of the widget being changed, "" for a new one and for a script.
+	// previous is the code being changed, "" for a new widget or script.
 	previous string
 	// readings are the values a widget will be given, by name and shape.
 	readings []widgetsource.Reading
@@ -302,7 +304,7 @@ func (s *Service) Start(request string, input json.RawMessage) (string, error) {
 type Request struct {
 	// Kind is what to write. A widget takes only Text, Previous, Readings and Model.
 	Kind Kind
-	// Previous is the code of the widget to change, "" for a new one.
+	// Previous is the code of the widget or the script to change, "" for a new one.
 	Previous string
 	// Readings are the values a widget will be given (ADR-0160): names and shapes, never a value.
 	Readings []widgetsource.Reading
@@ -357,11 +359,11 @@ func (s *Service) modelOfLocked(code string) string {
 	return ""
 }
 
-// fits says whether what a build of this kind works on is within its bounds: a script's data, a widget's older code.
+// fits says whether what a build of this kind works on is within its bounds: a script's data, the older code of either.
 func (r Request) fits() bool {
 	switch r.Kind {
 	case KindScript:
-		return r.Previous == "" && len(r.Readings) == 0 && len(r.Input) <= scriptsource.MaxInputBytes && json.Valid(r.Input)
+		return len(r.Previous) <= scriptsource.MaxCodeBytes && len(r.Readings) == 0 && len(r.Input) <= scriptsource.MaxInputBytes && json.Valid(r.Input)
 	case KindWidget:
 		return len(r.Input) == 0 && len(r.Fields) == 0 && len(r.Previous) <= widgetsource.MaxCodeBytes && len(r.Readings) <= widgetsource.MaxReadings
 	}
@@ -476,6 +478,9 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 		return View{}, FailureNoScript
 	}
 	system, user := scriptsource.BuildPromptFor(request, hint, shape)
+	if b.previous != "" {
+		system, user = scriptsource.ChangePromptFor(request, hint, shape, b.previous)
+	}
 	var detail string
 	// kept is a first script that worked but was set aside by the dependence or the names check; it is the build if the second try fails.
 	var kept *View
@@ -825,6 +830,8 @@ func (s *Service) Get(id string) (View, bool) {
 	v.ElapsedSeconds = int(end.Sub(b.started) / time.Second)
 	if b.running() {
 		v.IdleSeconds = max(0, int(end.Sub(b.active)/time.Second))
+	} else {
+		v.ExpiresInSeconds = max(1, int((TTL-s.cfg.Now().Sub(b.finished))/time.Second))
 	}
 	return v, true
 }

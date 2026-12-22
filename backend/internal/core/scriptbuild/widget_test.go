@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"llm-proxy/internal/core/scriptsource"
 	"llm-proxy/internal/core/widgetsource"
 	"llm-proxy/internal/platform/scriptrun"
 	"llm-proxy/models"
@@ -130,7 +131,7 @@ func TestStartWith_HoldsEachKindToItsOwnInputs(t *testing.T) {
 		"a widget, no request":    {Kind: KindWidget},
 		"a widget, 9 readings":    {Kind: KindWidget, Text: "x", Readings: make([]widgetsource.Reading, widgetsource.MaxReadings+1)},
 		"a script with readings":  {Text: "x", Input: json.RawMessage(`{}`), Readings: make([]widgetsource.Reading, 1)},
-		"a script with old code":  {Text: "x", Input: json.RawMessage(`{}`), Previous: "x"},
+		"a script, too much code": {Text: "x", Input: json.RawMessage(`{}`), Previous: strings.Repeat("a", scriptsource.MaxCodeBytes+1)},
 		"an unknown kind":         {Kind: "page", Text: "x"},
 	} {
 		if _, err := s.StartWith(r); !errors.Is(err, ErrInvalid) {

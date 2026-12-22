@@ -42,6 +42,7 @@ type Stack struct {
 	use     *usageBook   // when each item was last used (ADR-0110)
 	vals    *valueBook   // the value watches' state (ADR-0110)
 	widgets *widgetStore // the code of the widgets (ADR-0159)
+	drafts  *draftStore  // the widgets built and not added yet (ADR-0163)
 	// lastFlush is when the loop last wrote the usage file; only the loop reads it.
 	lastFlush time.Time
 	cancel    context.CancelFunc
@@ -50,7 +51,7 @@ type Stack struct {
 
 // New returns the stack. Its queue exists from here, so what the core pushes before Start is kept for the loop.
 func New() *Stack {
-	s := &Stack{now: time.Now, led: &ledger{}, use: &usageBook{}, vals: &valueBook{}, widgets: &widgetStore{}}
+	s := &Stack{now: time.Now, led: &ledger{}, use: &usageBook{}, vals: &valueBook{}, widgets: &widgetStore{}, drafts: &draftStore{}}
 	s.w = newWatch(func() time.Time { return s.now() })
 	return s
 }
@@ -125,9 +126,12 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodGet, Path: RouteWidgets},
 			{Method: http.MethodPost, Path: RouteWidgets},
 			{Method: http.MethodPost, Path: RouteWidgetChange},
+			{Method: http.MethodGet, Path: RouteWidgetDrafts},
+			{Method: http.MethodDelete, Path: RouteWidgetDrafts},
 			{Method: http.MethodPost, Path: RouteWidgetReadings, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RouteWidgetAllow, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodGet, Path: RouteChanges},
+			{Method: http.MethodDelete, Path: RouteChanges},
 			{Method: http.MethodPost, Path: RouteUndo, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodGet, Path: RouteValueWatches},
 			{Method: http.MethodPost, Path: RouteValueWatches},
@@ -142,17 +146,19 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPost, Path: RouteScriptsUpdate},
 			{Method: http.MethodPost, Path: RouteScriptsRestore},
 			{Method: http.MethodPost, Path: RouteScriptsPanel},
+			{Method: http.MethodPost, Path: RouteScriptsChange},
 			{Method: http.MethodGet, Path: RouteKeep},
 			{Method: http.MethodPost, Path: RouteKeep},
 		},
 		Settings: stacksdk.SettingsSchema{Key: SettingsKey, Version: 1},
-		Storage:  []string{File, LedgerFile, UsageFile, ValuesFile, WidgetsFile},
+		Storage:  []string{File, LedgerFile, UsageFile, ValuesFile, WidgetsFile, WidgetDraftsFile},
 		StorageTitles: map[string]string{
-			File:        "Automation activity record",
-			LedgerFile:  "Saved changes to sources, panels and scripts",
-			UsageFile:   "When each source, panel and server was last used",
-			ValuesFile:  "Value watches' last readings",
-			WidgetsFile: "Code of your dashboard widgets",
+			File:             "Automation activity record",
+			LedgerFile:       "Saved changes to sources, panels and scripts",
+			UsageFile:        "When each source, panel and server was last used",
+			ValuesFile:       "Value watches' last readings",
+			WidgetsFile:      "Code of your dashboard widgets",
+			WidgetDraftsFile: "Widgets that are built and not added yet",
 		},
 		Observes: []string{stacksdk.ObservedRefused, stacksdk.ObservedApproval, stacksdk.ObservedFetch},
 		Requires: []string{stacksdk.PortConfig, stacksdk.PortEvents, stacksdk.PortLog, stacksdk.PortDataDir, stacksdk.PortSecretScan, stacksdk.PortVault, stacksdk.PortHTTP, stacksdk.PortNotify, stacksdk.PortWeather, stacksdk.PortMachine, stacksdk.PortScript},
@@ -180,6 +186,7 @@ func (s *Stack) startWatch(ctx context.Context, h stacksdk.Host) (context.Contex
 	s.use.dir, s.use.log = h.DataDir, h.Log
 	s.vals.dir, s.vals.log = h.DataDir, h.Log
 	s.widgets.dir, s.widgets.log = h.DataDir, h.Log
+	s.drafts.dir, s.drafts.log = h.DataDir, h.Log
 	s.w.tick = s.tick
 	s.started = true
 	run, cancel := context.WithCancel(ctx)

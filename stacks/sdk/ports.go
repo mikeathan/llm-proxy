@@ -934,7 +934,7 @@ const MaxWidgetCodeBytes = 48 << 10
 type ScriptBuildRequest struct {
 	// Kind is BuildScript or BuildWidget. A widget takes only Request, Previous and Readings; Input, Hint and Fields with it are CodeInvalid.
 	Kind string `json:"kind,omitempty"`
-	// Previous is the code of the widget the request changes, empty for a new one.
+	// Previous is the code of the widget or script the request changes, empty for a new one.
 	Previous string          `json:"previous,omitempty"`
 	Request  string          `json:"request"`
 	Input    json.RawMessage `json:"input"`
@@ -977,22 +977,24 @@ const (
 
 // ScriptBuild is a build as the owner may see it. Code and Result are the builder's own words about the owner's data: show them as text only.
 type ScriptBuild struct {
-	ID             string          `json:"id"`
-	Kind           string          `json:"kind,omitempty"`
-	State          string          `json:"state"` // "waiting" (queued for the model), "building", "ready" or "failed"
-	Failure        string          `json:"failure,omitempty"`
-	Sentence       string          `json:"sentence,omitempty"`
-	Reason         string          `json:"reason,omitempty"` // the builder's one-line "cannot", as text only
-	Fields         []string        `json:"fields,omitempty"` // the places the data holds a value: keys, never values
-	Detail         string          `json:"detail,omitempty"` // what happened to a script that crashed: an error name and the model's own line, as text only
-	Request        string          `json:"request"`
-	Stage          string          `json:"stage,omitempty"`        // what a running build is doing: waiting, asking, loading, thinking, writing, testing or fixing
-	Chars          int             `json:"chars,omitempty"`        // characters the model has written in that stage (a count, never text)
-	IdleSeconds    int             `json:"idle_seconds,omitempty"` // seconds since the build last changed stage or the model last wrote
-	Try            int             `json:"try,omitempty"`          // 1, or 2 once the first script crashed on the real data
-	ElapsedSeconds int             `json:"elapsed_seconds"`
-	Code           string          `json:"code,omitempty"`
-	Result         json.RawMessage `json:"result,omitempty"`
+	ID             string   `json:"id"`
+	Kind           string   `json:"kind,omitempty"`
+	State          string   `json:"state"` // "waiting" (queued for the model), "building", "ready" or "failed"
+	Failure        string   `json:"failure,omitempty"`
+	Sentence       string   `json:"sentence,omitempty"`
+	Reason         string   `json:"reason,omitempty"` // the builder's one-line "cannot", as text only
+	Fields         []string `json:"fields,omitempty"` // the places the data holds a value: keys, never values
+	Detail         string   `json:"detail,omitempty"` // what happened to a script that crashed: an error name and the model's own line, as text only
+	Request        string   `json:"request"`
+	Stage          string   `json:"stage,omitempty"`        // what a running build is doing: waiting, asking, loading, thinking, writing, testing or fixing
+	Chars          int      `json:"chars,omitempty"`        // characters the model has written in that stage (a count, never text)
+	IdleSeconds    int      `json:"idle_seconds,omitempty"` // seconds since the build last changed stage or the model last wrote
+	Try            int      `json:"try,omitempty"`          // 1, or 2 once the first script crashed on the real data
+	ElapsedSeconds int      `json:"elapsed_seconds"`
+	// ExpiresInSeconds is how long the core still keeps a finished build at the most; newer builds can push it out sooner.
+	ExpiresInSeconds int             `json:"expires_in_seconds,omitempty"`
+	Code             string          `json:"code,omitempty"`
+	Result           json.RawMessage `json:"result,omitempty"`
 }
 
 // ScriptDraft is a ready build taken for saving: the three things a saved script holds. A widget has no Paths.

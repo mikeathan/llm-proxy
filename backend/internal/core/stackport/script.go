@@ -137,7 +137,7 @@ func (s Script) Build(_ context.Context, id string) (stacksdk.ScriptBuild, error
 	}
 	return stacksdk.ScriptBuild{
 		ID: v.ID, Kind: string(v.Kind), State: string(v.State), Failure: string(v.Failure), Sentence: v.Sentence, Reason: v.Reason, Fields: v.Fields, Detail: v.Detail, Request: v.Request,
-		Stage: string(v.Stage), Chars: v.Chars, IdleSeconds: v.IdleSeconds, Try: v.Try, ElapsedSeconds: v.ElapsedSeconds, Code: v.Code, Result: v.Result,
+		Stage: string(v.Stage), Chars: v.Chars, IdleSeconds: v.IdleSeconds, Try: v.Try, ElapsedSeconds: v.ElapsedSeconds, ExpiresInSeconds: v.ExpiresInSeconds, Code: v.Code, Result: v.Result,
 	}, nil
 }
 

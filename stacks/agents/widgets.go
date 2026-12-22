@@ -266,6 +266,7 @@ func (s *Stack) proposeWidget(ctx context.Context, t *toolsState, set settings, 
 		return refuse("the build could not be started")
 	}
 	card.Build = id
+	s.noteDraft(keptDraft{widgetCard: card})
 	data, err := json.Marshal(card)
 	if err != nil {
 		return refuse("the draft could not be written")
@@ -391,6 +392,10 @@ func (s *Stack) handleWidgets(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.widgetAllow
 	case http.MethodPost + " " + RouteWidgetChange:
 		fn = s.widgetChange
+	case http.MethodGet + " " + RouteWidgetDrafts:
+		fn = s.draftsList
+	case http.MethodDelete + " " + RouteWidgetDrafts:
+		fn = s.draftDiscard
 	default:
 		return stacksdk.Response{}, false
 	}
@@ -496,7 +501,7 @@ func (s *Stack) storeWidget(ctx context.Context, t *toolsState, b widgetBody, ap
 	}
 	s.mcpMu.Lock()
 	defer s.mcpMu.Unlock()
-	build, refusal := readyWidget(ctx, t, b.Build)
+	build, refusal := s.readyWidget(ctx, t, b.Build)
 	if refusal != nil {
 		return *refusal
 	}
@@ -516,6 +521,8 @@ func (s *Stack) storeWidget(ctx context.Context, t *toolsState, b widgetBody, ap
 		return failure(http.StatusInternalServerError, "failed to save the widget")
 	}
 	_, _ = t.host.Script.TakeBuild(ctx, b.Build) // only to forget it: what it held is saved
+	_, err = s.dropDraft(b.Build)
+	s.drafts.warn(err)
 	resp := ok(list[at])
 	if b.Replaces == "" {
 		resp.Status = http.StatusCreated
@@ -537,12 +544,12 @@ func withReadings(p panels.Panel, b widgetBody, id string) panels.Panel {
 }
 
 // readyWidget is the build a save names, when it is a widget and is done.
-func readyWidget(ctx context.Context, t *toolsState, id string) (stacksdk.ScriptBuild, *stacksdk.Response) {
+func (s *Stack) readyWidget(ctx context.Context, t *toolsState, id string) (stacksdk.ScriptBuild, *stacksdk.Response) {
 	refuse := func(status int, msg string) (stacksdk.ScriptBuild, *stacksdk.Response) {
 		r := failure(status, msg)
 		return stacksdk.ScriptBuild{}, &r
 	}
-	build, err := t.host.Script.Build(ctx, id)
+	build, err := s.build(ctx, t, id)
 	switch {
 	case stacksdk.CodeOf(err) == stacksdk.CodeNotFound:
 		return refuse(http.StatusNotFound, noBuild)

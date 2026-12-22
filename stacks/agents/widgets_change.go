@@ -49,7 +49,7 @@ func (s *Stack) widgetChange(ctx context.Context, t *toolsState, req stacksdk.Re
 	if s.w.settings(ctx).PanelsOff {
 		return failure(http.StatusServiceUnavailable, errPanelsOff.Message)
 	}
-	build, refusal := readyWidget(ctx, t, c.Build)
+	build, refusal := s.readyWidget(ctx, t, c.Build)
 	if refusal != nil {
 		return *refusal
 	}
@@ -61,6 +61,7 @@ func (s *Stack) widgetChange(ctx context.Context, t *toolsState, req stacksdk.Re
 	if err != nil {
 		return buildRefused(err)
 	}
+	s.noteChange(c.Build, id, c.said())
 	return ok(map[string]string{"build": id})
 }
 
@@ -73,6 +74,14 @@ func buildRefused(err error) stacksdk.Response {
 		return failure(http.StatusBadRequest, "this cannot be built")
 	}
 	return failure(http.StatusInternalServerError, "the build could not be started")
+}
+
+// said is the change in the words the card and the drafts list show; the page has its own for a fix.
+func (c widgetChange) said() string {
+	if c.Error != nil {
+		return "fix the problem it reported"
+	}
+	return stacksdk.CleanText(strings.TrimSpace(c.Change), stacksdk.MaxScriptRequestRunes)
 }
 
 // request is what the builder is asked, or why nothing is.

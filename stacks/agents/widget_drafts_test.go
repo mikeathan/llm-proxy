@@ -1,0 +1,127 @@
+package agents
+
+import (
+	"context"
+	"net/http"
+	"testing"
+
+	"llm-proxy-stacks/sdk"
+)
+
+// forgets makes the core lose its build, as half an hour or a restart does.
+func (f *fakeScript) forgets() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.viewErr = stacksdk.Errorf(stacksdk.CodeNotFound, "no build")
+}
+
+func draftsOf(t *testing.T, s *Stack) []any {
+	t.Helper()
+	status, out := call(t, s, http.MethodGet, RouteWidgetDrafts, "")
+	if status != http.StatusOK {
+		t.Fatalf("drafts: %d %v", status, out)
+	}
+	return out["drafts"].([]any)
+}
+
+func TestWidgetDraft_OutlivesTheBuildUntilItIsAdded(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	proposeWidgetWith(t, s, `{"title":"Globe","request":"a globe"}`)
+	if got := draftsOf(t, s); len(got) != 1 || got[0].(map[string]any)["state"] != "building" {
+		t.Fatalf("drafts = %v", got)
+	}
+	fs.ready(calcCode)
+	s.tick(t.Context())
+	fs.forgets()
+	got := draftsOf(t, s)
+	if len(got) != 1 || got[0].(map[string]any)["state"] != "ready" || got[0].(map[string]any)["title"] != "Globe" || got[0].(map[string]any)["code"] != nil {
+		t.Fatalf("drafts = %v", got)
+	}
+	if status, out := call(t, s, http.MethodGet, RouteScriptsBuild+"?id=b1", ""); status != http.StatusOK || out["state"] != "ready" || out["code"] != calcCode || out["kind"] != "widget" {
+		t.Fatalf("its card goes on: %d %v", status, out)
+	}
+	saveWidget(t, s, `{"build":"b1","title":"Globe"}`)
+	if got := draftsOf(t, s); len(got) != 0 {
+		t.Errorf("an added widget is no draft: %v", got)
+	}
+}
+
+func TestWidgetDraft_IsReadBackAfterARestart(t *testing.T) {
+	s, h, fs := startedWithScript(t)
+	proposeWidgetWith(t, s, `{"title":"Globe","request":"a globe"}`)
+	fs.ready(calcCode)
+	draftsOf(t, s)
+	if err := s.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	next, host := New(), h.host()
+	host.Script = &fakeScript{viewErr: stacksdk.Errorf(stacksdk.CodeNotFound, "no build")}
+	if err := next.Start(t.Context(), host); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = next.Stop(context.Background()) })
+	if got := draftsOf(t, next); len(got) != 1 {
+		t.Errorf("drafts after a restart = %v", got)
+	}
+}
+
+func TestWidgetDraft_OneThatFailedIsNotListed(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	proposeWidgetWith(t, s, `{"title":"Globe","request":"a globe"}`)
+	fs.mu.Lock()
+	fs.view = &stacksdk.ScriptBuild{ID: "b1", Kind: stacksdk.BuildWidget, State: "failed"}
+	fs.mu.Unlock()
+	if got := draftsOf(t, s); len(got) != 0 {
+		t.Errorf("drafts = %v", got)
+	}
+}
+
+func TestWidgetDraft_Discard(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	proposeWidgetWith(t, s, `{"title":"Globe","request":"a globe"}`)
+	fs.ready(calcCode)
+	draftsOf(t, s)
+	if status, _ := call(t, s, http.MethodDelete, RouteWidgetDrafts+"?id=b1", ""); status != http.StatusNoContent {
+		t.Fatalf("discard: %d", status)
+	}
+	if got := draftsOf(t, s); len(got) != 0 {
+		t.Errorf("drafts = %v", got)
+	}
+	for query, want := range map[string]int{"?id=b1": http.StatusNotFound, "": http.StatusBadRequest} {
+		if status, _ := call(t, s, http.MethodDelete, RouteWidgetDrafts+query, ""); status != want {
+			t.Errorf("%q: %d, want %d", query, status, want)
+		}
+	}
+}
+
+// A changed draft takes the place of the one it came from in the list, which stays to go back to; adding either ends both. A change that failed leaves the
+// older one listed.
+func TestWidgetDraft_AChangeIsOneWidgetInTwoVersions(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	fs.ready(calcCode2)
+	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "b0", Title: "Globe", Request: "a globe"}, Code: calcCode})
+	s.noteChange("b0", "b1", "make it red")
+	got := draftsOf(t, s)
+	if len(got) != 1 || got[0].(map[string]any)["build"] != "b1" || got[0].(map[string]any)["before"] != "b0" || got[0].(map[string]any)["change"] != "make it red" {
+		t.Fatalf("drafts = %v", got)
+	}
+	if status, out := call(t, s, http.MethodGet, RouteScriptsBuild+"?id=b0", ""); status != http.StatusOK || out["code"] != calcCode {
+		t.Errorf("the older one is there to go back to: %d %v", status, out)
+	}
+	if found, err := s.dropDraft("b0"); !found || err != nil {
+		t.Fatal(found, err)
+	}
+	if got := draftsOf(t, s); len(got) != 0 {
+		t.Errorf("drafts = %v", got)
+	}
+}
+
+func TestWidgetDraft_AreBounded(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	for i := range maxWidgetDrafts + 3 {
+		s.noteDraft(keptDraft{widgetCard: widgetCard{Build: string(rune('c' + i))}, Code: calcCode})
+	}
+	if got := draftsOf(t, s); len(got) != maxWidgetDrafts || got[0].(map[string]any)["build"] != string(rune('c'+maxWidgetDrafts+2)) {
+		t.Errorf("%d drafts, the newest %v", len(got), got[0])
+	}
+}

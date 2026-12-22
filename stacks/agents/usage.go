@@ -208,8 +208,9 @@ func liveKeys(set settings) []string {
 	return out
 }
 
-// tick is the loop's minute: the value watches that are due, then the usage file when ten minutes have passed.
+// tick is the loop's minute: the widgets that finished, the value watches that are due, then the usage file when ten minutes have passed.
 func (s *Stack) tick(ctx context.Context) {
+	s.captureDrafts(ctx, s.toolsNow())
 	s.checkValueWatches(ctx)
 	if now := s.now(); now.Sub(s.lastFlush) >= usageFlushEvery {
 		s.flushUsage(ctx)
