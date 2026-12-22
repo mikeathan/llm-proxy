@@ -180,7 +180,7 @@ func suggestions(sv Service) (string, []Hint) {
 		try = fmt.Sprintf("What can you do with my %s tools?", sv.Name)
 	}
 	if sv.Panel {
-		more = append(more, Hint{Say: "Make a dashboard panel from " + sv.Name})
+		more = append(more, Hint{Say: sayPanelFrom + sv.Name})
 	}
 	return try, more
 }

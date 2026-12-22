@@ -95,11 +95,12 @@ Backend `go build`, `go test ./...`, `check-complexity`; stacks `go test ./...`;
 
 - **Built:** scripts newest first with select, select all, remove several and one Undo; widgets (ADR-0159). Unit, `-race` (`stacks/agents`, `scriptbuild`, `stackport`, `transport/http`), complexity, harness and browser specs were run.
   The frame was also run once from the real binary, signed in, on a throwaway data folder, with a widget put there by hand.
-- **Not run:** a widget built by a real model (how good the code is on the local models is unmeasured); Safari, and the browser specs in Firefox (only the lookup test ran there); `scripts/check-sandbox-under-unit.sh` (needs root; the script runner itself did not change).
+- **Not run:** a widget built by a real model (how good the code is on the local models is unmeasured); Safari; 3D (WebGL) in Firefox; the browser specs in Firefox (there the real binary was run by script: the check, allowing a widget, its readings, Stop, and presses on links); `scripts/check-sandbox-under-unit.sh` (needs root; the script runner itself did not change).
 - **Left, in order:**
   1. Owner: accept or change ADR-0159 (saving a widget without readings is an ordinary write; `Kind` and `Previous` on the SDK's build request; `frame-src 'self'`).
   2. After a deploy, "Build a widget: a calculator" and "a rotating 3D globe" with the usual model; write what came out in `docs/learnings/admin-ui.md`. First file if the code is weak: `backend/internal/core/widgetsource/widgetsource.go`.
-  3. Widgets with readings are built (ADR-0160, same branch): owner, accept or change it. Then try "Build a widget: a gauge of my CPU temperature" with the usual model, in Chrome. Weak
+  3. Widgets with readings are built (ADR-0160, same branch): owner, accept or change it. Then try the "Live gauge" idea (this computer's memory and CPU use) with the usual model; in Firefox press
+     *Allow my readings in this browser* on its card once it is saved. This computer's reading has no temperature: that needs a connected source. Weak
      code: `readingsText` in `backend/internal/core/widgetsource/widgetsource.go`. Wrong calls: `propose_widget`'s `readings` in `stacks/agents/widgets.go`.
   4. Not planned: buttons inside a widget; maps (pictures would have to come from the server).
 

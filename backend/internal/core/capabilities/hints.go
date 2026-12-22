@@ -37,21 +37,21 @@ func gatedHints(hs ...hintIf) func(Facts) []Hint {
 var (
 	processHints = fixedHints(
 		"Which program uses the most memory (RAM)?",
-		"Why is my computer slow? What is using the CPU?",
+		saySlowComputer,
 		"Is my computer short of memory or using swap?",
 	)
 	weatherHints = gatedHints(
-		hintIf{say: "What is the weather like this week?"},
+		hintIf{say: sayWeatherThisWeek},
 		hintIf{say: "Do I need a jacket tomorrow?"},
 		hintIf{say: "Remind me tomorrow at 7 to check the weather", needs: []string{models.ToolScheduleReminder}},
 	)
 	// A line that ends in a space is finished by the owner, so each of these asks for something the one tool can answer on its own.
-	searchHints    = fixedHints("What is the latest news about ", "Search the web and tell me which is better: ")
-	fetchHints     = fixedHints("Summarise this page in three bullet points: ", "Read this page and list the dates it mentions: ")
+	searchHints    = fixedHints("What is the latest news about ", sayWhichIsBetter)
+	fetchHints     = fixedHints(saySummarisePage, "Read this page and list the dates it mentions: ")
 	recallHints    = fixedHints("What do you remember about me?", "What do you remember about this workspace?")
 	hostCheckHints = fixedHints("What on this computer is different from the audit's first look?")
 	radioHints     = fixedHints(
-		"Are there devices nearby that I do not know?",
+		sayUnknownDevices,
 		"Did anything knock devices off my Wi-Fi?",
 		"Is the radio sensor listening?",
 	)

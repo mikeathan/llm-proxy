@@ -20,7 +20,6 @@ const props = defineProps<{
   thinking: boolean
   liveReasoning: string
   paused: boolean
-  workspaceId: string
   turnsCollapsed: Record<number, boolean>
   expandedSegments: Record<string, boolean>
   isInsetCollapsed: (idx: number) => boolean
@@ -166,7 +165,7 @@ defineExpose({
     <slot name="run-header" :phase="phase" :is-automation="isAutomation" />
 
     <!-- Empty state: on a roomy screen what the assistant can do here, by area; on a phone one button that opens the same list. -->
-    <AssistantHome v-if="messages.length === 0 && !loading && !isAutomation" :panel="panel ?? null" :compact="!!compact" :workspace-id="workspaceId" @open="emit('openCapabilities')" @use="(...a) => emit('useCapability', ...a)" />
+    <AssistantHome v-if="messages.length === 0 && !loading && !isAutomation" :panel="panel ?? null" :compact="!!compact" @open="emit('openCapabilities')" @use="(...a) => emit('useCapability', ...a)" />
 
     <!-- One reading column per turn: long answers read as a document, not a
          full-width wall of text. -->

@@ -27,8 +27,9 @@ type buildExample struct {
 }
 
 var automationExamples = []buildExample{
-	{models.ToolNetworkScan, "Scan my network every night at 2"},
-	{models.ToolNetworkFindings, "Every morning at 8, tell me what the last network audit found"},
+	{models.ToolNetworkScan, sayAutoScan},
+	{models.ToolNetworkFindings, sayAutoFindings},
+	{models.ToolWeather, sayAutoWeather},
 }
 
 func buildArea(f Facts) Area {
@@ -69,7 +70,7 @@ func panelItem(f Facts) Item {
 			break
 		}
 		if sv.Status == ServiceReady && sv.Panel && shown(sv, f) {
-			it.More = append(it.More, Hint{Say: "Make a dashboard panel from " + sv.Name})
+			it.More = append(it.More, Hint{Say: sayPanelFrom + sv.Name})
 		}
 	}
 	return it
@@ -83,7 +84,7 @@ func boardItem(f Facts) Item {
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Make a board with "
-	it.More = []Hint{{Say: "Make a board for my home network with its numbers in two columns"}}
+	it.More = []Hint{{Say: sayBoardNetwork}}
 	return it
 }
 
@@ -96,8 +97,7 @@ func widgetItem(f Facts) Item {
 		return it
 	}
 	it.Status, it.Try, it.Note = StatusReady, "Build a widget: ", "Runs in a closed frame: no internet, and only the readings you approve. Takes a few minutes; try it on its card before you add it."
-	it.More = []Hint{{Say: "Build a widget: a calculator with a history of the last sums"}, {Say: "Build a widget: a unit converter for length, weight and temperature"},
-		{Say: "Build a widget: a focus timer with work and break rounds"}, {Say: "Build a widget: a rotating 3D globe drawn on a canvas"}}
+	it.More = []Hint{{Say: sayWidgetGauge}, {Say: sayWidgetCalc}, {Say: sayWidgetTimer}, {Say: sayWidgetSnake}, {Say: sayWidgetBill}, {Say: sayWidgetConvert}, {Say: sayWidgetGlobe}}
 	return it
 }
 
@@ -109,7 +109,7 @@ func watchItem(f Facts) Item {
 		return it
 	}
 	it.Status, it.Try = StatusReady, "Tell me when "
-	it.More = []Hint{{Say: "Tell me when the disk is over 80%"}, {Say: "Tell me when memory is over 90%"}}
+	it.More = []Hint{{Say: sayWatchDisk}, {Say: sayWatchMemory}}
 	return it
 }
 
@@ -256,7 +256,7 @@ func scriptItem(f Facts) Item {
 		}
 		return it
 	}
-	it.Status, it.Try = StatusReady, "Build a script that "
+	it.Status, it.Try = StatusReady, sayScriptThat
 	says := scriptSayings(f)
 	name := "my source"
 	for _, sv := range f.Services {

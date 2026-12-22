@@ -87,6 +87,8 @@ type Panel struct {
 	Off      int    `json:"off"`
 	// Look is what is worth a look now, from the owner's own data: a failed run, new findings, new devices (ADR-0101).
 	Look []Look `json:"look,omitempty"`
+	// Ideas are examples to start from, by what they are for: titles on sentences the areas offer.
+	Ideas []IdeaGroup `json:"ideas,omitempty"`
 	// Asked is what the owner asked the assistant to set up that it could not, most often first: the request log in plain words.
 	Asked []Asked `json:"asked,omitempty"`
 }
@@ -308,6 +310,7 @@ func BuildPanel(f Facts) Panel {
 		}
 	}
 	panel.Areas = append(panel.Areas, servicesArea(f))
+	panel.Ideas = ideasOf(panel.Areas)
 	for _, a := range panel.Areas {
 		for _, it := range a.Items {
 			panel.count(it.Status)

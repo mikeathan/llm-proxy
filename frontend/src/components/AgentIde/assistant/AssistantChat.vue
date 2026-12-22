@@ -643,7 +643,6 @@ const handleDeleteGroup = async (ids: string[]) => {
         :thinking="thinking"
         :live-reasoning="liveReasoning"
         :paused="paused"
-        :workspace-id="workspaceId"
         :panel="capabilityPanel"
         :compact="compact"
         :next-steps="scriptBuilding ? [] : nextSteps"
