@@ -521,7 +521,7 @@ func (s *Stack) storeWidget(ctx context.Context, t *toolsState, b widgetBody, ap
 		return failure(http.StatusInternalServerError, "failed to save the widget")
 	}
 	_, _ = t.host.Script.TakeBuild(ctx, b.Build) // only to forget it: what it held is saved
-	_, err = s.dropDraft(b.Build)
+	_, err = s.dropDraft(ctx, t, b.Build)
 	s.drafts.warn(err)
 	resp := ok(list[at])
 	if b.Replaces == "" {

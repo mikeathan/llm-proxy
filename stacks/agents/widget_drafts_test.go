@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"net/http"
+	"slices"
 	"testing"
 
 	"llm-proxy-stacks/sdk"
@@ -125,10 +126,53 @@ func TestWidgetDraft_AChangeIsOneWidgetInTwoVersions(t *testing.T) {
 	if status, out := call(t, s, http.MethodGet, RouteScriptsBuild+"?id=b0", ""); status != http.StatusOK || out["code"] != calcCode {
 		t.Errorf("the older one is there to go back to: %d %v", status, out)
 	}
-	if found, err := s.dropDraft("b0"); !found || err != nil {
+	if found, err := s.dropDraft(t.Context(), s.tools, "b0"); !found || err != nil {
 		t.Fatal(found, err)
 	}
 	if got := draftsOf(t, s); len(got) != 0 {
+		t.Errorf("drafts = %v", got)
+	}
+}
+
+// Discarding a change that is still being built stops only the change: the finished widget it was asked of stays.
+func TestWidgetDraft_DiscardOfARunningChangeKeepsTheFinishedWidget(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "b0", Title: "Globe"}, Code: calcCode})
+	s.noteChange("b0", "b1", "make it red")
+	if status, _ := call(t, s, http.MethodDelete, RouteWidgetDrafts+"?id=b1", ""); status != http.StatusNoContent {
+		t.Fatalf("discard: %d", status)
+	}
+	if got := draftsOf(t, s); len(got) != 1 || got[0].(map[string]any)["build"] != "b0" {
+		t.Errorf("drafts = %v", got)
+	}
+	if !slices.Equal(fs.cancelled, []string{"b1"}) {
+		t.Errorf("stopped %v", fs.cancelled)
+	}
+}
+
+// Discarding or adding the finished widget ends the change that is still being built, and stops it.
+func TestWidgetDraft_DiscardOfTheFinishedWidgetStopsItsRunningChange(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "b0", Title: "Globe"}, Code: calcCode})
+	s.noteChange("b0", "b1", "make it red")
+	if status, _ := call(t, s, http.MethodDelete, RouteWidgetDrafts+"?id=b0", ""); status != http.StatusNoContent {
+		t.Fatalf("discard: %d", status)
+	}
+	if got := draftsOf(t, s); len(got) != 0 || !slices.Equal(fs.cancelled, []string{"b1"}) {
+		t.Errorf("drafts = %v, stopped %v", got, fs.cancelled)
+	}
+}
+
+func TestWidgetDraft_OlderVersionsGoBeforeAnotherWidget(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "only"}, Code: calcCode})
+	before := ""
+	for i := range maxWidgetDrafts + 3 {
+		id := string(rune('c' + i))
+		s.noteDraft(keptDraft{widgetCard: widgetCard{Build: id}, Code: calcCode, Before: before})
+		before = id
+	}
+	if got := draftsOf(t, s); len(got) != 2 || got[1].(map[string]any)["build"] != "only" {
 		t.Errorf("drafts = %v", got)
 	}
 }

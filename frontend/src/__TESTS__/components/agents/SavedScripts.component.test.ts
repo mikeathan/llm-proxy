@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { useConfirm } from '../../../composables/ui/useConfirm'
 import { useAgentsRefresh } from '../../../composables/agents/useAgentsRefresh'
+import ScriptDraftCard from '../../../components/AgentIde/assistant/ScriptDraftCard.vue'
 import SavedScripts from '../../../components/agents/SavedScripts.vue'
 
 const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn(), save: vi.fn(), remove: vi.fn(), panel: vi.fn(), update: vi.fn(), change: vi.fn() }))
@@ -214,6 +215,16 @@ describe('SavedScripts', () => {
     expect(w.get('[data-test="saved-script-change"]').attributes('disabled'), 'one change of a script at a time').toBeDefined()
     w.unmount()
     expect((await mountList()).find('[data-test="script-draft-card"]').exists()).toBe(true)
+  })
+
+  it.each([['replaced', 'sum', true], ['added', 'sum_2', false]] as const)('a change that was %s says that, and never the other', async (event, id, replaced) => {
+    scripts.list.mockResolvedValue(answer([row()]))
+    scripts.build.mockResolvedValue({ id: 'b9', state: 'building' })
+    localStorage.setItem('admin-ui:agents.scripts.changes', JSON.stringify({ version: 1, data: { sum: { ...started, key: 'k', conversationId: '', workspace_id: '' } } }))
+    const w = await mountList()
+    w.getComponent(ScriptDraftCard).vm.$emit(event as 'added', id)
+    await flushPromises()
+    expect(w.getComponent(ScriptDraftCard).props('card')).toMatchObject({ added: true, replaced, scriptId: id })
   })
 
   it('a change that did not start says why and keeps the words', async () => {

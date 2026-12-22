@@ -5,8 +5,10 @@ import { useConfirm } from '../../../composables/ui/useConfirm'
 
 const widgets = vi.hoisted(() => ({ drafts: vi.fn(), discardDraft: vi.fn() }))
 vi.mock('../../../services/agents/widgetsService', () => ({ WidgetsService: widgets }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 const draft = (over: Record<string, unknown> = {}) => ({ build: 'b1', title: 'Globe', request: 'a globe', at: '2026-12-22T09:00:00Z', state: 'ready', ...over })
-const Card = { name: 'WidgetDraftCard', props: ['card'], emits: ['dismiss', 'added', 'changed', 'back'], template: '<i data-test="card">{{ card.build }} {{ card.before }}</i>' }
+const Card = { name: 'WidgetDraftCard', props: ['card'], emits: ['dismiss', 'added', 'changed', 'back', 'settled'], template: '<i data-test="card">{{ card.build }} {{ card.before }}</i>' }
 
 enableAutoUnmount(afterEach)
 async function mountList(...drafts: unknown[]) {
@@ -71,5 +73,21 @@ describe('WidgetDraftList', () => {
     w.unmount()
     await vi.advanceTimersByTimeAsync(60_000)
     expect(widgets.drafts).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([['', 'success'], ['its card could not be put on Home', 'error']] as const)('says how an add went only once it is placed (%s)', async (problem, kind) => {
+    const w = await mountList(draft())
+    await w.get('[data-test="widget-draft-row-open"]').trigger('click')
+    widgets.drafts.mockResolvedValue({ drafts: [], max: 12 })
+    const card = w.getComponent(Card)
+    card.vm.$emit('added')
+    await flushPromises()
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(w.find('[data-test="card"]').exists(), 'its card stays to the end').toBe(true)
+    card.vm.$emit('settled', problem)
+    await flushPromises()
+    expect(toast[kind]).toHaveBeenCalledOnce()
+    expect(toast[kind === 'error' ? 'success' : 'error']).not.toHaveBeenCalled()
+    expect(w.find('[data-test="widget-drafts"]').exists()).toBe(false)
   })
 })

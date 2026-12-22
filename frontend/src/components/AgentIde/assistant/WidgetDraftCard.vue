@@ -30,8 +30,9 @@ import type { WidgetDraftCard, WidgetFault } from "../../../types/widgets"
 // A widget the assistant asked the core to build (ADR-0159). The card follows the build, then runs the widget as Home would, so the owner tries the real
 // thing before adding it. The assistant never sees the code and cannot press Add; Add names the build, and the server takes the code from it.
 // A widget with readings (ADR-0160) lists the exact calls; trying it with them, and adding it, each ask for the passphrase. Until then it runs with none.
+// `added` says it is saved; `settled` follows once it is on Home, with what went wrong with that or nothing.
 const props = defineProps<{ card: WidgetDraftCard }>()
-const emit = defineEmits<{ dismiss: []; added: []; changed: [build: string, change: string]; back: [] }>()
+const emit = defineEmits<{ dismiss: []; added: []; changed: [build: string, change: string]; back: []; settled: [problem: string] }>()
 
 const router = useRouter()
 const { load: readPanels } = usePanelCards()
@@ -103,6 +104,7 @@ async function add() {
     }
     // A board or the Panels page may be open beside this chat, with the older code running.
     await readPanels()
+    emit("settled", saveProblem.value)
     bump()
   } catch (e) {
     saveProblem.value = errorMessage(e, "The widget was not saved.")

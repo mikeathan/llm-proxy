@@ -24,9 +24,12 @@ export function useWidgetDraftList() {
   const { tick } = useAgentsRefresh()
   let timer: ReturnType<typeof setTimeout> | undefined
   let here = true
+  // From the press of Add until the widget is on Home its row stays, or its card could not say what went wrong.
+  let placing = false
 
   async function load(): Promise<void> {
     clearTimeout(timer)
+    if (placing) return
     try {
       drafts.value = (await WidgetsService.drafts()).drafts ?? []
     } catch {
@@ -57,8 +60,11 @@ export function useWidgetDraftList() {
     await load()
   }
 
-  async function added(d: WidgetDraft): Promise<void> {
-    toast.success(d.replaces ? `${d.replaces_title ?? d.title} is changed on your boards` : `${d.title} is added and on Home`)
+  const adding = () => { placing = true }
+  async function settled(d: WidgetDraft, problem: string): Promise<void> {
+    placing = false
+    if (problem) toast.error(problem)
+    else toast.success(d.replaces ? `${d.replaces_title ?? d.title} is changed on your boards` : `${d.title} is added and on Home`)
     await load()
   }
 
@@ -78,5 +84,5 @@ export function useWidgetDraftList() {
   onMounted(() => void load())
   onBeforeUnmount(() => { here = false; clearTimeout(timer) })
   watch(tick, () => void load())
-  return { title: DRAFTS_TITLE, drafts, open, busy, toggle, cardOf, goBack, changed, added, discard }
+  return { title: DRAFTS_TITLE, drafts, open, busy, toggle, cardOf, goBack, changed, adding, settled, discard }
 }

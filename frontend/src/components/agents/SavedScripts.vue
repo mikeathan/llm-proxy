@@ -60,7 +60,7 @@ watch(page.refreshed, () => void page.load())
         <ScriptRow
           v-for="s in page.shown.value" :key="s.id" :script="s" :busy="page.busy.value" :drafting="page.drafting.value === s.id" :problem="page.problems.value[s.id]" :draft="page.drafts.value[s.id]" :change="page.changes.value[s.id]"
           :selecting="page.selecting.value" :ticked="page.ticked.value.has(s.id)" :start-change="(words) => page.change(s, words)" :rename="(title) => page.rename(s, title)"
-          @tick="page.tick(s.id, $event)" @toggle="page.toggle(s)" @remove="page.remove([s])" @panel="page.draftPanel(s)" @close-draft="page.closeDraft(s.id)" @close-change="page.closeChange(s.id)" @changed="page.changed(s.id)"
+          @tick="page.tick(s.id, $event)" @toggle="page.toggle(s)" @remove="page.remove([s])" @panel="page.draftPanel(s)" @close-draft="page.closeDraft(s.id)" @close-change="page.closeChange(s.id)" @changed="(id, replaced) => page.changed(s.id, id, replaced)"
         />
       </ul>
     </section>

@@ -6,7 +6,7 @@ import { HttpError } from '../../../services/httpClient'
 
 const scripts = vi.hoisted(() => ({ build: vi.fn(), cancel: vi.fn() }))
 vi.mock('../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
-const follow = vi.hoisted(() => ({ holdBuild: vi.fn(), releaseBuild: vi.fn() }))
+const follow = vi.hoisted(() => ({ holdBuild: vi.fn(), releaseBuild: vi.fn(), markFollowed: vi.fn() }))
 vi.mock('../../../composables/agents/buildFollow', () => follow)
 
 const Card = defineComponent({

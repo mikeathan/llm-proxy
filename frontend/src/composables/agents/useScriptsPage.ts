@@ -152,10 +152,10 @@ export function useScriptsPage() {
     }
   }
   const closeChange = (id: string) => { changes.value = without(changes.value, id) }
-  /** The build took the script's place: the card goes on saying so until it is closed, and the lists read the new code. */
-  function changed(id: string): void {
+  /** The build is saved, over this script or as a new one beside it: the card goes on saying which until it is closed, and the lists read again. */
+  function changed(id: string, savedAs: string, replaced: boolean): void {
     const card = changes.value[id]
-    if (card) changes.value = { ...changes.value, [id]: { ...card, added: true, replaced: true, scriptId: id } }
+    if (card) changes.value = { ...changes.value, [id]: { ...card, added: true, replaced, scriptId: savedAs } }
     refresh.bump()
   }
 

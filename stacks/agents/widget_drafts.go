@@ -23,7 +23,7 @@ const (
 	WidgetDraftsFile = "agent-widget-drafts.json"
 	// RouteWidgetDrafts lists the drafts (GET) and discards one with the versions it was changed from (DELETE, the build's id in the query).
 	RouteWidgetDrafts = "/admin/api/widgets/drafts"
-	// maxWidgetDrafts bounds what is kept, versions included; the oldest goes first.
+	// maxWidgetDrafts bounds what is kept, versions included; older versions go first, then the oldest.
 	maxWidgetDrafts = 12
 
 	stateBuilding = "building"
@@ -120,8 +120,10 @@ func (s *Stack) noteDraft(k keptDraft) {
 	k.At = s.now().UTC()
 	_, err := s.drafts.change(func(list []keptDraft) ([]keptDraft, bool) {
 		list = append(slices.DeleteFunc(list, func(o keptDraft) bool { return o.Build == k.Build }), k)
-		if over := len(list) - maxWidgetDrafts; over > 0 {
-			list = slices.Delete(list, 0, over)
+		for len(list) > maxWidgetDrafts {
+			// An older version goes before a widget that is the only one of its kind.
+			at := max(0, slices.IndexFunc(list, func(o keptDraft) bool { return superseded(list, o) }))
+			list = slices.Delete(list, at, at+1)
 		}
 		return list, true
 	})
@@ -217,17 +219,49 @@ func family(list []keptDraft, build string) map[string]bool {
 	return in
 }
 
-// dropDraft forgets a widget that was added or discarded, in every version.
-func (s *Stack) dropDraft(build string) (found bool, err error) {
+// dropDraft forgets a widget that was added or discarded, in every version; one that is still being built is stopped, or it would hold the model for nothing.
+func (s *Stack) dropDraft(ctx context.Context, t *toolsState, build string) (found bool, err error) {
+	return s.dropDrafts(ctx, t, build, family)
+}
+
+// dropDrafts forgets the drafts that go with a build, by which, and stops those that are still being built.
+func (s *Stack) dropDrafts(ctx context.Context, t *toolsState, build string, which func([]keptDraft, string) map[string]bool) (found bool, err error) {
+	var running []string
 	_, err = s.drafts.change(func(list []keptDraft) ([]keptDraft, bool) {
 		found = slices.ContainsFunc(list, func(k keptDraft) bool { return k.Build == build })
 		if !found {
 			return list, false
 		}
-		in := family(list, build)
-		return slices.DeleteFunc(list, func(k keptDraft) bool { return in[k.Build] }), true
+		in := which(list, build)
+		return slices.DeleteFunc(list, func(k keptDraft) bool {
+			if in[k.Build] && k.Code == "" {
+				running = append(running, k.Build)
+			}
+			return in[k.Build]
+		}), true
 	})
+	if t == nil || t.host.Script == nil {
+		return found, err
+	}
+	for _, id := range running {
+		_ = t.host.Script.CancelBuild(ctx, id) // one that has just ended is not there to stop
+	}
 	return found, err
+}
+
+// discarded is what goes with a draft the owner discards: a finished widget with every version of it, but of a change that is still being built only the
+// change, so the finished widget it was asked of stays.
+func discarded(list []keptDraft, build string) map[string]bool {
+	at := slices.IndexFunc(list, func(k keptDraft) bool { return k.Build == build })
+	if at >= 0 && list[at].Code == "" {
+		return map[string]bool{build: true}
+	}
+	return family(list, build)
+}
+
+// superseded says whether a finished change took the place of a draft, which is then only kept to go back to.
+func superseded(list []keptDraft, k keptDraft) bool {
+	return slices.ContainsFunc(list, func(o keptDraft) bool { return o.Before == k.Build && o.Code != "" })
 }
 
 // draftsList is the drafts, newest first, each widget once: a version that was changed is left out once the change is there.
@@ -239,7 +273,7 @@ func (s *Stack) draftsList(ctx context.Context, t *toolsState, _ stacksdk.Reques
 	}
 	views := make([]draftView, 0, len(list))
 	for _, k := range slices.Backward(list) {
-		if slices.ContainsFunc(list, func(o keptDraft) bool { return o.Before == k.Build && o.Code != "" }) {
+		if superseded(list, k) {
 			continue
 		}
 		state := stateReady
@@ -258,10 +292,8 @@ func (s *Stack) draftDiscard(ctx context.Context, t *toolsState, req stacksdk.Re
 	if err != nil || id == "" {
 		return failure(http.StatusBadRequest, "the id of the draft is required")
 	}
-	if t.host.Script != nil {
-		_ = t.host.Script.CancelBuild(ctx, id) // one that is still being built is stopped; any other is not there to stop
-	}
-	found, err := s.dropDraft(id)
+	s.captureDrafts(ctx, t) // one that has just finished is a finished widget, whatever the page last showed
+	found, err := s.dropDrafts(ctx, t, id, discarded)
 	switch {
 	case err != nil:
 		return failure(http.StatusInternalServerError, "the draft could not be discarded")

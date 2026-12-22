@@ -1,8 +1,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { ScriptsService } from '../../services/agents/scriptsService'
 import { HttpError } from '../../services/httpClient'
-import { holdBuild, releaseBuild } from './buildFollow'
-import { markBuilding } from '../../utils/assistant/buildingSessions'
+import { holdBuild, markFollowed, releaseBuild } from './buildFollow'
 import { errorMessage } from '../../utils/errors'
 import type { FollowedBuild, ScriptBuildStage, ScriptBuildView } from '../../types/agentHousekeeping'
 
@@ -93,7 +92,7 @@ export function useBuildWatch(about: FollowedBuild, options: Options) {
   function arrive(): void {
     if (here) return
     here = true
-    holdBuild(about.id)
+    holdBuild(about)
     document.addEventListener('visibilitychange', onVisible)
     void poll()
   }
@@ -105,7 +104,7 @@ export function useBuildWatch(about: FollowedBuild, options: Options) {
     releaseBuild(about, following())
   }
 
-  watch(following, (on) => markBuilding(about.conversationId, on), { immediate: true })
+  watch(following, (on) => markFollowed(about, on), { immediate: true })
   onMounted(arrive)
   onActivated(arrive)
   onDeactivated(leave)

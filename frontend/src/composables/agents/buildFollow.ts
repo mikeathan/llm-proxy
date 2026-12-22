@@ -13,6 +13,8 @@ const FOLLOW_MS = 5000
 const MAX_FAILURES = 24
 
 const shown = new Map<string, number>()
+/** The chat each build was asked for in: a card on the Panels page does not know it, and must not lose it for the one that does. */
+const chats = new Map<string, FollowedBuild>()
 const followed = new Map<string, ReturnType<typeof setTimeout>>()
 let publish: (items: BuildEndItem[]) => void = () => undefined
 
@@ -21,9 +23,18 @@ export function startBuildFollow(bell: { publishBuilds: (items: BuildEndItem[]) 
 }
 
 /** A card shows this build now, so nobody else has to follow it. */
-export function holdBuild(id: string): void {
-  shown.set(id, (shown.get(id) ?? 0) + 1)
-  letGo(id)
+export function holdBuild(build: FollowedBuild): void {
+  shown.set(build.id, (shown.get(build.id) ?? 0) + 1)
+  if (build.conversationId) chats.set(build.id, build)
+  letGo(build.id)
+}
+
+/** The build as the chat it was asked for in knows it, when a card of that chat was seen. */
+const asAsked = (build: FollowedBuild): FollowedBuild => chats.get(build.id) ?? build
+
+/** Marks, or stops marking, the chat a build was asked for in as building, whichever card saw it. */
+export function markFollowed(build: FollowedBuild, building: boolean): void {
+  markBuilding(asAsked(build).conversationId, building)
 }
 
 /** A card that showed the build is gone. The last one hands it over when it is still running. */
@@ -34,7 +45,8 @@ export function releaseBuild(build: FollowedBuild, running: boolean): void {
     return
   }
   shown.delete(build.id)
-  if (running && !followed.has(build.id)) again(build, 0)
+  if (!running) chats.delete(build.id)
+  else if (!followed.has(build.id)) again(asAsked(build), 0)
 }
 
 function letGo(id: string): void {
@@ -66,6 +78,7 @@ async function look(build: FollowedBuild, failures: number): Promise<void> {
 
 function end(build: FollowedBuild): void {
   letGo(build.id)
+  chats.delete(build.id)
   markBuilding(build.conversationId, false)
 }
 

@@ -35,14 +35,13 @@ export function sourceRowsOf(sources: readonly HttpSource[]): PanelSourceRow[] {
     .sort((a, b) => byCategory(a.category, b.category) || a.name.localeCompare(b.name))
 }
 
-/** The categories of the sources a panel reads, in the fixed order; a piece of a tool that is not a source is Other. */
+/** The categories of the sources a panel reads, in the fixed order; a piece of a tool that is not a source is Other. A widget with no readings has none: it has its own chip. */
 export function categoriesOfPanel(panel: PanelDef, sources: readonly HttpSource[]): SourceCategory[] {
   const found = new Set<SourceCategory>()
   for (const p of panel.pieces) {
     const source = sources.find((s) => s.name === sourceOfTool(p.tool))
     found.add(source ? categoryOf(source) : 'other')
   }
-  if (panel.widget) found.add('other')
   return CATEGORY_ORDER.filter((c) => found.has(c))
 }
 

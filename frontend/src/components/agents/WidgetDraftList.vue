@@ -27,7 +27,7 @@ const list = useWidgetDraftList()
         </div>
         <WidgetDraftCard
           v-if="list.open.value === d.build" :key="list.cardOf(d).key" :card="list.cardOf(d)"
-          @dismiss="list.toggle(d)" @added="list.added(d)" @changed="(build) => list.changed(build)" @back="list.goBack(d)"
+          @dismiss="list.toggle(d)" @added="list.adding()" @settled="(problem) => list.settled(d, problem)" @changed="(build) => list.changed(build)" @back="list.goBack(d)"
         />
       </li>
     </ul>

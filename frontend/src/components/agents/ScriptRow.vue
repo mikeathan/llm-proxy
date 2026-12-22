@@ -25,7 +25,7 @@ const props = defineProps<{
   startChange: (words: string) => Promise<boolean>
   rename: (title: string) => Promise<boolean>
 }>()
-const emit = defineEmits<{ tick: [on: boolean]; toggle: []; remove: []; panel: []; "close-draft": []; "close-change": []; changed: [] }>()
+const emit = defineEmits<{ tick: [on: boolean]; toggle: []; remove: []; panel: []; "close-draft": []; "close-change": []; changed: [savedAs: string, replaced: boolean] }>()
 
 const DOT: Record<ScriptStanding, string> = { ok: "bg-state-success", idle: "bg-surface-active", off: "bg-surface-active", failing: "bg-state-error", gone: "bg-state-error" }
 const TONE: Record<ScriptStanding, string> = { ok: "", idle: "", off: "bg-surface-hover text-secondary", failing: "bg-state-error/15 text-state-error", gone: "bg-state-error/15 text-state-error" }
@@ -134,7 +134,7 @@ async function sendChange() {
     </form>
 
     <p v-if="problem" class="m-0 break-words text-state-error" role="alert" data-test="saved-script-panel-error">{{ problem }}</p>
-    <ScriptDraftCardView v-if="change" :key="change.key" :card="change" @dismiss="emit('close-change')" @replaced="emit('changed')" @added="emit('changed')" />
+    <ScriptDraftCardView v-if="change" :key="change.key" :card="change" @dismiss="emit('close-change')" @replaced="(id) => emit('changed', id, true)" @added="(id) => emit('changed', id, false)" />
     <PanelDraftCard v-if="draft" :card="draft" @dismiss="emit('close-draft')" />
 
     <div v-if="open" class="flex min-w-0 flex-col gap-2 rounded-[var(--radius-md)] bg-surface-raised p-3" data-test="saved-script-details">
