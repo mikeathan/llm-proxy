@@ -22,6 +22,7 @@ const (
 func (s *Service) composeWidget(ctx context.Context, b *build) (View, Failure) {
 	ask := widgetsource.Ask{Request: b.view.Request, Previous: b.previous, Readings: b.readings}
 	system, user := ask.Prompt()
+	ctx = withAnswerBytes(ctx, len(ask.Previous))
 	var kept View
 	for try := 1; ; try++ {
 		text, err := s.cfg.Ask(ctx, system, user)
@@ -63,8 +64,11 @@ func widgetProblem(ask widgetsource.Ask, parsed scriptsource.Parsed) string {
 }
 
 func askFailure(err error) Failure {
-	if errors.Is(err, ErrNoModel) {
+	switch {
+	case errors.Is(err, ErrNoModel):
 		return FailureNoModel
+	case errors.Is(err, ErrTooLong):
+		return FailureTooLong
 	}
 	return FailureModel // work turns it into the right stop reason when the context ended
 }

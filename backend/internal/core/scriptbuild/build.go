@@ -46,6 +46,8 @@ var (
 	ErrBusy = errors.New("a script is already being built")
 	// ErrNoModel is what an Ask returns when the owner has chosen no model.
 	ErrNoModel = errors.New("no model is chosen")
+	// ErrTooLong is what an Ask returns when the question leaves the model's window too little room to answer, or the answer was cut off at its limit.
+	ErrTooLong = errors.New("the question and its answer do not fit the model's window")
 )
 
 // State is where a build is.
@@ -65,11 +67,13 @@ type Failure string
 
 // Failure reasons.
 const (
-	FailureCannot    Failure = "cannot"
-	FailureNoScript  Failure = "no_script"
-	FailureDryRun    Failure = "dry_run"
-	FailureNoModel   Failure = "no_model"
-	FailureModel     Failure = "model"
+	FailureCannot   Failure = "cannot"
+	FailureNoScript Failure = "no_script"
+	FailureDryRun   Failure = "dry_run"
+	FailureNoModel  Failure = "no_model"
+	FailureModel    Failure = "model"
+	// FailureTooLong: the question and the answer do not fit the model's window. Trying again cannot help.
+	FailureTooLong   Failure = "too_long"
 	FailureTimeout   Failure = "timeout"
 	FailureCancelled Failure = "cancelled"
 	// FailurePreempted: a chat needed the model, so the build was stopped to give it back.
@@ -82,6 +86,7 @@ var sentences = map[Failure]string{
 	FailureDryRun:    "The script did not work on today's data.",
 	FailureNoModel:   "No model is chosen to write scripts. Choose one under Models.",
 	FailureModel:     "The model could not answer. Try again in a moment.",
+	FailureTooLong:   "This is too much for the model's window. Ask for something smaller, or choose a model with a larger window under Models.",
 	FailureTimeout:   "The model took too long. Try again, or choose a faster model under Models.",
 	FailureCancelled: "The build was cancelled.",
 	FailurePreempted: "A chat needed the model, so the build was stopped. Ask again when you are done chatting.",
@@ -102,6 +107,7 @@ var widgetSentences = map[Failure]string{
 	FailureCannot:   "A widget cannot do this: it has no internet, and only the readings listed for it. Ask for something it can work out from those or by itself.",
 	FailureNoScript: "The model did not write a usable widget. Try again, or say it another way.",
 	FailureNoModel:  "No model is chosen to write widgets. Choose one under Models.",
+	FailureTooLong:  "This widget does not fit the model's window. Ask for a simpler one, or choose a model with a larger window under Models.",
 }
 
 func sentenceOf(k Kind, f Failure) string {
@@ -143,6 +149,20 @@ type Update struct {
 
 // Progress receives the Updates of a model call. It is called from the call's own goroutine, often, and must be quick.
 type Progress func(Update)
+
+type answerKey struct{}
+
+// withAnswerBytes says how long the answer to a model call will be at the least: a change is answered with the whole widget again.
+func withAnswerBytes(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, answerKey{}, n)
+}
+
+// AnswerBytes is the least length of the answer a call expects, 0 when nothing is known. An Ask that sees the model's window has less room than that
+// returns ErrTooLong at once, instead of minutes of writing that is then cut off.
+func AnswerBytes(ctx context.Context) int {
+	n, _ := ctx.Value(answerKey{}).(int)
+	return n
+}
 
 type progressKey struct{}
 
@@ -560,10 +580,7 @@ func (s *Service) trace(msg string, fields ...string) {
 func (s *Service) writeScript(ctx context.Context, request, system, user string, paths scriptsource.Paths, try int, reasked bool) (code string, view View, failure Failure, noReply bool) {
 	text, err := s.cfg.Ask(ctx, system, user)
 	if err != nil {
-		if errors.Is(err, ErrNoModel) {
-			return "", View{}, FailureNoModel, false
-		}
-		return "", View{}, FailureModel, false // run() turns it into the right stop reason when the context ended
+		return "", View{}, askFailure(err), false
 	}
 	parsed := scriptsource.ParseReply(text)
 	s.trace("script build reply", "try", strconv.Itoa(try), "reasked", strconv.FormatBool(reasked), "kind", string(parsed.Kind),

@@ -334,11 +334,20 @@ func (s *Stack) aimReadings(ctx context.Context, t *toolsState, set settings, d 
 		}
 		return nil
 	}
+	if refusal := s.checkReadings(ctx, t, set, d.Readings != nil, card); refusal != nil {
+		return refusal
+	}
+	req.Readings = shapesOf(card.Readings)
+	return nil
+}
+
+// checkReadings holds the card's readings to a panel's rules and puts them in their stored form; fresh says the model named them now.
+func (s *Stack) checkReadings(ctx context.Context, t *toolsState, set settings, fresh bool, card *widgetCard) *stacksdk.ToolResult {
 	p := panels.Panel{Title: card.Title, Every: card.Every, Pieces: card.Readings, Widget: widgetID("")}.Normalize()
 	fail := func(msg string, corrective bool) *stacksdk.ToolResult {
 		return &stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg}
 	}
-	if d.Readings != nil {
+	if fresh {
 		if msg := panelsOnlyRefusal(p, set); msg != "" {
 			return fail(msg, false)
 		}
@@ -346,20 +355,26 @@ func (s *Stack) aimReadings(ctx context.Context, t *toolsState, set settings, d 
 	if msg := panelProblem(p, panelData(t, set), set.MCPServers); msg != "" {
 		return fail(msg, false)
 	}
-	if d.Readings != nil {
+	if fresh {
 		if msg, corrective := s.dryRun(ctx, p); msg != "" {
 			return fail(msg, corrective)
 		}
 	}
 	card.Readings, card.Every = p.Pieces, p.Every
-	for _, pc := range p.Pieces {
+	return nil
+}
+
+// shapesOf is what the builder is told of the readings: names and shapes, never a value.
+func shapesOf(pieces []panels.Piece) []stacksdk.WidgetReading {
+	var out []stacksdk.WidgetReading
+	for _, pc := range pieces {
 		r := stacksdk.WidgetReading{Name: pc.Title, Kind: string(pc.Kind), Unit: pc.Unit}
 		for _, c := range pc.Columns {
 			r.Columns = append(r.Columns, c.Label)
 		}
-		req.Readings = append(req.Readings, r)
+		out = append(out, r)
 	}
-	return nil
+	return out
 }
 
 // handleWidgets answers the widget routes; found is false for any other request.

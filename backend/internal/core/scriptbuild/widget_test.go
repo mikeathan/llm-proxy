@@ -130,3 +130,33 @@ func TestWidget_OneThatIgnoresItsReadingsIsAskedAgain(t *testing.T) {
 		t.Errorf("asks = %q", sent)
 	}
 }
+
+// A widget too large to be written again in the model's window is not "try again in a moment": the build says what the matter is, and the call is told how
+// long the answer will be, so that it can refuse at once.
+func TestWidget_AChangeThatDoesNotFitTheWindowSaysSo(t *testing.T) {
+	var needs int
+	ask := func(ctx context.Context, _, _ string) (string, error) {
+		needs = AnswerBytes(ctx)
+		return "", ErrTooLong
+	}
+	s, id := startWidget(t, ask, Request{Text: "make it red", Previous: goodWidget})
+	v := waitFor(t, s, id, StateFailed)
+	if v.Failure != FailureTooLong || !strings.Contains(v.Sentence, "widget") || !strings.Contains(v.Sentence, "larger window") {
+		t.Errorf("view = %+v", v)
+	}
+	if needs != len(goodWidget) {
+		t.Errorf("the call was told %d bytes, want %d", needs, len(goodWidget))
+	}
+}
+
+// The second try of a change is sent the last reply, which holds the whole widget, and not the older code as well: a small window has no room for both.
+func TestWidget_TheSecondTryOfAChangeLeavesTheOldCodeOut(t *testing.T) {
+	const old = "<p>the older one</p>"
+	bad := `<button onclick="go()">Go</button>`
+	var sent []string
+	s, id := startWidget(t, replies(&sent, fenced(bad), fenced(goodWidget)), Request{Text: "make it red", Previous: old})
+	waitFor(t, s, id, StateReady)
+	if len(sent) != 2 || !strings.Contains(sent[0], old) || strings.Contains(sent[1], old) || !strings.Contains(sent[1], bad) || !strings.Contains(sent[1], "make it red") {
+		t.Errorf("asks = %q", sent)
+	}
+}

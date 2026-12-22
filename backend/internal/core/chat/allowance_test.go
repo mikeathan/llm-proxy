@@ -28,3 +28,14 @@ func TestOneShotAllowance(t *testing.T) {
 		}
 	}
 }
+
+// A change is answered with the whole code again, so the room it needs is counted before minutes of writing are spent on an answer that is cut off.
+func TestTokensToRepeat(t *testing.T) {
+	const window = 16_384
+	for bytes, fits := range map[int]bool{0: true, 9_500: true, 20_000: true, 30_000: false, 48_000: false} {
+		room, err := OneShotAllowance(window, 12_000, bytes+4_000)
+		if got := err == nil && room >= TokensToRepeat(bytes); got != fits {
+			t.Errorf("%d bytes on a 16k window: fits = %v (room %d, needs %d), want %v", bytes, got, room, TokensToRepeat(bytes), fits)
+		}
+	}
+}

@@ -143,9 +143,14 @@ func (a Ask) Prompt() (system, user string) {
 	return SystemPrompt, b.String()
 }
 
-// Repair asks for the widget again after a check found a problem with it.
+// Repair asks for the widget again after a check found a problem with it. The code a change started from is left out: the last reply holds the whole widget
+// with the change in it, and the three together would not fit a small window.
 func (a Ask) Repair(code, problem string) (system, user string) {
-	_, first := a.Prompt()
+	first := fmt.Sprintf("The widget: %s\n", a.Request)
+	if a.Previous != "" {
+		first = fmt.Sprintf("You were asked to change a widget: %s\n", a.Request)
+	}
+	first += readingsText(a.Readings)
 	return SystemPrompt, fmt.Sprintf("%s\nYour last reply will not work: %s.\n\nYour last reply:\n```html\n%s\n```\n\nWrite the whole widget again without that, in one fenced code block marked html, and nothing after it.",
 		first, problem, strings.TrimRight(code, "\n"))
 }
