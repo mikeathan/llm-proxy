@@ -12,8 +12,14 @@ export interface WidgetTheme {
   [colour: string]: string
 }
 
-/** What the widget frame may say to the page: it is there, how tall it is, or that something in it failed. Anything else is ignored. */
-export type WidgetFrameMessage = { type: 'ready' } | { type: 'height'; height: number } | { type: 'error'; text: string }
+/** What the widget frame may say to the page: it is there, how tall it is, something it wants kept for its next start, or that something in it failed. Anything else is ignored. */
+export type WidgetFrameMessage = { type: 'ready' } | { type: 'height'; height: number } | { type: 'memory'; text: string } | { type: 'error'; text: string; at: WidgetFault }
+
+/** Where a widget failed, as the server is told when the owner asks for a fix: a kind of error the browser has, and the line of the widget's script (0 when not known). Never the error's words. */
+export interface WidgetFault {
+  name: string
+  line: number
+}
 
 /** One reading as a widget gets it (ADR-0160): only what is drawn, by its kind. The builder is told these shapes (core/widgetsource). */
 export type WidgetReading =
@@ -51,4 +57,7 @@ export interface WidgetDraftCard {
   readings?: PanelPiece[]
   every?: number
   added?: boolean
+  /** What the owner asked to change last, and the build it was changed from, to go back to. */
+  change?: string
+  before?: string
 }

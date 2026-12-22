@@ -120,6 +120,10 @@ type Panel struct {
 	// Widget is the id of the code this panel runs instead of drawing pieces (ADR-0159). Its pieces, if any, are the readings the page hands that code
 	// (ADR-0160), each by its title. It has no buttons.
 	Widget string `json:"widget,omitempty"`
+	// Choices are the lists the owner picks from on the card (choices.go, ADR-0162). Pieces hold the first option of each.
+	Choices []Choice `json:"choices,omitempty"`
+	// picked is the option Pick took of each list.
+	picked []int
 }
 
 func invalid(format string, a ...any) error {
@@ -171,6 +175,7 @@ func (p Panel) Normalize() Panel {
 		pieces[i] = pc
 	}
 	p.Pieces = pieces
+	p.Choices = NormalChoices(p.Choices)
 	p.Widget = strings.TrimSpace(p.Widget)
 	if p.Widget != "" && len(p.Pieces) == 0 {
 		p.Manual = true // there is nothing to read again
@@ -207,6 +212,16 @@ func (p Panel) Validate(offered func(tool string) bool) error {
 	if p.Widget != "" {
 		return p.validateWidget(offered)
 	}
+	if err := p.validatePieces(offered); err != nil {
+		return err
+	}
+	if err := p.validateChoices(); err != nil {
+		return err
+	}
+	return p.validateActions()
+}
+
+func (p Panel) validatePieces(offered func(tool string) bool) error {
 	if len(p.Pieces) == 0 || len(p.Pieces) > MaxPieces {
 		return invalid("a panel has 1 to %d pieces", MaxPieces)
 	}
@@ -215,7 +230,7 @@ func (p Panel) Validate(offered func(tool string) bool) error {
 			return fmt.Errorf("%w (piece %d)", err, i+1)
 		}
 	}
-	return p.validateActions()
+	return nil
 }
 
 // validateWidget holds a widget to its code and, when it is given readings, each of them to what a piece must be. The code finds a reading by its title, so
@@ -226,6 +241,9 @@ func (p Panel) validateWidget(offered func(tool string) bool) error {
 	}
 	if len(p.Actions) > 0 {
 		return invalid("a widget has no buttons of its own")
+	}
+	if len(p.Choices) > 0 {
+		return invalid("a widget has no choices of its own")
 	}
 	if len(p.Pieces) > MaxPieces {
 		return invalid("a widget is given at most %d readings", MaxPieces)
@@ -421,6 +439,8 @@ type View struct {
 	Actions []Action `json:"actions,omitempty"`
 	// Widget is the id of the code to run instead of drawing the pieces, which are then the readings it is given.
 	Widget string `json:"widget,omitempty"`
+	// Choices are the panel's lists, each with the option these readings were read with.
+	Choices []ChoiceView `json:"choices,omitempty"`
 }
 
 // KeepReadings returns the view with each piece whose answer had nothing at its path replaced by the same piece's last good reading from prev, noting why it
@@ -491,7 +511,7 @@ func Resolve(ctx context.Context, p Panel, call Caller, now time.Time) View {
 func resolve(ctx context.Context, p Panel, call Caller, now time.Time) (View, []answer) {
 	answers := map[string]answer{}
 	each := make([]answer, 0, len(p.Pieces))
-	view := View{ID: p.ID, Title: p.Title, Every: p.Every, Manual: p.Manual, FetchedAt: now, Pieces: make([]PieceView, 0, len(p.Pieces)), Actions: p.Actions, Widget: p.Widget}
+	view := View{ID: p.ID, Title: p.Title, Every: p.Every, Manual: p.Manual, FetchedAt: now, Pieces: make([]PieceView, 0, len(p.Pieces)), Actions: p.Actions, Widget: p.Widget, Choices: p.choiceViews()}
 	for _, pc := range p.Pieces {
 		key := pc.Tool + "\x00" + string(pc.Args)
 		a, ok := answers[key]

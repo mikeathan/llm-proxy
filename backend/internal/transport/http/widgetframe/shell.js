@@ -58,9 +58,23 @@
 
   const page = window.parent
   const tell = (message) => page.postMessage(message, '*')
-  const problem = (text) => tell({ type: 'widget-error', text: String(text).slice(0, 200) })
-  window.addEventListener('error', (e) => problem(e.message || 'the widget failed'))
-  window.addEventListener('unhandledrejection', (e) => problem((e.reason && e.reason.message) || e.reason || 'the widget failed'))
+  // The widget's code is run under this name, so that the place it failed at can be read from the error: the page may ask for it to be fixed there.
+  const SOURCE = 'widget-code'
+  const AT = /widget-code:(\d+)/
+  function problem(text, error) {
+    const said = { type: 'widget-error', text: String(text).slice(0, 200), name: '', line: 0 }
+    try {
+      if (error && typeof error === 'object') {
+        said.name = String(error.name).slice(0, 40)
+        said.line = Number((AT.exec(String(error.stack)) || [])[1]) || 0
+      }
+    } catch {
+      // an error that cannot be read is told without its place
+    }
+    tell(said)
+  }
+  window.addEventListener('error', (e) => problem(e.message || 'the widget failed', e.error))
+  window.addEventListener('unhandledrejection', (e) => problem((e.reason && e.reason.message) || e.reason || 'the widget failed', e.reason))
 
   const COLOURS = ['bg', 'panel', 'text', 'muted', 'line', 'accent', 'on-accent', 'good', 'bad']
   function paint(theme) {
@@ -98,6 +112,25 @@
     if (link && !(link.getAttribute('href') || '').startsWith('#')) e.preventDefault()
   }
 
+  // What a widget with no readings may keep between visits (ADR-0161): the page gives back the last text it was sent, and is sent a new one at each save. The
+  // page decides whether it keeps any. An older version of the widget may have written what comes back, so one that cannot be read is nothing.
+  const MEMORY_MAX = 4096
+  function remember(text) {
+    let value = null
+    try {
+      if (typeof text === 'string') value = JSON.parse(text)
+    } catch {
+      value = null
+    }
+    const save = (next) => {
+      const said = JSON.stringify(next)
+      if (typeof said !== 'string' || said.length > MEMORY_MAX) return false
+      tell({ type: 'widget-memory', text: said })
+      return true
+    }
+    Object.defineProperty(window, 'widgetMemory', { value: Object.freeze({ value, save }), writable: true, configurable: true })
+  }
+
   function show(html) {
     document.body.innerHTML = html
     const code = []
@@ -108,9 +141,9 @@
     window.addEventListener('click', holdLinks)
     new ResizeObserver(measure).observe(document.body)
     try {
-      (0, eval)(code.join('\n;\n'))
+      (0, eval)(code.join('\n;\n') + '\n//# sourceURL=' + SOURCE)
     } catch (e) {
-      problem((e && e.message) || e)
+      problem((e && e.message) || e, e)
     }
     // The page was loaded long before the widget came, so a script that waits for it hears it now.
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }))
@@ -127,6 +160,7 @@
     if (e.data.type !== 'widget-show' || shown || typeof e.data.code !== 'string') return
     shown = true
     paint(e.data.theme)
+    remember(e.data.memory)
     show(e.data.code)
   })
   tell({ type: 'widget-ready' })

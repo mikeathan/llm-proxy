@@ -165,6 +165,9 @@ func panelProblem(p panels.Panel, data []stacksdk.DynamicTool, servers []mcpclie
 	if err := p.Validate(func(n string) bool { return names[n] }); err != nil {
 		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
 	}
+	if err := p.CheckChoices(func(n string) json.RawMessage { return schemaOf(data, n) }); err != nil {
+		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
+	}
 	acts := actable(data)
 	if err := p.CheckActionTools(func(n string) bool { return acts[n] }); err != nil {
 		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")
@@ -375,7 +378,7 @@ func (s *Stack) callScripted(ctx context.Context, t *toolsState, set settings, n
 		return s.proposeScript(ctx, t, set, args), true, nil
 	}
 	if sc, ok := scriptNamed(set, name); ok && !set.SourcesOff {
-		res, err = s.callScript(ctx, t, set, sc)
+		res, err = s.callScript(ctx, t, set, sc, args)
 		return res, true, err
 	}
 	return stacksdk.ToolResult{}, false, nil

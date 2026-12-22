@@ -12,7 +12,7 @@ evidence: Owner, 2026-12-16, after #460 was deployed - "how do I create a Garmin
 
 **Status:** active. The owner accepted Q1 to Q4 as proposed on 2026-12-16 ("do your recommendations"), recorded in
 [ADR-0147](../../decisions/ADR-0147-a-dashboard-card-reads-a-sources-whole-answer-and-panels-are-made-on-the-panels-page.md). P1 to P5 were built
-the same day in the working tree of `main`, not committed (git waits on the owner). As built: SPEC-008 2.23, SPEC-003 2.133.
+the same day and merged as #461. As built: SPEC-008 2.23, SPEC-003 2.133.
 - Design mock: [panels-redesign-and-read-explorer-mocks/index.html](panels-redesign-and-read-explorer-mocks/index.html).
 - Builds on ADR-0097 (sources and panels), ADR-0098 (a source is a service with named reads), ADR-0113 (usual panels, last good reading),
   ADR-0146 (presets, panels-only sources) and ADR-0144 (sections of columns on Home).

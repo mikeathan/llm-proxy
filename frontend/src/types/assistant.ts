@@ -126,7 +126,7 @@ export interface RunChoice {
   useScene?: boolean
   /** The draft tool of the capabilities-menu line sent unedited: the model is told to use it (never adds a tool). */
   toolHint?: string
-  /** The job a slash command (/script, /panel, /create) put this chat in: the backend sends that job's tools whole and the rest as stubs. */
+  /** The job a slash command (/script, /panel, /widget, /create) put this chat in: the backend sends that job's tools whole and the rest as stubs. */
   job?: string
 }
 
@@ -148,7 +148,7 @@ export interface ChatRequestPayload {
   use_scene?: boolean
   // The draft tool of the capabilities-menu line sent unedited; the backend tells the model to use it only when the chat is offered it.
   tool_hint?: string
-  // The job the chat is in (/script, /panel, /create); absent means none.
+  // The job the chat is in (/script, /panel, /widget, /create); absent means none.
   job?: string
 }
 

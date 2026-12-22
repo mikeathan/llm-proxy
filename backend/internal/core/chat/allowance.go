@@ -12,10 +12,21 @@ const (
 	// allowanceMargin covers the chat template and the tokens the estimate misses.
 	allowanceMargin = 256
 	bytesPerToken   = 4
+	// codeBytesPerToken is for markup and script; see TokensToRepeat.
+	codeBytesPerToken = 3
 )
 
 // ErrTooLong is a question that leaves the model's window too little room to answer.
 var ErrTooLong = errors.New("the question is too long for this model's window")
+
+// TokensToRepeat is the least allowance that lets a model write back bytes of code it was shown, with some change. Code is denser than prose (3.1 bytes a
+// token measured on a widget), so it counts for more here than in the estimate of the prompt, and the part that estimate missed is added too.
+func TokensToRepeat(bytes int) int {
+	if bytes <= 0 {
+		return 0
+	}
+	return bytes/codeBytesPerToken + (bytes/codeBytesPerToken - bytes/bytesPerToken) + allowanceMargin
+}
 
 // OneShotAllowance returns the max_tokens for a one-shot call. window is the model's context window in tokens (0 when unknown: nothing is
 // clamped), outputCap the most the model can write in one answer (0 when unknown), and promptBytes the size of the system and user text. The ceiling is

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useWidgetMemory } from "../../../composables/panels/useWidgetMemory"
 import { computed, inject, ref, toRef, watch } from "vue"
 import PanelPieces from "../../panels/PanelPieces.vue"
 import WidgetBody from "../../panels/WidgetBody.vue"
 import WidgetCardFoot from "./WidgetCardFoot.vue"
+import PanelChoices from "../../panels/PanelChoices.vue"
 import PanelActions from "../../panels/PanelActions.vue"
 import LoadingState from "../../common/feedback/LoadingState.vue"
 import BaseButton from "../../common/buttons/BaseButton.vue"
@@ -25,6 +27,7 @@ import {
 } from "../../../constants/panels"
 import { WIDGET_CHANGE, WIDGET_NOTE_READS, WIDGET_SETTINGS_HINT, WIDGET_START_AGAIN, widgetChangePrompt, widgetReadingProblem } from "../../../constants/widgets"
 import { readingsFor } from "../../../domain/widgets"
+import { pickedPieces, withoutUnusedChoices } from "../../../domain/panelChoices"
 import type { PanelRefresh } from "../../../types/panels"
 
 // Dashboard card · a panel the owner saved (from the chat or the Agents page). It only reads: each piece is a tool or an HTTP source called
@@ -33,7 +36,7 @@ import type { PanelRefresh } from "../../../types/panels"
 // passphrase, like every panel change. A narrow card (a single reading) keeps its footer to one line: when it was read, and Refresh and
 // Settings as named icons.
 const props = defineProps<{ panelId: string }>()
-const { view, state, problem, refreshing, load, refresh } = usePanelView(toRef(props, "panelId"))
+const { view, state, problem, refreshing, picks, picking, pick, load, refresh } = usePanelView(toRef(props, "panelId"))
 const { panels, load: loadPanels } = usePanelCards()
 const actions = inject(DASHBOARD_PANEL_ACTIONS, null)
 const undo = useUndoOffer()
@@ -101,7 +104,7 @@ async function removePiece(index: number) {
     if (await confirm({ ...LAST_PIECE_CONFIRM, type: "warning" })) await deletePanel()
     return
   }
-  const next = { ...current, pieces: current.pieces.filter((_, k) => k !== index) }
+  const next = withoutUnusedChoices({ ...current, pieces: current.pieces.filter((_, k) => k !== index) })
   busy.value = true
   try {
     await undo.around("panel", current.id, async () => {
@@ -118,6 +121,8 @@ async function removePiece(index: number) {
     busy.value = false
   }
 }
+// The pieces as they are read now: what is shown for the option picked is what a watch must follow.
+const readPieces = computed(() => (def.value ? pickedPieces(def.value, (view.value?.choices ?? []).map((c) => c.at)) : []))
 const canFix = computed(() => !!def.value && !!view.value && isFailing(view.value) && !!lastWorkspace.value)
 function fix() {
   if (!def.value) return
@@ -128,6 +133,11 @@ function fix() {
 // The list comes first for which code: the assistant's card reads it again after a change, and the view of a widget is read only when the card is shown.
 const widget = ref<InstanceType<typeof WidgetBody> | null>(null)
 const widgetId = computed(() => def.value?.widget ?? view.value?.widget ?? "")
+const { forget: forgetMemory } = useWidgetMemory()
+function forgetSaved() {
+  forgetMemory(props.panelId)
+  widget.value?.restart()
+}
 const changeWidget = () => ask(widgetChangePrompt(view.value?.title ?? "", props.panelId))
 // One with readings (ADR-0160) keeps the panel's own foot: when it was read, Refresh, how often. It gets exactly the readings it is saved with, so a change
 // of either its code or its readings is read again at once.
@@ -168,8 +178,8 @@ async function deletePanel() {
     </template>
     <p v-else-if="state === 'failed' && !view" class="m-0 text-state-error break-words" role="alert">{{ problem }}</p>
     <template v-if="view?.widget && !readings.length && state !== 'removed'">
-      <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" />
-      <WidgetCardFoot :narrow="narrow" :busy="busy" :can-change="!!lastWorkspace" @restart="widget?.restart()" @change="changeWidget" @delete="deletePanel" />
+      <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" :keep-as="panelId" />
+      <WidgetCardFoot :narrow="narrow" :busy="busy" :can-change="!!lastWorkspace" @restart="widget?.restart()" @forget="forgetSaved" @change="changeWidget" @delete="deletePanel" />
     </template>
     <template v-else-if="view">
       <p v-if="state === 'failed'" class="m-0 text-[length:var(--text-small)] text-state-error break-words" role="alert">{{ problem }}</p>
@@ -177,8 +187,9 @@ async function deletePanel() {
         <WidgetBody ref="widget" :widget="widgetId" :title="def?.title ?? view.title" :readings="readings" :panel="def" />
         <p v-for="p in unread" :key="p.title" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="widget-reading-problem">{{ widgetReadingProblem(p.title, p.problem ?? "") }}</p>
       </template>
-      <PanelPieces v-else :pieces="view.pieces" :heading="view.title" :removable="arrange && !!def" @remove="removePiece">
-        <template #piece-extra="{ piece, index }"><PieceWatch v-if="def && !piece.problem" placement="face" :piece="def.pieces[index]" :view="piece" /></template>
+      <PanelChoices v-if="view.choices?.length" :choices="view.choices" :picks="picks" :busy="picking" @pick="pick" />
+      <PanelPieces v-if="!view.widget" :class="{ 'opacity-50': picking }" :aria-busy="picking" :pieces="view.pieces" :heading="view.title" :removable="arrange && !!def" @remove="removePiece">
+        <template #piece-extra="{ piece, index }"><PieceWatch v-if="def && !piece.problem" placement="face" :piece="readPieces[index]" :view="piece" /></template>
       </PanelPieces>
       <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-[length:var(--text-small)] text-muted" data-test="panel-card-footer">
@@ -211,7 +222,7 @@ async function deletePanel() {
         </div>
       </form>
       <div v-if="open && def" class="flex flex-col gap-2 rounded-[var(--radius-md)] bg-canvas p-3 empty:hidden" data-test="panel-card-watches">
-        <template v-for="(piece, index) in view.pieces" :key="index"><PieceWatch v-if="!piece.problem" placement="settings" :piece="def.pieces[index]" :view="piece" /></template>
+        <template v-for="(piece, index) in view.pieces" :key="index"><PieceWatch v-if="!piece.problem" placement="settings" :piece="readPieces[index]" :view="piece" /></template>
       </div>
     </template>
   </div>

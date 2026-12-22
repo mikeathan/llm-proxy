@@ -6,6 +6,7 @@ import EmptyState from "../common/feedback/EmptyState.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import ScriptCodeBlock from "./ScriptCodeBlock.vue"
+import ChoiceValues from "../panels/ChoiceValues.vue"
 import PanelDraftCard from "../AgentIde/assistant/PanelDraftCard.vue"
 import RemovedItems from "./RemovedItems.vue"
 import OverflowMenu from "../common/buttons/OverflowMenu.vue"
@@ -254,6 +255,7 @@ async function saveRename(s: ScriptView) {
         </div>
         <p v-if="s.request !== s.title" class="m-0 text-muted break-words">{{ s.request }}</p>
         <p class="m-0 text-[length:var(--text-small)] text-secondary break-words" data-test="saved-script-panels">{{ s.panels?.length ? `Shown by ${s.panels.join(", ")}` : "On no panel" }}</p>
+        <ChoiceValues v-if="s.choices?.length" :choices="s.choices" />
         <form v-if="renaming === s.id" class="flex flex-wrap items-center gap-2" data-test="saved-script-rename-form" @submit.prevent="saveRename(s)">
           <input v-model="draftTitle" type="text" maxlength="60" class="form-control min-h-11 min-w-0 flex-1 sm:min-h-9" :aria-label="`New title for ${s.title}`" data-test="saved-script-title-input" />
           <BaseButton type="submit" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="busy" data-test="saved-script-title-save">Save</BaseButton>

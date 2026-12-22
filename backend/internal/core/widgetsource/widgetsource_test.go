@@ -121,3 +121,17 @@ func TestShapes_AreTheOnesThePageSends(t *testing.T) {
 		}
 	}
 }
+
+// Only a widget that is given nothing may keep something, and what it is told to call is what the frame defines.
+func TestPrompt_OnlyAWidgetWithNoReadingsIsToldItMayKeepSomething(t *testing.T) {
+	shell, err := os.ReadFile("../../transport/http/widgetframe/shell.js")
+	if err != nil || !strings.Contains(string(shell), "'widgetMemory'") {
+		t.Fatalf("the frame does not define widgetMemory: %v", err)
+	}
+	if _, plain := (Ask{Request: "a list"}).Prompt(); !strings.Contains(plain, "widgetMemory.save") {
+		t.Errorf("a widget with none is told how to keep something:\n%s", plain)
+	}
+	if _, given := (Ask{Request: "a gauge", Readings: []Reading{{Name: "CPU", Kind: "number"}}}).Prompt(); strings.Contains(given, "widgetMemory") || !strings.Contains(given, "nothing can be kept") {
+		t.Errorf("a widget with readings is told it may keep nothing:\n%s", given)
+	}
+}

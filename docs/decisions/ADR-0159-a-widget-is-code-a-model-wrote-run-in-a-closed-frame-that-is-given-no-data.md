@@ -11,6 +11,7 @@ superseded_by:
 # ADR-0159: A widget is code a model wrote, run in a closed frame that is given no data
 
 > Amended by ADR-0160 (2026-12-22): a widget may be given readings the owner approved with the passphrase. Without them, this record is how it works.
+> Amended by ADR-0161 (2026-12-22): a widget with no readings may keep a little text in the owner's browser.
 
 ## Context
 A panel draws fixed kinds of piece from tool answers, so "add a calculator" has no answer. The owner asked (2026-12-22) for panels whose content the assistant
@@ -54,6 +55,19 @@ This amends ADR-0124's rejection (that was for drawings in a chat answer, which 
 - Input is gone when the owner leaves the page or moves the card: a browser reloads a moved frame. No pictures from the internet.
 - The full browser specs run in Chrome. In Firefox 161 the same attacks were run once by hand for lookups; Safari is not tested.
 - Adding `connect-src`, `allow-same-origin`, `allow-popups` or any message that carries data other than ADR-0160's undoes this decision.
+
+## Amendment 2026-12-22 (second): a draft can be changed or fixed before it is saved
+`POST /admin/api/widgets/change` `{build, change | error, readings}` starts a new build from a finished one. It is an ordinary signed-in write: it saves nothing, calls no tool and still takes no code,
+only the id of the build whose code the server has. The card follows the new build and keeps the one before to go back to, for as long as builds are kept (30 minutes). The model that wrote the draft writes the change.
+**Fix it** appears when the widget reported an error while the owner tried it. The error's own words are shown to the owner and go no further, because a widget with readings can put a value in them
+(ADR-0160, Decision 4). The page sends a kind of error from a fixed list and a line number, both checked on both sides, and the server adds that line of the widget's own code. A widget made to do harm could
+still choose the line, which is a few bits, only when the owner presses the button, and only to the owner's own model.
+Rejected: sending the change through the chat (a second model call to repeat the owner's words, and the chat model does not know the draft); sending the error text.
+
+## Amendment 2026-12-22 (third): full screen
+Any running widget can fill the screen (`useFullScreen`). It is the page's own element that is shown, with the widget's name and the way out above it, and the frame is not moved, so the widget goes on where it was.
+The frame gets no permission of its own: a widget cannot ask for the whole screen. It is laid out at most 520 pixels wide and drawn larger, because widgets are written for a card; a canvas is therefore a little soft.
+A browser with no such view (an iPhone) shows no button.
 
 ## Links
 - `backend/internal/transport/http/widgetframe.go`, `backend/internal/core/scriptbuild/widget.go`, `stacks/agents/widgets.go`, `frontend/src/components/panels/WidgetFrame.vue`.

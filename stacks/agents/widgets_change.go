@@ -1,0 +1,118 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"llm-proxy-stacks/agents/panels"
+	"llm-proxy-stacks/sdk"
+)
+
+// RouteWidgetChange starts a new build from a finished one that is not saved: the owner says what to change, or the page says where the widget stopped
+// (ADR-0159). It is an ordinary signed-in write: it saves nothing, reads nothing and takes no code, only the id of the build whose code is changed.
+const RouteWidgetChange = "/admin/api/widgets/change"
+
+// widgetErrors are the kinds of error a page may report. A widget's own words about an error are never passed on: one with readings could put a value in
+// them (ADR-0160), so the builder is told the kind and the line of its own code.
+var widgetErrors = []string{"Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError", "URIError", "EvalError"}
+
+// maxFixLineRunes is the most of the failing line the builder is shown.
+const maxFixLineRunes = 200
+
+// widgetChange is what the route reads: the build, and one of a change in the owner's words and the error to fix.
+type widgetChange struct {
+	Build  string `json:"build"`
+	Change string `json:"change"`
+	Error  *struct {
+		Name string `json:"name"`
+		// Line is the line of the widget's script, counted from 1, 0 when the browser did not say.
+		Line int `json:"line"`
+	} `json:"error"`
+	// Readings are the card's, for their names and shapes only: they are checked when the widget is saved, and nothing is called for them here.
+	Readings []panels.Piece `json:"readings"`
+}
+
+func (s *Stack) widgetChange(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
+	var c widgetChange
+	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &c) != nil || c.Build == "" || len(c.Readings) > panels.MaxPieces {
+		return failure(http.StatusBadRequest, "the request must be a JSON object with the build and what to change")
+	}
+	if t.host.Script == nil {
+		return failure(http.StatusServiceUnavailable, "widgets cannot be built on this computer")
+	}
+	if s.w.settings(ctx).PanelsOff {
+		return failure(http.StatusServiceUnavailable, errPanelsOff.Message)
+	}
+	build, refusal := readyWidget(ctx, t, c.Build)
+	if refusal != nil {
+		return *refusal
+	}
+	request, problem := c.request(build.Code)
+	if problem != "" {
+		return failure(http.StatusBadRequest, problem)
+	}
+	id, err := t.host.Script.StartBuild(ctx, stacksdk.ScriptBuildRequest{Kind: stacksdk.BuildWidget, Request: request, Previous: build.Code, Readings: shapesOf(c.Readings)})
+	if err != nil {
+		return buildRefused(err)
+	}
+	return ok(map[string]string{"build": id})
+}
+
+// buildRefused is why a build did not start, in the core's own fixed sentence.
+func buildRefused(err error) stacksdk.Response {
+	switch stacksdk.CodeOf(err) {
+	case stacksdk.CodeUnavailable:
+		return failure(http.StatusConflict, "another build is running: try again when it is done")
+	case stacksdk.CodeInvalid:
+		return failure(http.StatusBadRequest, "this cannot be built")
+	}
+	return failure(http.StatusInternalServerError, "the build could not be started")
+}
+
+// request is what the builder is asked, or why nothing is.
+func (c widgetChange) request(code string) (request, problem string) {
+	change := strings.TrimSpace(c.Change)
+	switch {
+	case c.Error == nil && change == "":
+		return "", "say what to change"
+	case utf8.RuneCountInString(change) > stacksdk.MaxScriptRequestRunes:
+		return "", fmt.Sprintf("say it in at most %d characters", stacksdk.MaxScriptRequestRunes)
+	case c.Error == nil:
+		return change, ""
+	case !slices.Contains(widgetErrors, c.Error.Name):
+		return "", "that is not a kind of error a widget can have"
+	}
+	request = "find and fix what stops it. When it runs, the browser raises a " + c.Error.Name
+	if line := scriptLine(code, c.Error.Line); line != "" {
+		request += " at this line of its script: " + cutRunes(line, maxFixLineRunes)
+	}
+	return request, ""
+}
+
+var (
+	scriptTag  = regexp.MustCompile(`(?is)<script\b([^>]*)>(.*?)</script\s*>`)
+	scriptType = regexp.MustCompile(`(?i)\btype\s*=`)
+	runnable   = regexp.MustCompile(`(?i)\btype\s*=\s*["']?[^"'\s>]*(?:javascript|module)`)
+)
+
+// scriptLine is one line of a widget's script, counted as the frame runs it (widgetframe/shell.js joins the scripts with a line that holds ";"); "" when
+// there is no such line.
+func scriptLine(code string, line int) string {
+	var scripts []string
+	for _, m := range scriptTag.FindAllStringSubmatch(code, -1) {
+		if !scriptType.MatchString(m[1]) || runnable.MatchString(m[1]) {
+			scripts = append(scripts, m[2])
+		}
+	}
+	lines := strings.Split(strings.Join(scripts, "\n;\n"), "\n")
+	if line < 1 || line > len(lines) {
+		return ""
+	}
+	return strings.TrimSpace(lines[line-1])
+}

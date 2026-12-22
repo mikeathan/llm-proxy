@@ -29,10 +29,15 @@ const stackModelTemperature = 0.2
 // stackModelPort builds the Model port a stack with the given id is handed: the owner's configured model answers one tool-free question, while the
 // module's switch is on, up to the daily limit the owner set (limit; nil means the default). Only a stack whose manifest requires PortModel is given it (checkPorts).
 func (s *AppServices) stackModelPort(stackID string, enabled func() bool, limit func() int) *stackport.Model {
+	turn := s.newBackgroundTurn()
 	return &stackport.Model{
-		Stack: stackID, Enabled: enabled, Limit: limit, Ask: s.stackModelAsk,
-		// The call's own time (stackport.ModelTimeout) starts after a cold local model has loaded, so the outer bound allows for that wait too.
-		Timeout: models.ModelStartWaitTimeout + stackport.ModelTimeout,
+		Stack: stackID, Enabled: enabled, Limit: limit,
+		Ask: func(ctx context.Context, system, user string) (stackport.ModelAnswer, error) {
+			return s.stackModelAsk(ctx, turn, system, user)
+		},
+		// The call's own time (stackport.ModelTimeout) starts after it has waited its turn and a cold local model has loaded, so the outer bound allows
+		// for those waits too.
+		Timeout: backgroundPatience + backgroundPoll + models.ModelStartWaitTimeout + stackport.ModelTimeout,
 		Log:     func(msg string, fields ...string) { logging.Info(msg, stringsToAny(fields)...) },
 	}
 }
@@ -47,8 +52,16 @@ func stringsToAny(fields []string) []any {
 
 // stackModelAsk is the one-shot completion behind the port: the model the owner chose for the assistant (primary, else fallback), waited for if it is a
 // local model still loading, asked once with no tools, no memory and no history, and not admitted through the run lane (it is background work and must
-// not take a chat's place). It never falls back to a model the owner did not choose.
-func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (stackport.ModelAnswer, error) {
+// not take a chat's place). When the model is on this computer it first waits its turn (backgroundTurn), so it neither shares a chat's context window nor
+// unloads the model of a chat between two messages. It never falls back to a model the owner did not choose.
+func (s *AppServices) stackModelAsk(ctx context.Context, turn *backgroundTurn, system, user string) (stackport.ModelAnswer, error) {
+	if s.AppCtx != nil {
+		if model, _ := s.SelectModels(); s.modelIsLocal(model) {
+			if err := turn.wait(ctx, stackport.OwnerWaits(ctx)); err != nil {
+				return stackport.ModelAnswer{Local: true}, err
+			}
+		}
+	}
 	return s.oneShotAsk(ctx, system, user, oneShotLimits{timeout: stackport.ModelTimeout, json: stackport.WantsJSONAnswer(ctx)})
 }
 
@@ -57,7 +70,9 @@ func (s *AppServices) stackModelAsk(ctx context.Context, system, user string) (s
 type oneShotLimits struct {
 	timeout   time.Duration
 	minOutput int
-	json      bool
+	// answerBytes is the least the answer is known to need, 0 when nothing is known: a window with less room refuses the call at once.
+	answerBytes int
+	json        bool
 	// model is the model to ask, "" for the one the owner chose for the assistant.
 	model string
 	// progress, when set, is told when a local model is being loaded and then how much of the answer has been written (counts only).
@@ -98,7 +113,7 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	if starting && lim.progress != nil {
 		lim.progress(scriptbuild.Update{Loaded: true})
 	}
-	allowance, err := s.stackModelAllowance(model, len(system)+len(user), lim.minOutput)
+	allowance, err := s.stackModelAllowance(model, len(system)+len(user), lim)
 	if err != nil {
 		return failed, stackModelCause(model, err)
 	}
@@ -119,14 +134,19 @@ func (s *AppServices) oneShotAsk(ctx context.Context, system, user string, lim o
 	return failed, nil
 }
 
-// stackModelAllowance is what the model may write for a question of promptBytes: its own output cap, as far as its window leaves room.
-func (s *AppServices) stackModelAllowance(model string, promptBytes, minOutput int) (int, error) {
-	cfg, known := s.ModelConfig(model)
-	if !known {
-		return chat.OneShotAllowance(0, minOutput, promptBytes)
+// stackModelAllowance is what the model may write for a question of promptBytes: its own output cap, as far as its window leaves room, and ErrTooLong when
+// that is less than the answer is known to need.
+func (s *AppServices) stackModelAllowance(model string, promptBytes int, lim oneShotLimits) (int, error) {
+	window, outputCap := 0, lim.minOutput
+	if cfg, known := s.ModelConfig(model); known {
+		window, _ = orchestrator.ContextWindow(cfg)
+		outputCap = max(orchestrator.ResolveOutputCap(cfg), lim.minOutput)
 	}
-	window, _ := orchestrator.ContextWindow(cfg)
-	return chat.OneShotAllowance(window, max(orchestrator.ResolveOutputCap(cfg), minOutput), promptBytes)
+	allowance, err := chat.OneShotAllowance(window, outputCap, promptBytes)
+	if err == nil && allowance < chat.TokensToRepeat(lim.answerBytes) {
+		return 0, chat.ErrTooLong
+	}
+	return allowance, err
 }
 
 // stackModelCause names why a call failed, as one of the port's causes, and logs it for the owner: the port tells a stack only a fixed sentence, but the
@@ -197,9 +217,13 @@ func (s *AppServices) scriptBuildModel(ctx context.Context) string {
 func (s *AppServices) scriptBuildAsk(ctx context.Context, system, user string) (string, error) {
 	model := s.scriptBuildModel(ctx)
 	logging.Info("script build asks the model", "model", model, "chat_model", models.GetModelOverride(ctx))
-	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{model: model, timeout: scriptbuild.BuildTimeout, minOutput: scriptBuildOutput, progress: scriptbuild.ProgressFrom(ctx)})
-	if errors.Is(err, stackport.ErrNoModel) {
+	ans, err := s.oneShotAsk(ctx, system, user, oneShotLimits{model: model, timeout: scriptbuild.BuildTimeout, minOutput: scriptBuildOutput, progress: scriptbuild.ProgressFrom(ctx),
+		answerBytes: scriptbuild.AnswerBytes(ctx)})
+	switch {
+	case errors.Is(err, stackport.ErrNoModel):
 		return "", scriptbuild.ErrNoModel
+	case errors.Is(err, stackport.ErrModelNoRoom), errors.Is(err, stackport.ErrModelCutOff), errors.Is(err, stackport.ErrModelOutOfRoom):
+		return "", scriptbuild.ErrTooLong
 	}
 	return ans.Text, err
 }

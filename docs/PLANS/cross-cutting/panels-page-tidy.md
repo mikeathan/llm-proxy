@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-16, after #461 was deployed, with three screenshots of 
 
 # Panels page: tidy the list, scale "Your panels", categories, several reads in one panel
 
-**Status:** active; T1 to T4 built 2026-12-16 in the working tree of `main`, not committed (git waits on the owner). As built: SPEC-003 2.134. The static mock was removed once built, at the owner's word (2026-12-16). Frontend only; no route or contract changes.
+**Status:** active; T1 to T4 built 2026-12-16 and merged as #462. As built: SPEC-003 2.134. The static mock was removed once built, at the owner's word (2026-12-16). Frontend only; no route or contract changes.
 
 ## Why (what the owner hit)
 

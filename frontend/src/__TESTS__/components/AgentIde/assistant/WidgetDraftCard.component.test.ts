@@ -8,7 +8,7 @@ import type { WidgetDraftCard as Card } from '../../../../types/widgets'
 
 const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn() }))
 vi.mock('../../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
-const widgets = vi.hoisted(() => ({ code: vi.fn(), save: vi.fn(), saveWithReadings: vi.fn() }))
+const widgets = vi.hoisted(() => ({ code: vi.fn(), save: vi.fn(), saveWithReadings: vi.fn(), change: vi.fn() }))
 vi.mock('../../../../services/agents/widgetsService', () => ({ WidgetsService: widgets }))
 const panels = vi.hoisted(() => ({ preview: vi.fn() }))
 vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: panels }))
@@ -25,7 +25,7 @@ const panel = { id: 'calculator', title: 'Calculator', widget: 'ab', pieces: [] 
 const missing = () => new HttpError('no such build', '', 404)
 
 async function mountCard(c: Card = card()) {
-  const w = mount(WidgetDraftCard, { props: { card: c }, global: { stubs: { Icon: true, WidgetFrame: { props: ['code', 'readings'], template: '<i data-test="frame" :data-readings="JSON.stringify(readings)">{{ code }}</i>' } } } })
+  const w = mount(WidgetDraftCard, { props: { card: c }, global: { stubs: { Icon: true, WidgetFrame: { name: 'WidgetFrame', props: ['code', 'readings', 'sample'], emits: ['fault'], template: '<i data-test="frame" :data-readings="JSON.stringify(readings)">{{ code }}</i>' } } } })
   await flushPromises()
   return w
 }
@@ -128,9 +128,13 @@ describe('WidgetDraftCard', () => {
     expect(calls).toContain('"read":"summary"')
     expect(panels.preview).not.toHaveBeenCalled()
     expect(w.get('[data-test="frame"]').attributes('data-readings')).not.toContain('"number":7')
+    expect(w.get('[data-test="widget-draft-sample"]').text()).toContain('sample values')
+    expect(w.getComponent({ name: 'WidgetFrame' }).props('sample')).toBe(true)
     await w.get('[data-test="widget-draft-read"]').trigger('click')
     await flushPromises()
     expect(w.get('[data-test="frame"]').attributes('data-readings')).toContain('"number":7')
+    expect(w.getComponent({ name: 'WidgetFrame' }).props('sample')).toBe(false)
+    expect(w.find('[data-test="widget-draft-sample"]').exists()).toBe(false)
     await w.get('[data-test="widget-draft-add"]').trigger('click')
     await flushPromises()
     expect(widgets.saveWithReadings).toHaveBeenCalledWith({ build: 'b1', title: 'Calculator', readings, every: 120 })
@@ -144,5 +148,39 @@ describe('WidgetDraftCard', () => {
     await w.get('[data-test="widget-draft-add"]').trigger('click')
     await flushPromises()
     expect(widgets.saveWithReadings).toHaveBeenCalledWith({ build: 'b1', title: 'Calculator', replaces: 'gauge', readings: [] })
+  })
+
+  it('has the draft changed in the owner\'s words, naming the build and its readings and never the code', async () => {
+    scripts.build.mockResolvedValue(ready)
+    widgets.change.mockResolvedValue({ build: 'b2' })
+    const w = await mountCard(card({ readings }))
+    await w.get('[data-test="widget-draft-change-toggle"]').trigger('click')
+    await w.get('[data-test="widget-draft-change-words"]').setValue(' make it red ')
+    await w.get('[data-test="widget-draft-change"] form').trigger('submit')
+    await flushPromises()
+    expect(widgets.change).toHaveBeenCalledWith({ build: 'b1', change: 'make it red', readings })
+    expect(w.emitted('changed')).toEqual([['b2', 'make it red']])
+  })
+
+  it('offers a fix only once the widget reported a problem, and says why one was not started', async () => {
+    scripts.build.mockResolvedValue(ready)
+    widgets.change.mockRejectedValue(new Error('another build is running'))
+    const w = await mountCard()
+    expect(w.find('[data-test="widget-draft-fix"]').exists()).toBe(false)
+    w.getComponent({ name: 'WidgetFrame' }).vm.$emit('fault', { name: 'TypeError', line: 3 })
+    await flushPromises()
+    await w.get('[data-test="widget-draft-fix"]').trigger('click')
+    await flushPromises()
+    expect(widgets.change).toHaveBeenCalledWith({ build: 'b1', error: { name: 'TypeError', line: 3 } })
+    expect(w.get('[data-test="widget-draft-change-error"]').text()).toContain('another build is running')
+    expect(w.emitted('changed')).toBeUndefined()
+  })
+
+  it('offers the way back from a change, also from one that failed', async () => {
+    scripts.build.mockResolvedValue({ id: 'b2', state: 'failed', sentence: 'It could not be built.', request: 'x', elapsed_seconds: 5 })
+    const w = await mountCard(card({ build: 'b2', before: 'b1', change: 'make it red' }))
+    expect(w.get('[data-test="widget-draft-changed"]').text()).toContain('make it red')
+    await w.get('[data-test="widget-draft-back"]').trigger('click')
+    expect(w.emitted('back')).toHaveLength(1)
   })
 })

@@ -678,6 +678,8 @@ export function useAssistant() {
     widgetDraftCards: widgetDrafts.visible,
     dismissWidgetDraft: widgetDrafts.dismiss,
     markWidgetDraftAdded: widgetDrafts.markAdded,
+    rebuildWidgetDraft: widgetDrafts.rebuild,
+    undoWidgetDraftChange: widgetDrafts.goBack,
     scriptDraftCards: scriptDrafts.visible,
     dismissScriptDraft: scriptDrafts.dismiss,
     markScriptDraftAdded: scriptDrafts.markAdded,

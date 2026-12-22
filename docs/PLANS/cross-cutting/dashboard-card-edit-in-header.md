@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-16, after #462 was deployed, with three screenshots (th
 
 # Dashboard: a card is edited in its own header; the Panels list and builder fixes
 
-**Status:** active; built 2026-12-16 in the working tree of `main`, not committed (git waits on the owner). As built: SPEC-003 2.135, ADR-0144 amended.
+**Status:** active; built 2026-12-16 and merged as #463. As built: SPEC-003 2.135, ADR-0144 amended.
 
 ## What was built
 

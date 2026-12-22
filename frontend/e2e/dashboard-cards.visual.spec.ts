@@ -61,6 +61,33 @@ test('a weather and a fuel card read tidily: readings first and in even rows, a 
   await expect(fuel.locator('tbody tr')).toHaveCount(30)
 })
 
+test('picking from a panel\'s list reads it with that option and the browser remembers it', async ({ page }, info) => {
+  const rooms = ['Bathroom', 'Kitchen', 'The bedroom at the back of the house']
+  await mockAdminApi(page, { answers: {
+    '/dashboard': { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'panel-air', cols: 4, rows: 1 }] }] },
+    '/panels': { enabled: true, panels: [{ id: 'air', title: 'Air', pieces: [] }], tools: [] },
+  } })
+  await page.route('**/panels/data?id=*', (route) => {
+    const [room = 0, period = 0] = (new URL(route.request().url()).searchParams.get('pick') ?? '').split(',').map(Number)
+    return route.fulfill({ json: {
+      id: 'air', title: 'Air', every: 60, fetched_at: new Date().toISOString(), pieces: [{ kind: 'number', title: 'Humidity', number: 40 + room * 10 + period, unit: '%' }],
+      choices: [{ label: 'Room', options: rooms, at: room }, { label: 'Period', options: ['Today', 'This week'], at: period }],
+    } })
+  })
+  await page.goto('')
+  const card = page.locator('[data-test="card-panel-air"]')
+  await expect(card).toContainText('40')
+  await card.getByLabel('Room').selectOption('Kitchen')
+  await expect(card).toContainText('50')
+  await card.getByLabel('Period').selectOption('This week')
+  await expect(card).toContainText('51')
+  await page.reload()
+  await expect(card).toContainText('51')
+  await expect(card.getByLabel('Room')).toHaveValue('Kitchen')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'dashboard-cards-choices', true)
+})
+
 test('Edit shows one small x on each part of a card; pressing it saves the panel without that part', async ({ page }, info) => {
   await mockAdminApi(page, { answers: {
     '/dashboard': { boards: [{ id: 'home', name: 'Home', cards: [{ id: 'panel-fuel', cols: 8, rows: 1 }] }] },

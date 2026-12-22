@@ -35,5 +35,15 @@ The owner agreed to the port on 2026-11-20, on the condition that both local and
 - Open for the build, not decided here: whether a call is admitted through the run lane (a local model on a busy GPU can queue behind a chat; the note "child runs must not re-admit via runlane" applies to nested runs, and this is not one), and how a local model that must be loaded is started for a call.
 - Rejected: letting a stack pass a model name or provider (a stack would choose where data goes); giving the port tools (it would become an agent path around the guardrail gate); a model call through the existing automation run (it carries tools and memory, which is the opposite of narrow).
 
+## Amendment 2026-12-22: a background call waits its turn
+On this computer one local model is loaded at a time and its server has one context window for every request. The journal of 2026-12-20 to 22 showed the Newsroom's calls unloading the chat's model
+between two messages (about 48 s to load it and read the conversation again), and a second request beside a long chat can end both with "Context size has been exceeded". So a call to a **local** model
+first waits (`backend/internal/app/background_turn.go`) while a chat, job, build or API caller is using a local model, and while a *different* local model was used in the last 5 minutes. It waits 10
+minutes at most and then goes ahead, and so does every call of the next 10 minutes, so an edition of many calls is held once. The port's outer time allows for it; the 120 s of the call itself do not start until the wait is over.
+`ModelRequest.OwnerWaits` (additive) says the owner pressed "check now" or "write now": such a call waits only for work that is really running. A cloud model never waits. It is a courtesy and not a lock:
+a chat that starts after the call was let go still runs beside it.
+Rejected: the run lane (a chat would then have to stop the call, or wait for it); the loaded model for the Newsroom (its quality was measured with the owner's chosen one); `--parallel 1` (a build in
+another slot keeps the chat's cached prompt).
+
 ## Links
 - `docs/PLANS/ARCHIVE/autonomy/topic-watch.md` Phase 3; `stacks/newsroom/topics/analyst.go`; `docs/PLANS/cross-cutting/next-stack-moves-and-local-models.md` section 1.

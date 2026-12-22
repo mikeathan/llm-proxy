@@ -7,6 +7,7 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import IdleNote from "./IdleNote.vue"
 import ScriptCodeToggle from "./ScriptCodeToggle.vue"
 import PanelSummaryActions from "./PanelSummaryActions.vue"
+import ChoiceValues from "../panels/ChoiceValues.vue"
 import { argsText } from "../../domain/panels"
 import { originsOf, panelHealth } from "../../domain/panelBuilder"
 import { PANEL_HEALTH_WORDS, PANEL_ON_HOME, PANEL_PREVIEW, panelEvery, panelUpdated } from "../../constants/panels"
@@ -85,13 +86,14 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
       </span>
     </div>
     <div v-if="previewing" class="min-h-12 rounded-[var(--radius-md)] bg-surface-raised p-3" :aria-busy="!view && reads" data-test="panel-row-preview">
-      <WidgetBody v-if="panel.widget" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" />
+      <WidgetBody v-if="panel.widget" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" :keep-as="given ? undefined : panel.id" />
       <PanelPieces v-else-if="view" :pieces="view.pieces" :heading="panel.title" />
     </div>
     <ScriptCodeToggle v-if="previewing && reads" :match="(s) => panel.pieces.some((x) => x.tool === s.tool)" class="px-3" />
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
       <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
+    <ChoiceValues v-if="details && panel.choices?.length" :choices="panel.choices" />
     <IdleNote kind="panel" :name="panel.id" />
   </article>
   <article v-else class="flex min-w-0 flex-col gap-3 rounded-[var(--radius-md)] bg-surface-raised p-4" :data-health="health" data-test="panel-card" :aria-label="panel.title">
@@ -103,7 +105,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
     <div v-if="panel.widget" class="flex min-h-12 flex-col items-start gap-2">
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ reads ? WIDGET_NOTE_READS : WIDGET_NOTE }}</p>
       <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :aria-expanded="previewing" data-test="panel-try-widget" @click="previewing = !previewing">{{ previewing ? WIDGET_HIDE : WIDGET_TRY }}</BaseButton>
-      <WidgetBody v-if="previewing" class="w-full" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" />
+      <WidgetBody v-if="previewing" class="w-full" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" :keep-as="given ? undefined : panel.id" />
     </div>
     <div v-else class="min-h-12" :aria-busy="!view">
       <PanelPieces v-if="view" :pieces="view.pieces" :heading="panel.title" />
@@ -112,6 +114,7 @@ function select(id: "refresh" | "duplicate" | "details" | "remove") {
     <ul v-if="details" class="m-0 flex list-none flex-col gap-0.5 p-0" data-test="panel-details">
       <li v-for="(x, i) in panel.pieces" :key="i" class="break-all font-mono text-[length:var(--text-micro)] text-secondary">{{ x.title }}: {{ x.tool }}<template v-if="argsText(x.args)"> {{ argsText(x.args) }}</template><template v-if="x.path"> → {{ x.path }}</template></li>
     </ul>
+    <ChoiceValues v-if="details && panel.choices?.length" :choices="panel.choices" />
     <IdleNote kind="panel" :name="panel.id" />
     <footer class="flex flex-wrap items-center gap-2 border-t border-hairline pt-2">
       <span v-for="o in origins" :key="o.label" :class="CHIP" data-test="panel-origin">{{ o.label }}</span>

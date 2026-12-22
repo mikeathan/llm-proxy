@@ -6,6 +6,8 @@ import Icon from "../../icons/Icon.vue"
 import { ScriptsService } from "../../../services/agents/scriptsService"
 import { PanelsService } from "../../../services/agents/panelsService"
 import PanelPieces from "../../panels/PanelPieces.vue"
+import ChoiceValues from "../../panels/ChoiceValues.vue"
+import { SCRIPT_DRAFT_CHOICES } from "../../../constants/panels"
 import ScriptCodeBlock from "../../agents/ScriptCodeBlock.vue"
 import ScriptCodeToggle from "../../agents/ScriptCodeToggle.vue"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
@@ -308,7 +310,7 @@ async function redraw(list: PanelDef[]) {
   if (!list.length) return
   try {
     const draft = await ScriptsService.panel(scriptId.value)
-    for (const p of list) await PanelsService.change({ ...p, title: draft.title, pieces: draft.pieces })
+    for (const p of list) await PanelsService.change({ ...p, title: draft.title, pieces: draft.pieces, choices: draft.choices })
     redrawn.value = true
   } catch (e) {
     problem.value = `The script is replaced, but its panel could not be drawn again: ${errorMessage(e, "try it from Panels.")}`
@@ -405,6 +407,10 @@ async function add() {
     <ul v-if="callLines.length && !added" class="m-0 flex list-none flex-col gap-1 p-0" data-test="script-draft-calls" aria-label="The MCP calls this script makes; adding it approves them">
       <li v-for="line in callLines" :key="line.call" class="break-words font-mono text-[length:var(--text-micro)] text-muted"><span class="text-secondary">{{ line.call }} → {{ line.reads }}</span><template v-if="line.args"><br>{{ line.args }}</template></li>
     </ul>
+    <template v-if="card.choices?.length && !added">
+      <p class="m-0 text-[length:var(--text-small)] text-secondary">{{ SCRIPT_DRAFT_CHOICES }}</p>
+      <ChoiceValues :choices="card.choices" />
+    </template>
 
     <template v-if="added && removed">
       <p class="m-0 text-secondary" data-test="script-draft-removed">Removed from your scripts. You can add it back as it was.</p>

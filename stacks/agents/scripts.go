@@ -65,6 +65,8 @@ type savedScript struct {
 	Off bool `json:"off,omitempty"`
 	// Calls are the MCP tool calls of a script of kind mcp-calls (ADR-0156), their arguments fixed by the owner's step-up save.
 	Calls []scriptCall `json:"calls,omitempty"`
+	// Choices are the lists a panel on it may offer (script_choices.go): each sets an argument of the calls that hold its first option.
+	Choices []panels.Choice `json:"choices,omitempty"`
 	// SavedAt is when this code was saved (a new script, or a build put in place of one), RFC 3339 in UTC; empty for a script saved before dates were
 	// kept. It is text, not a time, so a script without one reads and compares exactly as the change ledger kept it.
 	SavedAt string `json:"saved_at,omitempty"`
@@ -87,7 +89,7 @@ func (sc savedScript) only() string {
 }
 
 func viewOfScript(sc savedScript) scriptView {
-	return scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, SourceKind: sc.SourceKind, Read: sc.Read, Code: sc.Code, Tool: sc.toolName(), Off: sc.Off, Calls: sc.Calls, SavedAt: sc.SavedAt}
+	return scriptView{ID: sc.ID, Title: sc.Title, Request: sc.Request, Source: sc.Source, SourceKind: sc.SourceKind, Read: sc.Read, Code: sc.Code, Tool: sc.toolName(), Off: sc.Off, Calls: sc.Calls, Choices: sc.Choices, SavedAt: sc.SavedAt}
 }
 
 func (sc savedScript) toolName() string { return ScriptToolPrefix + sc.ID }
@@ -105,14 +107,15 @@ const proposeScriptDescription = "Build a script that computes from JSON answers
 	"A script sees only the answers now: never an earlier answer, a history or a 'last two readings'; no internet, files or secrets. Picking values needs no script: use propose_panel. " + stacksdk.DraftFixRule
 
 const proposeScriptSchema = `{"type":"object","required":["request"],"properties":{` +
-	`"request":{"type":"string","description":"what the owner wants computed, in their words, at most 600 characters"},` +
-	`"title":{"type":"string","description":"a short name for the card, 2 to 5 words, saying what it shows"},` +
-	`"calls":{"type":"array","minItems":1,"maxItems":4,"description":"MCP tool calls the script reads, each made once now; give calls or source, not both","items":{"type":"object","required":["name","server","tool","fields"],"properties":{` +
-	`"name":{"type":"string","description":"short key of this call's answer in the script's input: lower-case letters, digits, hyphens"},` +
-	`"server":{"type":"string"},"tool":{"type":"string"},"args":{"type":"object","description":"every value the tool requires, taken from its guide"},` +
-	`"fields":{"type":"array","minItems":1,"maxItems":8,"description":"the values of the answer the request needs","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string","description":"where the value is in the answer, e.g. data[0].values[0].value; for a list of named records write [key=name] (items[name=cpu].value) rather than a position, as a server may reorder it"},"unit":{"type":"string"}}}}}}},` +
-	`"source":{"type":"string","description":"a saved HTTP source's name (when giving no calls)"},` +
-	`"read":{"type":"string","description":"the source's read; may be left out when it has one"}}}`
+	`"request":{"type":"string","description":"what to compute, in the owner's words, at most 600 characters"},` +
+	`"title":{"type":"string","description":"2 to 5 words saying what it shows"},` +
+	`"calls":{"type":"array","minItems":1,"maxItems":4,"description":"MCP calls the script reads, each made once now; give calls or source","items":{"type":"object","required":["name","server","tool","fields"],"properties":{` +
+	`"name":{"type":"string","description":"key of this call's answer in the input: lower-case letters, digits, hyphens"},` +
+	`"server":{"type":"string"},"tool":{"type":"string"},"args":{"type":"object","description":"every value the tool requires, from its guide"},` +
+	`"fields":{"type":"array","minItems":1,"maxItems":8,"description":"the values the request needs","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string","description":"e.g. data[0].values[0].value; in a list of named records write [key=name] (items[name=cpu].value), not a position: a server may reorder it"},"unit":{"type":"string"}}}}}}},` +
+	choicesProperty + `,` +
+	`"source":{"type":"string","description":"a saved HTTP source, without calls"},` +
+	`"read":{"type":"string","description":"its read; optional when it has one"}}}`
 
 func proposeScriptTool() stacksdk.DynamicTool {
 	return stacksdk.DynamicTool{
@@ -162,7 +165,7 @@ func scriptTools(set settings) []stacksdk.DynamicTool {
 		out = append(out, stacksdk.DynamicTool{
 			Name: sc.toolName(), Title: sc.Title, Source: "scripts",
 			Description: stacksdk.CleanText("The saved script \""+sc.Title+"\" over "+sc.Source+": its answer as JSON.", stacksdk.MaxDynamicToolDescription),
-			Schema:      json.RawMessage(`{"type":"object","properties":{}}`),
+			Schema:      choicesSchema(sc.Choices),
 		})
 	}
 	return out
@@ -392,7 +395,12 @@ func scriptProblem(err error) (msg string, transient bool) {
 
 // callScript runs a saved script on its source's answer. A busy host is transient (a panel keeps its last good reading); every other failure is the
 // core's fixed sentence, noted for the Panels page.
-func (s *Stack) callScript(ctx context.Context, t *toolsState, set settings, sc savedScript) (stacksdk.ToolResult, error) {
+func (s *Stack) callScript(ctx context.Context, t *toolsState, set settings, sc savedScript, args json.RawMessage) (stacksdk.ToolResult, error) {
+	at, why := pickedOptions(sc.Choices, args)
+	if why != "" {
+		return stacksdk.ToolResult{IsError: true, Text: why}, nil
+	}
+	sc.Calls = pickedCalls(sc.Choices, sc.Calls, at)
 	res, _, err := s.runScript(ctx, t, set, sc)
 	return res, err
 }
@@ -440,16 +448,19 @@ type scriptCard struct {
 	// SourceKind is "mcp" for a script over an MCP server's saved read; empty for an HTTP source.
 	SourceKind string `json:"source_kind,omitempty"`
 	Read       string `json:"read"`
-	// Calls are the exact MCP calls a script of kind mcp-calls makes, shown on the card because saving approves them.
-	Calls []scriptCall `json:"calls,omitempty"`
+	// Calls are the exact MCP calls a script of kind mcp-calls makes, shown on the card because saving approves them, and Choices the values its lists may
+	// put in them, approved with them.
+	Calls   []scriptCall    `json:"calls,omitempty"`
+	Choices []panels.Choice `json:"choices,omitempty"`
 }
 
 type scriptDraft struct {
-	Title   string       `json:"title"`
-	Source  string       `json:"source"`
-	Read    string       `json:"read"`
-	Request string       `json:"request"`
-	Calls   []scriptCall `json:"calls"`
+	Title   string          `json:"title"`
+	Source  string          `json:"source"`
+	Read    string          `json:"read"`
+	Request string          `json:"request"`
+	Calls   []scriptCall    `json:"calls"`
+	Choices []panels.Choice `json:"choices"`
 }
 
 // proposeScript starts a build for the model's request and hands the chat a card to follow it. It reads the source once for its shape, which only the
@@ -467,6 +478,8 @@ func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, 
 		return refuse("give either a saved source (source, read) or calls, not both")
 	case len(d.Calls) > 0:
 		return s.proposeFromCalls(ctx, t, set, d)
+	case len(d.Choices) > 0:
+		return refuse("choices set an argument of a call: a saved source's read has none, so give calls or leave choices out")
 	case d.Source == "":
 		return refuse("name a saved source and its read, or give calls: the MCP tool calls the script reads, each with the fields it needs")
 	}
@@ -604,7 +617,8 @@ type scriptView struct {
 	// Gone says the source is not listed or not on now, so a panel on the script shows a problem.
 	Gone bool `json:"gone,omitempty"`
 	// Calls are the MCP calls of a script of kind mcp-calls, shown as text.
-	Calls []scriptCall `json:"calls,omitempty"`
+	Calls   []scriptCall    `json:"calls,omitempty"`
+	Choices []panels.Choice `json:"choices,omitempty"`
 	// Panels are the titles of the saved panels that read it; none means the script is kept but nothing shows it. Filled by the list only.
 	Panels []string `json:"panels,omitempty"`
 	// LastRun is when it last ran since the stack started; Problem is the core's sentence for a failed run, empty for a good one.
@@ -739,8 +753,10 @@ type scriptSave struct {
 	// keep reading it. The owner picks it on the card; the model never names it. Force replaces even when a panel would show nothing from the new code.
 	Replaces string `json:"replaces,omitempty"`
 	Force    bool   `json:"force,omitempty"`
-	// calls are the calls of a build proposed with calls, taken from what the stack held (scriptsSaveCalls); never read from a request.
-	calls []scriptCall
+	// calls are the calls of a build proposed with calls, and choices its lists, taken from what the stack held (scriptsSaveCalls); never read from a
+	// request.
+	calls   []scriptCall
+	choices []panels.Choice
 }
 
 // scriptsSave stores a ready build as a script. Everything is checked before the build is taken, because a taken build is gone.
@@ -783,7 +799,7 @@ func (s *Stack) saveBuild(ctx context.Context, t *toolsState, b scriptSave) stac
 		return failure(http.StatusInternalServerError, "the script could not be taken")
 	}
 	t.held.drop(b.Build)
-	sc := savedScript{ID: freeScriptID(title, set.Scripts), Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Calls: b.calls, SavedAt: s.savedNow()}
+	sc := savedScript{ID: freeScriptID(title, set.Scripts), Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Calls: b.calls, Choices: b.choices, SavedAt: s.savedNow()}
 	if err := s.saveScripts(ctx, set, append(slices.Clone(set.Scripts), sc), set.RemovedScripts); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the script: ask for it again")
 	}
@@ -819,7 +835,7 @@ func (s *Stack) scriptsReplace(ctx context.Context, t *toolsState, b scriptSave)
 		return failure(http.StatusConflict, "the build is not ready yet")
 	}
 	old := set.Scripts[at]
-	if blank := s.panelsLeftBlank(ctx, set.Panels, old.toolName(), view.Result); len(blank) > 0 && !b.Force {
+	if blank := s.panelsLeftBlank(ctx, set.Panels, old.toolName(), view.Result, b.choices); len(blank) > 0 && !b.Force {
 		body, _ := json.Marshal(map[string]any{"error": "panels on this script would show nothing from the new one: " + strings.Join(blank, ", "), "code": CodePanelsBlank, "detail": strings.Join(blank, ", "), "panels": blank})
 		return stacksdk.Response{Status: http.StatusConflict, ContentType: "application/json", Body: append(body, '\n')}
 	}
@@ -836,7 +852,7 @@ func (s *Stack) scriptsReplace(ctx context.Context, t *toolsState, b scriptSave)
 	}
 	next := slices.Clone(set.Scripts)
 	t.held.drop(b.Build)
-	next[at] = savedScript{ID: old.ID, Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Off: old.Off, Calls: b.calls, SavedAt: s.savedNow()}
+	next[at] = savedScript{ID: old.ID, Title: title, Request: draft.Request, Source: target.Source, SourceKind: target.Kind, Read: target.Read, Code: draft.Code, Paths: draft.Paths, Off: old.Off, Calls: b.calls, Choices: b.choices, SavedAt: s.savedNow()}
 	if err := s.saveScripts(ctx, set, next, set.RemovedScripts); err != nil {
 		return failure(http.StatusInternalServerError, "failed to save the script: ask for it again")
 	}
@@ -845,13 +861,17 @@ func (s *Stack) scriptsReplace(ctx context.Context, t *toolsState, b scriptSave)
 	return ok(viewOfScript(sc))
 }
 
-// panelsLeftBlank names the saved panels with a piece on the script whose path finds nothing in the new answer: each such piece is resolved with
+// panelsLeftBlank names the saved panels with a piece on the script whose list asks for what the new one does not take, or whose path finds nothing in the new answer: each such piece is resolved with
 // the same code a card is drawn by, over the build's own dry-run result, and the pieces of other tools are left out.
-func (s *Stack) panelsLeftBlank(ctx context.Context, list []panels.Panel, tool string, result json.RawMessage) []string {
+func (s *Stack) panelsLeftBlank(ctx context.Context, list []panels.Panel, tool string, result json.RawMessage, choices []panels.Choice) []string {
 	var names []string
 	for _, p := range list {
 		mine := slices.DeleteFunc(slices.Clone(p.Pieces), func(pc panels.Piece) bool { return pc.Tool != tool })
 		if len(mine) == 0 {
+			continue
+		}
+		if !takesPicks(choices, p.Choices, mine) {
+			names = append(names, p.Title)
 			continue
 		}
 		p.Pieces, p.Actions = mine, nil
@@ -1048,7 +1068,7 @@ func (s *Stack) persistScripts(ctx context.Context, list, shelf []savedScript) e
 	// A core whose settings shape lacks a field drops it without an error (that is how every saved script once vanished): read it back.
 	back := s.w.settings(ctx)
 	if !slices.EqualFunc(back.Scripts, list, func(a, b savedScript) bool {
-		return a.ID == b.ID && a.SourceKind == b.SourceKind && len(a.Calls) == len(b.Calls)
+		return a.ID == b.ID && a.SourceKind == b.SourceKind && len(a.Calls) == len(b.Calls) && len(a.Choices) == len(b.Choices)
 	}) || len(back.RemovedScripts) != len(shelf) {
 		return errors.New("the settings did not keep the scripts")
 	}

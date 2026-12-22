@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"llm-proxy-stacks/agents/mcpclient"
+	"llm-proxy-stacks/agents/panels"
 	"llm-proxy-stacks/agents/pick"
 	"llm-proxy-stacks/agents/sources"
 	"llm-proxy-stacks/sdk"
@@ -57,6 +58,7 @@ func (sc savedScript) fromCalls() bool { return sc.SourceKind == SourceMCPCalls 
 // read) and the declared values its preview reads units from.
 type heldBuild struct {
 	calls    []scriptCall
+	choices  []panels.Choice
 	declared []declaredValue
 }
 
@@ -342,7 +344,8 @@ const maxCallsHintBytes = 2000
 // under its call's name, as the Python subscripts that read it: told only relative to its answer ("in rain-sensor: water_leak = data[0].values[0].value"),
 // a builder read the path's data as its own data variable and printed the answer's status beside the value asked for (conv_20261221202410). Whole
 // values only: one that does not fit is counted, never cut.
-func callsHint(calls []scriptCall) string {
+func callsHint(calls []scriptCall, choices []panels.Choice) string {
+	note := choicesHint(choices)
 	names := make([]string, 0, len(calls))
 	var picks []string
 	for _, c := range calls {
@@ -361,9 +364,9 @@ func callsHint(calls []scriptCall) string {
 		if after := len(picks) - i - 1; after > 0 {
 			end = notListed(after)
 		}
-		if i > 0 && b.Len()+len("; ")+len(p)+len(end) > maxCallsHintBytes {
+		if i > 0 && b.Len()+len("; ")+len(p)+len(end)+len(note) > maxCallsHintBytes {
 			b.WriteString(notListed(len(picks) - i))
-			return b.String()
+			return b.String() + note
 		}
 		if i > 0 {
 			b.WriteString("; ")
@@ -371,7 +374,7 @@ func callsHint(calls []scriptCall) string {
 		b.WriteString(p)
 	}
 	b.WriteString(".")
-	return b.String()
+	return b.String() + note
 }
 
 // notListed ends a note that ran out of room.
@@ -421,14 +424,21 @@ func (s *Stack) proposeFromCalls(ctx context.Context, t *toolsState, set setting
 	if refused := checkCalls(set, d.Calls); refused != nil {
 		return *refused
 	}
+	d.Choices = panels.NormalChoices(d.Choices)
+	if refused := checkCallChoices(d.Choices, d.Calls); refused != nil {
+		return *refused
+	}
 	if full := listFullFor(set, callsServers(d.Calls), SourceMCPCalls); full != nil {
 		return *full
 	}
 	in, refused := s.callsAnswers(ctx, t, d.Calls)
+	if refused == nil {
+		refused = s.tryCallOptions(ctx, t, d.Choices, d.Calls)
+	}
 	if refused != nil {
 		return *refused
 	}
-	id, err := t.host.Script.StartBuild(ctx, stacksdk.ScriptBuildRequest{Request: d.Request, Input: in, Hint: callsHint(d.Calls), Fields: callsFields(d.Calls, in)})
+	id, err := t.host.Script.StartBuild(ctx, stacksdk.ScriptBuildRequest{Request: d.Request, Input: in, Hint: callsHint(d.Calls, d.Choices), Fields: callsFields(d.Calls, in)})
 	if err != nil {
 		var e *stacksdk.Error
 		if errors.As(err, &e) {
@@ -436,8 +446,8 @@ func (s *Stack) proposeFromCalls(ctx context.Context, t *toolsState, set setting
 		}
 		return refuse("the build could not be started")
 	}
-	t.held.put(id, heldBuild{calls: d.Calls, declared: declaredInCalls(d.Calls, in)})
-	data, err := json.Marshal(scriptCard{Build: id, Title: d.name(), Request: stacksdk.CleanText(d.Request, stacksdk.MaxScriptRequestRunes), Source: callsServers(d.Calls), SourceKind: SourceMCPCalls, Calls: d.Calls})
+	t.held.put(id, heldBuild{calls: d.Calls, choices: d.Choices, declared: declaredInCalls(d.Calls, in)})
+	data, err := json.Marshal(scriptCard{Build: id, Title: d.name(), Request: stacksdk.CleanText(d.Request, stacksdk.MaxScriptRequestRunes), Source: callsServers(d.Calls), SourceKind: SourceMCPCalls, Calls: d.Calls, Choices: d.Choices})
 	if err != nil {
 		return refuse("the draft could not be written")
 	}
@@ -477,7 +487,7 @@ func (s *Stack) scriptsSaveCalls(ctx context.Context, t *toolsState, req stacksd
 	if len(held.calls) == 0 {
 		return failure(http.StatusNotFound, noBuild)
 	}
-	b.calls = held.calls
+	b.calls, b.choices = held.calls, held.choices
 	return s.saveBuild(ctx, t, b)
 }
 

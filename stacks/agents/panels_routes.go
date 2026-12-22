@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,8 @@ const (
 	minFresh = panels.MinEvery * time.Second
 	// maxSavedListed bounds the saved panels propose_panel's description lists.
 	maxSavedListed = 8
+	// maxPickedViews bounds the kept views of a panel's options beside its first ones (ADR-0162): a view may hold a picture or 500 rows.
+	maxPickedViews = 6
 	// maxSavedTitle bounds each saved panel's title in that list, so the description fits the core's bound.
 	maxSavedTitle = 30
 )
@@ -41,9 +44,13 @@ const (
 var errPanelsOff = stacksdk.Errorf(stacksdk.CodeUnavailable, "panels are switched off: switch them on under Stacks")
 
 // panelViews keeps each panel's last data so every screen that shows it shares one refresh a period (owner decision P6).
+// A panel with choices has a view for each pick, apart from each other: two screens on two devices neither read again for each other nor show one's
+// kept reading as the other's. The first options are the panel's own entry, which is never dropped for the others.
 type panelViews struct {
 	mu sync.Mutex
 	m  map[string]*panelEntry
+	// picks are the entries of each panel's other picks, the longest unused first.
+	picks map[string][]string
 }
 
 type panelEntry struct {
@@ -52,24 +59,51 @@ type panelEntry struct {
 	view panels.View
 }
 
-func newPanelViews() *panelViews { return &panelViews{m: map[string]*panelEntry{}} }
+func newPanelViews() *panelViews {
+	return &panelViews{m: map[string]*panelEntry{}, picks: map[string][]string{}}
+}
 
-func (v *panelViews) entry(id string) *panelEntry {
+// viewKey is the entry of a panel with these options picked; the first options are the id alone.
+func viewKey(id string, picked []int) string {
+	if len(picked) == 0 {
+		return id
+	}
+	return fmt.Sprint(id, picked)
+}
+
+func (v *panelViews) entry(p panels.Panel) *panelEntry {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	e, ok := v.m[id]
+	key := viewKey(p.ID, p.Picked())
+	if key != p.ID {
+		used := append(slices.DeleteFunc(v.picks[p.ID], func(k string) bool { return k == key }), key)
+		if len(used) > maxPickedViews {
+			delete(v.m, used[0])
+			used = used[1:]
+		}
+		v.picks[p.ID] = used
+	}
+	e, ok := v.m[key]
 	if !ok {
 		e = &panelEntry{}
-		v.m[id] = e
+		v.m[key] = e
 	}
 	return e
+}
+
+// dropPicks forgets the views of a panel's other picks; the caller holds mu.
+func (v *panelViews) dropPicks(id string) {
+	for _, key := range v.picks[id] {
+		delete(v.m, key)
+	}
+	delete(v.picks, id)
 }
 
 // peek is the kept view of a panel as it is saved now, without a refresh and without waiting for one that is running: false when none is kept
 // (never read, saved again since, or being read at this moment).
 func (v *panelViews) peek(p panels.Panel) (panels.View, bool) {
 	v.mu.Lock()
-	e, ok := v.m[p.ID]
+	e, ok := v.m[viewKey(p.ID, p.Picked())]
 	v.mu.Unlock()
 	if !ok || !e.mu.TryLock() {
 		return panels.View{}, false
@@ -86,9 +120,17 @@ func (v *panelViews) peek(p panels.Panel) (panels.View, bool) {
 func (v *panelViews) forget(keep []panels.Panel) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	for id := range v.m {
-		if !slices.ContainsFunc(keep, func(p panels.Panel) bool { return p.ID == id }) {
-			delete(v.m, id)
+	gone := func(id string) bool {
+		return !slices.ContainsFunc(keep, func(p panels.Panel) bool { return p.ID == id })
+	}
+	for id := range v.picks {
+		if gone(id) {
+			v.dropPicks(id)
+		}
+	}
+	for key := range v.m {
+		if id, _, _ := strings.Cut(key, "["); gone(id) { // an id has no bracket; a pick's key is the id and the options in brackets
+			delete(v.m, key)
 		}
 	}
 }
@@ -97,7 +139,7 @@ func (v *panelViews) forget(keep []panels.Panel) {
 // Fresh enough is younger than the panel's period; a manual panel is read each time its card asks (when shown, and on Refresh). A fresh
 // read, or a manual one, is never sooner than minFresh. A changed definition is always read again. Two screens at once wait for the same refresh.
 func (s *Stack) panelView(ctx context.Context, t *toolsState, p panels.Panel, fresh bool) panels.View {
-	e := t.views.entry(p.ID)
+	e := t.views.entry(p)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	key, _ := json.Marshal(p)
@@ -120,7 +162,10 @@ func (s *Stack) panelView(ctx context.Context, t *toolsState, p panels.Panel, fr
 
 // stale makes the next look at a panel read it afresh: after a button was pressed, what it shows may have changed.
 func (v *panelViews) stale(id string) {
-	e := v.entry(id)
+	v.mu.Lock()
+	v.dropPicks(id)
+	v.mu.Unlock()
+	e := v.entry(panels.Panel{ID: id})
 	e.mu.Lock()
 	e.key = ""
 	e.mu.Unlock()
@@ -212,7 +257,21 @@ func (s *Stack) panelsData(ctx context.Context, t *toolsState, req stacksdk.Requ
 	if at < 0 {
 		return failure(http.StatusNotFound, "no panel with that id")
 	}
-	return ok(s.panelView(ctx, t, set.Panels[at], query.Get("fresh") == "1"))
+	return ok(s.panelView(ctx, t, set.Panels[at].Pick(pickedIn(query.Get("pick"))), query.Get("fresh") == "1"))
+}
+
+// pickedIn reads which option of each list a card asks for ("1,0"): numbers only, never a value, so a request can name nothing the owner did not save.
+// What is not a number is the first option, as is a number past the list (Pick); the answer says which ones were read.
+func pickedIn(text string) []int {
+	var at []int
+	for _, part := range strings.SplitN(text, ",", panels.MaxChoices+1) {
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			n = 0
+		}
+		at = append(at, n)
+	}
+	return at
 }
 
 // decodePanel reads a panel from a body and checks it against the tools offered now.
@@ -338,8 +397,12 @@ const proposePanelDescription = "Draft a dashboard panel from the owner's MCP to
 	"To change a saved panel, pass its id in replaces. A panel may also have up to 4 buttons (actions), each one MCP tool with fixed arguments and up to 2 inputs typed at the press; " +
 	"a button runs only when the owner presses it with the passphrase."
 
+// choicesProperty is the lists of a draft, in the schemas of propose_panel and propose_script_source (ADR-0162). Its shape is told in words, not in a
+// nested schema: both are whole in a chat about panels, and on a 16k window the schema left the conversation less than its floor (TestToolRoomEval).
+const choicesProperty = `"choices":{"type":"array","description":"up to 2 lists the owner picks from (device, period): {name: argument it sets where args hold its first option, label, options: [{label, value}]}","items":{"type":"object"}}`
+
 // proposePanelSchema is the tool's argument schema.
-const proposePanelSchema = `{"type":"object","required":["title","pieces"],"properties":{"title":{"type":"string","description":"the panel's title, at most 60 characters"},"replaces":{"type":"string","description":"the id of a saved panel this draft replaces"},"every":{"type":"integer","description":"seconds between refreshes, 30 to 86400; default 60"},"pieces":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","required":["kind","title","tool"],"properties":{"kind":{"type":"string","enum":["number","status","text","list","table","chart","image"]},"title":{"type":"string"},"tool":{"type":"string","description":"the name of an HTTP source tool, or of an MCP tool whose server is set to Allow (a panel never asks before a call)"},"args":{"type":"object","description":"the arguments the tool is always called with"},"path":{"type":"string","description":"where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"},"unit":{"type":"string"},"good":{"type":"array","items":{"type":"string"},"description":"status: the values that mean OK"},"label":{"type":"string","description":"list: the path of each item's label"},"value":{"type":"string","description":"list and chart: the path of each item's value"},"x":{"type":"string","description":"chart: the path of each point's time or label"},"time":{"type":"string","description":"the path of the reading's own time in the answer"},"columns":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}},"actions":{"type":"array","maxItems":4,"description":"buttons the owner may press","items":{"type":"object","required":["label","tool"],"properties":{"label":{"type":"string","description":"at most 30 characters, saying what the button does"},"tool":{"type":"string","description":"an MCP tool (any trust: the owner confirms each press)"},"args":{"type":"object","description":"the arguments it is always called with"},"inputs":{"type":"array","maxItems":2,"description":"arguments the owner types when pressing; never fill them in","items":{"type":"object","required":["name","label","kind"],"properties":{"name":{"type":"string","description":"an argument of the tool"},"label":{"type":"string"},"kind":{"type":"string","enum":["text","number"]}}}}}}}}}`
+const proposePanelSchema = `{"type":"object","required":["title","pieces"],"properties":{"title":{"type":"string","description":"at most 60 characters"},"replaces":{"type":"string","description":"the id of the saved panel it replaces"},"every":{"type":"integer","description":"seconds between refreshes, 30 to 86400; default 60"},"pieces":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","required":["kind","title","tool"],"properties":{"kind":{"type":"string","enum":["number","status","text","list","table","chart","image"]},"title":{"type":"string"},"tool":{"type":"string","description":"an HTTP source tool, or an MCP tool whose server is set to Allow"},"args":{"type":"object","description":"the arguments the tool is always called with"},"path":{"type":"string","description":"where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"},"unit":{"type":"string"},"good":{"type":"array","items":{"type":"string"},"description":"status: the values that mean OK"},"label":{"type":"string","description":"list: the path of each item's label"},"value":{"type":"string","description":"list and chart: the path of each item's value"},"x":{"type":"string","description":"chart: the path of each point's time or label"},"time":{"type":"string","description":"the path of the reading's own time"},"columns":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}},` + choicesProperty + `,"actions":{"type":"array","maxItems":4,"description":"buttons the owner may press","items":{"type":"object","required":["label","tool"],"properties":{"label":{"type":"string","description":"at most 30 characters, saying what the button does"},"tool":{"type":"string","description":"an MCP tool (any trust: the owner confirms each press)"},"args":{"type":"object","description":"the arguments it is always called with"},"inputs":{"type":"array","maxItems":2,"description":"arguments the owner types when pressing; never fill them in","items":{"type":"object","required":["name","label","kind"],"properties":{"name":{"type":"string","description":"an argument of the tool"},"label":{"type":"string"},"kind":{"type":"string","enum":["text","number"]}}}}}}}}}`
 
 // proposePanelTool is the tool, its description naming the saved panels (bounded) so the model can replace one by its id.
 func proposePanelTool(saved []panels.Panel, kept []string) stacksdk.DynamicTool {
@@ -413,6 +476,9 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 		return stacksdk.ToolResult{IsError: true, Text: "the draft could not be written"}
 	}
 	text := fmt.Sprintf("The panel %q with %d pieces is checked and every piece showed a value. It is not saved.", d.Title, len(d.Pieces))
+	if len(d.Choices) > 0 {
+		text = fmt.Sprintf("The panel %q with %d pieces is checked and every piece showed a value with every option of its choices. It is not saved.", d.Title, len(d.Pieces))
+	}
 	if d.Replaces != "" {
 		text += fmt.Sprintf(" Its card replaces the saved panel %q.", d.ReplacesTitle)
 	}
@@ -448,11 +514,22 @@ func placeDraft(d *panelDraft, saved []panels.Panel) string {
 func (s *Stack) dryRun(ctx context.Context, p panels.Panel) (msg string, corrective bool) {
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	failures := panels.Check(ctx, p, stackCaller{s: s}, s.now())
-	if len(failures) == 0 {
+	if failures := panels.Check(ctx, p, stackCaller{s: s}, s.now()); len(failures) > 0 {
+		return dryRunText(failures), allAnswered(failures)
+	}
+	failed := panels.CheckOptions(ctx, p, stackCaller{s: s}, s.now())
+	if len(failed) == 0 {
 		return "", false
 	}
-	return dryRunText(failures), allAnswered(failures)
+	if ctx.Err() != nil {
+		return optionsTimeUp, false
+	}
+	// The names of all of them, then the whole account of the first: the others usually fail for the same reason.
+	names := make([]string, 0, len(failed))
+	for _, f := range failed {
+		names = append(names, fmt.Sprintf("%s = %q", f.Choice, f.Option))
+	}
+	return "These options showed nothing: " + strings.Join(names, ", ") + ". Correct their value or leave them out. For the first: " + dryRunText(failed[0].Failures), allAnswered(failed[0].Failures)
 }
 
 // allAnswered says whether every failed piece carries what its tool answered: only then is the refusal guidance the model can correct the draft from

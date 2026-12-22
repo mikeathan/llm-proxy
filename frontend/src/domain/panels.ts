@@ -1,3 +1,4 @@
+import { isChoices } from './panelChoices'
 import { PANEL_CARD_COLS, PANEL_FEW_READINGS, PANEL_NARROW_TABLE_COLUMNS } from '../constants/panels'
 import type { DashboardCols } from '../types/dashboard'
 import type { PanelDef, PanelItem, PanelPiece, PanelPoint, PanelRefresh, PanelView, PieceKind, PieceView, TableSort } from '../types/panels'
@@ -46,6 +47,7 @@ export function parsePanelDef(data: unknown): PanelDef | null {
   if (!isRecord(data) || !isText(data.id) || !data.id || !isText(data.title) || !Array.isArray(data.pieces) || !data.pieces.every(isPiece)) return null
   if (data.every !== undefined && typeof data.every !== 'number') return null
   if (data.manual !== undefined && typeof data.manual !== 'boolean') return null
+  if (data.choices !== undefined && !isChoices(data.choices)) return null
   return data as unknown as PanelDef
 }
 

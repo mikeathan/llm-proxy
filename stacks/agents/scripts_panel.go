@@ -69,7 +69,11 @@ func scriptPanel(sc savedScript, output json.RawMessage) (panels.Panel, string) 
 	if len(pieces) == 0 {
 		return panels.Panel{}, undrawableWhy(got)
 	}
-	return panels.Panel{Title: cutRunes(sc.Title, maxPieceLabel+20), Pieces: pieces}, ""
+	offered := panelChoices(sc.Choices)
+	for i := range pieces {
+		pieces[i].Args = firstOptions(offered)
+	}
+	return panels.Panel{Title: cutRunes(sc.Title, maxPieceLabel+20), Pieces: pieces, Choices: offered}, ""
 }
 
 // undrawableWhy words why an answer gave no piece, by what the answer is: nothing at all is a different thing to fix from the wrong shape.

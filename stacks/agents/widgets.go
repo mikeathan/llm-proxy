@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -270,7 +271,7 @@ func (s *Stack) proposeWidget(ctx context.Context, t *toolsState, set settings, 
 		return refuse("the draft could not be written")
 	}
 	return stacksdk.ToolResult{
-		Text: "The widget is being built. It takes a few minutes and may fail. The owner follows it on the card, tries it there and adds it; nothing is saved yet and you cannot see its code. " +
+		Text: "The widget is being built. It takes a few minutes and may fail. The owner follows it on the card, tries it there, changes it there if they want, and adds it; nothing is saved yet and you cannot see its code. " +
 			"Tell the owner only that it is being built; never say it is ready, and do not write code yourself.",
 		Card: stacksdk.ToolCard{Kind: WidgetCardKind, Data: data},
 	}
@@ -304,6 +305,18 @@ func (s *Stack) aimWidget(set settings, replaces string, card *widgetCard, req *
 	return ""
 }
 
+// machineWords are the ways a request names this computer's own numbers. "Memory" and "disk" need a word of use beside them: a memory game reads nothing.
+var machineWords = regexp.MustCompile(`(?i)\b(?:cpu|processor)\b|\b(?:memory|ram|disks?)\W+(?:\w+\W+){0,3}?(?:use|used|usage|load|percent|free|full|space)\b`)
+
+// asksForMachine says whether a request is about this computer's own numbers.
+func asksForMachine(request string) bool { return machineWords.MatchString(request) }
+
+// machineReadingsMissing goes back to a model that asked for this computer's numbers and passed none: the widget would have been built with nothing to show
+// (conv_20261222175755). It holds a draft that works, and the way to say that none are wanted.
+const machineReadingsMissing = `nothing was built: the request is about this computer's numbers, and without readings the widget gets none. Call it again with the ones it needs, for example ` +
+	`"readings":[{"kind":"number","title":"CPU","tool":"machine","path":"cpu_percent","unit":"%"},{"kind":"number","title":"Memory","tool":"machine","path":"memory_percent","unit":"%"}], ` +
+	`or with "readings":[] when it is to show no live value`
+
 // aimReadings settles which readings the widget is given and tells the builder their names and shapes, never a value. New ones are held to what a drafted
 // panel's pieces are, in the same order: a source kept for panels only is refused before anything is read, and each is read once to see that it shows
 // something. The saved ones of a widget being changed were approved already and only have to be readable still.
@@ -316,13 +329,25 @@ func (s *Stack) aimReadings(ctx context.Context, t *toolsState, set settings, d 
 	}
 	if len(card.Readings) == 0 {
 		card.Readings, card.Every = nil, 0
+		if d.Readings == nil && asksForMachine(d.Request) && readable(panelData(t, set), set.MCPServers)[coreMachineTool] {
+			return &stacksdk.ToolResult{IsError: true, Corrective: true, Text: machineReadingsMissing}
+		}
 		return nil
 	}
+	if refusal := s.checkReadings(ctx, t, set, d.Readings != nil, card); refusal != nil {
+		return refusal
+	}
+	req.Readings = shapesOf(card.Readings)
+	return nil
+}
+
+// checkReadings holds the card's readings to a panel's rules and puts them in their stored form; fresh says the model named them now.
+func (s *Stack) checkReadings(ctx context.Context, t *toolsState, set settings, fresh bool, card *widgetCard) *stacksdk.ToolResult {
 	p := panels.Panel{Title: card.Title, Every: card.Every, Pieces: card.Readings, Widget: widgetID("")}.Normalize()
 	fail := func(msg string, corrective bool) *stacksdk.ToolResult {
 		return &stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg}
 	}
-	if d.Readings != nil {
+	if fresh {
 		if msg := panelsOnlyRefusal(p, set); msg != "" {
 			return fail(msg, false)
 		}
@@ -330,20 +355,26 @@ func (s *Stack) aimReadings(ctx context.Context, t *toolsState, set settings, d 
 	if msg := panelProblem(p, panelData(t, set), set.MCPServers); msg != "" {
 		return fail(msg, false)
 	}
-	if d.Readings != nil {
+	if fresh {
 		if msg, corrective := s.dryRun(ctx, p); msg != "" {
 			return fail(msg, corrective)
 		}
 	}
 	card.Readings, card.Every = p.Pieces, p.Every
-	for _, pc := range p.Pieces {
+	return nil
+}
+
+// shapesOf is what the builder is told of the readings: names and shapes, never a value.
+func shapesOf(pieces []panels.Piece) []stacksdk.WidgetReading {
+	var out []stacksdk.WidgetReading
+	for _, pc := range pieces {
 		r := stacksdk.WidgetReading{Name: pc.Title, Kind: string(pc.Kind), Unit: pc.Unit}
 		for _, c := range pc.Columns {
 			r.Columns = append(r.Columns, c.Label)
 		}
-		req.Readings = append(req.Readings, r)
+		out = append(out, r)
 	}
-	return nil
+	return out
 }
 
 // handleWidgets answers the widget routes; found is false for any other request.
@@ -358,6 +389,8 @@ func (s *Stack) handleWidgets(ctx context.Context, req stacksdk.Request) (stacks
 		fn = s.widgetReadingsSave
 	case http.MethodPost + " " + RouteWidgetAllow:
 		fn = s.widgetAllow
+	case http.MethodPost + " " + RouteWidgetChange:
+		fn = s.widgetChange
 	default:
 		return stacksdk.Response{}, false
 	}

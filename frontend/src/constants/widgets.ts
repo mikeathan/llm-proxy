@@ -8,6 +8,25 @@ export const WIDGET_RELOAD_MS = 5_000
 /** How long a widget may take to show itself before the card says it did not start. */
 export const WIDGET_START_MS = 10_000
 export const WIDGET_ERROR_MAX = 200
+/** No widget has this many lines: a line number above it is not one. */
+export const WIDGET_LINES_MAX = 50_000
+/** The most a widget may keep between visits, as text; the frame's own script holds the same number. */
+export const WIDGET_MEMORY_MAX = 4096
+/** How many widgets this browser keeps something for; the one that saved longest ago goes first. */
+export const WIDGET_MEMORY_KEPT = 50
+export const WIDGET_MEMORY_MS = 500
+export const WIDGET_FORGET = 'Forget what it saved'
+/** As much as the server takes of what the owner writes about a change. */
+export const WIDGET_CHANGE_MAX = 600
+export const WIDGET_CHANGE_IT = 'Change it'
+export const WIDGET_CHANGE_LABEL = 'What should change?'
+export const WIDGET_CHANGE_HINT = 'The model writes the whole widget again, which takes a few minutes. This version is kept until you leave it.'
+export const WIDGET_CHANGE_BUILD = 'Build it again'
+export const WIDGET_FIX = 'Fix it'
+export const WIDGET_FIXING = 'fix the problem it reported'
+export const WIDGET_BACK = 'Go back to the one before'
+export const WIDGET_CHANGE_FAILED = 'The change was not started.'
+export const widgetChanged = (what: string) => `Change: ${what}`
 
 export const WIDGET_LOADING = 'Starting the widget'
 export const WIDGET_LEFT = 'This widget tried to leave its page, so it was stopped.'
@@ -34,10 +53,15 @@ export const WIDGET_ALLOW_STOP = 'Stop'
 export const WIDGET_ALLOW_KEPT = 50
 export const WIDGET_UNCHECKED = 'This browser could not be checked, so the widget was not given your readings. Refresh to try again.'
 export const WIDGET_DRAFT_READS = 'Once added, these calls are made on their own while it is on screen, and the widget is given what they answer and nothing else:'
+export const WIDGET_SAMPLE = 'These are sample values made up by this page, not yours.'
+export const WIDGET_SAMPLE_NEXT = 'Other sample values'
+export const WIDGET_SAMPLE_SHOW = 'Show sample values'
+export const WIDGET_FULL = 'Full screen'
+export const WIDGET_FULL_LEAVE = 'Leave full screen'
 export const WIDGET_TRY_READINGS = 'Try it with my readings'
 export const WIDGET_TRY_READINGS_AGAIN = 'Read them again'
 export const widgetReadingProblem = (title: string, problem: string) => `${title}: ${problem}`
-export const WIDGET_SETTINGS_HINT = 'What you type in a widget is gone when you leave the page. Deleting it takes its card off every board.'
+export const WIDGET_SETTINGS_HINT = 'A widget may keep a little of what you do in it, in this browser only; the rest is gone when you leave the page. Deleting it takes its card off every board.'
 export const widgetProblem = (text: string) => `The widget reported a problem: ${text}`
 /** The start of the sentence the Change button puts in the assistant's box; the owner finishes it. */
 export const widgetChangePrompt = (title: string, id: string) => `Change my "${title}" widget (panel id ${id}): `

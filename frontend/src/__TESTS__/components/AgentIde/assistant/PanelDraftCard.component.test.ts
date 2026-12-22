@@ -49,6 +49,15 @@ describe('PanelDraftCard', () => {
     expect(text).toContain('plug')
   })
 
+  it('shows every value a list may send, since adding the panel approves them all', () => {
+    const panel = { ...card().panel, choices: [{ name: 'read', label: 'Room', options: [{ label: 'Bath', value: 'power' }, { label: 'Hall', value: ['hall', 'x'.repeat(900)] }] }] }
+    const w = mount(PanelDraftCard, { props: { card: card({ panel }) }, global: { stubs: { Icon: true } } })
+    const text = w.get('[data-test="choice-values"]').text()
+    expect(text).toContain('sets read to one of')
+    expect(text).toContain('power')
+    expect(text).toContain('x'.repeat(900))
+  })
+
   it('says which values a button asks for at the press', () => {
     const panel = { ...card().panel, actions: [{ label: 'Say', tool: 'mcp__files__echo', inputs: [{ name: 'text', label: 'What to say', kind: 'text' as const }] }] }
     const w = mount(PanelDraftCard, { props: { card: card({ panel }) }, global: { stubs: { Icon: true } } })

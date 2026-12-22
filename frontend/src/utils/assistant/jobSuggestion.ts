@@ -3,7 +3,8 @@
 const BUILD_VERB = /\b(build|make|create|set up|draft|add)\b/i
 const KINDS: { job: string; word: RegExp }[] = [
   { job: 'script', word: /\bscripts?\b/i },
-  { job: 'panel', word: /\b(panels?|dashboard card|widget)\b/i },
+  { job: 'widget', word: /\bwidgets?\b/i },
+  { job: 'panel', word: /\b(panels?|dashboard card)\b/i },
   { job: 'create', word: /\b(boards?|watch(?:es)?|sources?)\b/i },
 ]
 

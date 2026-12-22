@@ -5,6 +5,7 @@ describe('suggestJob', () => {
   it('offers the command for the thing a typed request asks to build', () => {
     expect(suggestJob('Build a script over the list read of nodeherder that sums the readings')).toBe('script')
     expect(suggestJob('make a panel with the garden temperature')).toBe('panel')
+    expect(suggestJob("Build a widget: a round gauge of this computer's memory and CPU use")).toBe('widget')
     expect(suggestJob('create a watch on the attic sensor')).toBe('create')
   })
 

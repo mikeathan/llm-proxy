@@ -345,9 +345,10 @@ describe('ScriptDraftCard', () => {
       withSaved([{ ...saved('a'), panels: ['Old title'] }])
       panels.list.mockResolvedValue({ enabled: true, panels: [{ id: 'p', title: 'Old title', every: 900, pieces: [{ kind: 'list', title: 'Old', tool: 'script_a' }] }], tools: [] })
       const pieces = [{ kind: 'number', title: 'Garden temperature', tool: 'script_a', path: 'garden_temperature', unit: '°C' }]
+      const choices = [{ name: 'room', label: 'Room', options: [{ label: 'Garden', value: 'Garden' }, { label: 'Attic', value: 'Attic' }] }]
       scripts.saveWithCalls.mockReset()
       scripts.save.mockResolvedValue({ id: 'a', tool: 'script_a' })
-      scripts.panel.mockResolvedValue({ id: 'home-sensors', title: 'Home sensors', every: 60, pieces })
+      scripts.panel.mockResolvedValue({ id: 'home-sensors', title: 'Home sensors', every: 60, pieces, choices })
       panels.change.mockResolvedValue({})
       const w = await mountCard(card({ title: 'Home sensors' }))
       await w.get('[data-test="script-draft-target"]').setValue('a')
@@ -355,7 +356,7 @@ describe('ScriptDraftCard', () => {
       await w.get('[data-test="script-draft-add"]').trigger('click')
       await flushPromises()
       expect(scripts.save).toHaveBeenCalledWith({ build: 'b1', title: 'Home sensors', source: 'router', read: 'summary', replaces: 'a', force: true })
-      expect(panels.change).toHaveBeenCalledWith({ id: 'p', title: 'Home sensors', every: 900, pieces })
+      expect(panels.change).toHaveBeenCalledWith({ id: 'p', title: 'Home sensors', every: 900, pieces, choices })
       expect(w.get('[data-test="script-draft-replaced"]').text()).toBe('Replaced the script and drew its panel again.')
     })
 
@@ -586,6 +587,15 @@ describe('ScriptDraftCard', () => {
       const text = w.get('[data-test="script-draft-calls"]').text()
       expect(text).toContain('garden: nodeherder.query_device')
       expect(text).toContain('Garden temperature')
+    })
+
+    it('shows every value its lists put in the calls', async () => {
+      scripts.build.mockResolvedValue(ready)
+      scripts.list.mockResolvedValue({ enabled: true, scripts: [], max: 12 })
+      const w = await mountCard(card({ source: 'nodeherder', read: '', source_kind: 'mcp-calls', calls, choices: [{ name: 'target_name', label: 'Room', options: [{ label: 'Garden', value: 'Garden temperature' }, { label: 'Attic', value: 'Attic sensor 2' }] }] }))
+      const text = w.get('[data-test="choice-values"]').text()
+      expect(text).toContain('sets target_name to one of')
+      expect(text).toContain('Attic sensor 2')
     })
 
     it('saves through the calls route, with no source or read, and still puts the panel on Home', async () => {

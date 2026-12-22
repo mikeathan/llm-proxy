@@ -239,6 +239,11 @@ export const panelActionMessage = (tool: string, args: string) =>
   `It runs ${tool}${args ? ` with ${args}` : ''} once, now. You are asked for your passphrase. Nothing runs again until you press it again.`
 export const PANEL_ACTION_DONE = 'Done'
 export const PANEL_ACTION_FAILED = 'It did not work'
+/** How many panels this browser remembers the picked options of. */
+export const PANEL_PICKS_KEPT = 50
+export const PANEL_DRAFT_CHOICES = 'You pick from these lists on the card. Adding it approves every value in them:'
+export const SCRIPT_DRAFT_CHOICES = 'You pick from these lists on its panel. Adding the script approves every value in them:'
+export const choiceSets = (name: string) => `sets ${name} to one of:`
 export const PANEL_DRAFT_ACTIONS = 'Buttons, each run only when you press it and give your passphrase:'
 // A button that asks for values when pressed (typed at the press, never by the assistant).
 export const PANEL_ACTION_NEXT = 'Next'

@@ -124,6 +124,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodPost, Path: RoutePanelAction, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodGet, Path: RouteWidgets},
 			{Method: http.MethodPost, Path: RouteWidgets},
+			{Method: http.MethodPost, Path: RouteWidgetChange},
 			{Method: http.MethodPost, Path: RouteWidgetReadings, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodPost, Path: RouteWidgetAllow, Access: stacksdk.AccessStepUp},
 			{Method: http.MethodGet, Path: RouteChanges},

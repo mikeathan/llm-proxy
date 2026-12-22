@@ -59,6 +59,10 @@ This amends ADR-0159, Decision 2 (no data in) and 5 (every widget save is an ord
 - `document.write` and native dragging do not work in a widget; the builder is told.
 - Removing the header, the Trusted Types directives or the probe's control page undoes this decision, as does a guard in the shell that looks something up when it runs. So does a message that lets a widget name a call.
 
+## Amendment 2026-12-22: sample values
+A draft with readings is shown with values the page makes up (`frontend/src/domain/widgetSamples.ts`), from the kinds and names of its readings only, until the owner asks for their own. The card says they are samples.
+They hold nothing of the owner's, so any browser shows them, also one that fails the check in Decision 5; the owner's own values follow that decision as before.
+
 ## Links
 - `stacks/agents/widgets.go` (`aimReadings`, `storeWidget`), `stacks/agents/panels/panels.go` (`validateWidget`), `backend/internal/core/widgetsource/widgetsource.go`, `backend/internal/transport/http/widgetframe.go`,
   `frontend/src/domain/widgets.ts`, `frontend/src/components/panels/WidgetFrame.vue`, `WidgetAllow.vue`, `frontend/src/composables/panels/useWidgetAllowance.ts`.

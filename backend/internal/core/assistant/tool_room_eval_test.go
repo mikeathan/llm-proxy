@@ -119,6 +119,34 @@ func TestToolRoomEval_EveryKindOfModelKeepsRoomToReadAnAnswer(t *testing.T) {
 	}
 }
 
+// A widget's own tool says how a widget is given live values in the last lines of its description, which a stub cuts: the gauge of conv_20261222175755 was
+// built with no readings because its run was the panel job's. The window is the recorded one.
+func TestToolRoomEval_AWidgetRunIsToldHowToReadLiveValues(t *testing.T) {
+	head := []proxy.Message{{Role: proxy.SystemRole, Content: strings.Repeat("s", 7324)}}
+	tools := evalTools(t)
+	a := evalAgent(evalRuns[0], tools)
+	a.SetJob(toolpolicy.JobOfTool("propose_widget"), "Build a widget: a round gauge of this computer's memory and CPU use, green to red")
+	a.fitSchemasToWindow(head, tools)
+	wire := a.wireTools(tools)
+	for _, w := range wire {
+		if w.Function.Name == "propose_widget" && (!strings.Contains(w.Function.Description, "memory_percent") || !strings.Contains(string(mustJSON(t, w)), "readings")) {
+			t.Errorf("the widget tool went as a stub: %s", w.Function.Description)
+		}
+	}
+	if room := int(float64(evalRuns[0].window-evalRuns[0].output)*evalRuns[0].ratio) - historyMessagesChars(head) - toolSchemaChars(wire); room < evalRuns[0].minRoom {
+		t.Errorf("the tools leave the conversation %d characters, want at least %d", room, evalRuns[0].minRoom)
+	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 // checkWireTools is what must hold of the tools a job run sends, whatever the window: nothing is dropped, every argument can still be named, the
 // tools the job works with are whole, and the list is the same bytes the next time (the prompt cache).
 func checkWireTools(t *testing.T, a *Agent, full, wire []proxy.Tool) {

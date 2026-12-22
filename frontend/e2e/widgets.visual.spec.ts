@@ -41,7 +41,18 @@ async function serveFrame(page: Page, open = false, ruleKept = true) {
   })
 }
 
-async function openCard(page: Page, code: string, open = false) {
+/** The chat shows a row while it connects and scrolls to its end, which moves the card for a moment: a press meanwhile lands beside what it was meant for. */
+async function settled(card: Locator) {
+  let last = ''
+  await expect.poll(async () => {
+    const now = JSON.stringify(await card.boundingBox())
+    const same = now === last
+    last = now
+    return same
+  }, { intervals: [400] }).toBe(true)
+}
+
+async function openCard(page: Page, code: string, open = false, more: object = {}, ruleKept = true) {
   await mockAdminApi(page, { answers: {
     '/dispatcher/workspaces': [{ id: WORKSPACE }],
     [`/conversation/sessions/${WORKSPACE}`]: [{ id: CONV, snippet: 'A calculator', updated_at: '2026-12-20T09:00:00Z', source: 'manual', running: true }],
@@ -52,10 +63,11 @@ async function openCard(page: Page, code: string, open = false) {
     '/scripts/build': { id: 'b1', kind: 'widget', state: 'ready', request: CARD.request, elapsed_seconds: 40, code },
     '/panels': NO_PANELS,
   } })
-  await serveFrame(page, open)
-  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: live(CARD) }))
+  await serveFrame(page, open, ruleKept)
+  await page.route('**/dispatcher/workspaces/*/live*', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: live({ ...CARD, ...more }) }))
   await page.goto(`workspaces/${WORKSPACE}/assistant/${CONV}`)
   await expect(page.locator('[data-test="widget-draft-card"]')).toBeVisible()
+  await settled(page.locator('[data-test="widget-draft-card"]'))
 }
 const inFrame = (page: Page) => page.frameLocator('[data-test="widget-frame"] iframe')
 
@@ -100,6 +112,23 @@ let n=0;document.getElementById('f').addEventListener('submit',(e)=>{e.preventDe
   await frame.locator('#v').press('Enter')
   await expect(frame.locator('#n')).toHaveText('2')
 })
+
+// The place an error is read from is each browser's own text (a stack), so it is run for real: at the start, in a handler, and in a promise.
+for (const [when, code] of Object.entries({
+  'while it starts': '<script>\nlet a = 1\nmissing.call(a)\n</script>',
+  'in a handler': '<button>Go</button><script>\ndocument.querySelector("button").addEventListener("click", () => {\n  missing.call(1)\n})\n</script>',
+  'in a promise': '<script>\nPromise.resolve().then(() => {\n  missing.call(1)\n})\n</script>',
+})) {
+  test(`a draft that fails ${when} can be sent back with the line it failed at, and not its words`, async ({ page }) => {
+    await openCard(page, code)
+    const sent: unknown[] = []
+    await page.route('**/admin/api/widgets/change', (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 200, json: { build: 'b2' } }) })
+    if (when === 'in a handler') await inFrame(page).getByRole('button', { name: 'Go' }).click()
+    await page.locator('[data-test="widget-draft-fix"]').click()
+    await expect(page.locator('[data-test="widget-draft-back"]')).toBeVisible()
+    expect(sent).toEqual([{ build: 'b1', error: { name: 'ReferenceError', line: 3 } }])
+  })
+}
 
 test('a widget that never stops does not freeze the page, and is taken away', async ({ page }) => {
   await openCard(page, '<script>for(;;){}</script>')
@@ -169,6 +198,60 @@ test('the owner may allow the readings in such a browser, and stop it again', as
   await expect(inFrame(page).locator('#host')).toHaveText(SECRET)
   await page.locator('[data-test="widget-allow-stop"]').click()
   await expect(inFrame(page).locator('#out')).toHaveText('no reading')
+})
+
+test('a draft with readings is shown with sample values, and says so, in a browser that is given no reading too', async ({ page }, info) => {
+  await openCard(page, GAUGE_CODE, false, { title: 'Gauge', readings: [{ ...GAUGE.pieces[0], unit: '%' }, GAUGE.pieces[1]] }, false)
+  await expect(inFrame(page).locator('#out')).toHaveText('42 %')
+  await expect(page.locator('[data-test="widget-draft-sample"]')).toBeVisible()
+  await expect(page.locator('[data-test="widget-withheld"]')).toHaveCount(0)
+  await page.locator('[data-test="widget-draft-sample-show"]').click()
+  await expect(inFrame(page).locator('#out')).toHaveText('87 %')
+  await expectNoSidewaysScroll(page)
+  await lookAt(page, info, 'widget-draft-sample', true)
+})
+
+test('a widget fills the screen and comes back without starting again', async ({ page }, info) => {
+  await openCard(page, CALCULATOR)
+  const frame = inFrame(page)
+  const outer = page.locator('[data-test="widget-frame"] iframe')
+  await frame.getByRole('button', { name: '7', exact: true }).click()
+  const before = (await outer.boundingBox())!
+  await page.locator('[data-test="widget-full"]').click()
+  await expect(page.locator('[data-test="widget-full-leave"]')).toBeVisible()
+  await expect(frame.locator('#out')).toHaveText('7')
+  await expect.poll(async () => (await outer.boundingBox())!.height).toBeGreaterThan(before.height)
+  await lookAt(page, info, 'widget-full', false)
+  // The frame is drawn larger, which a locator's own click does not reckon with: the press goes where the key is seen.
+  const [at, key] = [(await outer.boundingBox())!, await frame.getByRole('button', { name: '8', exact: true }).evaluate((el) => { const r = el.getBoundingClientRect(); return { x: (r.x + r.width / 2) / innerWidth, y: (r.y + r.height / 2) / innerHeight } })]
+  await page.mouse.click(at.x + key.x * at.width, at.y + key.y * at.height)
+  await page.locator('[data-test="widget-full-leave"]').click()
+  await expect(page.locator('[data-test="widget-full"]')).toBeVisible()
+  await expect(frame.locator('#out')).toHaveText('78')
+  expect((await outer.boundingBox())!.width).toBe(before.width)
+})
+
+const COUNTER = `<button id="b">Add</button><b id="n"></b><script>
+let n = (widgetMemory.value && widgetMemory.value.n) || 0
+const draw = () => { document.getElementById('n').textContent = String(n) }
+document.getElementById('b').addEventListener('click', () => { n++; draw(); widgetMemory.save({ n }) })
+if (widgetMemory.save('x'.repeat(5000)) !== false) n = 'too long was taken'
+draw()</script>`
+test('a saved widget remembers across a reload, until the owner has it forget', async ({ page }) => {
+  await mockAdminApi(page, { answers: { '/dashboard': { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'a', name: '', columns: [12] }], cards: [{ id: 'panel-calculator', cols: 6, rows: 1, section: 'a', column: 0 }] }] },
+    '/panels': { enabled: true, panels: [PANEL], tools: [] }, '/widgets': { id: WIDGET_ID, code: COUNTER }, '/panels/data': { ...PANEL, fetched_at: '2026-12-22T09:00:00Z' } } })
+  await serveFrame(page)
+  await page.goto('')
+  const count = inFrame(page).locator('#n')
+  await expect(count).toHaveText('0')
+  await inFrame(page).getByRole('button', { name: 'Add' }).click()
+  await inFrame(page).getByRole('button', { name: 'Add' }).click()
+  await expect(count).toHaveText('2')
+  await page.reload()
+  await expect(count).toHaveText('2')
+  await page.locator('[data-test="widget-card-settings"]').click()
+  await page.locator('[data-test="widget-card-forget"]').click()
+  await expect(count).toHaveText('0')
 })
 
 // The page keeps a visited screen and moves cards in the document; a browser loads a frame again when it is moved, which is not the widget leaving.

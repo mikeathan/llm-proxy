@@ -8,13 +8,16 @@ import { WIDGET_LOADING, WIDGET_UNREADABLE } from "../../constants/widgets"
 import { WidgetsService } from "../../services/agents/widgetsService"
 import { errorMessage } from "../../utils/errors"
 import { useWidgetAllowance } from "../../composables/panels/useWidgetAllowance"
+import { useWidgetMemory } from "../../composables/panels/useWidgetMemory"
 import type { PanelDef, PieceView } from "../../types/panels"
 
 // A saved widget, by the id of its code. On a dashboard it starts when its card is first on screen, so a board of widgets does not start them all at once;
 // from then on it stays, because leaving it would lose what the owner typed in it. With `panel`, the saved panel it is, the owner may allow it its readings where the browser cannot keep it closed.
-const props = defineProps<{ widget: string; title: string; readings?: PieceView[]; panel?: PanelDef | null }>()
+// `keepAs` is the panel id under which this browser keeps what the widget saves (ADR-0161); only a widget with no readings has that.
+const props = defineProps<{ widget: string; title: string; readings?: PieceView[]; panel?: PanelDef | null; keepAs?: string }>()
 const { isAllowed } = useWidgetAllowance()
 const allowed = computed(() => !!props.panel && props.panel.widget === props.widget && isAllowed(props.panel))
+const { recall, remember } = useWidgetMemory()
 const visible = inject(DASHBOARD_CARD_VISIBLE, ref(true))
 const started = ref(visible.value)
 const code = ref("")
@@ -39,7 +42,7 @@ defineExpose({ restart: () => frame.value?.restart() })
 
 <template>
   <p v-if="problem" class="m-0 break-words text-state-error" role="alert" data-test="widget-unreadable">{{ problem }}</p>
-  <WidgetFrame v-else-if="code" ref="frame" :code="code" :title="title" :readings="readings" :allowed="allowed">
+  <WidgetFrame v-else-if="code" ref="frame" :code="code" :title="title" :readings="readings" :allowed="allowed" :memory="keepAs ? recall(keepAs) : undefined" @memory="keepAs && remember(keepAs, $event)">
     <template v-if="panel" #open><WidgetAllow :panel="panel" /></template>
   </WidgetFrame>
   <LoadingState v-else :label="WIDGET_LOADING" :rows="2" />

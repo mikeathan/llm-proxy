@@ -19,7 +19,7 @@ const SystemPrompt = `You write one small self-contained widget for a dashboard 
 
 Where it runs:
 - In an isolated frame with no network at all. Nothing can be loaded: no CDN, library, web font, remote image, map tile, fetch, WebSocket or import. Write everything yourself in plain HTML, CSS and JavaScript.
-- Nothing can be kept or opened: no localStorage, sessionStorage, cookies or IndexedDB, no alert, confirm or prompt, no links, new windows, downloads or iframes. State lives in variables and is gone on a reload.
+- Nothing can be kept or opened: no localStorage, sessionStorage, cookies or IndexedDB, no alert, confirm or prompt, no links, new windows, downloads or iframes.
 - document.write and native dragging (the draggable attribute) do nothing: build elements, and drag with pointer events.
 - Inline handlers do not run: never write onclick="..." or any on...="..." attribute. Use addEventListener.
 - Pictures are inline SVG, a canvas (2D or WebGL) or a data: address. For 3D write WebGL yourself, or project points onto a 2D canvas.
@@ -72,6 +72,17 @@ var shapes = map[string]string{
 	"image":  `{ image }: a data: address for an img`,
 }
 
+// memoryHelp is told to the builder of a widget with no readings (ADR-0161); the frame's shell defines widgetMemory (widgetframe/shell.js), and a test holds
+// the two together.
+const memoryHelp = `
+State lives in variables and is gone on a reload. When the widget has something worth keeping between visits (a list, a score, a setting, when a timer ends), use widgetMemory, and nothing else:
+- widgetMemory.value is the last object saved, or null: the first time, and always while the owner tries the widget before adding it. Read it once at the start and check its fields; an older version may have saved it.
+- widgetMemory.save(object) keeps an object of at most 4000 characters as JSON in place of the last. Call it when something changes, never on a timer or in a loop. For a running timer save the time it ends, not the seconds left.
+`
+
+// stateless is told to the builder of a widget that has readings: it may keep nothing.
+const stateless = "\nState lives in variables and is gone on a reload; nothing can be kept.\n"
+
 const readingsHelp = `How the widget gets them: window receives a "readings" event once the script has run and again at each refresh, and e.detail is an object with one entry for each name above.
 
 window.addEventListener('readings', (e) => { const r = e.detail["<name>"]; /* draw it */ })
@@ -89,13 +100,14 @@ func clean(s string) string {
 	return s
 }
 
-// readingsText tells the builder what the widget will be given, with the shapes of the kinds it has; "" for none. A name is quoted as it will be sent
+// readingsText tells the builder what the widget will be given, with the shapes of the kinds it has, or, for one that is given nothing, what it may keep. A name is quoted as it will be sent
 // (JSON), since the script looks it up by that text.
 func readingsText(list []Reading) string {
 	if len(list) == 0 {
-		return ""
+		return memoryHelp
 	}
 	var b strings.Builder
+	b.WriteString(stateless)
 	b.WriteString("\nThe widget is given these readings of the owner's (names and shapes only; their values are not shown to you):\n")
 	seen := map[string]bool{}
 	var kinds []string
@@ -143,9 +155,14 @@ func (a Ask) Prompt() (system, user string) {
 	return SystemPrompt, b.String()
 }
 
-// Repair asks for the widget again after a check found a problem with it.
+// Repair asks for the widget again after a check found a problem with it. The code a change started from is left out: the last reply holds the whole widget
+// with the change in it, and the three together would not fit a small window.
 func (a Ask) Repair(code, problem string) (system, user string) {
-	_, first := a.Prompt()
+	first := fmt.Sprintf("The widget: %s\n", a.Request)
+	if a.Previous != "" {
+		first = fmt.Sprintf("You were asked to change a widget: %s\n", a.Request)
+	}
+	first += readingsText(a.Readings)
 	return SystemPrompt, fmt.Sprintf("%s\nYour last reply will not work: %s.\n\nYour last reply:\n```html\n%s\n```\n\nWrite the whole widget again without that, in one fenced code block marked html, and nothing after it.",
 		first, problem, strings.TrimRight(code, "\n"))
 }
@@ -177,7 +194,7 @@ var rules = []rule{
 	{regexp.MustCompile(`(?i)(?:\b(?:src|href|action|poster)\s*=\s*["']?\s*|url\(\s*["']?\s*)(?:https?:)?//`), "it loads or links to an address on the internet, and there is no network"},
 	{regexp.MustCompile(`(?i)@import\b|\bimport\s*\(|\bimport\s+[\w{*][^;\n]*\bfrom\b|<script[^>]*\ssrc\s*=`), "it imports a file, and nothing can be loaded"},
 	{regexp.MustCompile(`\bfetch\s*\(|\bnew\s+(?:XMLHttpRequest|WebSocket|EventSource|SharedWorker|Worker)\b|\bsendBeacon\b`), "it makes a network request or starts a worker, and neither is possible"},
-	{regexp.MustCompile(`\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\.cookie\b`), "it uses browser storage, which fails here: keep state in variables"},
+	{regexp.MustCompile(`\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\.cookie\b`), "it uses browser storage, which fails here: keep state in variables, or in widgetMemory if you were told of it"},
 	{regexp.MustCompile(`\bdocument\s*\.\s*(?:open|write|writeln)\s*\(`), "it uses document.write, which does not work here: build elements instead"},
 	{regexp.MustCompile(`(?i)<(?:iframe|frame|object|embed)\b`), "it embeds another page, which is blocked"},
 }

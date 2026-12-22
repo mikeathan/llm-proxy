@@ -1,9 +1,9 @@
 ---
 id: SPEC-013
 title: Newsroom
-version: "1.44"
+version: "1.46"
 status: stable
-last_updated: 2026-12-07
+last_updated: 2026-12-22
 constitution_references: [I.1, III.6, IV.6, V.2]
 related_specs: [SPEC-011, SPEC-009, SPEC-003]
 supersedes:
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **1.46 (2026-12-22)** — **A background model call waits while the owner is using a local model (ADR-0071 amendment).** With a model on this computer, a watch's or a brief's call waits while a chat, job or build runs and until a different local model has been unused for 5 minutes, 10 minutes at most; a scheduled edition can be that much later. "Check now" and "Write now" set `stacksdk.ModelRequest.OwnerWaits` and wait only for work that is running; one pressed while a background call of the Newsroom is itself waiting takes its turn after it.
 - **1.45 (2026-12-11)** — **The stack's model calls are asked of a local model as JSON, with thinking off.** `stacksdk.ModelRequest.JSON` (new, optional; ADR-0071's port otherwise unchanged) marks a call whose answer the stack parses as one JSON object; the core then asks a local llama.cpp server for `response_format: json_object` and ends any thinking (`thinking_budget_tokens: 0`, which a template with no `enable_thinking` switch ignores otherwise). Every call of the stack sets it (a watch's analysis and an edition's stories both parse one top-level JSON object). A cloud model is sent neither field.
 - **1.44 (2026-12-07)** — **Weather art knows the dark.** `core/weather.Hour.Night` (and `HourReading.Night`, `stacksdk.WeatherHour.Night`, JSON `night`, omitted when false) is set from each service's own word: Open-Meteo and WeatherAPI `is_day` = 0, Met Office significant weather codes 0 and 2. An hour with no such word is not night (the day art). The band and the dashboard card draw a crescent moon instead of the sun for clear, partly cloudy and showers hours; other scenes are the same by day and night. The port-contract addition is one optional field; it is not sent to a connector and the phone line is unchanged. An edition stored before has no `night`, so it reads as day.
 - **1.43 (2026-12-05)** — **The phone summary carries one weather line (ADR-0116, amends ADR-0083).** `BriefNoticeRequest.Weather` (`BriefNoticeWeather`: a condition word, a temperature, a rain chance, each with a Has flag) is the first coming hour of the issue's own stored forecast (`brief.summaryWeather`); the core words it again from its own table ("Weather: Showers, 7°C, 60% rain") under the brief's name and drops it when the condition has no words. The place is never sent. Not set up, unreadable, no hours and a last-good forecast send no line; weather alone is not a brief. The edition's Weather switch controls it.

@@ -89,7 +89,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, widgetDraftCards, dismissWidgetDraft, markWidgetDraftAdded, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, widgetDraftCards, dismissWidgetDraft, markWidgetDraftAdded, rebuildWidgetDraft, undoWidgetDraftChange, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -244,10 +244,10 @@ async function scrollToLatest() {
 // bleed the new run's live reasoning into it), send, then scroll to the new
 // output after the DOM updates. A turn command's turn brings its own agent and
 // helpers, for this message only; the model and the conversation's profile stay.
-// The job this chat is in (ADR-0157): a /script, /panel or /create turn starts it, every later message of the chat carries it until /exit, a new chat or
+// The job this chat is in (ADR-0157): a /script, /panel, /widget or /create turn starts it, every later message of the chat carries it until /exit, a new chat or
 // another conversation. It decides which tool schemas the backend sends whole; it adds no tool and changes no permission.
 const activeJob = ref<string | null>(null);
-const JOB_LABELS: Record<string, string> = { script: "Script", panel: "Panel", create: "Create" };
+const JOB_LABELS: Record<string, string> = { script: "Script", panel: "Panel", widget: "Widget", create: "Create" };
 // A typed request to build something is offered the command that gives the chat the building tools in full; one press puts it in front of the text.
 const suggestedJob = computed(() => (activeJob.value ? null : suggestJob(inputMessage.value)));
 const useSuggestedJob = () => {
@@ -410,7 +410,7 @@ const confirmDelete = (title: string, message: string) =>
     }
     const command: CommandOutcome = text.startsWith("/") ? await runCommand(text) : { kind: "none" };
     if (command.kind === "refused") restoreDraft(text);
-    else if (command.kind === "turn") await launchRun(command.turn.message, command.turn, modelOverride);
+    else if (command.kind === "turn") await launchRun(command.turn.message, command.turn, modelOverride, toolHint);
     else if (command.kind === "none") await launchRun(text, undefined, modelOverride, toolHint);
   }
 
@@ -668,7 +668,7 @@ const handleDeleteGroup = async (ids: string[]) => {
             <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key, $event)" @placed="markScriptDraftPlaced(card.key)" @replaced="markScriptDraftReplaced(card.key, $event)" />
           </div>
           <div v-if="widgetDraftCards.length" class="flex flex-col gap-2" data-test="widget-draft-cards">
-            <WidgetDraftCard v-for="card in widgetDraftCards" :key="card.key" :card="card" @dismiss="dismissWidgetDraft(card.key)" @added="markWidgetDraftAdded(card.key)" />
+            <WidgetDraftCard v-for="card in widgetDraftCards" :key="card.key" :card="card" @dismiss="dismissWidgetDraft(card.key)" @added="markWidgetDraftAdded(card.key)" @changed="(build, change) => rebuildWidgetDraft(card.key, build, change)" @back="undoWidgetDraftChange(card.key)" />
           </div>
         </template>
       </ChatMessages>
