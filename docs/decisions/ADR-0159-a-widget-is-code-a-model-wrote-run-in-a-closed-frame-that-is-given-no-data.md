@@ -1,7 +1,7 @@
 ---
 id: ADR-0159
 title: A widget is code a model wrote, run in a closed frame that is given no data
-status: proposed
+status: accepted
 date: 2026-12-22
 subsystems: [admin-ui, mcp]
 supersedes:

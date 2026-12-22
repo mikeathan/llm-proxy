@@ -1,7 +1,7 @@
 ---
 id: ADR-0160
 title: A widget is given only the readings the owner approved, and only where the browser keeps its frame closed
-status: proposed
+status: accepted
 date: 2026-12-22
 subsystems: [admin-ui, mcp]
 supersedes:
