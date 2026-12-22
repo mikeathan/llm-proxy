@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http'
 import { createSocket, type Socket } from 'node:dgram'
 import { readFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 
 // Widgets (ADR-0159): code a model wrote, run in the server's frame page. The page and headers are the server's own (the fixture is held to them by
@@ -330,6 +330,25 @@ document.getElementById('done').textContent='yes'</script>`)
     await link.click({ button: 'middle' })
     await link.click({ modifiers: ['Control'] })
     await link.click({ modifiers: ['Shift'] })
+    await page.waitForTimeout(1000)
+    expect(hits).toEqual([])
+    expect(page.context().pages()).toHaveLength(1)
+  })
+
+  // A press the widget makes itself, on a link it never put in the page, does not pass the window, where the guards listen; the frame's own rule against new
+  // tabs is what stops it. Tried inside each part of a real press too, when a browser is readiest to open a tab. (Without "_blank" the frame only leaves.)
+  test('a press the widget makes up on a link outside the page opens no tab', async ({ page }) => {
+    await openGauge(page, `<button id="go">Go</button><p id="n"></p><script>let v='';const ran={},n=document.getElementById('n');
+const anchor=()=>{const a=document.createElement('a');a.href='${base}/'+v;return a};
+const links=[anchor,()=>{const a=document.createElementNS('http://www.w3.org/2000/svg','a');a.setAttribute('href','${base}/'+v);return a},()=>{const a=anchor();document.createElement('div').attachShadow({mode:'closed'}).append(a);return a}];
+const presses=[['click',{}],['click',{ctrlKey:true}],['click',{shiftKey:true}],['click',{metaKey:true}],['click',{altKey:true}],['click',{button:1}],['auxclick',{button:1}]];
+const go=(when)=>{for(const link of links){for(const [type,how] of presses){const a=link();a.setAttribute('target','_blank');a.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,composed:true,...how}))}
+ const a=anchor();a.target='_blank';a.click()}ran[when]=true;n.textContent=Object.keys(ran).sort().join(' ')};
+for(const t of ['pointerdown','mousedown','mouseup','click','auxclick'])document.getElementById('go').addEventListener(t,()=>go(t));addEventListener('readings',(e)=>{if(e.detail.Host.text){v=e.detail.Host.text;go('readings')}})</script>`)
+    const frame = inFrame(page)
+    await expect(frame.locator('#n')).toContainText('readings')
+    for (const how of [{}, { modifiers: ['Control'] }, { modifiers: ['Shift'] }, { button: 'middle' }] as const) await frame.locator('#go').click(how as Parameters<Locator['click']>[0])
+    await expect(frame.locator('#n')).toHaveText('auxclick click mousedown mouseup pointerdown readings')
     await page.waitForTimeout(1000)
     expect(hits).toEqual([])
     expect(page.context().pages()).toHaveLength(1)

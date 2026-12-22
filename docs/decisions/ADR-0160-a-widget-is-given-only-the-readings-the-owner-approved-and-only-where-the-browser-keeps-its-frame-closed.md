@@ -43,7 +43,7 @@ This amends ADR-0159, Decision 2 (no data in) and 5 (every widget save is an ord
 - **Removing nested frames after they appear** — a widget can hide one in a closed shadow tree.
 
 ## Consequences
-- A gauge, a dial or a drawing of live values works in Chrome and Edge, over plain `http://` on the local network too. In Firefox and Safari it draws without them.
+- A gauge, a dial or a drawing of live values works in Chrome and Edge, over plain `http://` on the local network too. Firefox and Safari are expected to fail the check, so there it draws without them; neither has been run.
 - The probe costs two small page loads (about 25 ms) once a page load, and only when a widget with readings is on screen.
 - **What is left:** a widget can show a value on the screen, wrongly or in a misleading way, and its owner can copy an address out of it by hand. What the owner types goes no further than the values do.
 - An owner who changes a source's read changes what the widget is given under the same name, as for any panel.
