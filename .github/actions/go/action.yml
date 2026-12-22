@@ -1,0 +1,52 @@
+name: Go with the shared build cache
+description: >-
+  Installs the Go version backend/go.mod names and restores the compiled packages that go-cache.yml saved from main.
+  It never saves: a pull request reads the cache and leaves it as it is.
+
+# Why not setup-go's own cache: its key is the hash of go.sum alone, so every job shares one entry and the first job to
+# finish decides what is in it. That was a job that compiles nearly nothing, so the long jobs compiled everything again on
+# each run. Here each kind of build has its own entry, because -race, coverage and the stacks each compile differently.
+inputs:
+  kind:
+    description: "Which compiled packages to restore: plain (build, vet, coverage), race or stacks"
+    required: true
+outputs:
+  key:
+    description: The key go-cache.yml saves this kind under
+    value: ${{ steps.key.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      id: go
+      with:
+        go-version-file: backend/go.mod
+        cache: false
+    # The runner image is part of the key: -race links with its C compiler.
+    - id: key
+      shell: bash
+      env:
+        KIND: ${{ inputs.kind }}
+        GO_VERSION: ${{ steps.go.outputs.go-version }}
+        SUMS: ${{ hashFiles('backend/go.sum', 'stacks/*/go.sum') }}
+      run: |
+        set -euo pipefail
+        case "$KIND" in plain|race|stacks) ;; *) echo "::error::unknown kind '$KIND'"; exit 1 ;; esac
+        base="go-${KIND}-${ImageOS:-$RUNNER_OS}-${RUNNER_ARCH}-${GO_VERSION}-"
+        {
+          echo "base=${base}"
+          echo "sums=${base}${SUMS}-"
+          echo "key=${base}${SUMS}-${GITHUB_SHA}"
+        } >> "$GITHUB_OUTPUT"
+    # An older entry still helps: Go looks packages up by content, so whatever did not change is reused and the rest is
+    # compiled. It cannot give a wrong result.
+    - uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: |
+          ${{ steps.key.outputs.sums }}
+          ${{ steps.key.outputs.base }}

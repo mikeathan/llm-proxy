@@ -59,9 +59,10 @@ jobs:
       - name: Date key for the vulnerability database
         id: day
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
-      # The database is about a hundred megabytes; one download a day is enough, and grype still checks it is current.
+      # Restored, and saved only by the runs on main (weekly, or by hand): it is about 600 MB, and a copy saved by every pull
+      # request pushed the Go build cache out of the repository's 10 GB. grype downloads a newer one when this one is too old.
       - name: Restore the vulnerability database
-        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: ${{ runner.temp }}/grype-db
           key: grype-db-${{ runner.os }}-${{ steps.day.outputs.day }}
@@ -88,6 +89,12 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$result"
+      - name: Save the vulnerability database
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/grype-db
+          key: grype-db-${{ runner.os }}-${{ steps.day.outputs.day }}
       - name: Upload the reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
