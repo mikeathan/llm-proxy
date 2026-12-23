@@ -450,7 +450,7 @@ watch(
 /* While a run streams, cap the timeline so it stays bounded and scrolls
    internally instead of pushing the pane; a finished turn opens in full. */
 .turn.is-live .bubble-inset {
-  max-height: 320px;
+  max-height: min(65vh, 44rem);
   overflow-y: auto;
 }
 
@@ -469,6 +469,7 @@ watch(
 .timeline-body { @apply flex min-w-0 flex-1 flex-col gap-0.5 px-1.5 py-1; }
 .timeline-text { @apply whitespace-pre-wrap break-words text-[length:var(--text-small)] leading-snug text-secondary; }
 
+.timeline-body :deep(.markdown-body) { @apply text-[13.5px] leading-relaxed; }
 .inset-reasoning--live { @apply min-h-[1.25rem]; }
 .inset-label { @apply font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted; }
 .inset-label--error { @apply text-state-error; }
@@ -479,6 +480,10 @@ watch(
 /* ── Answer and its actions ── */
 .turn-answer { @apply min-w-0 pt-1.5; }
 .turn-answer :deep(.markdown-body) { @apply text-[15px] leading-relaxed; }
+/* Running text keeps a line that is easy to follow; tables, code, drawings and pictures take the whole column (AssistantChat sets both widths). */
+.turn-answer :deep(.markdown-body > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6)),
+.timeline-body :deep(.markdown-body > :is(p, ul, ol, blockquote)),
+.timeline-text { max-width: var(--chat-measure, none); }
 /* An answer reads as a document: its tables are ruled lines, not a grid of boxes. */
 .turn-answer :deep(th) { @apply border-x-0 border-t-0 border-strong bg-transparent font-medium text-muted; }
 .turn-answer :deep(td) { @apply border-x-0 border-t-0 border-hairline; }

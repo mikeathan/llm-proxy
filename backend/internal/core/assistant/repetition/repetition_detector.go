@@ -112,6 +112,14 @@ func (rd *Detector) Check(logger logging.Logger, toolCalls []proxy.ToolCall) (bo
 	return false, "", nil
 }
 
+// LastCallNotRun says that the last call given to Check was skipped, so the same call in the next turn is not a duplicate of it. The spiral and cycle
+// windows keep it: a model that goes round in skipped calls still ends.
+func (rd *Detector) LastCallNotRun() {
+	if n := len(rd.recentCalls); n > 0 {
+		rd.recentCalls[n-1] = toolKey{}
+	}
+}
+
 // trackConsecutive updates the consecutive-same-tool streak and reports
 // whether it has become a spiral: 12+ consecutive calls to one tool that
 // recycle a small set of argument values (no exploration). Varied-argument

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { addBoard, addCard, arrangeLayout, arrangementOf, resetToShipped, setSpacing, boardHasDetail, boardsToOffer, cardsToOffer, stackSourcesOf, sourceIsOn, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, resizeCard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf, removeCardEverywhere, editBoard, settleLayout, addDraftedBoard } from '../../domain/dashboard'
-import { addSection, setColumns } from '../../domain/dashboardSections'
+import { addBoard, addCard, arrangementOf, resetToShipped, setSpacing, boardHasDetail, boardsToOffer, cardsToOffer, stackSourcesOf, sourceIsOn, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, renameBoard, shippedLayout, sizeForWidth, visibleLayout, newShippedCards, boardTabs, viewOf, removeCardEverywhere, editBoard, settleLayout, addDraftedBoard } from '../../domain/dashboard'
+import { arrangeBoard, sizeCard } from '../../domain/dashboardGrid'
 import { ARRANGEMENTS, BOARD_TEMPLATES, HOME_BOARD_ID, MAX_BOARDS, MAX_CARDS_PER_BOARD } from '../../constants/dashboard'
 import { CARD_DEFS } from '../../components/dashboard/cardRegistry'
 import type { DashboardBoard, DashboardCardDef, DashboardLayout } from '../../types/dashboard'
@@ -12,6 +12,8 @@ const small: DashboardLayout = {
     { id: 'network', name: 'Network', cards: [{ id: 'a', cols: 12, rows: 1 }] },
   ],
 }
+const arrangeLayout = (l: DashboardLayout, board: string, rows: readonly (readonly number[])[]) => editBoard(l, board, (b) => arrangeBoard(b, rows))
+const resizeCard = (l: DashboardLayout, board: string, id: string, size: { cols?: number; h?: number }) => editBoard(l, board, (b) => sizeCard(b, id, size))
 const ids = (l: DashboardLayout, board: string) => l.boards.find((b) => b.id === board)?.cards.map((c) => c.id)
 
 describe('shippedLayout and reconcile', () => {
@@ -45,8 +47,8 @@ describe('shippedLayout and reconcile', () => {
 
 describe('editing a board', () => {
   it('resizes one card on one board only', () => {
-    const out = resizeCard(small, 'home', 'a', { cols: 12, rows: 2 })
-    expect(out.boards[0]!.cards[0]).toEqual({ id: 'a', cols: 12, rows: 2 })
+    const out = resizeCard(small, 'home', 'a', { cols: 12, h: 3 })
+    expect(out.boards[0]!.cards[0]).toMatchObject({ id: 'a', cols: 12, h: 3 })
     expect(out.boards[1]!.cards[0]!.cols).toBe(12)
     expect(small.boards[0]!.cards[0]!.cols).toBe(4)
   })
@@ -78,17 +80,17 @@ describe('pinning to Home', () => {
 })
 
 describe('board arrangements', () => {
-  it.each([['four', [3, 3, 3, 3]], ['two', [6, 6]], ['one', [12]], ['narrow-wide', [4, 8]]] as const)('%s gives the board these columns and keeps each card its height and order', (id, widths) => {
-    const tall = resizeCard(small, 'home', 'b', { rows: 2 })
+  it.each([['four', [3, 3, 3, 3]], ['two', [6, 6]], ['one', [12]], ['narrow-wide', [4, 8]]] as const)('%s puts the cards in these columns and keeps each its height and order', (id, widths) => {
+    const tall = resizeCard(small, 'home', 'b', { h: 3 })
     const out = arrangeLayout(tall, 'home', [widths])
     const home = out.boards[0]!
-    expect(home.sections!.map((s) => s.columns)).toEqual([[...widths]])
-    expect(home.cards.map((c) => [c.id, c.rows])).toEqual([['a', 1], ['b', 2], ['c', 1]])
+    expect(home.cards.slice(0, widths.length).map((c) => c.cols)).toEqual(widths.slice(0, 3))
+    expect(home.cards.map((c) => [c.id, c.h])).toEqual([['a', undefined], ['b', 3], ['c', undefined]])
     expect(arrangementOf(home)).toBe(id)
     expect(out.boards[1]).toEqual(small.boards[1])
   })
 
-  it('recognises every arrangement it offers once applied, rows of sections included', () => {
+  it('recognises every arrangement it offers once applied, rows of different columns included', () => {
     const many: DashboardLayout = { boards: [{ id: 'home', name: 'Home', cards: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, cols: 6 as const, rows: 1 as const })) }] }
     for (const a of ARRANGEMENTS) expect(arrangementOf(arrangeLayout(many, 'home', a.rows).boards[0]!)).toBe(a.id)
   })
@@ -97,11 +99,11 @@ describe('board arrangements', () => {
     expect(ARRANGEMENTS.every((a) => a.rows.length >= 1 && a.rows.every((r) => r.reduce((x, y) => x + y, 0) === 12 && r.every((w) => w >= 3)))).toBe(true)
   })
 
-  it('reads a board as shipped until it is edited, and as custom when its sections differ', () => {
+  it('reads a board as shipped until it is edited, and as custom when a card differs', () => {
     expect(arrangementOf(shippedLayout().boards[0]!)).toBe('shipped')
     expect(arrangementOf(small.boards[0]!)).toBe('custom')
     const two = arrangeLayout(small, 'home', [[6, 6]])
-    const mixed = editBoard(two, 'home', (b) => setColumns(addSection(b), b.sections![0]!.id, [12]))
+    const mixed = resizeCard(two, 'home', 'a', { cols: 5 })
     expect(arrangementOf(mixed.boards[0]!)).toBe('custom')
   })
 
@@ -332,7 +334,7 @@ it('reconcile keeps panel cards it has no definition for', () => {
   const out = reconcile(stored, new Set())
   expect(out.boards.find((b) => b.id === 'home')!.cards.map((c) => c.id)).toEqual(['panel-tv'])
   const edited = resizeCard(out, 'home', 'panel-tv', { cols: 12 })
-  expect(edited.boards.find((b) => b.id === 'home')!.cards).toEqual([{ id: 'panel-tv', cols: 12, rows: 1 }])
+  expect(edited.boards.find((b) => b.id === 'home')!.cards).toMatchObject([{ id: 'panel-tv', cols: 12, rows: 1 }])
 })
 
 describe('removeCardEverywhere', () => {

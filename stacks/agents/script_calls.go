@@ -156,7 +156,7 @@ func checkCalls(set settings, calls []scriptCall) *stacksdk.ToolResult {
 func checkCallServer(set settings, c scriptCall) *stacksdk.ToolResult {
 	i := slices.IndexFunc(set.MCPServers, func(sv mcpclient.Server) bool { return sv.Name == c.Server })
 	if set.MCPOff || i < 0 {
-		res := refuse("no MCP server named %q is listed", stacksdk.CleanText(c.Server, 40))
+		res := refuse("%s", noSuchServer(set, c.Server))
 		return &res
 	}
 	sv := set.MCPServers[i].Normalize()

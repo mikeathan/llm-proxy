@@ -1208,6 +1208,9 @@ type DynamicTool struct {
 	Description string          `json:"description,omitempty"`
 	Schema      json.RawMessage `json:"schema"`
 	Ask         bool            `json:"ask,omitempty"`
+	// ReadOnly says a call changes nothing: the stack's own reads, or an MCP tool its server marks so. It gives no permission. When such a call fails, the
+	// other reads of the same step still run.
+	ReadOnly bool `json:"read_only,omitempty"`
 }
 
 // ToolResult is the answer of one dynamic tool call as text for the model: what the tool returned, or its own error message when IsError is set

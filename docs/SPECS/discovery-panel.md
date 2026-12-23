@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.151"
+version: "2.152"
 status: stable
 last_updated: 2026-12-23
 constitution_references: []
@@ -13,6 +13,13 @@ supersedes:
 
 ## Changelog
 
+- **2.152 (2026-12-23)** — **Dashboard cards have a place and a size of their own, and a board has tabs (ADR-0169, supersedes ADR-0144); the Assistant page after its first use (ADR-0168 amended).** (a) *Grid.* A board is
+  a grid of twelve: a card stores `x`, `cols` (2 to 12), `h` (2 to 24 rows, none fits its content) and `narrow` (`half` or `full`, for a phone or tablet); the board stores `grid: true`. `PUT /admin/api/dashboard`
+  refuses a card off the grid or outside these limits. Older boards are converted when read and saved with the first edit. (b) *Tabs.* `sections` are the board's tabs, under *All*; the open one is remembered per
+  board in the browser, a card is dropped on a tab to move it, and `?card=` opens the tab its card is on. (c) *Editing.* The grip moves, − and + scale, the corner drags to any size, each also with the keys; on a
+  narrow board a card is half or full width; a ⋯ menu holds *Fit height to its content*, *Pin to Home* and *Move to* a tab. The edit bar gains *Tidy up* and *Undo* (the edits since Edit was pressed), and its layouts
+  apply to the open tab. (d) *Content.* A number, chart, picture, list and table grow with the card. (e) *Assistant.* The conversation is up to 80rem wide, the host stats show there again (on a phone in the chat's
+  bar), and *Delete all chats…* is a button of its own.
 - **2.151 (2026-12-23)** — **The Assistant page redesigned (ADR-0168).** (a) *Wide screen*: the app's sidebar holds New chat, the everyday destinations, *More* and the chats, with the workspace switch and Settings at its
   foot; the chat's title and state are in the header strip, without section links or host stats. (b) *Phone*: the chat's bar opens one menu with the pages, the chats and Settings; no tab bar on this page. (c) *Chats*:
   plain titles by day; search behind an icon; a row's actions and *Delete all chats…* in ⋯ menus. (d) *Message box*: one rounded box, one line tall, with a **+** menu on every screen and the agent and model inside
@@ -713,9 +720,9 @@ and makes no network request outside the proxy's own origin.
   Reminders, and **More**, a sheet holding Overview, Models, Activity and Settings, and the **Modules** heading with Network under it. It respects the safe area
   (`viewport-fit=cover`); the content is padded clear of it, and on a tablet the assistant fills the space between the top strip
   and the bar so its message box stays in reach. On a phone the Assistant page draws neither the top strip
-  nor the tab bar: its own bar names the chat, and its menu holds the pages, the chats, the workspace switch and Settings (2.151).
+  nor the tab bar: its own bar names the chat, and its menu holds the pages, the chats, the workspace switch and Settings (2.151); the host stats sit in that bar (2.152).
 - On the Assistant page the wide-screen sidebar also holds the chats: New chat, the everyday destinations, the rest under **More** (folded, remembered), the chats (scrolling on
-  their own), then the workspace switch and Settings. The header strip there carries the chat's title and state instead of the workspace chip, section links and host stats (2.151).
+  their own), then the workspace switch and Settings. The header strip there carries the chat's title and state and the host stats, instead of the workspace chip and section links (2.151, 2.152).
 - A header carries the **workspace chip** (the workspace the shell opens; a menu switches it, keeping the section on a
   workspace page, and links to Manage workspaces; Settings, which is about everything, says "All workspaces"), the
   **host stats strip** (§II.8), a compact **Ask** field (wide screens only, 2.111), the run-activity pill (global lane state, §II.5) and the

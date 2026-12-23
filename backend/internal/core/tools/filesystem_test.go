@@ -957,3 +957,14 @@ func TestPathGuardPredicates(t *testing.T) {
 		})
 	}
 }
+
+func TestFileSystemTools_ListDirectory_AMissingFolderSaysWherePathsStart(t *testing.T) {
+	ws := t.TempDir()
+	f := NewFileSystemTools(func(context.Context) models.FileSystemGuardrailsConfig {
+		return models.FileSystemGuardrailsConfig{Enabled: true, AllowedPaths: []string{ws}}
+	})
+	_, err := f.ListDirectory(context.Background(), "workspace-1")
+	if err == nil || !strings.Contains(err.Error(), "relative to the workspace root") || strings.Contains(err.Error(), ws) {
+		t.Errorf("%v", err)
+	}
+}

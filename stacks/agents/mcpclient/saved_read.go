@@ -106,5 +106,5 @@ func (e readArgsError) Error() string { return string(e) }
 
 const (
 	errArgsTooLarge  readArgsError = "the arguments are too large"
-	errArgsNotObject readArgsError = "the arguments must be one JSON object"
+	errArgsNotObject readArgsError = "args must be one object holding the tool's arguments, such as {\"name\":\"value\"}, not text or a list"
 )

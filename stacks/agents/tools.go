@@ -270,8 +270,8 @@ func (s *Stack) callSource(ctx context.Context, t *toolsState, set settings, nam
 	var in struct {
 		Read string `json:"read"`
 	}
-	if len(args) > 0 && json.Unmarshal(args, &in) != nil {
-		return stacksdk.ToolResult{IsError: true, Text: "the arguments must be an object with the name of a read"}, nil
+	if err := stacksdk.DecodeArgs(args, &in); err != nil {
+		return refuse(argsRefused, err, "Pass the name of a read in read"), nil
 	}
 	for _, src := range set.Sources {
 		if sources.ToolName(src.Name) != name || !src.Enabled || src.Validate() != nil {

@@ -1,440 +1,409 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import DashboardCardFrame from "./DashboardCardFrame.vue"
+import DashboardTabs from "./DashboardTabs.vue"
 import OverflowMenu from "../common/buttons/OverflowMenu.vue"
 import EmptyState from "../common/feedback/EmptyState.vue"
-import { ADD_SECTION_LABEL, COLUMN_CHOICES, EMPTY_BOARD_BODY, EMPTY_BOARD_TITLE, EMPTY_COLUMN_LABEL, GRID_WIDTH, MAX_BOARD_NAME, MAX_SECTIONS, MIN_COLUMN_WIDTH, REMOVE_SECTION_LABEL, SECTION_FALLBACK_NAME, SPACING_GAP } from "../../constants/dashboard"
-import { choiceOf, destinationsOf, resizeDivider, sectionViews } from "../../domain/dashboardSections"
+import { cardWidthWord, EMPTY_BOARD_BODY, EMPTY_BOARD_TITLE, EMPTY_TAB, EMPTY_TAB_EDIT, GRID_WIDTH, HOME_BOARD_ID, MAX_BOARD_NAME, MAX_SECTIONS, NARROW_TRACKS, PHONE_BOARD_BELOW_PX, SPACING_GAP, TAB_NAME_LABEL, TAB_OPTIONS_LABEL, WIDE_BOARD_FROM_PX } from "../../constants/dashboard"
+import { dropSpot, keySpot, layoutCards, moveSection, moveToSection, placeCard, pxToRows, removeSection, renameSection, scaleCard, sectionName, sectionsOf, setNarrow, settleBoard, sizeCard } from "../../domain/dashboardGrid"
 import { useCardDrag } from "../../composables/dashboard/useCardDrag"
 import type { OverflowMenuItem } from "../../types/ui"
-import type { DashboardBoard, DashboardCardDef, DashboardCols, DashboardRows, DropColumnRect, GripKey } from "../../types/dashboard"
+import type { CardRect, CardSpotOnGrid, DashboardBoard, DashboardCardDef, GridKey, GridMode, GridView } from "../../types/dashboard"
 
-// The cards of one board as sections of columns (ADR-0144, replacing the brick packing of ADR-0065). Sections stack; each is a grid of twelve whose columns
-// are flex stacks of cards, so a short card leaves no hole under it and a tall one never stretches its neighbour. Below the tablet width every column
-// stacks full width, one after another. A card is edited with the board (Edit in the page head: every card, the sections and the dividers) or on its
-// own (its pencil: that card's actions only, until Done, Esc or a press outside it). An edited card moves by dragging its grip with a mouse or a finger
-// (nothing is drawn at rest: while a card is dragged the column under it is tinted and one line shows where it will land), or by the arrow keys on its
-// grip; a divider between columns drags (snapping to the grid) or takes the arrow keys. The board's spacing sets one gap (`--dash-gap`) for the cards,
-// the sections and the dividers. The grid only places cards: it never reads their data.
-const root = ref<HTMLElement | null>(null)
-const props = defineProps<{ board: DashboardBoard; defs: ReadonlyMap<string, DashboardCardDef>; arrange: boolean; pinned: (cardId: string) => boolean }>()
+// The cards of one board on a grid of twelve (ADR-0169). Every card has its own column, width and height; domain/dashboardGrid says where each is drawn, and
+// this component measures, draws and edits. A card that fits its content says how high that is (its frame measures it); the board's own width decides whether
+// it is the grid of twelve, or two tracks on a tablet or a phone. The board's tabs each hold a grid of their own; All shows them one under the other.
+// A card is edited with the board (Edit in the page head) or on its own (its pencil, until Done, Esc or a press outside it). Dragging its grip moves it and the
+// others make room as it goes; dragging its corner sizes it; the arrow keys on either do the same. An edit is given to the dashboard as a function of the
+// board, because the board stored may hold cards this one does not show (those of a stack that is off).
+const props = defineProps<{ board: DashboardBoard; defs: ReadonlyMap<string, DashboardCardDef>; arrange: boolean; pinned: (cardId: string) => boolean; tab: string | null }>()
 const emit = defineEmits<{
-  (e: "resize", cardId: string, size: { cols?: DashboardCols; rows?: DashboardRows }): void
-  (e: "move-to", cardId: string, section: string, column: number, before: string | null): void
-  (e: "move-within", cardId: string, delta: -1 | 1): void
+  (e: "edit", apply: (b: DashboardBoard) => DashboardBoard): void
   (e: "remove", cardId: string): void
   (e: "pin", cardId: string): void
-  (e: "add-section"): void
-  (e: "rename-section", id: string, name: string): void
-  (e: "remove-section", id: string): void
-  (e: "move-section", id: string, delta: -1 | 1): void
-  (e: "set-columns", id: string, widths: number[]): void
+  (e: "open-tab", id: string | null): void
+  (e: "add-tab"): void
 }>()
 
-// A placement whose card the screen cannot draw is skipped (the layout pruning already drops it; this is the grid's own guard).
-const views = computed(() =>
-  sectionViews(props.board).map((v) => ({ ...v, columns: v.columns.map((c) => ({ ...c, cards: c.cards.map((x) => ({ ...x, def: props.defs.get(x.placement.id) })).filter((x) => x.def) })) })),
-)
-const shownCount = computed(() => views.value.reduce((n, v) => n + v.columns.reduce((m, c) => m + c.cards.length, 0), 0))
-const destinations = computed(() => destinationsOf(props.board))
-const onHome = computed(() => props.board.id === "home")
-const gap = computed(() => SPACING_GAP[props.board.spacing ?? "normal"])
+const root = ref<HTMLElement | null>(null)
+const settled = computed(() => settleBoard(props.board))
+// A card the screen cannot draw is skipped (the layout pruning already drops it; this is the grid's own guard).
+const tabs = computed(() => sectionsOf(settled.value).map((s, i) => ({ id: s.section.id, name: sectionName(s.section, i), title: s.section.name, cards: s.cards.filter((c) => props.defs.has(c.id)) })))
+const shown = computed(() => (props.tab ? tabs.value.filter((t) => t.id === props.tab) : tabs.value))
+const several = computed(() => tabs.value.length > 1)
+const tabList = computed(() => tabs.value.map((t) => ({ id: t.id, name: t.name, count: t.cards.length })))
+const isEmpty = computed(() => tabs.value.every((t) => !t.cards.length))
+const onHome = computed(() => props.board.id === HOME_BOARD_ID)
+const titleOf = (id: string) => props.defs.get(id)?.title ?? ""
+
+// ---- Measuring: the board's width gives the kind of grid, and each card's frame says how high its content is.
+const width = ref(0)
+const mode = computed<GridMode>(() => (width.value === 0 || width.value >= WIDE_BOARD_FROM_PX ? "wide" : width.value < PHONE_BOARD_BELOW_PX ? "phone" : "medium"))
+const view = computed<GridView>(() => ({ mode: mode.value, gap: SPACING_GAP[props.board.spacing ?? "normal"] }))
+const tracks = computed(() => (mode.value === "wide" ? GRID_WIDTH : NARROW_TRACKS))
+const heights = ref<ReadonlyMap<string, number>>(new Map())
+function setHeight(id: string, px: number) {
+  if (heights.value.get(id) !== px) heights.value = new Map(heights.value).set(id, px)
+}
+let observer: ResizeObserver | undefined
+watch(root, (el) => {
+  observer?.disconnect()
+  if (!el) return
+  width.value = el.clientWidth
+  if (typeof ResizeObserver === "undefined") return
+  observer = new ResizeObserver(() => (width.value = el.clientWidth))
+  observer.observe(el)
+}, { flush: "post" })
+onBeforeUnmount(() => observer?.disconnect())
+
+// ---- Moving and sizing with the pointer. The board is laid out as it would be if the card were let go now, so the others make room as it goes.
+interface Moving { id: string; from: DOMRect; grabX: number; grabY: number; left: number; top: number; section: string; spot: CardSpotOnGrid | null; overTab: string | null }
+interface Sizing { id: string; x: number; y: number; from: DOMRect; cols?: number; h?: number }
+const moving = ref<Moving | null>(null)
+const sizing = ref<Sizing | null>(null)
+const preview = computed<DashboardBoard>(() => {
+  const m = moving.value
+  const s = sizing.value
+  if (m?.spot) return placeCard(settled.value, m.id, m.section, m.spot)
+  return s?.cols ? sizeCard(settled.value, s.id, { cols: s.cols, h: s.h }) : settled.value
+})
+const layouts = computed(() => {
+  const known = preview.value.cards.filter((c) => props.defs.has(c.id))
+  return new Map(shown.value.map((t) => [t.id, layoutCards(known.filter((c) => c.section === t.id), heights.value, view.value)]))
+})
+const rectOf = (section: string, id: string): CardRect | undefined => layouts.value.get(section)?.rects.get(id)
+// The place the dragged card would take, drawn in the tab it is over.
+const landing = (section: string) => (moving.value?.spot && moving.value.section === section ? rectOf(section, moving.value.id) : undefined)
+const boxStyle = (r: CardRect) => ({
+  left: `calc(${r.x} * (100% + ${view.value.gap}px) / ${tracks.value})`,
+  top: `${r.top}px`,
+  width: `calc(${r.cols} * (100% + ${view.value.gap}px) / ${tracks.value} - ${view.value.gap}px)`,
+  height: `${r.height}px`,
+})
+function cellStyle(section: string, id: string) {
+  const m = moving.value
+  if (m?.id === id) return { left: `${m.left}px`, top: `${m.top}px`, width: `${m.from.width}px`, height: `${m.from.height}px` }
+  const rect = rectOf(section, id)
+  return rect ? boxStyle(rect) : undefined
+}
+const cardOf = (id: string) => settled.value.cards.find((c) => c.id === id)
+const placementOf = (id: string) => (sizing.value?.id === id ? preview.value.cards.find((c) => c.id === id) : undefined) ?? cardOf(id)!
+const cardsOf = (section: string) => tabs.value.find((t) => t.id === section)?.cards ?? []
+const sectionOf = (id: string) => cardOf(id)?.section ?? ""
+const cellEl = (id: string) => root.value?.querySelector<HTMLElement>(`[data-card-id="${id}"]`) ?? null
+const gridEl = (section: string) => root.value?.querySelector<HTMLElement>(`[data-grid="${section}"]`) ?? null
+const inside = (r: DOMRect, x: number, y: number) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+
+const move = useCardDrag({
+  move(x, y) {
+    const m = moving.value
+    const card = m && cardOf(m.id)
+    const home = m && gridEl(sectionOf(m.id))?.getBoundingClientRect()
+    if (!m || !card || !home) return
+    const next = { ...m, left: x - m.grabX - home.left, top: y - m.grabY - home.top }
+    const over = [...(root.value?.querySelectorAll<HTMLElement>("[data-tab-id]") ?? [])].find((el) => inside(el.getBoundingClientRect(), x, y))?.dataset.tabId
+    if (over) {
+      moving.value = { ...next, overTab: over, spot: null }
+      return
+    }
+    // The tab whose grid the pointer is over, or the nearest one above or below it.
+    const grids = shown.value.map((t) => ({ id: t.id, box: gridEl(t.id)!.getBoundingClientRect() }))
+    const away = (b: DOMRect) => Math.max(b.top - y, y - b.bottom, 0)
+    const target = grids.reduce((a, b) => (away(b.box) < away(a.box) ? b : a))
+    const { box } = target
+    const at = view.value.mode === "wide"
+      ? { x: (x - m.grabX - box.left) / ((box.width + view.value.gap) / GRID_WIDTH), y: y - m.grabY - box.top }
+      : { x: (x - box.left) / box.width, y: y - box.top }
+    moving.value = { ...next, overTab: null, section: target.id, spot: dropSpot(cardsOf(target.id), card, at, heights.value, view.value) }
+  },
+  drop() {
+    const m = moving.value
+    if (m?.overTab) toTab(m.id, m.overTab)
+    else if (m?.spot) {
+      const { id, section, spot } = m
+      emit("edit", (b) => placeCard(b, id, section, spot))
+      void saySettled(id)
+    }
+  },
+  end: () => (moving.value = null),
+})
+function startMove(e: PointerEvent, id: string) {
+  const from = cellEl(id)?.getBoundingClientRect()
+  if (!from || !move.start(e, id)) return
+  grabbed = { id, from, grabX: e.clientX - from.left, grabY: e.clientY - from.top }
+}
+// Set on the press; it becomes `moving` once the pointer has really moved, so a tap on the grip changes nothing.
+let grabbed: Pick<Moving, "id" | "from" | "grabX" | "grabY"> | null = null
+watch(move.dragging, (id) => {
+  if (id && grabbed) moving.value = { ...grabbed, left: 0, top: 0, section: sectionOf(id), spot: null, overTab: null }
+}, { flush: "sync" })
+
+const size = useCardDrag({
+  move(x, y) {
+    const s = sizing.value
+    const card = s && cardOf(s.id)
+    const box = card && gridEl(card.section!)?.getBoundingClientRect()
+    if (!s || !card || !box) return
+    const { gap } = view.value
+    const cols = Math.min(Math.max(Math.round((s.from.width + x - s.x + gap) / ((box.width + gap) / GRID_WIDTH)), 1), GRID_WIDTH - (card.x ?? 0))
+    // A card that fits its content goes on doing so while only its width is dragged.
+    const tall = pxToRows(s.from.height + y - s.y, gap)
+    const h = card.h || Math.abs(y - s.y) > SIZE_SLACK_PX ? tall : undefined
+    sizing.value = { ...s, cols, h }
+  },
+  drop() {
+    const s = sizing.value
+    if (s?.cols) resize(s.id, { cols: s.cols, h: s.h })
+  },
+  end: () => (sizing.value = null),
+})
+const SIZE_SLACK_PX = 28
+function startSize(e: PointerEvent, id: string) {
+  const from = cellEl(id)?.getBoundingClientRect()
+  if (from && size.start(e, id)) pressed = { id, x: e.clientX, y: e.clientY, from }
+}
+let pressed: Sizing | null = null
+watch(size.dragging, (id) => {
+  if (id && pressed) sizing.value = pressed
+}, { flush: "sync" })
+const busy = computed(() => !!moving.value || !!sizing.value)
+
+// ---- The same with keys and buttons
+function resize(id: string, to: { cols?: number; h?: number | null }) {
+  emit("edit", (b) => sizeCard(b, id, to))
+  void saySize(id)
+}
+function sizeKey(id: string, key: GridKey) {
+  const card = cardOf(id)
+  const rect = rectOf(sectionOf(id), id)
+  if (!card || !rect) return
+  if (key === "left" || key === "right") resize(id, { cols: card.cols + (key === "right" ? 1 : -1) })
+  else resize(id, { h: (card.h || pxToRows(rect.height, view.value.gap)) + (key === "down" ? 1 : -1) })
+}
+function scale(id: string, delta: -1 | 1) {
+  emit("edit", (b) => scaleCard(b, id, delta))
+  void saySize(id)
+}
+function moveKey(id: string, key: GridKey) {
+  const section = sectionOf(id)
+  const spot = keySpot(cardsOf(section), id, key, heights.value, view.value)
+  if (!spot) return
+  emit("edit", (b) => placeCard(b, id, section, spot))
+  void saySettled(id).then(() => focusIn(id, "card-grip"))
+}
+function toTab(id: string, tab: string) {
+  emit("edit", (b) => moveToSection(b, id, tab))
+  void saySettled(id)
+}
+
+// ---- After any change: say it (a live region, for a screen reader), flash the card and keep it in view.
+const announcement = ref("")
+const flashing = ref<string | null>(null)
+let flashTimer = 0
+onBeforeUnmount(() => clearTimeout(flashTimer))
+async function saySettled(id: string) {
+  await nextTick()
+  const at = tabs.value.find((t) => t.cards.some((c) => c.id === id))
+  if (!at) return
+  announcement.value = `${titleOf(id)} moved to ${several.value ? `${at.name}, ` : ""}position ${at.cards.findIndex((c) => c.id === id) + 1}`
+  flashing.value = id
+  clearTimeout(flashTimer)
+  flashTimer = window.setTimeout(() => (flashing.value = null), 1200)
+  cellEl(id)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })
+}
+async function saySize(id: string) {
+  await nextTick()
+  const card = cardOf(id)
+  if (card) announcement.value = `${titleOf(id)}: ${cardWidthWord(card.cols)} wide${card.h ? `, ${card.h} rows high` : ""}`
+}
 
 // ---- Editing one card on its own (its pencil). Editing the board edits every card, so it ends this.
 const solo = ref<string | null>(null)
-const editing = (cardId: string) => props.arrange || solo.value === cardId
+const editing = (id: string) => props.arrange || solo.value === id
 watch(() => props.arrange, (on) => {
   if (on) solo.value = null
 })
-const cardEl = (cardId: string) => root.value?.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`) ?? null
-async function focusIn(cardId: string, test: string) {
+async function focusIn(id: string, test: string) {
   await nextTick()
-  cardEl(cardId)?.querySelector<HTMLElement>(`[data-test="${test}"]`)?.focus({ preventScroll: true })
+  cellEl(id)?.querySelector<HTMLElement>(`[data-test="${test}"]`)?.focus({ preventScroll: true })
 }
-function editOne(cardId: string) {
-  solo.value = cardId
-  void focusIn(cardId, "card-grip")
+function editOne(id: string) {
+  solo.value = id
+  void focusIn(id, "card-grip")
 }
 function doneOne() {
+  if (busy.value) return // Escape during a drag gives up the drag only
   const id = solo.value
   solo.value = null
   if (id) void focusIn(id, "card-edit")
 }
-// A press anywhere outside the card edited on its own ends its edit (the Undo of a removed card, a link, the page).
+// A press outside the card edited on its own ends its edit. Its ⋯ menu is drawn on the page itself, so a press in a dialog is not outside.
 function pressOutside(e: PointerEvent) {
-  if (!solo.value || drag.dragging.value) return
+  if (!solo.value || busy.value) return
   const target = e.target as Element | null
-  if (target && !target.closest?.(`[data-card-id="${solo.value}"]`)) solo.value = null
+  if (target && !target.closest?.(`[data-card-id="${solo.value}"], [role="dialog"]`)) solo.value = null
 }
 onMounted(() => document.addEventListener("pointerdown", pressOutside, true))
 onBeforeUnmount(() => document.removeEventListener("pointerdown", pressOutside, true))
 
 // Removing a card unmounts it, and the browser would drop focus on the page: put it on the card that took its place (or the one before it).
-async function removeCard(cardId: string) {
-  const cards = [...(root.value?.querySelectorAll<HTMLElement>("[data-card-id]") ?? [])]
-  const at = cards.findIndex((el) => el.dataset.cardId === cardId)
-  const next = (cards[at + 1] ?? cards[at - 1])?.dataset.cardId
-  if (solo.value === cardId) solo.value = null
-  emit("remove", cardId)
+async function removeCard(id: string) {
+  const cells = [...(root.value?.querySelectorAll<HTMLElement>("[data-card-id]") ?? [])]
+  const at = cells.findIndex((el) => el.dataset.cardId === id)
+  const next = (cells[at + 1] ?? cells[at - 1])?.dataset.cardId
+  if (solo.value === id) solo.value = null
+  emit("remove", id)
   await nextTick()
   // The only card: the board itself takes focus, so it does not fall to the page.
-  const target = next ? cardEl(next)?.querySelector<HTMLElement>('[data-test="card-grip"], [data-test="card-edit"]') : root.value
+  const target = next ? cellEl(next)?.querySelector<HTMLElement>('[data-test="card-grip"], [data-test="card-edit"]') : root.value
   ;(target ?? root.value)?.focus({ preventScroll: true })
 }
 
-// ---- Moving with the keys on a card's grip: up and down inside its column, left and right to the end of the column before or after it (across sections).
-function gripKey(cardId: string, key: GripKey) {
-  const at = placeOf(cardId)
-  if (!at) return
-  if (key === "up" || key === "down") {
-    const delta = key === "up" ? -1 : 1
-    if ((delta < 0 && at.position === 1) || (delta > 0 && at.next === null)) return
-    emit("move-within", cardId, delta)
-  } else {
-    const all = destinations.value
-    const here = all.findIndex((d) => d.section === at.section && d.column === at.column)
-    const to = all[here + (key === "left" ? -1 : 1)]
-    if (!to) return
-    emit("move-to", cardId, to.section, to.column, null)
-  }
-  void settled(cardId).then(() => focusIn(cardId, "card-grip"))
-}
-const columnKey = (section: string, column: number) => `${section}|${column}`
-const splitKey = (key: string) => {
-  const at = key.lastIndexOf("|")
-  return { section: key.slice(0, at), column: Number(key.slice(at + 1)) }
-}
-
-// ---- Dragging a card. Only the grip on a card starts a drag, so the card's own buttons, selects and text keep working.
-// ---- Dragging a card by its grip (useCardDrag: a mouse or a finger). The grid measures the columns and the cards in them; where a card lands is domain/dropTarget.
-function measureColumns(draggedId: string): DropColumnRect[] {
-  return [...(root.value?.querySelectorAll<HTMLElement>("[data-section-column]") ?? [])].map((el) => {
-    const box = el.getBoundingClientRect()
-    return {
-      ...splitKey(el.dataset.sectionColumn!),
-      left: box.left,
-      right: box.right,
-      top: box.top,
-      bottom: box.bottom,
-      cards: [...el.querySelectorAll<HTMLElement>("[data-card-id]")]
-        .filter((c) => c.dataset.cardId !== draggedId)
-        .map((c) => ({ id: c.dataset.cardId!, top: c.getBoundingClientRect().top, bottom: c.getBoundingClientRect().bottom })),
-    }
-  })
-}
-function placeOf(cardId: string) {
-  for (const v of views.value)
-    for (const [ci, col] of v.columns.entries()) {
-      const i = col.cards.findIndex((c) => c.placement.id === cardId)
-      if (i >= 0) return { section: v.section.id, sectionName: v.section.name, sectionIndex: views.value.indexOf(v), column: ci, columns: v.columns.length, position: i + 1, next: col.cards[i + 1]?.placement.id ?? null }
-  }
-  return null
-}
-const drag = useCardDrag({
-  measure: measureColumns,
-  current: (id) => placeOf(id),
-  drop: (id, t) => {
-    emit("move-to", id, t.section, t.column, t.before)
-    settled(id)
-  },
-})
-const dragging = computed(() => drag.dragging.value)
-// Where the one insertion line goes: before a card, after the last card of the column (the dragged card is not counted), or in an empty column.
-const line = computed(() => {
-  const t = drag.target.value
-  const id = dragging.value?.id
-  if (!t) return null
-  const cards = views.value.find((v) => v.section.id === t.section)?.columns[t.column]?.cards.filter((c) => c.placement.id !== id) ?? []
-  return { column: columnKey(t.section, t.column), before: t.before, after: t.before === null ? (cards[cards.length - 1]?.placement.id ?? null) : null, empty: !cards.length }
-})
-
-// ---- After any move: say where the card went (a live region, for a screen reader), flash it, and keep it in view.
-const announcement = ref("")
-const flashing = ref<string | null>(null)
-let flashTimer = 0
-onBeforeUnmount(() => clearTimeout(flashTimer))
-async function settled(cardId: string, scroll = true) {
-  await nextTick()
-  const at = placeOf(cardId)
-  const title = props.defs.get(cardId)?.title ?? ""
-  if (at) announcement.value = `${title} moved to ${nameOf(at.sectionName, at.sectionIndex)}${at.columns > 1 ? `, column ${at.column + 1}` : ""}, position ${at.position}`
-  flashing.value = cardId
-  clearTimeout(flashTimer)
-  flashTimer = window.setTimeout(() => (flashing.value = null), 1200)
-  if (scroll) root.value?.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })
-}
-
-// ---- The divider between two columns. A drag shows the new widths as it goes and saves once, on release; the arrow keys step by one grid column.
-const preview = ref<{ section: string; widths: number[] } | null>(null)
-const widthsOf = (section: string, widths: number[]) => (preview.value?.section === section ? preview.value.widths : widths)
-function dividerDown(section: string, widths: number[], index: number, e: PointerEvent) {
-  const track = (e.currentTarget as HTMLElement).closest(".dash-columns")
-  if (!track) return
-  const handle = e.currentTarget as HTMLElement
-  const unit = track.getBoundingClientRect().width / GRID_WIDTH
-  if (!(unit > 0)) return
-  const startX = e.clientX
-  handle.setPointerCapture?.(e.pointerId)
-  const next = (x: number) => resizeDivider(widths, index, Math.round((x - startX) / unit))
-  const move = (m: PointerEvent) => (preview.value = { section, widths: next(m.clientX) })
-  const up = (m: PointerEvent) => {
-    handle.removeEventListener("pointermove", move)
-    handle.removeEventListener("pointerup", up)
-    handle.removeEventListener("pointercancel", cancel)
-    const out = next(m.clientX)
-    preview.value = null
-    if (out.some((w, i) => w !== widths[i])) emit("set-columns", section, out)
-  }
-  const cancel = () => {
-    handle.removeEventListener("pointermove", move)
-    handle.removeEventListener("pointerup", up)
-    handle.removeEventListener("pointercancel", cancel)
-    preview.value = null
-  }
-  handle.addEventListener("pointermove", move)
-  handle.addEventListener("pointerup", up)
-  handle.addEventListener("pointercancel", cancel)
-}
-function dividerKey(section: string, widths: number[], index: number, e: KeyboardEvent) {
-  const delta = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0
-  if (!delta) return
-  e.preventDefault()
-  const out = resizeDivider(widths, index, delta)
-  if (out.some((w, i) => w !== widths[i])) emit("set-columns", section, out)
-}
-const after = (widths: number[], index: number) => widths.slice(0, index + 1).reduce((a, b) => a + b, 0)
-
-// One ⋯ menu per section: the column layouts (the current one ticked), then order and removal.
-function sectionItems(widths: number[], index: number): OverflowMenuItem[] {
-  const current = choiceOf(widths)?.id
+// ---- The tabs
+function tabItems(index: number): OverflowMenuItem[] {
   return [
-    ...COLUMN_CHOICES.map((c) => ({ id: `columns:${c.id}`, label: `${c.id === current ? "✓ " : ""}${c.label} (${c.widths.join(" / ")})`, dataTest: `section-columns-${c.id}` })),
-    { id: "up", label: "Move section up", disabled: index === 0, separated: true, dataTest: "section-up" },
-    { id: "down", label: "Move section down", disabled: index === views.value.length - 1, dataTest: "section-down" },
-    { id: "remove", label: REMOVE_SECTION_LABEL, disabled: views.value.length < 2, danger: true, separated: true, dataTest: "section-remove" },
+    { id: "up", label: "Move tab earlier", disabled: index === 0, dataTest: "tab-earlier" },
+    { id: "down", label: "Move tab later", disabled: index === tabs.value.length - 1, dataTest: "tab-later" },
+    { id: "remove", label: "Remove tab, keep its cards", danger: true, separated: true, dataTest: "tab-remove" },
   ]
 }
-function sectionAction(section: string, id: string) {
-  if (id.startsWith("columns:")) {
-    const choice = COLUMN_CHOICES.find((c) => c.id === id.slice("columns:".length))
-    if (choice) emit("set-columns", section, [...choice.widths])
-  } else if (id === "up") void moveSection(section, -1)
-  else if (id === "down") void moveSection(section, 1)
-  else if (id === "remove") emit("remove-section", section)
+function tabAction(id: string, action: string) {
+  if (action === "remove") {
+    emit("edit", (b) => removeSection(b, id))
+    if (props.tab === id) emit("open-tab", null)
+  } else emit("edit", (b) => moveSection(b, id, action === "up" ? -1 : 1))
 }
-async function moveSection(section: string, delta: -1 | 1) {
-  emit("move-section", section, delta)
+const indexOf = (id: string) => tabs.value.findIndex((t) => t.id === id)
+const otherTabs = (section: string) => tabList.value.filter((t) => t.id !== section)
+async function addTab() {
+  emit("add-tab")
   await nextTick()
-  root.value?.querySelector<HTMLElement>(`[data-section="${section}"] [data-test="section-menu"]`)?.focus({ preventScroll: true })
-}
-const nameOf = (name: string, i: number) => name || SECTION_FALLBACK_NAME(i + 1)
-function rename(section: string, e: Event) {
-  const input = e.target as HTMLInputElement
-  emit("rename-section", section, input.value)
+  const names = root.value?.querySelectorAll<HTMLInputElement>('[data-test="tab-name"]')
+  names?.[names.length - 1]?.focus()
 }
 </script>
 
 <template>
-  <EmptyState v-if="!shownCount && (!arrange || !board.sections?.length)" :title="EMPTY_BOARD_TITLE" :body="EMPTY_BOARD_BODY" />
-  <div v-else ref="root" tabindex="-1" :class="['dash-board flex flex-col outline-none', { 'dash-dragging': dragging }]" :style="{ '--dash-gap': gap }" :data-spacing="board.spacing ?? 'normal'" data-test="dashboard-grid">
+  <EmptyState v-if="isEmpty && !several && !arrange" :title="EMPTY_BOARD_TITLE" :body="EMPTY_BOARD_BODY" />
+  <div
+    v-else ref="root" tabindex="-1" :class="['dash-board flex min-w-0 flex-col gap-4 outline-none', { 'dash-busy': busy, 'dash-animate': arrange || solo }]"
+    :data-spacing="board.spacing ?? 'normal'" :data-mode="mode" data-test="dashboard-grid"
+  >
     <p class="sr-only" role="status" aria-live="polite" data-test="move-announcement">{{ announcement }}</p>
-    <section v-for="(v, si) in views" :key="v.section.id" class="flex flex-col gap-2" :data-section="v.section.id" :aria-label="nameOf(v.section.name, si)">
-      <div v-if="arrange" class="flex items-center gap-1" data-test="section-controls">
+    <DashboardTabs
+      v-if="several || arrange" class="print:hidden" :board="board.name" :tabs="tabList" :active="tab" :editing="arrange" :at-limit="tabs.length >= MAX_SECTIONS" :over="moving?.overTab ?? null"
+      @open="emit('open-tab', $event)" @add="addTab"
+    />
+    <section v-for="t in shown" :key="t.id" class="flex min-w-0 flex-col gap-2" :data-section="t.id" :aria-label="several ? t.name : undefined">
+      <div v-if="arrange && several" class="flex items-center gap-1" data-test="tab-controls">
         <input
-          :value="v.section.name"
-          :maxlength="MAX_BOARD_NAME"
-          :placeholder="SECTION_FALLBACK_NAME(si + 1)"
-          :aria-label="`Name of section ${si + 1}`"
-          class="dash-title min-h-11 min-w-0 flex-1 md:min-h-8 md:max-w-72"
-          data-test="section-name"
-          @change="rename(v.section.id, $event)"
+          :value="t.title" :maxlength="MAX_BOARD_NAME" :placeholder="t.name" :aria-label="TAB_NAME_LABEL" class="dash-title min-h-11 min-w-0 flex-1 sm:min-h-8 md:max-w-72" data-test="tab-name"
+          @change="emit('edit', (b) => renameSection(b, t.id, ($event.target as HTMLInputElement).value))"
         />
-        <OverflowMenu :label="`Section options: ${nameOf(v.section.name, si)}`" :items="sectionItems(v.section.columns, si)" width="sm:w-[300px]" data-test="section-menu" align="left" @select="sectionAction(v.section.id, $event)" />
+        <OverflowMenu :label="TAB_OPTIONS_LABEL(t.name)" :items="tabItems(indexOf(t.id))" data-test="tab-menu" align="left" @select="tabAction(t.id, $event)" />
       </div>
-      <h2 v-else-if="v.section.name" class="m-0 font-mono text-[length:var(--text-small)] font-medium uppercase tracking-[var(--tracking-micro)] text-secondary" data-test="section-title">{{ v.section.name }}</h2>
-      <div class="dash-columns" :data-columns="v.columns.length">
+      <!-- One tab open: the strip already names it. -->
+      <h2 v-else-if="several && !tab && t.cards.length" class="m-0 text-[length:var(--text-body)] font-medium text-secondary" data-test="section-title">{{ t.name }}</h2>
+      <div :class="['dash-grid', { 'dash-grid--editing': arrange }]" :style="{ height: `${layouts.get(t.id)?.height ?? 0}px` }" :data-grid="t.id">
+        <p v-if="!t.cards.length && (arrange || tab)" class="dash-empty" data-test="empty-tab">{{ arrange ? EMPTY_TAB_EDIT : EMPTY_TAB }}</p>
+        <!-- The columns show only while a card is moved or sized. -->
+        <div v-if="busy" class="dash-guides" :style="{ gap: `${view.gap}px`, gridTemplateColumns: `repeat(${tracks}, minmax(0, 1fr))` }" aria-hidden="true"><span v-for="n in tracks" :key="n" /></div>
+        <div v-if="landing(t.id)" class="dash-landing" :style="boxStyle(landing(t.id)!)" aria-hidden="true" data-test="landing" />
         <div
-          v-for="(col, ci) in v.columns"
-          :key="ci"
-          :class="['dash-column', { 'dash-column--target': dragging && line?.column === columnKey(v.section.id, ci) }]"
-          :style="{ '--span': widthsOf(v.section.id, v.section.columns)[ci] }"
-          :data-column="ci"
-          :data-section-column="columnKey(v.section.id, ci)"
+          v-for="c in t.cards" :key="c.id" :data-card-id="c.id" :style="cellStyle(t.id, c.id)"
+          :class="['dash-cell', { 'dash-cell--moving': moving?.id === c.id, 'dash-cell--sizing': sizing?.id === c.id, 'dash-cell--flash': flashing === c.id, 'dash-cell--editing': solo === c.id }]"
         >
-          <div
-            v-for="c in col.cards"
-            :key="c.placement.id"
-            :data-card-id="c.placement.id"
-            :class="[
-              'dash-cell',
-              {
-                'dash-cell--tall': c.placement.rows === 2,
-                'dash-cell--extra-tall': c.placement.rows === 3,
-                'dash-cell--line-before': line?.before === c.placement.id && dragging?.id !== c.placement.id,
-                'dash-cell--line-after': line?.after === c.placement.id && dragging?.id !== c.placement.id,
-                'dash-cell--flash': flashing === c.placement.id,
-                'dash-cell--editing': solo === c.placement.id,
-                'opacity-40': dragging?.id === c.placement.id,
-              },
-            ]"
-          >
-            <DashboardCardFrame
-              :def="c.def!"
-              :placement="c.placement"
-              :editing="editing(c.placement.id)"
-              :solo="solo === c.placement.id"
-              :pinned="pinned(c.placement.id)"
-              :on-home="onHome"
-              @edit="editOne(c.placement.id)"
-              @done="doneOne"
-              @grip="drag.start($event, c.placement.id, c.def!.title)"
-              @grip-key="gripKey(c.placement.id, $event)"
-              @resize="(rows) => emit('resize', c.placement.id, { rows })"
-              @pin="emit('pin', c.placement.id)"
-              @remove="removeCard(c.placement.id)"
-            />
-          </div>
-          <!-- Nothing is drawn at rest for a column that has cards. An empty one says so, and is the place the line shows while a card is dragged to it. -->
-          <div v-if="arrange && !col.cards.length" :class="['dash-empty', { 'dash-empty--target': dragging && line?.column === columnKey(v.section.id, ci) }]" data-test="empty-column">{{ EMPTY_COLUMN_LABEL }}</div>
-          <div
-            v-if="arrange && ci < v.columns.length - 1"
-            class="dash-divider"
-            role="separator"
-            aria-orientation="vertical"
-            tabindex="0"
-            :aria-label="`Width of ${nameOf(v.section.name, si)} column ${ci + 1}`"
-            :aria-valuenow="after(widthsOf(v.section.id, v.section.columns), ci)"
-            :aria-valuemin="after(widthsOf(v.section.id, v.section.columns), ci - 1) + MIN_COLUMN_WIDTH"
-            :aria-valuemax="after(widthsOf(v.section.id, v.section.columns), ci + 1) - MIN_COLUMN_WIDTH"
-            :style="{ '--k': after(widthsOf(v.section.id, v.section.columns), ci) }"
-            data-test="column-divider"
-            @pointerdown.prevent="dividerDown(v.section.id, v.section.columns, ci, $event)"
-            @keydown="dividerKey(v.section.id, v.section.columns, ci, $event)"
-          ><span v-if="preview?.section === v.section.id" class="dash-readout" data-test="divider-readout">{{ preview.widths.join(' | ') }}</span></div>
+          <DashboardCardFrame
+            :def="defs.get(c.id)!" :placement="placementOf(c.id)" :editing="editing(c.id)" :solo="solo === c.id" :pinned="pinned(c.id)" :on-home="onHome"
+            :mode="mode" :half="mode !== 'wide' && rectOf(t.id, c.id)?.cols === 1" :tabs="otherTabs(t.id)"
+            @height="setHeight(c.id, $event)" @edit="editOne(c.id)" @done="doneOne"
+            @grip="startMove($event, c.id)" @grip-key="moveKey(c.id, $event)" @corner="startSize($event, c.id)" @corner-key="sizeKey(c.id, $event)"
+            @scale="scale(c.id, $event)" @fit="resize(c.id, { h: null })" @narrow="(w) => emit('edit', (b) => setNarrow(b, c.id, w))"
+            @move-to="toTab(c.id, $event)" @pin="emit('pin', c.id)" @remove="removeCard(c.id)"
+          />
         </div>
       </div>
     </section>
-    <button v-if="arrange" type="button" class="dash-add" :disabled="views.length >= MAX_SECTIONS" data-test="add-section" @click="emit('add-section')">+ {{ ADD_SECTION_LABEL }}</button>
-    <div v-if="dragging" class="dash-ghost" :style="{ left: `${dragging.x}px`, top: `${dragging.y}px` }" aria-hidden="true" data-test="drag-chip">⠿ {{ dragging.title }}</div>
   </div>
 </template>
 
 <style scoped>
-.dash-board {
-  gap: var(--dash-gap, 1rem);
-}
-.dash-columns {
-  display: flex;
-  flex-direction: column;
-  gap: var(--dash-gap, 1rem);
+.dash-grid {
   position: relative;
-}
-.dash-column {
-  display: flex;
-  flex-direction: column;
-  gap: var(--dash-gap, 1rem);
   min-width: 0;
 }
-@media (min-width: 768px) {
-  .dash-columns {
-    display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    align-items: start;
-  }
-  .dash-column {
-    grid-column: span var(--span);
-    /* A column is as tall as the section, so a drop anywhere in it lands in it. */
-    align-self: stretch;
-  }
-}
-/* Two rows tall is a minimum height, on every screen: a short card gets room to spare, a long card (the radar) keeps all of its content with no
-   scroll of its own. A phone stacks the cards, so there it is most of the screen. */
-.dash-cell--tall {
-  min-height: min(max(28rem, 60svh), 40rem);
-}
-/* Three rows tall: the same rule a step up, for a map or a long list that should fill the screen. */
-.dash-cell--extra-tall {
-  min-height: min(max(40rem, 85svh), 56rem);
+/* Room to drop a card on a tab that has none. */
+.dash-grid--editing {
+  min-height: 7rem;
 }
 .dash-cell {
-  /* Scrolled into view, a card stops below the sticky header (3 rem) with a little room. */
-  scroll-margin-top: 4rem;
-  display: grid;
-  min-width: 0;
-  position: relative;
-}
-/* While a card is dragged: the column under it is tinted, and one line shows exactly where it will land (before a card, or after the last one). */
-.dash-column--target {
-  background: rgb(var(--accent-brand) / 0.07);
-  border-radius: var(--radius-md);
-  outline: 1px dashed rgb(var(--accent-brand) / 0.55);
-  outline-offset: 4px;
-}
-.dash-cell--line-before::before,
-.dash-cell--line-after::after {
-  content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 2px;
-  background: rgb(var(--accent-brand));
-  z-index: 5;
-  pointer-events: none;
+  min-width: 0;
+  /* Scrolled into view, a card stops below the sticky header (3 rem) with a little room. */
+  scroll-margin: 4rem 0 1rem;
 }
-.dash-cell--line-before::before {
-  top: calc(var(--dash-gap, 1rem) * -0.6);
-}
-.dash-cell--line-after::after {
-  bottom: calc(var(--dash-gap, 1rem) * -0.6);
-}
-/* The card edited on its own: a quiet dashed ring, so it is clear which card the header actions belong to. */
-.dash-cell--editing {
-  border-radius: var(--radius-md);
-  outline: 1px dashed rgb(var(--accent-brand) / 0.7);
-  outline-offset: 3px;
-}
-/* A column with no card: a faint label that only lights up while a card is dragged to it. */
-.dash-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 5rem;
-  flex: 1 1 auto;
-  border-radius: var(--radius-md);
-  color: rgb(var(--text-muted));
-  font-size: var(--text-micro);
-  opacity: 0.6;
-}
-.dash-empty--target {
-  opacity: 1;
-  color: rgb(var(--accent-brand));
-}
-/* The chip that follows the pointer: the card's title only, so the columns stay in view. */
-.dash-ghost {
-  position: fixed;
-  z-index: 70;
-  max-width: 16rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transform: translate(14px, 14px);
-  padding: 0.4rem 0.7rem;
-  border-radius: var(--radius-md);
-  border: 1px solid rgb(var(--accent-brand));
-  background: rgb(var(--surface-raised));
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  color: rgb(var(--text-primary));
-  pointer-events: none;
-}
-.dash-dragging {
+.dash-busy {
   cursor: grabbing;
   user-select: none;
   -webkit-user-select: none;
 }
+/* The card in the hand: it follows the pointer above the others, which make room for it. */
+.dash-cell--moving {
+  z-index: 20;
+  opacity: 0.92;
+  pointer-events: none;
+  border-radius: var(--radius-md);
+  outline: 1px solid rgb(var(--accent-brand));
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);
+}
+.dash-cell--sizing {
+  z-index: 10;
+  border-radius: var(--radius-md);
+  outline: 1px solid rgb(var(--accent-brand));
+}
+/* The card edited on its own: a quiet dashed ring, so it is clear which card the header actions belong to. */
+.dash-cell--editing {
+  z-index: 5;
+  border-radius: var(--radius-md);
+  outline: 1px dashed rgb(var(--accent-brand) / 0.7);
+  outline-offset: 3px;
+}
+.dash-landing {
+  position: absolute;
+  border: 1px dashed rgb(var(--accent-brand) / 0.7);
+  border-radius: var(--radius-md);
+  background: rgb(var(--accent-brand) / 0.08);
+}
+.dash-guides {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  pointer-events: none;
+}
+.dash-guides span {
+  border-radius: var(--radius-sm);
+  background: rgb(var(--border-hairline) / 0.25);
+}
+.dash-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  min-height: 7rem;
+  padding: 1rem;
+  border: 1px dashed rgb(var(--border-hairline));
+  border-radius: var(--radius-md);
+  text-align: center;
+  color: rgb(var(--text-muted));
+}
+/* Cards glide to their new place while the board is edited; at rest a card that loads must not set the others sliding. */
 @media (prefers-reduced-motion: no-preference) {
+  .dash-animate .dash-cell:not(.dash-cell--moving, .dash-cell--sizing),
+  .dash-landing {
+    transition: left 160ms ease-out, top 160ms ease-out, width 160ms ease-out, height 160ms ease-out;
+  }
   .dash-cell--flash {
     animation: dash-flash 1.1s ease-out;
   }
@@ -447,17 +416,14 @@ function rename(section: string, e: Event) {
     box-shadow: 0 0 0 3px rgb(var(--accent-brand) / 0);
   }
 }
-/* The section's name: an inline title, a field only once it is hovered or focused. */
+/* The tab's name: an inline title, a field only once it is hovered or focused. */
 .dash-title {
   padding: 0 0.4rem;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
+  font-size: var(--text-body);
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-micro);
   color: rgb(var(--text-primary));
 }
 .dash-title::placeholder {
@@ -471,79 +437,9 @@ function rename(section: string, e: Event) {
   border-color: rgb(var(--accent-brand));
   box-shadow: 0 0 0 2px rgb(var(--accent-brand) / 0.35);
 }
-.dash-add {
-  min-height: 2.75rem;
-  border: 1px dashed rgb(var(--border-hairline));
-  border-radius: var(--radius-md);
-  background: transparent;
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  color: rgb(var(--text-muted));
-  cursor: pointer;
-}
-.dash-add:hover:enabled,
-.dash-add:focus-visible {
-  border-color: rgb(var(--accent-brand));
-  color: rgb(var(--accent-brand));
-  outline: none;
-}
-.dash-add:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.dash-divider {
-  display: none;
-}
-@media (min-width: 768px) {
-  /* Centred on the gap after grid column --k of twelve: k columns and (k - 1) gaps, plus half a gap (the board's spacing). */
-  .dash-divider {
-    display: block;
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--k) * ((100% - 11 * var(--dash-gap, 1rem)) / 12) + (var(--k) - 0.5) * var(--dash-gap, 1rem));
-    width: 1rem;
-    transform: translateX(-50%);
-    cursor: col-resize;
-    touch-action: none;
-  }
-  .dash-divider::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    transform: translateX(-50%);
-    background: rgb(var(--border-hairline));
-    border-radius: 1px;
-    opacity: 0.6;
-    transition: width 120ms, opacity 120ms;
-  }
-  .dash-divider:hover::after,
-  .dash-divider:focus-visible::after,
-  .dash-divider:active::after {
-    width: 4px;
-    opacity: 1;
-    background: rgb(var(--accent-brand));
-  }
-  .dash-divider:focus-visible {
-    outline: none;
-  }
-  .dash-readout {
-    position: absolute;
-    top: 0.25rem;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 5;
-    padding: 0.1rem 0.5rem;
-    border-radius: var(--radius-sm);
-    background: rgb(var(--accent-brand));
-    color: rgb(var(--surface-raised));
-    font-family: var(--font-mono);
-    font-size: var(--text-micro);
-    white-space: nowrap;
-    pointer-events: none;
+@media (max-width: 639px) {
+  .dash-title {
+    font-size: var(--text-input-phone);
   }
 }
 </style>

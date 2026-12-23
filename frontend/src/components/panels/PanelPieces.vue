@@ -24,7 +24,16 @@ const untitled = computed(() => !props.removable && repeatsHeading(props.pieces,
 const ordered = computed(() => displayOrder(props.pieces).map((i) => ({ p: props.pieces[i]!, i })))
 const wide = (p: PieceView) => p.kind === "image" || p.kind === "table" || p.kind === "chart" || p.kind === "list" || isLongText(p)
 const readingCount = computed(() => props.pieces.filter((p) => !wide(p)).length)
-const stripStyle = computed(() => ({ "--stat-cols": statColumns(readingCount.value) }))
+// In a dashboard card given a height (--card-room, set by its frame), the charts and pictures share what the titles, the rows of readings and the footer leave.
+const TITLES_AND_FOOTER_REM = 8
+const READING_ROW_REM = 5.5
+const roomStyle = computed(() => {
+  const growing = props.pieces.filter((p) => p.kind === "chart" || p.kind === "image").length
+  if (!growing) return {}
+  const rows = Math.ceil(readingCount.value / statColumns(readingCount.value))
+  return { "--chart-room": `calc((var(--card-room, 0px) - ${TITLES_AND_FOOTER_REM + READING_ROW_REM * (rows || 0)}rem) / ${growing})` }
+})
+const stripStyle = computed(() => ({ "--stat-cols": statColumns(readingCount.value), ...roomStyle.value }))
 // A long table shows a few rows (fewer in a small card) until the owner asks for all of it; the open ones are not saved, and a refresh keeps them.
 const cardSize = useCardSize()
 const openTable = ref<Record<number, boolean>>({})
@@ -103,7 +112,7 @@ const keptNote = (p: PieceView) =>
       <p v-if="p.problem" class="m-0 text-[length:var(--text-small)] text-state-error break-words" data-test="piece-problem">{{ p.problem }}</p>
 
       <template v-else-if="p.kind === 'number'">
-        <p class="m-0 text-[length:var(--text-numeral)] font-semibold text-primary tabular-nums">
+        <p class="piece-number m-0 font-semibold text-primary tabular-nums">
           {{ p.number !== undefined ? readingNumber(p.number) : (p.value ?? "—") }}<span v-if="p.unit" class="ml-1 text-[length:var(--text-small)] font-normal text-muted">{{ p.unit }}</span>
         </p>
         <span
@@ -143,7 +152,7 @@ const keptNote = (p: PieceView) =>
       </template>
 
       <template v-else-if="p.kind === 'list'">
-        <ul class="m-0 flex max-h-80 list-none flex-col divide-y divide-hairline overflow-y-auto p-0 text-[length:var(--text-small)]">
+        <ul class="piece-scroll m-0 flex max-h-80 list-none flex-col divide-y divide-hairline overflow-y-auto p-0 text-[length:var(--text-small)]">
           <li v-for="(item, j) in p.items ?? []" :key="j" class="flex flex-col py-1">
             <span class="flex justify-between gap-3">
               <span class="min-w-0 break-words text-primary" :title="shown(item.label).title">{{ shown(item.label).text }}</span>
@@ -156,7 +165,7 @@ const keptNote = (p: PieceView) =>
       </template>
 
       <template v-else-if="p.kind === 'table'">
-        <div class="max-h-80 overflow-auto" data-test="panel-table-scroll">
+        <div class="piece-scroll max-h-80 overflow-auto" data-test="panel-table-scroll">
           <table class="w-full border-collapse text-left text-[length:var(--text-small)]">
             <thead>
               <tr><th v-for="(c, j) in p.columns ?? []" :key="j" scope="col" :aria-sort="ariaSort(i, j)" :class="['sticky top-0 border-b border-hairline bg-surface py-1 pr-3 font-medium text-muted', shaped[i]!.numeric[j] ? 'text-right' : '']">
@@ -182,7 +191,7 @@ const keptNote = (p: PieceView) =>
 
       <PanelChart v-else-if="p.kind === 'chart'" :piece="p" />
       <!-- A picture is drawn only from a data address (the page's image rule allows nothing else); anything else is said, not loaded. -->
-      <img v-else-if="p.kind === 'image' && isPictureAddress(p.image)" :src="p.image" :alt="p.title" class="block max-h-72 w-full object-contain" data-test="piece-image" />
+      <img v-else-if="p.kind === 'image' && isPictureAddress(p.image)" :src="p.image" :alt="p.title" class="piece-picture block max-h-72 w-full object-contain" data-test="piece-image" />
       <p v-else-if="p.kind === 'image'" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="piece-problem">{{ PIECE_NOT_A_PICTURE }}</p>
 
       <p v-if="p.more" class="m-0 text-[length:var(--text-small)] text-muted">and {{ p.more }} more</p>
@@ -192,3 +201,21 @@ const keptNote = (p: PieceView) =>
     </li>
   </ul>
 </template>
+
+<style scoped>
+/* A reading grows with the room its piece has, so a card made larger reads from further away. */
+[data-test="panel-piece"] {
+  container-type: inline-size;
+}
+.piece-number {
+  font-size: clamp(var(--text-numeral), 11cqi, 2.75rem);
+  line-height: 1.25;
+}
+/* A card given a height shows more of a long list or table, and a larger picture. */
+.piece-scroll {
+  max-height: max(20rem, calc(var(--card-room, 0px) - 8rem));
+}
+.piece-picture {
+  max-height: max(18rem, var(--chart-room, 0px));
+}
+</style>

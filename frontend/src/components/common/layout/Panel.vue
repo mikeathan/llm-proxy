@@ -10,7 +10,8 @@ import { IN_DASHBOARD_CARD } from "../../../constants/dashboard"
 // Inside a dashboard card the card is the panel (it draws the title, the arrow and the controls), so a Panel there draws only its content.
 // The `title` slot draws the title in place of the plain text (a dashboard card's title is the link to its page); it defaults to `title`.
 // `info` is the panel's explanation, kept behind an (i) beside the title instead of a paragraph in the body (in a dashboard card, in the body's top corner).
-defineProps<{ title?: string; flush?: boolean; preserveCase?: boolean; info?: string }>()
+// `fill` keeps the panel at the height it is given: the header stays, and the body takes the rest and scrolls (`scroll`) when its content is longer.
+defineProps<{ title?: string; flush?: boolean; preserveCase?: boolean; info?: string; fill?: 'grow' | 'scroll' }>()
 defineSlots<{ default(): unknown; actions?(): unknown; title?(): unknown }>()
 const titleId = useId()
 const place = inject(IN_DASHBOARD_CARD, false)
@@ -28,7 +29,7 @@ const inSections = place === "sections"
   <section
     v-else
     :aria-labelledby="title ? titleId : undefined"
-    class="relative min-w-0 rounded-[var(--radius-md)] bg-surface-raised"
+    :class="['relative min-w-0 rounded-[var(--radius-md)] bg-surface-raised', fill ? 'flex h-full flex-col' : '']"
   >
     <header
       v-if="title"
@@ -44,6 +45,6 @@ const inSections = place === "sections"
       </div>
       <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>
     </header>
-    <div data-test="panel-body" :class="flush ? '' : inSections ? 'p-4 max-sm:px-0' : 'p-4'"><slot /></div>
+    <div data-test="panel-body" :class="[flush ? '' : inSections ? 'p-4 max-sm:px-0' : 'p-4', fill ? 'min-h-0 flex-1' : '', fill === 'scroll' ? 'overflow-y-auto overscroll-contain [container-type:size]' : '']"><slot /></div>
   </section>
 </template>

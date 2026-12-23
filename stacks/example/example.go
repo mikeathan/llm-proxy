@@ -66,8 +66,8 @@ func (s *Stack) CallTool(_ context.Context, name string, args json.RawMessage) (
 	var in struct {
 		Text string `json:"text"`
 	}
-	if err := json.Unmarshal(args, &in); err != nil {
-		return nil, stacksdk.Errorf(stacksdk.CodeInvalid, "arguments are not valid JSON")
+	if err := stacksdk.DecodeArgs(args, &in); err != nil {
+		return nil, stacksdk.Errorf(stacksdk.CodeInvalid, err.Error())
 	}
 	return json.Marshal(in)
 }

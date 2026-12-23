@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -302,7 +303,7 @@ func validArgs(args json.RawMessage) error {
 	if args != nil {
 		var obj map[string]any
 		if json.Unmarshal(args, &obj) != nil {
-			return invalid("the arguments must be a JSON object")
+			return invalid("args must be an object holding the tool's arguments, such as {\"name\":\"value\"}, not text or a list")
 		}
 	}
 	return nil
@@ -548,11 +549,14 @@ const maxSuggestedPaths = 5
 const maxExcerptRunes = 600
 
 // Check resolves a draft once and lists the pieces that showed nothing. An empty list is a value, not a failure: a list of what is playing
-// may be empty now and full later.
+// may be empty now and full later. A column, or a list's label or value, that no row of a list with rows holds is one: it would be drawn as dashes.
 func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
 	view, answers := resolve(ctx, p, call, now)
 	var out []Failure
 	for i, pv := range view.Pieces {
+		if pv.Problem == "" {
+			pv.Problem = emptyParts(p.Pieces[i], answers[i].body)
+		}
 		if pv.Problem == "" {
 			continue
 		}
@@ -567,6 +571,50 @@ func Check(ctx context.Context, p Panel, call Caller, now time.Time) []Failure {
 		out = append(out, f)
 	}
 	return out
+}
+
+// maxKeysNamed bounds the keys of a row a refusal names.
+const maxKeysNamed = 20
+
+// emptyParts says which paths of a table's or a list's rows no row holds, with the keys the rows do have, or "". A key that is there with no value now is a
+// reading, not a fault.
+func emptyParts(pc Piece, body any) string {
+	parts := pc.Columns
+	if pc.Kind == KindList {
+		parts = []Column{{Label: "label", Path: pc.Label}, {Label: "value", Path: pc.Value}}
+	}
+	got, _ := get(pc.Path, body)
+	rows, _ := items(got)
+	if (pc.Kind != KindTable && pc.Kind != KindList) || len(rows) == 0 {
+		return ""
+	}
+	var empty []string
+	for _, c := range parts {
+		held := func(row any) bool { _, ok := get(c.Path, row); return ok }
+		if c.Path != "" && !slices.ContainsFunc(rows, held) {
+			empty = append(empty, fmt.Sprintf("%s (path %s)", cut(c.Label, MaxTitleLen), quotePath(c.Path)))
+		}
+	}
+	if len(empty) == 0 {
+		return ""
+	}
+	return "no row has anything for " + strings.Join(empty, ", ") + rowKeys(rows)
+}
+
+// rowKeys names the keys the rows have, the tool's own words, so a wrong path is corrected and not guessed again.
+func rowKeys(rows []any) string {
+	seen := map[string]bool{}
+	for _, row := range rows {
+		m, _ := row.(map[string]any)
+		for k := range m {
+			seen[k] = true
+		}
+	}
+	if len(seen) == 0 {
+		return ""
+	}
+	keys := slices.Sorted(maps.Keys(seen))
+	return "; the rows have the keys " + cut(strings.Join(keys[:min(len(keys), maxKeysNamed)], ", "), maxExcerptRunes)
 }
 
 func ask(ctx context.Context, call Caller, pc Piece) answer {

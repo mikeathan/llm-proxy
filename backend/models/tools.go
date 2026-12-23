@@ -29,7 +29,7 @@ type ToolUnavailableError struct {
 
 func (e *ToolUnavailableError) Error() string {
 	msg := ErrToolUnavailable.Error() + ": " + e.Reason
-	if e.Cause != nil {
+	if e.Cause != nil && e.Cause.Error() != e.Reason { // a cause that only carries the reason is not said twice
 		msg += ": " + e.Cause.Error()
 	}
 	return msg

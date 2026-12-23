@@ -62,9 +62,8 @@ describe('ChatSessionList', () => {
     expect(onLoad).toHaveBeenCalledWith('c2')
   })
 
-  it('asks to delete every chat from the list menu', async () => {
+  it('asks to delete every chat from its own button, with no menu to open first', async () => {
     const { w } = await mountList()
-    await w.get('[data-test="sessions-menu"]').trigger('click')
     await w.get('[data-test="sessions-clear"]').trigger('click')
     expect(w.emitted('clear-all')).toHaveLength(1)
   })

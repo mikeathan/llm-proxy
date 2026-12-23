@@ -447,8 +447,8 @@ func panelsOnlyRefusal(p panels.Panel, set settings) string {
 
 func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d panelDraft
-	if err := json.Unmarshal(args, &d); err != nil {
-		return stacksdk.ToolResult{IsError: true, Text: "the arguments must be a panel: a title and a list of pieces"}
+	if err := stacksdk.DecodeArgs(args, &d); err != nil {
+		return refuse(argsRefused, err, "A panel is a title and a list of pieces")
 	}
 	d.Replaces = strings.TrimSpace(d.Replaces)
 	d.ID = ""
@@ -500,7 +500,10 @@ func placeDraft(d *panelDraft, saved []panels.Panel) string {
 		for _, p := range saved {
 			ids = append(ids, p.ID)
 		}
-		return fmt.Sprintf("no saved panel has the id %q; the saved ids are: %s", stacksdk.CleanText(d.Replaces, 40), strings.Join(ids, ", "))
+		if len(ids) == 0 {
+			return "replaces names a panel and none is saved yet: leave replaces out to draft a new one"
+		}
+		return fmt.Sprintf("no saved panel has the id %q; the saved ids are: %s; leave replaces out to draft a new one", stacksdk.CleanText(d.Replaces, 40), strings.Join(ids, ", "))
 	}
 	if saved[at].Widget != "" {
 		return fmt.Sprintf("%q is a widget: change it with propose_widget and replaces, or draft a new panel beside it", saved[at].Title)

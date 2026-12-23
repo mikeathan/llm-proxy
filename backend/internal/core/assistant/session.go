@@ -806,6 +806,21 @@ func repeatedCallNagOrNoResult(history []proxy.Message, tc proxy.ToolCall, detec
 	return prompts.RepeatedCallNagNoResult
 }
 
+// lastCallNotRun reports whether the last call of a turn was skipped because an earlier one of the same turn failed. The model is told to call it again if
+// it still needs it, so doing that is not a repeat.
+func lastCallNotRun(history []proxy.Message, calls []proxy.ToolCall) bool {
+	if len(calls) == 0 {
+		return false
+	}
+	id := calls[len(calls)-1].ID
+	for i := len(history) - 1; i >= 0 && history[i].Role != proxy.AssistantRole; i-- {
+		if history[i].Role == proxy.ToolRole && history[i].ToolCallID == id {
+			return strings.HasPrefix(strings.TrimPrefix(history[i].Content, `"`), prompts.ToolCallNotExecutedPrefix)
+		}
+	}
+	return false
+}
+
 // done=true means return from run(); done=false means continue the loop.
 func (s *runSession) handleToolTurn(turnMsg proxy.Message, toolsList []proxy.Tool) (done bool, reply string, err error) {
 	if cutOffToolCall(turnMsg) {
@@ -860,6 +875,9 @@ func (s *runSession) handleToolTurn(turnMsg proxy.Message, toolsList []proxy.Too
 	s.history = append(s.history, turnMsg)
 
 	salvaged, err := s.agent.processToolCalls(s.ctx, turnMsg, &s.history, toolsList)
+	if lastCallNotRun(s.history, turnMsg.ToolCalls) {
+		s.rd.LastCallNotRun()
+	}
 	if err != nil {
 		return true, "", err
 	}

@@ -275,7 +275,7 @@ func (p *Pool) Tools() []stacksdk.DynamicTool {
 				desc = withGuidePointer(desc, GuideToolName(srv.Name))
 			}
 			out = append(out, stacksdk.DynamicTool{
-				Name: name, Title: Text(t.Name, 120), Source: srv.Name, Description: desc, Schema: t.Schema, Ask: srv.Trust != TrustAllow,
+				Name: name, Title: Text(t.Name, 120), Source: srv.Name, Description: desc, Schema: t.Schema, Ask: srv.Trust != TrustAllow, ReadOnly: t.ReadOnly,
 			})
 		}
 	}
@@ -354,7 +354,7 @@ func (p *Pool) CallRead(ctx context.Context, server, tool string, args json.RawM
 	arguments := map[string]any{}
 	if len(bytes.TrimSpace(args)) > 0 && string(args) != "null" {
 		if err := json.Unmarshal(args, &arguments); err != nil || arguments == nil {
-			return nil, "the arguments must be one JSON object"
+			return nil, string(errArgsNotObject)
 		}
 	}
 	if why := missingRequired(c.snapshot().Tools, tool, arguments); why != "" {

@@ -24,7 +24,7 @@ describe('usePinCanvas', () => {
     expect(await usePinCanvas(() => 'ws').pin({ kind: 'svg', source: '<p>hi</p>' })).toBe(true)
     const saved = dashboard.save.mock.calls[0]![0] as DashboardLayout
     const pinned = saved.boards[0]!.cards.find((c) => c.canvas)!
-    expect(pinned).toMatchObject({ section: 'main', column: 1 })
+    expect(pinned).toMatchObject({ section: 'main', x: expect.any(Number) })
   })
 
   it('saves a pin on a Home without sections as before, with no place on the card', async () => {

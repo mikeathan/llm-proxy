@@ -192,7 +192,7 @@ async function deletePanel() {
         <template #piece-extra="{ piece, index }"><PieceWatch v-if="def && !piece.problem" placement="face" :piece="readPieces[index]" :view="piece" /></template>
       </PanelPieces>
       <PanelActions v-if="view.actions?.length" :panel-id="panelId" :actions="view.actions" @pressed="refresh" />
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-[length:var(--text-small)] text-muted" data-test="panel-card-footer">
+      <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline pt-2 text-[length:var(--text-small)] text-muted" data-test="panel-card-footer">
         <span :title="formatAbsoluteTime(view.fetched_at)">Updated {{ formatRelativeTime(view.fetched_at) }}</span>
         <span v-if="every && !narrow" aria-hidden="true">·</span>
         <span v-if="every && !narrow">{{ every }}</span>

@@ -262,8 +262,11 @@ func (s *Stack) beingBuilt(ctx context.Context, t *toolsState, card widgetCard) 
 // proposeWidget starts a build for the model's request and hands the chat a card to follow it. Nothing is saved.
 func (s *Stack) proposeWidget(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d widgetDraft
-	if err := json.Unmarshal(args, &d); err != nil || strings.TrimSpace(d.Request) == "" {
-		return refuse("the arguments must be a title and the request in plain words")
+	if err := stacksdk.DecodeArgs(args, &d); err != nil {
+		return refuse(argsRefused, err, "A widget is a title and the request in plain words")
+	}
+	if strings.TrimSpace(d.Request) == "" {
+		return refuse("request is empty: say in plain words what the widget does and how it looks")
 	}
 	if t.host.Script == nil {
 		return refuse("widgets cannot be built on this computer")
@@ -318,7 +321,16 @@ func (s *Stack) aimWidget(set settings, replaces string, card *widgetCard, req *
 	}
 	at := slices.IndexFunc(set.Panels, func(p panels.Panel) bool { return p.ID == replaces && p.Widget != "" })
 	if at < 0 {
-		return fmt.Sprintf("no saved widget has the id %q; leave replaces out to build a new one", stacksdk.CleanText(replaces, 40))
+		ids := make([]string, 0, len(set.Panels))
+		for _, p := range set.Panels {
+			if p.Widget != "" {
+				ids = append(ids, p.ID)
+			}
+		}
+		if len(ids) == 0 {
+			ids = append(ids, "none")
+		}
+		return fmt.Sprintf("no saved widget has the id %q (the saved widgets: %s); leave replaces out to build a new one", stacksdk.CleanText(replaces, 40), strings.Join(ids, ", "))
 	}
 	code, kept, err := s.widgets.code(set.Panels[at].Widget)
 	if err != nil || !kept {

@@ -469,8 +469,8 @@ type scriptDraft struct {
 // core sees; the model gets a sentence. Nothing is saved.
 func (s *Stack) proposeScript(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d scriptDraft
-	if err := json.Unmarshal(args, &d); err != nil {
-		return refuse("the arguments must be a source, optionally a read, and the request in plain words")
+	if err := stacksdk.DecodeArgs(args, &d); err != nil {
+		return refuse(argsRefused, err, "A script is the request in plain words, and either a source and its read, or calls")
 	}
 	if t.host.Script == nil {
 		return refuse("%s", scriptsOff)

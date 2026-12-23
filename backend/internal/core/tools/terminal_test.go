@@ -1078,3 +1078,18 @@ func TestExecuteCommand_StorageAccountingBlock(t *testing.T) {
 		t.Fatalf("under-limit command must run, got %v", err)
 	}
 }
+
+// The model is given a failed command's output in place of its error, so the output has to say that the command failed.
+func TestExecuteCommand_AFailedCommandsOutputSaysItFailed(t *testing.T) {
+	term := NewTerminalTools(TerminalToolsDeps{
+		ConfigProvider: func(context.Context) models.TerminalGuardrailsConfig { return models.TerminalGuardrailsConfig{} },
+		PathResolver:   func(string) string { return t.TempDir() },
+	})
+	out, err := term.ExecuteCommand(context.Background(), "echo partial; exit 3", "")
+	if err == nil || out != "partial\n[the command failed: exit status 3]" {
+		t.Errorf("%q %v", out, err)
+	}
+	if out, err := term.ExecuteCommand(context.Background(), "exit 3", ""); err == nil || out != "" {
+		t.Errorf("with no output the error itself is given: %q %v", out, err)
+	}
+}

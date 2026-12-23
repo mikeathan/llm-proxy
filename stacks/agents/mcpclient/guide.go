@@ -240,6 +240,6 @@ func withGuidePointer(desc, guide string) string {
 func guideTool(server string) stacksdk.DynamicTool {
 	return stacksdk.DynamicTool{
 		Name: GuideToolName(server), Title: "Guide", Source: server,
-		Description: fmt.Sprintf(guideDescription, server), Schema: []byte(`{"type":"object","properties":{}}`),
+		Description: fmt.Sprintf(guideDescription, server), Schema: []byte(`{"type":"object","properties":{}}`), ReadOnly: true,
 	}
 }

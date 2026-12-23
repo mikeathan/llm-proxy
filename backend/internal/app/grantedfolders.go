@@ -49,7 +49,13 @@ func (c *Container) initDraftSetup(s *AppServices) {
 			_, err := automation.New(t)
 			return err
 		}
-		registry.DraftOffers = unattendedOffers(registry, s.guardrailEngine)
+		builtin := unattendedOffers(registry, s.guardrailEngine)
+		registry.DraftOffers = func(ctx context.Context) []capabilities.Offer {
+			if s.dynamicTools == nil {
+				return builtin(ctx)
+			}
+			return append(builtin(ctx), s.dynamicTools.UnattendedOffers(ctx)...)
+		}
 		store := s.Persistence()
 		registry.DraftRefused = func(ctx context.Context, tool, kind string) {
 			if ws := models.GetWorkspaceID(ctx); ws != "" {

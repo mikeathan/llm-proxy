@@ -148,3 +148,14 @@ func watchedStackWithoutWatch(t *testing.T) (*Stack, *mcpHost, *fakeNotify, *ato
 	}
 	return s, h, f, n, &now
 }
+
+// A wrong source, read or path is answered with the ones there are, so the next call can be right.
+func TestProposeWatch_AWrongNameIsAnsweredWithTheOnesThereAre(t *testing.T) {
+	s, _, _, _, _ := watchedStackWithoutWatch(t)
+	good := `{"label":"Disk used","source":"nas","read":"usage","field":"used","op":"above","value":80}`
+	for wrong, want := range map[string]string{`"nas"`: "there are: nas", `"usage"`: "there are: usage", `"used"`: "there are: used"} {
+		if res := proposeWatch(t, s, strings.Replace(good, wrong, `"nope"`, 1)); !res.IsError || !strings.Contains(res.Text, want) {
+			t.Errorf("%s: want %q in %+v", wrong, want, res)
+		}
+	}
+}

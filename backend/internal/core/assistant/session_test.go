@@ -575,3 +575,36 @@ func TestRepeatedCallNag_FitsEveryChannelAndNeverClaimsSuccess(t *testing.T) {
 		t.Error("a repeated memory save keeps the detector's nag")
 	}
 }
+
+// A call that was skipped because an earlier one of its turn failed is told "Call it again if you still need its result", so calling it again is not a
+// repeat: the model was told "You already ran this exact command and it succeeded" about a call that never ran.
+func TestLastCallNotRun_ASkippedCallMayBeMadeAgain(t *testing.T) {
+	first := proxy.ToolCall{ID: "c1", Function: proxy.FunctionCall{Name: "read_file", Arguments: `{"path":"a"}`}}
+	second := proxy.ToolCall{ID: "c2", Function: proxy.FunctionCall{Name: "read_file", Arguments: `{"path":"b"}`}}
+	calls := []proxy.ToolCall{first, second}
+	turn := []proxy.Message{{Role: proxy.AssistantRole, ToolCalls: calls}, {Role: proxy.ToolRole, ToolCallID: "c1", Content: `"no such file"`}}
+	log := logging.NewNopLogger()
+
+	skipped := append([]proxy.Message{}, turn...)
+	(&Agent{deps: AgentRuntimeDeps{Logger: log}}).appendSkippedToolResults(&skipped, []proxy.ToolCall{second})
+	if !lastCallNotRun(skipped, calls) {
+		t.Fatal("the last call was skipped")
+	}
+	ran := append(append([]proxy.Message{}, turn...), proxy.Message{Role: proxy.ToolRole, ToolCallID: "c2", Content: `"text"`})
+	if lastCallNotRun(ran, calls) || lastCallNotRun(ran, nil) {
+		t.Error("a call that ran is not a skipped one")
+	}
+
+	for _, notRun := range []bool{true, false} {
+		rd := &repetition.Detector{}
+		if dup, _, err := rd.Check(log, calls); dup || err != nil {
+			t.Fatalf("a first turn is no repeat: %v %v", dup, err)
+		}
+		if notRun {
+			rd.LastCallNotRun()
+		}
+		if dup, _, _ := rd.Check(log, []proxy.ToolCall{second}); dup == notRun {
+			t.Errorf("skipped=%v: repeat=%v", notRun, dup)
+		}
+	}
+}

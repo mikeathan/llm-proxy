@@ -3,6 +3,8 @@ package mcpclient
 import (
 	"slices"
 	"testing"
+
+	"github.com/mark3labs/mcp-go/mcp"
 )
 
 // readyPool builds a pool whose servers are already ready with the given tools, inserted in the given order. It touches no network.
@@ -41,5 +43,20 @@ func TestPool_ToolsAreOfferedInOneOrderWhateverOrderTheyArrivedIn(t *testing.T) 
 	want := []string{"mcp__devices__list", "mcp__devices__query", "mcp__files__alpha", "mcp__files__beta", "mcp__files__gamma"}
 	if !slices.Equal(first, want) {
 		t.Errorf("tools are offered by server name, then tool name:\n got  %v\n want %v", first, want)
+	}
+}
+
+// A tool is a read only when its server says so: no word, and the "false" a library fills in, are both not a read.
+func TestToolInfo_TheServersReadOnlyMark(t *testing.T) {
+	yes, no := true, false
+	for _, c := range []struct {
+		hint *bool
+		want bool
+	}{{&yes, true}, {&no, false}, {nil, false}} {
+		info := toolInfo(mcp.Tool{Name: "query", Annotations: mcp.ToolAnnotation{ReadOnlyHint: c.hint}})
+		p := readyPool([]string{"home"}, map[string][]ToolInfo{"home": {info}})
+		if got := p.Tools(); len(got) != 1 || got[0].ReadOnly != c.want {
+			t.Errorf("want %v: %+v", c.want, got)
+		}
 	}
 }

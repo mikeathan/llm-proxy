@@ -61,7 +61,41 @@ func Check(offers []Offer, name string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: %q", ErrUnknownTool, name)
+	names := make([]string, 0, len(offers))
+	for _, o := range offers {
+		if o.Available {
+			names = append(names, o.Name)
+		}
+	}
+	if near := Near(names, name); len(near) > 0 {
+		return fmt.Errorf("%w: %q; did you mean: %s", ErrUnknownTool, name, strings.Join(near, ", "))
+	}
+	return fmt.Errorf("%w: %q; call capabilities with area \"tools\" for the names", ErrUnknownTool, name)
+}
+
+// maxNear bounds the names a refusal suggests.
+const maxNear = 6
+
+// Near lists the names a wrong one most likely meant, in order: those with the same last part (models drop the "mcp__server__" or "source__" before it) or
+// that hold it or are held by it. It is nil when nothing is close.
+func Near(names []string, wrong string) []string {
+	last := func(n string) string { return n[strings.LastIndex(n, "__")+1:] }
+	want := strings.Trim(last(strings.ToLower(strings.TrimSpace(wrong))), "_")
+	if len(want) < 3 {
+		return nil
+	}
+	var near []string
+	for _, n := range names {
+		have := strings.Trim(last(strings.ToLower(n)), "_")
+		if strings.Contains(strings.ToLower(n), want) || (len(have) >= 3 && strings.Contains(want, have)) {
+			near = append(near, n)
+		}
+	}
+	sort.Strings(near)
+	if len(near) > maxNear {
+		near = near[:maxNear]
+	}
+	return near
 }
 
 // Render is the list the model reads: one line per tool, the unavailable ones saying how to turn them on.

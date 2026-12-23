@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -135,23 +136,29 @@ func TestPut_RefusesWhatCannotBeADashboard(t *testing.T) {
 		tooManyCards[i] = card(strings.Repeat("c", 1+i), 4, 1)
 	}
 	cases := map[string]models.Dashboard{
-		"too many boards":           {Boards: many},
-		"too many cards":            {Boards: []models.DashboardBoard{board("home", "Home", tooManyCards...)}},
-		"empty board id":            {Boards: []models.DashboardBoard{board("", "Home")}},
-		"board id with a slash":     {Boards: []models.DashboardBoard{board("a/b", "Home")}},
-		"board id with capitals":    {Boards: []models.DashboardBoard{board("Home", "Home")}},
-		"board id too long":         {Boards: []models.DashboardBoard{board(strings.Repeat("a", MaxIDLen+1), "Home")}},
-		"duplicate board id":        {Boards: []models.DashboardBoard{board("home", "A"), board("home", "B")}},
-		"empty name":                {Boards: []models.DashboardBoard{board("home", "   ")}},
-		"name too long":             {Boards: []models.DashboardBoard{board("home", strings.Repeat("n", MaxNameLen+1))}},
-		"name with a control char":  {Boards: []models.DashboardBoard{board("home", "Ho\nme")}},
-		"card id with a space":      {Boards: []models.DashboardBoard{board("home", "Home", card("a b", 4, 1))}},
-		"duplicate card on a board": {Boards: []models.DashboardBoard{board("home", "Home", card("x", 4, 1), card("x", 4, 1))}},
-		"width not offered":         {Boards: []models.DashboardBoard{board("home", "Home", card("x", 5, 1))}},
-		"width zero":                {Boards: []models.DashboardBoard{board("home", "Home", card("x", 0, 1))}},
-		"height not offered":        {Boards: []models.DashboardBoard{board("home", "Home", card("x", 4, 4))}},
+		"too many boards":            {Boards: many},
+		"too many cards":             {Boards: []models.DashboardBoard{board("home", "Home", tooManyCards...)}},
+		"empty board id":             {Boards: []models.DashboardBoard{board("", "Home")}},
+		"board id with a slash":      {Boards: []models.DashboardBoard{board("a/b", "Home")}},
+		"board id with capitals":     {Boards: []models.DashboardBoard{board("Home", "Home")}},
+		"board id too long":          {Boards: []models.DashboardBoard{board(strings.Repeat("a", MaxIDLen+1), "Home")}},
+		"duplicate board id":         {Boards: []models.DashboardBoard{board("home", "A"), board("home", "B")}},
+		"empty name":                 {Boards: []models.DashboardBoard{board("home", "   ")}},
+		"name too long":              {Boards: []models.DashboardBoard{board("home", strings.Repeat("n", MaxNameLen+1))}},
+		"name with a control char":   {Boards: []models.DashboardBoard{board("home", "Ho\nme")}},
+		"card id with a space":       {Boards: []models.DashboardBoard{board("home", "Home", card("a b", 4, 1))}},
+		"duplicate card on a board":  {Boards: []models.DashboardBoard{board("home", "Home", card("x", 4, 1), card("x", 4, 1))}},
+		"too narrow":                 {Boards: []models.DashboardBoard{board("home", "Home", card("x", MinCardWidth-1, 1))}},
+		"wider than the grid":        {Boards: []models.DashboardBoard{board("home", "Home", card("x", 13, 1))}},
+		"starts before the grid":     {Boards: []models.DashboardBoard{board("home", "Home", gridCard("x", -1, 4, 0, ""))}},
+		"runs past the grid":         {Boards: []models.DashboardBoard{board("home", "Home", gridCard("x", 9, 4, 0, ""))}},
+		"too low":                    {Boards: []models.DashboardBoard{board("home", "Home", gridCard("x", 0, 4, MinCardHeight-1, ""))}},
+		"too high":                   {Boards: []models.DashboardBoard{board("home", "Home", gridCard("x", 0, 4, MaxCardHeight+1, ""))}},
+		"phone width not offered":    {Boards: []models.DashboardBoard{board("home", "Home", gridCard("x", 0, 4, 0, "third"))}},
+		"width zero":                 {Boards: []models.DashboardBoard{board("home", "Home", card("x", 0, 1))}},
+		"height not offered":         {Boards: []models.DashboardBoard{board("home", "Home", card("x", 4, 4))}},
 		"height zero (no rows sent)": {Boards: []models.DashboardBoard{board("home", "Home", card("x", 4, 0))}},
-		"spacing not offered":       {Boards: []models.DashboardBoard{spaced(board("home", "Home"), "huge")}},
+		"spacing not offered":        {Boards: []models.DashboardBoard{spaced(board("home", "Home"), "huge")}},
 	}
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -164,6 +171,26 @@ func TestPut_RefusesWhatCannotBeADashboard(t *testing.T) {
 				t.Fatalf("a refused layout must not be stored, got %+v", st.d)
 			}
 		})
+	}
+}
+
+func gridCard(id string, x, cols, h int, narrow string) models.DashboardCard {
+	return models.DashboardCard{ID: id, Cols: cols, Rows: 1, X: x, H: h, Narrow: narrow}
+}
+
+func TestPut_KeepsThePlaceAndSizeOfACardOnTheGrid(t *testing.T) {
+	st := &memStore{}
+	b := board("home", "Home", gridCard("a", 5, 7, 6, "half"), gridCard("b", 0, 5, 0, "full"))
+	b.Grid = true
+	b.Sections = []models.DashboardSection{{ID: "main", Columns: []int{12}}}
+	for i := range b.Cards {
+		b.Cards[i].Section = "main"
+	}
+	if _, err := New(st).Put(models.Dashboard{Boards: []models.DashboardBoard{b}}); err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	if got := st.d.Boards[0]; !reflect.DeepEqual(got, b) {
+		t.Fatalf("stored %+v, want %+v", got, b)
 	}
 }
 

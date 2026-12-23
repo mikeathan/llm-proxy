@@ -48,7 +48,6 @@ var knownComplexityExceptions = map[string]bool{
 	"internal/core/assistant/stream.go:computeNextResponseNonStreaming":                          true,
 	"internal/core/assistant/tool_exec.go:executePlan":                                           true,
 	"internal/core/assistant/tool_exec_plan.go:generatePlanContent":                              true,
-	"internal/core/assistant/tool_exec.go:validateToolArgs":                                      true,
 	"internal/core/chat/conversation_helpers.go:TruncateHistory":                                 true,
 	"internal/core/chat/conversation_helpers.go:buildPartialHistory":                             true,
 	"internal/core/llm/manager.go:GetInstance":                                                   true,

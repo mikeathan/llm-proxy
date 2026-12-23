@@ -125,8 +125,8 @@ func isArgError(err error) bool {
 }
 
 func decodeArgs(args json.RawMessage, v any) error {
-	if err := json.Unmarshal(args, v); err != nil {
-		return argError{"the arguments could not be read: " + err.Error()}
+	if err := stacksdk.DecodeArgs(args, v); err != nil {
+		return argError{err.Error()}
 	}
 	return nil
 }

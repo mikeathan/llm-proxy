@@ -31,6 +31,10 @@ chat also clears the one that is open.
    *Everything*, where Everything lists the sections and opens one at a time with a way back. This replaces the panel at the right edge and the strip that scrolled sideways.
 8. **Deleting a chat ends it everywhere.** The server stops its run first, or the run would write the chat back; the page drops what that run still sends; and the open chat, when it was deleted, becomes a new one.
 
+**Amended 2026-12-23, after the owner used it (SPEC-003 2.152).** (3) The host's load is back on this page: in the header strip on a wide screen, in the chat's own bar on a phone; it opens the same panel as elsewhere.
+(5) The conversation takes up to 80rem (a new chat's box stays at 46rem), because a 46rem column left half of a wide screen empty and squeezed tables; prose keeps a line of 62rem at most, tables and code use it all.
+*Delete all chats* is a button beside the search, not an item of a menu; it still asks first.
+
 ## How it is built
 The chat still owns its list and its buttons; the sidebar only offers places for them (`composables/ui/useSidebarChats.ts`, the same idea as `useHeaderSections`), and the chat teleports them there. So there is
 still one `AssistantChat` with one live connection.

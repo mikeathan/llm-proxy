@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	stacksdk "llm-proxy-stacks/sdk"
 	"llm-proxy/models"
 )
 
@@ -109,10 +110,10 @@ func TruncateLines(lines []string, maxLines int) string {
 
 // DecodeToolArgs decodes JSON tool-call arguments into target. Empty input
 // returns nil and leaves target untouched (the empty-args case is a no-op
-// rather than a parse error). For non-empty input it is json.Unmarshal.
+// rather than a parse error). The reader is the stacks' own (stacksdk.DecodeArgs):
+// its error names each wrong field for the model, and a number or a yes or no sent
+// as text is read. The guardrails and the tools both decode here, so a check never
+// reads a call differently from the tool it guards.
 func DecodeToolArgs(raw string, target any) error {
-	if raw == "" {
-		return nil
-	}
-	return json.Unmarshal([]byte(raw), target)
+	return stacksdk.DecodeArgs(json.RawMessage(raw), target)
 }

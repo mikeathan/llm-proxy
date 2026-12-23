@@ -502,8 +502,8 @@ func (s *Stack) CallTool(_ context.Context, name string, args json.RawMessage) (
 		return json.Marshal(views(store.List()))
 	case ToolFollow:
 		var in watchIn
-		if err := json.Unmarshal(args, &in); err != nil {
-			return nil, stacksdk.Errorf(stacksdk.CodeInvalid, "arguments are not valid JSON")
+		if err := stacksdk.DecodeArgs(args, &in); err != nil {
+			return nil, stacksdk.Errorf(stacksdk.CodeInvalid, err.Error())
 		}
 		t, err := in.watch()
 		if err != nil {

@@ -71,6 +71,17 @@ func TestUnavailableReason(t *testing.T) {
 	}
 }
 
+// The network scan's refusal gave the same sentence as the reason and as the cause, and the model read it twice.
+func TestToolUnavailableError_ACauseThatIsTheReasonIsSaidOnce(t *testing.T) {
+	said := (&ToolUnavailableError{Reason: "outside the ranges", Cause: errors.New("outside the ranges")}).Error()
+	if strings.Count(said, "outside the ranges") != 1 {
+		t.Errorf("%q", said)
+	}
+	if said := (&ToolUnavailableError{Reason: "rejected", Cause: errors.New("HTTP 401")}).Error(); !strings.Contains(said, "rejected: HTTP 401") {
+		t.Errorf("a cause of its own is kept: %q", said)
+	}
+}
+
 func TestToolsInCategory(t *testing.T) {
 	got := ToolsInCategory(CategoryReminders)
 	want := []string{ToolScheduleReminder, ToolListReminders, ToolCancelReminder, ToolScheduleFollowUp, ToolProposeGoal, ToolReportGoalProgress}

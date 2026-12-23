@@ -1548,7 +1548,7 @@ func TestAgent_ValidateToolArgs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateToolArgs(tt.tc, tools)
+			_, err := validateToolArgs(tt.tc, tools)
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Errorf("expected no error, got %v", err)

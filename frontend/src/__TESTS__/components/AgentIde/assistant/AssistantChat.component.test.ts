@@ -381,7 +381,6 @@ describe('AssistantChat', () => {
   // The owner's report (2026-12-23): deleting every chat left the open one on the page.
   describe('deleting every chat', () => {
     const clearAll = async (w: ReturnType<typeof mountChat>['w']) => {
-      await w.get('[data-test="sessions-menu"]').trigger('click')
       await w.get('[data-test="sessions-clear"]').trigger('click')
       await flushPromises()
     }

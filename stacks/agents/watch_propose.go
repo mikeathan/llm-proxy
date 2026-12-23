@@ -86,12 +86,15 @@ func refuse(format string, a ...any) stacksdk.ToolResult {
 	return stacksdk.ToolResult{IsError: true, Text: fmt.Sprintf(format, a...)}
 }
 
+// argsRefused answers a call whose arguments are not of the shape the tool reads: first which field is wrong and what it must be, then what the whole is.
+const argsRefused = "%s. %s"
+
 // proposeWatch checks a draft, reads its number once and hands it to the chat as a card; nothing is saved, and the model never picks the watch's name. Each
 // refusal is worded so the model can correct the call.
 func (s *Stack) proposeWatch(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d watchDraft
-	if err := json.Unmarshal(args, &d); err != nil {
-		return refuse("the arguments must be a watch: a label, source, read, field and op, and value for a line")
+	if err := stacksdk.DecodeArgs(args, &d); err != nil {
+		return refuse(argsRefused, err, "A watch is a label, source, read, field and op, and value for a line")
 	}
 	w := valuewatch.Watch{Label: d.Label, Source: d.Source, Read: d.Read, Field: d.Field, Op: valuewatch.Op(d.Op), Every: d.Every, Enabled: true}
 	if d.Value != nil {

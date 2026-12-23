@@ -29,9 +29,10 @@ describe('AdminHeader (top strip)', () => {
     }
   })
 
-  it('leaves the strip to the chat on the Assistant page: no host stats there, the run pill stays (ADR-0168)', async () => {
+  it('keeps the host stats and the run pill on the Assistant page, without the workspace switch (ADR-0168)', async () => {
     const wrapper = await mountAt('/workspaces/ws/assistant', false)
-    expect(wrapper.find('[data-test="host-stats"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="host-stats"]').exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'WorkspaceSwitcher' }).exists()).toBe(false)
     expect(wrapper.find('[data-test="run-pill"]').exists()).toBe(true)
   })
 

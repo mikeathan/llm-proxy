@@ -138,16 +138,16 @@ describe('DashboardView', () => {
     expect(current(w)).toEqual(['Radio'])
   })
 
-  it('edits one card from its pencil while reading: taller saves the layout, Done ends it', async () => {
+  it('edits one card from its pencil while reading: smaller saves the layout, Done ends it', async () => {
     service.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'reminders', cols: 4, rows: 1 }] }] })
     const { w } = await open()
     await w.get('[data-test="card-host-health"] [data-test="card-edit"]').trigger('click')
     expect(w.find('[data-test="dashboard-toolbar"]').exists()).toBe(false)
-    await w.get('[data-test="card-host-health"] [data-test="card-taller"]').trigger('click')
+    await w.get('[data-test="card-host-health"] [data-test="card-smaller"]').trigger('click')
     await flushPromises()
     expect(service.save).toHaveBeenCalledTimes(1)
     const saved = service.save.mock.calls[0]![0] as DashboardLayout
-    expect(saved.boards[0]!.cards[0]).toEqual({ id: 'host-health', cols: 12, rows: 2 })
+    expect(saved.boards[0]!.cards[0]).toMatchObject({ id: 'host-health', cols: 8 })
     await w.get('[data-test="card-done"]').trigger('click')
     expect(w.find('[data-test="card-controls"]').exists()).toBe(false)
   })
@@ -167,20 +167,21 @@ describe('DashboardView', () => {
     expect(w.find('[data-test="card-assistant-recent"]').exists()).toBe(true)
   })
 
-  it('arranges: adds a named section and drops a card in it', async () => {
+  it('adds a named tab, opens it, and puts the next card added on it', async () => {
     service.layout.mockResolvedValue({ boards: [{ id: 'home', name: 'Home', cards: [{ id: 'host-health', cols: 12, rows: 1 }, { id: 'assistant-recent', cols: 4, rows: 1 }] }] })
     const { w } = await open()
+    expect(w.find('[data-test="card-tabs"]').exists()).toBe(false) // one category needs no strip
     await w.get('[data-test="arrange"]').trigger('click')
-    await w.get('[data-test="add-section"]').trigger('click')
-    const names = w.findAll('[data-test="section-name"]')
-    await names[2]!.setValue('Garden')
+    await w.get('[data-test="add-tab"]').trigger('click')
     await flushPromises()
-    // Right from the last column of the second section is the new third one.
-    await w.get('[data-test="card-assistant-recent"] [data-test="card-grip"]').trigger('keydown', { key: 'ArrowRight' })
+    await w.get('[data-test="tab-name"]').setValue('Garden')
+    await w.get('[data-test="add-card"]').trigger('click')
+    await w.get('[data-test="catalogue-radio-around"] button').trigger('click')
     await flushPromises()
     const saved = service.save.mock.calls[service.save.mock.calls.length - 1]![0] as DashboardLayout
-    expect(saved.boards[0]!.sections!.map((s) => s.name)).toEqual(['', '', 'Garden'])
-    expect(saved.boards[0]!.cards.find((c) => c.id === 'assistant-recent')).toMatchObject({ section: 'section-3', column: 0 })
+    expect(saved.boards[0]!.sections!.map((s) => s.name)).toEqual(['', 'Garden'])
+    expect(saved.boards[0]!.cards.find((c) => c.id === 'radio-around')).toMatchObject({ section: 'section-2' })
+    expect(w.findAll('[data-card-id]').map((c) => c.attributes('data-card-id'))).toEqual(['radio-around'])
   })
 
   // Reading shows only Edit in the head; everything that changes the board waits behind it, in one bar under the tabs.
@@ -199,12 +200,11 @@ describe('DashboardView', () => {
     // This test knows fewer cards than Home ships, so its Home is not the shipped one until it is put back.
     expect(w.get('[data-test="arrange-shipped"]').attributes('aria-pressed')).toBe('false')
     await w.get('[data-test="arrange-one"]').trigger('click')
-    expect((saved(0) as DashboardLayout).boards[0]!.sections!.map((x) => x.columns)).toEqual([[12]])
+    expect((saved(0) as DashboardLayout).boards[0]!.cards.every((c) => c.cols === 12)).toBe(true)
     expect(w.get('[data-test="arrange-one"]').attributes('aria-pressed')).toBe('true')
     await w.get('[data-test="arrange-two-over-one"]').trigger('click')
-    const rows = (saved(1) as DashboardLayout).boards[0]!.sections!.map((x) => x.columns)
     // One card fills the first row only, so the board comes out as two columns, and that (the earlier) choice is the one shown pressed.
-    expect(rows).toEqual([[6, 6]])
+    expect((saved(1) as DashboardLayout).boards[0]!.cards.every((c) => c.cols === 6)).toBe(true)
     expect(w.get('[data-test="arrange-two"]').attributes('aria-pressed')).toBe('true')
     await w.get('[data-test="spacing"]').findAll('button').find((b) => b.text() === 'Roomy')!.trigger('click')
     expect(w.get('[data-test="dashboard-grid"]').attributes('data-spacing')).toBe('roomy')
@@ -219,7 +219,7 @@ describe('DashboardView', () => {
     await w.get('[data-test="add-blank-board"]').trigger('click')
     await flushPromises()
     expect(current(w)).toEqual(['New board'])
-    expect(w.text()).toContain('This board is empty')
+    expect(w.get('[data-test="empty-tab"]').text()).toContain('Press Add card')
   })
 
   it('adds a card from the catalogue to the open board', async () => {

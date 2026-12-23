@@ -9,6 +9,7 @@ import (
 
 	"llm-proxy-stacks/sdk"
 
+	"llm-proxy/internal/core/capabilities"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
@@ -300,5 +301,39 @@ func TestStackTools_ACorrectiveRefusalSurvivesTheEnginePath(t *testing.T) {
 	_, err := engine.ExecuteTool(t.Context(), proxy.ToolCall{ID: "c", Function: proxy.FunctionCall{Name: "mcp__files__echo", Arguments: `{}`}})
 	if !errors.Is(err, models.ErrCorrectiveRefusal) {
 		t.Fatalf("the class is lost on the way to the loop: %v", err)
+	}
+}
+
+// An automation can call the owner's sources and the servers set to Allow, so a drafted one may name them (draft_setup refused them all as unknown).
+func TestStackTools_UnattendedOffersSayWhatAnAutomationMayUse(t *testing.T) {
+	allowed, asks, draft := dyn("source__hollyar", `{}`), dyn("mcp__a__b", `{}`), dyn("propose_panel", `{}`)
+	allowed.Ask, draft.Ask = false, false
+	s := NewStackTools()
+	s.Set(&fakeSource{tools: []stacksdk.DynamicTool{allowed, asks, draft}})
+	offers := s.UnattendedOffers(t.Context())
+	if len(offers) != 3 || !offers[0].Available || offers[1].Available || offers[1].Fix != fixAsksFirst || offers[2].Available || offers[2].Fix != fixChatOnly {
+		t.Fatalf("%+v", offers)
+	}
+	ok := func(models.TriggerConfig) error { return nil }
+	req := capabilities.DraftRequest{Name: "fuel", Task: "read it", TriggerType: "manual", Tools: []string{"source__hollyar"}}
+	if _, err := capabilities.NewDraft(offers, ok, req); err != nil {
+		t.Errorf("a source the owner saved: %v", err)
+	}
+	req.Tools = []string{"hollyar"}
+	if _, err := capabilities.NewDraft(offers, ok, req); !errors.Is(err, capabilities.ErrUnknownTool) || !strings.Contains(err.Error(), "source__hollyar") {
+		t.Errorf("a name without its prefix is answered with the whole one: %v", err)
+	}
+}
+
+// The read-only mark reaches the agent loop only for a tool that may run without asking, and is never sent to a model.
+func TestConvertDynamic_TheReadOnlyMark(t *testing.T) {
+	for _, c := range []struct{ readOnly, ask, want bool }{{true, false, true}, {true, true, false}, {false, false, false}} {
+		tool, reason := convertDynamic(stacksdk.DynamicTool{Name: "mcp__home__query", Schema: json.RawMessage(`{}`), ReadOnly: c.readOnly, Ask: c.ask}, nil)
+		if reason != "" || tool.ReadOnly != c.want {
+			t.Errorf("%+v: got %v %q", c, tool.ReadOnly, reason)
+		}
+		if raw, _ := json.Marshal(tool); strings.Contains(strings.ToLower(string(raw)), "readonly") {
+			t.Errorf("the mark is for the loop only: %s", raw)
+		}
 	}
 }

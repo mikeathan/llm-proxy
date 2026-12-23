@@ -444,3 +444,33 @@ func TestCheck_ARecordIsOfferedByItsNameAndASilentOneIsSaidToBeEmpty(t *testing.
 		t.Fatalf("a title that names no record gets the names: %+v", got)
 	}
 }
+
+// conv_20261223134018 drafted a "wind" column over rows whose key is wind_kmh: the draft was called good and the column was dashes.
+func TestCheck_AColumnNoRowHoldsIsNamedWithTheKeysThereAre(t *testing.T) {
+	f := &fakeCaller{answers: map[string]stacksdk.ToolResult{"weather": {Text: `{"hours":[{"time":"9","rain":null},{"time":"10","wind_kmh":12}],"none":[]}`}}}
+	check := func(pc Piece) []Failure {
+		pc.Title, pc.Tool = "Today", "weather"
+		return Check(context.Background(), Panel{ID: "x", Title: "x", Every: 60, Pieces: []Piece{pc}}, f, time.Now())
+	}
+	table := func(path string, cols ...string) Piece {
+		pc := Piece{Kind: KindTable, Path: path}
+		for _, c := range cols {
+			pc.Columns = append(pc.Columns, Column{Label: strings.ToUpper(c), Path: c})
+		}
+		return pc
+	}
+	got := check(table("hours", "time", "wind"))
+	if len(got) != 1 || !strings.Contains(got[0].Problem, `WIND (path "wind")`) || !strings.Contains(got[0].Problem, "rain, time, wind_kmh") || got[0].Excerpt == "" {
+		t.Errorf("%+v", got)
+	}
+	if got := check(Piece{Kind: KindList, Path: "hours", Label: "name"}); len(got) != 1 || !strings.Contains(got[0].Problem, `label (path "name")`) {
+		t.Errorf("a list's label: %+v", got)
+	}
+	for name, pc := range map[string]Piece{
+		"a column only some rows hold": table("hours", "time", "wind_kmh"), "a key with no value now": table("hours", "rain"), "no rows yet": table("none", "anything"),
+	} {
+		if got := check(pc); len(got) != 0 {
+			t.Errorf("%s is a reading: %+v", name, got)
+		}
+	}
+}

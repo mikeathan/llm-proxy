@@ -24,8 +24,8 @@ const home = computed(() => homeLocation())
 
 const route = useRoute()
 const title = computed(() => route.meta.title ?? "")
-// The Assistant page on a wide screen is the chat and little else (ADR-0168): the strip names the chat, the sidebar holds the workspace, and the
-// machine's figures wait on the other pages. The bell and the run pill stay.
+// The Assistant page on a wide screen is the chat and little else (ADR-0168): the strip names the chat and the sidebar holds the workspace.
+// The machine's figures, the bell and the run pill stay (the owner asked for the figures back, 2026-12-23).
 const quiet = computed(() => !props.mobile && route.name === ROUTE_NAMES.workspaceAssistant)
 
 // Where a workspace page puts its section links on a wide screen (see useHeaderSections). A phone has no room
@@ -68,7 +68,7 @@ onUnmounted(() => {
     <span v-if="mobile" class="flex-1" aria-hidden="true" />
 
     <!-- Next to a workspace's links there is no room for every figure below 1600 px: the panel still has them all. -->
-    <HostStats v-if="!quiet" :compact="sectionsOccupied" />
+    <HostStats :compact="sectionsOccupied" />
     <!-- Shell-owned controls, e.g. the run-notification bell (App.vue). -->
     <slot name="actions" />
     <RunActivityPill />

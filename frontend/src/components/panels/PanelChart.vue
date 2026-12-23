@@ -48,14 +48,14 @@ const pct = (n: number) => `${Math.round(n * 1000) / 10}%`
 
 <template>
   <div v-if="geo" class="grid grid-cols-[auto_1fr] gap-x-2 pt-2 text-[length:var(--text-micro)] text-faint tabular-nums" data-test="chart-frame">
-    <span class="relative block" :class="CHART_HEIGHT[size]" aria-hidden="true">
+    <span class="chart-plot relative block" :class="CHART_HEIGHT[size]" aria-hidden="true">
       <span class="invisible block h-0 overflow-hidden whitespace-nowrap">{{ widestTick }}</span>
       <span v-for="t in geo.axis.ticks" :key="t" class="absolute right-0 -translate-y-1/2 whitespace-nowrap" :style="{ top: pct(1 - (t - geo.axis.lo) / (geo.axis.hi - geo.axis.lo)) }" data-test="chart-tick">{{ readingNumber(t) }}{{ unit }}</span>
     </span>
     <span class="block min-w-0">
       <span
         ref="plot"
-        :class="['relative block touch-pan-y rounded-[var(--radius-sm)] focus-visible:outline-none focus-visible:ring-2', CHART_HEIGHT[size]]"
+        :class="['chart-plot relative block touch-pan-y rounded-[var(--radius-sm)] focus-visible:outline-none focus-visible:ring-2', CHART_HEIGHT[size]]"
         tabindex="0"
         role="img"
         :aria-label="chartLabel(piece.title, points.length, value(0), pointLabel(points[0]!.x).text, value(points.length - 1), pointLabel(points[points.length - 1]!.x).text)"
@@ -90,3 +90,10 @@ const pct = (n: number) => `${Math.round(n * 1000) / 10}%`
   <p v-else-if="points.length === 1" class="m-0 text-[length:var(--text-numeral)] font-semibold text-primary tabular-nums" data-test="chart-single">{{ value(0) }}</p>
   <p v-else class="m-0 text-muted">{{ CHART_NO_POINTS }}</p>
 </template>
+
+<style scoped>
+/* In a dashboard card given a height, the chart takes the room the card has over its other pieces (PanelPieces works it out). */
+.chart-plot {
+  min-height: var(--chart-room, 0);
+}
+</style>

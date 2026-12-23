@@ -346,6 +346,8 @@ func (r *ChatResponse) ReportedUsage() *TokenUsage {
 type Tool struct {
 	Type     string         `json:"type"`
 	Function FunctionSchema `json:"function"`
+	// ReadOnly says a tool outside the built-in catalog changes nothing and is allowed without asking. It is for the agent loop, never sent to a model.
+	ReadOnly bool `json:"-"`
 }
 
 type FunctionSchema struct {

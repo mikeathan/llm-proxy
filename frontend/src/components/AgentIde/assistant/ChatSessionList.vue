@@ -14,7 +14,7 @@ import Icon from '../../icons/Icon.vue'
 
 // The workspace's chats (plan D14, ADR-0168): plain titles, grouped Pinned · Today · Yesterday · This week · Older, with webhook conversations in their own
 // folder. A row says in a word when it runs, builds or failed; its actions sit in one ⋯ menu, shown on hover, on keyboard focus, on the open chat and
-// always on a touch screen. Search opens from its icon. Pins are kept per workspace in this browser. Deleting is confirmed by the chat. It draws no frame of
+// always on a touch screen. Search opens from its icon, and the bin beside it deletes every chat. Pins are kept per workspace in this browser. Deleting is confirmed by the chat. It draws no frame of
 // its own: the sidebar, the phone's menu and the ask panel's drawer each hold it.
 const props = defineProps<{
   sessions: SessionBrief[]
@@ -82,7 +82,6 @@ function rowAction(id: string, session: SessionBrief) {
   else if (id === STOP) emit('cancel', session.id)
   else emit('delete', session.id)
 }
-const LIST_MENU: OverflowMenuItem[] = [{ id: 'clear-all', label: 'Delete all chats…', danger: true, dataTest: 'sessions-clear' }]
 
 // One word beside the title, only when there is something to say.
 const stateOf = (s: SessionBrief) => {
@@ -108,7 +107,7 @@ async function toggleSearch() {
       <h2 class="m-0 text-[length:var(--text-small)] font-medium text-muted">Chats</h2>
       <span v-if="sessions.length" class="flex items-center">
         <BaseButton variant="ghost" icon="search" icon-only :label="searching ? 'Close search' : 'Search chats'" :aria-expanded="searching" data-test="sessions-search" @click="toggleSearch" />
-        <OverflowMenu label="Chat list actions" :items="LIST_MENU" data-test="sessions-menu" floating width="sm:w-[220px]" @select="emit('clear-all')" />
+        <BaseButton variant="ghost" icon="trash" icon-only label="Delete all chats…" class-name="hover:enabled:!text-state-error" data-test="sessions-clear" @click="emit('clear-all')" />
       </span>
     </div>
 

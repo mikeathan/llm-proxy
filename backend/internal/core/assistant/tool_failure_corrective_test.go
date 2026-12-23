@@ -16,15 +16,15 @@ import (
 // streak nor resets it, so a draft refused for a wrong name is not cut off by the very refusal that names the right ones (conv_20261221164624).
 func TestToolFailureState_ACorrectiveRefusalMovesNeitherTheStreakNorItsReset(t *testing.T) {
 	var s toolFailureState
-	s.noteFailure()
-	s.noteFailure()
+	s.noteFailure("probe", toolFailureStreakLimit)
+	s.noteFailure("probe", toolFailureStreakLimit)
 	if s.noteCorrective("propose_script_source") {
 		t.Fatal("one corrective refusal does not spend the tool's revisions")
 	}
 	if s.streak != 2 {
 		t.Fatalf("the streak stays where it was: %d", s.streak)
 	}
-	if !s.noteFailure() {
+	if !s.noteFailure("probe", toolFailureStreakLimit) {
 		t.Error("a plain failure after two still trips the bound at 3")
 	}
 }
