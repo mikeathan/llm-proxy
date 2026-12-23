@@ -28,6 +28,12 @@ type draftPanel struct {
 	Sort  string       `json:"sort,omitempty"`
 	Top   int          `json:"top,omitempty"`
 	Total panels.Total `json:"total,omitempty"`
+	// Path, Unit and Time are a piece's own, written beside the tool with no piece round them. They are in no schema, so they may hold anything (besideTool).
+	Path any `json:"path,omitempty"`
+	Unit any `json:"unit,omitempty"`
+	Time any `json:"time,omitempty"`
+	// unread says the pieces were there and could not be read as pieces at all (withoutPieces).
+	unread bool
 }
 
 // simpleForm ends the refusal of a draft with the call that works whatever was wrong with the pieces.
@@ -55,6 +61,26 @@ func readsNamed(tool string, set settings) string {
 	return ` (args {"read": ` + strings.Join(reads, " or ") + "})"
 }
 
+// besideTool takes what a draft without pieces wrote of one value beside its tool, or nothing where it asks for keys, a ranking or a total instead.
+func besideTool(d *draftPanel) (beside panels.Piece) {
+	if len(d.Pieces) == 0 && len(d.Show) == 0 && d.Sort == "" && d.Top == 0 && d.Total == "" {
+		beside.Path, _ = d.Path.(string)
+		beside.Unit, _ = d.Unit.(string)
+		beside.Time, _ = d.Time.(string)
+	}
+	d.Path, d.Unit, d.Time = nil, nil, nil
+	return beside
+}
+
+// placeBeside puts that one value in the place of the whole answer, where the answer has it.
+func placeBeside(ctx context.Context, caller panels.Caller, d *draftPanel, beside panels.Piece) {
+	if beside.Path == "" || len(d.Pieces) != 1 {
+		return
+	}
+	beside.Title, beside.Tool, beside.Args = d.Title, d.Pieces[0].Tool, d.Pieces[0].Args
+	d.Pieces[0] = panels.OneValue(ctx, caller, beside, d.Pieces[0])
+}
+
 // complete turns what the model wrote into pieces that can be checked: a tool alone, or a piece with nothing but a tool, becomes the pieces its answer
 // makes; a title or a table's columns that were left out are filled in. It reads a tool only when a panel may. notes says what of show was left out; msg is a
 // refusal, or "". After it the draft has only what a saved panel has.
@@ -62,6 +88,7 @@ func (s *Stack) complete(ctx context.Context, d *draftPanel, t *toolsState, set 
 	settleTool(d, readable(panelData(t, set), set.MCPServers), set)
 	show := d.Show
 	rank := panels.Piece{Sort: strings.TrimSpace(d.Sort), Top: d.Top, Total: d.Total}
+	beside := besideTool(d)
 	d.Pieces = toolPieces(d)
 	d.Tool, d.Args, d.Show, d.Sort, d.Top, d.Total = "", nil, nil, "", 0, ""
 	d.Panel = d.Normalize()
@@ -74,7 +101,7 @@ func (s *Stack) complete(ctx context.Context, d *draftPanel, t *toolsState, set 
 	if msg := settlePieces(d.Panel, t, set); msg != "" {
 		return "", msg
 	}
-	return s.expand(ctx, d, show, rank)
+	return s.expand(ctx, d, show, rank, beside)
 }
 
 // settlePieces settles which tool and arguments each drafted piece means, in place, and says why one may not be read at all, or "". Nothing is read before it:
@@ -217,11 +244,13 @@ func pieceTitle(pc panels.Piece) string {
 	return title
 }
 
-// expand replaces each piece that names only a tool by the pieces its answer makes, and gives a table without columns the ones its rows have.
-func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string, rank panels.Piece) (notes, msg string) {
+// expand replaces each piece that names only a tool by the pieces its answer makes, or by the one value that was written beside the tool, and gives a table
+// without columns the ones its rows have.
+func (s *Stack) expand(ctx context.Context, d *draftPanel, show []string, rank, beside panels.Piece) (notes, msg string) {
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
 	caller := onceCaller{call: stackCaller{s: s}, had: map[string]onceAnswer{}}
+	placeBeside(ctx, caller, d, beside)
 	notes = shapePieces(ctx, caller, d.Pieces)
 	pieces, msg := placeRank(d.Pieces, rank)
 	if msg != "" {

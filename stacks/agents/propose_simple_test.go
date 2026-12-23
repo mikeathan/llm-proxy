@@ -257,3 +257,32 @@ func TestProposePanel_WhatWasTypedWrongIsReadOnce(t *testing.T) {
 		t.Errorf("%v %s", err, res.Text)
 	}
 }
+
+// A model may write the path of one value beside the tool, with no piece round it (14 of 534 recorded drafts): run 4 of "no data" on 2026-12-23 lost its
+// temperature so, and was told that every piece showed a value.
+func TestProposePanel_APathBesideTheToolIsThePieceItMeans(t *testing.T) {
+	const garden = `"title":"Garden now","tool":"mcp__home__query_device","args":{"device":"garden-thermometer"}`
+	for _, path := range []string{"data[0].values[0].value", "$.data[0].values[0].value", "/data/0/values/0/value"} {
+		one := `{` + garden + `,"path":"` + path + `","unit":"°C","time":"data[0].values[0].time"}`
+		for tool, args := range map[string]string{ProposePanelTool: one, ProposeBoardTool: `{"title":"x","sections":[{"title":"s","panels":[` + one + `]}]}`} {
+			s := rankStack(t)
+			proposed(t, s, tool, args) // the first shows the answer that the chat has not seen
+			text, card, failed := proposed(t, s, tool, args)
+			if failed || strings.Count(card, `"kind"`) != 1 || !strings.Contains(card, `{"kind":"number","title":"Garden now","tool":"mcp__home__query_device","args":{"device":"garden-thermometer"},"path":"data[0].values[0].value","unit":"°C","time":"data[0].values[0].time"}`) || strings.Count(card, `"path"`) != 1 {
+				t.Errorf("%s %s: %s\n%s", tool, path, text, card)
+			}
+		}
+	}
+	s := rankStack(t)
+	want, _ := drafted(t, s, `{"title":"Disks","tool":"mcp__home__list_disks"}`)
+	for _, beside := range []string{`"path":"cpu, memory","unit":"s"`, `"path":"disks"`, `"path":["disks"]`, `"path":"nowhere","time":7`, `"path":""`, `"path":"disks[0].size_gb","show":["id"]`} {
+		p, _ := drafted(t, s, `{"title":"Disks","tool":"mcp__home__list_disks",`+beside+`}`)
+		if len(p.Pieces) != 1 || p.Pieces[0].Kind != want.Pieces[0].Kind || p.Pieces[0].Path != want.Pieces[0].Path {
+			t.Errorf("%s: a path that names no one value changes nothing: %+v", beside, p.Pieces)
+		}
+	}
+	p, _ := drafted(t, s, `{"title":"Top","tool":"source__jellyfin","args":{"read":"films"},"path":"answer.items[0].name","sort":"-play_count","top":5}`)
+	if ok, how := judgeTop(scriptEvalGot{pieces: shownPieces(t, s, p)}); !ok {
+		t.Errorf("a ranking is of the rows, whatever stands beside it: %s", how)
+	}
+}

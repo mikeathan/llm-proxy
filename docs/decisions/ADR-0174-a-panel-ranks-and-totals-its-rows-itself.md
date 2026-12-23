@@ -39,8 +39,11 @@ right. The owner asked for builds that work on small local models, and for a rep
 - Amended 2026-12-23, **a layout refused twice is dropped, and the panel is built from the tool's answer** (`propose_plainer.go`). The first refusal says what to correct. A small model sends the same fault again, though its draft also holds the simple form:
   the tool, its arguments, what to sort by. The second refused draft over the same call within an hour is built from that form, asking for the values that the layout named. The card says so in a `note`, with what the answer did not have, and the model is told to
   say it too. The note is ours: one that a model writes is discarded, and it is not saved with the panel.
-  Still refused: a call that may be answered with a question (ADR-0175), pieces of another tool or with other arguments, buttons, choices, a widget, a rank that nothing orders. Which call was lost is remembered as in ADR-0175, for no chat in
+  Still refused: a call that may be answered with a question (ADR-0175), pieces of another tool or with other arguments, buttons, choices, a widget, a rank that nothing orders, and pieces that one order and one total cannot say: two rankings, rows in order beside all of them, or a total beside
+  other pieces, of the first rows only or of a value it does not name. A single total is kept, and so is a piece's own order. A draft without pieces has no layout to lose, so it is not tried again. Which call was lost is remembered as in ADR-0175, for no chat in
   particular: at worst a panel is built plainly at the first fault, and its card says so.
+- Amended 2026-12-23, **the path of one value written beside the tool, with no piece round it, is that piece** (`panels.OneValue`), with the `unit` and `time` beside it. Only where the answer has one plain value there and the draft asks for no keys, ranking or
+  total: small models also write a topic or the tool's own name there, and are then given the whole answer as before. It was dropped without a word, and a panel of a temperature showed "Status: ok".
 
 ## Consequences
 - `propose_script_source` says that ranking and totals need no script. A join, a change over time and grouping still do.
