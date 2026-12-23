@@ -135,6 +135,7 @@ Architecture Decision Records: **why** the system is the way it is. One short fi
 | [ADR-0161](ADR-0161-a-widget-with-no-readings-may-keep-a-little-text-in-the-owners-browser.md) | A widget with no readings may keep a little text in the owner's browser | proposed | 2026-12-22 |
 | [ADR-0162](ADR-0162-a-panel-may-offer-lists-to-pick-from-and-every-value-in-them-is-approved-when-it-is-saved.md) | A panel may offer lists to pick from, and every value in them is approved when it is saved | proposed | 2026-12-22 |
 | [ADR-0167](ADR-0167-a-build-is-held-to-what-the-model-writes-not-to-one-models-pace.md) | A build is held to what the model writes, not to one model's pace and habits | accepted | 2026-12-23 |
+| [ADR-0169](ADR-0169-a-board-is-a-grid-of-cards-with-tabs-inside-it.md) | A board is a grid of cards, each with its own place and size, with tabs inside it | accepted | 2026-12-23 | admin-ui |
 | [ADR-0168](ADR-0168-the-assistant-page-keeps-its-chats-in-the-app-menu.md) | The Assistant page keeps its chats in the app's menu, and everything but writing and sending behind one button | accepted | 2026-12-23 | admin-ui |
 | [ADR-0166](ADR-0166-where-the-master-key-lives.md) | The master key may be handed over by the system instead of lying beside the file it opens (`setup.sh key`) | accepted | 2026-12-23 |
 | [ADR-0165](ADR-0165-saved-keys-that-cannot-be-read-are-never-overwritten.md) | Saved keys that cannot be read are never overwritten | proposed | 2026-12-22 |
@@ -145,7 +146,7 @@ Architecture Decision Records: **why** the system is the way it is. One short fi
 | [ADR-0158](ADR-0158-a-refusal-that-carries-the-answer-is-guidance-and-is-not-counted-as-a-tool-failure.md) | A refusal that carries the answer is guidance and is not counted as a tool failure | proposed 2026-12-21 | 2026-12-21 |
 | [ADR-0152](ADR-0152-scripted-sources-run-as-jailed-children-and-draw-nothing.md) | A scripted source is a short-lived jailed child that transforms JSON and draws nothing | proposed 2026-12-18 | 2026-12-18 |
 | [ADR-0147](ADR-0147-a-dashboard-card-reads-a-sources-whole-answer-and-panels-are-made-on-the-panels-page.md) | A dashboard card reads a source's whole answer, and panels are made on the Panels page | accepted | 2026-12-16 |
-| [ADR-0144](ADR-0144-a-board-is-sections-of-columns-of-cards.md) | A board is sections of columns of cards | proposed | 2026-12-15 |
+| [ADR-0144](ADR-0144-a-board-is-sections-of-columns-of-cards.md) | A board is sections of columns of cards | superseded | 2026-12-15 |
 | [ADR-0143](ADR-0143-a-standing-goal-is-a-follow-up-that-reschedules-itself-reports-through-one-tool-and-is-applied-by-the-service-never-the-model.md) | A standing goal is a follow-up that reschedules itself, reports through one tool, and is applied by the service, never the model | accepted | 2026-12-13 |
 | [ADR-0142](ADR-0142-telegram-channels-would-be-read-from-their-public-page-and-a-2d-scene-is-a-top-down-view-not-a-second-renderer.md) | Telegram channels would be read from their public page, and a 2D scene is a top-down view, not a second renderer | accepted | 2026-12-12 | autonomy, admin-ui |
 | [ADR-0138](ADR-0138-the-usage-ledger-extends-the-model-call-counts-instead-of-adding-a-sqlite-store.md) | The usage ledger extends the model call counts instead of adding a SQLite store |

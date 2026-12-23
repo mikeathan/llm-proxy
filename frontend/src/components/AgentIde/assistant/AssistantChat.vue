@@ -56,6 +56,7 @@ import { useWorkspaceProfile } from "../../../composables/assistant/useWorkspace
 import { defaultProfile, profileOptions } from "../../../utils/assistant/profileChoice";
 import RunSettings from "./RunSettings.vue";
 import BaseButton from "../../common/buttons/BaseButton.vue";
+import HostStats from "../../layout/HostStats.vue";
 import { useConfirm } from "../../../composables/ui/useConfirm";
 import { usePinnedSessions } from "../../../composables/assistant/usePinnedSessions";
 import type { StatusState } from "../../../types/ui";
@@ -580,6 +581,8 @@ const listEvents = {
             </span>
           </div>
           <span v-if="!inSidebar" class="flex flex-none items-center">
+            <!-- A phone's chat has no strip above it, so the machine's figures open from here. -->
+            <HostStats v-if="isMobile && variant !== 'panel'" always />
             <BaseButton v-if="!isFreshConversation" data-test="header-new" variant="ghost" size="lg" icon="edit" icon-only label="New chat" @click="handleNewChat" />
             <span v-else-if="variant !== 'panel'" class="w-9 max-sm:w-11" aria-hidden="true"></span>
             <!-- Only the ask panel closes: the Assistant page is left through the menu. -->
@@ -801,8 +804,12 @@ const listEvents = {
 
 /* ── Chat area ── */
 .chat-area {
-  /* One reading column for the conversation, its cards and the message box (46rem), centred; at least 1rem on each side. */
-  --chat-gutter: max(1rem, calc((100% - 46rem) / 2));
+  /* One column for the conversation, its cards and the message box, centred. It takes the width of the page up to 80rem, so tables, code, drawings and
+     cards have room; running text inside it stops at --chat-measure, where a line is still easy to follow. */
+  --chat-width: 80rem;
+  --chat-measure: 62rem;
+  --chat-side: 1rem;
+  --chat-gutter: max(var(--chat-side), calc((100% - var(--chat-width)) / 2));
   @apply flex-1 flex flex-col bg-canvas relative min-w-0;
 }
 .chat-column {
@@ -813,7 +820,11 @@ const listEvents = {
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
 }
 
-/* A new chat on a roomy screen: the heading, the message box and the examples sit together in the middle. */
+@media (min-width: 1024px) {
+  .chat-area { --chat-side: 2.5rem; }
+}
+/* A new chat on a roomy screen: the heading, the message box and the examples sit together in the middle, in a narrow column. */
+.chat-area.is-home { --chat-width: 46rem; }
 .chat-area.is-home { @apply justify-center gap-3 pb-[8vh]; }
 .chat-area.is-home :deep(.message-container) { @apply flex-none overflow-visible py-0; }
 .chat-area.is-home .chat-composer { @apply pb-1; }
@@ -821,7 +832,7 @@ const listEvents = {
 .chat-area.is-home > .chat-header { @apply absolute inset-x-0 top-0; }
 
 .chat-header {
-  @apply flex h-14 flex-none items-center justify-between gap-2 bg-canvas px-1.5 z-10;
+  @apply flex h-14 flex-none items-center justify-between gap-2 bg-canvas px-1.5 z-20;
 }
 /* In the app's header strip: the strip is the bar. */
 .chat-header--strip {

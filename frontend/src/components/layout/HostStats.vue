@@ -22,7 +22,12 @@ import StopRunningModelButton from "../models/StopRunningModelButton.vue"
 // reads it, so the strip costs a few text nodes per poll. Below `md` only the
 // throughput stays in the strip; the panel becomes a bottom sheet.
 
-defineProps<{ /** Only the throughput, below 1600 px: a workspace page has its links beside it. */ compact?: boolean }>()
+defineProps<{
+  /** Only the throughput, below 1600 px: a workspace page has its links beside it. */
+  compact?: boolean
+  /** On a phone, the CPU load stays in sight when nothing is generating, so the panel can always be opened (the chat's own bar, which has no strip above it). */
+  always?: boolean
+}>()
 
 const NO_VALUE = "Not reported"
 const LEVEL_CLASS: Record<LoadLevel, string> = {
@@ -67,8 +72,8 @@ const running = computed(() => {
 </script>
 
 <template>
-  <!-- A phone shows only the token rate, and only while a model is generating: an idle "0.0 t/s" is noise there. -->
-  <div v-if="host" ref="root" :class="['relative flex-none', { 'max-md:hidden': host.tokensPerSecond <= 0 }]">
+  <!-- A phone shows only the token rate, and only while a model is generating: an idle "0.0 t/s" is noise there. With `always` it shows the CPU load then. -->
+  <div v-if="host" ref="root" :class="['relative flex-none', { 'max-md:hidden': !always && host.tokensPerSecond <= 0 }]">
     <button
       type="button"
       :aria-expanded="open"
@@ -77,7 +82,7 @@ const running = computed(() => {
       class="relative flex h-[30px] max-sm:before:absolute max-sm:before:-inset-2 items-center gap-3 whitespace-nowrap rounded-[var(--radius-md)] border border-hairline bg-surface-raised px-2.5 font-mono text-[length:var(--text-small)] transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
       @click="open = !open"
     >
-      <span data-figure="cpu" :data-level="loadLevel(host.cpuPercent)" :class="['flex items-baseline gap-1.5 max-md:hidden', { 'max-[1600px]:hidden': compact }]">
+      <span data-figure="cpu" :data-level="loadLevel(host.cpuPercent)" :class="['flex items-baseline gap-1.5', { 'max-md:hidden': !always || host.tokensPerSecond > 0, 'max-[1600px]:hidden': compact }]">
         <MicroLabel>CPU</MicroLabel>
         <span :class="['tabular-nums', LEVEL_CLASS[loadLevel(host.cpuPercent)]]">{{ formatPercent(host.cpuPercent) }}</span>
       </span>
@@ -89,7 +94,7 @@ const running = computed(() => {
         <MicroLabel>GPU</MicroLabel>
         <span :class="['tabular-nums', LEVEL_CLASS[loadLevel(host.gpu.corePercent)]]">{{ formatPercent(host.gpu.corePercent) }}</span>
       </span>
-      <span data-figure="tps" :class="['flex items-baseline gap-1', compact ? 'min-[1600px]:border-l min-[1600px]:border-hairline min-[1600px]:pl-3' : 'md:border-l md:border-hairline md:pl-3']">
+      <span data-figure="tps" :class="['flex items-baseline gap-1', always && host.tokensPerSecond <= 0 ? 'max-md:hidden' : '', compact ? 'min-[1600px]:border-l min-[1600px]:border-hairline min-[1600px]:pl-3' : 'md:border-l md:border-hairline md:pl-3']">
         <span class="tabular-nums text-primary">{{ formatTokenRate(host.tokensPerSecond) }}</span>
         <MicroLabel>t/s</MicroLabel>
       </span>

@@ -52,7 +52,7 @@ watch(visible, (v) => { if (v) void load() }, { immediate: true })
   <div data-test="canvas-card" class="min-w-0">
     <LoadingState v-if="loading" :label="CANVAS_DRAWING" />
     <p v-else-if="problem" role="alert" class="m-0 text-muted">{{ problem }}</p>
-    <img v-else-if="canvas.kind === 'image'" :src="imageUrl" :alt="canvas.title" class="block max-h-[28rem] w-full object-contain" data-test="canvas-image" @error="problem = CANVAS_FILE_GONE" />
+    <img v-else-if="canvas.kind === 'image'" :src="imageUrl" :alt="canvas.title" class="block max-h-[var(--card-room,28rem)] w-full object-contain" data-test="canvas-image" @error="problem = CANVAS_FILE_GONE" />
     <CanvasView v-else :kind="canvas.kind" :source="source" variant="card" />
   </div>
 </template>

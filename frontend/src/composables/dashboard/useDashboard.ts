@@ -1,14 +1,17 @@
-import { computed, ref, toRaw, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, ref, toRaw, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
 import { DashboardService } from '../../services/dashboard/dashboardService'
 import { useToast } from '../useToast'
 import { usePersistedState } from '../ui/usePersistedState'
-import { addBoard, addCard, visibleLayout, arrangeLayout, arrangementOf, editBoard, resetToShipped, setSpacing as spacingOf, settleLayout, boardsToOffer, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, putBack, removeCardEverywhere, renameBoard, spotsOf, resizeCard, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
-import * as sections from '../../domain/dashboardSections'
+import { addBoard, addCard, visibleLayout, arrangementOf, editBoard, resetToShipped, setSpacing as spacingOf, settleLayout, boardsToOffer, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, putBack, removeCardEverywhere, renameBoard, spotsOf, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
+import * as grid from '../../domain/dashboardGrid'
 import { HOME_BOARD_ID, LAYOUT_LOAD_FAILED, LAYOUT_SAVE_FAILED } from '../../constants/dashboard'
 import { errorMessage } from '../../utils/errors'
-import type { DashboardBoard, DashboardBoardTemplate, DashboardCardDef, DashboardCols, DashboardLayout, DashboardPlacement, DashboardRows, DashboardSpacing } from '../../types/dashboard'
+import type { DashboardBoard, DashboardBoardTemplate, DashboardCardDef, DashboardLayout, DashboardPlacement, DashboardSpacing } from '../../types/dashboard'
 
 const STORAGE_VERSION = 1
+const MAX_UNDO = 30
+const readTabs = (d: unknown): Record<string, string> | null =>
+  d && typeof d === 'object' && !Array.isArray(d) ? Object.fromEntries(Object.entries(d).filter((e): e is [string, string] => typeof e[1] === 'string')) : null
 
 /**
  * The dashboard's state: the layout the server keeps for the owner, the board that is open in this browser, and the edits.
@@ -32,11 +35,23 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
   const board = computed<DashboardBoard | null>(() => boards.value.find((b) => b.id === activeId.value) ?? boards.value.find((b) => b.id === HOME_BOARD_ID) ?? null)
   const offeredBoards = computed<DashboardBoardTemplate[]>(() => boardsToOffer({ boards: boards.value }, enabledStacks.value))
 
-  /** How the open board is arranged: as shipped, one column choice in every section, or custom. Read from the stored board, because the board on
+  // The tab open on each board, remembered in this browser; none (or one that is gone) shows every tab, one under the other.
+  const openTabs = usePersistedState<Record<string, string>>('dashboard-tabs', { version: STORAGE_VERSION, parse: readTabs, fallback: {} })
+  const tab = computed<string | null>(() => {
+    const id = board.value && openTabs.value[board.value.id]
+    return id && board.value?.sections?.some((s) => s.id === id) ? id : null
+  })
+  function openTab(id: string | null): void {
+    if (!board.value) return
+    const { [board.value.id]: _was, ...rest } = openTabs.value
+    openTabs.value = id ? { ...rest, [board.value.id]: id } : rest
+  }
+
+  /** How the open tab (or the whole board) is arranged: as shipped, one of the choices, or custom. Read from the stored board, because the board on
    * screen leaves out the cards of a stack that is off, and would never match the shipped one. */
   const arrangement = computed(() => {
     const stored = layout.value?.boards.find((b) => b.id === board.value?.id)
-    return stored ? arrangementOf(stored) : 'custom'
+    return stored ? arrangementOf(stored, tab.value) : 'custom'
   })
 
   async function load(): Promise<void> {
@@ -46,6 +61,7 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
       const shown = reconcile({ boards: stored.boards ?? [] }, knownCards)
       layout.value = shown
       confirmed = shown
+      past.value = []
       error.value = ''
     } catch (err) {
       error.value = errorMessage(err, LAYOUT_LOAD_FAILED)
@@ -56,8 +72,20 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     }
   }
 
-  function change(edited: DashboardLayout): void {
+  // What the layout was before each edit made while editing, so a slip is one press to take back. Leaving Edit, or reading the layout again, forgets it.
+  const past = ref<DashboardLayout[]>([])
+  const canUndo = computed(() => past.value.length > 0)
+  watch(arrange, () => (past.value = []))
+  function undo(): void {
+    const last = past.value[past.value.length - 1]
+    if (!last) return
+    past.value = past.value.slice(0, -1)
+    change(last, false)
+  }
+
+  function change(edited: DashboardLayout, remember = true): void {
     if (!layout.value || toRaw(edited) === toRaw(layout.value)) return
+    if (remember && arrange.value) past.value = [...past.value, toRaw(layout.value)].slice(-MAX_UNDO)
     // A card added, pinned or put back arrives without a place: every board with sections is settled before it shows or is saved.
     const next = settleLayout(edited)
     layout.value = next
@@ -78,16 +106,16 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     if (layout.value && current) change(apply(layout.value, current.id))
   }
 
-  const resize = (cardId: string, size: { cols?: DashboardCols; rows?: DashboardRows }) => edit((l, b) => resizeCard(l, b, cardId, size))
-  /** Puts a card in a column of a section: before `beforeId` when that card is in it, else at the end. */
-  const moveTo = (cardId: string, sectionId: string, column: number, beforeId: string | null) => edit((l, b) => editBoard(l, b, (x) => sections.moveCardTo(x, cardId, sectionId, column, beforeId)))
-  /** One place earlier or later in the card's own column. */
-  const moveWithin = (cardId: string, delta: -1 | 1) => edit((l, b) => editBoard(l, b, (x) => sections.moveWithin(x, cardId, delta)))
-  const addSection = () => edit((l, b) => editBoard(l, b, sections.addSection))
-  const renameSection = (id: string, name: string) => edit((l, b) => editBoard(l, b, (x) => sections.renameSection(x, id, name)))
-  const removeSection = (id: string) => edit((l, b) => editBoard(l, b, (x) => sections.removeSection(x, id)))
-  const moveSection = (id: string, delta: -1 | 1) => edit((l, b) => editBoard(l, b, (x) => sections.moveSection(x, id, delta)))
-  const setColumns = (id: string, widths: readonly number[]) => edit((l, b) => editBoard(l, b, (x) => sections.setColumns(x, id, widths)))
+  /** Applies one edit of the grid (domain/dashboardGrid) to the open board as it is stored, so the cards of a stack that is off are kept. */
+  const editOpen = (apply: (b: DashboardBoard) => DashboardBoard) => edit((l, b) => editBoard(l, b, apply))
+  /** Adds a tab and opens it. */
+  function addTab(): void {
+    const stored = layout.value?.boards.find((b) => b.id === board.value?.id)
+    if (!stored) return
+    const id = grid.freshSectionId(stored)
+    editOpen(grid.addSection)
+    if (board.value?.sections?.some((s) => s.id === id)) openTab(id)
+  }
   /** Takes a card off the open board. Returns what puts it back where it was (an Undo). */
   function remove(cardId: string): () => void {
     const boardId = board.value?.id
@@ -110,11 +138,13 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     if (!layout.value || cardIds.length === 0) return
     change(cardIds.reduce((l, id) => removeCardEverywhere(l, id), layout.value))
   }
-  const add = (card: DashboardPlacement) => edit((l, b) => addCard(l, b, card))
+  const add = (card: DashboardPlacement) => edit((l, b) => addCard(l, b, card, tab.value ?? undefined))
   const pin = (cardId: string) => layout.value && change(pinToHome(layout.value, cardId))
   const pinned = (cardId: string): boolean => (layout.value ? isOnBoard(layout.value, HOME_BOARD_ID, cardId) : false)
-  /** Arranges the open board in one choice of the edit bar (rows of columns); every card keeps its height and order, and the cards are dealt out evenly. */
-  const arrangeBoard = (rows: readonly (readonly number[])[]) => edit((l, b) => arrangeLayout(l, b, rows))
+  /** Arranges the open tab (or every tab) in one choice of the edit bar; every card keeps its height and order. */
+  const arrangeBoard = (rows: readonly (readonly number[])[]) => editOpen((b) => grid.arrangeBoard(b, rows, tab.value))
+  /** Closes the gaps between the cards of the open tab (or every tab), keeping their sizes. */
+  const tidy = () => editOpen((b) => grid.tidyBoard(b, tab.value))
   const setSpacing = (spacing: DashboardSpacing) => edit((l, b) => spacingOf(l, b, spacing))
   /** Puts the open board back to how it shipped. A board that did not ship has no shipped arrangement, so nothing changes. */
   const resetBoard = () => edit((l, b) => resetToShipped(l, b))
@@ -152,5 +182,11 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     }
   }
 
-  return { layout, boards, board, arrangement, offeredBoards, loading, error, arrange, arrangeBoard, activeId, load, open, resize, moveTo, moveWithin, addSection, renameSection, removeSection, moveSection, setColumns, remove, removeEverywhere, removeAllEverywhere, add, pin, pinned, setSpacing, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
+  /** Opens the tab a card is on, when another tab is open. */
+  function showCard(cardId: string): void {
+    const at = board.value?.cards.find((c) => c.id === cardId)?.section
+    if (tab.value && at && at !== tab.value) openTab(at)
+  }
+
+  return { layout, boards, board, arrangement, offeredBoards, loading, error, arrange, arrangeBoard, tidy, activeId, tab, openTab, addTab, showCard, load, open, editOpen, undo, canUndo, remove, removeEverywhere, removeAllEverywhere, add, pin, pinned, setSpacing, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
 }

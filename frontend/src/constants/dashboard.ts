@@ -1,4 +1,4 @@
-import type { BoardHintKey, DashboardArrangement, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardColumnChoice, DashboardCols, DashboardRows, DashboardSource, DashboardSpacing } from '../types/dashboard'
+import type { BoardHintKey, DashboardArrangement, DashboardBoardTemplate, DashboardGroup, DashboardCardSize, DashboardPanelActions, DashboardColumnChoice, DashboardCols, DashboardSource, DashboardSpacing } from '../types/dashboard'
 
 // The dashboard's words and shipped layouts. The limits match core/dashboard on the server, which refuses more.
 
@@ -34,14 +34,6 @@ export const MAX_CARDS_PER_BOARD = 40
 export const MAX_BOARD_NAME = 40
 export const NEW_BOARD_NAME = 'New board'
 
-// The heights a card's − and + step through, shortest first: the order here is the order of the steps, not the stored numbers.
-export const ROWS_OPTIONS: readonly { rows: DashboardRows; label: string; name: string }[] = [
-  { rows: -1, label: 'Compact', name: 'Compact, its content scrolls' },
-  { rows: 1, label: 'Normal', name: 'One row tall' },
-  { rows: 2, label: 'Tall', name: 'Two rows tall' },
-  { rows: 3, label: 'Extra tall', name: 'Three rows tall' },
-]
-
 export const SOURCE_LABELS: Record<DashboardSource, string> = {
   host: 'LLM and host',
   assistant: 'Assistant',
@@ -71,14 +63,33 @@ export const SOURCE_ORDER: readonly DashboardSource[] = ['host', 'assistant', 'a
 
 export const PINNED_COLS: DashboardCols = 4
 
-// A board is sections of columns of cards (plan dashboard-cards-redesign P4). Widths are grid columns of twelve.
+// A board is a grid of twelve columns (ADR-0169). The widths and heights a card may have match core/dashboard on the server.
 export const GRID_WIDTH = 12
-export const MIN_COLUMN_WIDTH = 3
-export const MAX_COLUMNS = 4
+export const MIN_CARD_WIDTH = 2
+export const MIN_CARD_HEIGHT = 2
+export const MAX_CARD_HEIGHT = 24
+/** The height of one grid row in pixels, without the gap under it. */
+export const GRID_ROW_PX = 56
+/** The height counted for a card that fits its content, before it is measured. */
+export const DEFAULT_CARD_HEIGHT = 5
+/** The height a card saved as Compact, before the grid, now has. */
+export const COMPACT_HEIGHT = 4
+/** A card that fits its content also takes up a gap under it no larger than this, so cards side by side end level. */
+export const MAX_STRETCH_PX = 160
+/** The widths − and + step through. The corner of a card sets any width between. */
+export const CARD_WIDTHS: readonly number[] = [2, 3, 4, 6, 8, 12]
+/** A phone and a tablet have two tracks; a card up to this wide on the grid takes one of them. */
+export const NARROW_TRACKS = 2
+export const PHONE_HALF_UP_TO = 3
+export const MEDIUM_HALF_UP_TO = 6
+/** The board's own width from which it is the grid of twelve, and below which it is a phone's. */
+export const WIDE_BOARD_FROM_PX = 860
+export const PHONE_BOARD_BELOW_PX = 560
 export const MAX_SECTIONS = 8
-/** The id of the one section a board saved without sections is read as. */
+/** The id of the one tab a board saved without any is read as. */
 export const MAIN_SECTION_ID = 'main'
-export const SECTION_FALLBACK_NAME = (n: number) => `Section ${n}`
+/** What a tab with no name is called. */
+export const UNNAMED_TAB = (index: number) => (index === 0 ? 'Main' : `Tab ${index + 1}`)
 export const COLUMN_CHOICES: readonly DashboardColumnChoice[] = [
   { id: 'one', label: 'One column', widths: [12] },
   { id: 'two', label: 'Two columns', widths: [6, 6] },
@@ -136,30 +147,43 @@ export const CARD_EDIT_LABEL = (title: string): string => `Edit ${title}`
 export const CARD_EDIT_DONE = 'Done'
 export const CARD_OPEN_LABEL = (title: string): string => `Open ${title}: control and settings`
 export const CARD_GRIP_LABEL = (title: string): string => `Move ${title}: drag it, or use the arrow keys`
-export const CARD_SHORTER = (title: string): string => `Make ${title} shorter`
-export const CARD_TALLER = (title: string): string => `Make ${title} taller`
-export const CARD_HEIGHT_NOW = (title: string, height: string): string => `Height of ${title}: ${height}`
+export const CARD_SMALLER = (title: string): string => `Make ${title} smaller`
+export const CARD_LARGER = (title: string): string => `Make ${title} larger`
+export const CARD_CORNER_LABEL = (title: string): string => `Size of ${title}: drag the corner, or use the arrow keys`
+export const CARD_MORE_LABEL = (title: string): string => `More for ${title}`
+export const CARD_FIT = 'Fit height to its content'
+export const CARD_HALF = 'Half width'
+export const CARD_FULL = 'Full width'
+export const CARD_MOVE_TO = (tab: string): string => `Move to ${tab}`
+/** A card's width as a share of the board, said the way people do. */
+export const CARD_WIDTH_WORDS: Readonly<Record<number, string>> = { 2: '1/6', 3: '1/4', 4: '1/3', 6: '1/2', 8: '2/3', 9: '3/4', 10: '5/6', 12: 'Full' }
+export const cardWidthWord = (cols: number): string => CARD_WIDTH_WORDS[cols] ?? `${cols}/12`
 export const CARD_REMOVED = (title: string): string => `${title} was taken off this board`
 /** The one line under the edit bar that says how a card is moved and sized. */
-export const EDIT_HINT = 'Drag a card by its grip to move it (or focus the grip and use the arrow keys); − and + change its height.'
+export const EDIT_HINT = 'Drag a card by its grip to move it, or onto a tab. Drag its corner, or press − and +, to size it.'
+export const EDIT_HINT_NARROW = 'Drag a card by its grip to move it, or onto a tab.'
 // The edit bar: the whole board arranged in one choice of columns or rows (ARRANGEMENTS), and the room between the cards.
 export const ARRANGE_BOARD_LABEL = 'Layout'
 export const ARRANGE_SHIPPED = 'As shipped'
-export const ARRANGE_CHOICE_LABEL = (label: string, rows: readonly (readonly number[])[]): string => `${label}, for the whole board (${rows.map((r) => r.join(' / ')).join(', then ')})`
+export const ARRANGE_CHOICE_LABEL = (label: string, rows: readonly (readonly number[])[]): string => `${label} (${rows.map((r) => r.join(' / ')).join(', then ')})`
 export const SPACING_LABEL = 'Spacing'
 export const SPACING_OPTIONS: readonly { value: DashboardSpacing; label: string }[] = [
   { value: 'tight', label: 'Tight' },
   { value: 'normal', label: 'Normal' },
   { value: 'roomy', label: 'Roomy' },
 ]
-/** The gap between cards (and between sections) for each spacing. */
-export const SPACING_GAP: Readonly<Record<DashboardSpacing, string>> = { tight: '0.5rem', normal: '1rem', roomy: '1.75rem' }
-export const ADD_SECTION_LABEL = 'Add section'
-export const REMOVE_SECTION_LABEL = 'Remove section'
-export const MOVE_PICKER_HINT = 'Tap a column to put the card at the end of it. Drag the grip on a card to put it between others.'
-export const MOVE_PICKER_HERE = 'Here'
-export const MOVE_PICKER_EMPTY = 'Empty'
-export const EMPTY_COLUMN_LABEL = 'Empty column'
+/** The gap between cards for each spacing, in pixels. */
+export const SPACING_GAP: Readonly<Record<DashboardSpacing, number>> = { tight: 8, normal: 16, roomy: 28 }
+export const TIDY_LABEL = 'Tidy up'
+export const TIDY_HINT = 'Close the gaps between cards, keeping their sizes'
+export const UNDO_LABEL = 'Undo'
+export const TABS_LABEL = (board: string): string => `Tabs of ${board}`
+export const ALL_TAB_LABEL = 'All'
+export const ADD_TAB_LABEL = 'Add tab'
+export const TAB_NAME_LABEL = 'Name of this tab'
+export const TAB_OPTIONS_LABEL = (name: string): string => `Options for the tab ${name}`
+export const EMPTY_TAB = 'Nothing on this tab yet.'
+export const EMPTY_TAB_EDIT = 'Nothing on this tab yet. Press Add card, or drag a card onto the tab.'
 export const REMOVE_BOARD_LABEL = 'Remove board'
 export const RENAME_BOARD_LABEL = 'Rename board'
 export const EMPTY_BOARD_TITLE = 'This board is empty'
@@ -216,7 +240,7 @@ export const BOARD_TEMPLATES: readonly DashboardBoardTemplate[] = [
       { id: 'radio-devices', cols: 12, rows: 1 },
       { id: 'radio-sensors', cols: 6, rows: 1 },
       { id: 'radio-manage', cols: 6, rows: 1 },
-      { id: 'radio-networks', cols: 6, rows: 1 },
+      { id: 'radio-networks', cols: 12, rows: 1 },
       { id: 'radio-findings', cols: 12, rows: 1 },
     ],
   },

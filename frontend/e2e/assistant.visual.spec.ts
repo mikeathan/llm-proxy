@@ -121,13 +121,14 @@ test('the + menu holds the list of what it can do, commands and memory review', 
   await lookAt(page, info, 'assistant-phone-more')
 })
 
-test('the conversation is one readable column in the middle of a desktop, over a message box as wide', async ({ page }, info) => {
+test('the conversation uses the width of a desktop, centred over a message box as wide, and prose keeps a readable line', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'desktop layout')
   await open(page)
   const pane = (await scroller(page).boundingBox())!
   const answer = (await page.locator('.turn-answer').first().boundingBox())!
-  expect(Math.round(answer.width)).toBeLessThanOrEqual(736)
-  expect(answer.width).toBeGreaterThan(640)
+  // The owner's report (2026-12-23): a 46 rem column left half the screen empty. It takes the room there is, up to 80 rem.
+  expect(Math.round(answer.width)).toBeLessThanOrEqual(1280)
+  expect(answer.width).toBeGreaterThan(Math.min(pane.width, 1280) * 0.85)
   expect(Math.abs(answer.x + answer.width / 2 - (pane.x + pane.width / 2))).toBeLessThan(12)
   const composer = (await page.locator('[data-test="composer-actions"]').boundingBox())!
   expect(Math.abs(composer.x + composer.width / 2 - (answer.x + answer.width / 2))).toBeLessThan(12)
@@ -164,7 +165,6 @@ test('deleting every chat also takes the open one off the page', async ({ page }
   await withChats(page)
   await expect(page.locator('[data-test="run-failure"]')).toBeVisible()
   if (info.project.name === 'mobile') await page.getByRole('button', { name: /^Show conversations/ }).click()
-  await page.locator('[data-test="sessions-menu"]').click()
   await page.locator('[data-test="sessions-clear"]').click()
   await page.getByRole('alertdialog').getByRole('button').last().click()
   await expect(page.locator('[data-test="run-failure"]')).toHaveCount(0)

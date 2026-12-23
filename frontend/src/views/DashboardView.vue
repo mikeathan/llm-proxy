@@ -125,6 +125,8 @@ watch(canvasPinCount, () => void d.load())
 function openFromAddress() {
   const id = route.query.board
   if (typeof id === "string") d.open(id)
+  // A link to one card opens the tab it is on.
+  if (wantedCard.value) d.showCard(wantedCard.value.id)
 }
 </script>
 
@@ -177,7 +179,10 @@ function openFromAddress() {
         :board-name="d.board.value.name"
         :offered="d.offeredBoards.value"
         :at-limit="d.boards.value.length >= MAX_BOARDS"
+        :can-undo="d.canUndo.value"
         @arrange="d.arrangeBoard"
+        @tidy="d.tidy"
+        @undo="d.undo"
         @shipped="d.resetBoard"
         @spacing="d.setSpacing"
         @add-board="d.addBoardFrom"
@@ -197,14 +202,10 @@ function openFromAddress() {
         :defs="defs"
         :arrange="d.arrange.value"
         :pinned="d.pinned"
-        @resize="d.resize"
-        @move-to="d.moveTo"
-        @move-within="d.moveWithin"
-        @add-section="d.addSection"
-        @rename-section="d.renameSection"
-        @remove-section="d.removeSection"
-        @move-section="d.moveSection"
-        @set-columns="d.setColumns"
+        :tab="d.tab.value"
+        @edit="d.editOpen"
+        @open-tab="d.openTab"
+        @add-tab="d.addTab"
         @remove="removeCard"
         @pin="d.pin"
       />

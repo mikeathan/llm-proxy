@@ -6,8 +6,7 @@ import DashboardCardFrame from '../../../components/dashboard/DashboardCardFrame
 import Panel from '../../../components/common/layout/Panel.vue'
 import { useCardSize } from '../../../composables/dashboard/useCardSize'
 import { DASHBOARD_CARD_VISIBLE } from '../../../constants/dashboard'
-import { fakeMatchMedia } from '../../helpers/fakeMatchMedia'
-import type { DashboardCardDef, DashboardRows } from '../../../types/dashboard'
+import type { DashboardCardDef, DashboardPlacement, GridMode } from '../../../types/dashboard'
 
 const Probe = defineComponent({
   setup() {
@@ -35,18 +34,15 @@ class FakeObserver {
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }, { path: '/network', name: 'network', component: { template: '<div />' } }] })
 
 const AT_REST = { editing: false, solo: false, pinned: false, onHome: true }
-function show(props: Partial<{ editing: boolean; solo: boolean; pinned: boolean; onHome: boolean; rows: DashboardRows }> = {}) {
-  const { rows = 1, ...rest } = props
-  return mount(DashboardCardFrame, { props: { def, placement: { id: 'probe', cols: 4, rows }, ...AT_REST, ...rest }, global: { plugins: [router] } })
+type Shown = Partial<{ editing: boolean; solo: boolean; pinned: boolean; onHome: boolean; mode: GridMode; half: boolean; tabs: { id: string; name: string }[]; placement: Partial<DashboardPlacement> }>
+function show({ placement, ...rest }: Shown = {}) {
+  return mount(DashboardCardFrame, { props: { def, ...AT_REST, ...rest, placement: { id: 'probe', cols: 4, rows: 1, ...placement } }, attachTo: document.body, global: { plugins: [router] } })
 }
 
-let screen: ReturnType<typeof fakeMatchMedia>
 beforeEach(() => {
-  screen = fakeMatchMedia(1440)
   vi.stubGlobal('ResizeObserver', FakeObserver)
-  vi.stubGlobal('matchMedia', screen.matchMedia)
 })
-afterEach(() => { vi.unstubAllGlobals(); resize = undefined })
+afterEach(() => { vi.unstubAllGlobals(); resize = undefined; document.body.innerHTML = '' })
 
 describe('DashboardCardFrame', () => {
   it('tells what is inside whether the card is on screen, from one observer of its own', async () => {
@@ -96,15 +92,13 @@ describe('DashboardCardFrame', () => {
     expect(w.get('[data-test="probe"]').text()).toContain('lg')
   })
 
-  it('shows a card on a phone its full detail whatever its width: it is a full-width block of its own', async () => {
-    screen.resize(390)
-    const w = show()
+  it('shows a full-width card on a phone its full detail; a half one goes by its width', async () => {
+    const w = show({ mode: 'phone' })
     resize!(326)
     await nextTick()
     expect(w.get('[data-test="probe"]').text()).toContain('lg')
-    screen.resize(1440)
-    await nextTick()
-    expect(w.get('[data-test="probe"]').text()).toContain('sm') // back on a wide screen the measured width decides
+    await w.setProps({ half: true })
+    expect(w.get('[data-test="probe"]').text()).toContain('sm')
   })
 
   it('holds its actions in the header while it is edited, in place of the link, the chip and the pencil', async () => {
@@ -130,39 +124,58 @@ describe('DashboardCardFrame', () => {
     expect(w.emitted('grip-key')).toEqual([['up'], ['down'], ['left'], ['right']])
   })
 
-  it('steps its height through Compact, Normal, Tall and Extra tall with − and +, each off at its end', async () => {
-    const compact = show({ editing: true, rows: -1 })
-    expect(compact.get('[data-test="card-height"]').text()).toBe('Compact')
-    expect(compact.get('[data-test="card-shorter"]').attributes('disabled')).toBeDefined()
-    await compact.get('[data-test="card-taller"]').trigger('click')
-    expect(compact.emitted('resize')).toEqual([[1]])
-    const normal = show({ editing: true })
-    expect(normal.get('[data-test="card-height"]').text()).toBe('Normal')
-    await normal.get('[data-test="card-shorter"]').trigger('click')
-    await normal.get('[data-test="card-taller"]').trigger('click')
-    expect(normal.emitted('resize')).toEqual([[-1], [2]])
-    const tall = show({ editing: true, rows: 2 })
-    await tall.get('[data-test="card-taller"]').trigger('click')
-    expect(tall.emitted('resize')).toEqual([[3]])
-    const extra = show({ editing: true, rows: 3 })
-    expect(extra.get('[data-test="card-height"]').text()).toBe('Extra tall')
-    expect(extra.get('[data-test="card-taller"]').attributes('disabled')).toBeDefined()
-    await extra.get('[data-test="card-shorter"]').trigger('click')
-    expect(extra.emitted('resize')).toEqual([[2]])
+  it('scales with − and +, each off at its end, and says how wide it is', async () => {
+    const w = show({ editing: true })
+    expect(w.get('[data-test="card-width"]').text()).toBe('1/3')
+    await w.get('[data-test="card-smaller"]').trigger('click')
+    await w.get('[data-test="card-larger"]').trigger('click')
+    expect(w.emitted('scale')).toEqual([[-1], [1]])
+    expect(show({ editing: true, placement: { cols: 2 } }).get('[data-test="card-smaller"]').attributes('disabled')).toBeDefined()
+    expect(show({ editing: true, placement: { cols: 12 } }).get('[data-test="card-larger"]').attributes('disabled')).toBeDefined()
   })
 
-  it('caps a compact card\'s body (it scrolls), not its header', () => {
-    expect(show({ rows: -1 }).get('[data-test="card-body"]').classes()).toContain('dash-card-body--compact')
-    expect(show().get('[data-test="card-body"]').classes()).not.toContain('dash-card-body--compact')
+  it('sizes by its corner, with the pointer and the arrow keys', async () => {
+    const w = show({ editing: true })
+    const corner = w.get('[data-test="card-corner"]')
+    await corner.trigger('pointerdown')
+    await corner.trigger('keydown', { key: 'ArrowRight' })
+    expect(w.emitted('corner')).toHaveLength(1)
+    expect(w.emitted('corner-key')).toEqual([['right']])
   })
 
-  it('offers Pin to Home on another board, and Done and Esc when it is edited on its own', async () => {
-    const w = show({ editing: true, solo: true, onHome: false })
-    await w.get('[data-test="card-pin"]').trigger('click')
+  it('on a narrow screen switches between half and full width instead, and has no corner', async () => {
+    const w = show({ editing: true, mode: 'phone' })
+    for (const id of ['card-smaller', 'card-larger', 'card-corner']) expect(w.find(`[data-test="${id}"]`).exists()).toBe(false)
+    await w.get('[data-test="card-narrow"]').trigger('click')
+    await w.setProps({ half: true })
+    await w.get('[data-test="card-narrow"]').trigger('click')
+    expect(w.emitted('narrow')).toEqual([['half'], ['full']])
+  })
+
+  it('scrolls its body, not its header, only when it was given a height on the wide grid', () => {
+    const scrolls = (s: Shown) => show(s).get('[data-test="card-body"]').element.parentElement!.classList.contains('overflow-y-auto')
+    expect(scrolls({ placement: { h: 4 } })).toBe(true)
+    expect(scrolls({})).toBe(false)
+    expect(scrolls({ placement: { h: 4 }, mode: 'phone' })).toBe(false)
+  })
+
+  it('keeps what is done less often in its menu: fit to content, pin to Home, another tab', async () => {
+    const w = show({ editing: true, onHome: false, placement: { h: 4 }, tabs: [{ id: 't2', name: 'Radio' }] })
+    for (const item of ['card-fit', 'card-pin', 'card-move-to']) {
+      await w.get('[data-test="card-more"]').trigger('click')
+      await nextTick()
+      ;(document.querySelector(`[data-test="${item}"]`) as HTMLElement).click()
+      await nextTick()
+    }
+    expect(w.emitted('fit')).toHaveLength(1)
     expect(w.emitted('pin')).toHaveLength(1)
+    expect(w.emitted('move-to')).toEqual([['t2']])
+  })
+
+  it('ends on Done and Esc when it is edited on its own', async () => {
+    const w = show({ editing: true, solo: true })
     await w.get('[data-test="card-done"]').trigger('click')
     await w.get('section').trigger('keydown', { key: 'Escape' })
     expect(w.emitted('done')).toHaveLength(2)
-    expect(show({ editing: true, onHome: false, pinned: true }).get('[data-test="card-pin"]').attributes('disabled')).toBeDefined()
   })
 })

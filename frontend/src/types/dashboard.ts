@@ -5,8 +5,9 @@ import type { RouteLocationRaw } from 'vue-router'
 // The dashboard: boards (tabs) of cards. The server keeps the layout (which card, in what order, how large); what a card shows
 // is read by the card itself from its own stack. Cols is a width on a grid of twelve columns.
 
-export type DashboardCols = 3 | 4 | 6 | 8 | 12
-// A card's height step, as stored: 1 Normal, 2 Tall, 3 Extra tall, -1 Compact. Compact is not 0, so a missing value is never read as a height.
+/** A width in grid columns, 2 to 12. */
+export type DashboardCols = number
+// A card's height step on a board saved before the grid (ADR-0169): 1 Normal, 2 Tall, 3 Extra tall, -1 Compact. Compact is not 0, so a missing value is never read as a height.
 export type DashboardRows = -1 | 1 | 2 | 3
 
 /** Where a card's facts come from; shown as the chip in its header and used to group the catalogue. */
@@ -17,9 +18,14 @@ export interface DashboardPlacement {
   id: string
   cols: DashboardCols
   rows: DashboardRows
-  /** On a board with sections: the section and the column (from 0) the card sits in. Its order in the board's list is its order in the column. */
+  /** The tab the card is on. `column` is its column on a board saved before the grid. */
   section?: string
   column?: number
+  /** On a grid board: the column (from 0) it starts at, and its height in grid rows (none fits its content). */
+  x?: number
+  h?: number
+  /** Its width on a phone or tablet; none follows `cols`. */
+  narrow?: 'half' | 'full'
   /** Set on a pinned canvas card (an id starting "canvas-"): the workspace file it draws. */
   canvas?: DashboardCanvasRef
 }
@@ -33,7 +39,7 @@ export interface DashboardCanvasRef {
   path: string
 }
 
-/** A titled row of columns on the grid of twelve: 1 to 4 columns, each at least 3 wide, adding to 12. The name may be empty. */
+/** A tab of a board. The name may be empty. `columns` is one of twelve on a grid board; on a board saved before it, the widths of the section's columns. */
 export interface DashboardSection {
   id: string
   name: string
@@ -44,23 +50,12 @@ export interface DashboardBoard {
   id: string
   name: string
   cards: DashboardPlacement[]
-  /** A board is sections of columns of cards. A board saved without sections reads as one section. */
+  /** Its tabs. A board saved without any reads as one. */
   sections?: DashboardSection[]
+  /** True when each card has its own place and size (ADR-0169); a board without it is converted when it is read. */
+  grid?: boolean
   /** The room between its cards; left out for normal. */
   spacing?: Exclude<DashboardSpacing, 'normal'>
-}
-
-/** One section as the screen draws it: each column with its width and its cards (a card's index is its place in the board's list). */
-export interface DashboardSectionView {
-  section: DashboardSection
-  columns: { width: number; cards: { placement: DashboardPlacement; index: number }[] }[]
-}
-
-/** A place a card can be moved to (the Move to list, for the keyboard and the phone). */
-export interface DashboardDestination {
-  section: string
-  column: number
-  label: string
 }
 
 /** One choice of columns for a section. */
@@ -154,9 +149,6 @@ export type DashboardCardSize = 'xs' | 'sm' | 'lg'
 export type BoardHintKey = 'network' | 'radio' | 'agents' | 'newsroom' | 'models'
 
 /** The layout choices that re-flow the cards of one board. */
-/** An arrow key on an edited card's grip: up and down in its column, left and right to the column beside it. */
-export type GripKey = 'up' | 'down' | 'left' | 'right'
-
 /** The room between a board's cards; normal is stored as nothing. */
 export type DashboardSpacing = 'tight' | 'normal' | 'roomy'
 
@@ -170,22 +162,35 @@ export interface CardSpot {
 /** The result of pinning a canvas card to Home: the new layout, or why it was refused. */
 export type PinOutcome = { ok: true; layout: DashboardLayout } | { ok: false; reason: 'full' }
 
-/** Where a column and its cards sit on the screen, as measured while a card is dragged (the card being dragged is left out of `cards`). */
-export interface DropColumnRect {
-  section: string
-  column: number
-  left: number
-  right: number
-  top: number
-  bottom: number
-  cards: { id: string; top: number; bottom: number }[]
+/** An arrow key on an edited card's grip (it moves the card) or on its corner (it sizes it). */
+export type GridKey = 'up' | 'down' | 'left' | 'right'
+
+/** How much room the board has: the grid of twelve, or two tracks on a tablet and on a phone. */
+export type GridMode = 'wide' | 'medium' | 'phone'
+
+export interface GridView {
+  mode: GridMode
+  /** The room between cards, in pixels. */
+  gap: number
 }
 
-/** Where a dragged card would land: the column, and the card it goes before (null: the end of the column). */
-export interface DropTarget {
-  section: string
-  column: number
-  before: string | null
+/** Where a card is drawn: `x` and `cols` in tracks (twelve, or two on a narrow screen), the rest in pixels. */
+export interface CardRect {
+  x: number
+  cols: number
+  top: number
+  height: number
+}
+
+export interface GridLayout {
+  rects: Map<string, CardRect>
+  height: number
+}
+
+/** Where a moved card lands in a tab: its column, and the order of the tab's cards with it. */
+export interface CardSpotOnGrid {
+  x: number
+  order: string[]
 }
 
 /** One row of a drafted board: its heading (may be empty) and the saved panels it holds, side by side. */

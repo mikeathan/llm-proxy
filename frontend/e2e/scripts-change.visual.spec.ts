@@ -120,9 +120,12 @@ test('a replace that would blank a panel names it and offers Replace anyway', as
   const force = card.locator('[data-test="script-draft-force"]')
   await expect(force).toBeVisible()
   // The buttons that settle the warning must come clear of the message box under the card, on a phone too.
-  await force.scrollIntoViewIfNeeded()
-  const at = (await force.boundingBox())!
-  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.getAttribute('data-test'), [at.x + at.width / 2, at.y + at.height / 2])).toBe('script-draft-force')
+  // The chat scrolls to its end once it has connected, which moves the card for a moment, so this is read until it holds.
+  await expect(async () => {
+    await force.scrollIntoViewIfNeeded()
+    const at = (await force.boundingBox())!
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.getAttribute('data-test'), [at.x + at.width / 2, at.y + at.height / 2])).toBe('script-draft-force')
+  }).toPass({ timeout: 5_000 })
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'script-card-blank', true)
 })

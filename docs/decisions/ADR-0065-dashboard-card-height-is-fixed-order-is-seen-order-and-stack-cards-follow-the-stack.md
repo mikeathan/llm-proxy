@@ -54,3 +54,5 @@ they want small, never a default. Compact is stored as -1, not 0, because a card
 - **A drag library or a grid-layout package.** Rejected: ask-first, and arrows are the accessible path.
 - **Add moved cards to every saved board on load.** Rejected: it would change a layout the owner arranged.
 - **One device row for all four lists.** Rejected: it would drop facts or put controls on the dashboard (ADR-0064).
+
+**Amended 2026-12-23 ([ADR-0169](ADR-0169-a-board-is-a-grid-of-cards-with-tabs-inside-it.md)).** A card fits its content unless the owner gives it a height; a height given is exact and longer content scrolls inside the card. The rest stands.

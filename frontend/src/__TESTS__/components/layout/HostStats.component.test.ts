@@ -33,7 +33,7 @@ const FOOTPRINT = {
 }
 
 // The composable keeps module-level state, so each test gets a fresh module.
-async function mountStrip(sample: unknown = SAMPLE, state: unknown = { models: [], config: {}, next_port: 9000 }) {
+async function mountStrip(sample: unknown = SAMPLE, state: unknown = { models: [], config: {}, next_port: 9000 }, props: { always?: boolean } = {}) {
   vi.resetModules()
   fetchMetrics.mockReset()
   fetchState.mockReset()
@@ -45,7 +45,7 @@ async function mountStrip(sample: unknown = SAMPLE, state: unknown = { models: [
   const { default: HostStats } = await import('../../../components/layout/HostStats.vue')
   const router = createAppRouter(createMemoryHistory())
   await router.push('/workspaces/ws/assistant')
-  const w = mount(HostStats, { global: { plugins: [router], stubs: { Icon: true } }, attachTo: document.body })
+  const w = mount(HostStats, { props, global: { plugins: [router], stubs: { Icon: true } }, attachTo: document.body })
   await flushPromises()
   return w
 }
@@ -56,6 +56,19 @@ const panelOf = (w: VueWrapper) => w.find('#host-stats-panel')
 
 describe('HostStats (header strip)', () => {
   beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}))
+
+  // The owner's report (2026-12-23): the machine's figures could not be opened from the Assistant page. On a phone they sit in the chat's bar, idle or not.
+  it('with `always` stays on a phone while no model runs, showing the CPU load, and opens the panel', async () => {
+    const idle = { ...SAMPLE, llm_tokens_per_sec: 0 }
+    const boxOf = (v: VueWrapper) => [...stripOf(v).element.parentElement!.classList]
+    expect(boxOf(await mountStrip(idle))).toContain('max-md:hidden')
+    const w = await mountStrip(idle, undefined, { always: true })
+    expect(boxOf(w)).not.toContain('max-md:hidden')
+    expect(figure(w, 'cpu').classes()).not.toContain('max-md:hidden')
+    expect(figure(w, 'tps').classes()).toContain('max-md:hidden')
+    await stripOf(w).trigger('click')
+    expect(panelOf(w).exists()).toBe(true)
+  })
 
   it('renders nothing until the first sample arrives, and stays empty if it never does', async () => {
     const w = await mountStrip(new Error('down'))

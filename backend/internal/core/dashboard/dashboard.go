@@ -20,6 +20,10 @@ const (
 	MaxCards   = 40
 	MaxIDLen   = 40
 	MaxNameLen = 40
+	// A card on the grid of twelve: its narrowest width, and its heights in grid rows (0 fits its content).
+	MinCardWidth  = 2
+	MinCardHeight = 2
+	MaxCardHeight = 24
 	// A canvas card points at a workspace file (see models.DashboardCanvas); at most this many sit in the layout.
 	MaxCanvases   = 8
 	MaxCanvasPath = 200
@@ -36,11 +40,12 @@ var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 // workspacePattern is the id rule every workspace route applies.
 var workspacePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 
-// allowedCols are the widths the grid offers (S, M, M+, L, Full on a grid of twelve columns); allowedRows the heights: 1 Normal, 2 Tall,
+// allowedRows are the heights of a board without a grid: 1 Normal, 2 Tall,
 // 3 Extra tall and -1 Compact. Compact is not 0, so a card sent with no rows at all (which decodes as 0) is still refused, not made compact.
 var (
-	allowedCols = map[int]bool{3: true, 4: true, 6: true, 8: true, 12: true}
 	allowedRows = map[int]bool{-1: true, 1: true, 2: true, 3: true}
+	// allowedNarrow is how wide a card is on a phone or tablet; empty follows its width on the grid.
+	allowedNarrow = map[string]bool{"": true, "half": true, "full": true}
 )
 
 // canvasSuffixes: a canvas card's file must end as its kind says, so a card cannot point a diagram at some other file.
@@ -184,15 +189,32 @@ func validateCards(b models.DashboardBoard) error {
 			return invalid("card %q is twice on board %q", c.ID, b.ID)
 		}
 		onBoard[c.ID] = true
-		if !allowedCols[c.Cols] {
-			return invalid("card %q has a width of %d columns; the grid offers 3, 4, 6, 8 or 12", c.ID, c.Cols)
-		}
-		if !allowedRows[c.Rows] {
-			return invalid("card %q has a height of %d rows; the grid offers -1 (compact), 1, 2 or 3", c.ID, c.Rows)
+		if err := validateSize(c); err != nil {
+			return err
 		}
 		if err := validateCanvas(c); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// validateSize checks a card's width, height and place on the grid of twelve.
+func validateSize(c models.DashboardCard) error {
+	if c.Cols < MinCardWidth || c.Cols > gridWidth {
+		return invalid("card %q has a width of %d columns; it can be %d to %d", c.ID, c.Cols, MinCardWidth, gridWidth)
+	}
+	if !allowedRows[c.Rows] {
+		return invalid("card %q has a height of %d rows; a board offers -1 (compact), 1, 2 or 3", c.ID, c.Rows)
+	}
+	if c.X < 0 || c.X+c.Cols > gridWidth {
+		return invalid("card %q starts at column %d and is %d wide, which does not fit the grid of %d", c.ID, c.X, c.Cols, gridWidth)
+	}
+	if c.H != 0 && (c.H < MinCardHeight || c.H > MaxCardHeight) {
+		return invalid("card %q is %d grid rows high; it can be %d to %d, or 0 to fit its content", c.ID, c.H, MinCardHeight, MaxCardHeight)
+	}
+	if !allowedNarrow[c.Narrow] {
+		return invalid("card %q has a phone width of %q; it can be half, full or empty", c.ID, c.Narrow)
 	}
 	return nil
 }

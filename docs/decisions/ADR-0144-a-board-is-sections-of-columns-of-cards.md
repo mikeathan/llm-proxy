@@ -1,11 +1,11 @@
 ---
 id: ADR-0144
 title: A board is sections of columns of cards
-status: proposed
+status: superseded
 date: 2026-12-15
 subsystems: [admin-ui]
 supersedes:
-superseded_by:
+superseded_by: ADR-0169
 ---
 
 # ADR-0144: A board is sections of columns of cards
@@ -39,5 +39,5 @@ A card's settings (Normal/Tall height, earlier and later, Move to, Pin to Home, 
 
 ## Links
 - Plan: `docs/PLANS/cross-cutting/dashboard-cards-redesign.md` (P4); SPEC-003 2.130; pitfall 75.
-- Code: `frontend/src/domain/dashboardSections.ts`, `frontend/src/components/dashboard/DashboardGrid.vue`, `backend/internal/core/dashboard/sections.go`.
+- Code: `domain/dashboardSections.ts` (removed with ADR-0169), `frontend/src/components/dashboard/DashboardGrid.vue`, `backend/internal/core/dashboard/sections.go`.
 - Real-browser proof: `frontend/e2e/dashboard-sections.visual.spec.ts`.

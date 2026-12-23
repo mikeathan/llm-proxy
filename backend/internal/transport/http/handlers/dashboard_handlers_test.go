@@ -46,8 +46,8 @@ func TestDashboard_PutThenGetReturnsTheLayout(t *testing.T) {
 }
 
 func TestDashboard_PutRefusesAnInvalidLayoutWithTheReason(t *testing.T) {
-	rec := serve(newDashboardHandlers().Put, http.MethodPut, `{"boards":[{"id":"home","name":"Home","cards":[{"id":"x","cols":5,"rows":1}]}]}`)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "width of 5") {
+	rec := serve(newDashboardHandlers().Put, http.MethodPut, `{"boards":[{"id":"home","name":"Home","cards":[{"id":"x","cols":1,"rows":1}]}]}`)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "width of 1") {
 		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
 	}
 }

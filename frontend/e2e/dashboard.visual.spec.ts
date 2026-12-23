@@ -78,8 +78,8 @@ test('arranging: a column icon re-flows the board into columns, and As shipped p
   if (testInfo.project.name === 'desktop') {
     await page.locator('[data-test="arrange-two"]').click()
     await expect(page.locator('[data-test="arrange-two"]')).toHaveAttribute('aria-pressed', 'true')
-    const [a, b] = await page.locator('[data-section-column]').all()
-    expect((await a!.boundingBox())?.y).toBe((await b!.boundingBox())?.y) // two columns side by side
+    const [a, b] = await page.locator('[data-card-id]').all()
+    await expect.poll(async () => (await a!.boundingBox())!.y - (await b!.boundingBox())!.y).toBe(0) // two columns side by side, once they have glided there
     expect((await a!.boundingBox())!.x).toBeLessThan((await b!.boundingBox())!.x)
   } else {
     await expect(page.locator('[data-test="arrange-two"]')).toBeHidden()
@@ -108,7 +108,10 @@ test('arranging: one column then two spreads the cards again, and two above one 
   await page.locator('[data-test="arrange-one"]').click()
   await page.locator('[data-test="arrange-two"]').click()
   await expect(page.locator('[data-test="arrange-two"]')).toHaveAttribute('aria-pressed', 'true')
-  // The cards come in the page column by column, so read where every card is: two left edges, and a card at the top of each.
+  // The cards glide to their places: read them once the first two are level.
+  const first = async (i: number) => (await cards.nth(i).locator('xpath=ancestor::*[@data-card-id][1]').boundingBox())!
+  await expect.poll(async () => Math.abs((await first(0)).y - (await first(1)).y)).toBeLessThan(1)
+  await page.waitForTimeout(250)
   const boxes = await Promise.all((await cards.all()).map((c) => c.boundingBox()))
   const lefts = [...new Set(boxes.map((box) => Math.round(box!.x)))]
   expect(lefts).toHaveLength(2)
@@ -118,6 +121,7 @@ test('arranging: one column then two spreads the cards again, and two above one 
   await expect(page.locator('[data-test="arrange-two-over-one"]')).toHaveAttribute('aria-pressed', 'true')
   // Here the page order is the reading order: the first row's two cards, then the rest. Measure each card's own frame (its controls sit at its right).
   const frame = (i: number) => cards.nth(i).locator('xpath=ancestor::*[starts-with(@data-test, "card-")][1]').boundingBox()
+  await page.waitForTimeout(400)
   const [x, y, z] = [await frame(0), await frame(1), await frame(2)]
   expect(x!.y).toBe(y!.y)
   expect(z!.y).toBeGreaterThan(x!.y)
@@ -127,8 +131,8 @@ test('arranging: one column then two spreads the cards again, and two above one 
   await expectNoSidewaysScroll(page)
 })
 
-// Real layout, so happy-dom cannot stand in: making one card taller must not change a card in the next column, and the arrow keys on a grip put a card in another column.
-test('arranging on a wide screen: a taller card never stretches the card in the next column, and the grip keys change the column', async ({ page }, testInfo) => {
+// Real layout, so happy-dom cannot stand in: making one card much taller must not stretch the card beside it, and the arrow keys on a grip move a card across the grid.
+test('arranging on a wide screen: a much taller card never stretches the card beside it, and the grip keys move a card column by column', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the columns stack on a phone')
   const layout = { boards: [{ id: 'host', name: 'Host', sections: [{ id: 'main', name: '', columns: [6, 6] }], cards: [
     { id: 'running-now', cols: 6, rows: 1, section: 'main', column: 0 }, { id: 'recent-runs', cols: 6, rows: 1, section: 'main', column: 1 },
@@ -152,16 +156,17 @@ test('arranging on a wide screen: a taller card never stretches the card in the 
   }
   const before = await settled('recent-runs')
   const own = card('running-now')
-  await own.locator('[data-test="card-taller"]').click()
-  await expect.poll(async () => (await box('running-now')).height).toBeGreaterThan(400)
-  expect((await box('recent-runs')).height).toBe(before.height)
-  await own.locator('[data-test="card-shorter"]').click()
-  // The arrow key on the grip: the card goes to the other column, under the one that is there.
+  // One row at a time from the keyboard, until it is far taller than its neighbour (a small difference is evened out on purpose).
+  for (let i = 0; i < 8; i++) await own.locator('[data-test="card-corner"]').press('ArrowDown')
+  await expect.poll(async () => (await box('running-now')).height).toBeGreaterThan(before.height + 200)
+  expect((await settled('recent-runs')).height).toBeLessThanOrEqual(before.height)
   const at = await box('running-now')
-  await own.locator('[data-test="card-grip"]').press('ArrowRight')
+  for (let i = 0; i < 3; i++) await own.locator('[data-test="card-grip"]').press('ArrowRight')
   await expect.poll(async () => (await box('running-now')).x).toBeGreaterThan(at.x + 200)
   await expect(page.locator('[data-test="card-running-now"] [data-test="card-grip"]')).toBeFocused()
-  expect((await box('running-now')).y).toBeGreaterThan((await box('recent-runs')).y)
+  // They share columns now, so one is wholly above the other.
+  const [a, b] = [await settled('running-now'), await settled('recent-runs')]
+  expect(a.y >= b.y + b.height || b.y >= a.y + a.height).toBe(true)
 })
 
 // The reminders card mixes what the owner set with the assistant's own follow-ups; each follow-up says so, and neither kind has an action. For looking at.
@@ -184,10 +189,10 @@ test('the reminders card lists a follow-up among the reminders, marked as the as
 // A column is a stack: a tall card in one column leaves no hole in the next, and the card after a short one sits right under it (one gap, no more).
 test('a tall card leaves no hole: the next card sits under the short one in its own column', async ({ page }) => {
   test.skip(test.info().project.name !== 'desktop', 'the columns stack on a phone')
-  const layout = { boards: [{ id: 'home', name: 'Home', sections: [{ id: 'main', name: '', columns: [4, 4, 4] }], cards: [
-    { id: 'radio-around', cols: 4, rows: 2, section: 'main', column: 0 },
-    { id: 'reminders', cols: 4, rows: 1, section: 'main', column: 1 }, { id: 'host-health', cols: 4, rows: 1, section: 'main', column: 1 },
-    { id: 'running-now', cols: 4, rows: 1, section: 'main', column: 2 }, { id: 'recent-runs', cols: 4, rows: 1, section: 'main', column: 2 },
+  const layout = { boards: [{ id: 'home', name: 'Home', grid: true, sections: [{ id: 'main', name: '', columns: [12] }], cards: [
+    { id: 'radio-around', cols: 4, rows: 1, section: 'main', x: 0, h: 8 },
+    { id: 'reminders', cols: 4, rows: 1, section: 'main', x: 4 }, { id: 'running-now', cols: 4, rows: 1, section: 'main', x: 8 },
+    { id: 'host-health', cols: 4, rows: 1, section: 'main', x: 4 }, { id: 'recent-runs', cols: 4, rows: 1, section: 'main', x: 8 },
   ] }] }
   await mockAdminApi(page, { answers: { '/netaudit/overview': OVERVIEW, '/metrics': METRICS, '/dashboard': layout } })
   await page.goto('dashboard')
