@@ -43,6 +43,7 @@ func (s *AppServices) wireModelHub(dataMgr *storage.DataManager) {
 	opener := hubOpener{net: guarded, token: token.Token}
 	catalog := modelhub.NewCatalog(opener)
 	downloads := modelhub.NewDownloads(catalog, persistence.NewModelDownloadStore(s.AppCtx.RootDir()), s.modelDir)
+	downloads.LimitTo(s.downloadLimit)
 	s.AppCtx.AfterFactoryReset("The list of model downloads", downloads.Clear)
 	s.modelHub = &modelHubServices{catalog: catalog, account: modelhub.NewAccount(opener, token), downloads: downloads}
 }
@@ -56,6 +57,18 @@ func (h *modelHubServices) close() {
 
 func (s *AppServices) modelDir() string { return s.AppCtx.GetSettings().Local.ModelDir }
 
+// downloadLimit is how many bytes a second a model download may take; 0 is no limit.
+func (s *AppServices) downloadLimit() int64 {
+	if s.AppCtx.GetSettings().Local.DownloadFullSpeed {
+		return 0
+	}
+	return modelhub.GentleBytesPerSecond
+}
+
+func (s *AppServices) setDownloadGentle(gentle bool) error {
+	return s.AppCtx.UpdateSettings(func(set *models.UserSettings) { set.Local.DownloadFullSpeed = !gentle })
+}
+
 func (s *AppServices) modelHubHandlers() *handlers.ModelHubHandlers {
 	account := ""
 	if u, err := user.Current(); err == nil {
@@ -63,7 +76,8 @@ func (s *AppServices) modelHubHandlers() *handlers.ModelHubHandlers {
 	}
 	return handlers.NewModelHubHandlers(handlers.ModelHubDeps{
 		Catalog: s.modelHub.catalog, Downloads: s.modelHub.downloads, Hub: s.modelHub.account, Account: account,
-		InUse:  func(path string) bool { return modelFileInUse(s.AppCtx.Models(), path) },
+		InUse: func(path string) bool { return modelFileInUse(s.AppCtx.Models(), path) },
+		Limit: s.downloadLimit, SetGentle: s.setDownloadGentle,
 		Folder: func() modelhub.Folder { return modelhub.LookAtFolder(s.modelDir()) },
 		Memory: func() modelhub.Memory { return modelMemory(s.AppCtx.MetricsSnapshot(), unifiedMemory) },
 	})

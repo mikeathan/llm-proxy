@@ -48,13 +48,13 @@ const cameBackText = () => {
       {{ RECHECK_VERIFIED }} {{ formatAbsoluteTime(finding.verified_fixed_at) }} {{ RECHECK_VERIFIED_TAIL }}
     </p>
     <div v-if="canRecheck()" class="flex flex-wrap items-center gap-2 text-[length:var(--text-small)]" data-test="recheck-block">
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="!!recheck?.busyKey.value" data-test="recheck" @click="recheck?.run(finding.key ?? '')">{{ checking() ? RECHECK_BUSY : RECHECK_BUTTON }}</BaseButton>
+      <BaseButton variant="secondary" size="sm" :disabled="!!recheck?.busyKey.value" data-test="recheck" @click="recheck?.run(finding.key ?? '')">{{ checking() ? RECHECK_BUSY : RECHECK_BUTTON }}</BaseButton>
       <span v-if="answer()" data-test="recheck-answer" class="text-secondary">{{ answerText() }}</span>
       <span v-else-if="recheck?.errors[finding.key ?? '']" role="alert" class="text-state-error">{{ recheck?.errors[finding.key ?? ""] }}</span>
     </div>
 
     <div v-if="!finding.fix_state && showMark" class="flex flex-wrap items-center gap-2">
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('mark', finding)">I've done this</BaseButton>
+      <BaseButton variant="secondary" size="sm" @click="emit('mark', finding)">I've done this</BaseButton>
     </div>
     <div v-else-if="finding.fix_state" data-test="fix-state" class="flex flex-wrap items-center gap-2 text-[length:var(--text-small)]">
       <template v-if="finding.fix_state === 'marked'">
@@ -62,9 +62,9 @@ const cameBackText = () => {
       </template>
       <template v-else>
         <span class="font-semibold text-state-running">Still showing after you marked it fixed on {{ markedOn() }}. Check the steps again, or mark it as fine.</span>
-        <BaseButton v-if="isScannable(finding.device)" variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('rescan', finding.device)">Scan this device again</BaseButton>
+        <BaseButton v-if="isScannable(finding.device)" variant="secondary" size="sm" @click="emit('rescan', finding.device)">Scan this device again</BaseButton>
       </template>
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" @click="emit('unmark', finding)">Take back</BaseButton>
+      <BaseButton variant="ghost" size="sm" @click="emit('unmark', finding)">Take back</BaseButton>
     </div>
   </div>
 </template>

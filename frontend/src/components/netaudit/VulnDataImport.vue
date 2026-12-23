@@ -47,13 +47,13 @@ async function run() {
     </div>
     <label v-if="source === 'nvd'" class="flex flex-wrap items-center gap-2 text-secondary">
       Year of the file
-      <select v-model.number="year" data-test="import-year" class="form-control w-auto max-sm:min-h-11">
+      <select v-model.number="year" data-test="import-year" class="form-control w-auto">
         <option v-for="y in YEARS" :key="y" :value="y">{{ y }}</option>
       </select>
     </label>
     <input ref="picker" type="file" accept=".json,.gz,application/json,application/gzip" aria-label="The data file" class="max-w-full text-[length:var(--text-small)] text-secondary" @change="onPick" />
     <div>
-      <BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="!canImport" :loading="busy" @click="run">Import file</BaseButton>
+      <BaseButton variant="secondary" :disabled="!canImport" :loading="busy" @click="run">Import file</BaseButton>
     </div>
   </div>
 </template>

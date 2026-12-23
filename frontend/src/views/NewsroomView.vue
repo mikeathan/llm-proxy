@@ -111,7 +111,7 @@ async function check(t: NewsroomWatch) {
     <PageHeader :title="NEWSROOM_TITLE">
       <template v-if="tab !== 'settings'" #actions>
         <!-- A small outline, not the page's loudest thing; the area around it answers a finger (44 px: the inset counts from inside the border). -->
-        <BaseButton size="sm" variant="secondary" icon="plus" :disabled="followText !== null" class-name="relative before:absolute before:-inset-x-1 before:-inset-y-[10px] before:content-['']" data-test="follow-open" @click="startFollow">{{ FOLLOW_LABEL }}</BaseButton>
+        <BaseButton size="sm" variant="secondary" icon="plus" :disabled="followText !== null" class-name="relative max-sm:!h-[26px] before:absolute before:-inset-x-1 before:-inset-y-[10px] before:content-['']" data-test="follow-open" @click="startFollow">{{ FOLLOW_LABEL }}</BaseButton>
       </template>
     </PageHeader>
     <StackTabs label="Newsroom" :tabs="tabs" :active="tab" />
@@ -136,7 +136,7 @@ async function check(t: NewsroomWatch) {
       <div v-if="tab === 'following'" class="flex flex-wrap items-center gap-2">
         <SegmentedControl v-model="kind" :options="KINDS" :label="FOLLOWING_VIEW_LABEL" variant="compact" />
         <!-- On a phone the button is its + alone (the words stay its name for a screen reader), so the read link keeps this line instead of wrapping to one of its own. -->
-        <BaseButton v-if="kind === 'alerts' && editing !== NEW" size="sm" variant="secondary" icon="plus" class-name="max-sm:!h-11 max-sm:!w-11 max-sm:!px-0" :title="NEW_WATCH_LABEL" data-test="new-watch" @click="open(NEW)"><span class="max-sm:sr-only">{{ NEW_WATCH_LABEL }}</span></BaseButton>
+        <BaseButton v-if="kind === 'alerts' && editing !== NEW" size="sm" variant="secondary" icon="plus" class-name="max-sm:!w-11 max-sm:!px-0" :title="NEW_WATCH_LABEL" data-test="new-watch" @click="open(NEW)"><span class="max-sm:sr-only">{{ NEW_WATCH_LABEL }}</span></BaseButton>
         <RouterLink :to="readTo" class="ml-auto text-[length:var(--text-small)] text-accent-info-text hover:underline" data-test="following-read">{{ FOLLOWING_READ_LINKS[kind] }} →</RouterLink>
       </div>
       <StackModules v-if="tab === 'settings'" stack="newsroom" />

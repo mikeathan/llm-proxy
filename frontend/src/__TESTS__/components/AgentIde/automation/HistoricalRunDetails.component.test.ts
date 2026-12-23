@@ -56,7 +56,7 @@ describe('HistoricalRunDetails', () => {
 
   it('shows the outcome, duration, model, id, audit trail, error and report', () => {
     const w = mountRun()
-    for (const text of ['nightly', 'Failed', '8.403s', 'qwen', 'model timed out', 'Partial report']) {
+    for (const text of ['nightly', 'Failed', '8.4s', 'qwen', 'model timed out', 'Partial report']) {
       expect(w.text()).toContain(text)
     }
     expect(w.find('button[aria-label="Copy ID run_0001abcdef"]').exists()).toBe(true)

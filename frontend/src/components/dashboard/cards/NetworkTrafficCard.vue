@@ -17,7 +17,7 @@ const routes = useRouteTrace()
 onMounted(() => void routes.load())
 usePolling(() => void routes.refresh(), ROUTE_POLL_MS)
 // Several panels in one card: each draws its own frame and title (pitfall 74).
-provide(IN_DASHBOARD_CARD, false)
+provide(IN_DASHBOARD_CARD, "sections")
 </script>
 
 <template>

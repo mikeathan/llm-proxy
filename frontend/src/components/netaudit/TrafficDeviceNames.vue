@@ -44,7 +44,7 @@ const flags = computed(() => flagWords(props.lookups?.flags ?? []))
         </li>
       </ul>
       <div v-if="groups.length > NAMES_SHOWN">
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="names-more" @click="showAll = !showAll">{{ showAll ? LOOKUPS_FEWER : LOOKUPS_SHOW_ALL(groups.length - NAMES_SHOWN) }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" data-test="names-more" @click="showAll = !showAll">{{ showAll ? LOOKUPS_FEWER : LOOKUPS_SHOW_ALL(groups.length - NAMES_SHOWN) }}</BaseButton>
       </div>
     </template>
     <p class="m-0 text-[length:var(--text-small)] text-muted">{{ NAMES_NOTE }}</p>

@@ -19,7 +19,7 @@ import type { AutomationPayload } from "../types/automation"
 import AutomationList from "../components/AgentIde/automation/AutomationList.vue"
 import AutomationForm from "../components/AgentIde/automation/AutomationForm.vue"
 import AutomationDetails from "../components/AgentIde/automation/AutomationDetails.vue"
-import HistoricalRunDetails from "../components/AgentIde/automation/HistoricalRunDetails.vue"
+import OpenedRun from "../components/AgentIde/automation/OpenedRun.vue"
 import RecordingsPanel from "../components/AgentIde/recordings/RecordingsPanel.vue"
 import MonitorPanel from "../components/AgentIde/common/MonitorPanel.vue"
 import ContextDrawer from "../components/layout/ContextDrawer.vue"
@@ -64,7 +64,7 @@ const {
   fetchWorkspaces,
   fetchWorkspaceTree,
   fetchWorkspaceState,
-  fetchGlobalActivity,
+  fetchActivitySummary,
   createAutomation,
   updateAutomation,
   deleteAutomation,
@@ -77,7 +77,7 @@ const {
 const toast = useToast()
 const { confirm } = useConfirm()
 const { workspaceHistory, refreshHistory } = useWorkspaceHistory()
-const refreshGlobalHistory = () => refreshHistory(null, fetchWorkspaceState, fetchGlobalActivity)
+const refreshGlobalHistory = () => refreshHistory(null, fetchWorkspaceState, fetchActivitySummary)
 
 const {
   selectedAutomationId,
@@ -294,7 +294,7 @@ usePolling(() => {
       <PageHeader eyebrow="Fleet" title="Automations" subtitle="Scheduled and on-demand tasks across every workspace.">
         <template #actions>
           <!-- On a phone Monitor is its icon alone (the word stays its name), so the title and both actions keep one line instead of the actions wrapping under it. -->
-          <BaseButton variant="secondary" icon="nav-activity" :aria-expanded="monitorOpen" class-name="max-sm:!h-11 max-sm:!w-11 max-sm:!px-0" title="Monitor" @click="monitorOpen = true"><span class="max-sm:sr-only">Monitor</span></BaseButton>
+          <BaseButton variant="secondary" icon="nav-activity" :aria-expanded="monitorOpen" class-name="max-sm:!w-11 max-sm:!px-0" title="Monitor" @click="monitorOpen = true"><span class="max-sm:sr-only">Monitor</span></BaseButton>
           <RouterLink v-if="recordingsEnabled" :to="toAutomationRecordings()" class="header-link">Recordings</RouterLink>
           <RouterLink :to="toAutomationNew()" class="header-link header-link--primary offset-brand max-sm:!h-11">+ New automation</RouterLink>
         </template>
@@ -378,7 +378,7 @@ usePolling(() => {
     </ErrorState>
 
     <ContextDrawer v-model:open="runOpen" title="Run details" wide>
-      <HistoricalRunDetails
+      <OpenedRun
         v-if="openRun"
         :run="openRun"
         embedded

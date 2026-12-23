@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 
-const dispatcher = vi.hoisted(() => ({ fetchGlobalActivity: vi.fn() }))
+const dispatcher = vi.hoisted(() => ({ fetchActivitySummary: vi.fn() }))
 vi.mock('../../../composables/automation/useDispatcher', () => ({ useDispatcher: () => dispatcher }))
 
 import RecentRunsCard from '../../../components/dashboard/cards/RecentRunsCard.vue'
@@ -12,7 +12,7 @@ beforeEach(() => vi.clearAllMocks())
 
 describe('RecentRunsCard', () => {
   it('lists every kept run in a table that scrolls at the large size, so the card never hides the rest', async () => {
-    dispatcher.fetchGlobalActivity.mockResolvedValue(Array.from({ length: 12 }, (_, i) => run(i)))
+    dispatcher.fetchActivitySummary.mockResolvedValue(Array.from({ length: 12 }, (_, i) => run(i)))
     const w = mount(RecentRunsCard, { global: { stubs: { RouterLink: RouterLinkStub } } })
     await flushPromises()
     expect(w.findAll('tbody tr')).toHaveLength(12)

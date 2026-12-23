@@ -21,7 +21,7 @@ const help = computed(() => RADIO_VIEW_HELP[props.mode])
   <div class="flex flex-col gap-2" data-test="radio-around-controls">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <label class="flex items-center gap-2 text-[length:var(--text-small)] text-secondary">{{ RADIO_VIEW_LABEL }}
-        <SelectInput :model-value="mode" :options="options" :label="RADIO_VIEW_LABEL" class="max-sm:!h-11" data-test="radio-view-select" @update:model-value="emit('update:mode', $event as RadioAroundView)" />
+        <SelectInput :model-value="mode" :options="options" :label="RADIO_VIEW_LABEL" data-test="radio-view-select" @update:model-value="emit('update:mode', $event as RadioAroundView)" />
       </label>
       <span class="text-[length:var(--text-small)] text-muted" data-test="radio-view-help">{{ help }}</span>
     </div>

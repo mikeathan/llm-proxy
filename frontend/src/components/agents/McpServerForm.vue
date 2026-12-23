@@ -148,9 +148,9 @@ const testProblem = computed(() => (props.test?.problem_code ? MCP_PROBLEM_ADVIC
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <BaseButton type="submit" variant="primary" class-name="max-sm:!h-11" :loading="saving" :disabled="!canSave" data-test="mcp-save">{{ editing ? MCP_SAVE_EDIT : MCP_SAVE_ADD }}</BaseButton>
-      <BaseButton variant="secondary" class-name="max-sm:!h-11" :loading="testing" :disabled="!canTest" data-test="mcp-test-form" @click="emit('test')">{{ MCP_TEST_LABEL }}</BaseButton>
-      <BaseButton variant="ghost" class-name="max-sm:!h-11" data-test="mcp-cancel" @click="emit('cancel')">{{ MCP_CANCEL }}</BaseButton>
+      <BaseButton type="submit" variant="primary" :loading="saving" :disabled="!canSave" data-test="mcp-save">{{ editing ? MCP_SAVE_EDIT : MCP_SAVE_ADD }}</BaseButton>
+      <BaseButton variant="secondary" :loading="testing" :disabled="!canTest" data-test="mcp-test-form" @click="emit('test')">{{ MCP_TEST_LABEL }}</BaseButton>
+      <BaseButton variant="ghost" data-test="mcp-cancel" @click="emit('cancel')">{{ MCP_CANCEL }}</BaseButton>
     </div>
   </form>
 </template>

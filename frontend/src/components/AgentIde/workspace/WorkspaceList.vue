@@ -74,7 +74,7 @@ const rowKey = (row: WorkspaceRow) => row.id
           placeholder="e.g. home-lab"
           :aria-invalid="nameError ? 'true' : undefined"
           aria-describedby="workspace-name-rule"
-          class="h-8 w-full rounded-[var(--radius-md)] border bg-canvas px-2.5 font-mono text-[length:var(--text-small)] text-primary placeholder:text-faint focus-visible:outline-none focus-visible:ring-2"
+          class="h-8 max-sm:h-11 w-full rounded-[var(--radius-md)] border bg-canvas px-2.5 font-mono text-[length:var(--text-small)] text-primary placeholder:text-faint focus-visible:outline-none focus-visible:ring-2"
           :class="nameError ? 'border-state-error' : 'border-control'"
         />
         <span v-if="nameError" role="alert" class="text-[length:var(--text-small)] text-state-error">{{ nameError }}</span>
@@ -87,6 +87,15 @@ const rowKey = (row: WorkspaceRow) => row.id
       <template #empty>
         <EmptyState title="No workspaces yet" body="A workspace holds task files, playbooks, memories and conversations for one agent. Create one above." />
       </template>
+      <template #mobile-row="{ row }">
+        <div class="flex min-w-0 items-center gap-2 text-left" data-test="workspace-row">
+          <RouterLink :to="toWorkspace(row.id)" class="flex min-h-11 min-w-0 flex-1 flex-col justify-center focus-visible:outline-none focus-visible:ring-2">
+            <span class="truncate font-mono text-primary">{{ row.id }}</span>
+            <span v-if="externalAccess[row.id]" class="text-[length:var(--text-small)] text-muted">External access</span>
+          </RouterLink>
+          <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`Delete workspace ${row.id}`" @click="remove(row.id)" />
+        </div>
+      </template>
       <template #cell-name="{ row }">
         <RouterLink :to="toWorkspace(row.id)" class="font-mono text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ row.id }}</RouterLink>
       </template>
@@ -95,7 +104,7 @@ const rowKey = (row: WorkspaceRow) => row.id
         <span v-else class="text-faint">Workspace only</span>
       </template>
       <template #cell-actions="{ row }">
-        <BaseButton variant="ghost" size="sm" icon="trash" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="`Delete workspace ${row.id}`" @click="remove(row.id)" />
+        <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`Delete workspace ${row.id}`" @click="remove(row.id)" />
       </template>
     </DataTable>
   </div>

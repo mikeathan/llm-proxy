@@ -892,7 +892,7 @@ describe('VulnDataCard', () => {
 
   it('keeps the 44px touch target on its button', async () => {
     const w = await mountCard()
-    expect(button(w, 'Download')!.classes().join(' ')).toContain('max-sm:!h-11')
+    expect(button(w, 'Download')!.classes().join(' ')).toContain('max-sm:h-11')
     w.unmount()
   })
 })
@@ -1598,13 +1598,11 @@ describe('VulnDataCard file import', () => {
 })
 
 describe('SegmentedControl touch size', () => {
-  it('stays compact by default and grows to a touch target on a phone when asked', async () => {
+  it('is compact, and a touch target on a phone', async () => {
     const { default: SegmentedControl } = await import('../../../components/common/forms/SegmentedControl.vue')
     const options = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]
-    const plain = mount(SegmentedControl, { props: { modelValue: 'a', options, label: 'x' } })
-    expect(plain.get('button').classes()).not.toContain('max-sm:h-11')
-    const touch = mount(SegmentedControl, { props: { modelValue: 'a', options, label: 'x', touch: true } })
-    expect(touch.get('button').classes()).toContain('max-sm:h-11')
+    const w = mount(SegmentedControl, { props: { modelValue: 'a', options, label: 'x' } })
+    expect(w.get('button').classes()).toEqual(expect.arrayContaining(['h-7', 'max-sm:h-11']))
   })
 })
 

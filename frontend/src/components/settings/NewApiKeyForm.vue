@@ -44,8 +44,8 @@ function add() {
       </FormField>
     </div>
     <div class="flex justify-end gap-2">
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" @click="emit('cancel')">Cancel</BaseButton>
-      <BaseButton variant="primary" size="sm" icon="plus" class-name="max-sm:!h-11" :disabled="!value.trim()" @click="add">Add key</BaseButton>
+      <BaseButton variant="ghost" size="sm" @click="emit('cancel')">Cancel</BaseButton>
+      <BaseButton variant="primary" size="sm" icon="plus" :disabled="!value.trim()" @click="add">Add key</BaseButton>
     </div>
   </div>
 </template>

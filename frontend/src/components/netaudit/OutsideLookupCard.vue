@@ -37,7 +37,7 @@ onMounted(load)
   <Panel :title="OUTSIDE_LOOKUP_TITLE">
     <div class="flex flex-col gap-3" data-test="outside-lookup">
       <ErrorState v-if="error && !state" :title="OUTSIDE_LOOKUP_READ_FAILED_TITLE" :cause="error" :next="OUTSIDE_LOOKUP_READ_FAILED_NEXT">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">{{ OUTSIDE_LOOKUP_RETRY }}</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">{{ OUTSIDE_LOOKUP_RETRY }}</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!state" :label="OUTSIDE_LOOKUP_READING" />
 
@@ -54,7 +54,7 @@ onMounted(load)
               <input :id="id" v-model="address" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="203.0.113.7" :aria-describedby="describedBy" data-test="outside-lookup-address" class="h-11 min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2 sm:h-8" />
             </template>
           </FormField>
-          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start max-sm:!h-11" :disabled="busy" data-test="outside-lookup-address-save">{{ OUTSIDE_LOOKUP_ADDRESS_SAVE }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start" :disabled="busy" data-test="outside-lookup-address-save">{{ OUTSIDE_LOOKUP_ADDRESS_SAVE }}</BaseButton>
         </form>
 
         <RouterLink v-if="state.enabled && state.last.reason === OUTSIDE_LOOKUP_INTERNET_OFF" :to="toSettings('guardrails')" data-test="outside-lookup-settings" class="inline-flex min-h-11 items-center self-start text-[length:var(--text-small)] text-accent-info-text underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring sm:min-h-8">{{ OUTSIDE_LOOKUP_OPEN_SETTINGS }}</RouterLink>
@@ -65,7 +65,7 @@ onMounted(load)
               <input :id="id" v-model="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" :placeholder="state.default_url" :aria-describedby="describedBy" data-test="outside-lookup-url" class="h-11 min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2 sm:h-8" />
             </template>
           </FormField>
-          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start max-sm:!h-11" :disabled="busy" data-test="outside-lookup-save">{{ OUTSIDE_LOOKUP_URL_SAVE }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start" :disabled="busy" data-test="outside-lookup-save">{{ OUTSIDE_LOOKUP_URL_SAVE }}</BaseButton>
         </form>
 
         <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ error }}</p>

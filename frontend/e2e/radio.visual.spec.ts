@@ -119,8 +119,8 @@ async function touchTargets(page: import('@playwright/test').Page, testInfo: imp
   if (testInfo.project.name !== 'mobile') return
   for (const b of await page.locator('main button, main [role="button"]').all()) {
     if (!(await b.isVisible())) continue
-    // The Simple/Advanced control is drawn 28 px high; the area around it answers for it (a 44 px target).
-    if (await b.evaluate((el) => !!el.closest('[role="radiogroup"]'))) { await b.evaluate((el) => el.scrollIntoView({ block: 'center' })); await expectTapArea(b); continue } // centred: at the screen's edge the fixed bottom bar can sit over the area under the control
+    // The Simple/Advanced control and the help mark are drawn small; the area around them answers for them (a 44 px target).
+    if (await b.evaluate((el) => !!el.closest('[role="radiogroup"], [data-test="info-tip"]'))) { await b.evaluate((el) => el.scrollIntoView({ block: 'center' })); await expectTapArea(b); continue } // centred: at the screen's edge the fixed bottom bar can sit over the area under the control
     expect((await b.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   }
 }

@@ -31,7 +31,7 @@ onMounted(load)
   <Panel :info="KNOWN_BAD_INTRO" :title="KNOWN_BAD_TITLE">
     <div class="flex flex-col gap-3" data-test="known-bad">
       <ErrorState v-if="error && !state" title="The known-bad names could not be read" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!state" label="Reading the known-bad names" />
       <template v-else>
@@ -48,15 +48,15 @@ onMounted(load)
             </template>
           </FormField>
           <div class="flex flex-wrap items-center gap-2">
-            <BaseButton variant="secondary" size="sm" type="submit" class-name="max-sm:!h-11" :disabled="busy || !address.trim()" data-test="known-bad-save">Save address</BaseButton>
-            <BaseButton v-if="state.has_address" variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="known-bad-remove" @click="removeAddress">Remove address</BaseButton>
+            <BaseButton variant="secondary" size="sm" type="submit" :disabled="busy || !address.trim()" data-test="known-bad-save">Save address</BaseButton>
+            <BaseButton v-if="state.has_address" variant="ghost" size="sm" :disabled="busy" data-test="known-bad-remove" @click="removeAddress">Remove address</BaseButton>
             <span class="text-[length:var(--text-small)] text-muted" data-test="known-bad-address-state">{{ state.has_address ? KNOWN_BAD_ADDRESS_SAVED : KNOWN_BAD_NO_ADDRESS }}</span>
           </div>
         </form>
 
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p class="m-0 min-w-0 text-primary" data-test="known-bad-line">{{ knownBadLine(state.count, isRecorded(state.loaded_at ?? "") ? formatRelativeTime(state.loaded_at!) : "earlier") }}</p>
-          <BaseButton variant="primary" class-name="max-sm:!h-11" :loading="busy" :disabled="!state.has_address" data-test="known-bad-download" @click="download">{{ state.count > 0 ? "Refresh list" : "Download list" }}</BaseButton>
+          <BaseButton variant="primary" :loading="busy" :disabled="!state.has_address" data-test="known-bad-download" @click="download">{{ state.count > 0 ? "Refresh list" : "Download list" }}</BaseButton>
         </div>
         <p v-if="state.reason" class="m-0 text-[length:var(--text-small)] text-state-running" data-test="known-bad-reason">{{ state.reason }}</p>
         <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ error }}</p>

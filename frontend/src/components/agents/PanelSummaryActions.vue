@@ -32,8 +32,8 @@ function select(id: string) {
 </script>
 
 <template>
-  <BaseButton v-if="!atHome && !homeInMenu" variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="panel-put-on-home" @click="emit('put-on-home')">{{ PANEL_PUT_ON_HOME }}</BaseButton>
-  <BaseButton v-if="widget" variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="panel-change-widget" @click="emit('change')">{{ WIDGET_CHANGE }}</BaseButton>
+  <BaseButton v-if="!atHome && !homeInMenu" variant="ghost" size="sm" :disabled="busy" data-test="panel-put-on-home" @click="emit('put-on-home')">{{ PANEL_PUT_ON_HOME }}</BaseButton>
+  <BaseButton v-if="widget" variant="ghost" size="sm" data-test="panel-change-widget" @click="emit('change')">{{ WIDGET_CHANGE }}</BaseButton>
   <RouterLink v-else :to="toPanelBuilder(panelId)" class="inline-flex min-h-8 items-center rounded-[var(--radius-sm)] px-2 text-[length:var(--text-small)] text-accent-info-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11" data-test="panel-edit">{{ PANEL_EDIT }}</RouterLink>
   <OverflowMenu :label="`More for ${title}`" :items="menu" data-test="panel-menu" @select="select" />
 </template>

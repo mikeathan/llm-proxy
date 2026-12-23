@@ -7,14 +7,14 @@ export function useWorkspaceHistory() {
   async function refreshHistory(
     selectedWorkspace: string | null,
     fetchWorkspaceState: (ws: string) => Promise<{ history: AutomationRun[] }>,
-    fetchGlobalActivity: () => Promise<AutomationRun[]>,
+    fetchActivitySummary: () => Promise<AutomationRun[]>,
   ) {
     try {
       if (selectedWorkspace) {
         const state = await fetchWorkspaceState(selectedWorkspace)
         workspaceHistory.value = state.history || []
       } else {
-        const global = await fetchGlobalActivity()
+        const global = await fetchActivitySummary()
         workspaceHistory.value = global || []
       }
     } catch (err) {

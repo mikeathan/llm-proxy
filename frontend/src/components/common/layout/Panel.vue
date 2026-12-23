@@ -13,7 +13,10 @@ import { IN_DASHBOARD_CARD } from "../../../constants/dashboard"
 defineProps<{ title?: string; flush?: boolean; preserveCase?: boolean; info?: string }>()
 defineSlots<{ default(): unknown; actions?(): unknown; title?(): unknown }>()
 const titleId = useId()
-const inCard = inject(IN_DASHBOARD_CARD, false)
+const place = inject(IN_DASHBOARD_CARD, false)
+const inCard = place === true
+// One of several sections of a card: it keeps its title, and on a phone not its side padding, which would take the width twice.
+const inSections = place === "sections"
 </script>
 
 <template>
@@ -29,7 +32,7 @@ const inCard = inject(IN_DASHBOARD_CARD, false)
   >
     <header
       v-if="title"
-      :class="['flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2', flush ? 'border-b border-hairline/60' : '']"
+      :class="['flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2', inSections ? 'max-sm:px-0' : '', flush ? 'border-b border-hairline/60' : '']"
     >
       <!-- A title drawn by the slot may be a link: on a phone the heading gets room around it (padding taken back by margin), so the link's 44 px
            target is not cut by the heading's truncation. -->
@@ -41,6 +44,6 @@ const inCard = inject(IN_DASHBOARD_CARD, false)
       </div>
       <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>
     </header>
-    <div data-test="panel-body" :class="flush ? '' : 'p-4'"><slot /></div>
+    <div data-test="panel-body" :class="flush ? '' : inSections ? 'p-4 max-sm:px-0' : 'p-4'"><slot /></div>
   </section>
 </template>

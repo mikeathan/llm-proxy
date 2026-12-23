@@ -37,7 +37,7 @@ onMounted(load)
 <template>
   <Panel :title="place.name || place.address" preserve-case data-test="traffic-detail-panel">
     <template #actions>
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="traffic-detail-close" @click="emit('close')">{{ TRAFFIC_DETAIL_CLOSE }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="traffic-detail-close" @click="emit('close')">{{ TRAFFIC_DETAIL_CLOSE }}</BaseButton>
     </template>
     <div class="flex flex-col gap-3">
       <p class="m-0 break-all text-secondary">

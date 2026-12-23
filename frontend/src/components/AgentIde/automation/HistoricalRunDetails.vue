@@ -82,35 +82,31 @@ async function handleClearRuns() {
           · finished {{ formatAbsoluteTime(run.timestamp) }}
         </span>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <BaseButton variant="danger" size="sm" icon="trash" @click="handleDeleteRun">Delete run</BaseButton>
-        <BaseButton v-if="run.workspace_id" variant="ghost" size="sm" @click="handleClearRuns">Clear all runs</BaseButton>
-        <BaseButton v-if="!embedded" variant="ghost" size="sm" icon="close" icon-only label="Close run" @click="emit('close')" />
-      </div>
+      <BaseButton v-if="!embedded" variant="ghost" size="sm" icon="close" icon-only label="Close run" @click="emit('close')" />
     </header>
 
-    <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-px border border-hairline bg-border-hairline">
-      <div class="flex flex-col gap-1.5 bg-surface p-3">
+    <dl class="m-0 flex flex-wrap gap-px border border-hairline bg-border-hairline">
+      <div class="flex flex-1 basis-[150px] flex-col gap-1.5 bg-surface p-3">
         <dt><MicroLabel>Status</MicroLabel></dt>
         <dd class="m-0"><StatusTag v-bind="runOutcomeTag(run)" /></dd>
       </div>
-      <div class="flex flex-col gap-1.5 bg-surface p-3">
+      <div class="flex flex-1 basis-[150px] flex-col gap-1.5 bg-surface p-3">
         <dt><MicroLabel>Duration</MicroLabel></dt>
         <dd class="m-0 font-mono tabular-nums text-primary">{{ formatDuration(run.duration_ms) }}</dd>
       </div>
-      <div v-if="runTokensDetail(run.tokens)" class="flex flex-col gap-1.5 bg-surface p-3" data-test="run-tokens">
+      <div v-if="runTokensDetail(run.tokens)" class="flex flex-1 basis-[150px] flex-col gap-1.5 bg-surface p-3" data-test="run-tokens">
         <dt><MicroLabel>Tokens</MicroLabel></dt>
         <dd class="m-0 font-mono tabular-nums text-primary">{{ runTokensDetail(run.tokens) }}</dd>
       </div>
-      <div class="flex flex-col gap-1.5 bg-surface p-3">
+      <div class="flex flex-1 basis-[150px] flex-col gap-1.5 bg-surface p-3">
         <dt><MicroLabel>Model</MicroLabel></dt>
         <dd class="m-0 font-mono text-primary">{{ run.model || "default" }}</dd>
       </div>
-      <div class="flex flex-col gap-1.5 bg-surface p-3">
+      <div class="flex flex-1 basis-[150px] flex-col gap-1.5 bg-surface p-3">
         <dt><MicroLabel>Run</MicroLabel></dt>
         <dd class="m-0"><IdChip :id="run.id" /></dd>
       </div>
-      <div v-if="run.reason" class="flex flex-col gap-1.5 bg-surface p-3" data-test="run-reason">
+      <div v-if="run.reason" class="flex flex-1 basis-[150px] flex-col gap-1.5 bg-surface p-3" data-test="run-reason">
         <dt><MicroLabel>{{ RUN_REASON_LABEL }}</MicroLabel></dt>
         <dd class="m-0 text-primary">{{ runReasonWords(run.reason) }}</dd>
       </div>
@@ -140,5 +136,11 @@ async function handleClearRuns() {
         <AuditReport :content="run.output" />
       </div>
     </section>
+
+    <!-- Deleting comes after the result it would delete. -->
+    <footer class="flex flex-wrap items-center gap-2 border-t border-hairline pt-4">
+      <BaseButton variant="danger" size="sm" icon="trash" @click="handleDeleteRun">Delete run</BaseButton>
+      <BaseButton v-if="run.workspace_id" variant="ghost" size="sm" @click="handleClearRuns">Clear all runs</BaseButton>
+    </footer>
   </article>
 </template>

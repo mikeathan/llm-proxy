@@ -60,7 +60,7 @@ function typeText(value: string) {
     <div v-if="problems.length" role="status" class="flex flex-col gap-2">
       <Callout v-for="p in problems" :key="p.key" tone="warning" :title="p.message">
         <template v-if="p.fix" #actions>
-          <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="update(p.fix.args)">{{ p.fix.label }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" @click="update(p.fix.args)">{{ p.fix.label }}</BaseButton>
         </template>
       </Callout>
     </div>
@@ -109,13 +109,13 @@ function typeText(value: string) {
             />
             <span v-else-if="row.arg.flag" class="text-[length:var(--text-small)] text-faint max-sm:hidden">No value needed</span>
           </span>
-          <BaseButton variant="ghost" size="sm" icon="trash" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="`Remove ${row.arg.flag || row.arg.values.join(' ')}`" @click="update(removeArg(modelValue, row.index))" />
+          <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`Remove ${row.arg.flag || row.arg.values.join(' ')}`" @click="update(removeArg(modelValue, row.index))" />
         </li>
       </ul>
     </div>
 
     <div v-if="options.length" class="flex flex-col gap-2">
-      <SearchInput v-model="search" label="Add another argument" placeholder="Add another argument: a name or what it does" touch @keydown.enter.prevent />
+      <SearchInput v-model="search" label="Add another argument" placeholder="Add another argument: a name or what it does" @keydown.enter.prevent />
       <ul v-if="found.length" class="m-0 flex list-none flex-col divide-y divide-hairline border border-hairline p-0" data-test="found-options">
         <li v-for="o in found" :key="o.flags[0]">
           <button type="button" class="flex min-h-11 w-full min-w-0 flex-col gap-0.5 px-3 py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2" @click="add(preferredFlag(o))">

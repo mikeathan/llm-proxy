@@ -5,7 +5,7 @@ import type { BoardHintKey, DashboardArrangement, DashboardBoardTemplate, Dashbo
 import type { InjectionKey, Ref } from 'vue'
 
 /** Provided by a dashboard card to everything inside it: a Panel in a card draws only its content, because the card is the panel. */
-export const IN_DASHBOARD_CARD: InjectionKey<boolean> = Symbol('in-dashboard-card')
+export const IN_DASHBOARD_CARD: InjectionKey<boolean | 'sections'> = Symbol('in-dashboard-card')
 
 /** Provided by a dashboard card to everything inside it: the size its own width gives it. Outside a card (or before it is measured) it is large. */
 /** The room a card's list gets at each card size: the list scrolls inside it, so a smaller card shows fewer rows at a time and never hides the rest. */

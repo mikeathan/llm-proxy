@@ -26,12 +26,12 @@ usePolling(follow, FOLLOW_INTERVAL_MS)
     <div class="flex flex-col gap-3">
       <p class="m-0 text-secondary">{{ TRAFFIC_SUBTITLE }}</p>
       <div v-if="availability.ok" class="flex flex-wrap items-center gap-3">
-        <BaseButton :loading="running" :disabled="running" class-name="max-sm:!h-11" data-test="traffic-listen" @click="listen">{{ running ? TRAFFIC_RUNNING : TRAFFIC_BUTTON }}</BaseButton>
+        <BaseButton :loading="running" :disabled="running" data-test="traffic-listen" @click="listen">{{ running ? TRAFFIC_RUNNING : TRAFFIC_BUTTON }}</BaseButton>
         <span class="text-[length:var(--text-small)] text-muted">{{ TRAFFIC_PASSPHRASE_NOTE }}</span>
       </div>
       <div v-else class="flex flex-wrap items-center gap-3" data-test="traffic-unavailable">
         <p class="m-0 min-w-0 break-words text-secondary">{{ availability.reason }}</p>
-        <BaseButton v-if="availability.fixTab" variant="secondary" class-name="max-sm:!h-11" data-test="traffic-fix" @click="router.push(toNetworkSettings('helper'))">{{ TRAFFIC_OPEN_SETTINGS }}</BaseButton>
+        <BaseButton v-if="availability.fixTab" variant="secondary" data-test="traffic-fix" @click="router.push(toNetworkSettings('helper'))">{{ TRAFFIC_OPEN_SETTINGS }}</BaseButton>
       </div>
       <p v-if="error" role="alert" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="traffic-error">{{ error }}</p>
       <p v-if="loadError" role="alert" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="traffic-load-error">{{ loadError }}</p>

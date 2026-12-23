@@ -55,7 +55,7 @@ function send(text: string, clear: () => void) {
     <p v-if="asking" class="m-0 break-words border-l-2 border-state-running pl-3 text-secondary" data-test="goal-question">{{ item.question }}</p>
     <form v-if="asking" class="flex flex-col gap-2 sm:flex-row sm:items-start" @submit.prevent="send(answer, () => (answer = ''))">
       <textarea v-model="answer" rows="2" :maxlength="GOAL_STEER_MAX" :aria-label="label(GOAL_ANSWER_LABEL)" class="form-control min-h-11 flex-1" data-test="goal-answer"></textarea>
-      <BaseButton type="submit" size="sm" class-name="max-sm:!h-11" :disabled="busy || !answer.trim()">{{ GOAL_STEER_SEND }}</BaseButton>
+      <BaseButton type="submit" size="sm" :disabled="busy || !answer.trim()">{{ GOAL_STEER_SEND }}</BaseButton>
     </form>
 
     <p v-if="item.last" class="m-0 line-clamp-3 break-words text-[length:var(--text-small)] text-secondary" data-test="goal-last">
@@ -68,7 +68,6 @@ function send(text: string, clear: () => void) {
         :key="a"
         :variant="buttonVariant(a)"
         size="sm"
-        class-name="max-sm:!h-11"
         :disabled="busy"
         :aria-label="label(GOAL_ACTION_LABEL[a])"
         :data-test="`goal-${a}`"
@@ -99,7 +98,7 @@ function send(text: string, clear: () => void) {
         <label :for="`${regionId}-steer`" class="text-[length:var(--text-small)] font-medium text-secondary">{{ GOAL_STEER_LABEL }}</label>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
           <textarea :id="`${regionId}-steer`" v-model="steerText" rows="2" :maxlength="GOAL_STEER_MAX" class="form-control min-h-11 flex-1" data-test="goal-steer"></textarea>
-          <BaseButton type="submit" size="sm" variant="secondary" class-name="max-sm:!h-11" :disabled="busy || !steerText.trim()">{{ GOAL_STEER_SEND }}</BaseButton>
+          <BaseButton type="submit" size="sm" variant="secondary" :disabled="busy || !steerText.trim()">{{ GOAL_STEER_SEND }}</BaseButton>
         </div>
         <p class="m-0 text-[length:var(--text-small)] text-faint">{{ GOAL_STEER_HINT }}</p>
       </form>
@@ -112,7 +111,6 @@ function send(text: string, clear: () => void) {
           :key="a"
           variant="danger"
           size="sm"
-          class-name="max-sm:!h-11"
           :disabled="busy"
           :aria-label="label(GOAL_ACTION_LABEL[a])"
           :data-test="`goal-${a}`"

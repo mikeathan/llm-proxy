@@ -42,9 +42,9 @@ const text = (row: T, key: string): string => { const v = cell(row, key); return
             />
           </template>
         </div>
-        <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="signInRemoveRowLabel(title, i)" class-name="flex-none max-sm:!h-11 max-sm:!w-11" @click="remove(i)" />
+        <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="signInRemoveRowLabel(title, i)" class-name="flex-none" @click="remove(i)" />
       </li>
     </ul>
-    <BaseButton v-if="rows.length < max" variant="ghost" size="sm" icon="plus" :label="signInAddRowLabel(title)" class-name="self-start max-sm:!h-11" :data-test="`${testId}-add`" @click="add">{{ SIGN_IN_ADD_ROW }}</BaseButton>
+    <BaseButton v-if="rows.length < max" variant="ghost" size="sm" icon="plus" :label="signInAddRowLabel(title)" class-name="self-start" :data-test="`${testId}-add`" @click="add">{{ SIGN_IN_ADD_ROW }}</BaseButton>
   </fieldset>
 </template>

@@ -71,7 +71,7 @@ onUnmounted(removeListeners)
       :aria-expanded="open"
       :aria-controls="panelId"
       :aria-label="bellLabel"
-      class="relative inline-flex h-[30px] w-[30px] items-center justify-center rounded-[var(--radius-md)] text-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2"
+      class="relative inline-flex h-[30px] w-[30px] items-center justify-center rounded-[var(--radius-md)] text-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:before:absolute max-sm:before:-inset-[7px]"
       @click="open = !open"
     >
       <Icon name="bell" size="sm" />

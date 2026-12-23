@@ -157,14 +157,14 @@ function onKeyDirty(d: boolean) {
             <div class="flex min-w-0 flex-col gap-2">
               <div v-if="weather.place && !changing" class="flex flex-wrap items-center gap-2">
                 <span class="min-w-0 break-words text-primary" data-test="weather-place">{{ weather.place.name }}</span>
-                <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="weather-change" @click="changing = true">{{ WEATHER_PLACE_CHANGE }}</BaseButton>
+                <BaseButton variant="ghost" size="sm" data-test="weather-change" @click="changing = true">{{ WEATHER_PLACE_CHANGE }}</BaseButton>
               </div>
               <template v-else>
                 <p v-if="!weather.place" class="m-0 text-[length:var(--text-small)] text-muted">{{ WEATHER_PLACE_NONE }}</p>
                 <form class="flex min-w-0 flex-wrap items-center gap-2" role="search" @submit.prevent="search">
                   <input v-model="query" type="search" :aria-label="WEATHER_PLACE_SEARCH_LABEL" :placeholder="WEATHER_PLACE_SEARCH_LABEL" autocomplete="off" class="form-control min-w-0 flex-1" data-test="weather-query" />
-                  <BaseButton type="submit" variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="searching || !query.trim()" data-test="weather-search">{{ WEATHER_PLACE_SEARCH_BUTTON }}</BaseButton>
-                  <BaseButton v-if="weather.place" variant="ghost" size="sm" class-name="max-sm:!h-11" @click="cancelChange">Cancel</BaseButton>
+                  <BaseButton type="submit" variant="secondary" size="sm" :disabled="searching || !query.trim()" data-test="weather-search">{{ WEATHER_PLACE_SEARCH_BUTTON }}</BaseButton>
+                  <BaseButton v-if="weather.place" variant="ghost" size="sm" @click="cancelChange">Cancel</BaseButton>
                 </form>
                 <p class="m-0 text-[length:var(--text-small)] text-muted" data-test="weather-privacy">{{ WEATHER_PRIVACY }}</p>
                 <p v-if="searchError" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ searchError }}</p>
@@ -181,7 +181,7 @@ function onKeyDirty(d: boolean) {
 
         <div class="flex min-w-0 flex-col gap-2 border-t border-hairline pt-3">
           <div class="flex flex-wrap items-center gap-3">
-            <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="testing || dirty" data-test="weather-test" @click="runTest">{{ WEATHER_TEST_BUTTON }}</BaseButton>
+            <BaseButton variant="secondary" size="sm" :disabled="testing || dirty" data-test="weather-test" @click="runTest">{{ WEATHER_TEST_BUTTON }}</BaseButton>
             <span v-if="dirty" class="text-[length:var(--text-small)] text-muted">{{ WEATHER_TEST_SAVE_FIRST }}</span>
             <span v-else-if="testing" role="status" class="text-[length:var(--text-small)] text-muted">{{ WEATHER_TEST_RUNNING }}</span>
           </div>

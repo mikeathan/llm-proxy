@@ -31,7 +31,7 @@ const DOT: Record<RailState, string> = { off: "bg-muted", failing: "bg-state-err
 
 <template>
   <nav :aria-label="SOURCES_TITLE" class="flex flex-col gap-2" data-test="source-rail">
-    <BaseButton size="sm" icon="plus" class-name="w-full justify-center max-sm:!h-11" :disabled="adding" data-test="source-add" @click="router.push(toAgentsTools('sources', 'new'))">{{ SOURCE_ADD }}</BaseButton>
+    <BaseButton size="sm" icon="plus" class-name="w-full justify-center" :disabled="adding" data-test="source-add" @click="router.push(toAgentsTools('sources', 'new'))">{{ SOURCE_ADD }}</BaseButton>
     <SearchInput v-if="sources.length >= FILTER_FROM" v-model="query" :placeholder="SOURCE_FILTER" :label="SOURCE_FILTER" />
     <RouterLink
       v-if="adding" :to="toAgentsTools('sources', 'new')" aria-current="page"

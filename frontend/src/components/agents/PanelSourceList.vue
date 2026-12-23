@@ -24,7 +24,7 @@ const categoryLabel = (c: SourceCategory) => SOURCE_CATEGORIES.find((x) => x.id 
       <span class="order-3 basis-full text-[length:var(--text-micro)] text-faint sm:order-2 sm:min-w-0 sm:truncate">{{ categoryLabel(r.category) }} · {{ panelsReads(r.reads) }}</span>
       <span v-if="r.templates.length" class="order-4 flex min-w-0 basis-full flex-wrap gap-1 sm:order-3">
         <BaseButton
-          v-for="t in r.templates" :key="t.id" variant="ghost" size="sm" icon="plus" class-name="max-sm:!h-11" :aria-label="panelsAddReady(t.title)"
+          v-for="t in r.templates" :key="t.id" variant="ghost" size="sm" icon="plus" :aria-label="panelsAddReady(t.title)"
           :loading="busy === t.id" :disabled="!!busy" data-test="panels-source-add" @click="emit('add', t)"
         >{{ shortTemplateTitle(r.name, t.title) }}</BaseButton>
       </span>

@@ -14,6 +14,7 @@ import { briefStatus } from "../../utils/newsroom/briefStatus"
 import { motionScroll } from "../../utils/motion"
 import { useBriefs } from "../../composables/newsroom/useBriefs"
 import { useBriefUnread } from "../../composables/newsroom/useBriefUnread"
+import { useResponsiveLayout } from "../../composables/ui/useResponsiveLayout"
 import { useToast } from "../../composables/useToast"
 import { toFollow, toFollowing } from "../../router/routes"
 import { lessLikeThis, moreLikeThis } from "../../utils/newsroom/storyTuning"
@@ -23,12 +24,14 @@ import {
 } from "../../constants/newsroom"
 
 // The Brief tab: the edition the owner picked, as it was last written. Reading asks nothing of the model; "Write a new one now" (in the ⋯ menu) starts a
-// write on the server and a status line in the masthead row says how far it has got. The masthead row is the edition switch, "Set up the brief" and
-// ⋯; the date in the dateline is the earlier-briefs picker. Setting up topics and editions is on the Following tab. A link can name the edition, a section or a story
+// write on the server and a status line in the masthead row says how far it has got. The masthead row is the edition switch, "Set up the brief" (in the ⋯ menu
+// on a phone) and ⋯; the date in the dateline is the earlier-briefs picker. Setting up topics and editions is on the Following tab. A link can name the edition, a section or a story
 // (?edition=&section=&story=): the page opens that edition and scrolls to the place.
 const b = useBriefs()
 const route = useRoute()
 const router = useRouter()
+const { breakpoint } = useResponsiveLayout()
+const phone = computed(() => breakpoint.value === "base")
 const toast = useToast()
 // An edition on screen, in a page the owner can see, counts as read: the server keeps it and the dots go. A page left in a hidden tab does not read what arrives.
 const unread = useBriefUnread()
@@ -121,13 +124,13 @@ watch(() => b.job.value?.state, (state) => { if (state === "failed" && b.actionE
       <NewsroomEdition v-if="b.issue.value" :issue="b.issue.value" :name-in-switch="b.editions.value.length > 1" :status="status" :is-new="isNew" :topics="topicNames" @tune="tune" @follow="followStory">
         <template #masthead-end>
           <SegmentedControl v-if="b.editions.value.length > 1" :model-value="String(b.edition.value.id)" :options="editionOptions" :label="BRIEF_EDITION_LABEL" variant="compact" @update:model-value="b.pickedId.value = Number($event)" />
-          <RouterLink :to="toFollowing('brief')" class="ml-auto inline-flex min-h-11 items-center text-[length:var(--text-small)] text-accent-info-text hover:underline sm:min-h-0" data-test="brief-setup">{{ BRIEF_SETUP_LINK }} →</RouterLink>
-          <NewsroomBriefMenu :older-count="b.olderCount.value" :edition-name="b.edition.value.name" :writing="b.making.value" @write="write" @delete="askDelete" />
+          <RouterLink v-if="!phone" :to="toFollowing('brief')" class="ml-auto inline-flex min-h-11 items-center text-[length:var(--text-small)] text-accent-info-text hover:underline sm:min-h-0" data-test="brief-setup">{{ BRIEF_SETUP_LINK }} →</RouterLink>
+          <NewsroomBriefMenu :older-count="b.olderCount.value" :edition-name="b.edition.value.name" :writing="b.making.value" :setup="phone" :class="phone ? 'ml-auto' : ''" @write="write" @setup="router.push(toFollowing('brief'))" @delete="askDelete" />
           <span v-if="b.making.value" role="status" class="basis-full text-right text-[length:var(--text-small)] text-muted max-sm:text-left" data-test="write-status">{{ writeLabel }}</span>
         </template>
         <template v-if="b.editionIssues.value.length > 1" #when>
           <span class="print:hidden" data-test="earlier-briefs">
-            <SelectInput :model-value="String(b.issue.value.id)" :options="earlierOptions" :label="BRIEF_EARLIER_LABEL" class="!h-auto !border-0 !bg-transparent !px-0 font-mono uppercase tracking-wider !text-primary max-sm:!h-11" @update:model-value="b.pickedIssueId.value = Number($event)" />
+            <SelectInput :model-value="String(b.issue.value.id)" :options="earlierOptions" :label="BRIEF_EARLIER_LABEL" class="!h-auto !border-0 !bg-transparent !px-0 font-mono uppercase tracking-wider !text-primary" @update:model-value="b.pickedIssueId.value = Number($event)" />
           </span>
         </template>
       </NewsroomEdition>

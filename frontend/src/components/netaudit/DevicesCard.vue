@@ -94,7 +94,7 @@ onMounted(load)
   <Panel :title="DEVICES_TITLE">
     <div class="flex flex-col gap-3" data-test="devices">
       <ErrorState v-if="loadError && !inventory && !presence" title="The devices could not be read" :cause="loadError" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!inventory && !presence" label="Reading the devices" />
 
@@ -107,7 +107,7 @@ onMounted(load)
         <Callout v-if="inventory?.gateway.changed" tone="error" :title="GATEWAY_CHANGED_TITLE" data-test="gateway-changed">
           {{ GATEWAY_CHANGED_BODY }}
           <template #actions>
-            <BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="busy" @click="confirmGateway">I know why: confirm</BaseButton>
+            <BaseButton variant="secondary" :disabled="busy" @click="confirmGateway">I know why: confirm</BaseButton>
           </template>
         </Callout>
 
@@ -127,7 +127,7 @@ onMounted(load)
               data-test="devices-search"
               class="h-8 w-full min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 text-[length:var(--text-small)] text-primary placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 max-sm:h-11"
             />
-            <SegmentedControl v-model="filter" :options="filterOptions" :label="DEVICE_FILTER_LABEL" touch />
+            <SegmentedControl v-model="filter" :options="filterOptions" :label="DEVICE_FILTER_LABEL" strip />
           </div>
           <p v-if="showUnnamedHint" class="m-0 text-[length:var(--text-small)] text-muted" data-test="unnamed-hint">{{ UNNAMED_HINT }}</p>
 

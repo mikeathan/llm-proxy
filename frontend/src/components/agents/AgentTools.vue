@@ -26,7 +26,7 @@ const open = (value: string) => void router.push(toAgentsTools(value as AgentsTo
 
 <template>
   <div class="flex flex-col gap-4" data-test="agent-tools">
-    <SegmentedControl :model-value="section" :options="AGENTS_TOOLS_OPTIONS" :label="AGENTS_TOOLS_LABEL" variant="tabs" @update:model-value="open" />
+    <SegmentedControl :model-value="section" :options="AGENTS_TOOLS_OPTIONS" :label="AGENTS_TOOLS_LABEL" variant="compact" @update:model-value="open" />
     <AgentSources v-if="section === 'sources'" />
     <SavedScripts v-else-if="section === 'scripts'" />
     <AgentPanels v-else-if="section === 'panels'" />

@@ -8,7 +8,7 @@ import Callout from '../../../../components/common/feedback/Callout.vue'
 describe('feedback states', () => {
   it('EmptyState states what is missing and offers the next action', () => {
     const w = mount(EmptyState, { props: { title: 'No automations yet', body: 'Create one to run a task on a schedule.' }, slots: { action: '<a href="#">Create</a>' } })
-    expect(w.get('h3').text()).toBe('No automations yet')
+    expect(w.get('h2').text()).toBe('No automations yet')
     expect(w.text()).toContain('Create one')
     expect(w.find('a').exists()).toBe(true)
   })

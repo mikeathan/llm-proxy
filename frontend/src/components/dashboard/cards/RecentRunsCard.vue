@@ -14,7 +14,7 @@ import type { DataTableColumn } from "../../../types/ui"
 // Dashboard card · Recent runs: the last automation runs, newest first. Small is the last run; medium a list that scrolls; large the table; both scroll inside the card, so every kept run can be reached at any size.
 const RECENT_RUNS = 20
 const size = useCardSize()
-const { fetchGlobalActivity } = useDispatcher()
+const { fetchActivitySummary } = useDispatcher()
 const runs = ref<AutomationRun[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -23,7 +23,7 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    const all = await fetchGlobalActivity()
+    const all = await fetchActivitySummary()
     runs.value = [...all].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)).slice(0, RECENT_RUNS)
   } catch (e) {
     error.value = e instanceof Error ? e.message : "The run history could not be read."
@@ -65,6 +65,12 @@ const runKey = (run: AutomationRun) => run.id
       </ul>
       <div v-else :class="CARD_LIST_SCROLL[size]" data-test="recent-runs-table">
         <DataTable :columns="COLUMNS" :rows="runs" :row-key="runKey" caption="Recent runs" :loading="loading" :error="error" empty-title="No runs yet" empty-body="Automation runs appear here as they finish.">
+          <template #mobile-row="{ row }">
+            <div class="flex min-w-0 flex-col gap-1 text-left" data-test="recent-run-row">
+              <RouterLink :to="historicalRunTarget(row)" class="min-w-0 truncate font-mono text-[length:var(--text-small)] text-primary hover:underline focus-visible:outline-none focus-visible:ring-2">{{ runLabel(row) }}</RouterLink>
+              <span class="flex flex-wrap items-center gap-x-2 text-[length:var(--text-small)] text-muted"><StatusTag v-bind="runOutcomeTag(row)" />{{ formatRelativeTime(row.timestamp) }} · {{ formatDuration(row.duration_ms) }}</span>
+            </div>
+          </template>
           <template #cell-time="{ row }"><time :datetime="row.timestamp" :title="formatAbsoluteTime(row.timestamp)" class="font-mono text-[length:var(--text-small)] text-muted">{{ formatRelativeTime(row.timestamp) }}</time></template>
           <template #cell-run="{ row }"><RouterLink :to="historicalRunTarget(row)" :aria-label="`Open run ${runLabel(row)}`" class="rounded-[var(--radius-sm)] font-mono text-[length:var(--text-small)] text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2">{{ runLabel(row) }}</RouterLink></template>
           <template #cell-status="{ row }"><StatusTag v-bind="runOutcomeTag(row)" /></template>

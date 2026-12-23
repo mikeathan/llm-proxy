@@ -1,5 +1,7 @@
 <script setup lang="ts" generic="T">
+import { ref } from "vue"
 import type { DataTableColumn } from "../../../types/ui"
+import { useScrollEdges } from "../../../composables/ui/useScrollEdges"
 import EmptyState from "../feedback/EmptyState.vue"
 import ErrorState from "../feedback/ErrorState.vue"
 import LoadingState from "../feedback/LoadingState.vue"
@@ -35,6 +37,10 @@ const props = withDefaults(
     activatable: false,
   },
 )
+
+// A table wider than its place scrolls sideways; its cut edge fades to say so.
+const frame = ref<HTMLElement | null>(null)
+const { moreAfter } = useScrollEdges(frame)
 
 const emit = defineEmits<{ (e: "activate", row: T): void }>()
 
@@ -74,7 +80,7 @@ function onKeydown(event: KeyboardEvent, row: T) {
   <slot v-else-if="!rows.length" name="empty">
     <EmptyState :title="emptyTitle" :body="emptyBody || undefined" />
   </slot>
-  <div v-else class="max-w-full overflow-x-auto">
+  <div v-else ref="frame" :class="['max-w-full overflow-x-auto', { 'table-cut': moreAfter }]">
     <table class="w-full border-collapse max-sm:block">
       <caption class="sr-only">{{ caption }}</caption>
       <thead class="max-sm:sr-only">
@@ -86,6 +92,7 @@ function onKeydown(event: KeyboardEvent, row: T) {
             :class="[
               'sticky top-0 z-[1] whitespace-nowrap border-b border-hairline bg-surface px-4 py-2 font-mono text-[length:var(--text-micro)] font-medium uppercase tracking-[var(--tracking-micro)] text-muted',
               column.numeric ? 'text-right' : 'text-left',
+              column.wide ? 'max-lg:hidden' : '',
             ]"
           ><slot :name="`header-${column.key}`">{{ column.label }}</slot></th>
         </tr>
@@ -114,6 +121,7 @@ function onKeydown(event: KeyboardEvent, row: T) {
               $slots['mobile-row'] ? 'max-sm:hidden' : '',
               'max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:px-0 max-sm:py-[3px] max-sm:text-right max-sm:group-hover:bg-transparent',
               'max-sm:before:flex-none max-sm:before:text-left max-sm:before:font-mono max-sm:before:text-[length:var(--text-micro)] max-sm:before:uppercase max-sm:before:leading-5 max-sm:before:tracking-[var(--tracking-micro)] max-sm:before:text-muted max-sm:before:content-[attr(data-label)]',
+              column.wide ? 'max-lg:hidden' : '',
               column.numeric ? 'text-right font-mono text-[length:var(--text-small)] tabular-nums' : '',
             ]"
           >
@@ -124,3 +132,9 @@ function onKeydown(event: KeyboardEvent, row: T) {
     </table>
   </div>
 </template>
+
+<style scoped>
+.table-cut {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+}
+</style>

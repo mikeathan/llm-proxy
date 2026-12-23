@@ -116,13 +116,13 @@ async function download(choice: string) {
     <ModelDownloads :models="models" @add="emit('add', $event)" />
 
     <form class="flex flex-wrap items-center gap-3" role="search" @submit.prevent="runSearch">
-      <SearchInput v-model="text" label="Search models on Hugging Face" placeholder="Search by name, or paste a Hugging Face link" class="w-full sm:w-96" touch />
+      <SearchInput v-model="text" label="Search models on Hugging Face" placeholder="Search by name, or paste a Hugging Face link" class="w-full sm:w-96" />
       <SegmentedControl :model-value="sort" :options="sortOptions" label="Order" variant="compact" @update:model-value="sort = $event as ModelHubSort" />
       <BaseToggle v-model="openOnly" label="No account needed" class="max-sm:min-h-11" />
       <BaseButton
         variant="ghost"
         size="sm"
-        class-name="max-sm:!h-11 sm:ml-auto"
+        class-name="sm:ml-auto"
         :icon="account?.refused ? 'warning' : 'globe'"
         :aria-expanded="accountOpen"
         @click="accountOpen = !accountOpen"

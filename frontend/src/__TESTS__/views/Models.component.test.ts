@@ -26,7 +26,7 @@ vi.mock('../../services/admin/adminService', () => ({
 }))
 
 vi.mock('../../services/modelHubService', () => ({
-  ModelHubService: { overview: vi.fn(), search: vi.fn(), model: vi.fn(), downloads: vi.fn(), start: vi.fn(), pause: vi.fn(), resume: vi.fn(), remove: vi.fn(), file: vi.fn(), account: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), pauseAll: vi.fn(), resumeAll: vi.fn(), clearFinished: vi.fn(), deleteFile: vi.fn() },
+  ModelHubService: { overview: vi.fn(), search: vi.fn(), model: vi.fn(), downloads: vi.fn(), start: vi.fn(), pause: vi.fn(), resume: vi.fn(), remove: vi.fn(), file: vi.fn(), account: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), pauseAll: vi.fn(), resumeAll: vi.fn(), clearFinished: vi.fn(), deleteFile: vi.fn(), speed: vi.fn(async () => null), setSpeed: vi.fn() },
 }))
 
 const models = {

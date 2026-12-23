@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
+import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 
 // Settings · Storage: the data folder in groups (this service, one group per stack, your workspaces), one line a row, where-to-remove behind an (i), the
 // files nothing describes folded into one quiet group; and Settings · Stacks, the way back to a stack switched fully off. The data is invented
@@ -10,11 +10,11 @@ const row = (id: string, title: string, owner: string, bytes: number, over: Reco
 const STORAGE = {
   root: '/var/lib/llm-proxy', total: 19 * MB, free: 212 * 1024 * MB, size: 460 * 1024 * MB, level: 'ok',
   rows: [
-    row('logs', 'Logs', 'core', 3.8 * MB, { clean: 'Clear runtime data (Settings → Security).' }),
-    row('meta', 'Conversations and workspace state', 'core', 1 * MB, { clean: 'Delete a conversation from its menu; Clear runtime data removes every conversation (Settings → Security).' }),
-    row('network', 'Network module records', 'core', 177.5 * KB, { clean: 'A factory reset removes the device list, the fingerprints and the decoy record (Settings → Security).' }),
+    row('logs', 'Logs', 'core', 3.8 * MB, { clean: 'Clear runtime data (Settings → Safety → Limits & reset).' }),
+    row('meta', 'Conversations and workspace state', 'core', 1 * MB, { clean: 'Delete a conversation from its menu; Clear runtime data removes every conversation (Settings → Safety → Limits & reset).' }),
+    row('network', 'Network module records', 'core', 177.5 * KB, { clean: 'A factory reset removes the device list, the fingerprints and the decoy record (Settings → Safety → Limits & reset).' }),
     row('database', 'Memory and ledger database', 'core', 152 * KB),
-    row('settings', 'Settings, keys and sign-in', 'core', 27.9 * KB, { clean: 'A factory reset puts the settings, the registry, the secrets and the key back to their defaults (Settings → Security).' }),
+    row('settings', 'Settings, keys and sign-in', 'core', 27.9 * KB, { clean: 'A factory reset puts the settings, the registry, the secrets and the key back to their defaults (Settings → Safety → Limits & reset).' }),
     row('model-stats', 'Model use counts', 'core', 3.6 * KB),
     row('dashboard', 'Dashboard boards', 'core', 3.3 * KB),
     row('legacy', 'Old files no version reads now; they can be deleted', 'core', 45 * KB),
@@ -60,7 +60,7 @@ test('an (i) on a row opens where it can be removed, and it fits the screen', as
   expect(box!.x).toBeGreaterThanOrEqual(0)
   expect(box!.x + box!.width).toBeLessThanOrEqual(width)
   await expectNoSidewaysScroll(page)
-  if (testInfo.project.name === 'mobile') expect((await tip.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  if (testInfo.project.name === 'mobile') await expectTapArea(tip)
   await lookAt(page, testInfo, 'storage-tip')
 })
 

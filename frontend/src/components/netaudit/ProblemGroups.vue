@@ -84,7 +84,7 @@ watch(() => props.fold?.n, () => { toggled.value = Object.fromEntries(props.grou
         <p v-if="sharedOf(g)" class="m-0 break-words text-secondary" data-test="shared-evidence">{{ sharedOf(g) }}</p>
         <FixGuideSteps v-if="guideOf(g)" :guide="guideOf(g)!" :advanced="advanced" />
         <div v-if="canAcceptAll(g)" class="flex">
-          <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="accept-all" @click="emit('accept-many', g.items)">{{ ACCEPT_ALL }} {{ g.items.length }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" data-test="accept-all" @click="emit('accept-many', g.items)">{{ ACCEPT_ALL }} {{ g.items.length }}</BaseButton>
         </div>
       </div>
       <ul class="m-0 flex list-none flex-col p-0">
@@ -98,8 +98,8 @@ watch(() => props.fold?.n, () => { toggled.value = Object.fromEntries(props.grou
               </template>
             </span>
             <span class="flex flex-none items-center gap-1.5 max-sm:-ml-2 sm:justify-end">
-              <BaseButton v-if="!f.deep_at" variant="ghost" size="sm" class-name="max-sm:!h-11" @click="emit('accept', f)">{{ advanced ? ADVANCED_ACCEPT : SIMPLE_ACCEPT }}</BaseButton>
-              <BaseButton variant="ghost" size="sm" icon="more" icon-only :label="MORE_ACTIONS_LABEL" class-name="max-sm:!h-11 max-sm:!w-11" data-test="problem-more" :aria-expanded="moreOpen === f.key" @click="toggleMore(f.key)" />
+              <BaseButton v-if="!f.deep_at" variant="ghost" size="sm" @click="emit('accept', f)">{{ advanced ? ADVANCED_ACCEPT : SIMPLE_ACCEPT }}</BaseButton>
+              <BaseButton variant="ghost" size="sm" icon="more" icon-only :label="MORE_ACTIONS_LABEL" data-test="problem-more" :aria-expanded="moreOpen === f.key" @click="toggleMore(f.key)" />
             </span>
           </div>
           <FindingDetails v-if="f.details?.length" :details="f.details" />
@@ -117,7 +117,7 @@ watch(() => props.fold?.n, () => { toggled.value = Object.fromEntries(props.grou
           <span v-if="f.deep_at" class="text-[length:var(--text-small)] text-muted" data-test="deep-readonly">From the deep check of {{ formatAbsoluteTime(f.deep_at) }}. You can accept it after the next audit has recorded it.</span>
           <FixGuidePanel v-else :finding="f" :advanced="advanced" :steps="false" :show-mark="moreOpen === f.key" @mark="emit('mark', $event)" @unmark="emit('unmark', $event)" @rescan="emit('rescan', $event)" />
           <div v-if="moreOpen === f.key && isScannable(f.device)" class="flex flex-wrap items-center gap-2" data-test="problem-extras">
-            <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('rescan', f.device)">Rescan this host</BaseButton>
+            <BaseButton variant="secondary" size="sm" @click="emit('rescan', f.device)">Rescan this host</BaseButton>
           </div>
         </li>
       </ul>

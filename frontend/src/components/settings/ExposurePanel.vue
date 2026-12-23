@@ -56,7 +56,7 @@ const yesNo = (on: boolean, yes: string, no: string) => (on ? yes : no)
       <!-- The payoff of the guide: the person came back through their proxy, and one click finishes the setup. -->
       <Callout v-if="exposure.connection?.can_trust_peer" tone="info" title="This page came through a proxy that says https" data-test="exposure-trust-offer">
         Trust it so the server counts this connection as encrypted.
-        <template #actions><BaseButton variant="primary" icon="check" class-name="max-sm:!h-11" @click="emit('open-guide')">Review and trust</BaseButton></template>
+        <template #actions><BaseButton variant="primary" icon="check" @click="emit('open-guide')">Review and trust</BaseButton></template>
       </Callout>
 
       <dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2" data-test="exposure-facts">

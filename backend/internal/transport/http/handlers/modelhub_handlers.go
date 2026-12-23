@@ -46,6 +46,9 @@ type ModelHubDeps struct {
 	Hub       ModelHubAccount
 	// InUse reports whether one of the owner's models runs from the file.
 	InUse func(path string) bool
+	// Limit is how many bytes a second a download may take (0: no limit); SetGentle switches the limit on or off and keeps the choice.
+	Limit     func() int64
+	SetGentle func(gentle bool) error
 	// Folder looks at the model folder, and Memory at what this computer can run.
 	Folder func() modelhub.Folder
 	Memory func() modelhub.Memory
@@ -165,6 +168,37 @@ func (h *ModelHubHandlers) PauseAll(w http.ResponseWriter, _ *http.Request) {
 // ResumeAll queues every stopped or failed download again.
 func (h *ModelHubHandlers) ResumeAll(w http.ResponseWriter, _ *http.Request) {
 	h.answerList(w, h.deps.Downloads.ResumeAll())
+}
+
+type downloadSpeed struct {
+	Gentle bool `json:"gentle"`
+	// GentleBytesPerSecond is what the limit is when it is on.
+	GentleBytesPerSecond int64 `json:"gentle_bytes_per_second"`
+}
+
+// Speed says whether downloads leave room for the other devices on the network.
+func (h *ModelHubHandlers) Speed(w http.ResponseWriter, _ *http.Request) {
+	respondJSON(w, downloadSpeed{Gentle: h.deps.Limit() > 0, GentleBytesPerSecond: modelhub.GentleBytesPerSecond})
+}
+
+// SetSpeed switches the limit on or off, also for the download that is running: `{"gentle": true}`.
+func (h *ModelHubHandlers) SetSpeed(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Gentle *bool `json:"gentle"`
+	}
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	if req.Gentle == nil {
+		respondError(w, http.StatusBadRequest, "gentle is true or false")
+		return
+	}
+	if err := h.deps.SetGentle(*req.Gentle); err != nil {
+		logging.Error("the download speed could not be saved", "error", err.Error())
+		respondError(w, http.StatusInternalServerError, "the choice could not be saved; the server log says why")
+		return
+	}
+	h.Speed(w, r)
 }
 
 // ClearFinished takes the finished downloads off the list; their models stay in the folder.

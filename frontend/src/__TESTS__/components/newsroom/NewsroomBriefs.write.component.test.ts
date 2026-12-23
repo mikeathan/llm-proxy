@@ -7,7 +7,7 @@ const service = vi.hoisted(() => ({
 vi.mock('../../../services/newsroom/briefService', () => ({ BriefService: service }))
 vi.mock('vue-router', async (orig) => ({ ...(await orig<typeof import('vue-router')>()), useRoute: () => ({ query: {} }) }))
 vi.mock('../../../services/modelStatsService', () => ({ ModelStatsService: { get: vi.fn().mockResolvedValue({ days: [], today: [] }) } }))
-vi.mock('../../../services/automation/dispatcherService', () => ({ DispatcherService: { getGlobalActivity: vi.fn().mockResolvedValue([]) } }))
+vi.mock('../../../services/automation/dispatcherService', () => ({ DispatcherService: { getActivitySummary: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../../../services/netaudit/netauditService', () => ({ NetauditService: { alerts: vi.fn().mockResolvedValue({ items: [] }) } }))
 
 import NewsroomBriefs from '../../../components/newsroom/NewsroomBriefs.vue'

@@ -30,7 +30,7 @@ type Token struct {
 	Scope     Scope     `json:"scope"`
 	Hash      string    `json:"hash"`
 	CreatedAt time.Time `json:"created_at"`
-	LastUsed  time.Time `json:"last_used,omitempty"`
+	LastUsed  time.Time `json:"last_used,omitzero"`
 }
 
 // Session is one browser signed in. ID is the SHA-256 of the cookie value, never the value itself.

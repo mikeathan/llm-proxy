@@ -12,7 +12,7 @@ import StorageReportCard from '../../../components/settings/StorageReportCard.vu
 const report = (over: Partial<StorageReport> = {}): StorageReport => ({
   root: '/data', total: 3 * 1024 * 1024, free: 40 * 1024 ** 3, size: 100 * 1024 ** 3, level: 'ok',
   rows: [
-    { id: 'runs', title: 'Run history and recordings', owner: 'core', entries: ['runs'], bytes: 2 * 1024 * 1024, described: true, clean: 'Clear runtime data (Settings → Security).' },
+    { id: 'runs', title: 'Run history and recordings', owner: 'core', entries: ['runs'], bytes: 2 * 1024 * 1024, described: true, clean: 'Clear runtime data (Settings → Safety → Limits & reset).' },
     { id: 'stack:radio:radio.db', title: 'Radio devices and events heard nearby', owner: 'radio', entries: ['radio.db'], bytes: 1024 * 1024, described: true, cap_bytes: 64 * 1024 * 1024, records: 12 },
     { id: 'other:mystery.bin', title: 'mystery.bin', owner: '', entries: ['mystery.bin'], bytes: 10, described: false },
   ],

@@ -27,15 +27,17 @@ const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 
 /**
- * A run duration (plan D24): `8.403s` under a minute, `2m 5s` under an hour,
- * `3h 7m` beyond.
+ * A run duration (plan D24): `340ms` under a second, `8.4s` under a minute, `2m 5s` under an hour,
+ * `3h 7m` beyond. Rounded once, before it is split, so it never reads "5m 60s".
  */
 export const formatDuration = (ms: number): string => {
-  const seconds = ms / MS_PER_SECOND;
-  if (seconds < SECONDS_PER_MINUTE) return `${seconds.toFixed(3)}s`;
+  if (Math.round(ms) < MS_PER_SECOND) return `${Math.round(ms)}ms`;
+  const tenths = Math.round(ms / (MS_PER_SECOND / 10)) / 10;
+  if (tenths < SECONDS_PER_MINUTE) return `${tenths.toFixed(1)}s`;
+  const seconds = Math.round(ms / MS_PER_SECOND);
   const h = Math.floor(seconds / SECONDS_PER_HOUR);
   const m = Math.floor((seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
-  return h > 0 ? `${h}h ${m}m` : `${m}m ${Math.round(seconds % SECONDS_PER_MINUTE)}s`;
+  return h > 0 ? `${h}h ${m}m` : `${m}m ${seconds % SECONDS_PER_MINUTE}s`;
 };
 
 /** Whole seconds as people say them: `42s`, `1m 5s`, `1h 2m`. */

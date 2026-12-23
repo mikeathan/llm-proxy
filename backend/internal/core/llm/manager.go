@@ -787,11 +787,11 @@ func (m *LLMRuntimeManager) ListModels() []models.ModelConfig {
 	defer m.mu.Unlock()
 	list := make([]models.ModelConfig, 0, len(m.models))
 	for _, mc := range m.models {
-		// Debug, not Info: ListModels fires on every model-list poll, so Info
-		// spams the app log with N lines per request (ops review 2026-08-28).
-		logging.Debug("ListModels returning", "model", mc.Name, "max_tokens", mc.MaxTokens, "context_budget", mc.ContextBudget)
 		list = append(list, mc)
 	}
+	// One line for the list, at Debug: ListModels fires on every model-list poll, and a line per model buried the rest of the log
+	// (ops review 2026-08-28, UI audit 2026-12-23).
+	logging.Debug("ListModels returning", "models", len(list))
 	return list
 }
 

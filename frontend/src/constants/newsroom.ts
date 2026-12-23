@@ -565,7 +565,7 @@ export const SECTION_NAME_PLACEHOLDER = 'Section name, such as Sport'
 export const ADD_SECTION_LABEL = 'Add section'
 export const ADD_TOPIC_LABEL = 'Add topic'
 // Short: the section is the heading above it (and the label says it in full), and a phone's box shows about 30 characters.
-export const addTopicPlaceholder = (): string => 'Add a topic, such as Greece'
+export const addTopicPlaceholder = (): string => 'Such as Greece'
 export const addTopicLabel = (section: string): string => `Add a topic to ${section}`
 export const topicCountWords = (n: number): string => `${n} ${n === 1 ? 'topic' : 'topics'}`
 export const NO_SECTION_LABEL = 'No section'

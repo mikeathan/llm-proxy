@@ -28,8 +28,8 @@ watch(open, async (isOpen) => {
       <form ref="form" class="flex flex-col gap-3" novalidate @submit.prevent="submit(passphrase)">
         <PassphraseInput v-model="passphrase" label="Passphrase" autocomplete="current-password" :error="error" />
         <div class="flex flex-wrap justify-end gap-2">
-          <BaseButton variant="secondary" class-name="max-sm:!h-11" @click="cancel">Cancel</BaseButton>
-          <BaseButton type="submit" :loading="saving" :disabled="!passphrase" class-name="max-sm:!h-11">Confirm</BaseButton>
+          <BaseButton variant="secondary" @click="cancel">Cancel</BaseButton>
+          <BaseButton type="submit" :loading="saving" :disabled="!passphrase">Confirm</BaseButton>
         </div>
       </form>
     </div>

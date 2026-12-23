@@ -35,7 +35,6 @@ const itemClass = (item: OverflowMenuItem) => ["justify-start max-sm:!h-11", ite
       icon="more"
       icon-only
       :label="label"
-      class-name="max-sm:!h-11 max-sm:!w-11"
       aria-haspopup="dialog"
       :aria-expanded="open"
       :aria-controls="open ? panelId : undefined"

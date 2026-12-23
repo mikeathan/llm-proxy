@@ -6,10 +6,11 @@ import BaseToggle from "../common/buttons/BaseToggle.vue"
 import ErrorState from "../common/feedback/ErrorState.vue"
 import LoadingState from "../common/feedback/LoadingState.vue"
 import { useHelper } from "../../composables/netaudit/useHelper"
+import { toNetworkSettings } from "../../router/routes"
 import { copyText } from "../../utils/clipboard"
 import {
   HELPER_ACTIONS_TITLE, HELPER_ACTION_LABELS, HELPER_ACTION_NOT_INSTALLED, HELPER_COPIED, HELPER_COPY, HELPER_COPY_FAILED, HELPER_HELP,
-  HELPER_INSTALL_STEP, HELPER_LOAD_FAILED, HELPER_NOT_INSTALLED, HELPER_PASSPHRASE_NOTE, HELPER_RANGES_NONE_DECLARED, HELPER_RANGES_ONLY, HELPER_RANGES_TITLE, HELPER_TITLE, HELPER_UNSUPPORTED, HELPER_WHAT,
+  HELPER_INSTALL_STEP, HELPER_LOAD_FAILED, HELPER_NOT_INSTALLED, HELPER_PASSPHRASE_NOTE, HELPER_RANGES_NONE_DECLARED, HELPER_RANGES_ONLY, HELPER_RANGES_TITLE, HELPER_TITLE, HELPER_UNSUPPORTED, HELPER_WHAT, SETTINGS_GROUP_COPY,
 } from "../../constants/netaudit"
 
 // Network · Settings · Privileged helper: where the helper stands and what to do about it. The service can never install the helper (a
@@ -33,7 +34,7 @@ onMounted(load)
   <Panel :title="HELPER_TITLE">
     <div class="flex flex-col gap-3" data-test="helper">
       <ErrorState v-if="error && !status" :title="HELPER_LOAD_FAILED" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!status" label="Reading the privileged helper" />
 
@@ -48,7 +49,7 @@ onMounted(load)
           <span v-if="!status.installed" class="text-[length:var(--text-small)] text-secondary">{{ HELPER_INSTALL_STEP }}</span>
           <code class="block overflow-x-auto rounded-[var(--radius-sm)] bg-surface-raised px-2.5 py-2 font-mono text-[length:var(--text-small)] text-primary">{{ status.install_command }}</code>
           <div class="flex flex-wrap items-center gap-2">
-            <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="helper-copy" @click="copy">{{ HELPER_COPY }}</BaseButton>
+            <BaseButton variant="secondary" size="sm" data-test="helper-copy" @click="copy">{{ HELPER_COPY }}</BaseButton>
             <span v-if="copied" role="status" class="text-[length:var(--text-small)] text-muted">{{ copied }}</span>
           </div>
           <span class="text-[length:var(--text-small)] text-muted" data-test="helper-help">{{ HELPER_HELP }}</span>
@@ -72,7 +73,7 @@ onMounted(load)
         <section v-if="status.installed" class="flex flex-col gap-1" :aria-label="HELPER_RANGES_TITLE" data-test="helper-ranges">
           <h3 class="m-0 text-[length:var(--text-small)] font-medium text-primary">{{ HELPER_RANGES_TITLE }}</h3>
           <span class="font-mono text-[length:var(--text-small)] text-secondary" data-test="helper-held">{{ status.declared_ranges.length ? rangesText(status.declared_ranges) : "—" }}</span>
-          <span :class="['text-[length:var(--text-small)]', status.declared_ranges.length ? 'text-muted' : 'text-state-running']" data-test="helper-ranges-note">{{ rangesNote }}</span>
+          <span :class="['text-[length:var(--text-small)]', status.declared_ranges.length ? 'text-muted' : 'text-state-running']" data-test="helper-ranges-note">{{ rangesNote }} <RouterLink :to="toNetworkSettings('scanning')" class="text-accent-info-text underline-offset-2 hover:underline" data-test="helper-ranges-link">{{ SETTINGS_GROUP_COPY.scanning.label }}</RouterLink>.</span>
         </section>
 
         <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="helper-error">{{ error }}</p>

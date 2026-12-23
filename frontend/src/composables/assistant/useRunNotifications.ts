@@ -230,7 +230,7 @@ export function startRunNotifications(router: Router): RunNotifications {
   })
   const notifications = createRunNotifications({
     lastTick,
-    fetchLedger: () => DispatcherService.getGlobalActivity(),
+    fetchLedger: () => DispatcherService.getActivitySummary(),
     isShowing: (item) => routeShows(router, item),
     conversationFor: (ws) => conversations.get(ws) ?? null,
     announce: (message) => toast.info(message),

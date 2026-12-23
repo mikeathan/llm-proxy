@@ -32,13 +32,12 @@ const parts = computed(() => (props.choice.files.length > 1 ? `${props.choice.fi
     <span class="flex"><StatusTag v-if="fit" v-bind="fit" /></span>
     <span class="flex justify-end max-sm:ml-auto">
       <StatusTag v-if="added" state="success" label="Added" />
-      <BaseButton v-else-if="download?.state === 'done' && !choice.helper" size="sm" icon="plus" class-name="max-sm:!h-11" @click="emit('add', download.id)">Add<span class="sr-only">{{ " " + choice.label }} to my models</span></BaseButton>
+      <BaseButton v-else-if="download?.state === 'done' && !choice.helper" size="sm" icon="plus" @click="emit('add', download.id)">Add<span class="sr-only">{{ " " + choice.label }} to my models</span></BaseButton>
       <StatusTag v-else-if="choice.downloaded || download?.state === 'done'" state="success" label="Downloaded" />
       <StatusTag v-else-if="underway && download" state="running" :label="download.state === 'queued' ? 'Waiting' : `${downloadPercent(download)}%`" />
       <BaseButton
         v-else
         size="sm"
-        class-name="max-sm:!h-11"
         :variant="choice.recommended ? 'primary' : 'secondary'"
         icon="arrow-down"
         :disabled="disabled || busy"

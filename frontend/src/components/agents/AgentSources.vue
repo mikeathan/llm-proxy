@@ -149,7 +149,7 @@ const fix = () => current.value && ask(fixSourcePrompt(current.value, m.tested.v
         <RemovedItems kind="source" label="sources" stacked />
       </div>
       <div :class="['flex min-w-0 flex-col gap-3', open ? '' : 'max-md:hidden']">
-        <BaseButton variant="ghost" size="sm" class-name="self-start md:hidden max-sm:!h-11" data-test="source-back" @click="back">‹ {{ SOURCE_BACK }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" class-name="self-start md:hidden" data-test="source-back" @click="back">‹ {{ SOURCE_BACK }}</BaseButton>
         <div v-if="open" class="rounded-[var(--radius-md)] bg-surface-raised p-4">
           <SourceDetail
             :key="selected" v-model="form" :current="current" :dirty="dirty" :saving="m.saving.value" :testing="m.testing.value" :testing-read="m.testingRead.value" :results="m.results.value" :tested-read="m.tested.value?.read ?? ''" :error="m.actionError.value"

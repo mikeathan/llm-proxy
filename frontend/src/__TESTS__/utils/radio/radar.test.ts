@@ -37,7 +37,17 @@ describe('radar framing and labels', () => {
 
   it('keeps the first label and drops one that would overlap it', () => {
     const items = [{ x: 0 }, { x: 10 }, { x: 100 }]
-    const kept = placeLabels(items, (i) => ({ x: i.x, y: 0, w: 40, h: 10 }))
-    expect([...kept].map((i) => i.x)).toEqual([0, 100])
+    const kept = placeLabels(items, (i) => [{ x: i.x, y: 0, w: 40, h: 10 }])
+    expect([...kept.keys()].map((i) => i.x)).toEqual([0, 100])
+  })
+
+  it('puts a label on its other side when a dot is in the way, and leaves it out when both are taken, unless it is the picked one', () => {
+    const it0 = { x: 50 }
+    const sides = (i: { x: number }) => [{ x: i.x + 12, y: 0, w: 40, h: 10 }, { x: i.x - 52, y: 0, w: 40, h: 10 }]
+    const right = { x: 70, y: 0, w: 8, h: 8 }
+    const left = { x: 10, y: 0, w: 8, h: 8 }
+    expect(placeLabels([it0], sides, [right]).get(it0)).toBe(1)
+    expect(placeLabels([it0], sides, [right, left]).has(it0)).toBe(false)
+    expect(placeLabels([it0], sides, [right, left], () => true).get(it0)).toBe(0)
   })
 })

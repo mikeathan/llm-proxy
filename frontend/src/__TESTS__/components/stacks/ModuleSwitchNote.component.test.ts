@@ -15,7 +15,8 @@ describe('ModuleSwitchNote', () => {
     const off = await mountNote({})
     expect(off.text()).toContain('Switched off.')
     expect(off.find('input').exists()).toBe(false)
-    expect((await mountNote({ enabled: true })).text()).toContain('Switched on.')
+    const on = (await mountNote({ enabled: true })).get('[data-test="module-switch-state"]')
+    expect(on.text()).toBe('Switched on. Change it on the Modules tab')
   })
 
   it('points at the one place the module is switched', async () => {
@@ -24,10 +25,10 @@ describe('ModuleSwitchNote', () => {
     expect(link.text()).toBe('Switch it on the Modules tab')
   })
 
-  it('keeps the explanation the switch carried, the long part folded', async () => {
+  it('keeps the explanation the switch carried, folded on the same line as the switch', async () => {
     const w = await mountNote({ hint: 'Fake services.', details: 'Long text.' })
     expect(w.text()).toContain('Fake services.')
-    const hidden = () => (w.get('[data-test="toggle-details-text"]').attributes('style') ?? '').includes('display: none')
+    const hidden = () => (w.get('[data-test="toggle-details-text"]').element.parentElement!.getAttribute('style') ?? '').includes('display: none')
     expect(hidden()).toBe(true)
     await w.get('[data-test="toggle-details"]').trigger('click')
     expect(hidden()).toBe(false)

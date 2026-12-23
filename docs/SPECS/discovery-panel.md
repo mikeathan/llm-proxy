@@ -1,9 +1,9 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.148"
+version: "2.149"
 status: stable
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 constitution_references: []
 related_specs: [SPEC-006, SPEC-007, SPEC-008]
 supersedes:
@@ -13,6 +13,14 @@ supersedes:
 
 ## Changelog
 
+- **2.149 (2026-12-23)** — **The page audit: phone-size controls, less traffic, and layout (plan `ui-audit-2026-12-23`).** (a) *Phone sizes are in the shared controls*: `BaseButton`, `SegmentedControl`,
+  `SelectInput`, `SearchInput` and `.form-control` are 44 px below `sm`, so a page no longer asks for it; a mark drawn small (`InfoTip`, the bell, the run pill) has a 44 px tap area instead. Field text is
+  16 px there (`--text-input-phone`). `e2e/phone-controls.visual.spec.ts` checks every page. (b) *Lists are slim*: automations, workspace state and activity are read with `?summary=1`; a run is read whole when
+  it is opened (`OpenedRun.vue`, `useWholeRun`). (c) *Settings* builds a section on its first visit and then keeps it, with its draft. (d) *Downloads* has **Leave room for other devices** while one is
+  unfinished: up to 5 MB/s, on unless switched off. (e) *Assets* under `assets/` are cached for good, the page itself is always checked, and both and JSON answers are compressed. (f) *Phone rows* for Recent
+  runs, Connectors and Workspaces; a long panel title takes two lines; sections in a dashboard card lose their side padding on a phone; the device filter scrolls on one row. (g) *Layout*: a workspace page has
+  a title; a run's Delete comes after its result; a module's switch note is one line; Activity hides the run ID below `lg` and a table's cut edge fades; Agents · Tools uses the quiet sub-tab look; radar
+  labels avoid other dots. (h) *Durations* read `340ms`, `8.4s`, `6m 0s`.
 - **2.148 (2026-12-22)** — **Models: llama-server's arguments are fields, and a refused save keeps the form.** (a) *Arguments* (`LlamaArgsEditor.vue`, rules in `domain/llamaArgs.ts`), in a local model's editor and
   as the Engine tab's Default arguments: the common ones as fields with the installed version's choices and defaults, any other as a row, a search over every option it takes, and all of them as text. The list of
   strings is the only copy: order, spelling and unknown arguments stay. What stops llama-server or does not do what it says (a dropped flag, `--flag=value`, a repeated one, quote marks saved with a value, one

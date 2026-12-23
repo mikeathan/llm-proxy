@@ -202,7 +202,7 @@ const tagOf = (section: GuardrailSection, field: string) => {
 </script>
 
 <template>
-  <div class="flex w-full max-w-[960px] flex-col gap-2">
+  <div class="flex w-full flex-col gap-2">
     <Disclosure
       v-for="spec in SECTIONS"
       :key="spec.section"

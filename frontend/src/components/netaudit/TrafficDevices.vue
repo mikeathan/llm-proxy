@@ -21,7 +21,7 @@ import { IN_DASHBOARD_CARD } from "../../constants/dashboard"
 // by company, and the route to any of them. It only reads: taking a look and setting up the router are on the Network page's Traffic tab.
 // A card's Panels draw only their content, which drops the titles and actions of the several sections inside this one (what it was, where it went,
 // the view switch). They are sections of the card here, not the card, so they draw as panels again.
-provide(IN_DASHBOARD_CARD, false)
+provide(IN_DASHBOARD_CARD, "sections")
 const { summary, loaded, loadError, load } = useHostTraffic()
 // One reading of the router, shared by the device list that shows it and anything under it that asks.
 const router = useRouterConnections()

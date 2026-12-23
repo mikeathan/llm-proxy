@@ -72,14 +72,14 @@ watch(() => props.id, () => { helpersOpen.value = othersOpen.value = false; });
         <Callout v-if="details.access === 'terms'" tone="warning" title="Accept this model's terms first">
           Open its page on Hugging Face with your account and accept the terms there. Some publishers approve each request themselves, which can take a while. Another publisher's copy of the same model often has no terms.
           <template #actions>
-            <BaseButton variant="secondary" size="sm" icon="search" class-name="max-sm:!h-11" @click="emit('find-copies')">{{ FIND_COPIES }}</BaseButton>
-            <BaseButton variant="secondary" size="sm" icon="refresh" class-name="max-sm:!h-11" @click="emit('retry')">Check again</BaseButton>
+            <BaseButton variant="secondary" size="sm" icon="search" @click="emit('find-copies')">{{ FIND_COPIES }}</BaseButton>
+            <BaseButton variant="secondary" size="sm" icon="refresh" @click="emit('retry')">Check again</BaseButton>
           </template>
         </Callout>
         <section v-else-if="details.access !== 'open'" aria-label="Connect your account" class="flex flex-col gap-2">
           <MicroLabel>Connect your Hugging Face account to download this model</MicroLabel>
           <p class="m-0 text-[length:var(--text-small)] text-muted">Its publisher gives it only to people with an account who accepted its terms. Another publisher's copy often needs neither.</p>
-          <BaseButton variant="secondary" size="sm" icon="search" class-name="self-start max-sm:!h-11" @click="emit('find-copies')">{{ FIND_COPIES }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" icon="search" class-name="self-start" @click="emit('find-copies')">{{ FIND_COPIES }}</BaseButton>
           <HubAccountForm @changed="emit('retry')" />
         </section>
         <ModelFolderNotice v-else :overview="overview" @recheck="emit('recheck')" />

@@ -20,6 +20,6 @@ const options = computed(() => {
 
 <template>
   <label class="flex items-center gap-2 text-[length:var(--text-small)] text-secondary" data-test="radio-kind-pick">{{ RADIO_KIND_PICK_LABEL }}
-    <SelectInput :model-value="modelValue" :options="options" :label="RADIO_KIND_PICK_LABEL" class="max-sm:!h-11" data-test="radio-kind-select" @update:model-value="emit('update:modelValue', $event as RadioKindFilter)" />
+    <SelectInput :model-value="modelValue" :options="options" :label="RADIO_KIND_PICK_LABEL" data-test="radio-kind-select" @update:model-value="emit('update:modelValue', $event as RadioKindFilter)" />
   </label>
 </template>

@@ -1,4 +1,4 @@
-import { computed, effectScope, onUnmounted, type ComputedRef, type EffectScope, type Ref } from 'vue'
+import { computed, effectScope, onUnmounted, watch, type ComputedRef, type EffectScope, type Ref } from 'vue'
 import { useDispatcher } from '../automation/useDispatcher'
 import { useNetworkOverview } from './useNetworkOverview'
 import { AUDITOR_PROFILE } from '../../constants/netaudit'
@@ -15,7 +15,7 @@ interface Snapshot {
 // stops with the last (a board with six Network cards does not poll six times). The state lives in a detached scope so it outlives
 // the card that happened to create it.
 let scope: EffectScope | null = null
-let shared: (Snapshot & { start: () => void; stop: () => void; fetchAutomations: (force?: boolean) => Promise<unknown> }) | null = null
+let shared: (Snapshot & { start: () => Promise<void>; stop: () => void }) | null = null
 let consumers = 0
 
 function create() {
@@ -27,7 +27,30 @@ function create() {
       return a ? { workspaceId: a.workspace, automation: a.name } : null
     })
     const o = useNetworkOverview(audit)
-    return { overview: o.overview, error: o.error, hasAudit: computed(() => audit.value !== null), start: o.start, stop: o.stop, fetchAutomations }
+    // The findings, the open ports and the last audit are in the answer only when the request names the audit. So the first read waits
+    // for the automations, and an audit that appears (or goes) later is read at once instead of at the next tick. The key is text: the
+    // object is a new one on every poll.
+    let running = false
+    let stopped = false
+    watch(() => (audit.value ? `${audit.value.workspaceId}/${audit.value.automation}` : ''), () => {
+      if (running) void o.load()
+    })
+    const start = async () => {
+      try {
+        await fetchAutomations(true)
+      } catch {
+        // The overview is still worth showing without its audit; the automations' own reader reports the failure.
+      }
+      if (stopped) return
+      running = true
+      o.start()
+    }
+    const stop = () => {
+      stopped = true
+      running = false
+      o.stop()
+    }
+    return { overview: o.overview, error: o.error, hasAudit: computed(() => audit.value !== null), start, stop }
   })!
 }
 
@@ -36,10 +59,7 @@ export function useNetworkSnapshot(): Snapshot {
   const s = shared!
   // Taken in setup, not on mount: when a board changes, the new cards are set up before or after the old ones are removed, and in
   // neither order may the count reach zero while a card still needs the reader.
-  if (consumers++ === 0) {
-    s.start()
-    void s.fetchAutomations(true)
-  }
+  if (consumers++ === 0) void s.start()
   onUnmounted(() => {
     if (--consumers === 0) {
       s.stop()

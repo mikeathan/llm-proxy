@@ -15,7 +15,7 @@ const blocked = ref(0)
 
 async function load() {
   const since = Date.now() - BRIEF_CHIPS_WINDOW_MS
-  const [runs, alerts] = await Promise.allSettled([DispatcherService.getGlobalActivity(), NetauditService.alerts(0)])
+  const [runs, alerts] = await Promise.allSettled([DispatcherService.getActivitySummary(), NetauditService.alerts(0)])
   failedRuns.value = runs.status === 'fulfilled' ? runs.value.filter((r) => Date.parse(r.timestamp) >= since && runOutcome(r) === 'failed').length : 0
   blocked.value = alerts.status === 'fulfilled' ? alerts.value.items.filter((a) => a.at >= since && (a.delivery === 'no_connector' || a.delivery === 'failed')).length : 0
 }
