@@ -546,6 +546,13 @@ document.getElementById('b').addEventListener('click',()=>{const t=document.getE
   expect(shut).toHaveLength(1)
 })
 
+// What a real model wrote (conv_20261223111946), cut down: its last box ends 10 units past the drawing's own edge and was cut through.
+test('a shape that ends just past the edge of its drawing is shown whole', async ({ page }) => {
+  await openCard(page, '<svg width="225" height="70" viewBox="0 0 450 140"><rect id="last" x="360" y="30" width="100" height="50" fill="#fce4ec"/></svg>')
+  const hit = await inFrame(page).locator('#last').evaluate((el) => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.right - 2, r.top + r.height / 2)?.id })
+  expect(hit).toBe('last')
+})
+
 // The second half of the widget eval (backend/internal/app/widget_eval_test.go): what real models wrote, run in the real frame, with every field filled and then
 // every button pressed once. There is nothing here to run unless WIDGET_EVAL_DIR names the folder.
 const EVAL_DIR = process.env.WIDGET_EVAL_DIR ?? ''

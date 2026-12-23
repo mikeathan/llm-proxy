@@ -32,6 +32,10 @@ var widgetEvalCases = []struct{ id, request string }{
 	{"token", "An interactive widget where the user types text and sees it broken into tokens (with a token-bar chart of lengths), plus a matrix of deterministic pseudo-embedding " +
 		"numbers for each token so the idea of text becoming vectors the transformer can work with is visible. No real model needed: the point is to illustrate tokenisation."},
 	{"globe", "A slowly turning 3D wireframe globe that can be dragged round, with a slider for its speed."},
+	// conv_20261223111946: it came with a counter nobody asked for, its last box cut through and an error as it opened.
+	{"diagram", "A clean flow diagram showing how an LLM processes text: (1) Tokenizer splits input text into subword tokens, (2) Embeddings convert each token to a high-dimensional " +
+		"vector representing its meaning, (3) Transformer layers apply self-attention to mix information across the sequence. Arrows connect the three stages in order. Node labels: " +
+		"'Tokenizer', 'Embeddings', 'Transformer'. The diagram should be educational and easy to read."},
 }
 
 func TestWidgetEval(t *testing.T) {

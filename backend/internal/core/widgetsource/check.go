@@ -48,16 +48,21 @@ type Doubt struct{ Words, Quoted string }
 func (a Ask) Check(code string) Doubt {
 	live := blankComments(code)
 	var words, quoted []string
-	for _, r := range rules {
-		at := r.pattern.FindStringIndex(live)
-		if at == nil || r.unless != nil && r.unless.MatchString(live) {
-			continue
+	doubt := func(problem string, at []int) {
+		if at == nil {
+			return
 		}
 		end := at[1] // the end of the match is on the line that matters: a tag may begin lines above its attribute
 		line := 1 + strings.Count(code[:end], "\n")
-		words = append(words, fmt.Sprintf("%s (line %d)", r.problem, line))
-		quoted = append(quoted, fmt.Sprintf("%s (line %d: %s)", r.problem, line, lineAround(code, end)))
+		words = append(words, fmt.Sprintf("%s (line %d)", problem, line))
+		quoted = append(quoted, fmt.Sprintf("%s (line %d: %s)", problem, line, lineAround(code, end)))
 	}
+	for _, r := range rules {
+		if r.unless == nil || !r.unless.MatchString(live) {
+			doubt(r.problem, r.pattern.FindStringIndex(live))
+		}
+	}
+	doubt(readsEmptyMemory, emptyMemory(live))
 	if len(a.Readings) > 0 && !strings.Contains(live, "readings") {
 		words, quoted = append(words, ignoresReadings), append(quoted, ignoresReadings)
 	}

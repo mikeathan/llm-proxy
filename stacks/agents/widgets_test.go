@@ -300,3 +300,30 @@ func TestProposeWidget_WhatSmallModelsGetWrong(t *testing.T) {
 		t.Errorf("answer = %+v", got)
 	}
 }
+
+// A small model asked for the widget it had just started three times more, with other numbers beside the same request, and was told to wait or cancel, which
+// it cannot do (conv_20261223111946): the turn ended in "too many failures" and held up the build.
+func TestProposeWidget_TheWidgetBeingBuiltIsNotAFailure(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	propose := func(args string) stacksdk.ToolResult {
+		t.Helper()
+		res, err := s.CallDynamic(t.Context(), ProposeWidgetTool, json.RawMessage(args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	propose(`{"title":"Pipeline","request":"a flow diagram","every":60}`)
+	fs.buildErr = stacksdk.Errorf(stacksdk.CodeUnavailable, "something is already being built")
+	again := propose(`{"title":"Pipeline","request":"a flow diagram","every":30}`)
+	if again.IsError || again.Card.Kind != "" || !strings.Contains(again.Text, "already being built") {
+		t.Errorf("the same widget again = %+v", again)
+	}
+	if other := propose(`{"title":"Clock","request":"a clock"}`); !other.IsError {
+		t.Errorf("another widget was not started, and that is said: %+v", other)
+	}
+	fs.ready(calcCode)
+	if done := propose(`{"title":"Pipeline","request":"a flow diagram"}`); !done.IsError {
+		t.Errorf("a finished widget is not being built: %+v", done)
+	}
+}

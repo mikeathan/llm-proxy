@@ -244,6 +244,21 @@ type widgetDraft struct {
 
 const requestTooLong = "nothing was built: the request is %d characters and may be at most %d. Say it shorter: what it does and how it looks, not how to program it"
 
+// widgetUnderWay answers a model that asks again for the widget it has just started. It is no failure: there is nothing it could do about one.
+const widgetUnderWay = "This widget is already being built, from your earlier call, and the owner has its card. Nothing more is needed from you: do not call this again. " +
+	"Tell the owner that it is being built, and end your answer."
+
+// beingBuilt says whether the widget a card asks for is the one being built now. Only the request and what it replaces are compared: a model that was refused
+// changes the numbers beside them and asks again.
+func (s *Stack) beingBuilt(ctx context.Context, t *toolsState, card widgetCard) bool {
+	s.captureDrafts(ctx, t)
+	list, err := s.drafts.change(func(l []keptDraft) ([]keptDraft, bool) { return l, false })
+	s.drafts.warn(err)
+	return slices.ContainsFunc(list, func(k keptDraft) bool {
+		return k.state() == stateBuilding && k.Asked == "" && k.Request == card.Request && k.Replaces == card.Replaces
+	})
+}
+
 // proposeWidget starts a build for the model's request and hands the chat a card to follow it. Nothing is saved.
 func (s *Stack) proposeWidget(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d widgetDraft
@@ -268,6 +283,9 @@ func (s *Stack) proposeWidget(ctx context.Context, t *toolsState, set settings, 
 	}
 	id, err := t.host.Script.StartBuild(ctx, req)
 	if err != nil {
+		if stacksdk.CodeOf(err) == stacksdk.CodeUnavailable && s.beingBuilt(ctx, t, card) {
+			return stacksdk.ToolResult{Text: widgetUnderWay}
+		}
 		var e *stacksdk.Error
 		if errors.As(err, &e) {
 			return refuse("%s", e.Message)
