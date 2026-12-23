@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: partial
 date: 2026-12-23
 last_reviewed: 2026-12-23
 related_specs: [SPEC-001, SPEC-008]
@@ -10,7 +10,7 @@ evidence: Owner, 2026-12-23 - "how can we make it solid ... even if we have to r
 
 # Solid builds from a chat: panels, scripts, widgets
 
-**Status:** proposed. Nothing here is built. It continues ADR-0172 (a panel is drafted by naming its tool).
+**Status:** partial. Designs 1 (ADR-0174), 2 (ADR-0175) and 3 (ADR-0173) are built, not merged. It continues ADR-0172 (a panel is drafted by naming its tool).
 
 ## What the evidence says
 - **Writing the code is not what fails.** `script build dry run` in the journal: 17 scripts, 13 ran on the first try, the other 4 (empty answer) on the second.
@@ -69,4 +69,4 @@ evidence: Owner, 2026-12-23 - "how can we make it solid ... even if we have to r
 - A cloud model for every build: hides the fault, and the owner wants local models to work.
 
 ## Remaining Work
-Everything above. Owner decisions: the order, and design 3.
+Designs 4, 5 and 7, and the release gate's numbers on the local models. Owner decision: design 7 (the question card).
