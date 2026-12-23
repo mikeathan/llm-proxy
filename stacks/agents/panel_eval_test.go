@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strconv"
@@ -160,30 +161,50 @@ func panelEvalStart(t *testing.T, s *Stack, request string) ([]evalMessage, []ev
 	return append(msgs, evalMessage{Role: "user", Content: request}), tools
 }
 
-// panelEvalChat runs one chat until a card is drafted, the model answers in words, or it is refused too often. It returns how many drafts it took and the
-// last refusal or answer.
+// panelEvalChat runs one chat until the wanted card is drafted. It returns how many drafts it took and the last refusal or answer.
 func panelEvalChat(t *testing.T, url, request, card string) (ok bool, drafts int, last string) {
-	s := panelEvalStack(t)
+	t.Helper()
+	end := evalChat(t, panelEvalStack(t), url, request, func(kind string) bool { return kind == card })
+	return end.card.Kind == card, end.drafts, end.last
+}
+
+// evalEnd is how a chat ended: the card it stopped at (none when the model answered in words, was refused too often or ran out of turns), how many drafts it
+// took, and the last refusal, or the answer when answered.
+type evalEnd struct {
+	card     stacksdk.ToolCard
+	drafts   int
+	last     string
+	answered bool
+}
+
+// evalChat runs one chat until a card done accepts is drafted, the model answers in words, or its drafts are refused too often.
+func evalChat(t *testing.T, s *Stack, url, request string, done func(kind string) bool) (end evalEnd) {
+	t.Helper()
 	msgs, tools := panelEvalStart(t, s, request)
 	refused := 0
 	for range panelEvalTurns {
 		m := panelEvalAsk(t, url, msgs, tools)
 		msgs = append(msgs, m)
 		if len(m.Calls) == 0 {
-			return false, drafts, "answered: " + panelsCut(m.Content, 200)
+			end.answered, end.last = true, "answered: "+panelsCut(m.Content, 200)
+			return end
 		}
 		for _, c := range m.Calls {
-			text, kind := panelEvalRun(t, s, c)
-			draft := c.Function.Name == ProposePanelTool || c.Function.Name == ProposeBoardTool
+			if repaired := evalRepaired(&c, tools); len(repaired) > 0 {
+				t.Logf("repaired: %s", strings.Join(repaired, "; "))
+			}
+			text, card := panelEvalRun(t, s, c)
 			t.Logf("%s %s\n   -> %s", c.Function.Name, panelsCut(c.Function.Arguments, 900), panelsCut(text, 700))
-			if draft {
-				drafts++
-				last = panelsCut(text, 200)
-				if kind == card {
-					return true, drafts, last
+			if isDraftTool(c.Function.Name) || c.Function.Name == ProposeScriptTool {
+				end.drafts++
+				end.last = panelsCut(text, 200)
+				if done(card.Kind) {
+					end.card = card
+					return end
 				}
 				if refused++; refused == panelEvalRefusals {
-					return false, drafts, "refused: " + last
+					end.last = "refused: " + end.last
+					return end
 				}
 			} else {
 				refused = 0
@@ -192,11 +213,23 @@ func panelEvalChat(t *testing.T, url, request, card string) (ok bool, drafts int
 			msgs = append(msgs, evalMessage{Role: "tool", CallID: c.ID, Content: string(quoted)})
 		}
 	}
-	return false, drafts, "out of turns: " + last
+	end.last = "out of turns: " + end.last
+	return end
+}
+
+// evalRepaired repairs a call against its tool's schema, as the agent loop does before a tool runs (ADR-0173), and says what it repaired.
+func evalRepaired(c *evalCall, tools []evalTool) (repaired []string) {
+	at := slices.IndexFunc(tools, func(x evalTool) bool { return x.Function.Name == c.Function.Name })
+	if at < 0 {
+		return nil
+	}
+	args, repaired := stacksdk.RepairArgs(json.RawMessage(c.Function.Arguments), tools[at].Function.Parameters)
+	c.Function.Arguments = string(args)
+	return repaired
 }
 
 // panelEvalRun answers one call: the weather as the chat's own tool answers it, the stack's tools as they are, and any other in one sentence.
-func panelEvalRun(t *testing.T, s *Stack, c evalCall) (text, card string) {
+func panelEvalRun(t *testing.T, s *Stack, c evalCall) (text string, card stacksdk.ToolCard) {
 	run := s.CallDynamic
 	if c.Function.Name == coreWeatherTool {
 		run = func(ctx context.Context, name string, args json.RawMessage) (stacksdk.ToolResult, error) {
@@ -205,9 +238,9 @@ func panelEvalRun(t *testing.T, s *Stack, c evalCall) (text, card string) {
 	}
 	res, err := run(t.Context(), c.Function.Name, json.RawMessage(c.Function.Arguments))
 	if err != nil {
-		return "This tool has nothing to say here.", ""
+		return "This tool has nothing to say here.", stacksdk.ToolCard{}
 	}
-	return res.Text, res.Card.Kind
+	return res.Text, res.Card
 }
 
 func panelEvalAsk(t *testing.T, url string, msgs []evalMessage, tools []evalTool) evalMessage {
@@ -222,18 +255,7 @@ func panelEvalAsk(t *testing.T, url string, msgs []evalMessage, tools []evalTool
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+"/v1/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if token := os.Getenv(panelEvalToken); token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := http.DefaultClient.Do(req) //nolint:gosec // a server the person running the eval names
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := panelEvalPost(t, url+"/v1/chat/completions", body)
 	defer func() { _ = resp.Body.Close() }()
 	var out struct {
 		Choices []struct {
@@ -245,4 +267,49 @@ func panelEvalAsk(t *testing.T, url string, msgs []evalMessage, tools []evalTool
 		t.Fatalf("status %d: %v %s", resp.StatusCode, err, out.Error)
 	}
 	return out.Choices[0].Message
+}
+
+// panelEvalPatience is how long a request waits for a model that the service is loading, or that another job is using.
+const panelEvalPatience = 10 * time.Minute
+
+// panelEvalPost sends one request, and again while the service answers that the model is loading (202) or busy (429, 503).
+func panelEvalPost(t *testing.T, url string, body []byte) *http.Response {
+	t.Helper()
+	for until := time.Now().Add(panelEvalPatience); ; {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if token := os.Getenv(panelEvalToken); token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req) //nolint:gosec // a server the person running the eval names
+		if err != nil {
+			t.Fatal(err)
+		}
+		waits := resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable
+		if !waits || time.Now().After(until) {
+			return resp
+		}
+		_ = resp.Body.Close()
+		secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		time.Sleep(time.Duration(min(max(secs, 1), 15)) * time.Second)
+	}
+}
+
+func TestPanelEval_WaitsForAModelThatIsLoading(t *testing.T) {
+	asked := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if asked++; asked == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ready"}}]}`))
+	}))
+	t.Cleanup(ts.Close)
+	if m := panelEvalAsk(t, ts.URL, []evalMessage{{Role: "user", Content: "x"}}, nil); m.Content != "ready" || asked != 2 {
+		t.Fatalf("asked %d times, got %+v", asked, m)
+	}
 }
