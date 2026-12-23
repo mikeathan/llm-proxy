@@ -31,6 +31,16 @@ table { width: 100%; border-collapse: collapse; }
 th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+/* Steps with an arrow drawn between each two: in a line, or under each other where that would be too narrow for words. The arrow is drawn only where two
+   cards touch, because a model may put an arrow of its own between them. */
+.flow { display: flex; flex-direction: column; gap: 28px; }
+.flow > * { position: relative; flex: none; min-width: 0; }
+.flow > .card + .card::before { content: '\2193'; position: absolute; top: -28px; left: 0; right: 0; height: 28px; color: var(--muted); font-size: 18px; font-weight: 400; line-height: 28px; text-align: center; }
+@media (min-width: 560px) {
+  .flow:not(:has(> .card ~ .card ~ .card ~ .card ~ .card)) { flex-direction: row; align-items: stretch; }
+  .flow:not(:has(> .card ~ .card ~ .card ~ .card ~ .card)) > .card { flex: 1 1 0; }
+  .flow:not(:has(> .card ~ .card ~ .card ~ .card ~ .card)) > .card + .card::before { content: '\2192'; top: 0; bottom: 0; left: -29px; right: auto; width: 28px; height: 28px; margin: auto 0; }
+}
 .card { padding: 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
 .big { font-size: 2em; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }

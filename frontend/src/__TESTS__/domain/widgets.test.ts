@@ -28,6 +28,11 @@ describe('parseFrameMessage', () => {
     for (const [name, line] of [['CPU is 42', 1.5], [{}, '12'], [undefined, -3], ['toString', 1e9]]) expect(at(name, line)).toEqual({ name: 'Error', line: 0 })
   })
 
+  it('takes only the four names for how a widget looks, so no value can ride along to the builder', () => {
+    expect(parseFrameMessage({ type: 'widget-look', faults: ['faint', 'the CPU is 42', 'cut', 'cut', { a: 1 }] })).toEqual({ type: 'look', faults: ['cut', 'faint'] })
+    expect(parseFrameMessage({ type: 'widget-look', faults: 'cut' })).toBeNull()
+  })
+
   it('ignores everything else', () => {
     for (const bad of [null, 'widget-ready', 5, {}, { type: 'widget-show' }, { type: 'widget-height', height: '9' }, { type: 'widget-height', height: NaN }, { type: 'widget-height', height: Infinity }, { type: 'widget-error', text: {} }]) {
       expect(parseFrameMessage(bad)).toBeNull()

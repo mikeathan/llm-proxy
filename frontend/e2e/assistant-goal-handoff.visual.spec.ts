@@ -32,22 +32,16 @@ async function open(page: Page) {
   await page.evaluate(() => document.fonts.ready)
 }
 
-// A phone shows the tools in the More menu; a roomy screen shows the Goal button beside Automate.
-async function pressGoal(page: Page, phone: boolean) {
-  if (phone) {
-    await page.getByRole('button', { name: 'Commands and memory' }).click()
-    await page.locator('[data-test="more-goal"]').click()
-  } else {
-    await page.locator('[data-test="tools-goal"]').click()
-  }
+async function pressGoal(page: Page) {
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await page.locator('[data-test="more-goal"]').click()
 }
 
 test('Goal opens the new-goal form on Reminders with the owner\'s words, and starts nothing', async ({ page }, info) => {
-  const phone = info.project.name === 'mobile'
   await open(page)
   let created = false
   await page.route('**/admin/api/goals', (route) => { if (route.request().method() === 'POST') created = true; return route.fallback() })
-  await pressGoal(page, phone)
+  await pressGoal(page)
   const outcome = page.locator('[data-test="goal-outcome"]')
   await expect(outcome).toHaveValue(ASK)
   await expect(page).not.toHaveURL(/goal=/)
@@ -59,6 +53,6 @@ test('Goal opens the new-goal form on Reminders with the owner\'s words, and sta
 test('the Goal control is a touch target on a phone', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'touch sizes')
   await open(page)
-  await page.getByRole('button', { name: 'Commands and memory' }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
   await expectTapArea(page.locator('[data-test="more-goal"]'))
 })

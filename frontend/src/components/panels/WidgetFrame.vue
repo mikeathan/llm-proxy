@@ -6,13 +6,13 @@ import { WIDGET_FULL, WIDGET_FULL_LEAVE, WIDGET_LEFT, WIDGET_LOADING, WIDGET_REL
 import { parseFrameMessage, widgetReadings, widgetTheme } from "../../domain/widgets"
 import { frameVerdict } from "../../services/agents/widgetProbe"
 import type { PieceView } from "../../types/panels"
-import type { FrameVerdict, WidgetFault } from "../../types/widgets"
+import type { FrameVerdict, WidgetFault, WidgetLookFault } from "../../types/widgets"
 import { useFullScreen } from "../../composables/ui/useFullScreen"
 import { useTheme } from "../../composables/ui/useTheme"
 
 // Runs one widget (ADR-0159). The code was written by a model, so it never touches this page: it runs in the server's frame page, whose headers give it no
 // origin, no network and no storage, and `sandbox` here says the same again (scripts and nothing else; never add allow-same-origin). The frame is told the
-// code and the colours; it can say that it is ready, how tall it is, and that something failed, and nothing it says is used for more than that. A frame
+// code and the colours; it can say that it is ready, how tall it is, that something failed, and what is wrong with its look, and nothing it says is used for more than that. A frame
 // that loads a second time was moved in the document (a card dragged, a kept page shown again: the browser loads it afresh) or has gone somewhere else. The
 // first time it is started again; again at once, it is taken away. The headers are what keep a widget in, not this.
 // What a widget is given of the owner's is the readings it was saved with (ADR-0160), and this is the one place that sends them: after the code, one way, and
@@ -20,8 +20,9 @@ import { useTheme } from "../../composables/ui/useTheme"
 // the owner allowed this widget its readings in this browser (`allowed`, WidgetAllow). A browser that could not be checked is never taken for an allowed one.
 // `memory` is what this widget asked to be kept the last time (ADR-0161), as it wrote it; what it asks now goes out as an event. A widget with readings has neither.
 // With `sample` the readings are ones this page made up (domain/widgetSamples): there is nothing to keep in, so any browser shows them.
-const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; memory?: string }>()
-const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null] }>()
+// With `look` the frame also measures what is drawn and says what is wrong with it: for a widget that can still be changed, so a saved one does no such work.
+const props = defineProps<{ code: string; title: string; readings?: PieceView[]; allowed?: boolean; sample?: boolean; look?: boolean; memory?: string }>()
+const emit = defineEmits<{ memory: [text: string]; fault: [WidgetFault | null]; looks: [WidgetLookFault[]] }>()
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const run = ref(0)
@@ -64,13 +65,15 @@ function onMessage(e: MessageEvent) {
   const said = parseFrameMessage(e.data)
   if (said?.type === "ready" && !told) {
     told = true
-    send({ type: "widget-show", code: props.code, theme: theme(), ...(props.memory && !props.readings?.length ? { memory: props.memory } : {}) })
+    send({ type: "widget-show", code: props.code, theme: theme(), ...(props.look ? { look: true } : {}), ...(props.memory && !props.readings?.length ? { memory: props.memory } : {}) })
     give()
   } else if (said?.type === "height") {
     height.value = said.height
     clearTimeout(timer)
   } else if (said?.type === "memory" && !props.readings?.length) {
     emit("memory", said.text)
+  } else if (said?.type === "look" && props.look) {
+    emit("looks", said.faults)
   } else if (said?.type === "error" && !problem.value) {
     problem.value = said.text
     emit("fault", said.at)
@@ -97,6 +100,7 @@ function start() {
   height.value = 0
   problem.value = stopped.value = ""
   emit("fault", null)
+  emit("looks", [])
   run.value++
   waitForIt()
 }

@@ -7,7 +7,6 @@ import { useViewManager } from "../composables/ui/useViewManager"
 import { useFileEditor } from "../composables/editor/useFileEditor"
 import { useWorkspaceHistory } from "../composables/automation/useWorkspaceHistory"
 import { useResponsiveLayout } from "../composables/ui/useResponsiveLayout"
-import { useComposerFocus } from "../composables/ui/useComposerFocus"
 import { useDestinationRoute } from "../composables/ui/useDestinationRoute"
 import { useUnsavedChangesGuard } from "../composables/ui/useUnsavedChangesGuard"
 import { useLastWorkspace } from "../composables/ui/useLastWorkspace"
@@ -96,7 +95,6 @@ const { state: adminState } = useModels()
 const toast = useToast()
 const { runningSessions, reconcileRunning, reconcileRunningConversation } = useAssistant()
 const { isMobile, breakpoint } = useResponsiveLayout()
-const { focused: composerFocused } = useComposerFocus()
 // A phone (below `sm`) draws no top strip on the Assistant page (App.vue), so the chat starts at the top there.
 const phone = computed(() => breakpoint.value === 'base')
 const { workspaceHistory, refreshHistory } = useWorkspaceHistory()
@@ -406,14 +404,13 @@ usePolling(() => {
         </Panel>
       </div>
 
-      <!-- From lg the section links are in the header strip, so the chat gets the row they used (6rem is the strip, the page padding and a margin). Below lg the chat is fixed between the top strip and the tab bar; on a phone the strip steps aside (App.vue) and
-           the tab bar too while the message box has the keyboard. -->
+      <!-- The chat fills the page. From lg it takes everything under the header strip (3rem), over the page's own padding. Below lg it is fixed between the top
+           strip and the tab bar; a phone has neither here (App.vue), so it is the whole screen. -->
       <div
         v-else-if="activeMainView === 'assistant'"
         :class="[
-          'h-[calc(100dvh-10rem)] lg:h-[calc(100dvh-6rem)] min-h-[480px] overflow-hidden rounded-[var(--radius-md)] max-lg:fixed max-lg:inset-x-0 max-lg:z-20 max-lg:h-auto max-lg:min-h-0 max-lg:rounded-none',
-          phone ? 'max-lg:top-0' : 'max-lg:top-12',
-          phone && composerFocused ? 'max-lg:bottom-0' : 'max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]',
+          'overflow-hidden lg:-mx-6 lg:-my-4 lg:h-[calc(100dvh-3rem)] max-lg:fixed max-lg:inset-x-0 max-lg:z-20',
+          phone ? 'inset-y-0' : 'max-lg:top-12 max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]',
         ]"
       >
         <AssistantChat

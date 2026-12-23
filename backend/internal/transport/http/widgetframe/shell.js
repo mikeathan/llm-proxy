@@ -97,6 +97,143 @@
     if (height !== sent && !grewWithFrame) tell({ type: 'widget-height', height: (sent = height) })
   }
 
+  // What a model cannot see of its own drawing, measured on the card a widget is tried on: words cut off at the side, words over other words or over the edge
+  // of a box, words too small to read, and words in nearly the colour behind them. Only these four names are ever told, never a word of the widget's or where
+  // it stands: one with readings could put a value in them. What cannot be told for certain (a picture or a gradient behind the words) is no fault.
+  const LOOK_AFTER = 700
+  const MOST_WORDS = 400
+  const SMALLEST = 8 // px on the screen
+  const FAINTEST = 3 // the contrast large words need
+  const SLACK = 2
+  const SHAPES = 'rect, circle, ellipse, polygon, path'
+  const isSvg = (el) => el instanceof SVGElement
+
+  /** Every line of words that is shown: its element, its box on the screen and the size of its letters there. */
+  function shownWords() {
+    const found = []
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode() && found.length < MOST_WORDS) {
+      const node = walk.currentNode
+      const el = node.parentElement
+      if (!node.data.trim() || !el || el.closest('script, style, option, title, desc, defs')) continue
+      if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const m = isSvg(el) && el.getScreenCTM ? el.getScreenCTM() : null
+      const size = parseFloat(getComputedStyle(el).fontSize) * (m ? Math.hypot(m.a, m.b) : 1)
+      for (const box of isSvg(el) ? [el.getBoundingClientRect()] : range.getClientRects()) if (box.width > 1 && box.height > 1) found.push({ el, box, size })
+    }
+    return found
+  }
+
+  /** Words in something that scrolls or cuts on purpose are meant to run on. */
+  function runsOn(el) {
+    for (let at = el; at && at !== document.body; at = at.parentElement) if (!isSvg(at) && getComputedStyle(at).overflowX !== 'visible') return true
+    return false
+  }
+
+  const holds = (box, words) => words.left >= box.left - SLACK && words.right <= box.right + SLACK && words.top >= box.top - SLACK && words.bottom <= box.bottom + SLACK
+  function shared(a, b) {
+    return { left: Math.max(a.left, b.left), right: Math.min(a.right, b.right), top: Math.max(a.top, b.top), bottom: Math.min(a.bottom, b.bottom) }
+  }
+  /** A line's box is taller than its letters. */
+  const letters = (box) => ({ left: box.left, right: box.right, top: box.top + box.height * 0.2, bottom: box.bottom - box.height * 0.2 })
+
+  function rgba(text) {
+    const m = /^rgba?\(([\d.]+),? ([\d.]+),? ([\d.]+)(?:(?:,| \/) ([\d.]+))?\)$/.exec(text)
+    return m && [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])]
+  }
+  /** What an element paints under the words on it: a colour, null for nothing, undefined when that cannot be told. */
+  function paints(el) {
+    const style = getComputedStyle(el)
+    if (el.matches('canvas, img, video, image') || Number(style.opacity) < 1) return undefined
+    const shape = isSvg(el) && el.matches(SHAPES)
+    if (isSvg(el) && !shape && el.localName !== 'svg') return null
+    if (shape ? style.fill === 'none' : style.backgroundImage === 'none' && /^rgba\(0, 0, 0, 0\)$/.test(style.backgroundColor)) return null
+    if (shape ? Number(style.fillOpacity) < 1 : style.backgroundImage !== 'none') return undefined
+    const colour = rgba(shape ? style.fill : style.backgroundColor)
+    return colour && colour[3] === 1 ? colour : undefined
+  }
+  function light(colour) {
+    const [r, g, b] = colour.slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  function isFaint({ el, box }) {
+    const pile = document.elementsFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2)
+    const at = pile.indexOf(el)
+    const ink = rgba(isSvg(el) ? getComputedStyle(el).fill : getComputedStyle(el).color)
+    if (at < 0 || !ink || ink[3] < 1) return false
+    for (const under of pile.slice(at)) {
+      const behind = paints(under)
+      if (behind === undefined) return false
+      if (!behind) continue
+      const [a, b] = [light(ink), light(behind)]
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < FAINTEST
+    }
+    return false
+  }
+
+  /** Whether both are seen where they meet: neither is behind something painted, such as a window opened over the rest. */
+  function bothSeen(a, b, meet) {
+    const pile = document.elementsFromPoint((meet.left + meet.right) / 2, (meet.top + meet.bottom) / 2)
+    const [first, last] = [pile.indexOf(a), pile.indexOf(b)].sort((x, y) => x - y)
+    return first >= 0 && pile.slice(first, last).every((el) => paints(el) === null)
+  }
+  function overWords(words) {
+    return words.some((a, i) => words.slice(i + 1).some((b) => {
+      if (a.el.contains(b.el) || b.el.contains(a.el)) return false
+      const meet = shared(letters(a.box), letters(b.box))
+      return meet.right - meet.left > SLACK && meet.bottom - meet.top > SLACK && bothSeen(a.el, b.el, meet)
+    }))
+  }
+  /** Words of a drawing half on and half off a box that has words of its own. A bar with its value across the end is no such box. */
+  function overEdge(words) {
+    const drawn = words.filter((w) => isSvg(w.el))
+    const boxes = [...document.body.querySelectorAll('svg rect')].map((el) => el.getBoundingClientRect())
+    return boxes.some((box) => drawn.some((w) => holds(box, w.box)) && drawn.some((w) => {
+      const meet = shared(box, letters(w.box))
+      return !holds(box, w.box) && !holds(w.box, box) && meet.right - meet.left > SLACK * 2 && meet.bottom - meet.top > SLACK
+    }))
+  }
+
+  function look() {
+    const wide = document.documentElement.clientWidth
+    if (document.hidden || wide < 100) return []
+    const words = shownWords()
+    // Words wholly past the left side are put there on purpose, for a screen reader; past the right side they make the card scroll sideways.
+    const cut = ({ el, box }) => (box.right > wide + SLACK || (box.left < -SLACK && box.right > 0)) && !runsOn(el)
+    const faults = { cut: words.some(cut), overlap: overWords(words) || overEdge(words), tiny: words.some((w) => w.size < SMALLEST), faint: words.some(isFaint) }
+    return Object.keys(faults).filter((name) => faults[name])
+  }
+
+  // Looked at once it has settled, twice, so that something passing by is no fault; again when it was used, given readings or made another width.
+  const faults = new Set()
+  let looking = 0
+  function lookSoon() {
+    clearTimeout(looking)
+    looking = setTimeout(() => {
+      const first = tryLook()
+      if (first.length) looking = setTimeout(() => {
+        const before = faults.size
+        for (const name of tryLook()) if (first.includes(name)) faults.add(name)
+        if (faults.size > before) tell({ type: 'widget-look', faults: [...faults] })
+      }, LOOK_AFTER)
+    }, LOOK_AFTER)
+  }
+  function tryLook() {
+    try {
+      return look()
+    } catch {
+      return [] // a widget may have replaced what is used here
+    }
+  }
+  function keepLooking() {
+    let width = window.innerWidth
+    window.addEventListener('resize', () => { if (window.innerWidth !== width) { width = window.innerWidth; lookSoon() } })
+    for (const used of ['click', 'change', 'readings']) window.addEventListener(used, lookSoon)
+    lookSoon()
+  }
+
   // A sandboxed frame without allow-forms drops a submit before its handlers hear of it, so a form's own button is turned into the event they wait for.
   function submitByHand(e) {
     const button = e.target instanceof Element && e.target.closest('button, input[type="submit"], input[type="image"]')
@@ -162,6 +299,7 @@
     paint(e.data.theme)
     remember(e.data.memory)
     show(e.data.code)
+    if (e.data.look === true) keepLooking()
   })
   tell({ type: 'widget-ready' })
 })()

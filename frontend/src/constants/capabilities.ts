@@ -43,12 +43,17 @@ export const CAPABILITY_IDEAS = 'ideas'
 export const CAPABILITY_SETUP = 'setup'
 export const CAPABILITY_IDEAS_LABEL = 'Ideas'
 export const CAPABILITY_SETUP_LABEL = 'To set up'
+// A phone's list of the sections, and the way back to it.
+export const CAPABILITY_EVERYTHING = 'everything'
+export const CAPABILITY_EVERYTHING_LABEL = 'Everything'
+export const CAPABILITY_BACK = 'Back to everything'
 export const CAPABILITY_NAV_LABEL = 'What to show'
 export const CAPABILITY_IDEAS_HINT = 'Pick one: it goes in the message box for you to change or send.'
 export const CAPABILITY_IDEAS_NONE = 'No examples yet. See “To set up” for what is missing.'
 export const CAPABILITY_SEE_ALL = 'See everything I can do'
 /** How many ideas a new chat shows, and how many sentences a line shows before the rest is folded. */
 export const CAPABILITY_HOME_IDEAS = 6
+export const CAPABILITY_HOME_IDEAS_PHONE = 4
 export const CAPABILITY_LINE_SENTENCES = 3
 
 export const CAPABILITY_TITLE = 'What I can do here'
@@ -57,6 +62,7 @@ export const CAPABILITY_ASKED_HINT = 'What you asked the assistant to set up tha
 export const CAPABILITY_NOTE = 'Only you widen access. I can narrow things, never widen them.'
 // The sheet's find box and a line's fold (Feature Builder discoverability plan, D2).
 export const CAPABILITY_FIND = 'Search examples and tools'
+export const CAPABILITY_FIND_SHORT = 'Search'
 export const capabilityFindNone = (q: string) => `Nothing matches “${q}”.`
 export const CAPABILITY_DETAILS = 'Details'
 export const capabilityMoreLabel = (n: number) => `${n} more`

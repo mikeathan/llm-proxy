@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import OverflowMenu from '../../../../components/common/buttons/OverflowMenu.vue'
 import type { OverflowMenuItem } from '../../../../types/ui'
 
@@ -45,6 +46,20 @@ describe('OverflowMenu', () => {
     const clear = m.get('[data-test="clear-item"]')
     expect(clear.classes().join(' ')).toContain('text-state-error')
     expect(clear.element.parentElement?.className).toContain('border-t')
+  })
+
+  it('floating: draws on the page body, takes the focus, gives it back, and closes when the list under it scrolls', async () => {
+    const m = (w = mount(OverflowMenu, { props: { label: 'Actions', items: ITEMS, dataTest: 'row-more', floating: true }, attachTo: document.body, global: { stubs: { Icon: true } } }))
+    const button = m.get('[data-test="row-more"]')
+    const panel = () => document.body.querySelector('[role="dialog"]')
+    await button.trigger('click')
+    await nextTick()
+    expect(m.element.contains(panel())).toBe(false)
+    expect(document.activeElement?.textContent).toContain('Mark all read')
+    window.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(button.element)
   })
 
   it('draws nothing at all when no item applies', () => {

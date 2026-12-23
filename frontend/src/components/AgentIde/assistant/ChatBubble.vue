@@ -411,7 +411,7 @@ watch(
 
 /* ── Activity line ── */
 .activity-line {
-  @apply -ml-1.5 flex max-w-full items-center gap-2 self-start rounded-[var(--radius-md)] px-1.5 py-1 text-left font-mono text-[length:var(--text-small)] text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-secondary focus-visible:outline-none focus-visible:ring-2;
+  @apply -ml-1.5 flex max-w-full items-center gap-2 self-start rounded-[var(--radius-md)] px-1.5 py-1 text-left text-[length:var(--text-small)] text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-secondary focus-visible:outline-none focus-visible:ring-2;
   border: none; background: transparent; cursor: pointer;
 }
 .activity-line--static { @apply m-0 cursor-default hover:bg-transparent hover:text-muted; }
@@ -478,6 +478,11 @@ watch(
 
 /* ── Answer and its actions ── */
 .turn-answer { @apply min-w-0 pt-1.5; }
+.turn-answer :deep(.markdown-body) { @apply text-[15px] leading-relaxed; }
+/* An answer reads as a document: its tables are ruled lines, not a grid of boxes. */
+.turn-answer :deep(th) { @apply border-x-0 border-t-0 border-strong bg-transparent font-medium text-muted; }
+.turn-answer :deep(td) { @apply border-x-0 border-t-0 border-hairline; }
+.turn-answer :deep(th:first-child), .turn-answer :deep(td:first-child) { @apply pl-0; }
 .turn-footer { @apply flex min-w-0 items-center gap-2; }
 /* A pointer: the footer shows while the turn is hovered or holds focus. A touch screen: only under the latest answer. */
 @media (hover: hover) {
@@ -512,7 +517,7 @@ watch(
 .thought-toggle { @apply min-w-0 truncate border-0 bg-transparent p-0 text-left text-[length:var(--text-small)] italic text-faint hover:text-muted; cursor: pointer; }
 .thought-toggle.is-open { @apply not-italic font-mono text-[length:var(--text-micro)]; }
 @media (pointer: coarse) { .thought-toggle { @apply min-h-11; } }
-.turn-meta { @apply flex min-w-0 items-center gap-1.5 truncate font-mono text-[length:var(--text-micro)] text-faint; }
+.turn-meta { @apply flex min-w-0 items-center gap-1.5 truncate text-[length:var(--text-small)] text-faint; }
 
 /* ── Live thinking indicator ── */
 .bubble-paused { display: flex; align-items: center; padding: 2px 0; font-size: 11px; color: rgb(var(--text-muted)); }

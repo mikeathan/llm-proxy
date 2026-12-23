@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { lookAt, mockAdminApi } from './support/adminApi'
 
 // One bar on a wide screen (audit 2026-11-26, N8): a workspace page's section links sit in the app header's strip, the
-// Assistant section has no Monitor button, and a phone has no second door (the Ask field) beside its tab bar.
+// Assistant page names its chat there instead, with no Monitor button (ADR-0168), and a phone has no second door (the Ask field) beside its tab bar.
 async function open(page: import('@playwright/test').Page, path: string) {
   await mockAdminApi(page, {
     answers: {
@@ -15,20 +15,19 @@ async function open(page: import('@playwright/test').Page, path: string) {
   await page.evaluate(() => document.fonts.ready)
 }
 
-test('the section links share the header row on a desktop, and Assistant has no Monitor', async ({ page }, info) => {
+test('the chat has the whole page under one bar on a desktop: no section links, no Monitor, its state in the header', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'wide layout')
   await open(page, 'workspaces/workspace-1/assistant')
   const header = page.getByRole('banner')
-  const sections = page.getByRole('navigation', { name: 'Workspace sections' })
-  await expect(sections).toBeVisible()
-  const bar = (await header.boundingBox())!
-  const links = (await sections.boundingBox())!
-  expect(links.y).toBeGreaterThanOrEqual(bar.y)
-  expect(links.y + links.height).toBeLessThanOrEqual(bar.y + bar.height)
+  await expect(header.locator('[data-test="chat-status"]')).toHaveText('Ready')
+  await expect(page.getByRole('navigation', { name: 'Workspace sections' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Monitor' })).toHaveCount(0)
-  // The chat strip is the next thing below the bar: no second row between them.
-  const chat = (await page.locator('.chat-header').boundingBox())!
-  expect(chat.y - (bar.y + bar.height)).toBeLessThan(24)
+  // The chat starts right below the bar and ends at the bottom of the screen: no second row, and the page itself does not scroll.
+  const bar = (await header.boundingBox())!
+  const chat = (await page.locator('.chat-area').boundingBox())!
+  expect(chat.y - (bar.y + bar.height)).toBeLessThan(4)
+  expect(chat.y + chat.height).toBeGreaterThan(page.viewportSize()!.height - 4)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0)
   await lookAt(page, info, 'assistant-one-bar')
 })
 

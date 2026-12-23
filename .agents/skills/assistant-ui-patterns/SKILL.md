@@ -2,7 +2,7 @@
 name: assistant-ui-patterns
 description: "AgentIde UI shell patterns: chat shell composition, sidebar/drawer states, mobile breakpoints, the shared chat renderer, and UI gotchas. Use when working on AgentIde layout/components."
 metadata:
-  last_reviewed: "2026-10-15"
+  last_reviewed: "2026-12-23"
 ---
 
 # Assistant UI Chat Patterns
@@ -17,11 +17,14 @@ metadata:
 
 ```
 AssistantChat.vue
-  ├── useResponsiveLayout()              → breakpoint ('base' = below sm → drawer)
+  ├── useResponsiveLayout()              → below lg: drawer; 'base': the phone layout
   ├── useAssistant (singleton composable) → messages, sessions, currentSessionId
-  ├── ChatSessionList.vue                 → column or drawer (see Sidebar States)
+  ├── ChatSessionList.vue                 → in the app sidebar, or in a drawer (see Where the chats are)
+  ├── ChatDrawer.vue                      → the phone's one menu: pages, chats, workspace, Settings
   ├── ChatMessages.vue                    → rendered messages + tool blocks (mode: 'chat' | 'automation')
-  └── ChatInput.vue                      → text input + send/cancel
+  ├── ChatInput.vue                      → one box: text, + menu, RunSettings (slot), send/stop
+  ├── HomeIdeas.vue / AssistantHome.vue   → a new chat
+  └── CapabilitySheet.vue                 → "What I can do here" (window; tabs on a phone)
 
 AutomationDetails.vue
   └── useLiveConsole → useMessageBuilder → ChatMessages (mode="automation")
@@ -36,16 +39,18 @@ SSE: useLiveConsole  → EventSource → /admin/api/dispatcher/workspaces/{ws}/l
 
 ---
 
-## Sidebar States (ChatSessionList.vue)
+## Where the chats are (ADR-0168)
 
-The conversation list has three placements, chosen by `AssistantChat`:
+`AssistantChat` decides, and always owns the list and its handlers:
 
-| Where | Placement | Open state |
-|-------|-----------|------------|
-| Assistant page, roomy screen | a 260px column beside the chat | persisted per browser (`assistant-history-open`, `usePersistedState`); closed until opened |
-| Assistant page on a phone (`base`), and the **ask panel** (`variant="panel"`) | a drawer sliding over the chat (`fixed` on a phone, `absolute` inside the panel) | local, always starts closed |
+| Where | Chats | Header |
+|-------|-------|--------|
+| Assistant page, `lg` and up | in the app sidebar: teleported to the places `useSidebarChats` offers (`newChat`, `chats`); always shown, New chat alone when the sidebar is a rail | title and state teleported to the app's header strip (`useHeaderSections`) |
+| Assistant page, tablet | a drawer over the chat (`fixed`) | own bar: menu, title, New chat |
+| Assistant page, phone (`base`) | `ChatDrawer`, which is also the page's only menu (no tab bar, no top strip) | the same bar; its menu button has a dot when something waits |
+| Ask panel (`variant="panel"`) | a drawer inside the panel (`absolute`) | the same bar, with Close |
 
-`compact = variant === 'panel' || isMobile` selects the second row. History and New are one header control (`.header-cap`: toggle | New) while the list is closed; with a column open the list holds both (a "New chat" footer row, a "Hide conversations" header button) and the cap is hidden. The list is toggled manually only.
+`AppSidebar` sets the places only on the Assistant route, and draws `SidebarNav` with `brief` there: everyday destinations, the rest under More. Do not mount a second list or a second chat for a new placement: teleport. The drawer is opened manually only.
 
 **Do NOT add mouseenter/mouseleave auto-expand.** The user explicitly requested manual-only toggle.
 
@@ -55,26 +60,15 @@ The conversation list has three placements, chosen by `AssistantChat`:
 
 ### List contents
 
-`ChatSessionList` groups via `utils/assistant/sessionSections.ts` (pure): Pinned ·
-Today · Yesterday · This week · Older, then webhook conversations in a foldable
-folder. Search is client-side over titles. Pins are per workspace in
-`composables/assistant/usePinnedSessions.ts` (a `usePersistedState` singleton);
-the chat calls `forget()` on delete. Row actions must stay reachable by keyboard
-(shown on hover **or** focus-within, always on mobile) and be named after the
-conversation. Destructive actions go through `ConfirmDialog`, never `window.confirm`.
-The chat header's status tag is derived from real state (approval › model busy ›
-reconnecting › working › ready) — never a fixed "online" label.
+`ChatSessionList` groups via `utils/assistant/sessionSections.ts` (pure): Pinned · Today · Yesterday · This week · Older, then webhook conversations in a foldable folder. Search is client-side over titles, behind an icon. Pins are per workspace in `composables/assistant/usePinnedSessions.ts` (a `usePersistedState` singleton); the chat calls `forget()` on delete. A row's actions are one ⋯ menu named after the conversation (`OverflowMenu floating`, because the list scrolls), shown on hover, focus, the open chat, and always on touch. Destructive actions go through `ConfirmDialog`, never `window.confirm`, and through `useAssistant` (never the service directly), which also closes the open chat. The chat's state is derived from real state (approval › model busy › reconnecting › working › ready), never a fixed "online" label.
+
+### One reading column
+
+`.chat-area` sets `--chat-gutter`; the messages, the cards above the box (`.chat-column`) and the box use it as side padding. Give anything new in the chat the same class, not a width of its own.
 
 ### CSS Transitions
 
 ```css
-.chat-sidebar {
-  transition: width 200ms ease-out;
-  width: 0;                        /* collapsed */
-  overflow: hidden;
-}
-.chat-sidebar--open { width: 260px; }
-
 /* Mobile drawer */
 .drawer-enter-active  { transition: transform 250ms cubic-bezier(0.4, 0, 0.2, 1); }
 .drawer-leave-active  { transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1); }
@@ -112,10 +106,10 @@ Tool/reasoning segments render inside `ChatBubble.vue` via `ToolCallSegment.vue`
 
 | Breakpoint | Used By | Behavior |
 |-----------|---------|----------|
-| `< 640px` (`base`) | AssistantChat.vue | Conversation list as a drawer; the message box opens a full-screen editor for a long draft |
-| `< 1024px` (below `lg`) | App shell, `views/WorkspacesView.vue`, `views/AutomationsView.vue` | Sidebar is replaced by the bottom tab bar (`BottomTabs.vue`); one pane at a time; the assistant fills the screen between the top strip and the bar |
+| `< 640px` (`base`) | AssistantChat.vue | One menu (`ChatDrawer`), a one-row message box with its settings in the + menu, a full-screen editor for a long draft, the capability list as a sheet |
+| `< 1024px` (below `lg`) | App shell, `views/WorkspacesView.vue`, `views/AutomationsView.vue` | Sidebar is replaced by the bottom tab bar (`BottomTabs.vue`); one pane at a time; on a tablet the assistant fills the screen between the top strip and the bar, on a phone the whole screen |
 
-Breakpoints are named (`sm | md | lg | xl | 2xl`) and come from `src/theme/breakpoints.ts`, which also feeds Tailwind's `screens` — never hardcode a pixel width. The assistant chat switches at `sm` because the chat panel is narrower than the full view.
+Breakpoints are named (`sm | md | lg | xl | 2xl`) and come from `src/theme/breakpoints.ts`, which also feeds Tailwind's `screens` — never hardcode a pixel width. The chats move out of the sidebar below `lg`; the phone layout of the box and the sheet starts below `sm`.
 
 ---
 
@@ -123,9 +117,9 @@ Breakpoints are named (`sm | md | lg | xl | 2xl`) and come from `src/theme/break
 
 1. **`useResponsiveLayout` registers `onMounted`/`onUnmounted`** — It listens to one `matchMedia` query per breakpoint, scoped to the calling component and removed when it unmounts. Safe to use in multiple components simultaneously (each gets its own `breakpoint` / `isMobile` refs).
 
-2. **Sidebar transitions on resize** — When resizing from desktop to mobile with the sidebar open, the `<aside>` hides and the `<Transition>` drawer appears instantly. The drawer has no enter animation in this case because the component mounts already open. This is acceptable.
+2. **Resizing past `lg`** closes the drawer: the chats are in the sidebar from there on.
 
-3. **`Transition` requires `v-if`** — The drawer uses `v-if="isMobile && sidebarOpen"`. Using `v-show` with `Transition` will not animate. Always use `v-if` with `Transition`.
+3. **`Transition` requires `v-if`** — The drawer uses `v-if="drawerOpen"`. Using `v-show` with `Transition` will not animate. Always use `v-if` with `Transition`.
 
 4. **Backdrop z-index** — Backdrop should be `z-30`, drawer `z-40`. This keeps the drawer above the backdrop.
 

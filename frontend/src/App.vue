@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, type RouteLocationNormalizedLoaded } from 'vue-router'
 import SkipLink from './components/layout/SkipLink.vue'
 import AppSidebar from './components/layout/AppSidebar.vue'
@@ -19,7 +19,7 @@ import { useActiveWorkspace } from './composables/ui/useActiveWorkspace'
 import { useEnabledStacks } from './composables/stacks/useEnabledStacks'
 import { useRunNotifications } from './composables/assistant/useRunNotifications'
 import { useReloadOnSignIn } from './composables/auth/useReloadOnSignIn'
-import { useComposerFocus } from './composables/ui/useComposerFocus'
+import { NAV_BADGES } from './constants/shellInjection'
 import { ROUTE_NAMES } from './types/routes'
 import NotificationBell from './components/common/display/NotificationBell.vue'
 import { badgeTarget } from './utils/navigation'
@@ -45,15 +45,14 @@ const navBadges = computed(() => {
   }
   return counts
 })
+provide(NAV_BADGES, navBadges)
 const openNotification = (item: NotificationItem) => runNotifications.dismissItem(item.id)
 const { isMobile, breakpoint } = useResponsiveLayout()
-// On a phone the Assistant page is one bar, the conversation and the message box: its own bar names the chat and its
-// workspace, so the top strip steps aside (the tab bar's badges still carry the notifications), and the tab bar steps
-// aside too while the message box has the keyboard.
-const { focused: composerFocused } = useComposerFocus()
+// On a phone the Assistant page is one bar, the conversation and the message box (ADR-0168): its own bar names the chat, and its menu holds the
+// destinations, the chats and the workspace, so both the top strip and the tab bar step aside.
 // A phone is below `sm`, as the chat itself counts it (AssistantChat's compact bar); a tablet keeps the top strip.
 const assistantPhone = computed(() => breakpoint.value === 'base' && route.name === ROUTE_NAMES.workspaceAssistant)
-const showTabs = computed(() => isMobile.value && !(assistantPhone.value && composerFocused.value))
+const showTabs = computed(() => isMobile.value && !assistantPhone.value)
 
 // Keep-alive is opt-in by route meta (plan D19): once a `keepAlive` route has
 // resolved its lazy component, that component's name joins the include list.

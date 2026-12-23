@@ -27,10 +27,19 @@ const RouteWidgetRetry = "/admin/api/widgets/retry"
 // them (ADR-0160), so the builder is told the kind and the line of its own code.
 var widgetErrors = []string{"Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError", "URIError", "EvalError"}
 
+// lookFaults are what a page may report of how a widget looks (widgetframe/shell.js measures it), and what the builder is told of each. As with an error only
+// the names are taken, never where it is or what it says.
+var lookFaults = []struct{ name, ask string }{
+	{"cut", "some text is cut off at the side: let it wrap, and give no box a fixed width"},
+	{"overlap", "some text is drawn over other text or the edge of a box: give each its own place"},
+	{"tiny", "some text is too small to read: SVG text shrinks with the drawing, so make it HTML text"},
+	{"faint", "some text has nearly the colour behind it: use var(--on-accent) on var(--accent), else var(--text)"},
+}
+
 // maxFixLineRunes is the most of the failing line the builder is shown.
 const maxFixLineRunes = 200
 
-// widgetChange is what the route reads: the build, and one of a change in the owner's words and the error to fix.
+// widgetChange is what the route reads: the build, and one of a change in the owner's words, the error to fix and what is wrong with its look.
 type widgetChange struct {
 	Build  string `json:"build"`
 	Change string `json:"change"`
@@ -39,6 +48,8 @@ type widgetChange struct {
 		// Line is the line of the widget's script, counted from 1, 0 when the browser did not say.
 		Line int `json:"line"`
 	} `json:"error"`
+	// Look names what is wrong with how the widget looks (lookFaults).
+	Look []string `json:"look"`
 	// Readings are the card's, for their names and shapes only: they are checked when the widget is saved, and nothing is called for them here.
 	Readings []panels.Piece `json:"readings"`
 }
@@ -144,6 +155,9 @@ func (c widgetChange) said() string {
 	if c.Error != nil {
 		return "fix the problem it reported"
 	}
+	if len(c.Look) > 0 {
+		return "fix how it looks"
+	}
 	return stacksdk.CleanText(strings.TrimSpace(c.Change), stacksdk.MaxScriptRequestRunes)
 }
 
@@ -151,6 +165,8 @@ func (c widgetChange) said() string {
 func (c widgetChange) request(code string) (request, problem string) {
 	change := strings.TrimSpace(c.Change)
 	switch {
+	case c.Error == nil && len(c.Look) > 0:
+		return lookRequest(c.Look)
 	case c.Error == nil && change == "":
 		return "", "say what to change"
 	case utf8.RuneCountInString(change) > stacksdk.MaxScriptRequestRunes:
@@ -165,6 +181,20 @@ func (c widgetChange) request(code string) (request, problem string) {
 		request += " at this line of its script: " + cutRunes(line, maxFixLineRunes)
 	}
 	return request, ""
+}
+
+// lookRequest asks for a widget that shows the same and is laid out again; a name that is not in the list refuses the whole.
+func lookRequest(names []string) (request, problem string) {
+	var asks []string
+	for _, f := range lookFaults {
+		if slices.Contains(names, f.name) {
+			asks = append(asks, f.ask)
+		}
+	}
+	if len(asks) != len(names) {
+		return "", "that is not something a widget's look can have wrong"
+	}
+	return "fix how it looks, on a phone and on a wide card. When it is drawn, " + strings.Join(asks, "; ") + ". Steps with words in boxes are a flow of cards. Keep what it says and does.", ""
 }
 
 var (

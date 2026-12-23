@@ -36,6 +36,10 @@ var widgetEvalCases = []struct{ id, request string }{
 	{"diagram", "A clean flow diagram showing how an LLM processes text: (1) Tokenizer splits input text into subword tokens, (2) Embeddings convert each token to a high-dimensional " +
 		"vector representing its meaning, (3) Transformer layers apply self-attention to mix information across the sequence. Arrows connect the three stages in order. Node labels: " +
 		"'Tokenizer', 'Embeddings', 'Transformer'. The diagram should be educational and easy to read."},
+	// conv_20261223115156: its captions were single lines of SVG text, cut off at the edge, about 6 px tall and drawn over the boxes.
+	{"captions", "A diagram widget that visualizes how an LLM processes text: (1) Tokenizer — breaks input text into subword tokens; (2) Embedding layer — maps each token to a " +
+		"high-dimensional vector; (3) Transformer blocks — applies self-attention and feed-forward layers to the sequence of embeddings. The diagram shows these three stages as boxes " +
+		"in a flowchart with arrows, plus a short plain-language label under each box explaining what it does."},
 }
 
 func TestWidgetEval(t *testing.T) {

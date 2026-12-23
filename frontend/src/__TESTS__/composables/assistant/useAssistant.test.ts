@@ -21,6 +21,7 @@ const service = {
   listSessions: vi.fn(),
   getSession: vi.fn(),
   deleteSession: vi.fn(),
+  deleteAllSessions: vi.fn(),
   cancelAgent: vi.fn(),
   submitGuardrailDecision: vi.fn(),
 }
@@ -217,6 +218,52 @@ describe('useAssistant', () => {
     expect(a.sessions.value.map((s) => s.id)).toEqual(['s2'])
     expect(a.currentSessionId.value).toBeNull()
     expect(a.messages.value).toEqual([])
+  })
+
+  describe('deleting every conversation', () => {
+    async function openChat() {
+      service.getSession.mockResolvedValue({ id: 's1', history: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a' }] })
+      service.deleteAllSessions.mockResolvedValue(undefined)
+      const a = await freshAssistant()
+      a.sessions.value = [{ id: 's1', snippet: 'q', updated_at: '' }, { id: 's2', snippet: 'r', updated_at: '' }]
+      await a.loadSession('ws', 's1')
+      expect(a.messages.value.length).toBeGreaterThan(0)
+      return a
+    }
+
+    it('empties the open conversation too, not only the list', async () => {
+      const a = await openChat()
+      expect(await a.deleteAllSessions('ws')).toBe(true)
+      expect(a.sessions.value).toEqual([])
+      expect(a.currentSessionId.value).toBeNull()
+      expect(a.messages.value).toEqual([])
+      expect(a.phase.value).toBe('idle')
+    })
+
+    it('ends a run that is going, and nothing it still says comes back on screen', async () => {
+      sse.isConnected.value = true
+      service.deleteAllSessions.mockResolvedValue(undefined)
+      const a = await freshAssistant()
+      await a.sendMessage('ws', 'hello')
+      sse.onMessage!(lifecycle('session_started', 'c1'))
+      await a.deleteAllSessions('ws')
+      expect(a.loading.value).toBe(false)
+      expect(a.runEnd.value?.outcome).toBe('stopped')
+      sse.onMessage!(lifecycle('session_started', 'c1', { snippet: 'hello' }))
+      sse.onMessage!(lifecycle('session_completed', 'c1', { content: 'late answer' }))
+      expect(a.messages.value).toEqual([])
+      expect(a.sessions.value).toEqual([])
+      expect(a.currentSessionId.value).toBeNull()
+    })
+
+    it('keeps everything and says why when the server refuses', async () => {
+      const a = await openChat()
+      service.deleteAllSessions.mockRejectedValue(new Error('disk full'))
+      expect(await a.deleteAllSessions('ws')).toBe(false)
+      expect(a.sessions.value).toHaveLength(2)
+      expect(a.currentSessionId.value).toBe('s1')
+      expect(banner.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'disk full' }))
+    })
   })
 })
 

@@ -15,15 +15,24 @@ async function mountList(sessions: SessionBrief[] = SESSIONS, workspaceId = 'ws'
   // singleton's state from leaking between tests.
   vi.resetModules()
   const { default: ChatSessionList } = await import('../../../../components/AgentIde/assistant/ChatSessionList.vue')
-  const handlers = { onLoad: vi.fn(), onDelete: vi.fn(), onRename: vi.fn(), onNewChat: vi.fn(), onCancel: vi.fn() }
+  const handlers = { onLoad: vi.fn(), onDelete: vi.fn(), onRename: vi.fn(), onCancel: vi.fn() }
   const w = mount(ChatSessionList, {
     props: { sessions, currentSessionId: 'c1', workspaceId },
     attrs: handlers,
-    global: { stubs: { Icon: true } },
+    global: { stubs: { Icon: true, teleport: true } },
   })
   const button = (name: RegExp) => w.findAll('button').find((b) => name.test(b.attributes('aria-label') ?? '') || name.test(b.text()))
   const headings = () => w.findAll('[data-test="session-group"]').map((g) => g.text())
-  return { w, button, headings, ...handlers }
+  // A row's action: open the ⋯ menu named after the conversation, then pick from it.
+  const act = async (title: string, item: string) => {
+    await w.get(`button[aria-label="Actions for ${title}"]`).trigger('click')
+    await w.get(`[data-test="session-${item}"]`).trigger('click')
+  }
+  const search = async (text: string) => {
+    if (!w.find('input[type="search"]').exists()) await w.get('[data-test="sessions-search"]').trigger('click')
+    await w.get('input[type="search"]').setValue(text)
+  }
+  return { w, button, act, search, headings, ...handlers }
 }
 
 describe('ChatSessionList', () => {
@@ -47,43 +56,37 @@ describe('ChatSessionList', () => {
     expect(w.text()).toContain('Running')
   })
 
-  it('opens a conversation, and starts a new one', async () => {
-    const { button, onLoad, onNewChat } = await mountList()
+  it('opens a conversation', async () => {
+    const { button, onLoad } = await mountList()
     await button(/^summarise the logs/i)!.trigger('click')
     expect(onLoad).toHaveBeenCalledWith('c2')
-    await button(/^new chat$/i)!.trigger('click')
-    expect(onNewChat).toHaveBeenCalled()
   })
 
-  it('keeps New in a footer row of its own, away from the list actions', async () => {
-    const { w, onNewChat } = await mountList()
-    const footer = w.get('[data-test="session-new"]')
-    expect(footer.text()).toMatch(/new chat/i)
-    await footer.trigger('click')
-    expect(onNewChat).toHaveBeenCalled()
-    expect(w.findAll('button[aria-label="New chat"]')).toHaveLength(0)
+  it('asks to delete every chat from the list menu', async () => {
+    const { w } = await mountList()
+    await w.get('[data-test="sessions-menu"]').trigger('click')
+    await w.get('[data-test="sessions-clear"]').trigger('click')
+    expect(w.emitted('clear-all')).toHaveLength(1)
   })
 
-  it('offers to hide the list on every screen size', async () => {
-    const { w, button } = await mountList()
-    await button(/^hide conversations$/i)!.trigger('click')
-    expect(w.emitted('close')).toHaveLength(1)
-  })
-
-  it('searches conversation titles', async () => {
-    const { w, headings } = await mountList()
-    await w.get('input[type="search"]').setValue('nas')
+  it('searches conversation titles, and closing the search shows them all again', async () => {
+    const { w, headings, search } = await mountList()
+    expect(w.find('input[type="search"]').exists()).toBe(false)
+    await search('nas')
     expect(headings()).toEqual(['Today'])
     expect(w.text()).not.toContain('Summarise the logs')
-    await w.get('input[type="search"]').setValue('nothing like this')
-    expect(w.text()).toMatch(/no conversation matches/i)
+    await search('nothing like this')
+    expect(w.text()).toMatch(/no chat matches/i)
+    await w.get('[data-test="sessions-search"]').trigger('click')
+    expect(headings()).toEqual(['Today', 'Webhook'])
   })
 
   it('pins a conversation to the top, per workspace, and remembers it', async () => {
     const first = await mountList()
-    await first.button(/^pin summarise the logs$/i)!.trigger('click')
+    await first.act('Summarise the logs', 'pin')
     expect(first.headings()[0]).toBe('Pinned')
-    expect(first.button(/^unpin summarise the logs$/i)).toBeDefined()
+    await first.w.get('button[aria-label="Actions for Summarise the logs"]').trigger('click')
+    expect(first.w.get('[data-test="session-pin"]').text()).toBe('Unpin')
 
     // A fresh page load reads the stored pins back; another workspace has its own.
     const again = await mountList()
@@ -92,18 +95,19 @@ describe('ChatSessionList', () => {
     expect(other.headings()[0]).toBe('Today')
   })
 
-  it('names every row action after its conversation', async () => {
-    const { button, onDelete, onCancel } = await mountList()
-    await button(/^delete plan the nas migration$/i)!.trigger('click')
+  it('deletes and stops from the row menu, and offers Stop only on a running one', async () => {
+    const { w, act, onDelete, onCancel } = await mountList()
+    await act('Plan the NAS migration', 'delete')
     expect(onDelete).toHaveBeenCalledWith('c1')
-    await button(/^stop summarise the logs$/i)!.trigger('click')
+    await act('Summarise the logs', 'stop')
     expect(onCancel).toHaveBeenCalledWith('c2')
-    expect(button(/^rename plan the nas migration$/i)).toBeDefined()
+    await w.get('button[aria-label="Actions for Plan the NAS migration"]').trigger('click')
+    expect(w.find('[data-test="session-stop"]').exists()).toBe(false)
   })
 
   it('renames inline', async () => {
-    const { w, button, onRename } = await mountList()
-    await button(/^rename plan the nas migration$/i)!.trigger('click')
+    const { w, act, onRename } = await mountList()
+    await act('Plan the NAS migration', 'rename')
     const input = w.get('input[aria-label="Conversation title"]')
     await input.setValue('NAS move')
     await input.trigger('keydown', { key: 'Enter' })
@@ -112,7 +116,7 @@ describe('ChatSessionList', () => {
 
   it('says when the workspace has no conversation yet', async () => {
     const { w } = await mountList([])
-    expect(w.text()).toMatch(/no conversations yet/i)
-    expect(w.find('input[type="search"]').exists()).toBe(false)
+    expect(w.text()).toMatch(/no chats yet/i)
+    expect(w.find('[data-test="sessions-search"]').exists()).toBe(false)
   })
 })

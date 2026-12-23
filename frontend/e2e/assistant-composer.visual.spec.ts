@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 
-// The message box (phone and roomy screen): one rounded box with a steady border, round actions drawn 32px that answer a 44px touch, one action
+// The message box (phone and roomy screen): one rounded box with a steady border, round actions drawn 36px that answer a 44px touch, one action
 // at a time (send when idle; stop alone while a run goes; queue beside stop once something is written), no glow and no cut-off dots.
 const WORKSPACE = 'workspace-1'
 const CONV = 'conv_composer'
@@ -68,7 +68,7 @@ test('running: stop alone with an empty box, queue beside it once something is w
 test('the box keeps one steady border while a run goes (no glow drawn around part of it)', async ({ page }) => {
   await open(page, false)
   await startRun(page)
-  const border = await box(page).evaluate((el) => getComputedStyle(el).borderTopColor)
+  const border = await page.locator('[data-test="composer-actions"]').evaluate((el) => getComputedStyle(el).borderTopColor)
   expect(border).not.toBe('rgba(0, 0, 0, 0)')
   expect(border).not.toBe('transparent')
 })

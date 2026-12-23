@@ -553,6 +553,52 @@ test('a shape that ends just past the edge of its drawing is shown whole', async
   expect(hit).toBe('last')
 })
 
+const seenLooks = (page: Page) => page.locator('[data-test="widget-draft-looks"]')
+const LONG = 'Breaks the input text into subword pieces that the model can understand and look up.'
+const drawing = (inside: string, box = '0 0 300 120') => `<svg viewBox="${box}" width="300" height="120">${inside}</svg>`
+// Each is what a model wrote, cut down (conv_20261223115156), and the words the card has for it.
+for (const [what, code, said] of [
+  ['a sentence in one line of a drawing', drawing(`<text x="90" y="40" text-anchor="middle" font-size="12" fill="var(--text)">${LONG}</text>`), 'cut off at the side'],
+  ['a box wider than a phone', `<div style="width:2000px;text-align:right">${LONG}</div>`, 'cut off at the side'],
+  ['a caption on another', drawing('<text x="10" y="40" font-size="12" fill="var(--text)">Tokenizer</text><text x="14" y="43" font-size="12" fill="var(--text)">Embeddings</text>'), 'drawn over other parts'],
+  ['a caption over the edge of its box', drawing('<rect x="60" y="10" width="100" height="60" fill="var(--panel)"/><text x="110" y="35" text-anchor="middle" font-size="14" fill="var(--text)">Tokens</text><text x="110" y="62" text-anchor="middle" font-size="12" fill="var(--text)">wider than the box it is in</text>'), 'drawn over other parts'],
+  ['a wide drawing made small', drawing('<text x="10" y="80" font-size="12" fill="var(--text)">Tokenizer</text>', '0 0 900 360'), 'too small to read'],
+  ['words in the colour of their box', '<div style="background:var(--accent);color:var(--accent)">Tokenizer</div>', 'hard to tell from the background'],
+] as const) {
+  test(`the card says so of ${what}`, async ({ page }) => {
+    await openCard(page, code)
+    await expect(seenLooks(page)).toContainText(said)
+    await expect(page.locator('[data-test="widget-draft-fix-look"]')).toBeVisible()
+  })
+}
+
+const FLOW = `<div class="flow">${['Tokenizer', 'Embeddings', 'Transformer'].map((s) => `<div class="card"><h3>${s}</h3><p>${LONG}</p></div>`).join('')}</div>`
+test('a sound widget is left alone: steps, a chart, a window over the rest, a hidden label', async ({ page }, info) => {
+  await openCard(page, `${FLOW}<p><span style="background:var(--accent);color:var(--on-accent)">New</span> <span class="muted">quiet</span></p>
+${drawing('<rect x="0" y="20" width="180" height="30" fill="var(--accent)"/><text x="170" y="40" font-size="12" fill="var(--text)">72 %</text><text x="0" y="80" font-size="12" fill="var(--muted)">Monday</text>')}
+<div style="overflow-x:auto;white-space:nowrap">${LONG.repeat(5)}</div><span style="position:absolute;left:-9999px">for a screen reader</span>
+<div style="position:relative"><p>under the window</p><div style="position:absolute;inset:0;background:var(--panel)">over it</div></div>`)
+  await page.waitForTimeout(2500)
+  await expect(seenLooks(page)).toHaveCount(0)
+  await lookAt(page, info, 'widget-flow', true)
+})
+
+test('steps stand in a line where there is room and under each other where there is not', async ({ page }) => {
+  await openCard(page, FLOW)
+  const boxes = await inFrame(page).locator('.flow > .card').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  const wide = await inFrame(page).locator('body').evaluate(() => innerWidth >= 560)
+  if (wide) expect(boxes[1]!.left).toBeGreaterThan(boxes[0]!.right)
+  else expect(boxes[1]!.top).toBeGreaterThan(boxes[0]!.bottom)
+  await expect(seenLooks(page)).toHaveCount(0)
+})
+
+test('steps get one arrow between them, and none where the model drew its own', async ({ page }) => {
+  await openCard(page, `<div class="flow" id="ours"><div class="card">a</div><div class="card">b</div></div><div class="flow" id="own"><div class="card">a</div><span>→</span><div class="card">b</div></div>`)
+  const drawn = (id: string) => inFrame(page).locator(`#${id} > .card`).evaluateAll((all) => all.map((el) => getComputedStyle(el, '::before').content !== 'none'))
+  expect(await drawn('ours')).toEqual([false, true])
+  expect(await drawn('own')).toEqual([false, false])
+})
+
 // The second half of the widget eval (backend/internal/app/widget_eval_test.go): what real models wrote, run in the real frame, with every field filled and then
 // every button pressed once. There is nothing here to run unless WIDGET_EVAL_DIR names the folder.
 const EVAL_DIR = process.env.WIDGET_EVAL_DIR ?? ''
@@ -561,7 +607,10 @@ for (const file of EVAL_DIR && existsSync(EVAL_DIR) ? readdirSync(EVAL_DIR).filt
     const shut = shutDialogs(page)
     await openCard(page, readFileSync(`${EVAL_DIR}/${file}`, 'utf8'))
     await useWidget(page)
+    await page.waitForTimeout(1500)
     await lookAt(page, info, `eval-${file}`, true)
+    const looks = seenLooks(page)
+    console.log(`LOOK ${info.project.name} ${file}: ${(await looks.count()) ? await looks.textContent() : 'nothing wrong seen'}`)
     await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
     expect(shut).toEqual([])
   })

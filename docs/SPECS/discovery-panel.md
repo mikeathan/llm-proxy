@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.150"
+version: "2.151"
 status: stable
 last_updated: 2026-12-23
 constitution_references: []
@@ -13,6 +13,11 @@ supersedes:
 
 ## Changelog
 
+- **2.151 (2026-12-23)** — **The Assistant page redesigned (ADR-0168).** (a) *Wide screen*: the app's sidebar holds New chat, the everyday destinations, *More* and the chats, with the workspace switch and Settings at its
+  foot; the chat's title and state are in the header strip, without section links or host stats. (b) *Phone*: the chat's bar opens one menu with the pages, the chats and Settings; no tab bar on this page. (c) *Chats*:
+  plain titles by day; search behind an icon; a row's actions and *Delete all chats…* in ⋯ menus. (d) *Message box*: one rounded box, one line tall, with a **+** menu on every screen and the agent and model inside
+  it (in the **+** menu on a phone). (e) *Conversation*: one 46rem column, sans type, tables with rules. (f) *New chat*: six ideas around the box, four on a phone, and *See everything I can do*. (g) *What I can do
+  here*: a centred window with the search and sections at its side; on a phone a sheet with the tabs Ideas and Everything. (h) *Deleting*: deleting the open chat, or every chat, stops its run and leaves a new chat.
 - **2.150 (2026-12-23)** — **A widget that was not built can be tried again (ADR-0167).** Its card shows the reason and how far the model got, with *Try again* (not on one the owner stopped), and goes on as the new build; the Panels page lists it with *not built*. A build that asks the model a second time says so.
 - **2.149 (2026-12-23)** — **The page audit: phone-size controls, less traffic, and layout (plan `ui-audit-2026-12-23`).** (a) *Phone sizes are in the shared controls*: `BaseButton`, `SegmentedControl`,
   `SelectInput`, `SearchInput` and `.form-control` are 44 px below `sm`, so a page no longer asks for it; a mark drawn small (`InfoTip`, the bell, the run pill) has a 44 px tap area instead. Field text is
@@ -706,9 +711,11 @@ and makes no network request outside the proxy's own origin.
   valid: a workspace that no longer exists is forgotten, and when none is remembered the first is used.
 - Below the desktop breakpoint the sidebar is replaced by a **bottom tab bar**: Assistant, Workspace, Automations,
   Reminders, and **More**, a sheet holding Overview, Models, Activity and Settings, and the **Modules** heading with Network under it. It respects the safe area
-  (`viewport-fit=cover`); the content is padded clear of it, and the assistant fills the space between the top strip
-  and the bar so its message box stays in reach. On a phone the Assistant page draws no top strip (its own bar names the
-  chat and the workspace) and the tab bar steps aside while the message box has focus (2.78).
+  (`viewport-fit=cover`); the content is padded clear of it, and on a tablet the assistant fills the space between the top strip
+  and the bar so its message box stays in reach. On a phone the Assistant page draws neither the top strip
+  nor the tab bar: its own bar names the chat, and its menu holds the pages, the chats, the workspace switch and Settings (2.151).
+- On the Assistant page the wide-screen sidebar also holds the chats: New chat, the everyday destinations, the rest under **More** (folded, remembered), the chats (scrolling on
+  their own), then the workspace switch and Settings. The header strip there carries the chat's title and state instead of the workspace chip, section links and host stats (2.151).
 - A header carries the **workspace chip** (the workspace the shell opens; a menu switches it, keeping the section on a
   workspace page, and links to Manage workspaces; Settings, which is about everything, says "All workspaces"), the
   **host stats strip** (§II.8), a compact **Ask** field (wide screens only, 2.111), the run-activity pill (global lane state, §II.5) and the

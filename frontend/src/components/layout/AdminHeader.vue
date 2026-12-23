@@ -8,6 +8,7 @@ import WorkspaceSwitcher from "./WorkspaceSwitcher.vue"
 import { PRODUCT_NAME } from "../../config/brand"
 import { homeLocation } from "../../utils/navigation"
 import { useHeaderSections } from "../../composables/ui/useHeaderSections"
+import { ROUTE_NAMES } from "../../types/routes"
 
 // The top strip: where you are, plus the host stats and the global run pill,
 // visible on every destination (plan D10). Navigation lives in AppSidebar (a wide
@@ -23,6 +24,9 @@ const home = computed(() => homeLocation())
 
 const route = useRoute()
 const title = computed(() => route.meta.title ?? "")
+// The Assistant page on a wide screen is the chat and little else (ADR-0168): the strip names the chat, the sidebar holds the workspace, and the
+// machine's figures wait on the other pages. The bell and the run pill stay.
+const quiet = computed(() => !props.mobile && route.name === ROUTE_NAMES.workspaceAssistant)
 
 // Where a workspace page puts its section links on a wide screen (see useHeaderSections). A phone has no room
 // for them, so there is no place and the page keeps its own row.
@@ -54,7 +58,7 @@ onUnmounted(() => {
       <span class="text-decorative" aria-hidden="true">/</span>
     </template>
 
-    <WorkspaceSwitcher :mobile="mobile" />
+    <WorkspaceSwitcher v-if="!quiet" :mobile="mobile" />
     <!-- On a phone the bottom bar already says where you are and the title was squeezed to "A…": it stays for
          screen readers, and the spacer keeps the stats on the right. -->
     <nav aria-label="Breadcrumb" :class="mobile || sectionsOccupied ? 'sr-only' : 'min-w-0 flex-1 truncate font-mono text-[length:var(--text-small)]'">
@@ -64,7 +68,7 @@ onUnmounted(() => {
     <span v-if="mobile" class="flex-1" aria-hidden="true" />
 
     <!-- Next to a workspace's links there is no room for every figure below 1600 px: the panel still has them all. -->
-    <HostStats :compact="sectionsOccupied" />
+    <HostStats v-if="!quiet" :compact="sectionsOccupied" />
     <!-- Shell-owned controls, e.g. the run-notification bell (App.vue). -->
     <slot name="actions" />
     <RunActivityPill />

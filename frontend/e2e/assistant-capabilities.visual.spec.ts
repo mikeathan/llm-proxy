@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
 
-// A new chat (ADR-0101): on a roomy screen a centred column with the heading, the "worth a look" line, a few examples and the way to all of them; on a
-// phone nothing is listed until the owner asks, by the button, the + menu or /can. Geometry is read from the page:
+// A new chat (ADR-0101, ADR-0168): the heading, the "worth a look" line, a few examples and the way to all of them, around the message box on a roomy
+// screen and above it on a phone. The list opens by the button, the + menu or /can: a window with the sections at its side, on a phone a sheet with tabs. Geometry is read from the page:
 // happy-dom cannot measure any of it.
 const idea = (title: string, say: string, tool?: string) => ({ title, say, ...(tool ? { tool } : {}) })
 const IDEAS = [
@@ -71,10 +71,10 @@ test('a roomy screen shows a few examples in a centred column, and all of them i
   await open(page)
   await expect(page.locator('[data-test="home-ideas"] [data-test="capability-idea"]')).toHaveCount(6)
   await expect(page.locator('[data-test="capability-look"]')).toContainText('2 things worth a look')
-  // One centred column: its middle is the chat area's middle, and it is no wider than 720px.
+  // One centred column: its middle is the chat area's middle, and it is no wider than the reading column (46rem).
   const column = (await page.locator('[data-test="chat-empty"]').boundingBox())!
   const chat = (await page.locator('.message-container').boundingBox())!
-  expect(column.width).toBeLessThanOrEqual(720)
+  expect(Math.round(column.width)).toBeLessThanOrEqual(736)
   expect(Math.abs(column.x + column.width / 2 - (chat.x + chat.width / 2))).toBeLessThan(12)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'home-desktop')
@@ -82,8 +82,8 @@ test('a roomy screen shows a few examples in a centred column, and all of them i
   await page.locator('[data-test="home-open"]').click()
   const sheet = sheetOf(page)
   const panel = (await sheet.boundingBox())!
-  expect(panel.x + panel.width).toBeGreaterThan(1400)
-  expect(panel.width).toBeLessThan(760)
+  expect(Math.abs(panel.x + panel.width / 2 - 720)).toBeLessThan(12)
+  expect(panel.width).toBeLessThanOrEqual(1024)
   await expect(sheet.locator('input[type="search"]')).toBeFocused()
   await expect(sheet.locator('[data-test="capability-ideas"]')).toHaveCount(6)
   // The sections are beside the examples, and two examples stand beside each other.
@@ -93,6 +93,8 @@ test('a roomy screen shows a few examples in a centred column, and all of them i
   await lookAt(page, info, 'sheet-desktop')
   await section(page, 'Network').click()
   await expect(sheet.locator('[data-test="capability-item"]')).toHaveCount(2)
+  // One size for every section: the window does not jump.
+  expect((await sheet.boundingBox())!.height).toBe(panel.height)
   await lookAt(page, info, 'sheet-desktop-area')
   await section(page, 'To set up').click()
   await expect(sheet.locator('[data-test="capability-fix-link"]')).toBeVisible()
@@ -120,13 +122,27 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768
   })
 }
 
-test('a phone lists nothing by default: one button opens the sheet, /can opens it too', async ({ page }, info) => {
+test.describe('a tablet', () => {
+  test.use({ viewport: { width: 820, height: 1100 } })
+  test('the new chat sits in the middle and its bar at the top', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one run is enough')
+    await open(page)
+    const strip = (await page.getByRole('banner').boundingBox())!
+    const bar = (await page.locator('.chat-header').boundingBox())!
+    expect(bar.y - (strip.y + strip.height)).toBeLessThan(4)
+    const box = (await page.locator('[data-test="composer-actions"]').boundingBox())!
+    expect(box.y).toBeGreaterThan(300)
+    await lookAt(page, info, 'home-tablet')
+  })
+})
+
+test('a phone shows four examples; one button opens the sheet, /can opens it too', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'phone layout')
   await open(page)
-  await expect(page.locator('[data-test="capability-idea"]')).toHaveCount(0)
+  await expect(page.locator('[data-test="capability-idea"]')).toHaveCount(4)
   await expect(page.locator('[data-test="capability-look"]')).toContainText('2 things worth a look')
   const button = page.locator('[data-test="home-open"]')
-  await expect(button).toContainText('What can I do here?')
+  await expect(button).toContainText('See everything I can do')
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'home-phone')
@@ -134,15 +150,19 @@ test('a phone lists nothing by default: one button opens the sheet, /can opens i
   await button.click()
   const sheet = page.locator('[data-test="capability-sheet"]')
   await expect(sheet.locator('[data-test="capability-ideas"]')).toHaveCount(6)
-  for (const b of await sheet.locator('[data-test="capability-section"], [data-test="capability-idea"]').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  for (const b of await sheet.locator('[data-test="capability-idea"]').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expectNoSidewaysScroll(page)
   await lookAt(page, info, 'sheet-phone')
+  await sheet.getByRole('radio', { name: 'Everything' }).click()
+  await expect(sheet.locator('[data-test="capability-section"]')).toHaveCount(7)
+  for (const b of await sheet.locator('[data-test="capability-section"]').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await lookAt(page, info, 'sheet-phone-everything')
   await section(page, 'Network').click()
   await expect(sheet.locator('[data-test="capability-use-note"]')).toHaveText('Doorbell · first seen Wed')
   await lookAt(page, info, 'sheet-phone-area')
-  // The last section is off the side of the strip until it is reached; picking it brings it into view.
+  await sheet.locator('[data-test="capability-back"]').click()
   await section(page, 'To set up').click()
-  await expect(section(page, 'To set up')).toBeInViewport({ ratio: 1 })
+  await expect(sheet.locator('[data-test="capability-fix-link"]')).toBeVisible()
   await lookAt(page, info, 'sheet-phone-setup')
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
@@ -161,10 +181,9 @@ test('a phone lists nothing by default: one button opens the sheet, /can opens i
   await expect(page.getByLabel('Message the assistant')).toHaveValue('')
 })
 
-test('the + menu on a phone opens the same list', async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile', 'phone layout')
+test('the + menu opens the same list', async ({ page }) => {
   await open(page)
-  await page.getByRole('button', { name: 'Commands and memory' }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
   await page.locator('[data-test="more-capabilities"]').click()
   await expect(page.locator('[data-test="capability-sheet"]')).toBeVisible()
 })
@@ -193,6 +212,7 @@ const WITH_SCRIPT = { ...CAPABILITIES, areas: CAPABILITIES.areas.map((a) => (a.i
 test('the script line names its sources with their kind, says its own words once and says what is still to set up', async ({ page }, info) => {
   await open(page, WITH_SCRIPT)
   await page.locator('[data-test="home-open"]').click()
+  if (info.project.name === 'mobile') await sheetOf(page).getByRole('radio', { name: 'Everything' }).click()
   await section(page, 'Build with the assistant').click()
   const line = page.locator('[data-test="capability-item"]', { hasText: 'Reshape or compute with a script' })
   await expect(line.locator('[data-test="capability-use"]')).toHaveCount(3)

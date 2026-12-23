@@ -43,6 +43,25 @@ func TestWidgetChange_AFixNamesTheErrorAndTheLineAndNothingElse(t *testing.T) {
 	}
 }
 
+// The frame's words for how a widget looks are four names; the builder is asked in the server's own sentences (ADR-0160).
+func TestWidgetChange_ALookIsAskedForInFixedWords(t *testing.T) {
+	s, _, fs := startedWithWidget(t)
+	if status, out := call(t, s, http.MethodPost, RouteWidgetChange, `{"build":"b1","look":["faint","cut"]}`); status != http.StatusOK {
+		t.Fatalf("%d %v", status, out)
+	}
+	got := fs.started[0]
+	if !strings.Contains(got.Request, "cut off") || !strings.Contains(got.Request, "--on-accent") || strings.Contains(got.Request, "too small") || got.Previous != calcCode {
+		t.Errorf("started = %+v", got)
+	}
+	all := make([]string, 0, len(lookFaults))
+	for _, f := range lookFaults {
+		all = append(all, f.name)
+	}
+	if request, problem := lookRequest(all); problem != "" || len(request) > stacksdk.MaxScriptRequestRunes {
+		t.Errorf("all of them fit a request: %d %q", len(request), problem)
+	}
+}
+
 func TestWidgetChange_Refusals(t *testing.T) {
 	s, _, fs := startedWithWidget(t)
 	for name, c := range map[string]struct {
@@ -54,6 +73,8 @@ func TestWidgetChange_Refusals(t *testing.T) {
 		"a forgotten build":  {`{"build":"gone","change":"x"}`, http.StatusNotFound},
 		"too many words":     {`{"build":"b1","change":"` + strings.Repeat("a", 601) + `"}`, http.StatusBadRequest},
 		"an unknown error":   {`{"build":"b1","error":{"name":"the CPU is 42","line":1}}`, http.StatusBadRequest},
+		"an unknown look":    {`{"build":"b1","look":["cut","the CPU is 42"]}`, http.StatusBadRequest},
+		"a look told twice":  {`{"build":"b1","look":["cut","cut"]}`, http.StatusBadRequest},
 		"not a JSON request": {`x`, http.StatusBadRequest},
 	} {
 		if status, out := call(t, s, http.MethodPost, RouteWidgetChange, c.body); status != c.want {

@@ -1,7 +1,7 @@
 ---
 id: SPEC-008
 title: MCP Integration
-version: "2.47"
+version: "2.48"
 status: stable
 last_updated: 2026-12-23
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.48 (2026-12-23)** — ADR-0167, point 9: **how a widget looks is checked too.** A line of text written into an SVG that is wider than its drawing is sent back once (`widgetsource/drawing.go`). On a draft's card the frame measures what is drawn and tells at most four names: `cut`, `overlap`, `tiny`, `faint`; the card says so and offers *Fix how it looks*. `POST /admin/api/widgets/change` takes `look: [name, …]` in place of `change` or `error`; a name outside the list, or one given twice, is a 400. The frame's style has a new class, `flow` (steps with arrows between them, under each other on a phone), and the builder is told to use it for steps with words. `propose_widget` for a widget under way also says that it is not ready yet.
 - **2.47 (2026-12-23)** — **A widget that reads a field of its empty memory is sent back once** (`widgetsource/memory.go`): `widgetMemory.value` is null until something was saved, and always on a draft's card, so such a widget failed as it opened. The builder is shown a line that reads it safely; the frame's contract is unchanged. The frame shows what an SVG draws past its own edge. **`propose_widget` for the widget that is being built** (the same request and `replaces`) answers that it is under way, with no second card, and is no longer an error; another widget meanwhile is still refused.
 - **2.46 (2026-12-23)** — **A widget that calls `alert`, `confirm` or `prompt` is sent back once.** The frame shows none of them and raises no error, so such a widget looked ready and did nothing. The check of a widget's code (`widgetsource/check.go`) now names the call and its line, as it does for the other things that cannot work; a function of that name that the widget writes itself is left alone. **A new widget that lacks a control its request names** (`widgetsource/named.go`) is sent back the same way: a text box, slider, dropdown or checkbox, in English words, unless the request says it is not wanted or offers it as one of two. A change is not held to this. After the second try the widget is kept and the card says what is missing.
 - **2.45 (2026-12-23)** — ADR-0167: **builds hold up with any model.** A reply that did not end is read for code that is whole, else asked for once more in other words; it is ended early when it loops or grows past the size kept. A call may take 10 minutes and one turn with the model 25 (were 6 and 10). New `failure` words on a build: `unfinished`, `broken`, `refused`, `rate_limited`; new `stage`: `again`. A build a chat stopped is queued again, at most 3 times. A widget that failed stays in `GET /admin/api/widgets/drafts` with `state: failed`, and `POST /admin/api/widgets/retry` `{build}` (an ordinary write) builds it again from what the draft kept: 404 when it is gone, 409 when it did not fail or the widget it was to change is no longer kept. `propose_widget` says how long a request is that is too long, and that a widget may have no readings.

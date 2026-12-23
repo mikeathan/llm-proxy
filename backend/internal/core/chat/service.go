@@ -210,6 +210,22 @@ func (s *Service) Cancel(workspaceID string, log logging.Logger) bool {
 	return true
 }
 
+// StopConversation stops the workspace's turn only when it belongs to the named conversation, and returns once it has exited (bounded by
+// runExitWait). A delete calls it first: a stopped turn saves its chat as it ends, which would bring a deleted one back.
+func (s *Service) StopConversation(workspaceID, conversationID string, log logging.Logger) bool {
+	v, ok := s.running.Load(workspaceID)
+	if !ok {
+		return false
+	}
+	t := v.(*runningTurn)
+	// The entry is removed only while it is still this turn: a newer one may have replaced it since.
+	if conversationID == "" || t.conversationID != conversationID || !s.running.CompareAndDelete(workspaceID, v) {
+		return false
+	}
+	s.stopTurn(workspaceID, t, log)
+	return true
+}
+
 // Running reports whether a turn is registered for the workspace and not yet answered. It does not remove or cancel it.
 func (s *Service) Running(workspaceID string) bool {
 	_, ok := s.activeTurn(workspaceID)

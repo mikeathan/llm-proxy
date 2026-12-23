@@ -66,6 +66,10 @@ export const openConversationId = computed(() => currentSessionId.value)
 // running, independent of the /active-runs poll cadence.
 let lastRunningConversationId = ''
 
+// Conversations deleted while they were on screen. The server stops their run, and what that run still sends as it ends must not put the
+// conversation back in the list or on the page.
+const deletedConversations = new Set<string>()
+
 // reconcileRunning heals sticky `running` flags. When the authoritative
 // backend reports nothing is executing for the workspace, any locally-flagged
 // running session is cleared so the "running" indicator cannot get stuck on
@@ -155,6 +159,8 @@ export function useAssistant() {
       // yet (fresh chat before the POST returns), keep only lifecycle events —
       // session_started for the new run arrives first and establishes the id.
       const cid = (ev as { conversation_id?: string }).conversation_id
+        ?? (ev.type === 'lifecycle' ? (ev.payload as unknown as SessionLifecyclePayload | undefined)?.conversation_id : undefined)
+      if (cid && deletedConversations.has(cid)) return
       if (cid && currentSessionId.value && cid !== currentSessionId.value) return
       if (cid && !currentSessionId.value && ev.type !== 'lifecycle') return
       if (ev.type === 'setup_needed') {
@@ -401,6 +407,15 @@ export function useAssistant() {
     sse.reset()
   }
 
+  // closeDeleted leaves a conversation that no longer exists: its run is over (the server stopped it before deleting) and the page is a new chat.
+  const closeDeleted = () => {
+    if (currentSessionId.value) deletedConversations.add(currentSessionId.value)
+    if (loading.value) endRun('stopped')
+    if (lastRunningConversationId === currentSessionId.value) lastRunningConversationId = ''
+    builder.reset()
+    newSession()
+  }
+
   // openWorkspace is the chat's open sequence (mount or workspace switch): a
   // clean slate, the session list, then either the conversation in the URL or
   // the live stream. Each path connects to the live stream exactly once: loading
@@ -539,14 +554,17 @@ export function useAssistant() {
     }
   }
 
+  // Deleting marks the page busy; a run of another conversation is not on this page, so only the open one's run ends with its delete.
   const deleteSession = async (workspaceId: string, sessionId: string) => {
+    const running = loading.value
     loading.value = true
     clearBanner()
     try {
       await AssistantService.deleteSession(workspaceId, sessionId)
       sessions.value = sessions.value.filter(s => s.id !== sessionId)
       if (currentSessionId.value === sessionId) {
-        newSession()
+        loading.value = running
+        closeDeleted()
       } else if (!currentSessionId.value && messages.value.length > 0) {
         messages.value = []
       }
@@ -558,14 +576,28 @@ export function useAssistant() {
     }
   }
 
-  const deleteAllSessions = async (workspaceId: string) => {
-    await deleteSessionsByIds(workspaceId, sessions.value.map((s) => s.id))
+  // deleteAllSessions empties the workspace in one request, the open conversation included. It reports whether it did.
+  const deleteAllSessions = async (workspaceId: string): Promise<boolean> => {
+    clearBanner()
+    try {
+      await AssistantService.deleteAllSessions(workspaceId)
+    } catch (err) {
+      showBanner({ severity: 'error', message: err instanceof Error ? err.message : 'Failed to delete sessions' })
+      console.error(err)
+      return false
+    }
+    sessions.value = []
+    lastRunningConversationId = ''
+    closeDeleted()
+    loading.value = false
+    return true
   }
 
   // deleteSessionsByIds removes a specific set of sessions and resyncs the
   // list once, rather than mutating per call.
   const deleteSessionsByIds = async (workspaceId: string, ids: string[]) => {
     if (ids.length === 0) return
+    const running = loading.value
     loading.value = true
     clearBanner()
     try {
@@ -575,7 +607,8 @@ export function useAssistant() {
       const removed = new Set(ids)
       sessions.value = sessions.value.filter((s) => !removed.has(s.id))
       if (currentSessionId.value && removed.has(currentSessionId.value)) {
-        newSession()
+        loading.value = running
+        closeDeleted()
       }
       await fetchSessions(workspaceId)
     } catch (err) {
@@ -589,7 +622,7 @@ export function useAssistant() {
   function applySessionUpdate(p: SessionLifecyclePayload) {
     if (p.workspace_id && p.workspace_id !== activeWorkspaceId.value) return
     const cid = p.conversation_id
-    if (!cid) return
+    if (!cid || deletedConversations.has(cid)) return
     const idx = sessions.value.findIndex(s => s.id === cid)
     if (p.phase === LIFECYCLE_PHASES.sessionStarted) {
       if (currentSessionId.value === null) {

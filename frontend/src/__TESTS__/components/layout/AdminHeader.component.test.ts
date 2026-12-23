@@ -29,8 +29,14 @@ describe('AdminHeader (top strip)', () => {
     }
   })
 
-  it('shows the host stats on every destination, between the title and the shell actions', async () => {
-    for (const path of ['/dashboard', '/workspaces/ws/assistant', '/automations']) {
+  it('leaves the strip to the chat on the Assistant page: no host stats there, the run pill stays (ADR-0168)', async () => {
+    const wrapper = await mountAt('/workspaces/ws/assistant', false)
+    expect(wrapper.find('[data-test="host-stats"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="run-pill"]').exists()).toBe(true)
+  })
+
+  it('shows the host stats on the other destinations, between the title and the shell actions', async () => {
+    for (const path of ['/dashboard', '/workspaces/ws/files', '/automations']) {
       const wrapper = await mountAt(path, false)
       const order = ['[aria-current="page"]', '[data-test="host-stats"]', '[data-test="run-pill"]'].map((sel) => wrapper.html().indexOf(wrapper.get(sel).html()))
       expect(order).toEqual([...order].sort((a, b) => a - b))
