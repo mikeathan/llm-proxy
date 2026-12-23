@@ -30,6 +30,7 @@ first="$(main_pid)"
 
 echo "== a folder for models that the service may write to, kept by later updates"
 models="$(mktemp -d)"
+sudo install -d -m 0700 /etc/llm-proxy # an interactive install makes it; this stands in for the answers given there
 printf 'MODEL_DIR_PATH=%s\nMODEL_DIR_ACCESS=write\n' "$models" | sudo tee -a /etc/llm-proxy/setup.conf > /dev/null
 sudo ./setup.sh access --unattended || bad 'access'
 can_write() { # the service's own view of the folder: its unit's sandbox and its account
