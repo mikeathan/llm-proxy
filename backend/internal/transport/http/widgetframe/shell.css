@@ -17,6 +17,8 @@ body { display: flow-root; margin: 0; padding: 2px; color: var(--text); font: 14
 h1, h2, h3, p { margin: 0 0 0.5em; }
 h1, h2, h3 { font-size: 1.05em; font-weight: 600; }
 img, svg, canvas, video { max-width: 100%; }
+/* A model often draws a little past its own viewBox: that is shown, not cut through. */
+svg { overflow: visible; }
 button, input, select, textarea { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); font: inherit; }
 button { cursor: pointer; }
 button:hover { border-color: var(--muted); }
