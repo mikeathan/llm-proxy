@@ -32,10 +32,10 @@ onMounted(loadPending)
     <div class="flex flex-col gap-3" data-test="backup-card">
       <p class="m-0 text-[length:var(--text-small)] text-secondary">{{ BACKUP_LEAD }}</p>
       <div class="flex flex-wrap gap-2 max-sm:flex-col max-sm:items-stretch">
-        <BaseButton variant="secondary" class-name="max-sm:!h-11" :loading="busy === 'download'" :disabled="busy !== null" data-test="backup-download" @click="download">
+        <BaseButton variant="secondary" :loading="busy === 'download'" :disabled="busy !== null" data-test="backup-download" @click="download">
           {{ busy === 'download' ? BACKUP_DOWNLOADING : BACKUP_DOWNLOAD }}
         </BaseButton>
-        <BaseButton variant="ghost" class-name="max-sm:!h-11" :loading="busy === 'restore'" :disabled="busy !== null" data-test="backup-restore" @click="picker?.click()">
+        <BaseButton variant="ghost" :loading="busy === 'restore'" :disabled="busy !== null" data-test="backup-restore" @click="picker?.click()">
           {{ busy === 'restore' ? BACKUP_UPLOADING : BACKUP_RESTORE }}
         </BaseButton>
         <input ref="picker" type="file" class="hidden" :accept="BACKUP_ACCEPT" data-test="backup-file" @change="onPicked" />
@@ -43,8 +43,8 @@ onMounted(loadPending)
       <div v-if="pending && busy === null" role="status" class="flex flex-col gap-2 border-t border-hairline/60 pt-3 sm:flex-row sm:items-center sm:gap-3" data-test="backup-pending">
         <span class="min-w-0 text-[length:var(--text-small)] text-secondary sm:flex-1">{{ restorePendingLine(formatAbsoluteTime(pending.created)) }}</span>
         <span class="flex gap-2">
-          <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="backup-restart" @click="restartNow">{{ BACKUP_RESTART_NOW }}</BaseButton>
-          <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="backup-cancel" @click="cancelPending">{{ BACKUP_CANCEL }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" data-test="backup-restart" @click="restartNow">{{ BACKUP_RESTART_NOW }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" data-test="backup-cancel" @click="cancelPending">{{ BACKUP_CANCEL }}</BaseButton>
         </span>
       </div>
       <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="backup-error">{{ error }}</p>

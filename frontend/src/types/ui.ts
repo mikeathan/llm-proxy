@@ -60,6 +60,8 @@ export interface DataTableColumn<T> {
   label: string
   numeric?: boolean
   value?: (row: T) => string | number | null | undefined
+  /** Left out below `lg`: for what matters least, so the rest fits a tablet. */
+  wide?: boolean
 }
 
 // One choice in a SegmentedControl or SelectInput.

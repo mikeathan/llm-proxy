@@ -121,7 +121,7 @@ const showSave = computed(() => (props.dirty || !editing.value) && !choosing.val
 
     <SourcePresets v-if="choosing" :presets="presets ?? []" :sources="sources" @pick="pick" @found="pickFound" @any="manual = true" @cancel="emit('cancel')" />
     <template v-else>
-      <BaseButton v-if="blankNew" variant="ghost" size="sm" class-name="self-start -mt-2 max-sm:!h-11" data-test="source-choose-again" @click="manual = false">‹ {{ SOURCE_CHOOSE_AGAIN }}</BaseButton>
+      <BaseButton v-if="blankNew" variant="ghost" size="sm" class-name="self-start -mt-2" data-test="source-choose-again" @click="manual = false">‹ {{ SOURCE_CHOOSE_AGAIN }}</BaseButton>
       <Callout v-if="preset && !editing" :title="preset.title" data-test="source-preset-help">
         <p class="m-0">{{ preset.key_help }} <a v-if="preset.key_url" :href="preset.key_url" target="_blank" rel="noopener noreferrer" class="text-accent underline" :aria-label="sourcePresetKeyLink(preset.title)" data-test="source-preset-key">{{ SOURCE_PRESET_KEY_LINK }} ↗</a></p>
         <p v-if="preset.note" class="m-0 mt-1 text-muted">{{ preset.note }}</p>
@@ -145,10 +145,10 @@ const showSave = computed(() => (props.dirty || !editing.value) && !choosing.val
 
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="source-form-error">{{ error }}</p>
 
-    <div v-if="showSave" class="sticky bottom-0 -mx-1 flex flex-wrap items-center gap-2 border-t border-hairline bg-surface-raised px-1 py-3" data-test="source-save-row">
-      <BaseButton type="submit" variant="primary" class-name="max-sm:!h-11" :loading="saving" :disabled="saving || (editing && !dirty)" data-test="source-save">{{ editing ? SOURCE_SAVE_EDIT : SOURCE_SAVE_ADD }}</BaseButton>
-      <BaseButton v-if="editing" variant="ghost" class-name="max-sm:!h-11" data-test="source-discard" @click="emit('discard')">{{ SOURCE_DISCARD }}</BaseButton>
-      <BaseButton v-else variant="ghost" class-name="max-sm:!h-11" data-test="source-cancel" @click="emit('cancel')">{{ SOURCE_CANCEL }}</BaseButton>
+    <div v-if="showSave" class="sticky z-[2] bottom-0 -mx-1 flex flex-wrap items-center gap-2 border-t border-hairline bg-surface-raised px-1 py-3" data-test="source-save-row">
+      <BaseButton type="submit" variant="primary" :loading="saving" :disabled="saving || (editing && !dirty)" data-test="source-save">{{ editing ? SOURCE_SAVE_EDIT : SOURCE_SAVE_ADD }}</BaseButton>
+      <BaseButton v-if="editing" variant="ghost" data-test="source-discard" @click="emit('discard')">{{ SOURCE_DISCARD }}</BaseButton>
+      <BaseButton v-else variant="ghost" data-test="source-cancel" @click="emit('cancel')">{{ SOURCE_CANCEL }}</BaseButton>
       <p v-if="needed" :class="['m-0 text-[length:var(--text-small)]', attempted ? 'text-state-error' : 'text-muted']" :role="attempted ? 'alert' : undefined" data-test="source-needed">{{ needed }}</p>
     </div>
   </form>

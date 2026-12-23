@@ -215,13 +215,14 @@ const snippet = (content: string) => (content.length > SNIPPET_CHARS ? `${conten
             class="flex min-w-0 flex-1 flex-col items-start gap-1 rounded-[var(--radius-sm)] p-1 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
             @click="handleSelect(entry)"
           >
-            <span class="flex min-w-0 max-w-full items-center gap-2">
+            <!-- On a phone the title has the first line to itself; the tags would squeeze it to one letter. -->
+            <span class="flex min-w-0 max-w-full items-center gap-2 max-sm:flex-wrap">
               <StatusTag state="neutral" :label="MEMORY_TYPE_LABEL[entry.memory_type] ?? entry.memory_type" />
               <StatusTag v-if="isUserWide(entry)" state="info" label="All workspaces" />
               <StatusTag v-if="isHot(entry)" state="success" label="Always" />
               <StatusTag v-if="isHot(entry) && entry.priority === PRIORITY_HIGH" state="info" label="High priority" />
               <StatusTag v-if="entry.kind" data-test="memory-kind" state="neutral" :label="MEMORY_KIND_LABEL[entry.kind]" />
-              <span class="truncate text-primary">{{ entry.title || 'Untitled' }}</span>
+              <span class="truncate text-primary max-sm:-order-1 max-sm:basis-full">{{ entry.title || 'Untitled' }}</span>
             </span>
             <span class="text-[length:var(--text-small)] text-muted">{{ snippet(entry.content) }}</span>
             <span v-if="entry.why || entry.expires_at" data-test="memory-typing" class="text-[length:var(--text-micro)] text-faint">{{ typingLine(entry) }}</span>

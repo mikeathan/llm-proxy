@@ -43,6 +43,7 @@ export const TOKEN_REGISTRY: Readonly<Record<TokenName, TokenSpec>> = {
   'text-micro': typeLength,
   'tracking-micro': typeLength,
   'text-body': typeLength,
+  'text-input-phone': typeLength,
   'text-small': typeLength,
   'text-heading': typeLength,
   'text-display': typeLength,

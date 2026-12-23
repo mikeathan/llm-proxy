@@ -36,7 +36,6 @@ async function drop(kind: "udp" | "os") {
         :key="id"
         variant="secondary"
         size="sm"
-        class-name="max-sm:!h-11"
         :disabled="running !== null"
         :loading="running === id"
         :title="HELPER_ACTION_LABELS[id]?.hint"
@@ -49,7 +48,7 @@ async function drop(kind: "udp" | "os") {
     <p v-if="error" class="m-0 break-words text-[length:var(--text-small)] text-state-error" role="alert" data-test="probe-error">{{ error }}</p>
     <div v-if="udp" class="flex flex-col gap-0.5 text-[length:var(--text-small)] text-secondary" data-test="probe-udp">
       <span class="flex items-center gap-2 text-muted">UDP scan{{ udpAt ? `, ${formatRelativeTime(udpAt)}` : "" }}
-      <BaseButton v-if="mac" variant="ghost" size="sm" class-name="max-sm:!h-11" :title="PROBE_CLEAR_HINT" data-test="probe-clear-udp" @click="drop('udp')">{{ PROBE_CLEAR }}</BaseButton>
+      <BaseButton v-if="mac" variant="ghost" size="sm" :title="PROBE_CLEAR_HINT" data-test="probe-clear-udp" @click="drop('udp')">{{ PROBE_CLEAR }}</BaseButton>
       </span>
       <span v-if="!udp.length">{{ PROBE_NO_UDP }}</span>
       <span v-for="p in udp" :key="p.port" class="break-words">
@@ -59,7 +58,7 @@ async function drop(kind: "udp" | "os") {
     </div>
     <div v-if="os" class="flex flex-col gap-0.5 text-[length:var(--text-small)] text-secondary" data-test="probe-os">
       <span class="flex items-center gap-2 text-muted">OS detection{{ osAt ? `, ${formatRelativeTime(osAt)}` : "" }}
-      <BaseButton v-if="mac" variant="ghost" size="sm" class-name="max-sm:!h-11" :title="PROBE_CLEAR_HINT" data-test="probe-clear-os" @click="drop('os')">{{ PROBE_CLEAR }}</BaseButton>
+      <BaseButton v-if="mac" variant="ghost" size="sm" :title="PROBE_CLEAR_HINT" data-test="probe-clear-os" @click="drop('os')">{{ PROBE_CLEAR }}</BaseButton>
       </span>
       <span v-if="!os.length">{{ PROBE_NO_OS }}</span>
       <!-- With no open port a percentage is not evidence: the warning leads, the guesses are muted and carry no percentage. -->

@@ -35,8 +35,8 @@ const hasFix = computed(() => explanation.value?.fix === "network-settings" || (
       <p class="m-0">{{ explanation.body }}</p>
       <p v-if="explanation.showsAllowedNetworks && allowed" class="m-0 mt-1">You allowed: <span class="break-all font-mono text-primary">{{ allowed }}</span></p>
       <template #actions>
-        <BaseButton v-if="hasFix" variant="secondary" size="sm" class-name="max-sm:!h-11" @click="fix">{{ fixLabel }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :aria-expanded="showRaw" @click="showRaw = !showRaw">{{ showRaw ? "Hide details" : "Show details" }}</BaseButton>
+        <BaseButton v-if="hasFix" variant="secondary" size="sm" @click="fix">{{ fixLabel }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" :aria-expanded="showRaw" @click="showRaw = !showRaw">{{ showRaw ? "Hide details" : "Show details" }}</BaseButton>
       </template>
     </Callout>
     <pre v-if="showRaw" class="m-0 whitespace-pre-wrap break-words font-mono text-[length:var(--text-small)] text-muted">{{ error }}</pre>

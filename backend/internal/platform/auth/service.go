@@ -497,7 +497,7 @@ type TokenView struct {
 	Name      string    `json:"name"`
 	Scope     Scope     `json:"scope"`
 	CreatedAt time.Time `json:"created_at"`
-	LastUsed  time.Time `json:"last_used,omitempty"`
+	LastUsed  time.Time `json:"last_used,omitzero"`
 }
 
 // CreateToken makes a script token. The plain token is returned once; only its hash is kept.

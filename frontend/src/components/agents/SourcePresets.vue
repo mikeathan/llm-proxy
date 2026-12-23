@@ -39,7 +39,7 @@ const TILE = "flex min-w-0 flex-col gap-3 rounded-[var(--radius-md)] border bord
             <span class="text-[length:var(--text-small)] text-muted">{{ p.about }}</span>
             <span class="truncate font-mono text-[length:var(--text-micro)] text-faint">{{ p.entry.host }}</span>
           </div>
-          <BaseButton variant="secondary" size="sm" class-name="self-start max-sm:!h-11" :aria-label="sourcePresetUse(p.title)" data-test="source-preset-use" @click="emit('pick', p)">{{ sourcePresetUse(p.title) }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" class-name="self-start" :aria-label="sourcePresetUse(p.title)" data-test="source-preset-use" @click="emit('pick', p)">{{ sourcePresetUse(p.title) }}</BaseButton>
         </li>
       </ul>
     </section>
@@ -49,9 +49,9 @@ const TILE = "flex min-w-0 flex-col gap-3 rounded-[var(--radius-md)] border bord
         <span class="font-semibold text-primary">{{ SOURCE_ANY_TITLE }}</span>
         <span class="text-[length:var(--text-small)] text-muted">{{ SOURCE_ANY_ABOUT }}</span>
       </div>
-      <BaseButton variant="secondary" size="sm" class-name="flex-none self-start sm:self-center max-sm:!h-11" data-test="source-any" @click="emit('any')">{{ SOURCE_ANY_USE }}</BaseButton>
+      <BaseButton variant="secondary" size="sm" class-name="flex-none self-start sm:self-center" data-test="source-any" @click="emit('any')">{{ SOURCE_ANY_USE }}</BaseButton>
     </div>
 
-    <BaseButton variant="ghost" size="sm" class-name="self-start max-sm:!h-11" data-test="source-chooser-cancel" @click="emit('cancel')">{{ SOURCE_CANCEL }}</BaseButton>
+    <BaseButton variant="ghost" size="sm" class-name="self-start" data-test="source-chooser-cancel" @click="emit('cancel')">{{ SOURCE_CANCEL }}</BaseButton>
   </section>
 </template>

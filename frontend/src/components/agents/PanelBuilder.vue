@@ -41,10 +41,10 @@ async function save() {
 <template>
   <section class="flex flex-col gap-4" data-test="panel-builder" aria-labelledby="builder-heading">
     <header class="flex flex-wrap items-center gap-2">
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="builder-back" @click="back">‹ {{ PANELS_TITLE }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="builder-back" @click="back">‹ {{ PANELS_TITLE }}</BaseButton>
       <h2 id="builder-heading" class="m-0 min-w-0 flex-1 truncate text-[length:var(--text-title)] font-semibold text-primary">{{ b.isNew ? BUILDER_NEW_TITLE : builderEditTitle(b.draft.value.title) }}</h2>
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" @click="back">{{ BUILDER_CANCEL }}</BaseButton>
-      <BaseButton variant="primary" size="sm" class-name="max-sm:!h-11" :loading="b.saving.value" :disabled="!b.draft.value.pieces.length" data-test="builder-save" @click="save">{{ BUILDER_SAVE }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" @click="back">{{ BUILDER_CANCEL }}</BaseButton>
+      <BaseButton variant="primary" size="sm" :loading="b.saving.value" :disabled="!b.draft.value.pieces.length" data-test="builder-save" @click="save">{{ BUILDER_SAVE }}</BaseButton>
     </header>
     <p v-if="b.saveError.value" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="builder-error">{{ b.saveError.value }}</p>
 

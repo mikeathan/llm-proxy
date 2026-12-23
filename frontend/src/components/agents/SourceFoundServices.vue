@@ -59,7 +59,7 @@ const TILE = "group flex min-h-[4.75rem] w-full min-w-0 items-center gap-3 round
         <p v-if="fromLine" class="m-0 text-[length:var(--text-micro)] text-faint" data-test="source-found-from">{{ fromLine }}</p>
       </div>
       <BaseButton
-        variant="ghost" size="sm" icon="refresh" class-name="flex-none max-sm:!h-11" :loading="f.looking.value" :disabled="f.loading.value || f.looking.value"
+        variant="ghost" size="sm" icon="refresh" class-name="flex-none" :loading="f.looking.value" :disabled="f.loading.value || f.looking.value"
         :title="f.nearbyOn.value ? undefined : FOUND_LOOK_HINT_OFF" data-test="source-found-look" @click="f.look()"
       >{{ f.looking.value ? FOUND_LOOKING : FOUND_LOOK }}</BaseButton>
     </div>
@@ -114,7 +114,7 @@ const TILE = "group flex min-h-[4.75rem] w-full min-w-0 items-center gap-3 round
         </li>
       </TransitionGroup>
       <BaseButton
-        v-if="!filter && filtered.length > FIRST" variant="ghost" size="sm" class-name="self-start max-sm:!h-11" :aria-expanded="all" data-test="source-found-more" @click="all = !all"
+        v-if="!filter && filtered.length > FIRST" variant="ghost" size="sm" class-name="self-start" :aria-expanded="all" data-test="source-found-more" @click="all = !all"
       >{{ all ? FOUND_SHOW_FEWER : foundShowAll(filtered.length) }}</BaseButton>
     </template>
   </section>

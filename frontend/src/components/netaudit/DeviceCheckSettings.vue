@@ -33,7 +33,7 @@ onMounted(load)
   <Panel :title="DEVICE_SETTINGS_TITLE">
     <div class="flex flex-col gap-3" data-test="device-settings">
       <ErrorState v-if="loadError && !presence && !ipv6" title="The device settings could not be read" :cause="loadError" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!presence && !ipv6" label="Reading the device settings" />
 

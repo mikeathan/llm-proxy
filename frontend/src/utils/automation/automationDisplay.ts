@@ -44,6 +44,11 @@ export function latestRun(auto: Pick<Automation, 'history'>): AutomationRun | nu
   return latest
 }
 
+/** An automation's last `count` runs, newest first. The server lists a history oldest first. */
+export function newestRuns(auto: Pick<Automation, 'history'>, count: number): AutomationRun[] {
+  return [...(auto.history ?? [])].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)).slice(0, count)
+}
+
 // Log lines the runner writes ahead of a run's answer ("[2026-11-18 06:58:21] ▶ Executing automation …",
 // "Reading task file: …", "⏱ **Duration:** 1m 9s", the "### Final Report" heading). The page shows when, how long and
 // where the report was saved itself, so a result opens on the report.

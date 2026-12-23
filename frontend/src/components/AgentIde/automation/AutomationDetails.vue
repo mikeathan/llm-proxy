@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { Automation, AutomationRun } from "../../../types/dispatcher";
 import type { DataTableColumn } from "../../../types/ui";
+import { DispatcherService } from "../../../services/automation/dispatcherService";
 import { useLiveConsole } from "../../../composables/automation/useLiveConsole";
 import { useAutomationJournal } from "../../../composables/automation/useAutomationJournal";
 import { useConfirm } from "../../../composables/ui/useConfirm";
@@ -124,20 +125,37 @@ const {
 } = useLiveConsole(
   () => props.automation.workspace,
   () => showLiveUI.value,
-  () => activeRun.value?.events,
+  () => pastEvents,
   props.automation.name,
 );
 const automationTurns = computed(() => groupTurns(displayMessages.value));
 const { insetCollapsed, isInsetCollapsed, toggleInset } = useTurnInset(phase, automationTurns);
 const { expandedSegments, isSegExpanded, toggleSegment } = useExpandedSegments();
 
-onMounted(connect);
-onUnmounted(disconnect);
+// The latest run's stored steps, if any, are read before the stream opens, so they come first.
+let pastEvents: AutomationRun["events"] = [];
+let connecting = 0;
+async function connectConsole() {
+  const mine = ++connecting;
+  const run = activeRun.value;
+  pastEvents = run?.events ?? [];
+  if (run && !run.events && !showLiveUI.value) {
+    const whole = await DispatcherService.getActivityRun(run.id, props.automation.workspace).catch(() => null); // the stream still replays what it holds
+    if (mine !== connecting) return;
+    pastEvents = whole?.events ?? [];
+  }
+  connect();
+}
+onMounted(connectConsole);
+onUnmounted(() => {
+  connecting++;
+  disconnect();
+});
 watch(
   () => props.automation.workspace,
   () => {
     clearEvents();
-    connect();
+    void connectConsole();
   },
 );
 
@@ -227,7 +245,7 @@ const runKey = (run: AutomationRun) => run.id;
         <NetauditToolbar />
       </div>
     </template>
-    <SegmentedControl :model-value="auditTab" :options="auditTabs" :label="isAudit ? 'Part of the audit' : 'Part of the automation'" touch :tone="showLiveUI ? 'running' : undefined" @update:model-value="auditTab = $event as AuditTab" />
+    <SegmentedControl :model-value="auditTab" :options="auditTabs" :label="isAudit ? 'Part of the audit' : 'Part of the automation'" :tone="showLiveUI ? 'running' : undefined" @update:model-value="auditTab = $event as AuditTab" />
 
     <Panel v-if="shown('setup')" title="Configuration">
       <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-x-6 gap-y-3">
@@ -255,7 +273,7 @@ const runKey = (run: AutomationRun) => run.id;
     <template v-if="isAudit && shown('results')">
       <Callout v-if="automation.last_error && !showLiveUI" tone="error" title="The last run failed" data-test="last-run-failed">
         The report below is from the run before it.
-        <template #actions><BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="auditTab = 'history'">See why</BaseButton></template>
+        <template #actions><BaseButton variant="secondary" size="sm" @click="auditTab = 'history'">See why</BaseButton></template>
       </Callout>
       <ScanSummary v-if="automation.scan" :scan="automation.scan" data-test="scans" />
       <AuditSetupCheck :profile="automation.profile" :network-grant="automation.network_grant" :automation-id="automation.id" />
@@ -266,7 +284,7 @@ const runKey = (run: AutomationRun) => run.id;
     <!-- While a run is on, the last result gives way to it: say so and lead to the live run. -->
     <Callout v-if="!isAudit && shown('results') && showLiveUI" tone="info" title="Running now" data-test="running-now">
       Its result appears here when it finishes.
-      <template #actions><BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="auditTab = 'live'">Watch it live</BaseButton></template>
+      <template #actions><BaseButton variant="secondary" size="sm" @click="auditTab = 'live'">Watch it live</BaseButton></template>
     </Callout>
     <EmptyState
       v-else-if="!isAudit && shown('results') && !automation.last_error && !automation.last_output && !automation.last_warnings?.length"

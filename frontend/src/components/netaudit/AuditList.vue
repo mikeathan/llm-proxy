@@ -6,7 +6,7 @@ import StatusTag from "../common/display/StatusTag.vue"
 import { useDispatcher } from "../../composables/automation/useDispatcher"
 import { AUDIT_HISTORY_LABEL, AUDIT_HISTORY_SHOWN, AUDITOR_PROFILE } from "../../constants/netaudit"
 import { toAutomation } from "../../router/routes"
-import { automationStatus, nextRunLabel, triggerLabel } from "../../utils/automation/automationDisplay"
+import { automationStatus, newestRuns, nextRunLabel, triggerLabel } from "../../utils/automation/automationDisplay"
 import { formatDuration, formatRelativeTime } from "../../utils/format/time"
 import { runOutcomeTag } from "../../utils/automation/runOutcome"
 import { useNetauditViewMode } from "../../composables/netaudit/useNetauditViewMode"
@@ -22,10 +22,10 @@ const audits = computed(() => automations.value.filter((a) => a.profile === AUDI
 const showWorkspace = computed(() => workspaces.value.length > 1)
 
 const lastRun = (a: Automation): string => {
-  const at = a.history?.[0]?.timestamp
+  const at = newestRuns(a, 1)[0]?.timestamp
   return at ? `Last run ${formatRelativeTime(at)}` : "Has not run yet"
 }
-const recentRuns = (a: Automation) => (a.history ?? []).slice(0, AUDIT_HISTORY_SHOWN)
+const recentRuns = (a: Automation) => newestRuns(a, AUDIT_HISTORY_SHOWN)
 const schedule = (a: Automation): string => [triggerLabel(a), nextRunLabel(a) ? `next ${nextRunLabel(a)}` : ""].filter(Boolean).join(" · ")
 
 // `loaded` is false until the automations have been read, so the page never offers "set up" while an audit exists.
@@ -50,7 +50,7 @@ onMounted(async () => {
           </span>
           <span class="block text-[length:var(--text-small)] text-muted">{{ schedule(a) }} · {{ lastRun(a) }}</span>
         </span>
-        <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="router.push(toAutomation(a.id))">Open</BaseButton>
+        <BaseButton variant="secondary" size="sm" @click="router.push(toAutomation(a.id))">Open</BaseButton>
       </div>
       <ul v-if="advanced && recentRuns(a).length" class="m-0 flex w-full list-none flex-col gap-0.5 border-t border-hairline p-0 pt-2" :aria-label="`${AUDIT_HISTORY_LABEL} of ${a.name}`" data-test="audit-history">
         <li v-for="run in recentRuns(a)" :key="run.id" class="flex flex-wrap items-center gap-x-3 text-[length:var(--text-small)] text-muted" data-test="audit-run">

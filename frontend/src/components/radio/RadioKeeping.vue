@@ -29,13 +29,13 @@ onMounted(() => { void k.load() })
         <p class="m-0 text-[length:var(--text-small)] text-muted" data-test="radio-keeping-note">{{ hours ? RADIO_KEEP_ON_NOTE : RADIO_KEEP_OFF_NOTE }}</p>
         <p v-if="hours" class="m-0 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[length:var(--text-small)]" data-test="radio-keeping-stored">
           <span class="text-secondary">{{ radioKeepStored(k.keeping.value.stored_points, k.keeping.value.oldest) }}</span>
-          <BaseButton v-if="k.keeping.value.stored_points" variant="secondary" class-name="max-sm:!h-11" :disabled="k.busy.value" data-test="radio-keeping-drop" @click="k.dropTracks">{{ RADIO_KEEP_DROP }}</BaseButton>
+          <BaseButton v-if="k.keeping.value.stored_points" variant="secondary" :disabled="k.busy.value" data-test="radio-keeping-drop" @click="k.dropTracks">{{ RADIO_KEEP_DROP }}</BaseButton>
         </p>
       </template>
       <p v-if="k.notice.value" class="m-0 text-[length:var(--text-small)] text-state-success" data-test="radio-keeping-done">{{ k.notice.value }}</p>
       <div class="flex flex-col gap-2 border-t border-hairline pt-3">
         <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_FORGET_BODY }}</p>
-        <div><BaseButton variant="danger" class-name="max-sm:!h-11" :disabled="k.busy.value" data-test="radio-forget" @click="k.forget">{{ RADIO_FORGET }}</BaseButton></div>
+        <div><BaseButton variant="danger" :disabled="k.busy.value" data-test="radio-forget" @click="k.forget">{{ RADIO_FORGET }}</BaseButton></div>
       </div>
     </div>
   </Panel>

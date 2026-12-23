@@ -19,7 +19,7 @@ const { toastSuccess } = vi.hoisted(() => ({ toastSuccess: vi.fn() }))
 vi.mock('../../composables/useToast', () => ({ useToast: () => ({ success: toastSuccess, error: vi.fn(), info: vi.fn(), warning: vi.fn() }) }))
 // The brief's side column reads Model use and the chips; quiet answers keep the test off the network.
 vi.mock('../../services/modelStatsService', () => ({ ModelStatsService: { get: vi.fn().mockResolvedValue({ days: [], today: [] }) } }))
-vi.mock('../../services/automation/dispatcherService', () => ({ DispatcherService: { getGlobalActivity: vi.fn().mockResolvedValue([]) } }))
+vi.mock('../../services/automation/dispatcherService', () => ({ DispatcherService: { getActivitySummary: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../../services/netaudit/netauditService', () => ({ NetauditService: { alerts: vi.fn().mockResolvedValue({ items: [] }) } }))
 vi.mock('../../composables/models/useModels', () => ({
   useModels: () => ({ state: ref({ config: { communication: { connectors: { 'my-telegram': { type: 'telegram', enabled: true, settings: {} } } } } }) }),

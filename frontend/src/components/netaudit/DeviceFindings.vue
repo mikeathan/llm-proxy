@@ -65,17 +65,17 @@ const STATE_TONE: Record<string, "info" | "warning" | "neutral"> = { new: "info"
       </template>
     </template>
     <template v-if="!isHost" #aside>
-      <BaseButton variant="ghost" size="sm" icon="more" icon-only :label="MORE_ACTIONS_LABEL" class-name="max-sm:!h-11 max-sm:!w-11" data-test="more-actions" :aria-expanded="more" @click="more = !more" />
+      <BaseButton variant="ghost" size="sm" icon="more" icon-only :label="MORE_ACTIONS_LABEL" data-test="more-actions" :aria-expanded="more" @click="more = !more" />
     </template>
 
     <div v-if="more && !isHost" data-test="device-more" class="flex flex-wrap items-center gap-2 border-b border-hairline bg-surface-raised px-4 py-2.5">
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="rescan-host" @click="emit('rescan', group.device)">Rescan this host</BaseButton>
+      <BaseButton variant="secondary" size="sm" data-test="rescan-host" @click="emit('rescan', group.device)">Rescan this host</BaseButton>
       <template v-if="expected">
-        <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="edit-expected" @click="emit('edit-expected', group.device)">Edit expected</BaseButton>
-        <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="remove-expected" @click="emit('unexpect', group.device)">Remove expected</BaseButton>
+        <BaseButton variant="secondary" size="sm" data-test="edit-expected" @click="emit('edit-expected', group.device)">Edit expected</BaseButton>
+        <BaseButton variant="secondary" size="sm" data-test="remove-expected" @click="emit('unexpect', group.device)">Remove expected</BaseButton>
       </template>
-      <BaseButton v-else variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="set-expected" @click="emit('expect', group.device)">Set as expected</BaseButton>
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="deepRunning" :disabled="deepBusy || wait > 0 || portCount(group.items) === 0" :title="deepTitle" data-test="deep-check" @click="emit('deep', group.device)">{{ deepRunning ? "Checking…" : "Deep check" }}</BaseButton>
+      <BaseButton v-else variant="secondary" size="sm" data-test="set-expected" @click="emit('expect', group.device)">Set as expected</BaseButton>
+      <BaseButton variant="secondary" size="sm" :loading="deepRunning" :disabled="deepBusy || wait > 0 || portCount(group.items) === 0" :title="deepTitle" data-test="deep-check" @click="emit('deep', group.device)">{{ deepRunning ? "Checking…" : "Deep check" }}</BaseButton>
     </div>
     <p v-if="expected" class="m-0 break-words border-b border-hairline px-4 py-2.5 text-[length:var(--text-small)] text-secondary" data-test="expected">Expects {{ formatPorts(expected.ports) }}. Anything else open, or a listed port that does not answer, is reported as a problem.</p>
     <DeepCheckResult v-if="deep" :check="deep" />
@@ -97,13 +97,13 @@ const STATE_TONE: Record<string, "info" | "warning" | "neutral"> = { new: "info"
         </span>
         <span v-else class="max-sm:hidden"></span>
         <span class="flex justify-end max-sm:col-start-3 max-sm:row-start-1">
-          <BaseButton v-if="f.accepted" variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('revoke', f)">Undo</BaseButton>
-          <BaseButton v-else variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('accept', f)">Accept…</BaseButton>
+          <BaseButton v-if="f.accepted" variant="secondary" size="sm" @click="emit('revoke', f)">Undo</BaseButton>
+          <BaseButton v-else variant="secondary" size="sm" @click="emit('accept', f)">Accept…</BaseButton>
         </span>
       </li>
       <li v-if="foldLowDetail" data-test="low-detail" class="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 text-[length:var(--text-small)] text-muted">
         <span class="min-w-0 break-words">{{ showLowDetail ? "Ports the scan could not identify are listed above." : `${lowDetail.length} ports the scan could not identify: ${foldedPorts}` }}</span>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :aria-expanded="showLowDetail" @click="showLowDetail = !showLowDetail">{{ showLowDetail ? "Fold them" : "Show them" }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" :aria-expanded="showLowDetail" @click="showLowDetail = !showLowDetail">{{ showLowDetail ? "Fold them" : "Show them" }}</BaseButton>
       </li>
     </ul>
   </CollapsibleCard>

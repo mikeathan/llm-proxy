@@ -72,7 +72,7 @@ onMounted(() => { void p.load() })
       <template v-else-if="scan">
         <p class="m-0 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-primary">
           <span data-test="radio-scan-summary">{{ radioScanSummary(scan.plan.channels.length, scan.plan.window_seconds, scan.plan.cycle_seconds, scan.windows_per_hour, scan.custom) }}</span>
-          <BaseButton variant="secondary" class-name="max-sm:!h-11" :aria-expanded="open" data-test="radio-scan-toggle" @click="openClose">{{ open ? RADIO_SCAN_CLOSE : RADIO_SCAN_CHANGE }}</BaseButton>
+          <BaseButton variant="secondary" :aria-expanded="open" data-test="radio-scan-toggle" @click="openClose">{{ open ? RADIO_SCAN_CLOSE : RADIO_SCAN_CHANGE }}</BaseButton>
         </p>
         <p class="m-0 text-[length:var(--text-small)] text-secondary" data-test="radio-scan-length">{{ radioScanLength(scan.hours, !scan.custom) }}</p>
         <div v-if="open" class="flex flex-col gap-3" data-test="radio-scan-editor">
@@ -97,8 +97,8 @@ onMounted(() => { void p.load() })
           <Callout v-if="p.error.value" tone="error" title="Not saved"><span data-test="radio-scan-save-error">{{ p.error.value }}</span></Callout>
           <p v-if="p.saved.value" class="m-0 text-state-success" data-test="radio-scan-saved">{{ RADIO_SCAN_SAVED }}</p>
           <div class="flex flex-wrap gap-2">
-            <BaseButton variant="primary" class-name="max-sm:!h-11" :disabled="!!problem || p.busy.value || p.running.value" data-test="radio-scan-save" @click="save">{{ RADIO_SCAN_SAVE }}</BaseButton>
-            <BaseButton v-if="scan.custom" variant="secondary" class-name="max-sm:!h-11" :disabled="p.busy.value || p.running.value" data-test="radio-scan-reset" @click="reset">{{ RADIO_SCAN_RESET }}</BaseButton>
+            <BaseButton variant="primary" :disabled="!!problem || p.busy.value || p.running.value" data-test="radio-scan-save" @click="save">{{ RADIO_SCAN_SAVE }}</BaseButton>
+            <BaseButton v-if="scan.custom" variant="secondary" :disabled="p.busy.value || p.running.value" data-test="radio-scan-reset" @click="reset">{{ RADIO_SCAN_RESET }}</BaseButton>
           </div>
         </div>
       </template>

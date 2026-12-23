@@ -64,7 +64,7 @@ onMounted(load)
   <Panel :title="DNS_CHECK_TITLE">
     <div class="flex flex-col gap-3" data-test="dns-check">
       <ErrorState v-if="error && !state" :title="DNS_CHECK_READ_FAILED_TITLE" :cause="error" :next="DNS_CHECK_READ_FAILED_NEXT">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">{{ DNS_CHECK_RETRY }}</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">{{ DNS_CHECK_RETRY }}</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!state" :label="DNS_CHECK_READING" />
 
@@ -113,7 +113,7 @@ onMounted(load)
               <input :id="id" v-model="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" :placeholder="state.default_resolver_url" :aria-describedby="describedBy" data-test="dns-check-url" class="h-11 min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2 sm:h-8" />
             </template>
           </FormField>
-          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start max-sm:!h-11" :disabled="busy" data-test="dns-check-save">{{ DNS_CHECK_SAVE }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start" :disabled="busy" data-test="dns-check-save">{{ DNS_CHECK_SAVE }}</BaseButton>
         </form>
 
         <label v-if="advanced" class="flex min-h-11 items-start gap-2 text-[length:var(--text-small)] text-primary sm:min-h-8">
@@ -122,7 +122,7 @@ onMounted(load)
         </label>
 
         <div v-if="advanced" class="flex flex-wrap items-center gap-2">
-          <BaseButton variant="ghost" size="sm" icon="copy" class-name="max-sm:!h-11" data-test="dns-check-copy" @click="copy">{{ DNS_CHECK_COPY }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" icon="copy" data-test="dns-check-copy" @click="copy">{{ DNS_CHECK_COPY }}</BaseButton>
           <span role="status" class="text-[length:var(--text-small)] text-muted" data-test="dns-check-copy-note">{{ copied || DNS_CHECK_COPY_HINT }}</span>
         </div>
 

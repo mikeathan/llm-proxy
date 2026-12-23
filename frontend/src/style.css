@@ -57,7 +57,7 @@ html {
   }
   input.form-control,
   select.form-control:not([size]):not([multiple]) {
-    @apply h-8;
+    @apply h-8 max-sm:h-11;
   }
   textarea.form-control {
     @apply py-2;
@@ -106,4 +106,11 @@ html {
 [data-flash] {
   outline: 2px solid rgb(var(--accent-info));
   outline-offset: 2px;
+}
+
+/* Safari on an iPhone zooms the page in when a field with text under 16 px is focused. */
+@media (max-width: 639px) {
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+    font-size: var(--text-input-phone);
+  }
 }

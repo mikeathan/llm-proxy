@@ -127,11 +127,11 @@ defineExpose({ restart: again })
   <div ref="root" :class="['flex min-w-0 flex-col gap-2', full ? 'bg-canvas p-3' : '']" data-test="widget-frame">
     <div v-if="full" class="flex items-center gap-2">
       <span class="min-w-0 flex-1 truncate text-[length:var(--text-small)] text-muted">{{ title }} · {{ WIDGET_CHIP }}</span>
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="widget-full-leave" @click="leave">{{ WIDGET_FULL_LEAVE }}</BaseButton>
+      <BaseButton variant="secondary" size="sm" data-test="widget-full-leave" @click="leave">{{ WIDGET_FULL_LEAVE }}</BaseButton>
     </div>
     <div v-if="stopped" class="flex flex-wrap items-center gap-2" role="alert" data-test="widget-stopped">
       <span class="text-state-error">{{ stopped }}</span>
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="widget-start-again" @click="again">{{ WIDGET_START_AGAIN }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="widget-start-again" @click="again">{{ WIDGET_START_AGAIN }}</BaseButton>
     </div>
     <template v-else-if="run">
       <p v-if="!shown" class="m-0 text-[length:var(--text-small)] text-muted" role="status">{{ WIDGET_LOADING }}</p>
@@ -143,7 +143,7 @@ defineExpose({ restart: again })
           />
         </div>
       </div>
-      <BaseButton v-if="possible && shown && !full" variant="ghost" size="sm" class-name="self-end max-sm:!h-11" data-test="widget-full" @click="enter">{{ WIDGET_FULL }}</BaseButton>
+      <BaseButton v-if="possible && shown && !full" variant="ghost" size="sm" class-name="self-end" data-test="widget-full" @click="enter">{{ WIDGET_FULL }}</BaseButton>
     </template>
     <p v-if="withheld && !stopped" class="m-0 text-[length:var(--text-small)] text-state-running" role="status" data-test="widget-withheld">{{ withheld }}</p>
     <slot v-if="readings?.length && verdict === 'open' && !sample && !stopped" name="open" />

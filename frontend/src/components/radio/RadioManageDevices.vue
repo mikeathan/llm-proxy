@@ -44,11 +44,11 @@ onMounted(() => { void d.load() })
       <ul v-if="d.devices.value?.length" class="m-0 flex list-none flex-col divide-y divide-hairline p-0" data-test="radio-manage-list">
         <li v-for="x in d.devices.value" :key="x.id" class="flex items-center justify-between gap-3 py-2" data-test="radio-manage-device">
           <span class="min-w-0 break-words text-primary" data-test="radio-manage-name">{{ x.label }}</span>
-          <BaseButton variant="secondary" class-name="flex-none max-sm:!h-11" :disabled="d.busy.value" data-test="radio-my-device-remove" @click="remove(x)">{{ RADIO_DEVICE_REMOVE }}</BaseButton>
+          <BaseButton variant="secondary" class-name="flex-none" :disabled="d.busy.value" data-test="radio-my-device-remove" @click="remove(x)">{{ RADIO_DEVICE_REMOVE }}</BaseButton>
         </li>
       </ul>
       <p v-else-if="d.devices.value" class="m-0 text-secondary" data-test="radio-devices-empty">{{ RADIO_MANAGE_EMPTY }}</p>
-      <BaseButton v-if="!adding" variant="secondary" class-name="self-start max-sm:!h-11" data-test="radio-add-open" @click="adding = true">{{ RADIO_ADD_OPEN }}</BaseButton>
+      <BaseButton v-if="!adding" variant="secondary" class-name="self-start" data-test="radio-add-open" @click="adding = true">{{ RADIO_ADD_OPEN }}</BaseButton>
       <form v-else class="flex flex-col gap-3 rounded-[var(--radius-md)] bg-surface-raised px-3 py-3" data-test="radio-add-form" @submit.prevent="add">
         <p class="m-0 text-[length:var(--text-small)] text-muted">{{ RADIO_ADD_HINT }}</p>
         <div class="flex flex-wrap items-end gap-3">
@@ -57,8 +57,8 @@ onMounted(() => { void d.load() })
           <FormField :label="RADIO_CLASS_PICK"><template #default><SelectInput v-model="cls" :options="classOptions" :label="RADIO_CLASS_PICK" /></template></FormField>
         </div>
         <div class="flex flex-wrap gap-2">
-          <BaseButton variant="primary" type="submit" class-name="max-sm:!h-11" :disabled="d.busy.value || !address || !label" data-test="radio-device-add">{{ RADIO_DEVICE_ADD }}</BaseButton>
-          <BaseButton variant="secondary" class-name="max-sm:!h-11" data-test="radio-add-close" @click="adding = false">{{ RADIO_ADD_CLOSE }}</BaseButton>
+          <BaseButton variant="primary" type="submit" :disabled="d.busy.value || !address || !label" data-test="radio-device-add">{{ RADIO_DEVICE_ADD }}</BaseButton>
+          <BaseButton variant="secondary" data-test="radio-add-close" @click="adding = false">{{ RADIO_ADD_CLOSE }}</BaseButton>
         </div>
       </form>
     </div>

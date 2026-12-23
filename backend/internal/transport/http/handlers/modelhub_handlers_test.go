@@ -86,3 +86,36 @@ func TestWithoutRegistered_ASecondQuantizationIsStillOffered(t *testing.T) {
 		t.Errorf("offered = %+v, want only the file that is not a model yet", got)
 	}
 }
+
+func TestModelHubHandlers_Speed(t *testing.T) {
+	limit, fail := modelhub.GentleBytesPerSecond, error(nil)
+	h := NewModelHubHandlers(ModelHubDeps{Limit: func() int64 { return limit }, SetGentle: func(gentle bool) error {
+		if fail == nil {
+			limit = 0
+			if gentle {
+				limit = modelhub.GentleBytesPerSecond
+			}
+		}
+		return fail
+	}})
+	put := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPut, "/admin/api/modelhub/downloads/speed", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.SetSpeed(rec, req)
+		return rec
+	}
+	if rec := put(`{"gentle":false}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"gentle":false`) || limit != 0 {
+		t.Errorf("full speed: %d %s, limit %d", rec.Code, rec.Body, limit)
+	}
+	if rec := put(`{"gentle":true}`); !strings.Contains(rec.Body.String(), `"gentle":true,"gentle_bytes_per_second":5242880`) {
+		t.Errorf("gentle: %s", rec.Body)
+	}
+	if rec := put(`{}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("no choice: %d", rec.Code)
+	}
+	fail = errors.New("secret detail")
+	if rec := put(`{"gentle":false}`); rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "secret") {
+		t.Errorf("a refused save: %d %s", rec.Code, rec.Body)
+	}
+}

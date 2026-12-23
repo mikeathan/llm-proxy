@@ -291,7 +291,7 @@ func buildHTTP(s *AppServices, disp *automation.Dispatcher, buildInfo *buildinfo
 	if s.auth != nil {
 		inner = api.AuthenticateWith(inner, s.auth, stackStepUpRoutes(hs.Hosted))
 	}
-	return api.Guard(inner, api.GuardConfig{
+	return api.Guard(api.CompressJSON(inner), api.GuardConfig{
 		Hostname:     hostname,
 		AllowedHosts: func() []string { return s.AppCtx.GetSystem().Server.AllowedHosts },
 	})
@@ -384,6 +384,8 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Delete("/admin/api/modelhub/downloads", hs.ModelHub.ClearFinished, jsonMethodNotAllowed)
 	router.Post("/admin/api/modelhub/downloads/pause", hs.ModelHub.PauseAll, jsonMethodNotAllowed)
 	router.Post("/admin/api/modelhub/downloads/resume", hs.ModelHub.ResumeAll, jsonMethodNotAllowed)
+	router.Get("/admin/api/modelhub/downloads/speed", hs.ModelHub.Speed, jsonMethodNotAllowed)
+	router.Put("/admin/api/modelhub/downloads/speed", hs.ModelHub.SetSpeed, jsonMethodNotAllowed)
 	router.Get("/admin/api/modelhub/account", hs.ModelHub.AccountStatus, jsonMethodNotAllowed)
 	router.Put("/admin/api/modelhub/account", hs.ModelHub.Connect, jsonMethodNotAllowed)
 	router.Delete("/admin/api/modelhub/account", hs.ModelHub.Disconnect, jsonMethodNotAllowed)

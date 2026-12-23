@@ -109,10 +109,10 @@ defineExpose({ saveDirty, discard, dirty, hasKey })
           data-test="key-input"
           @input="onInput(($event.target as HTMLInputElement).value)"
         />
-        <BaseButton v-if="!hasKey" variant="ghost" size="sm" class-name="max-sm:!h-11" :aria-pressed="showKey" @click="showKey = !showKey">{{ showKey ? "Hide" : "Show" }}</BaseButton>
-        <BaseButton v-if="hasKey" variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="key-replace" @click="startReplace">Replace key</BaseButton>
-        <BaseButton v-if="replacing" variant="ghost" size="sm" class-name="max-sm:!h-11" @click="cancel">Cancel</BaseButton>
-        <BaseButton v-if="hasKey || replacing" variant="ghost" size="sm" icon="trash" icon-only label="Remove stored key" class-name="max-sm:!h-11 max-sm:!w-11" data-test="key-remove" @click="remove" />
+        <BaseButton v-if="!hasKey" variant="ghost" size="sm" :aria-pressed="showKey" @click="showKey = !showKey">{{ showKey ? "Hide" : "Show" }}</BaseButton>
+        <BaseButton v-if="hasKey" variant="secondary" size="sm" data-test="key-replace" @click="startReplace">Replace key</BaseButton>
+        <BaseButton v-if="replacing" variant="ghost" size="sm" @click="cancel">Cancel</BaseButton>
+        <BaseButton v-if="hasKey || replacing" variant="ghost" size="sm" icon="trash" icon-only label="Remove stored key" data-test="key-remove" @click="remove" />
       </div>
       <p v-if="error" role="alert" class="m-0 mt-1 text-[length:var(--text-small)] text-state-error">{{ error }}</p>
     </template>

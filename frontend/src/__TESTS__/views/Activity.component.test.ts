@@ -79,7 +79,7 @@ describe('Activity', () => {
     ])
     expect(rows(w)[1]!.text()).toContain('Failed')
     expect(rows(w)[1]!.text()).toContain('model not configured')
-    expect(rows(w)[0]!.text()).toContain('8.403s')
+    expect(rows(w)[0]!.text()).toContain('8.4s')
     expect(rows(w)[0]!.find('button[aria-label="Copy ID run_3"]').exists()).toBe(true)
   })
 
@@ -148,7 +148,7 @@ describe('Activity', () => {
     const { w, router } = await mountActivity()
     await rows(w)[2]!.get('td[data-label="Automation"] a').trigger('click')
     // The automation route is a lazy chunk: navigation settles after its import.
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('automation'))
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('automation'), { timeout: 5000 })
     expect(router.currentRoute.value.query).toEqual({})
   })
 

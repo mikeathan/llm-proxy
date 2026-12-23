@@ -1741,3 +1741,42 @@ func TestGetActivityRun_ReturnsOneWholeRun(t *testing.T) {
 		t.Errorf("unsafe id: want 400, got %d", rr.Code)
 	}
 }
+
+// The lists the pages re-read on a timer leave out the run bodies; the stored state keeps them.
+func TestWorkspaceState_SummaryLeavesOutRunBodies(t *testing.T) {
+	run := models.AutomationRun{ID: "run_1", WorkspaceID: "ws", AutomationName: "a", Timestamp: time.Unix(1, 0), Output: "a long report"}
+	h := newActivityTestHandlers(t, "ws", []models.AutomationRun{run})
+	get := func(query string) string {
+		req := httptest.NewRequest("GET", "/admin/api/dispatcher/workspaces/ws/state"+query, nil)
+		req.SetPathValue(models.WorkspaceIDParam, "ws")
+		rr := httptest.NewRecorder()
+		h.GetWorkspaceState(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("state%s: %d %s", query, rr.Code, rr.Body.String())
+		}
+		return rr.Body.String()
+	}
+	if got := get("?summary=1"); !strings.Contains(got, "run_1") || strings.Contains(got, "a long report") {
+		t.Errorf("the summary must name the run without its output: %s", got)
+	}
+	if got := get(""); !strings.Contains(got, "a long report") {
+		t.Errorf("without summary the output is still there: %s", got)
+	}
+}
+
+// A workspace page lists runs older than the recent ones, so opening one searches that workspace's own history.
+func TestGetActivityRun_InAWorkspace(t *testing.T) {
+	h := newActivityTestHandlers(t, "ws", []models.AutomationRun{{ID: "run_1", WorkspaceID: "ws", AutomationName: "a", Timestamp: time.Unix(1, 0), Output: "whole"}})
+	for query, want := range map[string]int{"?workspace=ws": http.StatusOK, "?workspace=other": http.StatusNotFound, "?workspace=..%2Fws": http.StatusBadRequest} {
+		req := httptest.NewRequest("GET", "/admin/api/dispatcher/activity/run_1"+query, nil)
+		req.SetPathValue("run", "run_1")
+		rr := httptest.NewRecorder()
+		h.GetActivityRun(rr, req)
+		if rr.Code != want {
+			t.Errorf("%s: got %d, want %d: %s", query, rr.Code, want, rr.Body.String())
+		}
+		if want == http.StatusOK && !strings.Contains(rr.Body.String(), "whole") {
+			t.Errorf("%s: the run must come whole: %s", query, rr.Body.String())
+		}
+	}
+}

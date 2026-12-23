@@ -32,6 +32,7 @@ harness checks the plan's own status line matches this table).
 
 | Plan | Status | Date | Related Specs | What's left |
 |------|--------|------|---------------|-------------|
+| [Admin UI audit: every page on phone, tablet and desktop](cross-cutting/ui-audit-2026-12-23.md) | partial | 2026-12-23 | SPEC-003, SPEC-005, SPEC-007 | built; left: a try from the phone during a download, then decide on splitting the entry script |
 | [Dashboard: a card is edited in its own header; Panels list and builder fixes](cross-cutting/dashboard-card-edit-in-header.md) | active | 2026-12-16 | SPEC-003 | Built 2026-12-16, merged (#463): header actions and pencil, column icons and spacing, Panels menu, builder preselect, read explorer (SPEC-003 2.135); left: owner review, height steps |
 | [Panels page: tidy the list, scale your panels, categories, several reads in one panel](cross-cutting/panels-page-tidy.md) | active | 2026-12-16 | SPEC-003 | T1-T4 built 2026-12-16, merged (#462): builder read list, one row per source, panels as a list, category chips and search (SPEC-003 2.134); left: owner review |
 | [Panels: a page that makes panels, and reads that are easy to explore](cross-cutting/panels-redesign-and-read-explorer.md) | active | 2026-12-16 | SPEC-003, SPEC-008 | P1-P5 built 2026-12-16, merged (#461; ADR-0147: Panels page of live cards with New panel and Ready to add, the panel builder, read explorer with search and tables, Test all, a card reads the whole answer); left: owner review, the Garmin source re-save and first panel on vertex, harvest |

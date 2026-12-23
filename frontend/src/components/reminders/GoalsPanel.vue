@@ -63,7 +63,7 @@ async function act(g: GoalItem, action: GoalAction) {
 <template>
   <Panel v-if="goals.available.value" :title="GOALS_TITLE" data-test="goals">
     <template #actions>
-      <BaseButton v-if="!creating" size="sm" icon="plus" class-name="max-sm:!h-11" data-test="goal-new" @click="openForm">{{ GOAL_NEW }}</BaseButton>
+      <BaseButton v-if="!creating" size="sm" icon="plus" data-test="goal-new" @click="openForm">{{ GOAL_NEW }}</BaseButton>
     </template>
 
     <div class="flex flex-col gap-4">

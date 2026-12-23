@@ -308,6 +308,10 @@ func TestService_Tokens(t *testing.T) {
 	if strings.Contains(raw, plain) {
 		t.Error("the token is stored in clear")
 	}
+	// An unused token has no last use at all: a zero time sent as year 1 was shown as a date.
+	if b, _ := json.Marshal(s.Tokens()); strings.Contains(string(b), "last_used") {
+		t.Errorf("an unused token says when it was last used: %s", b)
+	}
 	got, ok := s.Token(plain)
 	if !ok || got.Scope != ScopeAdmin || got.Name != "eval scripts" {
 		t.Errorf("lookup: %+v %v", got, ok)

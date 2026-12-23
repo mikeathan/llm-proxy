@@ -37,10 +37,10 @@ test('Workspaces keep inside a phone screen with long workspace names', async ({
   const names = ['home-network-audit-and-weekly-security-report', 'a-very-long-workspace-name-that-someone-typed-without-any-spaces-at-all', 'notes']
   await mockAdminApi(page, { answers: { '/dispatcher/workspaces': names.map((id) => ({ id })), '/dispatcher/automations': [] } })
   await page.goto('workspaces')
-  await expect(page.getByText('notes').first()).toBeVisible()
+  await expect(page.locator('a:visible', { hasText: 'notes' }).first()).toBeVisible()
   await expectNoSidewaysScroll(page)
   if (testInfo.project.name === 'mobile') {
-    for (const button of await page.locator('main button[aria-label^="Delete workspace"]').all()) {
+    for (const button of await page.locator('main button[aria-label^="Delete workspace"]:visible').all()) {
       await button.scrollIntoViewIfNeeded()
       await expectTapArea(button)
     }

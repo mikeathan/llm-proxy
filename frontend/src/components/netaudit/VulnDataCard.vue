@@ -54,7 +54,7 @@ onMounted(refresh)
   <Panel title="Vulnerability data">
     <div class="flex flex-col gap-3" data-test="vuln-data">
       <ErrorState v-if="error && !status" title="The vulnerability data could not be checked" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="refresh">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="refresh">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!status || !summary" label="Checking the vulnerability data" />
 
@@ -68,12 +68,11 @@ onMounted(refresh)
             <BaseButton
               v-if="summary.action"
               :variant="summary.action === 'cancel' ? 'secondary' : 'primary'"
-              class-name="max-sm:!h-11"
               :loading="busy"
               @click="summary.action === 'cancel' ? cancel() : start()"
             >{{ ACTION_LABEL[summary.action] }}</BaseButton>
-            <BaseButton v-if="canStartAgain" variant="secondary" class-name="max-sm:!h-11" :disabled="busy" @click="start(true)">Start again</BaseButton>
-            <BaseButton v-if="canDelete" variant="ghost" class-name="max-sm:!h-11" :disabled="busy" @click="deleteData">Delete data</BaseButton>
+            <BaseButton v-if="canStartAgain" variant="secondary" :disabled="busy" @click="start(true)">Start again</BaseButton>
+            <BaseButton v-if="canDelete" variant="ghost" :disabled="busy" @click="deleteData">Delete data</BaseButton>
           </div>
         </div>
 

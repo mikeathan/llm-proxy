@@ -129,7 +129,7 @@ const RUN_COLUMNS: DataTableColumn<AutomationRun>[] = [
   { key: "status", label: "Status" },
   { key: "duration", label: "Duration", numeric: true, value: (run) => formatDuration(run.duration_ms) },
   { key: "model", label: "Model", value: (run) => run.model || "default" },
-  { key: "id", label: "ID" },
+  { key: "id", label: "ID", wide: true },
 ]
 const runKey = (run: AutomationRun) => run.id
 

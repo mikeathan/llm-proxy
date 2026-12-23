@@ -76,8 +76,8 @@ watch(prefill, async (a) => {
           >{{ p.label }} <span class="font-mono text-muted">{{ p.address }}</span></button>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <BaseButton type="submit" variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="busy" :disabled="busy || !address" data-test="trace-go">{{ busy ? ROUTE_RUNNING : TRACE_CARD_BUTTON }}</BaseButton>
-          <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy || !address" data-test="trace-repeat" @click="go(true)">{{ ROUTE_REPEAT_BUTTON }}</BaseButton>
+          <BaseButton type="submit" variant="secondary" size="sm" :loading="busy" :disabled="busy || !address" data-test="trace-go">{{ busy ? ROUTE_RUNNING : TRACE_CARD_BUTTON }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" :disabled="busy || !address" data-test="trace-repeat" @click="go(true)">{{ ROUTE_REPEAT_BUTTON }}</BaseButton>
         </div>
         <p class="m-0 text-[length:var(--text-small)] text-muted">{{ ROUTE_REPEAT_EXPLAIN }}</p>
       </form>

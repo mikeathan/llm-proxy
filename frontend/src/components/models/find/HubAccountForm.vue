@@ -41,7 +41,7 @@ async function remove() {
     <template v-if="signedIn">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="m-0 text-secondary">Connected to Hugging Face{{ account?.name ? " as " : "" }}<strong v-if="account?.name" class="text-primary">{{ account.name }}</strong></p>
-        <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="saving" @click="remove">Disconnect</BaseButton>
+        <BaseButton variant="secondary" size="sm" :disabled="saving" @click="remove">Disconnect</BaseButton>
       </div>
       <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ error }}</p>
     </template>
@@ -56,7 +56,7 @@ async function remove() {
         <template #default="{ id, describedBy }">
           <div class="flex flex-wrap items-center gap-2">
             <input :id="id" v-model="token" type="password" autocomplete="off" spellcheck="false" placeholder="hf_…" :aria-describedby="describedBy" class="form-control min-w-0 flex-1 font-mono" />
-            <BaseButton type="submit" size="sm" class-name="max-sm:!h-11" :loading="saving" :disabled="saving || !token.trim()">Connect</BaseButton>
+            <BaseButton type="submit" size="sm" :loading="saving" :disabled="saving || !token.trim()">Connect</BaseButton>
           </div>
         </template>
       </FormField>

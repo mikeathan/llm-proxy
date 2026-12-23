@@ -127,6 +127,13 @@ func NewDownloads(catalog *Catalog, store Store, modelDir func() string) *Downlo
 	return &Downloads{catalog: catalog, store: store, modelDir: modelDir, fetcher: newFetcher(catalog), now: time.Now}
 }
 
+// GentleBytesPerSecond is the speed of a download that leaves room for the other devices. A download without a limit took all of a Wi-Fi link,
+// and the page that could have paused it no longer opened on a phone (2026-12-23).
+const GentleBytesPerSecond int64 = 5 << 20
+
+// LimitTo has every download ask limit how many bytes a second it may take (0: as many as come). Call it before Attach.
+func (m *Downloads) LimitTo(limit func() int64) { m.fetcher.limit = limit }
+
 // Attach ties every download to parent and reads the saved list. A download that a restart of the service cut short goes on by itself: the
 // owner started it and did not stop it. One the owner paused, and one that failed, wait for a press.
 func (m *Downloads) Attach(parent context.Context) {

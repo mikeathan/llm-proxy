@@ -39,7 +39,7 @@ onMounted(load)
   <Panel :info="FOOTPRINT_INTRO" :title="FOOTPRINT_TITLE">
     <div class="flex flex-col gap-3" data-test="footprint">
       <ErrorState v-if="error && !state" :title="FOOTPRINT_LOAD_FAILED" :cause="error" next="">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Try again</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Try again</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!state" label="Reading…" />
 
@@ -59,8 +59,8 @@ onMounted(load)
               </template>
             </FormField>
             <div class="flex flex-wrap gap-2">
-              <BaseButton variant="secondary" size="sm" type="submit" class-name="max-sm:!h-11" :disabled="busy || !key" data-test="footprint-key-save">{{ FOOTPRINT_KEY_SAVE }}</BaseButton>
-              <BaseButton v-if="state.key_saved" variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="footprint-key-remove" @click="removeKey">{{ FOOTPRINT_KEY_REMOVE }}</BaseButton>
+              <BaseButton variant="secondary" size="sm" type="submit" :disabled="busy || !key" data-test="footprint-key-save">{{ FOOTPRINT_KEY_SAVE }}</BaseButton>
+              <BaseButton v-if="state.key_saved" variant="ghost" size="sm" :disabled="busy" data-test="footprint-key-remove" @click="removeKey">{{ FOOTPRINT_KEY_REMOVE }}</BaseButton>
             </div>
           </form>
         </section>
@@ -74,8 +74,8 @@ onMounted(load)
                 <select :value="w.frequency" :aria-label="FOOTPRINT_FREQUENCY_LABEL" :disabled="busy" :class="INPUT" data-test="watch-frequency" @change="apply({ action: 'frequency', label: w.label, frequency: ($event.target as HTMLSelectElement).value as FootprintFrequency })">
                   <option v-for="f in FOOTPRINT_FREQUENCIES" :key="f.value" :value="f.value">{{ f.label }}</option>
                 </select>
-                <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="!!checking" data-test="watch-check" @click="check(w.label)">{{ checking === w.label ? FOOTPRINT_CHECKING : FOOTPRINT_CHECK_NOW }}</BaseButton>
-                <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="watch-remove" @click="apply({ action: 'remove', label: w.label })">{{ FOOTPRINT_REMOVE }}</BaseButton>
+                <BaseButton variant="secondary" size="sm" :disabled="!!checking" data-test="watch-check" @click="check(w.label)">{{ checking === w.label ? FOOTPRINT_CHECKING : FOOTPRINT_CHECK_NOW }}</BaseButton>
+                <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="watch-remove" @click="apply({ action: 'remove', label: w.label })">{{ FOOTPRINT_REMOVE }}</BaseButton>
               </div>
             </div>
             <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-small)] text-secondary">
@@ -93,7 +93,7 @@ onMounted(load)
               <input :id="id" v-model="domain" type="text" inputmode="url" autocomplete="off" spellcheck="false" :placeholder="FOOTPRINT_DOMAIN_PLACEHOLDER" :aria-describedby="describedBy" data-test="footprint-domain" :class="INPUT" />
             </template>
           </FormField>
-          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start max-sm:!h-11" :disabled="busy || !domain" data-test="footprint-domain-add">{{ FOOTPRINT_ADD_DOMAIN }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start" :disabled="busy || !domain" data-test="footprint-domain-add">{{ FOOTPRINT_ADD_DOMAIN }}</BaseButton>
         </form>
         <form class="flex flex-col gap-2" @submit.prevent="addEmail">
           <FormField :label="FOOTPRINT_EMAIL_LABEL">
@@ -101,7 +101,7 @@ onMounted(load)
               <input :id="id" v-model="email" type="email" autocomplete="off" spellcheck="false" :placeholder="FOOTPRINT_EMAIL_PLACEHOLDER" :aria-describedby="describedBy" data-test="footprint-email" :class="INPUT" />
             </template>
           </FormField>
-          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start max-sm:!h-11" :disabled="busy || !email" data-test="footprint-email-add">{{ FOOTPRINT_ADD_EMAIL }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" type="submit" class-name="self-start" :disabled="busy || !email" data-test="footprint-email-add">{{ FOOTPRINT_ADD_EMAIL }}</BaseButton>
         </form>
 
         <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="footprint-error">{{ error }}</p>

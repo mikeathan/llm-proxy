@@ -25,7 +25,7 @@ const visible = ref(false)
           autocapitalize="none"
           class="min-w-0 flex-1 rounded-[var(--radius-md)] border border-control bg-canvas px-2 py-2 font-mono text-primary focus-visible:outline-none focus-visible:ring-2"
         />
-        <BaseButton variant="secondary" :aria-pressed="visible" class-name="max-sm:!h-11" @click="visible = !visible">{{ visible ? "Hide" : "Show" }}</BaseButton>
+        <BaseButton variant="secondary" :aria-pressed="visible" @click="visible = !visible">{{ visible ? "Hide" : "Show" }}</BaseButton>
       </div>
     </template>
   </FormField>

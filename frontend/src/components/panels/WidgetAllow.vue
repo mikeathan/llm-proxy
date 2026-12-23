@@ -36,17 +36,17 @@ async function allow() {
   <div class="flex min-w-0 flex-col items-start gap-2 text-[length:var(--text-small)]" data-test="widget-allow">
     <div v-if="on" class="flex flex-wrap items-center gap-2 text-muted">
       <span data-test="widget-allowed">{{ WIDGET_ALLOWED }}</span>
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="widget-allow-stop" @click="forget(panel.id)">{{ WIDGET_ALLOW_STOP }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="widget-allow-stop" @click="forget(panel.id)">{{ WIDGET_ALLOW_STOP }}</BaseButton>
     </div>
-    <BaseButton v-else-if="!open" variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="widget-allow-open" @click="open = true">{{ WIDGET_ALLOW }}</BaseButton>
+    <BaseButton v-else-if="!open" variant="secondary" size="sm" data-test="widget-allow-open" @click="open = true">{{ WIDGET_ALLOW }}</BaseButton>
     <div v-else class="flex w-full min-w-0 flex-col gap-2 rounded-[var(--radius-md)] bg-canvas p-3">
       <p class="m-0 text-secondary">{{ WIDGET_ALLOW_RISK }}</p>
       <PieceCalls :pieces="panel.pieces" data-test="widget-allow-readings" />
       <p class="m-0 text-muted">{{ WIDGET_ALLOW_SCOPE }}</p>
       <p v-if="problem" class="m-0 break-words text-state-error" role="alert">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
-        <BaseButton variant="primary" size="sm" class-name="max-sm:!h-11" :loading="busy" data-test="widget-allow-confirm" @click="allow">{{ WIDGET_ALLOW_CONFIRM }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="widget-allow-cancel" @click="open = false; problem = ''">Not now</BaseButton>
+        <BaseButton variant="primary" size="sm" :loading="busy" data-test="widget-allow-confirm" @click="allow">{{ WIDGET_ALLOW_CONFIRM }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="widget-allow-cancel" @click="open = false; problem = ''">Not now</BaseButton>
       </div>
     </div>
   </div>

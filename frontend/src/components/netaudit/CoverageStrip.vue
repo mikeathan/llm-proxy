@@ -42,7 +42,7 @@ onMounted(async () => {
               <span class="font-medium text-primary">{{ m.title }}</span>: {{ m.about.watches }}
             </li>
           </ul>
-          <div><BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('open-tab', 'modules')">{{ COVERAGE_OPEN_MODULES }}</BaseButton></div>
+          <div><BaseButton variant="secondary" size="sm" @click="emit('open-tab', 'modules')">{{ COVERAGE_OPEN_MODULES }}</BaseButton></div>
         </div>
       </Disclosure>
       <p v-if="!off.length && !stopped.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="coverage-all-on">{{ COVERAGE_ALL_ON }}</p>
@@ -51,7 +51,7 @@ onMounted(async () => {
   <Panel v-else-if="read" data-test="coverage-unread">
     <div class="flex flex-col gap-2">
       <p class="m-0 text-muted">{{ COVERAGE_UNREAD }}</p>
-      <div><BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('open-tab', 'modules')">{{ COVERAGE_OPEN_MODULES }}</BaseButton></div>
+      <div><BaseButton variant="secondary" size="sm" @click="emit('open-tab', 'modules')">{{ COVERAGE_OPEN_MODULES }}</BaseButton></div>
     </div>
   </Panel>
 </template>

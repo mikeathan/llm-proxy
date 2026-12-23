@@ -139,7 +139,7 @@ onMounted(() => { void findings.load(); void deepCheck.load(); void sources.load
     <h2 class="sr-only">Latest network scan</h2>
     <div v-if="running" role="status" data-test="scan-running" class="mb-3 flex flex-wrap items-center justify-between gap-2 border border-hairline bg-surface px-3 py-2.5">
       <span class="min-w-0 break-words text-primary"><span class="font-semibold">{{ runningText }}</span> The buttons are off until it finishes.</span>
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="watch-live" @click="emit('watch-live')">Watch it live</BaseButton>
+      <BaseButton variant="secondary" size="sm" data-test="watch-live" @click="emit('watch-live')">Watch it live</BaseButton>
     </div>
     <LoadingState v-if="loading && !report" label="Reading the latest scan" />
     <ErrorState v-else-if="error" title="The latest scan could not be read" :cause="error" next="Check that the server is running, then try again.">

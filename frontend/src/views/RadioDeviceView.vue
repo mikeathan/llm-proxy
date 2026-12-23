@@ -174,26 +174,26 @@ usePolling(() => { void dev.load(); now.value = Math.floor(Date.now() / MS_PER_S
           <Panel :title="RADIO_DEVICE_ANSWER">
             <div class="flex flex-col gap-3" data-test="radio-device-answer">
               <div v-if="!d.mine" class="flex flex-wrap gap-2">
-                <BaseButton v-if="!naming" variant="primary" class-name="max-sm:!h-11" :disabled="dev.busy.value" data-test="radio-device-mine" @click="startNaming">{{ RADIO_MARK_BUTTON }}</BaseButton>
-                <BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="dev.busy.value" data-test="radio-device-not-mine" @click="dev.setClass('not_mine')">{{ RADIO_DEVICE_NOT_MINE }}</BaseButton>
-                <BaseButton variant="ghost" class-name="max-sm:!h-11" :disabled="dev.busy.value" data-test="radio-device-hand-back" @click="dev.setClass('')">{{ RADIO_DEVICE_HAND_BACK }}</BaseButton>
+                <BaseButton v-if="!naming" variant="primary" :disabled="dev.busy.value" data-test="radio-device-mine" @click="startNaming">{{ RADIO_MARK_BUTTON }}</BaseButton>
+                <BaseButton variant="secondary" :disabled="dev.busy.value" data-test="radio-device-not-mine" @click="dev.setClass('not_mine')">{{ RADIO_DEVICE_NOT_MINE }}</BaseButton>
+                <BaseButton variant="ghost" :disabled="dev.busy.value" data-test="radio-device-hand-back" @click="dev.setClass('')">{{ RADIO_DEVICE_HAND_BACK }}</BaseButton>
               </div>
-              <BaseButton v-if="d.mine && !naming" variant="secondary" class-name="self-start max-sm:!h-11" :disabled="dev.busy.value" data-test="radio-device-rename" @click="startNaming">{{ RADIO_RENAME_BUTTON }}</BaseButton>
+              <BaseButton v-if="d.mine && !naming" variant="secondary" class-name="self-start" :disabled="dev.busy.value" data-test="radio-device-rename" @click="startNaming">{{ RADIO_RENAME_BUTTON }}</BaseButton>
               <form v-if="naming" class="flex flex-wrap items-end gap-2" @submit.prevent="saveMine">
                 <label class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">{{ RADIO_MARK_LABEL }}
                   <input v-model="label" type="text" maxlength="60" :placeholder="RADIO_MARK_PLACEHOLDER" class="h-8 w-64 max-w-full rounded-[var(--radius-md)] border border-control bg-canvas px-2.5 text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:h-11" data-test="radio-device-mine-input" />
                 </label>
-                <BaseButton type="submit" variant="primary" class-name="max-sm:!h-11" :disabled="dev.busy.value" data-test="radio-device-mine-save">{{ d.mine ? RADIO_RENAME_SAVE : RADIO_MARK_SAVE }}</BaseButton>
+                <BaseButton type="submit" variant="primary" :disabled="dev.busy.value" data-test="radio-device-mine-save">{{ d.mine ? RADIO_RENAME_SAVE : RADIO_MARK_SAVE }}</BaseButton>
                 <p v-if="!d.mine" class="m-0 w-full text-[length:var(--text-small)] text-muted" data-test="radio-device-mine-note">{{ RADIO_MARK_NOTE }}</p>
               </form>
               <label class="flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-secondary">{{ RADIO_DEVICE_KIND_LABEL }}
-                <SelectInput :model-value="ident?.kind ?? 'unknown'" :options="kindOptions" :label="RADIO_DEVICE_KIND_LABEL" class="max-sm:!h-11" data-test="radio-device-kind-select" @update:model-value="dev.setKind($event as RadioDeviceKind)" />
+                <SelectInput :model-value="ident?.kind ?? 'unknown'" :options="kindOptions" :label="RADIO_DEVICE_KIND_LABEL" data-test="radio-device-kind-select" @update:model-value="dev.setKind($event as RadioDeviceKind)" />
               </label>
               <form v-if="canCalibrate" class="flex flex-wrap items-end gap-2" data-test="radio-device-calibrate" @submit.prevent="dev.calibrate(metres)">
                 <label class="flex flex-col gap-1 text-[length:var(--text-small)] text-secondary">{{ RADIO_DEVICE_CALIBRATE_AT }}
                   <input v-model.number="metres" type="number" min="0.5" max="30" step="0.5" class="h-8 w-24 rounded-[var(--radius-md)] border border-control bg-canvas px-2.5 text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:h-11" />
                 </label>
-                <BaseButton type="submit" variant="secondary" class-name="max-sm:!h-11" :disabled="dev.busy.value">{{ RADIO_DEVICE_CALIBRATE }}</BaseButton>
+                <BaseButton type="submit" variant="secondary" :disabled="dev.busy.value">{{ RADIO_DEVICE_CALIBRATE }}</BaseButton>
                 <p class="m-0 w-full text-[length:var(--text-small)] text-muted">{{ RADIO_DEVICE_CALIBRATE_HELP }}</p>
               </form>
               <p v-if="dev.saved.value" class="m-0 text-[length:var(--text-small)] text-state-success" data-test="radio-device-saved">{{ RADIO_DEVICE_SAVED }}</p>

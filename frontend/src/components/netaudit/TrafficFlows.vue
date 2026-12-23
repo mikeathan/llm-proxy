@@ -47,7 +47,7 @@ const portNote = (f: TrafficFlow) => (f.port && !f.served && !serviceOf(f).inclu
 
     <p v-if="kindFilter" class="m-0 flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-secondary" data-test="kind-filter">
       {{ TRAFFIC_KIND_FILTER(TRAFFIC_KIND_LABELS[kindFilter]) }}
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="kind-filter-clear" @click="kindFilter = null">{{ TRAFFIC_KIND_FILTER_CLEAR }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="kind-filter-clear" @click="kindFilter = null">{{ TRAFFIC_KIND_FILTER_CLEAR }}</BaseButton>
     </p>
     <p v-if="traffic.flows.length && !rows.shown.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="flows-none">{{ TRAFFIC_KIND_FILTER_NONE }}</p>
     <div v-else-if="rows.shown.length" class="-mx-4 overflow-x-auto">
@@ -71,7 +71,7 @@ const portNote = (f: TrafficFlow) => (f.port && !f.served && !serviceOf(f).inclu
       </table>
     </div>
     <div v-if="rows.hidden > 0 || showAll && matching.length > TRAFFIC_FLOWS_SHOWN">
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="flows-toggle" @click="showAll = !showAll">{{ showAll ? TRAFFIC_FLOWS_FEWER : TRAFFIC_FLOWS_MORE(rows.hidden) }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="flows-toggle" @click="showAll = !showAll">{{ showAll ? TRAFFIC_FLOWS_FEWER : TRAFFIC_FLOWS_MORE(rows.hidden) }}</BaseButton>
     </div>
   </div>
 </template>

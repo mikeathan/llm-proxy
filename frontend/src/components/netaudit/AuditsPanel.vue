@@ -36,11 +36,11 @@ onMounted(() => void scope.load())
       <AuditList ref="auditList" />
       <div v-if="hasAudit && advanced" class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p class="m-0 min-w-0 flex-1 text-[length:var(--text-small)] text-muted">{{ AUDITS_ADD_ANOTHER_HINT }}</p>
-        <BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="missing" @click="setUpAudit">{{ AUDITS_ADD_ANOTHER }}</BaseButton>
+        <BaseButton variant="secondary" :disabled="missing" @click="setUpAudit">{{ AUDITS_ADD_ANOTHER }}</BaseButton>
       </div>
       <div v-else-if="auditsLoaded && !hasAudit" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" data-test="no-audit">
         <p class="m-0 min-w-0 flex-1 text-secondary">{{ AUDITS_NONE }}</p>
-        <BaseButton variant="primary" class-name="max-sm:!h-11" :disabled="missing" @click="setUpAudit">{{ AUDITS_SET_UP }}</BaseButton>
+        <BaseButton variant="primary" :disabled="missing" @click="setUpAudit">{{ AUDITS_SET_UP }}</BaseButton>
       </div>
       <p v-if="auditsLoaded && missing && (!hasAudit || advanced)" class="m-0 text-[length:var(--text-small)] text-muted" data-test="audits-missing">
         <template v-if="scope.ranges.value.length">{{ AUDITS_FIX_FIRST }}</template>

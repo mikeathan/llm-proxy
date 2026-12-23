@@ -37,7 +37,7 @@ import type { WorkspaceNavSection } from "../types/routes"
 import WorkspaceList from "../components/AgentIde/workspace/WorkspaceList.vue"
 import WorkspaceHeader from "../components/AgentIde/workspace/WorkspaceHeader.vue"
 import WorkspaceFiles from "../components/AgentIde/workspace/WorkspaceFiles.vue"
-import HistoricalRunDetails from "../components/AgentIde/automation/HistoricalRunDetails.vue"
+import OpenedRun from "../components/AgentIde/automation/OpenedRun.vue"
 import MemoryPanel from "../components/AgentIde/memory/MemoryPanel.vue"
 import MemoryDetail from "../components/AgentIde/memory/MemoryDetail.vue"
 import AssistantChat from "../components/AgentIde/assistant/AssistantChat.vue"
@@ -85,7 +85,7 @@ const {
   fetchWorkspaces,
   fetchWorkspaceTree,
   fetchWorkspaceState,
-  fetchGlobalActivity,
+  fetchActivitySummary,
   createWorkspace,
   deleteWorkspacePaths,
   deleteWorkspace,
@@ -100,7 +100,7 @@ const { focused: composerFocused } = useComposerFocus()
 // A phone (below `sm`) draws no top strip on the Assistant page (App.vue), so the chat starts at the top there.
 const phone = computed(() => breakpoint.value === 'base')
 const { workspaceHistory, refreshHistory } = useWorkspaceHistory()
-const refreshWorkspaceHistory = () => refreshHistory(ws.value, fetchWorkspaceState, fetchGlobalActivity)
+const refreshWorkspaceHistory = () => refreshHistory(ws.value, fetchWorkspaceState, fetchActivitySummary)
 
 // Authoritative per-workspace "running" source. Drives the chat-menu glow and
 // heals sticky local running flags when the backend reports nothing running.
@@ -358,7 +358,7 @@ usePolling(() => {
       </WorkspaceHeader>
 
       <Panel v-if="activeMainView === 'history' && selectedRun" title="Run" flush>
-        <HistoricalRunDetails
+        <OpenedRun
           :run="selectedRun"
           @close="selectedRun = null"
           @delete-run="(run: AutomationRun) => handleDeleteRun(run, true)"

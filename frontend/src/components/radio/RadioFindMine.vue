@@ -45,7 +45,7 @@ function save(id: string): void {
 
 <template>
   <div class="flex flex-col gap-2" data-test="radio-find">
-    <BaseButton v-if="!open" variant="secondary" class-name="self-start max-sm:!h-11" data-test="radio-find-open" @click="open = true">{{ RADIO_FIND_BUTTON }}</BaseButton>
+    <BaseButton v-if="!open" variant="secondary" class-name="self-start" data-test="radio-find-open" @click="open = true">{{ RADIO_FIND_BUTTON }}</BaseButton>
     <div v-else class="flex flex-col gap-2 rounded-[var(--radius-md)] bg-surface-raised px-3 py-3">
       <div class="flex items-baseline justify-between gap-3"><h3 class="m-0 text-[length:var(--text-small)] font-medium text-primary">{{ RADIO_FIND_TITLE }}</h3>
         <button type="button" class="min-h-11 px-2 text-accent-brand hover:underline focus-visible:outline-none focus-visible:ring-2" @click="open = false">{{ RADIO_FIND_CLOSE }}</button></div>
@@ -67,13 +67,13 @@ function save(id: string): void {
               <span class="text-[length:var(--text-small)] text-secondary" data-test="radio-find-whose">{{ conclusionOf(d) }}</span>
               <span class="text-[length:var(--text-small)] text-muted" data-test="radio-find-reading">{{ reading(d) }}</span>
             </span>
-            <BaseButton v-if="naming !== d.id" variant="secondary" class-name="max-sm:!h-11" @click="naming = d.id; label = ''; missing = false">{{ RADIO_MARK_SAVE }}</BaseButton>
+            <BaseButton v-if="naming !== d.id" variant="secondary" @click="naming = d.id; label = ''; missing = false">{{ RADIO_MARK_SAVE }}</BaseButton>
           </div>
           <form v-if="naming === d.id" class="flex flex-wrap items-end gap-2" @submit.prevent="save(d.id)">
             <label class="flex min-w-0 flex-col gap-1 text-[length:var(--text-small)] text-secondary">{{ RADIO_MARK_LABEL }}
               <input v-model="label" type="text" maxlength="60" :placeholder="RADIO_MARK_PLACEHOLDER" class="h-8 min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2.5 text-primary placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 max-sm:h-11" data-test="radio-find-input" />
             </label>
-            <BaseButton type="submit" variant="primary" class-name="max-sm:!h-11" :disabled="busy" data-test="radio-find-save">{{ RADIO_MARK_SAVE }}</BaseButton>
+            <BaseButton type="submit" variant="primary" :disabled="busy" data-test="radio-find-save">{{ RADIO_MARK_SAVE }}</BaseButton>
             <span v-if="missing" class="text-[length:var(--text-small)] text-state-error">{{ RADIO_MARK_NO_NAME }}</span>
           </form>
         </li>

@@ -21,7 +21,7 @@ const groups = computed(() => {
   <select
     :value="modelValue"
     :aria-label="label"
-    class="h-8 min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2"
+    class="h-8 min-w-0 max-sm:h-11 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2"
     @change="$emit('update:modelValue', ($event.target as HTMLSelectElement).value)"
   >
     <option v-for="option in loose" :key="option.value" :value="option.value">{{ option.label }}</option>

@@ -248,7 +248,7 @@ const description = computed(() => describeSchedule(schedule.value))
       <label
         v-for="d in WEEK"
         :key="d.day"
-        class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-control px-2.5 font-mono text-[length:var(--text-small)] text-secondary"
+        class="inline-flex h-7 max-sm:h-11 cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-control px-2.5 font-mono text-[length:var(--text-small)] text-secondary"
       >
         <input type="checkbox" :aria-label="d.name" :checked="asWeekly.days.includes(d.day)" @change="toggleDay(d.day, ($event.target as HTMLInputElement).checked)" />
         {{ d.short }}
