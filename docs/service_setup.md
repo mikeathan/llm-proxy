@@ -48,8 +48,11 @@ sudo ./setup.sh --uninstall --unattended   # keeps data, binary and service user
 sudo ./setup.sh access --unattended        # re-apply saved model/binary grants
 ```
 
-`update` is what the menu offers first on a computer that has the service. A build shows one progress line; its full output is kept in a log
-only when it fails, and the message names the file. Without a terminal (CI, a redirected run) each stage is one plain line.
+`update` is what the menu offers first on a computer that has the service. On a terminal, an install that asks nothing
+(`update`, `--unattended`, `--yes`) is one progress line from the build to the running service, followed by the closing message; only warnings and
+errors get rows of their own. To see every step and the settings it applied, send the output through `cat`: without a terminal (CI, a redirected
+run) each build stage and each step is listed, as it is in an install with questions. The build's full output is kept in a log only when it
+fails, and the message names the file.
 
 **What an update can and cannot break.** What the build needs (Go, Node 20.19 or 22.12 and newer, free space) is checked first. Until the
 new version is ready to be put in place, a failure changes neither the installed binary nor the running service. The service then restarts,

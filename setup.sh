@@ -220,10 +220,36 @@ setup_icon() {
   esac
 }
 
-info()    { printf '  %s•%s %s%s%s\n' "$ACCENT" "$NC" "$TEXT" "$1" "$NC"; }
-success() { printf '  %s✓%s %s%s%s\n' "$GREEN" "$NC" "$TEXT" "$1" "$NC"; }
-warn()    { printf '  %s!%s %s%s%s\n' "$YELLOW" "$NC" "$TEXT" "$1" "$NC"; }
-fail()    { printf '  %s✗%s %s%s%s\n' "$RED" "$NC" "$TEXT" "$1" "$NC" >&2; exit 1; }
+# ONE LINE — an install that asks nothing, on a terminal, is a single progress line from the build to the running service. Steps move the
+# line and what they did is not listed; warnings and errors get a row of their own. Everywhere else (questions, a log, CI) every step is listed.
+ONE_LINE=0
+ONE_LINE_AT=0          # percent
+ONE_LINE_STEP=0        # percent a step adds
+ONE_LINE_BUILD=80      # percent the build takes of it
+
+one_line_start() {
+  [[ $INTERACTIVE == 0 ]] && on_terminal || return 0
+  ONE_LINE=1; ONE_LINE_AT=0; PROGRESS_BEGAN=$SECONDS
+  # Eleven steps at most. With a build, the ones before it do not move the line and the nine after it share what the build leaves.
+  if [[ $DO_BUILD == 1 ]]; then ONE_LINE_STEP=0; else ONE_LINE_STEP=9; fi
+}
+one_line_step() { # $1 = title
+  ONE_LINE_AT=$((ONE_LINE_AT + ONE_LINE_STEP))
+  (( ONE_LINE_AT <= 99 )) || ONE_LINE_AT=99
+  progress_draw "$ONE_LINE_AT" "${1%% (*}" $((SECONDS - PROGRESS_BEGAN))
+}
+one_line_clear() { [[ $ONE_LINE == 0 ]] || printf '\r\033[K'; } # room for a row of text; the next step draws the line again
+one_line_stop() { one_line_clear; ONE_LINE=0; }                 # from here on everything is listed
+one_line_done() {
+  [[ $ONE_LINE == 1 ]] || return 0
+  progress_draw 100 "Done" $((SECONDS - PROGRESS_BEGAN)); printf '\n'
+  ONE_LINE=0
+}
+
+info()    { [[ $ONE_LINE == 1 ]] || printf '  %s•%s %s%s%s\n' "$ACCENT" "$NC" "$TEXT" "$1" "$NC"; }
+success() { [[ $ONE_LINE == 1 ]] || printf '  %s✓%s %s%s%s\n' "$GREEN" "$NC" "$TEXT" "$1" "$NC"; }
+warn()    { one_line_clear; printf '  %s!%s %s%s%s\n' "$YELLOW" "$NC" "$TEXT" "$1" "$NC"; }
+fail()    { one_line_clear >&2; printf '  %s✗%s %s%s%s\n' "$RED" "$NC" "$TEXT" "$1" "$NC" >&2; exit 1; }
 
 # --- whiptail / dialog backend ---------------------------------------------
 # Sizing: menus/boxes get a fixed comfortable geometry; whiptail and dialog
@@ -1082,7 +1108,9 @@ build_step() {
   repair_root_owned
   local log began=$SECONDS rc=0
   log="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-build.XXXXXX")"
+  [[ $ONE_LINE == 0 ]] || PROGRESS_SHARE=$ONE_LINE_BUILD
   progress_run "$log" "$(build_command "NO_COLOR=1 BUILD_PROGRESS=1")" || rc=$?
+  ONE_LINE_AT=$ONE_LINE_BUILD; ONE_LINE_STEP=2
   if (( rc != 0 )); then
     local stage; stage="$(progress_stage "$log")"
     grep -v "^$PROGRESS_MARK " "$log" | tail -n "$BUILD_TAIL" | sed 's/^/    /' >&2 || true
@@ -1112,10 +1140,12 @@ helper_step() {
     save_selection HELPER 0 2>/dev/null || true
     if helper_installed; then
       step "Privileged helper"
+      one_line_clear
       "$PRJ_ROOT/scripts/install-helper.sh" net --uninstall || warn "helper removal reported a problem"
     fi
     # The radio unit (Constitution I.16) has its own units; removing the helper removes it too.
     if systemctl cat llm-proxy-helper-radio.socket >/dev/null 2>&1; then
+      one_line_clear
       "$PRJ_ROOT/scripts/install-helper.sh" radio --uninstall || warn "radio helper removal reported a problem"
     fi
     return 0
@@ -1132,6 +1162,7 @@ helper_step() {
   step "Privileged helper"
   [[ -x "$built" ]] || fail "$built not found — build it too: add --build"
   local class
+  one_line_clear
   for class in ${HELPER_CLASSES//,/ }; do
     "$PRJ_ROOT/scripts/install-helper.sh" "$class" --install \
       --bin "$built" --group "$SVC_USER" --service-unit "${BIN_NAME}.service" || fail "helper install failed ($class)"
@@ -1209,6 +1240,7 @@ start_service() {
     success "the service is running and answers — PID $(systemctl show -p MainPID --value "$unit")"
     return 0
   fi
+  one_line_stop
   warn "the service did not start. The last lines of its log:" >&2
   journalctl -u "$unit" -n "$START_LOG_LINES" --no-pager 2>/dev/null | sed 's/^/    /' >&2 || true
   [[ $WAS_ACTIVE == 1 && ( -n "$PREVIOUS_BIN" || -n "$PREVIOUS_UNIT" ) ]] \
@@ -1255,6 +1287,7 @@ install_flow() {
     load_selections || true
     # An update always ends with the new version running, whatever the first install chose.
     [[ $UPDATE == 0 ]] || { DO_BUILD=1; START_NOW=1; }
+    one_line_start
     print_settings "$origin"
   elif [[ $INTERACTIVE == 1 ]]; then
     step "Configuration"
@@ -1272,6 +1305,7 @@ install_flow() {
     save_selection DO_BUILD "$DO_BUILD"
     save_selection START_NOW "$START_NOW"
   else
+    one_line_start
     step "Configuration"
     info "user=$SVC_USER root=$SVC_ROOT bin=$INSTALL_BIN backend=$UI_BACKEND"
   fi
@@ -1426,8 +1460,6 @@ install_flow() {
   if [[ $START_NOW == 1 ]]; then
     step "Enable & start"
     start_service
-  else
-    info "start skipped — enable later with: sudo systemctl enable --now ${BIN_NAME}"
   fi
   forget_previous
 
@@ -1444,6 +1476,8 @@ install_flow() {
   printf '# generated by setup.sh — refreshed on every install\nLLM_PROXY_HOME=%q\n' "$SVC_ROOT" > "$PRJ_ROOT/.launch.env"
   success "dev launcher env refreshed: .launch.env (LLM_PROXY_HOME=$SVC_ROOT)"
 
+  one_line_done
+  [[ $START_NOW == 1 ]] || info "start skipped — enable later with: sudo systemctl enable --now ${BIN_NAME}"
   if [[ $UPDATE == 1 ]]; then
     printf '\n'
     success "${BIN_NAME} is up to date and running ($(built_version))"
@@ -1656,6 +1690,7 @@ STEP=0
 STEP_TITLE=""
 step() {
   STEP=$((STEP+1)); STEP_TITLE="$1"
+  if [[ $ONE_LINE == 1 ]]; then one_line_step "$1"; return 0; fi
   printf '\n%s▌%s %s%s%s\n' "$ACCENT" "$NC" "$BOLD$TEXT" "$1" "$NC"
 }
 

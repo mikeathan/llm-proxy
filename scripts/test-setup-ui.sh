@@ -145,7 +145,52 @@ rc=0; progress_run "$log" 'exit 7' >/dev/null || rc=$?
 rm -f "$log"
 # The bar moves within a stage and never says it is finished by itself.
 (( $(progress_percent 10 0) == 10 && $(progress_percent 10 30) > 20 && $(progress_percent 92 9999) == 99 )) || { echo 'FAIL: progress percent'; exit 1; }
-[[ "$(PROGRESS_ACCENT='' PROGRESS_DIM='' PROGRESS_NC='' progress_bar 50)" == '━━━━━━━━━━━━━━··············' ]] || { echo 'FAIL: progress bar'; exit 1; }
+[[ "$(PROGRESS_ACCENT='' PROGRESS_DIM='' PROGRESS_NC='' progress_bar 50)" == '■■■■■■■■■■■■■■･･････････････' ]] || { echo 'FAIL: progress bar'; exit 1; }
+# On a terminal the line is redrawn in place. A frame as wide as the window wraps, and then each redraw adds a row, so every frame
+# must stay narrower than the window. A finished run leaves a full bar behind; a failed one leaves none.
+python3 - <<'PY' || { echo 'FAIL: progress on a terminal'; exit 1; }
+import fcntl, os, pty, re, struct, sys, termios
+def start(cols, end):
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ["TERM"] = "xterm"
+        os.execvp("bash", ["bash", "-c", '''
+            read -r _   # until the window has its size
+            source scripts/lib/progress.sh; PROGRESS_ACCENT=$'\\033[33m'; PROGRESS_NC=$'\\033[0m'
+            log="$(mktemp)"; trap 'rm -f "$log"' EXIT
+            progress_run "$log" "$1"''', "_",
+            'echo "@@progress 8 Fetching the interface\'s packages"; sleep 0.7; echo "@@progress 18 Building the interface"; sleep 0.7; ' + end])
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, cols, 0, 0))
+    os.write(fd, b"\n")
+    return pid, fd
+def finish(pid, fd):
+    data = b""
+    while True:
+        try: chunk = os.read(fd, 4096)
+        except OSError: break
+        if not chunk: break
+        data += chunk
+    text = data.decode().split("\n", 1)[1]  # after the echoed start signal
+    return text, os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+bad = []
+# All at once: each run is mostly waiting. 0 columns: the terminal does not say.
+runs = [(cols, end, status, start(cols, end)) for cols in (24, 40, 63, 100, 0) for end, status in (("true", 0), ("exit 7", 7))]
+for cols, end, status, child in runs:
+    text, rc = finish(*child)
+    frames = [re.sub(r"\x1b\[[?0-9;]*[A-Za-z]", "", f) for f in re.split(r"[\r\n]+", text)]
+    checks = {
+        "status": rc == status,
+        "too wide": max(map(len, frames)) < (cols or 80),
+        "stages shown": len([f for f in frames if "%" in f]) >= 4,
+        "rows": text.count("\n") == (1 if status == 0 else 0),
+        "100%": ("100%" in text) == (status == 0),
+        "cursor back": text.rfind("\x1b[?25h") > text.rfind("\x1b[?25l"),
+        "wrapping back": text.rfind("\x1b[?7h") > text.rfind("\x1b[?7l"),
+    }
+    bad += [f"{cols} columns, {end}: {name}" for name, ok in checks.items() if not ok]
+print("\n".join(bad))
+sys.exit(bool(bad))
+PY
 # The build script names its stages only when asked.
 [[ -z "$(BUILD_PROGRESS=0 progress_mark 5 x)" && "$(BUILD_PROGRESS=1 progress_mark 5 'x y')" == '@@progress 5 x y' ]] || { echo 'FAIL: progress marks'; exit 1; }
 # A failed build says why and where the rest is.
@@ -176,6 +221,7 @@ run_update() { # $1 = installed binary, $2 = built binary ("" = the build fails)
     PRJ_ROOT="$dir"; UNIT_FILE="$dir/unit"; MODEL_DROPIN="$dir/unit.d/x.conf"; SELECTIONS_DIR="$dir/etc"; SELECTIONS_FILE="$dir/etc/setup.conf"
     SETTLE_SECONDS=0; SUDO_USER="$(id -un)"; built="$2"; cd "$dir"
     check_env() { :; }
+    [[ -z "${on_tty:-}" ]] || on_terminal() { :; }
     helper_installed() { return 1; }
     getent() { return 1; }
     journalctl() { echo 'panic: the reason'; }
@@ -225,6 +271,30 @@ run_update 'good v1' ''
 expect 'a failed build' 1 'good v1' 'build failed at "Compiling the service"'
 [[ ! -e "$dir/calls" && "$(cat "$dir/pid")" == 100 ]] || { echo 'FAIL: a failed build touched the service'; exit 1; }
 rm -rf "$dir"
+# On a terminal a run without questions is one bar, from the build to the running service, and then the closing lines. What is
+# worth reading still gets a row of its own: a warning, and the whole story of a version that does not start.
+on_tty=1
+rows() { sed -e 's/\x1b\[[?0-9;]*[A-Za-z]//g' -e 's/.*\r//' <<<"$out"; } # what stays on the screen
+run_update 'good v1' 'good v2'
+expect 'an update on a terminal' 0 'good v2' 'Done'
+shown="$(rows | sed '1,/^└/d' | grep .)"
+grep -v '^  ! ' <<<"$shown" | wc -l | grep -qx 3 || { echo "FAIL: more than a bar and the closing lines"; echo "$shown"; exit 1; }
+[[ "$shown" == *'100%  Done'*'up to date and running'*'logs: journalctl'* && "$(grep -c '%' <<<"$shown")" == 1 ]] || { echo "FAIL: one bar"; echo "$shown"; exit 1; }
+last=0
+for at in $(tr '\r' '\n' <<<"$out" | sed -n 's/.* \([0-9]\{1,3\}\)%  .*/\1/p'); do
+  (( at >= last )) || { echo "FAIL: the bar went back from $last to $at"; exit 1; }
+  last=$at
+done
+rm -rf "$dir"
+run_update 'good v1' 'broken v2'
+expect 'going back on a terminal' 1 'good v1' 'the previous one is running again'
+[[ "$out" == *'panic: the reason'* && "$out" == *'putting the previous version back'* && "$out" != *'100%'* ]] || { echo 'FAIL: a failure hidden by the bar'; echo "$out"; exit 1; }
+rm -rf "$dir"
+run_update 'good v1' ''
+expect 'a failed build on a terminal' 1 'good v1' 'build failed at "Compiling the service"'
+[[ "$out" != *'100%'* ]] || { echo 'FAIL: a failed build shown as done'; exit 1; }
+rm -rf "$dir"
+on_tty=""
 # No room: refused before anything is replaced.
 if out="$(free_mb() { echo 1; }; SRC_BIN=setup.sh; INSTALL_BIN=/usr/local/bin/llm-proxy; check_install_space 2>&1)"; then echo 'FAIL: a full disk accepted'; exit 1; fi
 [[ "$out" == *'only 1 MB is free'* ]] || { echo "FAIL: a full disk not explained ($out)"; exit 1; }

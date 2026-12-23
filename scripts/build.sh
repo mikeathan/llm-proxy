@@ -104,7 +104,7 @@ if [[ "${BUILD_SKIP_TAG_FETCH:-0}" != 1 ]]; then
   if [[ "$(git rev-parse HEAD 2>/dev/null)" == "$(git rev-parse -q --verify refs/remotes/origin/main 2>/dev/null)" ]] \
     && ! git describe --tags --exact-match --match 'v[0-9]*' >/dev/null 2>&1; then
     ui_info "Waiting for this merge's release tag..."
-    progress_mark 4 "Waiting for this version's release tag"
+    progress_mark 4 "Waiting for the release tag"
     for _ in 1 2 3 4 5 6; do
       sleep 5
       fetch_tags || break
@@ -123,7 +123,7 @@ ui_ok "Version ${VERSION} (commit ${COMMIT})"
 
 # --- Frontend build ----------------------------------------------------------
 ui_info "Building frontend assets..."
-progress_mark 8 "Fetching the interface's packages"
+progress_mark 8 "Fetching packages"
 (cd frontend && npm install --no-audit --no-fund) || ui_die "The interface's packages could not be fetched."
 
 # `npm run build` checks and then bundles; neither needs the other, so here they run side by side. The checks' output waits
