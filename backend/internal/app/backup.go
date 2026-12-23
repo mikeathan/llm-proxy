@@ -17,8 +17,9 @@ import (
 // without the master key it must never carry), the server's own markers, and what the service makes again by itself:
 // logs, run history, downloaded tables and files no version reads.
 
-// backupSkippedKinds are the data kinds (coreStoreKinds) a backup leaves out whole.
-var backupSkippedKinds = []string{"runs", "logs", "downloads", "legacy", "grants-moved"}
+// backupSkippedKinds are the data kinds (coreStoreKinds) a backup leaves out whole. The list of model downloads is
+// one: its files are not in the backup, and restoring it would start fetching them again.
+var backupSkippedKinds = []string{"runs", "logs", "downloads", "model-downloads", "legacy", "grants-moved"}
 
 // backupSkippedFiles are the single files it leaves out: keys, sign-in, and markers of this running server.
 var backupSkippedFiles = []string{

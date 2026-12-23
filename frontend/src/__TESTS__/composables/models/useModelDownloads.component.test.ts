@@ -57,6 +57,16 @@ describe('useModelDownloads', () => {
     expect(c.downloads.value[0]!.state).toBe('stopped')
     w.unmount()
   })
+  it('keeps a resumed download in its place in the list', async () => {
+    const { api, c, w } = await setup([d({ state: 'stopped' }), d({ id: 'd2', state: 'done' })])
+    api.resume.mockResolvedValue(d({ state: 'queued' }))
+    await c.resume('d1')
+    expect(c.downloads.value.map((x) => `${x.id} ${x.state}`)).toEqual(['d1 queued', 'd2 done'])
+    api.start.mockResolvedValue(d({ id: 'd3', state: 'queued' }))
+    await c.start('o/m', 'c')
+    expect(c.downloads.value.map((x) => x.id)).toEqual(['d1', 'd2', 'd3'])
+    w.unmount()
+  })
   it('says why a download was refused, and frees its button', async () => {
     const { api, c, w } = await setup([])
     api.start.mockRejectedValue(new Error('there is not enough room'))

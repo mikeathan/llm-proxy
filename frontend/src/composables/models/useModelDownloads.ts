@@ -8,7 +8,7 @@ import { useModels } from './useModels'
 import type { DownloadedModelFile, ModelDownload } from '../../types/modelHub'
 
 const POLL_MS = 1000
-const READ_FAILED = 'The downloads could not be read.'
+const READ_FAILED = 'The server did not answer.'
 
 // One list for the whole app: Find models and This computer show the same downloads, which go on in the server without a page.
 const downloads = ref<ModelDownload[]>([])
@@ -42,13 +42,17 @@ async function load(): Promise<void> {
   }
 }
 
+/** The list with this download in its place, or at the end when it is new. */
+const withOne = (list: readonly ModelDownload[], one: ModelDownload): ModelDownload[] =>
+  list.some((d) => d.id === one.id) ? list.map((d) => (d.id === one.id ? one : d)) : [...list, one]
+
 /** Runs one change of a download; its buttons wait meanwhile. False when it was refused, which is said in a notice. */
 async function change(key: string, call: () => Promise<ModelDownload | ModelDownload[]>): Promise<boolean> {
   busyIds.value = new Set([...busyIds.value, key])
   try {
     const result = await call()
     epoch++
-    apply(Array.isArray(result) ? result : [...downloads.value.filter((d) => d.id !== result.id), result])
+    apply(Array.isArray(result) ? result : withOne(downloads.value, result))
     return true
   } catch (e) {
     useToast().error(asSentence(errorMessage(e)))

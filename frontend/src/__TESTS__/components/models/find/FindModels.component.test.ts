@@ -58,6 +58,16 @@ describe('Find models', () => {
     expect(router.currentRoute.value.query.q).toBe('qwen 8b')
     w.unmount()
   })
+  it('says when the downloads cannot be read, and reads them again on request', async () => {
+    api.downloads.mockRejectedValueOnce(new Error('no answer'))
+    const { w } = await open()
+    const notice = w.get('[data-test="downloads-error"]')
+    expect(notice.text()).toContain('No answer.')
+    await notice.get('button').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="downloads-error"]').exists()).toBe(false)
+    w.unmount()
+  })
   it('a model with terms leads to copies of it that need no account', async () => {
     api.model.mockResolvedValue({ ...DETAILS, id: 'google/gemma-3-1b-it-qat-q4_0-gguf', access: 'sign_in' })
     const { w, router } = await open('/models/find?model=google/gemma-3-1b-it-qat-q4_0-gguf')

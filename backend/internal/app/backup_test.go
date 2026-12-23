@@ -15,7 +15,7 @@ func TestBackupPolicy(t *testing.T) {
 	p := backupPolicy(root, filepath.Join(root, "workspaces"))
 	for _, name := range []string{
 		models.SecretsFilename, models.MasterKeyFilename, models.MasterKeyHashFilename, authFileName, serverMarkerFile, "lockdown.json",
-		"runs", "logs", "vulnindex.json", "templates", "workspaces", backup.PendingDir, backup.PreviousDir, "orchestrator.db-wal",
+		"runs", "logs", "vulnindex.json", "model-downloads.json", "templates", "workspaces", backup.PendingDir, backup.PreviousDir, "orchestrator.db-wal",
 	} {
 		if p.Includes(name) {
 			t.Errorf("a backup includes %q", name)

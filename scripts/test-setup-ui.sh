@@ -26,6 +26,22 @@ ui_textbox /dev/null Logs
 dialog() { [[ "$*" == *"--backtitle ◖◗ llm-proxy / HOST SETUP"* ]]; }
 UI_BACKEND=dialog
 ui_confirm Continue
+# What a caller captures is the answer alone: no text of a message box, no codes that clear the screen.
+UI_BACKEND=ansi
+[[ "$(SUDO_USER='' choose_service_user <<< '' 2>/dev/null)" == llm-proxy ]] || { echo 'FAIL: the service user question returns more than the user'; exit 1; }
+[[ "$(ui_msgbox 'Seen' 2>&1 >/dev/null)" == *Seen* ]] || { echo 'FAIL: a message is not shown'; exit 1; }
+UI_BACKEND=dialog
+dialog() { printf install >&2; } # the widget gives its answer on standard error
+clear() { printf 'CLEARED'; }
+[[ "$(ui_menu Actions install Install 2>/dev/null)" == install ]] || { echo 'FAIL: dialog menu answer polluted'; exit 1; }
+[[ "$(ui_input Path /tmp 2>/dev/null)" == install ]] || { echo 'FAIL: dialog input answer polluted'; exit 1; }
+dialog() { printf BOX; }
+[[ -z "$(ui_msgbox Done 2>/dev/null)$(ui_textbox /dev/null Logs 2>/dev/null)" ]] || { echo 'FAIL: dialog notices must not reach a caller'; exit 1; }
+dialog() { return 1; }
+if ui_menu Actions install Install 2>/dev/null; then echo 'FAIL: Cancel in a dialog menu is an answer'; exit 1; fi
+if ui_input Path /tmp 2>/dev/null; then echo 'FAIL: Cancel in a dialog question is an answer'; exit 1; fi
+ui_msgbox Done 2>/dev/null || { echo 'FAIL: Esc on a notice is a failure'; exit 1; }
+unset -f clear
 # A question that says [y/N] is answered no by Enter, by closed input and by the button a widget starts on; one that does not is
 # answered yes by Enter, and by nothing at all only when somebody is there.
 UI_BACKEND=ansi

@@ -122,3 +122,6 @@ eval, audit or merged phase teaches something (newest last within each section).
   (`internal/core/tools/network.go`) keeps the text and still answers for a refusal.
 - 2026-12-23 (installer, branch review): a `[y/N]` question was answered **yes** by Enter in the plain interface, and the widgets started on Yes, "delete
   everything" included; the default held only for unattended runs. `ui_confirm` now keeps it everywhere, and closed input is never a yes.
+- 2026-12-23 (installer, branch review): the widgets are called inside `$( )`, so anything else on standard output becomes part of the answer. The plain
+  message box put the whole "Who should run…" text into the service user, and `clear` after each `dialog` box added its codes to every answer, so no
+  menu choice matched. Only `whiptail` worked. `run_dialog` clears on standard error and keeps the widget's status; the test captures all three.

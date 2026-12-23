@@ -231,6 +231,15 @@ fail()    { printf '  %s✗%s %s%s%s\n' "$RED" "$NC" "$TEXT" "$1" "$NC" >&2; exi
 # The 3>&1 1>&2 2>&3 dance swaps stdout/stderr so the rendered widget goes to
 # the terminal while only the RESULT lands on stdout for $(...) capture.
 
+# dialog leaves its box on the screen, so the screen is cleared: on standard error, because a caller captures standard output, and
+# keeping the widget's own status, because Cancel and Esc are not answers.
+run_dialog() {
+  local rc=0
+  dialog --backtitle "$UI_IDENTITY" --clear "$@" 3>&1 1>&2 2>&3 || rc=$?
+  clear >&2 || true
+  return "$rc"
+}
+
 ui_menu() { # $1 title, then tag/desc pairs
   local title="$1"; shift
   local items=("$@") list_h i
@@ -240,7 +249,7 @@ ui_menu() { # $1 title, then tag/desc pairs
   list_h=$(( (${#items[@]} / 2) > 12 ? 12 : ${#items[@]} / 2 ))
   case "$UI_BACKEND" in
     whiptail) whiptail --backtitle "$UI_IDENTITY" --title "$title" --menu "" 20 70 "$list_h" "${items[@]}" 3>&1 1>&2 2>&3 ;;
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "$title" --menu "" 20 70 "$list_h" "${items[@]}" 3>&1 1>&2 2>&3; clear ;;
+    dialog)   run_dialog --title "$title" --menu "" 20 70 "$list_h" "${items[@]}" ;;
     ansi)     ansi_menu "$title" "${items[@]}" ;;
   esac
 }
@@ -284,7 +293,7 @@ ansi_menu() {
 ui_input() { # $1 prompt, $2 default
   case "$UI_BACKEND" in
     whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" --inputbox "$1" 9 65 "$2" 3>&1 1>&2 2>&3 ;;
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" --inputbox "$1" 9 65 "$2" 3>&1 1>&2 2>&3; clear ;;
+    dialog)   run_dialog --title "llm-proxy" --inputbox "$1" 9 65 "$2" ;;
     ansi)     local val; read -r -e -p "$1 [$2] " val || true; echo "${val:-$2}" ;;
   esac
 }
@@ -313,21 +322,20 @@ ui_confirm() {
     [[ $default_no == 0 ]] || start=(--defaultno)
     case "$UI_BACKEND" in
       whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" ${start[@]+"${start[@]}"} --yesno "$1" "$(confirm_rows "$1")" 65 3>&1 1>&2 2>&3 ;;
-      dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" ${start[@]+"${start[@]}"} --yesno "$1" "$(confirm_rows "$1")" 65 3>&1 1>&2 2>&3 ;;
+      dialog)   run_dialog --title "llm-proxy" ${start[@]+"${start[@]}"} --yesno "$1" "$(confirm_rows "$1")" 65 ;;
     esac
   fi
 }
 
 ui_msgbox() { # $1 text
-  if [[ $INTERACTIVE == 0 || $UI_BACKEND == ansi ]]; then
-    echo "  $1"; return
-  fi
+  if [[ $INTERACTIVE == 0 ]]; then echo "  $1"; return; fi
+  if [[ $UI_BACKEND == ansi ]]; then echo "  $1" >&2; return; fi # a caller may be capturing an answer
   # Same fd swap as ui_menu/ui_input: newt/dialog draw on stdout, so without
   # the swap the widget renders into a command-substitution pipe (invisible)
   # and the script appears to hang. 20x70 so longer texts fit comfortably.
   case "$UI_BACKEND" in
     whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" --msgbox "$1" 20 70 3>&1 1>&2 2>&3 || true ;; # Esc closes it too
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" --msgbox "$1" 20 70 3>&1 1>&2 2>&3 || true; clear ;;
+    dialog)   run_dialog --title "llm-proxy" --msgbox "$1" 20 70 || true ;;
   esac
 }
 
@@ -338,7 +346,7 @@ ui_textbox() { # $1 = file, $2 = title
   local file="$1" title="${2:-llm-proxy}"
   case "$UI_BACKEND" in
     whiptail) whiptail --backtitle "$UI_IDENTITY" --title "$title" --textbox "$file" 24 76 3>&1 1>&2 2>&3 || true ;;
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "$title" --textbox "$file" 24 76 3>&1 1>&2 2>&3 || true; clear ;;
+    dialog)   run_dialog --title "$title" --textbox "$file" 24 76 || true ;;
     ansi)
       cat "$file"
       read -r -p "  (Enter to continue)" _ || true
