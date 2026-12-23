@@ -123,8 +123,8 @@ const boardDryRuns = 3
 func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	refuse := func(text string) stacksdk.ToolResult { return stacksdk.ToolResult{IsError: true, Text: text} }
 	var d boardDraft
-	if err := json.Unmarshal(args, &d); err != nil {
-		return refuse("the arguments must be a board: a title and a list of sections, each with a list of panels")
+	if err := stacksdk.DecodeArgs(args, &d); err != nil {
+		return refuse(fmt.Sprintf(argsRefused, err, "A board is a title and a list of sections, each with a list of panels"))
 	}
 	d.Title = strings.TrimSpace(d.Title)
 	if msg := boardShape(d); msg != "" {

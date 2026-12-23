@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"llm-proxy/internal/core/assistant/prompts"
 	"llm-proxy/internal/core/assistant/toolpolicy"
 	"llm-proxy/internal/core/assistant/usage"
+	"llm-proxy/internal/core/capabilities"
 	"llm-proxy/internal/core/lockdown"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/core/tools"
@@ -56,10 +58,14 @@ const (
 	guardrailDeniedByTimeout = "Action timed out without user response; silence is not consent. Do NOT retry, rephrase, or attempt the same outcome via a different path."
 )
 
-// toolFailureStreakLimit bounds consecutive errored tool calls (any tool) before
-// the loop stops flailing: automation fails the run; chat suppresses further
-// tool calls and lets the model finalize.
+// toolFailureStreakLimit bounds consecutive failures, "consecutive" meaning with no successful call of any tool between them. In a chat it is counted
+// per tool: a tool that reaches it is stopped until another tool succeeds, and the others stay usable, because the read that would show what the failing
+// call lacks is another tool (conv_20261223134018). An automation has nobody to correct it: any three in a row fail the run.
 const toolFailureStreakLimit = 3
+
+// runFailureStreakLimit bounds the consecutive failures of all of a chat's tools together, calls of a stopped tool included: past it no tool runs and the
+// model finalizes.
+const runFailureStreakLimit = 2 * toolFailureStreakLimit
 
 // revisionsPerTool bounds how often one tool may refuse a draft with guidance (models.ErrCorrectiveRefusal) in a run before that tool alone is ended.
 // Such a refusal is not counted with the consecutive failures: the same answer, probed directly, would have been a success that resets them.
@@ -71,7 +77,7 @@ var errToolFailureLimit = errors.New("too many consecutive tool failures")
 
 // toolFailureState is the per-run state of the terminal tool-failure policy
 // (tool-error-classification): tools disabled after an operator-actionable
-// failure, the consecutive-failure streak, the suppression flag, and the
+// failure, the consecutive-failure streaks (the run's and each tool's), the suppression flag, and the
 // non-fatal delivery warnings. One cohesive owner keeps these fields out of
 // Agent/runSession and gives the policy a single mutation point.
 type toolFailureState struct {
@@ -79,6 +85,7 @@ type toolFailureState struct {
 	revisions  map[string]int // corrective refusals per tool
 	spent      map[string]struct{}
 	streak     int
+	perTool    map[string]int // consecutive failures of each tool; cleared by any success
 	suppressed bool
 	warnings   []string
 	batch      failureBatch
@@ -117,7 +124,15 @@ func (s *toolFailureState) shortCircuit(tool string) (string, bool) {
 		return fmt.Sprintf(prompts.ToolUnavailablePrompt, tool,
 			"it failed earlier this run and is disabled until its configuration is fixed"), true
 	}
+	if s.stopped(tool) {
+		return fmt.Sprintf(prompts.ToolStoppedPrompt, tool, toolFailureStreakLimit, tool), true
+	}
 	return "", false
+}
+
+// stopped reports whether a tool failed as often in a row as it may; a success of any tool opens it again.
+func (s *toolFailureState) stopped(tool string) bool {
+	return s.perTool[tool] >= toolFailureStreakLimit
 }
 
 // disable marks a tool disabled for the remainder of the run.
@@ -148,29 +163,33 @@ func (s *toolFailureState) noteCorrective(tool string) (spent bool) {
 	return true
 }
 
-// noteFailure increments the consecutive-failure streak and reports whether the
-// bound tripped (which suppresses all further tool execution). Inside a batch
-// only the first failure since the batch began (or since its last success)
+// noteFailure counts a failure of tool, for the tool and for the run, and reports whether the run's bound (limit) tripped, which suppresses all
+// further tool execution. Inside a batch only the first failure since the batch began (or since its last success)
 // counts.
-func (s *toolFailureState) noteFailure() (suppressed bool) {
+func (s *toolFailureState) noteFailure(tool string, limit int) (suppressed bool) {
 	switch s.batch {
 	case batchCounted:
 		return false
 	case batchOpen:
 		s.batch = batchCounted
 	}
+	if s.perTool == nil {
+		s.perTool = make(map[string]int)
+	}
+	s.perTool[tool]++
 	s.streak++
-	if s.streak < toolFailureStreakLimit {
+	if s.streak < limit {
 		return false
 	}
 	s.suppressed = true
 	return true
 }
 
-// noteSuccess resets the consecutive-failure streak; inside a batch, the next
+// noteSuccess resets the consecutive-failure streaks, every tool's too; inside a batch, the next
 // failure counts again.
 func (s *toolFailureState) noteSuccess() {
 	s.streak = 0
+	clear(s.perTool)
 	if s.batch == batchCounted {
 		s.batch = batchOpen
 	}
@@ -264,6 +283,9 @@ func (a *Agent) executeSingleToolStep(
 	mu *sync.Mutex,
 ) (stopBatch bool, execErr error) {
 	if directive, blocked := a.toolFailure.shortCircuit(tc.Function.Name); blocked {
+		if a.toolFailure.stopped(tc.Function.Name) {
+			a.toolFailure.noteFailure(tc.Function.Name, a.runFailureLimit()) // going on with a stopped tool is flailing too
+		}
 		mu.Lock()
 		a.appendToolResult(history, tc, directive)
 		a.notifyToolResult(tc.ID, tc.Function.Name, directive)
@@ -329,10 +351,18 @@ func (a *Agent) noteToolError(tool string, err error) error {
 		a.toolFailure.noteCorrective(tool)
 		return err
 	}
-	if a.toolFailure.noteFailure() {
+	if a.toolFailure.noteFailure(tool, a.runFailureLimit()) {
 		return fmt.Errorf("%w: %s", errToolFailureLimit, err)
 	}
 	return err
+}
+
+// runFailureLimit is how many consecutive failures, of whichever tools, end this run's tool use.
+func (a *Agent) runFailureLimit() int {
+	if a.config.Channel == ChannelAutomation {
+		return toolFailureStreakLimit
+	}
+	return runFailureStreakLimit
 }
 
 // processToolCalls validates tool args, resolves guardrails, and executes
@@ -409,7 +439,8 @@ func (a *Agent) runBatchCall(ctx context.Context, tc proxy.ToolCall, history *[]
 	a.deps.Logger.Debug("agent attempting tool execution", "name", tc.Function.Name, "args", tc.Function.Arguments)
 	a.deps.Logger.Info("executing tool", "name", tc.Function.Name)
 
-	if err := validateToolArgs(tc, toolsList); err != nil {
+	tc, err := validateToolArgs(tc, toolsList)
+	if err != nil {
 		return a.rejectInvalidToolArgs(ctx, tc, err, history, mu)
 	}
 
@@ -697,7 +728,8 @@ func (a *Agent) executePlan(ctx context.Context, history []proxy.Message, plan *
 		// non-empty. Plan steps bypass the react loop, so the name-only check is
 		// not enough — a plan that guesses a parameter name (e.g. file_path vs
 		// path) must fail fast instead of executing a tool with an empty value.
-		if valErr := validateToolArgs(tc, toolsList); valErr != nil {
+		tc, valErr := validateToolArgs(tc, toolsList)
+		if valErr != nil {
 			a.deps.Logger.Info("plan step validation failed", "step", i, "tool", step.ToolName, "error", valErr)
 			return "", currentHistory, fmt.Errorf("plan step %d: invalid tool call: %w", i, valErr)
 		}
@@ -810,51 +842,66 @@ func (a *Agent) guardrailCtxWithTimeout(ctx context.Context) (context.Context, c
 
 // validateToolArgs checks required parameters from the tool's JSON schema
 // against the actual call arguments.  Returns a descriptive error so the
-// model can self-correct in the next turn.
-func validateToolArgs(tc proxy.ToolCall, tools []proxy.Tool) error {
-	var targetTool *proxy.Tool
-	for _, t := range tools {
-		if t.Function.Name == tc.Function.Name {
-			targetTool = &t
-			break
-		}
+// model can self-correct in the next turn, and the call to run: its arguments
+// are repaired when they were JSON but for unescaped quotes.
+func validateToolArgs(tc proxy.ToolCall, tools []proxy.Tool) (proxy.ToolCall, error) {
+	at := slices.IndexFunc(tools, func(t proxy.Tool) bool { return t.Function.Name == tc.Function.Name })
+	if at < 0 {
+		return tc, unknownToolError(tc.Function.Name, tools)
 	}
-	if targetTool == nil {
-		return fmt.Errorf("tool '%s' not found", tc.Function.Name)
-	}
-	params, ok := targetTool.Function.Parameters.(map[string]any)
+	params, ok := tools[at].Function.Parameters.(map[string]any)
 	if !ok {
-		return nil
+		return tc, nil
 	}
-	required := requiredFields(params)
-	if len(required) == 0 {
-		return nil
+	tc, args, err := parseToolArgs(tc)
+	if err != nil {
+		return tc, err
 	}
-	var args map[string]any
-	if err := json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil {
-		// Try to fix common JSON issues (unescaped quotes in string values)
-		// before rejecting.  The model often produces valid tool names but
-		// malformed JSON with unescaped quotes in content fields.
-		sanitized := sanitizeToolArgs(tc.Function.Arguments, err)
-		if sanitized != "" {
-			if err2 := json.Unmarshal([]byte(sanitized), &args); err2 == nil {
-				tc.Function.Arguments = sanitized
-				goto validated
-			}
-		}
-		return fmt.Errorf("failed to parse arguments as JSON: %w", err)
-	}
-validated:
-	for _, field := range required {
+	for _, field := range requiredFields(params) {
 		val, ok := args[field]
 		if !ok {
-			return withExpectedShape(fmt.Errorf("missing required parameter '%s'", field), params)
+			return tc, withExpectedShape(fmt.Errorf("missing required parameter '%s'", field), params)
 		}
 		if s, ok := val.(string); ok && strings.TrimSpace(s) == "" {
-			return withExpectedShape(fmt.Errorf("parameter '%s' cannot be empty", field), params)
+			return tc, withExpectedShape(fmt.Errorf("parameter '%s' cannot be empty", field), params)
 		}
 	}
-	return nil
+	return tc, nil
+}
+
+// parseToolArgs reads a call's arguments as an object. No arguments at all is an empty object, so a call that lacks a required one is told which, not that
+// its text was cut off.
+func parseToolArgs(tc proxy.ToolCall) (proxy.ToolCall, map[string]any, error) {
+	if strings.TrimSpace(tc.Function.Arguments) == "" {
+		return tc, nil, nil
+	}
+	var args map[string]any
+	err := json.Unmarshal([]byte(tc.Function.Arguments), &args)
+	if err == nil {
+		return tc, args, nil
+	}
+	// Try to fix common JSON issues (unescaped quotes in string values)
+	// before rejecting.  The model often produces valid tool names but
+	// malformed JSON with unescaped quotes in content fields.
+	if sanitized := sanitizeToolArgs(tc.Function.Arguments, err); sanitized != "" {
+		if json.Unmarshal([]byte(sanitized), &args) == nil {
+			tc.Function.Arguments = sanitized
+			return tc, args, nil
+		}
+	}
+	return tc, nil, fmt.Errorf("failed to parse arguments as JSON: %w", err)
+}
+
+// unknownToolError refuses a call of a tool this chat is not offered, with the offered names closest to it: models drop a server's prefix.
+func unknownToolError(name string, tools []proxy.Tool) error {
+	names := make([]string, 0, len(tools))
+	for _, t := range tools {
+		names = append(names, t.Function.Name)
+	}
+	if near := capabilities.Near(names, name); len(near) > 0 {
+		return fmt.Errorf("tool '%s' not found; did you mean: %s", name, strings.Join(near, ", "))
+	}
+	return fmt.Errorf("tool '%s' not found; call only a tool you were given", name)
 }
 
 // withExpectedShape adds the call's expected shape to a validation error so the model can correct it in one try.

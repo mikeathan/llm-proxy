@@ -133,7 +133,7 @@ func (m *MemoryToolProvider) Search(ctx context.Context, args struct {
 		return "memory is not available", nil
 	}
 
-	query, _ := args.Query.(string)
+	query := queryText(args.Query)
 	if args.Limit <= 0 || args.Limit > 20 {
 		args.Limit = 5
 	}
@@ -170,6 +170,23 @@ func (m *MemoryToolProvider) Search(ctx context.Context, args struct {
 		b.WriteString(m.fallbackList(ctx, wsID, args.Scope, searchWeakIntro))
 	}
 	return b.String(), nil
+}
+
+// queryText is the words of a search. Words sent as a list are one query: dropping them would list the latest memories as if they were what was found.
+func queryText(sent any) string {
+	switch q := sent.(type) {
+	case string:
+		return q
+	case []any:
+		words := make([]string, 0, len(q))
+		for _, w := range q {
+			if word, ok := w.(string); ok {
+				words = append(words, word)
+			}
+		}
+		return strings.Join(words, " ")
+	}
+	return ""
 }
 
 // findMemories lists the latest memories when there is neither a query nor tags, and otherwise searches by scope.

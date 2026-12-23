@@ -60,7 +60,7 @@ func TestValidateToolArgs_ErrorShowsTheExpectedShape(t *testing.T) {
 		"required": []any{"tasks"},
 	}}}}
 	tc := proxy.ToolCall{Function: proxy.FunctionCall{Name: "delegate_task", Arguments: `{"agent":"web-researcher","task":"x"}`}}
-	err := validateToolArgs(tc, tools)
+	_, err := validateToolArgs(tc, tools)
 	if err == nil {
 		t.Fatal("expected an error for a call without tasks")
 	}

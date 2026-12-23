@@ -599,8 +599,8 @@ type sourceDraft struct {
 // key is typed by the owner in the form (ADR-0098). Nothing is read: the owner tests the draft before saving it.
 func (s *Stack) proposeSource(set settings, args json.RawMessage) stacksdk.ToolResult {
 	var b sourceBody
-	if err := json.Unmarshal(args, &b); err != nil {
-		return stacksdk.ToolResult{IsError: true, Text: "the arguments must be a source: a name, a base address and its reads"}
+	if err := stacksdk.DecodeArgs(args, &b); err != nil {
+		return refuse(argsRefused, err, "A source is a name, a base address (url) and its reads")
 	}
 	// A draft is the model's, and a prompt-injected answer could plant a certificate in it: the draft never carries one of its own. A change to a saved
 	// source keeps that source's certificate (WithDraft), and the owner trusts a new one only by pressing the button.

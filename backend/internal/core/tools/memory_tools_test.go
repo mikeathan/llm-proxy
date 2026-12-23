@@ -1316,3 +1316,11 @@ func TestMemorySearchTool_QueryWordsThatStemToAStopWordMatchNothing(t *testing.T
 		t.Errorf("a topical word beside \"one\" lost its match:\n%s", got)
 	}
 }
+
+func TestQueryText_WordsSentAsAListAreOneQuery(t *testing.T) {
+	for want, sent := range map[string]any{"rain sensor": []any{"rain", "sensor", 3.0}, "attic": "attic", "": map[string]any{}} {
+		if got := queryText(sent); got != want {
+			t.Errorf("queryText(%v) = %q, want %q", sent, got, want)
+		}
+	}
+}

@@ -690,3 +690,23 @@ func TestNetworkTools_ACredentialDoesNotFollowARedirectToAnotherHost(t *testing.
 		t.Errorf("a failed redirect = %v, want an error without the signed address", err)
 	}
 }
+
+// A refused page says what to do next; a model told only "401" asked the same server seven times under guessed addresses.
+func TestNetworkTools_FetchURL_ARefusedPageSaysWhatToDo(t *testing.T) {
+	code := 0
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "x", code) }))
+	defer proxy.Close()
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig {
+		return models.NetworkGuardrailsConfig{Enabled: true, AllowInternetAccess: true}
+	}, logging.NewNopLogger())
+	pu, _ := url.Parse(proxy.URL)
+	n.SetProxy(pu)
+	for status, want := range map[int]string{401: adviceSignIn, 403: adviceSignIn, 404: adviceNotFound, 500: "server returned unexpected status: 500"} {
+		code = status
+		_, err := n.FetchURL(context.Background(), "http://1.2.3.4/x")
+		var se *StatusError
+		if !errors.As(err, &se) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%d: %v", status, err)
+		}
+	}
+}

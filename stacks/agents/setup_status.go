@@ -172,12 +172,16 @@ func (s *Stack) checkSetup(ctx context.Context, t *toolsState, set settings, arg
 		Name  string `json:"name"`
 		Fresh bool   `json:"fresh"`
 	}
-	if len(args) > 0 && json.Unmarshal(args, &in) != nil {
-		return stacksdk.ToolResult{IsError: true, Text: "the arguments must be an object: kind and name, or nothing"}
+	if err := stacksdk.DecodeArgs(args, &in); err != nil {
+		return refuse(argsRefused, err, "Pass kind and name, or nothing")
 	}
-	items := s.setupItems(t, set)
-	if in.Kind == "" && in.Name == "" {
-		return stacksdk.ToolResult{Text: jsonText(map[string]any{"items": items, "next": "call again with kind and name to see one item"})}
+	items := append([]setupItem{}, s.setupItems(t, set)...)
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" {
+		return setupList(items, in.Kind)
+	}
+	if in.Kind == "" {
+		in.Kind = kindOfItem(items, in.Name)
 	}
 	var detail any
 	switch in.Kind {
@@ -188,7 +192,7 @@ func (s *Stack) checkSetup(ctx context.Context, t *toolsState, set settings, arg
 	case kindServer:
 		detail = serverDetail(t, set, in.Name)
 	default:
-		return stacksdk.ToolResult{IsError: true, Text: "kind is source, panel or server"}
+		return stacksdk.ToolResult{IsError: true, Text: msgSetupKinds}
 	}
 	if detail == nil {
 		return stacksdk.ToolResult{IsError: true, Text: fmt.Sprintf("no saved %s %q; the saved items are: %s", in.Kind, stacksdk.CleanText(in.Name, 40), namesOf(items, in.Kind))}
@@ -201,12 +205,45 @@ func jsonText(v any) string {
 	return string(b)
 }
 
+const msgSetupKinds = "kind is source, panel or server; call with nothing to list everything saved"
+
+// setupList answers a call that names no item: everything saved, or everything of the kind it names.
+func setupList(items []setupItem, kind string) stacksdk.ToolResult {
+	switch kind {
+	case "":
+	case kindSource, kindPanel, kindServer:
+		items = slices.DeleteFunc(items, func(it setupItem) bool { return it.Kind != kind })
+	default:
+		return stacksdk.ToolResult{IsError: true, Text: msgSetupKinds}
+	}
+	return stacksdk.ToolResult{Text: jsonText(map[string]any{"items": items, "next": "call again with kind and name to see one item"})}
+}
+
+// kindOfItem is the kind of the one saved item of that name, or "" when none or more than one has it.
+func kindOfItem(items []setupItem, name string) string {
+	kind := ""
+	for _, it := range items {
+		if it.Name != name {
+			continue
+		}
+		if kind != "" {
+			return ""
+		}
+		kind = it.Kind
+	}
+	return kind
+}
+
+// namesOf lists the saved names of a kind for a refusal. No names is said in words: an empty list read as a sentence cut short.
 func namesOf(items []setupItem, kind string) string {
 	var names []string
 	for _, it := range items {
 		if it.Kind == kind {
 			names = append(names, it.Name)
 		}
+	}
+	if len(names) == 0 {
+		return "there are none"
 	}
 	return strings.Join(names, ", ")
 }

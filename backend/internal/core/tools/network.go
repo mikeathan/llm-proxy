@@ -305,7 +305,7 @@ func (n *NetworkTools) FetchURL(ctx context.Context, targetURL string) (string, 
 	cfg := n.configProvider(ctx)
 	resp, err := n.Open(ctx, targetURL)
 	if err != nil {
-		return "", err
+		return "", withStatusAdvice(err)
 	}
 	defer resp.Body.Close()
 
@@ -325,6 +325,27 @@ func (n *NetworkTools) FetchURL(ctx context.Context, targetURL string) (string, 
 	out := fitHeadTail(shown, capChars)
 	n.reportCut(full, capChars, out)
 	return out, nil
+}
+
+// What a model can do about a refused page; without it, it asks the same server again under guessed addresses.
+const (
+	adviceSignIn   = "the address wants a sign-in, which fetch_url cannot give, so do not try it again; if one of your tools reads this service, use that tool, otherwise tell the owner"
+	adviceNotFound = "nothing is at this address; do not guess another one: use a link you were given or have read"
+)
+
+// withStatusAdvice adds what to do next to a page the server refused.
+func withStatusAdvice(err error) error {
+	var status *StatusError
+	if !errors.As(err, &status) {
+		return err
+	}
+	switch status.Code {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return fmt.Errorf("%w: %s", err, adviceSignIn)
+	case http.StatusNotFound, http.StatusGone:
+		return fmt.Errorf("%w: %s", err, adviceNotFound)
+	}
+	return err
 }
 
 // reportCut logs a fetch whose page exceeded the cap, in the format of the agent's own "tool result cut" line: what the

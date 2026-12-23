@@ -1135,11 +1135,11 @@ func TestToolPolicy_FailureStreakSuppressesTools(t *testing.T) {
 	history := []proxy.Message{}
 	var mu sync.Mutex
 	var lastErr error
-	for i := 0; i < toolFailureStreakLimit; i++ {
-		_, lastErr = agent.executeSingleToolStep(context.Background(), policyToolCall("test_tool"), &history, &mu)
+	for i := 0; i < runFailureStreakLimit; i++ {
+		_, lastErr = agent.executeSingleToolStep(context.Background(), policyToolCall([]string{"test_tool", "second_tool"}[i%2]), &history, &mu)
 	}
 	if !errors.Is(lastErr, errToolFailureLimit) {
-		t.Fatalf("expected errToolFailureLimit after %d failures, got %v", toolFailureStreakLimit, lastErr)
+		t.Fatalf("expected errToolFailureLimit after %d failures, got %v", runFailureStreakLimit, lastErr)
 	}
 	if !agent.toolFailure.suppressed {
 		t.Error("expected suppression once the failure bound trips")

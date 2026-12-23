@@ -10,6 +10,8 @@ import (
 var (
 	jsonMarshaler = reflect.TypeFor[json.Marshaler]()
 	textMarshaler = reflect.TypeFor[encoding.TextMarshaler]()
+	// textUnmarshaler marks a type that reads itself from text (args.go).
+	textUnmarshaler = reflect.TypeFor[encoding.TextUnmarshaler]()
 )
 
 // CheckPlainData reports why t cannot cross a port: it holds a function, a channel, an interface, an unsafe pointer, a pointer, or a

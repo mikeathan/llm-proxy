@@ -664,7 +664,7 @@ func (t *TerminalTools) executeShell(ctx context.Context, command string, cfg mo
 	output := t.truncateOutput(scrubOutput(buf.String(), internalBlockedPaths), cfg.MaxOutputSize)
 	if execErr != nil {
 		logging.Debug("executeShell: error", "output_len", len(output), "error", execErr.Error())
-		return output, fmt.Errorf("shell execution failed: %w", execErr)
+		return withFailure(output, execErr), fmt.Errorf("shell execution failed: %w", execErr)
 	}
 	if output == "" {
 		logging.Debug("executeShell: success, no output")
@@ -672,6 +672,15 @@ func (t *TerminalTools) executeShell(ctx context.Context, command string, cfg mo
 	}
 	logging.Debug("executeShell: success", "output_len", len(output))
 	return output, nil
+}
+
+// withFailure adds how a command failed to what it printed. The model is given the output in place of the error when there is any, and the output alone
+// (a partial listing, a build log) can read as success.
+func withFailure(output string, err error) string {
+	if strings.TrimSpace(output) == "" {
+		return output
+	}
+	return strings.TrimRight(output, "\n") + "\n[the command failed: " + err.Error() + "]"
 }
 
 // newCommand creates an exec.Cmd via the shared process.AgentCommand helper
@@ -720,10 +729,11 @@ func (t *TerminalTools) executeLocal(ctx context.Context, shellName, command, cw
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			logging.Debug("executeLocal: timed out", "output_len", len(result))
-			return result, fmt.Errorf("command timed out after %ds", cfg.TimeoutSeconds)
+			timedOut := fmt.Errorf("command timed out after %ds", cfg.TimeoutSeconds)
+			return withFailure(result, timedOut), timedOut
 		}
 		logging.Debug("executeLocal: error", "output_len", len(result), "error", err.Error())
-		return result, fmt.Errorf("execution failed: %w", err)
+		return withFailure(result, err), fmt.Errorf("execution failed: %w", err)
 	}
 
 	if result == "" {

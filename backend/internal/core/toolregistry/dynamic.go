@@ -12,6 +12,7 @@ import (
 	"llm-proxy-stacks/sdk"
 
 	"llm-proxy/internal/core/assistant/guardrails"
+	"llm-proxy/internal/core/capabilities"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
@@ -127,6 +128,43 @@ func convertDynamic(t stacksdk.DynamicTool, seen map[string]bool) (proxy.Tool, s
 		Name: t.Name, Description: stacksdk.CleanText(t.Description, stacksdk.MaxDynamicToolDescription), Parameters: schema,
 	}}, ""
 }
+
+// Why a stack's tool cannot go into an automation, with what the owner can do about it.
+const (
+	fixAsksFirst = "Its server asks before each call and an automation has nobody to ask: the owner sets the server to Allow under Agents, Tools."
+	fixChatOnly  = "It drafts or checks a setup for the owner, so it works only in their chat."
+)
+
+// UnattendedOffers lists the stack's tools as an automation has them: the owner's sources and MCP servers set to Allow are on, the rest say why not. A draft
+// that names one is checked against it; without them every setup over the owner's own services was refused as an unknown tool.
+func (s *StackTools) UnattendedOffers(ctx context.Context) []capabilities.Offer {
+	offered, err := s.offered(ctx)
+	if err != nil {
+		logging.Warn("the tools of a stack could not be listed for a draft", "error", err)
+		return nil
+	}
+	offers := make([]capabilities.Offer, 0, len(offered))
+	for _, t := range offered {
+		if !stacksdk.ValidDynamicToolName(t.Name) || isBuiltin(t.Name) {
+			continue
+		}
+		o := capabilities.Offer{Name: t.Name, Description: outsideToolSummary, Available: true}
+		switch {
+		case strings.HasPrefix(t.Name, draftToolPrefix) || t.Name == checkSetupTool:
+			o.Available, o.Fix = false, fixChatOnly
+		case t.Ask:
+			o.Available, o.Fix = false, fixAsksFirst
+		}
+		offers = append(offers, o)
+	}
+	return offers
+}
+
+// The names of a stack's tools that serve only the owner's own chat.
+const (
+	draftToolPrefix = "propose_"
+	checkSetupTool  = "check_setup"
+)
 
 func isBuiltin(name string) bool {
 	_, ok := models.SpecOf(name)

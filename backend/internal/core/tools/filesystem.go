@@ -227,8 +227,11 @@ func (f *FileSystemTools) ListDirectory(ctx context.Context, path string) (any, 
 	}
 
 	entries, err := os.ReadDir(absPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("there is no folder %q: a path is relative to the workspace root, which is \".\"; list \".\" to see what is there", path)
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to list %q: %w", path, err)
 	}
 	names := make([]string, 0)
 	for _, entry := range entries {

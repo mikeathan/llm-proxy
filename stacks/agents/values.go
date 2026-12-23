@@ -432,16 +432,31 @@ func (s *Stack) checkWatch(set settings, w valuewatch.Watch) error {
 	}
 	src, found := sourceNamed(set, w.Source)
 	if !found {
-		return fmt.Errorf("no source called %q is saved", w.Source)
+		return fmt.Errorf("no source called %q is saved%s", w.Source, among(set.Sources, func(s sources.Source) string { return s.Name }))
 	}
 	rd, found := src.ReadNamed(w.Read)
 	if !found {
-		return fmt.Errorf("the source has no read called %q", w.Read)
+		return fmt.Errorf("the source has no read called %q%s", w.Read, among(src.Reads, func(r sources.Read) string { return r.Name }))
 	}
 	if _, found := fieldByPath(src, rd.Name, w.Field); !found {
-		return fmt.Errorf("the read %q picks no value at %q", w.Read, w.Field)
+		return fmt.Errorf("the read %q picks no value at %q%s", w.Read, w.Field, among(rd.Fields, func(f sources.Field) string { return f.Path }))
 	}
 	return nil
+}
+
+// maxAmong bounds the names a refusal lists.
+const maxAmong = 400
+
+// among ends a refusal of a wrong name with the ones there are, so the call can be corrected.
+func among[T any](have []T, name func(T) string) string {
+	if len(have) == 0 {
+		return "; there are none"
+	}
+	names := make([]string, len(have))
+	for i, h := range have {
+		names[i] = name(h)
+	}
+	return "; there are: " + stacksdk.CleanText(strings.Join(names, ", "), maxAmong)
 }
 
 // checkCoreWatch checks a watch on a core read: only the machine read can be watched, the host must offer it, and the field must be a number of its answer.

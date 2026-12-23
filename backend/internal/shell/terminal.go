@@ -415,7 +415,7 @@ func (s *ShellSession) Execute(ctx context.Context, cmd []string) (io.ReadCloser
 
 	outReader := io.NopCloser(strings.NewReader(output))
 	if err != nil {
-		return outReader, nil, fmt.Errorf("shell execution failed: %w", err)
+		return outReader, nil, err // the terminal tool says what failed; saying it here too doubled the words the model reads
 	}
 	return outReader, nil, nil
 }

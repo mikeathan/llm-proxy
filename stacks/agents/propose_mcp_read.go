@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"llm-proxy-stacks/agents/mcpclient"
 	"llm-proxy-stacks/agents/sources"
@@ -68,8 +69,8 @@ type mcpReadCard struct {
 // correct the call. The call is the one the owner's step-up save would approve, and one a chat may already make on an Allow server.
 func (s *Stack) proposeMCPRead(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d mcpReadDraft
-	if err := json.Unmarshal(args, &d); err != nil {
-		return refuse("the arguments must be the server, the read's name, the tool and its args as one object")
+	if err := stacksdk.DecodeArgs(args, &d); err != nil {
+		return refuse(argsRefused, err, "A read is the server, the read's name, the tool and its args as one object")
 	}
 	if t == nil || t.pool == nil {
 		return refuse("MCP servers are not available now")
@@ -104,6 +105,21 @@ func (s *Stack) proposeMCPRead(ctx context.Context, t *toolsState, set settings,
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: MCPReadCardKind, Data: data}}
 }
 
+// noSuchServer is the refusal of a server that is not listed, with the ones that are: a name alone cannot be corrected.
+func noSuchServer(set settings, server string) string {
+	if set.MCPOff || len(set.MCPServers) == 0 {
+		return "no MCP server is on, so there is nothing to call: the owner adds one under Agents, Tools"
+	}
+	names := make([]string, 0, len(set.MCPServers))
+	for _, sv := range set.MCPServers {
+		names = append(names, sv.Name)
+	}
+	return fmt.Sprintf("no MCP server named %q is listed; the listed servers are: %s", stacksdk.CleanText(server, 40), stacksdk.CleanText(strings.Join(names, ", "), maxServerNames))
+}
+
+// maxServerNames bounds the server names a refusal lists.
+const maxServerNames = 400
+
 // readTarget finds the server a read may be fixed on and the server as it would be with the read added, or the refusal.
 func readTarget(set settings, server string, rd mcpclient.SavedRead) (mcpclient.Server, *stacksdk.ToolResult) {
 	fail := func(format string, a ...any) (mcpclient.Server, *stacksdk.ToolResult) {
@@ -112,7 +128,7 @@ func readTarget(set settings, server string, rd mcpclient.SavedRead) (mcpclient.
 	}
 	i := slices.IndexFunc(set.MCPServers, func(sv mcpclient.Server) bool { return sv.Name == server })
 	if set.MCPOff || i < 0 {
-		return fail("no MCP server named %q is listed", stacksdk.CleanText(server, 40))
+		return fail("%s", noSuchServer(set, server))
 	}
 	sv := set.MCPServers[i].Normalize()
 	if !sv.Enabled || sv.Trust != mcpclient.TrustAllow {

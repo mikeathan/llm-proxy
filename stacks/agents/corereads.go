@@ -104,9 +104,9 @@ func (s *Stack) readCore(ctx context.Context, t *toolsState, name string, args j
 	if name != coreWeatherTool || t.host.Weather == nil {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the tool is not offered now: its server or source is off or gone")
 	}
-	hours, ok := weatherHours(args)
-	if !ok {
-		return stacksdk.ToolResult{IsError: true, Text: "the arguments must be an object, optionally with hours"}, nil
+	hours, err := weatherHours(args)
+	if err != nil {
+		return refuse(argsRefused, err, "Pass hours, or nothing"), nil
 	}
 	view, err := t.host.Weather.NextHours(ctx, hours)
 	if err != nil {
@@ -163,18 +163,18 @@ func readMachine(ctx context.Context, m stacksdk.Machine) stacksdk.ToolResult {
 // msgWeatherUnread is the fixed sentence for a weather read that failed for any reason but "not set up".
 const msgWeatherUnread = "weather could not be read"
 
-// weatherHours is the hours a read asks for: none, zero, negative or past the port's bound is the whole bound. ok is false for arguments that are not an object.
-func weatherHours(args json.RawMessage) (hours int, ok bool) {
+// weatherHours is the hours a read asks for: none, zero, negative or past the port's bound is the whole bound. The error names an argument that cannot be read.
+func weatherHours(args json.RawMessage) (int, error) {
 	var in struct {
 		Hours int `json:"hours"`
 	}
-	if len(args) > 0 && json.Unmarshal(args, &in) != nil {
-		return 0, false
+	if err := stacksdk.DecodeArgs(args, &in); err != nil {
+		return 0, err
 	}
 	if in.Hours <= 0 || in.Hours > stacksdk.MaxWeatherHours {
-		return stacksdk.MaxWeatherHours, true
+		return stacksdk.MaxWeatherHours, nil
 	}
-	return in.Hours, true
+	return in.Hours, nil
 }
 
 // weatherFailure is the port's own fixed sentence for an unavailable service ("not set up" included), and a fixed one for anything else.
