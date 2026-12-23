@@ -35,9 +35,11 @@ printf 'MODEL_DIR_PATH=%s\nMODEL_DIR_ACCESS=write\n' "$models" | sudo tee -a /et
 sudo ./setup.sh access --unattended || bad 'access'
 can_write() { # the service's own view of the folder: its unit's sandbox and its account
   systemctl show -p ReadWritePaths --value llm-proxy.service | grep -qF "$models" || bad "$1: the unit does not allow the folder"
-  sudo -u llm-proxy test -w "$models" || bad "$1: the service account may not write to the folder"
+  # A real file, because some versions of test(1) do not know about ACLs.
+  sudo -u llm-proxy sh -c ': > "$1/probe" && rm "$1/probe"' _ "$models" || bad "$1: the service account may not write to the folder"
 }
 can_write 'access'
+! getfacl -cp /tmp 2>/dev/null | grep -q '^user:llm-proxy:' || bad 'access: a shared folder lost rights for the service'
 
 echo "== update to a version that works"
 build v0.0.2-test

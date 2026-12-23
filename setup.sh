@@ -629,7 +629,9 @@ grant_read_access() { # $1 = service user, $2 = path
   local parent
   parent="$(dirname "$(realpath "$path")")"
   while [[ "$parent" != "/" ]]; do
-    if setfacl -m "u:${user}:x" "$parent" 2>/dev/null; then
+    # Only where it cannot pass yet: an entry of its own replaces what everyone may do there, so on a shared folder such as
+    # /tmp it would take rights away.
+    if ! runuser -u "$user" -- ls -d "$parent/." >/dev/null 2>&1 && setfacl -m "u:${user}:x" "$parent" 2>/dev/null; then
       info "  traverse granted on $parent"
     fi
     parent="$(dirname "$parent")"
