@@ -70,7 +70,7 @@ const CHOICE = "inline-flex h-9 items-center justify-center gap-1 rounded-[var(-
         <SegmentedControl :model-value="spacing" :options="spacingOptions" :label="SPACING_LABEL" variant="compact" data-test="spacing" @update:model-value="setSpacing" />
       </div>
       <span class="flex flex-wrap items-center gap-2 md:ml-auto">
-        <BaseButton v-if="cards" variant="secondary" size="sm" icon="plus" :aria-expanded="open" aria-controls="card-catalogue" class-name="max-sm:!h-11" data-test="add-card" @click="open = !open">{{ ADD_CARD_LABEL }}</BaseButton>
+        <BaseButton v-if="cards" variant="secondary" size="sm" icon="plus" :aria-expanded="open" aria-controls="card-catalogue" data-test="add-card" @click="open = !open">{{ ADD_CARD_LABEL }}</BaseButton>
         <DashboardAddBoard :offered="offered" :at-limit="atLimit" @add="emit('add-board', $event)" @reset-all="emit('reset-all')" />
       </span>
     </div>

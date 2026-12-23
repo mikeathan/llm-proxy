@@ -22,6 +22,8 @@ import StopRunningModelButton from "../models/StopRunningModelButton.vue"
 // reads it, so the strip costs a few text nodes per poll. Below `md` only the
 // throughput stays in the strip; the panel becomes a bottom sheet.
 
+defineProps<{ /** Only the throughput, below 1600 px: a workspace page has its links beside it. */ compact?: boolean }>()
+
 const NO_VALUE = "Not reported"
 const LEVEL_CLASS: Record<LoadLevel, string> = {
   ok: "text-secondary",
@@ -72,22 +74,22 @@ const running = computed(() => {
       :aria-expanded="open"
       aria-controls="host-stats-panel"
       aria-label="System stats — show details"
-      class="flex h-[30px] items-center gap-3 whitespace-nowrap rounded-[var(--radius-md)] border border-hairline bg-surface-raised px-2.5 font-mono text-[length:var(--text-small)] transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
+      class="relative flex h-[30px] max-sm:before:absolute max-sm:before:-inset-2 items-center gap-3 whitespace-nowrap rounded-[var(--radius-md)] border border-hairline bg-surface-raised px-2.5 font-mono text-[length:var(--text-small)] transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
       @click="open = !open"
     >
-      <span data-figure="cpu" :data-level="loadLevel(host.cpuPercent)" class="flex items-baseline gap-1.5 max-md:hidden">
+      <span data-figure="cpu" :data-level="loadLevel(host.cpuPercent)" :class="['flex items-baseline gap-1.5 max-md:hidden', { 'max-[1600px]:hidden': compact }]">
         <MicroLabel>CPU</MicroLabel>
         <span :class="['tabular-nums', LEVEL_CLASS[loadLevel(host.cpuPercent)]]">{{ formatPercent(host.cpuPercent) }}</span>
       </span>
-      <span data-figure="mem" :data-level="loadLevel(host.memory.percent, MEMORY_THRESHOLDS)" class="flex items-baseline gap-1.5 max-md:hidden">
+      <span data-figure="mem" :data-level="loadLevel(host.memory.percent, MEMORY_THRESHOLDS)" :class="['flex items-baseline gap-1.5 max-md:hidden', { 'max-[1600px]:hidden': compact }]">
         <MicroLabel>MEM</MicroLabel>
         <span :class="['tabular-nums', LEVEL_CLASS[loadLevel(host.memory.percent, MEMORY_THRESHOLDS)]]">{{ host.memory.percent }}%</span>
       </span>
-      <span v-if="host.gpu" data-figure="gpu" :data-level="loadLevel(host.gpu.corePercent)" class="flex items-baseline gap-1.5 max-md:hidden">
+      <span v-if="host.gpu" data-figure="gpu" :data-level="loadLevel(host.gpu.corePercent)" :class="['flex items-baseline gap-1.5 max-md:hidden', { 'max-[1600px]:hidden': compact }]">
         <MicroLabel>GPU</MicroLabel>
         <span :class="['tabular-nums', LEVEL_CLASS[loadLevel(host.gpu.corePercent)]]">{{ formatPercent(host.gpu.corePercent) }}</span>
       </span>
-      <span data-figure="tps" class="flex items-baseline gap-1 md:border-l md:border-hairline md:pl-3">
+      <span data-figure="tps" :class="['flex items-baseline gap-1', compact ? 'min-[1600px]:border-l min-[1600px]:border-hairline min-[1600px]:pl-3' : 'md:border-l md:border-hairline md:pl-3']">
         <span class="tabular-nums text-primary">{{ formatTokenRate(host.tokensPerSecond) }}</span>
         <MicroLabel>t/s</MicroLabel>
       </span>

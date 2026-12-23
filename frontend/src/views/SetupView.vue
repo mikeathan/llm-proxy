@@ -47,12 +47,12 @@ async function submit() {
     <form class="flex flex-col gap-3" novalidate @submit.prevent="submit">
       <FormField label="Setup code">
         <template #default="{ id, describedBy }">
-          <input :id="id" v-model="code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" :aria-describedby="describedBy" class="min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 py-2 font-mono uppercase text-primary focus-visible:outline-none focus-visible:ring-2" />
+          <input :id="id" v-model="code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" :aria-describedby="describedBy" class="min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 py-2 max-sm:min-h-11 font-mono uppercase text-primary focus-visible:outline-none focus-visible:ring-2" />
         </template>
       </FormField>
       <PassphraseInput v-model="passphrase" label="New passphrase" autocomplete="new-password" :hint="`${MIN_LENGTH} characters or more. A few words is fine.`" :error="tooShort ? `Use at least ${MIN_LENGTH} characters.` : ''" />
       <PassphraseInput v-model="repeat" label="Repeat it" autocomplete="new-password" :error="mismatch ? 'The two do not match.' : error" />
-      <BaseButton type="submit" :loading="busy" :disabled="!ready" class-name="max-sm:!h-11">Set up sign-in</BaseButton>
+      <BaseButton type="submit" :loading="busy" :disabled="!ready">Set up sign-in</BaseButton>
     </form>
   </AuthCard>
 </template>

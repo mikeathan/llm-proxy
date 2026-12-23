@@ -325,7 +325,7 @@ const COLUMNS: DataTableColumn<string>[] = [
     </Callout>
 
     <Callout v-if="unconfined && emailInPlay" tone="warning" title="Agents are not confined from this computer's files">
-      While file confinement is off, an agent command could read the stored password's key. Use a send-only key or app password, and turn confinement on in Settings → Security.
+      While file confinement is off, an agent command could read the stored password's key. Use a send-only key or app password, and turn confinement on in Settings → Safety → Sandboxing.
     </Callout>
     <Callout v-if="testFailure" tone="error" :title="`Test email to ${testFailure.name} failed`">{{ testFailure.message }}</Callout>
 
@@ -342,6 +342,20 @@ const COLUMNS: DataTableColumn<string>[] = [
         empty-title="No connectors"
         empty-body="Add a Telegram or email connector so the agent can send notifications and reports."
       >
+        <template #mobile-row="{ row }">
+          <div class="flex min-w-0 flex-col gap-1 text-left" data-test="connector-row">
+            <div class="flex min-w-0 items-center justify-between gap-3">
+              <span class="min-w-0 truncate font-mono text-primary">{{ row }}</span>
+              <span class="flex min-h-11 flex-none items-center"><BaseToggle :model-value="!!connectors[row]?.enabled" :label="`Enable ${row}`" hide-label @update:model-value="setEnabled(row, $event)" /></span>
+            </div>
+            <span class="truncate text-[length:var(--text-small)] text-muted"><span class="capitalize">{{ connectors[row]?.type }}</span> · {{ connectors[row]?.settings?.chat_id || connectors[row]?.settings?.to || "—" }}</span>
+            <span class="-ml-2 flex flex-wrap items-center gap-1">
+              <BaseButton v-if="connectors[row]?.type === TYPE_EMAIL" variant="ghost" size="sm" :disabled="dirty || testing === row" @click="sendTest(row)">Send test email</BaseButton>
+              <BaseButton variant="ghost" size="sm" icon="edit" icon-only :label="`Edit ${row}`" @click="editConnector(row)" />
+              <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`Remove ${row}`" @click="removeConnector(row)" />
+            </span>
+          </div>
+        </template>
         <template #cell-name="{ row }"><span class="font-mono text-primary">{{ row }}</span></template>
         <template #cell-type="{ row }"><span class="capitalize">{{ connectors[row]?.type }}</span></template>
         <template #cell-target="{ row }">

@@ -37,7 +37,7 @@ describe('WorkspaceList', () => {
 
   it('links every workspace and marks external access', async () => {
     const w = await mountList()
-    expect(w.findAll('tbody a').map((a) => [a.text(), a.attributes('href')])).toEqual([['demo', '/workspaces/demo'], ['lab', '/workspaces/lab']])
+    expect(w.findAll('td[data-label="Workspace"] a').map((a) => [a.text(), a.attributes('href')])).toEqual([['demo', '/workspaces/demo'], ['lab', '/workspaces/lab']])
     expect(w.findAll('tbody tr')[1]!.text()).toContain('External access')
   })
 

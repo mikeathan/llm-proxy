@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 import type { HelperStatus } from '../../../types/netaudit'
 import type { HostSettings } from '../../../types/admin'
 
@@ -25,7 +25,7 @@ const host = (actions?: string[]): HostSettings => ({
 } as HostSettings)
 
 async function mountCard() {
-  const w = mount(HelperCard)
+  const w = mount(HelperCard, { global: { stubs: { RouterLink: RouterLinkStub } } })
   await flushPromises()
   return w
 }
@@ -125,7 +125,7 @@ describe('HelperCard', () => {
     net.helper.mockResolvedValue(status({ declared_ranges: ['192.168.50.0/24', '10.0.0.0/8'] }))
     let w = await mountCard()
     expect(w.get('[data-test="helper-held"]').text()).toBe('192.168.50.0/24, 10.0.0.0/8')
-    expect(w.get('[data-test="helper-ranges-note"]').text()).toContain('a change there applies at once')
+    expect(w.get('[data-test="helper-ranges-note"]').text()).toContain('applies at once')
     expect(w.find('[data-test="helper-command"]').exists()).toBe(false)
 
     net.helper.mockResolvedValue(status({ declared_ranges: [] }))

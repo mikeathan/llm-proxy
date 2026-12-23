@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { expectNoSidewaysScroll, lookAt, mockAdminApi, setNetauditView } from './support/adminApi'
+import { expectFingerSized, expectNoSidewaysScroll, lookAt, mockAdminApi, setNetauditView } from './support/adminApi'
 
 // Dashboard → Network board → What happened lately: one timeline. At both widths and in Simple and Advanced nothing may scroll sideways, every control is
 // a touch target on a phone, a long unbroken name wraps and does not widen the page, and the quiet and failed states say
@@ -40,7 +40,7 @@ for (const view of ['simple', 'advanced'] as const) {
     else await expect(card.getByText('aa:bb:cc:00:00:09')).toHaveCount(0)
     if (testInfo.project.name === 'mobile') {
       for (const target of [card.getByRole('radio').first(), card.getByRole('button', { name: 'Refresh' })]) {
-        expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+        await expectFingerSized(target)
       }
     }
     await lookAt(card, testInfo, `activity-busy-${view}`)
@@ -163,7 +163,7 @@ for (const view of ['simple', 'advanced'] as const) {
     await expectNoSidewaysScroll(page)
     const chip = card.getByRole('radio', { name: 'Router' })
     await expect(chip).toBeVisible()
-    if (testInfo.project.name === 'mobile') expect((await chip.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    if (testInfo.project.name === 'mobile') await expectFingerSized(chip)
     await lookAt(card, testInfo, `timeline-router-${view}`)
     await chip.click()
     await expect(card.locator('li')).toHaveCount(2)

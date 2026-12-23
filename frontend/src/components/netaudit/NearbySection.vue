@@ -64,7 +64,7 @@ onMounted(load)
   <Panel :title="NEARBY_TITLE">
     <div class="flex flex-col gap-3" data-test="nearby">
       <ErrorState v-if="error && !state" :title="NEARBY_READ_FAILED_TITLE" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!state" label="Reading what devices said" />
 
@@ -76,7 +76,7 @@ onMounted(load)
       <template v-else>
         <Callout v-if="pinned?.problem" tone="error" :title="pinned.problem.title" data-test="nearby-pinned">
           {{ pinned.problem.text }}
-          <template #actions><BaseButton variant="secondary" class-name="max-sm:!h-11" data-test="nearby-pinned-fix" @click="selected = pinned.ip">Show the device</BaseButton></template>
+          <template #actions><BaseButton variant="secondary" data-test="nearby-pinned-fix" @click="selected = pinned.ip">Show the device</BaseButton></template>
         </Callout>
 
         <div class="flex flex-wrap items-start justify-between gap-2">
@@ -84,7 +84,7 @@ onMounted(load)
             <p class="m-0 text-secondary" data-test="nearby-summary">{{ nearbySummary(state) }}</p>
             <p v-if="nearbyNote(state)" class="m-0 text-[length:var(--text-small)] text-muted">{{ nearbyNote(state) }}</p>
           </div>
-          <BaseButton variant="primary" icon="refresh" class-name="max-sm:!h-11 max-sm:w-full" :disabled="busyLooking" data-test="nearby-check" @click="check">{{ busyLooking ? NEARBY_CHECKING : NEARBY_CHECK_NOW }}</BaseButton>
+          <BaseButton variant="primary" icon="refresh" class-name="max-sm:w-full" :disabled="busyLooking" data-test="nearby-check" @click="check">{{ busyLooking ? NEARBY_CHECKING : NEARBY_CHECK_NOW }}</BaseButton>
         </div>
         <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ error }}</p>
 
@@ -124,7 +124,7 @@ onMounted(load)
               </table>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <BaseButton variant="ghost" size="sm" icon="copy" class-name="max-sm:!h-11" data-test="nearby-copy" @click="copy">{{ NEARBY_COPY }}</BaseButton>
+              <BaseButton variant="ghost" size="sm" icon="copy" data-test="nearby-copy" @click="copy">{{ NEARBY_COPY }}</BaseButton>
               <span role="status" class="text-[length:var(--text-small)] text-muted">{{ copied || NEARBY_COPY_HINT }}</span>
             </div>
           </div>
@@ -148,7 +148,7 @@ onMounted(load)
                 </ul>
               </section>
               <div v-if="advanced" class="flex flex-wrap items-center gap-2">
-                <BaseButton variant="ghost" size="sm" icon="copy" class-name="max-sm:!h-11" data-test="nearby-copy" @click="copy">{{ NEARBY_COPY }}</BaseButton>
+                <BaseButton variant="ghost" size="sm" icon="copy" data-test="nearby-copy" @click="copy">{{ NEARBY_COPY }}</BaseButton>
                 <span role="status" class="text-[length:var(--text-small)] text-muted">{{ copied || NEARBY_COPY_HINT }}</span>
               </div>
             </div>
@@ -163,7 +163,7 @@ onMounted(load)
     <div v-if="current && (!advanced || onPhone)" class="fixed inset-0 z-40 flex items-end bg-scrim/50 lg:hidden" data-test="nearby-sheet" @click.self="selected = null">
       <div role="dialog" aria-modal="true" @keydown.tab="trapTab" :aria-label="nearbyName(current)" class="flex max-h-[85vh] w-full flex-col gap-3 overflow-y-auto border-t border-strong bg-surface p-4">
         <NearbyDeviceDetail :device="current" :advanced="advanced" />
-        <BaseButton variant="secondary" class-name="max-sm:!h-11" data-test="nearby-close" @click="selected = null">{{ NEARBY_CLOSE_DETAIL }}</BaseButton>
+        <BaseButton variant="secondary" data-test="nearby-close" @click="selected = null">{{ NEARBY_CLOSE_DETAIL }}</BaseButton>
       </div>
     </div>
   </Panel>

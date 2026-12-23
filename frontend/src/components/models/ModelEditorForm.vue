@@ -261,7 +261,8 @@ const submit = () => {
       :loop-strategy-options="loopStrategyOptions"
     />
 
-    <div class="sticky bottom-0 mt-auto flex flex-wrap items-center gap-2 border-t border-hairline bg-canvas py-3">
+    <!-- The drawer scrolls with 16 px of padding: the bar reaches over it, so no field shows underneath. -->
+    <div class="sticky z-[2] -bottom-4 -mb-4 mt-auto flex flex-wrap items-center gap-2 border-t border-hairline bg-canvas py-3">
       <Callout v-if="saveError" role="alert" tone="error" title="The model was not saved" class="basis-full break-words" data-test="save-error">{{ saveError }}</Callout>
       <BaseButton v-if="!isAddingNew" variant="ghost" icon="trash" @click="remove">Remove</BaseButton>
       <span class="flex-1"></span>

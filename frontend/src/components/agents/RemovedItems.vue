@@ -48,8 +48,8 @@ watch(refresh.tick, () => void store.load())
           <span class="min-w-0 max-w-full flex-1 truncate text-secondary" :title="c.name">{{ c.name }}</span>
           <span class="flex-none text-[length:var(--text-micro)] text-faint" :title="exact(c.at)" data-test="removed-when">{{ ago(c.at) }}</span>
         </span>
-        <BaseButton variant="ghost" size="sm" class-name="flex-none max-sm:!h-11" data-test="removed-restore" @click="undo.revert(c)">{{ REMOVED_RESTORE }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`${REMOVED_DELETE}: ${c.name}`" class-name="flex-none max-sm:!h-11 max-sm:!w-11" data-test="removed-delete" @click="deleteForGood(c)" />
+        <BaseButton variant="ghost" size="sm" class-name="flex-none" data-test="removed-restore" @click="undo.revert(c)">{{ REMOVED_RESTORE }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`${REMOVED_DELETE}: ${c.name}`" class-name="flex-none" data-test="removed-delete" @click="deleteForGood(c)" />
       </li>
     </ul>
     <BaseButton v-if="removed.length > REMOVED_SHOWN" variant="ghost" size="sm" class-name="mt-1" data-test="removed-show-all" @click="all = !all">

@@ -50,7 +50,7 @@ const remove = (i: number) => emit("save", reads.value.filter((_, j) => j !== i)
   <section class="flex flex-col gap-2" :aria-label="MCP_READS_TITLE + ' (' + server.name + ')'" data-test="mcp-reads">
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-[length:var(--text-small)] font-medium text-secondary">{{ MCP_READS_TITLE }}</span>
-      <BaseButton v-if="allowed && open === null" variant="ghost" size="sm" icon="plus" class-name="max-sm:!h-11" :disabled="busy || !server.tools.length" data-test="mcp-read-add" @click="openNew">{{ MCP_READ_ADD }}</BaseButton>
+      <BaseButton v-if="allowed && open === null" variant="ghost" size="sm" icon="plus" :disabled="busy || !server.tools.length" data-test="mcp-read-add" @click="openNew">{{ MCP_READ_ADD }}</BaseButton>
     </div>
     <p class="m-0 text-[length:var(--text-small)] text-faint" data-test="mcp-reads-hint">{{ allowed ? MCP_READS_HINT : MCP_READS_NEED_ALLOW }}</p>
 
@@ -60,8 +60,8 @@ const remove = (i: number) => emit("save", reads.value.filter((_, j) => j !== i)
         <span class="font-mono text-[length:var(--text-micro)] text-faint">{{ r.tool }}</span>
         <span v-if="r.about" class="min-w-0 flex-1 truncate text-[length:var(--text-small)] text-muted">{{ r.about }}</span>
         <span class="ml-auto flex gap-1">
-          <BaseButton variant="ghost" size="sm" icon="edit" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="'Edit read ' + r.name" :disabled="busy || !allowed" @click="openEdit(i)" />
-          <BaseButton variant="ghost" size="sm" icon="trash" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="MCP_READ_REMOVE + ' ' + r.name" :disabled="busy" data-test="mcp-read-remove" @click="remove(i)" />
+          <BaseButton variant="ghost" size="sm" icon="edit" icon-only :label="'Edit read ' + r.name" :disabled="busy || !allowed" @click="openEdit(i)" />
+          <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="MCP_READ_REMOVE + ' ' + r.name" :disabled="busy" data-test="mcp-read-remove" @click="remove(i)" />
         </span>
       </li>
     </ul>

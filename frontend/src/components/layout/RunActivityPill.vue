@@ -149,7 +149,7 @@ const dismiss = (entry: QueuedRun) => runQueueAction(entry.key, AssistantService
       :aria-expanded="open"
       aria-controls="run-activity-panel"
       :class="[
-        'flex h-[30px] items-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] border px-2.5 font-mono text-[length:var(--text-small)] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2',
+        'relative flex h-[30px] items-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] border px-2.5 font-mono text-[length:var(--text-small)] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 max-sm:before:absolute max-sm:before:-inset-2',
         PILL_CLASS[state],
       ]"
       @click="open = !open"

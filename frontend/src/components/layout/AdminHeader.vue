@@ -63,7 +63,8 @@ onUnmounted(() => {
     <div v-if="!mobile" ref="sectionsPlace" :class="sectionsOccupied ? 'min-w-0 flex-1' : 'hidden'" />
     <span v-if="mobile" class="flex-1" aria-hidden="true" />
 
-    <HostStats />
+    <!-- Next to a workspace's links there is no room for every figure below 1600 px: the panel still has them all. -->
+    <HostStats :compact="sectionsOccupied" />
     <!-- Shell-owned controls, e.g. the run-notification bell (App.vue). -->
     <slot name="actions" />
     <RunActivityPill />

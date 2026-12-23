@@ -40,7 +40,7 @@ const toggle = (h: AnswerHit) => (props.picked.includes(h.path) ? emit("unpick",
         <li v-for="h in hits" :key="h.path">
           <button
             type="button" :aria-pressed="picked.includes(h.path)" :aria-label="picked.includes(h.path) ? `Unpick ${h.path}` : `Pick ${h.path}`"
-            :class="['flex w-full min-h-8 items-baseline gap-2 rounded-[var(--radius-sm)] px-1 text-left hover:bg-surface-active focus-visible:outline-none focus-visible:ring-2', picked.includes(h.path) ? 'bg-surface-active' : '']"
+            :class="['flex w-full min-h-8 max-sm:min-h-11 items-baseline gap-2 rounded-[var(--radius-sm)] px-1 text-left hover:bg-surface-active focus-visible:outline-none focus-visible:ring-2', picked.includes(h.path) ? 'bg-surface-active' : '']"
             data-test="explorer-hit" @click="toggle(h)"
           >
             <span class="min-w-0 truncate text-faint" :title="h.path">{{ h.path }}</span>

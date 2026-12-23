@@ -31,7 +31,6 @@ function pick(action: "remove-models" | "remove-keys") {
       icon="more"
       icon-only
       :label="`More actions for ${props.label}`"
-      class-name="max-sm:!h-11 max-sm:!w-11"
       aria-haspopup="dialog"
       :aria-expanded="open"
       :aria-controls="open ? panelId : undefined"
@@ -40,8 +39,8 @@ function pick(action: "remove-models" | "remove-keys") {
     <div v-if="open" ref="panel">
       <PopoverPanel :id="panelId" :title="props.label" width="sm:w-[280px]" @close="open = false">
         <div class="flex flex-col gap-1 p-2">
-          <BaseButton v-if="hasModels" size="sm" variant="ghost" class-name="justify-start !text-state-error max-sm:!h-11" @click="pick('remove-models')">Remove all {{ props.label }} models</BaseButton>
-          <BaseButton v-if="hasKeys" size="sm" variant="ghost" class-name="justify-start !text-state-error max-sm:!h-11" @click="pick('remove-keys')">Remove all keys</BaseButton>
+          <BaseButton v-if="hasModels" size="sm" variant="ghost" class-name="justify-start !text-state-error" @click="pick('remove-models')">Remove all {{ props.label }} models</BaseButton>
+          <BaseButton v-if="hasKeys" size="sm" variant="ghost" class-name="justify-start !text-state-error" @click="pick('remove-keys')">Remove all keys</BaseButton>
         </div>
       </PopoverPanel>
     </div>

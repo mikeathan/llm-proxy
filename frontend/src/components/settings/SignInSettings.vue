@@ -110,7 +110,7 @@ onMounted(() => { void s.load() })
           <PassphraseInput v-model="oldPass" label="Current passphrase" autocomplete="current-password" />
           <PassphraseInput v-model="newPass" label="New passphrase" autocomplete="new-password" :hint="`${MIN_PASSPHRASE_LENGTH} characters or more.`" :error="tooShort ? `Use at least ${MIN_PASSPHRASE_LENGTH} characters.` : ''" />
           <div class="flex flex-wrap items-center gap-3">
-            <BaseButton type="submit" :disabled="!oldPass || !newPass || tooShort" class-name="max-sm:!h-11">Change passphrase</BaseButton>
+            <BaseButton type="submit" :disabled="!oldPass || !newPass || tooShort">Change passphrase</BaseButton>
             <span v-if="passDone" role="status" class="text-[length:var(--text-small)] text-state-success" data-test="pass-done">Changed. Your other sessions were signed out.</span>
           </div>
         </form>
@@ -122,18 +122,18 @@ onMounted(() => { void s.load() })
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField label="Signed out after idle (hours)" :hint="`Default ${s.sessionLength.value.default_idle_hours}. At most ${s.sessionLength.value.max_idle_hours}.`">
               <template #default="{ id, describedBy }">
-                <input :id="id" v-model.number="idleHours" type="number" inputmode="numeric" min="1" :max="s.sessionLength.value.max_idle_hours" :aria-describedby="describedBy" data-test="idle-hours" class="min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 py-2 text-primary focus-visible:outline-none focus-visible:ring-2" />
+                <input :id="id" v-model.number="idleHours" type="number" inputmode="numeric" min="1" :max="s.sessionLength.value.max_idle_hours" :aria-describedby="describedBy" data-test="idle-hours" class="min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 py-2 max-sm:min-h-11 text-primary focus-visible:outline-none focus-visible:ring-2" />
               </template>
             </FormField>
             <FormField label="Always signed out after (days)" :hint="`Default ${s.sessionLength.value.default_absolute_days}. At most ${s.sessionLength.value.max_absolute_days}.`">
               <template #default="{ id, describedBy }">
-                <input :id="id" v-model.number="absoluteDays" type="number" inputmode="numeric" min="1" :max="s.sessionLength.value.max_absolute_days" :aria-describedby="describedBy" data-test="absolute-days" class="min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 py-2 text-primary focus-visible:outline-none focus-visible:ring-2" />
+                <input :id="id" v-model.number="absoluteDays" type="number" inputmode="numeric" min="1" :max="s.sessionLength.value.max_absolute_days" :aria-describedby="describedBy" data-test="absolute-days" class="min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 py-2 max-sm:min-h-11 text-primary focus-visible:outline-none focus-visible:ring-2" />
               </template>
             </FormField>
           </div>
           <p v-if="lengthProblem" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="session-length-error">{{ lengthProblem }}</p>
           <div class="flex flex-wrap items-center gap-3">
-            <BaseButton type="submit" :disabled="!!lengthProblem" class-name="max-sm:!h-11">Save</BaseButton>
+            <BaseButton type="submit" :disabled="!!lengthProblem">Save</BaseButton>
             <span v-if="lengthSaved" role="status" class="text-[length:var(--text-small)] text-state-success" data-test="session-length-done">Saved.</span>
           </div>
         </form>
@@ -146,10 +146,10 @@ onMounted(() => { void s.load() })
               <span class="break-words font-semibold text-primary">{{ x.browser || "Unknown browser" }}<template v-if="x.current"> · this one</template></span>
               <span class="break-words text-[length:var(--text-small)] text-muted">{{ x.address || "unknown address" }} · last used {{ formatAbsoluteTime(x.last_seen) }}</span>
             </span>
-            <BaseButton v-if="!x.current" variant="secondary" size="sm" class-name="max-sm:!h-11" @click="s.revokeSession(x.id)">Sign out</BaseButton>
+            <BaseButton v-if="!x.current" variant="secondary" size="sm" @click="s.revokeSession(x.id)">Sign out</BaseButton>
           </li>
         </ul>
-        <div class="mt-3"><BaseButton variant="danger" class-name="max-sm:!h-11" data-test="sign-out-everywhere" @click="endEverywhere">Sign out everywhere</BaseButton></div>
+        <div class="mt-3"><BaseButton variant="danger" data-test="sign-out-everywhere" @click="endEverywhere">Sign out everywhere</BaseButton></div>
       </Panel>
 
       <Panel title="Script access" preserve-case>
@@ -160,22 +160,22 @@ onMounted(() => { void s.load() })
             <p class="m-0 font-semibold text-primary">Copy “{{ s.created.value.name }}” now. It is shown only once.</p>
             <code ref="tokenEl" class="select-all break-all font-mono text-[length:var(--text-small)] text-primary" data-test="token-value">{{ s.created.value.token }}</code>
             <div class="flex flex-wrap items-center gap-2">
-              <BaseButton variant="secondary" class-name="max-sm:!h-11" @click="copyToken">{{ copied ? "Copied" : "Copy" }}</BaseButton>
+              <BaseButton variant="secondary" @click="copyToken">{{ copied ? "Copied" : "Copy" }}</BaseButton>
               <span v-if="copyFailed" role="alert" class="text-[length:var(--text-small)] text-state-error" data-test="copy-failed">This page cannot copy for you. The token is selected: press Ctrl+C (Cmd+C on a Mac).</span>
-              <BaseButton variant="ghost" class-name="max-sm:!h-11" @click="s.dismissCreated">I have copied it</BaseButton>
+              <BaseButton variant="ghost" @click="s.dismissCreated">I have copied it</BaseButton>
             </div>
           </div>
 
           <form class="grid max-w-xl grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_auto]" novalidate @submit.prevent="makeToken">
             <FormField label="Name">
               <template #default="{ id, describedBy }">
-                <input :id="id" v-model="tokenName" type="text" :maxlength="TOKEN_NAME_MAX" :aria-describedby="describedBy" placeholder="eval scripts" class="min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 py-2 text-primary focus-visible:outline-none focus-visible:ring-2" />
+                <input :id="id" v-model="tokenName" type="text" :maxlength="TOKEN_NAME_MAX" :aria-describedby="describedBy" placeholder="eval scripts" class="min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 py-2 max-sm:min-h-11 text-primary focus-visible:outline-none focus-visible:ring-2" />
               </template>
             </FormField>
             <FormField label="Can reach">
               <template #default="{ id }"><SelectInput :id="id" v-model="tokenScope" :options="TOKEN_SCOPE_OPTIONS" label="Can reach" /></template>
             </FormField>
-            <BaseButton type="submit" :disabled="!tokenName.trim()" class-name="max-sm:!h-11">Make token</BaseButton>
+            <BaseButton type="submit" :disabled="!tokenName.trim()">Make token</BaseButton>
           </form>
 
           <ul v-if="s.tokens.value.length" class="m-0 flex list-none flex-col gap-2 p-0" data-test="tokens">
@@ -184,7 +184,7 @@ onMounted(() => { void s.load() })
                 <span class="break-words font-semibold text-primary">{{ t.name }} <span class="font-normal text-muted">· {{ t.scope === "admin" ? "Admin" : "Model proxy" }}</span></span>
                 <span class="text-[length:var(--text-small)] text-muted">Made {{ formatAbsoluteTime(t.created_at) }} · {{ t.last_used ? `last used ${formatAbsoluteTime(t.last_used)}` : "never used" }}</span>
               </span>
-              <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="revokeToken(t.id, t.name)">Revoke</BaseButton>
+              <BaseButton variant="secondary" size="sm" @click="revokeToken(t.id, t.name)">Revoke</BaseButton>
             </li>
           </ul>
           <p v-else class="m-0 text-[length:var(--text-small)] text-muted">No tokens yet.</p>

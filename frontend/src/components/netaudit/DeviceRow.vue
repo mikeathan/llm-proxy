@@ -124,8 +124,8 @@ const extraIPv6 = computed(() => (props.advanced && props.device.ip && props.dev
 
       <p v-if="device.suggested_name && !device.name" class="m-0 flex flex-wrap items-center gap-2 text-[length:var(--text-small)] text-secondary" data-test="suggestion">
         <span class="min-w-0 break-words">{{ device.approved ? SUGGESTION_APPROVED(device.suggested_name) : SUGGESTION_NEW_DEVICE(device.suggested_name) }}</span>
-        <BaseButton v-if="device.approved" variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="busy" @click="emit('accept-suggestion')">{{ SUGGESTION_ACCEPT }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" @click="emit('dismiss-suggestion')">{{ SUGGESTION_DISMISS }}</BaseButton>
+        <BaseButton v-if="device.approved" variant="secondary" size="sm" :disabled="busy" @click="emit('accept-suggestion')">{{ SUGGESTION_ACCEPT }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" :disabled="busy" @click="emit('dismiss-suggestion')">{{ SUGGESTION_DISMISS }}</BaseButton>
       </p>
 
       <form v-if="editing" class="flex flex-wrap items-center gap-2" @submit.prevent="emit('save-name')">
@@ -138,14 +138,14 @@ const extraIPv6 = computed(() => (props.advanced && props.device.ip && props.dev
           class="h-8 min-w-0 flex-1 rounded-[var(--radius-md)] border border-control bg-canvas px-2 text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:h-11"
           @input="emit('update:draft', ($event.target as HTMLInputElement).value)"
         />
-        <BaseButton type="submit" size="sm" class-name="max-sm:!h-11" :loading="busy">Save</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" @click="emit('cancel-naming')">Cancel</BaseButton>
+        <BaseButton type="submit" size="sm" :loading="busy">Save</BaseButton>
+        <BaseButton variant="ghost" size="sm" @click="emit('cancel-naming')">Cancel</BaseButton>
       </form>
       <div v-else class="flex flex-wrap gap-2">
-        <BaseButton v-if="!device.approved" variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="busy" @click="emit('approve')">It's mine</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" @click="emit('start-naming')">{{ device.name ? "Rename" : "Name it" }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="device-important-toggle" @click="emit('toggle-important')">{{ device.important ? DEVICE_UNMARK_IMPORTANT : DEVICE_MARK_IMPORTANT }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" @click="emit('remove')">Remove</BaseButton>
+        <BaseButton v-if="!device.approved" variant="secondary" size="sm" :disabled="busy" @click="emit('approve')">It's mine</BaseButton>
+        <BaseButton variant="ghost" size="sm" :disabled="busy" @click="emit('start-naming')">{{ device.name ? "Rename" : "Name it" }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="device-important-toggle" @click="emit('toggle-important')">{{ device.important ? DEVICE_UNMARK_IMPORTANT : DEVICE_MARK_IMPORTANT }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" :disabled="busy" @click="emit('remove')">Remove</BaseButton>
       </div>
     </div>
   </li>

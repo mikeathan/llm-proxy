@@ -13,7 +13,7 @@ import { LOG_LEVELS } from "../../constants/api";
 import { useConfigDraftFields } from "../../composables/settings/useConfigDraftFields";
 import type { AttentionConfig, GlobalConfig, MemoryHotDefaults, SettingsTab } from "../../types/admin";
 import type { GeneralPanel } from "../../types/admin";
-import { GENERAL_PANEL_SECTION } from "../../constants/settings";
+import { GENERAL_PANEL_SECTION, WORKSPACES_DIR_DEFAULT } from "../../constants/settings";
 import { SHIPPED_MEMORY_DEFAULTS } from "../../constants/memory";
 import { ATTENTION_COVERS_HINT, ATTENTION_DEFAULTS, ATTENTION_INTRO, attentionTimezoneHint } from "../../constants/attention";
 import { DELIVER_TO_HINT, TIMEZONE_HINT, UNKNOWN_TIMEZONE_ERROR, WEB_UI_LABEL } from "../../constants/reminders";
@@ -110,7 +110,7 @@ const runLoggingEnabled = computed({
           hint="Empty uses workspaces/ in the repository when developing, otherwise the data root (LLM_PROXY_HOME / --data). Relative paths start from the data root."
         >
           <template #default="{ id, describedBy }">
-            <input :id="id" v-model="workspacesDir" :aria-describedby="describedBy" type="text" class="form-control font-mono" autocomplete="off" />
+            <input :id="id" v-model="workspacesDir" :aria-describedby="describedBy" type="text" class="form-control font-mono" :placeholder="WORKSPACES_DIR_DEFAULT" autocomplete="off" />
           </template>
         </FormField>
         <FormField

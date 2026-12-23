@@ -80,7 +80,7 @@ const onToggle = (e: Event) => (open.value = (e.target as HTMLDetailsElement).op
             <p v-else class="m-0 px-1 text-faint">{{ c.key }} (cannot be picked)</p>
           </template>
           <button
-            v-if="hidden" type="button" class="min-h-8 rounded-[var(--radius-sm)] px-1 text-accent-info-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
+            v-if="hidden" type="button" class="min-h-8 max-sm:min-h-11 rounded-[var(--radius-sm)] px-1 text-accent-info-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
             data-test="answer-more" @click="shown += PAGE"
           >{{ EXPLORER_MORE }} <span class="text-faint">({{ explorerMoreLeft(hidden) }})</span></button>
         </div>

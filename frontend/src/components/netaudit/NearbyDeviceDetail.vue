@@ -31,7 +31,7 @@ const facts = () => [
     <Callout v-if="device.problem" tone="error" :title="device.problem.title" data-test="nearby-problem">
       {{ device.problem.text }}
       <template v-if="device.problem.guide" #actions>
-        <BaseButton variant="secondary" class-name="max-sm:!h-11" data-test="nearby-fix" :aria-expanded="guideOpen" @click="guideOpen = !guideOpen">{{ NEARBY_FIX }}</BaseButton>
+        <BaseButton variant="secondary" data-test="nearby-fix" :aria-expanded="guideOpen" @click="guideOpen = !guideOpen">{{ NEARBY_FIX }}</BaseButton>
       </template>
     </Callout>
     <FixGuideSteps v-if="device.problem?.guide && guideOpen" :guide="device.problem.guide" :advanced="advanced" />

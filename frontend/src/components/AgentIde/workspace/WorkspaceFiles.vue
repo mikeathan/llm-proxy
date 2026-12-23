@@ -157,7 +157,7 @@ async function removeSelected() {
           aria-label="New file path"
           placeholder="New file, e.g. notes/today.md"
           :aria-invalid="pathError ? 'true' : undefined"
-          class="h-8 min-w-0 flex-1 rounded-[var(--radius-md)] border bg-canvas px-2.5 font-mono text-[length:var(--text-small)] text-primary placeholder:text-faint focus-visible:outline-none focus-visible:ring-2"
+          class="h-8 max-sm:h-11 min-w-0 flex-1 rounded-[var(--radius-md)] border bg-canvas px-2.5 font-mono text-[length:var(--text-small)] text-primary placeholder:text-faint focus-visible:outline-none focus-visible:ring-2"
           :class="pathError ? 'border-state-error' : 'border-control'"
         />
         <BaseButton type="submit" variant="secondary" icon="plus" icon-only label="Create file" />

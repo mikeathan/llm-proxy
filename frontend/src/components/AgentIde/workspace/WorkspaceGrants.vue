@@ -57,7 +57,7 @@ watch([path, mode], cancelPlan);
     <p v-if="loading" class="m-0 text-muted">Loading the granted folders…</p>
     <ul v-else-if="grants.length" class="m-0 flex list-none flex-col gap-2 p-0">
       <li v-for="g in grants" :key="g.path" class="flex flex-wrap items-center gap-2" data-test="grant">
-        <span class="min-w-0 flex-1 break-all font-mono text-[length:var(--text-small)]">{{ g.path }}</span>
+        <span class="min-w-0 flex-1 break-all font-mono max-sm:basis-full text-[length:var(--text-small)]">{{ g.path }}</span>
         <StatusTag :state="g.mode === 'write' ? 'running' : 'neutral'" :label="modeLabel(g.mode)" />
         <BaseButton v-if="g.mode === 'write'" variant="ghost" size="sm" :disabled="busy" @click="makeReadOnly(g.path)">Make read only</BaseButton>
         <BaseButton v-else variant="ghost" size="sm" :disabled="busy" @click="allowChanges(g.path)">Allow changes</BaseButton>
@@ -74,7 +74,7 @@ watch([path, mode], cancelPlan);
             v-model="path"
             type="text"
             placeholder="/Users/you/projects/app"
-            class="h-8 min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2"
+            class="h-8 max-sm:h-11 min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2"
           />
         </template>
       </FormField>

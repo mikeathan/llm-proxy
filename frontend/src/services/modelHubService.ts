@@ -1,6 +1,6 @@
 import { API_ENDPOINTS } from '../constants/api'
 import { del, get, post, put } from './httpClient'
-import type { DownloadedModelFile, HubAccountStatus, HubModel, HubModelDetails, ModelDownload, ModelHubOverview, ModelHubSearch } from '../types/modelHub'
+import type { DownloadedModelFile, DownloadSpeed, HubAccountStatus, HubModel, HubModelDetails, ModelDownload, ModelHubOverview, ModelHubSearch } from '../types/modelHub'
 
 const downloadUrl = (id: string) => `${API_ENDPOINTS.modelHubDownloads}/${encodeURIComponent(id)}`
 const listOf = (r: { downloads: ModelDownload[] }) => r.downloads
@@ -32,6 +32,11 @@ export const ModelHubService = {
 
   /** Deletes a finished download's files from the model folder. */
   deleteFile: (id: string): Promise<ModelDownload[]> => del<{ downloads: ModelDownload[] }>(`${downloadUrl(id)}/file`).then(listOf),
+
+  speed: (): Promise<DownloadSpeed> => get<DownloadSpeed>(API_ENDPOINTS.modelHubSpeed),
+
+  /** Holds for the downloads under way too. */
+  setSpeed: (gentle: boolean): Promise<DownloadSpeed> => put<DownloadSpeed>(API_ENDPOINTS.modelHubSpeed, { gentle }),
 
   account: (): Promise<HubAccountStatus> => get<HubAccountStatus>(API_ENDPOINTS.modelHubAccount),
 

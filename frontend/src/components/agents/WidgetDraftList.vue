@@ -23,7 +23,7 @@ const list = useWidgetDraftList()
             <span v-if="d.state === 'building'" class="flex-none rounded-[var(--radius-sm)] bg-state-running/15 px-1.5 py-0.5 text-[length:var(--text-micro)] text-state-running">{{ DRAFT_BUILDING }}</span>
             <span class="flex-none text-[length:var(--text-micro)] text-faint max-sm:hidden" :title="formatAbsoluteTime(d.at)">{{ formatRelativeTime(d.at) }}</span>
           </button>
-          <BaseButton variant="ghost" size="sm" class-name="flex-none max-sm:!h-11" :disabled="list.busy.value === d.build" :aria-label="`${DRAFT_DISCARD} ${d.title}`" data-test="widget-draft-row-discard" @click="list.discard(d)">{{ DRAFT_DISCARD }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" class-name="flex-none" :disabled="list.busy.value === d.build" :aria-label="`${DRAFT_DISCARD} ${d.title}`" data-test="widget-draft-row-discard" @click="list.discard(d)">{{ DRAFT_DISCARD }}</BaseButton>
         </div>
         <WidgetDraftCard
           v-if="list.open.value === d.build" :key="list.cardOf(d).key" :card="list.cardOf(d)"

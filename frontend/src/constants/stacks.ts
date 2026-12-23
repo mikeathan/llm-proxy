@@ -59,6 +59,7 @@ export const AGENTS_TAB_LABELS = { tools: 'Tools', modules: 'Modules' } as const
 export const MODULE_SWITCHED_ON_NOTE = 'Switched on.'
 export const MODULE_SWITCHED_OFF_NOTE = 'Switched off.'
 export const MODULES_LINK_LABEL = 'Switch it on the Modules tab'
+export const MODULES_CHANGE_LABEL = 'Change it on the Modules tab'
 
 // What a module says about itself, and the coverage line on the Network overview.
 export const MODULE_ABOUT_TITLE = 'What it does'

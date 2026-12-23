@@ -62,10 +62,10 @@ onMounted(refresh)
       </div>
       <p v-if="req.code === VULN_OLD_NOTICE && vuln.actionError.value" role="alert" class="m-0 mt-1 text-state-error">{{ vuln.actionError.value }}</p>
       <template #actions>
-        <BaseButton v-if="canUpdateHere(req)" variant="primary" size="sm" class-name="max-sm:!h-11" :loading="vuln.busy.value" @click="vuln.start()">Update now</BaseButton>
-        <BaseButton v-if="settingsFix(req)" variant="secondary" size="sm" class-name="max-sm:!h-11" @click="router.push(toRequirementFix(settingsFix(req)!))">Open settings</BaseButton>
-        <BaseButton v-if="req.fix?.kind === 'confirm'" variant="secondary" size="sm" class-name="max-sm:!h-11" @click="confirmFix(req.fix.action)">Allow anyway</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" @click="help.show(copyOf(req).help)">Learn more</BaseButton>
+        <BaseButton v-if="canUpdateHere(req)" variant="primary" size="sm" :loading="vuln.busy.value" @click="vuln.start()">Update now</BaseButton>
+        <BaseButton v-if="settingsFix(req)" variant="secondary" size="sm" @click="router.push(toRequirementFix(settingsFix(req)!))">Open settings</BaseButton>
+        <BaseButton v-if="req.fix?.kind === 'confirm'" variant="secondary" size="sm" @click="confirmFix(req.fix.action)">Allow anyway</BaseButton>
+        <BaseButton variant="ghost" size="sm" @click="help.show(copyOf(req).help)">Learn more</BaseButton>
       </template>
     </Callout>
   </div>

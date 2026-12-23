@@ -7,7 +7,7 @@ import type { BriefHomeLine, BriefIssue } from '../../../types/newsroom'
 
 vi.mock('../../../services/modelStatsService', () => ({ ModelStatsService: { get: vi.fn().mockResolvedValue({ days: [], today: [] }) } }))
 // The edition's side column also shows the chips, which read two other services; quiet answers keep the test off the network.
-vi.mock('../../../services/automation/dispatcherService', () => ({ DispatcherService: { getGlobalActivity: vi.fn().mockResolvedValue([]) } }))
+vi.mock('../../../services/automation/dispatcherService', () => ({ DispatcherService: { getActivitySummary: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../../../services/netaudit/netauditService', () => ({ NetauditService: { alerts: vi.fn().mockResolvedValue({ items: [] }) } }))
 
 const issue = (home?: BriefHomeLine[]): BriefIssue => ({ id: 1, edition_id: 2, name: 'Morning', made_at: '2026-11-22T06:40:00Z', sections: [], model_calls: 0, home })

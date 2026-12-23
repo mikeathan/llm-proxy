@@ -95,6 +95,19 @@ describe('Settings (global)', () => {
     expect(AdminApiService.updateConfig).not.toHaveBeenCalled() // only the level changed
   })
 
+  it('builds a section on its first visit and keeps it, with its unsaved edit, after that', async () => {
+    const { w, router } = await mountSettings()
+    expect(w.find('search-settings-stub').exists()).toBe(false)
+    await workspacesDir(w).setValue('/srv/elsewhere')
+    await router.push('/settings/search')
+    await flushPromises()
+    expect(w.find('search-settings-stub').exists()).toBe(true)
+    await router.push('/settings/storage')
+    await flushPromises()
+    expect((workspacesDir(w).element as HTMLInputElement).value).toBe('/srv/elsewhere')
+    expect(w.find('search-settings-stub').exists()).toBe(true)
+  })
+
   it('drops a chosen log level on Discard', async () => {
     const { w } = await mountSettings()
     await w.findAll('button').find((b) => /^debug$/i.test(b.text()))!.trigger('click')

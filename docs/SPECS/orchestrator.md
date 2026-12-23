@@ -1,9 +1,9 @@
 ---
 id: SPEC-005
 title: Orchestrator / Budget
-version: "1.15"
+version: "1.16"
 status: stable
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 constitution_references: [VI]
 related_specs: [SPEC-001]
 supersedes:
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **1.16 (2026-12-23)** — **A model download leaves room for other devices.** Unless `local.download_full_speed` is true, a download keeps to `modelhub.GentleBytesPerSecond` (5 MB/s); the limit is asked for as the
+  bytes arrive, so a change holds for the one under way. `GET`/`PUT /admin/api/modelhub/downloads/speed` (`{"gentle": bool}`) reads and sets it. An unlimited one took the server's whole Wi-Fi link, and the page that
+  could have paused it was out of reach of a phone.
 - **1.15 (2026-12-22)** — **What a local model is started with.** (1) A model without arguments of its own runs with `local.default_args` and follows a later change of them (`WithDefaultArgs`,
   `ModelConfig.ArgsFromDefaults`); they are never copied into its saved entry. On `PUT /admin/api/models` an absent `args` keeps the model's own and `[]` goes back to the defaults. (2) `-m`, `--model`, `--host`
   and `--port` are the app's: saving them, for a model or as defaults, is a 400 (`CheckLaunchArgs`), and a saved one is left out of the launch with a warning (`SanitizeArgs`). llama-server obeys the last

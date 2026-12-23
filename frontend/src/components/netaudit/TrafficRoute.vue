@@ -20,10 +20,10 @@ const busy = computed(() => starting.value || running.value)
     <template v-else>
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ ROUTE_EXPLAIN }}</p>
       <div class="flex flex-wrap items-center gap-3">
-        <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="busy" :disabled="busy" data-test="route-start" @click="start(address)">
+        <BaseButton variant="secondary" size="sm" :loading="busy" :disabled="busy" data-test="route-start" @click="start(address)">
           {{ trace?.state === "running" ? ROUTE_RUNNING : trace ? ROUTE_AGAIN : ROUTE_BUTTON }}
         </BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="route-repeat" @click="start(address, true)">{{ ROUTE_REPEAT_BUTTON }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="route-repeat" @click="start(address, true)">{{ ROUTE_REPEAT_BUTTON }}</BaseButton>
       </div>
     </template>
     <p v-if="error" role="alert" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="route-error">{{ error }}</p>

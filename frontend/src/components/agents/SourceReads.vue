@@ -76,7 +76,7 @@ const label = (r: SourceReadForm, i: number) => r.name.trim() || `Read ${i + 1}`
         <span v-if="usesDates" class="text-[length:var(--text-micro)] text-faint" data-test="source-date-hint">{{ SOURCE_DATE_PLACES_HINT }}</span>
       </div>
       <div class="flex flex-wrap gap-1">
-        <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="testing && !!testingRead" :disabled="!testable" data-test="source-test-all" @click="emit('test-all')">{{ SOURCE_TEST_ALL }}</BaseButton>
+        <BaseButton variant="secondary" size="sm" :loading="testing && !!testingRead" :disabled="!testable" data-test="source-test-all" @click="emit('test-all')">{{ SOURCE_TEST_ALL }}</BaseButton>
         <BaseButton variant="ghost" size="sm" icon="plus" :disabled="reads.length >= MAX_READS" data-test="source-read-add" @click="add">{{ SOURCE_READ_ADD }}</BaseButton>
       </div>
     </div>

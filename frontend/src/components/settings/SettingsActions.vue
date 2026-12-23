@@ -19,8 +19,8 @@ defineSlots<{ default?(): unknown }>()
       <!-- On a phone the page title already says Unsaved changes, so the bar holds only the two buttons and stays one row. -->
       <UnsavedTag v-if="dirty" class="mr-auto max-sm:hidden" />
       <slot />
-      <BaseButton variant="ghost" class-name="max-sm:!h-11" :disabled="!dirty || saving" @click="$emit('discard')">Discard changes</BaseButton>
-      <BaseButton variant="primary" class-name="max-sm:!h-11" :loading="saving" :disabled="!dirty" @click="$emit('save')">{{ saveLabel }}</BaseButton>
+      <BaseButton variant="ghost" :disabled="!dirty || saving" @click="$emit('discard')">Discard changes</BaseButton>
+      <BaseButton variant="primary" :loading="saving" :disabled="!dirty" @click="$emit('save')">{{ saveLabel }}</BaseButton>
     </div>
     <p v-if="error" role="alert" class="m-0 text-right text-[length:var(--text-small)] text-state-error">{{ error }}</p>
   </div>

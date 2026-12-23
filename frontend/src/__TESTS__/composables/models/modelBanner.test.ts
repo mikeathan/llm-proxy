@@ -58,9 +58,9 @@ describe('computeModelBanner', () => {
 
   it('includes html content and an action opening the Models page', () => {
     const b = computeModelBanner(state({}, ['alpha']))
-    expect(b?.html).toContain('Settings')
+    expect(b?.html).toContain('Routing')
     expect(b?.action?.label).toBe('Configure models')
-    expect(b?.action?.to).toEqual(toModels())
+    expect(b?.action?.to).toEqual(toModels('routing'))
   })
 
   it('fallback notice includes html + a review action', () => {

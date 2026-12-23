@@ -26,6 +26,9 @@ export const SETTINGS_SECTION_LABELS: Record<SettingsTab, string> = {
 }
 
 // General is short sections (plan frontend-redesign-v2); each panel of GlobalSettings belongs to one.
+/** Shown in the empty field: where the workspaces are when no folder is given. */
+export const WORKSPACES_DIR_DEFAULT = "workspaces/ (default)"
+
 export const GENERAL_PANEL_SECTION: Record<GeneralPanel, SettingsTab> = {
   memory: "memory",
   reminders: "memory",

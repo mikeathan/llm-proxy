@@ -137,7 +137,6 @@ function openFromAddress() {
           :variant="d.arrange.value ? 'primary' : 'ghost'"
           :icon="d.arrange.value ? undefined : 'edit'"
           :aria-pressed="d.arrange.value"
-          class-name="max-sm:!h-11"
           data-test="arrange"
           @click="d.arrange.value = !d.arrange.value"
         >{{ d.arrange.value ? ARRANGE_DONE_LABEL : ARRANGE_LABEL }}</BaseButton>
@@ -145,12 +144,12 @@ function openFromAddress() {
     </PageHeader>
 
     <Callout v-if="missingCard" class="print:hidden" tone="info" :title="CARD_MISSING(missingCard.title)">
-      <template #actions><BaseButton variant="secondary" class-name="max-sm:!h-11" data-test="add-wanted-card" @click="addCard(missingCard)">{{ CARD_MISSING_ADD }}</BaseButton></template>
+      <template #actions><BaseButton variant="secondary" data-test="add-wanted-card" @click="addCard(missingCard)">{{ CARD_MISSING_ADD }}</BaseButton></template>
     </Callout>
     <Callout v-if="newCards.length" class="print:hidden" tone="info" :title="NEW_CARDS_TITLE(newCards.map((id) => CARD_DEFS_BY_ID.get(id)!.title))">
       <template #actions>
-        <BaseButton variant="secondary" class-name="max-sm:!h-11" data-test="add-new-cards" @click="settleNewCards(true)">{{ NEW_CARDS_ADD }}</BaseButton>
-        <BaseButton variant="ghost" class-name="max-sm:!h-11" data-test="dismiss-new-cards" @click="settleNewCards(false)">{{ NEW_CARDS_DISMISS }}</BaseButton>
+        <BaseButton variant="secondary" data-test="add-new-cards" @click="settleNewCards(true)">{{ NEW_CARDS_ADD }}</BaseButton>
+        <BaseButton variant="ghost" data-test="dismiss-new-cards" @click="settleNewCards(false)">{{ NEW_CARDS_DISMISS }}</BaseButton>
       </template>
     </Callout>
     <Callout v-if="d.error.value" class="print:hidden" tone="warning" title="Showing the standard boards"><span data-test="dashboard-error">{{ d.error.value }}</span></Callout>

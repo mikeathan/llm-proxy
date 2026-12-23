@@ -1,6 +1,6 @@
 ---
 subsystem: admin-ui
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # Learnings — Admin UI and chat rendering (SPEC-003)
@@ -242,3 +242,7 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-22 (Scripts page): **On a phone a badge beside a title eats the title** ("Plex pl…", and "P…" once ticks were shown). The badge goes to the row's second line below `sm`, and a list being ticked shows no other actions.
 - 2026-12-22 (Models): **a composable that catches the error and shows a toast makes its caller believe the save worked**: the model editor closed over a refused save and the typed text was gone. An action behind a form throws; the form stays open and says why.
 - 2026-12-22 (same): **arguments were joined with spaces and split at spaces**, in three places, so a value holding a space or a quote changed on each save (one live model holds a JSON object wrapped in literal quote marks). One tokenizer with a round-trip test replaces them (`domain/llamaArgs.ts`).
+- 2026-12-23 (audit of 63 pages, plan `ui-audit-2026-12-23`): **an automation's `history` is oldest first**; `AuditList.vue` read `history[0]` as the last run and said "26 days ago" for one that ran that day, and its test passed because it never checked dates. Use `latestRun`. **A reload downloads the whole app again** (1.48 MB twice, 0 files from cache): embedded files have no modification time, so the file server sends nothing to revalidate against.
+- 2026-12-23 (same): **an unlimited model download over Wi-Fi slows everything else that reaches the server.** Router ping from the server averaged 89 ms during a 15 MB/s download and 4 ms after it; the owner lost the page on a phone meanwhile (cause likely, not proven).
+- 2026-12-23 (phone sizes in the shared controls): **a control made small on purpose, with a tap layer around it, grows when its base class gains a phone size**; the page header's two buttons needed their height stated (`NetauditToolbar.vue`, `NewsroomView.vue`). **A tap layer is a positioned box and hides under the next positioned element**, so the help mark carries `z-[1]`, and a sticky bar it scrolls beneath needs `z-[2]`. `e2e/phone-controls.visual.spec.ts` finds both.
+- 2026-12-23 (same): **`useScrollEdges` read its element once, on mount**, so a table that appears after loading never faded; it follows the ref now.

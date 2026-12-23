@@ -19,7 +19,7 @@ onMounted(load)
     <div class="flex flex-col gap-3" data-test="capture">
       <p class="m-0 text-[length:var(--text-small)] text-secondary" data-test="capture-note">{{ CAPTURE_SNAPSHOT_NOTE }}</p>
       <div v-if="available" class="flex flex-wrap items-center gap-2">
-        <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="running" data-test="capture-listen" @click="listen">{{ running ? CAPTURE_RUNNING : CAPTURE_BUTTON }}</BaseButton>
+        <BaseButton variant="secondary" size="sm" :disabled="running" data-test="capture-listen" @click="listen">{{ running ? CAPTURE_RUNNING : CAPTURE_BUTTON }}</BaseButton>
         <span class="text-[length:var(--text-small)] text-muted">{{ CAPTURE_PASSPHRASE_NOTE }}</span>
       </div>
       <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="capture-error">{{ error }}</p>

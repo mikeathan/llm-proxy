@@ -120,3 +120,13 @@ export async function openProblemCards(page: Page) {
   const folded = page.locator('[data-test="problem-groups"] [data-test="card-toggle"][aria-expanded="false"]')
   while ((await folded.count()) > 0) await folded.first().evaluate((el) => (el as HTMLElement).click())
 }
+
+/** A finger 21 px above or below the middle still lands on the control: its tap area is 44 px, whether by its own height or an invisible layer. */
+export async function expectFingerSized(target: Locator) {
+  await target.scrollIntoViewIfNeeded()
+  const answers = await target.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return [-21, 21].map((dy) => el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2 + dy)))
+  })
+  expect(answers).toEqual([true, true])
+}

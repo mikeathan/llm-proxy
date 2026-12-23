@@ -80,8 +80,8 @@ function submit() {
     <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="goal-form-error">{{ error }}</p>
 
     <div class="flex flex-wrap gap-2">
-      <BaseButton type="submit" size="sm" class-name="max-sm:!h-11" :disabled="!canSave" :loading="saving">Start goal</BaseButton>
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('cancel')">Cancel</BaseButton>
+      <BaseButton type="submit" size="sm" :disabled="!canSave" :loading="saving">Start goal</BaseButton>
+      <BaseButton variant="secondary" size="sm" @click="emit('cancel')">Cancel</BaseButton>
     </div>
   </form>
 </template>

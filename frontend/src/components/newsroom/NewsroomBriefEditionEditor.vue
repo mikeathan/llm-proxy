@@ -103,9 +103,9 @@ const TAG = "inline-flex min-h-8 items-center gap-1 rounded-full bg-surface-acti
           <template v-for="g in groups" :key="g.key">
             <span v-if="picked.includes(g.key)" :class="TAG">
               {{ g.label }}<span class="text-faint">{{ g.topics.length }}</span>
-              <button type="button" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2" :aria-label="removeSectionLabel(g.label)" @click="toggleSection(g.key)">×</button>
+              <button type="button" class="relative inline-flex h-6 w-6 max-sm:before:absolute max-sm:before:-inset-2.5 items-center justify-center rounded-full text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2" :aria-label="removeSectionLabel(g.label)" @click="toggleSection(g.key)">×</button>
             </span>
-            <button v-else type="button" class="inline-flex min-h-8 items-center rounded-full px-2.5 text-[length:var(--text-small)] text-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2" :aria-label="addSectionLabel(g.label)" @click="toggleSection(g.key)">+ {{ g.label }}</button>
+            <button v-else type="button" class="inline-flex min-h-8 max-sm:min-h-11 items-center rounded-full px-2.5 text-[length:var(--text-small)] text-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2" :aria-label="addSectionLabel(g.label)" @click="toggleSection(g.key)">+ {{ g.label }}</button>
           </template>
         </div>
       </div>

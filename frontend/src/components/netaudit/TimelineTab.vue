@@ -56,12 +56,12 @@ onMounted(() => void load())
 <template>
   <div data-test="activity">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/60 pb-3">
-      <SegmentedControl v-model="filter" :options="filterOptions" :label="ACTIVITY_FILTER_LABEL" variant="quiet" touch />
-      <BaseButton variant="ghost" size="sm" icon="refresh" :loading="loading" class-name="max-sm:!h-11" @click="load">Refresh</BaseButton>
+      <SegmentedControl v-model="filter" :options="filterOptions" :label="ACTIVITY_FILTER_LABEL" variant="quiet" />
+      <BaseButton variant="ghost" size="sm" icon="refresh" :loading="loading" @click="load">Refresh</BaseButton>
     </div>
     <div v-if="audit" class="flex flex-col gap-2 border-b border-hairline/60 py-3" data-test="explain">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <BaseButton variant="secondary" :loading="explain.loading.value" class-name="max-sm:!h-11" data-test="explain-button" @click="explain.explain">{{ explain.loading.value ? TIMELINE_EXPLAINING : TIMELINE_EXPLAIN_LABEL }}</BaseButton>
+        <BaseButton variant="secondary" :loading="explain.loading.value" data-test="explain-button" @click="explain.explain">{{ explain.loading.value ? TIMELINE_EXPLAINING : TIMELINE_EXPLAIN_LABEL }}</BaseButton>
         <span class="text-[length:var(--text-small)] text-muted">{{ TIMELINE_EXPLAIN_HINT }}</span>
       </div>
       <p v-if="explain.error.value" role="alert" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="explain-error">{{ explain.error.value }}</p>

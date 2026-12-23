@@ -50,7 +50,7 @@ const asList = (col: string) => emit("column", { list: props.path, column: col, 
             <td v-for="c in shape.columns" :key="c" class="p-0">
               <button
                 type="button" :aria-pressed="isPicked(i, c)" :aria-label="isPicked(i, c) ? `Unpick ${cellPath(i, c)}` : `Pick ${cellPath(i, c)}`"
-                :class="['block w-full min-h-8 whitespace-nowrap px-1.5 text-left hover:bg-surface-active focus-visible:outline-none focus-visible:ring-2', isPicked(i, c) ? 'bg-surface-active text-state-success' : 'text-secondary']"
+                :class="['block w-full min-h-8 max-sm:min-h-11 whitespace-nowrap px-1.5 text-left hover:bg-surface-active focus-visible:outline-none focus-visible:ring-2', isPicked(i, c) ? 'bg-surface-active text-state-success' : 'text-secondary']"
                 data-test="answer-cell" @click="toggle(i, c)"
               >{{ r[c] === undefined ? "" : plainText(r[c], MAX_CELL) }}<template v-if="isPicked(i, c)"> ✓</template></button>
             </td>
@@ -59,7 +59,7 @@ const asList = (col: string) => emit("column", { list: props.path, column: col, 
       </table>
     </div>
     <button
-      v-if="hidden" type="button" class="self-start min-h-8 rounded-[var(--radius-sm)] px-1 font-mono text-[length:var(--text-small)] text-accent-info-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
+      v-if="hidden" type="button" class="self-start min-h-8 max-sm:min-h-11 rounded-[var(--radius-sm)] px-1 font-mono text-[length:var(--text-small)] text-accent-info-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
       data-test="answer-table-more" @click="shown += PAGE"
     >{{ EXPLORER_MORE }} <span class="text-faint">({{ explorerMoreLeft(hidden) }})</span></button>
   </div>

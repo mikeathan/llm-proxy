@@ -11,7 +11,7 @@ defineSlots<{ action?(): unknown }>()
   <div class="flex max-w-[60ch] flex-col items-start gap-2 px-2 py-8">
     <BrandMark :size="20" muted />
     <MicroLabel>Empty</MicroLabel>
-    <h3 class="m-0 text-[15px] font-semibold text-primary">{{ title }}</h3>
+    <h2 class="m-0 text-[15px] font-semibold text-primary">{{ title }}</h2>
     <p v-if="body" class="m-0 text-muted">{{ body }}</p>
     <div v-if="$slots.action" class="mt-1"><slot name="action" /></div>
   </div>

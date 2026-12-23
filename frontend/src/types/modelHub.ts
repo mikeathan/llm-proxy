@@ -34,6 +34,12 @@ export interface HubModel {
   url: string
 }
 
+/** Whether downloads leave room for the other devices on the network, and how fast they then go at most. */
+export interface DownloadSpeed {
+  gentle: boolean
+  gentle_bytes_per_second: number
+}
+
 export interface HubChoice {
   id: string
   /** The publisher's own short name for the file, such as Q4_K_M. */

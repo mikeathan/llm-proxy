@@ -49,12 +49,12 @@ onMounted(() => { void a.load() })
             <span data-test="lockdown-since">since {{ formatAbsoluteTime(a.lockdown.value.since ?? "") }}</span>
           </p>
           <p v-if="endedLine" class="m-0 text-[length:var(--text-small)] text-muted">{{ endedLine }}</p>
-          <div><BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="a.busy.value" data-test="lockdown-release" @click="release">{{ LOCKDOWN_RELEASE }}</BaseButton></div>
+          <div><BaseButton variant="secondary" :disabled="a.busy.value" data-test="lockdown-release" @click="release">{{ LOCKDOWN_RELEASE }}</BaseButton></div>
         </template>
         <template v-else-if="a.lockdown.value">
           <p class="m-0 text-secondary">{{ LOCKDOWN_OFF }}</p>
           <ToggleField v-model="revokeTokens" :label="LOCKDOWN_REVOKE_LABEL" :hint="LOCKDOWN_REVOKE_HINT" />
-          <div><BaseButton variant="danger" class-name="max-sm:!h-11" :disabled="a.busy.value" data-test="lockdown-engage" @click="engage">{{ LOCKDOWN_ENGAGE }}</BaseButton></div>
+          <div><BaseButton variant="danger" :disabled="a.busy.value" data-test="lockdown-engage" @click="engage">{{ LOCKDOWN_ENGAGE }}</BaseButton></div>
         </template>
         <LoadingState v-else-if="a.loading.value" label="Reading the lock down switch" />
         <p v-if="a.lockdownError.value" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ a.lockdownError.value }}</p>

@@ -93,7 +93,7 @@ function setField(i: number, key: "label" | "unit", value: string) {
     </FormField>
 
     <div class="flex flex-wrap items-center gap-2">
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="testing" :disabled="!testable" data-test="mcp-read-test" @click="emit('test')">{{ MCP_READ_TEST }}</BaseButton>
+      <BaseButton variant="secondary" size="sm" :loading="testing" :disabled="!testable" data-test="mcp-read-test" @click="emit('test')">{{ MCP_READ_TEST }}</BaseButton>
     </div>
     <SourceTestResult v-if="test" :test="test" pickable :picked="picked" @pick="pick" @unpick="unpick" />
 
@@ -112,8 +112,8 @@ function setField(i: number, key: "label" | "unit", value: string) {
     </div>
 
     <div class="flex flex-wrap items-center justify-end gap-2">
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="mcp-read-cancel" @click="emit('cancel')">{{ MCP_READ_CANCEL }}</BaseButton>
-      <BaseButton type="submit" size="sm" class-name="max-sm:!h-11" :loading="saving" :disabled="touched && !savable" data-test="mcp-read-save">{{ MCP_READ_SAVE }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="mcp-read-cancel" @click="emit('cancel')">{{ MCP_READ_CANCEL }}</BaseButton>
+      <BaseButton type="submit" size="sm" :loading="saving" :disabled="touched && !savable" data-test="mcp-read-save">{{ MCP_READ_SAVE }}</BaseButton>
     </div>
   </form>
 </template>

@@ -103,6 +103,24 @@ func TestUserSettingsView_Projection(t *testing.T) {
 	}
 }
 
+// A second manager over the same files is what a restart of the service sees.
+func TestUserSettingsView_DownloadSpeedOutlivesARestart(t *testing.T) {
+	mgr, p := resetTestManager(t)
+	if err := mgr.Settings().Update(func(s *models.UserSettings) error { s.Local.DownloadFullSpeed = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	again, err := NewDataManager(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := again.LoadAll(); err != nil {
+		t.Fatal(err)
+	}
+	if !again.Settings().Get().Local.DownloadFullSpeed {
+		t.Error("the choice to download at full speed was lost")
+	}
+}
+
 func TestHostSettingsView_Projection(t *testing.T) {
 	mgr, _ := resetTestManager(t)
 

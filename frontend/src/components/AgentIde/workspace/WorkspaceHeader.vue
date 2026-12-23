@@ -3,12 +3,14 @@ import { computed, onActivated, onDeactivated, onUnmounted, watchEffect } from "
 import type { RouteLocationNamedRaw } from "vue-router"
 import { toWorkspaceAssistant, toWorkspaceFile, toWorkspaceSection } from "../../../router/routes"
 import type { WorkspaceNavSection } from "../../../types/routes"
+import ScrollStrip from "../../common/layout/ScrollStrip.vue"
+import PageHeader from "../../common/layout/PageHeader.vue"
 import StatusTag from "../../common/display/StatusTag.vue"
 import { useHeaderSections } from "../../../composables/ui/useHeaderSections"
 
 // A workspace page's header: move between its sections (real links, so each section
-// is addressable and back/forward works). Which workspace it is is the header chip's
-// business (WorkspaceSwitcher), so there is no picker here.
+// is addressable and back/forward works). The page's title is the workspace; choosing another is the header chip's
+// business (WorkspaceSwitcher), so there is no picker here. The chat keeps its height: there the title is for screen readers.
 
 const props = defineProps<{
   ws: string
@@ -55,16 +57,24 @@ const SECTIONS: SectionLink[] = [
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-3 empty:hidden">
+  <div :class="props.section === 'assistant' ? 'contents' : 'flex flex-col gap-4'">
+    <h1 v-if="props.section === 'assistant'" class="sr-only">{{ props.ws }}</h1>
+    <PageHeader v-else eyebrow="Workspace" :title="props.ws">
+      <template #actions>
+        <StatusTag v-if="props.externalAccess" state="info" label="External access" />
+        <slot name="actions" />
+      </template>
+    </PageHeader>
     <Teleport :to="target" :disabled="!inHeader">
-    <nav aria-label="Workspace sections" class="inline-flex max-w-full overflow-x-auto rounded-[var(--radius-md)] border border-control">
+    <!-- Keyed by place: moving the strip loses its scroll position, so it is made again and shows the current link. -->
+    <ScrollStrip :key="inHeader ? 'header' : 'page'" label="Workspace sections" :current="props.section" class="!inline-flex max-w-full !gap-0 rounded-[var(--radius-md)] border border-control">
       <RouterLink
         v-for="(link, index) in SECTIONS"
         :key="link.id"
         :to="link.to(props.ws)"
         :aria-current="link.id === props.section ? 'page' : undefined"
         :class="[
-          'inline-flex h-7 flex-none items-center gap-1.5 whitespace-nowrap px-3 font-mono text-[length:var(--text-small)] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset',
+          'inline-flex h-7 max-sm:h-11 flex-none items-center gap-1.5 whitespace-nowrap px-3 font-mono text-[length:var(--text-small)] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset',
           index > 0 ? 'border-l border-hairline' : '',
           link.id === props.section ? 'bg-surface-active text-primary' : 'text-muted hover:bg-surface-hover hover:text-primary',
         ]"
@@ -75,9 +85,7 @@ const SECTIONS: SectionLink[] = [
           <span class="sr-only">running</span>
         </span>
       </RouterLink>
-    </nav>
+    </ScrollStrip>
     </Teleport>
-    <StatusTag v-if="props.externalAccess" state="info" label="External access" />
-    <div v-if="$slots.actions" class="ml-auto flex items-center gap-2"><slot name="actions" /></div>
   </div>
 </template>

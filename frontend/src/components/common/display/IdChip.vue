@@ -30,7 +30,7 @@ onUnmounted(() => {
       type="button"
       :title="id"
       :aria-label="`Copy ID ${id}`"
-      class="inline-flex h-[22px] cursor-copy items-center rounded-[2px] border border-hairline bg-surface-raised px-[7px] font-mono text-[length:var(--text-small)] text-secondary hover:border-control focus-visible:outline-none focus-visible:ring-2"
+      class="relative inline-flex h-[22px] max-sm:before:absolute max-sm:before:-inset-y-3 max-sm:before:inset-x-0 cursor-copy items-center rounded-[2px] border border-hairline bg-surface-raised px-[7px] font-mono text-[length:var(--text-small)] text-secondary hover:border-control focus-visible:outline-none focus-visible:ring-2"
       @click="copy"
     >{{ short }}</button>
     <span role="status" class="font-mono text-[length:var(--text-micro)] text-muted">{{ feedback }}</span>

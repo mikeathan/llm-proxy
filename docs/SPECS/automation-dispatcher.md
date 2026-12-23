@@ -1,9 +1,9 @@
 ---
 id: SPEC-007
 title: Automation Dispatcher
-version: "1.32"
+version: "1.33"
 status: stable
-last_updated: 2026-12-13
+last_updated: 2026-12-23
 constitution_references: []
 related_specs: [SPEC-001, SPEC-003, SPEC-005, SPEC-006]
 supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
@@ -13,6 +13,8 @@ supersedes: docs/PLANS/automation/automation-dispatcher-blueprint.md
 
 ## Changelog
 
+- **1.33 (2026-12-23)** — **Slim lists.** `?summary=1` also works on `GET /admin/api/dispatcher/automations` and `/workspaces/{id}/state`: the runs in `history` (and `last_runs`) come without `output` and `events`;
+  an automation's `last_output` stays. `GET /admin/api/dispatcher/activity/{run}?workspace=<id>` searches all that workspace keeps, not only the recent runs; 400 for an invalid id, 404 when the run is not there.
 - **1.32 (2026-12-13)** — **Start a goal from a chat.** `POST /admin/api/conversation/sessions/{ws}/{session}/goal-draft` returns `{workspace, outcome}`: the owner's own first message in the chat (the agent's injected nudges skipped, `RedactSecrets` applied, cut at 600 characters), read without a model call and written nowhere. 422 for a chat with no user message, 404 unknown session. It carries **no tool list or network grant**: a goal runs with the workspace's unattended grants (SPEC-011 §2.12), so the chat's narrower list has nowhere to go, and the success check is left for the owner to write. The "also offer it as a goal" keyword heuristic of the plan was not built: the button is always offered next to Automate, and the owner chooses.
 - **1.31 (2026-12-12)** — **Draft an automation from a chat.** `POST /admin/api/conversation/sessions/{ws}/{session}/automation-draft` returns a proposal (`name`, `task_file_path`, `task_content`, `allowed_tools`, `network_grant`, `suggested_trigger`, `warnings`) and writes nothing. The program reads the chat's tool work (`core/automation/chattrace.go`: goals, the calls that succeeded, tools that failed; a result starting with `error` is a failure; arguments, goals and the last answer pass `RedactSecrets`); the allowed tools are exactly the tools that succeeded, the network grant is `none` unless a network tool or a terminal command succeeded (then it inherits: a draft never widens), the name is a slug de-duplicated against the workspace. One model call (the chat's model, interactive lane) writes only the task text (`prompts.AutomationDraftPrompt`). 422 for a chat with no tool work, 503 busy, 502 model failure. The UI hands the draft to the new-automation form through the draft hand-off; the owner saves there.
 - **1.30 (2026-12-12)** — **Event triggers** (ADR-0139). Three trigger types start a run from an event, not a clock: `after` (`value` = `<automation>` or
@@ -186,7 +188,7 @@ of run events to the frontend.
   the single source of truth for finished runs. The automation list and the global activity feed
   (`GET /admin/api/dispatcher/activity`: newest `persistence.MaxRecentRuns` = 100 across workspaces,
   oldest first, via `WorkspaceManager.RecentRuns`; `?summary=1` drops each run's `output` and `events`, and
-  `GET /admin/api/dispatcher/activity/{run}` returns one run whole) both read it on request; nothing keeps a copy in
+  `GET /admin/api/dispatcher/activity/{run}` returns one run whole, from `?workspace=<id>`'s full history when given) both read it on request; nothing keeps a copy in
   memory, so the run delete endpoints need no extra bookkeeping. At startup the dispatcher seeds its
   execution counters from the same history.
 

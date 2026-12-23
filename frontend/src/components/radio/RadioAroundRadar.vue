@@ -30,8 +30,8 @@ function zoom(next: number): void { chosenEdge.value = next }
     <div class="relative">
       <RadioRadarCanvas :devices="a.shown.value" :selected="null" :ranges="a.toggles.value.range" :spoke="a.toggles.value.spoke" :colours="a.toggles.value.colours" :edge="edge" @pick="a.open" @zoom="zoom" />
       <div class="absolute right-1 top-1 flex flex-col gap-1" data-test="radio-zoom">
-        <BaseButton variant="secondary" size="sm" icon="plus" icon-only :label="RADIO_ZOOM_IN" :disabled="atMin" class-name="max-sm:!h-11 max-sm:!w-11" data-test="radio-zoom-in" @click="zoom(zoomStep(edge, 'in'))" />
-        <BaseButton variant="secondary" size="sm" icon="minus" icon-only :label="RADIO_ZOOM_OUT" :disabled="atMax" class-name="max-sm:!h-11 max-sm:!w-11" data-test="radio-zoom-out" @click="zoom(zoomStep(edge, 'out'))" />
+        <BaseButton variant="secondary" size="sm" icon="plus" icon-only :label="RADIO_ZOOM_IN" :disabled="atMin" data-test="radio-zoom-in" @click="zoom(zoomStep(edge, 'in'))" />
+        <BaseButton variant="secondary" size="sm" icon="minus" icon-only :label="RADIO_ZOOM_OUT" :disabled="atMax" data-test="radio-zoom-out" @click="zoom(zoomStep(edge, 'out'))" />
       </div>
     </div>
     <p class="m-0 flex flex-wrap items-baseline gap-x-3 text-[length:var(--text-small)] text-muted" data-test="radio-zoom-line">

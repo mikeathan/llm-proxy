@@ -20,7 +20,7 @@ const view = ref("list")
 const hasPaths = computed(() => !!overview.value?.attack_paths_on && !!overview.value.findings.scanned)
 const showPaths = computed(() => view.value === "paths" && hasPaths.value)
 // The ways in draw their own frame and title; the report is as it was.
-provide(IN_DASHBOARD_CARD, false)
+provide(IN_DASHBOARD_CARD, "sections")
 </script>
 
 <template>

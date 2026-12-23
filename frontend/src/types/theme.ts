@@ -37,6 +37,7 @@ export type TokenName =
   | 'text-micro'
   | 'tracking-micro'
   | 'text-body'
+  | 'text-input-phone'
   | 'text-small'
   | 'text-heading'
   | 'text-display'

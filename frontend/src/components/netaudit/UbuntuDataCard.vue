@@ -43,7 +43,7 @@ onMounted(refresh)
   <Panel :title="UBUNTU_TITLE">
     <div class="flex flex-col gap-3" data-test="ubuntu-data">
       <ErrorState v-if="error && !status" title="The Ubuntu security data could not be checked" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="refresh">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="refresh">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!status" label="Checking the Ubuntu security data" />
       <p v-else-if="!status.supported" class="m-0 text-muted" data-test="ubuntu-unsupported">{{ UBUNTU_UNSUPPORTED }}</p>
@@ -52,8 +52,8 @@ onMounted(refresh)
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p class="m-0 min-w-0 text-primary" data-test="ubuntu-line">{{ line }}</p>
           <div class="flex flex-wrap gap-2">
-            <BaseButton variant="primary" class-name="max-sm:!h-11" :loading="busy" data-test="ubuntu-update" @click="update">{{ held ? "Update notices" : "Download notices" }}</BaseButton>
-            <BaseButton v-if="held" variant="ghost" class-name="max-sm:!h-11" :disabled="busy" data-test="ubuntu-delete" @click="deleteData">Delete data</BaseButton>
+            <BaseButton variant="primary" :loading="busy" data-test="ubuntu-update" @click="update">{{ held ? "Update notices" : "Download notices" }}</BaseButton>
+            <BaseButton v-if="held" variant="ghost" :disabled="busy" data-test="ubuntu-delete" @click="deleteData">Delete data</BaseButton>
           </div>
         </div>
         <p v-if="status.reason" class="m-0 text-[length:var(--text-small)] text-state-running" data-test="ubuntu-reason">{{ status.reason }}</p>

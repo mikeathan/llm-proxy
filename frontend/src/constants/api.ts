@@ -14,6 +14,7 @@ export const API_ENDPOINTS = {
   engine: `${API_BASE}/engine`,
   modelHub: `${API_BASE}/modelhub`,
   modelHubDownloads: `${API_BASE}/modelhub/downloads`,
+  modelHubSpeed: `${API_BASE}/modelhub/downloads/speed`,
   modelHubAccount: `${API_BASE}/modelhub/account`,
   profiles: `${API_BASE}/profiles`,
   profileSchema: `${API_BASE}/profile-schema`,

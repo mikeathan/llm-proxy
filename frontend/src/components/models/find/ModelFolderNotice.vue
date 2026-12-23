@@ -21,7 +21,7 @@ const problem = computed(() => folderProblem(props.overview?.folder, props.overv
       <CopyButton :text="problem.command" title="Copy the command" />
     </p>
     <template #actions>
-      <BaseButton class-name="max-sm:!h-11" variant="secondary" size="sm" icon="refresh" @click="emit('recheck')">Check again</BaseButton>
+      <BaseButton variant="secondary" size="sm" icon="refresh" @click="emit('recheck')">Check again</BaseButton>
       <RouterLink v-if="!problem.command" :to="toModels('engine')" class="inline-flex min-h-[26px] items-center text-accent-info-text hover:underline">Set the folder on the Engine tab</RouterLink>
     </template>
   </Callout>
