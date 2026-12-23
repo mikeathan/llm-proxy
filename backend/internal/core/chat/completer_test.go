@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -211,8 +212,83 @@ func TestCompleter_TimedOutStreamReportsWhatItWrote(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want the deadline as the cause", err)
 	}
-	var timed *TimedOutError
-	if !errors.As(err, &timed) || timed.ContentChars != 3 || timed.ReasoningChars != 5 {
-		t.Fatalf("err = %#v, want a TimedOutError with 3 content and 5 reasoning characters", err)
+	var u *UnfinishedError
+	if !errors.As(err, &u) || u.Answer != "abc" || u.ReasoningChars != 5 {
+		t.Fatalf("err = %#v, want an UnfinishedError with the answer so far and 5 reasoning characters", err)
 	}
 }
+
+// Every way an answer can end unfinished keeps what was written, so a caller can use the part that is whole.
+func TestCompleter_AnUnfinishedAnswerKeepsItsText(t *testing.T) {
+	for name, tc := range map[string]struct {
+		chunks []*proxy.ChatResponse
+		want   error
+	}{
+		"cut off at the token limit": {[]*proxy.ChatResponse{delta("half", "length")}, ErrCutOff},
+		"connection closed":          {[]*proxy.ChatResponse{delta("half", "")}, ErrBrokenOff},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Completer{Client: streamClient{chunks: tc.chunks}, Model: "m", Stream: true, RejectCutOff: true}.Complete(context.Background(), "sys", "user")
+			var u *UnfinishedError
+			if !errors.Is(err, tc.want) || !errors.As(err, &u) || u.Answer != "half" {
+				t.Fatalf("err = %#v, want %v with the text", err, tc.want)
+			}
+		})
+	}
+}
+
+// An answer that reached the token limit is not a broken connection: the two are put right in different ways.
+func TestCompleter_ACutOffAnswerIsNotBrokenOff(t *testing.T) {
+	_, err := Completer{Client: streamClient{chunks: []*proxy.ChatResponse{delta("half", "length")}}, Model: "m", Stream: true, RejectCutOff: true}.Complete(context.Background(), "s", "u")
+	if errors.Is(err, ErrBrokenOff) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A watched answer can be ended by its reader; the model's stream is stopped, and the reader's own error and the text come back.
+func TestCompleter_AWatcherEndsTheAnswer(t *testing.T) {
+	enough := errors.New("enough")
+	long := strings.Repeat("x", watchStep)
+	stopped := make(chan struct{})
+	c := Completer{Client: endlessClient{text: long, stopped: stopped}, Model: "m", Stream: true, Watch: func(answer string) error {
+		if len(answer) >= 3*watchStep {
+			return enough
+		}
+		return nil
+	}}
+	_, err := c.Complete(context.Background(), "sys", "user")
+	var u *UnfinishedError
+	if !errors.Is(err, enough) || !errors.As(err, &u) || len(u.Answer) != 3*watchStep {
+		t.Fatalf("err = %v", err)
+	}
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the model's stream was left running")
+	}
+}
+
+// endlessClient writes the same text until its caller stops it.
+type endlessClient struct {
+	proxy.Client
+	text    string
+	stopped chan struct{}
+}
+
+func (c endlessClient) Stream(ctx context.Context, _ proxy.ChatRequest) (<-chan *proxy.ChatResponse, error) {
+	ch := make(chan *proxy.ChatResponse)
+	go func() {
+		defer close(c.stopped)
+		defer close(ch)
+		for {
+			select {
+			case ch <- delta(c.text, ""):
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return ch, nil
+}
+
+func (c endlessClient) ReasoningField() string { return proxy.ReasoningFieldBudget }

@@ -284,3 +284,19 @@ func TestCheckSetup_AWidgetIsReadyAndNamesItsOwnFix(t *testing.T) {
 		t.Errorf("%v %+v", err, res)
 	}
 }
+
+func TestProposeWidget_WhatSmallModelsGetWrong(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	proposeWidgetWith(t, s, `{"title":"Day &amp; night","request":"a globe &amp; a clock"}`)
+	if k, _ := s.draft("b1"); k.Title != "Day & night" || fs.started[0].Request != "a globe & a clock" {
+		t.Errorf("draft = %+v, asked %q", k, fs.started[0].Request)
+	}
+	long, _ := json.Marshal(map[string]string{"title": "Globe", "request": strings.Repeat("a", 601)})
+	if got := s.proposeWidget(t.Context(), s.tools, s.w.settings(t.Context()), long); !got.IsError || !strings.Contains(got.Text, "601 characters") || !strings.Contains(got.Text, "600") {
+		t.Errorf("answer = %+v", got)
+	}
+	command := json.RawMessage(`{"title":"Token cost","request":"a cost calculator","readings":[{"kind":"text","title":"x","tool":"execute_terminal_command"}]}`)
+	if got := s.proposeWidget(t.Context(), s.tools, s.w.settings(t.Context()), command); !got.IsError || !strings.Contains(got.Text, `"readings":[]`) {
+		t.Errorf("answer = %+v", got)
+	}
+}

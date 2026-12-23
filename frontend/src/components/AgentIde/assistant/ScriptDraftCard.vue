@@ -107,7 +107,7 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 const elapsed = computed(() => clock(Math.max(0, build.value?.elapsed_seconds ?? 0)))
 // What the build is doing now, as the Nth step it has reached. The steps a build takes differ (a model that does not think has no thinking step), so
 // a step is numbered by the order it was reached in, and no total is promised. Sending and loading are one step, and so are testing and rewriting.
-const STEP_GROUP: Record<string, string> = { asking: "start", loading: "start", thinking: "think", writing: "write", testing: "test", fixing: "test" }
+const STEP_GROUP: Record<string, string> = { asking: "start", loading: "start", thinking: "think", writing: "write", testing: "test", fixing: "test", again: "write" }
 const STEP_TEXT: Record<string, string> = {
   asking: "Sent to the model",
   loading: "Loading the model (20 to 30 s)",
@@ -115,6 +115,7 @@ const STEP_TEXT: Record<string, string> = {
   writing: "The model is writing the script",
   testing: "Testing it on your data",
   fixing: "The test failed, so the model is rewriting it",
+  again: "The first answer could not be used, so the model is asked again",
 }
 const seenSteps = ref<string[]>([])
 const stage = computed(() => {

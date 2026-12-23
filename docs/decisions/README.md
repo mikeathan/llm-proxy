@@ -134,6 +134,7 @@ Architecture Decision Records: **why** the system is the way it is. One short fi
 | [ADR-0157](ADR-0157-the-job-of-a-run-decides-which-tool-schemas-travel-whole-for-every-provider.md) | The job of a run decides which tool schemas travel whole, for every provider | proposed 2026-12-21 | 2026-12-21 |
 | [ADR-0161](ADR-0161-a-widget-with-no-readings-may-keep-a-little-text-in-the-owners-browser.md) | A widget with no readings may keep a little text in the owner's browser | proposed | 2026-12-22 |
 | [ADR-0162](ADR-0162-a-panel-may-offer-lists-to-pick-from-and-every-value-in-them-is-approved-when-it-is-saved.md) | A panel may offer lists to pick from, and every value in them is approved when it is saved | proposed | 2026-12-22 |
+| [ADR-0167](ADR-0167-a-build-is-held-to-what-the-model-writes-not-to-one-models-pace.md) | A build is held to what the model writes, not to one model's pace and habits | accepted | 2026-12-23 |
 | [ADR-0166](ADR-0166-where-the-master-key-lives.md) | The master key may be handed over by the system instead of lying beside the file it opens (`setup.sh key`) | accepted | 2026-12-23 |
 | [ADR-0165](ADR-0165-saved-keys-that-cannot-be-read-are-never-overwritten.md) | Saved keys that cannot be read are never overwritten | proposed | 2026-12-22 |
 | [ADR-0164](ADR-0164-models-are-found-on-hugging-face-and-downloaded-by-the-service-into-the-owners-model-folder.md) | Models are found on Hugging Face and downloaded by the service into the owner's model folder | accepted | 2026-12-22 |

@@ -83,13 +83,62 @@ func TestWidgetDraft_IsKeptByTheMinuteTick(t *testing.T) {
 	}
 }
 
-func TestWidgetDraft_OneThatFailedIsNotListed(t *testing.T) {
+// fails makes the build end as the core's builder ends one.
+func (f *fakeScript) fails(failure, sentence string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.view = &stacksdk.ScriptBuild{ID: "b1", Kind: stacksdk.BuildWidget, State: stateFailed, Failure: failure, Sentence: sentence, Detail: "It had written about 25202 characters."}
+}
+
+// A failed widget stays with its reason, past the core's half hour, until the owner tries it again or discards it.
+func TestWidgetDraft_OneThatFailedIsKeptWithItsReason(t *testing.T) {
 	s, _, fs := startedWithScript(t)
 	proposeWidgetWith(t, s, `{"title":"Globe","request":"a globe"}`)
-	fs.mu.Lock()
-	fs.view = &stacksdk.ScriptBuild{ID: "b1", Kind: stacksdk.BuildWidget, State: "failed"}
-	fs.mu.Unlock()
+	fs.fails("unfinished", "The model never finished.")
+	if got := draftsOf(t, s); len(got) != 1 || got[0].(map[string]any)["state"] != "failed" {
+		t.Fatalf("drafts = %v", got)
+	}
+	fs.forgets()
+	status, out := call(t, s, http.MethodGet, RouteScriptsBuild+"?id=b1", "")
+	if status != http.StatusOK || out["state"] != "failed" || out["sentence"] != "The model never finished." || out["failure"] != "unfinished" || out["detail"] == nil {
+		t.Errorf("its card still says why: %d %v", status, out)
+	}
+	if status, _ := call(t, s, http.MethodDelete, RouteWidgetDrafts+"?id=b1", ""); status != http.StatusNoContent || len(draftsOf(t, s)) != 0 {
+		t.Errorf("discard: %d", status)
+	}
+}
+
+func TestWidgetDraft_OneTheOwnerStoppedIsNotKept(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	proposeWidgetWith(t, s, `{"title":"Globe","request":"a globe"}`)
+	fs.fails(failureCancelled, "The build was cancelled.")
 	if got := draftsOf(t, s); len(got) != 0 {
+		t.Errorf("drafts = %v", got)
+	}
+}
+
+// A restart in the middle of a build does not make the request vanish.
+func TestWidgetDraft_OneLostInARestartCanBeTriedAgain(t *testing.T) {
+	s, _, fs := startedWithScript(t)
+	proposeWidgetWith(t, s, `{"title":"Globe","request":"a globe"}`)
+	fs.forgets()
+	if status, out := call(t, s, http.MethodGet, RouteScriptsBuild+"?id=b1", ""); status != http.StatusOK || out["state"] != "failed" || out["sentence"] != buildLost {
+		t.Fatalf("build: %d %v", status, out)
+	}
+	if status, out := call(t, s, http.MethodPost, RouteWidgetRetry, `{"build":"b1"}`); status != http.StatusOK {
+		t.Fatalf("retry: %d %v", status, out)
+	}
+}
+
+func TestWidgetDraft_AnOldFailureMakesRoomBeforeAFinishedWidget(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "good"}, Code: calcCode})
+	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "bad"}, Sentence: "no"})
+	for i := range maxWidgetDrafts - 1 {
+		s.noteDraft(keptDraft{widgetCard: widgetCard{Build: string(rune('c' + i))}, Code: calcCode})
+	}
+	got := draftsOf(t, s)
+	if len(got) != maxWidgetDrafts || got[len(got)-1].(map[string]any)["build"] != "good" {
 		t.Errorf("drafts = %v", got)
 	}
 }
@@ -118,7 +167,7 @@ func TestWidgetDraft_AChangeIsOneWidgetInTwoVersions(t *testing.T) {
 	s, _, fs := startedWithScript(t)
 	fs.ready(calcCode2)
 	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "b0", Title: "Globe", Request: "a globe"}, Code: calcCode})
-	s.noteChange("b0", "b1", "make it red")
+	s.noteChange("b0", "b1", "make it red", "make it red")
 	got := draftsOf(t, s)
 	if len(got) != 1 || got[0].(map[string]any)["build"] != "b1" || got[0].(map[string]any)["before"] != "b0" || got[0].(map[string]any)["change"] != "make it red" {
 		t.Fatalf("drafts = %v", got)
@@ -138,7 +187,7 @@ func TestWidgetDraft_AChangeIsOneWidgetInTwoVersions(t *testing.T) {
 func TestWidgetDraft_DiscardOfARunningChangeKeepsTheFinishedWidget(t *testing.T) {
 	s, _, fs := startedWithScript(t)
 	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "b0", Title: "Globe"}, Code: calcCode})
-	s.noteChange("b0", "b1", "make it red")
+	s.noteChange("b0", "b1", "make it red", "make it red")
 	if status, _ := call(t, s, http.MethodDelete, RouteWidgetDrafts+"?id=b1", ""); status != http.StatusNoContent {
 		t.Fatalf("discard: %d", status)
 	}
@@ -154,7 +203,7 @@ func TestWidgetDraft_DiscardOfARunningChangeKeepsTheFinishedWidget(t *testing.T)
 func TestWidgetDraft_DiscardOfTheFinishedWidgetStopsItsRunningChange(t *testing.T) {
 	s, _, fs := startedWithScript(t)
 	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "b0", Title: "Globe"}, Code: calcCode})
-	s.noteChange("b0", "b1", "make it red")
+	s.noteChange("b0", "b1", "make it red", "make it red")
 	if status, _ := call(t, s, http.MethodDelete, RouteWidgetDrafts+"?id=b0", ""); status != http.StatusNoContent {
 		t.Fatalf("discard: %d", status)
 	}

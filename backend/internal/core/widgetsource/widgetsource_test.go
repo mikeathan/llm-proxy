@@ -39,6 +39,18 @@ func TestProblem(t *testing.T) {
 		"a template is no comment": {"<script>const u = `a\n//b`; fetch(u)</script>", "network"},
 		"slashes in the markup":    {`<p>a // b</p><img src="//x.example/a.png">`, "internet"},
 		"a script that ends":       {`<script>// done</script><iframe></iframe>`, "another page"},
+		"an alert":                 {"<script>function go() {\n  alert('Tokens: ' + n)\n}</script>", "alert, confirm or prompt"},
+		"an alert of the window":   {`<script>window.alert(msg)</script>`, "alert, confirm or prompt"},
+		"a question":               {`<script>if (!confirm('Clear all?')) return</script>`, "alert, confirm or prompt"},
+		"a prompt for a name":      {`<script>const name = prompt("Name?")</script>`, "alert, confirm or prompt"},
+		"an alert in an arrow":     {`<script>b.onclick = () => alert(1)</script>`, "alert, confirm or prompt"},
+		"an alert after else":      {`<script>if (a) b(); else alert(1)</script>`, "alert, confirm or prompt"},
+		"the word in a text":       {"<p>3 alert(s)</p><script>p.textContent = `${n} alert(s), confirm (or not)`</script>", ""},
+		"a name that ends in it":   {`<script>showAlert(1); box.confirm(2); my_prompt(3)</script>`, ""},
+		"its own confirm":          {`<script>function confirm(text) { ask.textContent = text }; confirm('Clear?')</script>`, ""},
+		"its own method":           {"<script>const ui = {\n  prompt(text) { p.textContent = text },\n}</script>", ""},
+		"its own alert":            {`<script>const alert = (t) => { p.textContent = t }; alert('done')</script>`, ""},
+		"an alert in a comment":    {"<script>// no alert() here: \n// alert('x')\n</script>", ""},
 	}
 	for name, c := range cases {
 		got := Ask{}.Check(c.code).Words

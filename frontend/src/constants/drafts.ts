@@ -1,3 +1,5 @@
+import type { WidgetDraft } from '../types/widgets'
+
 // Words beside the button that saves something the builder made: it is not saved, and how long it can still be.
 export const DRAFT_NOT_ADDED = 'Not added yet.'
 /** A script's build, which the service holds in memory only; newer builds can push it out sooner, so this is a most. */
@@ -8,9 +10,18 @@ export const WIDGET_DRAFT_KEPT = 'It is kept under Agents, Tools, Panels until y
 export const DRAFTS_TITLE = 'Widgets not added yet'
 export const draftsCount = (n: number) => `${DRAFTS_TITLE} · ${n}`
 export const DRAFT_BUILDING = 'building'
+export const DRAFT_FAILED = 'not built'
+export const DRAFT_RETRY = 'Try again'
+/** The one failure that is no draft: the owner stopped the build. */
+export const BUILD_CANCELLED = 'cancelled'
 export const DRAFT_DISCARD = 'Discard'
-export const draftDiscardQuestion = (title: string, building: boolean) => ({
+const DISCARD_MESSAGE: Record<WidgetDraft['state'], string> = {
+  building: 'Its build is stopped. If it is a change of a finished widget, that one stays.',
+  failed: 'It was not built, so only its request goes. If it is a change of a finished widget, that one stays.',
+  ready: 'Its code goes with every earlier version of it. This cannot be undone.',
+}
+export const draftDiscardQuestion = (title: string, state: WidgetDraft['state']) => ({
   title: `Discard “${title}”?`,
-  message: building ? 'Its build is stopped. If it is a change of a finished widget, that one stays.' : 'Its code goes with every earlier version of it. This cannot be undone.',
+  message: DISCARD_MESSAGE[state],
   confirmText: DRAFT_DISCARD,
 })

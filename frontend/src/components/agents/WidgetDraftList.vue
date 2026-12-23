@@ -3,10 +3,10 @@ import BaseButton from "../common/buttons/BaseButton.vue"
 import Icon from "../icons/Icon.vue"
 import WidgetDraftCard from "../AgentIde/assistant/WidgetDraftCard.vue"
 import { useWidgetDraftList } from "../../composables/agents/useWidgetDraftList"
-import { DRAFT_BUILDING, DRAFT_DISCARD, draftsCount } from "../../constants/drafts"
+import { DRAFT_BUILDING, DRAFT_DISCARD, DRAFT_FAILED, draftsCount } from "../../constants/drafts"
 import { formatAbsoluteTime, formatRelativeTime } from "../../utils/format/time"
 
-// On top of the Panels page: the widgets that are built, or being built, and that no board has yet (ADR-0163), so one left in a chat is found again. A row
+// On top of the Panels page: the widgets that are built, being built or that failed, and that no board has yet (ADR-0163), so one left in a chat is found again. A row
 // opens the chat's own card, and only then is the widget run. Nothing shows when there are none.
 const list = useWidgetDraftList()
 </script>
@@ -21,13 +21,14 @@ const list = useWidgetDraftList()
             <Icon name="chevron-right" size="sm" :class-name="['flex-none text-faint transition-transform duration-fast', list.open.value === d.build ? 'rotate-90' : ''].join(' ')" />
             <span class="min-w-0 truncate text-[length:var(--text-body)] font-semibold text-primary" :title="d.title">{{ d.title }}</span>
             <span v-if="d.state === 'building'" class="flex-none rounded-[var(--radius-sm)] bg-state-running/15 px-1.5 py-0.5 text-[length:var(--text-micro)] text-state-running">{{ DRAFT_BUILDING }}</span>
+            <span v-else-if="d.state === 'failed'" class="flex-none rounded-[var(--radius-sm)] bg-state-error/15 px-1.5 py-0.5 text-[length:var(--text-micro)] text-state-error" data-test="widget-draft-row-failed">{{ DRAFT_FAILED }}</span>
             <span class="flex-none text-[length:var(--text-micro)] text-faint max-sm:hidden" :title="formatAbsoluteTime(d.at)">{{ formatRelativeTime(d.at) }}</span>
           </button>
           <BaseButton variant="ghost" size="sm" class-name="flex-none" :disabled="list.busy.value === d.build" :aria-label="`${DRAFT_DISCARD} ${d.title}`" data-test="widget-draft-row-discard" @click="list.discard(d)">{{ DRAFT_DISCARD }}</BaseButton>
         </div>
         <WidgetDraftCard
           v-if="list.open.value === d.build" :key="list.cardOf(d).key" :card="list.cardOf(d)"
-          @dismiss="list.toggle(d)" @added="list.adding()" @settled="(problem) => list.settled(d, problem)" @changed="(build) => list.changed(build)" @back="list.goBack(d)"
+          @dismiss="list.toggle(d)" @added="list.adding()" @settled="(problem) => list.settled(d, problem)" @changed="(build) => list.changed(build)" @retried="(build) => list.changed(build)" @back="list.goBack(d)"
         />
       </li>
     </ul>

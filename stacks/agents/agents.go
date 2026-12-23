@@ -126,6 +126,7 @@ func (s *Stack) Manifest() stacksdk.Manifest {
 			{Method: http.MethodGet, Path: RouteWidgets},
 			{Method: http.MethodPost, Path: RouteWidgets},
 			{Method: http.MethodPost, Path: RouteWidgetChange},
+			{Method: http.MethodPost, Path: RouteWidgetRetry},
 			{Method: http.MethodGet, Path: RouteWidgetDrafts},
 			{Method: http.MethodDelete, Path: RouteWidgetDrafts},
 			{Method: http.MethodPost, Path: RouteWidgetReadings, Access: stacksdk.AccessStepUp},

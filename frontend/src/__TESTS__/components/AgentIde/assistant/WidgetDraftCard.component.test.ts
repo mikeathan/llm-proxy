@@ -8,7 +8,7 @@ import type { WidgetDraftCard as Card } from '../../../../types/widgets'
 
 const scripts = vi.hoisted(() => ({ list: vi.fn(), build: vi.fn(), cancel: vi.fn() }))
 vi.mock('../../../../services/agents/scriptsService', () => ({ ScriptsService: scripts }))
-const widgets = vi.hoisted(() => ({ code: vi.fn(), save: vi.fn(), saveWithReadings: vi.fn(), change: vi.fn() }))
+const widgets = vi.hoisted(() => ({ code: vi.fn(), save: vi.fn(), saveWithReadings: vi.fn(), change: vi.fn(), retry: vi.fn() }))
 vi.mock('../../../../services/agents/widgetsService', () => ({ WidgetsService: widgets }))
 const panels = vi.hoisted(() => ({ preview: vi.fn() }))
 vi.mock('../../../../services/agents/panelsService', () => ({ PanelsService: panels }))
@@ -175,6 +175,26 @@ describe('WidgetDraftCard', () => {
     expect(widgets.change).toHaveBeenCalledWith({ build: 'b1', error: { name: 'TypeError', line: 3 } })
     expect(w.get('[data-test="widget-draft-change-error"]').text()).toContain('another build is running')
     expect(w.emitted('changed')).toBeUndefined()
+  })
+
+  it('says why a build failed and how far it got, and tries it again as the build the server started', async () => {
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'failed', failure: 'unfinished', sentence: 'The model never finished.', detail: 'It had written about 25202 characters.', request: 'x', elapsed_seconds: 5 })
+    const w = await mountCard()
+    expect(w.get('[data-test="widget-draft-failed-detail"]').text()).toContain('25202')
+    widgets.retry.mockRejectedValueOnce(new HttpError('another build is running', '', 409)).mockResolvedValueOnce({ build: 'b2' })
+    await w.get('[data-test="widget-draft-retry"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="widget-draft-error"]').exists()).toBe(true)
+    expect(w.emitted('retried')).toBeUndefined()
+    await w.get('[data-test="widget-draft-retry"]').trigger('click')
+    await flushPromises()
+    expect(widgets.retry).toHaveBeenCalledWith('b1')
+    expect(w.emitted('retried')).toEqual([['b2']])
+  })
+
+  it('offers no second try of a build the owner stopped', async () => {
+    scripts.build.mockResolvedValue({ id: 'b1', state: 'failed', failure: 'cancelled', sentence: 'The build was cancelled.', request: 'x', elapsed_seconds: 5 })
+    expect((await mountCard()).find('[data-test="widget-draft-retry"]').exists()).toBe(false)
   })
 
   it('offers the way back from a change, also from one that failed', async () => {

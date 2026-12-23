@@ -143,6 +143,8 @@ export const API_ENDPOINTS = {
   widgets: `${API_BASE}/widgets`,
   /** Saves a widget with the readings it is given, or over one that has some (ADR-0160): with the passphrase. */
   widgetChange: `${API_BASE}/widgets/change`,
+  /** Builds a widget that failed once more (ADR-0167). */
+  widgetRetry: `${API_BASE}/widgets/retry`,
   /** The widgets that are built and not added yet (ADR-0163). */
   widgetDrafts: `${API_BASE}/widgets/drafts`,
   widgetReadings: `${API_BASE}/widgets/readings`,

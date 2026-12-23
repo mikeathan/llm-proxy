@@ -14,7 +14,7 @@ import { useWidgetMemory } from "../../../composables/panels/useWidgetMemory"
 import { placeOnHome } from "../../../composables/panels/usePanelDraftActions"
 import { HOME_BOARD_ID } from "../../../constants/dashboard"
 import { WIDGET_BACK, WIDGET_DRAFT_READS, WIDGET_NOTE, WIDGET_NOTE_READS, WIDGET_SAMPLE, WIDGET_SAMPLE_NEXT, WIDGET_SAMPLE_SHOW, WIDGET_TRY_READINGS, WIDGET_TRY_READINGS_AGAIN, widgetChanged } from "../../../constants/widgets"
-import { WIDGET_DRAFT_KEPT, buildKeptFor } from "../../../constants/drafts"
+import { BUILD_CANCELLED, DRAFT_RETRY, WIDGET_DRAFT_KEPT, buildKeptFor } from "../../../constants/drafts"
 import { panelEvery } from "../../../constants/panels"
 import { readingsFor } from "../../../domain/widgets"
 import { sampleReadings } from "../../../domain/widgetSamples"
@@ -32,7 +32,7 @@ import type { WidgetDraftCard, WidgetFault } from "../../../types/widgets"
 // A widget with readings (ADR-0160) lists the exact calls; trying it with them, and adding it, each ask for the passphrase. Until then it runs with none.
 // `added` says it is saved; `settled` follows once it is on Home, with what went wrong with that or nothing.
 const props = defineProps<{ card: WidgetDraftCard }>()
-const emit = defineEmits<{ dismiss: []; added: []; changed: [build: string, change: string]; back: []; settled: [problem: string] }>()
+const emit = defineEmits<{ dismiss: []; added: []; changed: [build: string, change: string]; retried: [build: string]; back: []; settled: [problem: string] }>()
 
 const router = useRouter()
 const { load: readPanels } = usePanelCards()
@@ -89,6 +89,19 @@ function save() {
   const input = { build: props.card.build, title: title.value.trim(), ...(props.card.replaces ? { replaces: props.card.replaces } : {}) }
   if (!calls.value.length && !props.card.replaces_reads) return WidgetsService.save(input)
   return WidgetsService.saveWithReadings({ ...input, readings: calls.value, ...(props.card.every ? { every: props.card.every } : {}) })
+}
+
+const retrying = ref(false)
+async function retry() {
+  retrying.value = true
+  saveProblem.value = ""
+  try {
+    emit("retried", (await WidgetsService.retry(props.card.build)).build)
+  } catch (e) {
+    saveProblem.value = errorMessage(e, "The build was not started.")
+  } finally {
+    retrying.value = false
+  }
 }
 
 async function add() {
@@ -154,6 +167,7 @@ async function add() {
     <template v-else>
       <p class="m-0 text-state-error" role="alert" data-test="widget-draft-failed">{{ build?.sentence || "The widget could not be built." }}</p>
       <p v-if="build?.reason" class="m-0 break-words text-[length:var(--text-small)]">The builder said: {{ build.reason }}</p>
+      <p v-if="build?.detail" class="m-0 break-words text-[length:var(--text-small)] text-secondary" data-test="widget-draft-failed-detail">{{ build.detail }}</p>
     </template>
 
     <p v-if="problem" class="m-0 break-words text-state-error" role="alert" data-test="widget-draft-error">{{ problem }}</p>
@@ -163,6 +177,7 @@ async function add() {
       <BaseButton v-else-if="running" variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" data-test="widget-draft-cancel" @click="cancel">Stop</BaseButton>
       <BaseButton v-else-if="state === 'ready'" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving || !title.trim()" data-test="widget-draft-add" @click="add">{{ saving ? "Saving…" : card.replaces ? `Replace “${card.replaces_title}”` : "Add to dashboard" }}</BaseButton>
       <BaseButton v-else-if="state === 'gone'" variant="secondary" size="sm" class-name="min-h-11 sm:min-h-0" @click="router.push(toAgentsTools('panels'))">Open Panels</BaseButton>
+      <BaseButton v-else-if="build?.failure !== BUILD_CANCELLED" variant="primary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="retrying" data-test="widget-draft-retry" @click="retry">{{ DRAFT_RETRY }}</BaseButton>
       <BaseButton v-if="card.before && !added && !running && state !== 'gone'" variant="secondary" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="widget-draft-back" @click="emit('back')">{{ WIDGET_BACK }}</BaseButton>
       <BaseButton v-if="added || !running" variant="ghost" size="sm" class-name="min-h-11 sm:min-h-0" :disabled="saving" data-test="widget-draft-dismiss" @click="emit('dismiss')">{{ state === "ready" && !added ? "Not now" : "Close" }}</BaseButton>
     </div>

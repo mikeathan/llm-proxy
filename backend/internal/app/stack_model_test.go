@@ -47,7 +47,7 @@ func TestStackModelCause_ATimeoutLogsWhatTheModelWrote(t *testing.T) {
 	w := &warnCapture{Logger: logging.NewNopLogger()}
 	logging.SetGlobalLogger(w)
 	t.Cleanup(func() { logging.SetGlobalLogger(logging.NewNopLogger()) })
-	got := stackModelCause("m", &chat.TimedOutError{Err: context.DeadlineExceeded, ContentChars: 4200, ReasoningChars: 90})
+	got := stackModelCause("m", &chat.UnfinishedError{Err: context.DeadlineExceeded, Answer: strings.Repeat("a", 4200), ReasoningChars: 90})
 	if !errors.Is(got, stackport.ErrModelSlow) {
 		t.Fatalf("cause = %v, want ErrModelSlow", got)
 	}

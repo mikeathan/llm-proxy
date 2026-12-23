@@ -18,6 +18,7 @@ const STAGE_TEXT: Record<ScriptBuildStage, string> = {
   writing: 'The model is writing it',
   testing: 'Checking it',
   fixing: 'The model is writing it again',
+  again: 'The first answer could not be used, so the model is asked again',
 }
 
 interface Options {

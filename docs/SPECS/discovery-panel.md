@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.149"
+version: "2.150"
 status: stable
 last_updated: 2026-12-23
 constitution_references: []
@@ -13,6 +13,7 @@ supersedes:
 
 ## Changelog
 
+- **2.150 (2026-12-23)** — **A widget that was not built can be tried again (ADR-0167).** Its card shows the reason and how far the model got, with *Try again* (not on one the owner stopped), and goes on as the new build; the Panels page lists it with *not built*. A build that asks the model a second time says so.
 - **2.149 (2026-12-23)** — **The page audit: phone-size controls, less traffic, and layout (plan `ui-audit-2026-12-23`).** (a) *Phone sizes are in the shared controls*: `BaseButton`, `SegmentedControl`,
   `SelectInput`, `SearchInput` and `.form-control` are 44 px below `sm`, so a page no longer asks for it; a mark drawn small (`InfoTip`, the bell, the run pill) has a 44 px tap area instead. Field text is
   16 px there (`--text-input-phone`). `e2e/phone-controls.visual.spec.ts` checks every page. (b) *Lists are slim*: automations, workspace state and activity are read with `?summary=1`; a run is read whole when

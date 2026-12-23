@@ -62,8 +62,8 @@ export interface WidgetDraftCard {
   before?: string
 }
 
-/** A widget that is built, or being built, and not added yet, as the server lists it: its card without the chat it was asked for in. */
+/** A widget that is built, being built or that failed, and not added yet, as the server lists it: its card without the chat it was asked for in. */
 export interface WidgetDraft extends Omit<WidgetDraftCard, 'key' | 'conversationId' | 'workspace_id' | 'added'> {
   at: string
-  state: 'building' | 'ready'
+  state: 'building' | 'ready' | 'failed'
 }

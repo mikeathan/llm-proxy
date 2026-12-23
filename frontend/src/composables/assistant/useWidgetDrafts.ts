@@ -77,6 +77,12 @@ export function useWidgetDrafts(currentConversationId: Readonly<Ref<string | nul
     follow(key, build, { change, before: cards.value.find((c) => c.key === key)?.build })
   }
 
+  /** A build that failed is tried again: the card follows the new one, which is of the same change. */
+  function retry(key: string, build: string): void {
+    const card = cards.value.find((c) => c.key === key)
+    if (card) follow(key, build, { ...(card.change ? { change: card.change } : {}), ...(card.before ? { before: card.before } : {}) })
+  }
+
   /** Back to the build the last change was made from. */
   function goBack(key: string): void {
     const before = cards.value.find((c) => c.key === key)?.before
@@ -84,5 +90,5 @@ export function useWidgetDrafts(currentConversationId: Readonly<Ref<string | nul
   }
 
   const visible = computed(() => cards.value.filter((c) => c.conversationId === currentConversationId.value))
-  return { cards, offer, dismiss, markAdded, rebuild, goBack, visible }
+  return { cards, offer, dismiss, markAdded, rebuild, retry, goBack, visible }
 }

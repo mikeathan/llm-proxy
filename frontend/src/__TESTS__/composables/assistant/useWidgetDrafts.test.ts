@@ -53,6 +53,15 @@ describe('useWidgetDrafts', () => {
     expect(again.cards.value).toHaveLength(0)
   })
 
+  it('a failed change tried again is still that change, with the way back', () => {
+    const { offer, rebuild, retry, cards } = useWidgetDrafts(ref('a'), memoryStorage())
+    offer('a', card(data()))
+    rebuild('a|ws|b1', 'b2', 'make it red')
+    retry('a|ws|b2', 'b3')
+    expect(cards.value).toHaveLength(1)
+    expect(cards.value[0]).toMatchObject({ key: 'a|ws|b3', build: 'b3', before: 'b1', change: 'make it red' })
+  })
+
   it('goes on with the build of a change, can go back to the one before, and a replayed event brings neither back twice', () => {
     const { offer, rebuild, goBack, cards } = useWidgetDrafts(ref('a'), memoryStorage())
     offer('a', card(data({ replaces: 'calc', replaces_title: 'My calculator' })))

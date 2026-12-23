@@ -29,8 +29,9 @@ How it looks:
 - Ready classes: row (a line that wraps), grid (equal columns that fit the width), card (a box), big (a large figure), muted (quiet text), primary (the main button).
 
 How it works:
-- Finish it: every control does something, bad input is handled and said beside the control, and it works by keyboard and touch. Give each input a label. For a loop that draws use requestAnimationFrame, and never write a loop that can run forever.
+- Finish it: every control the request names is there and does something, bad input is handled and said beside the control, and it works by keyboard and touch. Give each input a label. For a loop that draws use requestAnimationFrame, and never write a loop that can run forever.
 - Put values into the page with textContent. Never use eval.
+- Keep it short: most widgets need 60 to 200 lines. Do what was asked and no more, with no comments, and build anything that repeats in a loop instead of writing it out.
 
 Reply in one of two ways:
 1. One fenced code block (` + "```html" + `) holding the whole widget, and nothing after it.

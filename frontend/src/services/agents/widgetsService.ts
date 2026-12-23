@@ -19,12 +19,14 @@ export const WidgetsService = {
     }
     return answer
   },
-  /** The widgets that are built, or being built, and not added yet, newest first. */
+  /** The widgets that are built, being built or that failed, and not added yet, newest first. */
   drafts: (): Promise<{ drafts: WidgetDraft[]; max: number }> => get(API_ENDPOINTS.widgetDrafts),
   /** Forgets a draft with every version of it, and stops its build if it runs. */
   discardDraft: (build: string): Promise<void> => del<void>(`${API_ENDPOINTS.widgetDrafts}?id=${encodeURIComponent(build)}`),
   /** Starts a new build from a finished one that is not saved: the owner's words, or the place it failed at. The code is the server's own. */
   change: (input: { build: string; readings?: PanelPiece[] } & ({ change: string } | { error: WidgetFault })): Promise<{ build: string }> => post(API_ENDPOINTS.widgetChange, input),
+  /** Builds a widget that failed once more, from what the server kept of it. */
+  retry: (build: string): Promise<{ build: string }> => post(API_ENDPOINTS.widgetRetry, { build }),
   /** Saves a ready build as a new widget panel, or in place of a saved widget (its id, so its card, stays). */
   save: (input: WidgetSave): Promise<PanelDef> => post<PanelDef>(API_ENDPOINTS.widgets, input),
   /** The same with the readings the widget is given, or over a widget that has some: it asks for the passphrase. */

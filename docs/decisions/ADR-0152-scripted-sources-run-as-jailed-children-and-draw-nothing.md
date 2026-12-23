@@ -96,7 +96,7 @@ The chat model must not write the code: it has seen the source's values and any 
   code to a save once and forgets it.
 - **It is background work that yields to the owner's chat**: for a model on this computer it is a preemptible job of the run lane (`admitLocalLane`), so it
   waits while a chat or a job runs (state `waiting`), never starts under a chat, and is stopped, with its own fixed sentence, when a chat needs the model.
-  The model's time (6 minutes) starts after the lane is won. A model that is not on this computer needs no lane.
+  The model's time (10 minutes a call since ADR-0167) starts after the lane is won. A model that is not on this computer needs no lane.
 - **Which model builds (amends R2, R2a):** the owner's chosen assistant model (`SelectModels`, the mechanism the Model port already uses), not a separate
   Models-page role: no model swap, the resident local model, and it never falls back to a model the owner did not choose. Cost: if the owner switches the
   assistant to a model D0 never measured, that model builds scripts. Qwen3.6 35B A3B (resident) and LFM2.5-24B-A2B both passed D0. A configurable role stays
