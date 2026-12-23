@@ -16,31 +16,41 @@ const maxQuotedRunes = 160
 type rule struct {
 	pattern *regexp.Regexp
 	problem string
+	// unless is what clears a widget of the rule wherever it stands in the code; nil for a rule with no exception.
+	unless *regexp.Regexp
 }
+
+var (
+	// callsDialog finds a call only where a statement or an expression may start, so that "3 alert(s)" in a text and box.confirm() are none.
+	callsDialog = regexp.MustCompile(`\b(?:window|globalThis|self)\s*\.\s*(?:alert|confirm|prompt)\s*\(|(?m:^|[;{(=!?:,&|]|=>|\b(?:else|return|await))[ \t]*(?:alert|confirm|prompt)\(`)
+	// ownDialog is a widget that writes a function of that name itself, which does work.
+	ownDialog = regexp.MustCompile(`\bfunction\s+(?:alert|confirm|prompt)\b|\b(?:alert|confirm|prompt)\s*(?:=[^=]|\([^()]*\)\s*\{)`)
+)
 
 // rules are the things that cannot work in the frame and that a model writes anyway. They are read as text, comments aside, so a string in the script can
 // trip one; that costs a second ask and never a refusal.
 var rules = []rule{
-	{regexp.MustCompile(`(?i)<[a-z][^<>]*\son[a-z]+\s*=\s*["']`), "it uses an inline on...= handler, which does not run: use addEventListener"},
-	{regexp.MustCompile(`(?i)(?:\b(?:src|href|action|poster)\s*=\s*["']?\s*|url\(\s*["']?\s*)(?:https?:)?//`), "it loads or links to an address on the internet, and there is no network"},
-	{regexp.MustCompile(`(?i)@import\b|\bimport\s*\(|\bimport\s+[\w{*][^;\n]*\bfrom\b|<script[^>]*\ssrc\s*=`), "it imports a file, and nothing can be loaded"},
-	{regexp.MustCompile(`\bfetch\s*\(|\bnew\s+(?:XMLHttpRequest|WebSocket|EventSource|SharedWorker|Worker)\b|\bsendBeacon\b`), "it makes a network request or starts a worker, and neither is possible"},
-	{regexp.MustCompile(`\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\.cookie\b`), "it uses browser storage, which fails here: keep state in variables, or in widgetMemory if you were told of it"},
-	{regexp.MustCompile(`\bdocument\s*\.\s*(?:open|write|writeln)\s*\(`), "it uses document.write, which does not work here: build elements instead"},
-	{regexp.MustCompile(`(?i)<(?:iframe|frame|object|embed)\b`), "it embeds another page, which is blocked"},
+	{regexp.MustCompile(`(?i)<[a-z][^<>]*\son[a-z]+\s*=\s*["']`), "it uses an inline on...= handler, which does not run: use addEventListener", nil},
+	{regexp.MustCompile(`(?i)(?:\b(?:src|href|action|poster)\s*=\s*["']?\s*|url\(\s*["']?\s*)(?:https?:)?//`), "it loads or links to an address on the internet, and there is no network", nil},
+	{regexp.MustCompile(`(?i)@import\b|\bimport\s*\(|\bimport\s+[\w{*][^;\n]*\bfrom\b|<script[^>]*\ssrc\s*=`), "it imports a file, and nothing can be loaded", nil},
+	{regexp.MustCompile(`\bfetch\s*\(|\bnew\s+(?:XMLHttpRequest|WebSocket|EventSource|SharedWorker|Worker)\b|\bsendBeacon\b`), "it makes a network request or starts a worker, and neither is possible", nil},
+	{regexp.MustCompile(`\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\.cookie\b`), "it uses browser storage, which fails here: keep state in variables, or in widgetMemory if you were told of it", nil},
+	{regexp.MustCompile(`\bdocument\s*\.\s*(?:open|write|writeln)\s*\(`), "it uses document.write, which does not work here: build elements instead", nil},
+	{regexp.MustCompile(`(?i)<(?:iframe|frame|object|embed)\b`), "it embeds another page, which is blocked", nil},
+	{callsDialog, "it calls alert, confirm or prompt, which show nothing here: say it or ask it in the widget itself", ownDialog},
 }
 
 // Doubt is what the check has against a widget; both texts are empty when nothing was found. Words are the core's own fixed words and line numbers, for the
 // owner and the trace. Quoted adds the lines themselves, for the builder that wrote them.
 type Doubt struct{ Words, Quoted string }
 
-// Check says why this widget would not work as written. What a comment says is not code: a widget that says it cannot use storage uses none.
+// Check says why this widget would not work as written, and which control the request names it lacks. What a comment says is not code: a widget that says it cannot use storage uses none.
 func (a Ask) Check(code string) Doubt {
 	live := blankComments(code)
 	var words, quoted []string
 	for _, r := range rules {
 		at := r.pattern.FindStringIndex(live)
-		if at == nil {
+		if at == nil || r.unless != nil && r.unless.MatchString(live) {
 			continue
 		}
 		end := at[1] // the end of the match is on the line that matters: a tag may begin lines above its attribute
@@ -51,6 +61,8 @@ func (a Ask) Check(code string) Doubt {
 	if len(a.Readings) > 0 && !strings.Contains(live, "readings") {
 		words, quoted = append(words, ignoresReadings), append(quoted, ignoresReadings)
 	}
+	absent := a.missing(live)
+	words, quoted = append(words, absent...), append(quoted, absent...)
 	return Doubt{Words: strings.Join(words, "; and "), Quoted: strings.Join(quoted, "; and ")}
 }
 
