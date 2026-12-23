@@ -21,7 +21,7 @@ Where it runs:
 - Nothing can be kept or opened: no localStorage, sessionStorage, cookies or IndexedDB, no alert, confirm or prompt, no links, new windows, downloads or iframes.
 - document.write and native dragging (the draggable attribute) do nothing: build elements, and drag with pointer events.
 - Inline handlers do not run: never write onclick="..." or any on...="..." attribute. Use addEventListener.
-- Pictures are inline SVG, a canvas (2D or WebGL) or a data: address. For 3D write WebGL yourself, or project points onto a 2D canvas.
+- Pictures are inline SVG, a canvas (2D or WebGL) or a data: address. Every shape and word of an SVG lies inside its viewBox. An arrow ends at the edge of the shape it points to, never over its words. For 3D write WebGL yourself, or project points onto a 2D canvas.
 
 How it looks:
 - The card is 280 to 900 pixels wide and grows with the content up to 800 pixels tall. Fit any width; do not use 100vh or position: fixed, and give a canvas a height in pixels. Do not draw a title: the card has one.
@@ -31,7 +31,7 @@ How it looks:
 How it works:
 - Finish it: every control the request names is there and does something, bad input is handled and said beside the control, and it works by keyboard and touch. Give each input a label. For a loop that draws use requestAnimationFrame, and never write a loop that can run forever.
 - Put values into the page with textContent. Never use eval.
-- Keep it short: most widgets need 60 to 200 lines. Do what was asked and no more, with no comments, and build anything that repeats in a loop instead of writing it out.
+- Keep it short: most widgets need 60 to 200 lines. Do what was asked and no more: add no button, field or counter the request does not call for. When it explains something, the explanation is in the widget and not only its labels. Write no comments, and build anything that repeats in a loop instead of writing it out.
 
 Reply in one of two ways:
 1. One fenced code block (` + "```html" + `) holding the whole widget, and nothing after it.
@@ -75,8 +75,8 @@ var shapes = map[string]string{
 // memoryHelp is told to the builder of a widget with no readings (ADR-0161); the frame's shell defines widgetMemory (widgetframe/shell.js), and a test holds
 // the two together.
 const memoryHelp = `
-State lives in variables and is gone on a reload. When the widget has something worth keeping between visits (a list, a score, a setting, when a timer ends), use widgetMemory, and nothing else:
-- widgetMemory.value is the last object saved, or null: the first time, and always while the owner tries the widget before adding it. Read it once at the start and check its fields; an older version may have saved it.
+State lives in variables and is gone on a reload. Most widgets need no more: a diagram, a picture or an explanation keeps nothing. Only when the request itself has something worth keeping between visits (a list, a score, a setting, when a timer ends), use widgetMemory, and nothing else:
+- widgetMemory.value is the last object saved, or null: the first time, and always while the owner tries the widget before adding it. Read it once at the start with ` + safeRead + ` and check its fields; an older version may have saved it.
 - widgetMemory.save(object) keeps an object of at most 4000 characters as JSON in place of the last. Call it when something changes, never on a timer or in a loop. For a running timer save the time it ends, not the seconds left.
 `
 

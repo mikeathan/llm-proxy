@@ -9,7 +9,7 @@ evidence: Merged as d4fd1858 (#520) and live as v0.208.78; the decision is ADR-0
 
 # Widget builds with any model: handoff
 
-**Status: partial.** Merged to `main` as `d4fd1858` (#520) and live (v0.208.78). Three follow-up fixes (below) are on branch `widget-request-check`, not merged and not deployed.
+**Status: partial.** Merged to `main` as `d4fd1858` (#520) and live (v0.208.78). The first follow-up fixes are merged as `cdc39d5a` (#521) and live (v0.208.79). A second round (below) is on branch `widget-empty-memory`, not merged and not deployed.
 
 ## Built
 ADR-0167: one attempt policy for scripts and widgets, kept failures with *Try again*, own reasons, builds queued again after a chat.
@@ -27,13 +27,30 @@ ADR-0167: one attempt policy for scripts and widgets, kept failures with *Try ag
   The build policy did its part with both: LFM's code was found after some 36 KB of thinking written as answer.
 - No other model was run. The other failures are covered by a fake model server only (`backend/internal/app/script_build_call_test.go`).
 
-## Follow-up fixes (2026-12-23, branch `widget-request-check`)
+## Follow-up fixes (2026-12-23, #521)
 - The static check sends a widget that calls `alert`, `confirm` or `prompt` back once (SPEC-008 2.46).
 - It also sends a new widget back once when a control its request names is missing (ADR-0167, point 8). On the two widgets above it finds Qwen's missing text box.
 - The browser eval fills the fields before it presses the buttons, and fails on a dialog the frame kept shut. It now fails LFM's widget and passes Qwen's.
 
+## Second round (2026-12-23, branch `widget-empty-memory`)
+From the first LFM2.5 24B run on v0.208.79 (`conv_20261223111946`): an error as the widget opened, its last box cut through, a counter nobody asked for, and a chat that asked for the same widget four times.
+- The check finds a read of the empty memory (`widgetsource/memory.go`, SPEC-008 2.47), and the prompt shows the safe line.
+- The frame shows what an SVG draws past its edge.
+- The prompt asks for no control the request does not name, for the explanation and not only labels, and for arrows that end at a shape's edge.
+- `propose_widget` answers a repeat of the widget being built as under way, not as a failure.
+
+LFM2.5 24B with these rules, one run each, all ready on the first try and with no error in the real frame:
+
+| Case | Build | The widget |
+|---|---|---|
+| diagram, before the arrow sentence | 144 s (398 s on the live service) | No counter, all three stages explained; arrowheads over two labels |
+| diagram, with it | 191 s | No counter; no explanations, lines without heads, a caption over the last box |
+| timer | 281 s | Copied the safe line; by its code the time runs faster and faster (`lastTimestamp` is never moved on) and the round count is never shown |
+
+So the faults that can be checked are gone and the model's own logic and layout are still uneven. One run each does not show whether the arrow sentence helps.
+
 ## Left
-1. Owner: merge and deploy the follow-up fixes, then build a widget. No model has been run with the new rules yet; whether a second try puts it right is not known.
+1. Owner: merge and deploy the second round, then build a widget from a chat. The repeat of `propose_widget` is covered by a unit test only.
 2. When the graphics card is free (the hourly newsroom job keeps a model loaded: the idle time is 2 hours), run the eval for each model, about 5 minutes each:
    `WIDGET_EVAL_URL=http://127.0.0.1:<port> WIDGET_EVAL_OUT=<folder> go test ./internal/app -run TestWidgetEval -v -timeout 60m` in `backend/`, then
    `WIDGET_EVAL_DIR=<folder> npx playwright test widgets --grep eval:` in `frontend/`. `WIDGET_EVAL_ONLY=token` runs one case.
