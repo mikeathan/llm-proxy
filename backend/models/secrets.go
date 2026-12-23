@@ -25,6 +25,8 @@ const (
 const (
 	MasterKeyFromFile        = "file"
 	MasterKeyFromEnvironment = "environment"
+	MasterKeyFromSystem      = "system"    // systemd hands it over (ADR-0166)
+	MasterKeyFromElsewhere   = "elsewhere" // a file outside the data folder, named by LLM_MASTER_KEY_FILE
 )
 
 // SecretsStatus describes the store without any value in it.

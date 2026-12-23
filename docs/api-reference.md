@@ -245,7 +245,7 @@ A workspace's `assistant_profile` (workspace config `PUT`) and an automation's `
 | GET | `/admin/api/secrets/keys?provider={p}` | Get masked API keys |
 | PUT | `/admin/api/secrets/keys?provider={p}` | Replace API keys. A masked key stands for the saved key with the same `id`; one that matches none is `400`. An empty `base_url` clears it |
 | DELETE | `/admin/api/secrets/keys?provider={p}&key_id={id}` | Delete key |
-| GET | `/admin/api/secrets/status` | Whether the saved keys can be read: `{state: "ok"\|"unreadable"\|"newer", key_source: "file"\|"environment", stored[{name, provider, count}], set_aside[]}`. Names only, never a value (ADR-0165). `GET /admin/api/state` carries the same `secrets_state` |
+| GET | `/admin/api/secrets/status` | Whether the saved keys can be read: `{state: "ok"\|"unreadable"\|"newer", key_source: "file"\|"environment"\|"system"\|"elsewhere", stored[{name, provider, count}], set_aside[]}`. Names only, never a value (ADR-0165). `GET /admin/api/state` carries the same `secrets_state` |
 | POST | `/admin/api/secrets/start-again` | Copies a file that cannot be read aside and starts an empty store; answers the new status. `409` when the saved keys can be read. Needs the passphrase again |
 
 While the state is not `ok`, every write of a key answers `409` with the reason and changes nothing.

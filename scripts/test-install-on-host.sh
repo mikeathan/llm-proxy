@@ -28,13 +28,46 @@ sudo ./setup.sh --install --yes || bad 'install'
 answers 'install'
 first="$(main_pid)"
 
+echo "== a folder for models that the service may write to, kept by later updates"
+models="$(mktemp -d)"
+printf 'MODEL_DIR_PATH=%s\nMODEL_DIR_ACCESS=write\n' "$models" | sudo tee -a /etc/llm-proxy/setup.conf > /dev/null
+sudo ./setup.sh access --unattended || bad 'access'
+can_write() { # the service's own view of the folder: its unit's sandbox and its account
+  systemctl show -p ReadWritePaths --value llm-proxy.service | grep -qF "$models" || bad "$1: the unit does not allow the folder"
+  sudo -u llm-proxy test -w "$models" || bad "$1: the service account may not write to the folder"
+}
+can_write 'access'
+
 echo "== update to a version that works"
 build v0.0.2-test
 sudo ./setup.sh --install --unattended || bad 'update'
 answers 'update'
+can_write 'update'
 [[ "$(main_pid)" != "$first" ]] || bad 'update: the old process still runs'
 cmp -s "$BUILT" "$INSTALLED" || bad 'update: the new version is not the one installed'
 working="$(sha256sum < "$INSTALLED")"
+
+echo "== systemd holds the master key"
+folder_key() { sudo cat /var/lib/llm-proxy/master.key; }
+master_key() { sudo NO_COLOR=1 bash -c 'source ./setup.sh key; UI_BACKEND=ansi; main' <<< "$1"; } # $1 = what is typed
+key="$(folder_key)"
+master_key $'y\n'"${key: -6}" > /dev/null || bad 'moving the key'
+answers 'the key from systemd'
+! sudo test -e /var/lib/llm-proxy/master.key || bad 'moving the key: the file is still in the data folder'
+! sudo grep -q "$key" /etc/llm-proxy/master.key.cred || bad 'moving the key: it is not encrypted'
+! systemctl show llm-proxy.service | grep -q "$key" || bad 'moving the key: the unit shows it'
+sudo ./setup.sh --install --unattended --force || bad 'update with the key in systemd'
+answers 'update with the key in systemd'
+! sudo test -e /var/lib/llm-proxy/master.key || bad 'an update made a new key'
+echo "== uninstall and install again, with the key in systemd"
+sudo ./setup.sh --uninstall --unattended || bad 'uninstall with the key in systemd'
+sudo ./setup.sh --install --unattended || bad 'install again'
+answers 'install again'
+echo "== back into the data folder"
+master_key $'\033[B\n' > /dev/null || bad 'putting the key back'
+answers 'the key in the folder again'
+[[ "$(folder_key)" == "$key" ]] || bad 'putting the key back: it is another key'
+! sudo test -e /etc/llm-proxy/master.key.cred || bad 'putting the key back: systemd still has it'
 
 echo "== update to a version that does not start"
 printf '#!/bin/sh\necho "cannot start" >&2\nexit 1\n' > "$BUILT"

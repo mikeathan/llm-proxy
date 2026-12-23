@@ -47,13 +47,13 @@ func (m *DataManager) FactoryReset() (ResetResult, error) {
 		DataDir:   stage,
 	}
 
-	// 2. Effective key: reuse the environment key, or regenerate a fresh one in
+	// 2. Effective key: reuse a key that lies outside the data folder, or regenerate a fresh one in
 	// the staging dir (file-managed mode).
 	var key []byte
-	if os.Getenv(paths.EnvMasterKey) != "" {
+	if paths.MasterKeySource() != models.MasterKeyFromFile {
 		k, lerr := paths.Paths{ConfigDir: m.paths.ConfigDir}.LoadMasterKey()
 		if lerr != nil {
-			return res, fmt.Errorf("load environment master key: %w", lerr)
+			return res, fmt.Errorf("load master key: %w", lerr)
 		}
 		key = k
 		res.KeyExternallyManaged = true
@@ -168,8 +168,8 @@ func validateStagedSet(staged paths.Paths, key []byte) error {
 	}
 	// Verify key/hash mutually valid (file-managed mode only).
 	if _, err := staged.LoadMasterKey(); err != nil {
-		// In env-managed mode LoadMasterKey returns the env key; tolerate either.
-		if os.Getenv(paths.EnvMasterKey) == "" {
+		// A key outside the data folder was loaded above; tolerate either.
+		if paths.MasterKeySource() == models.MasterKeyFromFile {
 			return fmt.Errorf("master key invalid: %w", err)
 		}
 	}

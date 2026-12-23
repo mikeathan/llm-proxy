@@ -216,6 +216,74 @@ if out="$(PATH="$dir" HOME="$dir" BUILD_INLINE=1 bash scripts/build.sh 2>&1)"; t
 [[ "$out" == *'not ready for a build'* && "$out" == *'Node.js 18.0.0 is too old'* ]] || { echo "FAIL: missing tools not named ($out)"; exit 1; }
 rm -rf "$dir"
 
+# --- the master key held by systemd ---------------------------------------------------------------------------------
+# The same scratch service; systemd-creds is a stand-in that writes the key in reverse, and "good" is what understands the new place.
+KEY_A="$(printf 'a1%.0s' {1..32})"; KEY_B="$(printf 'b2%.0s' {1..32})"
+key_hash() { printf "$(printf '%s' "$1" | sed 's/../\\x&/g')" | sha256sum | cut -d' ' -f1; }
+new_key_rig() { # $1 = the installed program
+  dir="$(mktemp -d)"; mkdir -p "$dir/bin" "$dir/data"; printf '%s' "$1" > "$dir/bin/llm-proxy"
+  printf '%s' "$KEY_A" > "$dir/data/master.key"; key_hash "$KEY_A" > "$dir/data/master.key.hash"
+  printf 'User=%s\nEnvironment=LLM_PROXY_HOME=%s/data\nExecStart=%s/bin/llm-proxy\n' "$(id -un)" "$dir" "$dir" > "$dir/unit"
+}
+run_key() { # $1 = what is typed, [$2 = more setup]
+  out="$(
+    source ./setup.sh key
+    UNIT_FILE="$dir/unit"; MODEL_DROPIN="$dir/unit.d/model.conf"; KEY_DROPIN="$dir/unit.d/key.conf"; SELECTIONS_DIR="$dir/etc"; KEY_CRED="$dir/etc/key.cred"
+    SETTLE_SECONDS=0; UI_BACKEND=ansi
+    check_env() { :; }
+    as_service() { "$@"; }
+    journalctl() { echo 'the reason'; }
+    systemd-creds() {
+      case "$1" in
+        has-tpm2) return 1 ;;
+        encrypt) rev > "${!#}" ;;
+        decrypt) rev < "$3" ;;
+      esac
+    }
+    # The service starts when it finds a key where its unit says, and not at all when the test says so.
+    systemctl() {
+      case "$1" in
+        restart) if [[ -f "$KEY_DROPIN" ]]; then [[ -f "$KEY_CRED" && ! -f "$dir/refuse" ]]; else [[ -f "$dir/data/master.key" ]]; fi ;;
+        show) [[ "$*" != *MainPID* ]] || echo 7 ;;
+        *) return 0 ;;
+      esac
+    }
+    eval "${2:-}"
+    main 2>&1 <<< "$1"
+  )" && rc=0 || rc=$?
+}
+key_state() { # what is there: the file, what systemd holds, the drop-in
+  printf '%s/%s/%s' "$(cat "$dir/data/master.key" 2>/dev/null || echo none)" "$([[ -f "$dir/etc/key.cred" ]] && rev < "$dir/etc/key.cred" || echo none)" "$([[ -f "$dir/unit.d/key.conf" ]] && echo unit || echo none)"
+}
+expect_key() { # $1 = what, $2 = status, $3 = state, $4 = words
+  [[ $rc == "$2" && "$(key_state)" == "$3" && "$out" == *"$4"* ]] || { echo "FAIL: $1 (status $rc, $(key_state))"; echo "$out"; exit 1; }
+}
+new_key_rig 'good LLM_MASTER_KEY_FILE'
+run_key $'n\n'; expect_key 'saying no' 0 "$KEY_A/none/none" 'nothing changed'
+# Moved, but without a word that a copy is kept: the file stays, and the next run finishes it.
+run_key $'y\nwrong\n'; expect_key 'moving without a copy' 0 "$KEY_A/$KEY_A/unit" 'the file stays'
+grep -qx 'Environment=LLM_MASTER_KEY_FILE=%d/master.key' "$dir/unit.d/key.conf" || { echo 'FAIL: the unit does not say where the key is'; exit 1; }
+run_key "${KEY_A: -6}"; expect_key 'finishing the move' 0 "none/$KEY_A/unit" 'only systemd and your copy'
+# Back again: down once, Enter.
+run_key $'\033[B\n'; expect_key 'back to the folder' 0 "$KEY_A/none/none" 'the service answers'
+# The service does not start with it: everything is as before.
+touch "$dir/refuse"; run_key $'y\n'; expect_key 'a move that fails' 1 "$KEY_A/none/none" 'everything is as before'; rm "$dir/refuse"
+# systemd cannot open what it encrypted: refused before the unit is touched.
+run_key $'y\n' 'open_cred() { return 1; }'; expect_key 'an unusable credential' 1 "$KEY_A/none/none" 'could not encrypt the key'
+# A new computer: no key anywhere. Only the right copy is taken, and it is never shown.
+rm "$dir/data/master.key"
+run_key "$KEY_B"; expect_key 'a wrong copy' 1 'none/none/none' 'not the one the saved keys here were made with'
+run_key 'abc'; expect_key 'no key at all' 1 'none/none/none' 'not a master key'
+run_key "$KEY_A"; expect_key 'the right copy' 0 "$KEY_A/none/none" 'the service answers'
+[[ "$out" != *"$KEY_A"* ]] || { echo 'FAIL: the entered key was shown'; exit 1; }
+# A file that belongs to other saved keys, and a version that would not find the key, are left alone.
+printf '%s' "$KEY_B" > "$dir/data/master.key"; run_key $'y\n'; expect_key 'a key of another store' 1 "$KEY_B/none/none" 'not the key the saved keys were made with'
+rm -rf "$dir"; new_key_rig 'good but old'
+run_key $'y\n'; expect_key 'an old version' 1 "$KEY_A/none/none" 'Update first'
+rm -rf "$dir"
+if out="$(bash -c 'source ./setup.sh key --unattended; check_env() { :; }; main' 2>&1)"; then echo 'FAIL: the key moved unattended'; exit 1; fi
+[[ "$out" == *'only moved by hand'* ]] || { echo "FAIL: unattended key ($out)"; exit 1; }
+
 # --- saving downloaded models ---------------------------------------------------------------------------------
 # The drop-in goes into a root-owned unit folder: one absolute path, quoted, with systemd's % escaped.
 [[ "$(render_model_dropin '/data/my models/100%')" == *$'[Service]\nReadWritePaths="-/data/my models/100%%"' ]] \

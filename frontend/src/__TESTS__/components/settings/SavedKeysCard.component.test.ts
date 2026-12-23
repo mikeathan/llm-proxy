@@ -41,6 +41,20 @@ describe('SavedKeysCard', () => {
     expect(w.find('[data-test="start-again"]').exists()).toBe(false)
   })
 
+  it.each([
+    ['environment', 'The LLM_MASTER_KEY environment variable'],
+    ['system', 'Held by systemd, encrypted for this computer'],
+    ['elsewhere', 'outside the data folder'],
+  ] as const)('says where the master key is: %s', async (key_source, words) => {
+    expect((await mountCard({ ...OK, key_source })).text()).toContain(words)
+  })
+
+  it('names the command that takes a kept copy when systemd holds the key', async () => {
+    const w = await mountCard({ ...OK, state: 'unreadable', key_source: 'system', stored: [] })
+    expect(w.text()).toContain('sudo ./setup.sh key')
+    expect(w.text()).not.toContain('put it back where it belongs')
+  })
+
   it('says the keys cannot be read, and starts again only after the person agrees', async () => {
     const w = await mountCard({ ...OK, state: 'unreadable', stored: [] })
     expect(w.text()).toContain('Nothing has been deleted')

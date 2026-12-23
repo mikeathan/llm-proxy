@@ -25,6 +25,7 @@ a virtual machine that is thrown away (`scripts/test-install-on-host.sh`, which 
 | `build` | Build the binary only (delegates to `scripts/build.sh`) |
 | `service` | Service control: start / stop / restart / status / logs / follow |
 | `access` | Grant the service user read access to external paths (ACLs; opt-in) |
+| `key` | Master key: let systemd hold it, put it back, or enter your copy |
 | `uninstall` | Remove service + binary (asks about data; data kept by default) |
 | `purge` | Full purge — typed `PURGE` confirmation behind a full-screen warning |
 
@@ -296,6 +297,19 @@ cannot read the operator's home by construction.
 **Keep a copy of `master.key` away from this computer.** Without it the saved keys cannot be opened, and a backup leaves both
 out. If `secrets.json` and `master.key` do not belong together, the service starts, changes nothing, and Settings → Security →
 Saved keys says how to go on (ADR-0165).
+
+**Where the master key is.**
+
+| How it runs | Where the key is |
+|---|---|
+| Installed with systemd | `master.key` in the data folder, until you run `sudo ./setup.sh key`; then encrypted in `/etc/llm-proxy/master.key.cred`, opened by systemd at each start |
+| `launch.sh`, macOS, a container | `master.key` in the data folder (`LLM_PROXY_HOME`, else `~/.config/llm-proxy`), readable by that account only |
+| Any of these, by your choice | the file `LLM_MASTER_KEY_FILE` names, or the value of `LLM_MASTER_KEY`, which comes first |
+
+`sudo ./setup.sh key` (systemd 250 or newer) keeps the same key, so everything saved still opens. It restarts the service, shows the key,
+and deletes the file only after you type the end of your copy. Updates keep the choice. On another computer, or after installing the
+system again, copy the data folder and enter your copy with the same command. `launch.sh` on the service's own data folder no longer
+finds a key after the move. The reasons and the limits are in ADR-0166.
 
 ## Linux service — resource limits (cgroup v2)
 

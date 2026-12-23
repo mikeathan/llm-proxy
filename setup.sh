@@ -17,6 +17,8 @@
 #   ./setup.sh purge      uninstall + erase EVERYTHING (typed confirmation)
 #   ./setup.sh access     let the service read external model/binary paths,
 #                         and save downloaded models when you say so
+#   ./setup.sh key        let systemd hold the master key instead of a file in
+#                         the data folder, put it back, or enter your copy
 #   ./setup.sh service    start/stop/restart/status + view service logs
 #
 # Flags (for CI / unattended runs; skip the TUI entirely):
@@ -56,11 +58,14 @@ INSTALL_BIN="/usr/local/bin/${BIN_NAME}"
 UNIT_FILE="/etc/systemd/system/${BIN_NAME}.service"
 # Written only when the owner lets the service save models into a folder outside the data root (allow_model_downloads).
 MODEL_DROPIN="${UNIT_FILE}.d/model-folder.conf"
+# Written only when the owner lets systemd hold the master key (key_flow, ADR-0166).
+KEY_DROPIN="${UNIT_FILE}.d/master-key.conf"
 # Selections made in an interactive run, replayed by --unattended. Root-owned and
 # outside the data root: the service user owns SVC_ROOT, and a file it could
 # rewrite must never steer what root does (ACL grants, build, start).
 SELECTIONS_DIR="/etc/${BIN_NAME}"
 SELECTIONS_FILE="${SELECTIONS_DIR}/setup.conf"
+KEY_CRED="${SELECTIONS_DIR}/master.key.cred" # the master key, encrypted for this computer
 
 FORCE=0; DO_BUILD=0; ASSUME_YES=0; PURGE=0; UNATTENDED=0; UPDATE=0; MODE=""
 
@@ -84,6 +89,7 @@ while [[ $# -gt 0 ]]; do
     build)       MODE="build" ;;
     service)     MODE="service" ;;
     access)      MODE="access" ;;
+    key)         MODE="key" ;;
     --install)   MODE="install" ;;
     --uninstall) MODE="uninstall" ;;
     --build)     DO_BUILD=1 ;;
@@ -768,6 +774,174 @@ offer_access_grants() {
 }
 
 # -----------------------------------------------------------------------------
+# MASTER KEY (ADR-0166) — the key that opens secrets.json lies beside it, in the data folder. Here the owner can let systemd
+# hold it instead: encrypted for this computer in KEY_CRED, and handed to the service at each start through KEY_DROPIN.
+# Only ever by hand: the owner has to keep a copy, so an unattended run never moves the key. An update leaves both files alone.
+# The key is never an argument of a program (others could read it in the process list) and never in a widget (same reason).
+# -----------------------------------------------------------------------------
+CRED_NAME="master.key" # the agents' tools refuse any path with this name, so the handed-over file is covered as well
+
+as_service() { runuser -u "$SVC_USER" -- "$@"; } # the data folder is the service user's: root does not write through its links
+key_file() { printf '%s/master.key' "$SVC_ROOT"; }
+key_is_valid() { [[ "$1" =~ ^[0-9a-f]{64}$ ]]; }
+
+# Whether this is the key the saved keys were made with. Without a hash to compare, the service decides at its start.
+key_matches() { # $1 = key
+  local expected
+  expected="$(as_service cat "$(key_file).hash" 2>/dev/null | tr -d '[:space:]')" || true
+  [[ -n "$expected" ]] || return 0
+  # shellcheck disable=SC2059 # the key as bytes, not as text
+  [[ "$(printf "$(printf '%s' "$1" | sed 's/../\\x&/g')" | sha256sum | cut -d' ' -f1)" == "$expected" ]]
+}
+
+read_key_file() { as_service cat "$(key_file)" | tr -d '[:space:]'; }
+
+write_key_file() { # the key on standard input
+  # shellcheck disable=SC2016 # expanded by the inner shell
+  as_service sh -c 'umask 077; cat > "$1.new" && mv -f "$1.new" "$1"' _ "$(key_file)"
+}
+
+open_cred() { systemd-creds decrypt --name="$CRED_NAME" "$1" -; } # $1 = file
+
+# seal_key — encrypt the key for this computer and prove that it opens again. With the TPM chip when there is one: then a copy of
+# the disk does not open it either. It is tied to the chip, not to the firmware's state (--tpm2-pcrs=): that changes with a
+# firmware update, and the service would not start after one.
+KEY_HOLDER=""
+seal_key() { # $1 = key
+  local new="${KEY_CRED}.new"
+  install -d -m 0700 "$SELECTIONS_DIR"
+  if systemd-creds has-tpm2 >/dev/null 2>&1 && seal_with "$1" "$new" --with-key=host+tpm2 --tpm2-pcrs=; then
+    KEY_HOLDER="this computer's TPM chip"
+  elif seal_with "$1" "$new" --with-key=host; then
+    KEY_HOLDER="a key of this system in /var/lib/systemd"
+  else
+    rm -f "$new"
+    return 1
+  fi
+  mv -f "$new" "$KEY_CRED"
+}
+seal_with() { # $1 = key, $2 = file, then options
+  local key="$1" file="$2"; shift 2
+  rm -f "$file"
+  printf '%s' "$key" | (umask 077; systemd-creds encrypt --name="$CRED_NAME" "$@" - "$file") 2>/dev/null \
+    && [[ "$(open_cred "$file" 2>/dev/null)" == "$key" ]]
+}
+
+write_key_dropin() {
+  install -d -m 0755 "$(dirname "$KEY_DROPIN")"
+  # %d is the folder systemd puts the opened credential in: in memory, readable by the service alone.
+  printf '# Written by setup.sh (setup.sh key): systemd holds the master key.\n[Service]\nLoadCredentialEncrypted=%s:%s\nEnvironment=LLM_MASTER_KEY_FILE=%%d/%s\n' \
+    "$CRED_NAME" "$KEY_CRED" "$CRED_NAME" > "$KEY_DROPIN"
+  chmod 0644 "$KEY_DROPIN"
+  systemctl daemon-reload
+}
+remove_key_dropin() {
+  rm -f "$KEY_DROPIN"
+  rmdir "$(dirname "$KEY_DROPIN")" 2>/dev/null || true # kept when it holds other drop-ins
+  systemctl daemon-reload
+}
+
+key_flow() {
+  [[ $INTERACTIVE == 1 ]] || fail "the master key is only moved by hand, because you have to keep a copy of it: sudo ./setup.sh key"
+  resolve_unit_settings || fail "there is no installed service here. Without one, the key is master.key in the data folder, or the file LLM_MASTER_KEY_FILE names."
+  [[ "$(systemctl show -p Environment --value "${BIN_NAME}.service" 2>/dev/null || true)" != *LLM_MASTER_KEY=* ]] \
+    || fail "the service gets its key from LLM_MASTER_KEY in the unit, which comes before every other place. Take that line out first."
+  step "Master key"
+  local held=0 in_folder=0
+  [[ ! -f "$KEY_DROPIN" || ! -f "$KEY_CRED" ]] || held=1
+  ! as_service test -f "$(key_file)" || in_folder=1
+  if [[ $held == 1 && $in_folder == 1 ]]; then
+    info "systemd holds the key already; the file in the data folder is still there"
+    finish_key_move
+  elif [[ $held == 1 ]]; then
+    case "$(ui_menu "systemd holds the master key" \
+      back "Leave it so" \
+      folder "Put it back into the data folder" \
+      enter "Enter my own copy (after moving to another computer)")" in
+      folder) key_back_to_folder ;;
+      enter)  enter_key ;;
+      *)      info "nothing changed" ;;
+    esac
+  elif [[ $in_folder == 1 ]]; then
+    move_key_to_system
+  else
+    warn "there is no master key: neither in $(key_file) nor held by systemd"
+    enter_key
+  fi
+}
+
+move_key_to_system() {
+  command -v systemd-creds >/dev/null 2>&1 || fail "this systemd cannot hold a key (it takes version 250 or newer). The key stays in $(key_file)."
+  grep -qa LLM_MASTER_KEY_FILE "$INSTALL_BIN" || fail "the installed version cannot take the key from systemd yet. Update first: sudo ./setup.sh update"
+  ui_msgbox "The master key opens your saved API keys and tokens. It lies beside them, in ${SVC_ROOT}: whoever copies that folder can open them.
+
+systemd can hold it instead, encrypted for this computer. You then see the key once and must keep a copy, in a password manager for example. Without it, another computer, or this one after a new installation of the system, cannot open the saved keys.
+
+The service restarts. A running chat or job stops."
+  ui_confirm "Let systemd hold the master key? [y/N]" || { info "nothing changed"; return 0; }
+  local key
+  key="$(read_key_file)" || fail "could not read $(key_file). Nothing was changed."
+  key_is_valid "$key" || fail "$(key_file) does not hold a key. Nothing was changed."
+  key_matches "$key" || fail "$(key_file) is not the key the saved keys were made with. Nothing was changed."
+  seal_key "$key" || fail "systemd could not encrypt the key and open it again. The key stays in $(key_file)."
+  write_key_dropin
+  info "restarting, and waiting until the service answers"
+  if ! bring_up; then
+    journalctl -u "${BIN_NAME}.service" -n "$START_LOG_LINES" --no-pager 2>/dev/null | sed 's/^/    /' >&2 || true
+    remove_key_dropin
+    rm -f "$KEY_CRED"
+    bring_up || fail "the service did not start with the key from systemd, nor as before. The key is still in $(key_file). See: journalctl -u ${BIN_NAME}.service"
+    fail "the service did not start with the key from systemd, so everything is as before and it runs again"
+  fi
+  success "systemd holds the key, encrypted with ${KEY_HOLDER}, and the service answers"
+  finish_key_move
+}
+
+# The file in the data folder goes only when the owner shows that a copy is kept.
+finish_key_move() {
+  local key answer
+  key="$(open_cred "$KEY_CRED" 2>/dev/null)" || fail "systemd cannot open the key it holds. The file in the data folder stays."
+  [[ "$(read_key_file)" == "$key" ]] || fail "the key in the data folder is not the one systemd holds. Nothing was deleted; keep both until you know which one opens your saved keys."
+  printf '\n  Your master key. Keep it somewhere safe, away from this computer:\n\n    %s%s%s\n\n' "$BOLD" "$key" "$NC"
+  read -r -p "  Type its last 6 characters to say that you have a copy (Enter to do this later): " answer || true
+  [[ ! -t 1 ]] || printf '\033[H\033[2J\033[3J' # off the screen and out of its history
+  if [[ "${answer,,}" != "${key: -6}" ]]; then
+    warn "the file stays: $(key_file). Until it is gone, a copy of the folder still opens your keys. Finish with: sudo ./setup.sh key"
+    return 0
+  fi
+  as_service rm -f "$(key_file)"
+  success "$(key_file) is deleted; only systemd and your copy have the key now"
+  info "older copies of the folder still hold it"
+}
+
+key_back_to_folder() {
+  local key
+  key="$(open_cred "$KEY_CRED" 2>/dev/null)" || fail "systemd cannot open the key it holds. Enter your own copy instead: sudo ./setup.sh key"
+  use_key_from_folder "$key"
+}
+
+enter_key() {
+  local key
+  printf '\n'
+  read -rs -p "  Your copy of the master key (64 characters, not shown): " key || true
+  printf '\n'
+  key="$(printf '%s' "${key,,}" | tr -d '[:space:]')"
+  key_is_valid "$key" || fail "that is not a master key: it has 64 characters, 0 to 9 and a to f. Nothing was changed."
+  key_matches "$key" || fail "that is a master key, but not the one the saved keys here were made with. Nothing was changed."
+  use_key_from_folder "$key"
+  info "to let systemd hold it again: sudo ./setup.sh key"
+}
+
+use_key_from_folder() { # $1 = key
+  printf '%s' "$1" | write_key_file || fail "could not write $(key_file)"
+  [[ ! -f "$KEY_DROPIN" ]] || remove_key_dropin
+  info "restarting, and waiting until the service answers"
+  bring_up || fail "the service did not start with the key in $(key_file). See: journalctl -u ${BIN_NAME}.service"
+  rm -f "$KEY_CRED" # only now: until here it was the way back
+  success "the key is in $(key_file), and the service answers"
+}
+
+# -----------------------------------------------------------------------------
 # SERVICE CONTROL — start/stop/restart/status + logs, for visibility when the
 # service has failed. Run with sudo (systemd/journalctl need root).
 # -----------------------------------------------------------------------------
@@ -1207,6 +1381,12 @@ install_flow() {
     success "installed (User=$SVC_USER, root=$SVC_ROOT) + daemon-reloaded"
   fi
 
+  # A key that an earlier installation gave to systemd is still there: the data folder has none to start with.
+  if [[ -f "$KEY_CRED" && ! -f "$KEY_DROPIN" && ! -f "$(key_file)" ]]; then
+    write_key_dropin
+    success "systemd hands over the master key it kept"
+  fi
+
   step "Install binary"
   install_binary
 
@@ -1250,6 +1430,9 @@ then open /admin/setup in the UI and enter the code with a passphrase.
 
 $(helper_tip)
 
+The key that opens your saved keys and tokens is ${SVC_ROOT}/master.key.
+To let systemd hold it, encrypted for this computer: sudo ./setup.sh key
+
 To reach the UI from another computer: use an SSH tunnel
   ssh -L 4001:127.0.0.1:4001 <user>@<host>
 or put a TLS front end in front (docs/service_setup.md, Encrypted access),
@@ -1291,6 +1474,10 @@ uninstall_flow() {
 
   step "Remove unit file"
   remove_model_dropin
+  if [[ -f "$KEY_DROPIN" ]]; then
+    remove_key_dropin
+    info "the master key stays, encrypted, in $KEY_CRED; installing again uses it"
+  fi
   if [[ -f "$UNIT" ]]; then
     rm -f "$UNIT"
     systemctl daemon-reload
@@ -1334,6 +1521,12 @@ uninstall_flow() {
       fi
   else
     warn "deletion aborted — data kept"
+  fi
+
+  # Without the data there is nothing left that this key opens.
+  if [[ ! -d "$SVC_ROOT" && -f "$KEY_CRED" ]]; then
+    rm -f "$KEY_CRED"
+    success "the master key systemd kept is deleted too"
   fi
 
   step "Service user (${SVC_USER})"
@@ -1464,6 +1657,7 @@ main() {
     build)     build_step ;;
     service)   service_flow ;;
     access)    access_flow ;;
+    key)       key_flow ;;
     *)
       # On a computer that has the service, updating it is what people come back for.
       local -a first=()
@@ -1474,6 +1668,7 @@ main() {
         build             "Build binary only" \
         service           "Service — start / stop / restart / status / logs" \
         access            "Access — model folder: read models, save downloads" \
+        key               "Master key — let systemd hold it, or enter your copy" \
         uninstall         "Uninstall — remove service (asks about data)" \
         purge             "Full purge — uninstall + erase EVERYTHING" \
         quit              "Quit")" in
@@ -1483,6 +1678,7 @@ main() {
         build)             build_step ;;
         service)           service_flow ;;
         access)            access_flow ;;
+        key)               key_flow ;;
         uninstall)         if ui_confirm "Uninstall the llm-proxy service? [y/N]"; then uninstall_flow; else warn "aborted"; fi ;;
         purge)             purge_flow ;;
         *) exit 0 ;;

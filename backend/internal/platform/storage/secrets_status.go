@@ -24,10 +24,7 @@ const toolGroup = "tools"
 // value, not even a masked one.
 func (b *SecretStore) Status() models.SecretsStatus {
 	data, err := b.view()
-	st := models.SecretsStatus{State: models.SecretsOK, KeySource: models.MasterKeyFromFile, Stored: storedNames(data.ProviderKeys)}
-	if os.Getenv(paths.EnvMasterKey) != "" {
-		st.KeySource = models.MasterKeyFromEnvironment
-	}
+	st := models.SecretsStatus{State: models.SecretsOK, KeySource: paths.MasterKeySource(), Stored: storedNames(data.ProviderKeys)}
 	switch {
 	case err != nil:
 		st.State = models.SecretsUnreadable

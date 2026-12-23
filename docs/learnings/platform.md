@@ -116,3 +116,4 @@ eval, audit or merged phase teaches something (newest last within each section).
   (`internal/boot/watchdog.go`), so a successful `systemctl restart` already means "it answers"; polling a port would prove less.
 - 2026-12-22 (build time): lint, type check and bundling one after another took 35 s on the dev machine (6.7, 15.4, 12.9) and 24 s with the checks
   beside the bundler; commit 8463386a says 16 s, which is the bundler alone.
+- 2026-12-23 (master key, ADR-0166): `systemd-creds encrypt` ties a key to TPM PCR 7 unless told otherwise, so a firmware or Secure Boot update can make it unreadable; `--tpm2-pcrs=` (empty) ties it to the chip alone. `setup.sh` opens what it encrypted before it uses it. An installed older program ignores `LLM_MASTER_KEY_FILE` and would seem to work until `master.key` is deleted; it is checked for that name first.

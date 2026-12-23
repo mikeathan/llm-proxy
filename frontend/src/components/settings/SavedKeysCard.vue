@@ -8,7 +8,7 @@ import { useConfirm } from '../../composables/ui/useConfirm'
 import { useSavedKeys } from '../../composables/settings/useSavedKeys'
 import { useModels } from '../../composables/models/useModels'
 import { useToast } from '../../composables/useToast'
-import { SAVED_KEYS_TAG, masterKeyPlace, storedKeyLabel } from '../../domain/savedKeys'
+import { SAVED_KEYS_TAG, masterKeyPlace, masterKeyWayBack, storedKeyLabel } from '../../domain/savedKeys'
 
 // Settings · Security: whether the stored keys can be read, where the key that opens them lives, and what is stored (names
 // only). When they cannot be read nothing is saved over them; this card is the way out.
@@ -43,7 +43,7 @@ async function askStartAgain() {
     <div class="flex flex-col gap-3" data-test="saved-keys">
       <Callout v-if="status?.state === 'unreadable'" tone="error" title="The saved keys cannot be read">
         The master key does not open them, or the file is damaged. Nothing has been deleted, and nothing can be saved until this is
-        fixed. If you have the right <code>master.key</code>, put it back with its <code>master.key.hash</code> and restart. If not, start again.
+        fixed. {{ masterKeyWayBack(status.key_source) }} If not, start again.
         <template #actions>
           <BaseButton size="sm" variant="secondary" :disabled="busy" data-test="start-again" @click="askStartAgain">Start again…</BaseButton>
         </template>

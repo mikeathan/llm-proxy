@@ -10,7 +10,7 @@ export interface StoredKey {
 
 export interface SavedKeysStatus {
   state: SavedKeysState
-  key_source: 'file' | 'environment'
+  key_source: 'file' | 'environment' | 'system' | 'elsewhere'
   stored: StoredKey[]
   /** Files kept when an unreadable store was started again. */
   set_aside: string[]

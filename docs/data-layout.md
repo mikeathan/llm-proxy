@@ -24,7 +24,7 @@ The single root contains:
 
 ```
 {root}/
-├── settings.yml, registry.json (holds the weather service and place, the place rounded to 0.1°), secrets.json (holds the weather key as `weather:<service>` and the Hugging Face token as `modelhub:huggingface`), secrets.json.unreadable-<time> (a file that could not be read, kept when the owner chose Start again; ADR-0165), master.key(.hash), orchestrator.db, model-stats.json (calls per day and per model, 14 days; ADR-0085)
+├── settings.yml, registry.json (holds the weather service and place, the place rounded to 0.1°), secrets.json (holds the weather key as `weather:<service>` and the Hugging Face token as `modelhub:huggingface`), secrets.json.unreadable-<time> (a file that could not be read, kept when the owner chose Start again; ADR-0165), master.key(.hash) (the key itself is elsewhere when systemd holds it; ADR-0166), orchestrator.db, model-stats.json (calls per day and per model, 14 days; ADR-0085)
 ├── model-downloads.json  the model downloads: repository, commit, files, checksums, state (Models → Find models; a factory reset deletes the list, never the models)
 ├── vulnindex.json      the downloaded vulnerability data (network audit; Network → Settings; deletable there)
 ├── grants-moved.json   the one-time notice of the move from the two old folder lists to each workspace's granted_folders (shown on Workspace → Settings until the folders are saved; deletable)

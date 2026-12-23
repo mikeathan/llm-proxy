@@ -1,6 +1,7 @@
 package paths
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -29,7 +30,7 @@ func mustHex32(t *testing.T, n int) string {
 // from a clean slate.
 func resetEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{EnvHome, EnvMasterKey} {
+	for _, k := range []string{EnvHome, EnvMasterKey, EnvMasterKeyFile, EnvCredentials} {
 		t.Setenv(k, "")
 	}
 	t.Setenv("HOME", t.TempDir())
@@ -410,6 +411,60 @@ func TestSeedDefaults_EnvMasterKeySkipsKeyFile(t *testing.T) {
 	}
 	if hex.EncodeToString(key) != os.Getenv(EnvMasterKey) {
 		t.Error("LoadMasterKey did not return the env key")
+	}
+}
+
+// The key may lie outside the data folder: handed over by systemd, or in a file the owner names.
+func TestMasterKeyFile_OutsideTheDataFolder(t *testing.T) {
+	resetEnv(t)
+	dir, elsewhere := t.TempDir(), t.TempDir()
+	p := Paths{ConfigDir: dir, DataDir: dir}
+	if err := p.SeedDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	key, err := p.LoadMasterKey()
+	if err != nil || MasterKeySource() != models.MasterKeyFromFile {
+		t.Fatalf("the key in the folder: %v, source %s", err, MasterKeySource())
+	}
+	// Moved: the file is gone from the data folder, its hash stays. An editor's newline does not spoil the key.
+	moved := filepath.Join(elsewhere, "master.key")
+	if err := os.WriteFile(moved, []byte(hex.EncodeToString(key)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(p.MasterKeyFile()); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(EnvMasterKeyFile, moved)
+	if err := p.SeedDefaults(); err != nil {
+		t.Fatalf("start with the key elsewhere: %v", err)
+	}
+	got, err := p.LoadMasterKey()
+	if err != nil || !bytes.Equal(got, key) {
+		t.Fatalf("key = %x, %v", got, err)
+	}
+	if _, err := os.Stat(p.MasterKeyFile()); !os.IsNotExist(err) {
+		t.Error("a key was made in the data folder")
+	}
+	if MasterKeySource() != models.MasterKeyFromElsewhere {
+		t.Errorf("source = %s", MasterKeySource())
+	}
+	t.Setenv(EnvCredentials, elsewhere)
+	if MasterKeySource() != models.MasterKeyFromSystem {
+		t.Errorf("source = %s, want system", MasterKeySource())
+	}
+	// Another key than the one this folder was used with, and a file that is not there, both stop the start.
+	if err := os.WriteFile(moved, []byte(mustHex32(t, 9)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.LoadMasterKey(); err == nil || !strings.Contains(err.Error(), "integrity") {
+		t.Errorf("a different key: %v", err)
+	}
+	t.Setenv(EnvMasterKeyFile, filepath.Join(elsewhere, "gone"))
+	if _, err := p.LoadMasterKey(); err == nil {
+		t.Error("a missing file was accepted")
+	}
+	if _, err := p.RegenerateMasterKey(); err == nil {
+		t.Error("a key kept elsewhere was replaced")
 	}
 }
 

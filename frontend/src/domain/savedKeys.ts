@@ -30,5 +30,17 @@ export const SAVED_KEYS_TAG: Record<SavedKeysState, { state: StatusState; label:
   newer: { state: 'warning', label: 'Read only' },
 }
 
-export const masterKeyPlace = (source: SavedKeysStatus['key_source']): string =>
-  source === 'environment' ? 'The LLM_MASTER_KEY environment variable' : 'master.key, in the data folder'
+const MASTER_KEY_PLACE: Record<SavedKeysStatus['key_source'], string> = {
+  file: 'master.key, in the data folder',
+  environment: 'The LLM_MASTER_KEY environment variable',
+  system: 'Held by systemd, encrypted for this computer',
+  elsewhere: 'The file LLM_MASTER_KEY_FILE names, outside the data folder',
+}
+
+export const masterKeyPlace = (source: SavedKeysStatus['key_source']): string => MASTER_KEY_PLACE[source]
+
+/** How to put the right master key back, which depends on where the service reads it. */
+export const masterKeyWayBack = (source: SavedKeysStatus['key_source']): string =>
+  source === 'system'
+    ? 'If you kept a copy of the right master key, run sudo ./setup.sh key on the server and enter it.'
+    : 'If you have the right master key, put it back where it belongs with its master.key.hash and restart.'
