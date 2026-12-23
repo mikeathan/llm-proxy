@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.152"
+version: "2.153"
 status: stable
 last_updated: 2026-12-23
 constitution_references: []
@@ -13,6 +13,9 @@ supersedes:
 
 ## Changelog
 
+- **2.153 (2026-12-23)** — **The Assistant's message box is narrower than the conversation (ADR-0168 amended), and *Add tab* is in the dashboard's edit bar (ADR-0169 amended).** (a) *Message box.* The box, and the lines that belong to it (a job's mode, a suggested job), are 46rem wide at most and
+  centred under the conversation, the same size as in a new chat; the conversation and its cards keep 80rem. While a run goes the box says *Queue a message* on every screen, and the mode line is only its name and *Exit*.
+  (b) *Add tab.* It sits beside *Add card* and *Add board*; the tab strip shows only once a board has two tabs, also while it is edited.
 - **2.152 (2026-12-23)** — **Dashboard cards have a place and a size of their own, and a board has tabs (ADR-0169, supersedes ADR-0144); the Assistant page after its first use (ADR-0168 amended).** (a) *Grid.* A board is
   a grid of twelve: a card stores `x`, `cols` (2 to 12), `h` (2 to 24 rows, none fits its content) and `narrow` (`half` or `full`, for a phone or tablet); the board stores `grid: true`. `PUT /admin/api/dashboard`
   refuses a card off the grid or outside these limits. Older boards are converted when read and saved with the first edit. (b) *Tabs.* `sections` are the board's tabs, under *All*; the open one is remembered per

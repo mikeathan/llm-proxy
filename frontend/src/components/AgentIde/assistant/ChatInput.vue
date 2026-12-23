@@ -61,9 +61,7 @@ const LONG_DRAFT_CHARS = 600
 const LINE_BREAK = '\n'
 // While a run is going the box stays editable: a message written meanwhile is queued and sent once the run completes.
 const IDLE_PLACEHOLDER = 'Ask anything'
-const WORKING_PLACEHOLDER = 'Send a message and it goes next, when this run finishes'
-// The one-line box on a phone has no room for the long ones.
-const COMPACT_WORKING_PLACEHOLDER = 'Queue a message'
+const WORKING_PLACEHOLDER = 'Queue a message'
 // The toolbar buttons are text buttons: they grow in height only.
 const TOOL_TOUCH = '[@media(pointer:coarse)]:h-11'
 // Send and stop are round and flat; on a phone every round action is drawn 36px and answers a 44px touch (the ::after in the style block).
@@ -107,10 +105,7 @@ const draftSize = computed(() => formatDraftSize(props.inputMessage))
 
 // One action at a time: send when idle; stop alone while a run goes; queue beside stop once something is written.
 const hasText = computed(() => props.inputMessage.trim().length > 0)
-const placeholder = computed(() => {
-  if (props.compact) return props.loading ? COMPACT_WORKING_PLACEHOLDER : IDLE_PLACEHOLDER
-  return props.loading ? WORKING_PLACEHOLDER : IDLE_PLACEHOLDER
-})
+const placeholder = computed(() => (props.loading ? WORKING_PLACEHOLDER : IDLE_PLACEHOLDER))
 
 const expandLabel = computed(() => (props.compact ? 'Open the full-screen editor' : expanded.value ? 'Shrink the message box' : 'Expand the message box'))
 function toggleExpand() {

@@ -5,7 +5,7 @@ import SegmentedControl from "../common/forms/SegmentedControl.vue"
 import DashboardAddBoard from "./DashboardAddBoard.vue"
 import { useDismissable } from "../../composables/ui/useDismissable"
 import {
-  ADD_CARD_LABEL, ARRANGE_BOARD_LABEL, ARRANGE_CHOICE_LABEL, ARRANGE_SHIPPED, ARRANGEMENTS, EDITING_BOARD_LABEL, EDIT_HINT, EDIT_HINT_NARROW, SPACING_LABEL, SPACING_OPTIONS, TIDY_HINT, TIDY_LABEL, UNDO_LABEL,
+  ADD_CARD_LABEL, ADD_TAB_LABEL, ARRANGE_BOARD_LABEL, ARRANGE_CHOICE_LABEL, ARRANGE_SHIPPED, ARRANGEMENTS, EDITING_BOARD_LABEL, EDIT_HINT, EDIT_HINT_NARROW, SPACING_LABEL, SPACING_OPTIONS, TIDY_HINT, TIDY_LABEL, UNDO_LABEL,
 } from "../../constants/dashboard"
 import type { DashboardBoardTemplate, DashboardSpacing } from "../../types/dashboard"
 
@@ -15,10 +15,10 @@ import type { DashboardBoardTemplate, DashboardSpacing } from "../../types/dashb
 // even. Tidy up only closes the gaps. Spacing sets the room between the cards, and Undo takes back the last change made since Edit was pressed.
 // A phone shows a card half or full width whatever its columns, so the layout choices are left out below the tablet width (As shipped stays). The card list is the slot.
 // What changes one card (move, height, pin, remove) is in that card's own header.
-// `cards` false: the board is one page (ADR-0089), so the columns, spacing, Add card and the shipped arrangement, which only place cards, are left out.
+// `cards` false: the board is one page (ADR-0089), so the columns, spacing, Add card, Add tab and the shipped arrangement, which only place cards, are left out.
 const props = withDefaults(
-  defineProps<{ arrangement: string; shipped: boolean; spacing: DashboardSpacing; boardName: string; offered: DashboardBoardTemplate[]; atLimit: boolean; canUndo?: boolean; cards?: boolean }>(),
-  { cards: true, canUndo: false },
+  defineProps<{ arrangement: string; shipped: boolean; spacing: DashboardSpacing; boardName: string; offered: DashboardBoardTemplate[]; atLimit: boolean; tabsFull?: boolean; canUndo?: boolean; cards?: boolean }>(),
+  { cards: true, canUndo: false, tabsFull: false },
 )
 const emit = defineEmits<{
   (e: "arrange", rows: number[][]): void
@@ -26,6 +26,7 @@ const emit = defineEmits<{
   (e: "tidy"): void
   (e: "undo"): void
   (e: "spacing", value: DashboardSpacing): void
+  (e: "add-tab"): void
   (e: "add-board", template?: DashboardBoardTemplate): void
   (e: "reset-all"): void
 }>()
@@ -75,6 +76,7 @@ const CHOICE = "inline-flex h-9 items-center justify-center gap-1 rounded-[var(-
       <span class="flex flex-wrap items-center gap-2 md:ml-auto">
         <BaseButton variant="ghost" size="sm" :disabled="!canUndo" data-test="undo" @click="emit('undo')">{{ UNDO_LABEL }}</BaseButton>
         <BaseButton v-if="cards" variant="secondary" size="sm" icon="plus" :aria-expanded="open" aria-controls="card-catalogue" data-test="add-card" @click="open = !open">{{ ADD_CARD_LABEL }}</BaseButton>
+        <BaseButton v-if="cards" variant="secondary" size="sm" icon="plus" :disabled="tabsFull" data-test="add-tab" @click="emit('add-tab')">{{ ADD_TAB_LABEL }}</BaseButton>
         <DashboardAddBoard :offered="offered" :at-limit="atLimit" @add="emit('add-board', $event)" @reset-all="emit('reset-all')" />
       </span>
     </div>

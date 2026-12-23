@@ -65,6 +65,23 @@ test('running: stop alone with an empty box, queue beside it once something is w
   await lookAt(page, info, 'composer-running-text')
 })
 
+// The owner's report (2026-12-23): the line sat on the box and started at its edge, not where the text in it starts.
+test('a line above the box starts where its text does, with room between them', async ({ page }, info) => {
+  await open(page, false)
+  await box(page).fill('Build a script over the list read of nodeherder that sums the readings')
+  const line = page.locator('[data-test="job-suggestion"]')
+  await expect(line).toBeVisible()
+  const words = (await line.locator('span').boundingBox())!
+  const frame = (await page.locator('[data-test="composer-actions"]').boundingBox())!
+  expect(frame.y - (words.y + words.height)).toBeGreaterThanOrEqual(8)
+  if (info.project.name === 'desktop') {
+    const text = await box(page).evaluate((el) => el.getBoundingClientRect().x + parseFloat(getComputedStyle(el).paddingLeft))
+    expect(Math.abs(words.x - text)).toBeLessThan(2)
+  }
+  await expectNoSidewaysScroll(page)
+  await page.screenshot({ path: info.outputPath('line.png') })
+})
+
 test('the box keeps one steady border while a run goes (no glow drawn around part of it)', async ({ page }) => {
   await open(page, false)
   await startRun(page)

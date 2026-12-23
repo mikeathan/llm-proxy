@@ -172,7 +172,8 @@ describe('DashboardView', () => {
     const { w } = await open()
     expect(w.find('[data-test="card-tabs"]').exists()).toBe(false) // one category needs no strip
     await w.get('[data-test="arrange"]').trigger('click')
-    await w.get('[data-test="add-tab"]').trigger('click')
+    expect(w.find('[data-test="card-tabs"]').exists()).toBe(false) // nor does editing: Add tab is in the edit bar
+    await w.get('[data-test="dashboard-toolbar"] [data-test="add-tab"]').trigger('click')
     await flushPromises()
     await w.get('[data-test="tab-name"]').setValue('Garden')
     await w.get('[data-test="add-card"]').trigger('click')

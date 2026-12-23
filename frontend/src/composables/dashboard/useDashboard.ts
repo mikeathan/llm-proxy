@@ -4,7 +4,7 @@ import { useToast } from '../useToast'
 import { usePersistedState } from '../ui/usePersistedState'
 import { addBoard, addCard, visibleLayout, arrangementOf, editBoard, resetToShipped, setSpacing as spacingOf, settleLayout, boardsToOffer, isOnBoard, pinToHome, reconcile, removeBoard, removeCard, putBack, removeCardEverywhere, renameBoard, spotsOf, shippedLayout, sourceIsOn, templateOf } from '../../domain/dashboard'
 import * as grid from '../../domain/dashboardGrid'
-import { HOME_BOARD_ID, LAYOUT_LOAD_FAILED, LAYOUT_SAVE_FAILED } from '../../constants/dashboard'
+import { HOME_BOARD_ID, LAYOUT_LOAD_FAILED, LAYOUT_SAVE_FAILED, MAX_SECTIONS } from '../../constants/dashboard'
 import { errorMessage } from '../../utils/errors'
 import type { DashboardBoard, DashboardBoardTemplate, DashboardCardDef, DashboardLayout, DashboardPlacement, DashboardSpacing } from '../../types/dashboard'
 
@@ -39,6 +39,7 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
   const openTabs = usePersistedState<Record<string, string>>('dashboard-tabs', { version: STORAGE_VERSION, parse: readTabs, fallback: {} })
   // The tabs are those of the board as a grid: one saved before it had untitled sections, which are no tabs of their own.
   const settled = computed<DashboardBoard | null>(() => board.value && grid.settleBoard(board.value))
+  const tabsFull = computed(() => (settled.value?.sections?.length ?? 0) >= MAX_SECTIONS)
   const tab = computed<string | null>(() => {
     const id = settled.value && openTabs.value[settled.value.id]
     return id && settled.value?.sections?.some((s) => s.id === id) ? id : null
@@ -190,5 +191,5 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
     if (tab.value && at && at !== tab.value) openTab(at)
   }
 
-  return { layout, boards, board, arrangement, offeredBoards, loading, error, arrange, arrangeBoard, tidy, activeId, tab, openTab, addTab, showCard, load, open, editOpen, undo, canUndo, remove, removeEverywhere, removeAllEverywhere, add, pin, pinned, setSpacing, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
+  return { layout, boards, board, arrangement, offeredBoards, loading, error, arrange, arrangeBoard, tidy, activeId, tab, openTab, addTab, tabsFull, showCard, load, open, editOpen, undo, canUndo, remove, removeEverywhere, removeAllEverywhere, add, pin, pinned, setSpacing, resetBoard, addBoardFrom, removeBoardById, rename, resetAll }
 }

@@ -20,7 +20,8 @@ We will make a board **one grid of twelve columns per tab**. A card stores its c
 full width on a phone or tablet (`narrow`). Its place down the page is not stored: cards are laid in list order, each as high as the cards above it in its columns allow. So nothing overlaps, and a card that is
 removed or made smaller leaves no hole under it. A card that fits its content also takes up a gap of up to 160 px below it, so neighbours end level.
 
-**Sections are the board's tabs.** *All* shows them one under the other; the tab open is remembered per board in the browser. The strip shows once a board has two tabs, or while it is edited.
+**Sections are the board's tabs.** *All* shows them one under the other; the tab open is remembered per board in the browser. The strip shows once a board has two tabs. *Add tab* is in the edit bar
+beside *Add card* (amended 2026-12-23, SPEC-003 2.153: on its own under the bar the owner took it for a mistake).
 
 The board's own measured width picks the grid: twelve columns from 860 px, two tracks below it. There a card is half or full width, and its height always fits its content.
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, watch } from "vue"
+import { computed, onMounted, provide, ref, watch } from "vue"
 import { useRoute } from "vue-router"
 import PageHeader from "../components/common/layout/PageHeader.vue"
 import LoadingState from "../components/common/feedback/LoadingState.vue"
@@ -53,6 +53,7 @@ provide(DASHBOARD_PANEL_ACTIONS, { removeEverywhere: (cardId) => d.removeEverywh
 // A card or board of a stack with nothing switched on is not offered (one already on a board stays, and says it is off itself).
 const offeredCards = computed(() => cardsToOffer([...CARD_DEFS, ...panelCards.defs()], stacks.on.value))
 const onBoard = computed(() => new Set(d.board.value?.cards.map((c) => c.id)))
+const grid = ref<InstanceType<typeof DashboardGrid> | null>(null)
 const shipped = computed(() => !!d.board.value && !!templateOf(d.board.value.id))
 // A board that is one page (the Newsroom's brief and feed, ADR-0089) shows its view in place of the grid: it has no cards to add, move or reset, and
 // each view carries its own link to where it is set up ("Set up the brief", "Set up the feed").
@@ -185,6 +186,8 @@ function openFromAddress() {
         @undo="d.undo"
         @shipped="d.resetBoard"
         @spacing="d.setSpacing"
+        :tabs-full="d.tabsFull.value"
+        @add-tab="grid?.addTab()"
         @add-board="d.addBoardFrom"
         @reset-all="resetEverything"
       >
@@ -198,6 +201,7 @@ function openFromAddress() {
       <DashboardStackChrome v-if="!view" :board="d.board.value" :defs="defs" :toolbar="!groupOf(d.board.value.id)" />
       <DashboardGrid
         v-if="!view"
+        ref="grid"
         :board="d.board.value"
         :defs="defs"
         :arrange="d.arrange.value"

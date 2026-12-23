@@ -668,16 +668,15 @@ const listEvents = {
         />
       </div>
 
-      <p v-if="suggestedJob" class="chat-column m-0 flex items-center gap-2 py-1 text-[length:var(--text-small)] text-secondary" data-test="job-suggestion">
+      <p v-if="suggestedJob" class="composer-line" data-test="job-suggestion">
         <span>Building something? Starting with /{{ suggestedJob }} gives the assistant the building tools in full and leaves more room.</span>
-        <button type="button" class="ml-auto underline" data-test="job-suggestion-use" @click="useSuggestedJob">Use /{{ suggestedJob }}</button>
+        <button type="button" class="composer-line-action" data-test="job-suggestion-use" @click="useSuggestedJob">Use /{{ suggestedJob }}</button>
       </p>
-      <p v-if="activeJob" class="job-mode chat-column m-0 flex items-center gap-2 py-1 text-[length:var(--text-small)] text-secondary" data-test="job-mode" role="status">
+      <p v-if="activeJob" class="composer-line" data-test="job-mode" role="status" title="The assistant sees the building tools in full.">
         <span class="font-medium text-primary">{{ JOB_LABELS[activeJob] ?? activeJob }} mode</span>
-        <span>The assistant sees the building tools in full.</span>
-        <button type="button" class="ml-auto underline" data-test="job-mode-exit" @click="activeJob = null">Exit</button>
+        <button type="button" class="composer-line-action" data-test="job-mode-exit" @click="activeJob = null">Exit</button>
       </p>
-      <div class="chat-column chat-composer">
+      <div class="composer-column chat-composer">
       <ChatInput
         ref="chatInputRef"
         :compact="isMobile"
@@ -804,16 +803,31 @@ const listEvents = {
 
 /* ── Chat area ── */
 .chat-area {
-  /* One column for the conversation, its cards and the message box, centred. It takes the width of the page up to 80rem, so tables, code, drawings and
-     cards have room; running text inside it stops at --chat-measure, where a line is still easy to follow. */
+  /* One column for the conversation and its cards, centred. It takes the width of the page up to 80rem, so tables, code, drawings and
+     cards have room; running text inside it stops at --chat-measure, where a line is still easy to follow.
+     The message box, and the lines that belong to it, keep a narrower column in the same middle: one size in a new chat and in a long one. */
   --chat-width: 80rem;
   --chat-measure: 62rem;
   --chat-side: 1rem;
   --chat-gutter: max(var(--chat-side), calc((100% - var(--chat-width)) / 2));
+  --composer-width: 46rem;
+  --composer-gutter: max(var(--chat-side), calc((100% - var(--composer-width)) / 2));
   @apply flex-1 flex flex-col bg-canvas relative min-w-0;
 }
 .chat-column {
   padding-inline: var(--chat-gutter);
+}
+.composer-column {
+  padding-inline: var(--composer-gutter);
+}
+/* A line about the box, above it: it starts and ends where the text in the box does (the box's border and two paddings), with room under it. */
+.composer-line {
+  @apply m-0 flex flex-none items-center gap-3 pb-2.5 pt-2 text-[length:var(--text-small)] text-secondary;
+  padding-inline: calc(var(--composer-gutter) + 1rem + 1px);
+}
+.composer-line-action {
+  @apply ml-auto flex-none border-0 bg-transparent p-0 text-muted underline underline-offset-2 hover:text-primary;
+  cursor: pointer;
 }
 .chat-composer {
   @apply flex-none;
@@ -824,7 +838,7 @@ const listEvents = {
   .chat-area { --chat-side: 2.5rem; }
 }
 /* A new chat on a roomy screen: the heading, the message box and the examples sit together in the middle, in a narrow column. */
-.chat-area.is-home { --chat-width: 46rem; }
+.chat-area.is-home { --chat-width: var(--composer-width); }
 .chat-area.is-home { @apply justify-center gap-3 pb-[8vh]; }
 .chat-area.is-home :deep(.message-container) { @apply flex-none overflow-visible py-0; }
 .chat-area.is-home .chat-composer { @apply pb-1; }

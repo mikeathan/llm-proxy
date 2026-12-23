@@ -64,7 +64,7 @@ SSE: useLiveConsole  → EventSource → /admin/api/dispatcher/workspaces/{ws}/l
 
 ### One reading column
 
-`.chat-area` sets `--chat-gutter`; the messages, the cards above the box (`.chat-column`) and the box use it as side padding. Give anything new in the chat the same class, not a width of its own.
+`.chat-area` sets `--chat-gutter`; the messages and the cards above the box (`.chat-column`) use it as side padding. The message box and the lines that belong to it use `.composer-column` (`--composer-gutter`): narrower, same middle. Give anything new one of the two classes, not a width of its own.
 
 ### CSS Transitions
 
