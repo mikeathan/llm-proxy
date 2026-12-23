@@ -170,6 +170,20 @@ describe('DashboardGrid dragging', () => {
     expect(t.edits).not.toHaveBeenCalled()
   })
 
+  it('gives up only the drag on Escape while one card is edited: a second Escape ends its edit', async () => {
+    const t = harness(false)
+    await t.part('a', 'card-edit').trigger('click')
+    await grab(t, 'a', 'card-grip', 10, 110)
+    pointer('pointermove', 700, 500)
+    await nextTick()
+    await t.part('a', 'card-grip').trigger('keydown', { key: 'Escape' })
+    expect(t.w.find('.dash-cell--moving').exists()).toBe(false)
+    expect(t.w.find('[data-test="card-controls"]').exists()).toBe(true)
+    await t.part('a', 'card-grip').trigger('keydown', { key: 'Escape' })
+    expect(t.w.find('[data-test="card-controls"]').exists()).toBe(false)
+    expect(t.edits).not.toHaveBeenCalled()
+  })
+
   it('sizes the card by its corner, live, to whole columns and rows', async () => {
     const t = harness()
     await grab(t, 'a', 'card-corner', 580, 370)

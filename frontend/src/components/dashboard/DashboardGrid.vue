@@ -232,6 +232,7 @@ function editOne(id: string) {
   void focusIn(id, "card-grip")
 }
 function doneOne() {
+  if (busy.value) return // Escape during a drag gives up the drag only
   const id = solo.value
   solo.value = null
   if (id) void focusIn(id, "card-edit")

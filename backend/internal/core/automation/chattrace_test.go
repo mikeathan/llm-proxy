@@ -2,6 +2,7 @@ package automation
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -120,6 +121,20 @@ func TestExtractChatTraceTellsFailureFromTextThatSaysError(t *testing.T) {
 	}
 	if len(tr.FailedTools) != 3 {
 		t.Fatalf("failed = %v", tr.FailedTools)
+	}
+}
+
+// The notices that stand in for a call the loop did not make are not steps that worked: a chat made into an automation would repeat them.
+func TestExtractChatTraceDoesNotCountACallTheLoopStopped(t *testing.T) {
+	for name, notice := range map[string]string{
+		"stopped after its failures": fmt.Sprintf(prompts.ToolStoppedPrompt, "propose_panel"),
+		"every tool ended":           prompts.ToolCallsSuppressedPrompt,
+		"its drafts are spent":       fmt.Sprintf(prompts.ToolRevisionsSpentPrompt, "propose_panel"),
+	} {
+		tr := ExtractChatTrace([]models.Message{call("1", "propose_panel", `{}`), result("1", notice)}, nil)
+		if len(tr.Calls) != 0 || len(tr.UsedTools) != 0 || len(tr.FailedTools) != 1 {
+			t.Errorf("%s: %+v", name, tr)
+		}
 	}
 }
 

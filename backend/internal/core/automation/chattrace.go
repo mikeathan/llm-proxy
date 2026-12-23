@@ -115,8 +115,13 @@ func (tr *ChatTrace) addResult(tc models.ToolCall, content string) {
 	}
 }
 
+// notRunNotices open what the loop answers for a call it did not make, or whose tool is unavailable.
+var notRunNotices = []string{
+	prompts.ToolUnavailablePrefix, prompts.ToolCallNotExecutedPrefix, prompts.ToolStoppedPrefix, prompts.ToolRevisionsSpentPrefix, prompts.ToolCallsSuppressedPrompt,
+}
+
 // toolResultFailed reads a persisted tool result the way the agent loop wrote it: a JSON object with an "error" (a failed or
-// denied call), or a JSON string that is the "tool unavailable" notice or the "not executed" skip. Anything else, including a
+// denied call), or a JSON string that is one of the notices the loop writes in place of a result (notRunNotices). Anything else, including a
 // success whose text happens to say "error", is a success.
 func toolResultFailed(content string) bool {
 	var obj map[string]any
@@ -128,7 +133,7 @@ func toolResultFailed(content string) bool {
 	if json.Unmarshal([]byte(content), &text) != nil {
 		return false
 	}
-	return strings.HasPrefix(text, prompts.ToolUnavailablePrefix) || strings.HasPrefix(text, prompts.ToolCallNotExecutedPrefix)
+	return slices.ContainsFunc(notRunNotices, func(notice string) bool { return strings.HasPrefix(text, notice) })
 }
 
 func truncate(s string, n int) string {

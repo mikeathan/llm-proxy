@@ -125,7 +125,7 @@ func (s *toolFailureState) shortCircuit(tool string) (string, bool) {
 			"it failed earlier this run and is disabled until its configuration is fixed"), true
 	}
 	if s.stopped(tool) {
-		return fmt.Sprintf(prompts.ToolStoppedPrompt, tool, toolFailureStreakLimit, tool), true
+		return fmt.Sprintf(prompts.ToolStoppedPrompt, tool), true
 	}
 	return "", false
 }

@@ -136,6 +136,18 @@ describe('useDashboard', () => {
     expect(d.tab.value).toBeNull()
   })
 
+  it('opens the tab a linked card is on when the board is still stored as titled and untitled sections', async () => {
+    // The untitled section is read as part of the tab above it, so it is no tab of its own.
+    const d = await opened({ boards: [{ id: HOME_BOARD_ID, name: 'Home',
+      sections: [{ id: 's1', name: 'One', columns: [12] }, { id: 's2', name: '', columns: [12] }, { id: 's3', name: 'Two', columns: [12] }],
+      cards: [{ id: 'host-health', cols: 12, rows: 1, section: 's1' }, { id: 'running-now', cols: 12, rows: 1, section: 's2' }, { id: 'recent-runs', cols: 12, rows: 1, section: 's3' }] }] })
+    d.openTab('s3')
+    d.showCard('running-now')
+    expect(d.tab.value).toBe('s1')
+    d.openTab('s2')
+    expect(d.tab.value).toBeNull()
+  })
+
   it('takes back the edits made since Edit was pressed, one at a time, and saves each step', async () => {
     const d = await opened(filledHome)
     d.arrange.value = true

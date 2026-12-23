@@ -467,9 +467,11 @@ const ToolRevisionsSpentPrefix = "SYSTEM: That tool has refused its draft with g
 // ToolRevisionsSpentPrompt is the tool result for it (Verb: the tool's name). Other tools stay usable.
 const ToolRevisionsSpentPrompt = ToolRevisionsSpentPrefix + "Do NOT call %s again. Tell the owner what the last refusal said was wrong and what you need from them, then stop."
 
-// ToolStoppedPrompt is the tool result for a tool that failed several times in a row (args: the tool's name, how often, the name again). The other tools
-// stay usable, and one of them succeeding opens it again.
-const ToolStoppedPrompt = "SYSTEM: %s failed %d times in a row and was not run now. Do not call %s again yet. Read its last error, and use another tool to get what the call was missing. If no other tool can, tell the owner what failed and what you need."
+// ToolStoppedPrefix opens the tool result of a call of a tool that failed several times in a row; the call was not made.
+const ToolStoppedPrefix = "SYSTEM: That tool failed several times in a row and was not run now. "
+
+// ToolStoppedPrompt is the tool result for it (Verb: the tool's name). The other tools stay usable, and one of them succeeding opens it again.
+const ToolStoppedPrompt = ToolStoppedPrefix + "Do not call %s again yet. Read its last error, and use another tool to get what the call was missing. If no other tool can, tell the owner what failed and what you need."
 
 // ToolCallsSuppressedPrompt is the tool result once the consecutive tool-failure
 // bound trips: further tool calls are short-circuited so the model delivers its

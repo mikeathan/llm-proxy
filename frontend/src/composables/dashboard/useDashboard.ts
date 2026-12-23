@@ -37,9 +37,11 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
 
   // The tab open on each board, remembered in this browser; none (or one that is gone) shows every tab, one under the other.
   const openTabs = usePersistedState<Record<string, string>>('dashboard-tabs', { version: STORAGE_VERSION, parse: readTabs, fallback: {} })
+  // The tabs are those of the board as a grid: one saved before it had untitled sections, which are no tabs of their own.
+  const settled = computed<DashboardBoard | null>(() => board.value && grid.settleBoard(board.value))
   const tab = computed<string | null>(() => {
-    const id = board.value && openTabs.value[board.value.id]
-    return id && board.value?.sections?.some((s) => s.id === id) ? id : null
+    const id = settled.value && openTabs.value[settled.value.id]
+    return id && settled.value?.sections?.some((s) => s.id === id) ? id : null
   })
   function openTab(id: string | null): void {
     if (!board.value) return
@@ -184,7 +186,7 @@ export function useDashboard(knownCards: ReadonlySet<string>, enabledStacks: Ref
 
   /** Opens the tab a card is on, when another tab is open. */
   function showCard(cardId: string): void {
-    const at = board.value?.cards.find((c) => c.id === cardId)?.section
+    const at = settled.value?.cards.find((c) => c.id === cardId)?.section
     if (tab.value && at && at !== tab.value) openTab(at)
   }
 
