@@ -71,3 +71,16 @@ func TestCloseLastBlock(t *testing.T) {
 		t.Errorf("open bytes = %d", n)
 	}
 }
+
+func TestEndsWhole(t *testing.T) {
+	for in, want := range map[string]bool{
+		"```html\n<b>x</b>\n```\nand then":                true,
+		"```html\n<b>x</b>\n":                             false,
+		"<p>no fence</p>":                                 false,
+		"```html\n<i></i>\n```\nAll of it:\n```html\n<b>": false,
+	} {
+		if got := EndsWhole(in); got != want {
+			t.Errorf("EndsWhole(%q) = %v", in, got)
+		}
+	}
+}

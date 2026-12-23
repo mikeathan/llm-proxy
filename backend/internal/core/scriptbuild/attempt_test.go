@@ -73,7 +73,7 @@ func TestAsk_AChangeIsNotAskedToBeSmall(t *testing.T) {
 
 // Code that is whole is used however the reply ended.
 func TestAsk_WholeCodeInAnUnfinishedReplyIsUsed(t *testing.T) {
-	for _, why := range []error{ErrSlow, ErrCutOff, ErrBroken, errSettled, errRepeats} {
+	for _, why := range []error{ErrSlow, ErrCutOff, ErrBroken, errRepeats} {
 		var sent []told
 		s, id := startWidget(t, outcomes(&sent, unfinished(why, fenced(goodWidget)+"\nNow let me explain")), Request{Text: "a globe"})
 		if v := waitFor(t, s, id, StateReady); v.Code != goodWidget+"\n" || len(sent) != 1 {

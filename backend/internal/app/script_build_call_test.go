@@ -122,23 +122,33 @@ func TestScriptBuild_SurvivesHowModelsReallyReply(t *testing.T) {
 		failure scriptbuild.Failure
 		asks    int
 	}{
-		"as asked":                        {[]modelReply{good}, "", 1},
-		"a loop that never closes":        {[]modelReply{{text: "```html\n<p>", loop: "<br>\n<br>\n"}, good}, "", 2},
-		"the widget, then for ever":       {[]modelReply{{text: inFence(globe) + essay.String(), finish: "stop"}}, "", 1},
-		"cut off at the limit":            {[]modelReply{{text: "```html\n<canvas>", finish: "length"}, good}, "", 2},
-		"cut off after the widget":        {[]modelReply{{text: inFence(globe) + "It wo", finish: "length"}}, "", 1},
-		"the last fence forgotten":        {[]modelReply{{text: "```html\n" + globe, finish: "stop"}}, "", 1},
-		"drafts before the thinking ends": {[]modelReply{{text: "I try ```\n" + inFence("<b>draft</b>") + "</think>\n" + inFence(globe), finish: "stop"}}, "", 1},
-		"the connection drops":            {[]modelReply{{text: "```html\n<canv"}, good}, "", 2},
-		"prose alone":                     {[]modelReply{{text: "Gladly!", finish: "stop"}, good}, "", 2},
-		"nothing at all":                  {[]modelReply{{finish: "stop"}, good}, "", 2},
-		"loops twice":                     {[]modelReply{{text: "```html\n", loop: "<br>\n"}, {text: "```html\n", loop: "<hr>\n"}}, scriptbuild.FailureUnfinished, 2},
-		"a refused key":                   {[]modelReply{{status: 401}}, scriptbuild.FailureRefused, 1},
+		"as asked":                           {[]modelReply{good}, "", 1},
+		"a loop that never closes":           {[]modelReply{{text: "```html\n<p>", loop: "<br>\n<br>\n"}, good}, "", 2},
+		"the widget, then for ever":          {[]modelReply{{text: inFence(globe) + essay.String(), finish: "stop"}}, "", 1},
+		"cut off at the limit":               {[]modelReply{{text: "```html\n<canvas>", finish: "length"}, good}, "", 2},
+		"cut off after the widget":           {[]modelReply{{text: inFence(globe) + "It wo", finish: "length"}}, "", 1},
+		"the last fence forgotten":           {[]modelReply{{text: "```html\n" + globe, finish: "stop"}}, "", 1},
+		"drafts before the thinking ends":    {[]modelReply{{text: "I try ```\n" + inFence("<b>draft</b>") + "</think>\n" + inFence(globe), finish: "stop"}}, "", 1},
+		"the connection drops":               {[]modelReply{{text: "```html\n<canv"}, good}, "", 2},
+		"a loop with no fence at all":        {[]modelReply{{text: "<p>", loop: "<br>\n"}, good}, "", 2},
+		"cut off with no fence":              {[]modelReply{{text: "<canvas id=\"g\">", finish: "length"}, good}, "", 2},
+		"a snippet, then cut off":            {[]modelReply{{text: "A box:\n" + inFence("<div></div>") + "All of it:\n```html\n" + essay.String()[:10<<10], finish: "length"}, good}, "", 2},
+		"a snippet, then a long widget":      {[]modelReply{{text: "A box:\n" + inFence("<div></div>") + "All of it:\n" + inFence("<!-- "+essay.String()[:20<<10]+" -->\n"+globe), finish: "stop"}}, "long", 1},
+		"three languages, cut in the last":   {[]modelReply{{text: inFence("<b id=\"n\"></b>") + "```css\nb{}\n```\n```js\nlet a", finish: "length"}, good}, "", 2},
+		"a draft, long thinking, the answer": {[]modelReply{{text: inFence("<b>draft</b>") + essay.String()[:25<<10] + "</think>\n" + inFence(globe), finish: "stop"}}, "", 1},
+		"prose alone":                        {[]modelReply{{text: "Gladly!", finish: "stop"}, good}, "", 2},
+		"nothing at all":                     {[]modelReply{{finish: "stop"}, good}, "", 2},
+		"loops twice":                        {[]modelReply{{text: "```html\n", loop: "<br>\n"}, {text: "```html\n", loop: "<hr>\n"}}, scriptbuild.FailureUnfinished, 2},
+		"a refused key":                      {[]modelReply{{status: 401}}, scriptbuild.FailureRefused, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			v, m := buildOver(t, tc.replies...)
-			if v.Failure != tc.failure || tc.failure == "" && v.Code != globe+"\n" {
+			long := tc.failure == "long"
+			if long {
+				tc.failure = ""
+			}
+			if v.Failure != tc.failure || tc.failure == "" && !long && v.Code != globe+"\n" || long && !strings.HasSuffix(v.Code, globe+"\n") {
 				t.Fatalf("failure = %q (%s), code = %q", v.Failure, v.Detail, v.Code)
 			}
 			if len(m.asked) != tc.asks {

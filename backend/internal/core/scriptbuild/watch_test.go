@@ -52,7 +52,7 @@ func prose(n int) string {
 	return b.String()
 }
 
-func TestWatch_EndsAReplyOnlyWhenNothingMoreCanCome(t *testing.T) {
+func TestWatch_EndsOnlyAReplyThatLoopsOrGrowsTooLong(t *testing.T) {
 	f := widgetFormat(&build{})
 	draft := "```html\n<b>draft</b>\n```\n"
 	for name, tc := range map[string]struct {
@@ -60,10 +60,10 @@ func TestWatch_EndsAReplyOnlyWhenNothingMoreCanCome(t *testing.T) {
 		want error
 	}{
 		"a widget and a word":          {fenced(goodWidget) + prose(2000), nil},
-		"a widget, then rambling":      {fenced(goodWidget) + prose(3*settledAfter), errSettled},
+		"a widget, then rambling":      {fenced(goodWidget) + prose(24<<10), nil},
 		"code that never closes":       {"```html\n" + prose(2*f.maxCode), errOversize},
 		"a loop":                       {"```html\n<p>" + strings.Repeat("<br>\n", 3000), errRepeats},
-		"thinking that is marked open": {"<think>" + draft + prose(3*settledAfter), nil},
+		"thinking that is marked open": {"<think>" + draft + prose(24<<10), nil},
 	} {
 		if got, at := grow(f, tc.text); !errors.Is(got, tc.want) || tc.want == nil && got != nil {
 			t.Errorf("%s: ended by %v at %d, want %v", name, got, at, tc.want)

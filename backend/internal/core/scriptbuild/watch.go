@@ -8,8 +8,6 @@ import (
 
 // Why a watched reply was ended before the model said it was done.
 var (
-	// errSettled: what was asked for is there, whole, and the model writes on.
-	errSettled = errors.New("the reply held its code and the model was still writing")
 	// errRepeats: the model writes the same text over and over.
 	errRepeats = errors.New("the model was repeating itself")
 	// errOversize: the code is longer than may be kept, and still open.
@@ -17,9 +15,6 @@ var (
 )
 
 const (
-	// settledAfter is how much may follow the code before the model is stopped. Not at once: a model whose thinking lands in its answer writes drafts first
-	// and closes the thinking later, and then only what follows is the reply.
-	settledAfter = 8 << 10
 	// repeatTail is how much of the end of a reply is judged for repetition; a loop is repeatCycles exact turns of one text, together repeatLeast bytes or
 	// more. Exact and long, because code repeats by nature: a table of rows that differ in one number is not a loop.
 	repeatTail   = 8 << 10
@@ -27,19 +22,11 @@ const (
 	repeatCycles = 4
 )
 
-// watchFor makes the watcher of one reply (chat.Completer.Watch): it ends a reply that already holds its code, one that loops and one whose code is too long
-// to keep. A model that never stops is otherwise only ended by its token or time limit, minutes later.
+// watchFor makes the watcher of one reply (chat.Completer.Watch): it ends a reply that loops and one whose code is too long to keep, which are otherwise only
+// ended by the token or time limit, minutes later. A reply that writes on after a finished block is left alone: a model whose thinking lands in its answer
+// writes drafts first, some of them 20 KB before the real code, and nothing in the text tells the two apart while it is being written.
 func watchFor(f format) func(answer string) error {
-	wholeAt := 0
 	return func(answer string) error {
-		switch {
-		case f.parse(answer).Kind != scriptsource.ReplyCode:
-			wholeAt = 0
-		case wholeAt == 0:
-			wholeAt = len(answer)
-		case len(answer)-wholeAt >= settledAfter:
-			return errSettled
-		}
 		if repeats(answer) {
 			return errRepeats
 		}

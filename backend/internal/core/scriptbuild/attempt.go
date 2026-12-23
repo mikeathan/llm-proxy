@@ -125,7 +125,7 @@ type ending struct {
 	tell     string
 }
 
-// read is what a reply holds and how it ended. Code that is whole counts however the reply ended; a "cannot" only from a model that was done.
+// read is what a reply holds and how it ended. Code that is whole (scriptsource.EndsWhole) counts however the reply ended; a "cannot" only from a model that was done.
 func (f format) read(text string, err error) (scriptsource.Parsed, ending) {
 	if err == nil {
 		text = scriptsource.CloseLastBlock(text)
@@ -139,7 +139,7 @@ func (f format) read(text string, err error) (scriptsource.Parsed, ending) {
 	var unfinished *Unfinished
 	if errors.As(err, &unfinished) {
 		end.text, end.thinking = unfinished.Answer, unfinished.Thinking
-		if parsed := f.parse(unfinished.Answer); parsed.Kind == scriptsource.ReplyCode {
+		if parsed := f.parse(unfinished.Answer); parsed.Kind == scriptsource.ReplyCode && scriptsource.EndsWhole(unfinished.Answer) {
 			return parsed, end
 		}
 	}
@@ -211,7 +211,7 @@ func (s *Service) traceReply(f format, try int, reasked bool, parsed scriptsourc
 
 // endedBy names what ended a reply, for the log. A cause outside the known ones is only called that: a provider's words may hold anything.
 func endedBy(err error) string {
-	for _, known := range []error{errSettled, errRepeats, errOversize, ErrSlow, ErrCutOff, ErrThought, ErrBroken, ErrRefused, ErrRateLimited, ErrNoModel, ErrTooLong,
+	for _, known := range []error{errRepeats, errOversize, ErrSlow, ErrCutOff, ErrThought, ErrBroken, ErrRefused, ErrRateLimited, ErrNoModel, ErrTooLong,
 		context.Canceled, context.DeadlineExceeded} {
 		if errors.Is(err, known) {
 			return known.Error()

@@ -32,7 +32,7 @@ const (
 	// BuildTimeout bounds one call to the builder model, its thinking included. It is only the last resort: a reply is ended by its token limit and by its
 	// watcher (watch.go) first, and a slow model that is still writing good code must be let finish (at 20 tokens a second the token limit takes 10 minutes).
 	BuildTimeout = 10 * time.Minute
-	// TotalTimeout bounds a whole build: the first call, one that asks again and one repair. Two calls that ran out of their own time leave room for a third.
+	// TotalTimeout bounds one turn of a build with the model: the first call, one that asks again and one repair. Two calls that ran out of their own time leave room for a third.
 	TotalTimeout = 25 * time.Minute
 	// maxRequeues is how often a build whose model a chat took back is put in the queue again before it fails.
 	maxRequeues = 3

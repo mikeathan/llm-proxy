@@ -109,6 +109,13 @@ func OpenBlockBytes(text string) int {
 	return 0
 }
 
+// EndsWhole says whether what a reply that was cut short holds can be used: it has a closed block and none left open. An open one may be the real code after
+// a quoted piece, or the script of a widget written in three blocks, and text with no fence at all shows no end.
+func EndsWhole(text string) bool {
+	closed, open := readBlocks(answerOf(text))
+	return open == nil && len(closed) > 0
+}
+
 // CloseLastBlock closes the block a reply left open. It is for a reply whose model said it was done: it wrote all of its code and forgot the last fence.
 // A reply that was cut off must not be given to it.
 func CloseLastBlock(text string) string {
