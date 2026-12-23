@@ -459,7 +459,7 @@ const review = computed(() => [
       </div>
       <p v-if="wakeNotice" data-test="wake-notice" role="note" class="m-0 mt-3 text-[length:var(--text-small)] text-state-running">{{ wakeNotice }}</p>
       <p v-if="hostNetworkKnown && hostNetworkOff" role="note" class="m-0 mt-3 text-[length:var(--text-small)] text-state-running">
-        The host network is off (Settings → Security &amp; Sandboxing), so runs resolve to "No network" until it is enabled. The grant is kept for then.
+        The host network is off (Settings → Safety → Sandboxing), so runs resolve to "No network" until it is enabled. The grant is kept for then.
       </p>
     </Panel>
 

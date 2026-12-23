@@ -15,6 +15,8 @@ const points = computed(() => props.piece.points ?? [])
 const geo = computed(() => chartGeometry(points.value))
 const xs = computed(() => xLabels(points.value))
 const size = useCardSize()
+// Three times side by side do not fit a phone or a small card: there the middle one is left out.
+const middleLabel = computed(() => (size.value === "xs" || size.value === "sm" ? "hidden" : "max-sm:hidden"))
 const unit = computed(() => (props.piece.unit ? ` ${props.piece.unit}` : ""))
 const value = (i: number) => `${readingNumber(points.value[i]!.y)}${unit.value}`
 
@@ -81,7 +83,7 @@ const pct = (n: number) => `${Math.round(n * 1000) / 10}%`
       </span>
       <span class="sr-only" aria-live="polite" data-test="chart-live">{{ active !== null ? `${pointLabel(points[active]!.x).text}: ${value(active)}` : "" }}</span>
       <span v-if="xs" class="relative mt-1 block h-4" aria-hidden="true">
-        <span v-for="(l, i) in xs" :key="i" :class="['absolute whitespace-nowrap', l.at === 0 ? '' : l.at === 1 ? '-translate-x-full' : '-translate-x-1/2']" :style="{ left: pct(l.at) }" :title="l.title" data-test="chart-x-label">{{ l.text }}</span>
+        <span v-for="(l, i) in xs" :key="i" :class="['absolute whitespace-nowrap', l.at === 0 ? '' : l.at === 1 ? '-translate-x-full' : `-translate-x-1/2 ${middleLabel}`]" :style="{ left: pct(l.at) }" :title="l.title" data-test="chart-x-label">{{ l.text }}</span>
       </span>
     </span>
   </div>

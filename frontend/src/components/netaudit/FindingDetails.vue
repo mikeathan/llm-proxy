@@ -38,7 +38,7 @@ const groups = computed(() => {
       </div>
     </dl>
     <div v-if="folds" class="flex">
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="details-toggle" :aria-expanded="all" @click="all = !all">{{ all ? "Show fewer" : `Show ${hidden} more` }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="details-toggle" :aria-expanded="all" @click="all = !all">{{ all ? "Show fewer" : `Show ${hidden} more` }}</BaseButton>
     </div>
   </div>
 </template>

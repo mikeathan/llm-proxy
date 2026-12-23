@@ -19,7 +19,7 @@ const EXPOSURE = { listening: { address: '127.0.0.1:4001', network: false }, enc
 test('an email connector lists where it sends, offers a test, and warns that files are not confined', async ({ page }, testInfo) => {
   await mockAdminApi(page, { config: config(), answers: { '/secrets/tools': { secret: '***' }, '/auth/exposure': EXPOSURE } })
   await page.goto('settings/communication')
-  await expect(page.getByText('owner@example.com')).toBeVisible()
+  await expect(page.getByText('owner@example.com').filter({ visible: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send test email' })).toBeVisible()
   await expect(page.getByText("Agents are not confined from this computer's files")).toBeVisible()
   await expectNoSidewaysScroll(page)

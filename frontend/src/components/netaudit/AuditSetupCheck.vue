@@ -23,8 +23,8 @@ const cutOff = computed(() => props.networkGrant === "none" || props.networkGran
     <Callout v-if="cutOff" tone="warning" title="This automation can't reach your network">
       Its network access is set so the scan tool is switched off. Set it to “Local network only” and the audit can run.
       <template #actions>
-        <BaseButton v-if="fixable" variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('use-local-network')">Use “Local network only”</BaseButton>
-        <BaseButton v-else-if="automationId" variant="secondary" size="sm" class-name="max-sm:!h-11" @click="router.push(toAutomationEdit(automationId))">Edit automation</BaseButton>
+        <BaseButton v-if="fixable" variant="secondary" size="sm" @click="emit('use-local-network')">Use “Local network only”</BaseButton>
+        <BaseButton v-else-if="automationId" variant="secondary" size="sm" @click="router.push(toAutomationEdit(automationId))">Edit automation</BaseButton>
       </template>
     </Callout>
     <ReadinessBanner />

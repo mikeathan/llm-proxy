@@ -36,6 +36,8 @@ type LocalSettings struct {
 	LlamaServerBinary string   `yaml:"llama_server_binary" json:"llama_server_binary"`
 	ModelDir          string   `yaml:"model_dir" json:"model_dir"`
 	DefaultArgs       []string `yaml:"default_args" json:"default_args"`
+	// DownloadFullSpeed lifts the limit on model downloads. Absent means limited, so other devices keep their share of the network.
+	DownloadFullSpeed bool `yaml:"download_full_speed,omitempty" json:"download_full_speed,omitempty"`
 }
 
 // ModelOverride stores per-model agent tuning fields that override

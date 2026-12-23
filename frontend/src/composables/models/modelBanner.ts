@@ -31,9 +31,9 @@ export function computeModelBanner(state: AdminState | null): ModelBanner | null
     return {
       severity: 'critical',
       message:
-        'No primary or fallback model set. Requests will fail. Open Settings -> Global to choose a model.',
-      html: 'No primary or fallback model set. Requests will fail. Open <strong>Settings &rarr; Global</strong> to choose a model.',
-      action: { label: 'Configure models', to: toModels() },
+        'No primary or fallback model set. Requests will fail. Open Models -> Routing to choose a model.',
+      html: 'No primary or fallback model set. Requests will fail. Open <strong>Models &rarr; Routing</strong> to choose a model.',
+      action: { label: 'Configure models', to: toModels('routing') },
     }
   }
   if (!primaryOk && fallbackOk) {
@@ -42,9 +42,9 @@ export function computeModelBanner(state: AdminState | null): ModelBanner | null
     const fb = escapeHtml(cfg.fallback_model ?? '')
     return {
       severity: 'notice',
-      message: `Primary model not set — using fallback "${cfg.fallback_model}". Set a primary in Settings -> Global.`,
-      html: `Primary model not set — using fallback <strong>"${fb}"</strong>. Set a primary in <strong>Settings &rarr; Global</strong>.`,
-      action: { label: 'Review models', to: toModels() },
+      message: `Primary model not set — using fallback "${cfg.fallback_model}". Set a primary in Models -> Routing.`,
+      html: `Primary model not set — using fallback <strong>"${fb}"</strong>. Set a primary in <strong>Models &rarr; Routing</strong>.`,
+      action: { label: 'Review models', to: toModels('routing') },
     }
   }
   return null

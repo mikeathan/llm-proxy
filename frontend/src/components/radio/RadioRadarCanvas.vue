@@ -45,9 +45,10 @@ function rel(d: RadioLiveDevice, metres: number) {
 function move(d: RadioLiveDevice): { transform: string } { const p = place(d); return { transform: `translate(${p.x}px, ${p.y}px)` } }
 function tail(d: RadioLiveDevice) { return (d.tail_m ?? []).slice(0, -1).map((m, i, all) => ({ ...rel(d, m), a: 0.15 + (0.35 * (i + 1)) / all.length })) }
 function wantsLabel(d: RadioLiveDevice): boolean { return !props.solo && (props.ranges || d.id === props.selected || (d.mine && !d.usual)) } // a solo device is named by its page, not on the picture
-// Labels that would overlap one already drawn are left out (the picked device first, then yours, then the closest), so a crowded picture stays readable.
+// Labels that would overlap one already drawn, or another device's dot, are left out (the picked device first, then yours, then the closest), so a crowded picture stays readable.
 const CHAR_W = 6
 const LINE_H = 14
+const DOT_R = 7
 const labelled = computed(() => {
   const want = props.devices.filter(wantsLabel)
   const rank = (d: RadioLiveDevice): number => (d.id === props.selected ? 0 : d.mine ? 1 : 2)
@@ -55,15 +56,17 @@ const labelled = computed(() => {
   return placeLabels(want, (d) => {
     const p = place(d)
     const w = labelText(d).length * CHAR_W
-    return { x: labelSide(d) > 0 ? p.x + 12 : p.x - 12 - w, y: p.y - LINE_H / 2, w, h: LINE_H }
-  })
+    return [outward(d), -outward(d)].map((side) => ({ x: side > 0 ? p.x + 12 : p.x - 12 - w, y: p.y - LINE_H / 2, w, h: LINE_H }))
+  }, props.devices.map((d) => { const p = place(d); return { x: p.x - DOT_R, y: p.y - DOT_R, w: 2 * DOT_R, h: 2 * DOT_R } }), (d) => d.id === props.selected)
 })
 function showLabel(d: RadioLiveDevice): boolean { return labelled.value.has(d) }
 function labelText(d: RadioLiveDevice): string {
   const range = beyond(d) ? `${radioRangeLine(d.near_m, d.far_m)}, ${RADIO_RADAR_BEYOND}` : radioRangeLine(d.near_m, d.far_m)
   return d.id === props.selected || d.mine || props.solo ? `${deviceLabel(d)} · ${range}` : range
 }
-function labelSide(d: RadioLiveDevice): number { return place(d).x > CENTRE ? 1 : -1 }
+// A label points away from the middle, or the other way when something is there.
+function outward(d: RadioLiveDevice): number { return place(d).x > CENTRE ? 1 : -1 }
+function labelSide(d: RadioLiveDevice): number { return labelled.value.get(d) ? -outward(d) : outward(d) }
 function opacity(d: RadioLiveDevice): number { return (d.usual ? 0.5 : d.heard ? 1 : 0.4) * (beyond(d) ? 0.6 : 1) }
 
 // The solo ring: from the nearest to the farthest the device could be, all the way round, because which way is not known.

@@ -108,10 +108,10 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
         <p v-if="actionError" role="alert" class="m-0 text-state-error" data-test="proxy-action-error">{{ actionError }}</p>
 
         <section class="flex flex-col gap-3" aria-label="Choose a proxy">
-          <SegmentedControl v-model="choice" :options="options" label="Proxy" variant="tabs" touch />
+          <SegmentedControl v-model="choice" :options="options" label="Proxy" variant="tabs" />
           <div v-if="guide.modes.length > 1" class="flex flex-wrap items-center gap-2" data-test="proxy-mode">
             <span class="text-muted">Run it</span>
-            <SegmentedControl :model-value="activeMode" :options="modeOptions" label="How the proxy runs" touch @update:model-value="mode = $event as ProxyMode" />
+            <SegmentedControl :model-value="activeMode" :options="modeOptions" label="How the proxy runs" @update:model-value="mode = $event as ProxyMode" />
           </div>
           <div :key="guide.id + activeMode" class="flex flex-col gap-2" data-test="proxy-intro">
             <p class="m-0 text-secondary"><strong class="text-primary">{{ guide.name }}</strong> — {{ guide.tagline }} {{ guide.suits }}</p>
@@ -154,7 +154,7 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
                     <input :id="id" v-model="hostInput" :aria-describedby="describedBy" :placeholder="PROXY_PLACEHOLDER_HOST" type="text" class="form-control font-mono" autocomplete="off" autocapitalize="off" spellcheck="false" />
                   </template>
                 </FormField>
-                <BaseButton type="submit" variant="secondary" icon="plus" class-name="max-sm:!h-11" :loading="busy === 'host'" :disabled="!hostInput.trim()">Allow name</BaseButton>
+                <BaseButton type="submit" variant="secondary" icon="plus" :loading="busy === 'host'" :disabled="!hostInput.trim()">Allow name</BaseButton>
               </form>
               <details class="text-muted" data-test="proxy-env-hint">
                 <summary class="inline-flex min-h-11 cursor-pointer items-center text-primary sm:min-h-0">Installed as a service? Set it in the installer</summary>
@@ -177,7 +177,7 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
                 <template v-else>
                   This page arrived from <code class="font-mono">{{ conn!.peer }}</code> on this machine and says it was https. Trusting adds only this address.
                 </template>
-                <template #actions><BaseButton variant="primary" icon="check" class-name="max-sm:!h-11" :loading="busy === 'trust'" @click="trust">{{ conn!.peer_remote ? `Yes, trust ${conn!.peer}` : "Trust this proxy" }}</BaseButton></template>
+                <template #actions><BaseButton variant="primary" icon="check" :loading="busy === 'trust'" @click="trust">{{ conn!.peer_remote ? `Yes, trust ${conn!.peer}` : "Trust this proxy" }}</BaseButton></template>
               </Callout>
               <p v-else-if="trustState === 'done'" class="m-0 text-secondary" data-test="trust-done">The proxy at <code class="font-mono">{{ conn!.peer }}</code> is trusted and this page came over https.</p>
               <Callout v-else-if="trustState === 'no-header'" tone="warning" title="The proxy did not say https" data-test="trust-no-header">
@@ -203,7 +203,7 @@ const openUrl = computed(() => (hasName.value ? `https://${exposure.value!.allow
             <div class="flex min-w-0 flex-1 flex-col gap-2">
               <p class="m-0 font-semibold text-primary">Check</p>
               <p class="m-0 text-muted">Reads the connection again: “not encrypted” changes when this page comes over https through a trusted proxy.</p>
-              <div><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" :loading="busy === 'check'" @click="recheck">Check again</BaseButton></div>
+              <div><BaseButton variant="secondary" icon="refresh" :loading="busy === 'check'" @click="recheck">Check again</BaseButton></div>
               <Callout v-if="showBindStep && !proxyIsRemote" tone="info" title="Next: close the plain port" data-test="bind-next">
                 The server still listens on <code class="font-mono">{{ exposure.listening.address }}</code>, so other machines can reach it without https. With the proxy on this machine, set <code class="font-mono">server.bind</code> to <code class="font-mono">127.0.0.1:{{ appPort }}</code> in settings.yml and restart. Do it from the proxy's address, or this page loses its connection.
               </Callout>

@@ -27,7 +27,7 @@ onMounted(load)
   <Panel :title="ROUTER_LOG_TITLE">
     <div class="flex flex-col gap-3" data-test="router-log">
       <ErrorState v-if="error && !state" title="The router log setting could not be read" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!state" label="Reading the router log setting" />
 

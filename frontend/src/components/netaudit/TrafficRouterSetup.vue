@@ -60,7 +60,7 @@ const last = computed(() => conn.state.value?.last ?? null)
           </template>
         </FormField>
         <div class="flex flex-wrap items-center gap-3">
-          <BaseButton type="submit" variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="conn.busy.value === 'target'" :disabled="!!conn.busy.value || !address.trim() || !user.trim()" data-test="router-save-target">{{ ROUTER_CONN_SAVE }}</BaseButton>
+          <BaseButton type="submit" variant="secondary" size="sm" :loading="conn.busy.value === 'target'" :disabled="!!conn.busy.value || !address.trim() || !user.trim()" data-test="router-save-target">{{ ROUTER_CONN_SAVE }}</BaseButton>
           <span class="text-[length:var(--text-small)] text-muted">{{ ROUTER_CONN_PASSPHRASE }}</span>
         </div>
       </form>
@@ -72,7 +72,7 @@ const last = computed(() => conn.state.value?.last ?? null)
           </template>
         </FormField>
         <div class="flex flex-wrap items-center gap-3">
-          <BaseButton type="submit" variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="conn.busy.value === 'key'" :disabled="!!conn.busy.value || !key.trim()" data-test="router-save-key">{{ ROUTER_CONN_KEY_SAVE }}</BaseButton>
+          <BaseButton type="submit" variant="secondary" size="sm" :loading="conn.busy.value === 'key'" :disabled="!!conn.busy.value || !key.trim()" data-test="router-save-key">{{ ROUTER_CONN_KEY_SAVE }}</BaseButton>
           <span class="text-[length:var(--text-small)] text-muted">{{ ROUTER_CONN_PASSPHRASE }}</span>
         </div>
       </form>
@@ -81,22 +81,22 @@ const last = computed(() => conn.state.value?.last ?? null)
         <p class="m-0 text-[length:var(--text-small)] text-muted">{{ ROUTER_CONN_CHECK_HINT }}</p>
         <p v-if="conn.candidate.value" class="m-0 break-all font-mono text-primary" data-test="router-fingerprint">{{ ROUTER_CONN_FINGERPRINT(conn.candidate.value) }}</p>
         <div class="flex flex-wrap items-center gap-3">
-          <BaseButton v-if="!conn.candidate.value" variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="conn.busy.value === 'fingerprint'" :disabled="!!conn.busy.value" data-test="router-check" @click="conn.check()">{{ ROUTER_CONN_CHECK }}</BaseButton>
-          <BaseButton v-else variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="conn.busy.value === 'pin'" :disabled="!!conn.busy.value" data-test="router-trust" @click="conn.trust()">{{ ROUTER_CONN_TRUST }}</BaseButton>
+          <BaseButton v-if="!conn.candidate.value" variant="secondary" size="sm" :loading="conn.busy.value === 'fingerprint'" :disabled="!!conn.busy.value" data-test="router-check" @click="conn.check()">{{ ROUTER_CONN_CHECK }}</BaseButton>
+          <BaseButton v-else variant="secondary" size="sm" :loading="conn.busy.value === 'pin'" :disabled="!!conn.busy.value" data-test="router-trust" @click="conn.trust()">{{ ROUTER_CONN_TRUST }}</BaseButton>
           <span class="text-[length:var(--text-small)] text-muted">{{ ROUTER_CONN_PASSPHRASE }}</span>
         </div>
       </div>
 
       <div v-if="conn.step.value !== 'target' || conn.state.value?.key_saved" class="flex flex-wrap items-center gap-3">
-        <BaseButton v-if="conn.step.value !== 'ready' && conn.step.value !== 'target'" variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="!!conn.busy.value" data-test="router-change-address" @click="changing = !changing">{{ ROUTER_CONN_CHANGE_ADDRESS }}</BaseButton>
-        <BaseButton v-if="conn.state.value?.key_saved" variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="!!conn.busy.value" data-test="router-remove-key" @click="conn.removeKey()">{{ ROUTER_CONN_KEY_REMOVE }}</BaseButton>
+        <BaseButton v-if="conn.step.value !== 'ready' && conn.step.value !== 'target'" variant="ghost" size="sm" :disabled="!!conn.busy.value" data-test="router-change-address" @click="changing = !changing">{{ ROUTER_CONN_CHANGE_ADDRESS }}</BaseButton>
+        <BaseButton v-if="conn.state.value?.key_saved" variant="ghost" size="sm" :disabled="!!conn.busy.value" data-test="router-remove-key" @click="conn.removeKey()">{{ ROUTER_CONN_KEY_REMOVE }}</BaseButton>
       </div>
     </section>
 
     <template v-if="conn.loaded.value && conn.step.value === 'ready'">
       <div class="flex flex-wrap items-center gap-3 border-t border-hairline pt-3">
-        <BaseButton :loading="conn.busy.value === 'read'" :disabled="!!conn.busy.value" class-name="max-sm:!h-11" data-test="router-read" @click="conn.read()">{{ conn.busy.value === "read" ? ROUTER_CONN_READING : ROUTER_CONN_READ }}</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="router-change" @click="changing = !changing">{{ ROUTER_CONN_CHANGE }}</BaseButton>
+        <BaseButton :loading="conn.busy.value === 'read'" :disabled="!!conn.busy.value" data-test="router-read" @click="conn.read()">{{ conn.busy.value === "read" ? ROUTER_CONN_READING : ROUTER_CONN_READ }}</BaseButton>
+        <BaseButton variant="ghost" size="sm" data-test="router-change" @click="changing = !changing">{{ ROUTER_CONN_CHANGE }}</BaseButton>
         <span class="text-[length:var(--text-small)] text-muted">{{ ROUTER_CONN_PASSPHRASE }}</span>
       </div>
       <p class="m-0 break-all text-[length:var(--text-small)] text-muted" data-test="router-trusted">{{ ROUTER_CONN_TRUSTED(conn.state.value!.fingerprint!) }}</p>

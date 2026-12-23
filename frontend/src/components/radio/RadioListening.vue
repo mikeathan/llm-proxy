@@ -59,8 +59,8 @@ onMounted(async () => {
       <Callout v-if="resumeOffer" tone="warning" :title="RADIO_RESUME_TITLE">
         <span data-test="radio-resume-line">{{ resumeLine }}</span>
         <span class="mt-2 flex flex-wrap gap-2">
-          <BaseButton variant="primary" class-name="max-sm:!h-11" :disabled="l.busy.value" data-test="radio-resume" @click="l.resume">{{ RADIO_RESUME_BUTTON }}</BaseButton>
-          <BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="l.busy.value" data-test="radio-resume-dismiss" @click="l.stop">{{ RADIO_RESUME_DISMISS }}</BaseButton>
+          <BaseButton variant="primary" :disabled="l.busy.value" data-test="radio-resume" @click="l.resume">{{ RADIO_RESUME_BUTTON }}</BaseButton>
+          <BaseButton variant="secondary" :disabled="l.busy.value" data-test="radio-resume-dismiss" @click="l.stop">{{ RADIO_RESUME_DISMISS }}</BaseButton>
         </span>
       </Callout>
 
@@ -70,12 +70,12 @@ onMounted(async () => {
           <span data-test="radio-listen-until">{{ radioListeningUntil(until) }}</span>
         </p>
         <p class="m-0 text-[length:var(--text-small)] text-secondary" data-test="radio-listen-progress">{{ radioCycleLine(l.state.value?.cycles ?? 0, heardInCycle, channels.length) }} {{ radioFramesLine(l.state.value?.frames ?? 0) }} {{ radioFocusLine(l.state.value?.focus_windows ?? 0, !!l.state.value?.focus_off) }}</p>
-        <div><BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="l.busy.value" data-test="radio-listen-stop" @click="l.stop">{{ RADIO_LISTEN_STOP }}</BaseButton></div>
+        <div><BaseButton variant="secondary" :disabled="l.busy.value" data-test="radio-listen-stop" @click="l.stop">{{ RADIO_LISTEN_STOP }}</BaseButton></div>
       </div>
 
       <div v-else-if="!off && adapters.length" class="flex flex-wrap items-end gap-3">
         <FormField :label="RADIO_LISTEN_ADAPTER"><template #default><SelectInput v-model="adapter" :options="adapterOptions" :label="RADIO_LISTEN_ADAPTER" /></template></FormField>
-        <BaseButton variant="primary" class-name="max-sm:!h-11" :disabled="!canStart" data-test="radio-listen-start" @click="start">{{ RADIO_LISTEN_START }}</BaseButton>
+        <BaseButton variant="primary" :disabled="!canStart" data-test="radio-listen-start" @click="start">{{ RADIO_LISTEN_START }}</BaseButton>
       </div>
       <p v-if="!running && !off && adapters.length && lengthLine" class="m-0 text-[length:var(--text-small)] text-primary" data-test="radio-listen-length">{{ lengthLine }}</p>
       <p v-if="!running && !off && adapters.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="radio-listen-manual">{{ RADIO_LISTEN_MANUAL }}</p>

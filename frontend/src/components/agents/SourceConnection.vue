@@ -66,7 +66,7 @@ const secretLabel = computed(() => (props.modelValue.auth_kind === "basic" ? SOU
       </FormField>
       <div class="flex min-w-0 flex-col gap-1">
         <span class="text-[length:var(--text-small)] font-medium text-secondary" aria-hidden="true">{{ SOURCE_CATEGORY_LABEL }}</span>
-        <SelectInput :model-value="category" :options="CATEGORY_OPTIONS" :label="SOURCE_CATEGORY_LABEL" class="!h-9 w-full" data-test="source-category" @update:model-value="set('category', $event as SourceCategory)" />
+        <SelectInput :model-value="category" :options="CATEGORY_OPTIONS" :label="SOURCE_CATEGORY_LABEL" class="w-full sm:!h-9" data-test="source-category" @update:model-value="set('category', $event as SourceCategory)" />
         <p class="m-0 text-[length:var(--text-micro)] text-faint">{{ SOURCE_CATEGORY_HINT }}</p>
       </div>
     </div>

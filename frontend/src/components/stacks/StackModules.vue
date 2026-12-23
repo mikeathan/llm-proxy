@@ -44,7 +44,7 @@ onMounted(load)
 <template>
   <div class="flex flex-col gap-4" data-test="stack-modules">
     <ErrorState v-if="error && !stack" title="The modules could not be read" :cause="error" next="Check that the server is running, then retry.">
-      <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+      <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
     </ErrorState>
     <LoadingState v-else-if="!stack" label="Reading the modules" :rows="3" />
 
@@ -56,8 +56,8 @@ onMounted(load)
           <template v-if="summary.blocked"> &middot; <span class="text-muted">{{ summary.blocked }} blocked</span></template>
         </p>
         <div role="group" :aria-label="STACK_ALL_LABEL" :title="STACK_ALL_LABEL" class="flex gap-2">
-          <BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="switchingAll || summary.on === summary.total" data-test="stack-all-on" @click="askSwitchAll(true)">{{ STACK_ALL_ON_LABEL }}</BaseButton>
-          <BaseButton variant="danger" class-name="max-sm:!h-11" :disabled="switchingAll || summary.on === 0" data-test="stack-all-off" @click="askSwitchAll(false)">{{ STACK_ALL_OFF_LABEL }}</BaseButton>
+          <BaseButton variant="secondary" :disabled="switchingAll || summary.on === summary.total" data-test="stack-all-on" @click="askSwitchAll(true)">{{ STACK_ALL_ON_LABEL }}</BaseButton>
+          <BaseButton variant="danger" :disabled="switchingAll || summary.on === 0" data-test="stack-all-off" @click="askSwitchAll(false)">{{ STACK_ALL_OFF_LABEL }}</BaseButton>
         </div>
       </div>
       <p v-if="summary && summary.on === 0" class="m-0 text-[length:var(--text-small)] text-muted" data-test="stack-is-off">{{ STACK_IS_OFF_LINE }}</p>

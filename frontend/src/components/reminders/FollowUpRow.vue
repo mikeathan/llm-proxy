@@ -50,9 +50,9 @@ const folded = computed(() => foldable.value && !open.value)
       <StatusTag v-bind="tag" class="mr-1" />
       <template v-if="!readonly && waiting">
         <SnoozeSelect :label="label('Snooze follow-up')" :disabled="busy" data-test="followup-snooze" @snooze="emit('snooze', $event)" />
-        <BaseButton variant="ghost" size="sm" icon="close" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :disabled="busy" :label="label(FOLLOWUP_CANCEL)" data-test="followup-cancel" @click="emit('cancel')" />
+        <BaseButton variant="ghost" size="sm" icon="close" icon-only :disabled="busy" :label="label(FOLLOWUP_CANCEL)" data-test="followup-cancel" @click="emit('cancel')" />
       </template>
-      <BaseButton v-else-if="!readonly && ended" variant="ghost" size="sm" icon="trash" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :disabled="busy" :label="label(FOLLOWUP_DELETE)" data-test="followup-delete" @click="emit('delete')" />
+      <BaseButton v-else-if="!readonly && ended" variant="ghost" size="sm" icon="trash" icon-only :disabled="busy" :label="label(FOLLOWUP_DELETE)" data-test="followup-delete" @click="emit('delete')" />
     </div>
   </div>
 </template>

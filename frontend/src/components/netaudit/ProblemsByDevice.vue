@@ -39,7 +39,7 @@ const fixOpen = ref<Record<string, boolean>>({})
         <h3 class="m-0 min-w-0 break-words text-[length:var(--text-body)] font-semibold text-primary" data-test="device-name">{{ nameOf(d.device) }}</h3>
         <span class="text-[length:var(--text-small)] text-muted">{{ d.items.length }} {{ d.items.length === 1 ? "problem" : "problems" }}</span>
         <span class="flex-1"></span>
-        <BaseButton v-if="canAcceptAll(d)" variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="accept-all" @click="emit('accept-many', d.items)">{{ ACCEPT_ALL }} {{ d.items.length }}</BaseButton>
+        <BaseButton v-if="canAcceptAll(d)" variant="secondary" size="sm" data-test="accept-all" @click="emit('accept-many', d.items)">{{ ACCEPT_ALL }} {{ d.items.length }}</BaseButton>
       </header>
       <ul class="m-0 flex list-none flex-col p-0">
         <li v-for="f in d.items" :key="f.key" :data-key="f.key" data-test="device-problem" class="flex flex-col gap-1 border-t border-hairline py-2 first:border-t-0">
@@ -48,7 +48,7 @@ const fixOpen = ref<Record<string, boolean>>({})
               <span class="break-words font-medium text-primary" data-test="device-problem-title">{{ titleOf(f) }}</span>
               <span v-if="f.evidence" class="break-words text-[length:var(--text-small)] text-secondary">{{ f.evidence }}</span>
             </span>
-            <BaseButton v-if="!f.deep_at" variant="ghost" size="sm" class-name="max-sm:!h-11 max-sm:-ml-2" data-test="accept" @click="emit('accept', f)">{{ SIMPLE_ACCEPT }}</BaseButton>
+            <BaseButton v-if="!f.deep_at" variant="ghost" size="sm" class-name="max-sm:-ml-2" data-test="accept" @click="emit('accept', f)">{{ SIMPLE_ACCEPT }}</BaseButton>
           </div>
           <FixGuideSteps v-if="f.guide" :guide="f.guide" :advanced="advanced" />
           <Disclosure v-else-if="f.fix" title="How to fix it" :open="!!fixOpen[f.key]" class="font-normal" @update:open="fixOpen[f.key] = $event">

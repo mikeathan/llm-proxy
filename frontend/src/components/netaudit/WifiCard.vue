@@ -43,7 +43,7 @@ onMounted(load)
   <Panel :title="WIFI_TITLE">
     <div class="flex flex-col gap-3" data-test="wifi">
       <ErrorState v-if="error && !state" title="The Wi-Fi look-alikes setting could not be read" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!state" label="Reading the Wi-Fi look-alikes setting" />
 
@@ -57,11 +57,11 @@ onMounted(load)
             {{ WIFI_NAME_LABEL }}
             <input v-model="name" type="text" maxlength="32" autocomplete="off" class="h-11 min-w-0 rounded-[var(--radius-md)] border border-strong bg-surface px-3 text-primary sm:h-9" data-test="wifi-name" />
           </label>
-          <BaseButton type="submit" variant="secondary" class-name="max-sm:!h-11" :disabled="busy || !name.trim()">{{ WIFI_ADD }}</BaseButton>
+          <BaseButton type="submit" variant="secondary" :disabled="busy || !name.trim()">{{ WIFI_ADD }}</BaseButton>
         </form>
 
         <div v-if="state.networks.length" class="flex flex-wrap items-center gap-3">
-          <BaseButton variant="primary" icon="refresh" class-name="max-sm:!h-11" :disabled="busy || !state.ready" data-test="wifi-look" @click="look">{{ WIFI_LOOK }}</BaseButton>
+          <BaseButton variant="primary" icon="refresh" :disabled="busy || !state.ready" data-test="wifi-look" @click="look">{{ WIFI_LOOK }}</BaseButton>
           <span class="text-[length:var(--text-small)] text-muted" data-test="wifi-last">{{ isRecorded(state.last_look ?? "") ? `Last look ${formatRelativeTime(state.last_look!)}.` : WIFI_NOT_LOOKED }}</span>
         </div>
 
@@ -69,7 +69,7 @@ onMounted(load)
           <li v-for="n in state.networks" :key="n.name" class="flex flex-col gap-2 rounded-[var(--radius-md)] border border-hairline p-3" :data-test="`wifi-network-${n.name}`">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="min-w-0 break-words font-medium text-primary">{{ n.name }}</span>
-              <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="wifi-remove" @click="removeNetwork(n.name)">{{ WIFI_REMOVE }}</BaseButton>
+              <BaseButton variant="ghost" size="sm" :disabled="busy" data-test="wifi-remove" @click="removeNetwork(n.name)">{{ WIFI_REMOVE }}</BaseButton>
             </div>
             <p v-if="!n.confirmed.length" class="m-0 text-[length:var(--text-small)] text-muted" data-test="wifi-unconfirmed">{{ WIFI_UNCONFIRMED_NOTE }}</p>
             <p v-if="!n.seen.length" class="m-0 text-[length:var(--text-small)] text-muted">{{ WIFI_NONE_SEEN }}</p>
@@ -86,8 +86,8 @@ onMounted(load)
               </li>
             </ul>
             <div v-if="n.seen.some((a) => !a.confirmed)" class="flex flex-wrap gap-2">
-              <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="busy || !(ticked[n.name] ?? []).length" data-test="wifi-confirm" @click="confirmTicked(n.name)">{{ WIFI_CONFIRM }}</BaseButton>
-              <BaseButton v-if="before(n.seen).length" variant="primary" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="wifi-confirm-before" @click="confirm(n.name, before(n.seen))">{{ wifiConfirmBefore(before(n.seen).length) }}</BaseButton>
+              <BaseButton variant="secondary" size="sm" :disabled="busy || !(ticked[n.name] ?? []).length" data-test="wifi-confirm" @click="confirmTicked(n.name)">{{ WIFI_CONFIRM }}</BaseButton>
+              <BaseButton v-if="before(n.seen).length" variant="primary" size="sm" :disabled="busy" data-test="wifi-confirm-before" @click="confirm(n.name, before(n.seen))">{{ wifiConfirmBefore(before(n.seen).length) }}</BaseButton>
             </div>
           </li>
         </ul>

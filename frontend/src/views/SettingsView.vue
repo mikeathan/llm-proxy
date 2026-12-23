@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from "vue"
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue"
 import { useConfig } from "../composables/models/useConfig"
 import { useLogLevel } from "../composables/system/useMetrics"
 import { useToast } from "../composables/useToast"
@@ -72,6 +72,12 @@ const isGeneralSection = computed(() => Object.values(GENERAL_PANEL_SECTION).inc
 // Security is two sections over one draft, for the same reason.
 const isSecuritySection = computed(() => activeTab.value === 'security' || activeTab.value === 'limits')
 
+// A section is built on its first visit and then stays, hidden, so its draft survives moving about. Building them all at once cost about 50
+// requests for one page (audit 2026-12-23, B5). On the phone's list of sections none is open yet.
+const part = computed(() => (isGeneralSection.value ? "general" : isSecuritySection.value ? "security" : activeTab.value))
+const opened = reactive(new Set<string>())
+watch([part, showMenu], () => { if (!showMenu.value) opened.add(part.value) }, { immediate: true })
+
 // ── Saving the shared configuration ───────────────────────────────────────
 const saveError = ref("")
 const loadFailed = ref(false)
@@ -101,7 +107,7 @@ function discardConfig() {
   discardChanges()
 }
 
-// Switching category keeps every edit (all sections stay mounted), so only
+// Switching category keeps every edit (a section once opened stays mounted), so only
 // leaving Settings can lose them.
 useUnsavedChangesGuard(anyDirty, { discards: (to) => to.name !== ROUTE_NAMES.settings })
 
@@ -136,7 +142,7 @@ const updateConfigValue = (value: GlobalConfig) => {
     <PageHeader eyebrow="Configuration" :title="pageTitle" :info="phone && chosen ? undefined : 'Global configuration. Workspace settings live under each workspace.'">
       <template #actions>
         <UnsavedTag v-if="anyDirty" />
-        <BaseButton v-if="!phone || !chosen" variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="restartBackend">Restart backend</BaseButton>
+        <BaseButton v-if="!phone || !chosen" variant="secondary" icon="refresh" @click="restartBackend">Restart backend</BaseButton>
       </template>
     </PageHeader>
 
@@ -157,11 +163,11 @@ const updateConfigValue = (value: GlobalConfig) => {
         <LoadingState v-else-if="isLoading" label="Loading settings" />
 
         <template v-else>
-          <div v-show="activeTab === 'appearance'">
+          <div v-if="opened.has('appearance')" v-show="activeTab === 'appearance'">
             <AppearanceSettings @dirty-change="draftDirty.appearance = $event" />
           </div>
 
-          <div v-show="isGeneralSection" class="flex flex-col gap-4">
+          <div v-if="opened.has('general')" v-show="isGeneralSection" class="flex flex-col gap-4">
             <GlobalSettings
               :section="activeTab"
               :edit-config="config"
@@ -173,28 +179,28 @@ const updateConfigValue = (value: GlobalConfig) => {
             <SettingsActions :dirty="generalDirty" :saving="isSaving" :error="saveError" save-label="Save settings" @save="saveConfig" @discard="discardConfig" />
           </div>
 
-          <div v-show="activeTab === 'agents'">
+          <div v-if="opened.has('agents')" v-show="activeTab === 'agents'">
             <AgentsSettings :active="activeTab === 'agents'" @dirty-change="draftDirty.agents = $event" />
           </div>
 
-          <div v-show="activeTab === 'stacks'">
+          <div v-if="opened.has('stacks')" v-show="activeTab === 'stacks'">
             <StacksSettings />
           </div>
 
-          <div v-show="activeTab === 'sign-in'">
+          <div v-if="opened.has('sign-in')" v-show="activeTab === 'sign-in'">
             <SignInSettings />
           </div>
 
-          <div v-show="isSecuritySection">
+          <div v-if="opened.has('security')" v-show="isSecuritySection">
             <SecuritySettings :section="activeTab" @dirty-change="draftDirty.security = $event" />
           </div>
 
-          <div v-show="activeTab === 'guardrails'" class="flex flex-col gap-4">
+          <div v-if="opened.has('guardrails')" v-show="activeTab === 'guardrails'" class="flex flex-col gap-4">
             <GuardrailSettings :config="config" @update:config="updateConfigValue" />
             <SettingsActions :dirty="configDirty" :saving="isSaving" :error="saveError" save-label="Save guardrails" @save="saveConfig" @discard="discardConfig" />
           </div>
 
-          <div v-show="activeTab === 'communication'">
+          <div v-if="opened.has('communication')" v-show="activeTab === 'communication'">
             <CommunicationSettings
               :edit-config="config"
               :config-dirty="configDirty"
@@ -207,7 +213,7 @@ const updateConfigValue = (value: GlobalConfig) => {
             />
           </div>
 
-          <div v-show="activeTab === 'search'">
+          <div v-if="opened.has('search')" v-show="activeTab === 'search'">
             <SearchSettings
               :edit-config="config"
               :config-dirty="configDirty"
@@ -220,7 +226,7 @@ const updateConfigValue = (value: GlobalConfig) => {
             />
           </div>
 
-          <div v-show="activeTab === 'weather'">
+          <div v-if="opened.has('weather')" v-show="activeTab === 'weather'">
             <WeatherSettings
               :edit-config="config"
               :config-dirty="configDirty"

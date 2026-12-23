@@ -44,13 +44,14 @@ onMounted(() => void scope.load())
             <li v-for="r in scope.ranges.value" :key="r.cidr" class="flex flex-wrap items-center justify-between gap-2">
               <span class="min-w-0 break-words text-primary">
                 <span :class="advanced ? 'font-mono' : ''">{{ advanced ? r.cidr : "Your network" }}</span>
+                <span v-if="!advanced && scope.ranges.value.length > 1" class="font-mono text-[length:var(--text-small)]" data-test="range-address"> {{ r.cidr }}</span>
                 <span class="text-muted"> · {{ devicesLabel(r) }}</span>
               </span>
-              <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" @click="scope.removeRange(r.cidr)">{{ advanced ? "Remove" : "Stop allowing" }}</BaseButton>
+              <BaseButton variant="ghost" size="sm" @click="scope.removeRange(r.cidr)">{{ advanced ? "Remove" : "Stop allowing" }}</BaseButton>
             </li>
           </ul>
 
-          <BaseButton v-if="!advanced && canUseNetwork" class-name="self-start max-sm:!h-11" :loading="scope.saving.value" @click="scope.useMyNetwork">{{ SIMPLE_USE_NETWORK }}</BaseButton>
+          <BaseButton v-if="!advanced && canUseNetwork" class-name="self-start" :loading="scope.saving.value" @click="scope.useMyNetwork">{{ SIMPLE_USE_NETWORK }}</BaseButton>
           <p v-else-if="!advanced && !scope.ranges.value.length" class="m-0 text-[length:var(--text-small)] text-muted">
             No private network was found on this computer. Switch to Advanced to type one.
           </p>
@@ -60,17 +61,17 @@ onMounted(() => void scope.load())
               <p class="m-0 font-mono text-[length:var(--text-micro)] uppercase tracking-[var(--tracking-micro)] text-muted">This computer is on</p>
               <div v-for="s in suggestions" :key="s.cidr" class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-mono text-[length:var(--text-small)] text-secondary">{{ s.cidr }} · {{ s.interface }} · {{ s.devices }} devices</span>
-                <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="scope.saving.value" @click="scope.addRange(s.cidr)">Allow</BaseButton>
+                <BaseButton variant="secondary" size="sm" :loading="scope.saving.value" @click="scope.addRange(s.cidr)">Allow</BaseButton>
               </div>
             </section>
             <p v-if="scope.scope.value.suggestions_error" class="m-0 text-[length:var(--text-small)] text-muted">The networks this computer is on could not be listed: {{ scope.scope.value.suggestions_error }}</p>
             <form class="flex flex-wrap items-end gap-2" @submit.prevent="addTyped">
               <FormField label="Add an address or range" hint="For example 192.168.1.0/24, 192.168.1.10-192.168.1.40 or a device name on your network.">
                 <template #default="{ id, describedBy }">
-                  <input :id="id" v-model="typed" type="text" autocomplete="off" spellcheck="false" :aria-describedby="describedBy" class="h-8 min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2" />
+                  <input :id="id" v-model="typed" type="text" autocomplete="off" spellcheck="false" :aria-describedby="describedBy" class="h-8 max-sm:h-11 min-w-0 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2" />
                 </template>
               </FormField>
-              <BaseButton type="submit" variant="secondary" class-name="max-sm:!h-11" :loading="scope.saving.value" :disabled="!typed.trim()">Add</BaseButton>
+              <BaseButton type="submit" variant="secondary" :loading="scope.saving.value" :disabled="!typed.trim()">Add</BaseButton>
             </form>
           </template>
 

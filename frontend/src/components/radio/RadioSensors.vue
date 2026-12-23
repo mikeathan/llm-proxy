@@ -41,7 +41,7 @@ onMounted(() => { void r.load() })
     <Panel v-if="r.view.value && !r.view.value.enabled" :title="RADIO_OFF_TITLE">
       <div class="flex flex-col gap-3" data-test="radio-off">
         <p class="m-0 text-secondary">{{ RADIO_OFF_BODY }}</p>
-        <div><BaseButton variant="secondary" class-name="max-sm:!h-11" data-test="radio-open-modules" @click="router.push(toRadio('modules'))">{{ RADIO_OFF_ACTION }}</BaseButton></div>
+        <div><BaseButton variant="secondary" data-test="radio-open-modules" @click="router.push(toRadio('modules'))">{{ RADIO_OFF_ACTION }}</BaseButton></div>
       </div>
     </Panel>
 
@@ -79,7 +79,7 @@ onMounted(() => { void r.load() })
           </ul>
           <p v-if="r.view.value.unused" class="m-0 text-[length:var(--text-small)] text-muted" data-test="radio-unused">{{ radioUnusedLine(r.view.value.unused) }}</p>
         </template>
-        <div><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" :disabled="r.loading.value" data-test="radio-reload" @click="r.load">{{ RADIO_RELOAD }}</BaseButton></div>
+        <div><BaseButton variant="secondary" icon="refresh" :disabled="r.loading.value" data-test="radio-reload" @click="r.load">{{ RADIO_RELOAD }}</BaseButton></div>
       </div>
     </Panel>
   </div>

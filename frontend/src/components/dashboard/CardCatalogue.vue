@@ -35,7 +35,7 @@ const allOnBoard = computed(() => props.defs.every((d) => props.onBoard.has(d.id
 
 <template>
   <PopoverPanel id="card-catalogue" :title="ADD_CARD_LABEL" width="sm:w-[380px]" @close="emit('close')">
-    <div class="border-b border-hairline p-3"><SearchInput v-model="query" :label="CATALOGUE_SEARCH" touch class="w-full" data-test="catalogue-search" /></div>
+    <div class="border-b border-hairline p-3"><SearchInput v-model="query" :label="CATALOGUE_SEARCH" class="w-full" data-test="catalogue-search" /></div>
     <div class="flex max-h-[50vh] flex-col gap-3 overflow-y-auto p-3">
       <p v-if="allOnBoard" class="m-0 text-muted" data-test="catalogue-all">{{ ALL_CARDS_ADDED }}</p>
       <p v-if="!groups.length" class="m-0 text-muted" data-test="catalogue-none-match">{{ CATALOGUE_NONE_MATCH }}</p>
@@ -45,7 +45,7 @@ const allOnBoard = computed(() => props.defs.every((d) => props.onBoard.has(d.id
           <li v-for="d in g.defs" :key="d.id" class="flex items-center justify-between gap-2 py-1" :data-test="`catalogue-${d.id}`">
             <span class="min-w-0 flex-1 text-primary">{{ d.title }}</span>
             <span v-if="onBoard.has(d.id)" class="text-[length:var(--text-small)] text-muted">On this board</span>
-            <BaseButton v-else variant="secondary" size="sm" class-name="max-sm:!h-11" @click="emit('add', d)">Add</BaseButton>
+            <BaseButton v-else variant="secondary" size="sm" @click="emit('add', d)">Add</BaseButton>
           </li>
         </ul>
       </section>

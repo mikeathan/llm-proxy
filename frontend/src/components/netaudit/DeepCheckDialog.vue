@@ -40,8 +40,8 @@ watch(() => props.open, async (open) => {
       <p class="m-0 text-[length:var(--text-small)] text-muted">One device, slowly; it can take a few minutes. You will be asked for your passphrase. Once per device every ten minutes.</p>
       <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error" data-test="deep-error">{{ error }}</p>
       <div class="flex flex-wrap justify-end gap-2">
-        <BaseButton variant="secondary" class-name="max-sm:!h-11" :disabled="running" @click="emit('cancel')">Cancel</BaseButton>
-        <span ref="runButton"><BaseButton class-name="max-sm:!h-11" :loading="running" :disabled="ports.length === 0" data-test="deep-run" @click="emit('run')">Run deep check</BaseButton></span>
+        <BaseButton variant="secondary" :disabled="running" @click="emit('cancel')">Cancel</BaseButton>
+        <span ref="runButton"><BaseButton :loading="running" :disabled="ports.length === 0" data-test="deep-run" @click="emit('run')">Run deep check</BaseButton></span>
       </div>
     </div>
   </div>

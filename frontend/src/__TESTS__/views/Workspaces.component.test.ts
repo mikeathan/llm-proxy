@@ -15,7 +15,7 @@ const d = {
   fetchWorkspaces: vi.fn(),
   fetchWorkspaceTree: vi.fn(),
   fetchWorkspaceState: vi.fn().mockResolvedValue({ history: [] }),
-  fetchGlobalActivity: vi.fn().mockResolvedValue([]),
+  fetchActivitySummary: vi.fn().mockResolvedValue([]),
   createWorkspace: vi.fn(),
   deleteWorkspacePaths: vi.fn(async () => []),
   deleteWorkspace: vi.fn(),
@@ -81,7 +81,7 @@ describe('Workspaces', () => {
   it('lists the workspaces at /workspaces', async () => {
     const { w } = await mountAt('/workspaces')
     expect(w.get('h1').text()).toBe('Workspaces')
-    expect(w.findAll('tbody a').map((a) => a.text())).toEqual(['demo', 'lab'])
+    expect(w.findAll('td[data-label="Workspace"] a').map((a) => a.text())).toEqual(['demo', 'lab'])
   })
 
   it('opens a new workspace once it has been created', async () => {

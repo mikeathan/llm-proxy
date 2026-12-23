@@ -61,8 +61,8 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
     <!-- The sub-tab already says Panels: the heading is for screen readers, and the row holds what makes one: New panel, and a widget, which the assistant builds. -->
     <header class="flex flex-wrap items-start justify-end gap-3">
       <h2 id="panels-heading" class="sr-only">{{ PANELS_TITLE }}</h2>
-      <BaseButton variant="secondary" size="sm" icon="plus" class-name="max-sm:!h-11" data-test="panels-build-widget" @click="buildWidget">{{ WIDGET_BUILD }}</BaseButton>
-      <BaseButton variant="primary" size="sm" icon="plus" class-name="max-sm:!h-11" data-test="panels-new" @click="router.push(toPanelBuilder())">{{ PANELS_NEW }}</BaseButton>
+      <BaseButton variant="secondary" size="sm" icon="plus" data-test="panels-build-widget" @click="buildWidget">{{ WIDGET_BUILD }}</BaseButton>
+      <BaseButton variant="primary" size="sm" icon="plus" data-test="panels-new" @click="router.push(toPanelBuilder())">{{ PANELS_NEW }}</BaseButton>
     </header>
     <Callout v-if="page.answer.value && !page.answer.value.enabled" tone="warning" :title="PANELS_OFF_TITLE" data-test="panels-off">
       {{ PANELS_OFF_BODY }}
@@ -74,9 +74,9 @@ const anything = computed(() => page.panels.value.length + page.rows.value.lengt
       <div v-if="anything" class="flex flex-wrap items-center gap-x-3 gap-y-2" data-test="panels-toolbar">
         <!-- The chips scroll sideways on a narrow screen rather than break a category's name over two lines. -->
         <div v-if="chipOptions.length > 2" class="-mx-1 min-w-0 max-w-full overflow-x-auto px-1 sm:flex-1">
-          <SegmentedControl :model-value="page.active.value" :options="chipOptions" :label="PANELS_FILTER" variant="quiet" touch class="w-max whitespace-nowrap" data-test="panels-chips" @update:model-value="setFilter" />
+          <SegmentedControl :model-value="page.active.value" :options="chipOptions" :label="PANELS_FILTER" variant="quiet" class="w-max whitespace-nowrap" data-test="panels-chips" @update:model-value="setFilter" />
         </div>
-        <SearchInput v-model="page.query.value" :label="PANELS_SEARCH" touch class="w-full sm:ml-auto sm:w-64" data-test="panels-search" />
+        <SearchInput v-model="page.query.value" :label="PANELS_SEARCH" class="w-full sm:ml-auto sm:w-64" data-test="panels-search" />
       </div>
 
       <WidgetDraftList />

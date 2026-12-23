@@ -32,8 +32,8 @@ const rain = (h: BriefWeatherHour): string => (h.has_rain_chance ? `${Math.round
         <div v-if="first" class="flex min-w-0 flex-none items-center gap-4 max-md:gap-3" data-test="weather-now">
           <NewsroomWeatherArt :condition="first.condition" :night="first.night" class="h-[72px] w-[144px] flex-none max-md:h-10 max-md:w-20" />
           <div class="min-w-0 max-md:flex-1">
-            <!-- On a phone the label line is cut to one line (the full place stays in the title and in the page text); the temperature and the words share the next line. -->
-            <p class="m-0 font-mono text-[length:var(--text-small)] uppercase tracking-wider text-muted max-md:truncate"><span data-test="weather-title">{{ WEATHER_BLOCK_LABEL }}</span> · <span class="normal-case" data-test="weather-place" :title="view.place">{{ view.place }}</span></p>
+            <!-- The place wraps when it is long; on a phone the temperature and the words share the next line. -->
+            <p class="m-0 font-mono text-[length:var(--text-small)] uppercase tracking-wider text-muted"><span data-test="weather-title">{{ WEATHER_BLOCK_LABEL }}</span> · <span class="normal-case" data-test="weather-place" :title="view.place">{{ view.place }}</span></p>
             <div class="max-md:flex max-md:flex-wrap max-md:items-baseline max-md:gap-x-2">
             <p v-if="first.has_temperature" class="m-0 text-[length:var(--text-display,2.5rem)] font-bold leading-none text-primary max-sm:text-[length:var(--text-title)]">{{ temp(first) }}</p>
             <p class="m-0 text-[length:var(--text-small)] text-secondary">{{ words(first) }}<template v-if="first.has_rain_chance"> · {{ rain(first) }}</template></p>

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 
-const dispatcher = vi.hoisted(() => ({ getGlobalActivity: vi.fn() }))
+const dispatcher = vi.hoisted(() => ({ getActivitySummary: vi.fn() }))
 const netaudit = vi.hoisted(() => ({ alerts: vi.fn() }))
 vi.mock('../../../services/automation/dispatcherService', () => ({ DispatcherService: dispatcher }))
 vi.mock('../../../services/netaudit/netauditService', () => ({ NetauditService: netaudit }))
@@ -21,7 +21,7 @@ const mountIt = async () => {
 }
 beforeEach(() => {
   vi.clearAllMocks()
-  dispatcher.getGlobalActivity.mockResolvedValue([])
+  dispatcher.getActivitySummary.mockResolvedValue([])
   netaudit.alerts.mockResolvedValue({ cursor: 0, items: [] })
 })
 
@@ -31,7 +31,7 @@ describe('NewsroomBriefChips', () => {
   })
 
   it('counts the runs that failed in the last day and links to Automations', async () => {
-    dispatcher.getGlobalActivity.mockResolvedValue([run({ error: 'boom' }), run({ id: 'r2', error: 'x' }), run({ id: 'r3' }), run({ id: 'old', error: 'old', timestamp: new Date(now - 3 * 86400_000).toISOString() })])
+    dispatcher.getActivitySummary.mockResolvedValue([run({ error: 'boom' }), run({ id: 'r2', error: 'x' }), run({ id: 'r3' }), run({ id: 'old', error: 'old', timestamp: new Date(now - 3 * 86400_000).toISOString() })])
     const w = await mountIt()
     expect(w.get('[data-chip="failed_runs"]').text()).toContain('2 automation runs failed in the last day')
     expect(w.getComponent(RouterLinkStub).props('to')).toMatchObject({ name: 'automations' })
@@ -45,7 +45,7 @@ describe('NewsroomBriefChips', () => {
   })
 
   it('shows no chip, and no error, for a source that cannot be read', async () => {
-    dispatcher.getGlobalActivity.mockRejectedValue(new Error('down'))
+    dispatcher.getActivitySummary.mockRejectedValue(new Error('down'))
     netaudit.alerts.mockRejectedValue(new Error('down'))
     const w = await mountIt()
     expect(w.find('[data-test="brief-chips"]').exists()).toBe(false)

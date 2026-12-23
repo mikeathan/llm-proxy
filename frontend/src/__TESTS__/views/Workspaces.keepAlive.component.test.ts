@@ -23,7 +23,7 @@ const d = {
   fetchWorkspaces: vi.fn().mockResolvedValue(undefined),
   fetchWorkspaceTree: vi.fn(),
   fetchWorkspaceState: vi.fn().mockResolvedValue({ history: [] }),
-  fetchGlobalActivity: vi.fn().mockResolvedValue([]),
+  fetchActivitySummary: vi.fn().mockResolvedValue([]),
   createWorkspace: vi.fn(),
   deleteWorkspacePaths: vi.fn(async () => []),
   deleteWorkspace: vi.fn(),

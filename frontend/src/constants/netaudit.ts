@@ -474,7 +474,7 @@ export const SCAN_UNCONFINED_DETAILS = 'Normally nmap is kept inside its own fol
 
 export const NEARBY_TITLE = 'Nearby'
 export const NEARBY_SETTINGS_TITLE = 'Nearby devices'
-export const NEARBY_HINT = 'Sends two small questions to the whole network and listens for the answers. Off until you turn it on.'
+export const NEARBY_HINT = 'Sends two small questions to the whole network and listens for the answers.'
 export const NEARBY_DETAILS = 'Sends two questions to every device at once, one over mDNS and one over UPnP, and listens for five seconds. Keeps only type, services, ports and a cleaned name, maker and model; nothing goes to the internet. Answers are claims, and a silent device is not gone. Turning it on asks for your passphrase.'
 export const NEARBY_CHECK_NOW = 'Check now'
 export const NEARBY_CHECKING = 'Looking…'
@@ -672,8 +672,8 @@ export const PROBE_UDP_FILTERED = 'no reply (open or blocked)'
 export const PROBE_PASSPHRASE_NOTE = 'Asks for your passphrase each time.'
 export const HELPER_ACTION_NOT_INSTALLED = 'Not in the helper\'s list: run the install command again.'
 export const HELPER_RANGES_TITLE = 'What it may scan'
-export const HELPER_RANGES_NONE_DECLARED = 'No scan range is declared yet, so nothing can be scanned. Declare one under "What may be scanned" above.'
-export const HELPER_RANGES_ONLY = 'It scans only these ranges, declared under "What may be scanned" above; a change there applies at once.'
+export const HELPER_RANGES_NONE_DECLARED = 'No scan range is declared yet, so nothing can be scanned. Declare one under'
+export const HELPER_RANGES_ONLY = 'It scans only these ranges. A change applies at once; make it under'
 export const HELPER_PASSPHRASE_NOTE = 'Turning an action on needs your passphrase.'
 
 
@@ -890,7 +890,7 @@ export const TRAFFIC_CONVERSATIONS_TITLE = 'Every conversation'
 export const TRAFFIC_WHERE_OWNERS = 'By network operator'
 export const TRAFFIC_WHERE_COUNTRIES = 'By country'
 export const TRAFFIC_WHERE_UNKNOWN = 'Not in the table'
-export const TRAFFIC_WHERE_NO_TABLE = 'Made without the address-owner table. Download it in Settings → Downloaded data, then listen again.'
+export const TRAFFIC_WHERE_NO_TABLE = 'Made without the address-owner table. Download it in Network → Settings → Downloaded data, then listen again.'
 export const TRAFFIC_WHERE_NOTHING = 'No internet address in this look is in the table.'
 export const TRAFFIC_WHERE_OF_INTERNET = 'Shares are of the traffic to the internet.'
 export const TRAFFIC_OWNER_LINE = (name: string, country: string): string => [name, country].filter(Boolean).join(' \u00b7 ')

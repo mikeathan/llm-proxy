@@ -51,7 +51,7 @@ const size = (r: PlaceGroup["rows"][number]): string => (r.bytes !== undefined ?
       </div>
     </li>
     <li v-if="group.rows.length > limit">
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="places-more" @click="all = !all">{{ all ? PLACE_SHOW_FEWER : PLACE_SHOW_MORE(hidden) }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="places-more" @click="all = !all">{{ all ? PLACE_SHOW_FEWER : PLACE_SHOW_MORE(hidden) }}</BaseButton>
     </li>
   </ul>
 </template>

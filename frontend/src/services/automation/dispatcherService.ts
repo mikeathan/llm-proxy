@@ -12,7 +12,7 @@ const RECORDINGS_URL = '/admin/api/recordings'
 
 export const DispatcherService = {
   async listAutomations(): Promise<Automation[]> {
-    return get<Automation[]>(`${BASE_URL}/automations`)
+    return get<Automation[]>(`${BASE_URL}/automations?summary=1`)
   },
 
   /** `scanTarget` points a network audit at one device for this run only. */
@@ -99,21 +99,17 @@ export const DispatcherService = {
   },
 
   async getWorkspaceState(workspace: string): Promise<AgentState> {
-    return get<AgentState>(`${BASE_URL}/workspaces/${workspace}/state`)
+    return get<AgentState>(`${BASE_URL}/workspaces/${workspace}/state?summary=1`)
   },
 
-  async getGlobalActivity(): Promise<AutomationRun[]> {
-    return get<AutomationRun[]>(`${BASE_URL}/activity`)
-  },
-
-  /** The run list without each run's output and event log: what the Activity page re-reads on a timer. */
+  /** The run list without each run's output and event log: what the pages re-read on a timer. */
   async getActivitySummary(): Promise<AutomationRun[]> {
     return get<AutomationRun[]>(`${BASE_URL}/activity?summary=1`)
   },
 
-  /** One run, whole (output and events), for the Activity drawer. */
-  async getActivityRun(id: string): Promise<AutomationRun> {
-    return get<AutomationRun>(`${BASE_URL}/activity/${encodeURIComponent(id)}`)
+  /** One run, whole (output and events). With its workspace, everything that workspace keeps is searched, not only the recent runs. */
+  async getActivityRun(id: string, workspace?: string): Promise<AutomationRun> {
+    return get<AutomationRun>(`${BASE_URL}/activity/${encodeURIComponent(id)}${workspace ? `?workspace=${encodeURIComponent(workspace)}` : ''}`)
   },
 
   async getWorkspaceConfig(workspace: string): Promise<any> {

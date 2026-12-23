@@ -64,14 +64,14 @@ onMounted(load)
   <Panel :title="STORAGE_TITLE" :info="STORAGE_INFO">
     <div class="flex flex-col gap-5" data-test="storage-report">
       <ErrorState v-if="error && !report" title="The data folder could not be measured" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!report" :label="STORAGE_LOADING" />
       <template v-else>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <StatusTag :state="LEVEL_STATE[report.level] ?? 'neutral'" :label="STORAGE_LEVEL_WORDS[report.level] ?? report.level" data-test="storage-level" />
           <span class="text-[length:var(--text-small)] text-secondary" data-test="storage-total">{{ storageTotalLine(formatBytes(report.total), formatBytes(report.free), formatBytes(report.size)) }}</span>
-          <BaseButton variant="ghost" size="sm" icon="refresh" class-name="ml-auto max-sm:!h-11" :disabled="busy" data-test="storage-refresh" @click="load">Refresh</BaseButton>
+          <BaseButton variant="ghost" size="sm" icon="refresh" class-name="ml-auto" :disabled="busy" data-test="storage-refresh" @click="load">Refresh</BaseButton>
         </div>
         <section v-for="g in groups" :key="g.id" class="flex min-w-0 flex-col" :data-test="`storage-group-${g.id}`">
           <component
@@ -101,15 +101,15 @@ onMounted(load)
               <span v-if="r.id === STORAGE_NEWSROOM_ROW" class="flex flex-col items-start gap-1.5">
                 <span class="flex flex-wrap gap-2">
                   <BaseButton
-                    v-for="a in STORAGE_NEWSROOM_ACTIONS" :key="a.id" variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="clearing"
+                    v-for="a in STORAGE_NEWSROOM_ACTIONS" :key="a.id" variant="ghost" size="sm" :disabled="clearing"
                     :data-test="`storage-clear-${a.id}`" @click="asking = a.id"
                   >{{ a.label }}</BaseButton>
                 </span>
                 <span v-if="askingAction" class="flex flex-col items-start gap-1.5">
                   <span class="text-[length:var(--text-small)] text-secondary">{{ askingAction.ask }}</span>
                   <span class="flex gap-2">
-                    <BaseButton variant="danger" size="sm" class-name="max-sm:!h-11" :disabled="clearing" :data-test="`storage-clear-${askingAction.id}-confirm`" @click="runAction(askingAction)">{{ askingAction.confirm }}</BaseButton>
-                    <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="clearing" @click="asking = null">Cancel</BaseButton>
+                    <BaseButton variant="danger" size="sm" :disabled="clearing" :data-test="`storage-clear-${askingAction.id}-confirm`" @click="runAction(askingAction)">{{ askingAction.confirm }}</BaseButton>
+                    <BaseButton variant="ghost" size="sm" :disabled="clearing" @click="asking = null">Cancel</BaseButton>
                   </span>
                 </span>
                 <template v-for="a in STORAGE_NEWSROOM_ACTIONS" :key="a.id">

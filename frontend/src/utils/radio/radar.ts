@@ -47,15 +47,24 @@ export function edgeToFit(middles: number[]): number {
   return RADAR_EDGES.find((e) => e >= want) ?? last
 }
 
-/** Label boxes that do not overlap one already placed, in order (the first ones win): a crowded radar keeps its labels readable. */
-export function placeLabels<T>(items: T[], box: (t: T) => { x: number; y: number; w: number; h: number }): Set<T> {
-  const kept: { x: number; y: number; w: number; h: number }[] = []
-  const out = new Set<T>()
+interface Box { x: number; y: number; w: number; h: number }
+
+/**
+ * Where each label goes: the first of its possible boxes that overlaps neither a label already placed nor a dot (`taken`), in order (the first
+ * items win), so a crowded radar keeps its labels readable. The answer is the number of the box; an item with no free place is left out,
+ * unless it is drawn `always` (the picked device).
+ */
+export function placeLabels<T>(items: T[], boxes: (t: T) => Box[], taken: readonly Box[] = [], always: (t: T) => boolean = () => false): Map<T, number> {
+  const kept: Box[] = [...taken]
+  const out = new Map<T, number>()
+  const free = (b: Box) => !kept.some((k) => b.x < k.x + k.w && k.x < b.x + b.w && b.y < k.y + k.h && k.y < b.y + b.h)
   for (const it of items) {
-    const b = box(it)
-    if (kept.some((k) => b.x < k.x + k.w && k.x < b.x + b.w && b.y < k.y + k.h && k.y < b.y + b.h)) continue
-    kept.push(b)
-    out.add(it)
+    const options = boxes(it)
+    const found = options.findIndex(free)
+    const pick = found < 0 && always(it) ? 0 : found
+    if (pick < 0) continue
+    kept.push(options[pick]!)
+    out.set(it, pick)
   }
   return out
 }

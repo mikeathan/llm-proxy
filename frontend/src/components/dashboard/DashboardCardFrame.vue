@@ -119,7 +119,7 @@ const ICON_BUTTON = "max-sm:!h-11 max-sm:!w-11"
           :class-name="`${pinned ? 'text-accent-brand' : ''} ${ICON_BUTTON}`" data-test="card-pin" @click="emit('pin')"
         />
         <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`${REMOVE_CARD_LABEL}: ${def.title}`" :class-name="`hover:!text-state-error ${ICON_BUTTON}`" data-test="card-remove" @click="emit('remove')" />
-        <BaseButton v-if="solo" variant="secondary" size="sm" icon="check" class-name="max-sm:!h-11" data-test="card-done" @click="emit('done')">{{ CARD_EDIT_DONE }}</BaseButton>
+        <BaseButton v-if="solo" variant="secondary" size="sm" icon="check" data-test="card-done" @click="emit('done')">{{ CARD_EDIT_DONE }}</BaseButton>
       </div>
     </template>
     <!-- A compact card caps its body, which scrolls, so the header and its edit controls always stay in view. -->

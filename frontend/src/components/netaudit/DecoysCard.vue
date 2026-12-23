@@ -37,7 +37,7 @@ onMounted(load)
   <Panel :title="DECOYS_TITLE">
     <div class="flex flex-col gap-3" data-test="decoys">
       <ErrorState v-if="error && !state" title="The decoy services could not be read" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!state" label="Reading the decoy services" />
 
@@ -62,7 +62,7 @@ onMounted(load)
               <span class="text-[length:var(--text-small)] text-muted">port {{ t.port }} · {{ t.count }} {{ t.count === 1 ? "time" : "times" }} · last {{ formatRelativeTime(t.last) }}</span>
             </li>
           </ul>
-          <BaseButton v-if="state.touches.length" variant="secondary" size="sm" class-name="mt-2 max-sm:!h-11" :disabled="busy" data-test="decoy-clear" @click="clearList">{{ DECOYS_CLEAR_LABEL }}</BaseButton>
+          <BaseButton v-if="state.touches.length" variant="secondary" size="sm" class-name="mt-2" :disabled="busy" data-test="decoy-clear" @click="clearList">{{ DECOYS_CLEAR_LABEL }}</BaseButton>
         </Disclosure>
 
         <p v-if="error" role="alert" class="m-0 text-[length:var(--text-small)] text-state-error">{{ error }}</p>

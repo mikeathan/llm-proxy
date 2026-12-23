@@ -5,7 +5,7 @@ import { useDismissable } from "../../../composables/ui/useDismissable"
 // The one way to keep an explanation out of the way until it is wanted: a small (i) beside a title or a row. It opens on hover (a mouse), on a
 // tap or a press of Enter or Space (touch and keyboard), and closes on Escape or a press elsewhere. The text is tied to the button
 // (aria-describedby), so a screen reader hears it. Use it for what explains how something works; a problem, an empty state's next step and the
-// question before a destructive action stay in the page, where nobody has to find them. On a phone the text opens as a card at the bottom of the screen.
+// question before a destructive action stay in the page, where nobody has to find them. The mark stays small on a phone so that it does not push its row apart: an invisible layer around it makes the tap area 44 px. There the text opens as a card at the bottom of the screen.
 const props = withDefaults(defineProps<{ text: string; label?: string; align?: "left" | "right" }>(), { label: "More information", align: "left" })
 
 const root = ref<HTMLElement | null>(null)
@@ -28,7 +28,7 @@ const hover = (e: PointerEvent, on: boolean) => { if (e.pointerType === "mouse")
       :aria-label="props.label"
       :aria-expanded="visible"
       :aria-describedby="visible ? id : undefined"
-      class="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring max-sm:h-11 max-sm:w-11"
+      class="relative inline-flex h-6 w-6 max-sm:z-[1] items-center justify-center rounded-full text-muted hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus-ring max-sm:before:absolute max-sm:before:-inset-2.5"
       data-test="info-tip-button"
       @click="pinned = !pinned"
     >

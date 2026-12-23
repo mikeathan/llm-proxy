@@ -42,8 +42,8 @@ usePolling(() => { void ask.load() }, REFRESH_MS)
           <p class="m-0 pl-10 text-[length:var(--text-small)] text-muted">{{ RADIO_ASK_REASONS[m.reason ?? ''] ?? '' }}</p>
         </div>
         <div class="flex flex-none gap-2 pl-10 sm:pl-0">
-          <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :disabled="ask.busy.value === m.id" data-test="radio-ask-mine" @click="mine(m)">{{ RADIO_ASK_MINE }}</BaseButton>
-          <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="ask.busy.value === m.id" data-test="radio-ask-not-mine" @click="notMine(m)">{{ RADIO_ASK_NOT_MINE }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" :disabled="ask.busy.value === m.id" data-test="radio-ask-mine" @click="mine(m)">{{ RADIO_ASK_MINE }}</BaseButton>
+          <BaseButton variant="ghost" size="sm" :disabled="ask.busy.value === m.id" data-test="radio-ask-not-mine" @click="notMine(m)">{{ RADIO_ASK_NOT_MINE }}</BaseButton>
         </div>
       </li>
     </ul>

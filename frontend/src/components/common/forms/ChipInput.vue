@@ -86,10 +86,10 @@ const onBlur = () => commit()
 
 <template>
   <div class="relative min-w-0">
-    <div class="form-control flex min-h-8 flex-wrap items-center gap-1.5 py-[3px]" data-test="chip-input">
+    <div class="form-control flex min-h-8 max-sm:min-h-11 flex-wrap items-center gap-1.5 py-[3px]" data-test="chip-input">
       <span v-for="(c, i) in modelValue" :key="c" class="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-active py-0.5 pl-2.5 pr-1 text-[length:var(--text-small)] text-primary">
         <span class="truncate" :title="labels?.[c] ? c : undefined">{{ labels?.[c] ?? c }}</span>
-        <button type="button" class="inline-flex h-5 w-5 items-center justify-center rounded-full text-muted hover:text-primary" :aria-label="`Remove ${labels?.[c] ?? c}`" @click="remove(i)">×</button>
+        <button type="button" class="relative inline-flex h-5 w-5 max-sm:before:absolute max-sm:before:-inset-3 items-center justify-center rounded-full text-muted hover:text-primary" :aria-label="`Remove ${labels?.[c] ?? c}`" @click="remove(i)">×</button>
       </span>
       <input
         :id="id"

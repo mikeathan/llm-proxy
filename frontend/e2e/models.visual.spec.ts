@@ -156,7 +156,7 @@ const hubAnswers = (folder: Record<string, unknown>, downloads: unknown[]) => ({
     hubFile('F32', 52.8, { quality: 'full', fit: 'too_big' }),
     hubFile('mmproj-F16', 1.2, { helper: true }),
   ] },
-  '/modelhub/downloads': { downloads },
+  '/modelhub/downloads': { downloads }, '/modelhub/downloads/speed': { gentle: true, gentle_bytes_per_second: 5 * 1024 * 1024 },
 })
 
 test('Find models: search results, with downloads on their way', async ({ page }, info) => {

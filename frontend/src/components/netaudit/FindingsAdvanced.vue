@@ -106,8 +106,8 @@ const toggle = (device: string) => { toggled.value = { ...toggled.value, [device
     <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <SegmentedControl class="min-w-0 flex-1" :model-value="filter" :options="chipOptions" label="Show part of the report" variant="tabs" @update:model-value="setFilter" />
       <span class="flex flex-none gap-1.5 max-sm:w-full max-sm:justify-end">
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="collapse-all" @click="foldAll(true)">Collapse all</BaseButton>
-        <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="expand-all" @click="foldAll(false)">Expand all</BaseButton>
+        <BaseButton variant="ghost" size="sm" data-test="collapse-all" @click="foldAll(true)">Collapse all</BaseButton>
+        <BaseButton variant="ghost" size="sm" data-test="expand-all" @click="foldAll(false)">Expand all</BaseButton>
       </span>
     </div>
 

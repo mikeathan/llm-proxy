@@ -42,8 +42,8 @@ onMounted(load)
         </p>
         <p v-if="state.ranges === 0" class="m-0 text-[length:var(--text-small)] text-muted" :data-test="`${copy.prefix}-source`">{{ copy.source(state.source) }}</p>
         <div class="flex flex-wrap items-center gap-2">
-          <BaseButton :variant="state.ranges > 0 ? 'secondary' : 'primary'" size="sm" class-name="max-sm:!h-11" :loading="busy" :disabled="busy" :data-test="`${copy.prefix}-download`" @click="press(download)">{{ state.ranges > 0 ? DESTINATION_DATA_REFRESH : DESTINATION_DATA_DOWNLOAD }}</BaseButton>
-          <BaseButton v-if="state.ranges > 0" variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" :data-test="`${copy.prefix}-remove`" @click="press(remove)">{{ DESTINATION_DATA_REMOVE }}</BaseButton>
+          <BaseButton :variant="state.ranges > 0 ? 'secondary' : 'primary'" size="sm" :loading="busy" :disabled="busy" :data-test="`${copy.prefix}-download`" @click="press(download)">{{ state.ranges > 0 ? DESTINATION_DATA_REFRESH : DESTINATION_DATA_DOWNLOAD }}</BaseButton>
+          <BaseButton v-if="state.ranges > 0" variant="ghost" size="sm" :disabled="busy" :data-test="`${copy.prefix}-remove`" @click="press(remove)">{{ DESTINATION_DATA_REMOVE }}</BaseButton>
         </div>
         <p v-if="oldMonths" class="m-0 text-[length:var(--text-small)] text-state-running" :data-test="`${copy.prefix}-old`">{{ DESTINATION_DATA_OLD(oldMonths) }}</p>
         <p v-if="state.ranges > 0" class="m-0 text-[length:var(--text-small)] text-muted">{{ copy.accuracy }}</p>

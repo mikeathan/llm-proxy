@@ -29,8 +29,8 @@ function allowMoreTime() {
   <Callout v-if="devices.length" tone="warning" :title="unscannedSentence(devices.length)">
     <span class="break-words font-mono">{{ devices.join(", ") }}</span> ran out of time, even after a second try. Their ports are unknown, not "none".<template v-if="hasEarlier"> Their earlier findings are kept.</template>
     <template #actions>
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="scanAgain">Scan it again</BaseButton>
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" @click="allowMoreTime">Allow more time</BaseButton>
+      <BaseButton variant="secondary" size="sm" @click="scanAgain">Scan it again</BaseButton>
+      <BaseButton variant="secondary" size="sm" @click="allowMoreTime">Allow more time</BaseButton>
     </template>
   </Callout>
 </template>

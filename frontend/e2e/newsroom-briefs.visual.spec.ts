@@ -305,7 +305,11 @@ test('the dashboard: Home carries a short Today card and the Newsroom tab a dot 
   await expect.poll(() => asked.length).toBeGreaterThan(0)
   expect(asked[0]).toMatch(/\/briefs\/issues\/5\/read$/)
   await expect(page.locator('[data-test="board-tab-dot"]')).toHaveCount(0)
-  await expect(page.locator('[data-test="brief-setup"]')).toHaveAttribute('href', /\/newsroom\/following\?kind=brief$/)
+  if (testInfo.project.name === 'mobile') {
+    await page.locator('[data-test="brief-more"]').first().click() // no room for the link beside the editions: it is in the menu
+    await expect(page.locator('[data-test="brief-setup-item"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+  } else await expect(page.locator('[data-test="brief-setup"]')).toHaveAttribute('href', /\/newsroom\/following\?kind=brief$/)
   await expectNoSidewaysScroll(page)
   await lookAt(page, testInfo, 'dashboard-reader', true)
 })

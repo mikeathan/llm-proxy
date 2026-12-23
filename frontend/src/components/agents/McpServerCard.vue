@@ -67,8 +67,8 @@ const testProblem = computed(() => (props.test?.problem_code ? MCP_PROBLEM_ADVIC
       <StatusTag :state="MCP_STATUS_STATE[state]" :label="MCP_STATUS_LABELS[state]" data-test="mcp-status" />
       <span class="ml-auto flex flex-wrap items-center gap-2">
         <BaseToggle :model-value="server.enabled" :label="'Switch ' + server.name + ' on or off'" hide-label class="max-sm:min-h-11" :disabled="busy" data-test="mcp-enable" @update:model-value="emit('enable', $event)" />
-        <BaseButton variant="ghost" size="sm" icon="edit" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="MCP_EDIT + ' ' + server.name" :disabled="busy" data-test="mcp-edit" @click="emit('edit')" />
-        <BaseButton variant="ghost" size="sm" icon="trash" icon-only class-name="max-sm:!h-11 max-sm:!w-11" :label="MCP_REMOVE + ' ' + server.name" :disabled="busy" data-test="mcp-remove" @click="emit('remove')" />
+        <BaseButton variant="ghost" size="sm" icon="edit" icon-only :label="MCP_EDIT + ' ' + server.name" :disabled="busy" data-test="mcp-edit" @click="emit('edit')" />
+        <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="MCP_REMOVE + ' ' + server.name" :disabled="busy" data-test="mcp-remove" @click="emit('remove')" />
       </span>
     </header>
 
@@ -83,7 +83,7 @@ const testProblem = computed(() => (props.test?.problem_code ? MCP_PROBLEM_ADVIC
         <p class="m-0 text-[length:var(--text-small)] text-state-error">{{ server.problem }}</p>
         <p v-if="advice" class="m-0 text-[length:var(--text-small)] text-muted">{{ advice }}</p>
         <span v-if="canAsk" class="flex flex-wrap items-center gap-2" data-test="mcp-ask-row">
-          <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" data-test="mcp-ask" @click="ask(askServerPrompt(server))">{{ SERVER_ASK }}</BaseButton>
+          <BaseButton variant="secondary" size="sm" data-test="mcp-ask" @click="ask(askServerPrompt(server))">{{ SERVER_ASK }}</BaseButton>
           <span class="text-[length:var(--text-micro)] text-faint">{{ SERVER_ASK_HINT }}</span>
         </span>
       </template>
@@ -97,8 +97,8 @@ const testProblem = computed(() => (props.test?.problem_code ? MCP_PROBLEM_ADVIC
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :loading="testing" :disabled="busy || state === 'off'" data-test="mcp-test" @click="emit('test')">{{ MCP_TEST_LABEL }}</BaseButton>
-      <BaseButton v-if="server.tools.length" variant="ghost" size="sm" class-name="max-sm:!h-11" :aria-expanded="showTools" :aria-controls="toolsId" data-test="mcp-tools-toggle" @click="showTools = !showTools">
+      <BaseButton variant="secondary" size="sm" :loading="testing" :disabled="busy || state === 'off'" data-test="mcp-test" @click="emit('test')">{{ MCP_TEST_LABEL }}</BaseButton>
+      <BaseButton v-if="server.tools.length" variant="ghost" size="sm" :aria-expanded="showTools" :aria-controls="toolsId" data-test="mcp-tools-toggle" @click="showTools = !showTools">
         {{ showTools ? MCP_TOOLS_HIDE : MCP_TOOLS_SHOW }} ({{ server.tools.length }})
       </BaseButton>
     </div>

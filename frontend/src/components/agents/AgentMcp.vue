@@ -96,7 +96,7 @@ async function quietly(change: Promise<boolean>): Promise<void> {
     </EmptyState>
     <!-- The sub-tab already says MCP servers, so the list has no heading of its own: only the Add button above it. -->
     <div v-else-if="servers.length" class="flex flex-col gap-3">
-      <div class="flex justify-end"><BaseButton size="sm" icon="plus" class-name="max-sm:!h-11" :disabled="editing === ADD" data-test="mcp-add" @click="openAdd">{{ MCP_ADD_LABEL }}</BaseButton></div>
+      <div class="flex justify-end"><BaseButton size="sm" icon="plus" :disabled="editing === ADD" data-test="mcp-add" @click="openAdd">{{ MCP_ADD_LABEL }}</BaseButton></div>
       <Panel>
       <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0" aria-label="MCP servers">
         <li v-for="server in servers" :key="server.name" class="py-4 first:pt-0 last:pb-0">

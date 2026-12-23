@@ -62,7 +62,7 @@ function rename(event: Event) {
     </div>
     <div v-if="arrange && activeId !== HOME_BOARD_ID && active() && renameable" class="flex flex-wrap items-center gap-2" data-test="board-edit">
       <label v-if="renameable" class="flex items-center gap-2 text-[length:var(--text-small)] text-secondary">{{ RENAME_BOARD_LABEL }}
-        <input :value="active()!.name" :maxlength="MAX_BOARD_NAME" class="h-8 w-48 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2" data-test="board-name" @change="rename" />
+        <input :value="active()!.name" :maxlength="MAX_BOARD_NAME" class="h-8 max-sm:h-11 w-48 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2" data-test="board-name" @change="rename" />
       </label>
       <BaseButton v-if="renameable" variant="danger" size="sm" icon="trash" data-test="remove-board" @click="emit('remove', activeId)">{{ REMOVE_BOARD_LABEL }}</BaseButton>
     </div>

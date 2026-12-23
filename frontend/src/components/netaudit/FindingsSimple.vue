@@ -91,7 +91,7 @@ const inventorySummary = computed(() => seenSentence(devicesIn(props.report.find
               <BaseButton variant="ghost" size="sm" @click="help.show('words')">Learn more</BaseButton>
             </span>
           </span>
-          <BaseButton variant="ghost" size="sm" class-name="flex-none max-sm:!h-11" @click="emit('accept', f)">This is fine</BaseButton>
+          <BaseButton variant="ghost" size="sm" class-name="flex-none" @click="emit('accept', f)">This is fine</BaseButton>
         </li>
       </ul>
     </Disclosure>
@@ -102,7 +102,7 @@ const inventorySummary = computed(() => seenSentence(devicesIn(props.report.find
       <ul class="m-0 flex list-none flex-col divide-y divide-hairline p-0">
         <li v-for="f in summary.accepted" :key="f.key" :data-key="f.key" class="flex items-center justify-between gap-3 py-1 first:pt-0 last:pb-0">
           <span class="min-w-0 break-words text-[length:var(--text-small)] text-secondary">{{ shortTitle(f) }}<template v-if="f.accepted_note"> · {{ f.accepted_note }}</template></span>
-          <BaseButton variant="ghost" size="sm" class-name="flex-none max-sm:!h-11" @click="emit('revoke', f)">Take back</BaseButton>
+          <BaseButton variant="ghost" size="sm" class-name="flex-none" @click="emit('revoke', f)">Take back</BaseButton>
         </li>
       </ul>
     </Disclosure>

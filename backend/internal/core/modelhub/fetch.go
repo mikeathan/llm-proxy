@@ -64,10 +64,12 @@ type fetcher struct {
 	stall   time.Duration
 	waits   []time.Duration
 	now     func() time.Time
+	// limit is how many bytes a second a download may take; 0 is as many as come.
+	limit func() int64
 }
 
 func newFetcher(catalog *Catalog) *fetcher {
-	return &fetcher{catalog: catalog, trusted: trustedSource, stall: stallAfter, waits: retryWaits, now: time.Now}
+	return &fetcher{catalog: catalog, trusted: trustedSource, stall: stallAfter, waits: retryWaits, now: time.Now, limit: func() int64 { return 0 }}
 }
 
 // transfer is one file on its way: what is on disk so far and the checksum of exactly that.
@@ -79,6 +81,7 @@ type transfer struct {
 	sum     hash.Hash
 	offset  int64
 	meter   *meter
+	pace    pace
 }
 
 // job is what fetch needs to know about the download a file belongs to.
@@ -222,7 +225,11 @@ func (t *transfer) complete(ctx context.Context) error {
 }
 
 func pause(ctx context.Context, wait time.Duration) error {
-	timer := time.NewTimer(wait + rand.N(retryJitter)) //nolint:gosec // jitter, not a secret
+	return sleep(ctx, wait+rand.N(retryJitter)) //nolint:gosec // jitter, not a secret
+}
+
+func sleep(ctx context.Context, wait time.Duration) error {
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
@@ -269,10 +276,10 @@ func (t *transfer) pull(ctx context.Context) error {
 			return err
 		}
 	}
-	return t.receive(resp.Body, func() { watch.Reset(t.stall) })
+	return t.receive(ctx, resp.Body, func() { watch.Reset(t.stall) })
 }
 
-func (t *transfer) receive(body io.Reader, alive func()) error {
+func (t *transfer) receive(ctx context.Context, body io.Reader, alive func()) error {
 	body = io.LimitReader(body, t.file.SizeBytes-t.offset)
 	buf := make([]byte, units.KiB(copyKiB))
 	for {
@@ -285,6 +292,12 @@ func (t *transfer) receive(body io.Reader, alive func()) error {
 			t.sum.Write(buf[:n])
 			t.offset += int64(n)
 			t.meter.add(int64(n), t.now())
+			// The limit is read for each piece, so a change of it applies at once.
+			if wait := t.pace.after(int64(n), t.limit(), t.now()); wait > 0 {
+				if err := sleep(ctx, wait); err != nil {
+					return err
+				}
+			}
 		}
 		if errors.Is(err, io.EOF) {
 			if t.offset < t.file.SizeBytes {

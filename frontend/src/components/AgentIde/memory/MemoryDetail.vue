@@ -121,7 +121,7 @@ async function saveEdit() {
           aria-label="Priority"
           :value="priority"
           :disabled="!hot"
-          class="h-8 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2"
+          class="h-8 max-sm:h-11 rounded-[var(--radius-md)] border border-control bg-canvas px-2 font-mono text-[length:var(--text-small)] text-primary focus-visible:outline-none focus-visible:ring-2"
           @change="changePriority"
         >
           <option v-for="opt in PRIORITY_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
@@ -138,7 +138,7 @@ async function saveEdit() {
     <form v-else class="flex flex-col gap-2" @submit.prevent="saveEdit">
       <label class="flex flex-col gap-1.5">
         <span class="text-[length:var(--text-small)] font-medium text-secondary">Title</span>
-        <input v-model="editTitle" class="field-control h-8" />
+        <input v-model="editTitle" class="field-control h-8 max-sm:h-11" />
       </label>
       <label class="flex flex-col gap-1.5">
         <span class="text-[length:var(--text-small)] font-medium text-secondary">Content</span>

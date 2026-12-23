@@ -288,6 +288,7 @@ type AutomationInfo struct {
 func (h *DispatcherHandlers) ListAutomations(w http.ResponseWriter, r *http.Request) {
 	entries := h.dispatcher.ListAll()
 	infos := make([]AutomationInfo, 0, len(entries))
+	slim := wantsSummary(r)
 
 	// One snapshot per request feeds every queued badge (position must come
 	// from the admission-time state, never a per-entry re-read).
@@ -329,6 +330,9 @@ func (h *DispatcherHandlers) ListAutomations(w http.ResponseWriter, r *http.Requ
 				if run.AutomationName == entry.Name {
 					info.History = append(info.History, run)
 				}
+			}
+			if slim {
+				info.History = withoutBodies(info.History)
 			}
 
 			// An automation's output is sourced only from its own latest run
@@ -447,6 +451,17 @@ func (h *DispatcherHandlers) GetWorkspaceState(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if wantsSummary(r) {
+		slim := *state
+		slim.History = withoutBodies(state.History)
+		slim.LastRuns = make(map[string]*models.AutomationRun, len(state.LastRuns))
+		for name, run := range state.LastRuns {
+			if run != nil {
+				slim.LastRuns[name] = &withoutBodies([]models.AutomationRun{*run})[0]
+			}
+		}
+		state = &slim
 	}
 	respondJSON(w, struct {
 		*models.AgentState
@@ -635,6 +650,19 @@ func (h *DispatcherHandlers) pumpEvents(ctx context.Context, w http.ResponseWrit
 	}
 }
 
+// wantsSummary reports whether the caller asked for ?summary=1: the lists the pages re-read every few seconds. The run bodies (output, event
+// log) are most of the bytes, and are read one run at a time by GetActivityRun when a run is opened.
+func wantsSummary(r *http.Request) bool { return r.URL.Query().Get("summary") == "1" }
+
+// withoutBodies copies the runs without their bodies; the originals may be the store's own.
+func withoutBodies(runs []models.AutomationRun) []models.AutomationRun {
+	out := slices.Clone(runs)
+	for i := range out {
+		out[i].Output, out[i].Events = "", nil
+	}
+	return out
+}
+
 // GetGlobalActivity returns the most recent automation runs across every
 // workspace, read from the persisted run history (the same source the run
 // delete endpoints purge).
@@ -644,27 +672,23 @@ func (h *DispatcherHandlers) GetGlobalActivity(w http.ResponseWriter, r *http.Re
 		respondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	// ?summary=1 is the list the Activity page re-reads every few seconds: the run bodies (output, event log) are most of
-	// the bytes and are read one run at a time by GetActivityRun when a run is opened.
-	if r.URL.Query().Get("summary") == "1" {
-		for i := range runs {
-			runs[i].Output = ""
-			runs[i].Events = nil
-		}
+	if wantsSummary(r) {
+		runs = withoutBodies(runs)
 	}
 	respondJSON(w, runs)
 }
 
-// GetActivityRun returns one run from the recent history, whole (output and events), for the Activity drawer.
+// GetActivityRun returns one run, whole (output and events), for a run that is opened. `?workspace=` looks through all that workspace keeps;
+// without it only the recent runs of every workspace are searched.
 func (h *DispatcherHandlers) GetActivityRun(w http.ResponseWriter, r *http.Request) {
 	runID := r.PathValue("run")
 	if isUnsafeFileParam(runID) {
 		respondError(w, http.StatusBadRequest, "invalid run id")
 		return
 	}
-	runs, err := h.workspace.RecentRuns(r.Context())
+	runs, status, err := h.runsToSearch(r)
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, err.Error())
+		respondError(w, status, err.Error())
 		return
 	}
 	for _, run := range runs {
@@ -674,6 +698,22 @@ func (h *DispatcherHandlers) GetActivityRun(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	respondError(w, http.StatusNotFound, "run not found")
+}
+
+func (h *DispatcherHandlers) runsToSearch(r *http.Request) ([]models.AutomationRun, int, error) {
+	workspaceID := r.URL.Query().Get("workspace")
+	if workspaceID == "" {
+		runs, err := h.workspace.RecentRuns(r.Context())
+		return runs, http.StatusInternalServerError, err
+	}
+	if !validateID(workspaceID) {
+		return nil, http.StatusBadRequest, errors.New("invalid workspace id")
+	}
+	state, err := h.workspace.GetState(workspaceID)
+	if err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	return state.History, http.StatusOK, nil
 }
 
 func (h *DispatcherHandlers) ListWorkspaces(w http.ResponseWriter, r *http.Request) {

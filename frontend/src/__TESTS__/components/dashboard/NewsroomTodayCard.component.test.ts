@@ -5,7 +5,7 @@ import { ref } from 'vue'
 const service = vi.hoisted(() => ({ editions: vi.fn(), latest: vi.fn(), issue: vi.fn(), markRead: vi.fn() }))
 vi.mock('../../../services/newsroom/briefService', () => ({ BriefService: service }))
 // The chips for failed runs and unsent alerts read two other services; a quiet day has none.
-vi.mock('../../../services/automation/dispatcherService', () => ({ DispatcherService: { getGlobalActivity: vi.fn().mockResolvedValue([]) } }))
+vi.mock('../../../services/automation/dispatcherService', () => ({ DispatcherService: { getActivitySummary: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../../../services/netaudit/netauditService', () => ({ NetauditService: { alerts: vi.fn().mockResolvedValue({ cursor: 0, items: [] }) } }))
 
 import NewsroomTodayCard from '../../../components/dashboard/cards/NewsroomTodayCard.vue'

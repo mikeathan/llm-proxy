@@ -66,7 +66,7 @@ const choiceOptions = (v: SignInValue) => (v.choices ?? []).map((c) => ({ value:
                 :data-test="`sign-in-secret-${name}`"
                 @input="setSecret(name, ($event.target as HTMLInputElement).value)"
               />
-              <BaseButton v-if="secretInputKind(name) === 'password'" variant="ghost" size="sm" :label="signInShowLabel(name, !!shown[name])" :aria-pressed="!!shown[name]" class-name="flex-none max-sm:!h-11" :data-test="`sign-in-show-${name}`" @click="shown[name] = !shown[name]">{{ shown[name] ? SIGN_IN_HIDE : SIGN_IN_SHOW }}</BaseButton>
+              <BaseButton v-if="secretInputKind(name) === 'password'" variant="ghost" size="sm" :label="signInShowLabel(name, !!shown[name])" :aria-pressed="!!shown[name]" class-name="flex-none" :data-test="`sign-in-show-${name}`" @click="shown[name] = !shown[name]">{{ shown[name] ? SIGN_IN_HIDE : SIGN_IN_SHOW }}</BaseButton>
             </div>
           </template>
         </FormField>
@@ -94,7 +94,7 @@ const choiceOptions = (v: SignInValue) => (v.choices ?? []).map((c) => ({ value:
         />
       </ol>
       <div class="flex flex-wrap items-center gap-2">
-        <BaseButton variant="secondary" size="sm" icon="plus" :disabled="full" class-name="max-sm:!h-11" data-test="sign-in-add-step" @click="set('steps', [...signIn.steps, blankStep(signIn.steps)])">{{ SIGN_IN_ADD_STEP }}</BaseButton>
+        <BaseButton variant="secondary" size="sm" icon="plus" :disabled="full" data-test="sign-in-add-step" @click="set('steps', [...signIn.steps, blankStep(signIn.steps)])">{{ SIGN_IN_ADD_STEP }}</BaseButton>
         <span v-if="full" class="text-[length:var(--text-micro)] text-muted" data-test="sign-in-steps-full">{{ SIGN_IN_STEPS_FULL }}</span>
       </div>
       <SignInRows :title="SIGN_IN_SEND" :hint="SIGN_IN_SEND_HINT" :rows="signIn.send" :columns="PAIR_COLUMNS" :blank="blankPair" :max="4" test-id="sign-in-send" @update:rows="set('send', $event)" />

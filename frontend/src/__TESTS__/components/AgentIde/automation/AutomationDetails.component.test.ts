@@ -22,13 +22,14 @@ vi.mock('../../../../composables/automation/useLiveConsole', () => ({
   }),
 }))
 
-const { getJournal, clearJournal, getReports } = vi.hoisted(() => ({
+const { getActivityRun, getJournal, clearJournal, getReports } = vi.hoisted(() => ({
+  getActivityRun: vi.fn().mockRejectedValue(new Error('gone')),
   getJournal: vi.fn(),
   clearJournal: vi.fn(),
   getReports: vi.fn().mockResolvedValue({ reports: [], truncated: false }),
 }))
 vi.mock('../../../../services/automation/dispatcherService', () => ({
-  DispatcherService: { getAutomationJournal: getJournal, clearAutomationJournal: clearJournal, getAutomationReports: getReports, readWorkspaceFile: vi.fn() },
+  DispatcherService: { getActivityRun, getAutomationJournal: getJournal, clearAutomationJournal: clearJournal, getAutomationReports: getReports, readWorkspaceFile: vi.fn() },
 }))
 
 const netaudit = vi.hoisted(() => ({

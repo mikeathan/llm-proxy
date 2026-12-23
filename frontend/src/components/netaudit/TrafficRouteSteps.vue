@@ -46,7 +46,7 @@ const stats = (h: RouteHop) => statsWords(h)
       </template>
     </ol>
     <div v-if="canFold && !running">
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" data-test="route-fold-toggle" @click="showAll = !showAll">{{ showAll ? ROUTE_STEPS_FOLDED : ROUTE_STEPS_SHOWN }}</BaseButton>
+      <BaseButton variant="ghost" size="sm" data-test="route-fold-toggle" @click="showAll = !showAll">{{ showAll ? ROUTE_STEPS_FOLDED : ROUTE_STEPS_SHOWN }}</BaseButton>
     </div>
     <p v-if="outcome" class="m-0 text-secondary" data-test="route-outcome">{{ outcome }}</p>
     <p v-if="anySilent && !running" class="m-0 text-[length:var(--text-small)] text-muted">{{ ROUTE_SILENT_NOTE }}</p>

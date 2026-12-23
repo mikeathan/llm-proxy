@@ -55,9 +55,9 @@ const setMethod = (m: string) => emit("update:step", { ...props.step, method: m 
     <Disclosure v-model:open="open" quiet :title="`${index + 1}. ${step.name || 'step'}`" :summary="summary">
       <template #aside>
         <div class="flex gap-1 max-sm:hidden">
-          <BaseButton variant="ghost" size="sm" icon="arrow-up" icon-only :label="signInMoveLabel(step.name, true)" :disabled="index === 0" class-name="max-sm:!h-11 max-sm:!w-11" data-test="sign-in-step-up" @click="emit('move', -1)" />
-          <BaseButton variant="ghost" size="sm" icon="arrow-down" icon-only :label="signInMoveLabel(step.name, false)" :disabled="index === count - 1" class-name="max-sm:!h-11 max-sm:!w-11" data-test="sign-in-step-down" @click="emit('move', 1)" />
-          <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="signInRemoveLabel(step.name)" :disabled="count === 1" class-name="max-sm:!h-11 max-sm:!w-11" data-test="sign-in-step-remove" @click="emit('remove')" />
+          <BaseButton variant="ghost" size="sm" icon="arrow-up" icon-only :label="signInMoveLabel(step.name, true)" :disabled="index === 0" data-test="sign-in-step-up" @click="emit('move', -1)" />
+          <BaseButton variant="ghost" size="sm" icon="arrow-down" icon-only :label="signInMoveLabel(step.name, false)" :disabled="index === count - 1" data-test="sign-in-step-down" @click="emit('move', 1)" />
+          <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="signInRemoveLabel(step.name)" :disabled="count === 1" data-test="sign-in-step-remove" @click="emit('remove')" />
         </div>
       </template>
       <div class="flex gap-1 sm:hidden" data-test="sign-in-step-moves">

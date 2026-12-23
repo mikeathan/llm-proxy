@@ -20,7 +20,7 @@ onMounted(load)
   <Panel :title="SCAN_PROFILES_TITLE">
     <div class="flex flex-col gap-3" data-test="scan-profiles">
       <ErrorState v-if="error && !profiles" title="The scan types could not be read" :cause="error" next="Check that the server is running, then retry.">
-        <template #action><BaseButton variant="secondary" icon="refresh" class-name="max-sm:!h-11" @click="load">Retry</BaseButton></template>
+        <template #action><BaseButton variant="secondary" icon="refresh" @click="load">Retry</BaseButton></template>
       </ErrorState>
       <LoadingState v-else-if="!profiles" label="Reading the scan types" />
 

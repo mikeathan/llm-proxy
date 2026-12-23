@@ -122,8 +122,8 @@ function select(id: PanelMenuAction) {
     </div>
     <form v-if="renaming" class="flex flex-wrap items-center gap-2" data-test="panel-rename-form" @submit.prevent="saveRename" @keydown.esc="renaming = false">
       <input ref="titleBox" v-model="title" type="text" maxlength="60" class="form-control min-h-11 min-w-0 flex-1 sm:min-h-9" :aria-label="`New title for ${panel.title}`" data-test="panel-title-input" />
-      <BaseButton type="submit" variant="primary" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="panel-title-save">Save</BaseButton>
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" @click="renaming = false">Cancel</BaseButton>
+      <BaseButton type="submit" variant="primary" size="sm" :disabled="busy" data-test="panel-title-save">Save</BaseButton>
+      <BaseButton variant="ghost" size="sm" :disabled="busy" @click="renaming = false">Cancel</BaseButton>
     </form>
     <p v-if="codeProblem" class="m-0 text-state-error" role="alert">{{ codeProblem }}</p>
     <ScriptCodeBlock v-else-if="code" :code="code" test-id="panel-widget-code-text" />
@@ -146,14 +146,14 @@ function select(id: PanelMenuAction) {
     </header>
     <form v-if="renaming" class="flex flex-wrap items-center gap-2" data-test="panel-rename-form" @submit.prevent="saveRename" @keydown.esc="renaming = false">
       <input ref="titleBox" v-model="title" type="text" maxlength="60" class="form-control min-h-11 min-w-0 flex-1 sm:min-h-9" :aria-label="`New title for ${panel.title}`" data-test="panel-title-input" />
-      <BaseButton type="submit" variant="primary" size="sm" class-name="max-sm:!h-11" :disabled="busy" data-test="panel-title-save">Save</BaseButton>
-      <BaseButton variant="ghost" size="sm" class-name="max-sm:!h-11" :disabled="busy" @click="renaming = false">Cancel</BaseButton>
+      <BaseButton type="submit" variant="primary" size="sm" :disabled="busy" data-test="panel-title-save">Save</BaseButton>
+      <BaseButton variant="ghost" size="sm" :disabled="busy" @click="renaming = false">Cancel</BaseButton>
     </form>
     <p v-if="codeProblem" class="m-0 text-state-error" role="alert">{{ codeProblem }}</p>
     <ScriptCodeBlock v-else-if="code" :code="code" test-id="panel-widget-code-text" />
     <div v-if="panel.widget" class="flex min-h-12 flex-col items-start gap-2">
       <p class="m-0 text-[length:var(--text-small)] text-muted">{{ reads ? WIDGET_NOTE_READS : WIDGET_NOTE }}</p>
-      <BaseButton variant="secondary" size="sm" class-name="max-sm:!h-11" :aria-expanded="previewing" data-test="panel-try-widget" @click="previewing = !previewing">{{ previewing ? WIDGET_HIDE : WIDGET_TRY }}</BaseButton>
+      <BaseButton variant="secondary" size="sm" :aria-expanded="previewing" data-test="panel-try-widget" @click="previewing = !previewing">{{ previewing ? WIDGET_HIDE : WIDGET_TRY }}</BaseButton>
       <WidgetBody v-if="previewing" class="w-full" :widget="panel.widget" :title="panel.title" :readings="given" :panel="panel" :keep-as="given ? undefined : panel.id" />
     </div>
     <div v-else class="min-h-12" :aria-busy="!view">
