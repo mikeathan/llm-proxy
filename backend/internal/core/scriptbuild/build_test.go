@@ -366,25 +366,54 @@ func TestTheBuildTimeoutStartsAfterTheLaneIsWon(t *testing.T) {
 	}
 }
 
-// When the lane takes the model back for a chat the build is stopped and says so; it is not mistaken for the owner's cancel.
-func TestABuildStoppedByTheLaneIsPreemptedNotCancelled(t *testing.T) {
-	lane, takeBack := context.WithCancel(context.Background())
-	admit := func(ctx context.Context) (context.Context, func(), error) { return lane, func() {}, nil }
-	started := make(chan struct{})
-	ask := func(ctx context.Context, _, _ string) (string, error) {
-		close(started)
-		<-ctx.Done()
+// lentLane is a lane that takes the model back from a build the first `times` times it is lent.
+func lentLane(times int) (Admit, func() int) {
+	var mu sync.Mutex
+	lent := 0
+	return func(ctx context.Context) (context.Context, func(), error) {
+			mu.Lock()
+			defer mu.Unlock()
+			lent++
+			run, takeBack := context.WithCancel(context.Background())
+			if lent <= times {
+				takeBack()
+			}
+			return run, takeBack, nil
+		}, func() int {
+			mu.Lock()
+			defer mu.Unlock()
+			return lent
+		}
+}
+
+// askWhileLent answers only while the model is lent, as a real call does.
+func askWhileLent(ctx context.Context, _, _ string) (string, error) {
+	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
-	c := &clock{t: time.Unix(1000, 0)}
-	s := New(Config{Ask: ask, Admit: admit, Runner: runnerFake{}, Now: c.now})
+	return "```python\nprint(1)\n```", nil
+}
+
+// A chat that takes the model back does not lose the owner's build: it waits its turn again and is written then.
+func TestABuildAChatStoppedGoesBackToTheQueue(t *testing.T) {
+	admit, lent := lentLane(maxRequeues)
+	s := New(Config{Ask: askWhileLent, Admit: admit, Runner: runnerFake{res: scriptrun.Result{Stdout: []byte(`{"n":1}`)}}})
 	defer s.Close()
 	id, _ := s.Start("x", json.RawMessage(goodInput))
-	<-started
-	takeBack()
+	if waitFor(t, s, id, StateReady); lent() != maxRequeues+1 {
+		t.Fatalf("lent %d times, want %d", lent(), maxRequeues+1)
+	}
+}
+
+// One that keeps losing the model stops in the end and says why; it is not mistaken for the owner's cancel.
+func TestABuildThatKeepsLosingTheModelIsPreemptedNotCancelled(t *testing.T) {
+	admit, lent := lentLane(maxRequeues + 1)
+	s := New(Config{Ask: askWhileLent, Admit: admit, Runner: runnerFake{}})
+	defer s.Close()
+	id, _ := s.Start("x", json.RawMessage(goodInput))
 	v := waitFor(t, s, id, StateFailed)
-	if v.Failure != FailurePreempted || !strings.Contains(v.Sentence, "chat") {
-		t.Fatalf("failure = %q sentence = %q", v.Failure, v.Sentence)
+	if v.Failure != FailurePreempted || !strings.Contains(v.Sentence, "chat") || lent() != maxRequeues+1 {
+		t.Fatalf("failure = %q sentence = %q after %d turns", v.Failure, v.Sentence, lent())
 	}
 }
 
@@ -621,7 +650,7 @@ func TestBuild_AReplyWithNoScriptIsAskedForAgainNotRepaired(t *testing.T) {
 	if v.Code != "print(1)\n" || v.Try > 1 || len(prompts) != 2 {
 		t.Fatalf("view = %+v, asks = %d", v, len(prompts))
 	}
-	if !strings.Contains(prompts[1], reaskForm) || strings.Contains(prompts[1], repairWord) {
+	if !strings.Contains(prompts[1], scriptFormat.noCode+" "+scriptFormat.form) || strings.Contains(prompts[1], repairWord) {
 		t.Fatalf("the second ask must name the form and not be a repair:\n%s", prompts[1])
 	}
 	if got := strings.Join(traced, "\n"); !strings.Contains(got, "kind malformed") || !strings.Contains(got, "kind code") || strings.Contains(got, "424242") ||

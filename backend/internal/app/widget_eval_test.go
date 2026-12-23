@@ -1,0 +1,63 @@
+package app
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"llm-proxy/internal/core/proxy"
+	"llm-proxy/internal/core/scriptbuild"
+	"llm-proxy/internal/testing/mocks"
+	"llm-proxy/models"
+)
+
+// The widget eval (ADR-0167): real models through the shipped build, from the socket to the finished widget. It needs a model server, so it is skipped unless one is
+// named, and never runs with the suite:
+//
+//	WIDGET_EVAL_URL=http://127.0.0.1:18099 WIDGET_EVAL_OUT=/some/folder go test ./internal/app -run TestWidgetEval -v -timeout 60m
+//
+// The widgets it writes are then run in the real frame: WIDGET_EVAL_DIR=/some/folder npx playwright test widget-eval (in frontend/).
+const (
+	widgetEvalURL = "WIDGET_EVAL_URL"
+	widgetEvalOut = "WIDGET_EVAL_OUT"
+)
+
+var widgetEvalCases = []struct{ id, request string }{
+	{"timer", "A pomodoro timer: 25 minutes of work and 5 of rest, start, pause and reset buttons, a ring that empties as time passes, and a count of finished rounds that is kept."},
+	{"token", "An interactive widget where the user types text and sees it broken into tokens (with a token-bar chart of lengths), plus a matrix of deterministic pseudo-embedding " +
+		"numbers for each token so the idea of text becoming vectors the transformer can work with is visible. No real model needed: the point is to illustrate tokenisation."},
+	{"globe", "A slowly turning 3D wireframe globe that can be dragged round, with a slider for its speed."},
+}
+
+func TestWidgetEval(t *testing.T) {
+	url, out := os.Getenv(widgetEvalURL), os.Getenv(widgetEvalOut)
+	if url == "" || out == "" {
+		t.Skip("set " + widgetEvalURL + " and " + widgetEvalOut + " to run real models")
+	}
+	s := &AppServices{
+		AppCtx:         &AppContext{},
+		clientProvider: oneClient{proxy.NewLLMClientForLocal(url, "m", http.DefaultClient, nil)},
+		Runtime:        &mocks.MockManager{ListModelsFunc: func() []models.ModelConfig { return []models.ModelConfig{{Name: "m"}} }},
+	}
+	builds := scriptbuild.New(scriptbuild.Config{Ask: s.scriptBuildAsk, Trace: func(msg string, f ...string) { t.Log(msg, f) }})
+	defer builds.Close()
+	for _, c := range widgetEvalCases {
+		id, err := builds.StartWith(scriptbuild.Request{Kind: scriptbuild.KindWidget, Text: c.request, Model: "m"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, _ := builds.Get(id)
+		for ; v.State != scriptbuild.StateReady && v.State != scriptbuild.StateFailed; v, _ = builds.Get(id) {
+			time.Sleep(time.Second)
+		}
+		fmt.Printf("EVAL %s: %s %s after %d s, try %d, %d bytes. %s\n", c.id, v.State, v.Failure, v.ElapsedSeconds, v.Try, len(v.Code), v.Detail)
+		if v.State == scriptbuild.StateReady {
+			if err := os.WriteFile(filepath.Join(out, c.id+".html"), []byte(v.Code), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

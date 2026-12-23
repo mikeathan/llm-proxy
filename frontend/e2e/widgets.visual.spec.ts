@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import { createSocket, type Socket } from 'node:dgram'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
@@ -500,3 +500,39 @@ r.origin=origin;document.getElementById('r').textContent=JSON.stringify(r)</scri
     expect(JSON.parse((await inFrame(page).locator('#r').textContent())!)).toEqual({ parent: 'closed', cookie: 'closed', local: 'closed', session: 'closed', idb: 'closed', origin: 'null' })
   })
 })
+
+test('a widget that was not built says why and can be tried again', async ({ page }, info) => {
+  await openCard(page, '')
+  const failed = { kind: 'widget', state: 'failed', failure: 'unfinished', request: CARD.request, elapsed_seconds: 360,
+    sentence: 'The model kept writing and never finished the widget. Try again, ask for something simpler, or choose another model under Models.', detail: 'It had written about 25202 characters and was repeating itself.' }
+  await page.route('**/admin/api/scripts/build?*', (route) => {
+    const again = route.request().url().includes('b2')
+    return route.fulfill({ status: 200, json: again ? { id: 'b2', kind: 'widget', state: 'building', stage: 'writing', request: CARD.request, elapsed_seconds: 4 } : { id: 'b1', ...failed } })
+  })
+  await page.route('**/admin/api/widgets/retry', (route) => route.fulfill({ status: 200, json: { build: 'b2' } }))
+  await page.reload()
+  const card = page.locator('[data-test="widget-draft-card"]')
+  await expect(card.locator('[data-test="widget-draft-failed-detail"]')).toContainText('repeating itself')
+  await settled(card)
+  await expectNoSidewaysScroll(page)
+  const retry = card.locator('[data-test="widget-draft-retry"]')
+  if (info.project.name === 'mobile') await expectTapArea(retry)
+  await lookAt(page, info, 'widget-failed', true)
+  await retry.click()
+  await expect(card.locator('[data-test="widget-draft-progress"]')).toContainText('The model is writing it')
+})
+
+// The second half of the widget eval (backend/internal/app/widget_eval_test.go): what real models wrote, run in the real frame, with every button pressed once.
+// There is nothing here to run unless WIDGET_EVAL_DIR names the folder.
+const EVAL_DIR = process.env.WIDGET_EVAL_DIR ?? ''
+for (const file of EVAL_DIR && existsSync(EVAL_DIR) ? readdirSync(EVAL_DIR).filter((f) => f.endsWith('.html')) : []) {
+  test(`eval: ${file} runs without an error`, async ({ page }, info) => {
+    await openCard(page, readFileSync(`${EVAL_DIR}/${file}`, 'utf8'))
+    const frame = inFrame(page)
+    for (const button of await frame.locator('button:visible').all()) await button.click({ timeout: 2000 }).catch(() => undefined)
+    for (const field of await frame.locator('input[type="text"]:visible, textarea:visible').all()) await field.fill('Hello there, world')
+    await page.waitForTimeout(1000)
+    await lookAt(page, info, `eval-${file}`, true)
+    await expect(page.locator('[data-test="widget-problem"]')).toHaveCount(0)
+  })
+}

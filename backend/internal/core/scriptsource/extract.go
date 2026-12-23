@@ -67,28 +67,55 @@ type block struct {
 // line of only backticks. Reading by line keeps a block of any language (json, text) from pairing its closing fence with the next block's opening one,
 // which a pattern over the whole text does. A block never closed is dropped: it is half a script, and half a script is never run.
 func fencedBlocks(text string) []block {
-	var out []block
+	closed, _ := readBlocks(text)
+	return closed
+}
+
+// readBlocks is the closed blocks of a reply and the one still open at its end, nil when there is none.
+func readBlocks(text string) (closed []block, open *block) {
 	var cur *block
 	var body []string
 	for _, line := range strings.Split(text, "\n") {
 		t := strings.TrimSpace(line)
 		switch {
-		case cur == nil && strings.HasPrefix(t, "```"):
+		case cur == nil && strings.HasPrefix(t, fence):
 			fields := strings.Fields(strings.TrimLeft(t, "`"))
 			cur = &block{}
 			if len(fields) > 0 {
 				cur.lang = strings.ToLower(fields[0])
 			}
 			body = body[:0]
-		case cur != nil && strings.Trim(t, "`") == "" && strings.HasPrefix(t, "```"):
+		case cur != nil && strings.Trim(t, "`") == "" && strings.HasPrefix(t, fence):
 			cur.body = strings.Join(body, "\n") + "\n"
-			out = append(out, *cur)
+			closed = append(closed, *cur)
 			cur = nil
 		case cur != nil:
 			body = append(body, line)
 		}
 	}
-	return out
+	if cur != nil {
+		cur.body = strings.Join(body, "\n")
+	}
+	return closed, cur
+}
+
+const fence = "```"
+
+// OpenBlockBytes is how much a reply has written in a block it has not closed, 0 when none is open.
+func OpenBlockBytes(text string) int {
+	if _, open := readBlocks(answerOf(text)); open != nil {
+		return len(open.body)
+	}
+	return 0
+}
+
+// CloseLastBlock closes the block a reply left open. It is for a reply whose model said it was done: it wrote all of its code and forgot the last fence.
+// A reply that was cut off must not be given to it.
+func CloseLastBlock(text string) string {
+	if _, open := readBlocks(answerOf(text)); open == nil {
+		return text
+	}
+	return strings.TrimRight(text, "\n") + "\n" + fence + "\n"
 }
 
 // scriptBlock picks the script out of a reply's fenced blocks. The first block marked python wins; failing that, the first unmarked block that does
@@ -129,8 +156,9 @@ func FenceLanguages(text string) string {
 	return strings.Join(langs, ",")
 }
 
-// ParseMarkupReply is ParseReply for a builder that writes a widget (ADR-0159): the first block marked html, else the first unmarked one that opens like
-// markup, else a whole reply that is markup with no fence around it.
+// ParseMarkupReply is ParseReply for a builder that writes a widget (ADR-0159): the longest block marked html (a model that explains itself quotes short
+// pieces beside the whole), else the first block of another name that opens like markup, else a whole reply that is markup with no fence around it.
+// Styles and script a model put in blocks of their own are joined to it.
 func ParseMarkupReply(text string) Parsed {
 	if code := markupBlock(answerOf(text)); code != "" {
 		return Parsed{Kind: ReplyCode, Code: code}
@@ -142,20 +170,51 @@ func ParseMarkupReply(text string) Parsed {
 }
 
 func markupBlock(answer string) string {
-	var bare string
-	for _, b := range fencedBlocks(answer) {
+	var html, other string
+	blocks := fencedBlocks(answer)
+	for _, b := range blocks {
 		switch {
 		case b.lang == "html" && strings.TrimSpace(b.body) != "":
-			return b.body
-		case b.lang == "" && bare == "" && opensLikeMarkup(b.body):
-			bare = b.body
+			if len(b.body) > len(html) {
+				html = b.body
+			}
+		case other == "" && opensLikeMarkup(b.body):
+			other = b.body
 		}
 	}
+	if html != "" {
+		return joinParts(html, blocks)
+	}
+	if other != "" {
+		return joinParts(other, blocks)
+	}
 	whole := strings.TrimSpace(answer)
-	if bare == "" && !strings.Contains(whole, "```") && opensLikeMarkup(whole) && strings.HasSuffix(whole, ">") {
+	if !strings.Contains(whole, fence) && opensLikeMarkup(whole) && strings.HasSuffix(whole, ">") {
 		return whole + "\n"
 	}
-	return bare
+	return ""
+}
+
+// joinParts adds the styles and the script a model wrote in css and js blocks beside its markup, when the markup has none of its own: small models split a
+// page into its three languages whatever they are asked, and the markup alone does nothing.
+func joinParts(markup string, blocks []block) string {
+	hasStyle, hasScript := strings.Contains(markup, "<style"), strings.Contains(markup, "<script")
+	var style, script string
+	for _, b := range blocks {
+		switch b.lang {
+		case "css":
+			style += b.body
+		case "js", "javascript":
+			script += b.body
+		}
+	}
+	if style != "" && !hasStyle {
+		markup = "<style>\n" + style + "</style>\n" + markup
+	}
+	if script != "" && !hasScript {
+		markup += "<script>\n" + script + "</script>\n"
+	}
+	return markup
 }
 
 func opensLikeMarkup(s string) bool { return strings.HasPrefix(strings.TrimSpace(s), "<") }

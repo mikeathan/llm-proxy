@@ -77,3 +77,48 @@ func TestScriptLine_CountsLinesAsTheFrameDoes(t *testing.T) {
 		}
 	}
 }
+
+// A retry asks the builder exactly what was asked before, over the same older code, and takes the failed one's place.
+func TestWidgetRetry_AsksTheSameAgain(t *testing.T) {
+	for name, tc := range map[string]struct {
+		failed   keptDraft
+		request  string
+		previous string
+	}{
+		"a new widget": {keptDraft{widgetCard: widgetCard{Build: "b9", Title: "Globe", Request: "a globe"}}, "a globe", ""},
+		"a change":     {keptDraft{widgetCard: widgetCard{Build: "b9", Title: "Globe", Request: "a globe"}, Change: "fix", Asked: "fix line 3", Before: "b0"}, "fix line 3", calcCode},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _, fs := startedWithScript(t)
+			s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "b0"}, Code: calcCode})
+			tc.failed.Sentence = "The model never finished."
+			s.noteDraft(tc.failed)
+			status, out := call(t, s, http.MethodPost, RouteWidgetRetry, `{"build":"b9"}`)
+			if status != http.StatusOK || out["build"] != "b1" {
+				t.Fatalf("retry: %d %v", status, out)
+			}
+			if got := fs.started[0]; got.Request != tc.request || got.Previous != tc.previous || got.Kind != stacksdk.BuildWidget {
+				t.Errorf("started = %+v", got)
+			}
+			if _, kept := s.draft("b9"); kept {
+				t.Error("the failed one is still listed")
+			}
+			if k, ok := s.draft("b1"); !ok || k.state() != stateBuilding || k.Before != tc.failed.Before || k.Title != "Globe" {
+				t.Errorf("draft = %+v", k)
+			}
+		})
+	}
+}
+
+func TestWidgetRetry_Refusals(t *testing.T) {
+	s, _, _ := startedWithScript(t)
+	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "good"}, Code: calcCode})
+	s.noteDraft(keptDraft{widgetCard: widgetCard{Build: "orphan"}, Before: "gone", Sentence: "no"})
+	for body, want := range map[string]int{
+		`{}`: http.StatusBadRequest, `{"build":"nope"}`: http.StatusNotFound, `{"build":"good"}`: http.StatusConflict, `{"build":"orphan"}`: http.StatusConflict,
+	} {
+		if status, out := call(t, s, http.MethodPost, RouteWidgetRetry, body); status != want {
+			t.Errorf("%s: %d %v, want %d", body, status, out, want)
+		}
+	}
+}

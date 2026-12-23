@@ -11,7 +11,7 @@ import type { WidgetDraft, WidgetDraftCard } from '../../types/widgets'
 const BUILDING_MS = 10_000
 
 /**
- * The widgets that are built, or being built, and not on any board (ADR-0163), as the Panels page lists them. `cards` is what the chat's own card takes, so a
+ * The widgets that are built, being built or that failed, and not on any board (ADR-0163), as the Panels page lists them. `cards` is what the chat's own card takes, so a
  * draft is tried, changed and added here exactly as in the chat it came from; one gone back to its earlier version goes on as that build.
  */
 export function useWidgetDraftList() {
@@ -69,7 +69,7 @@ export function useWidgetDraftList() {
   }
 
   async function discard(d: WidgetDraft): Promise<void> {
-    if (!(await confirm({ ...draftDiscardQuestion(d.title, d.state === 'building'), type: 'warning' }))) return
+    if (!(await confirm({ ...draftDiscardQuestion(d.title, d.state), type: 'warning' }))) return
     busy.value = d.build
     try {
       await WidgetsService.discardDraft(d.build)

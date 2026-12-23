@@ -42,3 +42,32 @@ func TestFenceLanguages(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestParseMarkupReply_ModelsThatSplitOrQuoteTheirWidget(t *testing.T) {
+	whole := "<div id=\"a\"></div>\n<script>\nlet a = 1\n</script>\n"
+	for name, tc := range map[string]struct{ reply, want string }{
+		"a quoted piece first":      {"First a box:\n```html\n<div></div>\n```\nAll of it:\n```html\n" + whole + "```\n", whole},
+		"three languages, 3 blocks": {"```html\n<b id=\"n\"></b>\n```\n```css\nb { color: red }\n```\n```javascript\nlet n = 1\n```\n", "<style>\nb { color: red }\n</style>\n<b id=\"n\"></b>\n<script>\nlet n = 1\n</script>\n"},
+		"a script it has already":   {"```html\n" + whole + "```\nUse it so:\n```js\nother()\n```\n", whole},
+		"marked svg":                {"```svg\n<svg></svg>\n```\n", "<svg></svg>\n"},
+	} {
+		if got := ParseMarkupReply(tc.reply); got.Kind != ReplyCode || got.Code != tc.want {
+			t.Errorf("%s: %q %q, want %q", name, got.Kind, got.Code, tc.want)
+		}
+	}
+}
+
+func TestCloseLastBlock(t *testing.T) {
+	for in, want := range map[string]string{
+		"```html\n<b>x</b>":            "```html\n<b>x</b>\n```\n",
+		"```html\n<b>x</b>\n```\ndone": "```html\n<b>x</b>\n```\ndone",
+		"no block":                     "no block",
+	} {
+		if got := CloseLastBlock(in); got != want {
+			t.Errorf("CloseLastBlock(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if n := OpenBlockBytes("text\n```html\n12345"); n != 5 {
+		t.Errorf("open bytes = %d", n)
+	}
+}

@@ -89,7 +89,7 @@ const isMobile = computed(() => breakpoint.value === "base");
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
-  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, widgetDraftCards, dismissWidgetDraft, markWidgetDraftAdded, rebuildWidgetDraft, undoWidgetDraftChange, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
+  loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, widgetDraftCards, dismissWidgetDraft, markWidgetDraftAdded, rebuildWidgetDraft, retryWidgetDraft, undoWidgetDraftChange, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
   deleteSessionsByIds, cancelSession, cancel,
@@ -668,7 +668,7 @@ const handleDeleteGroup = async (ids: string[]) => {
             <ScriptDraftCard v-for="card in scriptDraftCards" :key="card.key" :card="card" @dismiss="dismissScriptDraft(card.key)" @added="markScriptDraftAdded(card.key, $event)" @placed="markScriptDraftPlaced(card.key)" @replaced="markScriptDraftReplaced(card.key, $event)" />
           </div>
           <div v-if="widgetDraftCards.length" class="flex flex-col gap-2" data-test="widget-draft-cards">
-            <WidgetDraftCard v-for="card in widgetDraftCards" :key="card.key" :card="card" @dismiss="dismissWidgetDraft(card.key)" @added="markWidgetDraftAdded(card.key)" @changed="(build, change) => rebuildWidgetDraft(card.key, build, change)" @back="undoWidgetDraftChange(card.key)" />
+            <WidgetDraftCard v-for="card in widgetDraftCards" :key="card.key" :card="card" @dismiss="dismissWidgetDraft(card.key)" @added="markWidgetDraftAdded(card.key)" @changed="(build, change) => rebuildWidgetDraft(card.key, build, change)" @retried="(build) => retryWidgetDraft(card.key, build)" @back="undoWidgetDraftChange(card.key)" />
           </div>
         </template>
       </ChatMessages>

@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,7 +18,8 @@ import (
 // Widget drafts (ADR-0163): a widget the builder finished and the owner has not added yet. The core keeps a build for half an hour and loses it at a
 // restart; the stack copies a finished widget to a file of its own, by the id of its build, so its card goes on working and the Panels page lists it until
 // the owner adds it or discards it. A draft holds the code, the words it was asked with and the calls it would read; never a reading. Scripts are not
-// kept: a script's build holds the owner's data.
+// kept: a script's build holds the owner's data. One that failed is kept too, with why and with what it was asked, so the owner can press "Try again"
+// without going back to the chat (ADR-0167); one the owner stopped is not.
 const (
 	// WidgetDraftsFile holds the widgets that are built and not added.
 	WidgetDraftsFile = "agent-widget-drafts.json"
@@ -28,9 +30,15 @@ const (
 
 	stateBuilding = "building"
 	stateReady    = "ready"
+	stateFailed   = "failed"
+	// failureCancelled is the core's word for a build the owner stopped.
+	failureCancelled = "cancelled"
+
+	// buildLost is why a build ended that the core knows nothing of any more: it was still being written when the service stopped.
+	buildLost = "The service was restarted while this was being built."
 )
 
-// keptDraft is one draft. Code is empty while it is being built.
+// keptDraft is one draft. Code and Sentence are empty while it is being built; Sentence says why one that failed did.
 type keptDraft struct {
 	widgetCard
 	At     time.Time `json:"at"`
@@ -39,6 +47,20 @@ type keptDraft struct {
 	// Change is what the owner asked to change last, and Before the build it was changed from, which stays to go back to.
 	Change string `json:"change,omitempty"`
 	Before string `json:"before,omitempty"`
+	// Asked is what the builder was asked, when that is not the card's request: a change, or a fix with the line it is for.
+	Asked    string `json:"asked,omitempty"`
+	Failure  string `json:"failure,omitempty"`
+	Sentence string `json:"sentence,omitempty"`
+}
+
+func (k keptDraft) state() string {
+	switch {
+	case k.Code != "":
+		return stateReady
+	case k.Sentence != "":
+		return stateFailed
+	}
+	return stateBuilding
 }
 
 // draftView is a draft as the Panels page lists it: with no code, which the build route answers.
@@ -99,7 +121,7 @@ func (d *draftStore) change(fn func([]keptDraft) ([]keptDraft, bool)) ([]keptDra
 			return list, fmt.Errorf("failed to save the widget drafts: %w", err)
 		}
 	}
-	d.settled = !slices.ContainsFunc(next, func(k keptDraft) bool { return k.Code == "" })
+	d.settled = !slices.ContainsFunc(next, func(k keptDraft) bool { return k.state() == stateBuilding })
 	return next, nil
 }
 
@@ -121,8 +143,11 @@ func (s *Stack) noteDraft(k keptDraft) {
 	_, err := s.drafts.change(func(list []keptDraft) ([]keptDraft, bool) {
 		list = append(slices.DeleteFunc(list, func(o keptDraft) bool { return o.Build == k.Build }), k)
 		for len(list) > maxWidgetDrafts {
-			// An older version goes before a widget that is the only one of its kind.
-			at := max(0, slices.IndexFunc(list, func(o keptDraft) bool { return superseded(list, o) }))
+			// An older version goes before one that failed, and that before a widget that is the only one of its kind.
+			at := slices.IndexFunc(list, func(o keptDraft) bool { return superseded(list, o) })
+			if at < 0 {
+				at = max(0, slices.IndexFunc(list, func(o keptDraft) bool { return o.state() == stateFailed }))
+			}
 			list = slices.Delete(list, at, at+1)
 		}
 		return list, true
@@ -131,13 +156,24 @@ func (s *Stack) noteDraft(k keptDraft) {
 }
 
 // noteChange remembers a build started from a draft: the same card, going on with the new build.
-func (s *Stack) noteChange(from, build, change string) {
+func (s *Stack) noteChange(from, build, change, asked string) {
 	at, ok := s.draft(from)
 	if !ok {
 		return // a build from before drafts were kept: its card follows the new one as it did
 	}
-	at.Build, at.Code, at.Detail, at.Change, at.Before = build, "", "", change, from
+	at.Build, at.Code, at.Detail, at.Change, at.Before, at.Asked = build, "", "", change, from, asked
 	s.noteDraft(at)
+}
+
+// noteRetry puts a new build in the place of the one that failed.
+func (s *Stack) noteRetry(failed keptDraft, build string) {
+	again := failed
+	again.Build, again.Failure, again.Sentence, again.Detail = build, "", "", ""
+	_, err := s.drafts.change(func(list []keptDraft) ([]keptDraft, bool) {
+		return slices.DeleteFunc(list, func(o keptDraft) bool { return o.Build == failed.Build }), true
+	})
+	s.drafts.warn(err)
+	s.noteDraft(again)
 }
 
 // draft is the kept draft of a build.
@@ -151,7 +187,7 @@ func (s *Stack) draft(build string) (keptDraft, bool) {
 	return list[at], true
 }
 
-// captureDrafts copies the widgets that have finished into the file, and forgets those that failed, were stopped or were lost before they finished.
+// captureDrafts copies the widgets that have finished into the file, notes why others failed, and forgets those the owner stopped.
 func (s *Stack) captureDrafts(ctx context.Context, t *toolsState) {
 	if t == nil || t.host.Script == nil || s.drafts.quiet() {
 		return
@@ -161,7 +197,7 @@ func (s *Stack) captureDrafts(ctx context.Context, t *toolsState) {
 		next := make([]keptDraft, 0, len(list))
 		for _, k := range list {
 			now, keep := settledDraft(ctx, t, k)
-			changed = changed || !keep || now.Code != k.Code
+			changed = changed || !keep || now.state() != k.state()
 			if keep {
 				next = append(next, now)
 			}
@@ -171,19 +207,23 @@ func (s *Stack) captureDrafts(ctx context.Context, t *toolsState) {
 	s.drafts.warn(err)
 }
 
-// settledDraft is a draft as its build stands now; keep is false for one that will never be a widget.
+// settledDraft is a draft as its build stands now; keep is false for one the owner stopped.
 func settledDraft(ctx context.Context, t *toolsState, k keptDraft) (now keptDraft, keep bool) {
-	if k.Code != "" {
+	if k.state() != stateBuilding {
 		return k, true
 	}
 	b, err := t.host.Script.Build(ctx, k.Build)
-	if err != nil {
-		return k, stacksdk.CodeOf(err) != stacksdk.CodeNotFound // any other failure is a blip: it is read again
-	}
-	if b.State == stateReady {
+	switch {
+	case stacksdk.CodeOf(err) == stacksdk.CodeNotFound:
+		k.Sentence = buildLost
+	case err != nil: // a blip: it is read again
+	case b.State == stateReady:
 		k.Code, k.Detail = b.Code, b.Detail
+	case b.State == stateFailed:
+		k.Failure, k.Sentence, k.Detail = b.Failure, cmp.Or(b.Sentence, buildLost), b.Detail
+		return k, b.Failure != failureCancelled
 	}
-	return k, b.State != "failed"
+	return k, true
 }
 
 // build is a build by its id: the core's, or, once the core has forgotten it, the draft kept of it.
@@ -198,11 +238,12 @@ func (s *Stack) build(ctx context.Context, t *toolsState, id string) (stacksdk.S
 		}
 		return b, err
 	}
+	s.captureDrafts(ctx, t)
 	k, ok := s.draft(id)
-	if !ok || k.Code == "" {
+	if !ok || k.state() == stateBuilding {
 		return b, err
 	}
-	return stacksdk.ScriptBuild{ID: id, Kind: stacksdk.BuildWidget, State: stateReady, Request: k.Request, Code: k.Code, Detail: k.Detail}, nil
+	return stacksdk.ScriptBuild{ID: id, Kind: stacksdk.BuildWidget, State: k.state(), Request: k.Request, Code: k.Code, Detail: k.Detail, Failure: k.Failure, Sentence: k.Sentence}, nil
 }
 
 // family is the builds one widget went through: this one, those it was changed from and those that were changed from it.
@@ -234,7 +275,7 @@ func (s *Stack) dropDrafts(ctx context.Context, t *toolsState, build string, whi
 		}
 		in := which(list, build)
 		return slices.DeleteFunc(list, func(k keptDraft) bool {
-			if in[k.Build] && k.Code == "" {
+			if in[k.Build] && k.state() == stateBuilding {
 				running = append(running, k.Build)
 			}
 			return in[k.Build]
@@ -249,7 +290,7 @@ func (s *Stack) dropDrafts(ctx context.Context, t *toolsState, build string, whi
 	return found, err
 }
 
-// discarded is what goes with a draft the owner discards: a finished widget with every version of it, but of a change that is still being built only the
+// discarded is what goes with a draft the owner discards: a finished widget with every version of it, but of a change that is still being built, or that failed, only the
 // change, so the finished widget it was asked of stays.
 func discarded(list []keptDraft, build string) map[string]bool {
 	at := slices.IndexFunc(list, func(k keptDraft) bool { return k.Build == build })
@@ -276,11 +317,7 @@ func (s *Stack) draftsList(ctx context.Context, t *toolsState, _ stacksdk.Reques
 		if superseded(list, k) {
 			continue
 		}
-		state := stateReady
-		if k.Code == "" {
-			state = stateBuilding
-		}
-		views = append(views, draftView{widgetCard: k.widgetCard, At: k.At, State: state, Change: k.Change, Before: k.Before})
+		views = append(views, draftView{widgetCard: k.widgetCard, At: k.At, State: k.state(), Change: k.Change, Before: k.Before})
 	}
 	return ok(map[string]any{"drafts": views, "max": maxWidgetDrafts})
 }

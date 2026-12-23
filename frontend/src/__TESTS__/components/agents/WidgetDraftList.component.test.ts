@@ -8,7 +8,7 @@ vi.mock('../../../services/agents/widgetsService', () => ({ WidgetsService: widg
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('../../../composables/useToast', () => ({ useToast: () => toast }))
 const draft = (over: Record<string, unknown> = {}) => ({ build: 'b1', title: 'Globe', request: 'a globe', at: '2026-12-22T09:00:00Z', state: 'ready', ...over })
-const Card = { name: 'WidgetDraftCard', props: ['card'], emits: ['dismiss', 'added', 'changed', 'back', 'settled'], template: '<i data-test="card">{{ card.build }} {{ card.before }}</i>' }
+const Card = { name: 'WidgetDraftCard', props: ['card'], emits: ['dismiss', 'added', 'changed', 'back', 'retried', 'settled'], template: '<i data-test="card">{{ card.build }} {{ card.before }}</i>' }
 
 enableAutoUnmount(afterEach)
 async function mountList(...drafts: unknown[]) {
@@ -36,6 +36,17 @@ describe('WidgetDraftList', () => {
     expect(w.find('[data-test="card"]').exists()).toBe(false)
     await w.get('[data-test="widget-draft-row-open"]').trigger('click')
     expect(w.findAll('[data-test="card"]').map((c) => c.text())).toEqual(['b1'])
+  })
+
+  it('marks one that failed, and stays open on the build that tries it again', async () => {
+    const w = await mountList(draft({ state: 'failed' }))
+    expect(w.find('[data-test="widget-draft-row-failed"]').exists()).toBe(true)
+    await w.get('[data-test="widget-draft-row-open"]').trigger('click')
+    widgets.drafts.mockResolvedValue({ drafts: [draft({ build: 'b9', state: 'building' })], max: 12 })
+    w.getComponent(Card).vm.$emit('retried', 'b9')
+    await flushPromises()
+    expect(w.get('[data-test="card"]').text()).toBe('b9')
+    expect(w.find('[data-test="widget-draft-row-failed"]').exists()).toBe(false)
   })
 
   it('goes on with a changed build, stays open, and goes back to the one before', async () => {

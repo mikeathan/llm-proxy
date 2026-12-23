@@ -20,7 +20,8 @@ The Agents stack copies a finished widget to a file of its own, `agent-widget-dr
 1. **What a draft holds:** the code, the words it was asked with, the calls it would read. Never a reading. At most 12, versions of a changed widget included; older versions go first, then the oldest.
 2. **Where it shows:** its chat card goes on working after the core forgot the build, and the Panels page lists it under *Widgets not added yet*, to open, change, add or discard. It runs only once opened.
 3. **How it ends:** adding or discarding it drops every version of it, and stops a change of it that is still being built. Discarding a change that is still being built drops
-   only the change. A failed or stopped build leaves no draft.
+   only the change. A stopped build leaves no draft; one that failed leaves one with its reason, to try again
+   (amended 2026-12-23, ADR-0167).
 4. **Not scripts.** A script's build holds the owner's data (its result), so it stays in memory; its card counts down the time left instead.
 
 A saved widget still takes its code from a build or draft by its id: no route takes code (ADR-0159). Listing and discarding are ordinary signed-in requests; adding one with readings still asks for the

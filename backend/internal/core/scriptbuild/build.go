@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,10 +29,13 @@ const (
 	MaxKept = 8
 	// TTL is how long a build is remembered after it finished.
 	TTL = 30 * time.Minute
-	// BuildTimeout bounds one call to the builder model, its thinking included (the D0 runs took up to about 3.5 minutes on a local model).
-	BuildTimeout = 6 * time.Minute
-	// TotalTimeout bounds a whole build: a first try and, when the script crashes on the real data, one second try with the crash told to the model.
-	TotalTimeout = 10 * time.Minute
+	// BuildTimeout bounds one call to the builder model, its thinking included. It is only the last resort: a reply is ended by its token limit and by its
+	// watcher (watch.go) first, and a slow model that is still writing good code must be let finish (at 20 tokens a second the token limit takes 10 minutes).
+	BuildTimeout = 10 * time.Minute
+	// TotalTimeout bounds a whole build: the first call, one that asks again and one repair. Two calls that ran out of their own time leave room for a third.
+	TotalTimeout = 25 * time.Minute
+	// maxRequeues is how often a build whose model a chat took back is put in the queue again before it fails.
+	maxRequeues = 3
 	// maxTries is how many scripts one build may write: the first, and one repair after it crashed on the real data.
 	maxTries = 2
 )
@@ -73,23 +75,34 @@ const (
 	FailureNoModel  Failure = "no_model"
 	FailureModel    Failure = "model"
 	// FailureTooLong: the question and the answer do not fit the model's window. Trying again cannot help.
-	FailureTooLong   Failure = "too_long"
-	FailureTimeout   Failure = "timeout"
-	FailureCancelled Failure = "cancelled"
+	FailureTooLong Failure = "too_long"
+	FailureTimeout Failure = "timeout"
+	// FailureUnfinished: the model wrote on and on, looped or only thought, and no reply ended with code.
+	FailureUnfinished Failure = "unfinished"
+	// FailureBroken: the connection to the model closed in the middle, twice.
+	FailureBroken Failure = "broken"
+	// FailureRefused and FailureRateLimited: the model's provider said no. Asking again at once cannot help.
+	FailureRefused     Failure = "refused"
+	FailureRateLimited Failure = "rate_limited"
+	FailureCancelled   Failure = "cancelled"
 	// FailurePreempted: a chat needed the model, so the build was stopped to give it back.
 	FailurePreempted Failure = "preempted"
 )
 
 var sentences = map[Failure]string{
-	FailureCannot:    "The data does not hold what this needs, so no script was written. Ask for something it contains.",
-	FailureNoScript:  "The model did not write a usable script. Try again, or say it another way.",
-	FailureDryRun:    "The script did not work on today's data.",
-	FailureNoModel:   "No model is chosen to write scripts. Choose one under Models.",
-	FailureModel:     "The model could not answer. Try again in a moment.",
-	FailureTooLong:   "This is too much for the model's window. Ask for something smaller, or choose a model with a larger window under Models.",
-	FailureTimeout:   "The model took too long. Try again, or choose a faster model under Models.",
-	FailureCancelled: "The build was cancelled.",
-	FailurePreempted: "A chat needed the model, so the build was stopped. Ask again when you are done chatting.",
+	FailureCannot:      "The data does not hold what this needs, so no script was written. Ask for something it contains.",
+	FailureNoScript:    "The model did not write a usable script. Try again, or say it another way.",
+	FailureDryRun:      "The script did not work on today's data.",
+	FailureNoModel:     "No model is chosen to write scripts. Choose one under Models.",
+	FailureModel:       "The model could not answer. Try again in a moment.",
+	FailureTooLong:     "This is too much for the model's window. Ask for something smaller, or choose a model with a larger window under Models.",
+	FailureUnfinished:  "The model kept writing and never finished the script. Try again, ask for something simpler, or choose another model under Models.",
+	FailureBroken:      "The connection to the model closed before it had finished. Try again in a moment.",
+	FailureRefused:     "The model's provider refused the request. Check its key and the model under Models.",
+	FailureRateLimited: "The model's provider is limiting how often it may be asked. Try again later, or choose another model under Models.",
+	FailureTimeout:     "The model took too long. Try again, or choose a faster model under Models.",
+	FailureCancelled:   "The build was cancelled.",
+	FailurePreempted:   "A chat needed the model, so the build was stopped. Ask again when you are done chatting.",
 }
 
 // Kind is what a build writes.
@@ -104,10 +117,11 @@ const (
 
 // widgetSentences are the sentences that differ for a widget.
 var widgetSentences = map[Failure]string{
-	FailureCannot:   "A widget cannot do this: it has no internet, and only the readings listed for it. Ask for something it can work out from those or by itself.",
-	FailureNoScript: "The model did not write a usable widget. Try again, or say it another way.",
-	FailureNoModel:  "No model is chosen to write widgets. Choose one under Models.",
-	FailureTooLong:  "This widget does not fit the model's window. Ask for a simpler one, or choose a model with a larger window under Models.",
+	FailureCannot:     "A widget cannot do this: it has no internet, and only the readings listed for it. Ask for something it can work out from those or by itself.",
+	FailureNoScript:   "The model did not write a usable widget. Try again, or say it another way.",
+	FailureUnfinished: "The model kept writing and never finished the widget. Try again, ask for something simpler, or choose another model under Models.",
+	FailureNoModel:    "No model is chosen to write widgets. Choose one under Models.",
+	FailureTooLong:    "This widget does not fit the model's window. Ask for a simpler one, or choose a model with a larger window under Models.",
 }
 
 func sentenceOf(k Kind, f Failure) string {
@@ -136,6 +150,8 @@ const (
 	StageTesting Stage = "testing"
 	// StageFixing: the script crashed on the real data and the model is asked once more, told where.
 	StageFixing Stage = "fixing"
+	// StageAgain: the last reply held no code or never ended, and the model is asked again in other words.
+	StageAgain Stage = "again"
 )
 
 // Update is how far one model call has got: a local model being loaded, or the characters it has written so far as thinking and as answer. Only counts,
@@ -149,20 +165,6 @@ type Update struct {
 
 // Progress receives the Updates of a model call. It is called from the call's own goroutine, often, and must be quick.
 type Progress func(Update)
-
-type answerKey struct{}
-
-// withAnswerBytes says how long the answer to a model call will be at the least: a change is answered with the whole widget again.
-func withAnswerBytes(ctx context.Context, n int) context.Context {
-	return context.WithValue(ctx, answerKey{}, n)
-}
-
-// AnswerBytes is the least length of the answer a call expects, 0 when nothing is known. An Ask that sees the model's window has less room than that
-// returns ErrTooLong at once, instead of minutes of writing that is then cut off.
-func AnswerBytes(ctx context.Context) int {
-	n, _ := ctx.Value(answerKey{}).(int)
-	return n
-}
 
 type progressKey struct{}
 
@@ -401,7 +403,28 @@ func (s *Service) run(ctx context.Context, b *build) {
 
 func (b *build) running() bool { return b.view.State == StateWaiting || b.view.State == StateBuilding }
 
+// work runs the build, and runs it again from the queue when a chat took the model back: the owner asked for it once and should not have to ask again
+// because they went on chatting. A build that keeps losing the model fails, and says so.
 func (s *Service) work(ctx context.Context, b *build) (View, Failure) {
+	for n := 0; ; n++ {
+		view, failure := s.turn(ctx, b)
+		if failure != FailurePreempted || n >= maxRequeues {
+			return view, failure
+		}
+		s.trace("build goes back to the queue", "times", strconv.Itoa(n+1))
+		s.requeue(b)
+	}
+}
+
+func (s *Service) requeue(b *build) {
+	s.mu.Lock()
+	b.view.State, b.view.Try = StateWaiting, 1
+	s.mu.Unlock()
+	s.setStage(b, StageWaiting)
+}
+
+// turn is one run of the build with the model's lane held.
+func (s *Service) turn(ctx context.Context, b *build) (View, Failure) {
 	request, input := b.view.Request, b.input
 	ctx = models.WithModelOverride(ctx, b.model)
 	if s.cfg.Admit != nil {
@@ -485,7 +508,7 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 	// kept is a first script that worked but was set aside by the dependence or the names check; it is the build if the second try fails.
 	var kept *View
 	for try := 1; ; try++ {
-		code, view, failure := s.writeAsked(ctx, request, system, user, paths, try)
+		code, view, failure := s.writeScript(ctx, b, system, user, paths, try)
 		if failure != "" {
 			view, failure = wroteNothing(view, failure, detail, try)
 			return s.orKept(ctx, b, kept, view, failure)
@@ -514,12 +537,17 @@ func (s *Service) compose(ctx context.Context, b *build, request, hint string, i
 // wroteNothing is the outcome of a try whose reply held no script to run. After a repair that wrote nothing usable, the build failed on what went wrong
 // with the first script, which is what the owner needs to hear; a model that could not be reached is said as that.
 func wroteNothing(view View, failure Failure, detail string, try int) (View, Failure) {
-	if try > 1 && failure != FailureNoModel && failure != FailureModel {
+	if try > 1 && !notTheReply[failure] {
 		return View{Detail: detail}, FailureDryRun
 	}
-	view.Detail = detail
+	if detail != "" {
+		view.Detail = detail
+	}
 	return view, failure
 }
+
+// notTheReply are the failures of a call that gave no reply at all, as opposed to one whose reply was of no use.
+var notTheReply = map[Failure]bool{FailureNoModel: true, FailureModel: true, FailureBroken: true, FailureRefused: true, FailureRateLimited: true}
 
 // keptIfLast says a script was set aside by a check that never fails a build (it skipped a declared value, or did not name its values).
 func keptIfLast(err error) bool {
@@ -554,26 +582,17 @@ func secondTryPrompt(err error, request, hint, shape, code, problem string) (sys
 	return scriptsource.RepairPromptFor(request, hint, shape, code, problem)
 }
 
-// writeAsked is writeScript, and once more when the first reply held no script at all: that is a form problem, not a crash, so the builder is asked
-// again for the form and nothing is repaired (a "script" that was the quoted shape came back to be fixed, and both tries failed the same way). Only the
-// first try is asked again: a repair that wrote nothing already ends the build on the crash, and a second wait would run the build out of time.
-func (s *Service) writeAsked(ctx context.Context, request, system, user string, paths scriptsource.Paths, try int) (string, View, Failure) {
-	code, view, failure, noReply := s.writeScript(ctx, request, system, user, paths, try, false)
-	if noReply && try == 1 {
-		code, view, failure, _ = s.writeScript(ctx, request, system, user+"\n\n"+reaskForm, paths, try, true)
-	}
-	return code, view, failure
+// scriptFormat is a script's: a repair is never asked again for its form, since one that wrote nothing already ends the build on the crash.
+var scriptFormat = format{
+	trace: "script build reply", parse: scriptsource.ParseReply, maxCode: scriptsource.MaxCodeBytes,
+	noCode:  "Your last reply held no Python script.",
+	form:    "Reply with the script in one fenced code block marked python, and nothing after it.",
+	smaller: "Write a much shorter script this time: only what the request needs, with no comments and no repeated lines.",
 }
 
-// reaskForm is added to the question when the reply held no script.
-const reaskForm = "Your last reply held no Python script. Reply with the script in one fenced code block marked python, and nothing after it."
-
-// traceHead is how much of a reply the trace keeps; traceCodeStart is how much of the script that was run (its first line or two: a "script" that begins
-// with the input's shape, inside a python block, shows there when the reply's own first characters are all prose).
-const (
-	traceHead      = 300
-	traceCodeStart = 120
-)
+// traceCodeStart is how much of the script that was run the trace keeps (its first line or two: a "script" that begins with the input's shape, inside a
+// python block, shows there when the reply's own first characters are all prose).
+const traceCodeStart = 120
 
 // head is the first n bytes of text on one line, cut on a character boundary.
 func head(text string, n int) string {
@@ -593,28 +612,25 @@ func (s *Service) trace(msg string, fields ...string) {
 	}
 }
 
-// writeScript asks the builder for a script and checks it can be stored. A failure is the build's failure; a reply that is not a script is one too.
-// noReply is true when the reply held neither a script nor a "cannot" (a script that failed the storage checks is not that: it was written, only unfit).
-// reasked marks the trace line of a second ask for the form.
-func (s *Service) writeScript(ctx context.Context, request, system, user string, paths scriptsource.Paths, try int, reasked bool) (code string, view View, failure Failure, noReply bool) {
-	text, err := s.cfg.Ask(ctx, system, user)
-	if err != nil {
-		return "", View{}, askFailure(err), false
+// writeScript asks the builder for a script and checks it can be stored. A failure is the build's failure. Only the first try is asked again for a reply
+// that held no script: that is a problem of form, not a crash, so nothing is repaired (a "script" that was the quoted shape came back to be fixed, and
+// both tries failed the same way). A script that failed the storage checks was written, only unfit, and is not asked for again.
+func (s *Service) writeScript(ctx context.Context, b *build, system, user string, paths scriptsource.Paths, try int) (string, View, Failure) {
+	asks := maxAsks
+	if try > 1 {
+		asks = 1
 	}
-	parsed := scriptsource.ParseReply(text)
-	s.trace("script build reply", "try", strconv.Itoa(try), "reasked", strconv.FormatBool(reasked), "kind", string(parsed.Kind),
-		"blocks", scriptsource.FenceLanguages(text), "reply_bytes", strconv.Itoa(len(text)), "head", head(text, traceHead))
-	switch parsed.Kind {
-	case scriptsource.ReplyCannot:
-		return "", View{Reason: cleanReason(parsed.Reason), Fields: scriptsource.LeafNames(paths, maxFields)}, FailureCannot, false
-	case scriptsource.ReplyCode:
-	default:
-		return "", View{}, FailureNoScript, true
+	parsed, view, failure := s.ask(ctx, b, scriptFormat, question{system: system, user: user, try: try, asks: asks})
+	if failure != "" {
+		return "", view, failure
+	}
+	if parsed.Kind == scriptsource.ReplyCannot {
+		return "", View{Reason: cleanReason(parsed.Reason), Fields: scriptsource.LeafNames(paths, maxFields)}, FailureCannot
 	}
 	if (scriptsource.Def{ID: "build", Title: "build", Code: parsed.Code, Paths: paths}).Validate() != nil {
-		return "", View{}, FailureNoScript, false
+		return "", View{}, FailureNoScript
 	}
-	return parsed.Code, View{}, "", false
+	return parsed.Code, View{}, ""
 }
 
 // dryRun runs the script on the real data. An empty answer from a first script counts as a failure to write it again; from the last it is kept (nothing
@@ -769,28 +785,6 @@ func (s *Service) progress(b *build, u Update) {
 		return
 	}
 	b.active = s.cfg.Now()
-}
-
-// stoppedAt says where a build that ran out of time or lost the model had got to, so a slow model is told from one that never answered.
-func stoppedAt(st Stage, chars int) string {
-	switch st {
-	case StageLoading:
-		return "It stopped while the model was still being loaded."
-	case StageThinking:
-		return fmt.Sprintf("It stopped while the model was thinking, after about %d characters of thinking and none of the script.", chars)
-	case StageWriting:
-		return fmt.Sprintf("It stopped while the model was writing the script, after about %d characters.", chars)
-	case StageAsking:
-		return "The model had sent nothing back when it stopped."
-	}
-	return ""
-}
-
-func ctxFailure(ctx context.Context) Failure {
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return FailureTimeout
-	}
-	return FailureCancelled
 }
 
 // stopFailure says why work that was stopped ended: out of time, cancelled by the owner, the service closing, or the lane taking the model back for a chat.

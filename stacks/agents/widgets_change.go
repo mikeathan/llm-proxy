@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,6 +18,10 @@ import (
 // RouteWidgetChange starts a new build from a finished one that is not saved: the owner says what to change, or the page says where the widget stopped
 // (ADR-0159). It is an ordinary signed-in write: it saves nothing, reads nothing and takes no code, only the id of the build whose code is changed.
 const RouteWidgetChange = "/admin/api/widgets/change"
+
+// RouteWidgetRetry builds a widget that failed once more, from what the draft kept of it: the same request over the same older code, for the same readings.
+// An ordinary signed-in write as a change is, and it takes only the id of the build.
+const RouteWidgetRetry = "/admin/api/widgets/retry"
 
 // widgetErrors are the kinds of error a page may report. A widget's own words about an error are never passed on: one with readings could put a value in
 // them (ADR-0160), so the builder is told the kind and the line of its own code.
@@ -61,8 +66,66 @@ func (s *Stack) widgetChange(ctx context.Context, t *toolsState, req stacksdk.Re
 	if err != nil {
 		return buildRefused(err)
 	}
-	s.noteChange(c.Build, id, c.said())
+	s.noteChange(c.Build, id, c.said(), request)
 	return ok(map[string]string{"build": id})
+}
+
+func (s *Stack) widgetRetry(ctx context.Context, t *toolsState, req stacksdk.Request) stacksdk.Response {
+	var c struct {
+		Build string `json:"build"`
+	}
+	if len(req.Body) > maxBody || json.Unmarshal(req.Body, &c) != nil || c.Build == "" {
+		return failure(http.StatusBadRequest, "the request must be a JSON object with the build")
+	}
+	if t.host.Script == nil {
+		return failure(http.StatusServiceUnavailable, "widgets cannot be built on this computer")
+	}
+	if s.w.settings(ctx).PanelsOff {
+		return failure(http.StatusServiceUnavailable, errPanelsOff.Message)
+	}
+	s.captureDrafts(ctx, t)
+	k, found := s.draft(c.Build)
+	switch {
+	case !found:
+		return failure(http.StatusNotFound, "that draft is gone: ask the assistant again")
+	case k.state() != stateFailed:
+		return failure(http.StatusConflict, "that widget did not fail")
+	}
+	older, problem := s.olderCode(ctx, k)
+	if problem != "" {
+		return failure(http.StatusConflict, problem)
+	}
+	id, err := t.host.Script.StartBuild(ctx, stacksdk.ScriptBuildRequest{Kind: stacksdk.BuildWidget, Request: cmp.Or(k.Asked, k.Request), Previous: older, Readings: shapesOf(k.Readings)})
+	if err != nil {
+		return buildRefused(err)
+	}
+	s.noteRetry(k, id)
+	return ok(map[string]string{"build": id})
+}
+
+// olderCode is the code a failed draft was to change: the draft's before it, the saved widget's, or none for a new widget.
+func (s *Stack) olderCode(ctx context.Context, k keptDraft) (code, problem string) {
+	const gone = "the widget it was to change is no longer kept"
+	if k.Before != "" {
+		before, found := s.draft(k.Before)
+		if !found || before.Code == "" {
+			return "", gone
+		}
+		return before.Code, ""
+	}
+	if k.Replaces == "" {
+		return "", ""
+	}
+	list := s.w.settings(ctx).Panels
+	at := slices.IndexFunc(list, func(p panels.Panel) bool { return p.ID == k.Replaces && p.Widget != "" })
+	if at < 0 {
+		return "", gone
+	}
+	code, kept, err := s.widgets.code(list[at].Widget)
+	if err != nil || !kept {
+		return "", noWidget
+	}
+	return code, ""
 }
 
 // buildRefused is why a build did not start, in the core's own fixed sentence.
