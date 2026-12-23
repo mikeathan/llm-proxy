@@ -843,6 +843,15 @@ remove_key_dropin() {
   systemctl daemon-reload
 }
 
+key_tip() {
+  if [[ -f "$KEY_DROPIN" ]]; then
+    echo "The key that opens your saved keys and tokens is held by systemd, encrypted for this computer."
+  else
+    printf '%s\n' "The key that opens your saved keys and tokens is ${SVC_ROOT}/master.key." \
+      "To let systemd hold it, encrypted for this computer: sudo ./setup.sh key"
+  fi
+}
+
 key_flow() {
   [[ $INTERACTIVE == 1 ]] || fail "the master key is only moved by hand, because you have to keep a copy of it: sudo ./setup.sh key"
   resolve_unit_settings || fail "there is no installed service here. Without one, the key is master.key in the data folder, or the file LLM_MASTER_KEY_FILE names."
@@ -1432,8 +1441,7 @@ then open /admin/setup in the UI and enter the code with a passphrase.
 
 $(helper_tip)
 
-The key that opens your saved keys and tokens is ${SVC_ROOT}/master.key.
-To let systemd hold it, encrypted for this computer: sudo ./setup.sh key
+$(key_tip)
 
 To reach the UI from another computer: use an SSH tunnel
   ssh -L 4001:127.0.0.1:4001 <user>@<host>
