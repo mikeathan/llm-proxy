@@ -317,6 +317,8 @@
 
   --radius-sm: 6px;
   --radius-md: 8px;
+  /* The big rounded shapes: the message box, your messages, a sheet's top corners. */
+  --radius-lg: 18px;
   --offset-control: 2px;
   --space-unit: 4px;
 

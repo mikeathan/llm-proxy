@@ -11,7 +11,7 @@ const emit = defineEmits<{ use: [text: string, tool?: string] }>()
 
 <template>
   <section v-for="g in groups" :key="g.id" class="flex flex-col gap-1" :aria-label="g.title" data-test="capability-ideas">
-    <h3 class="m-0 flex items-center gap-2 text-[length:var(--text-small)] font-semibold text-secondary">
+    <h3 class="m-0 flex items-center gap-2 font-sans text-[length:var(--text-body)] font-semibold text-primary">
       <Icon :name="CAPABILITY_IDEA_ICON[g.id] ?? CAPABILITY_AREA_ICON_FALLBACK" size="sm" class-name="flex-none text-faint" />{{ g.title }}
     </h3>
     <ul class="-mx-2 m-0 grid list-none grid-cols-1 gap-x-4 p-0 sm:grid-cols-2">

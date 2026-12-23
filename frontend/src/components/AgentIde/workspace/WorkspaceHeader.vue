@@ -65,7 +65,8 @@ const SECTIONS: SectionLink[] = [
         <slot name="actions" />
       </template>
     </PageHeader>
-    <Teleport :to="target" :disabled="!inHeader">
+    <!-- The Assistant has no section links: the menu leads to the workspace, and the header strip names the chat (AssistantChat). -->
+    <Teleport v-if="props.section !== 'assistant'" :to="target" :disabled="!inHeader">
     <!-- Keyed by place: moving the strip loses its scroll position, so it is made again and shows the current link. -->
     <ScrollStrip :key="inHeader ? 'header' : 'page'" label="Workspace sections" :current="props.section" class="!inline-flex max-w-full !gap-0 rounded-[var(--radius-md)] border border-control">
       <RouterLink

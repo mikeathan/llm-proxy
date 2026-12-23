@@ -52,6 +52,7 @@ export const TOKEN_REGISTRY: Readonly<Record<TokenName, TokenSpec>> = {
   'leading-body': number,
   'radius-sm': length,
   'radius-md': length,
+  'radius-lg': length,
   'offset-control': length,
   'space-unit': length,
   'motion-fast': duration,

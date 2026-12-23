@@ -181,6 +181,7 @@ func (h *AssistantMessageHandler) DeleteSession(w http.ResponseWriter, r *http.R
 	}
 	workspaceID, sessionID := vals[0], vals[1]
 
+	h.turns.StopConversation(workspaceID, sessionID, h.logger) // a live run would save the chat again as it ends
 	if err := h.persistence.DeleteSession(workspaceID, sessionID); err != nil {
 		h.logger.Error("failed to delete session", "workspace", workspaceID, "session", sessionID, "error", err)
 		writeJSONError(w, http.StatusInternalServerError, "failed to delete session")
@@ -197,6 +198,7 @@ func (h *AssistantMessageHandler) DeleteAllSessions(w http.ResponseWriter, r *ht
 	}
 	workspaceID := vals[0]
 
+	h.turns.Cancel(workspaceID, h.logger) // a live run would save its chat again as it ends
 	if err := h.persistence.DeleteAllSessions(workspaceID); err != nil {
 		h.logger.Error("failed to delete all sessions", "workspace", workspaceID, "error", err)
 		writeJSONError(w, http.StatusInternalServerError, "failed to delete all sessions")

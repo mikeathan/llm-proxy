@@ -27,7 +27,7 @@ const accessibleName = computed(() => {
     :title="collapsed ? item.label : undefined"
     :aria-current="item.current ? 'page' : undefined"
     :class="[
-      'flex h-8 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 font-mono text-[length:var(--text-small)] transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2',
+      'flex h-8 flex-none items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[length:var(--text-body)] max-sm:h-11 transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2',
       nested && !collapsed ? 'ml-3' : '',
       item.current ? 'bg-surface-active text-primary shadow-[inset_2px_0_0_rgb(var(--accent-brand))]' : 'text-muted hover:bg-surface-hover hover:text-primary',
     ]"

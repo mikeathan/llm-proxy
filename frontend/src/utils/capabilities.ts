@@ -47,6 +47,10 @@ export function capabilityLookRoute(to: CapabilityLookTo): RouteLocationNamedRaw
 /** A sentence as it is shown: one the owner has to finish ends in an ellipsis. */
 export const shownSentence = (say: string): string => (say.endsWith(' ') ? `${say.trimEnd()}…` : say)
 
+const DRAFT_TOOL_PREFIX = 'propose_'
+/** What picking an idea sends to the message box: its sentence, and its tool only when that is a draft tool (as for a line, CapabilityItems). */
+export const ideaPick = (i: CapabilityIdea): [text: string, tool?: string] => (i.tool?.startsWith(DRAFT_TOOL_PREFIX) ? [i.say, i.tool] : [i.say])
+
 /** The ideas a new chat shows: the first of each group, then the second of each, until there are `count`. Each keeps its group, for the icon. */
 export function homeIdeas(groups: readonly CapabilityIdeaGroup[], count: number): (CapabilityIdea & { group: string })[] {
   const out: (CapabilityIdea & { group: string })[] = []

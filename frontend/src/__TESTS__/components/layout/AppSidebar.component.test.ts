@@ -4,6 +4,7 @@ import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '../../../router'
 import AppSidebar from '../../../components/layout/AppSidebar.vue'
 import { useLastWorkspace } from '../../../composables/ui/useLastWorkspace'
+import { useSidebarChats } from '../../../composables/ui/useSidebarChats'
 import { memoryStorage } from '../../helpers/memoryStorage'
 import { resetBriefUnread } from '../../../composables/newsroom/useBriefUnread'
 import { resetAlertsUnread } from '../../../composables/newsroom/useAlertsUnread'
@@ -101,11 +102,27 @@ describe('AppSidebar', () => {
     expect(known.wrapper.get('a[data-destination="workspace"]').attributes('href')).toBe('/workspaces/demo/files')
   })
 
-  it('marks the entry owning a nested route as current, telling Assistant from Workspace', async () => {
+  it('marks the entry owning a nested route as current', async () => {
     const files = await mountAt('/workspaces/ws/files/a.md')
     expect(navLinks(files.wrapper).filter((a) => a.attributes('aria-current') === 'page').map((a) => a.attributes('aria-label'))).toEqual(['Workspace'])
-    const chat = await mountAt('/workspaces/ws/assistant/c1')
-    expect(navLinks(chat.wrapper).filter((a) => a.attributes('aria-current') === 'page').map((a) => a.attributes('aria-label'))).toEqual(['Assistant'])
+  })
+
+  it('on the Assistant page holds the chats: the everyday entries, the rest under More, and places for New chat and the list (ADR-0168)', async () => {
+    const { wrapper, router } = await mountAt('/workspaces/ws/assistant/c1')
+    const shown = () => navLinks(wrapper).map((a) => a.attributes('aria-label'))
+    expect(shown()).toEqual(['Dashboard', 'Workspace', 'Automations'])
+    const { newChat, chats } = useSidebarChats()
+    expect(newChat.value).toBe(wrapper.get('[data-test="sidebar-new-chat"]').element)
+    expect(chats.value).toBe(wrapper.get('[data-test="sidebar-chats"]').element)
+    await wrapper.get('[data-test="sidebar-more"]').trigger('click')
+    expect(shown()).toEqual(expect.arrayContaining(['Network', 'Agents', 'Radio', 'Models', 'Activity']))
+    expect(wrapper.find('a[data-destination="settings"]').exists()).toBe(true)
+
+    // Any other page shows the whole menu, and the places are gone.
+    await router.push('/models')
+    await flushPromises()
+    expect(shown()).toEqual(DESTINATIONS)
+    expect([newChat.value, chats.value]).toEqual([null, null])
   })
 
   it('marks nothing current on the not-found page', async () => {

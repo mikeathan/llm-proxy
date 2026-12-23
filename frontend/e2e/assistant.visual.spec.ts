@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { expectNoSidewaysScroll, lookAt, mockAdminApi } from './support/adminApi'
+import { expectNoSidewaysScroll, expectTapArea, lookAt, mockAdminApi } from './support/adminApi'
 
 // The assistant (plan assistant-calm-mobile): a chat opens at its latest message, a phone shows one bar, the
 // conversation and a one-row message box, and a failed turn says what went wrong and what to do. Geometry is read from
@@ -97,10 +97,12 @@ test('a phone shows one bar, the conversation and a one-row message box', async 
   await expect(page.locator('[data-test="chat-bar-title"]')).toContainText('What is the weather in Athens')
   // The top strip steps aside on this page: the chat's bar is the first thing on screen.
   await expect(page.getByRole('banner')).toHaveCount(0)
+  // Its menu holds the way to the other pages, so the tab bar steps aside too (ADR-0168).
+  await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0)
   const bar = (await page.locator('.chat-header').boundingBox())!
   expect(bar.y).toBeLessThan(2)
   // The message box is one row: + , the box and send share a line.
-  const plus = (await page.getByRole('button', { name: 'Commands and memory' }).boundingBox())!
+  const plus = (await page.getByRole('button', { name: 'More actions' }).boundingBox())!
   const send = (await page.getByRole('button', { name: 'Send', exact: true }).boundingBox())!
   expect(Math.abs(plus.y + plus.height / 2 - (send.y + send.height / 2))).toBeLessThan(4)
   // The conversation gets most of the screen.
@@ -109,28 +111,85 @@ test('a phone shows one bar, the conversation and a one-row message box', async 
   await lookAt(page, info, 'assistant-phone')
 })
 
-test('the + menu holds commands and memory review', async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile', 'phone layout')
+test('the + menu holds the list of what it can do, commands and memory review', async ({ page }, info) => {
   await open(page)
-  await page.getByRole('button', { name: 'Commands and memory' }).click()
-  const panel = page.getByRole('dialog', { name: 'Commands and memory' })
+  await page.getByRole('button', { name: 'More actions' }).click()
+  const panel = page.getByRole('dialog', { name: 'More actions' })
+  await expect(panel.getByRole('button', { name: /What I can do here/ })).toBeVisible()
   await expect(panel.getByRole('button', { name: /Start a command/ })).toBeVisible()
   await expect(panel.getByRole('button', { name: /Review memory/ })).toBeVisible()
   await lookAt(page, info, 'assistant-phone-more')
 })
 
-test('the chat uses the width of the page on a desktop', async ({ page }, info) => {
+test('the conversation is one readable column in the middle of a desktop, over a message box as wide', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'desktop layout')
   await open(page)
   const pane = (await scroller(page).boundingBox())!
   const answer = (await page.locator('.turn-answer').first().boundingBox())!
-  expect(answer.width / pane.width).toBeGreaterThan(0.85)
+  expect(Math.round(answer.width)).toBeLessThanOrEqual(736)
+  expect(answer.width).toBeGreaterThan(640)
+  expect(Math.abs(answer.x + answer.width / 2 - (pane.x + pane.width / 2))).toBeLessThan(12)
+  const composer = (await page.locator('[data-test="composer-actions"]').boundingBox())!
+  expect(Math.abs(composer.x + composer.width / 2 - (answer.x + answer.width / 2))).toBeLessThan(12)
   await lookAt(page, info, 'assistant-desktop')
 })
 
-// Tapping Send blurs the message box first and the tab bar comes back after it; the tap must still send. (Chrome's touch
-// emulation lands the tap even with no delay before the bar returns, so this proves the tap works, not that the delay in
-// useComposerFocus is needed; the delay is kept as a guard for real devices.)
+const CHATS = Array.from({ length: 30 }, (_, i) => ({ id: i ? `c${i}` : 'conv_weather', snippet: `Chat number ${i}`, updated_at: '2026-11-26T15:40:00Z', source: 'manual' }))
+async function withChats(page: Page) {
+  await open(page)
+  await page.route('**/conversation/sessions/workspace-1', (route) => route.fulfill({ json: CHATS }))
+  await page.reload()
+}
+
+test('a desktop keeps the chats in the menu column, scrolling on their own, with every row action in reach', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'desktop layout')
+  await withChats(page)
+  const sidebar = page.locator('#app-sidebar')
+  await expect(sidebar.locator('[data-test="session-new"]')).toBeVisible()
+  await expect(sidebar.getByText('Chat number 1', { exact: true })).toBeVisible()
+  // The menu above and the row below stay put: the page does not grow with the list.
+  await expect(sidebar.locator('[data-test="sidebar-collapse"]')).toBeInViewport({ ratio: 1 })
+  // A row at the bottom of the list still shows its whole menu.
+  const last = sidebar.getByRole('button', { name: 'Actions for Chat number 29' })
+  await last.scrollIntoViewIfNeeded()
+  await last.click()
+  await expect(page.locator('[data-test="session-delete"]')).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(last).toBeFocused()
+  await lookAt(page, info, 'assistant-sidebar')
+})
+
+// The owner's report (2026-12-23): every chat was deleted and the open one stayed on the page.
+test('deleting every chat also takes the open one off the page', async ({ page }, info) => {
+  await withChats(page)
+  await expect(page.locator('[data-test="run-failure"]')).toBeVisible()
+  if (info.project.name === 'mobile') await page.getByRole('button', { name: /^Show conversations/ }).click()
+  await page.locator('[data-test="sessions-menu"]').click()
+  await page.locator('[data-test="sessions-clear"]').click()
+  await page.getByRole('alertdialog').getByRole('button').last().click()
+  await expect(page.locator('[data-test="run-failure"]')).toHaveCount(0)
+  await expect(page.getByText('What would you like to do?')).toBeVisible()
+  await expect(page).toHaveURL(/\/assistant$/)
+  await expect(page.getByText('Chat number 1', { exact: true })).toHaveCount(0)
+})
+
+test('a phone has one menu: the pages, the chats and Settings', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'phone layout')
+  await withChats(page)
+  await page.getByRole('button', { name: /^Show conversations/ }).click()
+  const menu = page.getByRole('dialog', { name: 'Menu' })
+  await expect(menu.getByRole('link', { name: 'Dashboard' })).toBeVisible()
+  await expect.poll(async () => (await menu.boundingBox())!.x, 'the menu has slid in').toBe(0)
+  await expect(menu.getByText('Chat number 1', { exact: true })).toBeVisible()
+  await expectTapArea(menu.getByRole('link', { name: 'Settings' }))
+  await menu.locator('[data-test="sidebar-more"]').click()
+  await expect(menu.getByRole('link', { name: 'Models' })).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+})
+
+// Tapping Send blurs the message box first; the tap must still send.
 test.describe('on a touch phone', () => {
   test.use({ hasTouch: true, isMobile: true })
 
@@ -146,7 +205,7 @@ test.describe('on a touch phone', () => {
     await expect(page.locator('.turn-group').last()).toContainText('is it still raining?')
 
     await box.tap()
-    await page.getByRole('button', { name: 'Commands and memory' }).tap()
-    await expect(page.getByRole('dialog', { name: 'Commands and memory' })).toBeVisible()
+    await page.getByRole('button', { name: 'More actions' }).tap()
+    await expect(page.getByRole('dialog', { name: 'More actions' })).toBeVisible()
   })
 })

@@ -10,9 +10,10 @@ import MicroLabel from "../display/MicroLabel.vue"
 // which side of its control it opens on: below a header control, above one at the bottom
 // of the screen (the composer). A panel taller than the screen scrolls inside itself (the stats panel is ~850 px with the service
 // section), so its last row stays reachable on a short laptop screen.
+// `plain` leaves the title bar out of the popover, for a short menu that hangs on its own button; the phone's sheet keeps it, with its close button.
 // On a phone the sheet and its scrim are z-40, the layer of the app's other bottom sheets: at z-30 a panel opened from the page (not from the header,
 // whose sticky z-40 already lifts its own panels) slid under the fixed bottom tabs, and its last items could not be tapped (2026-12-10).
-const props = withDefaults(defineProps<{ id: string; title: string; width?: string; align?: "left" | "right"; placement?: "below" | "above" }>(), {
+const props = withDefaults(defineProps<{ id: string; title: string; width?: string; align?: "left" | "right"; placement?: "below" | "above"; plain?: boolean }>(), {
   width: "sm:w-[360px]",
   align: "right",
   placement: "below",
@@ -35,7 +36,7 @@ defineSlots<{ default(): unknown }>()
       props.width,
     ]"
   >
-    <div class="flex items-center justify-between gap-2 border-b border-hairline px-3 py-2">
+    <div :class="['flex items-center justify-between gap-2 border-b border-hairline px-3 py-2', { 'sm:hidden': plain }]">
       <MicroLabel>{{ title }}</MicroLabel>
       <BaseButton variant="ghost" size="sm" icon="close" icon-only :label="`Close ${title.toLowerCase()}`" @click="$emit('close')" />
     </div>

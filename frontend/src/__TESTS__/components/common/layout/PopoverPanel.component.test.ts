@@ -37,3 +37,11 @@ describe('PopoverPanel placement', () => {
     expect(classes('above')).not.toContain('sm:top-full')
   })
 })
+
+describe('PopoverPanel without its title bar', () => {
+  it('leaves the bar to the phone sheet when plain, and keeps the dialog named', () => {
+    const w = mount(PopoverPanel, { props: { id: 'p', title: 'Row actions', plain: true }, global: { stubs: { Icon: true } } })
+    expect(w.get('button[aria-label="Close row actions"]').element.parentElement?.className).toContain('sm:hidden')
+    expect(w.get('[role="dialog"]').attributes('aria-label')).toBe('Row actions')
+  })
+})

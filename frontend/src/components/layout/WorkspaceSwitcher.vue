@@ -14,7 +14,8 @@ import PopoverPanel from "../common/layout/PopoverPanel.vue"
 // workspace page, moves to the same section of the other workspace. A page that is
 // about everything (Settings) says "All workspaces" and offers no choice. Creating and
 // deleting workspaces stays on the Workspaces page, one link away.
-defineProps<{ mobile: boolean }>()
+// `plain` is the switcher at the foot of the Assistant's menu: the name alone, no chip, and its list opens above.
+withDefaults(defineProps<{ mobile: boolean; plain?: boolean; placement?: "below" | "above" }>(), { plain: false, placement: "below" })
 
 const route = useRoute()
 const router = useRouter()
@@ -64,15 +65,16 @@ function choose(id: string) {
       aria-controls="workspace-menu"
       :aria-expanded="open"
       :aria-label="`Workspace: ${active}. Change workspace`"
-      class="chip text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
+      :class="['chip', { 'chip--plain': plain }]"
+      class="text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2"
       @click="open = !open"
     >
-      <MicroLabel class="max-md:hidden">Workspace</MicroLabel>
+      <MicroLabel v-if="!plain" class="max-md:hidden">Workspace</MicroLabel>
       <span class="max-w-[10rem] truncate">{{ active }}</span>
       <Icon name="chevron-down" size="xs" />
     </button>
 
-    <PopoverPanel v-if="open" id="workspace-menu" title="Workspace" width="sm:w-[280px]" align="left" @close="open = false">
+    <PopoverPanel v-if="open" id="workspace-menu" title="Workspace" width="sm:w-[280px]" align="left" :placement="placement" @close="open = false">
       <div ref="menu" role="menu" aria-label="Workspaces" @keydown="onMenuKey" class="flex max-h-[50vh] flex-col gap-0.5 overflow-y-auto p-1.5">
         <button
           v-for="workspace in workspaces"
@@ -97,6 +99,7 @@ function choose(id: string) {
 
 <style scoped>
 .chip { @apply inline-flex h-[30px] flex-none items-center gap-2 rounded-[var(--radius-md)] bg-surface-raised px-2.5 font-mono text-[length:var(--text-small)]; }
+.chip--plain { @apply h-8 max-w-full bg-transparent font-sans text-[length:var(--text-body)] font-medium max-sm:h-11; }
 .choice { @apply flex min-h-10 w-full items-center rounded-[var(--radius-md)] px-2.5 text-left font-mono text-[length:var(--text-small)] text-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2; }
 .choice--current { @apply bg-surface-active text-primary; box-shadow: inset 2px 0 0 rgb(var(--accent-brand)); }
 </style>

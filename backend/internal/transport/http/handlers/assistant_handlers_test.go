@@ -526,6 +526,76 @@ func TestAssistant_DeleteAllSessions(t *testing.T) {
 	}
 }
 
+// A run writes its chat back when it is stopped, so a delete must stop the run first: otherwise the deleted chat reappears in the list.
+func TestAssistant_DeleteStopsTheRunOfADeletedChat(t *testing.T) {
+	const ws, running, idle = "test-ws", "conv_running", "conv_idle"
+	cases := []struct {
+		name        string
+		del         func(h *AssistantMessageHandler, w http.ResponseWriter, r *http.Request)
+		session     string
+		wantLeft    int
+		wantRunning bool
+	}{
+		{"all chats", (*AssistantMessageHandler).DeleteAllSessions, "", 0, false},
+		{"the running chat", (*AssistantMessageHandler).DeleteSession, running, 1, false},
+		{"another chat leaves the run alone", (*AssistantMessageHandler).DeleteSession, idle, 1, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, err := os.MkdirTemp("", "llm-proxy-assistant-delete-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			release := make(chan struct{})
+			defer close(release)
+			tools := mocks.NewMockDynamicTools(nil)
+			tools.SetToolsResult(nil)
+			service := mocks.NewMockAssistantService(&mocks.MockLLMClientProvider{Client: &blockingLLMClient{release: release}}, &mocks.MockRateLimiter{}, toolregistry.NewEngine(tools, &noopLogger{}), tools)
+			mgr := persistence.NewWorkspaceManager(storage.NewPathResolver(dir, dir, dir))
+			service.PersistenceMgr = mgr
+			handler := newTestHandler(service)
+			if err := mgr.WriteSession(ws, &models.AssistantSession{ID: idle}); err != nil {
+				t.Fatal(err)
+			}
+			body := fmt.Sprintf(`{"workspace_id":%q,"conversation_id":%q,"message":"hi"}`, ws, running)
+			req := httptest.NewRequest(http.MethodPost, "/admin/api/conversation/message", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			handler.ServeHTTP(httptest.NewRecorder(), req)
+			if !waitForRunning(t, handler, ws, time.Second) {
+				t.Fatal("the run did not start")
+			}
+			// The chat is on disk from the moment its run is held, so the delete has something to remove.
+			for i := 0; i < 200; i++ {
+				if s, _ := mgr.ReadSession(ws, running); s != nil {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+
+			del := httptest.NewRequest(http.MethodDelete, "/admin/api/conversation/sessions/"+ws, nil)
+			del.SetPathValue("workspace", ws)
+			del.SetPathValue("session", tc.session)
+			rec := httptest.NewRecorder()
+			tc.del(handler, rec, del)
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+			}
+			if got := handler.turns.Running(ws); got != tc.wantRunning {
+				t.Errorf("running after the delete = %v, want %v", got, tc.wantRunning)
+			}
+			left, err := mgr.ListSessions(ws)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(left) != tc.wantLeft {
+				t.Errorf("chats left = %d, want %d", len(left), tc.wantLeft)
+			}
+			handler.turns.Cancel(ws, logging.NewNopLogger())
+		})
+	}
+}
+
 func TestAssistant_DeleteAllSessions_NoWorkspace(t *testing.T) {
 	mgr := persistence.NewWorkspaceManager(storage.NewPathResolver(t.TempDir(), t.TempDir(), t.TempDir()))
 	service := mocks.NewMockAssistantService(nil, nil, nil, nil)

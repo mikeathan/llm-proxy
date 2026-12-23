@@ -65,3 +65,4 @@ The owner asked for examples of what there is to play with, and found the panel 
 - **The sheet shows one section at a time:** Ideas, each area, and *To set up* (the lines that wait on the owner, and what was asked for and refused). The sections are a list at the side on a desktop and one scrolling row on a phone.
   Search goes over the ideas and every area at once, each word in any order.
 - Still no cards, chips or pills, which the owner rejected on 2026-12-03.
+- **Changed by [ADR-0168](ADR-0168-the-assistant-page-keeps-its-chats-in-the-app-menu.md) (2026-12-23):** the new chat's ideas are small buttons, on a phone too, and the sheet is a window with tabs on a phone. What the panel holds is the same.

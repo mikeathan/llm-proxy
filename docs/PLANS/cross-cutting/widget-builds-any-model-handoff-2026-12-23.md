@@ -9,7 +9,7 @@ evidence: Merged as d4fd1858 (#520) and live as v0.208.78; the decision is ADR-0
 
 # Widget builds with any model: handoff
 
-**Status: partial.** Merged to `main` as `d4fd1858` (#520) and live (v0.208.78). The first follow-up fixes are merged as `cdc39d5a` (#521) and live (v0.208.79). The second round is merged as `af0e150b` (#522) and live (v0.208.80). The third round (below) is in the working tree of `main`: not committed, not deployed.
+**Status: partial.** Merged to `main` as `d4fd1858` (#520) and live (v0.208.78). The first follow-up fixes are merged as `cdc39d5a` (#521) and live (v0.208.79). The second round is merged as `af0e150b` (#522) and live (v0.208.80). The third round (below) is committed as `66ad1661` on the branch `assistant-redesign`, in one pull request with the redesigned Assistant page (ADR-0168): not merged, not deployed.
 
 ## Built
 ADR-0167: one attempt policy for scripts and widgets, kept failures with *Try again*, own reasons, builds queued again after a chat.
@@ -66,7 +66,7 @@ An earlier wording of the new prompt gave one more LFM build (no named fault, bu
 the owner's time: `diagram` and `token` with the new builder, Qwen with the final wording and any cloud model were **not run**. *Fix how it looks* was not tried with a real model.
 
 ## Left
-1. Owner: approve the commit and deploy, then build a widget from a chat and press *Fix how it looks* on one that needs it.
+1. Owner: merge the pull request and deploy, then build a widget from a chat and press *Fix how it looks* on one that needs it.
 2. When the graphics card is free (the hourly newsroom job keeps a model loaded: the idle time is 2 hours), run the eval for each model, about 5 minutes each:
    `WIDGET_EVAL_URL=http://127.0.0.1:<port> WIDGET_EVAL_OUT=<folder> go test ./internal/app -run TestWidgetEval -v -timeout 60m` in `backend/`, then
    `WIDGET_EVAL_DIR=<folder> npx playwright test widgets --grep eval:` in `frontend/`. `WIDGET_EVAL_ONLY=token` runs one case.

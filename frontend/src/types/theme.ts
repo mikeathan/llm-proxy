@@ -46,6 +46,7 @@ export type TokenName =
   | 'leading-body'
   | 'radius-sm'
   | 'radius-md'
+  | 'radius-lg'
   | 'offset-control'
   | 'space-unit'
   | 'motion-fast'

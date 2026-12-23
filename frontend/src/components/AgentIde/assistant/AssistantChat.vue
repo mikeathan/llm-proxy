@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed, nextTick, onMounted, onBeforeUnmount, provide, toRef } from "vue";
+import { ref, watch, computed, inject, nextTick, onMounted, onBeforeUnmount, provide, toRef } from "vue";
 import { usePinCanvas } from "../../../composables/canvas/usePinCanvas";
 import { CANVAS_PIN, CANVAS_SAVE } from "../../../constants/canvas";
 import { useSaveCanvas } from "../../../composables/canvas/useSaveCanvas";
@@ -31,6 +31,8 @@ import {
   MODEL_BUSY_WAIT_LABEL,
 } from "../../../constants/labels";
 import ChatSessionList from "./ChatSessionList.vue";
+import ChatDrawer from "./ChatDrawer.vue";
+import HomeIdeas from "./HomeIdeas.vue";
 import ChatMessages from "./ChatMessages.vue";
 import ChatInput from "./ChatInput.vue";
 import CapabilitySheet from "./CapabilitySheet.vue";
@@ -54,12 +56,14 @@ import { useWorkspaceProfile } from "../../../composables/assistant/useWorkspace
 import { defaultProfile, profileOptions } from "../../../utils/assistant/profileChoice";
 import RunSettings from "./RunSettings.vue";
 import BaseButton from "../../common/buttons/BaseButton.vue";
-import StatusTag from "../../common/display/StatusTag.vue";
 import { useConfirm } from "../../../composables/ui/useConfirm";
 import { usePinnedSessions } from "../../../composables/assistant/usePinnedSessions";
 import type { StatusState } from "../../../types/ui";
 import { useTurnInset } from "../../../composables/ui/useTurnInset";
-import { usePersistedState } from "../../../composables/ui/usePersistedState";
+import { useSidebarChats } from "../../../composables/ui/useSidebarChats";
+import { useHeaderSections } from "../../../composables/ui/useHeaderSections";
+import { trapTab } from "../../../utils/ui/keepFocusInside";
+import { NAV_BADGES } from "../../../constants/shellInjection";
 import { useExpandedSegments } from "../../../composables/ui/useExpandedSegments";
 
 const props = defineProps<{
@@ -82,17 +86,20 @@ const emit = defineEmits<{
 provide(CANVAS_PIN, usePinCanvas(() => props.workspaceId).pin);
 provide(CANVAS_SAVE, useSaveCanvas(() => props.workspaceId).save);
 
-// The session list becomes a slide-over below `sm`.
-const { breakpoint } = useResponsiveLayout();
+// Where the chats are (ADR-0168): on a wide screen in the app's sidebar; everywhere else (a phone, a tablet, the narrow ask panel) a drawer over the chat.
+const { breakpoint, isMobile: belowDesktop } = useResponsiveLayout();
 const isMobile = computed(() => breakpoint.value === "base");
-// Where the conversation list is an overlay and the header is icon-only: a phone, or the narrow panel.
+const inSidebar = computed(() => props.variant !== "panel" && !belowDesktop.value);
+const { newChat: newChatPlace, chats: chatsPlace, rail } = useSidebarChats();
+const { target: headerPlace } = useHeaderSections();
+// A narrow chat: a phone or the ask panel. The message box stays at the bottom of a new chat there, with the examples above it.
 const compact = computed(() => props.variant === "panel" || isMobile.value);
 
 const {
   loading, runToken, runEnd, messages, sessions, currentSessionId, pendingDecision, submitDecision, setupCards, dismissSetup, draftCards, dismissDraft, markDraftSaved, panelDraftCards, dismissPanelDraft, markPanelDraftAdded, watchDraftCards, dismissWatchDraft, markWatchDraftStarted, boardDraftCards, dismissBoardDraft, markBoardDraftAdded, widgetDraftCards, dismissWidgetDraft, markWidgetDraftAdded, rebuildWidgetDraft, retryWidgetDraft, undoWidgetDraftChange, scriptDraftCards, mcpReadDraftCards, dismissMcpReadDraft, markMcpReadDraftSaved, dismissScriptDraft, markScriptDraftAdded, markScriptDraftPlaced, markScriptDraftReplaced, sourceDraftCards, dismissSourceDraft, nextSteps, nextStepsWaiting,
   thinking, liveReasoning, paused, phase, modelBusy, dismissModelBusy,
   fetchSessions, refreshSessions, loadSession, newSession, openWorkspace, sendMessage, deleteSession,
-  deleteSessionsByIds, cancelSession, cancel,
+  deleteSessionsByIds, deleteAllSessions, cancelSession, cancel,
   liveEvents, sseConnected, conversationProfile, helpersOn, sceneOn,
 } = useAssistant();
 // Next steps wait while this conversation's script build runs: the saved script is what they would build on, and a step sent now would start a second turn beside the build.
@@ -119,6 +126,17 @@ const profileChoice = computed({
 const { status: helpersStatus, refresh: refreshHelpers } = useHelpers();
 const helpersShown = computed(() => (shownProfile.value?.delegates?.length ?? 0) > 0);
 const helpersToSend = computed(() => helpersOn.value && helpersShown.value && helpersStatus.value.available);
+const runSettings = computed(() => ({
+  helpersShown: helpersShown.value,
+  helpersAvailable: helpersStatus.value.available,
+  helpersModel: helpersStatus.value.model,
+  helpersProblem: helpersStatus.value.problem,
+  profileOptions: profileChoices.value,
+  modelOptions: modelOptions.value,
+  profileName: shownProfile.value?.name ?? "",
+  profileSummary: shownProfile.value?.summary ?? "",
+  disabled: loading.value,
+}));
 const { confirm } = useConfirm();
 const { forget: forgetPins } = usePinnedSessions(() => props.workspaceId);
 
@@ -147,6 +165,8 @@ const handleSaveReview = async () => {
   if (saved > 0) toast.success(saved === 1 ? "Saved 1 memory" : `Saved ${saved} memories`);
 };
 
+// The dot beside the words that say what the chat is doing.
+const STATUS_DOT: Partial<Record<StatusState, string>> = { running: "bg-state-live", queued: "bg-state-queued", error: "bg-state-error" };
 // The thin status strip (plan D14): what the assistant is doing, from the real
 // run state — never a fixed "online".
 const status = computed<{ state: StatusState; label: string }>(() => {
@@ -191,29 +211,18 @@ const modelNote = computed(() =>
   liveRunModel.value && pickedModel.value && liveRunModel.value !== pickedModel.value ? `${pickedModel.value} applies from your next message.` : "",
 );
 const queuedText = computed(() => messageQueue.queued.value?.text ?? null);
-// Whether the conversation list is open is a per-browser preference on a roomy
-// screen (closed until the operator opens it); on a phone it is a drawer that always
-// starts closed.
-const HISTORY_OPEN_KEY = "assistant-history-open";
 const UNTITLED_CONVERSATION = "Conversation";
-const historyOpenPref = usePersistedState<boolean>(HISTORY_OPEN_KEY, {
-  version: 1,
-  fallback: false,
-  parse: (data) => (typeof data === "boolean" ? data : null),
-});
 const drawerOpen = ref(false);
-const sidebarOpen = computed({
-  get: () => (compact.value ? drawerOpen.value : historyOpenPref.value),
-  set: (open: boolean) => {
-    if (compact.value) drawerOpen.value = open;
-    else historyOpenPref.value = open;
-  },
-});
-// A conversation that has not started: there is nothing to start new from, so New is not offered.
+watch(inSidebar, (now) => { if (now) drawerOpen.value = false; });
 const isFreshConversation = computed(() => !currentSessionId.value && messages.value.length === 0);
 const NEW_CHAT_TITLE = "New chat";
 const conversationTitle = computed(() => sessions.value.find((s) => s.id === currentSessionId.value)?.snippet || UNTITLED_CONVERSATION);
 const inboundCount = ref(0);
+// The phone's bar has no bell and no tab bar: its menu button carries what waits, here and on the other pages.
+const navBadges = inject(NAV_BADGES, ref({}));
+const waiting = computed(() => inboundCount.value > 0 || (isMobile.value && props.variant !== "panel" && Object.values(navBadges.value).some((n) => !!n)));
+const settingsOpen = ref(false);
+const settingsLabel = computed(() => (shownProfile.value ? `${shownProfile.value.name}${pickedModel.value ? ` · ${pickedModel.value}` : ""}` : ""));
 const chatMessagesRef = ref<InstanceType<typeof ChatMessages> | null>(null);
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null);
 // The ask panel puts the cursor in the message when it opens.
@@ -271,7 +280,7 @@ const currentSessionRunning = computed(() =>
   currentSessionId.value != null && sessions.value.some(s => s.id === currentSessionId.value && s.running)
 )
 
-watch(sidebarOpen, (open) => {
+watch(drawerOpen, (open) => {
   if (open) inboundCount.value = 0
 })
 
@@ -281,16 +290,10 @@ watch(sidebarOpen, (open) => {
 // element, so the deep traversal was pure waste.
 watch(() => liveEvents.value.length, () => {
   const last = liveEvents.value[liveEvents.value.length - 1]
-  if (last && (last.payload as any)?.inbound) {
+  if (!inSidebar.value && last && (last.payload as any)?.inbound) {
     inboundCount.value++
   }
 })
-
-function toggleSidebar() {
-  sidebarOpen.value = !sidebarOpen.value;
-  inboundCount.value = 0
-}
-
 
 const turns = computed(() => {
   return groupTurns(messages.value)
@@ -330,10 +333,13 @@ const confirmDelete = (title: string, message: string) =>
   confirm({ title, message, type: "warning", confirmText: "Delete" });
 
   const handleNewChat = async () => {
+    drawerOpen.value = false;
     newSession();
     emit("update:conversationId", null);
     resetInsets();
     await fetchSessions(props.workspaceId);
+    await nextTick();
+    if (!isMobile.value) chatInputRef.value?.focus();
   };
 
   // A slash command is answered by the backend without the assistant. Text that is not a command (or an unknown
@@ -362,7 +368,7 @@ const confirmDelete = (title: string, message: string) =>
     return { kind: "done" };
   };
 
-  // What the assistant can do here: the home screen's button, the + menu, the tools row and /can all open this one sheet. /can typed in
+  // What the assistant can do here: the home screen's button, the + menu and /can all open this one sheet. /can typed in
   // the web chat opens it instead of printing the list into a toast; a connector chat gets the same list as text from the command.
   // It is fetched only while the home screen (an empty, idle chat) or the sheet shows it, and again each time either appears.
   const capabilitiesOpen = ref(false);
@@ -469,9 +475,7 @@ const handleModelBusyCancel = () => {
     collapseAllInsets();
     await nextTick();
     chatMessagesRef.value?.settleAtBottom();
-    if (compact.value) {
-      sidebarOpen.value = false;
-    }
+    drawerOpen.value = false;
   };
 
   const handleLoadSession = async (sessionId: string) => {
@@ -500,15 +504,14 @@ const handleRenameSession = async (sessionId: string, title: string) => {
 };
 
 const handleClearAll = async () => {
-  if (!(await confirmDelete("Delete every conversation?", `All ${sessions.value.length} conversations in ${props.workspaceId} are removed. This cannot be undone.`))) return;
-  try {
-    const removed = sessions.value.map((s) => s.id);
-    await AssistantService.deleteAllSessions(props.workspaceId);
-    forgetConversation(removed);
-    await fetchSessions(props.workspaceId);
-  } catch (err) {
-    console.error("Failed to clear all sessions", err);
-  }
+  if (!(await confirmDelete("Delete every conversation?", `All ${sessions.value.length} conversations in ${props.workspaceId} are removed, and a run that is going is stopped. This cannot be undone.`))) return;
+  const removed = sessions.value.map((s) => s.id);
+  if (!(await deleteAllSessions(props.workspaceId))) return;
+  // The open conversation is gone with the rest: the page is a new chat, at the new chat's address.
+  resetInsets();
+  forgetPins(removed);
+  drawerOpen.value = false;
+  emit("update:conversationId", null);
 };
 
 const handleDeleteGroup = async (ids: string[]) => {
@@ -516,116 +519,74 @@ const handleDeleteGroup = async (ids: string[]) => {
   await deleteSessionsByIds(props.workspaceId, ids);
   forgetConversation(ids);
 };
+
+const listEvents = {
+  load: handleLoadSession,
+  delete: handleDeleteSession,
+  rename: handleRenameSession,
+  cancel: handleCancelSession,
+  "clear-all": handleClearAll,
+  "delete-group": handleDeleteGroup,
+};
 </script>
 
 <template>
   <div class="assistant-shell">
-    <!-- Desktop sidebar -->
-    <aside
-      v-if="!compact"
-      class="chat-sidebar"
-      :class="{ 'chat-sidebar--open': sidebarOpen }"
-    >
-      <ChatSessionList
-        v-if="sidebarOpen"
-        :sessions="sessions"
-        :current-session-id="currentSessionId"
-        :workspace-id="workspaceId"
-        :is-mobile="false"
-        @load="handleLoadSession"
-        @delete="handleDeleteSession"
-        @rename="handleRenameSession"
-        @cancel="handleCancelSession"
-        @new-chat="handleNewChat"
-        @clear-all="handleClearAll"
-        @delete-group="handleDeleteGroup"
-        @close="toggleSidebar"
-      />
-    </aside>
+    <!-- A wide screen: New chat and the chats, in the app's sidebar. -->
+    <template v-if="inSidebar">
+      <Teleport v-if="newChatPlace" :to="newChatPlace">
+        <BaseButton data-test="session-new" variant="ghost" icon="edit" :icon-only="rail" label="New chat" :class-name="rail ? 'new-chat new-chat--rail' : 'new-chat'" @click="handleNewChat">New chat</BaseButton>
+      </Teleport>
+      <Teleport v-if="chatsPlace" :to="chatsPlace">
+        <ChatSessionList :sessions="sessions" :current-session-id="currentSessionId" :workspace-id="workspaceId" v-on="listEvents" />
+      </Teleport>
+    </template>
 
-    <!-- Mobile drawer -->
-    <Transition name="drawer">
-      <div v-if="compact && sidebarOpen" class="mobile-drawer" @click.stop>
-        <ChatSessionList
-          :sessions="sessions"
-          :current-session-id="currentSessionId"
-          :workspace-id="workspaceId"
-          :is-mobile="true"
-          :show-workspace="variant !== 'panel' && isMobile"
-          @load="handleLoadSession"
-          @delete="handleDeleteSession"
-          @rename="handleRenameSession"
-          @cancel="handleCancelSession"
-          @new-chat="handleNewChat"
-          @clear-all="handleClearAll"
-          @delete-group="handleDeleteGroup"
-          @close="toggleSidebar"
-        />
-      </div>
-    </Transition>
-
-    <!-- Mobile backdrop -->
-    <Transition name="fade">
-      <div
-        v-if="compact && sidebarOpen"
-        class="mobile-backdrop"
-        @click="toggleSidebar"
-      />
-    </Transition>
-
-    <div class="chat-area">
-      <header class="chat-header">
-        <div class="flex min-w-0 items-center gap-2">
-          <!-- History and New are one control, so New is never alone; with the list open on a roomy screen the list holds both. -->
-          <div v-if="compact || !sidebarOpen" class="header-cap" role="group" aria-label="Conversations">
-            <span class="relative">
-              <BaseButton
-                variant="ghost"
-                size="sm"
-                :icon="compact ? 'menu' : 'chevron-right'"
-                icon-only
-                :label="sidebarOpen ? 'Hide conversations' : 'Show conversations'"
-                :aria-expanded="sidebarOpen"
-                @click="toggleSidebar"
-              />
-              <span v-if="inboundCount > 0 && !sidebarOpen" class="badge-dot" aria-hidden="true" />
+    <!-- Everywhere else: a drawer over the chat. On a phone it is the page's whole menu. -->
+    <template v-else>
+      <Transition name="drawer">
+        <div v-if="drawerOpen" class="mobile-drawer" @click.stop>
+          <ChatDrawer v-if="isMobile && variant !== 'panel'" title="Menu" @close="drawerOpen = false">
+            <template #newChat><BaseButton data-test="session-new" variant="ghost" icon="edit" class-name="new-chat" @click="handleNewChat">New chat</BaseButton></template>
+            <ChatSessionList :sessions="sessions" :current-session-id="currentSessionId" :workspace-id="workspaceId" v-on="listEvents" />
+          </ChatDrawer>
+          <div v-else role="dialog" aria-modal="true" aria-label="Chats" class="flex h-full flex-col bg-surface-raised p-2" @keydown.escape.stop="drawerOpen = false" @keydown.tab="trapTab">
+            <span class="flex flex-none items-center gap-1">
+              <span class="min-w-0 flex-1"><BaseButton data-test="session-new" variant="ghost" icon="edit" class-name="new-chat" @click="handleNewChat">New chat</BaseButton></span>
+              <BaseButton variant="ghost" icon="close" icon-only label="Hide conversations" @click="drawerOpen = false" />
             </span>
-            <span v-if="!isFreshConversation" class="cap-sep" aria-hidden="true"></span>
-            <BaseButton v-if="!isFreshConversation" data-test="header-new" variant="ghost" size="sm" icon="plus" :icon-only="compact" label="New chat" aria-label="New chat" class-name="!text-primary" @click="handleNewChat">New</BaseButton>
-          </div>
-          <!-- A ready chat shows nothing (assistive technology still hears "Ready"); the state leads the title only while the chat is doing something. -->
-          <span v-if="status.state === 'neutral'" data-test="chat-status" class="sr-only" role="status">{{ status.label }}</span>
-          <StatusTag v-else data-test="chat-status" :state="status.state" :label="status.label" class="flex-none" />
-          <h2 v-if="!isFreshConversation && !compact" class="m-0 min-w-0 truncate font-mono text-[length:var(--text-small)] font-medium text-primary">{{ conversationTitle }}</h2>
-          <!-- A small screen: the bar names the chat and its workspace, as the top strip would. -->
-          <div v-if="compact" data-test="chat-bar-title" class="flex min-w-0 flex-col leading-tight">
-            <h2 class="m-0 min-w-0 truncate text-[length:var(--text-body)] font-semibold text-primary">{{ isFreshConversation ? NEW_CHAT_TITLE : conversationTitle }}</h2>
-            <span class="truncate font-mono text-[length:var(--text-micro)] text-faint">{{ workspaceId }}</span>
+            <ChatSessionList class="min-h-0 flex-1" :sessions="sessions" :current-session-id="currentSessionId" :workspace-id="workspaceId" v-on="listEvents" />
           </div>
         </div>
-        <div class="flex flex-none items-center gap-1">
-          <!-- On a small screen what the next message runs with sits in the bar: the composer is one row there. -->
-          <RunSettings
-            v-if="compact && shownProfile"
-            v-model:profile="profileChoice"
-            v-model:model="model"
-            v-model:helpers="helpersOn"
-            v-model:scene="sceneOn"
-            :helpers-shown="helpersShown"
-            :helpers-available="helpersStatus.available"
-            :helpers-model="helpersStatus.model"
-            :helpers-problem="helpersStatus.problem"
-            :profile-options="profileChoices"
-            :model-options="modelOptions"
-            :profile-name="shownProfile.name"
-            :profile-summary="shownProfile.summary"
-            :disabled="loading"
-            :sheet="true"
-          />
-          <!-- Only the ask panel closes: on the Assistant page the workspace tabs above already lead elsewhere, so a close button there was a second door to Files. -->
-          <BaseButton v-if="variant === 'panel'" variant="ghost" size="sm" icon="close" icon-only label="Close the assistant" @click="emit('close')" />
+      </Transition>
+      <Transition name="fade">
+        <div v-if="drawerOpen" class="mobile-backdrop" @click="drawerOpen = false" />
+      </Transition>
+    </template>
+
+    <div class="chat-area" :class="{ 'is-home': homeShown && !compact }">
+      <!-- A wide screen names the chat in the app's header strip, so the page is one bar high. -->
+      <Teleport :to="headerPlace" :disabled="!inSidebar || !headerPlace">
+        <div class="chat-header" :class="{ 'chat-header--strip': inSidebar }">
+          <span v-if="!inSidebar" class="relative flex-none">
+            <BaseButton variant="ghost" size="lg" icon="menu" icon-only :label="waiting ? 'Show conversations, something is new' : 'Show conversations'" aria-haspopup="dialog" :aria-expanded="drawerOpen" @click="drawerOpen = true" />
+            <span v-if="waiting" class="badge-dot" data-test="menu-dot" aria-hidden="true" />
+          </span>
+          <div class="chat-title" data-test="chat-bar-title">
+            <h2 v-if="!isFreshConversation || !inSidebar" class="m-0 min-w-0 max-w-full truncate font-sans text-[length:var(--text-body)] font-medium text-primary">{{ isFreshConversation ? NEW_CHAT_TITLE : conversationTitle }}</h2>
+            <!-- A ready chat shows nothing (assistive technology still hears "Ready"); the state shows only while the chat is doing something. -->
+            <span data-test="chat-status" role="status" :class="status.state === 'neutral' ? 'sr-only' : 'chat-status'">
+              <span aria-hidden="true" class="h-1.5 w-1.5 flex-none rounded-full" :class="STATUS_DOT[status.state]"></span><span class="truncate">{{ status.label }}</span>
+            </span>
+          </div>
+          <span v-if="!inSidebar" class="flex flex-none items-center">
+            <BaseButton v-if="!isFreshConversation" data-test="header-new" variant="ghost" size="lg" icon="edit" icon-only label="New chat" @click="handleNewChat" />
+            <span v-else-if="variant !== 'panel'" class="w-9 max-sm:w-11" aria-hidden="true"></span>
+            <!-- Only the ask panel closes: the Assistant page is left through the menu. -->
+            <BaseButton v-if="variant === 'panel'" variant="ghost" size="lg" icon="close" icon-only label="Close the assistant" @click="emit('close')" />
+          </span>
         </div>
-      </header>
+      </Teleport>
 
       <div v-if="pendingDecision" class="guardrail-banner-wrapper">
         <GuardrailBanner :decision="pendingDecision" :submit="submitDecision" />
@@ -673,27 +634,27 @@ const handleDeleteGroup = async (ids: string[]) => {
         </template>
       </ChatMessages>
 
-      <div v-if="draftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="draft-cards">
+      <div v-if="draftCards.length" class="setup-cards chat-column flex flex-col gap-2 pb-2" data-test="draft-cards">
         <DraftCard v-for="card in draftCards" :key="card.key" :card="card" @dismiss="dismissDraft(card.key)" @saved="markDraftSaved(card.key)" />
       </div>
 
-      <div v-if="panelDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="panel-draft-cards">
+      <div v-if="panelDraftCards.length" class="setup-cards chat-column flex flex-col gap-2 pb-2" data-test="panel-draft-cards">
         <PanelDraftCard v-for="card in panelDraftCards" :key="card.key" :card="card" @dismiss="dismissPanelDraft(card.key)" @added="markPanelDraftAdded(card.key)" />
       </div>
 
-      <div v-if="watchDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="watch-draft-cards">
+      <div v-if="watchDraftCards.length" class="setup-cards chat-column flex flex-col gap-2 pb-2" data-test="watch-draft-cards">
         <WatchDraftCard v-for="card in watchDraftCards" :key="card.key" :card="card" @dismiss="dismissWatchDraft(card.key)" @started="markWatchDraftStarted(card.key)" />
       </div>
 
-      <div v-if="boardDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="board-draft-cards">
+      <div v-if="boardDraftCards.length" class="setup-cards chat-column flex flex-col gap-2 pb-2" data-test="board-draft-cards">
         <BoardDraftCard v-for="card in boardDraftCards" :key="card.key" :card="card" @dismiss="dismissBoardDraft(card.key)" @added="markBoardDraftAdded(card.key)" />
       </div>
 
-      <div v-if="sourceDraftCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="source-draft-cards">
+      <div v-if="sourceDraftCards.length" class="setup-cards chat-column flex flex-col gap-2 pb-2" data-test="source-draft-cards">
         <SourceDraftCard v-for="card in sourceDraftCards" :key="card.key" :card="card" @dismiss="dismissSourceDraft(card.key)" />
       </div>
 
-      <div v-if="setupCards.length" class="setup-cards flex flex-col gap-2 px-3 pb-1 sm:px-4" data-test="setup-cards">
+      <div v-if="setupCards.length" class="setup-cards chat-column flex flex-col gap-2 pb-2" data-test="setup-cards">
         <component
           :is="card.kind === 'folder' ? FolderSetupCard : SetupCard"
           v-for="card in setupCards"
@@ -704,15 +665,16 @@ const handleDeleteGroup = async (ids: string[]) => {
         />
       </div>
 
-      <p v-if="suggestedJob" class="m-0 flex items-center gap-2 px-3 py-1 text-[length:var(--text-small)] text-secondary" data-test="job-suggestion">
+      <p v-if="suggestedJob" class="chat-column m-0 flex items-center gap-2 py-1 text-[length:var(--text-small)] text-secondary" data-test="job-suggestion">
         <span>Building something? Starting with /{{ suggestedJob }} gives the assistant the building tools in full and leaves more room.</span>
         <button type="button" class="ml-auto underline" data-test="job-suggestion-use" @click="useSuggestedJob">Use /{{ suggestedJob }}</button>
       </p>
-      <p v-if="activeJob" class="job-mode m-0 flex items-center gap-2 px-3 py-1 text-[length:var(--text-small)] text-secondary" data-test="job-mode" role="status">
+      <p v-if="activeJob" class="job-mode chat-column m-0 flex items-center gap-2 py-1 text-[length:var(--text-small)] text-secondary" data-test="job-mode" role="status">
         <span class="font-medium text-primary">{{ JOB_LABELS[activeJob] ?? activeJob }} mode</span>
         <span>The assistant sees the building tools in full.</span>
         <button type="button" class="ml-auto underline" data-test="job-mode-exit" @click="activeJob = null">Exit</button>
       </p>
+      <div class="chat-column chat-composer">
       <ChatInput
         ref="chatInputRef"
         :compact="isMobile"
@@ -731,32 +693,41 @@ const handleDeleteGroup = async (ids: string[]) => {
         @review="startReview()"
         @automate="startAutomation()"
         @goal="startGoal()"
+        :settings-label="settingsLabel"
         @capabilities="openCapabilities"
+        @settings="settingsOpen = true"
         @update:input-message="inputMessage = $event"
       >
         <template #tools>
           <RunSettings
-            v-if="shownProfile && !compact"
+            v-if="shownProfile && !isMobile"
             v-model:profile="profileChoice"
             v-model:model="model"
             v-model:helpers="helpersOn"
             v-model:scene="sceneOn"
-            :helpers-shown="helpersShown"
-            :helpers-available="helpersStatus.available"
-            :helpers-model="helpersStatus.model"
-            :helpers-problem="helpersStatus.problem"
-            :profile-options="profileChoices"
-            :model-options="modelOptions"
-            :profile-name="shownProfile.name"
-            :profile-summary="shownProfile.summary"
-            :disabled="loading"
-            :sheet="isMobile"
+            v-bind="runSettings"
+            :model-name="pickedModel"
+            align="right"
           />
         </template>
       </ChatInput>
+      <!-- A phone's choices open from the + menu, as a sheet. -->
+      <RunSettings
+        v-if="shownProfile && isMobile"
+        v-model:open="settingsOpen"
+        v-model:profile="profileChoice"
+        v-model:model="model"
+        v-model:helpers="helpersOn"
+        v-model:scene="sceneOn"
+        v-bind="runSettings"
+        bare
+        sheet
+      />
+      </div>
+      <HomeIdeas v-if="homeShown && !compact" class="chat-column" :panel="capabilityPanel" :compact="false" @open="openCapabilities" @use="useCapability" />
     </div>
 
-    <CapabilitySheet @use="useCapability" :open="capabilitiesOpen" :panel="capabilityPanel" :loading="capabilityLoading" :error="capabilityError" :compact="compact" :workspace-id="workspaceId" @close="capabilitiesOpen = false" />
+    <CapabilitySheet @use="useCapability" :open="capabilitiesOpen" :panel="capabilityPanel" :loading="capabilityLoading" :error="capabilityError" :compact="isMobile" :workspace-id="workspaceId" @close="capabilitiesOpen = false" />
 
     <MemoryReviewDialog
       :open="reviewOpen"
@@ -792,16 +763,6 @@ const handleDeleteGroup = async (ids: string[]) => {
   @apply h-full flex overflow-hidden relative;
 }
 
-/* ── Desktop sidebar ── */
-.chat-sidebar {
-  @apply shrink-0 transition-[width] duration-200 ease-out overflow-hidden;
-  width: 0;
-}
-
-.chat-sidebar--open {
-  width: 260px;
-}
-
 /* ── Mobile drawer + backdrop ── */
 .mobile-backdrop {
   @apply absolute inset-0 bg-scrim/50 z-30;
@@ -809,7 +770,7 @@ const handleDeleteGroup = async (ids: string[]) => {
 
 /* The list slides over the chat box (a phone's, or the ask panel's), never over the top strip or the tab bar. */
 .mobile-drawer {
-  @apply absolute left-0 top-0 bottom-0 w-[85%] max-w-[320px] z-40;
+  @apply absolute left-0 top-0 bottom-0 w-[86%] max-w-[340px] z-40;
 }
 
 /* ── Drawer transitions ── */
@@ -840,22 +801,51 @@ const handleDeleteGroup = async (ids: string[]) => {
 
 /* ── Chat area ── */
 .chat-area {
+  /* One reading column for the conversation, its cards and the message box (46rem), centred; at least 1rem on each side. */
+  --chat-gutter: max(1rem, calc((100% - 46rem) / 2));
   @apply flex-1 flex flex-col bg-canvas relative min-w-0;
 }
+.chat-column {
+  padding-inline: var(--chat-gutter);
+}
+.chat-composer {
+  @apply flex-none;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+}
+
+/* A new chat on a roomy screen: the heading, the message box and the examples sit together in the middle. */
+.chat-area.is-home { @apply justify-center gap-3 pb-[8vh]; }
+.chat-area.is-home :deep(.message-container) { @apply flex-none overflow-visible py-0; }
+.chat-area.is-home .chat-composer { @apply pb-1; }
+/* The chat's own bar (a tablet) stays at the top, not in the middle with them. */
+.chat-area.is-home > .chat-header { @apply absolute inset-x-0 top-0; }
 
 .chat-header {
-  @apply flex min-h-11 items-center justify-between gap-2 bg-canvas px-3 py-1.5 z-10;
+  @apply flex h-14 flex-none items-center justify-between gap-2 bg-canvas px-1.5 z-10;
+}
+/* In the app's header strip: the strip is the bar. */
+.chat-header--strip {
+  @apply h-full bg-transparent px-0;
+}
+.chat-title {
+  @apply flex min-w-0 flex-1 flex-col items-center justify-center text-center leading-tight;
+}
+.chat-header--strip .chat-title {
+  @apply flex-row justify-start gap-3 text-left;
+}
+.chat-status {
+  @apply flex min-w-0 max-w-full items-center gap-1.5 text-[length:var(--text-small)] text-muted;
 }
 
-.header-cap {
-  @apply inline-flex flex-none items-center rounded-[var(--radius-md)] bg-surface-raised p-0.5;
+:deep(.new-chat), .new-chat {
+  @apply w-full !justify-start gap-2.5 px-2.5 font-sans text-[length:var(--text-body)] !text-primary;
 }
-.cap-sep {
-  @apply h-4 w-px flex-none bg-border-strong;
+:deep(.new-chat--rail), .new-chat--rail {
+  @apply !justify-center px-0;
 }
 
 .badge-dot {
-  @apply absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-state-error;
+  @apply absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-brand;
 }
 
 .guardrail-banner-wrapper {

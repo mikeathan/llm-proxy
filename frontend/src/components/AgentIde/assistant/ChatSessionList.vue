@@ -1,31 +1,25 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import type { SessionBrief } from '../../../types/assistant'
-import { formatAbsoluteTime, formatRelativeTime } from '../../../utils/format/time'
+import { formatAbsoluteTime } from '../../../utils/format/time'
 import { buildSessionSections } from '../../../utils/assistant/sessionSections'
 import { sourceIcon } from '../../../utils/assistant/source'
 import { usePinnedSessions } from '../../../composables/assistant/usePinnedSessions'
 import BaseButton from '../../common/buttons/BaseButton.vue'
-import MicroLabel from '../../common/display/MicroLabel.vue'
-import StatusTag from '../../common/display/StatusTag.vue'
+import OverflowMenu from '../../common/buttons/OverflowMenu.vue'
+import type { OverflowMenuItem } from '../../../types/ui'
 import { isBuilding } from '../../../utils/assistant/buildingSessions'
 import SearchInput from '../../common/forms/SearchInput.vue'
 import Icon from '../../icons/Icon.vue'
-import WorkspaceSwitcher from '../../layout/WorkspaceSwitcher.vue'
 
-// The workspace's conversations (plan D14): searchable by title, pinnable
-// (kept per workspace in this browser), grouped Pinned · Today · Yesterday ·
-// This week · Older, with webhook conversations in their own folder. Row
-// actions are named after their conversation and show on hover or keyboard
-// focus (always on touch-sized screens). Deleting is confirmed by the chat. The
-// header hides the list; New chat is the footer row.
+// The workspace's chats (plan D14, ADR-0168): plain titles, grouped Pinned · Today · Yesterday · This week · Older, with webhook conversations in their own
+// folder. A row says in a word when it runs, builds or failed; its actions sit in one ⋯ menu, shown on hover, on keyboard focus, on the open chat and
+// always on a touch screen. Search opens from its icon. Pins are kept per workspace in this browser. Deleting is confirmed by the chat. It draws no frame of
+// its own: the sidebar, the phone's menu and the ask panel's drawer each hold it.
 const props = defineProps<{
   sessions: SessionBrief[]
   currentSessionId: string | null
   workspaceId: string
-  isMobile?: boolean
-  /** The phone's Assistant page has no top strip: the list carries the workspace switcher. */
-  showWorkspace?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -33,10 +27,8 @@ const emit = defineEmits<{
   (e: 'delete', sessionId: string): void
   (e: 'rename', sessionId: string, title: string): void
   (e: 'cancel', sessionId: string): void
-  (e: 'new-chat'): void
   (e: 'clear-all'): void
   (e: 'delete-group', ids: string[]): void
-  (e: 'close'): void
 }>()
 
 const UNTITLED = 'Empty conversation'
@@ -74,54 +66,74 @@ const cancelRename = () => {
   renaming.value = null
 }
 
-// On a touch screen a row shows one ⋯ button; its actions open in a line under the title (three icons on every row
-// made the list read as a toolbar). With a pointer they show on hover or focus.
-const actionsOpen = ref<string | null>(null)
-const toggleActions = (id: string) => { actionsOpen.value = actionsOpen.value === id ? null : id }
-function rowAction(action: () => void) {
-  actionsOpen.value = null
-  action()
+const PIN = 'pin'
+const STOP = 'stop'
+const RENAME = 'rename'
+const DELETE = 'delete'
+const rowMenu = (session: SessionBrief): OverflowMenuItem[] => [
+  { id: PIN, label: pinned.value.has(session.id) ? 'Unpin' : 'Pin', dataTest: 'session-pin' },
+  { id: RENAME, label: 'Rename', dataTest: 'session-rename' },
+  ...(session.running ? [{ id: STOP, label: 'Stop the run', dataTest: 'session-stop' }] : []),
+  { id: DELETE, label: 'Delete…', danger: true, separated: true, dataTest: 'session-delete' },
+]
+function rowAction(id: string, session: SessionBrief) {
+  if (id === PIN) togglePin(session.id)
+  else if (id === RENAME) void startRename(session)
+  else if (id === STOP) emit('cancel', session.id)
+  else emit('delete', session.id)
+}
+const LIST_MENU: OverflowMenuItem[] = [{ id: 'clear-all', label: 'Delete all chats…', danger: true, dataTest: 'sessions-clear' }]
+
+// One word beside the title, only when there is something to say.
+const stateOf = (s: SessionBrief) => {
+  if (s.running) return { word: 'Running', dot: 'bg-state-live' }
+  if (isBuilding(s.id)) return { word: 'Building', dot: 'bg-state-live' }
+  return s.failed ? { word: 'Failed', dot: 'bg-state-error' } : null
+}
+
+const searching = ref(false)
+const searchBox = ref<HTMLElement | null>(null)
+async function toggleSearch() {
+  searching.value = !searching.value
+  query.value = ''
+  if (!searching.value) return
+  await nextTick()
+  searchBox.value?.querySelector('input')?.focus()
 }
 </script>
 
 <template>
-  <div class="flex h-full w-full flex-col overflow-hidden bg-surface-raised">
-    <div class="flex flex-none items-center justify-between gap-2 px-3 py-2">
-      <!-- A phone's Assistant page has no top strip, so the workspace is chosen here. -->
-      <WorkspaceSwitcher v-if="showWorkspace" :mobile="true" />
-      <MicroLabel v-else>Conversations</MicroLabel>
-      <span class="flex items-center gap-1">
-        <BaseButton v-if="sessions.length" variant="ghost" size="sm" icon="trash" icon-only label="Delete all conversations" @click="emit('clear-all')" />
-        <BaseButton variant="ghost" size="sm" icon="chevron-left" icon-only label="Hide conversations" @click="emit('close')" />
+  <div class="flex h-full w-full flex-col">
+    <div class="flex h-10 flex-none items-center justify-between pl-4 pr-2 max-sm:h-12">
+      <h2 class="m-0 text-[length:var(--text-small)] font-medium text-muted">Chats</h2>
+      <span v-if="sessions.length" class="flex items-center">
+        <BaseButton variant="ghost" icon="search" icon-only :label="searching ? 'Close search' : 'Search chats'" :aria-expanded="searching" data-test="sessions-search" @click="toggleSearch" />
+        <OverflowMenu label="Chat list actions" :items="LIST_MENU" data-test="sessions-menu" floating width="sm:w-[220px]" @select="emit('clear-all')" />
       </span>
     </div>
 
-    <p v-if="!sessions.length" class="m-0 px-3 py-6 text-center text-[length:var(--text-small)] text-muted">
-      No conversations yet. Ask the assistant something to start one.
-    </p>
+    <p v-if="!sessions.length" class="m-0 px-4 py-2 text-[length:var(--text-small)] text-muted">No chats yet. Ask something to start one.</p>
 
     <template v-else>
-      <div class="flex-none px-3 py-2">
-        <SearchInput v-model="query" label="Search conversations" />
+      <div v-if="searching" ref="searchBox" class="flex-none px-3 pb-2" @keydown.escape.stop="toggleSearch">
+        <SearchInput v-model="query" label="Search chats" />
       </div>
-      <p v-if="!sections.length" class="m-0 px-3 py-4 text-center text-[length:var(--text-small)] text-muted">
-        No conversation matches “{{ query.trim() }}”.
-      </p>
+      <p v-if="!sections.length" role="status" class="m-0 px-4 py-2 text-[length:var(--text-small)] text-muted">No chat matches “{{ query.trim() }}”.</p>
 
-      <div class="min-h-0 flex-1 overflow-y-auto pb-2">
-        <section v-for="section in sections" :key="section.key" :aria-label="section.label">
-          <div data-test="session-group" class="flex items-center gap-1 px-3 pb-1 pt-3">
+      <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <section v-for="section in sections" :key="section.key" :aria-label="section.label" class="pb-2">
+          <div data-test="session-group" class="flex min-h-7 items-center gap-1 px-2 text-[length:var(--text-small)] text-faint">
             <button
               v-if="section.kind === 'source'"
               type="button"
               :aria-expanded="!collapsed.has(section.key)"
-              class="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--radius-sm)] text-left focus-visible:outline-none focus-visible:ring-2"
+              class="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--radius-sm)] text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 max-sm:min-h-11"
               @click="toggleSection(section.key)"
             >
+              <span>{{ section.label }}</span>
               <Icon :name="collapsed.has(section.key) ? 'chevron-right' : 'chevron-down'" size="xs" />
-              <MicroLabel>{{ section.label }}</MicroLabel>
             </button>
-            <MicroLabel v-else class="flex-1">{{ section.label }}</MicroLabel>
+            <h3 v-else class="m-0 flex-1 font-normal">{{ section.label }}</h3>
             <BaseButton
               v-if="section.kind === 'source'"
               variant="ghost"
@@ -137,11 +149,7 @@ function rowAction(action: () => void) {
             <li
               v-for="session in section.sessions"
               :key="session.id"
-              :class="[
-                'session-row group relative flex min-w-0 items-center gap-1 border-l-2 px-2 py-1.5',
-                isMobile ? 'flex-wrap' : 'flex-nowrap',
-                currentSessionId === session.id ? 'border-accent-brand bg-surface-active' : 'border-transparent hover:bg-surface-hover',
-              ]"
+              :class="['session-row group relative flex min-h-9 min-w-0 items-center rounded-[var(--radius-md)] max-sm:min-h-11', currentSessionId === session.id ? 'is-current bg-surface-active' : 'hover:bg-surface-hover']"
             >
               <input
                 v-if="renaming === session.id"
@@ -150,76 +158,38 @@ function rowAction(action: () => void) {
                 aria-label="Conversation title"
                 class="form-control flex-1"
                 @keydown.enter="confirmRename"
-                @keydown.escape="cancelRename"
+                @keydown.escape.stop="cancelRename"
                 @blur="confirmRename"
               />
-              <button
-                v-else
-                type="button"
-                :aria-current="currentSessionId === session.id ? 'true' : undefined"
-                class="flex min-w-0 flex-1 flex-col gap-0.5 rounded-[var(--radius-sm)] px-1 py-0.5 text-left focus-visible:outline-none focus-visible:ring-2"
-                @click="emit('load', session.id)"
-              >
-                <span class="flex min-w-0 items-center gap-1.5">
+              <template v-else>
+                <button
+                  type="button"
+                  :aria-current="currentSessionId === session.id ? 'true' : undefined"
+                  :title="session.updated_at ? `${titleOf(session)}\n${formatAbsoluteTime(session.updated_at)}` : titleOf(session)"
+                  class="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-[var(--radius-md)] px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                  @click="emit('load', session.id)"
+                >
                   <Icon v-if="sourceIcon(session.source)" :name="sourceIcon(session.source)!" size="xs" class-name="flex-none text-muted" />
-                  <span class="truncate text-[length:var(--text-small)] text-primary">{{ titleOf(session) }}</span>
-                </span>
-                <span class="flex min-w-0 flex-nowrap items-center gap-2 whitespace-nowrap">
-                  <StatusTag v-if="session.running" state="running" label="Running" />
-                  <StatusTag v-else-if="isBuilding(session.id)" state="running" label="Building" />
-                  <StatusTag v-else-if="session.failed" state="error" label="Failed" />
-                  <time
-                    v-if="session.updated_at"
-                    :datetime="session.updated_at"
-                    :title="formatAbsoluteTime(session.updated_at)"
-                    class="min-w-0 truncate font-mono text-[length:var(--text-micro)] tabular-nums text-faint"
-                  >{{ formatRelativeTime(session.updated_at) }}</time>
-                </span>
-              </button>
-
-              <BaseButton
-                v-if="isMobile && renaming !== session.id"
-                data-test="session-more"
-                variant="ghost"
-                size="sm"
-                icon="more"
-                icon-only
-                :label="`Actions for ${titleOf(session)}`"
-                :aria-expanded="actionsOpen === session.id"
-                class-name="[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-                @click="toggleActions(session.id)"
-              />
-              <span v-if="isMobile && actionsOpen === session.id" data-test="session-actions" class="flex w-full flex-wrap gap-1 pb-1 pl-1">
-                <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="rowAction(() => togglePin(session.id))">{{ pinned.has(session.id) ? 'Unpin' : 'Pin' }}</BaseButton>
-                <BaseButton v-if="session.running" variant="ghost" size="sm" class-name="min-h-11" @click="rowAction(() => emit('cancel', session.id))">Stop</BaseButton>
-                <BaseButton variant="ghost" size="sm" class-name="min-h-11" @click="rowAction(() => startRename(session))">Rename</BaseButton>
-                <BaseButton variant="ghost" size="sm" class-name="min-h-11 !text-state-error" @click="rowAction(() => emit('delete', session.id))">Delete…</BaseButton>
-              </span>
-              <span
-                v-if="!isMobile && renaming !== session.id"
-                class="session-actions absolute right-1 top-1/2 hidden -translate-y-1/2 items-center rounded-[var(--radius-sm)] bg-surface-hover group-hover:flex group-focus-within:flex"
-              >
-                <BaseButton
-                  variant="ghost"
-                  size="sm"
-                  :icon="pinned.has(session.id) ? 'arrow-down' : 'arrow-up'"
-                  icon-only
-                  :label="`${pinned.has(session.id) ? 'Unpin' : 'Pin'} ${titleOf(session)}`"
-                  @click="togglePin(session.id)"
-                />
-                <BaseButton v-if="session.running" variant="ghost" size="sm" icon="stop" icon-only :label="`Stop ${titleOf(session)}`" @click="emit('cancel', session.id)" />
-                <BaseButton variant="ghost" size="sm" icon="edit" icon-only :label="`Rename ${titleOf(session)}`" @click="startRename(session)" />
-                <BaseButton variant="ghost" size="sm" icon="trash" icon-only :label="`Delete ${titleOf(session)}`" @click="emit('delete', session.id)" />
-              </span>
+                  <span :class="['min-w-0 flex-1 truncate text-[length:var(--text-body)]', currentSessionId === session.id ? 'text-primary' : 'text-secondary']">{{ titleOf(session) }}</span>
+                  <span v-if="stateOf(session)" class="flex flex-none items-center gap-1.5 text-[length:var(--text-small)] text-muted">
+                    <span aria-hidden="true" :class="['h-1.5 w-1.5 rounded-full', stateOf(session)!.dot]"></span>{{ stateOf(session)!.word }}
+                  </span>
+                </button>
+                <OverflowMenu class="session-menu" floating :label="`Actions for ${titleOf(session)}`" :items="rowMenu(session)" data-test="session-more" width="sm:w-[200px]" @select="rowAction($event, session)" />
+              </template>
             </li>
           </ul>
         </section>
       </div>
     </template>
-
-    <!-- New sits in its own footer row: findable, and apart from the actions that delete. -->
-    <div class="flex-none p-2">
-      <BaseButton data-test="session-new" variant="ghost" icon="plus" class-name="w-full !justify-start [@media(pointer:coarse)]:h-11" @click="emit('new-chat')">New chat</BaseButton>
-    </div>
   </div>
 </template>
+
+<style scoped>
+/* With a pointer the ⋯ takes no room until the row is hovered, holds focus, is the open chat or has its menu open. */
+@media (hover: hover) {
+  .session-menu { @apply absolute right-1 opacity-0; }
+  .session-row:hover .session-menu, .session-row:focus-within .session-menu, .session-menu:has([aria-expanded='true']) { @apply relative right-0 opacity-100; }
+  .session-row.is-current .session-menu { @apply relative right-0 opacity-100; }
+}
+</style>

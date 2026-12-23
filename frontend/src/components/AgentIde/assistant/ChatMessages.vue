@@ -161,10 +161,10 @@ defineExpose({
 </script>
 
 <template>
-   <div class="message-container" ref="container" @scroll="onContainerScroll">
+   <div :class="['message-container', { 'message-container--chat': !isAutomation }]" ref="container" @scroll="onContainerScroll">
     <slot name="run-header" :phase="phase" :is-automation="isAutomation" />
 
-    <!-- Empty state: on a roomy screen what the assistant can do here, by area; on a phone one button that opens the same list. -->
+    <!-- Empty state: the heading and what is worth a look; a narrow chat has the examples here too. -->
     <AssistantHome v-if="messages.length === 0 && !loading && !isAutomation" :panel="panel ?? null" :compact="!!compact" @open="emit('openCapabilities')" @use="(...a) => emit('useCapability', ...a)" />
 
     <!-- One reading column per turn: long answers read as a document, not a
@@ -222,7 +222,9 @@ defineExpose({
 
 <style scoped>
 .message-container { @apply relative flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 flex flex-col gap-5; }
-/* The chat uses the width of the page, as every other page does (owner, 2026-11-26). */
+/* The chat reads as one centred column, shared with the cards and the message box (--chat-gutter, set by AssistantChat); the scroll bar stays at the page's
+   edge (owner, 2026-12-23, ADR-0168; it replaces the full width of 2026-11-26). An automation run keeps the full width. */
+.message-container--chat { padding-inline: var(--chat-gutter, 1rem); scrollbar-gutter: stable both-edges; }
 .turn-group { @apply flex w-full flex-col gap-6; }
 .turn-group--wide { @apply w-full; }
 :deep(.scroll-to-bottom) { @apply sticky bottom-0 ml-auto z-10 bg-surface; }

@@ -17,6 +17,12 @@ function mountInput(inputMessage = '', compact = false, canReview = true) {
   return w
 }
 
+// Everything but writing and sending is behind the + button: open it, then find the item.
+async function more(w: VueWrapper, item: string) {
+  if (!w.find(`[data-test="more-${item}"]`).exists()) await w.get('[data-test="composer-more"] button').trigger('click')
+  return w.get(`[data-test="more-${item}"]`)
+}
+
 // happy-dom does no layout: give the textarea the content height a browser would.
 function fakeContentHeight(w: VueWrapper, px: number) {
   Object.defineProperty(w.get('textarea').element, 'scrollHeight', { configurable: true, get: () => px })
@@ -36,7 +42,7 @@ describe('ChatInput 3D scene switch', () => {
 })
 
 describe('ChatInput tools slot', () => {
-  it('shows what the owner puts in the tools group, beside Commands and Memory', () => {
+  it('shows what the owner puts in it in the row with send', () => {
     const w = mount(ChatInput, {
       props: { loading: false, inputMessage: '' },
       slots: { tools: '<button data-test="extra-tool">Settings</button>' },
@@ -46,35 +52,30 @@ describe('ChatInput tools slot', () => {
     mounted.push(w)
     const row = w.get('[data-test="composer-actions"]')
     expect(row.find('[data-test="extra-tool"]').exists()).toBe(true)
-    expect(row.text()).toContain('Commands')
+    expect(row.find('button[aria-label="Send"]').exists()).toBe(true)
   })
 })
 
 describe('ChatInput capabilities', () => {
-  it('asks for the capability list from the tools row on a roomy screen', async () => {
-    const w = mountInput('', false)
-    await w.get('[data-test="tools-capabilities"]').trigger('click')
-    expect(w.emitted('capabilities')).toHaveLength(1)
-  })
-
-  it('asks for it from the + menu on a phone, and the menu closes', async () => {
-    const w = mountInput('', true)
-    expect(w.find('[data-test="tools-capabilities"]').exists()).toBe(false)
-    await w.get('[data-test="composer-more"] button').trigger('click')
-    await w.get('[data-test="more-capabilities"]').trigger('click')
+  it.each([[false], [true]])('asks for the list from the + menu, and the menu closes (compact: %s)', async (compact) => {
+    const w = mountInput('', compact)
+    await (await more(w, 'capabilities')).trigger('click')
     expect(w.emitted('capabilities')).toHaveLength(1)
     expect(w.find('[data-test="more-capabilities"]').exists()).toBe(false)
   })
 
-  it('leaves room in the box for every button on its right edge', async () => {
+  it('names what the message runs with in the phone menu, and opens it from there', async () => {
     const w = mountInput('', true)
-    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count')).toBe('1')
-    await w.setProps({ loading: true })
-    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count'), 'stop alone while the box is empty').toBe('1')
-    await w.setProps({ inputMessage: 'next' })
-    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count'), 'queue beside stop once something is written').toBe('2')
-    await w.setProps({ inputMessage: LONG_DRAFT })
-    expect((w.get('.input-area').element as HTMLElement).style.getPropertyValue('--btn-count')).toBe('3')
+    await w.setProps({ settingsLabel: 'General · Qwen' })
+    const item = await more(w, 'settings')
+    expect(item.text()).toContain('General · Qwen')
+    await item.trigger('click')
+    expect(w.emitted('settings')).toHaveLength(1)
+    // A roomy screen shows the control itself in the box.
+    const roomy = mountInput('', false)
+    await roomy.setProps({ settingsLabel: 'General · Qwen' })
+    await more(roomy, 'capabilities')
+    expect(roomy.find('[data-test="more-settings"]').exists()).toBe(false)
   })
 })
 
@@ -103,33 +104,8 @@ describe('ChatInput', () => {
     expect((w.get('textarea').element as HTMLTextAreaElement).style.height).toBe('120px')
   })
 
-  it('starts three lines tall, so a message has room to be written', () => {
-    expect(mountInput().get('textarea').attributes('rows')).toBe('3')
-  })
-
-  it('starts one line tall on a phone, leaving the room to the stream', () => {
-    expect(mountInput('', true).get('textarea').attributes('rows')).toBe('1')
-  })
-
-  it('drops the tools row on a phone while a run streams, and keeps send/stop', () => {
-    const w = mount(ChatInput, {
-      props: { loading: true, inputMessage: '', compact: true },
-      global: { stubs: { Icon: true, teleport: true } },
-      attachTo: document.body,
-    })
-    mounted.push(w)
-    expect(w.find('[data-test="composer-tools"]').exists()).toBe(false)
-    expect(w.find('[aria-label="Stop the run"]').exists()).toBe(true)
-  })
-
-  it('keeps the tools row on a roomy screen while a run streams', () => {
-    const w = mount(ChatInput, {
-      props: { loading: true, inputMessage: '', compact: false },
-      global: { stubs: { Icon: true, teleport: true } },
-      attachTo: document.body,
-    })
-    mounted.push(w)
-    expect(w.find('[data-test="composer-tools"]').exists()).toBe(true)
+  it.each([[false], [true]])('starts one line tall and grows with its text (compact: %s)', (compact) => {
+    expect(mountInput('', compact).get('textarea').attributes('rows')).toBe('1')
   })
 
   it('keeps a short message compact, without a size note or an expand control', () => {
@@ -176,12 +152,12 @@ describe('ChatInput', () => {
 
     it('draws send round and small, and answers a touch over a 44px area', () => {
       const w = mountInput('hi', true)
-      expect(w.get('button[aria-label="Send"]').classes()).toContain('composer-circle')
+      expect(w.get('button[aria-label="Send"]').classes()).toContain('composer-round')
     })
 
     it('uses the short placeholders', async () => {
       const w = mountInput('', true)
-      expect(w.get('textarea').attributes('placeholder')).toBe('Message')
+      expect(w.get('textarea').attributes('placeholder')).toBe('Ask anything')
       await w.setProps({ loading: true })
       expect(w.get('textarea').attributes('placeholder')).toBe('Queue a message')
     })
@@ -212,34 +188,31 @@ describe('ChatInput', () => {
 })
 
 describe('ChatInput toolbar', () => {
-  const tool = (w: VueWrapper, name: RegExp) => w.findAll('button').find((b) => name.test(b.text()) || name.test(b.attributes('aria-label') ?? ''))!
-
-  it('starts a command from a button, for anyone who does not know to type "/"', async () => {
+  it('starts a command from the menu, for anyone who does not know to type "/"', async () => {
     const w = mountInput('')
-    await tool(w, /commands/i).trigger('click')
+    await (await more(w, 'command')).trigger('click')
     const fills = w.emitted('update:inputMessage')!
     expect(fills[fills.length - 1]).toEqual(['/'])
   })
 
-  it('offers commands on an empty message or one already starting with "/", not in the middle of prose', () => {
-    expect(tool(mountInput(''), /commands/i).attributes('disabled')).toBeUndefined()
-    expect(tool(mountInput('/rem'), /commands/i).attributes('disabled')).toBeUndefined()
-    expect(tool(mountInput('what is on'), /commands/i).attributes('disabled')).toBeDefined()
+  it('offers commands on an empty message or one already starting with "/", not in the middle of prose', async () => {
+    expect((await more(mountInput(''), 'command')).attributes('disabled')).toBeUndefined()
+    expect((await more(mountInput('/rem'), 'command')).attributes('disabled')).toBeUndefined()
+    expect((await more(mountInput('what is on'), 'command')).attributes('disabled')).toBeDefined()
   })
 
-  it('reviews the conversation for memories from the box, when there is one to review', async () => {
+  it('reviews the conversation for memories, when there is one to review', async () => {
     const w = mountInput('', false, true)
-    await tool(w, /^memory$/i).trigger('click')
+    await (await more(w, 'memory')).trigger('click')
     expect(w.emitted('review')).toHaveLength(1)
-    expect(tool(mountInput('', false, false), /^memory$/i).attributes('disabled')).toBeDefined()
+    expect((await more(mountInput('', false, false), 'memory')).attributes('disabled')).toBeDefined()
   })
 
-  it('lines the tools and the send button up in one action row under a full-width box', () => {
-    const w = mountInput('hi')
-    const row = w.get('[data-test="composer-actions"]')
-    expect(row.find('button[aria-label="Commands"]').exists()).toBe(true)
+  it('holds the menu button and send in one box with the text', () => {
+    const row = mountInput('hi').get('[data-test="composer-actions"]')
+    expect(row.find('button[aria-label="More actions"]').exists()).toBe(true)
+    expect(row.find('textarea').exists()).toBe(true)
     expect(row.find('button[aria-label="Send"]').exists()).toBe(true)
-    expect(row.classes()).toContain('items-center')
   })
 
   it('keeps the box editable while a run is going, and Enter queues the message instead of being ignored', async () => {
@@ -254,7 +227,7 @@ describe('ChatInput toolbar', () => {
     expect(w.emitted('send'), 'the owner decides: a live run queues it').toHaveLength(1)
 
     await w.setProps({ loading: false })
-    expect(w.get('textarea').attributes('placeholder')).toBe('Ask the workspace agent')
+    expect(w.get('textarea').attributes('placeholder')).toBe('Ask anything')
   })
 
   it('offers to queue beside stop while a run is going, and only when something is written', async () => {
@@ -292,9 +265,10 @@ describe('ChatInput toolbar', () => {
     expect(w.get('[data-test="composer-actions"]').find('button[aria-label="Stop the run"]').exists()).toBe(true)
   })
 
-  it('keeps the toolbar while a run is going, with commands unavailable', () => {
-    const w = mount(ChatInput, { props: { loading: true, inputMessage: '', canReview: false }, global: { stubs: { Icon: true, teleport: true } } })
-    expect(w.findAll('button').some((b) => /memory/i.test(b.text()))).toBe(true)
+  it('keeps the menu while a run is going, with what starts a turn unavailable', async () => {
+    const w = mount(ChatInput, { props: { loading: true, inputMessage: '', canReview: true }, global: { stubs: { Icon: true, teleport: true } } })
+    expect((await more(w, 'capabilities')).attributes('disabled')).toBeUndefined()
+    for (const item of ['command', 'memory', 'automate', 'goal']) expect((await more(w, item)).attributes('disabled'), item).toBeDefined()
   })
 })
 
@@ -351,22 +325,22 @@ describe('ChatInput slash commands', () => {
 describe('Automate', () => {
   it('asks to draft an automation from the chat, and only when there is a saved chat to draft from', async () => {
     const w = mountInput()
-    await w.get('[data-test="tools-automate"]').trigger('click')
+    await (await more(w, 'automate')).trigger('click')
     expect(w.emitted('automate')).toHaveLength(1)
     const none = mountInput('', false, false)
-    expect(none.get('[data-test="tools-automate"]').attributes('disabled')).toBeDefined()
+    expect((await more(none, 'automate')).attributes('disabled')).toBeDefined()
   })
 })
 
 describe('Goal', () => {
   it('asks to start a goal from the chat, only when there is a saved chat, and not while one is being made', async () => {
     const w = mountInput()
-    await w.get('[data-test="tools-goal"]').trigger('click')
+    await (await more(w, 'goal')).trigger('click')
     expect(w.emitted('goal')).toHaveLength(1)
-    expect(mountInput('', false, false).get('[data-test="tools-goal"]').attributes('disabled')).toBeDefined()
+    expect((await more(mountInput('', false, false), 'goal')).attributes('disabled')).toBeDefined()
     const busy = mount(ChatInput, { props: { loading: false, inputMessage: '', canReview: true, goalDrafting: true }, global: { stubs: { Icon: true, teleport: true } }, attachTo: document.body })
     mounted.push(busy)
-    expect(busy.get('[data-test="tools-goal"]').attributes('disabled')).toBeDefined()
+    expect((await more(busy, 'goal')).attributes('disabled')).toBeDefined()
   })
 })
 
@@ -374,8 +348,8 @@ describe('Automate on a failed chat', () => {
   it('is off, and says why', async () => {
     const w = mount(ChatInput, { props: { loading: false, inputMessage: '', canReview: true, automateBlocked: 'The last turn of this chat failed. Run it again first.' }, global: { stubs: { Icon: true, teleport: true } }, attachTo: document.body })
     mounted.push(w)
-    const b = w.get('[data-test="tools-automate"]')
+    const b = await more(w, 'automate')
     expect(b.attributes('disabled')).toBeDefined()
-    expect(b.attributes('title')).toContain('failed')
+    expect(b.text()).toContain('failed')
   })
 })

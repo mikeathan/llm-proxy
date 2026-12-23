@@ -54,6 +54,7 @@ const a = {
   sendMessage: vi.fn(),
   deleteSession: vi.fn(),
   deleteSessionsByIds: vi.fn(),
+  deleteAllSessions: vi.fn(),
   cancelSession: vi.fn(),
   cancel: vi.fn(),
   liveEvents: ref([]),
@@ -94,6 +95,7 @@ const commandService = vi.hoisted(() => ({ list: vi.fn(), run: vi.fn(), preview:
 vi.mock('../../../../services/commands/commandService', () => ({ CommandService: commandService }))
 
 import AssistantChat from '../../../../components/AgentIde/assistant/AssistantChat.vue'
+import { useSidebarChats } from '../../../../composables/ui/useSidebarChats'
 import { markBuilding } from '../../../../utils/assistant/buildingSessions'
 import ChatMessages from '../../../../components/AgentIde/assistant/ChatMessages.vue'
 
@@ -130,6 +132,9 @@ describe('AssistantChat', () => {
     a.helpersOn.value = false
     a.sceneOn.value = false
     vi.stubGlobal('localStorage', memoryStorage())
+    // The app's sidebar is there on a wide screen, with its two places for the chat.
+    useSidebarChats().newChat.value = document.createElement('div')
+    useSidebarChats().chats.value = document.createElement('div')
     a.loading.value = false
     a.pendingDecision.value = null
     a.setupCards.value = []
@@ -359,55 +364,68 @@ describe('AssistantChat', () => {
     expect(w.find('[data-test="model-note"]').exists(), 'the picker agrees with the run').toBe(false)
   })
 
-  it('names its header controls and toggles the conversation list', async () => {
+  it('puts New chat and the chats in the sidebar on a wide screen, with no list button and no drawer', async () => {
     const { w, button } = mountChat()
-    await button(/^show conversations$/i)!.trigger('click')
-    expect(button(/^hide conversations$/i)).toBeDefined()
+    await flushPromises()
+    expect(w.get('[data-test="session-new"]').text()).toBe('New chat')
     expect(w.text()).toContain('Plan the move')
-    expect(button(/^new chat$/i)).toBeDefined()
-    // The page has no close button: the workspace tabs lead elsewhere. Only the ask panel closes (tested below).
+    expect(button(/^show conversations/i)).toBeUndefined()
+    expect(w.find('.mobile-drawer').exists()).toBe(false)
+    expect(w.find('[data-test="header-new"]').exists()).toBe(false)
+    // The page has no close button: the menu leads elsewhere. Only the ask panel closes (tested below).
     expect(button(/^close the assistant$/i)).toBeUndefined()
+    await w.get('[data-test="session-new"]').trigger('click')
+    expect(a.newSession).toHaveBeenCalled()
   })
 
-  it('keeps the conversation list open between visits, on a roomy screen', async () => {
-    const first = mountChat()
-    await first.button(/^show conversations$/i)!.trigger('click')
-    first.w.unmount()
-    const again = mountChat()
-    expect(again.button(/^hide conversations$/i)).toBeDefined()
+  // The owner's report (2026-12-23): deleting every chat left the open one on the page.
+  describe('deleting every chat', () => {
+    const clearAll = async (w: ReturnType<typeof mountChat>['w']) => {
+      await w.get('[data-test="sessions-menu"]').trigger('click')
+      await w.get('[data-test="sessions-clear"]').trigger('click')
+      await flushPromises()
+    }
+
+    it('leaves the open one: the address becomes a new chat', async () => {
+      a.currentSessionId.value = 's1'
+      a.deleteAllSessions.mockResolvedValue(true)
+      const { w } = mountChat()
+      await flushPromises()
+      await clearAll(w)
+      expect(confirm).toHaveBeenCalled()
+      expect(a.deleteAllSessions).toHaveBeenCalledWith('ws')
+      expect(w.emitted('update:conversationId')?.slice(-1)[0]).toEqual([null])
+      a.currentSessionId.value = null
+    })
+
+    it('keeps the page as it is when it was not confirmed, or failed', async () => {
+      a.currentSessionId.value = 's1'
+      const { w } = mountChat()
+      await flushPromises()
+      confirm.mockResolvedValue(false)
+      await clearAll(w)
+      expect(a.deleteAllSessions).not.toHaveBeenCalled()
+      confirm.mockResolvedValue(true)
+      a.deleteAllSessions.mockResolvedValue(false)
+      await clearAll(w)
+      expect(w.emitted('update:conversationId')?.slice(-1)[0]).not.toEqual([null])
+      a.currentSessionId.value = null
+    })
   })
 
   it('titles the open conversation, and says nothing for a new one (the empty chat already does)', async () => {
     const { w } = mountChat()
-    expect(w.find('h2').exists()).toBe(false)
+    const title = () => w.find('[data-test="chat-bar-title"] h2')
+    expect(title().exists()).toBe(false)
     a.currentSessionId.value = 's1'
     await flushPromises()
-    expect(w.get('h2').text()).toBe('Plan the move')
-    a.currentSessionId.value = null
-  })
-
-  it('puts New next to the list toggle while the list is closed, and in the list once it is open', async () => {
-    a.currentSessionId.value = 's1'
-    const { w, button } = mountChat()
-    expect(w.find('[data-test="header-new"]').exists()).toBe(true)
-    await w.get('[data-test="header-new"]').trigger('click')
-    expect(a.newSession).toHaveBeenCalled()
-    await button(/^show conversations$/i)!.trigger('click')
-    expect(w.find('[data-test="header-new"]').exists()).toBe(false)
-    expect(w.get('[data-test="session-new"]').text()).toMatch(/new chat/i)
-    a.currentSessionId.value = null
-  })
-
-  it('offers no New while the conversation is already new', async () => {
-    const { w } = mountChat()
-    expect(w.find('[data-test="header-new"]').exists()).toBe(false)
-    a.currentSessionId.value = 's1'
-    await flushPromises()
-    expect(w.find('[data-test="header-new"]').exists()).toBe(true)
+    expect(title().text()).toBe('Plan the move')
     a.currentSessionId.value = null
   })
 
   describe('as the ask panel', () => {
+    beforeEach(() => { a.currentSessionId.value = null })
+
     function mountPanel() {
       const w = track(mount(AssistantChat, {
         props: { workspaceId: 'ws', variant: 'panel' },
@@ -419,16 +437,29 @@ describe('AssistantChat', () => {
 
     it('never shows the conversation list as a column, and opens it over the chat', async () => {
       const { w, button } = mountPanel()
-      expect(w.find('aside.chat-sidebar').exists()).toBe(false)
+      expect(w.text()).not.toContain('Plan the move')
       await button(/^show conversations$/i)!.trigger('click')
       expect(w.find('.mobile-drawer').exists()).toBe(true)
       expect(w.text()).toContain('Plan the move')
     })
 
-    it('does not touch the list preference of the Assistant page', async () => {
-      const { button } = mountPanel()
+    it('closes the list again, and after a new chat', async () => {
+      const { w, button } = mountPanel()
       await button(/^show conversations$/i)!.trigger('click')
-      expect(localStorage.getItem('admin-ui:assistant-history-open')).toBeNull()
+      await button(/^hide conversations$/i)!.trigger('click')
+      expect(w.find('.mobile-drawer').exists()).toBe(false)
+      await button(/^show conversations$/i)!.trigger('click')
+      await w.get('[data-test="session-new"]').trigger('click')
+      expect(w.find('.mobile-drawer').exists()).toBe(false)
+    })
+
+    it('offers New in its bar only once a conversation is open', async () => {
+      const { w } = mountPanel()
+      expect(w.find('[data-test="header-new"]').exists()).toBe(false)
+      a.currentSessionId.value = 's1'
+      await flushPromises()
+      expect(w.find('[data-test="header-new"]').exists()).toBe(true)
+      a.currentSessionId.value = null
     })
 
     it('keeps its header icon-only, and can be closed', async () => {
@@ -464,14 +495,17 @@ describe('AssistantChat', () => {
 
   // The review needs a saved conversation and a finished turn; it is the operator's per-chat control over memory.
   it('offers the Memory review (in the message box) only for a saved conversation that is not running', async () => {
-    const { button } = mountChat()
-    const reviewButton = () => button(/^memory$/i)!
+    const { w } = mountChat()
+    const openMenu = () => w.get('[data-test="composer-more"] button').trigger('click')
+    const reviewButton = () => w.get('[data-test="more-memory"]')
+    await openMenu()
     expect(reviewButton().attributes('disabled')).toBeDefined()
     a.currentSessionId.value = 's1'
     await flushPromises()
     expect(reviewButton().attributes('disabled')).toBeUndefined()
     await reviewButton().trigger('click')
     expect(review.start).toHaveBeenCalledTimes(1)
+    await openMenu()
     a.loading.value = true
     await flushPromises()
     expect(reviewButton().attributes('disabled')).toBeDefined()
@@ -479,13 +513,17 @@ describe('AssistantChat', () => {
   })
 
   it('deletes a conversation only after confirming', async () => {
-    const { button } = mountChat()
-    await button(/^show conversations$/i)!.trigger('click')
+    const { w } = mountChat()
+    await flushPromises()
+    const remove = async () => {
+      await w.get('[data-test="session-more"]').trigger('click')
+      await w.get('[data-test="session-delete"]').trigger('click')
+    }
     confirm.mockResolvedValueOnce(false)
-    await button(/^delete plan the move$/i)!.trigger('click')
+    await remove()
     await flushPromises()
     expect(a.deleteSession).not.toHaveBeenCalled()
-    await button(/^delete plan the move$/i)!.trigger('click')
+    await remove()
     await flushPromises()
     expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'warning' }))
     expect(a.deleteSession).toHaveBeenCalledWith('ws', 's1')
@@ -577,7 +615,7 @@ describe('AssistantChat', () => {
     it('shows the profile a new chat starts with, and marks it as the default', async () => {
       const { w } = mountChat()
       await flushPromises()
-      expect(settingsButton(w).text()).toBe('General')
+      expect(settingsButton(w).get('[data-test="run-profile"]').text()).toBe('General')
       await settingsButton(w).trigger('click')
       const labels = w.findAll('select[aria-label="Agent"] option').map((o) => o.text())
       expect(labels).toEqual(['Builder', 'General (default)', 'Research'])
@@ -587,7 +625,7 @@ describe('AssistantChat', () => {
       dispatcher.getWorkspaceConfig.mockResolvedValue({ assistant_profile: 'builder' })
       const { w } = mountChat()
       await flushPromises()
-      expect(settingsButton(w).text()).toBe('Builder')
+      expect(settingsButton(w).get('[data-test="run-profile"]').text()).toBe('Builder')
     })
 
     it('sends nothing about the profile until one is picked, then sends the pick', async () => {
@@ -596,7 +634,7 @@ describe('AssistantChat', () => {
       await settingsButton(w).trigger('click')
       await w.get('select[aria-label="Agent"]').setValue('research')
       expect(a.conversationProfile.value).toBe('research')
-      expect(settingsButton(w).text()).toBe('Research')
+      expect(settingsButton(w).get('[data-test="run-profile"]').text()).toBe('Research')
 
       await w.get('textarea').setValue('find me the changelog')
       await w.get('textarea').trigger('keydown', { key: 'Enter' })
@@ -660,14 +698,14 @@ describe('AssistantChat', () => {
       a.conversationProfile.value = 'builder'
       const { w } = mountChat()
       await flushPromises()
-      expect(settingsButton(w).text()).toBe('Builder')
+      expect(settingsButton(w).get('[data-test="run-profile"]').text()).toBe('Builder')
     })
 
     it('stays usable when the conversation names a profile that no longer exists', async () => {
       a.conversationProfile.value = 'deleted-file'
       const { w } = mountChat()
       await flushPromises()
-      expect(settingsButton(w).text()).toBe('General')
+      expect(settingsButton(w).get('[data-test="run-profile"]').text()).toBe('General')
     })
 
     it('sends no profile for a conversation whose profile no longer exists, so the message is not refused', async () => {

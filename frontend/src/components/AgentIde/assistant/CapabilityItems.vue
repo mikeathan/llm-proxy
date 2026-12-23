@@ -10,7 +10,7 @@ import {
 import { CAPABILITY_FIX_LABEL, capabilityFixRoute, shownSentence } from '../../../utils/capabilities'
 import type { CapabilityHint, CapabilityItem } from '../../../types/capabilities'
 
-// One area's lines: what it is, then the sentences to say it with. A sentence is a button that puts it in the message box for the owner to send or
+// One area's lines: what it is, then (beside it on a wide screen, under it elsewhere) the sentences to say it with. A sentence is a button that puts it in the message box for the owner to send or
 // finish; nothing is sent from here. The first few show, and the rest, the sources and the detail are behind one toggle, so an area reads at a glance.
 // Only a line that is not ready says how it stands, with the one sentence that says what to do and a link to the place where it is done. Following it is
 // the owner's own step: nothing here widens anything. Lines that cannot be used here at all are folded under the last one. While a search is on, everything
@@ -61,11 +61,12 @@ const LINK = 'inline-flex min-h-8 items-center self-start text-[length:var(--tex
 
 <template>
   <ul class="m-0 flex list-none flex-col p-0">
-    <li v-for="(item, i) in shownItems" :key="item.label" class="flex min-w-0 flex-col gap-1 border-t border-hairline py-3 first:border-t-0 first:pt-0" data-test="capability-item">
-      <span class="flex items-start justify-between gap-3">
+    <li v-for="(item, i) in shownItems" :key="item.label" class="grid min-w-0 grid-cols-1 gap-x-6 gap-y-1 border-t border-hairline py-4 first:border-t-0 first:pt-0 lg:grid-cols-[13rem_minmax(0,1fr)]" data-test="capability-item">
+      <span class="flex items-start justify-between gap-3 lg:flex-col lg:justify-start lg:gap-1.5 lg:pt-1">
         <span class="min-w-0 text-[length:var(--text-body)] font-medium text-primary">{{ item.label }}</span>
         <StatusTag v-if="item.status !== 'ready'" :state="CAPABILITY_STATUS_STATE[item.status]" :label="CAPABILITY_STATUS_LABEL[item.status]" class="flex-none" />
       </span>
+      <div class="flex min-w-0 flex-col gap-1">
       <ul v-if="visibleOf(item).length" :id="regionId(i)" class="-mx-2 m-0 flex list-none flex-col p-0" data-test="capability-sentences">
         <li v-for="s in visibleOf(item)" :key="s.say" class="flex flex-wrap items-center gap-x-2">
           <button
@@ -95,10 +96,11 @@ const LINK = 'inline-flex min-h-8 items-center self-start text-[length:var(--tex
       <span v-if="sameFixAs(item)" class="text-[length:var(--text-small)] text-muted" data-test="capability-same-fix">Same step as “{{ sameFixAs(item) }}”.</span>
       <span v-else-if="item.fix" class="text-[length:var(--text-small)] text-muted">{{ item.fix }}</span>
       <RouterLink v-if="item.fix_to && !sameFixAs(item)" :to="capabilityFixRoute(item.fix_to, workspaceId)" :class="LINK" data-test="capability-fix-link" @click="emit('navigate')">{{ CAPABILITY_FIX_LABEL[item.fix_to] }}</RouterLink>
+      </div>
     </li>
     <li v-if="offItems.length" class="border-t border-hairline first:border-t-0" data-test="capability-off">
       <details>
-        <summary class="flex min-h-11 cursor-pointer items-center text-[length:var(--text-small)] text-muted">{{ capabilityOffLine(offItems.length) }}</summary>
+        <summary class="flex min-h-11 cursor-pointer items-center gap-1 text-[length:var(--text-small)] text-muted hover:text-primary">{{ capabilityOffLine(offItems.length) }}<Icon name="chevron-down" size="xs" class-name="off-mark" /></summary>
         <ul class="m-0 flex list-none flex-col gap-2 p-0 pb-2 text-[length:var(--text-small)]">
           <li v-for="o in offItems" :key="o.label" class="flex flex-col">
             <span class="text-secondary">{{ o.label }}</span>
@@ -110,3 +112,7 @@ const LINK = 'inline-flex min-h-8 items-center self-start text-[length:var(--tex
     </li>
   </ul>
 </template>
+
+<style scoped>
+details[open] > summary :deep(.off-mark) { @apply rotate-180; }
+</style>

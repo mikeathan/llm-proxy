@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 
 import CapabilitySheet from '../../../../components/AgentIde/assistant/CapabilitySheet.vue'
 import AssistantHome from '../../../../components/AgentIde/assistant/AssistantHome.vue'
+import HomeIdeas from '../../../../components/AgentIde/assistant/HomeIdeas.vue'
 import type { CapabilityPanel } from '../../../../types/capabilities'
 
 const PANEL: CapabilityPanel = {
@@ -26,7 +27,7 @@ afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()); document.body.i
 
 function mountSheet(props: Partial<InstanceType<typeof CapabilitySheet>['$props']> = {}) {
   const w = mount(CapabilitySheet, {
-    props: { open: true, panel: PANEL, loading: false, error: '', compact: true, workspaceId: 'ws', ...props },
+    props: { open: true, panel: PANEL, loading: false, error: '', compact: false, workspaceId: 'ws', ...props },
     global: { stubs: { Icon: true, teleport: true, RouterLink: { props: ['to'], template: '<a :data-test="$attrs[\'data-test\'] ?? \'capability-fix-link\'"><slot /></a>' } } },
     attachTo: document.body,
   })
@@ -106,6 +107,44 @@ describe('CapabilitySheet: sections', () => {
   })
 })
 
+describe('CapabilitySheet: on a phone', () => {
+  const tab = (w: VueWrapper, name: string) => w.findAll('[data-test="capability-tabs"] [role="radio"]').find((t) => t.text() === name)!
+
+  it('has two tabs, Ideas and Everything; Everything lists the sections with what each is about', async () => {
+    const w = mountSheet({ compact: true })
+    expect(titles(w)).toHaveLength(3)
+    expect(w.find('[data-test="capability-section"]').exists()).toBe(false)
+    await tab(w, 'Everything').trigger('click')
+    expect(w.findAll('[data-test="capability-section"]').map((b) => b.text())).toEqual([expect.stringMatching(/^Files.*ws only/), expect.stringMatching(/^Network.*no scan ranges yet/), expect.stringMatching(/^To set up.*1$/)])
+    expect(w.find('[data-test="capability-idea"]').exists()).toBe(false)
+  })
+
+  it('opens a section under its own name, with a way back to the list, and moves the focus with it', async () => {
+    const w = mountSheet({ compact: true })
+    await tab(w, 'Everything').trigger('click')
+    await section(w, 'Files').trigger('click')
+    await flushPromises()
+    expect(w.get('h2').text()).toBe('Files')
+    expect(w.findAll('[data-test="capability-item"]')).toHaveLength(1)
+    expect(w.find('[data-test="capability-tabs"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.get('[data-test="capability-back"]').element)
+    await w.get('[data-test="capability-back"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-test="capability-section"]')).toHaveLength(3)
+    expect(document.activeElement).toBe(section(w, 'Files').element)
+  })
+
+  it('searches everything from either tab, and clearing the search returns to it', async () => {
+    const w = mountSheet({ compact: true })
+    await tab(w, 'Everything').trigger('click')
+    await find(w, 'files')
+    expect(titles(w)).toEqual(['Your files'])
+    expect(w.findAll('[data-test="capability-item"]')).toHaveLength(1)
+    await find(w, '')
+    expect(w.findAll('[data-test="capability-section"]')).toHaveLength(3)
+  })
+})
+
 describe('CapabilitySheet: search', () => {
   it('looks through the examples and every area at once, by words in any order', async () => {
     const w = mountSheet()
@@ -182,37 +221,49 @@ describe('CapabilitySheet', () => {
   })
 })
 
-describe('AssistantHome', () => {
-  const mountHome = (panel: CapabilityPanel | null, compact = false) => mount(AssistantHome, { props: { panel, compact }, global: { stubs: { Icon: true, RouterLink: true } } })
+describe('HomeIdeas', () => {
+  const mountIdeas = (panel: CapabilityPanel | null, compact = false) => mount(HomeIdeas, { props: { panel, compact }, global: { stubs: { Icon: true } } })
+  const many = Array.from({ length: 4 }, (_, g) => ({ id: `g${g}`, title: 'G', ideas: [1, 2, 3].map((n) => ({ title: `${g}-${n}`, say: `say ${g}-${n}` })) }))
 
-  it('on a roomy screen shows one example of each purpose first, then more, and the way to all of them', async () => {
-    const w = mountHome(PANEL)
-    expect(w.findAll('[data-test="capability-idea"]').map((i) => i.text())).toEqual([expect.stringContaining('Calculator'), expect.stringContaining('Your files'), expect.stringContaining('Snake game')])
+  it('shows one example of each purpose first, then more, and the way to all of them', async () => {
+    const w = mountIdeas(PANEL)
+    expect(w.findAll('[data-test="capability-idea"]').map((i) => i.text())).toEqual(['Calculator', 'Your files', 'Snake game'])
     await w.findAll('[data-test="capability-idea"]')[0]!.trigger('click')
     expect(w.emitted('use')).toEqual([['Build a widget: a calculator', 'propose_widget']])
     await w.get('[data-test="home-open"]').trigger('click')
     expect(w.emitted('open')).toHaveLength(1)
   })
 
-  it('shows six examples at most', () => {
-    const many = Array.from({ length: 4 }, (_, g) => ({ id: `g${g}`, title: 'G', ideas: [1, 2, 3].map((n) => ({ title: `${g}-${n}`, say: `say ${g}-${n}` })) }))
-    expect(mountHome({ ...PANEL, ideas: many }).findAll('[data-test="capability-idea"]')).toHaveLength(6)
+  it('shows six examples at most, four on a phone', () => {
+    expect(mountIdeas({ ...PANEL, ideas: many }).findAll('[data-test="capability-idea"]')).toHaveLength(6)
+    expect(mountIdeas({ ...PANEL, ideas: many }, true).findAll('[data-test="capability-idea"]')).toHaveLength(4)
   })
 
-  it('on a phone shows the quiet line and one button, and lists nothing', async () => {
-    const look = [{ text: '3 new findings in the last audit', say: 'Explain the 3 new findings from the last network audit' }]
-    const w = mountHome({ ...PANEL, look }, true)
-    expect(w.find('[data-test="capability-idea"]').exists()).toBe(false)
-    expect(w.get('[data-test="capability-look"]').text()).toContain('1 thing worth a look')
-    await w.get('[data-test="home-open"]').trigger('click')
-    expect(w.emitted('open')).toHaveLength(1)
-  })
-
-  it('never breaks the chat on a reply without ideas, or none yet', () => {
+  it('never breaks the chat on a reply without ideas, or none yet: the way to the list stays', () => {
     for (const panel of [{} as CapabilityPanel, null]) {
-      const w = mountHome(panel)
-      expect(w.get('h3').text()).toBe('What would you like to do?')
+      const w = mountIdeas(panel)
       expect(w.find('[data-test="home-ideas"]').exists()).toBe(false)
+      expect(w.find('[data-test="home-open"]').exists()).toBe(true)
     }
+  })
+})
+
+describe('AssistantHome', () => {
+  const look = [{ text: '3 new findings in the last audit', say: 'Explain the 3 new findings from the last network audit' }]
+  const mountHome = (panel: CapabilityPanel | null, compact = false) => mount(AssistantHome, { props: { panel, compact }, global: { stubs: { Icon: true, RouterLink: true } } })
+
+  it('asks what to do and says what is worth a look; the examples are its own only on a narrow chat (elsewhere they sit under the message box)', async () => {
+    const roomy = mountHome({ ...PANEL, look })
+    expect(roomy.get('h3').text()).toBe('What would you like to do?')
+    expect(roomy.get('[data-test="capability-look"]').text()).toContain('1 thing worth a look')
+    expect(roomy.find('[data-test="capability-idea"]').exists()).toBe(false)
+    const phone = mountHome({ ...PANEL, look }, true)
+    expect(phone.findAll('[data-test="capability-idea"]')).toHaveLength(3)
+    await phone.get('[data-test="home-open"]').trigger('click')
+    expect(phone.emitted('open')).toHaveLength(1)
+  })
+
+  it('never breaks the chat when there is no panel', () => {
+    expect(mountHome(null).get('h3').text()).toBe('What would you like to do?')
   })
 })
