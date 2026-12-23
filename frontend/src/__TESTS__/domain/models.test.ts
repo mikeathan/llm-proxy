@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { filterModels, groupModelsByKey, modelStatus, orderModels, providerSummary, railEntries, routingRole } from '../../domain/models'
-import type { Model } from '../../types/model'
+import { filesNotAdded, filterModels, groupModelsByKey, modelStatus, orderModels, providerSummary, railEntries, routingRole } from '../../domain/models'
+import type { AvailableModel, Model } from '../../types/model'
 
 const model = (m: Partial<Model>): Model => ({ name: 'm', provider: 'local', endpoint: '', active: false, ready: false, ...m })
 const IDLE = model({ name: 'qwen', filename: 'Qwen3.8-27B.gguf' })
 const RUNNING = model({ name: 'llama', active: true, ready: true })
 const LOADING = model({ name: 'mistral', active: true, ready: false })
 const CLOUD = model({ name: 'gpt', provider: 'openai', model_id: 'gpt-5-mini' })
+
+describe('filesNotAdded', () => {
+  const file = (resolved_path: string) => ({ name: 'q', filename: 'q.gguf', resolved_path }) as AvailableModel
+  it('leaves out a file that is a model, by its place on the disk', () => {
+    const files = [file('/models/a/q.gguf'), file('/models/b/q.gguf')]
+    expect(filesNotAdded(files, [model({ filename: 'q.gguf', resolved_path: '/models/a/q.gguf' })])).toEqual([files[1]])
+  })
+  it('goes by the name for a model whose place is not known, and ignores cloud models', () => {
+    expect(filesNotAdded([file('/models/a/q.gguf')], [model({ filename: 'q.gguf' })])).toEqual([])
+    expect(filesNotAdded([file('/models/a/q.gguf')], [model({ provider: 'openai', filename: 'q.gguf' })])).toHaveLength(1)
+  })
+})
 
 describe('modelStatus', () => {
   it('says whether a local model runs, loads or idles, and calls a cloud model cloud', () => {

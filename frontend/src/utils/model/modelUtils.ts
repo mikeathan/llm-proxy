@@ -171,7 +171,8 @@ export function createEmptyModelForm(
     name: "",
     filename: "",
     port: getNextLocalPort(existingModels),
-    args: "",
+    args: [],
+    default_args: true,
     ...tuning,
     slot_timeout: 0,
   };

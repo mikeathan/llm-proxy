@@ -1,5 +1,5 @@
 import type { GlobalConfig, ProviderType } from "../types/admin";
-import type { KeyModels, Model, ModelScope, ProviderRailEntry } from "../types/model";
+import type { AvailableModel, KeyModels, Model, ModelScope, ProviderRailEntry } from "../types/model";
 import type { StatusState } from "../types/ui";
 
 // The Models page's catalogue rules: which models a filter shows, in what order, and the state and role of each.
@@ -7,6 +7,17 @@ import type { StatusState } from "../types/ui";
 const LOCAL = "local";
 
 export const isLocalModel = (m: Model): boolean => m.provider === LOCAL;
+
+/** The files on the disk that are not a model yet: known by their place, or by name for a model whose place is not known, as the server does. */
+export function filesNotAdded(files: readonly AvailableModel[], models: readonly Model[]): AvailableModel[] {
+  const local = models.filter(isLocalModel);
+  const paths = new Set(local.map((m) => m.resolved_path).filter(Boolean));
+  const names = new Set(local.filter((m) => !m.resolved_path).map((m) => m.filename));
+  return files.filter((f) => !paths.has(f.resolved_path) && !names.has(f.filename));
+}
+
+/** The window a model answers with: what a local one is started with when that is known, else what it was trained for. */
+export const modelContext = (m: Model): number => m.serving_context || m.metadata?.context_length || 0;
 
 /** A model's state as a tag: a local model is loading, running or idle; a cloud model is called on demand. */
 export function modelStatus(m: Model): { state: StatusState; label: string } {

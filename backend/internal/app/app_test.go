@@ -303,7 +303,7 @@ func TestSignIn_ChangingWhatRunsNeedsThePassphraseAgain(t *testing.T) {
 	}
 
 	const ordinary = `{"model_host":"127.0.0.1"}`
-	const runsCode = `{"default_args":["--host","0.0.0.0"]}`
+	const runsCode = `{"default_args":["--ctx-size","4096"]}`
 	if rec := send("PUT", "/admin/api/config", ordinary, cookie, ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("an ordinary save with a plain session = %d %s, want 204", rec.Code, rec.Body.String())
 	}

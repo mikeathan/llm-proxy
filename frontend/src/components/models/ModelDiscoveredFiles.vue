@@ -3,6 +3,7 @@ import { computed } from "vue";
 import BaseButton from "../common/buttons/BaseButton.vue";
 import Panel from "../common/layout/Panel.vue";
 import DataTable from "../common/display/DataTable.vue";
+import { filesNotAdded } from "../../domain/models";
 import { formatBytes, formatParameters } from "../../utils/format/formatters";
 import { formatTokenCount } from "../../utils/format/units";
 import type { AvailableModel, Model } from "../../types/model";
@@ -15,12 +16,11 @@ const props = defineProps<{ files: AvailableModel[]; models: Model[] }>();
 const emit = defineEmits<{ (e: "add", file: AvailableModel): void; (e: "rescan"): void }>();
 
 const NO_VALUE = "—";
-const added = computed(() => new Set(props.models.filter((m) => m.provider === "local").map((m) => m.filename).filter(Boolean)));
-const notAdded = computed(() => props.files.filter((f) => !added.value.has(f.filename)));
+const notAdded = computed(() => filesNotAdded(props.files, props.models));
 const addedCount = computed(() => props.files.length - notAdded.value.length);
 const nameOf = (f: AvailableModel) => f.metadata?.name || f.name;
 
-const fileKey = (f: AvailableModel) => f.filename;
+const fileKey = (f: AvailableModel) => f.resolved_path || f.filename;
 const COLUMNS: DataTableColumn<AvailableModel>[] = [
   { key: "name", label: "Model" },
   { key: "file", label: "File" },
@@ -51,7 +51,7 @@ const COLUMNS: DataTableColumn<AvailableModel>[] = [
         </span>
       </template>
       <template #cell-file="{ row }">
-        <span class="block max-w-[220px] truncate font-mono text-[length:var(--text-small)] text-muted" :title="row.filename">{{ row.filename }}</span>
+        <span class="block max-w-[220px] truncate font-mono text-[length:var(--text-small)] text-muted" :title="row.resolved_path || row.filename">{{ row.filename }}</span>
       </template>
       <template #cell-actions="{ row }">
         <BaseButton variant="ghost" size="sm" icon="plus" @click="emit('add', row)">Add<span class="sr-only">{{ " " + nameOf(row) }}</span></BaseButton>

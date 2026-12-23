@@ -142,6 +142,26 @@ func TestFactoryReset_EnvKeyModeReusesKey(t *testing.T) {
 	}
 }
 
+// A key that systemd or the owner keeps elsewhere cannot be replaced from here, so a reset keeps it.
+func TestFactoryReset_KeepsAKeyThatLiesElsewhere(t *testing.T) {
+	keyFile := filepath.Join(t.TempDir(), "master.key")
+	if err := os.WriteFile(keyFile, []byte("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(paths.EnvMasterKeyFile, keyFile)
+	mgr, p := resetTestManager(t)
+	res, err := mgr.FactoryReset()
+	if err != nil || res.KeyRegenerated || !res.KeyExternallyManaged {
+		t.Fatalf("reset = %+v, %v", res, err)
+	}
+	if _, err := os.Stat(p.MasterKeyFile()); !os.IsNotExist(err) {
+		t.Error("a key was made in the data folder")
+	}
+	if _, err := mgr.paths.LoadMasterKey(); err != nil {
+		t.Errorf("the key no longer matches its hash: %v", err)
+	}
+}
+
 func TestFactoryReset_SecretsConcurrentAccess(t *testing.T) {
 	mgr, _ := resetTestManager(t)
 	if err := mgr.Secrets().SetProviderKeys("openai", []models.APIKeyItem{{ID: "k1", Name: "a", Key: "sk-x"}}); err != nil {

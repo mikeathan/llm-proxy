@@ -33,7 +33,7 @@ const refresh = async (): Promise<void> => {
 const startModel = async (name: string): Promise<void> => {
   try {
     await AdminApiService.startModel(name)
-    toastSuccess(`Model ${name} started`)
+    toastSuccess(`Starting ${name}`)
     await refresh()
   } catch (e: any) {
     console.error(e)
@@ -52,26 +52,17 @@ const stopModel = async (): Promise<void> => {
   }
 }
 
+// Adding and updating throw when the server refuses, so the editor stays open with what was typed and says why.
 const addModel = async (payload: Partial<Model>): Promise<void> => {
-  try {
-    await AdminApiService.addModel(payload)
-    toastSuccess(`Model ${payload.name} added`)
-    await refresh()
-  } catch (e: any) {
-    console.error(e)
-    toastError(`Error adding model: ${e.message}`)
-  }
+  await AdminApiService.addModel(payload)
+  toastSuccess(`Model ${payload.name} added`)
+  await refresh()
 }
 
 const updateModel = async (payload: Partial<Model>): Promise<void> => {
-  try {
-    await AdminApiService.updateModel(payload)
-    toastSuccess(`Model ${payload.name} updated`)
-    await refresh()
-  } catch (e: any) {
-    console.error(e)
-    toastError(`Error updating model: ${e.message}`)
-  }
+  await AdminApiService.updateModel(payload)
+  toastSuccess(`Model ${payload.name} updated`)
+  await refresh()
 }
 
 const removeModel = async (name: string): Promise<void> => {
@@ -96,17 +87,9 @@ const removeAllModels = async (provider: string): Promise<void> => {
   }
 }
 
-const fetchProviderModels = async (provider: string, apiKeyName?: string): Promise<ProviderModelInfo[]> => {
-  try {
-    return await AdminApiService.fetchProviderModels(provider, apiKeyName) || []
-  } catch (e: any) {
-    const isConfigError = e.message?.includes('not configured') || e.message?.includes('401')
-    if (!isConfigError) {
-      console.error(`[useModels] fetch provider models failed for ${provider}:`, e.message)
-    }
-    return []
-  }
-}
+/** The models a provider lists for a key; throws when it does not answer or refuses the key. */
+const fetchProviderModels = async (provider: string, apiKeyName?: string): Promise<ProviderModelInfo[]> =>
+  (await AdminApiService.fetchProviderModels(provider, apiKeyName)) || []
 
 export function useModels() {
   return {

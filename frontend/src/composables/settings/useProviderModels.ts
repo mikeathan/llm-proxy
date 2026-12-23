@@ -9,6 +9,7 @@ import {
   isLocalEndpoint,
   loopStrategyOptions as buildLoopStrategyOptions,
 } from '../../utils/model/modelUtils'
+import { errorMessage } from '../../utils/errors'
 import type { ModelForm } from '../../types/model'
 import type { APIKeyItem, ProviderType } from '../../types/admin'
 import type { AvailableModel, Model, ProviderModelInfo, WorkloadClass } from '../../types/model'
@@ -63,8 +64,15 @@ export function useProviderModels(
     buildLoopStrategyOptions(state.value?.config?.loop_strategy_options),
   )
 
+  /** The engine's default arguments, which a local model without its own runs with. */
+  const engineArgs = computed<string[]>(() => state.value?.config?.providers?.local?.default_args ?? [])
+
   const providerModels = ref<ProviderModelInfo[]>([])
   const isLoadingModels = ref(false)
+  // Why the provider's model list could not be read, and why the last save was refused.
+  const listError = ref('')
+  const saveError = ref('')
+  const isSaving = ref(false)
   const editingModel = ref<Partial<Model> | null>(null)
   const isAddingNew = ref(false)
   const modelForm = ref<ModelForm>(createEmptyModelForm(props.provider, props.models, agentDefaults.value))
@@ -130,6 +138,7 @@ export function useProviderModels(
     if (props.provider === 'local') return
     const mine = ++loadModelsReqId
     providerModels.value = []
+    listError.value = ''
     filterText.value = ''
     // A cloud provider is only queried with a chosen credential: an empty key
     // would build the provider with no API key name and list another account's models.
@@ -143,6 +152,8 @@ export function useProviderModels(
       const list = await fetchProviderModels(props.provider, keyName)
       if (mine !== loadModelsReqId) return
       providerModels.value = list
+    } catch (e) {
+      if (mine === loadModelsReqId) listError.value = errorMessage(e)
     } finally {
       if (mine === loadModelsReqId) isLoadingModels.value = false
     }
@@ -210,22 +221,41 @@ export function useProviderModels(
     return out as T
   }
 
+  /** Runs one save: the editor closes when it worked, and otherwise stays as it was and says why. */
+  async function save(send: () => Promise<void>) {
+    if (isSaving.value) return
+    isSaving.value = true
+    saveError.value = ''
+    try {
+      await send()
+      cancelEdit()
+      emit('refresh')
+    } catch (e) {
+      saveError.value = errorMessage(e)
+    } finally {
+      isSaving.value = false
+    }
+  }
+
+  // An empty list asks for the engine's default arguments.
+  const ownArgs = (m: { args?: string[]; default_args?: boolean }) => (m.default_args ? [] : (m.args ?? []))
+
   async function saveNewModel() {
-    const { name, key, id, filename, port, args, reasoning_enabled, ...rest } = modelForm.value
+    const { name, key, id, filename, port, args, default_args, reasoning_enabled, ...rest } = modelForm.value
     const tuning = normaliseTuning(rest)
     const finalName = name || uniqueModelName(deriveModelName(id, filename), props.provider, state.value?.models ?? [])
     if (props.provider === 'local') {
       if (!filename) return
       const picked = discovered.value?.filename === filename ? discovered.value.path : ''
-      await addModel({
+      await save(() => addModel({
         name: finalName,
         provider: 'local',
         filename,
         ...(picked ? { path: picked } : {}),
         port,
-        args: args ? args.split(/\s+/).filter(Boolean) : [],
+        args: ownArgs({ args, default_args }),
         ...tuning,
-      })
+      }))
     } else {
       if (!id || !modelForm.value.key) return
       const selected = providerModels.value.find(m => m.id === id)
@@ -233,7 +263,7 @@ export function useProviderModels(
       // reasoning_enabled — the field is meaningless for a local workload and
       // the backend local path ignores it anyway.
       const reasoning = addFormWorkload.value === 'cloud' ? { reasoning_enabled } : {}
-      await addModel({
+      await save(() => addModel({
         name: finalName,
         provider: props.provider,
         model_id: id,
@@ -243,21 +273,9 @@ export function useProviderModels(
         ...(selected?.pricing ? { pricing: selected.pricing } : {}),
         ...(selected?.limits ? { limits: selected.limits } : {}),
         ...(selected?.meta ? { meta: selected.meta } : {}),
-      })
+      }))
     }
-    cancelEdit()
-    emit('refresh')
   }
-
-  const alreadyConfiguredFilenames = computed(() => {
-    if (props.provider !== 'local') return new Set<string>()
-    return new Set(
-      props.models
-        .filter((m) => m.provider === 'local')
-        .map((m) => m.filename)
-        .filter(Boolean) as string[],
-    )
-  })
 
   onMounted(() => {
     if (props.provider === 'local') {
@@ -266,9 +284,9 @@ export function useProviderModels(
   })
 
   function addDiscoveredModel(m: AvailableModel) {
-    if (alreadyConfiguredFilenames.value.has(m.filename)) return
     isAddingNew.value = true
-    const name = m.metadata?.name || m.name
+    // Two sizes of one model carry the same name inside, so the second gets a name of its own.
+    const name = uniqueModelName(m.metadata?.name || m.name, 'local', props.models)
     modelForm.value = createEmptyModelForm('local', props.models, agentDefaults.value)
     modelForm.value.name = name
     modelForm.value.filename = m.filename
@@ -283,15 +301,6 @@ export function useProviderModels(
     }
   }
 
-  const editingArgsStr = computed({
-    get: () => (editingModel.value?.args || []).join(' '),
-    set: (val: string) => {
-      if (editingModel.value) {
-        editingModel.value.args = val.split(/\s+/).filter(Boolean)
-      }
-    },
-  })
-
   function handleEdit(model: Model) {
     // Keep the persisted value verbatim (including unset/undefined) so the
     // nullable reasoning_enabled contract survives an edit-save cycle: a model
@@ -303,10 +312,11 @@ export function useProviderModels(
   }
 
   async function saveEdit() {
-    if (!editingModel.value?.name) return
-    await updateModel(normaliseTuning(editingModel.value))
-    editingModel.value = null
-    emit('refresh')
+    const model = editingModel.value
+    if (!model?.name) return
+    const payload = normaliseTuning(model)
+    if (props.provider === 'local') payload.args = ownArgs(model)
+    await save(() => updateModel(payload))
   }
 
   async function handleRemove(name: string) {
@@ -323,6 +333,7 @@ export function useProviderModels(
   }
 
   const isSubmitDisabled = computed(() => {
+    if (isSaving.value) return true
     if (isAddingNew.value) {
       if (props.provider === 'local') {
         return !modelForm.value.filename
@@ -350,8 +361,10 @@ export function useProviderModels(
     agentDefaults,
     loopStrategyOptions,
     filteredProviderModels,
-    alreadyConfiguredFilenames,
-    editingArgsStr,
+    listError,
+    saveError,
+    isSaving,
+    engineArgs,
     discoveredPath,
     isSubmitDisabled,
     loadModels,

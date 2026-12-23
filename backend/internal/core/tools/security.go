@@ -136,17 +136,17 @@ func blockedPathEntry(path string, blocked []string) string {
 
 // internalBlockedPaths are internal invariant paths agents must never access —
 // the sandbox runtime directory (.sandbox) and the master key that decrypts the secrets store (master.key; the prefix match also covers
-// master.key.hash).  SINGLE SOURCE OF TRUTH:
+// master.key.hash), and a set-aside copy of the secrets store.  SINGLE SOURCE OF TRUTH:
 // every guardrail surface (filesystem validation, directory listings, terminal
 // input, terminal output) enforces this list — merged with the user-configured
 // blocked filenames via effectiveBlockedFilenames and matched through the same
 // blockedFilename / blockedPathEntry helpers.  Adding an internal path here
 // covers all tools at once; no per-tool code is ever added for a new invariant.
-var internalBlockedPaths = []string{".sandbox", models.MasterKeyFilename}
+var internalBlockedPaths = []string{".sandbox", models.MasterKeyFilename, models.SecretsSetAsidePrefix}
 
 // secretFilenames are file names refused anywhere in a terminal command, as a substring and not only as a path operand (see checkBlockedPaths).
 // They stay in internalBlockedPaths too, so the file tools, listings and output scrubbing refuse them by the same name.
-var secretFilenames = []string{models.MasterKeyFilename}
+var secretFilenames = []string{models.MasterKeyFilename, models.SecretsSetAsidePrefix}
 
 // effectiveBlockedFilenames returns the user-configured blocked filenames plus
 // the internal invariant paths — the single merged list every guardrail

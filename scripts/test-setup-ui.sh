@@ -26,6 +26,40 @@ ui_textbox /dev/null Logs
 dialog() { [[ "$*" == *"--backtitle ◖◗ llm-proxy / HOST SETUP"* ]]; }
 UI_BACKEND=dialog
 ui_confirm Continue
+# What a caller captures is the answer alone: no text of a message box, no codes that clear the screen.
+UI_BACKEND=ansi
+[[ "$(SUDO_USER='' choose_service_user <<< '' 2>/dev/null)" == llm-proxy ]] || { echo 'FAIL: the service user question returns more than the user'; exit 1; }
+[[ "$(ui_msgbox 'Seen' 2>&1 >/dev/null)" == *Seen* ]] || { echo 'FAIL: a message is not shown'; exit 1; }
+UI_BACKEND=dialog
+dialog() { printf install >&2; } # the widget gives its answer on standard error
+clear() { printf 'CLEARED'; }
+[[ "$(ui_menu Actions install Install 2>/dev/null)" == install ]] || { echo 'FAIL: dialog menu answer polluted'; exit 1; }
+[[ "$(ui_input Path /tmp 2>/dev/null)" == install ]] || { echo 'FAIL: dialog input answer polluted'; exit 1; }
+dialog() { printf BOX; }
+[[ -z "$(ui_msgbox Done 2>/dev/null)$(ui_textbox /dev/null Logs 2>/dev/null)" ]] || { echo 'FAIL: dialog notices must not reach a caller'; exit 1; }
+dialog() { return 1; }
+if ui_menu Actions install Install 2>/dev/null; then echo 'FAIL: Cancel in a dialog menu is an answer'; exit 1; fi
+if ui_input Path /tmp 2>/dev/null; then echo 'FAIL: Cancel in a dialog question is an answer'; exit 1; fi
+ui_msgbox Done 2>/dev/null || { echo 'FAIL: Esc on a notice is a failure'; exit 1; }
+unset -f clear
+# A question that says [y/N] is answered no by Enter, by closed input and by the button a widget starts on; one that does not is
+# answered yes by Enter, and by nothing at all only when somebody is there.
+UI_BACKEND=ansi
+says() { if ui_confirm "$1" <<< "$2" 2>/dev/null; then echo yes; else echo no; fi; }
+[[ "$(says 'Delete? [y/N]' '')" == no ]] || { echo 'FAIL: Enter must not accept a [y/N] question'; exit 1; }
+[[ "$(says 'Delete? [y/N]' 'y')$(says 'Delete? [y/N]' 'Yes')$(says 'Delete? [y/N]' 'x')" == yesyesno ]] || { echo 'FAIL: answers to a [y/N] question'; exit 1; }
+[[ "$(says 'Start?' '')$(says 'Start?' 'n')$(says 'Start?' 'y')" == yesnoyes ]] || { echo 'FAIL: answers to an ordinary question'; exit 1; }
+if ui_confirm 'Start?' < /dev/null 2>/dev/null; then echo 'FAIL: closed input must not count as yes'; exit 1; fi
+asked=""; whiptail() { asked="$*"; }; dialog() { asked="$*"; }
+for UI_BACKEND in whiptail dialog; do
+  ui_confirm 'Delete? [y/N]'
+  [[ "$asked" == *"--defaultno"* ]] || { echo "FAIL: $UI_BACKEND starts on Yes for a [y/N] question"; exit 1; }
+  ui_confirm 'Start?'
+  [[ "$asked" != *"--defaultno"* && "$asked" == *" 8 65"* ]] || { echo "FAIL: $UI_BACKEND ordinary question ($asked)"; exit 1; }
+  # A long question gets a box that shows all of it.
+  ui_confirm "$(printf 'line\n%.0s' {1..14}; echo 'Continue? [y/N]')"
+  [[ "$asked" == *" 21 65"* ]] || { echo "FAIL: $UI_BACKEND cuts a long question off ($asked)"; exit 1; }
+done
 # --- unattended mode ---------------------------------------------------------
 # --unattended implies non-interactive and requires an explicit subcommand.
 out="$(bash -c 'source ./setup.sh --install --unattended && printf "%s/%s/%s" "$UNATTENDED" "$INTERACTIVE" "$MODE"')"
@@ -99,6 +133,222 @@ if (load_selections) >/dev/null 2>&1; then echo 'FAIL: non-root-owned selections
 SELECTIONS_FILE="$dir/missing"
 if load_selections; then echo 'FAIL: missing selections must not load'; exit 1; fi
 rm -rf "$dir"
+
+# --- progress and update -------------------------------------------------------------------------------------
+# Without a terminal each stage is one plain line, the command's own output stays in the log, and its status comes back.
+log="$(mktemp)"
+out="$(progress_run "$log" 'echo noise; echo "@@progress 10 First"; sleep 0.5; echo "@@progress 60 Second"; echo more noise >&2')"
+[[ "$out" == $'   10%  First\n   60%  Second' ]] || { echo "FAIL: progress lines ($out)"; exit 1; }
+grep -q 'more noise' "$log" || { echo 'FAIL: output not in the log'; exit 1; }
+rc=0; progress_run "$log" 'exit 7' >/dev/null || rc=$?
+[[ $rc == 7 ]] || { echo "FAIL: status of the command lost ($rc)"; exit 1; }
+rm -f "$log"
+# The bar moves within a stage and never says it is finished by itself.
+(( $(progress_percent 10 0) == 10 && $(progress_percent 10 30) > 20 && $(progress_percent 92 9999) == 99 )) || { echo 'FAIL: progress percent'; exit 1; }
+[[ "$(PROGRESS_ACCENT='' PROGRESS_DIM='' PROGRESS_NC='' progress_bar 50)" == '━━━━━━━━━━━━━━··············' ]] || { echo 'FAIL: progress bar'; exit 1; }
+# The build script names its stages only when asked.
+[[ -z "$(BUILD_PROGRESS=0 progress_mark 5 x)" && "$(BUILD_PROGRESS=1 progress_mark 5 'x y')" == '@@progress 5 x y' ]] || { echo 'FAIL: progress marks'; exit 1; }
+# A failed build says why and where the rest is.
+out="$( (repair_root_owned() { :; }; build_command() { echo 'echo the reason; exit 3'; }; build_step) 2>&1 || true)"
+[[ "$out" == *'the reason'* && "$out" == *'build failed'* ]] || { echo "FAIL: failed build not explained ($out)"; exit 1; }
+rm -f "$(sed -n 's/.*the full log is \(\/[^ ]*\).*/\1/p' <<<"$out")"
+# "update" is a full build with the last settings and no questions.
+out="$(bash -c 'source ./setup.sh update && printf "%s/%s/%s/%s/%s" "$MODE" "$UPDATE" "$DO_BUILD" "$UNATTENDED" "$INTERACTIVE"')"
+[[ "$out" == "install/1/1/1/0" ]] || { echo "FAIL: update parsing ($out)"; exit 1; }
+# With no service installed it refuses, and never installs one with settings nobody chose.
+if out="$(UPDATE=1; UNIT_FILE=/nonexistent/llm-proxy.service; install_flow 2>&1)"; then echo 'FAIL: update without an installed service'; exit 1; fi
+[[ "$out" == *"no installed service to update"* ]] || { echo "FAIL: update must say nothing is installed ($out)"; exit 1; }
+
+# --- replacing a running version -----------------------------------------------------------------------------------
+# A whole update in a scratch folder, as this user. Every command that would change the host is a stand-in; the service is a
+# file: a binary that says "good" starts, one that says "slow death" starts and then dies, any other does not start.
+[[ "$(free_mb /nonexistent/folder/deep)" =~ ^[0-9]+$ ]] || { echo 'FAIL: free space of a folder to be'; exit 1; }
+run_update() { # $1 = installed binary, $2 = built binary ("" = the build fails), [$3 = 0: the service was not running]
+  dir="$(mktemp -d)"
+  mkdir -p "$dir/bin" "$dir/backend" "$dir/data" "$dir/docs/services"
+  printf '%s' "$1" > "$dir/bin/llm-proxy"
+  cp docs/services/llm-proxy.service "$dir/docs/services/"
+  printf 'workspaces_dir: workspaces\n' > "$dir/data/settings.yml"
+  printf 'User=%s\nEnvironment=LLM_PROXY_HOME=%s/data\nExecStart=%s/bin/llm-proxy\n# the old unit\n' "$(id -un)" "$dir" "$dir" > "$dir/unit"
+  [[ "${3:-1}" == 0 ]] || echo 100 > "$dir/pid"
+  out="$(
+    source ./setup.sh update
+    PRJ_ROOT="$dir"; UNIT_FILE="$dir/unit"; MODEL_DROPIN="$dir/unit.d/x.conf"; SELECTIONS_DIR="$dir/etc"; SELECTIONS_FILE="$dir/etc/setup.conf"
+    SETTLE_SECONDS=0; SUDO_USER="$(id -un)"; built="$2"; cd "$dir"
+    check_env() { :; }
+    helper_installed() { return 1; }
+    getent() { return 1; }
+    journalctl() { echo 'panic: the reason'; }
+    build_command() { if [[ -n "$built" ]]; then printf 'printf %%s %q > %q; chmod +x %q' "$built" "$dir/backend/llm-proxy" "$dir/backend/llm-proxy"; else echo 'echo "@@progress 58 Compiling the service"; exit 1'; fi; }
+    systemctl() {
+      echo "$*" >> "$dir/calls"
+      case "$1" in
+        is-active) [[ -f "$dir/pid" ]] ;;
+        show) [[ ! -f "$dir/pid" ]] || cat "$dir/pid"
+              ! grep -q 'slow death' "$dir/bin/llm-proxy" || rm -f "$dir/pid" ;;
+        stop) rm -f "$dir/pid" ;;
+        restart) rm -f "$dir/pid"
+                 grep -qE 'good|slow death' "$dir/bin/llm-proxy" && echo "$RANDOM" > "$dir/pid" ;;
+        *) return 0 ;;
+      esac
+    }
+    main 2>&1
+  )" && rc=0 || rc=$?
+}
+expect() { # $1 = what, $2 = status, $3 = binary now installed, $4 = words the output must have
+  [[ $rc == "$2" && "$(cat "$dir/bin/llm-proxy")" == "$3" && "$out" == *"$4"* ]] \
+    || { echo "FAIL: $1 (status $rc, installed '$(cat "$dir/bin/llm-proxy")')"; echo "$out"; exit 1; }
+  [[ "$(ls "$dir/bin")" == llm-proxy ]] || { echo "FAIL: $1 leaves files behind: $(ls "$dir/bin")"; exit 1; }
+  rm -f "$(sed -n 's/.*the full log is \(\/[^ ]*\).*/\1/p' <<<"$out")"
+}
+run_update 'good v1' 'good v2'
+expect 'an update' 0 'good v2' 'the service is running and answers'
+! grep -q 'the old unit' "$dir/unit" || { echo 'FAIL: the unit was not updated'; exit 1; }
+rm -rf "$dir"
+# The new version does not start, or dies right after: the one that worked runs again, with its own unit, and the run fails.
+for bad in 'broken v2' 'slow death v2'; do
+  run_update 'good v1' "$bad"
+  expect "going back from '$bad'" 1 'good v1' 'the previous one is running again'
+  [[ "$out" == *'panic: the reason'* && -f "$dir/pid" ]] || { echo "FAIL: '$bad': no reason shown, or nothing runs"; exit 1; }
+  grep -q 'the old unit' "$dir/unit" || { echo "FAIL: '$bad': the old unit was not put back"; exit 1; }
+  rm -rf "$dir"
+done
+run_update 'broken v1' 'broken v2'
+expect 'neither version starts' 1 'broken v1' 'the service is NOT running'
+rm -rf "$dir"
+# A service that was not running has nothing proven to go back to.
+run_update 'unknown v1' 'broken v2' 0
+expect 'a first start that fails' 1 'broken v2' 'the service is not running'
+rm -rf "$dir"
+# A failed build says where it stopped, and touches neither the service nor what is installed.
+run_update 'good v1' ''
+expect 'a failed build' 1 'good v1' 'build failed at "Compiling the service"'
+[[ ! -e "$dir/calls" && "$(cat "$dir/pid")" == 100 ]] || { echo 'FAIL: a failed build touched the service'; exit 1; }
+rm -rf "$dir"
+# No room: refused before anything is replaced.
+if out="$(free_mb() { echo 1; }; SRC_BIN=setup.sh; INSTALL_BIN=/usr/local/bin/llm-proxy; check_install_space 2>&1)"; then echo 'FAIL: a full disk accepted'; exit 1; fi
+[[ "$out" == *'only 1 MB is free'* ]] || { echo "FAIL: a full disk not explained ($out)"; exit 1; }
+# A command nobody expected to fail names itself and its step; a question that is cancelled is not reported as a fault.
+fault() { bash -c 'source ./setup.sh build; check_env() { :; }; build_step() { step "Testing"; '"$1"'; echo went on; }; main' 2>&1 || true; }
+out="$(fault 'ls /nonexistent-folder')"
+[[ "$out" == *'ls /nonexistent-folder'* && "$out" == *'stopped at "Testing"'* && "$out" != *'went on'* ]] || { echo "FAIL: a fault without a message ($out)"; exit 1; }
+out="$(fault 'ui_input() { return 1; }; local x; x="$(ui_input Path /tmp)"')"
+[[ "$out" == *'cancelled at "Testing"'* && "$out" != *'failed (status'* ]] || { echo "FAIL: a cancelled question ($out)"; exit 1; }
+# Closing a message with Esc (the widget's status 255) is not a fault either: "Install complete" must not end as a failure.
+for widget in whiptail dialog; do
+  out="$(fault "$widget() { return 255; }; clear() { :; }; UI_BACKEND=$widget; INTERACTIVE=1; ui_msgbox Done; ui_textbox /dev/null Logs")"
+  [[ "$out" == *'went on'* && "$out" != *'stopped at'* ]] || { echo "FAIL: Esc on a $widget message ($out)"; exit 1; }
+done
+# What a build needs is asked first and all at once.
+node_ok() { bash -c 'eval "$(sed -n "/^node_is_supported()/,/^}/p" scripts/build.sh)"; node_is_supported "$1"' _ "$1"; }
+for v in 20.19.0 22.12.0 24.1.0 26.0.0; do node_ok "$v" || { echo "FAIL: Node $v refused"; exit 1; }; done
+for v in 18.20.1 20.18.9 21.7.0 22.11.0 '' x; do if node_ok "$v"; then echo "FAIL: Node '$v' accepted"; exit 1; fi; done
+dir="$(mktemp -d)"
+for tool in bash dirname find grep df awk mktemp rm; do ln -s "$(command -v "$tool")" "$dir/$tool"; done
+printf '#!/bin/sh\necho 18.0.0\n' > "$dir/node"; printf '#!/bin/sh\n' > "$dir/npm"; chmod +x "$dir/node" "$dir/npm"
+if out="$(PATH="$dir" HOME="$dir" BUILD_INLINE=1 bash scripts/build.sh 2>&1)"; then echo 'FAIL: a build without its tools'; exit 1; fi
+[[ "$out" == *'not ready for a build'* && "$out" == *'Node.js 18.0.0 is too old'* ]] || { echo "FAIL: missing tools not named ($out)"; exit 1; }
+rm -rf "$dir"
+
+# --- the master key held by systemd ---------------------------------------------------------------------------------
+# The same scratch service; systemd-creds is a stand-in that writes the key in reverse, and "good" is what understands the new place.
+KEY_A="$(printf 'a1%.0s' {1..32})"; KEY_B="$(printf 'b2%.0s' {1..32})"
+key_hash() { printf "$(printf '%s' "$1" | sed 's/../\\x&/g')" | sha256sum | cut -d' ' -f1; }
+new_key_rig() { # $1 = the installed program
+  dir="$(mktemp -d)"; mkdir -p "$dir/bin" "$dir/data"; printf '%s' "$1" > "$dir/bin/llm-proxy"
+  printf '%s' "$KEY_A" > "$dir/data/master.key"; key_hash "$KEY_A" > "$dir/data/master.key.hash"
+  printf 'User=%s\nEnvironment=LLM_PROXY_HOME=%s/data\nExecStart=%s/bin/llm-proxy\n' "$(id -un)" "$dir" "$dir" > "$dir/unit"
+}
+run_key() { # $1 = what is typed, [$2 = more setup]
+  out="$(
+    source ./setup.sh key
+    UNIT_FILE="$dir/unit"; MODEL_DROPIN="$dir/unit.d/model.conf"; KEY_DROPIN="$dir/unit.d/key.conf"; SELECTIONS_DIR="$dir/etc"; KEY_CRED="$dir/etc/key.cred"
+    SETTLE_SECONDS=0; UI_BACKEND=ansi
+    check_env() { :; }
+    as_service() { "$@"; }
+    journalctl() { echo 'the reason'; }
+    systemd-creds() {
+      case "$1" in
+        has-tpm2) return 1 ;;
+        encrypt) rev > "${!#}" ;;
+        decrypt) rev < "$3" ;;
+      esac
+    }
+    # The service starts when it finds a key where its unit says, and not at all when the test says so.
+    systemctl() {
+      case "$1" in
+        restart) if [[ -f "$KEY_DROPIN" ]]; then [[ -f "$KEY_CRED" && ! -f "$dir/refuse" ]]; else [[ -f "$dir/data/master.key" ]]; fi ;;
+        show) [[ "$*" != *MainPID* ]] || echo 7 ;;
+        *) return 0 ;;
+      esac
+    }
+    eval "${2:-}"
+    main 2>&1 <<< "$1"
+  )" && rc=0 || rc=$?
+}
+key_state() { # what is there: the file, what systemd holds, the drop-in
+  printf '%s/%s/%s' "$(cat "$dir/data/master.key" 2>/dev/null || echo none)" "$([[ -f "$dir/etc/key.cred" ]] && rev < "$dir/etc/key.cred" || echo none)" "$([[ -f "$dir/unit.d/key.conf" ]] && echo unit || echo none)"
+}
+expect_key() { # $1 = what, $2 = status, $3 = state, $4 = words
+  [[ $rc == "$2" && "$(key_state)" == "$3" && "$out" == *"$4"* ]] || { echo "FAIL: $1 (status $rc, $(key_state))"; echo "$out"; exit 1; }
+}
+new_key_rig 'good LLM_MASTER_KEY_FILE'
+run_key $'n\n'; expect_key 'saying no' 0 "$KEY_A/none/none" 'nothing changed'
+# Moved, but without a word that a copy is kept: the file stays, and the next run finishes it.
+run_key $'y\nwrong\n'; expect_key 'moving without a copy' 0 "$KEY_A/$KEY_A/unit" 'the file stays'
+grep -qx 'Environment=LLM_MASTER_KEY_FILE=%d/master.key' "$dir/unit.d/key.conf" || { echo 'FAIL: the unit does not say where the key is'; exit 1; }
+run_key "${KEY_A: -6}"; expect_key 'finishing the move' 0 "none/$KEY_A/unit" 'only systemd and your copy'
+# Back again: down once, Enter.
+run_key $'\033[B\n'; expect_key 'back to the folder' 0 "$KEY_A/none/none" 'the service answers'
+# The service does not start with it: everything is as before.
+touch "$dir/refuse"; run_key $'y\n'; expect_key 'a move that fails' 1 "$KEY_A/none/none" 'everything is as before'; rm "$dir/refuse"
+# systemd cannot open what it encrypted: refused before the unit is touched.
+run_key $'y\n' 'open_cred() { return 1; }'; expect_key 'an unusable credential' 1 "$KEY_A/none/none" 'could not encrypt the key'
+# A new computer: no key anywhere. Only the right copy is taken, and it is never shown.
+rm "$dir/data/master.key"
+run_key "$KEY_B"; expect_key 'a wrong copy' 1 'none/none/none' 'not the one the saved keys here were made with'
+run_key 'abc'; expect_key 'no key at all' 1 'none/none/none' 'not a master key'
+run_key "$KEY_A"; expect_key 'the right copy' 0 "$KEY_A/none/none" 'the service answers'
+[[ "$out" != *"$KEY_A"* ]] || { echo 'FAIL: the entered key was shown'; exit 1; }
+# A file that belongs to other saved keys, and a version that would not find the key, are left alone.
+printf '%s' "$KEY_B" > "$dir/data/master.key"; run_key $'y\n'; expect_key 'a key of another store' 1 "$KEY_B/none/none" 'not the key the saved keys were made with'
+rm -rf "$dir"; new_key_rig 'good but old'
+run_key $'y\n'; expect_key 'an old version' 1 "$KEY_A/none/none" 'Update first'
+rm -rf "$dir"
+if out="$(bash -c 'source ./setup.sh key --unattended; check_env() { :; }; main' 2>&1)"; then echo 'FAIL: the key moved unattended'; exit 1; fi
+[[ "$out" == *'only moved by hand'* ]] || { echo "FAIL: unattended key ($out)"; exit 1; }
+
+# --- saving downloaded models ---------------------------------------------------------------------------------
+# The drop-in goes into a root-owned unit folder: one absolute path, quoted, with systemd's % escaped.
+[[ "$(render_model_dropin '/data/my models/100%')" == *$'[Service]\nReadWritePaths="-/data/my models/100%%"' ]] \
+  || { echo 'FAIL: model folder drop-in'; exit 1; }
+for bad in '' / relative/dir '/data/a"b' '/data/a\b' $'/data/a\nExecStart=/bin/sh'; do
+  if render_model_dropin "$bad" >/dev/null; then echo "FAIL: drop-in accepted '$bad'"; exit 1; fi
+done
+# Asking: Enter keeps the last answer, and the first time that is no.
+UI_BACKEND=ansi; INTERACTIVE=1
+[[ "$(ask_model_write /data '' <<< '')" == read ]] || { echo 'FAIL: write access is not opt-in'; exit 1; }
+[[ "$(ask_model_write /data write <<< '')" == write ]] || { echo 'FAIL: write choice not kept'; exit 1; }
+# Applying, as this user on a scratch folder; systemctl is stubbed. A read choice takes the write access back.
+if command -v setfacl >/dev/null 2>&1; then
+  dir="$(mktemp -d)"; me="$(id -un)"; mkdir -p "$dir/unit" "$dir/models/sub"; touch "$dir/models/sub/a.gguf"
+  if setfacl -m "u:nobody:r" "$dir/models" 2>/dev/null; then
+    MODEL_DROPIN="$dir/unit/llm-proxy.service.d/model-folder.conf"; reloads=0
+    systemctl() { [[ "$1" == daemon-reload ]] && reloads=$((reloads + 1)); }
+    acl() { getfacl -cp "$1" 2>/dev/null; }
+    apply_model_access nobody "$dir/models" write >/dev/null
+    grep -qxF "ReadWritePaths=\"-$(realpath "$dir/models")\"" "$MODEL_DROPIN" || { echo 'FAIL: drop-in not written'; exit 1; }
+    [[ "$(acl "$dir/models/sub")" == *"user:nobody:rwx"* ]] || { echo 'FAIL: no write access to the folder'; exit 1; }
+    [[ "$(acl "$dir/models")" == *"default:user:${me}:rwx"* ]] || { echo 'FAIL: the owner loses access to downloads'; exit 1; }
+    [[ "$(acl "$dir/models/sub/a.gguf")" == *"user:nobody:r--"* ]] || { echo 'FAIL: existing models became writable'; exit 1; }
+    apply_model_access nobody "$dir/models" read >/dev/null
+    [[ ! -e "$(dirname "$MODEL_DROPIN")" && "$reloads" == 2 ]] || { echo 'FAIL: drop-in not removed'; exit 1; }
+    [[ "$(acl "$dir/models")" == *"user:nobody:r-x"* && "$(acl "$dir/models")" != *"default:user:nobody"* ]] \
+      || { echo 'FAIL: write access not taken back'; exit 1; }
+    unset -f systemctl
+  fi
+  rm -rf "$dir"
+fi
 
 # --- admin-page names (tunnel / reverse proxy) --------------------------------------------------------------
 # Values are written into a root-owned unit with sed, so only plain names and addresses are accepted, and the list

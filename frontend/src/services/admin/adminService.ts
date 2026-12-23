@@ -1,5 +1,6 @@
 import { API_ENDPOINTS } from '../../constants/api'
 import { PRODUCT_NAME } from '../../config/brand'
+import type { EngineInfo } from '../../types/llama'
 import type {
   AdminState,
   APIKeyItem,
@@ -13,6 +14,7 @@ import type {
   WeatherReading,
   WeatherTestResult,
 } from '../../types/admin'
+import type { SavedKeysStatus } from '../../types/savedKeys'
 import type { BackupSummary, PendingRestore, StorageReport } from '../../types/storage'
 import type { DownloadedFile } from '../../types/api'
 import type { Model, ProviderManifest, ProviderModelInfo } from '../../types/model'
@@ -35,6 +37,10 @@ export const AdminApiService = {
   stopModel: (): Promise<void> =>
     post<void>(API_ENDPOINTS.stop),
 
+  /** What the configured llama-server is and which arguments it takes. */
+  fetchEngine: (): Promise<EngineInfo> =>
+    get<EngineInfo>(API_ENDPOINTS.engine),
+
   addModel: (payload: Partial<Model>): Promise<Model> =>
     post<Model>(API_ENDPOINTS.models, payload),
 
@@ -52,6 +58,13 @@ export const AdminApiService = {
   
   fetchProviderModels: (provider: string, apiKeyName?: string): Promise<ProviderModelInfo[]> =>
     get<ProviderModelInfo[]>(`${API_ENDPOINTS.providerModels}?${new URLSearchParams({ provider, ...(apiKeyName ? { api_key_name: apiKeyName } : {}) })}`),
+
+  savedKeysStatus: (): Promise<SavedKeysStatus> =>
+    get<SavedKeysStatus>(API_ENDPOINTS.secretsStatus),
+
+  // Sets an unreadable store aside and starts an empty one; the answer is the new status.
+  startSavedKeysAgain: (): Promise<SavedKeysStatus> =>
+    post<SavedKeysStatus>(API_ENDPOINTS.secretsStartAgain),
 
   fetchProviderManifests: (): Promise<ProviderManifest[]> =>
     get<ProviderManifest[]>(API_ENDPOINTS.providerManifests),

@@ -32,8 +32,9 @@ fi
 
 # The frontend assets are embedded at build time; warn (don't block) if they
 # were never compiled — the UI will serve nothing.
-if [[ ! -d "$PRJ_ROOT/backend/frontend_dist" ]]; then
-  echo "launch.sh: warning — backend/frontend_dist missing; run: (cd frontend && npm run build) then rebuild" >&2
+FRONTEND_DIST="backend/internal/transport/http/frontend_dist"
+if [[ ! -d "$PRJ_ROOT/$FRONTEND_DIST/assets" ]]; then
+  echo "launch.sh: warning — $FRONTEND_DIST/assets missing; run: (cd frontend && npm run build) then rebuild" >&2
 fi
 
 if [[ -n "$LLM_PROXY_HOME" ]]; then

@@ -11,7 +11,9 @@ import (
 )
 
 func listByBinary(binaryName string, activePID int) ([]Info, error) {
-	out, err := exec.Command("ps", "-eo", "pid,lstart,command").Output()
+	cmd := exec.Command("ps", "-eo", "pid,lstart,command")
+	cmd.Env = InheritedEnv()
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("ps: %w", err)
 	}

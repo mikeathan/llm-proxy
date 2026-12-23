@@ -25,6 +25,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -36,6 +37,10 @@ import (
 const (
 	EnvHome      = "LLM_PROXY_HOME" // single root for everything
 	EnvMasterKey = "LLM_MASTER_KEY"
+	// EnvMasterKeyFile names a file with the master key outside the data folder (ADR-0166).
+	EnvMasterKeyFile = "LLM_MASTER_KEY_FILE"
+	// EnvCredentials is set by systemd to the folder with what it hands over to the service.
+	EnvCredentials = "CREDENTIALS_DIRECTORY"
 
 	appDirName     = "llm-proxy"
 	rootDirPerm    = 0o700
@@ -231,14 +236,29 @@ func (p Paths) SeedDefaults() error {
 	return nil
 }
 
+// MasterKeySource says where the master key comes from (models.MasterKeyFrom...). Every check of "is the key in the data
+// folder" asks here, so the places cannot disagree.
+func MasterKeySource() string {
+	file := os.Getenv(EnvMasterKeyFile)
+	switch {
+	case os.Getenv(EnvMasterKey) != "":
+		return models.MasterKeyFromEnvironment
+	case file == "":
+		return models.MasterKeyFromFile
+	case filepath.Dir(file) == os.Getenv(EnvCredentials):
+		return models.MasterKeyFromSystem
+	}
+	return models.MasterKeyFromElsewhere
+}
+
 // RegenerateMasterKey creates a brand-new master.key + master.key.hash via O_EXCL
 // at the receiver's ConfigDir and returns the new 32-byte key. It is used by the
-// factory-reset flow (file-managed key mode). If LLM_MASTER_KEY is set the
-// effective key is environment-managed and this returns an error: the caller must
-// reuse the environment key instead of regenerating.
+// factory-reset flow (file-managed key mode). A key that lies outside the data
+// folder is not ours to replace and this returns an error: the caller must
+// reuse it instead of regenerating.
 func (p Paths) RegenerateMasterKey() ([]byte, error) {
-	if os.Getenv(EnvMasterKey) != "" {
-		return nil, fmt.Errorf("master key is environment-managed (LLM_MASTER_KEY); cannot regenerate")
+	if source := MasterKeySource(); source != models.MasterKeyFromFile {
+		return nil, fmt.Errorf("the master key is kept outside the data folder (%s); cannot regenerate", source)
 	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
@@ -311,10 +331,10 @@ func (p Paths) seedFile(path string, content func() ([]byte, error), perm os.Fil
 }
 
 // seedMasterKey creates master.key + master.key.hash via O_EXCL. It never
-// overwrites an existing key and skips file creation entirely when
-// LLM_MASTER_KEY is set (the environment key is authoritative).
+// overwrites an existing key and skips file creation entirely when the key
+// lies outside the data folder (that key is authoritative).
 func (p Paths) seedMasterKey() error {
-	if os.Getenv(EnvMasterKey) != "" {
+	if MasterKeySource() != models.MasterKeyFromFile {
 		return nil
 	}
 
@@ -322,6 +342,12 @@ func (p Paths) seedMasterKey() error {
 	hashFile := p.MasterKeyHashFile()
 
 	if _, err := os.Stat(keyFile); os.IsNotExist(err) {
+		// The hash outlives a lost key. Making a new key here would lock the owner out of every saved credential without
+		// a word, so say what is missing instead.
+		if _, err := os.Lstat(hashFile); err == nil {
+			return fmt.Errorf("%s is missing but %s is there: put the master key back from your copy (an installed service: sudo ./setup.sh key), or, if it is lost, delete %s to start with a new key (the saved keys must then be entered again)",
+				keyFile, masterKeyHashFilename, hashFile)
+		}
 		key := make([]byte, 32)
 		if _, err := rand.Read(key); err != nil {
 			return fmt.Errorf("generate master key: %w", err)
@@ -403,7 +429,8 @@ func defaultRegistryJSON() ([]byte, error) {
 }
 
 // LoadMasterKey returns the effective AES-256 master key: the LLM_MASTER_KEY
-// env var when set (and valid), otherwise the hex-encoded key file with its
+// env var when set (and valid), otherwise the hex-encoded key file (the one
+// LLM_MASTER_KEY_FILE names, else master.key in the data folder) with its
 // integrity hash verified. Failure is loud — a missing or corrupt key is never
 // silently replaced by a nil key.
 func (p Paths) LoadMasterKey() ([]byte, error) {
@@ -415,7 +442,11 @@ func (p Paths) LoadMasterKey() ([]byte, error) {
 		return nil, fmt.Errorf("LLM_MASTER_KEY is set but is not a valid 64-char hex-encoded 32-byte key")
 	}
 
-	key, err := loadMasterKeyFile(p.MasterKeyFile())
+	keyFile := p.MasterKeyFile()
+	if elsewhere := os.Getenv(EnvMasterKeyFile); elsewhere != "" {
+		keyFile = elsewhere
+	}
+	key, err := loadMasterKeyFile(keyFile)
 	if err != nil {
 		return nil, err
 	}
@@ -440,7 +471,7 @@ func loadMasterKeyFile(keyFile string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read master key: %w", err)
 	}
-	key, err := hex.DecodeString(string(data))
+	key, err := hex.DecodeString(strings.TrimSpace(string(data))) // a key put back with an editor ends in a newline
 	if err != nil || len(key) != 32 {
 		return nil, fmt.Errorf("master key file %s is corrupted or invalid (want 64-char hex of a 32-byte key)", keyFile)
 	}

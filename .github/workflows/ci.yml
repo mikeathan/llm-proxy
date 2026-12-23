@@ -4,7 +4,8 @@ name: CI
 # `main` are NOT re-tested here: every commit on main has already been tested
 # as its PR's merge-commit (branch rulesets require PRs), and nothing on merge
 # consumes a CI result (release.yml only tags). Re-add a push trigger if a
-# future deploy or a `main` status badge ever needs one.
+# future deploy or a `main` status badge ever needs one. What a merge does
+# leave behind is the Go build cache (go-cache.yml), which the jobs here read.
 on:
   pull_request:
   workflow_dispatch:
@@ -58,6 +59,35 @@ jobs:
       - name: Test staged CRAP hook
         run: bash ./scripts/crap-staged.sh --self-test
 
+  # The installer runs as root on people's machines, so its own checks gate too. They source setup.sh and replace every
+  # command that would change the host. shellcheck is part of the runner image.
+  scripts:
+    name: Installer and scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lint the shell scripts
+        run: shellcheck --severity=warning --external-sources setup.sh scripts/*.sh scripts/lib/*.sh
+      - name: Test the installer
+        run: bash ./scripts/test-setup-ui.sh
+      - name: Test the package splitter
+        run: ./scripts/shard.sh --self-test
+
+  # The runner is a virtual machine with systemd that is thrown away, so the installer runs here for real, as root. It also
+  # shows that the service starts inside its unit's sandbox, which no other test does.
+  install:
+    name: Install, update and uninstall
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with:
+          kind: plain
+      - name: Run the installer on this machine
+        run: ./scripts/test-install-on-host.sh
+
   # The static gates run beside the test job, not before it: they used to run in
   # the same job, so the ~1m15s of build + vet came off the front of every run's
   # wall time even though the tests do not depend on them.
@@ -70,10 +100,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/go
         with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          kind: plain
       - name: Build
         run: go build ./...
       - name: Vet
@@ -113,17 +142,17 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/go
         with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          kind: plain
       # Also runs the stack-boundary fitness functions (Constitution IV.6, internal/archtest)
       # and the isolation conformance suite: they are ordinary tests. The SDK and stack modules
       # live outside backend/ and are tested by the `stacks` job.
       # No -race here: the race run is its own job (backend-race) so the two run side by side. Race plus atomic coverage
       # on one runner took over 3 minutes of wall time.
+      # -count=1 here and below: the restored build cache also holds test results, and a test must run, not be remembered.
       - name: Test (coverage)
-        run: go test ./... -coverprofile=coverage.out -covermode=count
+        run: go test ./... -count=1 -coverprofile=coverage.out -covermode=count
       - name: Coverage report
         run: |
           set -euo pipefail
@@ -168,20 +197,30 @@ jobs:
           if-no-files-found: ignore
 
   backend-race:
-    name: Backend (race)
+    name: Backend (race ${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The longest job of the run, so two runners share its packages. scripts/shard.sh puts every package in exactly one part
+    # (its self-test runs in the scripts job) and fails when the list is empty.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/2", "2/2"]
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/go
         with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          kind: race
       - name: Test (race)
-        run: go test ./... -race
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -euo pipefail
+          go list ./... | ../scripts/shard.sh "$PART" > "$RUNNER_TEMP/packages"
+          xargs go test -count=1 -race < "$RUNNER_TEMP/packages"
 
   # Each stack module is its own module (workspace off, so it can use only what its go.mod lists) and its own job:
   # they ran one after another inside the backend job, and radio alone took minutes under -race.
@@ -198,14 +237,13 @@ jobs:
         working-directory: stacks/${{ matrix.stack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/go
         with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: stacks/*/go.sum
+          kind: stacks
       - name: Test (race, workspace off)
         env:
           GOWORK: "off"
-        run: go test ./... -race -cover
+        run: go test ./... -count=1 -race -cover
 
   # OS-sandbox conformance (plan §9 T2): the Landlock/Effective probes and the
   # isolation conformance suite (internal/platform/isolation) must RUN and match
@@ -242,7 +280,7 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - name: Sandbox probes and isolation conformance (Effective must match this host)
-        run: go test ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
+        run: go test -count=1 ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
 
   # The macOS runner pool is small: its queue, not its 40 s of work, was the
   # reason 6 of the last 30 runs took 11 to 22 minutes (median 4). macOS has no
@@ -291,12 +329,18 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - name: Sandbox probes and isolation conformance (Effective must match this host)
-        run: go test ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
+        run: go test -count=1 ./internal/platform/sandbox/... ./internal/platform/isolation/... -v
 
-  frontend:
-    name: Frontend (test, coverage, build)
+  # Vitest puts every test file in exactly one part. Each part writes a report file, and the `frontend` job puts them together
+  # for one coverage number, so that job passes only when every part has.
+  frontend-tests:
+    name: Frontend (test ${{ matrix.part }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     defaults:
       run:
         working-directory: frontend
@@ -309,11 +353,47 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
-      - name: Test + coverage
+      - name: Test
+        env:
+          PART: ${{ matrix.part }}
+        run: >-
+          npm test -- --shard="$PART/3" --passWithNoTests=false --coverage --coverage.reporter=json-summary
+          --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="reports/part-$PART.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-report-${{ matrix.part }}
+          path: frontend/reports/
+          retention-days: 1
+          if-no-files-found: error
+
+  frontend:
+    name: Frontend (coverage)
+    needs: frontend-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: frontend-report-*
+          path: frontend/reports
+          merge-multiple: true
+      - name: Put the parts together
         run: |
           set -euo pipefail
+          test "$(find reports -name 'part-*.json' | wc -l)" -eq 3
           # pipefail keeps a vitest failure visible through tee.
-          npm test -- --coverage --coverage.reporter=text-summary --coverage.reporter=html --coverage.reporter=json-summary --coverage.reporter=cobertura 2>&1 | tee vitest-coverage.log
+          npx vitest --merge-reports=reports --coverage --coverage.reporter=text-summary --coverage.reporter=html --coverage.reporter=json-summary --coverage.reporter=cobertura 2>&1 | tee vitest-coverage.log
       - name: Coverage report
         run: |
           # Machine-readable json-summary (coverage/coverage-summary.json) feeds
@@ -347,6 +427,24 @@ jobs:
             frontend/coverage-summary.md
           retention-days: 14
           if-no-files-found: ignore
+
+  # Beside the tests, not after them: neither needs the other.
+  frontend-build:
+    name: Frontend (lint, types, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
       - name: Build (eslint + vue-tsc + vite)
         run: npm run build
 

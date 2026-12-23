@@ -24,7 +24,8 @@ The single root contains:
 
 ```
 {root}/
-├── settings.yml, registry.json (holds the weather service and place, the place rounded to 0.1°), secrets.json (holds the weather key as `weather:<service>`), master.key(.hash), orchestrator.db, model-stats.json (calls per day and per model, 14 days; ADR-0085)
+├── settings.yml, registry.json (holds the weather service and place, the place rounded to 0.1°), secrets.json (holds the weather key as `weather:<service>` and the Hugging Face token as `modelhub:huggingface`), secrets.json.unreadable-<time> (a file that could not be read, kept when the owner chose Start again; ADR-0165), master.key(.hash) (the key itself is elsewhere when systemd holds it; ADR-0166), orchestrator.db, model-stats.json (calls per day and per model, 14 days; ADR-0085)
+├── model-downloads.json  the model downloads: repository, commit, files, checksums, state (Models → Find models; a factory reset deletes the list, never the models)
 ├── vulnindex.json      the downloaded vulnerability data (network audit; Network → Settings; deletable there)
 ├── grants-moved.json   the one-time notice of the move from the two old folder lists to each workspace's granted_folders (shown on Workspace → Settings until the folders are saved; deletable)
 ├── decoys.json         who connected to a decoy service: source, port, count, times; no bytes (network audit; a factory reset deletes it)
@@ -139,7 +140,7 @@ refuse to run while assistant/automation runs or live shell sessions are active.
 | Control | Endpoint | Removes | Keeps | Process |
 |---|---|---|---|---|
 | Clear runtime data | `POST /admin/api/system/clear-runtime-data` | `runs/`, `logs/`, `meta/*/sessions`, `meta/*/process.log`, `meta/*/.lock` (dirs recreated) | settings, secrets, master key, `orchestrator.db`, `meta/` structure, `workspaces/` | stays running |
-| Factory reset | `POST /admin/api/system/factory-reset` | resets `settings.yml`, `registry.json`, `secrets.json`, `master.key` to defaults (fresh key); also deletes the downloaded `vulnindex.json` and the device list `devices.json`, `identities.json` and `decoys.json` (cleanups registered with `AppContext.AfterFactoryReset`; a failure is returned as `warnings`, never undoing the reset) | `orchestrator.db`, `meta/` (scan results, accepted findings, fix records), `runs/`, `logs/`, `workspaces/` | stays running |
+| Factory reset | `POST /admin/api/system/factory-reset` | resets `settings.yml`, `registry.json`, `secrets.json`, `master.key` to defaults (fresh key); deletes every `secrets.json.unreadable-*`; also deletes the downloaded `vulnindex.json` and the device list `devices.json`, `identities.json` and `decoys.json` (cleanups registered with `AppContext.AfterFactoryReset`; a failure is returned as `warnings`, never undoing the reset) | `orchestrator.db`, `meta/` (scan results, accepted findings, fix records), `runs/`, `logs/`, `workspaces/` | stays running |
 | Wipeout (uninstall) | `POST /admin/api/system/wipeout` | the entire single root **and** the workspaces directory | nothing | stops (`os.Exit(0)`) |
 
 `wipeout` is a separate operation rather than a composition of the other two:

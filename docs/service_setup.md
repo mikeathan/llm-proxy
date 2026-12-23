@@ -11,18 +11,21 @@ icons. ANSI terminals with truecolour support use the web palette; dialog and
 whiptail approximate it using their sixteen colour slots. No icon font is
 required. `NO_COLOR` disables the custom palette.
 
-UI checks (no root privileges or service changes):
-`bash scripts/test-setup-ui.sh`.
+Checks of the installer (no root privileges or service changes):
+`bash scripts/test-setup-ui.sh`. CI runs them too, and also installs, updates, breaks an update and uninstalls for real on
+a virtual machine that is thrown away (`scripts/test-install-on-host.sh`, which refuses to run anywhere else).
 
 ## Subcommands
 
 | Command | Purpose |
 |---|---|
+| `update` | Rebuild, install and restart with the previous settings; asks nothing |
 | `install` | Build binary + register systemd service (full flow) |
 | `register` | Register systemd only (binary already built) |
 | `build` | Build the binary only (delegates to `scripts/build.sh`) |
 | `service` | Service control: start / stop / restart / status / logs / follow |
 | `access` | Grant the service user read access to external paths (ACLs; opt-in) |
+| `key` | Master key: let systemd hold it, put it back, or enter your copy |
 | `uninstall` | Remove service + binary (asks about data; data kept by default) |
 | `purge` | Full purge — typed `PURGE` confirmation behind a full-screen warning |
 
@@ -38,11 +41,21 @@ from `/etc/llm-proxy/setup.conf`. It prints the resolved configuration, re-appli
 the saved ACL grants, and applies the install:
 
 ```bash
+sudo ./setup.sh update                     # rebuild, install and restart with the previous settings
 sudo ./setup.sh --install --unattended     # register the service (previous settings)
 sudo ./setup.sh --install --build --unattended  # rebuild first, then register
 sudo ./setup.sh --uninstall --unattended   # keeps data, binary and service user
 sudo ./setup.sh access --unattended        # re-apply saved model/binary grants
 ```
+
+`update` is what the menu offers first on a computer that has the service. A build shows one progress line; its full output is kept in a log
+only when it fails, and the message names the file. Without a terminal (CI, a redirected run) each stage is one plain line.
+
+**What an update can and cannot break.** What the build needs (Go, Node 20.19 or 22.12 and newer, free space) is checked first. Until the
+new version is ready to be put in place, a failure changes neither the installed binary nor the running service. The service then restarts,
+and the installer waits until it says that it answers. If it does not, or it stops within a few seconds, the last lines of its log are
+shown, the previous binary and unit are put back and started, and the command ends with an error. That needs a service that was running
+before. Settings and data are not rolled back: the previous version runs on the data as the new one left it.
 
 `--build` on the command line forces a rebuild even if the saved choice was not to
 build. On a host with no unit file or no saved choices the defaults apply and the
@@ -64,6 +77,11 @@ The installer asks **who runs the service**, with an explanatory screen:
   `/etc/llm-proxy/setup.conf` (root-owned, 0600, plain `KEY=value` lines that are
   read, never executed) to prefill future runs and to replay under `--unattended`; also available
   standalone as `./setup.sh access`.
+  - **Saving downloaded models** (Models → Find models) is a separate question, answered no by default. Yes gives the service write access to
+    the folder's directories (it cannot change the model files already there, but such access also allows deleting or renaming them), keeps your own account's access to what it saves, and adds the drop-in
+    `llm-proxy.service.d/model-folder.conf` with one `ReadWritePaths`. The service must restart once. The answer is saved and replayed by
+    `--unattended`; answering no later, or uninstalling, removes the drop-in. A service that runs as you needs this too: the unit, not the
+    folder's permissions, is what stops it.
 - **Your own account** (the invoking user) — zero grants ever needed; model
   dirs and binaries anywhere in your home just work. The trade-off, spelled
   out on the installer screen: the proxy and every agent session it spawns run
@@ -275,6 +293,23 @@ Credentials are already at rest as encrypted `secrets.json` under the data root
 (Constitution III.6) — no Keychain dependency. Workspaces live under the root
 (`workspaces_dir: workspaces`), owned by the service user, so agent children
 cannot read the operator's home by construction.
+
+**Keep a copy of `master.key` away from this computer.** Without it the saved keys cannot be opened, and a backup leaves both
+out. If `secrets.json` and `master.key` do not belong together, the service starts, changes nothing, and Settings → Security →
+Saved keys says how to go on (ADR-0165).
+
+**Where the master key is.**
+
+| How it runs | Where the key is |
+|---|---|
+| Installed with systemd | `master.key` in the data folder, until you run `sudo ./setup.sh key`; then encrypted in `/etc/llm-proxy/master.key.cred`, opened by systemd at each start |
+| `launch.sh`, macOS, a container | `master.key` in the data folder (`LLM_PROXY_HOME`, else `~/.config/llm-proxy`), readable by that account only |
+| Any of these, by your choice | the file `LLM_MASTER_KEY_FILE` names, or the value of `LLM_MASTER_KEY`, which comes first |
+
+`sudo ./setup.sh key` (systemd 250 or newer) keeps the same key, so everything saved still opens. It restarts the service, shows the key,
+and deletes the file only after you type the end of your copy. Updates keep the choice. On another computer, or after installing the
+system again, copy the data folder and enter your copy with the same command. `launch.sh` on the service's own data folder no longer
+finds a key after the move. The reasons and the limits are in ADR-0166.
 
 ## Linux service — resource limits (cgroup v2)
 

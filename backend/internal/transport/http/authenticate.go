@@ -108,6 +108,8 @@ var stepUpExact = []StepUpRoute{
 	{http.MethodPut, "/admin/api/netaudit/footprint"},                // names the operator's domains and addresses, and switches which outside services are told them
 	{http.MethodPut, "/admin/api/netaudit/footprint/key"},            // stores the operator's breach-service key
 	{http.MethodDelete, "/admin/api/netaudit/footprint/key"},         // removes it
+	{http.MethodPut, "/admin/api/modelhub/account"},                  // stores the operator's Hugging Face access token
+	{http.MethodDelete, "/admin/api/modelhub/account"},               // removes it
 	{http.MethodPut, "/admin/api/grants"},                            // gives the assistant a folder, or lets it change one (ADR-0094): only the owner, freshly confirmed; narrowing is a separate route that needs none
 	{http.MethodPut, "/admin/api/netaudit/decoys"},                   // opens or closes listening sockets on this computer
 	{http.MethodDelete, "/admin/api/netaudit/decoys/touches"},        // erases the record of who probed the decoys: intrusion evidence, the same silencing

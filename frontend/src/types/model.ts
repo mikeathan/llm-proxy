@@ -77,6 +77,10 @@ export interface Model {
   /** The file's full path, sent when adding a file found in a subfolder; the server otherwise looks in the model folder itself. */
   path?: string
   args?: string[]
+  /** The arguments are the engine's default ones; the model has none of its own. */
+  default_args?: boolean
+  /** The window a local model is started with (its arguments), as opposed to what it was trained for. */
+  serving_context?: number
   port?: number
   endpoint: string
   active: boolean
@@ -182,7 +186,8 @@ export interface ModelForm extends TuningSettings {
   name: string
   filename: string
   port: number
-  args: string
+  args: string[]
+  default_args: boolean
   slot_timeout: number
 }
 

@@ -31,18 +31,17 @@ if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != "dumb" ]]; then
     UI_SUB=$'\033[38;2;165;173;203m'    # #a5adcb subtext0
     UI_DIM=$'\033[38;2;110;115;141m'    # #6e738d overlay0
     UI_MAUVE=$'\033[38;2;198;160;246m'  # #c6a0f6
-    UI_CYAN=$'\033[38;2;139;213;202m'   # #8bd5ca teal
     UI_GREEN=$'\033[38;2;166;218;149m'  # #a6da95
     UI_YELLOW=$'\033[38;2;238;212;159m' # #eed49f
     UI_RED=$'\033[38;2;237;135;150m'    # #ed8796
   else
     UI_TEXT=$'\033[37m';  UI_SUB=$'\033[37m';   UI_DIM=$'\033[90m'
-    UI_MAUVE=$'\033[35m'; UI_CYAN=$'\033[36m'
+    UI_MAUVE=$'\033[35m';
     UI_GREEN=$'\033[32m'; UI_YELLOW=$'\033[33m'; UI_RED=$'\033[31m'
   fi
 else
   UI_BOLD=; UI_NC=; UI_TEXT=; UI_SUB=; UI_DIM=; UI_MAUVE=
-  UI_CYAN=; UI_GREEN=; UI_YELLOW=; UI_RED=
+  UI_GREEN=; UI_YELLOW=; UI_RED=
 fi
 
 # ── status lines ────────────────────────────────────────────────────────────

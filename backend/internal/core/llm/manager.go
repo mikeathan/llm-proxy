@@ -189,7 +189,7 @@ func NewManagerFromRegistry(reg models.RegistryData, sys models.SystemConfig, se
 				APIKeyName: entry.CredentialID,
 			},
 		}
-		m.models[entry.Name] = normalizeModelConfig(settings.Local.ModelDir, cfg)
+		m.models[entry.Name] = normalizeModelConfig(registrar.ListConfigs()[models.ProviderLocal], cfg)
 	}
 
 	// 2. Sync first to compute defaults from model metadata (context length, etc.)
@@ -247,7 +247,7 @@ func NewWithReapInterval(modelConfigs []models.ModelConfig, modelHost string, id
 	}
 
 	for _, mc := range modelConfigs {
-		normalized := normalizeModelConfig("", mc)
+		normalized := normalizeModelConfig(models.ProviderItem{}, mc)
 		m.models[normalized.Name] = normalized
 	}
 
@@ -801,22 +801,16 @@ func (m *LLMRuntimeManager) AddModel(cfg models.ModelConfig) error {
 	if _, ok := m.models[cfg.Name]; ok {
 		return ErrModelExists
 	}
-	modelDir := ""
-	if local, ok := m.registrar.ListConfigs()["local"]; ok {
-		modelDir = local.ModelDir
-	}
-	m.models[cfg.Name] = normalizeModelConfig(modelDir, cfg)
+	local := m.registrar.ListConfigs()[models.ProviderLocal]
+	m.models[cfg.Name] = normalizeModelConfig(local, cfg)
 	return nil
 }
 
 func (m *LLMRuntimeManager) UpdateModel(cfg models.ModelConfig) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	modelDir := ""
-	if local, ok := m.registrar.ListConfigs()["local"]; ok {
-		modelDir = local.ModelDir
-	}
-	next := normalizeModelConfig(modelDir, cfg)
+	local := m.registrar.ListConfigs()[models.ProviderLocal]
+	next := normalizeModelConfig(local, cfg)
 	m.models[cfg.Name] = next
 	// Restart only when the server would be launched differently; a save that changes nothing about the launch (the
 	// System settings handler pushes the same environment to every model) keeps it running.
@@ -862,13 +856,10 @@ func (m *LLMRuntimeManager) Sync() {
 	}
 
 	// 2. Re-normalize all model configurations
-	modelDir := ""
-	if local, ok := m.registrar.ListConfigs()["local"]; ok {
-		modelDir = local.ModelDir
-	}
+	local := m.registrar.ListConfigs()[models.ProviderLocal]
 
 	for name, cfg := range m.models {
-		cfg = normalizeModelConfig(modelDir, cfg)
+		cfg = normalizeModelConfig(local, cfg)
 		cfg.MaxTokens = 0
 		cfg.ContextBudget = 0
 		cfg.ReasoningBudget = 0

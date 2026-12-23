@@ -1,9 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { ref } from 'vue'
 import ModelEngineSettings from '../../../components/models/ModelEngineSettings.vue'
 import { DEFAULT_CONFIG } from '../../../composables/models/useConfig'
 import { fieldByLabel } from '../../helpers/fieldByLabel'
 import type { GlobalConfig } from '../../../types/admin'
+import type { EngineInfo } from '../../../types/llama'
+
+const engine = { engine: ref<EngineInfo | null>(null), refresh: vi.fn() }
+vi.mock('../../../composables/models/useEngineInfo', () => ({ useEngineInfo: () => engine }))
 
 // Models › Engine (moved from Settings · General, ADR-0090).
 function mountEngine(overrides: Partial<GlobalConfig> = {}) {
@@ -19,8 +24,18 @@ function mountEngine(overrides: Partial<GlobalConfig> = {}) {
 describe('ModelEngineSettings', () => {
   it('splits default arguments into an argument list', async () => {
     const { w, last } = mountEngine()
-    await fieldByLabel(w, /default arguments/i).setValue('--ctx-size 4096 --flash-attn')
+    await fieldByLabel(w, /all arguments/i).setValue('--ctx-size 4096 --flash-attn')
     expect(last().providers?.local?.default_args).toEqual(['--ctx-size', '4096', '--flash-attn'])
+  })
+
+  it('says which llama-server is saved, or why it cannot be used, but nothing about a path still being typed', () => {
+    const local = { providers: { local: { type: 'local' as const, llama_server_binary: '/bin/llama' } } }
+    engine.engine.value = { binary: '/bin/llama', version: '7 (build 1)', options: [] }
+    expect(mountEngine(local).w.get('[data-test="engine-version"]').text()).toBe('llama-server 7 (build 1)')
+    engine.engine.value = { binary: '/bin/llama', version: '', options: [], error: 'missing libfoo.so' }
+    expect(mountEngine(local).w.get('[data-test="engine-error"]').text()).toContain('missing libfoo.so')
+    engine.engine.value = { ...engine.engine.value, binary: '/bin/old' }
+    expect(mountEngine(local).w.find('[data-test="engine-error"]').exists()).toBe(false)
   })
 
   it('commits environment variables on blur, not on every keystroke', async () => {

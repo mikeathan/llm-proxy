@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"llm-proxy/internal/core/proxy"
 	"llm-proxy/internal/platform/logging"
 	"llm-proxy/models"
@@ -566,5 +567,126 @@ func TestScrubSecrets_NamesTheAddressWithoutItsKey(t *testing.T) {
 	status := &StatusError{Code: 401, Status: "401 Unauthorized"}
 	if got := scrubSecrets(status, target, public, secret, nil); got != error(status) {
 		t.Error("a status error passes through unchanged, so a caller can still act on the code")
+	}
+}
+
+// A large download goes on from where it stopped: OpenFrom asks for the rest and accepts a 206, which every other guarded GET still
+// refuses, and it meets the same guard as they do.
+func TestNetworkTools_OpenFrom(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusPartialContent)
+		fmt.Fprint(w, r.Header.Get("Range"))
+	}))
+	defer srv.Close()
+	pu, err := url.Parse(srv.URL) // the server is the egress proxy double: it answers every proxied request itself
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := models.NetworkGuardrailsConfig{Enabled: true, AllowInternetAccess: true}
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return cfg }, logging.NewNopLogger())
+	n.SetProxy(pu)
+
+	resp, err := n.OpenFrom(context.Background(), "http://1.2.3.4/model", 1000, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if got, _ := io.ReadAll(resp.Body); string(got) != "bytes=1000-" {
+		t.Errorf("asked for %q, want bytes=1000-", got)
+	}
+	var status *StatusError
+	if _, err := n.Open(context.Background(), "http://1.2.3.4/model"); !errors.As(err, &status) {
+		t.Errorf("Open on a 206 = %v, want a StatusError", err)
+	}
+	cfg.BlockedDomains = []string{"1.2.3.4"}
+	if _, err := n.OpenFrom(context.Background(), "http://1.2.3.4/model", 0, nil); !errors.Is(err, ErrGuardRefused) {
+		t.Errorf("a blocked host = %v, want ErrGuardRefused", err)
+	}
+}
+
+// A redirect the guard turns away is a refusal, not a lost connection: a download would otherwise try it again and again.
+func TestNetworkTools_ARefusedRedirectSaysSo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "http://5.6.7.8/signed?key=once")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+	pu, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := models.NetworkGuardrailsConfig{Enabled: true, AllowInternetAccess: true, BlockedDomains: []string{"5.6.7.8"}}
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return cfg }, logging.NewNopLogger())
+	n.SetProxy(pu)
+
+	_, err = n.OpenFrom(context.Background(), "http://1.2.3.4/model", 0, nil)
+	if !errors.Is(err, ErrGuardRefused) {
+		t.Errorf("a refused redirect = %v, want ErrGuardRefused", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "once") {
+		t.Errorf("the signed address is in the error: %v", err)
+	}
+
+	srv.Close()
+	if _, err := n.Open(context.Background(), "http://1.2.3.4/model"); err == nil || errors.Is(err, ErrGuardRefused) {
+		t.Errorf("a failed connection = %v, want an error that is no refusal", err)
+	}
+}
+
+// net/http keeps the header for a subdomain of the first host, and for the same host over plain http; neither may have it.
+func TestNetworkTools_ACredentialStaysAtTheExactHost(t *testing.T) {
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return models.NetworkGuardrailsConfig{} }, logging.NewNopLogger())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // only the header is looked at: no name is resolved
+	for target, kept := range map[string]bool{
+		"https://hub.example/moved":     true,
+		"https://HUB.example:443/moved": true,
+		"https://cdn.hub.example/file":  false,
+		"https://other.example/file":    false,
+		"http://hub.example/file":       false,
+	} {
+		first, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://hub.example/file", nil)
+		next, _ := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+		next.Header.Set("Authorization", "Bearer t")
+		_ = n.httpClient.CheckRedirect(next, []*http.Request{first})
+		if got := next.Header.Get("Authorization") != ""; got != kept {
+			t.Errorf("%s: token sent = %v, want %v", target, got, kept)
+		}
+	}
+}
+
+// A download with a token starts at a host that needs it and is sent on to another that must not see it.
+func TestNetworkTools_ACredentialDoesNotFollowARedirectToAnotherHost(t *testing.T) {
+	seen := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen[r.Host] = r.Header.Get("Authorization") + r.Header.Get("Range")
+		if r.Host == "1.2.3.4" {
+			http.Redirect(w, r, "http://5.6.7.8/file?signature=secret-signature", http.StatusFound)
+			return
+		}
+		if r.URL.Path == "/broken" {
+			http.Redirect(w, r, "ftp://9.9.9.9/x?signature=secret-signature", http.StatusFound)
+			return
+		}
+		w.WriteHeader(http.StatusPartialContent)
+	}))
+	defer srv.Close()
+	pu, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := models.NetworkGuardrailsConfig{Enabled: true, AllowInternetAccess: true}
+	n := NewNetworkTools(func(context.Context) models.NetworkGuardrailsConfig { return cfg }, logging.NewNopLogger())
+	n.SetProxy(pu)
+	resp, err := n.OpenFrom(context.Background(), "http://1.2.3.4/model", 7, map[string]string{"Authorization": "Bearer t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if seen["1.2.3.4"] != "Bearer tbytes=7-" || seen["5.6.7.8"] != "bytes=7-" {
+		t.Errorf("sent %v, want the token at the first host only and the range at both", seen)
+	}
+	if _, err := n.Open(context.Background(), "http://5.6.7.8/broken"); err == nil || strings.Contains(err.Error(), "secret-signature") {
+		t.Errorf("a failed redirect = %v, want an error without the signed address", err)
 	}
 }

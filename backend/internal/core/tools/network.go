@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -99,6 +100,7 @@ func NewNetworkTools(provider func(ctx context.Context) models.NetworkGuardrails
 			if len(via) >= maxRedirects {
 				return fmt.Errorf("too many redirects")
 			}
+			keepCredentialAtHost(req, via[0])
 			// Each redirect target gets the same pre-check as the original URL.
 			// Without a proxy the dial guard would also catch it, but with the
 			// egress proxy on, the transport only dials the proxy, so this is the
@@ -108,6 +110,15 @@ func NewNetworkTools(provider func(ctx context.Context) models.NetworkGuardrails
 	}
 
 	return n
+}
+
+// keepCredentialAtHost takes the Authorization header off a redirect that leaves the first request's host or its encryption. net/http
+// does so for an unrelated host only: a subdomain would still get it.
+func keepCredentialAtHost(req, first *http.Request) {
+	sameHost := strings.EqualFold(req.URL.Hostname(), first.URL.Hostname())
+	if !sameHost || (first.URL.Scheme == "https" && req.URL.Scheme != "https") {
+		req.Header.Del("Authorization")
+	}
 }
 
 // FetchURL downloads the content of a remote URL.
@@ -144,10 +155,20 @@ func (n *NetworkTools) OpenAccepting(ctx context.Context, targetURL, accept stri
 	return n.OpenWith(ctx, targetURL, accept, nil)
 }
 
-// OpenWith is OpenAccepting for a service that needs request headers of its own (an API key). The guard path is the same;
+// OpenWith is OpenAccepting for a service that needs request headers of its own (an API key). The guard path is the same; a redirect to
+// another host does not get an Authorization header (keepCredentialAtHost);
 // the caller must never put a header it would not want a log to hold, and the failure log names the URL only.
 func (n *NetworkTools) OpenWith(ctx context.Context, targetURL, accept string, headers map[string]string) (*http.Response, error) {
-	return n.open(ctx, targetURL, targetURL, accept, headers, n.httpClient)
+	return n.open(ctx, guardedGet{url: targetURL, logURL: targetURL, accept: accept, headers: headers, client: n.httpClient})
+}
+
+// OpenFrom is OpenWith for a large file fetched in more than one go: it asks for the bytes from offset to the end. The answer is a 206 that
+// starts there, or a 200 with the whole file from a server that does not do ranges, so the caller must look at the status before it
+// appends. The guard path is the same as Open's.
+func (n *NetworkTools) OpenFrom(ctx context.Context, targetURL string, offset int64, headers map[string]string) (*http.Response, error) {
+	all := map[string]string{"Range": fmt.Sprintf("bytes=%d-", offset)}
+	maps.Copy(all, headers)
+	return n.open(ctx, guardedGet{url: targetURL, logURL: targetURL, headers: all, client: n.httpClient, partial: true})
 }
 
 // OpenCredentialed is OpenWith for a request that carries a credential, in a header or in the address (secret is added to publicURL's query). The
@@ -164,7 +185,7 @@ func (n *NetworkTools) OpenCredentialed(ctx context.Context, publicURL string, s
 	}
 	client := *n.httpClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := n.open(ctx, target, publicURL, accept, headers, &client)
+	resp, err := n.open(ctx, guardedGet{url: target, logURL: publicURL, accept: accept, headers: headers, client: &client})
 	if err != nil {
 		return nil, scrubSecrets(err, target, publicURL, secret, headers)
 	}
@@ -195,8 +216,21 @@ func scrubSecrets(err error, target, publicURL string, secret url.Values, header
 	return errors.New(text)
 }
 
-// open is the guarded GET behind OpenWith and OpenCredentialed. logURL is what a log line or error may name.
-func (n *NetworkTools) open(ctx context.Context, targetURL, logURL, accept string, headers map[string]string, client *http.Client) (*http.Response, error) {
+// guardedGet is one request open makes. logURL is what a log line or error may name; partial accepts a 206 as well as a 200.
+type guardedGet struct {
+	url, logURL, accept string
+	headers             map[string]string
+	client              *http.Client
+	partial             bool
+}
+
+func (g guardedGet) accepts(status int) bool {
+	return status == http.StatusOK || (g.partial && status == http.StatusPartialContent)
+}
+
+// open is the guarded GET behind OpenWith, OpenFrom and OpenCredentialed.
+func (n *NetworkTools) open(ctx context.Context, get guardedGet) (*http.Response, error) {
+	targetURL, logURL := get.url, get.logURL
 	cfg := n.configProvider(ctx)
 	if !cfg.Enabled {
 		return nil, ErrNetworkDisabled
@@ -223,23 +257,48 @@ func (n *NetworkTools) open(ctx context.Context, targetURL, logURL, accept strin
 		return nil, fmt.Errorf("failed to prepare request: %w", err)
 	}
 	req.Header.Set("User-Agent", "LLM-Proxy-Agent/1.0")
-	if accept != "" {
-		req.Header.Set("Accept", accept)
+	if get.accept != "" {
+		req.Header.Set("Accept", get.accept)
 	}
-	for name, value := range headers {
+	for name, value := range get.headers {
 		req.Header.Set(name, value)
 	}
 
-	resp, err := client.Do(req)
+	resp, err := get.client.Do(req)
 	if err != nil {
+		err = withoutAddress(err)
 		n.logger.Error("Network fetch failed", "url", logURL, "error", strings.ReplaceAll(err.Error(), targetURL, logURL))
-		return nil, fmt.Errorf("failed to fetch content from '%s': %s", logURL, strings.ReplaceAll(err.Error(), targetURL, logURL))
+		return nil, fetchError{msg: fmt.Sprintf("failed to fetch content from '%s': %s", logURL, strings.ReplaceAll(err.Error(), targetURL, logURL)), cause: err}
 	}
-	if resp.StatusCode != http.StatusOK {
+	if !get.accepts(resp.StatusCode) {
 		resp.Body.Close()
 		return nil, &StatusError{Code: resp.StatusCode, Status: resp.Status}
 	}
 	return resp, nil
+}
+
+// fetchError is a request that failed on its way. It has no Unwrap, so the cause's own words stay out of reach, and answers errors.Is
+// only for a refusal by the owner's network settings, which a redirect or the dial can meet after the first check has passed.
+type fetchError struct {
+	msg   string
+	cause error
+}
+
+func (e fetchError) Error() string { return e.msg }
+
+func (e fetchError) Is(target error) bool {
+	refusal := target == ErrGuardRefused || target == ErrLANBlocked || target == ErrInternetBlocked
+	return refusal && errors.Is(e.cause, target)
+}
+
+// withoutAddress is why a request failed, without the address net/http puts in front: after a redirect that is one the caller never named,
+// often signed for a while and as good as a key.
+func withoutAddress(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
 }
 
 func (n *NetworkTools) FetchURL(ctx context.Context, targetURL string) (string, error) {

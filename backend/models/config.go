@@ -967,6 +967,10 @@ type ModelConfig struct {
 	ProviderConfig *ProviderConfig   `json:"provider_config,omitempty"`
 	Metadata       *ModelMetadata    `json:"metadata,omitempty"`
 
+	// ArgsFromDefaults says Args are the engine's default arguments, because the model has none of its own. Never
+	// persisted: saving them would freeze today's defaults into the model.
+	ArgsFromDefaults bool `json:"-" yaml:"-"`
+
 	// WorkloadClass is a computed field resolved at the runtime boundary after
 	// provider configuration and secret hydration.  Never persisted — a stored
 	// value goes stale the moment a base URL changes.  Budget, ICU, and the

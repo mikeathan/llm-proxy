@@ -117,3 +117,50 @@ func TestAdminToolSecretDeleteHandler_RejectsMissingParams(t *testing.T) {
 		})
 	}
 }
+
+func TestSecretsStatusAndStartAgain(t *testing.T) {
+	state := models.SecretsUnreadable
+	store := &mocks.MockSecretsStore{
+		StatusFunc: func() models.SecretsStatus { return models.SecretsStatus{State: state} },
+		StartAgainFunc: func() (string, error) {
+			if state == models.SecretsOK {
+				return "", models.ErrSecretsReadable
+			}
+			state = models.SecretsOK
+			return "secrets.json.unreadable-x", nil
+		},
+	}
+	h := newToolSecretDeleteHandler(store)
+	call := func(f http.HandlerFunc) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		f(rec, httptest.NewRequest(http.MethodPost, "/", nil))
+		return rec
+	}
+	if rec := call(h.StatusHandler); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"unreadable"`) {
+		t.Errorf("status: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(h.StartAgainHandler); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"ok"`) {
+		t.Errorf("start again: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(h.StartAgainHandler); rec.Code != http.StatusConflict {
+		t.Errorf("a store that works must be refused: %d", rec.Code)
+	}
+}
+
+// A refusal a person can act on is a 4xx with its own sentence, not a server error.
+func TestAdminProviderKeysPut_ReportsWhyItRefused(t *testing.T) {
+	for want, err := range map[int]error{
+		http.StatusConflict:            models.ErrSecretsUnreadable,
+		http.StatusBadRequest:          models.ErrMaskedKeyUnknown,
+		http.StatusInternalServerError: http.ErrBodyNotAllowed,
+	} {
+		store := &mocks.MockSecretsStore{SetProviderKeysFunc: func(string, []models.APIKeyItem) error { return err }}
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPut, "/admin/api/secrets/keys?provider=openai", strings.NewReader("[]"))
+		req.Header.Set("Content-Type", "application/json")
+		newToolSecretDeleteHandler(store).AdminProviderKeysPutHandler(rec, req)
+		if rec.Code != want {
+			t.Errorf("%v: status %d, want %d", err, rec.Code, want)
+		}
+	}
+}

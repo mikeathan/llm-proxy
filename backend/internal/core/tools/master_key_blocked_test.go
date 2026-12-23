@@ -18,7 +18,7 @@ import (
 func TestFileToolsRefuseTheMasterKeyEvenInsideAnAllowedRoot(t *testing.T) {
 	root := t.TempDir()
 	cfg := models.FileSystemGuardrailsConfig{Enabled: true, AllowedPaths: []string{root}}
-	for _, name := range []string{models.MasterKeyFilename, models.MasterKeyHashFilename} {
+	for _, name := range []string{models.MasterKeyFilename, models.MasterKeyHashFilename, models.SecretsSetAsidePrefix + "-20260101-000000.000"} {
 		path := filepath.Join(root, name)
 		if _, err := validateFilePath(path, false, cfg); err == nil || !strings.Contains(err.Error(), "path access denied") {
 			t.Errorf("reading %s must be refused, got %v", name, err)
@@ -77,6 +77,7 @@ func TestTerminalRefusesACommandThatNamesTheMasterKey(t *testing.T) {
 	for _, cmd := range []string{
 		"cat master.key",
 		"head -c 8 master.key.hash",
+		"cat " + models.SecretsSetAsidePrefix + "-20260101-000000.000",
 		"cat " + filepath.Join(jail, models.MasterKeyFilename),
 		"python3 -c \"print(open('" + jail + "/master.key').read())\"",
 		"node -e \"require('fs').readFileSync('master.key')\"",

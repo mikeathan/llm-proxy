@@ -15,10 +15,12 @@ import (
 // AgentCommand creates the exec.Cmd for an agent child with standard isolation:
 // its own process group (Setpgid), so kill-group semantics terminate the child
 // AND any descendants; and context-bound via exec.CommandContext (cancellation
-// kills the command — group kill is the caller's job via KillGroup).
+// kills the command — group kill is the caller's job via KillGroup). It starts with InheritedEnv; a caller that sets its
+// own Env replaces it.
 func AgentCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Env = InheritedEnv()
 	return cmd
 }
 

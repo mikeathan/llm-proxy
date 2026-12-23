@@ -61,7 +61,8 @@ updates:
 
   # The workflows pin every action to a commit SHA with the version in a comment; Dependabot updates both.
   - package-ecosystem: github-actions
-    directory: /
+    # "/" reads only the workflows; the repository's own actions pin others too.
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
       day: monday

@@ -217,7 +217,7 @@ func (m *MockAdminService) Secrets() models.SecretsStore {
 	if m.SecretsFunc != nil {
 		return m.SecretsFunc()
 	}
-	return nil
+	return &MockSecretsStore{}
 }
 
 // SystemUpdateChangesWhatRuns is false unless a test sets the func.

@@ -121,7 +121,7 @@ var runnerEnvKeys = map[string]bool{
 // envWithoutRunnerMarkers returns the process environment minus the runner's
 // private variables (used for the syscall.Exec of the real argv).
 func envWithoutRunnerMarkers() []string {
-	env := os.Environ()
+	env := process.InheritedEnv()
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
 		key, _, ok := strings.Cut(kv, "=")
@@ -138,7 +138,7 @@ func envWithoutRunnerMarkers() []string {
 // would otherwise hand the child ONLY these entries (no PATH, no HOME).
 func appendChildEnv(cmd *exec.Cmd, env []string) {
 	if cmd.Env == nil {
-		cmd.Env = os.Environ()
+		cmd.Env = process.InheritedEnv()
 	}
 	cmd.Env = append(cmd.Env, env...)
 }

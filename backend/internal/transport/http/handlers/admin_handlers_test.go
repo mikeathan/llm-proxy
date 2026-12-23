@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"llm-proxy/internal/core/llm/providers"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1212,6 +1213,7 @@ func TestSystemUpdateHandlers_MapErrorsToStatus(t *testing.T) {
 		{"missing model", &models.ModelNotFoundError{Role: "primary", ModelName: "ghost"}, http.StatusBadRequest},
 		{"bad search", fmt.Errorf("save: %w", models.ErrInvalidSearchProvider), http.StatusBadRequest},
 		{"bad reminders", fmt.Errorf("save: %w", models.ErrRemindersConfigInvalid), http.StatusBadRequest},
+		{"argument the app sets", fmt.Errorf("save: %w", &providers.LaunchArgError{Flag: "--host", SetBy: "x"}), http.StatusBadRequest},
 		{"disk failure", errors.New("disk full"), http.StatusInternalServerError},
 	}
 	for _, tc := range cases {

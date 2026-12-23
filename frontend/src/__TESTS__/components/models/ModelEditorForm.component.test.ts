@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { defineComponent, h, ref, type PropType } from 'vue'
 import { fieldByLabel } from '../../helpers/fieldByLabel'
 import type { APIKeyItem, ProviderType } from '../../../types/admin'
+import type { EngineInfo } from '../../../types/llama'
 import type { AvailableModel, Model, ModelEditorOpen } from '../../../types/model'
 
 const models = {
@@ -14,11 +15,14 @@ const models = {
   fetchProviderModels: vi.fn(),
 }
 vi.mock('../../../composables/models/useModels', () => ({ useModels: () => models }))
+const engine = { engine: ref<EngineInfo | null>(null), refresh: vi.fn() }
+vi.mock('../../../composables/models/useEngineInfo', () => ({ useEngineInfo: () => engine }))
 const confirm = vi.fn()
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
 
 import { DEFAULT_CONFIG } from '../../../composables/models/useConfig'
 import ModelEditorForm from '../../../components/models/ModelEditorForm.vue'
+import { filesNotAdded } from '../../../domain/models'
 
 const KEYS: APIKeyItem[] = [{ id: 'k1', name: 'Personal', key: 'sk-...1111' }]
 const CLOUD: Model[] = [
@@ -42,12 +46,11 @@ const Host = defineComponent({
   emits: ['refresh'],
   setup(props, { emit }) {
     const open = ref<ModelEditorOpen | null>(null)
-    const added = () => new Set(props.models.map((m) => m.filename))
     return () =>
       h('div', [
         h('button', { type: 'button', onClick: () => (open.value = { kind: 'add', provider: props.provider }) }, 'New model'),
         ...props.models.map((m) => h('button', { type: 'button', onClick: () => (open.value = { kind: 'edit', model: m }) }, `Edit ${m.name}`)),
-        ...props.availableModels.filter((f) => !added().has(f.filename)).map((f) => h('button', { type: 'button', onClick: () => (open.value = { kind: 'file', file: f }) }, `Add ${f.metadata?.name || f.name}`)),
+        ...filesNotAdded(props.availableModels, props.models).map((f) => h('button', { type: 'button', onClick: () => (open.value = { kind: 'file', file: f }) }, `Add ${f.metadata?.name || f.name}`)),
         open.value
           ? h(ModelEditorForm, {
               key: JSON.stringify(open.value),
@@ -66,7 +69,7 @@ const Host = defineComponent({
 
 function mountCard(props: Record<string, unknown>) {
   const onRefresh = vi.fn()
-  const w = mount(Host, { props: props as never, attrs: { onRefresh }, global: { stubs: { Icon: true } } })
+  const w = mount(Host, { props: props as never, attrs: { onRefresh }, global: { stubs: { Icon: true, RouterLink: RouterLinkStub } } })
   const button = (name: RegExp) =>
     w.findAll('button').find((b) => name.test(b.text()) || name.test(b.attributes('aria-label') ?? '') || name.test(b.attributes('title') ?? ''))
   return { w, onRefresh, button }
@@ -95,11 +98,80 @@ describe('ModelEditorForm', () => {
   it('edits a model in place', async () => {
     const { w, button } = mountCard({ provider: 'openai', apiKeys: KEYS, models: CLOUD })
     await button(/^edit gpt$/i)!.trigger('click')
-    expect((fieldByLabel(w, /^name$/i).element as HTMLInputElement).value).toBe('gpt')
-    await fieldByLabel(w, /^name$/i).setValue('gpt-main')
+    await fieldByLabel(w, /model id/i).setValue('gpt-5-mini')
     await w.get('form').trigger('submit')
     await flushPromises()
-    expect(models.updateModel).toHaveBeenCalledWith(expect.objectContaining({ name: 'gpt-main' }))
+    expect(models.updateModel).toHaveBeenCalledWith(expect.objectContaining({ name: 'gpt', model_id: 'gpt-5-mini' }))
+    expect(w.find('form').exists()).toBe(false)
+  })
+
+  // The server finds a model by its name, so a changed name was always refused as unknown.
+  it('shows the name but does not let it be changed', async () => {
+    const { w, button } = mountCard({ provider: 'openai', apiKeys: KEYS, models: CLOUD })
+    await button(/^edit gpt$/i)!.trigger('click')
+    expect((fieldByLabel(w, /^name$/i).element as HTMLInputElement).value).toBe('gpt')
+    expect(fieldByLabel(w, /^name$/i).attributes('readonly')).toBeDefined()
+  })
+
+  it('stays open with what was typed when the server refuses a save, and says why', async () => {
+    models.updateModel.mockRejectedValueOnce(new Error('the file is gone'))
+    const { w, button } = mountCard({ provider: 'openai', apiKeys: KEYS, models: CLOUD })
+    await button(/^edit gpt$/i)!.trigger('click')
+    await fieldByLabel(w, /model id/i).setValue('gpt-6')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.get('[data-test="save-error"]').text()).toContain('the file is gone')
+    expect((fieldByLabel(w, /model id/i).element as HTMLInputElement).value).toBe('gpt-6')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.find('form').exists()).toBe(false)
+  })
+
+  it('says why the list of models could not be read, and still takes a typed ID', async () => {
+    models.fetchProviderModels.mockRejectedValueOnce(new Error('401 bad key'))
+    const { w, button } = mountCard({ provider: 'openai', apiKeys: KEYS, models: [] })
+    await button(/^new model$/i)!.trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="list-error"]').text()).toContain('401 bad key')
+    await fieldByLabel(w, /model id/i).setValue('gpt-5')
+    expect(w.findAll('button').find((b) => /^add model$/i.test(b.text()))!.attributes('disabled')).toBeUndefined()
+  })
+
+  describe('the arguments of a local model', () => {
+    const DEFAULTS = ['--ctx-size', '4096']
+    const edit = async (extra: Partial<Model>) => {
+      models.state.value = { config: { providers: { local: { type: 'local', default_args: DEFAULTS } } } }
+      const { w, button } = mountCard({ provider: 'local', apiKeys: [], models: [{ ...LOCAL[0], ...extra } as Model] })
+      await button(/^edit qwen$/i)!.trigger('click')
+      return w
+    }
+    const saved = async (w: Awaited<ReturnType<typeof edit>>) => {
+      await w.get('form').trigger('submit')
+      await flushPromises()
+      return models.updateModel.mock.lastCall![0].args
+    }
+    const useDefaults = (w: Awaited<ReturnType<typeof edit>>, on: boolean) => w.get('[aria-label="llama-server arguments"] input[role="switch"]').setValue(on)
+
+    it('shows the engine\'s, and does not save them as the model\'s own', async () => {
+      const w = await edit({ args: DEFAULTS, default_args: true })
+      expect(w.get('[data-test="engine-args"]').text()).toBe('--ctx-size 4096')
+      expect(await saved(w)).toEqual([])
+    })
+    it('starts the model\'s own from what it runs with now', async () => {
+      const w = await edit({ args: DEFAULTS, default_args: true })
+      await useDefaults(w, false)
+      await fieldByLabel(w, /context size/i).setValue('8192')
+      expect(await saved(w)).toEqual(['--ctx-size', '8192'])
+    })
+    it('goes back to the engine\'s', async () => {
+      const w = await edit({ args: ['--jinja'] })
+      await useDefaults(w, true)
+      expect(await saved(w)).toEqual([])
+    })
+    it('saves an argument with spaces and quotes as it was', async () => {
+      const args = ['--chat-template-kwargs', '{"a": "b c"}']
+      expect(await saved(await edit({ args }))).toEqual(args)
+    })
   })
 
   it('removes a model after confirmation', async () => {
@@ -129,6 +201,12 @@ describe('ModelEditorForm', () => {
       await w.get('form').trigger('submit')
       await flushPromises()
       expect(models.addModel).toHaveBeenCalledWith(expect.objectContaining({ filename: 'qwen3.gguf', path: '/models/qwen/qwen3.gguf' }))
+    })
+
+    it('opens on a file whose name a model in another folder has too', async () => {
+      const { w, button } = mountCard({ provider: 'local', apiKeys: [], availableModels: IN_SUBFOLDER, models: [{ ...LOCAL[0], name: 'other', filename: 'qwen3.gguf', resolved_path: '/elsewhere/qwen3.gguf' }] })
+      await button(/^Add Qwen 3$/)!.trigger('click')
+      expect((fieldByLabel(w, /filename/i).element as HTMLInputElement).value).toBe('qwen3.gguf')
     })
 
     it('does not send the path once the file name was changed by hand', async () => {
@@ -218,13 +296,13 @@ describe('ModelEditorForm', () => {
       expect(models.fetchProviderModels).toHaveBeenCalledWith('openai', 'Personal')
     })
 
-    it('does not fetch and keeps the placeholder when there are no keys', async () => {
+    it('leads to adding a key when there is none, and fetches nothing', async () => {
       const { w, button } = mountCard({ provider: 'openai', apiKeys: [], models: [] })
       await button(/^new model$/i)!.trigger('click')
       await flushPromises()
-      expect((fieldByLabel(w, /api key/i).element as HTMLSelectElement).value).toBe('')
+      expect(w.get('[data-test="needs-key"]').getComponent(RouterLinkStub).props('to')).toMatchObject({ params: { provider: 'openai' } })
       expect(models.fetchProviderModels).not.toHaveBeenCalled()
-      expect(scan(w)!.attributes('disabled')).toBeDefined()
+      expect(w.findAll('button').find((b) => /^add model$/i.test(b.text()))!.attributes('disabled')).toBeDefined()
     })
 
     it('fetches again with the newly chosen key', async () => {
@@ -263,14 +341,14 @@ describe('ModelEditorForm', () => {
       expect(models.fetchProviderModels).toHaveBeenCalledWith('openai', 'Personal')
     })
 
-    it('falls back to an empty key when the last key is removed', async () => {
+    it('asks for a key when the last one is removed', async () => {
       const { w, button } = mountCard({ provider: 'openai', apiKeys: KEYS, models: [] })
       await button(/^new model$/i)!.trigger('click')
       await flushPromises()
       models.fetchProviderModels.mockClear()
       await w.setProps({ apiKeys: [] })
       await flushPromises()
-      expect((fieldByLabel(w, /api key/i).element as HTMLSelectElement).value).toBe('')
+      expect(w.find('[data-test="needs-key"]').exists()).toBe(true)
       expect(models.fetchProviderModels).not.toHaveBeenCalled()
     })
 

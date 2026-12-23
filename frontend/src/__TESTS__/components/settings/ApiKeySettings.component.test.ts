@@ -111,6 +111,22 @@ describe('ApiKeySettings', () => {
     expect((onKeys.mock.lastCall![0] as APIKeyItem[])[1]).toMatchObject({ id: 'k2', name: 'Office' })
   })
 
+  // The page only ever has the masked key, so Show used to reveal dots.
+  it('keeps the saved key while its field is empty, and sends a pasted one', async () => {
+    const { w, onKeys, button } = mountKeys()
+    await button(/^personal/i).trigger('click')
+    const value = fieldByLabel(w, /^key value$/i)
+    expect((value.element as HTMLInputElement).value).toBe('')
+    expect(value.attributes('placeholder')).toMatch(/1111$/)
+    expect(button(/^show$/i)).toBeUndefined()
+    await button(/save key/i).trigger('click')
+    expect((onKeys.mock.lastCall![0] as APIKeyItem[])[0]!.key).toBe('sk-...1111')
+    await value.setValue(' sk-new ')
+    expect(button(/^show$/i)).toBeDefined()
+    await button(/save key/i).trigger('click')
+    expect((onKeys.mock.lastCall![0] as APIKeyItem[])[0]!.key).toBe('sk-new')
+  })
+
   it('removes a key only after confirmation, warning about the models that use it', async () => {
     const { onKeys, button } = mountKeys()
     await button(/^work/i).trigger('click')

@@ -8,13 +8,17 @@
 # plain-ANSI TUI otherwise. Zero required deps.
 #
 # Subcommands (TUI menu shown when run bare):
+#   ./setup.sh update     rebuild and restart with the settings of the last
+#                         install; asks nothing
 #   ./setup.sh install    install flow (build binary + register systemd)
 #   ./setup.sh register   register systemd only (binary already built)
 #   ./setup.sh build      build binary only
 #   ./setup.sh uninstall  remove service (asks about data)
 #   ./setup.sh purge      uninstall + erase EVERYTHING (typed confirmation)
-#   ./setup.sh access     grant service-user read access to external model/
-#                         binary paths (ACLs; explicit opt-in)
+#   ./setup.sh access     let the service read external model/binary paths,
+#                         and save downloaded models when you say so
+#   ./setup.sh key        let systemd hold the master key instead of a file in
+#                         the data folder, put it back, or enter your copy
 #   ./setup.sh service    start/stop/restart/status + view service logs
 #
 # Flags (for CI / unattended runs; skip the TUI entirely):
@@ -52,13 +56,18 @@ SVC_USER="llm-proxy"
 SVC_ROOT="/var/lib/llm-proxy"
 INSTALL_BIN="/usr/local/bin/${BIN_NAME}"
 UNIT_FILE="/etc/systemd/system/${BIN_NAME}.service"
+# Written only when the owner lets the service save models into a folder outside the data root (allow_model_downloads).
+MODEL_DROPIN="${UNIT_FILE}.d/model-folder.conf"
+# Written only when the owner lets systemd hold the master key (key_flow, ADR-0166).
+KEY_DROPIN="${UNIT_FILE}.d/master-key.conf"
 # Selections made in an interactive run, replayed by --unattended. Root-owned and
 # outside the data root: the service user owns SVC_ROOT, and a file it could
 # rewrite must never steer what root does (ACL grants, build, start).
 SELECTIONS_DIR="/etc/${BIN_NAME}"
 SELECTIONS_FILE="${SELECTIONS_DIR}/setup.conf"
+KEY_CRED="${SELECTIONS_DIR}/master.key.cred" # the master key, encrypted for this computer
 
-FORCE=0; DO_BUILD=0; ASSUME_YES=0; PURGE=0; UNATTENDED=0; MODE=""
+FORCE=0; DO_BUILD=0; ASSUME_YES=0; PURGE=0; UNATTENDED=0; UPDATE=0; MODE=""
 
 HELPER=0; NO_HELPER=0
 # Names the admin pages are served under behind a tunnel or reverse proxy, and the proxy addresses the service believes
@@ -74,11 +83,13 @@ while [[ $# -gt 0 ]]; do
   case "$arg" in
     install)     MODE="install" ;;
     register)    MODE="install" ;;
+    update)      MODE="install"; UPDATE=1; DO_BUILD=1; UNATTENDED=1; ASSUME_YES=1 ;;
     uninstall)   MODE="uninstall" ;;
     purge)       MODE="purge" ;;
     build)       MODE="build" ;;
     service)     MODE="service" ;;
     access)      MODE="access" ;;
+    key)         MODE="key" ;;
     --install)   MODE="install" ;;
     --uninstall) MODE="uninstall" ;;
     --build)     DO_BUILD=1 ;;
@@ -140,6 +151,8 @@ fi
 source "$PRJ_ROOT/scripts/lib/ui.sh"
 # shellcheck source=scripts/lib/toolchain.sh
 source "$PRJ_ROOT/scripts/lib/toolchain.sh"
+# shellcheck source=scripts/lib/progress.sh
+source "$PRJ_ROOT/scripts/lib/progress.sh"
 BOLD=; TEXT=; GREEN=; YELLOW=; RED=; DIM=; NC=
 UI_BRAND=; UI_SELECTED=
 if [[ -t 2 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
@@ -159,6 +172,7 @@ if [[ -t 2 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
   fi
 fi
 ACCENT=$UI_BRAND
+PROGRESS_ACCENT=$UI_BRAND; PROGRESS_DIM=$DIM; PROGRESS_NC=$NC
 UI_MARK='◖◗'
 UI_IDENTITY="$UI_MARK llm-proxy / HOST SETUP"
 
@@ -194,6 +208,7 @@ fi
 setup_icon() {
   case "$1" in
     install|start) printf '⊕' ;;
+    update) printf '↻' ;;
     register|status) printf '≡' ;;
     build|logs|follow) printf '>_' ;;
     service|restart) printf '⚙' ;;
@@ -216,6 +231,15 @@ fail()    { printf '  %s✗%s %s%s%s\n' "$RED" "$NC" "$TEXT" "$1" "$NC" >&2; exi
 # The 3>&1 1>&2 2>&3 dance swaps stdout/stderr so the rendered widget goes to
 # the terminal while only the RESULT lands on stdout for $(...) capture.
 
+# dialog leaves its box on the screen, so the screen is cleared: on standard error, because a caller captures standard output, and
+# keeping the widget's own status, because Cancel and Esc are not answers.
+run_dialog() {
+  local rc=0
+  dialog --backtitle "$UI_IDENTITY" --clear "$@" 3>&1 1>&2 2>&3 || rc=$?
+  clear >&2 || true
+  return "$rc"
+}
+
 ui_menu() { # $1 title, then tag/desc pairs
   local title="$1"; shift
   local items=("$@") list_h i
@@ -225,7 +249,7 @@ ui_menu() { # $1 title, then tag/desc pairs
   list_h=$(( (${#items[@]} / 2) > 12 ? 12 : ${#items[@]} / 2 ))
   case "$UI_BACKEND" in
     whiptail) whiptail --backtitle "$UI_IDENTITY" --title "$title" --menu "" 20 70 "$list_h" "${items[@]}" 3>&1 1>&2 2>&3 ;;
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "$title" --menu "" 20 70 "$list_h" "${items[@]}" 3>&1 1>&2 2>&3; clear ;;
+    dialog)   run_dialog --title "$title" --menu "" 20 70 "$list_h" "${items[@]}" ;;
     ansi)     ansi_menu "$title" "${items[@]}" ;;
   esac
 }
@@ -234,13 +258,14 @@ ui_menu() { # $1 title, then tag/desc pairs
 # TAG (odd positions) to stdout — same contract as whiptail/dialog backends.
 ansi_menu() {
   local title="$1"; shift
-  local items=("$@") n=$(( ${#items[@]} / 2 )) sel=1 i key seq
+  local items=("$@") n sel=1 i key seq
+  n=$(( ${#items[@]} / 2 ))
   if [[ $INTERACTIVE == 0 ]]; then echo "${items[0]}"; return; fi
   local esc_t=1; (( BASH_VERSINFO[0] > 3 )) && esc_t=0.1
   while true; do
     printf '%s┌─ %s%s / %s%s\n' "$DIM" "$TEXT" "$UI_IDENTITY" "$title" "$NC" >&2
     for ((i=0; i<n; i++)); do
-      local tag="${items[$((i*2))]}" desc="${items[$((i*2+1))]}"
+      local desc="${items[$((i*2+1))]}"
       if (( i+1 == sel )); then
         printf '%s│ %s%s%s▌ %s%s\n' "$DIM" "$UI_SELECTED" "$ACCENT" "$BOLD" "$desc" "$NC" >&2
       else
@@ -268,9 +293,19 @@ ansi_menu() {
 ui_input() { # $1 prompt, $2 default
   case "$UI_BACKEND" in
     whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" --inputbox "$1" 9 65 "$2" 3>&1 1>&2 2>&3 ;;
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" --inputbox "$1" 9 65 "$2" 3>&1 1>&2 2>&3; clear ;;
+    dialog)   run_dialog --title "llm-proxy" --inputbox "$1" 9 65 "$2" ;;
     ansi)     local val; read -r -e -p "$1 [$2] " val || true; echo "${val:-$2}" ;;
   esac
+}
+
+# The rows a question's box needs to show all of it, as far as the terminal has them.
+confirm_rows() { # $1 = text
+  local rows have
+  rows=$(( $(printf '%s\n' "$1" | fold -s -w 61 | wc -l) + 6 ))
+  have="$(tput lines 2>/dev/null || echo 24)"
+  (( rows <= have - 2 )) || rows=$((have - 2))
+  (( rows >= 8 )) || rows=8
+  printf '%d' "$rows"
 }
 
 ui_confirm() {
@@ -279,25 +314,28 @@ ui_confirm() {
   if [[ $INTERACTIVE == 0 ]]; then
     [[ $default_no == 0 ]]
   elif [[ $UI_BACKEND == ansi ]]; then
-    local ans; read -r -p "  $1 " ans; [[ ! "$ans" =~ ^[Nn] ]]
+    local ans
+    read -r -p "  $1 " ans || return 1 # nobody is there to say yes
+    if [[ $default_no == 1 ]]; then [[ "$ans" =~ ^[Yy] ]]; else [[ ! "$ans" =~ ^[Nn] ]]; fi
   else
+    local -a start=()
+    [[ $default_no == 0 ]] || start=(--defaultno)
     case "$UI_BACKEND" in
-      whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" --yesno "$1" 8 65 3>&1 1>&2 2>&3 ;;
-      dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" --yesno "$1" 8 65 3>&1 1>&2 2>&3 ;;
+      whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" ${start[@]+"${start[@]}"} --yesno "$1" "$(confirm_rows "$1")" 65 3>&1 1>&2 2>&3 ;;
+      dialog)   run_dialog --title "llm-proxy" ${start[@]+"${start[@]}"} --yesno "$1" "$(confirm_rows "$1")" 65 ;;
     esac
   fi
 }
 
 ui_msgbox() { # $1 text
-  if [[ $INTERACTIVE == 0 || $UI_BACKEND == ansi ]]; then
-    echo "  $1"; return
-  fi
+  if [[ $INTERACTIVE == 0 ]]; then echo "  $1"; return; fi
+  if [[ $UI_BACKEND == ansi ]]; then echo "  $1" >&2; return; fi # a caller may be capturing an answer
   # Same fd swap as ui_menu/ui_input: newt/dialog draw on stdout, so without
   # the swap the widget renders into a command-substitution pipe (invisible)
   # and the script appears to hang. 20x70 so longer texts fit comfortably.
   case "$UI_BACKEND" in
-    whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" --msgbox "$1" 20 70 3>&1 1>&2 2>&3 ;;
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "llm-proxy" --msgbox "$1" 20 70 3>&1 1>&2 2>&3; clear ;;
+    whiptail) whiptail --backtitle "$UI_IDENTITY" --title "llm-proxy" --msgbox "$1" 20 70 3>&1 1>&2 2>&3 || true ;; # Esc closes it too
+    dialog)   run_dialog --title "llm-proxy" --msgbox "$1" 20 70 || true ;;
   esac
 }
 
@@ -307,8 +345,8 @@ ui_msgbox() { # $1 text
 ui_textbox() { # $1 = file, $2 = title
   local file="$1" title="${2:-llm-proxy}"
   case "$UI_BACKEND" in
-    whiptail) whiptail --backtitle "$UI_IDENTITY" --title "$title" --textbox "$file" 24 76 3>&1 1>&2 2>&3 ;;
-    dialog)   dialog --backtitle "$UI_IDENTITY" --clear --title "$title" --textbox "$file" 24 76 3>&1 1>&2 2>&3; clear ;;
+    whiptail) whiptail --backtitle "$UI_IDENTITY" --title "$title" --textbox "$file" 24 76 3>&1 1>&2 2>&3 || true ;;
+    dialog)   run_dialog --title "$title" --textbox "$file" 24 76 || true ;;
     ansi)
       cat "$file"
       read -r -p "  (Enter to continue)" _ || true
@@ -317,11 +355,7 @@ ui_textbox() { # $1 = file, $2 = title
 }
 
 ui_pause() { # non-blocking status line (progress feedback during work)
-  if [[ $UI_BACKEND == ansi ]]; then
-    info "$1"
-  else
-    echo ">>> $1"
-  fi
+  info "$1"
 }
 
 # =============================================================================
@@ -479,6 +513,7 @@ print_settings() { # $1 = where the unit values came from
   info "build binary:    $([[ $DO_BUILD == 1 ]] && echo yes || echo "no (pass --build to include new changes)")"
   info "start service:   $([[ ${START_NOW:-1} == 1 ]] && echo yes || echo no)"
   info "model directory: ${model:-(none saved — run ./setup.sh once to record)}"
+  info "save models:     $([[ "$(selection MODEL_DIR_ACCESS)" == write ]] && echo "yes, into the model directory" || echo no)"
   info "llama-server:    ${llama:-(none saved — run ./setup.sh once to record)}"
   info "admin names:     ${ALLOWED_HOSTS:-(none)}"
   info "trusted proxies: ${TRUSTED_PROXIES:-(none)}"
@@ -594,8 +629,9 @@ choose_service_user() {
 # user read model dirs / binaries that live outside the data root.
 #
 # The unit keeps ProtectHome=read-only (no widening of the sandbox: read-only
-# everywhere, writable only under the data root), so the only blocker is
-# classic Unix permissions. We grant the service user ACLs:
+# everywhere, writable only under the data root), so for reading the only blocker is
+# classic Unix permissions. Saving downloaded models needs more, and is a choice
+# of its own: see allow_model_downloads. We grant the service user ACLs:
 #   - rX (read files, read+traverse dirs) recursively on the target path
 #   - x (traverse only) on every parent up to / — reachability WITHOUT
 #     listing rights, so /home/<user> stays private
@@ -615,7 +651,9 @@ grant_read_access() { # $1 = service user, $2 = path
   local parent
   parent="$(dirname "$(realpath "$path")")"
   while [[ "$parent" != "/" ]]; do
-    if setfacl -m "u:${user}:x" "$parent" 2>/dev/null; then
+    # Only where it cannot pass yet: an entry of its own replaces what everyone may do there, so on a shared folder such as
+    # /tmp it would take rights away.
+    if ! runuser -u "$user" -- ls -d "$parent/." >/dev/null 2>&1 && setfacl -m "u:${user}:x" "$parent" 2>/dev/null; then
       info "  traverse granted on $parent"
     fi
     parent="$(dirname "$parent")"
@@ -623,41 +661,125 @@ grant_read_access() { # $1 = service user, $2 = path
   success "${user} can now read $path (parents traverse-only)"
 }
 
+# The systemd drop-in that makes one folder writable for the service. Prints nothing and fails on a path that cannot be written into a
+# root-owned unit safely. The "-" keeps the service starting when the folder is away (an unplugged disk).
+render_model_dropin() { # $1 = absolute path
+  local dir="$1"
+  [[ "$dir" == /* && "$dir" != / && "$dir" != *[\"\\]* && "$dir" != *[[:cntrl:]]* ]] || return 1
+  printf '# Written by setup.sh: the service may save downloaded models here.\n[Service]\nReadWritePaths="-%s"\n' "${dir//%/%%}"
+}
+
+# Let the service save models into the model folder (Models > Find models). Two things stand in the way, so both are changed: the
+# folder's permissions, and the unit's read-only view of everything outside the data root. The service cannot change files that are
+# already there, but whoever may write to a folder may also delete or rename what is in it. The folder's owner keeps full access to what the service saves.
+allow_model_downloads() { # $1 = service user, $2 = path
+  local user="$1" dir owner rendered
+  if [[ ! -d "$2" ]]; then
+    warn "not a folder: $2 — downloads stay off"
+    return
+  fi
+  if ! command -v setfacl >/dev/null 2>&1; then
+    warn "setfacl not available — install the 'acl' package and re-run; downloads stay off"
+    return
+  fi
+  dir="$(realpath "$2")"
+  if ! rendered="$(render_model_dropin "$dir")"; then
+    warn "the path has a character systemd cannot take: $dir — downloads stay off"
+    return
+  fi
+  owner="$(stat -c '%u' "$dir")"
+  find "$dir" -type d -exec setfacl -m "u:${user}:rwx,d:u:${user}:rwX,d:u:${owner}:rwX" {} +
+  install -d -m 0755 "$(dirname "$MODEL_DROPIN")"
+  printf '%s\n' "$rendered" > "$MODEL_DROPIN"
+  chmod 0644 "$MODEL_DROPIN"
+  systemctl daemon-reload
+  success "${user} can now save downloaded models in $dir"
+}
+
+# Take the unit's write access back. The folder's own permissions go back to read-only with the next grant_read_access.
+remove_model_dropin() {
+  [[ -f "$MODEL_DROPIN" ]] || return 0
+  rm -f "$MODEL_DROPIN"
+  rmdir "$(dirname "$MODEL_DROPIN")" 2>/dev/null || true # kept when it holds the owner's own drop-ins
+  systemctl daemon-reload
+  success "the service can no longer save files in the model folder"
+}
+
+# Apply what was chosen for the model folder: read it, and with "write" also save downloads into it. An account that owns the folder needs
+# no grant to read it, but the unit still keeps it from writing.
+apply_model_access() { # $1 = service user, $2 = path (may be blank), $3 = read|write
+  if [[ -n "$2" && "$3" != write ]] && [[ -f "$MODEL_DROPIN" ]] && [[ -d "$2" ]] && command -v setfacl >/dev/null 2>&1; then
+    find "$(realpath "$2")" -type d -exec setfacl -x "d:u:$1" {} + 2>/dev/null || true
+  fi
+  if [[ -z "$2" || "$3" != write ]]; then
+    remove_model_dropin
+  fi
+  [[ -n "$2" ]] || return 0
+  grant_read_access "$1" "$2"
+  if [[ "$3" == write ]]; then
+    allow_model_downloads "$1" "$2"
+  fi
+}
+
+# Ask whether the service may save models into the folder; the last answer comes first, and the first time that is no.
+ask_model_write() { # $1 = path, $2 = last answer
+  local -a no=(read "No — only read the models in it") yes=(write "Yes — also save models downloaded in Find models")
+  if [[ "$2" == write ]]; then
+    ui_menu "Let the service save models in $1?" "${yes[@]}" "${no[@]}"
+  else
+    ui_menu "Let the service save models in $1?" "${no[@]}" "${yes[@]}"
+  fi
+}
+
 # -----------------------------------------------------------------------------
 # ACCESS — grant the service user read access to external paths (models,
 # llama-server binary). Explicit opt-in, never part of install.
 # -----------------------------------------------------------------------------
 access_flow() {
-  # Unattended: take the user from the installed unit so the grants go to the
-  # account the service actually runs as.
+  # Take the user from the installed unit so the grants go to the account the
+  # service actually runs as.
+  resolve_unit_settings || true
   if [[ $UNATTENDED == 1 ]]; then
-    resolve_unit_settings || true
     load_selections || true
   fi
   offer_access_grants
-  info "restart the service afterwards: sudo systemctl restart ${BIN_NAME}.service"
+  # A new writable folder reaches the service only when it starts again.
+  if [[ $INTERACTIVE == 1 ]] && systemctl is-active --quiet "${BIN_NAME}.service" \
+    && ui_confirm "Restart the service now, so that this takes effect? A running chat or job stops."; then
+    systemctl restart "${BIN_NAME}.service" || fail "the service did not start again — see: journalctl -u ${BIN_NAME}.service"
+    success "service restarted"
+  else
+    info "restart the service afterwards: sudo systemctl restart ${BIN_NAME}.service"
+  fi
 }
 
 # Prompt for model dir + llama-server binary paths and grant the service user
-# read access via ACLs. Used by install (dedicated/custom user chosen) and by
+# read access via ACLs, and write access to the model dir when chosen. Used by install (dedicated/custom user chosen) and by
 # the explicit `access` mode. Saves answers in $SELECTIONS_FILE (root-owned,
 # 0600) so later runs prefill them. Interactive runs prompt; unattended runs re-apply
 # the saved paths.
 offer_access_grants() {
   # Defaults from a previous run, so re-runs don't retype paths.
-  local MODEL_DIR_PATH LLAMA_BIN_PATH
+  local MODEL_DIR_PATH LLAMA_BIN_PATH MODEL_DIR_ACCESS
   MODEL_DIR_PATH="$(selection MODEL_DIR_PATH)"
+  MODEL_DIR_ACCESS="$(selection MODEL_DIR_ACCESS)"
   LLAMA_BIN_PATH="$(selection LLAMA_BIN_PATH)"
   if [[ $INTERACTIVE == 1 ]]; then
     step "External model & runtime paths"
     MODEL_DIR_PATH="$(ui_input "Model directory the service should read (blank to skip):" "${MODEL_DIR_PATH:-}")"
+    if [[ -n "$MODEL_DIR_PATH" ]]; then
+      MODEL_DIR_ACCESS="$(ask_model_write "$MODEL_DIR_PATH" "$MODEL_DIR_ACCESS")"
+    fi
     LLAMA_BIN_PATH="$(ui_input "llama-server binary path (blank to skip):" "${LLAMA_BIN_PATH:-}")"
     save_selection MODEL_DIR_PATH "$MODEL_DIR_PATH"
+    save_selection MODEL_DIR_ACCESS "${MODEL_DIR_ACCESS:-read}"
     save_selection LLAMA_BIN_PATH "$LLAMA_BIN_PATH"
     success "saved for next run: $SELECTIONS_FILE"
+    apply_model_access "$SVC_USER" "$MODEL_DIR_PATH" "${MODEL_DIR_ACCESS:-read}"
     [[ -z "$MODEL_DIR_PATH" && -z "$LLAMA_BIN_PATH" ]] && { info "nothing to do"; return; }
-    [[ -n "$MODEL_DIR_PATH" ]] && grant_read_access "$SVC_USER" "$MODEL_DIR_PATH"
-    [[ -n "$LLAMA_BIN_PATH" ]] && grant_read_access "$SVC_USER" "$LLAMA_BIN_PATH"
+    if [[ -n "$LLAMA_BIN_PATH" ]]; then
+      grant_read_access "$SVC_USER" "$LLAMA_BIN_PATH"
+    fi
   elif [[ $UNATTENDED == 1 ]]; then
     step "External model & runtime paths"
     if [[ -z "$MODEL_DIR_PATH" && -z "$LLAMA_BIN_PATH" ]]; then
@@ -665,9 +787,7 @@ offer_access_grants() {
       return 0
     fi
     info "reusing saved paths from ${SELECTIONS_FILE}"
-    if [[ -n "$MODEL_DIR_PATH" ]]; then
-      grant_read_access "$SVC_USER" "$MODEL_DIR_PATH"
-    fi
+    apply_model_access "$SVC_USER" "$MODEL_DIR_PATH" "${MODEL_DIR_ACCESS:-read}"
     if [[ -n "$LLAMA_BIN_PATH" ]]; then
       grant_read_access "$SVC_USER" "$LLAMA_BIN_PATH"
     fi
@@ -675,6 +795,183 @@ offer_access_grants() {
     info "non-interactive — grant manually with:"
     info "  setfacl -R -m u:${SVC_USER}:rX <path>   (+ traverse on parent dirs)"
   fi
+}
+
+# -----------------------------------------------------------------------------
+# MASTER KEY (ADR-0166) — the key that opens secrets.json lies beside it, in the data folder. Here the owner can let systemd
+# hold it instead: encrypted for this computer in KEY_CRED, and handed to the service at each start through KEY_DROPIN.
+# Only ever by hand: the owner has to keep a copy, so an unattended run never moves the key. An update leaves both files alone.
+# The key is never an argument of a program (others could read it in the process list) and never in a widget (same reason).
+# -----------------------------------------------------------------------------
+CRED_NAME="master.key" # the agents' tools refuse any path with this name, so the handed-over file is covered as well
+
+as_service() { runuser -u "$SVC_USER" -- "$@"; } # the data folder is the service user's: root does not write through its links
+key_file() { printf '%s/master.key' "$SVC_ROOT"; }
+key_is_valid() { [[ "$1" =~ ^[0-9a-f]{64}$ ]]; }
+
+# Whether this is the key the saved keys were made with. Without a hash to compare, the service decides at its start.
+key_matches() { # $1 = key
+  local expected
+  expected="$(as_service cat "$(key_file).hash" 2>/dev/null | tr -d '[:space:]')" || true
+  [[ -n "$expected" ]] || return 0
+  # shellcheck disable=SC2059 # the key as bytes, not as text
+  [[ "$(printf "$(printf '%s' "$1" | sed 's/../\\x&/g')" | sha256sum | cut -d' ' -f1)" == "$expected" ]]
+}
+
+read_key_file() { as_service cat "$(key_file)" | tr -d '[:space:]'; }
+
+write_key_file() { # the key on standard input
+  # shellcheck disable=SC2016 # expanded by the inner shell
+  as_service sh -c 'umask 077; cat > "$1.new" && mv -f "$1.new" "$1"' _ "$(key_file)"
+}
+
+open_cred() { systemd-creds decrypt --name="$CRED_NAME" "$1" -; } # $1 = file
+
+# seal_key — encrypt the key for this computer and prove that it opens again. With the TPM chip when there is one: then a copy of
+# the disk does not open it either. It is tied to the chip, not to the firmware's state (--tpm2-pcrs=): that changes with a
+# firmware update, and the service would not start after one.
+KEY_HOLDER=""
+seal_key() { # $1 = key
+  local new="${KEY_CRED}.new"
+  install -d -m 0700 "$SELECTIONS_DIR"
+  if systemd-creds has-tpm2 >/dev/null 2>&1 && seal_with "$1" "$new" --with-key=host+tpm2 --tpm2-pcrs=; then
+    KEY_HOLDER="this computer's TPM chip"
+  elif seal_with "$1" "$new" --with-key=host; then
+    KEY_HOLDER="a key of this system in /var/lib/systemd"
+  else
+    rm -f "$new"
+    return 1
+  fi
+  mv -f "$new" "$KEY_CRED"
+}
+seal_with() { # $1 = key, $2 = file, then options
+  local key="$1" file="$2"; shift 2
+  rm -f "$file"
+  printf '%s' "$key" | (umask 077; systemd-creds encrypt --name="$CRED_NAME" "$@" - "$file") 2>/dev/null \
+    && [[ "$(open_cred "$file" 2>/dev/null)" == "$key" ]]
+}
+
+write_key_dropin() {
+  install -d -m 0755 "$(dirname "$KEY_DROPIN")"
+  # %d is the folder systemd puts the opened credential in: in memory, readable by the service alone.
+  printf '# Written by setup.sh (setup.sh key): systemd holds the master key.\n[Service]\nLoadCredentialEncrypted=%s:%s\nEnvironment=LLM_MASTER_KEY_FILE=%%d/%s\n' \
+    "$CRED_NAME" "$KEY_CRED" "$CRED_NAME" > "$KEY_DROPIN"
+  chmod 0644 "$KEY_DROPIN"
+  systemctl daemon-reload
+}
+remove_key_dropin() {
+  rm -f "$KEY_DROPIN"
+  rmdir "$(dirname "$KEY_DROPIN")" 2>/dev/null || true # kept when it holds other drop-ins
+  systemctl daemon-reload
+}
+
+key_tip() {
+  if [[ -f "$KEY_DROPIN" ]]; then
+    echo "The key that opens your saved keys and tokens is held by systemd, encrypted for this computer."
+  else
+    printf '%s\n' "The key that opens your saved keys and tokens is ${SVC_ROOT}/master.key." \
+      "To let systemd hold it, encrypted for this computer: sudo ./setup.sh key"
+  fi
+}
+
+key_flow() {
+  [[ $INTERACTIVE == 1 ]] || fail "the master key is only moved by hand, because you have to keep a copy of it: sudo ./setup.sh key"
+  resolve_unit_settings || fail "there is no installed service here. Without one, the key is master.key in the data folder, or the file LLM_MASTER_KEY_FILE names."
+  [[ "$(systemctl show -p Environment --value "${BIN_NAME}.service" 2>/dev/null || true)" != *LLM_MASTER_KEY=* ]] \
+    || fail "the service gets its key from LLM_MASTER_KEY in the unit, which comes before every other place. Take that line out first."
+  step "Master key"
+  local held=0 in_folder=0
+  [[ ! -f "$KEY_DROPIN" || ! -f "$KEY_CRED" ]] || held=1
+  ! as_service test -f "$(key_file)" || in_folder=1
+  if [[ $held == 1 && $in_folder == 1 ]]; then
+    info "systemd holds the key already; the file in the data folder is still there"
+    finish_key_move
+  elif [[ $held == 1 ]]; then
+    case "$(ui_menu "systemd holds the master key" \
+      back "Leave it so" \
+      folder "Put it back into the data folder" \
+      enter "Enter my own copy (after moving to another computer)")" in
+      folder) key_back_to_folder ;;
+      enter)  enter_key ;;
+      *)      info "nothing changed" ;;
+    esac
+  elif [[ $in_folder == 1 ]]; then
+    move_key_to_system
+  else
+    warn "there is no master key: neither in $(key_file) nor held by systemd"
+    enter_key
+  fi
+}
+
+move_key_to_system() {
+  command -v systemd-creds >/dev/null 2>&1 || fail "this systemd cannot hold a key (it takes version 250 or newer). The key stays in $(key_file)."
+  grep -qa LLM_MASTER_KEY_FILE "$INSTALL_BIN" || fail "the installed version cannot take the key from systemd yet. Update first: sudo ./setup.sh update"
+  ui_msgbox "The master key opens your saved API keys and tokens. It lies beside them, in ${SVC_ROOT}: whoever copies that folder can open them.
+
+systemd can hold it instead, encrypted for this computer. You then see the key once and must keep a copy, in a password manager for example. Without it, another computer, or this one after a new installation of the system, cannot open the saved keys.
+
+The service restarts. A running chat or job stops."
+  ui_confirm "Let systemd hold the master key? [y/N]" || { info "nothing changed"; return 0; }
+  local key
+  key="$(read_key_file)" || fail "could not read $(key_file). Nothing was changed."
+  key_is_valid "$key" || fail "$(key_file) does not hold a key. Nothing was changed."
+  key_matches "$key" || fail "$(key_file) is not the key the saved keys were made with. Nothing was changed."
+  seal_key "$key" || fail "systemd could not encrypt the key and open it again. The key stays in $(key_file)."
+  write_key_dropin
+  info "restarting, and waiting until the service answers"
+  if ! bring_up; then
+    journalctl -u "${BIN_NAME}.service" -n "$START_LOG_LINES" --no-pager 2>/dev/null | sed 's/^/    /' >&2 || true
+    remove_key_dropin
+    rm -f "$KEY_CRED"
+    bring_up || fail "the service did not start with the key from systemd, nor as before. The key is still in $(key_file). See: journalctl -u ${BIN_NAME}.service"
+    fail "the service did not start with the key from systemd, so everything is as before and it runs again"
+  fi
+  success "systemd holds the key, encrypted with ${KEY_HOLDER}, and the service answers"
+  finish_key_move
+}
+
+# The file in the data folder goes only when the owner shows that a copy is kept.
+finish_key_move() {
+  local key answer
+  key="$(open_cred "$KEY_CRED" 2>/dev/null)" || fail "systemd cannot open the key it holds. The file in the data folder stays."
+  [[ "$(read_key_file)" == "$key" ]] || fail "the key in the data folder is not the one systemd holds. Nothing was deleted; keep both until you know which one opens your saved keys."
+  printf '\n  Your master key. Keep it somewhere safe, away from this computer:\n\n    %s%s%s\n\n' "$BOLD" "$key" "$NC"
+  read -r -p "  Type its last 6 characters to say that you have a copy (Enter to do this later): " answer || true
+  [[ ! -t 1 ]] || printf '\033[H\033[2J\033[3J' # off the screen and out of its history
+  if [[ "${answer,,}" != "${key: -6}" ]]; then
+    warn "the file stays: $(key_file). Until it is gone, a copy of the folder still opens your keys. Finish with: sudo ./setup.sh key"
+    return 0
+  fi
+  as_service rm -f "$(key_file)"
+  success "$(key_file) is deleted; only systemd and your copy have the key now"
+  info "older copies of the folder still hold it"
+}
+
+key_back_to_folder() {
+  local key
+  key="$(open_cred "$KEY_CRED" 2>/dev/null)" || fail "systemd cannot open the key it holds. Enter your own copy instead: sudo ./setup.sh key"
+  use_key_from_folder "$key"
+}
+
+enter_key() {
+  local key
+  printf '\n'
+  read -rs -p "  Your copy of the master key (64 characters, not shown): " key || true
+  printf '\n'
+  key="$(printf '%s' "${key,,}" | tr -d '[:space:]')"
+  key_is_valid "$key" || fail "that is not a master key: it has 64 characters, 0 to 9 and a to f. Nothing was changed."
+  key_matches "$key" || fail "that is a master key, but not the one the saved keys here were made with. Nothing was changed."
+  use_key_from_folder "$key"
+  info "to let systemd hold it again: sudo ./setup.sh key"
+}
+
+use_key_from_folder() { # $1 = key
+  printf '%s' "$1" | write_key_file || fail "could not write $(key_file)"
+  [[ ! -f "$KEY_DROPIN" ]] || remove_key_dropin
+  info "restarting, and waiting until the service answers"
+  bring_up || fail "the service did not start with the key in $(key_file). See: journalctl -u ${BIN_NAME}.service"
+  rm -f "$KEY_CRED" # only now: until here it was the way back
+  success "the key is in $(key_file), and the service answers"
 }
 
 # -----------------------------------------------------------------------------
@@ -736,16 +1033,11 @@ service_flow() {
 
 # -----------------------------------------------------------------------------
 # BUILD — scripts/build.sh is the single build implementation (setup.sh and
-# launch.sh call it; it also runs standalone). Here we run it inside the active
-# UI: dialog (and any backend with a streaming widget) shows the output live in
-# a programbox; whiptail has no such widget, so its output is captured and
-# shown in a textbox on failure. Without a terminal (redirected output, CI) the
-# output streams directly.
+# launch.sh call it; it also runs standalone). Its output goes to a log; the
+# screen shows one progress line, drawn from the stages the script names
+# (scripts/lib/progress.sh). The log is shown only when the build fails.
 # -----------------------------------------------------------------------------
-
-BUILD_BOX_TITLE="Building ${BIN_NAME}"
-BUILD_BOX_PROMPT="Compiling frontend assets + backend binary — this can take a few minutes..."
-BUILD_LOG=""
+BUILD_TAIL=25
 
 # Self-heal repo ownership before a user-run build: earlier root-run builds
 # leave root-owned files (frontend_dist etc.) that break the build with EACCES.
@@ -764,7 +1056,8 @@ repair_root_owned() {
 # reads). A captured build passes "NO_COLOR=1" so the log is plain text.
 build_command() {
   local prefix="${1:-}${1:+ }" go_bin user_home
-  local script="cd $(printf '%q' "$PRJ_ROOT") && ${prefix}BUILD_INLINE=1 ./scripts/build.sh"
+  local script
+  script="cd $(printf '%q' "$PRJ_ROOT") && ${prefix}BUILD_INLINE=1 ./scripts/build.sh"
   if [[ -z "${SUDO_USER:-}" ]]; then
     printf '%sBUILD_INLINE=1 bash %q' "$prefix" "$PRJ_ROOT/scripts/build.sh"
     return
@@ -784,74 +1077,27 @@ build_command() {
   fi
 }
 
-# build_stream_widget — the option this backend uses to stream a command's
-# output, or nothing when it has none. whiptail (newt) has neither --programbox
-# nor --progressbox on most builds; dialog has --programbox. The help text is
-# captured first (not piped into grep) so an early grep exit cannot SIGPIPE the
-# UI binary and, under pipefail, fake a "no widget" answer.
-build_stream_widget() {
-  local help opt
-  help="$("$UI_BACKEND" --help 2>&1 || true)"
-  for opt in --programbox --progressbox; do
-    if grep -q -- "$opt" <<<"$help"; then
-      printf '%s\n' "$opt"
-      return 0
-    fi
-  done
-  return 1
-}
-
-# build_stream_box — live output in the backend's streaming widget. Leaves the
-# full output in BUILD_LOG and returns the build's status (nonzero when the box
-# itself failed, even if the build succeeded).
-build_stream_box() { # $1 = widget option
-  BUILD_LOG="$(mktemp)"
-  local cmd; cmd="$(build_command NO_COLOR=1)"
-  if eval "$cmd" 2>&1 | tee "$BUILD_LOG" | \
-      "$UI_BACKEND" --title "$BUILD_BOX_TITLE" "$1" "$BUILD_BOX_PROMPT" 24 76; then
-    return 0
-  fi
-  # PIPESTATUS[0] is the build; a 0 there means the box, not the build, failed.
-  local rc="${PIPESTATUS[0]}"
-  [[ "$rc" == 0 ]] && rc=1
-  return "$rc"
-}
-
-# build_capture_box — fallback when the backend has no streaming widget: run
-# with the output captured and let build_step show it (textbox on failure).
-build_capture_box() {
-  BUILD_LOG="$(mktemp)"
-  local cmd; cmd="$(build_command NO_COLOR=1)"
-  eval "$cmd" >"$BUILD_LOG" 2>&1
-}
-
-# build_step — build through scripts/build.sh, keeping output inside the UI.
+# build_step — build through scripts/build.sh behind a progress bar.
 build_step() {
   repair_root_owned
-  ui_pause "building (scripts/build.sh) — this can take a few minutes..."
-
-  # Stream directly when there is no TUI to draw in: the ANSI fallback, a
-  # non-interactive run, or output redirected to a file/pipe (CI).
-  if [[ $UI_BACKEND == ansi || $INTERACTIVE == 0 || ! -t 1 ]]; then
-    eval "$(build_command)" || fail "build failed (scripts/build.sh)"
-    success "build complete"
-    return 0
-  fi
-
-  local rc=0 widget
-  widget="$(build_stream_widget || true)"
-  if [[ -n "$widget" ]]; then
-    build_stream_box "$widget" || rc=$?
-  else
-    build_capture_box || rc=$?
-  fi
+  local log began=$SECONDS rc=0
+  log="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-build.XXXXXX")"
+  progress_run "$log" "$(build_command "NO_COLOR=1 BUILD_PROGRESS=1")" || rc=$?
   if (( rc != 0 )); then
-    ui_textbox "$BUILD_LOG" "Build failed"
-    rm -f "$BUILD_LOG"
-    fail "build failed"
+    local stage; stage="$(progress_stage "$log")"
+    grep -v "^$PROGRESS_MARK " "$log" | tail -n "$BUILD_TAIL" | sed 's/^/    /' >&2 || true
+    [[ ! -f "$INSTALL_BIN" ]] || warn "nothing was installed: the version that was there stays as it is" >&2
+    fail "build failed${stage:+ at \"$stage\"} — the full log is $log"
   fi
-  rm -f "$BUILD_LOG"
-  success "build complete"
+  rm -f "$log"
+  success "built $(built_version) in $((SECONDS - began))s"
+}
+
+# built_version — what the new binary calls itself; plain words when it does not say.
+built_version() {
+  local v
+  v="$(git -C "$PRJ_ROOT" -c safe.directory="$PRJ_ROOT" describe --tags --match 'v[0-9]*' 2>/dev/null || true)"
+  printf '%s' "${v:-the service}"
 }
 
 # -----------------------------------------------------------------------------
@@ -910,10 +1156,93 @@ helper_tip() {
 }
 
 # -----------------------------------------------------------------------------
+# REPLACING A RUNNING VERSION — the binary and the unit that worked are kept until the new ones do. When the service was
+# running and the new version does not start, they are put back and started again.
+# -----------------------------------------------------------------------------
+WAS_ACTIVE=0       # the service was running before this install
+PREVIOUS_BIN=""    # copy of the binary this install replaced
+PREVIOUS_UNIT=""   # text of the unit this install replaced
+SETTLE_SECONDS=3   # how long a started service must stay up to count as started
+START_LOG_LINES=20
+
+check_install_space() {
+  local free need
+  need=$(( $(wc -c < "$SRC_BIN") * 2 / 1024 / 1024 + 20 )) # the new binary beside the one it replaces
+  free="$(free_mb "$(dirname "$INSTALL_BIN")")"
+  [[ -z "$free" ]] || (( free >= need )) || fail "only ${free} MB is free for ${INSTALL_BIN}; about ${need} MB is needed. Nothing was changed."
+}
+
+# The new file is written beside the old one and then takes its name, so there is never half a binary under it.
+install_binary() {
+  if [[ -f "$INSTALL_BIN" && $FORCE != 1 ]] && cmp -s "$SRC_BIN" "$INSTALL_BIN"; then
+    success "already installed and identical: $INSTALL_BIN (skipping)"
+    return 0
+  fi
+  if [[ $WAS_ACTIVE == 1 && -f "$INSTALL_BIN" ]]; then
+    cp -p "$INSTALL_BIN" "${INSTALL_BIN}.previous" || fail "could not keep a copy of the installed program, so it was not replaced and the service was not restarted."
+    PREVIOUS_BIN="${INSTALL_BIN}.previous"
+  fi
+  if ! { install -m 0755 "$SRC_BIN" "${INSTALL_BIN}.new" && mv -f "${INSTALL_BIN}.new" "$INSTALL_BIN"; }; then
+    rm -f "${INSTALL_BIN}.new"
+    fail "could not write ${INSTALL_BIN}. The program that was there is still in place, and the service was not restarted."
+  fi
+  success "installed $INSTALL_BIN"
+}
+
+# bring_up — start the service and make sure it stays. The unit is Type=notify: systemctl returns when the service has said that it
+# answers (its database and a page), or fails.
+bring_up() {
+  local unit="${BIN_NAME}.service" pid
+  # Clears what a crash loop left behind, or the start is refused as "repeated too quickly".
+  systemctl reset-failed "$unit" 2>/dev/null || true
+  systemctl restart "$unit" || return 1
+  pid="$(systemctl show -p MainPID --value "$unit" 2>/dev/null || true)"
+  sleep "$SETTLE_SECONDS"
+  systemctl is-active --quiet "$unit" && [[ "$(systemctl show -p MainPID --value "$unit" 2>/dev/null || true)" == "$pid" ]]
+}
+
+start_service() {
+  local unit="${BIN_NAME}.service"
+  systemctl enable "$unit" >/dev/null 2>&1 || warn "the service will not start with the computer — see: systemctl enable $unit"
+  info "starting, and waiting until it answers"
+  if bring_up; then
+    success "the service is running and answers — PID $(systemctl show -p MainPID --value "$unit")"
+    return 0
+  fi
+  warn "the service did not start. The last lines of its log:" >&2
+  journalctl -u "$unit" -n "$START_LOG_LINES" --no-pager 2>/dev/null | sed 's/^/    /' >&2 || true
+  [[ $WAS_ACTIVE == 1 && ( -n "$PREVIOUS_BIN" || -n "$PREVIOUS_UNIT" ) ]] \
+    || fail "the service is not running. The whole log: journalctl -u $unit"
+  info "putting the previous version back" >&2
+  if restore_previous; then
+    fail "the new version did not start, so the previous one is running again. The whole log: journalctl -u $unit"
+  fi
+  fail "neither the new version nor the previous one started: the service is NOT running. The whole log: journalctl -u $unit"
+}
+
+restore_previous() {
+  systemctl stop "${BIN_NAME}.service" 2>/dev/null || true # it may still be trying to start
+  if [[ -n "$PREVIOUS_BIN" ]]; then
+    mv -f "$PREVIOUS_BIN" "$INSTALL_BIN" || return 1
+  fi
+  if [[ -n "$PREVIOUS_UNIT" ]]; then
+    printf '%s\n' "$PREVIOUS_UNIT" > "$UNIT_FILE" || return 1
+    systemctl daemon-reload || return 1
+  fi
+  bring_up
+}
+
+forget_previous() {
+  [[ -z "$PREVIOUS_BIN" ]] || rm -f "$PREVIOUS_BIN"
+  PREVIOUS_BIN=""; PREVIOUS_UNIT=""
+}
+
+# -----------------------------------------------------------------------------
 # INSTALL
 # -----------------------------------------------------------------------------
 install_flow() {
   START_NOW=1
+  [[ $UPDATE == 0 || -f "$UNIT_FILE" ]] || fail "there is no installed service to update — run: sudo ./setup.sh install"
   if [[ $UNATTENDED == 1 ]]; then
     local origin="defaults (no previous install found)"
     if resolve_unit_settings; then
@@ -924,9 +1253,13 @@ install_flow() {
     [[ "$SVC_ROOT" == "/" || -z "$SVC_ROOT" ]] && fail "data root must be a real directory (not / or empty): '${SVC_ROOT}'"
     [[ -n "$INSTALL_BIN" ]] || fail "binary install path cannot be empty"
     load_selections || true
+    # An update always ends with the new version running, whatever the first install chose.
+    [[ $UPDATE == 0 ]] || { DO_BUILD=1; START_NOW=1; }
     print_settings "$origin"
   elif [[ $INTERACTIVE == 1 ]]; then
     step "Configuration"
+    # What is installed now is what the questions start from.
+    resolve_unit_settings || true
     SVC_ROOT="$(ui_input "Data root:" "$SVC_ROOT")"
     INSTALL_BIN="$(ui_input "Binary install path:" "$INSTALL_BIN")"
     # Refuse values that would corrupt the unit or the filesystem.
@@ -949,12 +1282,10 @@ install_flow() {
   fi
   SRC_BIN="$PRJ_ROOT/backend/${BIN_NAME}"
   [[ -x "$SRC_BIN" ]] || fail "$SRC_BIN not found — build it first (scripts/build.sh) or pick 'Install (with build)'."
-  if [[ -f "$INSTALL_BIN" ]] && [[ $FORCE != 1 ]] && cmp -s "$SRC_BIN" "$INSTALL_BIN" 2>/dev/null; then
-    success "already installed and identical: $INSTALL_BIN (skipping)"
-  else
-    install -m 0755 "$SRC_BIN" "$INSTALL_BIN"
-    success "installed $INSTALL_BIN"
-  fi
+  # Put in place further down, just before the service restarts: whatever stops this run until then leaves the installed
+  # version alone.
+  check_install_space
+  success "ready: $SRC_BIN"
 
   step "Service user (${SVC_USER})"
   if id "$SVC_USER" &>/dev/null; then
@@ -990,13 +1321,15 @@ install_flow() {
   else
     step "External model & runtime paths"
     success "service runs as you — model dirs and binaries are readable, no grants needed"
+    info "to download models from the admin page, allow saving into the model folder: sudo ./setup.sh access"
   fi
 
   step "Data root (${SVC_ROOT})"
   if [[ -d "$SVC_ROOT" ]]; then
     # Fix ownership if the dir predates this install or was created by root —
     # the service runs as SVC_USER and must be able to write here.
-    local owner="$(stat -c '%U' "$SVC_ROOT" 2>/dev/null || stat -f '%Su' "$SVC_ROOT" 2>/dev/null || echo "?")"
+    local owner
+    owner="$(stat -c '%U' "$SVC_ROOT" 2>/dev/null || stat -f '%Su' "$SVC_ROOT" 2>/dev/null || echo "?")"
     if [[ "$owner" != "$SVC_USER" ]]; then
       chown -R "$SVC_USER":"$SVC_USER" "$SVC_ROOT"
       success "exists — ownership corrected to ${SVC_USER} (was: ${owner})"
@@ -1065,43 +1398,38 @@ install_flow() {
   # "code=dumped, status=31/SYS" (SIGSYS). Keep them in the template; editing
   # the template and re-running this flow reinstalls the unit (the cmp below
   # detects the change).
-  local RENDERED="/tmp/${BIN_NAME}.rendered.service"
+  WAS_ACTIVE=0
+  ! systemctl is-active --quiet "$BIN_NAME.service" || WAS_ACTIVE=1
+  local RENDERED
+  RENDERED="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-unit.XXXXXX")"
   render_unit "docs/services/${BIN_NAME}.service" > "$RENDERED"
   if [[ -f "$UNIT" ]] && [[ $FORCE != 1 ]] && cmp -s "$RENDERED" "$UNIT" 2>/dev/null; then
     rm -f "$RENDERED"
     success "already installed and identical (skipping)"
   else
-    install -m 0644 "$RENDERED" "$UNIT" && rm -f "$RENDERED"
+    [[ ! -f "$UNIT" ]] || PREVIOUS_UNIT="$(cat "$UNIT")"
+    install -m 0644 "$RENDERED" "$UNIT"
+    rm -f "$RENDERED"
     systemctl daemon-reload
     success "installed (User=$SVC_USER, root=$SVC_ROOT) + daemon-reloaded"
   fi
 
+  # A key that an earlier installation gave to systemd is still there: the data folder has none to start with.
+  if [[ -f "$KEY_CRED" && ! -f "$KEY_DROPIN" && ! -f "$(key_file)" ]]; then
+    write_key_dropin
+    success "systemd hands over the master key it kept"
+  fi
+
+  step "Install binary"
+  install_binary
+
   if [[ $START_NOW == 1 ]]; then
     step "Enable & start"
-    # Clear failed-state / start-limit residue (e.g. a long crash-loop under
-    # the previous unit) so restart is not refused with "start request
-    # repeated too quickly".
-    systemctl reset-failed "$BIN_NAME.service" 2>/dev/null || true
-    systemctl enable "$BIN_NAME.service" &>/dev/null
-    if ! systemctl restart "$BIN_NAME.service"; then
-      warn "restart failed — recent logs:"
-      journalctl -u "$BIN_NAME.service" -n 10 --no-pager | sed 's/^/    /' >&2
-      fail "service failed to start — see: journalctl -u ${BIN_NAME}.service -f"
-    fi
-    success "service enabled and (re)started"
-
-    step "Verify"
-    sleep 2
-    if systemctl is-active --quiet "$BIN_NAME.service"; then
-      success "service is active — PID $(systemctl show -p MainPID --value "$BIN_NAME.service")"
-    else
-      warn "service is NOT active — recent logs:"
-      journalctl -u "$BIN_NAME.service" -n 10 --no-pager | sed 's/^/    /' >&2
-      fail "check: journalctl -u ${BIN_NAME}.service -f"
-    fi
+    start_service
   else
     info "start skipped — enable later with: sudo systemctl enable --now ${BIN_NAME}"
   fi
+  forget_previous
 
   if command -v systemctl >/dev/null 2>&1 && command -v systemd-analyze >/dev/null 2>&1; then
     SCORE="$(systemd-analyze security "$BIN_NAME.service" 2>/dev/null | tail -1 || true)"
@@ -1116,6 +1444,12 @@ install_flow() {
   printf '# generated by setup.sh — refreshed on every install\nLLM_PROXY_HOME=%q\n' "$SVC_ROOT" > "$PRJ_ROOT/.launch.env"
   success "dev launcher env refreshed: .launch.env (LLM_PROXY_HOME=$SVC_ROOT)"
 
+  if [[ $UPDATE == 1 ]]; then
+    printf '\n'
+    success "${BIN_NAME} is up to date and running ($(built_version))"
+    info "logs: journalctl -u ${BIN_NAME}.service -f"
+    return 0
+  fi
   ui_msgbox "Install complete.
 UI:    http://127.0.0.1:4001 (a new install listens on this machine only)${ALLOWED_HOSTS:+
 Name:  https://${ALLOWED_HOSTS%%,*}/admin/ (through your tunnel or proxy)}
@@ -1128,6 +1462,8 @@ interface is locked and shows only the setup page:
 then open /admin/setup in the UI and enter the code with a passphrase.
 
 $(helper_tip)
+
+$(key_tip)
 
 To reach the UI from another computer: use an SSH tunnel
   ssh -L 4001:127.0.0.1:4001 <user>@<host>
@@ -1169,6 +1505,11 @@ uninstall_flow() {
   fi
 
   step "Remove unit file"
+  remove_model_dropin
+  if [[ -f "$KEY_DROPIN" ]]; then
+    remove_key_dropin
+    info "the master key stays, encrypted, in $KEY_CRED; installing again uses it"
+  fi
   if [[ -f "$UNIT" ]]; then
     rm -f "$UNIT"
     systemctl daemon-reload
@@ -1212,6 +1553,12 @@ uninstall_flow() {
       fi
   else
     warn "deletion aborted — data kept"
+  fi
+
+  # Without the data there is nothing left that this key opens.
+  if [[ ! -d "$SVC_ROOT" && -f "$KEY_CRED" ]]; then
+    rm -f "$KEY_CRED"
+    success "the master key systemd kept is deleted too"
   fi
 
   step "Service user (${SVC_USER})"
@@ -1277,7 +1624,9 @@ purge_flow() {
   • legacy config:  ~/.config/${BIN_NAME} (if present)
 
 This is IRREVERSIBLE. Workspaces are agent files — if any work
-product lives there, it is gone forever.\n\nContinue only if you are certain."
+product lives there, it is gone forever.
+
+Continue only if you are certain."
 
   # Hard gate 1: explicit warning acceptance.
   if ! ui_confirm "$warning Continue? [y/N]"; then
@@ -1304,13 +1653,10 @@ product lives there, it is gone forever.\n\nContinue only if you are certain."
 # FLOW CONTROL
 # =============================================================================
 STEP=0
+STEP_TITLE=""
 step() {
-  STEP=$((STEP+1))
-  if [[ $UI_BACKEND == ansi ]]; then
-    printf '\n%s▌%s %s[%d]%s %s%s%s\n' "$ACCENT" "$NC" "$DIM" "$STEP" "$NC" "$BOLD$TEXT" "$1" "$NC"
-  else
-    echo -e "\n>>> [ $STEP ] $1"
-  fi
+  STEP=$((STEP+1)); STEP_TITLE="$1"
+  printf '\n%s▌%s %s%s%s\n' "$ACCENT" "$NC" "$BOLD$TEXT" "$1" "$NC"
 }
 
 print_header() {
@@ -1321,7 +1667,20 @@ print_header() {
   printf '%s└──────────────────────────────────────────────┘%s\n\n' "$DIM" "$NC"
 }
 
+# A command that fails where no message was written for it would end the run without a word (set -e).
+unexpected_failure() { # $1 = status, $2 = line, $3 = command
+  (( BASH_SUBSHELL == 0 )) || return 0 # the command that started the subshell reports it
+  # Esc or Cancel in a question makes the question fail; that is an answer, not a fault.
+  if [[ "$3" =~ \$\((ui_menu|ui_input|choose_service_user|ask_model_write) ]]; then
+    fail "cancelled${STEP_TITLE:+ at \"$STEP_TITLE\"}. Nothing after that was changed."
+  fi
+  warn "setup.sh line $2 failed (status $1): $3" >&2
+  fail "stopped${STEP_TITLE:+ at \"$STEP_TITLE\"}. It is safe to run this again: finished steps are skipped."
+}
+
 main() {
+  set -E
+  trap 'unexpected_failure "$?" "$LINENO" "$BASH_COMMAND"' ERR
   print_header
   check_env
 
@@ -1332,21 +1691,28 @@ main() {
     build)     build_step ;;
     service)   service_flow ;;
     access)    access_flow ;;
+    key)       key_flow ;;
     *)
-      case "$(ui_menu "What would you like to do?" \
+      # On a computer that has the service, updating it is what people come back for.
+      local -a first=()
+      [[ -f "$UNIT_FILE" ]] && first=(update "Update — rebuild and restart, keeping every setting")
+      case "$(ui_menu "What would you like to do?" "${first[@]}" \
         install           "Install — build binary + register systemd service" \
         register          "Register systemd only (binary already built)" \
         build             "Build binary only" \
         service           "Service — start / stop / restart / status / logs" \
-        access            "Access — grant service read access to model/binary paths" \
+        access            "Access — model folder: read models, save downloads" \
+        key               "Master key — let systemd hold it, or enter your copy" \
         uninstall         "Uninstall — remove service (asks about data)" \
         purge             "Full purge — uninstall + erase EVERYTHING" \
         quit              "Quit")" in
+        update)            UPDATE=1; DO_BUILD=1; UNATTENDED=1; INTERACTIVE=0; install_flow ;;
         install)           DO_BUILD=1; install_flow ;;
         register)          install_flow ;;
         build)             build_step ;;
         service)           service_flow ;;
         access)            access_flow ;;
+        key)               key_flow ;;
         uninstall)         if ui_confirm "Uninstall the llm-proxy service? [y/N]"; then uninstall_flow; else warn "aborted"; fi ;;
         purge)             purge_flow ;;
         *) exit 0 ;;

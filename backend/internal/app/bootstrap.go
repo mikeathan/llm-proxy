@@ -263,6 +263,7 @@ func (c *Container) BuildAppServices() *AppServices {
 	// The weather service comes first: the Newsroom host that wireNetaudit builds hands it to the brief as a port (ADR-0092).
 	s.wireWeather(c.Core.AppCtx.dataMgr)
 	s.wireNetaudit(c.Core.AppCtx.dataMgr)
+	s.wireModelHub(c.Core.AppCtx.dataMgr)
 	s.wireAuth(c.Core.AppCtx.dataMgr.RootDir())
 	c.watchConnectorConfig(s)
 	c.initReminders(s)
@@ -565,6 +566,8 @@ type AppServices struct {
 	auth *auth.Service
 	// weather is the one weather reader (ADR-0092): the Settings test reads it now, the Newsroom and others through a port.
 	weather *weather.Service
+	// modelHub searches Hugging Face and downloads models into the model folder (Models, Find models); its downloads are tethered to the app lifecycle.
+	modelHub *modelHubServices
 }
 
 // flushNetaudit writes now, synchronously, what the Network module holds in memory: the router's refused attempts of the last
@@ -599,6 +602,7 @@ func (s AppServices) Shutdown(ctx context.Context) {
 	if s.netaudit != nil && s.netaudit.Vulns != nil {
 		s.netaudit.Vulns.Close()
 	}
+	s.modelHub.close()
 	if s.netaudit != nil && s.netaudit.RouterConn != nil {
 		s.netaudit.RouterConn.CloseMesh() // the list's connection kept open between reads (ADR-0059)
 	}

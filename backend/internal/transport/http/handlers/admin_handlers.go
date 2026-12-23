@@ -121,12 +121,16 @@ func NewAdminHandlers(
 }
 
 type adminModelView struct {
-	Name             string                 `json:"name"`
-	Provider         string                 `json:"provider"`
-	WorkloadClass    models.WorkloadClass   `json:"workload_class,omitempty"`
-	Filename         string                 `json:"filename"`
-	ResolvedPath     string                 `json:"resolved_path"`
-	Args             []string               `json:"args"`
+	Name          string               `json:"name"`
+	Provider      string               `json:"provider"`
+	WorkloadClass models.WorkloadClass `json:"workload_class,omitempty"`
+	Filename      string               `json:"filename"`
+	ResolvedPath  string               `json:"resolved_path"`
+	Args          []string             `json:"args"`
+	// DefaultArgs says Args are the engine's default arguments: the model has none of its own.
+	DefaultArgs bool `json:"default_args,omitempty"`
+	// ServingContext is the window a local model runs with; its metadata holds the one it was trained for.
+	ServingContext   int                    `json:"serving_context,omitempty"`
 	Port             int                    `json:"port"`
 	Endpoint         string                 `json:"endpoint"`
 	Active           bool                   `json:"active"`
@@ -178,6 +182,8 @@ type adminStateResponse struct {
 	// (e.g. llama-server crashed on launch), even after the dead model is
 	// cleared from Active.
 	ModelError string `json:"model_error,omitempty"`
+	// SecretsState says whether the saved keys can be read; while they cannot, every cloud model looks as if it had no key.
+	SecretsState models.SecretsState `json:"secrets_state"`
 }
 
 // adminTuningDefaults exposes the agent loop's runtime defaults to the frontend
@@ -352,11 +358,12 @@ func (h *AdminHandlers) AdminStateHandler(w http.ResponseWriter, r *http.Request
 	reg := h.admin.GetRegistry()
 	id, _ := h.admin.ServiceCredentials()
 	state := adminStateResponse{
-		Models:     getModelsView(r.Context(), modelsList, activeName, activeDetails != nil && activeDetails.Ready, h.runtime.ModelHost(), h.admin),
-		Available:  available,
-		NextPort:   nextPort,
-		Active:     activeDetails,
-		ModelError: h.runtime.LastModelError(),
+		Models:       getModelsView(r.Context(), modelsList, activeName, activeDetails != nil && activeDetails.Ready, h.runtime.ModelHost(), h.admin),
+		Available:    available,
+		NextPort:     nextPort,
+		Active:       activeDetails,
+		ModelError:   h.runtime.LastModelError(),
+		SecretsState: h.admin.Secrets().Status().State,
 		Config: adminConfigView{
 			WorkspacesDir:        sys.WorkspacesDir,
 			ModelHost:            sys.Server.ModelHost,

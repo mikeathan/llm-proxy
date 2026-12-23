@@ -11,6 +11,7 @@ set -euo pipefail
 # text — matching the two modes:
 #   ./scripts/build.sh                     # pretty standalone build
 #   BUILD_INLINE=1 NO_COLOR=1 ./scripts/build.sh   # lean, plain, for a TUI box
+# BUILD_PROGRESS=1 adds the marker lines setup.sh draws its progress bar from (lib/progress.sh).
 
 PRJ_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN_NAME="llm-proxy"
@@ -21,6 +22,8 @@ START_SECONDS=$SECONDS
 source "$PRJ_ROOT/scripts/lib/ui.sh"
 # shellcheck source=lib/toolchain.sh
 source "$PRJ_ROOT/scripts/lib/toolchain.sh"
+# shellcheck source=lib/progress.sh
+source "$PRJ_ROOT/scripts/lib/progress.sh"
 
 cd "$PRJ_ROOT"
 
@@ -44,8 +47,47 @@ if find . -user root -print -quit 2>/dev/null | grep -q .; then
   fi
 fi
 
+# --- What a build needs --------------------------------------------------------
+# Asked before anything is built, and all at once: a missing program used to show only after a minute of building.
+MIN_FREE_MB=1500
+MIN_FREE_MB_AGAIN=500 # the interface's packages are already there
+
+node_is_supported() { # what the interface's bundler (vite) runs on; $1 = version such as 22.12.0
+  local major minor
+  IFS=. read -r major minor _ <<<"$1"
+  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
+  (( (major == 20 && minor >= 19) || (major == 22 && minor >= 12) || major > 22 ))
+}
+
+check_build_needs() {
+  local -a missing=()
+  local go_bin node_version need=$MIN_FREE_MB free
+  # Go can be installed where only another shell's configuration looks (a zsh .zshrc is invisible to `bash -l`).
+  if ! ui_have go && go_bin="$(find_go_bin)"; then
+    PATH="$(dirname "$go_bin"):$PATH"; export PATH
+  fi
+  ui_have go || missing+=("Go is not installed, or not where this script looks: https://go.dev/dl")
+  if ! ui_have node || ! ui_have npm; then
+    missing+=("Node.js with npm is not installed: https://nodejs.org (version 22.12 or newer)")
+  else
+    node_version="$(node -p process.versions.node 2>/dev/null || true)"
+    node_is_supported "$node_version" || missing+=("Node.js ${node_version:-of an unknown version} is too old for the interface: 20.19, or 22.12 or newer")
+  fi
+  [[ ! -d frontend/node_modules ]] || need=$MIN_FREE_MB_AGAIN
+  free="$(free_mb "$PRJ_ROOT")"
+  [[ -z "$free" ]] || (( free >= need )) || missing+=("Only ${free} MB is free in $PRJ_ROOT; a build needs about ${need} MB")
+  (( ${#missing[@]} )) || return 0
+  ui_err "This computer is not ready for a build:"
+  local line
+  for line in "${missing[@]}"; do ui_detail "- $line" >&2; done
+  exit 1
+}
+progress_mark 1 "Checking what a build needs"
+check_build_needs
+
 # --- Versioning (from git tags) ----------------------------------------------
 ui_info "Retrieving version from Git tags..."
+progress_mark 2 "Reading the version"
 # Release tags are pushed by GitHub Actions a few seconds after a merge, so a
 # deploy that pulls straight away can miss the new tag: fetch tags first. Best
 # effort and non-interactive — an offline build keeps the tags it already has.
@@ -62,6 +104,7 @@ if [[ "${BUILD_SKIP_TAG_FETCH:-0}" != 1 ]]; then
   if [[ "$(git rev-parse HEAD 2>/dev/null)" == "$(git rev-parse -q --verify refs/remotes/origin/main 2>/dev/null)" ]] \
     && ! git describe --tags --exact-match --match 'v[0-9]*' >/dev/null 2>&1; then
     ui_info "Waiting for this merge's release tag..."
+    progress_mark 4 "Waiting for this version's release tag"
     for _ in 1 2 3 4 5 6; do
       sleep 5
       fetch_tags || break
@@ -80,28 +123,37 @@ ui_ok "Version ${VERSION} (commit ${COMMIT})"
 
 # --- Frontend build ----------------------------------------------------------
 ui_info "Building frontend assets..."
-if (cd frontend && npm install && npm run build); then
-  ui_ok "Frontend generated successfully."
-else
-  ui_die "Frontend build failed!"
+progress_mark 8 "Fetching the interface's packages"
+(cd frontend && npm install --no-audit --no-fund) || ui_die "The interface's packages could not be fetched."
+
+# `npm run build` checks and then bundles; neither needs the other, so here they run side by side. The checks' output waits
+# in a file, so that the two do not mix and a failure is the last thing in the log.
+progress_mark 18 "Building the interface"
+CHECK_LOG="$(mktemp "${TMPDIR:-/tmp}/${BIN_NAME}-check.XXXXXX")"
+check_pid=""
+trap '[[ -z "$check_pid" ]] || kill "$check_pid" 2>/dev/null; rm -f "$CHECK_LOG"' EXIT
+(cd frontend && npm run check) >"$CHECK_LOG" 2>&1 &
+check_pid=$!
+bundle_rc=0; check_rc=0
+(cd frontend && npm run bundle) || bundle_rc=$?
+wait "$check_pid" || check_rc=$?
+check_pid=""
+if (( check_rc != 0 )); then
+  cat "$CHECK_LOG"
+  ui_die "The interface did not pass its checks (lint, types)."
 fi
+(( bundle_rc == 0 )) || ui_die "The interface could not be bundled."
+ui_ok "Interface built and checked."
 
 # --- Backend compilation -----------------------------------------------------
 ui_info "Compiling backend binary..."
-
-# Locate go even when PATH comes from a non-bash login environment (e.g. the
-# user's go lives in their zsh .zshrc, invisible to `bash -l`).
-if ! ui_have go; then
-  go_bin="$(find_go_bin || true)"
-  [[ -n "$go_bin" ]] && export PATH="$(dirname "$go_bin"):$PATH"
-fi
-ui_have go || ui_die "go not found on PATH or in common install locations (/usr/local/go/bin, ~/go/bin, snap)."
+progress_mark 58 "Compiling the service"
 
 cd backend
 
 LDFLAGS="-X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildDate=${BUILD_DATE}"
-go mod tidy
 
+# Built from go.mod as it is committed (CI checks that it is tidy), so a deploy changes no tracked file.
 if go build -ldflags "$LDFLAGS" -o "./${BIN_NAME}" .; then
   ui_ok "Backend binary created at backend/${BIN_NAME}"
 else
@@ -111,6 +163,7 @@ fi
 # The privileged helper (ADR-0034) is a separate binary of the same module, built with every build so an installed helper never lags the
 # service it answers. It is installed only by the operator (setup.sh --helper, scripts/install-helper.sh); building it changes nothing.
 HELPER_NAME="llm-proxy-helper"
+progress_mark 92 "Compiling the helper"
 if go build -o "./${HELPER_NAME}" "./cmd/${HELPER_NAME}"; then
   ui_ok "Helper binary created at backend/${HELPER_NAME}"
 else

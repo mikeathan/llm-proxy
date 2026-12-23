@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import BaseButton from "../common/buttons/BaseButton.vue";
+import Callout from "../common/feedback/Callout.vue";
 import FormField from "../common/forms/FormField.vue";
+import ToggleField from "../common/forms/ToggleField.vue";
 import MicroLabel from "../common/display/MicroLabel.vue";
+import LlamaArgsEditor from "./LlamaArgsEditor.vue";
 import ModelTuningFields from "../settings/ModelTuningFields.vue";
 import { useProviderModels } from "../../composables/settings/useProviderModels";
+import { useEngineInfo } from "../../composables/models/useEngineInfo";
+import { formatArgs } from "../../domain/llamaArgs";
+import { toModelsProvider } from "../../router/routes";
 import type { APIKeyItem, ProviderType } from "../../types/admin";
 import type { AvailableModel, Model, ModelEditorOpen } from "../../types/model";
 
@@ -27,6 +33,8 @@ const emit = defineEmits<{
 }>();
 
 const LOCAL = "local";
+const NAME_HINT = "Chats, jobs and routing refer to the model by this name, so it cannot be changed. Add the model again to give it another one.";
+const DEFAULTS_HINT = "Turn it off to give this model arguments of its own. They are then used instead of the default ones.";
 
 const {
   providerModels,
@@ -36,7 +44,10 @@ const {
   modelForm,
   filterText,
   filteredProviderModels,
-  editingArgsStr,
+  listError,
+  saveError,
+  isSaving,
+  engineArgs,
   discoveredPath,
   isSubmitDisabled,
   agentDefaults,
@@ -53,6 +64,24 @@ const {
 } = useProviderModels(props, () => emit("refresh"));
 
 const isLocal = computed(() => props.provider === LOCAL);
+const { engine, refresh: refreshEngine } = useEngineInfo();
+
+// How a local model is started: with the engine's default arguments, or with its own, which begin as a copy of what it runs with now.
+const draft = computed(() => (isAddingNew.value ? modelForm.value : editingModel.value));
+const useDefaults = computed({
+  get: () => !!draft.value?.default_args,
+  set: (on: boolean) => {
+    if (!draft.value) return;
+    draft.value.default_args = on;
+    if (!on && !draft.value.args?.length) draft.value.args = [...engineArgs.value];
+  },
+});
+const ownArgs = computed({
+  get: () => draft.value?.args ?? [],
+  set: (args: string[]) => {
+    if (draft.value) draft.value.args = args;
+  },
+});
 
 onMounted(() => {
   const open = props.open;
@@ -61,6 +90,7 @@ onMounted(() => {
   else if (open.key) scanAndAdd(open.key);
   else startAdd();
   snapshot.value = draftText();
+  if (isLocal.value) void refreshEngine();
 });
 
 // Unsaved edits: the draft as it was opened, compared with what it is now.
@@ -117,14 +147,13 @@ const submit = () => {
               <input :id="id" v-model.number="modelForm.port" type="number" class="form-control font-mono tabular-nums" />
             </template>
           </FormField>
-          <FormField label="Custom arguments" hint="Used instead of the default arguments, so include everything this model needs.">
-            <template #default="{ id, describedBy }">
-              <input :id="id" v-model="modelForm.args" :aria-describedby="describedBy" type="text" class="form-control font-mono" placeholder="--ctx-size 8192 --gpu-layers 32" spellcheck="false" />
-            </template>
-          </FormField>
         </template>
 
         <!-- Add a cloud model -->
+        <Callout v-else-if="isAddingNew && !apiKeys.length" tone="info" title="This provider has no API key yet" class="col-span-full" data-test="needs-key">
+          Its models are called with a key of yours.
+          <RouterLink :to="toModelsProvider(provider)" class="text-accent-info-text hover:underline" @click="emit('close')">Add a key</RouterLink> first, then add the model.
+        </Callout>
         <template v-else-if="isAddingNew">
           <FormField label="API key" hint="The credential this model is called with.">
             <template #default="{ id, describedBy }">
@@ -150,6 +179,7 @@ const submit = () => {
                 <input :id="id" v-model="modelForm.id" :aria-describedby="describedBy" type="text" class="form-control flex-1 font-mono" placeholder="gpt-4o" autocomplete="off" />
                 <BaseButton variant="secondary" size="sm" icon="search" :disabled="!modelForm.key" :loading="isLoadingModels" @click="loadModels(modelForm.key)">Scan endpoint</BaseButton>
               </div>
+              <p v-if="listError" role="alert" class="m-0 break-words text-[length:var(--text-small)] text-state-error" data-test="list-error">The model list could not be read: {{ listError }}. You can still type an ID.</p>
             </template>
           </FormField>
           <FormField label="Friendly name" hint="Optional. Derived from the model ID when empty.">
@@ -161,9 +191,9 @@ const submit = () => {
 
         <!-- Edit a local model -->
         <template v-else-if="isLocal">
-          <FormField label="Name">
-            <template #default="{ id }">
-              <input :id="id" v-model="editingModel.name" type="text" class="form-control" autocomplete="off" />
+          <FormField label="Name" :hint="NAME_HINT">
+            <template #default="{ id, describedBy }">
+              <input :id="id" :value="editingModel.name" :aria-describedby="describedBy" type="text" class="form-control" readonly />
             </template>
           </FormField>
           <FormField label="Filename">
@@ -181,18 +211,13 @@ const submit = () => {
               <input :id="id" v-model.number="editingModel.port" type="number" class="form-control font-mono tabular-nums" />
             </template>
           </FormField>
-          <FormField label="Custom arguments" hint="Used instead of the default arguments, so include everything this model needs.">
-            <template #default="{ id, describedBy }">
-              <input :id="id" v-model="editingArgsStr" :aria-describedby="describedBy" type="text" class="form-control font-mono" placeholder="--ctx-size 8192 --gpu-layers 32" spellcheck="false" />
-            </template>
-          </FormField>
         </template>
 
         <!-- Edit a cloud model -->
         <template v-else>
-          <FormField label="Name">
-            <template #default="{ id }">
-              <input :id="id" v-model="editingModel.name" type="text" class="form-control" autocomplete="off" />
+          <FormField label="Name" :hint="NAME_HINT">
+            <template #default="{ id, describedBy }">
+              <input :id="id" :value="editingModel.name" :aria-describedby="describedBy" type="text" class="form-control" readonly />
             </template>
           </FormField>
           <FormField label="Model ID">
@@ -210,7 +235,13 @@ const submit = () => {
           </FormField>
         </template>
       </div>
+    </section>
 
+    <section v-if="isLocal" class="flex flex-col gap-3" aria-label="llama-server arguments">
+      <MicroLabel>llama-server arguments</MicroLabel>
+      <ToggleField v-model="useDefaults" label="Use the engine's default arguments" :hint="DEFAULTS_HINT" />
+      <pre v-if="useDefaults" class="m-0 whitespace-pre-wrap break-all border border-hairline bg-surface px-3 py-2 font-mono text-[length:var(--text-small)] text-muted" data-test="engine-args">{{ formatArgs(engineArgs) || "None are set on the Engine tab, so llama-server decides." }}</pre>
+      <LlamaArgsEditor v-else v-model="ownArgs" :engine="engine" />
     </section>
 
     <ModelTuningFields
@@ -231,10 +262,11 @@ const submit = () => {
     />
 
     <div class="sticky bottom-0 mt-auto flex flex-wrap items-center gap-2 border-t border-hairline bg-canvas py-3">
+      <Callout v-if="saveError" role="alert" tone="error" title="The model was not saved" class="basis-full break-words" data-test="save-error">{{ saveError }}</Callout>
       <BaseButton v-if="!isAddingNew" variant="ghost" icon="trash" @click="remove">Remove</BaseButton>
       <span class="flex-1"></span>
       <BaseButton variant="ghost" @click="emit('close')">Cancel</BaseButton>
-      <BaseButton type="submit" variant="primary" icon="check" :disabled="isSubmitDisabled">{{ isAddingNew ? "Add model" : "Save model" }}</BaseButton>
+      <BaseButton type="submit" variant="primary" icon="check" :disabled="isSubmitDisabled" :loading="isSaving">{{ isAddingNew ? "Add model" : "Save model" }}</BaseButton>
     </div>
   </form>
 </template>

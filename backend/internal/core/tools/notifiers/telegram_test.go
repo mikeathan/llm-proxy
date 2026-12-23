@@ -438,6 +438,8 @@ func (f *fakeSecrets) GetResolvedProviderKeyInfo(provider, name string) (*models
 	return nil, nil
 }
 func (f *fakeSecrets) ResolveMaskedKey(provider, maskedKey string) (string, error) { return "", nil }
+func (f *fakeSecrets) Status() models.SecretsStatus                                { return models.SecretsStatus{} }
+func (f *fakeSecrets) StartAgain() (string, error)                                 { return "", nil }
 
 // A transport failure's *url.Error embeds the request URL, which carries the
 // bot token; none of the Telegram calls may return or log it.

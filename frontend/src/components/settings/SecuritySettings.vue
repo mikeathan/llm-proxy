@@ -8,6 +8,7 @@ import StatusTag from '../common/display/StatusTag.vue'
 import Callout from '../common/feedback/Callout.vue'
 import LoadingState from '../common/feedback/LoadingState.vue'
 import SettingsActions from './SettingsActions.vue'
+import SavedKeysCard from './SavedKeysCard.vue'
 import TerminalMonitor from './TerminalMonitor.vue'
 import { AdminApiService } from '../../services/admin/adminService'
 import { useToast } from '../../composables/useToast'
@@ -298,6 +299,8 @@ const handleWipeout = async () => {
           </template>
         </dl>
       </Panel>
+
+      <SavedKeysCard v-if="inSecurity" />
 
       <TerminalMonitor v-if="inLimits && draft.enabled" />
 

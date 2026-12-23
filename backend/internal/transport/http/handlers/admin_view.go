@@ -113,6 +113,7 @@ func getModelsView(ctx context.Context, modelsList []models.ModelConfig, activeN
 			Filename:         filename,
 			ResolvedPath:     fullPath,
 			Args:             mc.Args,
+			DefaultArgs:      mc.ArgsFromDefaults,
 			Port:             mc.Port,
 			Active:           mc.Name == activeName,
 			Ready:            mc.Name == activeName && activeReady,
@@ -132,6 +133,9 @@ func getModelsView(ctx context.Context, modelsList []models.ModelConfig, activeN
 			SmallWindow:      toolpolicy.IsSmallWindow(mc.WorkloadClass, mc.ContextBudget),
 		}
 
+		if mc.Provider == models.ProviderLocal {
+			view.ServingContext = orchestrator.ResolveLocalContext(&mc)
+		}
 		if mc.Port > 0 {
 			view.Endpoint = network.FormatURL(host, mc.Port)
 		}

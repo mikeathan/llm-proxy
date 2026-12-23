@@ -1,7 +1,7 @@
 ---
 id: SPEC-003
 title: Admin UI (formerly Discovery Panel)
-version: "2.146"
+version: "2.148"
 status: stable
 last_updated: 2026-12-22
 constitution_references: []
@@ -13,6 +13,19 @@ supersedes:
 
 ## Changelog
 
+- **2.148 (2026-12-22)** — **Models: llama-server's arguments are fields, and a refused save keeps the form.** (a) *Arguments* (`LlamaArgsEditor.vue`, rules in `domain/llamaArgs.ts`), in a local model's editor and
+  as the Engine tab's Default arguments: the common ones as fields with the installed version's choices and defaults, any other as a row, a search over every option it takes, and all of them as text. The list of
+  strings is the only copy: order, spelling and unknown arguments stay. What stops llama-server or does not do what it says (a dropped flag, `--flag=value`, a repeated one, quote marks saved with a value, one
+  the app sets) is named with a button that puts it right; nothing changes unasked. A model uses the engine's defaults until the switch above it is turned off. The Engine tab says which llama-server is set, or
+  why it cannot run. (b) *Saving*: a refused save leaves the editor open with the reason; a model's name is read-only, because the server finds it by name. (c) *Start* while another local model runs asks to
+  switch instead of being disabled, and the page follows the loading. (d) Cards and the list show the window a model is started with, not the one it was trained for. (e) *Keys*: a provider with no key
+  leads to adding one, a model list that cannot be read says why, and a saved key's field is empty until a new one is pasted.
+- **2.147 (2026-12-22)** — **Find models: search Hugging Face and download into the model folder (ADR-0164).** (a) *A tab of its own*, `/models/find`, with the search in `?q=` and the open model in
+  `?model=owner/name`, so Back closes it. Search by words, a name or a pasted link; order by most used, trending or updated. A result says when the model is on this computer. (b) *One model* opens in a side
+  panel: its files with quality in words, size, whether each fits this computer, and one suggested; parts such as `--mmproj` files are listed apart and never offered as models. (c) *Downloads*
+  (`ModelDownloads.vue`, also under This computer): progress, speed, time left, Pause, Resume, Cancel, and Pause all / Resume all / Clear finished where they save presses. A finished one is added through the
+  ordinary editor; its file can be deleted while no model uses it. Cancelling and deleting ask first. (d) *An account* is connected in place when a model needs it; the token is never shown again.
+  (e) *A folder the service cannot write to* is said before anything is picked, with the command that allows it. (f) A second size of a model that is already added gets a name of its own.
 - **2.146 (2026-12-22)** — **Scripts and Panels are managed from compact rows, and a draft is not lost (ADR-0163).** (a) *Scripts* (`SavedScripts.vue`, `ScriptRow.vue`, `useScriptsPage.ts`): one row per script as on the Panels page: how it stands, what it reads, which panels show it, *Change*, and a menu (show in a panel, rename, switch off, remove). Its request, problem and code open under it. Chips (*Needs a look*, *On no panel*, *Switched off*) and a search; ticks only after *Select*. (b) *Change* asks there for what should change and builds it from the script's own code (`POST /admin/api/scripts/change`), followed in the row and over a reload; nothing is replaced until the owner presses it. This replaces "Change it", which put a sentence in the chat. (c) *Panels* (`WidgetDraftList.vue`, `useWidgetDraftList.ts`): *Widgets not added yet* on top, each run only when opened; a *Widgets* chip; *Rename* in the menu (passphrase); a widget's code as text; *Build a widget*. (d) *Recently removed* rows can be deleted for good, after a question. (e) *Add card* has a search and *Build a widget*. (f) *Draft cards* say **Not added yet** beside the button, and for a script how long it is kept. One tracker (`useBuildWatch.ts`) follows a build while a card shows it; `buildFollow.ts` takes over when the owner leaves, takes the "Building" mark off, and the bell says how it ended. (g) On a phone, what a row's state is goes to its second line, and these pages' search box is 44 px high (`SearchInput` `touch`).
 - **2.145 (2026-12-22)** — **Draft widgets can be changed, seen and enlarged; panels have lists (ADR-0159, ADR-0160, ADR-0161, ADR-0162).** (a) *A draft's card* (`WidgetDraftCard.vue`, `WidgetDraftChange.vue`) takes a change in words, offers *Fix it* when the widget stopped with an error, and goes back to the version before. (b) *Sample values.* A draft with readings is drawn at once with made-up values of the right shape (`domain/widgetSamples.ts`), marked as such; the owner's own still need the passphrase. (c) *Full screen* (`useFullScreen.ts`) enlarges the running widget without starting it again. (d) *Memory.* A widget with no readings may keep 4,096 characters in the browser (`useWidgetMemory.ts`), by panel, with *Forget what it saved*. (e) *Lists.* A panel's card draws its `choices` as drop-downs (`PanelChoices.vue`); the last one picked wins whatever order the answers come in, a pick that cannot be read goes back to what is shown, and the browser remembers 50 panels' picks (`usePanelPicks.ts`). Draft cards, the Panels page's Details and the Scripts tab list every value (`ChoiceValues.vue`). A watch set from the card follows the option shown.
 - **2.144 (2026-12-22)** — **Ideas on the capability panel, and a widget's readings in Firefox (ADR-0101 and ADR-0160 amendments).** (a) *Ideas.* `GET /admin/api/capabilities` also answers `ideas: [{id, title, ideas: [{title, say, tool}]}]`, titles on sentences its ready lines offer. The empty chat shows six and "See everything I can do" (a phone: one button). *What I can do here* is a 46rem panel with its sections at the side, on a phone a bottom sheet with them in a scrolling row: Ideas first, each area, then *To set up*. Search covers ideas and all areas, every word in any order. `CapabilityIdeas`, `CapabilityIdea` and `CapabilityAsked` are new; `CapabilityNeeds` is gone. A picked idea only fills the message box. (b) *Readings where the frame is open.* A saved widget's card offers *Allow my readings in this browser* (`WidgetAllow.vue`, `useWidgetAllowance`): passphrase, per widget, code and readings, kept in that browser (`widgets-allowed`, 50 at most), with *Stop*. Never offered where the browser could not be checked.
@@ -887,7 +900,7 @@ History mode under Vite's `base` (`/admin/`). Route names are constants in
 | `/automations/:id` | `automation` | |
 | `/automations/:id/edit` | `automation-edit` | |
 | `/network/:tab(devices\|findings\|audits\|settings)?` | `network` | under Modules; no tab is the Overview |
-| `/models` | `models` | |
+| `/models` | `models` | tabs: `find`, `engine`, `routing` |
 | `/activity` | `activity` | query: `kind`, `status`, `workspace`, `q`, `from`, `to`; keep-alive |
 | `/settings/:section?` | `settings` | `workspaceScope: 'all'` (the header chip says "All workspaces") |
 | `/design` | `design` | **dev builds only** — living token/primitive reference |

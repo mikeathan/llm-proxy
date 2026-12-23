@@ -47,7 +47,9 @@ const showValue = ref(false);
 const editPanelId = "api-key-editor";
 
 const selected = computed(() => props.apiKeys.find((k) => k.id === selectedId.value) ?? null);
-const canSaveEdit = computed(() => !!editName.value.trim() && !!editValue.value.trim());
+const canSaveEdit = computed(() => !!editName.value.trim());
+// The saved key never leaves the server; its masked form stands for it until a new one is pasted.
+const keyInUse = computed(() => editValue.value.trim() || (selected.value?.key ?? ""));
 
 // A key removed elsewhere (clear all, a refresh) closes its editor.
 watch(
@@ -61,7 +63,7 @@ function openEditor(item: APIKeyItem) {
   adding.value = false;
   selectedId.value = item.id;
   editName.value = item.name;
-  editValue.value = item.key;
+  editValue.value = "";
   editBaseUrl.value = item.base_url || "";
   showValue.value = false;
   emit("clearTest");
@@ -80,7 +82,7 @@ function saveEdit() {
   emit(
     "update:apiKeys",
     props.apiKeys.map((k) =>
-      k.id === id ? { ...k, name: editName.value.trim(), key: editValue.value.trim(), base_url: editBaseUrl.value.trim() || "" } : k,
+      k.id === id ? { ...k, name: editName.value.trim(), key: keyInUse.value, base_url: editBaseUrl.value.trim() || "" } : k,
     ),
   );
 }
@@ -88,7 +90,7 @@ function saveEdit() {
 function testSelected() {
   if (!selectedId.value) return;
   emit("testKey", {
-    key: editValue.value,
+    key: keyInUse.value,
     name: editName.value,
     id: selectedId.value,
     base_url: editBaseUrl.value.trim() || undefined,
@@ -164,12 +166,13 @@ function addKey(draft: { name: string; key: string; base_url?: string }) {
             <input :id="id" v-model="editName" type="text" class="form-control" autocomplete="off" />
           </template>
         </FormField>
-        <FormField label="Key value" hint="Paste a new key to replace it.">
+        <FormField label="Key value" hint="Leave it empty to keep the saved key. Paste a new one to replace it.">
           <template #default="{ id, describedBy }">
             <div class="flex items-center gap-2">
               <input
                 :id="id"
                 v-model="editValue"
+                :placeholder="masked(selected.key)"
                 :aria-describedby="describedBy"
                 :type="showValue ? 'text' : 'password'"
                 class="form-control flex-1 font-mono"
@@ -178,7 +181,7 @@ function addKey(draft: { name: string; key: string; base_url?: string }) {
                 data-1p-ignore
                 data-lpignore="true"
               />
-              <BaseButton variant="ghost" size="sm" :aria-pressed="showValue" @click="showValue = !showValue">{{ showValue ? "Hide" : "Show" }}</BaseButton>
+              <BaseButton v-if="editValue" variant="ghost" size="sm" :aria-pressed="showValue" @click="showValue = !showValue">{{ showValue ? "Hide" : "Show" }}</BaseButton>
             </div>
           </template>
         </FormField>

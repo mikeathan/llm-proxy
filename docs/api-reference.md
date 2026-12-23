@@ -145,12 +145,23 @@ Returns full admin state: active model, available models, guardrails config, pro
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/admin/api/models` | Add model |
-| PUT | `/admin/api/models` | Update model |
+| GET | `/admin/api/engine` | The configured llama-server: `binary`, `version`, `options` (`flags`, `value`, `choices`, `default`, `help`, `section`), and `error` when it cannot be run |
+| POST | `/admin/api/models` | Add model. A local model without `args` runs with the engine's default ones |
+| PUT | `/admin/api/models` | Update the model of that `name`. Without `args` it keeps its own; `[]` goes back to the engine's defaults. `-m`, `--model`, `--host` and `--port` in `args` are a `400` |
 | DELETE | `/admin/api/models?name={name}` | Delete model |
 | DELETE | `/admin/api/models/all?provider={provider}` | Delete all models for provider |
 | GET | `/admin/api/registry` | Full registry (models, providers, MCP servers) |
 | PUT | `/admin/api/registry` | Update registry |
+| GET | `/admin/api/modelhub` | Model folder (`state`: `ready`, `unset`, `missing`, `read_only`, `denied`; free space), this computer's memory, the service's account |
+| GET | `/admin/api/modelhub/search?q=&sort=&limit=&open=` | GGUF models on Hugging Face; `sort` is `downloads`, `trending` or `updated`; `limit` up to 96; `open=true` leaves out the models that need an account |
+| GET | `/admin/api/modelhub/model?id=owner/name` | One model, its files, and `access`: `open`, `sign_in`, `terms` or `token` |
+| GET, DELETE | `/admin/api/modelhub/downloads` | The downloads and their progress; DELETE takes the finished ones off the list (files stay) |
+| POST | `/admin/api/modelhub/downloads` | `{repo, choice}`: queue a download (202) |
+| POST | `/admin/api/modelhub/downloads/pause`, `/resume` | Every download at once |
+| POST | `/admin/api/modelhub/downloads/{id}/pause`, `/resume` | One download; what has arrived is kept |
+| DELETE | `/admin/api/modelhub/downloads/{id}` | Take it off the list; the partial files of an unfinished one are deleted |
+| GET, DELETE | `/admin/api/modelhub/downloads/{id}/file` | The finished file as a file to add; DELETE deletes it (409 while a model uses it) |
+| GET, PUT, DELETE | `/admin/api/modelhub/account` | The connected Hugging Face account; PUT `{token}` tries it and keeps it. PUT and DELETE need the passphrase; the token is never returned |
 
 ### Profiles
 
@@ -232,8 +243,12 @@ A workspace's `assistant_profile` (workspace config `PUT`) and an automation's `
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/admin/api/secrets/keys?provider={p}` | Get masked API keys |
-| PUT | `/admin/api/secrets/keys?provider={p}` | Replace API keys |
+| PUT | `/admin/api/secrets/keys?provider={p}` | Replace API keys. A masked key stands for the saved key with the same `id`; one that matches none is `400`. An empty `base_url` clears it |
 | DELETE | `/admin/api/secrets/keys?provider={p}&key_id={id}` | Delete key |
+| GET | `/admin/api/secrets/status` | Whether the saved keys can be read: `{state: "ok"\|"unreadable"\|"newer", key_source: "file"\|"environment"\|"system"\|"elsewhere", stored[{name, provider, count}], set_aside[]}`. Names only, never a value (ADR-0165). `GET /admin/api/state` carries the same `secrets_state` |
+| POST | `/admin/api/secrets/start-again` | Copies a file that cannot be read aside and starts an empty store; answers the new status. `409` when the saved keys can be read. Needs the passphrase again |
+
+While the state is not `ok`, every write of a key answers `409` with the reason and changes nothing.
 
 ### System
 

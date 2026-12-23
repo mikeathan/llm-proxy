@@ -1,0 +1,67 @@
+name: Go build cache
+
+# Compiles what CI compiles and saves it, so a pull request only compiles what it changed (.github/actions/go restores it).
+# It runs on `main` because a cache saved by a pull request can be read by that pull request alone, while one saved from
+# `main` is read by all. It runs no tests and decides nothing: if it fails, CI still passes or fails the same, only slower.
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", "stacks/**", ".github/actions/go/**", ".github/workflows/go-cache.yml"]
+  # Tried out by the pull request that changes it; what that run saves is visible to that pull request only.
+  pull_request:
+    paths: [".github/actions/go/**", ".github/workflows/go-cache.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: Compile (${{ matrix.kind }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [plain, race, stacks]
+    env:
+      KIND: ${{ matrix.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        id: go
+        with:
+          kind: ${{ matrix.kind }}
+      # The flags must be the ones ci.yml uses, or the compiled packages do not match. `-run '^$'` compiles the tests and
+      # runs none.
+      - name: Compile
+        run: |
+          set -euo pipefail
+          case "$KIND" in
+            plain)
+              cd backend
+              go build ./...
+              go vet ./...
+              go test ./... -run '^$' -coverprofile=/dev/null -covermode=count > /dev/null
+              for d in ../stacks/*/; do
+                (cd "$d" && GOWORK=off go build ./... && GOWORK=off go vet ./...)
+              done ;;
+            race)
+              cd backend
+              go test ./... -run '^$' -race > /dev/null ;;
+            stacks)
+              for d in stacks/*/; do
+                (cd "$d" && GOWORK=off go test ./... -run '^$' -race -cover > /dev/null)
+              done ;;
+          esac
+          du -sh ~/.cache/go-build ~/go/pkg/mod
+      - uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go.outputs.key }}

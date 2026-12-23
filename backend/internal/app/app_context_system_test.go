@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"llm-proxy/internal/core/llm/providers"
 	"llm-proxy/internal/platform/auth"
 	"llm-proxy/internal/platform/paths"
 	"llm-proxy/internal/platform/storage"
@@ -520,5 +521,33 @@ func TestApplySystemUpdate_AttentionSettings(t *testing.T) {
 	}
 	if got := srv.GetSettings().Attention; got == nil || !reflect.DeepEqual(*got, want) {
 		t.Errorf("a rejected update must not change the saved settings, got %+v", got)
+	}
+}
+
+func TestApplySystemUpdate_RefusesDefaultArgumentsTheAppSets(t *testing.T) {
+	bad := []string{"--ctx-size", "4096", "--host", "0.0.0.0"}
+	for name, req := range map[string]models.SystemUpdatePayload{
+		"top level": {DefaultArgs: bad, Bind: "0.0.0.0:1"},
+		"provider":  {Providers: map[string]models.ProviderItem{models.ProviderLocal: {DefaultArgs: bad}}, Bind: "0.0.0.0:1"},
+	} {
+		srv := newSystemTestServer(t)
+		var refused *providers.LaunchArgError
+		if err := srv.ApplySystemUpdate(context.Background(), req); !errors.As(err, &refused) || refused.Flag != "--host" {
+			t.Errorf("%s: got %v, want --host refused", name, err)
+		}
+		if srv.GetSystem().Server.Bind == "0.0.0.0:1" {
+			t.Errorf("%s: a rejected update saved the fields that came with it", name)
+		}
+	}
+}
+
+// The engine's defaults must not be copied into a model's saved entry: it would keep them after the owner changes them.
+func TestRegistryEntryOf_LeavesOutTheEnginesArguments(t *testing.T) {
+	args := []string{"--ctx-size", "4096"}
+	if e := registryEntryOf(models.ModelConfig{Name: "a", Provider: "local", Args: args, ArgsFromDefaults: true}); e.Args != nil {
+		t.Errorf("saved the engine's arguments: %q", e.Args)
+	}
+	if e := registryEntryOf(models.ModelConfig{Name: "a", Provider: "local", Args: args}); !reflect.DeepEqual(e.Args, args) {
+		t.Errorf("own arguments = %q, want %q", e.Args, args)
 	}
 }

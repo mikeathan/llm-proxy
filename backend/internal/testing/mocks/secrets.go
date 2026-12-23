@@ -17,6 +17,8 @@ type MockSecretsStore struct {
 	GetResolvedProviderKeyFunc     func(provider, name string) (string, error)
 	GetResolvedProviderKeyInfoFunc func(provider, name string) (*models.ResolvedProviderKeyInfo, error)
 	ResolveMaskedKeyFunc           func(provider, maskedKey string) (string, error)
+	StatusFunc                     func() models.SecretsStatus
+	StartAgainFunc                 func() (string, error)
 }
 
 func (m *MockSecretsStore) GetProviderKeys(provider string) []models.APIKeyItem {
@@ -99,6 +101,20 @@ func (m *MockSecretsStore) GetResolvedProviderKeyInfo(provider, name string) (*m
 func (m *MockSecretsStore) ResolveMaskedKey(provider, maskedKey string) (string, error) {
 	if m.ResolveMaskedKeyFunc != nil {
 		return m.ResolveMaskedKeyFunc(provider, maskedKey)
+	}
+	return "", nil
+}
+
+func (m *MockSecretsStore) Status() models.SecretsStatus {
+	if m.StatusFunc != nil {
+		return m.StatusFunc()
+	}
+	return models.SecretsStatus{State: models.SecretsOK}
+}
+
+func (m *MockSecretsStore) StartAgain() (string, error) {
+	if m.StartAgainFunc != nil {
+		return m.StartAgainFunc()
 	}
 	return "", nil
 }

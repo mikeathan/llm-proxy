@@ -55,6 +55,7 @@ type HandlerSet struct {
 	Goals         *handlers.GoalHandlers
 	Attention     *handlers.AttentionHandlers
 	VulnData      *handlers.VulnDataHandlers
+	ModelHub      *handlers.ModelHubHandlers
 	Devices       *handlers.NetauditDevicesHandlers
 	Overview      *handlers.NetauditOverviewHandlers
 	Activity      *handlers.NetauditActivityHandlers
@@ -183,6 +184,7 @@ func wireHandlers(s *AppServices, disp *automation.Dispatcher, buildInfo *buildi
 	hs.Attention = handlers.NewAttentionHandlers(s.attentionView)
 	hs.Stacks = handlers.NewStackHandlers(s.netaudit.Stacks, s.stalledMonitors)
 	hs.VulnData = handlers.NewVulnDataHandlers(s.netaudit.Vulns)
+	hs.ModelHub = s.modelHubHandlers()
 	hs.Decoys = handlers.NewNetauditDecoyHandlers(s.netaudit.DecoyConfig, s.netaudit.Decoys, s.netaudit.DecoyStore)
 	hs.ScanProfiles = handlers.NewNetauditProfileHandlers(s.netaudit.Scope)
 	hs.RouterLog = handlers.NewNetauditRouterLogHandlers(s.netaudit.RouterLogConfig, s.netaudit.RouterLog)
@@ -369,16 +371,37 @@ func buildRouter(hs *HandlerSet) http.Handler {
 	router.Post("/admin/api/providers/test", hs.Model.AdminTestProviderConnectionHandler, jsonMethodNotAllowed)
 
 	// Model registry — CRUD + registry view
+	router.Get("/admin/api/engine", hs.Model.EngineHandler, jsonMethodNotAllowed)
 	router.Post("/admin/api/models", hs.Model.AdminAddModelHandler, jsonMethodNotAllowed)
 	router.Put("/admin/api/models", hs.Model.AdminUpdateModelHandler, jsonMethodNotAllowed)
 	router.Delete("/admin/api/models", hs.Model.AdminDeleteModelHandler, jsonMethodNotAllowed)
 	router.Delete("/admin/api/models/all", hs.Model.AdminDeleteAllModelsHandler, jsonMethodNotAllowed)
+	router.Get("/admin/api/modelhub", hs.ModelHub.Overview, jsonMethodNotAllowed)
+	router.Get("/admin/api/modelhub/search", hs.ModelHub.Search, jsonMethodNotAllowed)
+	router.Get("/admin/api/modelhub/model", hs.ModelHub.Repo, jsonMethodNotAllowed)
+	router.Get("/admin/api/modelhub/downloads", hs.ModelHub.List, jsonMethodNotAllowed)
+	router.Post("/admin/api/modelhub/downloads", hs.ModelHub.Start, jsonMethodNotAllowed)
+	router.Delete("/admin/api/modelhub/downloads", hs.ModelHub.ClearFinished, jsonMethodNotAllowed)
+	router.Post("/admin/api/modelhub/downloads/pause", hs.ModelHub.PauseAll, jsonMethodNotAllowed)
+	router.Post("/admin/api/modelhub/downloads/resume", hs.ModelHub.ResumeAll, jsonMethodNotAllowed)
+	router.Get("/admin/api/modelhub/account", hs.ModelHub.AccountStatus, jsonMethodNotAllowed)
+	router.Put("/admin/api/modelhub/account", hs.ModelHub.Connect, jsonMethodNotAllowed)
+	router.Delete("/admin/api/modelhub/account", hs.ModelHub.Disconnect, jsonMethodNotAllowed)
+	router.Post("/admin/api/modelhub/downloads/{id}/pause", hs.ModelHub.Pause, jsonMethodNotAllowed)
+	router.Post("/admin/api/modelhub/downloads/{id}/resume", hs.ModelHub.Resume, jsonMethodNotAllowed)
+	router.Delete("/admin/api/modelhub/downloads/{id}", hs.ModelHub.Remove, jsonMethodNotAllowed)
+	router.Get("/admin/api/modelhub/downloads/{id}/file", hs.ModelHub.Model, jsonMethodNotAllowed)
+	router.Delete("/admin/api/modelhub/downloads/{id}/file", hs.ModelHub.DeleteModel, jsonMethodNotAllowed)
 	router.Get("/admin/api/registry", hs.Model.AdminRegistryHandler, jsonMethodNotAllowed)
 	router.Put("/admin/api/registry", hs.Model.AdminRegistryPutHandler, jsonMethodNotAllowed)
 
 	// Templates
 	router.Get("/admin/api/templates", hs.Admin.ListTemplatesHandler, jsonMethodNotAllowed)
 	router.Get("/admin/api/templates/", hs.Admin.GetTemplateHandler, jsonMethodNotAllowed)
+
+	// Secrets — whether they can be read, and the way out when they cannot
+	router.Get("/admin/api/secrets/status", hs.Secrets.StatusHandler, jsonMethodNotAllowed)
+	router.Post("/admin/api/secrets/start-again", hs.Secrets.StartAgainHandler, jsonMethodNotAllowed)
 
 	// Secrets — provider API keys
 	router.Get("/admin/api/secrets/keys", hs.Secrets.AdminProviderKeysHandler, jsonMethodNotAllowed)

@@ -1,10 +1,11 @@
 import type { AdminState } from '../../types/admin'
 import type { ModelBanner } from '../../types/model'
 import { escapeHtml } from '../../utils/format/format'
-import { toModels } from '../../router/routes'
+import { toModels, toSettings } from '../../router/routes'
 
 // computeModelBanner derives the global persistent warning banner from admin
-// state. Only the primary model drives banners:
+// state. Saved keys that cannot be read come first, because every cloud model
+// then fails for that one reason. Otherwise only the primary model drives it:
 //   - critical: neither primary nor fallback set (requests fail)
 //   - notice:   primary unset but a fallback exists (using fallback)
 //   - null:     primary set (or fallback alone, which is fine)
@@ -13,6 +14,14 @@ import { toModels } from '../../router/routes'
 export function computeModelBanner(state: AdminState | null): ModelBanner | null {
   const cfg = state?.config
   if (!cfg) return null
+
+  if (state.secrets_state === 'unreadable') {
+    return {
+      severity: 'critical',
+      message: 'The saved keys cannot be read, so cloud models and connected services will not work.',
+      action: { label: 'Fix saved keys', to: toSettings('security') },
+    }
+  }
 
   const names = new Set((state?.models ?? []).map((m) => m.name))
   const primaryOk = !!cfg.primary_model && names.has(cfg.primary_model)

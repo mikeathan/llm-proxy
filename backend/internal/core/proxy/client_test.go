@@ -273,6 +273,7 @@ func TestLLMClient_Chat_RetryExhaustedReturnsError(t *testing.T) {
 }
 
 func TestLLMClient_Chat_RetryCancelledByContext(t *testing.T) {
+	useRealRetrySleep(t)
 	var calls int
 	httpClient := &http.Client{
 		Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
@@ -1253,6 +1254,7 @@ func TestDoRequest_WaitsOutModelBusy(t *testing.T) {
 // The wait is bounded by ctx: cancelling the run (the user pressing Cancel in
 // the client prompt) ends it promptly instead of polling forever.
 func TestDoRequest_ModelBusyWaitHonorsContextCancel(t *testing.T) {
+	useRealRetrySleep(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	var calls int
 	transport := roundTripperFunc(func(*http.Request) (*http.Response, error) {

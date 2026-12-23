@@ -153,7 +153,7 @@ func zeroHandlerSet() *HandlerSet {
 		Proxy: &handlers.ProxyHandlers{}, Turns: &chat.Service{}, Assistant: &handlers.AssistantMessageHandler{},
 		ActiveRuns: &handlers.ActiveRunsHandler{}, Dispatcher: &handlers.DispatcherHandlers{},
 		Recordings: &handlers.RecordingHandlers{}, ModelStats: &handlers.ModelStatsHandlers{}, Memory: &handlers.MemoryHandlers{}, Profiles: &handlers.ProfileHandlers{}, Helpers: &handlers.HelpersHandlers{}, Netaudit: &handlers.NetauditHandlers{},
-		VulnData: &handlers.VulnDataHandlers{}, Commands: &handlers.CommandHandlers{}, Webhook: &handlers.WebhookHandler{}, Auth: &handlers.AuthHandlers{}, Exposure: &handlers.ExposureHandlers{},
+		VulnData: &handlers.VulnDataHandlers{}, ModelHub: &handlers.ModelHubHandlers{}, Commands: &handlers.CommandHandlers{}, Webhook: &handlers.WebhookHandler{}, Auth: &handlers.AuthHandlers{}, Exposure: &handlers.ExposureHandlers{},
 		Helper: newHelperRoutes(&AppContext{}, nil, helperSinks{}), Hosted: []stacksdk.Stack{networkStack(), agentsStack(), remindersStack()},
 	}
 }

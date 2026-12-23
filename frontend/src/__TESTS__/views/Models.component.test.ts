@@ -4,6 +4,7 @@ import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, RouterView } from 'vue-router'
 import { createAppRouter } from '../../router'
 import { AdminApiService } from '../../services/admin/adminService'
+import { ModelHubService } from '../../services/modelHubService'
 import { DEFAULT_CONFIG, useConfig } from '../../composables/models/useConfig'
 import { fieldByLabel } from '../helpers/fieldByLabel'
 import { memoryStorage } from '../helpers/memoryStorage'
@@ -20,7 +21,12 @@ vi.mock('../../services/admin/adminService', () => ({
     deleteAllProviderKeys: vi.fn(),
     testConnection: vi.fn(),
     fetchProcesses: vi.fn(),
+    fetchEngine: vi.fn(async () => ({ binary: '', version: '', options: [] })),
   },
+}))
+
+vi.mock('../../services/modelHubService', () => ({
+  ModelHubService: { overview: vi.fn(), search: vi.fn(), model: vi.fn(), downloads: vi.fn(), start: vi.fn(), pause: vi.fn(), resume: vi.fn(), remove: vi.fn(), file: vi.fn(), account: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), pauseAll: vi.fn(), resumeAll: vi.fn(), clearFinished: vi.fn(), deleteFile: vi.fn() },
 }))
 
 const models = {
@@ -82,6 +88,10 @@ describe('Models page', () => {
     vi.mocked(AdminApiService.fetchProviderKeys).mockResolvedValue([])
     vi.mocked(AdminApiService.updateConfig).mockResolvedValue()
     models.fetchProviderModels.mockResolvedValue([])
+    vi.mocked(ModelHubService.downloads).mockResolvedValue([])
+    vi.mocked(ModelHubService.account).mockResolvedValue({ connected: false })
+    vi.mocked(ModelHubService.search).mockResolvedValue([])
+    vi.mocked(ModelHubService.overview).mockResolvedValue({ folder: { path: '/models', state: 'ready', free_bytes: 1e12 }, memory: { gpu_bytes: 16e9, shared_bytes: 60e9 } })
     confirm.mockResolvedValue(true)
     mobile.value = false
   })
@@ -95,6 +105,21 @@ describe('Models page', () => {
     expect(models.refresh).toHaveBeenCalled()
     expect(AdminApiService.fetchState).toHaveBeenCalledTimes(1)
     for (const p of ['gemini', 'openai', 'openrouter', 'nvidia', 'opencode-go']) expect(AdminApiService.fetchProviderKeys).toHaveBeenCalledWith(p)
+  })
+
+  it('Find models shows even when the model settings cannot be read, and adds a finished download through the editor', async () => {
+    vi.mocked(AdminApiService.fetchState).mockRejectedValue(new Error('settings.yml is unreadable'))
+    vi.mocked(ModelHubService.downloads).mockResolvedValue([
+      { id: 'd1', repo: 'unsloth/Qwen3-8B-GGUF', label: 'Q4_K_M', state: 'done', path: '/models/unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q4_K_M.gguf', size_bytes: 5e9, held_bytes: 5e9, added_at: '2026-12-22T10:00:00Z' },
+    ])
+    vi.mocked(ModelHubService.file).mockResolvedValue({ name: 'Qwen3-8B-Q4_K_M', filename: 'Qwen3-8B-Q4_K_M.gguf', resolved_path: '/models/unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q4_K_M.gguf', size_bytes: 5e9, metadata: { name: 'qwen' } } as never)
+    const { w } = await mountModels('/models/find')
+    expect(w.text()).not.toContain('Could not load the model settings')
+    expect(w.find('[data-test="find-models"]').exists()).toBe(true)
+    await button(w, /^Add to my models/).trigger('click')
+    await flushPromises()
+    // "qwen" is taken by a configured model, so the second size gets a name of its own.
+    expect((w.findAll('input').map((i) => (i.element as HTMLInputElement).value))).toContain('qwen-local')
   })
 
   it('says why a local model did not start, and says nothing when none failed or one is running', async () => {
@@ -113,11 +138,11 @@ describe('Models page', () => {
     expect(w.find('[data-test="model-start-error"]').exists()).toBe(false)
   })
 
-  it('has three tabs, Models first, each its own address; providers are part of Models', async () => {
+  it('has four tabs, Models first, each its own address; providers are part of Models', async () => {
     const { w } = await mountModels()
     const tabs = w.get('nav[aria-label="Models"]').findAll('a')
-    expect(tabs.map((a) => a.text())).toEqual(['Models', 'Engine', 'Routing'])
-    expect(tabs.map((a) => a.attributes('href'))).toEqual(['/models', '/models/engine', '/models/routing'])
+    expect(tabs.map((a) => a.text())).toEqual(['Models', 'Find models', 'Engine', 'Routing'])
+    expect(tabs.map((a) => a.attributes('href'))).toEqual(['/models', '/models/find', '/models/engine', '/models/routing'])
     const onProvider = await mountModels('/models/providers/openai')
     expect(onProvider.w.get('nav[aria-label="Models"]').findAll('a')[0]!.attributes('aria-current')).toBe('page')
   })
@@ -152,11 +177,19 @@ describe('Models page', () => {
     expect(cardNames(w)).toEqual(['qwen'])
   })
 
-  it('stops the running local model, and blocks starting another while one runs', async () => {
+  it('stops the running local model, and asks before another takes its place', async () => {
     const { w } = await mountModels()
     await button(w, 'Stop llama').trigger('click')
     expect(models.stopModel).toHaveBeenCalledTimes(1)
-    expect(button(w, 'Start qwen').attributes('disabled')).toBeDefined()
+    confirm.mockResolvedValueOnce(false)
+    await button(w, 'Start qwen').trigger('click')
+    await flushPromises()
+    expect(confirm.mock.lastCall![0]).toMatchObject({ title: 'Switch to qwen?', message: expect.stringContaining('llama is stopped') })
+    expect(models.startModel).not.toHaveBeenCalled()
+    confirm.mockResolvedValueOnce(true)
+    await button(w, 'Start qwen').trigger('click')
+    await flushPromises()
+    expect(models.startModel).toHaveBeenCalledWith('qwen')
   })
 
   it('starts a local model when none runs', async () => {
@@ -186,7 +219,7 @@ describe('Models page', () => {
     expect(() => fieldByLabel(w, /model filename/i)).not.toThrow()
     await where.setValue('openai')
     await flushPromises()
-    expect(() => fieldByLabel(w, /api key/i)).not.toThrow()
+    expect(w.get('[data-test="needs-key"]').text()).toContain('Add a key')
   })
 
   it('offers adding a model or connecting a provider when there are none', async () => {

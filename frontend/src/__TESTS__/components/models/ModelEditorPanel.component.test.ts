@@ -12,6 +12,7 @@ const models = {
   removeAllModels: vi.fn(),
   fetchProviderModels: vi.fn().mockResolvedValue([]),
 }
+vi.mock('../../../composables/models/useEngineInfo', () => ({ useEngineInfo: () => ({ engine: { value: null }, refresh: vi.fn() }) }))
 vi.mock('../../../composables/models/useModels', () => ({ useModels: () => models }))
 const confirm = vi.fn()
 vi.mock('../../../composables/ui/useConfirm', () => ({ useConfirm: () => ({ confirm }) }))
@@ -50,7 +51,7 @@ describe('ModelEditorPanel', () => {
   it('asks before throwing away an edit, and stays open when told to keep editing', async () => {
     const { w, onOpen } = mountPanel({ kind: 'edit', model: QWEN })
     await flushPromises()
-    await fieldByLabel(w, /^name$/i).setValue('qwen-2')
+    await fieldByLabel(w, /^filename$/i).setValue('qwen-2.gguf')
     confirm.mockResolvedValueOnce(false)
     await pressEscape(w)
     await flushPromises()

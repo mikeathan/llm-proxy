@@ -67,9 +67,11 @@ Recorded figures for one host; measure on yours before relying on them.
 
 ## Provider vs Model Args
 
-- **Model launch args** (the `Custom arguments` field in the UI) — passed to the llama.cpp CLI. A model with its own args uses them *instead of* the provider's default args, so include everything it needs. Only applies to locally launched models.
+- **Model launch args** (the model's editor, *llama-server arguments*, with the engine's default ones switched off) — passed to the llama.cpp CLI. A model with its own args uses them *instead of* the provider's default args, so include everything it needs. Only applies to locally launched models.
 - **Provider params** (temperature, max_tokens, and the reasoning budget, sent to local servers as `thinking_budget_tokens`) — sent in the API request body to the LLM server. These override the server's defaults.
-- When connecting to a remote llama.cpp server via OpenAI-compatible API, only the API request params reach the server. The Custom arguments field is meaningless for remote models.
+- When connecting to a remote llama.cpp server via OpenAI-compatible API, only the API request params reach the server. The launch arguments are meaningless for remote models.
+- **Flags change between llama-server versions, and an unknown one stops it at start.** `GET /admin/api/engine` lists what the installed one takes; the editor names what it refuses. Dropped so far: `--mlock` (now `--load-mode mmap+mlock`), `--no-mmap` (now `--load-mode none`), `--n-batch`, and every `--flag=value` form.
+- `--host`, `--port` and the model's file are set by the app and refused among the arguments.
 
 ## systemd Service
 
