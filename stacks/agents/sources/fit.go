@@ -116,6 +116,9 @@ func (r Reading) CardText() string {
 	return string(b)
 }
 
+// HeaderKeys are the keys of an answer that are about the reading and not values of the service: what header writes, and the units of the rows.
+var HeaderKeys = []string{"source", "read", "fetched_at", "units"}
+
 func (r Reading) header() map[string]any {
 	return map[string]any{"source": r.Source, "read": r.Read, "fetched_at": r.FetchedAt.UTC().Format(time.RFC3339)}
 }

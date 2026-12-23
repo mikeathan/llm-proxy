@@ -388,7 +388,7 @@ func (s *Stack) scriptsPanel(ctx context.Context, t *toolsState, req stacksdk.Re
 		return failure(http.StatusUnprocessableEntity, why)
 	}
 	panel = withDeclaredUnits(panel, json.RawMessage(res.Text), declaredBy(set, sc, in))
-	d := panelDraft{Panel: panel.Normalize()}
+	d := panelDraft{draftPanel: draftPanel{Panel: panel.Normalize()}}
 	if msg := placeDraft(&d, set.Panels); msg != "" {
 		return failure(http.StatusInternalServerError, msg)
 	}

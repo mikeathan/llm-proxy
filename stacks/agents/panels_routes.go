@@ -389,20 +389,22 @@ func (s *Stack) persistPanels(ctx context.Context, t *toolsState, list []panels.
 }
 
 // proposePanelDescription tells the model what a panel is and how to write one. The paths it may use are the closed grammar of pick.
-const proposePanelDescription = "Draft a dashboard panel from the owner's MCP tools, HTTP sources and the weather tool (no other tool; never look up the owner's place). " +
-	"First call each tool with the piece's arguments to see its answer. A piece names one tool, its fixed arguments " +
-	"(an HTTP source takes {\"read\": one of its reads}) and paths into the JSON answer: keys joined by dots, [n] for a position, [*] for every item. " +
-	"number, status and text read path (a number over a list shows how many it has); list, table and chart read a list at path and, in each item, label and value, columns, or x and value. " +
-	"The draft is run once; a piece that shows nothing comes back to fix. The owner previews and adds the card; nothing is saved. " +
-	"To change a saved panel, pass its id in replaces. A panel may also have up to 4 buttons (actions), each one MCP tool with fixed arguments and up to 2 inputs typed at the press; " +
-	"a button runs only when the owner presses it with the passphrase."
+const proposePanelDescription = "Draft a dashboard panel that reads a tool again at each refresh: weather (never look up the owner's place), machine (this computer's CPU, memory, disks), an HTTP source or an MCP tool. " +
+	"Simplest and best: pass title and tool, no pieces; they are built from the tool's answer. show keeps only some of its keys. args: an HTTP source takes {\"read\": one of its reads}. " +
+	"Write pieces only for several tools or a special layout: each names its tool, and paths into the answer, never readings: keys joined by dots, [n] a position, [*] every item. " +
+	"number, status, text read path (a number over a list counts it); list, table, chart read a list at path and, in each item, label and value, columns, or x and value. " +
+	"The owner previews and adds the card; nothing is saved. To change a saved panel, pass its id in replaces. Up to 4 buttons (actions), each an MCP tool the owner presses."
 
 // choicesProperty is the lists of a draft, in the schemas of propose_panel and propose_script_source (ADR-0162). Its shape is told in words, not in a
 // nested schema: both are whole in a chat about panels, and on a 16k window the schema left the conversation less than its floor (TestToolRoomEval).
 const choicesProperty = `"choices":{"type":"array","description":"up to 2 lists the owner picks from (device, period): {name: argument it sets where args hold its first option, label, options: [{label, value}]}","items":{"type":"object"}}`
 
+// simpleProperties are the arguments of the simple form (propose_simple.go), first because a small model fills in what it reads first.
+const simpleProperties = `"tool":{"type":"string","description":"the tool to build the panel from: weather, machine, an HTTP source tool or an MCP tool"},` +
+	`"args":{"type":"object","description":"the arguments it is always called with"},"show":{"type":"array","items":{"type":"string"},"description":"only these keys of its answer"}`
+
 // proposePanelSchema is the tool's argument schema.
-const proposePanelSchema = `{"type":"object","required":["title","pieces"],"properties":{"title":{"type":"string","description":"at most 60 characters"},"replaces":{"type":"string","description":"the id of the saved panel it replaces"},"every":{"type":"integer","description":"seconds between refreshes, 30 to 86400; default 60"},"pieces":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","required":["kind","title","tool"],"properties":{"kind":{"type":"string","enum":["number","status","text","list","table","chart","image"]},"title":{"type":"string"},"tool":{"type":"string","description":"an HTTP source tool, or an MCP tool whose server is set to Allow"},"args":{"type":"object","description":"the arguments the tool is always called with"},"path":{"type":"string","description":"where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"},"unit":{"type":"string"},"good":{"type":"array","items":{"type":"string"},"description":"status: the values that mean OK"},"label":{"type":"string","description":"list: the path of each item's label"},"value":{"type":"string","description":"list and chart: the path of each item's value"},"x":{"type":"string","description":"chart: the path of each point's time or label"},"time":{"type":"string","description":"the path of the reading's own time"},"columns":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}},` + choicesProperty + `,"actions":{"type":"array","maxItems":4,"description":"buttons the owner may press","items":{"type":"object","required":["label","tool"],"properties":{"label":{"type":"string","description":"at most 30 characters, saying what the button does"},"tool":{"type":"string","description":"an MCP tool (any trust: the owner confirms each press)"},"args":{"type":"object","description":"the arguments it is always called with"},"inputs":{"type":"array","maxItems":2,"description":"arguments the owner types when pressing; never fill them in","items":{"type":"object","required":["name","label","kind"],"properties":{"name":{"type":"string","description":"an argument of the tool"},"label":{"type":"string"},"kind":{"type":"string","enum":["text","number"]}}}}}}}}}`
+const proposePanelSchema = `{"type":"object","required":["title"],"properties":{"title":{"type":"string","description":"at most 60 characters"},` + simpleProperties + `,"replaces":{"type":"string","description":"the id of the saved panel it replaces"},"every":{"type":"integer","description":"seconds between refreshes, 30 to 86400; default 60"},"pieces":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","required":["kind","tool"],"properties":{"kind":{"type":"string","enum":["number","status","text","list","table","chart","image"]},"title":{"type":"string"},"tool":{"type":"string"},"args":{"type":"object"},"path":{"type":"string","description":"where the value (or, for list, table and chart, the list; for image, base64 picture text) is in the answer"},"unit":{"type":"string"},"good":{"type":"array","items":{"type":"string"},"description":"status: the values that mean OK"},"label":{"type":"string","description":"list: the path of each item's label"},"value":{"type":"string","description":"list and chart: the path of each item's value"},"x":{"type":"string","description":"chart: the path of each point's time or label"},"time":{"type":"string","description":"the path of the reading's own time"},"columns":{"type":"array","items":{"type":"object","required":["label","path"],"properties":{"label":{"type":"string"},"path":{"type":"string"},"unit":{"type":"string"}}}}}}},` + choicesProperty + `,"actions":{"type":"array","maxItems":4,"description":"buttons the owner may press","items":{"type":"object","required":["label","tool"],"properties":{"label":{"type":"string","description":"at most 30 characters, saying what the button does"},"tool":{"type":"string","description":"an MCP tool (any trust: the owner confirms each press)"},"args":{"type":"object","description":"the arguments it is always called with"},"inputs":{"type":"array","maxItems":2,"description":"arguments the owner types when pressing; never fill them in","items":{"type":"object","required":["name","label","kind"],"properties":{"name":{"type":"string","description":"an argument of the tool"},"label":{"type":"string"},"kind":{"type":"string","enum":["text","number"]}}}}}}}}}`
 
 // proposePanelTool is the tool, its description naming the saved panels (bounded) so the model can replace one by its id.
 func proposePanelTool(saved []panels.Panel, kept []string) stacksdk.DynamicTool {
@@ -423,7 +425,7 @@ func proposePanelTool(saved []panels.Panel, kept []string) stacksdk.DynamicTool 
 
 // panelDraft is what propose_panel reads and what its card carries: the panel, and the id of the saved panel it replaces, if any.
 type panelDraft struct {
-	panels.Panel
+	draftPanel
 	Replaces      string `json:"replaces,omitempty"`
 	ReplacesTitle string `json:"replaces_title,omitempty"`
 }
@@ -447,29 +449,34 @@ func panelsOnlyRefusal(p panels.Panel, set settings) string {
 
 func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, args json.RawMessage) stacksdk.ToolResult {
 	var d panelDraft
+	names := readable(panelData(t, set), set.MCPServers)
 	if err := stacksdk.DecodeArgs(args, &d); err != nil {
-		return refuse(argsRefused, err, "A panel is a title and a list of pieces")
+		return refuse(argsRefused+"%s", err, "A piece holds paths into its tool's answer, never the readings themselves", simpleForm(names))
 	}
 	d.Replaces = strings.TrimSpace(d.Replaces)
 	d.ID = ""
 	if d.Widget != "" {
 		return stacksdk.ToolResult{IsError: true, Text: useProposeWidget}
 	}
-	d.Panel = d.Normalize()
+	if at := slices.IndexFunc(set.Panels, func(p panels.Panel) bool { return p.ID == d.Replaces }); at >= 0 && strings.TrimSpace(d.Title) == "" {
+		d.Title = set.Panels[at].Title // a change that names no title keeps it
+	}
+	notes, problem := s.complete(ctx, &d.draftPanel, t, set)
+	if problem != "" {
+		return stacksdk.ToolResult{IsError: true, Text: problem + simpleForm(names)}
+	}
 	if msg := placeDraft(&d, set.Panels); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}
 	}
 	// A draft is a chat's, and its dry run hands an excerpt of a piece's answer back to the model: a source kept for panels only (ADR-0146) is
 	// refused before anything is read. Its panel is made on the Panels page (ADR-0147). This comes before panelProblem, whose list of readable
 	// tools leaves out a failing source and so would answer with a generic refusal the model cannot act on.
-	if msg := panelsOnlyRefusal(d.Panel, set); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Text: msg}
-	}
+	// complete makes that check, before it reads.
 	if msg := panelProblem(d.Panel, panelData(t, set), set.MCPServers); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Text: msg}
+		return stacksdk.ToolResult{IsError: true, Text: msg + simpleForm(names)}
 	}
 	if msg, corrective := s.dryRun(ctx, d.Panel); msg != "" {
-		return stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg}
+		return stacksdk.ToolResult{IsError: true, Corrective: corrective, Text: msg + simpleForm(names)}
 	}
 	data, err := json.Marshal(d)
 	if err != nil {
@@ -482,6 +489,7 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	if d.Replaces != "" {
 		text += fmt.Sprintf(" Its card replaces the saved panel %q.", d.ReplacesTitle)
 	}
+	text += notes
 	return stacksdk.ToolResult{Text: text, Card: stacksdk.ToolCard{Kind: PanelCardKind, Data: data}}
 }
 

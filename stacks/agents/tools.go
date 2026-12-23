@@ -149,9 +149,9 @@ func panelLetThrough(servers []mcpclient.Server) map[string]bool {
 	return let
 }
 
-// panelProblem is why p cannot be proposed, previewed or saved against the data tools offered now, or "" when it can. A tool of a server that
-// asks first gets the two ways to let it through, not "not offered".
-func panelProblem(p panels.Panel, data []stacksdk.DynamicTool, servers []mcpclient.Server) string {
+// toolProblem is why a piece of p may not be read at all, or "": it names no tool, one nothing offers, or one of a server that asks first. It is checked before
+// anything is read.
+func toolProblem(p panels.Panel, data []stacksdk.DynamicTool, servers []mcpclient.Server) string {
 	names := readable(data, servers)
 	if msg := unknownPieceTool(p, data, names); msg != "" {
 		return msg
@@ -161,6 +161,16 @@ func panelProblem(p panels.Panel, data []stacksdk.DynamicTool, servers []mcpclie
 		if at >= 0 && data[at].Ask && !names[pc.Tool] {
 			return fmt.Sprintf("%s is on an MCP server that asks before each call, and a panel calls its tools without asking: the owner must set that server to Allow, or let panels read this tool, under Agents, Tools first", pc.Tool)
 		}
+	}
+	return ""
+}
+
+// panelProblem is why p cannot be proposed, previewed or saved against the data tools offered now, or "" when it can. A tool of a server that
+// asks first gets the two ways to let it through, not "not offered".
+func panelProblem(p panels.Panel, data []stacksdk.DynamicTool, servers []mcpclient.Server) string {
+	names := readable(data, servers)
+	if msg := toolProblem(p, data, servers); msg != "" {
+		return msg
 	}
 	if err := p.Validate(func(n string) bool { return names[n] }); err != nil {
 		return strings.TrimPrefix(err.Error(), panels.ErrInvalid.Error()+": ")

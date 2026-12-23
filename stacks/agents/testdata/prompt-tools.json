@@ -3,17 +3,31 @@
     "name": "propose_panel",
     "title": "Propose a panel",
     "source": "panels",
-    "description": "Draft a dashboard panel from the owner's MCP tools, HTTP sources and the weather tool (no other tool; never look up the owner's place). First call each tool with the piece's arguments to see its answer. A piece names one tool, its fixed arguments (an HTTP source takes {\"read\": one of its reads}) and paths into the JSON answer: keys joined by dots, [n] for a position, [*] for every item. number, status and text read path (a number over a list shows how many it has); list, table and chart read a list at path and, in each item, label and value, columns, or x and value. The draft is run once; a piece that shows nothing comes back to fix. The owner previews and adds the card; nothing is saved. To change a saved panel, pass its id in replaces. A panel may also have up to 4 buttons (actions), each one MCP tool with fixed arguments and up to 2 inputs typed at the press; a button runs only when the owner presses it with the passphrase.",
+    "description": "Draft a dashboard panel that reads a tool again at each refresh: weather (never look up the owner's place), machine (this computer's CPU, memory, disks), an HTTP source or an MCP tool. Simplest and best: pass title and tool, no pieces; they are built from the tool's answer. show keeps only some of its keys. args: an HTTP source takes {\"read\": one of its reads}. Write pieces only for several tools or a special layout: each names its tool, and paths into the answer, never readings: keys joined by dots, [n] a position, [*] every item. number, status, text read path (a number over a list counts it); list, table, chart read a list at path and, in each item, label and value, columns, or x and value. The owner previews and adds the card; nothing is saved. To change a saved panel, pass its id in replaces. Up to 4 buttons (actions), each an MCP tool the owner presses.",
     "schema": {
       "type": "object",
       "required": [
-        "title",
-        "pieces"
+        "title"
       ],
       "properties": {
         "title": {
           "type": "string",
           "description": "at most 60 characters"
+        },
+        "tool": {
+          "type": "string",
+          "description": "the tool to build the panel from: weather, machine, an HTTP source tool or an MCP tool"
+        },
+        "args": {
+          "type": "object",
+          "description": "the arguments it is always called with"
+        },
+        "show": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "only these keys of its answer"
         },
         "replaces": {
           "type": "string",
@@ -31,7 +45,6 @@
             "type": "object",
             "required": [
               "kind",
-              "title",
               "tool"
             ],
             "properties": {
@@ -51,12 +64,10 @@
                 "type": "string"
               },
               "tool": {
-                "type": "string",
-                "description": "an HTTP source tool, or an MCP tool whose server is set to Allow"
+                "type": "string"
               },
               "args": {
-                "type": "object",
-                "description": "the arguments the tool is always called with"
+                "type": "object"
               },
               "path": {
                 "type": "string",
@@ -181,7 +192,7 @@
     "name": "propose_board",
     "title": "Propose a board",
     "source": "panels",
-    "description": "Draft a dashboard board of several panels at once: sections (rows), each holding 1 to 3 panels side by side, at most 6 panels in all. Each panel is written as propose_panel writes one (same pieces, same checks, no buttons): call each tool first to see its answer. Every panel is run once; one that shows nothing comes back to fix. The owner adds the board; nothing is saved. For one panel use propose_panel.",
+    "description": "Draft a dashboard board of several panels at once: sections (rows), each holding 1 to 3 panels side by side, at most 6 panels in all. Simplest and best: each panel is a title and a tool (weather, machine, an HTTP source, an MCP tool), and its pieces are built from the tool's answer; or it has pieces as propose_panel takes them, no buttons. The owner adds the board; nothing is saved. For one panel use propose_panel.",
     "schema": {
       "properties": {
         "sections": {
@@ -190,6 +201,10 @@
               "panels": {
                 "items": {
                   "properties": {
+                    "args": {
+                      "type": "object",
+                      "description": "the arguments it is always called with"
+                    },
                     "every": {
                       "type": "integer",
                       "description": "seconds between refreshes, 30 to 86400; default 60"
@@ -202,7 +217,6 @@
                         "type": "object",
                         "required": [
                           "kind",
-                          "title",
                           "tool"
                         ],
                         "properties": {
@@ -222,12 +236,10 @@
                             "type": "string"
                           },
                           "tool": {
-                            "type": "string",
-                            "description": "an HTTP source tool, or an MCP tool whose server is set to Allow"
+                            "type": "string"
                           },
                           "args": {
-                            "type": "object",
-                            "description": "the arguments the tool is always called with"
+                            "type": "object"
                           },
                           "path": {
                             "type": "string",
@@ -283,14 +295,24 @@
                         }
                       }
                     },
+                    "show": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "only these keys of its answer"
+                    },
                     "title": {
                       "type": "string",
                       "description": "at most 60 characters"
+                    },
+                    "tool": {
+                      "type": "string",
+                      "description": "the tool to build the panel from: weather, machine, an HTTP source tool or an MCP tool"
                     }
                   },
                   "required": [
-                    "title",
-                    "pieces"
+                    "title"
                   ],
                   "type": "object"
                 },
