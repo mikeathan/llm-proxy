@@ -464,9 +464,9 @@ func (s *Stack) proposePanel(ctx context.Context, t *toolsState, set settings, a
 	if at := slices.IndexFunc(set.Panels, func(p panels.Panel) bool { return p.ID == d.Replaces }); at >= 0 && strings.TrimSpace(d.Title) == "" {
 		d.Title = set.Panels[at].Title // a change that names no title keeps it
 	}
-	notes, problem := s.complete(ctx, &d.draftPanel, t, set)
-	if problem != "" {
-		return stacksdk.ToolResult{IsError: true, Text: problem + simpleForm(names, set)}
+	notes, refused := s.completeSeen(ctx, &d.draftPanel, t, set, names)
+	if refused != nil {
+		return *refused
 	}
 	if msg := placeDraft(&d, set.Panels); msg != "" {
 		return stacksdk.ToolResult{IsError: true, Text: msg}

@@ -45,6 +45,7 @@ Source kind `mcp-calls`. Restoring a removed script with calls is refused on the
   second fails, so the check never fails a build, including a second try stopped by the lane or the time limit (only the owner's cancel or a shutdown discards it). At most 16 extra runs; a field the budget does not reach counts as read. Rejected: requiring the declared value
   in the output, which rejects scripts that map booleans to words, round, or convert units.
 - Amended 2026-12-22 (proposed): the calls may take lists of approved values, held and saved with them: ADR-0162.
+- Amended 2026-12-23 (accepted): a call is a tool and its arguments, with no fields to declare, and the chat must have seen its answer: ADR-0175.
 
 ## Alternatives considered
 - **Keep saved reads as the only path** — the owner's flow is discovery.

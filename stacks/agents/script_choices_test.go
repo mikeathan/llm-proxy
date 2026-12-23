@@ -117,7 +117,7 @@ func TestChoices_RunningOutOfTimeBlamesNoOption(t *testing.T) {
 		t.Cleanup(cancel)
 		return ctx
 	}
-	refused := s.tryCallOptions(short(), s.toolsNow(), list, []scriptCall{{Name: "room", Server: "files", Tool: "query", Args: args, Fields: []mcpclient.ReadField{{Label: "Humidity", Path: "v"}}}})
+	refused := s.tryCallOptions(short(), s.toolsNow(), s.w.settings(t.Context()), list, []scriptCall{{Name: "room", Server: "files", Tool: "query", Args: args, Fields: []mcpclient.ReadField{{Label: "Humidity", Path: "v"}}}})
 	if refused == nil || !strings.Contains(refused.Text, "ran out") || strings.Contains(refused.Text, "correct") {
 		t.Errorf("script: %+v", refused)
 	}

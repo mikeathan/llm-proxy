@@ -174,6 +174,7 @@ func panelEvalChat(t *testing.T, url, request, card string) (ok bool, drafts int
 // evalEnd is how a chat ended: the card it stopped at (none when the model answered in words, was refused too often or ran out of turns), how many drafts it
 // took, and the last refusal, or the answer when answered.
 type evalEnd struct {
+	words    string // the chat's own last words, when it ended without a card
 	card     stacksdk.ToolCard
 	drafts   int
 	last     string
@@ -183,13 +184,22 @@ type evalEnd struct {
 // evalChat runs one chat until a card done accepts is drafted, the model answers in words, or its drafts are refused too often.
 func evalChat(t *testing.T, s *Stack, url, request string, done func(kind string) bool) (end evalEnd) {
 	t.Helper()
+	return evalChatWith(t, s, url, request, "", done)
+}
+
+// evalChatWith is evalChat with one more rule in the system text.
+func evalChatWith(t *testing.T, s *Stack, url, request, rule string, done func(kind string) bool) (end evalEnd) {
+	t.Helper()
 	msgs, tools := panelEvalStart(t, s, request)
+	if rule != "" {
+		msgs[0].Content += "\n\n" + rule
+	}
 	refused := 0
 	for range panelEvalTurns {
 		m := panelEvalAsk(t, url, msgs, tools)
 		msgs = append(msgs, m)
 		if len(m.Calls) == 0 {
-			end.answered, end.last = true, "answered: "+panelsCut(m.Content, 200)
+			end.answered, end.words, end.last = true, m.Content, "answered: "+panelsCut(m.Content, 400)
 			return end
 		}
 		for _, c := range m.Calls {
@@ -203,6 +213,11 @@ func evalChat(t *testing.T, s *Stack, url, request string, done func(kind string
 				end.last = panelsCut(text, 200)
 				if done(card.Kind) {
 					end.card = card
+					if rule != "" { // what it tells the owner of the card is part of these cases
+						quoted, _ := json.Marshal(text)
+						msgs = append(msgs, evalMessage{Role: "tool", CallID: c.ID, Content: string(quoted)})
+						end.words = panelEvalAsk(t, url, msgs, tools).Content
+					}
 					return end
 				}
 				if refused++; refused == panelEvalRefusals {

@@ -206,7 +206,7 @@ func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessa
 	if strings.HasPrefix(name, sources.ToolPrefix) && s.toolsNow() != nil && panelsOnly(s.settingsNow(ctx))[name] {
 		return stacksdk.ToolResult{}, stacksdk.Errorf(stacksdk.CodeNotFound, "the owner keeps this source for dashboard panels only: it is not read in a chat")
 	}
-	return s.callTool(ctx, name, args, callHow{limit: stacksdk.ResultChars(ctx)})
+	return s.callTool(ctx, name, args, callHow{limit: stacksdk.ResultChars(ctx), chat: true})
 }
 
 // callHow is how a tool is called: limit is the most characters of a source's answer the caller keeps (zero or less: the stack's own bound),
@@ -215,6 +215,8 @@ func (s *Stack) CallDynamic(ctx context.Context, name string, args json.RawMessa
 type callHow struct {
 	limit int
 	card  bool
+	// chat says a chat made the call itself, so its model reads the answer (seen_answers.go).
+	chat bool
 }
 
 // callTool is CallDynamic with how to call given outright. A panel reads with limit 0, whatever the context carries: it decodes the
@@ -245,13 +247,22 @@ func (s *Stack) callTool(ctx context.Context, name string, args json.RawMessage,
 		s.use.touch(kindSource, strings.TrimPrefix(name, sources.ToolPrefix), s.now())
 		return s.callSource(ctx, t, set, name, args, how)
 	}
+	return s.callServer(ctx, t, set, name, args, how)
+}
+
+// callServer runs one tool of an MCP server, and remembers that a chat was given its answer.
+func (s *Stack) callServer(ctx context.Context, t *toolsState, set settings, name string, args json.RawMessage, how callHow) (stacksdk.ToolResult, error) {
 	if set.MCPOff {
 		return stacksdk.ToolResult{}, errMCPOff
 	}
 	if srv := serverOfTool(name); srv != "" {
 		s.use.touch(kindServer, srv, s.now())
 	}
-	return t.pool.Call(ctx, name, args)
+	res, err := t.pool.Call(ctx, name, args)
+	if err == nil && !res.IsError && how.chat {
+		t.seen.add(name, args, s.now())
+	}
+	return res, err
 }
 
 // noteFit remembers whether a chat's call of a read fitted: only a call with the chat's limit says so (a panel reads with the stack's larger

@@ -584,7 +584,7 @@
     "name": "propose_script_source",
     "title": "Build a script",
     "source": "scripts",
-    "description": "Build a script that computes from JSON answers what a panel cannot: percent change, a join, other units, groups. Give the request in plain words, never code: the core builds it in a few minutes and the owner adds it from a card. For an MCP server give calls: read its guide, try the calls you need, then pass each (name, server, tool, args) with the fields you read; no saved read is needed. For a saved HTTP source give source and read. A script sees only the answers now: never an earlier answer, a history or a 'last two readings'; no internet, files or secrets. Picking, ranking and totals need no script: use propose_panel. Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. A question a saved read already answers gets its answer, not a draft.",
+    "description": "Build a script that computes from JSON answers what a panel cannot: percent change, a join, other units, groups. Give the request in plain words, never code: the core builds it in a few minutes and the owner adds it from a card. In calls name the tools whose answers it needs, with the args that worked when you tried them; the core finds the values. A script sees only the answers now: never an earlier answer, a history or a 'last two readings'; no internet, files or secrets. Picking, ranking and totals need no script: use propose_panel. Draft the fix in the same reply, without asking first: it is only a card the owner reviews and saves. A question a saved read already answers gets its answer, not a draft.",
     "schema": {
       "type": "object",
       "required": [
@@ -603,54 +603,20 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 4,
-          "description": "MCP calls the script reads, each made once now; give calls or source",
+          "description": "the tools the script reads, each called once now",
           "items": {
             "type": "object",
             "required": [
-              "name",
-              "server",
-              "tool",
-              "fields"
+              "tool"
             ],
             "properties": {
-              "name": {
-                "type": "string",
-                "description": "key of this call's answer in the input: lower-case letters, digits, hyphens"
-              },
-              "server": {
-                "type": "string"
-              },
               "tool": {
-                "type": "string"
+                "type": "string",
+                "description": "an MCP or source__ tool, named as in your list of tools"
               },
               "args": {
                 "type": "object",
-                "description": "every value the tool requires, from its guide"
-              },
-              "fields": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 8,
-                "description": "the values the request needs",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "label",
-                    "path"
-                  ],
-                  "properties": {
-                    "label": {
-                      "type": "string"
-                    },
-                    "path": {
-                      "type": "string",
-                      "description": "e.g. data[0].values[0].value; a named record by its name, items[name=cpu].value, as positions move"
-                    },
-                    "unit": {
-                      "type": "string"
-                    }
-                  }
-                }
+                "description": "every value the tool requires"
               }
             }
           }
@@ -661,14 +627,6 @@
           "items": {
             "type": "object"
           }
-        },
-        "source": {
-          "type": "string",
-          "description": "a saved HTTP source, without calls"
-        },
-        "read": {
-          "type": "string",
-          "description": "its read; optional when it has one"
         }
       }
     }

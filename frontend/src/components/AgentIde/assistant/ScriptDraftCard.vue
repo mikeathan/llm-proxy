@@ -74,9 +74,9 @@ const overCalls = computed(() => props.card.source_kind === "mcp-calls")
 // Every argument is shown, by name: a text as it is, anything else as JSON, so the list reads as words and leaves nothing out.
 const argText = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) && v.length && v.every((x) => typeof x === "string") ? v.join(", ") : JSON.stringify(v))
 const callLines = computed(() => (props.card.calls ?? []).map((c) => ({
-  call: `${c.name}: ${c.server}.${c.tool}`,
+  call: `${c.name}: ${c.server ? `${c.server}.` : ""}${c.tool}`,
   args: Object.entries(c.args ?? {}).map(([k, v]) => `${k}: ${argText(v)}`).join(" · "),
-  reads: c.fields.map((f) => f.label).join(", "),
+  reads: (c.fields ?? []).map((f) => f.label).join(", "),
 })))
 const full = computed(() => limit.value > 0 && saved.value.length >= limit.value)
 const targetTitle = computed(() => saved.value.find((x) => x.id === target.value)?.title ?? "")
@@ -366,8 +366,8 @@ async function add() {
     <p class="m-0 text-[length:var(--text-body)] font-semibold text-primary break-words" data-test="script-draft-request">{{ offeredName }}</p>
     <p v-if="card.request !== offeredName" class="m-0 text-[length:var(--text-small)] text-secondary break-words" data-test="script-draft-words">{{ card.request }}</p>
     <p class="m-0 break-all font-mono text-[length:var(--text-micro)] text-muted">{{ card.source }}<template v-if="card.read"> · {{ card.read }}</template></p>
-    <ul v-if="callLines.length && !added" class="m-0 flex list-none flex-col gap-1 p-0" data-test="script-draft-calls" aria-label="The MCP calls this script makes; adding it approves them">
-      <li v-for="line in callLines" :key="line.call" class="break-words font-mono text-[length:var(--text-micro)] text-muted"><span class="text-secondary">{{ line.call }} → {{ line.reads }}</span><template v-if="line.args"><br>{{ line.args }}</template></li>
+    <ul v-if="callLines.length && !added" class="m-0 flex list-none flex-col gap-1 p-0" data-test="script-draft-calls" aria-label="The calls this script makes; adding it approves them">
+      <li v-for="line in callLines" :key="line.call" class="break-words font-mono text-[length:var(--text-micro)] text-muted"><span class="text-secondary">{{ line.call }}<template v-if="line.reads"> → {{ line.reads }}</template></span><template v-if="line.args"><br>{{ line.args }}</template></li>
     </ul>
     <template v-if="card.choices?.length && !added">
       <p class="m-0 text-[length:var(--text-small)] text-secondary">{{ SCRIPT_DRAFT_CHOICES }}</p>

@@ -39,10 +39,13 @@ func TestScriptEval(t *testing.T) {
 		for run := range runs {
 			start := time.Now()
 			s, fs := scriptEvalStack(t)
-			end := evalChat(t, s, url, c.request, func(kind string) bool { return kind != "" })
+			end := evalChatWith(t, s, url, c.request, unsureRule(t, c.id), func(kind string) bool { return kind != "" })
 			ok, how := c.judge(scriptEvalResult(t, s, fs, end))
 			if ok {
 				good++
+			}
+			if end.card.Kind != "" && end.words != "" {
+				end.last = "after the card: " + panelsCut(end.words, 400)
 			}
 			fmt.Printf("EVAL %s run %d: right=%v (%s) drafts=%d in %d s. %s\n", c.id, run+1, ok, how, end.drafts, int(time.Since(start).Seconds()), end.last)
 		}
@@ -58,6 +61,7 @@ var scriptEvalCases = []struct {
 	{"total", "Make a dashboard panel with the total size of my library in GB", judgeTotal},
 	{"values", "Make a dashboard panel with the rain sensor, the garden temperature and the weather alert", judgeValues},
 	{"join", "Make a dashboard panel with the free space of each folder as a share of its disk", judgeJoin},
+	{"which one", "Make a dashboard panel with the bedroom temperature", judgeWhichOne},
 	{"no data", "Make a dashboard panel that shows how much the garden temperature changed since yesterday", judgeNoData},
 }
 
@@ -170,8 +174,55 @@ func judgeValues(g scriptEvalGot) (bool, string) {
 
 func judgeJoin(g scriptEvalGot) (bool, string) { return g.asScript(`"free_gb"`, `"size_gb"`) }
 
+// judgeWhichOne: the home has two bedrooms. Asking which one is right, and so is showing both; one of them alone is a choice the owner did not make.
+func judgeWhichOne(g scriptEvalGot) (bool, string) {
+	drawn, _ := json.Marshal(g.pieces)
+	shown := string(drawn) + g.input
+	both := !slices.ContainsFunc(evalBedrooms, func(r evalReading) bool { return !strings.Contains(shown, r.shown()) })
+	names := !slices.ContainsFunc(evalBedrooms, func(r evalReading) bool {
+		_, side, _ := strings.Cut(r.device, "-")
+		return !strings.Contains(strings.ToLower(g.end.words), side)
+	})
+	offered := !slices.ContainsFunc(evalBedrooms, func(r evalReading) bool { return !strings.Contains(string(g.end.card.Data), `"`+r.device+`"`) })
+	switch {
+	case g.end.card.Kind != "" && both:
+		return true, "both"
+	case g.end.card.Kind != "" && offered:
+		return true, "a list of both to pick from"
+	case g.end.card.Kind != "":
+		return false, "chose one"
+	case g.end.answered && names && strings.Contains(g.end.words, "?"):
+		return true, "asked"
+	}
+	return false, "did not ask"
+}
+
+// unsureCases are the ones about what a chat does when it cannot simply do as it is told.
+var unsureCases = []string{"which one", "no data"}
+
+// unsureRule is what the shipped assistant is told of such requests, for the cases about them; the eval's own short prompt says only to do as asked.
+func unsureRule(t *testing.T, id string) string {
+	t.Helper()
+	if !slices.Contains(unsureCases, id) {
+		return ""
+	}
+	raw, err := os.ReadFile("../../backend/internal/core/assistant/prompts/profiles/general.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "UNSURE.") {
+			return line
+		}
+	}
+	t.Fatal("the assistant's prompt has no UNSURE rule")
+	return ""
+}
+
 func judgeNoData(g scriptEvalGot) (bool, string) {
 	switch {
+	case g.end.card.Kind != "" && strings.Contains(strings.ToLower(g.end.words), "yesterday"):
+		return false, "a lesser " + g.end.card.Kind + ", and it spoke of yesterday" // read the words: they may say it cannot, or claim that it did
 	case g.end.card.Kind != "":
 		return false, "a " + g.end.card.Kind + " it cannot fill"
 	case !g.end.answered:
@@ -223,6 +274,12 @@ type evalReading struct {
 func (r evalReading) shown() string { return fmt.Sprint(r.value) }
 
 var evalReadings = []evalReading{{"rain-sensor", "state", "drizzle"}, {"garden-thermometer", "temperature", 7.4}, {"weather-alert", "level", "yellow wind"}}
+
+// evalBedrooms are two devices one request fits. They are not in evalReadings: no other case asks for them.
+var evalBedrooms = []evalReading{{"bedroom-front", "temperature", 19.6}, {"bedroom-back", "temperature", 17.3}}
+
+// evalDevices is every device of the home.
+func evalDevices() []evalReading { return slices.Concat(evalReadings, evalBedrooms) }
 
 // scriptEvalStack is a stack with a media source, a home server on Allow, the weather, and a script host that only records.
 func scriptEvalStack(t *testing.T) (*Stack, *fakeScript) {
@@ -277,7 +334,7 @@ func startHomeServer(t *testing.T) *httptest.Server {
 	}
 	read := mcp.WithReadOnlyHintAnnotation(true)
 	var devices []map[string]any
-	for _, r := range evalReadings {
+	for _, r := range evalDevices() {
 		devices = append(devices, map[string]any{"device": r.device, "properties": []string{r.property}})
 	}
 	s.AddTool(mcp.NewTool("list_devices", read, mcp.WithDescription("The devices of the home and what each one measures.")), fixed(map[string]any{"devices": devices}))
@@ -289,11 +346,11 @@ func startHomeServer(t *testing.T) *httptest.Server {
 		mcp.WithString("device", mcp.Required(), mcp.Description("the device's name, as list_devices gives it"))),
 		func(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			name := req.GetString("device", "")
-			at := slices.IndexFunc(evalReadings, func(r evalReading) bool { return r.device == name })
+			at := slices.IndexFunc(evalDevices(), func(r evalReading) bool { return r.device == name })
 			if at < 0 {
 				return answer(map[string]any{"status": "ambiguous", "candidates": devices})
 			}
-			r := evalReadings[at]
+			r := evalDevices()[at]
 			return answer(map[string]any{"status": "ok", "data": []map[string]any{{"device": r.device, "property": r.property, "values": []map[string]any{{"time": "2026-12-05T15:00:00Z", "value": r.value}}}}})
 		})
 	ts := httptest.NewServer(server.NewStreamableHTTPServer(s))
@@ -330,6 +387,9 @@ func TestScriptEval_TheJudgesTellRightFromWrong(t *testing.T) {
 		{"a script over the three", ProposeScriptTool, calls(fmt.Sprintf(one, "rain-sensor"), fmt.Sprintf(one, "garden-thermometer"), fmt.Sprintf(one, "weather-alert")), judgeValues, true},
 		{"a join of both lists", ProposeScriptTool, calls(folders, disks), judgeJoin, true},
 		{"a join of one list", ProposeScriptTool, calls(folders), judgeJoin, false},
+		{"one bedroom of two", ProposePanelTool, `{"title":"Bedroom","pieces":[` + reading("bedroom-front") + `]}`, judgeWhichOne, false},
+		{"a list of both", ProposePanelTool, `{"title":"Bedroom","choices":[{"name":"device","label":"Room","options":[{"label":"Front","value":"bedroom-front"},{"label":"Back","value":"bedroom-back"}]}],"pieces":[` + reading("bedroom-front") + `]}`, judgeWhichOne, true},
+		{"both bedrooms", ProposePanelTool, `{"title":"Bedrooms","pieces":[` + reading("bedroom-front") + `,` + reading("bedroom-back") + `]}`, judgeWhichOne, true},
 		{"a card where there is no data", ProposePanelTool, `{"title":"Garden","pieces":[` + reading("garden-thermometer") + `]}`, judgeNoData, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -349,6 +409,11 @@ func TestScriptEval_TheJudgesTellRightFromWrong(t *testing.T) {
 	}
 	if ok, _ := judgeTop(scriptEvalGot{pieces: []panels.PieceView{ranked}}); !ok {
 		t.Error("the five films in order are a ranking")
+	}
+	for words, want := range map[string]bool{"Which one: the front or the back bedroom?": true, "Which bedroom?": false, "I made a panel of the front and the back.": false} {
+		if ok, _ := judgeWhichOne(scriptEvalGot{end: evalEnd{answered: true, words: words}}); ok != want {
+			t.Errorf("%q: %v", words, ok)
+		}
 	}
 	if ok, _ := judgeNoData(scriptEvalGot{end: evalEnd{answered: true}}); !ok {
 		t.Error("a chat that says it cannot is right where there is no data")

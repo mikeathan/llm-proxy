@@ -48,6 +48,8 @@ type toolsState struct {
 	scriptRuns sync.Map
 	// held is what the builds not saved yet were proposed with: the calls a save approves (ADR-0156) and the declared values.
 	held heldBuilds
+	// seen is which calls of a server's tools a chat was given the answer of.
+	seen seenAnswers
 }
 
 // startMCP builds the pool over the host's ports under ctx and connects the servers the owner listed, unless the module is off. A host without the

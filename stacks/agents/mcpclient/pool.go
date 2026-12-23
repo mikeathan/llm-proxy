@@ -315,6 +315,15 @@ func (p *Pool) find(name string) (*conn, string, bool) {
 	return nil, "", false
 }
 
+// Resolve is the server and its own tool name behind a name Tools gave, of a server that is ready now.
+func (p *Pool) Resolve(name string) (server, tool string, ok bool) {
+	c, tool, ok := p.find(name)
+	if !ok {
+		return "", "", false
+	}
+	return c.server().Name, tool, true
+}
+
 // maxErrorText bounds the server's own words in an error that is handed on.
 const maxErrorText = 300
 

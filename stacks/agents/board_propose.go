@@ -137,6 +137,9 @@ func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, a
 	}
 	ctx, cancel := context.WithTimeout(ctx, boardTimeout)
 	defer cancel()
+	if res := s.unseenInDrafts(ctx, t, readable(panelData(t, set), set.MCPServers), d.drafts()...); res != nil {
+		return *res
+	}
 	flat, notes, msg := s.boardPanels(ctx, &d, t, set)
 	if msg != "" {
 		return refuse(msg)
@@ -152,6 +155,16 @@ func (s *Stack) proposeBoard(ctx context.Context, t *toolsState, set settings, a
 		Text: fmt.Sprintf("The board %q with %d panels in %d sections is checked and every piece showed a value. It is not saved.%s", d.Title, len(flat), len(d.Sections), notes),
 		Card: stacksdk.ToolCard{Kind: BoardCardKind, Data: card},
 	}
+}
+
+// drafts is every panel of the board, in reading order.
+func (d *boardDraft) drafts() (all []*draftPanel) {
+	for i := range d.Sections {
+		for j := range d.Sections[i].Panels {
+			all = append(all, &d.Sections[i].Panels[j])
+		}
+	}
+	return all
 }
 
 // boardPanels normalises each panel in place, gives it a free id (against the saved panels and the others of the board) and makes the checks that
