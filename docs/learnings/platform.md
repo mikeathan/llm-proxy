@@ -125,3 +125,10 @@ eval, audit or merged phase teaches something (newest last within each section).
 - 2026-12-23 (installer, branch review): the widgets are called inside `$( )`, so anything else on standard output becomes part of the answer. The plain
   message box put the whole "Who should run…" text into the service user, and `clear` after each `dialog` box added its codes to every answer, so no
   menu choice matched. Only `whiptail` worked. `run_dialog` clears on standard error and keeps the widget's status; the test captures all three.
+- 2026-12-23 (installer, first deploy from a phone): the progress bar printed a new row at every redraw and vanished at 36%. `\r` returns to the start of
+  the **last wrapped row**, and "Building the interface 0:27" made a 64-column line in a 63-column window; on success the line was wiped, never drawn full.
+  `progress_draw` (`scripts/lib/progress.sh`) now fits the line to `stty size </dev/tty` at each redraw. Wrapping leaves no newline in the captured
+  output, so `scripts/test-setup-ui.sh` measures each frame's width in a real pty instead of counting lines.
+- 2026-12-23 (installer, same deploy): after the bar, some forty rows of "skipping" and "exists" followed, which on a phone hid the one row that mattered.
+  An install that asks nothing is now one line to the end on a terminal (`one_line_*` in `setup.sh`); warnings, errors and the story of a version that
+  does not start still get rows, and piped output lists every step. An install with questions keeps the list, because the questions interrupt it.
