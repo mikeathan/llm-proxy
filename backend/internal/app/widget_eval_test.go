@@ -19,10 +19,12 @@ import (
 //
 //	WIDGET_EVAL_URL=http://127.0.0.1:18099 WIDGET_EVAL_OUT=/some/folder go test ./internal/app -run TestWidgetEval -v -timeout 60m
 //
-// The widgets it writes are then run in the real frame: WIDGET_EVAL_DIR=/some/folder npx playwright test widget-eval (in frontend/).
+// The widgets it writes are then run in the real frame: WIDGET_EVAL_DIR=/some/folder npx playwright test widgets --grep eval: (in frontend/).
 const (
 	widgetEvalURL = "WIDGET_EVAL_URL"
 	widgetEvalOut = "WIDGET_EVAL_OUT"
+	// widgetEvalOnly names one case, for a check of a few minutes.
+	widgetEvalOnly = "WIDGET_EVAL_ONLY"
 )
 
 var widgetEvalCases = []struct{ id, request string }{
@@ -44,7 +46,11 @@ func TestWidgetEval(t *testing.T) {
 	}
 	builds := scriptbuild.New(scriptbuild.Config{Ask: s.scriptBuildAsk, Trace: func(msg string, f ...string) { t.Log(msg, f) }})
 	defer builds.Close()
+	only := os.Getenv(widgetEvalOnly)
 	for _, c := range widgetEvalCases {
+		if only != "" && c.id != only {
+			continue
+		}
 		id, err := builds.StartWith(scriptbuild.Request{Kind: scriptbuild.KindWidget, Text: c.request, Model: "m"})
 		if err != nil {
 			t.Fatal(err)
