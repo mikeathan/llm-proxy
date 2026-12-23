@@ -148,7 +148,7 @@ func TestFitSchemasToWindow_LeavesOtherRunsAlone(t *testing.T) {
 // The request that is sent carries stubs; validation reads the full list and still rejects a call with a required argument missing.
 func TestDeferredTool_ValidationUsesTheFullSchema(t *testing.T) {
 	full := fatTool("mcp__a__one", "needed")
-	if _, err := validateToolArgs(proxy.ToolCall{Function: proxy.FunctionCall{Name: "mcp__a__one", Arguments: `{}`}}, []proxy.Tool{full}); err == nil {
+	if _, _, err := validateToolArgs(proxy.ToolCall{Function: proxy.FunctionCall{Name: "mcp__a__one", Arguments: `{}`}}, []proxy.Tool{full}); err == nil {
 		t.Fatal("the full schema must reject the missing argument")
 	}
 }

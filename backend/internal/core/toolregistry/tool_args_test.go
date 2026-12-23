@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,64 @@ func TestEveryTool_ReadsTheArgumentsItsSchemaOffersAndNamesAWrongOne(t *testing.
 				t.Errorf("%s: %s sent as text is refused: %v", tool, name, err)
 			}
 		}
+	}
+}
+
+// The repair before a call (ADR-0173) reads every built-in tool's own schema: one item for a list, a list of one for its item and null for an optional value
+// are repaired for each argument of each tool, and the tool then reads them. A path, a command, an address or a tool name is left for the tool to refuse.
+func TestEveryTool_ReadsACallThatWasRepairedAgainstItsSchema(t *testing.T) {
+	r := everyTool()
+	listed, err := r.ListTools(models.WithWorkspaceID(context.Background(), "w"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := map[any]string{"string": `"a"`, "integer": `7`, "number": `7`, "boolean": `true`}
+	repaired, left := 0, []string{}
+	for _, tl := range listed {
+		tool, params := tl.Function.Name, tl.Function.Parameters.(map[string]any)
+		schema, err := json.Marshal(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		props, _ := models.SchemaProperties(params)
+		for name, raw := range props {
+			prop := asMap(t, raw)
+			good := plain[prop["type"]]
+			if enum, ok := prop["enum"].([]any); ok && len(enum) > 0 {
+				first, _ := json.Marshal(enum[0])
+				good = string(first)
+			}
+			want := good
+			sent := "[" + good + "]"
+			if prop["type"] == "array" {
+				good = plain[asMap(t, prop["items"])["type"]]
+				sent, want = good, "["+good+"]"
+			}
+			if good == "" {
+				continue // an object, or a list of them: their members are arguments like these
+			}
+			got, _ := proxy.RepairToolArgs(fmt.Sprintf(`{%q:%s}`, name, sent), schema)
+			if got == fmt.Sprintf(`{%q:%s}`, name, sent) {
+				left = append(left, tool+"."+name)
+				continue
+			}
+			repaired++
+			if got != fmt.Sprintf(`{%q:%s}`, name, want) {
+				t.Errorf("%s: %s became %s, want %s", tool, name, got, want)
+			}
+			if err := callArgs(r, tool, got); strings.HasPrefix(err.Error(), name+" must be") || strings.HasPrefix(err.Error(), name+" could not") {
+				t.Errorf("%s: a repaired %s is refused: %v", tool, name, err)
+			}
+		}
+	}
+	slices.Sort(left)
+	want := []string{"append_file.path", "draft_setup.tools", "edit_file_block.path", "execute_terminal_command.command", "execute_terminal_command.cwd",
+		"fetch_url.url", "list_directory.path", "read_file.path", "write_file.path"}
+	if !slices.Equal(left, want) {
+		t.Errorf("left as sent: %v, want %v: a new argument a guardrail judges needs its word in guardedWords (stacks/sdk/repair.go)", left, want)
+	}
+	if repaired < 50 {
+		t.Errorf("only %d arguments are repaired", repaired)
 	}
 }
 

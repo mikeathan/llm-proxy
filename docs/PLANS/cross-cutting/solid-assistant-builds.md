@@ -21,6 +21,9 @@ evidence: Owner, 2026-12-23 - "how can we make it solid ... even if we have to r
 ## What others do
 - **A field study of 39 local models on one agent** (arXiv 2609.21341): most lost runs had done the work and failed on the shape of a call. Better refusal texts did not help; accepting the unambiguous shapes did (six models, +6 to +21 of 30). The authors say the figures are observations, not an effect size.
 - **OpenCode** (`packages/core/src/plugin/tool-input-repair.ts`) and **Hermes Agent** (`tools/arg_coercion.py`) repair a call against its schema before it runs, only where one reading is possible.
+  Read in full 2026-12-23: both wrap one item into a list, neither takes a list of one apart where text is wanted; OpenCode also drops arguments a closed schema lacks; neither splits `a, b`.
+- **Claude Code** (its `CHANGELOG.md`): repairs lists and objects sent as text, and names every wrong argument at once. **Codex** (`codex-rs/core/src/tools/handlers/mod.rs`, `parse_arguments`): no repair, the
+  parser's error goes back to the model. **OpenAI's API** (strict function calling): the model is held to the schema while it writes, on their own servers.
 - **Hermes blueprints** (`cron/blueprint_catalog.py`): ready automations with a few typed slots; nobody types a schedule expression.
 - **Cloudflare Code Mode, Anthropic code execution with MCP, Hermes `execute_code`**: the model writes code against real, generated definitions. It fits our figures (code works, calls fail). Their scripts call tools while they run; ours must not (the owner approves fixed calls, ADR-0156).
 - **Repair loops** (arXiv 2604.10508, 2604.21950): running the code and returning the error helps, mostly in the first two rounds; wrong logic is rarely repaired. We already stop at two.

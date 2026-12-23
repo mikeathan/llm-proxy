@@ -135,6 +135,7 @@ Architecture Decision Records: **why** the system is the way it is. One short fi
 | [ADR-0161](ADR-0161-a-widget-with-no-readings-may-keep-a-little-text-in-the-owners-browser.md) | A widget with no readings may keep a little text in the owner's browser | proposed | 2026-12-22 |
 | [ADR-0162](ADR-0162-a-panel-may-offer-lists-to-pick-from-and-every-value-in-them-is-approved-when-it-is-saved.md) | A panel may offer lists to pick from, and every value in them is approved when it is saved | proposed | 2026-12-22 |
 | [ADR-0167](ADR-0167-a-build-is-held-to-what-the-model-writes-not-to-one-models-pace.md) | A build is held to what the model writes, not to one model's pace and habits | accepted | 2026-12-23 |
+| [ADR-0173](ADR-0173-a-tool-call-is-repaired-against-its-schema-where-it-can-mean-one-thing.md) | A tool call is repaired against its schema where it can mean one thing | accepted | 2026-12-23 | agent-loop, mcp, guardrails |
 | [ADR-0172](ADR-0172-a-panel-is-drafted-by-naming-its-tool-and-code-builds-its-pieces.md) | A panel is drafted by naming its tool, and code builds its pieces | accepted | 2026-12-23 | mcp, agent-loop |
 | [ADR-0171](ADR-0171-a-failed-outside-read-leaves-the-other-reads-running.md) | A failed read of an outside tool leaves the other reads of the step running | accepted | 2026-12-23 | agent-loop, mcp |
 | [ADR-0170](ADR-0170-the-tool-failure-limit-falls-on-the-tool-that-fails.md) | In a chat the tool-failure limit falls on the tool that fails, not on every tool | accepted | 2026-12-23 | agent-loop, mcp |

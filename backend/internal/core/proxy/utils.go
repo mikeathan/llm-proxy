@@ -117,3 +117,10 @@ func TruncateLines(lines []string, maxLines int) string {
 func DecodeToolArgs(raw string, target any) error {
 	return stacksdk.DecodeArgs(json.RawMessage(raw), target)
 }
+
+// RepairToolArgs returns a call's arguments as the tool's JSON schema asks, where what was sent can mean only one thing, and what it repaired (fields and
+// kinds, never values). The guardrails and the tool must both be given the repaired call.
+func RepairToolArgs(raw string, schema json.RawMessage) (fixed string, repairs []string) {
+	out, repairs := stacksdk.RepairArgs(json.RawMessage(raw), schema)
+	return string(out), repairs
+}
