@@ -89,7 +89,8 @@ Each step: baseline, failing test, code, the evals on the three models, docs. On
 ## Traps
 - A replayed chat shows one fault is gone, not that the model succeeds. "Card" is not "right" either: compare values.
 - The evals and the browser suite slow each other, and one canvas test fails while a model uses the processor.
-- A longer tool description pushes others out of a 16k window: the size tests are the guard, do not raise them.
+- A new argument or a longer first sentence of a tool pushes a 16k chat over its room; about 8 characters are left. `TestToolRoomEval` in `backend` is the guard, do not raise its numbers. Steps 2 and 3 add arguments: free the room first.
+- After `UPDATE_GOLDEN=1` run the backend's tests with `-count=1`: they read a file of another module, and the cache does not see it change.
 
 ## First command
 `git log --oneline -3 && /usr/local/bin/llm-proxy --version`, then "After the merge", item 2.

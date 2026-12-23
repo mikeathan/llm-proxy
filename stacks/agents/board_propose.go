@@ -30,8 +30,8 @@ const (
 	boardTimeout = 90 * time.Second
 )
 
-const proposeBoardDescription = "Draft a dashboard board of several panels at once: sections (rows), each holding 1 to 3 panels side by side, at most " +
-	"6 panels in all. Simplest and best: each panel is a title and a tool (weather, machine, an HTTP source, an MCP tool), and its pieces are built from the tool's answer; " +
+const proposeBoardDescription = "Draft a board: sections of panels, each a title and a tool. " +
+	"A section is a row of 1 to 3 panels, at most 6 in all. The tool is weather, machine, an HTTP source or an MCP tool, and the pieces are built from its answer; " +
 	"or it has pieces as propose_panel takes them, no buttons. The owner adds the board; nothing is saved. " +
 	"For one panel use propose_panel."
 

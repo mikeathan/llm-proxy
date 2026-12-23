@@ -388,9 +388,10 @@ func (s *Stack) persistPanels(ctx context.Context, t *toolsState, list []panels.
 	return nil
 }
 
-// proposePanelDescription tells the model what a panel is and how to write one. The paths it may use are the closed grammar of pick.
-const proposePanelDescription = "Draft a dashboard panel that reads a tool again at each refresh: weather (never look up the owner's place), machine (this computer's CPU, memory, disks), an HTTP source or an MCP tool. " +
-	"Simplest and best: pass title and tool, no pieces; they are built from the tool's answer. show keeps only some of its keys. args: an HTTP source takes {\"read\": one of its reads}. " +
+// proposePanelDescription tells the model what a panel is and how to write one. Its first sentence is all a stub keeps (ADR-0155), so it is short and says the simple call. The paths it may use are the closed grammar of pick.
+const proposePanelDescription = "Draft a dashboard panel: pass title and tool. " +
+	"The tool is read again at each refresh: weather (never look up the owner's place), machine (this computer's CPU, memory, disks), an HTTP source or an MCP tool. " +
+	"Best without pieces: they are built from the tool's answer. show keeps only some of its keys. args: an HTTP source takes {\"read\": one of its reads}. " +
 	"Write pieces only for several tools or a special layout: each names its tool, and paths into the answer, never readings: keys joined by dots, [n] a position, [*] every item. " +
 	"number, status, text read path (a number over a list counts it); list, table, chart read a list at path and, in each item, label and value, columns, or x and value. " +
 	"The owner previews and adds the card; nothing is saved. To change a saved panel, pass its id in replaces. Up to 4 buttons (actions), each an MCP tool the owner presses."
